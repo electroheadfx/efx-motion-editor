@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-11-28T11:23:06.755Z"
+last_updated: "2026-11-28T14:48:02.904Z"
 last_activity: 2026-11-28
 last_activity_desc: Quick 261127-khp MEASURED NEGATIVE — pickup-under stripes are a ~23 px band, not 1-3 px; probe scene delivered, no law shipped
-state_head: 3d4ca0d37425edcaddc4fe470ea37d290a6fa648
+state_head: def95bb5962e8a5d247a950c5087290e779f2d30
 progress:
   total_phases: 2
   completed_phases: 2
@@ -740,6 +740,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261127-uxj | Bundle 22 Wootha default brush tips in Studio Textures (non-removable; user tips stay deletable), split the row into Built-in / Your tips sections, and lay the Textures modal out 4 thumbs per row (UAT approved 2026-11-27) | 2026-11-27 | a83c7758d | [261127-uxj-add-default-tips-in-studio-bundle-22-def](./quick/261127-uxj-add-default-tips-in-studio-bundle-22-def/) |
 | 261128-fm3 | Fold a cheap fixed-view Blinn specular sheen into the Studio paint emboss (one CPU half-vector uniform, five-tap reuse, exact neutral identity; per-medium gloss deferred; UAT approved 2026-11-28) | 2026-11-28 | 45747d672 | [261128-fm3-add-a-cheap-fixed-view-specular-sheen-to](./quick/261128-fm3-add-a-cheap-fixed-view-specular-sheen-to/) |
 | 261128-ghi | Feather noise keeps the brush footprint at slider 100 (front rides the silhouette) and breaks into a dense fine hole network across the whole body via a drive-gated carve; probe gains a texel-based bodyErosionPct with bars 4/5 re-declared (UAT approved 2026-11-28) | 2026-11-28 | a84455d70 | [261128-ghi-enhance-feather-noise-le-feather-noise-1](./quick/261128-ghi-enhance-feather-noise-le-feather-noise-1/) |
+| 81 | Studio paint Fibers section: permanent Fiber warp + line/cells/value controls (bristle-only), row bands 70/30, one-batch Reset defaults, skill updated | 2026-11-28 | def95bb59 | — |
 
 ## Roadmap Evolution
 
