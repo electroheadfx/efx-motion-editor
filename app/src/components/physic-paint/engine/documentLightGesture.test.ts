@@ -121,9 +121,19 @@ describe('64-18 coalesceLightGesture', () => {
     const layerId = 'layer-64-18-pure';
     registerDocument(createEfxPaintDocument(layerId));
     const before = getDocument(layerId)!;
-    const first = dragAzimuth(layerId, [90, 130]);
+    // The fresh document has no light, and `lightSignature` maps BOTH an absent
+    // light and an explicit `DEFAULT_LIGHT` to the same `'default'` signature — so
+    // a drag landing on `DEFAULT_LIGHT.azimuth` is the coinciding-drag null case
+    // (covered by the two null tests above). This purity test needs a REAL change,
+    // so derive the landing azimuth from the engine default with a nonzero offset
+    // (25 mod 360 can never equal `DEFAULT_LIGHT.azimuth`).
+    const dragEndAzimuth = (DEFAULT_LIGHT.azimuth + 25) % 360;
+    expect(dragEndAzimuth).not.toBe(DEFAULT_LIGHT.azimuth);
+    const first = dragAzimuth(layerId, [90, dragEndAzimuth]);
     if (!first) throw new Error('the gesture must emit its first descriptor');
     const release = getDocument(layerId)!;
+    // The drag really landed on the derived azimuth (the store wraps into [0, 360)).
+    expect(release.light!.azimuth).toBe(dragEndAzimuth);
     const releaseLight = release.light;
     const revision = release.documentRevision;
 
