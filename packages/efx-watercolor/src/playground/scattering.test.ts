@@ -1446,6 +1446,11 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     // above — so the two can never drift.
     expectContains(g, 'float fiberLane(int nearest, float alongPx){')
     expectContains(g, 'float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);')
+    // The lane scales the FILM only, never the cover: g.alpha feeds the
+    // base-replacement weight (cover lerp + capture), so scaling it turned
+    // Fiber line into a transparency and darkened a glaze over a colored
+    // under (the artist's live report, 2026-11-28).
+    expectNotContains(g, 'g.alpha *= fiber;')
     // The value arm is a flat-band level shift and NEVER clamps per
     // component: the basis carries legitimate NEGATIVE coefficients (a
     // saturated yellow sits at c1 ~ -7.4, cancelled by its positive c0).

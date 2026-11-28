@@ -222,20 +222,37 @@ run bands use:
     hLine  = hash21(vec2(float(nearest), 91.0))                        // per bristle
     hCell  = hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx)))
     fiberLane(nearest, alongPx) = (1 − uFiberLine·(1 − hLine)) · (1 − uFiberCell·(1 − hCell))
-    g.cA *= fiberLane; g.cB *= fiberLane; g.alpha *= fiberLane         // the gathered film
+    g.cA *= fiberLane; g.cB *= fiberLane                               // the FILM — never g.alpha
     oB = vec4(cB·a, uScatter·a·fiberLane(g.nearest, …))                // the deposit's S rides the SAME lane
     valueLevel = uFiberValue · (1 − hash21(vec2(float(nearest), 149.0))) · 0.35
     g.cA −= uLevelA·valueLevel; g.cB −= uLevelB·valueLevel             // value arm — NO clamp
 
-**The lane scales the WHOLE film — absorbance AND the Body scattering S.**
-`fiberLane` is ONE declaration in the gather snippet, consumed twice: by the
-gather's film scaling and by `bristleDepositFS`'s scattering write. This is
-not optional: the display is Kubelka-Munk and reads the ratio K/S. A lane
-that scaled K alone left S at the medium's full Body weight, so the lane's
-ratio dropped and the mark read as a GRAY veil (the artist's live report,
-2026-11-28). Scaling both keeps K/S (the hue) and thins the film, so a lane
-reads as less paint of the SAME colour — visible on blank paper with no
-under and no pickup.
+**The lane scales the FILM — absorbance AND the Body scattering S — never
+the cover.** `fiberLane` is ONE declaration in the gather snippet, consumed
+twice: by the gather's film scaling and by `bristleDepositFS`'s scattering
+write. Scaling both is not optional: the display is Kubelka-Munk and reads
+the ratio K/S. A lane that scaled K alone left S at the medium's full Body
+weight, so the lane's ratio dropped and the mark read as a GRAY veil (the
+artist's live report, 2026-11-28). Scaling both keeps K/S (the hue) and
+thins the film, so a lane reads as less paint of the SAME colour — visible
+on blank paper with no under and no pickup.
+
+**`g.alpha` — the COVER — is deliberately NOT scaled (2026-11-28, the same
+day's second live report).** The cover is not the display alpha (retired
+2026-11-21); it is the base-replacement weight: the cover lerp targets
+`Body · g.alpha` and the capture replaces the base by `t_base^(1 − cover)`.
+Scaling it let the under show through the fiber gaps and turned Fiber line
+into a transparency control: a `#f9e01c` glaze at Opacity 50 over a
+`#0075ff` under went DARKER instead of paler once Fiber line reached 100.
+The defect is invisible on blank paper (base = 1 ⇒ `1^(1−cover) = 1`), which
+is why the fiber UAT — run on paper — shipped it. The lane is a
+pigment-density texture of the SAME paint, not an opacity: the stroke keeps
+its full covering, the fiber contrast lives in the film's K/S. Consequences
+to preserve: at Opacity 100 on bare paper the render is unchanged (the cover
+never enters the over-white display), and at Opacity < 100 the lane contrast
+is lane¹ — the same contrast as at Opacity 100, scaled by the opacity (the
+old lane² came from the cover being lane-scaled). A pin in
+`scattering.test.ts` forbids `g.alpha *= fiber` from returning.
 
 The value arm shifts the pigment's flat-band level in the `LEVEL_COEFFS`
 direction (the same direction the carrier's per-bristle value jitter uses)
@@ -264,11 +281,17 @@ new fiber key must be added there with its default.
 **Gates.** `params.test.ts` pins the mapping; `aquarelleParamVisibility.test.ts`
 pins the `fibers` group order (after `noise`) and the 70/30 row bands;
 `AquarelleGlobalsPanel.test.ts` pins the acrylic label list, the group
-headings and the Reset batch (medium record + fiber defaults). The laws are
-inert at their defaults by construction, so no committed probe baseline
-changes at a fresh session; any future change to the arms themselves needs a
-probe scene and a live UAT row naming the surface (live / committed /
-re-render).
+headings and the Reset batch (medium record + fiber defaults);
+`scattering.test.ts` pins the lane's two consumers AND that the cover is not
+one (`expectNotContains(g, 'g.alpha *= fiber;')`). The laws are inert at
+their defaults by construction, so no committed probe baseline changes at a
+fresh session; any future change to the arms themselves needs a probe scene
+and a live UAT row naming the surface (live / committed / re-render). The
+2026-11-28 second report's UAT rows: Fiber line 100 over a colored under at
+Opacity 50 keeps the pale translucent veil (the under is replaced in the
+gaps, never shown through them); the approved Opacity-100 fiber look on bare
+paper is unchanged; at Opacity < 100 the fiber contrast equals the
+Opacity-100 contrast scaled by the opacity (lane¹, not the old lane²).
 </fibers-law>
 
 <emboss-law>

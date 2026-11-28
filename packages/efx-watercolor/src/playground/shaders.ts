@@ -1629,13 +1629,19 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
   // 6-px along cell. fiberLane (ONE declaration above) scales the gathered
   // FILM — absorbance here, and the SAME factor on the deposit's Body
   // scattering in bristleDepositFS, so a lane is a thinner film of the same
-  // colour, never a K/S desaturation. The value arm shifts the pigment's
-  // flat-band level instead. Every arm is inert at 0.
+  // colour, never a K/S desaturation. The COVER (g.alpha) is deliberately
+  // NOT scaled: the cover is the base-replacement weight (the cover lerp
+  // uses g.alpha, and the capture replaces the base by t_base^(1 - cover)),
+  // so scaling it let the under show through the fiber gaps and turned Fiber
+  // line into a transparency control — a yellow glaze over a blue under went
+  // darker instead of paler (2026-11-28 live report). The lane is a
+  // pigment-density texture of the SAME paint, not an opacity.
+  // The value arm shifts the pigment's flat-band level instead. Every arm is
+  // inert at 0 (fiberLane returns exactly 1.0).
   if (uFiberLine > 0.0 || uFiberCell > 0.0) {
     float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);
     g.cA *= fiber;
     g.cB *= fiber;
-    g.alpha *= fiber;
   }
   if (uFiberValue > 0.0) {
     float hValue = hash21(vec2(float(nearest), 149.0));
