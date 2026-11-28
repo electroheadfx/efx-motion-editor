@@ -11,12 +11,13 @@
 //  Laws pinned here:
 //   1. ONE GLSL snippet `STROKE_LAYER_BLUR` (defined exactly once)
 //      with the four sampler-parameterized helpers slbMask (rim
-//      mask), slbPair (symmetric pair weight), slbChannel (the
-//      two-sampler 16-tap gather) and slbCover (the blurred layer
-//      cover), plus the vec4 sibling slbLayer the RGBA ink pair
-//      shares one set of tap masks through. Each consumer passes
-//      its OWN uniforms (uCoverL in the merge programs,
-//      uLayerCover in the live display).
+//      mask), slbPair (symmetric pair weight), slbCover (the
+//      blurred layer cover) and slbProduct (D-05: the 16-tap gather
+//      of the RAW cover times the RAW channel — one blurred PRODUCT
+//      for every committed channel, RGBA so the ink pair and the
+//      relief share it). No helper returns a separately blurred
+//      channel. Each consumer passes its OWN uniforms (uCoverL in
+//      the merge programs, uLayerCover in the live display).
 //   2. Exactly four consumers reference the snippet: the three
 //      merge programs (merge / cover / relief) and the LIVE
 //      displaySource(true); displaySource(false) — the export and
@@ -27,7 +28,8 @@
 //      m(p) = clamp(2·(1 − coverMean9(p)), 0, 1), out-of-sheet
 //      mask taps reading cover 0 and out-of-sheet channel taps
 //      DROPPED (never clamp-to-edge). The uBlurOn early return keeps
-//      Edge blur 0 byte-identical (raw sample, no extra work).
+//      Edge blur 0 byte-identical (raw product, no gather), and the
+//      merge's neutral branch is the shipped mix verbatim.
 //   4. The merge-side `layerAEff` derives from slbCover and the
 //      live display's `layerCover` local is assigned FROM slbCover,
 //      so the live gate, the live aEff and the commit read ONE
@@ -116,31 +118,31 @@ describe('the shared snippet: ONE edge-blur kernel, four consumers', () => {
       ['displayLayerFS', displayLayerFS],
     ] as const) {
       expect(src.includes('float slbMask(sampler2D coverTex, vec2 uv)'), `${name} lacks the rim mask`).toBe(true)
-      expect(src.includes('float slbChannel(sampler2D tex, sampler2D coverTex, vec2 uv, float mC)'), `${name} lacks the gather`).toBe(true)
+      expect(src.includes('vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)'), `${name} lacks the product gather`).toBe(true)
       expect(src.includes('float slbCover(sampler2D coverTex, vec2 uv)'), `${name} lacks the blurred cover`).toBe(true)
     }
     // The export/bake path (and every other program) never sees the snippet.
     expect(displayFS.includes('slbMask')).toBe(false)
-    expect(displayFS.includes('slbLayer')).toBe(false)
+    expect(displayFS.includes('slbProduct')).toBe(false)
     expect(displayFS.includes('uBlurOn')).toBe(false)
     expect(displayFS.includes('uBlurRadius')).toBe(false)
   })
 
-  it('each site passes its own sampler uniforms for both gather arguments', () => {
+  it('each site passes its own sampler uniforms to the product gather', () => {
     // Merge programs name the layer film's cover uCoverL…
     for (const src of [strokeLayerMergeFS, strokeLayerCoverFS, strokeLayerReliefFS]) {
       expect(src.includes('float layerAEff(vec2 uv){')).toBe(true)
       expect(src.includes('slbCover(uCoverL, uv)')).toBe(true)
     }
-    // …the ink pair and the relief go through the gathers themselves.
-    expect(strokeLayerMergeFS.includes('slbLayer(uLayerA, uCoverL, uv, mC)')).toBe(true)
-    expect(strokeLayerMergeFS.includes('slbLayer(uLayerB, uCoverL, uv, mC)')).toBe(true)
-    expect(strokeLayerReliefFS.includes('slbChannel(uReliefL, uCoverL, uv, mC)')).toBe(true)
+    // …the ink pair and the relief go through the product gathers themselves.
+    expect(strokeLayerMergeFS.includes('slbProduct(uLayerA, uCoverL, uv)')).toBe(true)
+    expect(strokeLayerMergeFS.includes('slbProduct(uLayerB, uCoverL, uv)')).toBe(true)
+    expect(strokeLayerReliefFS.includes('slbProduct(uReliefL, uCoverL, uv)')).toBe(true)
     // The live display names the same four textures uLayer*.
     expect(displayLayerFS.includes('float layerCover = clamp(slbCover(uLayerCover, uv), 0.0, 1.0);')).toBe(true)
-    expect(displayLayerFS.includes('slbLayer(uLayerA, uLayerCover, uv, mC)')).toBe(true)
-    expect(displayLayerFS.includes('slbLayer(uLayerB, uLayerCover, uv, mC)')).toBe(true)
-    expect(displayLayerFS.includes('slbChannel(uLayerRelief, uLayerCover, uv, slbMask(uLayerCover, uv))')).toBe(true)
+    expect(displayLayerFS.includes('slbProduct(uLayerA, uLayerCover, uv)')).toBe(true)
+    expect(displayLayerFS.includes('slbProduct(uLayerB, uLayerCover, uv)')).toBe(true)
+    expect(displayLayerFS.includes('slbProduct(uLayerRelief, uLayerCover, uv)')).toBe(true)
   })
 })
 
@@ -148,13 +150,17 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
   it('defines the four helpers exactly once with their shipped signatures', () => {
     expect(countOccurrences(SHADERS, 'float slbMask(sampler2D coverTex, vec2 uv)')).toBe(1)
     expect(countOccurrences(SHADERS, 'float slbPair(float mC, float mT)')).toBe(1)
-    expect(countOccurrences(SHADERS, 'float slbChannel(sampler2D tex, sampler2D coverTex, vec2 uv, float mC)')).toBe(1)
     expect(countOccurrences(SHADERS, 'float slbCover(sampler2D coverTex, vec2 uv)')).toBe(1)
-    // The vec4 sibling: the RGBA ink pair shares ONE set of tap masks
-    // (a sampler parameter cannot be component-swizzled in GLSL).
-    expect(countOccurrences(SHADERS, 'vec4 slbLayer(sampler2D tex, sampler2D coverTex, vec2 uv, float mC)')).toBe(1)
+    // D-05: ONE product gather for every committed channel — the RGBA ink
+    // pair and the scalar relief (read .x) share it, and no helper returns a
+    // separately blurred channel (the per-factor slbChannel/slbLayer are gone).
+    expect(countOccurrences(SHADERS, 'vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)')).toBe(1)
+    expect(countOccurrences(SHADERS, 'slbChannel')).toBe(0)
+    expect(countOccurrences(SHADERS, 'slbLayer')).toBe(0)
     // The pair weight is symmetric — the mass-conserving form.
     expect(countOccurrences(SHADERS, 'return 0.5 * (mC + mT);')).toBe(1)
+    // The raw product: cover × channel, multiplied BEFORE the pair weight.
+    expect(countOccurrences(SHADERS, 'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')).toBe(1)
     // Both gathers carry the 16 ring taps (r/2 and r, eight directions).
     expect(countOccurrences(SHADERS, 'for (int i = 0; i < 16; i++){')).toBe(2)
     expect(countOccurrences(SHADERS, 'float a = float(i % 8) * 0.7853981633974483;')).toBe(2)
@@ -181,6 +187,34 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     // One early return in the mask, one in each gather.
     expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return 0.0;')).toBe(1)
     expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return v;')).toBe(2)
+  })
+
+  it('commits the blurred PRODUCT through the direct film law and the relief union', () => {
+    // D-05: film_out = (1 − aEff)·film_S + weight·blur(a0·channel0), with the
+    // contribution taken from slbProduct (raw cover × raw channel, then the
+    // pair weight) — never a separately blurred channel.
+    expect(strokeLayerMergeFS.includes('vec4 contributionA = weight * slbProduct(uLayerA, uCoverL, uv);')).toBe(true)
+    expect(strokeLayerMergeFS.includes('vec4 contributionB = weight * slbProduct(uLayerB, uCoverL, uv);')).toBe(true)
+    expect(strokeLayerMergeFS.includes('oA = (inkA + fixedA) * (1.0 - aEff) + contributionA - fixedA;')).toBe(true)
+    expect(
+      strokeLayerMergeFS.includes('max((inkB.a + fixedB.a) * (1.0 - aEff) + contributionB.a - fixedB.a, 0.0)'),
+    ).toBe(true)
+    // The relief union carries the same blurred product (weight·blur(a0·r0)).
+    expect(
+      strokeLayerReliefFS.includes(
+        'texture(uReliefS, uv).x + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x',
+      ),
+    ).toBe(true)
+    // Edge blur 0 never gathers: the neutral branch after the D-05 block is
+    // the shipped mix verbatim, so the pre-change bytes are reproduced.
+    const blurBranch = strokeLayerMergeFS.indexOf('if (uBlurOn > 0.0){')
+    const directLaw = strokeLayerMergeFS.indexOf('oA = (inkA + fixedA) * (1.0 - aEff) + contributionA - fixedA;')
+    const neutral = strokeLayerMergeFS.indexOf('// The shipped neutral path, verbatim')
+    expect(blurBranch).toBeGreaterThanOrEqual(0)
+    expect(directLaw).toBeGreaterThan(blurBranch)
+    expect(neutral).toBeGreaterThan(directLaw)
+    expect(strokeLayerMergeFS.includes('oA = mix(inkA + fixedA, layerA, aEff) - fixedA;')).toBe(true)
+    expect(strokeLayerMergeFS.includes('max(mix(inkB.a + fixedB.a, layerB.a, aEff) - fixedB.a, 0.0)')).toBe(true)
   })
 
   it('re-expresses aEff on the blurred cover in the merge and the live display', () => {

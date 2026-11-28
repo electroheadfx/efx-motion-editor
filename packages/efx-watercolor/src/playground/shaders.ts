@@ -2040,12 +2040,11 @@ float lateralWeight(float amount){
 
 /**
  * quick 261128-r9p — THE STROKE LAYER'S EDGE BLUR (Edge blur / Edge blur
- * falloff). A READ FILTER at the silhouette, never a deposit change and never
- * a separate pass: every layer value the four consumers read is fetched
- * through these helpers. The kernel is the 261128-pfd pair-symmetric masked
- * gather applied to the layer's own channels: for a channel value v at uv,
+ * falloff), law D-05. A READ FILTER at the silhouette, never a deposit change
+ * and never a separate pass. The kernel is the 261128-pfd pair-symmetric
+ * masked gather applied to the layer's raw fields: for a field x at uv,
  *
- *     out = v + Σ over the 16 ring taps j of pair_j · (1/16) · (v_j − v)
+ *     blur(x)(uv) = x(uv) + Σ over the 16 ring taps j of pair_j · (1/16) · (x(tap_j) − x(uv))
  *
  * with taps at radii r/2 and r in eight directions, and
  * pair_j = ½·(m(uv) + m(tap_j)). pair is symmetric in (i, j) with symmetric
@@ -2053,22 +2052,28 @@ float lateralWeight(float amount){
  * redistributes, never erodes — and every output is a convex mix of the
  * centre and the local hull, so no peak rises.
  *
+ * D-05 (the artist's law; the per-factor gather measured −9.9 % stroke
+ * absorbance): what is committed is the blurred PRODUCT of the RAW weight and
+ * the RAW channel — blur(a0·channel0), NEVER the product of two separately
+ * blurred fields blur(a0)·blur(channel0), which loses the covariance and
+ * erodes mass. `slbProduct` is that ONE gather for every committed channel:
+ * it multiplies the raw cover by the raw channel BEFORE the pair weight and
+ * returns the blurred product (vec4, so the RGBA ink pair and the scalar
+ * relief share it — the relief reads .x). `slbCover` is the blurred cover
+ * alone, the ONE weight the sheet attenuation and the cover union use. No
+ * helper returns a separately blurred channel.
+ *
  * The rim mask (D-03): m(p) = clamp(2·(1 − coverMean9(p, reach)), 0, 1),
  * where coverMean9 is the raw cover at the centre plus the 8 directions at
  * the reach radius. Reach grows with Edge blur falloff. An out-of-sheet tap
- * reads cover 0 for the mask and is DROPPED from the channel sum (its term
+ * reads cover 0 for the mask and is DROPPED from every sum (its term
  * contributes 0) — never clamp-to-edge, which would duplicate the border
  * paint.
  *
- * The cover is never scaled to fake a blur: it is blurred as its own channel
- * through slbCover, and the ink absorbance (A and B) and the relief each go
- * through the identical kernel, so K/S stays valid. `slbLayer` is the vec4
- * form of slbChannel for the two ink attachments (four channels share ONE set
- * of tap masks); the float form serves the single-channel cover and relief.
- *
- * NEUTRAL BY BRANCH: uBlurOn is 0 whenever the Edge-blur amount is 0, and
- * every helper returns its raw sample verbatim at that branch, so Edge blur 0
- * dispatches no extra arithmetic and reproduces the pre-change bytes.
+ * NEUTRAL BY BRANCH: uBlurOn is 0 whenever the Edge-blur amount is 0, every
+ * helper returns its raw product verbatim at that branch, and the merge's
+ * neutral branch is the shipped mix itself, so Edge blur 0 dispatches no
+ * gather and reproduces the pre-change bytes.
  */
 export const STROKE_LAYER_BLUR = `
 uniform float uBlurOn;      // 1 while Edge blur > 0; 0 is the neutral branch
@@ -2094,36 +2099,38 @@ float slbPair(float mC, float mT){
   return 0.5 * (mC + mT);
 }
 
-vec4 slbLayer(sampler2D tex, sampler2D coverTex, vec2 uv, float mC){
-  vec4 v = texture(tex, uv);
+// The blurred cover alone: the ONE weight (aEff = lateralWeight·slbCover).
+float slbCover(sampler2D coverTex, vec2 uv){
+  float v = texture(coverTex, uv).x;
   if (uBlurOn <= 0.0) return v;
-  vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));
-  vec4 sum = vec4(0.0);
-  for (int i = 0; i < 16; i++){
-    float a = float(i % 8) * 0.7853981633974483;           // π/4
-    vec2 tap = uv + vec2(cos(a), sin(a)) * ring * (i < 8 ? 0.5 : 1.0);
-    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
-    sum += slbPair(mC, slbMask(coverTex, tap)) * (texture(tex, tap) - v);
-  }
-  return v + sum * (1.0 / 16.0);
-}
-
-float slbChannel(sampler2D tex, sampler2D coverTex, vec2 uv, float mC){
-  float v = texture(tex, uv).x;
-  if (uBlurOn <= 0.0) return v;
+  float mC = slbMask(coverTex, uv);
   vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));
   float sum = 0.0;
   for (int i = 0; i < 16; i++){
     float a = float(i % 8) * 0.7853981633974483;           // π/4
     vec2 tap = uv + vec2(cos(a), sin(a)) * ring * (i < 8 ? 0.5 : 1.0);
     if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
-    sum += slbPair(mC, slbMask(coverTex, tap)) * (texture(tex, tap).x - v);
+    sum += slbPair(mC, slbMask(coverTex, tap)) * (texture(coverTex, tap).x - v);
   }
   return v + sum * (1.0 / 16.0);
 }
 
-float slbCover(sampler2D coverTex, vec2 uv){
-  return slbChannel(coverTex, coverTex, uv, slbMask(coverTex, uv));
+// The ONE committed-channel gather (D-05): the raw cover multiplies the raw
+// channel BEFORE the pair weight, so the output is blur(a0·channel0) — a
+// blurred product, never the product of two blurred fields.
+vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){
+  vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);
+  if (uBlurOn <= 0.0) return v;
+  float mC = slbMask(coverTex, uv);
+  vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 16; i++){
+    float a = float(i % 8) * 0.7853981633974483;           // π/4
+    vec2 tap = uv + vec2(cos(a), sin(a)) * ring * (i < 8 ? 0.5 : 1.0);
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    sum += slbPair(mC, slbMask(coverTex, tap)) * (texture(coverTex, tap).x * texture(channelTex, tap) - v);
+  }
+  return v + sum * (1.0 / 16.0);
 }`;
 
 /**
@@ -2230,13 +2237,18 @@ void main(){
  *
  * No band value, no seed, no fit and no granulation division enters here. The
  * display's granulation `k` and 5-tap film blur are the compositor's own
- * steps, applied once to whatever this stores — so the merge is POINTWISE and
- * the layer's feather noise survives verbatim.
+ * steps, applied once to whatever this stores — so the merge is POINTWISE
+ * while the Edge blur is off, and the layer's feather noise survives verbatim.
  *
- * Two exact endpoints skip the mix: aEff >= 1 − 1e-4 writes the layer's raw
- * storage, and aEff <= 1e-4 copies the sheet's raw ink through (the merge
- * renders into ink.write and the whole rect is blitted back, so every texel
- * must be written).
+ * quick 261128-r9p (D-05): while Edge blur is on, the committed contribution
+ * is the blurred PRODUCT of the raw weight and the raw channel,
+ * weight·blur(a0·channel0) — one rim mask serves the whole RGBA pair — and
+ * the film law reads `film_out = (1 − aEff)·film_S + weight·blur(a0·channel0)`.
+ * Two exact endpoints skip the mix: aEff >= 1 − 1e-4 writes the law's limit
+ * weight·blur(a0·channel0), and aEff <= 1e-4 copies the sheet's raw ink
+ * through (the merge renders into ink.write and the whole rect is blitted
+ * back, so every texel must be written). uBlurOn 0 takes the shipped mix
+ * verbatim, so Edge blur 0 reproduces the pre-change bytes exactly.
  */
 export const strokeLayerMergeFS = `${HEADER}precision highp int;
 uniform sampler2D uInkA, uInkB, uFixedA, uFixedB, uLayerA, uLayerB;
@@ -2252,14 +2264,35 @@ void main(){
   vec4 inkB = texture(uInkB, uv);
   vec4 fixedA = texture(uFixedA, uv);
   vec4 fixedB = texture(uFixedB, uv);
-  // quick 261128-r9p: every layer channel goes through the ONE edge-blur
-  // kernel; one rim mask serves the whole RGBA pair. At uBlurOn 0 these are
-  // the raw texture reads.
-  float mC = slbMask(uCoverL, uv);
-  vec4 layerA = slbLayer(uLayerA, uCoverL, uv, mC);
-  vec4 layerB = slbLayer(uLayerB, uCoverL, uv, mC);
 
-  // The two exact endpoints need no mix at all.
+  // D-05: the committed contribution is the blurred PRODUCT blur(a0·channel0)
+  // of the raw cover and the raw channel; a0 carries the global weight, so
+  // the contribution is weight·slbProduct. Never a separately blurred channel.
+  if (uBlurOn > 0.0){
+    float weight = lateralWeight(uEdgeFade);
+    vec4 contributionA = weight * slbProduct(uLayerA, uCoverL, uv);
+    vec4 contributionB = weight * slbProduct(uLayerB, uCoverL, uv);
+    if (aEff >= 1.0 - 1e-4){
+      oA = contributionA - fixedA;
+      oB = vec4(contributionB.rgb - fixedB.rgb, max(contributionB.a, 0.0) - fixedB.a);
+      return;
+    }
+    if (aEff <= 1e-4){
+      oA = inkA;
+      oB = inkB;
+      return;
+    }
+    // film_out = (1 − aEff)·film_S + weight·blur(a0·channel0), in storage form.
+    oA = (inkA + fixedA) * (1.0 - aEff) + contributionA - fixedA;
+    oB = vec4(
+      (inkB.rgb + fixedB.rgb) * (1.0 - aEff) + contributionB.rgb - fixedB.rgb,
+      max((inkB.a + fixedB.a) * (1.0 - aEff) + contributionB.a - fixedB.a, 0.0));
+    return;
+  }
+
+  // The shipped neutral path, verbatim: Edge blur 0 never gathers.
+  vec4 layerA = texture(uLayerA, uv);
+  vec4 layerB = texture(uLayerB, uv);
   if (aEff >= 1.0 - 1e-4){
     oA = layerA - fixedA;
     oB = vec4(layerB.rgb - fixedB.rgb, max(layerB.a, 0.0) - fixedB.a);
@@ -2270,11 +2303,6 @@ void main(){
     oB = inkB;
     return;
   }
-
-  // ONE component-wise lerp in pigment space: the film the sheet will show is
-  // mix(sheet film, layer film, aEff), written back in storage form. S is
-  // clamped at its floor (it is the deposit's scattering, never a display
-  // band). At aEff 1 / 0 the endpoints above already returned.
   oA = mix(inkA + fixedA, layerA, aEff) - fixedA;
   oB = vec4(
     mix(inkB.rgb + fixedB.rgb, layerB.rgb, aEff) - fixedB.rgb,
@@ -2293,7 +2321,12 @@ void main(){
   o0 = vec4(1.0 - (1.0 - texture(uCoverS, uv).x) * (1.0 - layerAEff(uv)));
 }`;
 
-/** The merge's thickness union: `relief_out = relief_S + aEff · relief_L`. */
+/**
+ * The merge's thickness union. Shipped law: `relief_out = relief_S + aEff ·
+ * relief_L`; quick 261128-r9p (D-05) reads `relief_out = relief_S +
+ * weight·blur(a0·relief0)` while Edge blur is on, so the committed thickness
+ * carries the same blurred product as the ink pair.
+ */
 export const strokeLayerReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uReliefS, uReliefL;
@@ -2302,11 +2335,12 @@ ${STROKE_LAYER_BLUR}
 ${STROKE_LAYER_ALPHA}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
-  // quick 261128-r9p: the layer's thickness goes through the same edge-blur
-  // kernel as its ink and cover, so the committed relief matches the sheet's
-  // softened silhouette.
-  float mC = slbMask(uCoverL, uv);
-  o0 = vec4(texture(uReliefS, uv).x + layerAEff(uv) * slbChannel(uReliefL, uCoverL, uv, mC));
+  if (uBlurOn > 0.0){
+    // D-05: the blurred PRODUCT of the raw weight and the raw thickness.
+    o0 = vec4(texture(uReliefS, uv).x + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
+    return;
+  }
+  o0 = vec4(texture(uReliefS, uv).x + layerAEff(uv) * texture(uReliefL, uv).x);
 }`;
 
 // Paper, generated per document and whenever the paper is changed, in two passes.
@@ -2717,7 +2751,9 @@ uniform float uEdgeFade;              // the global transparency amount`
   // band fit, no granulation division and no pre-blur re-encode the sheet;
   // the display's own 5-tap film soften is the only spatial step in either
   // state. The merge's other two committed fields are lit here the same way:
-  // relief_out = relief_S + layerAeff·relief_L, and the underlay's cover =
+  // relief_out = relief_S + layerAeff·relief_L (quick 261128-r9p: while Edge
+  // blur is on, weight·blur(a0·relief0) — the same blurred product as the
+  // merge's relief pass), and the underlay's cover =
   // 1 − (1 − cover_S)(1 − layerAeff).
   float layerAeff = 0.0;
   {
@@ -2725,13 +2761,16 @@ uniform float uEdgeFade;              // the global transparency amount`
     // so the spill texels render live exactly as the merge commits them.
     float layerCover = clamp(slbCover(uLayerCover, uv), 0.0, 1.0);
     if (layerCover > 1e-4){
-      // The same edge-blur kernel as the three merge programs, instantiated
-      // on the display's own uniforms. At uBlurOn 0 both are raw reads.
-      float mC = slbMask(uLayerCover, uv);
-      vec4 layerInk = slbLayer(uLayerA, uLayerCover, uv, mC);
-      vec4 layerB4 = slbLayer(uLayerB, uLayerCover, uv, mC);
-      vec3 layerBands = layerB4.rgb;
-      float layerScatter = layerB4.a;
+      // quick 261128-r9p (D-05): the committed contribution is the blurred
+      // PRODUCT of the raw weight and the raw channel, weight·blur(a0·c) —
+      // never a separately blurred channel. It enters as the delta on the
+      // shipped mix: mix + weight·(blur(a0·c) − a0·c), which is that law
+      // exactly (aEff = weight·a0) and is the shipped mix at uBlurOn 0.
+      vec4 rawInk = texture(uLayerA, uv);
+      vec4 rawB4 = texture(uLayerB, uv);
+      vec4 layerInk = rawInk;
+      vec3 layerBands = rawB4.rgb;
+      float layerScatter = rawB4.a;
       if (uFilmBlur > 0.0){
         vec2 dx = vec2(uTexel.x, 0.0), dy = vec2(0.0, uTexel.y);
         layerInk = mix(layerInk, (layerInk + texture(uLayerA, uv - dx) + texture(uLayerA, uv + dx)
@@ -2747,9 +2786,12 @@ uniform float uEdgeFade;              // the global transparency amount`
       // The SAME lateralWeight the merge's layerAEff calls: one GLOBAL
       // transparency amount, uniform over the stroke (2026-11-27).
       layerAeff = clamp(lateralWeight(uEdgeFade) * layerCover, 0.0, 1.0);
-      a = mix(a, layerInk, layerAeff);
-      b = mix(b, layerBands, layerAeff);
-      scatter = mix(scatter, layerScatter, layerAeff);
+      float weight = lateralWeight(uEdgeFade);
+      vec4 blurInk = weight * (slbProduct(uLayerA, uLayerCover, uv) - layerCover * rawInk);
+      vec4 blurB = weight * (slbProduct(uLayerB, uLayerCover, uv) - layerCover * rawB4);
+      a = mix(a, layerInk, layerAeff) + k * blurInk;
+      b = mix(b, layerBands, layerAeff) + k * blurB.rgb;
+      scatter = mix(scatter, layerScatter, layerAeff) + k * blurB.a;
     }
   }`
     : '';
@@ -2759,7 +2801,7 @@ uniform float uEdgeFade;              // the global transparency amount`
   // the rim is a lighting term, never part of the band law.
   const reliefAt = (uv: string) =>
     layer
-      ? `texture(uRelief, ${uv}).x + layerAeff * slbChannel(uLayerRelief, uLayerCover, ${uv}, slbMask(uLayerCover, ${uv}))`
+      ? `texture(uRelief, ${uv}).x + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
       : `texture(uRelief, ${uv}).x`;
   // The underlay's attenuation reads the committed coverage UNIONED with the
   // live layer's own cover (the merge's pass-2 law).

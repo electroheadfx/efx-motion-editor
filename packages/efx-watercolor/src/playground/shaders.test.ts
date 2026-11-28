@@ -188,9 +188,12 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     expect((displayLayerFS.match(/float lateralWeight\(/g) ?? []).length).toBe(1)
     expect(displayLayerFS.includes(weight)).toBe(true)
     expect(coverUnion.includes('1.0 - (1.0 - texture(uCoverS, uv).x) * (1.0 - layerAEff(uv))')).toBe(true)
-    // quick 261128-r9p: the layer's thickness goes through the edge-blur
-    // kernel (slbChannel), so the committed relief matches the softened rim.
-    expect(reliefUnion.includes('texture(uReliefS, uv).x + layerAEff(uv) * slbChannel(uReliefL, uCoverL, uv, mC)')).toBe(true)
+    // quick 261128-r9p (D-05): while Edge blur is on, the layer's thickness is
+    // the blurred PRODUCT weight·blur(a0·relief0) — slbProduct, the same gather
+    // the ink pair commits — so the committed relief matches the softened rim.
+    expect(reliefUnion.includes('texture(uReliefS, uv).x + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x')).toBe(true)
+    // The shipped union is the neutral branch, verbatim.
+    expect(reliefUnion.includes('texture(uReliefS, uv).x + layerAEff(uv) * texture(uReliefL, uv).x')).toBe(true)
   })
 
   it('writes the layer film as two attachments: the cover lerp and the MIN lateral field', () => {
@@ -224,10 +227,14 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     // The global law, through the SAME shared function the merge uses.
     pin('layerAeff = clamp(lateralWeight(uEdgeFade) * layerCover, 0.0, 1.0);')
     // THE live law: the same coefficient mix the merge commits, applied to
-    // the display's own film states (blur, then k) BEFORE the reconstruction.
-    pin('a = mix(a, layerInk, layerAeff);')
-    pin('b = mix(b, layerBands, layerAeff);')
-    pin('scatter = mix(scatter, layerScatter, layerAeff);')
+    // the display's own film states (blur, then k) BEFORE the reconstruction,
+    // plus quick 261128-r9p's D-05 delta: weight·(blur(a0·c) − a0·c), the
+    // blurred PRODUCT on the shipped mix (zero where Edge blur is off).
+    pin('a = mix(a, layerInk, layerAeff) + k * blurInk;')
+    pin('b = mix(b, layerBands, layerAeff) + k * blurB.rgb;')
+    pin('scatter = mix(scatter, layerScatter, layerAeff) + k * blurB.a;')
+    pin('vec4 blurInk = weight * (slbProduct(uLayerA, uLayerCover, uv) - layerCover * rawInk);')
+    pin('vec4 blurB = weight * (slbProduct(uLayerB, uLayerCover, uv) - layerCover * rawB4);')
     // quick 261128-r9p: the local is the BLURRED layer cover (slbCover), so
     // the surviving gate and aEff literals below stay true by construction —
     // the provenance moves to the blur helper, pinned here.
@@ -242,16 +249,17 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     expect(count(displayFS), 'the shipped basis block appears exactly once').toBe(1)
     expect(displayLayerFS.includes('displayBasisBands')).toBe(false)
     // The mix is the field the reconstruction reads: layer mix -> rgb -> basis.
-    const mixAt = displayLayerFS.indexOf('a = mix(a, layerInk, layerAeff);')
+    const mixAt = displayLayerFS.indexOf('a = mix(a, layerInk, layerAeff) + k * blurInk;')
     const rgbAt = displayLayerFS.indexOf('vec3 rgb = vec3(0.0);')
     expect(mixAt).toBeGreaterThanOrEqual(0)
     expect(rgbAt).toBeGreaterThan(mixAt)
     expect(displayLayerFS.indexOf(basis)).toBeGreaterThan(rgbAt)
     // The two committed union fields stay on the same weight.
     pin('float cov = clamp(1.0 - (1.0 - texture(uCover, uv).x) * (1.0 - layerAeff), 0.0, 1.0);')
-    // quick 261128-r9p: the live relief reads the blurred layer thickness
-    // through the same slbChannel/slbMask the merge programs instantiate.
-    pin('texture(uRelief, uv).x + layerAeff * slbChannel(uLayerRelief, uLayerCover, uv, slbMask(uLayerCover, uv))')
+    // quick 261128-r9p (D-05): while Edge blur is on the live relief reads the
+    // blurred PRODUCT weight·blur(a0·relief0) through the same slbProduct the
+    // merge's relief pass instantiates; the shipped union is the blur-off arm.
+    pin('texture(uRelief, uv).x + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, uv).x : layerAeff * texture(uLayerRelief, uv).x)')
   })
 
   it('leaves the shipped displayFS and gather programs free of the layer', () => {
