@@ -41,12 +41,15 @@
 //       openingHalfOffsetPx is an erosion-SHAPE reading now owned by bar 4,
 //       not an extent verdict here.
 //   (4) THE BODY PERFORATES PROGRESSIVELY. bodyErosionPct — the share of
-//       INTERIOR across-profile rows (|offset| / radiusPx <= FN_ERODE_BAND)
-//       below half the profile peak — is NON-DECREASING across 20 -> 40 ->
-//       60 -> 100, state 100 sits at least EROSION_MIN_GAIN points above
-//       state 20 (the full break-up perforates the body strongly), and
-//       state 0 is at most state 20 (the clean edge is SOLID). The
-//       openingHalfOffsetPx is printed for diagnosis but is NOT a verdict.
+//       INTERIOR TEXELS (every analysed column of every interior profile row)
+//       below half the profile peak — is NON-DECREASING across the DRIVEN
+//       states 40 -> 60 -> 100 (slider 20 is the NEUTRAL program: a step
+//       across that boundary compares two permutations, not two drives),
+//       state 100 sits at least EROSION_MIN_GAIN points above state 20 (the
+//       full break-up perforates the body strongly), and state 0 is at most
+//       state 20 (the clean edge is SOLID). The readout is per TEXEL because
+//       row means wash dense fine perforation out; the openingHalfOffsetPx is
+//       printed for diagnosis but is NOT a verdict.
 //   (5) THE FOOTPRINT SURVIVES. State 100's measuredHalfWidthPx AND
 //       outerExtentPx each keep at least FOOTPRINT_SHARE of the slider-20
 //       BASE cell — the footprint the brush actually paints at this Feather,
@@ -109,6 +112,11 @@ const READ_EPSILON = 0.011
 /** Bar 4: state 100 perforates at least this many POINTS of the interior
  *  beyond state 20 (the full break-up's strong body-erosion gain). */
 const EROSION_MIN_GAIN = 15
+/** Bar 4 monotonicity slack (points): bodyErosionPct is a TEXEL share, so it
+ *  carries the paper grain's own openness (~2-3 % in every state); a
+ *  sub-point dip between neighbouring states is raster noise, not a law
+ *  break. The visible law (strong perforation at 100) rides the gain. */
+const EROSION_MONOTONE_SLACK = 1
 /** Bar 5: state 100 keeps this share of the BASE cell's extents, and of the
  *  base look's share of the clean cell — the mark keeps the brush's width. */
 const FOOTPRINT_SHARE = 0.9
@@ -434,22 +442,26 @@ let bar4Checks = 0
 for (const size of sizes) {
   for (const feather of feathers) {
     if (!(feather > 0)) continue // bar 6 owns the Feather-0 sweep
-    const ordered = noises
-      .filter((noise) => noise >= 20)
+    // Monotonicity rides the DRIVEN states only (40 -> 60 -> 100): slider 20
+    // is the NEUTRAL program — a different permutation with its own
+    // silhouette — so a step across the 20 boundary compares two programs,
+    // not two drives. The law's rise is measured where the law runs.
+    const DRIVEN = noises.filter((noise) => noise > 20)
+    const ordered = DRIVEN
       .map((noise) => cells.get(`s${size}-f${feather}-n${noise}`))
       .filter((cell) => cell !== undefined)
     const state0 = cells.get(`s${size}-f${feather}-n0`)
     const state20 = cells.get(`s${size}-f${feather}-n20`)
     const state100 = cells.get(`s${size}-f${feather}-n100`)
     if (state20 === undefined || state100 === undefined) continue
-    if (ordered.length !== noises.filter((noise) => noise >= 20).length) continue
+    if (ordered.length !== DRIVEN.length) continue
     bar4Checks += 1
-    // Non-decreasing body erosion across 20 -> 40 -> 60 -> 100.
+    // Non-decreasing body erosion across the driven states 40 -> 60 -> 100.
     for (let i = 1; i < ordered.length; i += 1) {
       const previous = ordered[i - 1].fn.bodyErosionPct
       const current = ordered[i].fn.bodyErosionPct
       if (num(previous) === null || num(current) === null) continue // renderCell named the FAIL
-      if (current < previous - READ_EPSILON) {
+      if (current < previous - EROSION_MONOTONE_SLACK) {
         fail(
           `${ordered[i].gate}: the body erosion fell from slider ${ordered[i - 1].noise} ` +
             `(${fixed(previous)} %) to slider ${ordered[i].noise} (${fixed(current)} %) — ` +

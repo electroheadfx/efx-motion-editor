@@ -4,12 +4,12 @@
 //  The shipped law (re-shaped 2026-11-28 from the 2026-11-27 delivery) is a
 //  THRESHOLD break-up that keeps the brush's ORIGINAL footprint at every
 //  slider value: the lateral front's full-drive target rides the silhouette
-//  (it never moves inward as the slider rises), and the strong erosion is an
-//  amplitude/perforation rise across the WHOLE interior — ragged full-depth
-//  holes and specks distributed out to the original footprint. It stays
-//  threshold-only (inked or open paper, never a depth fade) and the mark
-//  never paints beyond the shipped base silhouette. The artist's re-index
-//  (2026-11-27k) fixes the slider's meaning:
+//  (it never moves inward as the slider rises), and the strong erosion is a
+//  DENSE, FINE perforation across the whole body — a network of small
+//  full-depth holes, never a smooth straight core and never a few big bites.
+//  It stays threshold-only (inked or open paper, never a depth fade) and the
+//  mark never paints beyond the shipped base silhouette. The artist's
+//  re-index (2026-11-27k) fixes the slider's meaning:
 //
 //     0    a CLEAN edge — the shipped Feather raggedness scaled to zero
 //     20   the delivered BASE look — the neutral program, byte-identical
@@ -354,27 +354,28 @@ describe('the Spec 11 law in BRISTLE_GATHER', () => {
     // the slider rises. A carved texel is open paper, never a paler deposit.
     const declarations = BRISTLE_GATHER.match(/float carve = clamp\(cloudMix\(/g) ?? []
     expect(declarations.length, 'one carve declaration').toBe(1)
-    // The carve is a BAND (artist ruling 2026-11-28, refined the same day):
-    // the core gate (0 below uN 0.15, full by 0.35) keeps a continuous centre
-    // band the length of the stroke, and the rim taper (0 from uN 0.86) keeps
-    // the perforation off the silhouette the footprint law protects.
+    // The carve is DENSE and FINE (artist ruling 2026-11-28, re-tuned the
+    // same day): the field runs at 2.5x the document scale and the rim taper
+    // (0 from uN 0.90) keeps the perforation off the silhouette the footprint
+    // law protects. No core gate — a smooth straight core is the rejected
+    // look; the body stays connected through HOLE DENSITY instead.
     expect(
       BRISTLE_GATHER.match(
-        /float carve = clamp\(cloudMix\(css \+ 89\.0\) \* 4\.0 \+ 0\.5, 0\.0, 1\.0\)\s*\* smoothstep\(0\.15, 0\.35, uN\) \* \(1\.0 - smoothstep\(0\.70, 0\.86, uN\)\);/,
+        /float carve = clamp\(cloudMix\(css \* 2\.5 \+ 89\.0\) \* 4\.0 \+ 0\.5, 0\.0, 1\.0\)\s*\* \(1\.0 - smoothstep\(0\.70, 0\.90, uN\)\);/,
       ),
-      'the carve is a band: core gate + rim taper',
+      'the carve is a dense fine field with a rim taper',
     ).not.toBeNull()
     // Gated by uFeatherNoise (the DRIVE uniform), never the clean-edge twin.
-    // ×1.8 is the flank amplitude (the shared LIFT alone reaches only half the
-    // coverage range here).
+    // 0.65 keeps the holes small and dense; a higher amplitude breaks the
+    // mark into islands.
     expect(BRISTLE_GATHER).toContain(
-      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 1.8;',
+      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 0.72;',
     )
     const bandAdd = BRISTLE_GATHER.indexOf(
       'featherShift += uFeather * uFeatherNoiseLift * band * spray;',
     )
     const carveAdd = BRISTLE_GATHER.indexOf(
-      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 1.8;',
+      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 0.72;',
     )
     const spikes = BRISTLE_GATHER.indexOf('float spikeField = cloudMix(css * 0.8 + 41.0);')
     const floor = BRISTLE_GATHER.indexOf('featherShift = max(featherShift, shippedShift);')

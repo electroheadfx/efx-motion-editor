@@ -7148,9 +7148,37 @@ function lineProfileSet(engine: WatercolorEngine): Record<string, unknown> {
     (ridgeX1 - ridgeX0) / Math.max(1, RIDGE_STATIONS - 1),
   )
 
+  // The interior OPEN share (2026-11-28b): the share of interior TEXELS —
+  // rows inside the interior span, every analysed column — below half the
+  // profile peak. Row MEANS wash dense fine perforation out (many small holes
+  // average back into the body), so the fine feather-noise break-up is read
+  // per texel. Additive: no existing field changes.
+  let openTexels = 0
+  let interiorTexels = 0
+  const peakDarkAll = dark.reduce((m, v) => Math.max(m, v), 0)
+  for (let i = 0; i < offsets.length; i += 1) {
+    const o = offsets[i]!
+    if (o < interiorSpan[0] || o > interiorSpan[1]) continue
+    const gy = centre + o
+    if (gy < 0 || gy >= dh) continue
+    const cr = dh - 1 - gy
+    for (let x = px0; x < px1; x += 1) {
+      const i4 = (cr * dw + x) * 4
+      const d = 1 - Math.min(tData[i4]!, tData[i4 + 1]!, tData[i4 + 2]!) / 255
+      interiorTexels += 1
+      if (d < 0.5 * peakDarkAll) openTexels += 1
+    }
+  }
+  const interiorOpen = {
+    span: interiorSpan,
+    sharePct: interiorTexels > 0 ? round2((100 * openTexels) / interiorTexels) : null,
+    texels: interiorTexels,
+  }
+
   return {
     centreRow: centre,
     peakCover: round4(peakCover),
+    interiorOpen,
     interior: {
       span: interiorSpan,
       cover: stat(cover, interiorSpan[0], interiorSpan[1]),
@@ -8116,10 +8144,6 @@ const FN_FEATURE_RUN_MIN_PX = 2
 const FN_FEATURE_FLOOR = Math.max(0.004, 1 / 255)
 /** The silhouette's own extent: the last row at 5 % of the body peak. */
 const FN_OUTER_FRACTION = 0.05
-/** The body-erosion band (2026-11-28): |offset| / radiusPx at or below this
- *  share of the ENGINE radius counts as interior — the whole-body
- *  perforation the re-shaped law measures, beside variationByBand's bands. */
-const FN_ERODE_BAND = 0.66
 /** The crop reads every size at the same RELATIVE scale (2.5 half-widths). */
 const FN_CROP_SCALE = 4.0
 const FN_CROP_MIN_HALF = 64
@@ -8270,21 +8294,19 @@ function featherNoiseMetrics(
   const openingClamped = plusOpen === null || minusOpen === null
   const openingHalfOffsetPx = ((plusOpen ?? maxPlus) + (minusOpen ?? maxMinus)) / 2
 
-  // The body-erosion share (2026-11-28): the share (0..100) of INTERIOR
-  // across-profile rows whose mean dark sits below half the profile peak —
-  // the whole-body threshold perforation the re-shaped law measures. Interior
-  // is |offset| / radiusPx <= FN_ERODE_BAND: the ENGINE's own radius (the
-  // same reference variationByBand uses), never a per-state measured width.
-  // A zero-row denominator is reported null, never fabricated.
-  let interiorRows = 0
-  let erodedRows = 0
-  for (let i = 0; i < offsets.length; i += 1) {
-    const u = radiusPx > 0 ? Math.abs(offsets[i]!) / radiusPx : Number.POSITIVE_INFINITY
-    if (u > FN_ERODE_BAND) continue
-    interiorRows += 1
-    if (dark[i]! < halfPeak) erodedRows += 1
-  }
-  const bodyErosionPct = interiorRows > 0 ? round2((100 * erodedRows) / interiorRows) : null
+  // The body-erosion share (2026-11-28, re-based 2026-11-28b): the share
+  // (0..100) of interior TEXELS — every analysed column of every interior
+  // profile row — whose darkness sits below half the profile peak. Row MEANS
+  // wash dense fine perforation back into the body (many small holes average
+  // out), so the fine break-up is read per texel. The reading comes from the
+  // line profile's own `interiorOpen`, computed on the SAME raster the rest
+  // of this readout uses; a missing profile is reported null, never
+  // fabricated.
+  const interiorOpen = profile?.['interiorOpen'] as
+    | { sharePct?: number | null }
+    | undefined
+  const bodyErosionPct =
+    typeof interiorOpen?.sharePct === 'number' ? interiorOpen.sharePct : null
 
   // The grain distribution: RMS of the profile's high-pass inside the three
   // lateral bands (u = |offset| / halfWidthPx; core [0, 0.33), mid

@@ -150,18 +150,18 @@ runs. The breakup is a THRESHOLD law in the gather — a texel is inked at full
 carried paint or open paper, never a paler deposit — and the mark KEEPS THE
 BRUSH'S ORIGINAL FOOTPRINT at every slider value: the lateral front rides the
 silhouette at full drive instead of moving inward, and the strong erosion is
-a BAND — the flanks perforate while a continuous CORE band survives the length
-of the stroke:
+a DENSE, FINE perforation across the whole body — a network of small holes
+that keeps the mark connected, never a smooth straight core and never a few
+big bites:
 
     uN       = clamp(lateral / BRISTLE_LAYER_EDGE, 0, 1)   // the SAME lateral coordinate
     front    = mix(0.88, 1.00, drive) + cloudMix(css) * 0.30
     envelope = smoothstep(front - 0.04, front + 0.04, uN)
     featherShift += uFeather * LIFT * envelope            // rim fray (no inward collapse)
     featherShift += uFeather * LIFT * band * spray        // contained fringe specks
-    carve    = clamp(cloudMix(css + 89.0) * 4.0 + 0.5, 0.0, 1.0)
-                 * smoothstep(0.15, 0.35, uN)             // core gate: the middle band survives
-                 * (1.0 - smoothstep(0.70, 0.86, uN))     // rim taper: never the silhouette
-    featherShift += uFeather * LIFT * drive * carve * 1.8 // flank perforation at full drive
+    carve    = clamp(cloudMix(css * 2.5 + 89.0) * 4.0 + 0.5, 0.0, 1.0)
+                 * (1.0 - smoothstep(0.70, 0.90, uN))     // rim taper: never the silhouette
+    featherShift += uFeather * LIFT * drive * carve * 0.65 // dense fine hole network at full drive
     featherShift -= uFeather * LIFT * envelope * 0.90 * spike
     featherShift -= uFeather * spike * reach              // sparse peaks cancel erosion
     featherShift = max(featherShift, shippedShift)       // never paint beyond the base mark
@@ -172,9 +172,10 @@ sampling of that same field at the document scale. The footprint floor lets the
 chips and the carve shape the interior but never paint beyond the base
 silhouette. Gate: `uFeather > 0` (Feather 0 inert). NEVER a depth fade, a front
 that moves inward with the slider (it shrank the mark and was rejected), a
-single smooth erosion field (the rejected "noodle" shrink) or a uniform fine
-chip field (the rejected "animal fur"); the 3-noise mix is the approved
-character.
+single smooth erosion field (the rejected "noodle" shrink), a smooth straight
+core with a spared middle band (the rejected 2026-11-28 second cut — the core
+must carry the same dense holes as the rest) or a uniform fine chip field (the
+rejected "animal fur"); the 3-noise mix is the approved character.
 
 **Feather falloff** reuses the same shape language: ONE exponent map
 (`edgeFalloffExponent`, `2^(2·b − 1)`, 0.5 = shipped, `pow` skipped at exactly
