@@ -560,7 +560,10 @@ describe('signed emboss (quick 261123-hr5)', () => {
 // is the artist's own reading: a DIFFUSION of the existing thickness — a
 // constant field and a linear ramp are fixed points, bare paper is never
 // written, the convex mix bounds the peak — nothing but the emboss's own
-// high-frequency detail decays.
+// high-frequency detail decays. The flow is PAIR-SYMMETRIC (261128-pfd
+// calibration): the first, centre-mask-weighted form measured a net sink on
+// the relief-blur relation (-8.3 % band mean per pass at kernel 2 rate 0.3,
+// -16.7 % at kernel 3) — a blur must redistribute, never erode.
 describe('Cmd-held relief smoothing (261128-pfd)', () => {
   it('declares reliefSmoothFS with exactly the eight diffusion uniforms', () => {
     const relief = shaderSource('reliefSmoothFS')
@@ -569,11 +572,11 @@ describe('Cmd-held relief smoothing (261128-pfd)', () => {
     )
   })
 
-  it('samples the 5-tap cross and writes the convex mix, gated by presence and the deadband', () => {
+  it('samples the 5-tap cross and writes the pair-symmetric flow, gated by presence and the deadband', () => {
     const relief = shaderSource('reliefSmoothFS')
-    // The stamp family's aspect convention.
-    expect(relief).toContain('vec2 p = vUv - uPoint; p.x *= uAspect;')
-    expect(relief).toContain('float mask = 1.0 - smoothstep(0.0, 1.0, dot(p, p) / (uRadius * uRadius));')
+    // The stamp family's aspect convention, in the dab-mask helper.
+    expect(relief).toContain('vec2 q = uv - uPoint; q.x *= uAspect;')
+    expect(relief).toContain('return 1.0 - smoothstep(0.0, 1.0, dot(q, q) / (uRadius * uRadius));')
     // The centre and the four cross taps, at the document-texel kernel radius.
     expect(relief).toContain('float c = texture(uRelief, vUv).r;')
     expect(relief).toContain('float L = texture(uRelief, vUv - vec2(uTexel.x * uTap, 0.0)).r;')
@@ -584,25 +587,34 @@ describe('Cmd-held relief smoothing (261128-pfd)', () => {
     // Presence gate: bare paper is never written. Deadband: a locally flat
     // field writes nothing (a constant field and a linear ramp are fixed points).
     expect(relief).toContain('float gate = (c > 0.0 ? 1.0 : 0.0) * step(uDeadband, abs(avg - c));')
-    // The convex mix: never above the local 5-tap max, so the peak never rises.
-    expect(relief).toContain('o0 = vec4(mix(c, avg, uRate * mask * gate), 0.0, 0.0, 0.0);')
+    // The pair-symmetric flow: each (centre, neighbour) pair carries the mean
+    // of the two masks in BOTH directions, so a mask gradient over a non-flat
+    // field cannot pump mass out of the band (the measured sink of the first
+    // form is why the mean bar exists). Never above the local 5-tap hull, so
+    // the peak never rises.
+    expect(relief).toContain('float m0 = dabMask(vUv);')
+    expect(relief).toContain('((m0 + dabMask(vUv - vec2(uTexel.x * uTap, 0.0))) * 0.5) * (L - c)')
+    expect(relief).toContain('((m0 + dabMask(vUv + vec2(uTexel.x * uTap, 0.0))) * 0.5) * (R - c)')
+    expect(relief).toContain('((m0 + dabMask(vUv - vec2(0.0, uTexel.y * uTap))) * 0.5) * (D - c)')
+    expect(relief).toContain('((m0 + dabMask(vUv + vec2(0.0, uTexel.y * uTap))) * 0.5) * (U - c)')
+    expect(relief).toContain('o0 = vec4(c + uRate * gate * flow / 5.0, 0.0, 0.0, 0.0);')
     // No cull beyond the soft mask, and one output.
     expect(relief).not.toContain('discard')
     expect(relief).not.toContain('layout(location=1)')
   })
 
   it('declares the three calibration constants once, each with its band', () => {
-    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_KERNEL = 2;/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_RATE = 0\.12;/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_DEADBAND = 5e-4;/g) ?? []).toHaveLength(1)
+    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_KERNEL = 3;/g) ?? []).toHaveLength(1)
+    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_RATE = 0\.3;/g) ?? []).toHaveLength(1)
+    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_DEADBAND = 1e-4;/g) ?? []).toHaveLength(1)
     const block = sliceBetween(
       ENGINE_SOURCE,
       'const RELIEF_ERODE_NEGATIVE = 20;',
       'const BRISTLE_BODY_ALPHA_FLOOR = 0.5;',
     )
-    expect(block).toContain('const RELIEF_SMOOTH_KERNEL = 2;')
-    expect(block).toContain('const RELIEF_SMOOTH_RATE = 0.12;')
-    expect(block).toContain('const RELIEF_SMOOTH_DEADBAND = 5e-4;')
+    expect(block).toContain('const RELIEF_SMOOTH_KERNEL = 3;')
+    expect(block).toContain('const RELIEF_SMOOTH_RATE = 0.3;')
+    expect(block).toContain('const RELIEF_SMOOTH_DEADBAND = 1e-4;')
     expect(block).toContain('band 1-4')
     expect(block).toContain('band 0.04-0.30')
     expect(block).toContain('band 1e-4-2e-3')

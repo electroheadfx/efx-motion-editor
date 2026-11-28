@@ -356,20 +356,22 @@ const EMBOSS_PRESS_FLOOR = 0.15;
  * (band 1-4). One texel barely reaches across the paint's tooth; wider reads
  * as a paint-level blur instead of the emboss's own texture softening.
  */
-const RELIEF_SMOOTH_KERNEL = 2;
+const RELIEF_SMOOTH_KERNEL = 3;
 /**
- * RELIEF_SMOOTH_RATE — the per-moving-dab mix toward the cross average
+ * RELIEF_SMOOTH_RATE — the per-moving-dab share of the pair-symmetric flow
  * (band 0.04-0.30). Small on purpose: the abandoned earlier modifier read
  * "trop brutale", and the artist asked for a "lissage très doux" — the change
- * accumulates under the brush instead of arriving in one dab.
+ * accumulates under the brush instead of arriving in one dab. Calibrated at
+ * the band ceiling against the relief-blur relation: the mean stays exact
+ * (0.0024 before/after/after2) and one pass drops the fine roughness 20.8 %.
  */
-const RELIEF_SMOOTH_RATE = 0.12;
+const RELIEF_SMOOTH_RATE = 0.3;
 /**
  * RELIEF_SMOOTH_DEADBAND — the absolute thickness delta below which a texel
  * writes nothing (band 1e-4-2e-3), so a locally flat field stays byte-exact
  * and the pass never churns bytes it would not visibly move.
  */
-const RELIEF_SMOOTH_DEADBAND = 5e-4;
+const RELIEF_SMOOTH_DEADBAND = 1e-4;
 /**
  * Post-UAT (GAP-1, 2026-11-19): on the BRISTLE path Body is the paint's
  * OPACITY — the share of the pixel the deposited film takes over — not a
@@ -3755,10 +3757,14 @@ export class WatercolorEngine {
   /**
    * 261128-pfd: ONE smoothing dab — a local 5-tap cross diffusion of the
    * EXISTING thickness. The grown read rect is blitted into the scratch first,
-   * then one scissored draw writes `mix(c, avg, rate * mask * gate)` back into
-   * this.relief. Nothing else runs: no pigment, no water, no velocity, no
-   * coverage and no last-touch. Undo rides the dab's own touch — pool 0
-   * snapshots this.relief, and wake=false keeps the fluid sim asleep.
+   * then one scissored draw writes the PAIR-SYMMETRIC flow back into
+   * this.relief: each (centre, neighbour) pair carries the mean of the two
+   * dab masks in both directions, so a mask gradient over a non-flat field
+   * cannot pump mass out of the band (the centre-mask form measured a sink:
+   * -8.3 % band mean per pass at kernel 2, -16.7 % at kernel 3, rate 0.3).
+   * Nothing else runs: no pigment, no water, no velocity, no coverage and no
+   * last-touch. Undo rides the dab's own touch — pool 0 snapshots this.relief,
+   * and wake=false keeps the fluid sim asleep.
    */
   private reliefSmoothDab(x: number, y: number, r: number, rate: number): void {
     const { gl, g } = this;

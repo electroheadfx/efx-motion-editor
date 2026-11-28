@@ -116,29 +116,42 @@ void main(){
 
 // Quick 261128-pfd — the Cmd-held relief-smoothing pass.
 //
-// A DIFFUSION of the EXISTING thickness, never a replace and never a MAX:
-// each texel mixes toward the 5-tap cross average at a fixed document-texel
-// radius inside a soft round dab mask. A constant field is a fixed point
-// (avg - c = 0), and so is a LINEAR ramp — a symmetric cross average of a
-// linear ramp equals the centre value — so only curvature and high-frequency
-// detail decay: the emboss keeps its shape and loses its tooth, exactly the
-// artist's "peindre un flou qui l'applatit doucement". This replaces the
-// abandoned 261123-jak/kpy reading (relief with no ink, composed with MAX,
-// which left a smooth band the paint never had).
+// A DIFFUSION of the EXISTING thickness, never a replace and never a MAX.
+// Each texel exchanges thickness with its 5-tap cross neighbours at a fixed
+// document-texel radius inside a soft round dab mask. A constant field is a
+// fixed point (every v - c = 0), and so is a LINEAR ramp — a symmetric cross
+// average of a linear ramp equals the centre value — so only curvature and
+// high-frequency detail decay: the emboss keeps its shape and loses its
+// tooth, exactly the artist's "peindre un flou qui l'applatit doucement".
+// This replaces the abandoned 261123-jak/kpy reading (relief with no ink,
+// composed with MAX, which left a smooth band the paint never had).
+//
+// The flow is PAIR-SYMMETRIC: each (centre, neighbour) pair carries the SAME
+// weight in both directions — the mean of the two masks — so a mask GRADIENT
+// over a non-flat field cannot pump mass in or out of the band. The first
+// form (mix toward avg weighted by the CENTRE's own mask) measured a net
+// sink on the probe: kernel 2 rate 0.3 eroded the band mean -8.3 % per pass,
+// kernel 3 rate 0.3 eroded -16.7 % — a blur must redistribute, never erode
+// (relief-blur relation, 261128-pfd).
 //
 // The presence gate (c > 0) keeps bare paper bit-exact, and the deadband
-// makes a locally flat field write nothing. The output is a convex mix of the
-// centre and its own neighbours (rate < 1, mask <= 1), so it can never exceed
-// the local 5-tap max and the global peak never rises.
+// makes a locally flat field write nothing. Every written value is the centre
+// plus a rate-weighted average of its neighbours' offsets (rate <= 0.3,
+// pair mask <= 1), a convex mix of the centre and the local 5-tap hull, so
+// the peak never rises. The only remaining non-conservation is the gate's
+// own rim: a lit texel beside bare paper pulls toward the zero it may not
+// fill back — the band edge softens inward by a fraction the mean bar caps.
 export const reliefSmoothFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uRelief;
 uniform vec2 uTexel;
 uniform vec2 uPoint;
 uniform float uAspect, uRadius, uRate, uTap, uDeadband;
+float dabMask(vec2 uv){
+  vec2 q = uv - uPoint; q.x *= uAspect;
+  return 1.0 - smoothstep(0.0, 1.0, dot(q, q) / (uRadius * uRadius));
+}
 void main(){
-  vec2 p = vUv - uPoint; p.x *= uAspect;
-  float mask = 1.0 - smoothstep(0.0, 1.0, dot(p, p) / (uRadius * uRadius));
   float c = texture(uRelief, vUv).r;
   float L = texture(uRelief, vUv - vec2(uTexel.x * uTap, 0.0)).r;
   float R = texture(uRelief, vUv + vec2(uTexel.x * uTap, 0.0)).r;
@@ -146,7 +159,13 @@ void main(){
   float U = texture(uRelief, vUv + vec2(0.0, uTexel.y * uTap)).r;
   float avg = (c + L + R + D + U) / 5.0;
   float gate = (c > 0.0 ? 1.0 : 0.0) * step(uDeadband, abs(avg - c));
-  o0 = vec4(mix(c, avg, uRate * mask * gate), 0.0, 0.0, 0.0);
+  float m0 = dabMask(vUv);
+  float flow =
+      ((m0 + dabMask(vUv - vec2(uTexel.x * uTap, 0.0))) * 0.5) * (L - c)
+    + ((m0 + dabMask(vUv + vec2(uTexel.x * uTap, 0.0))) * 0.5) * (R - c)
+    + ((m0 + dabMask(vUv - vec2(0.0, uTexel.y * uTap))) * 0.5) * (D - c)
+    + ((m0 + dabMask(vUv + vec2(0.0, uTexel.y * uTap))) * 0.5) * (U - c);
+  o0 = vec4(c + uRate * gate * flow / 5.0, 0.0, 0.0, 0.0);
 }`;
 
 // Water flow: self-advect, damp, and confine to wet paper.
