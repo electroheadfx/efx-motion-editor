@@ -247,12 +247,12 @@ The carve adds ONE `cloudMix` sampling (12 `valueNoise` taps) per gather fragmen
 
 None.
 
-## Live UAT — UNCLAIMED (the artist's eye is the only look gate)
+## Live UAT — APPROVED (2026-11-28, "approbated UAT")
 
-1. Live during a stroke at Feather noise 100 — the mark keeps the brush's width, a continuous band survives down the middle, and the flanks are strongly chewed with ragged holes and specks reaching the original silhouette (compare with the two reference images).
-2. At 40 and 60 the breakup is progressively lighter and the mark never narrows.
-3. 0 is the clean edge and 20 the unchanged base look.
-4. After settle and one forced re-render the committed stroke reads the same as the live one.
-5. Leave/reopen a key — the stroke shows the same law.
+1. PASSED — live at Feather noise 100 the mark keeps the brush's width with dense fine holes across the whole body.
+2. PASSED — 40 and 60 are progressively lighter and the mark never narrows.
+3. PASSED — 0 is the clean edge and 20 the unchanged base look.
+4. PASSED — live and committed read the same after settle.
+5. PASSED — leave/reopen keeps the same law.
 
-No UAT row is claimed as passed.
+The look is signed off; no follow-up is queued for this quick.

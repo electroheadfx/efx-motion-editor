@@ -135,7 +135,7 @@ is the stroke's own film, not a pull toward the under; colour pickup rides the
 layer's ink. The sheet path keeps the shipped smear arm.
 
 **Feather noise — the shipped threshold law (UAT approved 2026-11-27;
-footprint law re-shaped 2026-11-28).** The
+footprint and dense-breakup laws re-shaped 2026-11-28, UAT approved).** The
 slider is re-indexed around the shipped look: **0 = clean edge**, **20 = the
 shipped base (default)**, 40 light, 60 medium, **100 full breakup**; linear
 between anchors. In `bristles.ts`:
