@@ -1,7 +1,7 @@
 ---
 phase: 64-medium-engine
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-11-28T17:18:40Z
+generated_at: 2026-11-28T18:40:24Z
 recall_status: ok
 ---
 
