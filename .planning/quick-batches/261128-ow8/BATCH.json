@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "batch_id": "261128-ow8",
+  "created_at": "2026-11-28T16:55:28.457Z",
+  "options": {},
+  "base_revision": "bdbd984446a4c757f19b72e753cb74203da2fca7",
+  "head_revision": "ec86902783b57bcc4ab014aa1a1b6c83f8fdf370",
+  "items": [
+    {
+      "quick_id": "261128-ow9",
+      "client_id": null,
+      "description": "Task 1 — packages/efx-watercolor/src/playground/dryMedia.test.ts: Pen 1B shares ACRYLIC_RESPONSE_PHYSICS (roughness 0.4, approved 2026-11-27). Set DRY_IDS = ['bristle-round','pen'] and update the stale comments. Keep every shader pin. Gate: `pnpm --dir packages/efx-watercolor exec vitest run` all green. Commit one atomic commit. TEST-ONLY: no changes to brushes.ts, aquarelleRecordState.ts, documentLightGesture.ts, physicPaintBridge.ts. Do not weaken or delete assertions. vitest run only, never watch.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "packages/efx-watercolor/src/playground/dryMedia.test.ts"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "1792f9bdb0a7c4e15534fe30e00930c2bffaeb0d",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-owa",
+      "client_id": null,
+      "description": "Task 2 — app/src/components/physic-paint/view/brushGroupMedium.test.ts: the Pen landing bag now lands sizePx 10, grain 25, load 100, pickup 0, opacity 100 (edgeFade 0), dry 0, feather 100, featherNoise 60, featherFalloff 0, emboss 0, colour #333537 (approved 2026-11-27). Give the Pen test its own bag expectation; keep the record for only the keys the Pen bag does not name; keep the record-then-bag ordering, the two-spread-write and one-id laws. Replace the stale `feather = 85` expectation with the bag's 100. Gate: `pnpm --dir app exec vitest run` all green. Commit one atomic commit. TEST-ONLY: no changes to brushes.ts, aquarelleRecordState.ts, documentLightGesture.ts, physicPaintBridge.ts. Do not weaken or delete assertions. vitest run only, never watch.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "app/src/components/physic-paint/view/brushGroupMedium.test.ts"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "275a4eb8a8224743989714ee31b5d08c178de452",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-owb",
+      "client_id": null,
+      "description": "Task 3 — app/src/components/physic-paint/engine/documentLightGesture.test.ts: the drag `[90, 130]` lands on DEFAULT_LIGHT.azimuth, so null is correct. Derive the end azimuth from DEFAULT_LIGHT (e.g. (DEFAULT_LIGHT.azimuth + 25) % 360) so it can never coincide; keep the purity/id assertions. Gate: `pnpm --dir app exec vitest run` all green. Commit one atomic commit. TEST-ONLY: no changes to documentLightGesture.ts. Do not weaken or delete assertions. vitest run only, never watch.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "app/src/components/physic-paint/engine/documentLightGesture.test.ts"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "24c205ad0db2b3c34b574420c7221e7a37664adf",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-owc",
+      "client_id": null,
+      "description": "Task 4 — app/src/lib/physicPaintBridge.test.ts: make the bounded-wait test deterministic under full-suite load (the 5 s wait is advanced by fake timers before `window.setTimeout` is reached). Advance with a pattern that runs timers scheduled during the import (e.g. Promise.all + vi.runAllTimersAsync), no config/timeout change. Reproduce by running the full app suite twice. Gate: `pnpm --dir app exec vitest run` all green, twice. Commit one atomic commit. TEST-ONLY: no changes to physicPaintBridge.ts. Do not weaken or delete assertions. vitest run only, never watch.",
+      "status": "complete",
+      "depends_on": [
+        "261128-owa",
+        "261128-owb"
+      ],
+      "planned_files": [
+        "app/src/lib/physicPaintBridge.test.ts"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 1,
+      "commit": "3f6475e2ca5d48d20df386f9357bbb53910b6e2f",
+      "failure_reason": null
+    }
+  ]
+}
