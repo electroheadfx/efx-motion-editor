@@ -1,0 +1,278 @@
+// ============================================================
+//  quick 261128-r9p — the Edge-blur law pins.
+//
+//  Family: source-scan on the existing setup (the relief.test.ts
+//  precedent) — vitest has no WebGL2, so the look law cannot be
+//  executed here; what a source scan CAN prove is pinned below, and
+//  the byte-level proof lives in the probe: the neutral pair
+//  (`--gate 261128-r9p-post` vs `261128-r9p-pre`), the structural
+//  gate, and the seven-bar `edgeBlur.mjs` sweep over the real engine.
+//
+//  Laws pinned here:
+//   1. ONE GLSL snippet `STROKE_LAYER_BLUR` (defined exactly once)
+//      with the four sampler-parameterized helpers slbMask (rim
+//      mask), slbPair (symmetric pair weight), slbChannel (the
+//      two-sampler 16-tap gather) and slbCover (the blurred layer
+//      cover), plus the vec4 sibling slbLayer the RGBA ink pair
+//      shares one set of tap masks through. Each consumer passes
+//      its OWN uniforms (uCoverL in the merge programs,
+//      uLayerCover in the live display).
+//   2. Exactly four consumers reference the snippet: the three
+//      merge programs (merge / cover / relief) and the LIVE
+//      displaySource(true); displaySource(false) — the export and
+//      bake path — carries none of it.
+//   3. The kernel is the 261128-pfd pair-symmetric masked gather:
+//      16 ring taps at r/2 and r in eight directions, w = 1/16,
+//      pair_j = ½·(m(uv) + m(tap_j)), a cover-derived rim mask
+//      m(p) = clamp(2·(1 − coverMean9(p)), 0, 1), out-of-sheet
+//      mask taps reading cover 0 and out-of-sheet channel taps
+//      DROPPED (never clamp-to-edge). The uBlurOn early return keeps
+//      Edge blur 0 byte-identical (raw sample, no extra work).
+//   4. The merge-side `layerAEff` derives from slbCover and the
+//      live display's `layerCover` local is assigned FROM slbCover,
+//      so the live gate, the live aEff and the commit read ONE
+//      blurred cover.
+//   5. `layerStrokeActive` is the OR gate (edgeFade > 0 OR
+//      edgeBlur > 0) with the smoothRelief exclusion, the brush-tool
+//      test and the bristle-response test intact.
+//   6. `edgeBlurUniforms` binds uBlurOn / uBlurRadius / uBlurReach /
+//      uBlurSheet at the calibrated values and is called by the live
+//      display and all three merge draws.
+//   7. `commitLayer` grows the merge rect by the ceil'd radius plus
+//      one, clamps it to the sheet, and calls touch(expanded, false)
+//      BEFORE mergeStrokeLayer(expanded) so the spill is protected
+//      for undo without waking the fluid sim.
+//   8. The calibration constants equal the shipped values inside
+//      their declared bands (radius band 16..32, reach band 32..64).
+//   9. The Task-1 data surface is present: both canonical params
+//      map /100, both medium records carry the keys, and the two
+//      acrylic-only rows carry the exact labels.
+// ============================================================
+
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import {
+  displayFS,
+  displayLayerFS,
+  strokeLayerCoverFS,
+  strokeLayerMergeFS,
+  strokeLayerReliefFS,
+} from './shaders'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
+const SHADERS_SOURCE = readFileSync(resolve(HERE, 'shaders.ts'), 'utf8')
+const PARAMS_SOURCE = readFileSync(resolve(HERE, 'params.ts'), 'utf8')
+const MEDIUMS_SOURCE = readFileSync(resolve(HERE, 'mediums.ts'), 'utf8')
+const VISIBILITY_SOURCE = readFileSync(
+  resolve(HERE, '..', '..', '..', '..', 'app/src/components/physic-paint/view/aquarelleParamVisibility.ts'),
+  'utf8',
+)
+
+/** Remove block and line comments so prose can neither satisfy nor trip a pin. */
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, '')
+}
+
+const ENGINE = stripComments(ENGINE_SOURCE)
+const SHADERS = stripComments(SHADERS_SOURCE)
+
+/** Slice the source between two literal anchors; throws when absent. */
+function sliceBetween(source: string, startAnchor: string, endAnchor: string): string {
+  const start = source.indexOf(startAnchor)
+  expect(start, `anchor not found: ${startAnchor}`).toBeGreaterThanOrEqual(0)
+  const end = source.indexOf(endAnchor, start + startAnchor.length)
+  expect(end, `anchor not found after start: ${endAnchor}`).toBeGreaterThan(start)
+  return source.slice(start, end)
+}
+
+/** Count non-overlapping occurrences, so "one definition" is arithmetic. */
+function countOccurrences(source: string, needle: string): number {
+  let count = 0
+  let from = source.indexOf(needle)
+  while (from >= 0) {
+    count += 1
+    from = source.indexOf(needle, from + needle.length)
+  }
+  return count
+}
+
+describe('the shared snippet: ONE edge-blur kernel, four consumers', () => {
+  it('defines STROKE_LAYER_BLUR exactly once and interpolates it exactly four times', () => {
+    expect(countOccurrences(SHADERS, 'export const STROKE_LAYER_BLUR = ')).toBe(1)
+    // Three merge programs + the displaySource(true) prefix. No fifth site.
+    expect(countOccurrences(SHADERS, '${STROKE_LAYER_BLUR}')).toBe(4)
+  })
+
+  it('the four consumers carry the same helpers; displaySource(false) carries none', () => {
+    for (const [name, src] of [
+      ['strokeLayerMergeFS', strokeLayerMergeFS],
+      ['strokeLayerCoverFS', strokeLayerCoverFS],
+      ['strokeLayerReliefFS', strokeLayerReliefFS],
+      ['displayLayerFS', displayLayerFS],
+    ] as const) {
+      expect(src.includes('float slbMask(sampler2D coverTex, vec2 uv)'), `${name} lacks the rim mask`).toBe(true)
+      expect(src.includes('float slbChannel(sampler2D tex, sampler2D coverTex, vec2 uv, float mC)'), `${name} lacks the gather`).toBe(true)
+      expect(src.includes('float slbCover(sampler2D coverTex, vec2 uv)'), `${name} lacks the blurred cover`).toBe(true)
+    }
+    // The export/bake path (and every other program) never sees the snippet.
+    expect(displayFS.includes('slbMask')).toBe(false)
+    expect(displayFS.includes('slbLayer')).toBe(false)
+    expect(displayFS.includes('uBlurOn')).toBe(false)
+    expect(displayFS.includes('uBlurRadius')).toBe(false)
+  })
+
+  it('each site passes its own sampler uniforms for both gather arguments', () => {
+    // Merge programs name the layer film's cover uCoverL…
+    for (const src of [strokeLayerMergeFS, strokeLayerCoverFS, strokeLayerReliefFS]) {
+      expect(src.includes('float layerAEff(vec2 uv){')).toBe(true)
+      expect(src.includes('slbCover(uCoverL, uv)')).toBe(true)
+    }
+    // …the ink pair and the relief go through the gathers themselves.
+    expect(strokeLayerMergeFS.includes('slbLayer(uLayerA, uCoverL, uv, mC)')).toBe(true)
+    expect(strokeLayerMergeFS.includes('slbLayer(uLayerB, uCoverL, uv, mC)')).toBe(true)
+    expect(strokeLayerReliefFS.includes('slbChannel(uReliefL, uCoverL, uv, mC)')).toBe(true)
+    // The live display names the same four textures uLayer*.
+    expect(displayLayerFS.includes('float layerCover = clamp(slbCover(uLayerCover, uv), 0.0, 1.0);')).toBe(true)
+    expect(displayLayerFS.includes('slbLayer(uLayerA, uLayerCover, uv, mC)')).toBe(true)
+    expect(displayLayerFS.includes('slbLayer(uLayerB, uLayerCover, uv, mC)')).toBe(true)
+    expect(displayLayerFS.includes('slbChannel(uLayerRelief, uLayerCover, uv, slbMask(uLayerCover, uv))')).toBe(true)
+  })
+})
+
+describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
+  it('defines the four helpers exactly once with their shipped signatures', () => {
+    expect(countOccurrences(SHADERS, 'float slbMask(sampler2D coverTex, vec2 uv)')).toBe(1)
+    expect(countOccurrences(SHADERS, 'float slbPair(float mC, float mT)')).toBe(1)
+    expect(countOccurrences(SHADERS, 'float slbChannel(sampler2D tex, sampler2D coverTex, vec2 uv, float mC)')).toBe(1)
+    expect(countOccurrences(SHADERS, 'float slbCover(sampler2D coverTex, vec2 uv)')).toBe(1)
+    // The vec4 sibling: the RGBA ink pair shares ONE set of tap masks
+    // (a sampler parameter cannot be component-swizzled in GLSL).
+    expect(countOccurrences(SHADERS, 'vec4 slbLayer(sampler2D tex, sampler2D coverTex, vec2 uv, float mC)')).toBe(1)
+    // The pair weight is symmetric — the mass-conserving form.
+    expect(countOccurrences(SHADERS, 'return 0.5 * (mC + mT);')).toBe(1)
+    // Both gathers carry the 16 ring taps (r/2 and r, eight directions).
+    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 16; i++){')).toBe(2)
+    expect(countOccurrences(SHADERS, 'float a = float(i % 8) * 0.7853981633974483;')).toBe(2)
+    expect(countOccurrences(SHADERS, 'vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));')).toBe(2)
+    expect(countOccurrences(SHADERS, 'sum * (1.0 / 16.0)')).toBe(2)
+  })
+
+  it('derives the rim mask from the raw cover and drops out-of-sheet taps', () => {
+    // m(p) = clamp(2·(1 − coverMean9(p)), 0, 1): centre + 8 directions.
+    expect(countOccurrences(SHADERS, 'float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);')).toBe(1)
+    expect(countOccurrences(SHADERS, 'vec2 step0 = uBlurReach / max(uBlurSheet, vec2(1.0));')).toBe(1)
+    expect(countOccurrences(SHADERS, 'return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);')).toBe(1)
+    // Mask taps outside the sheet read cover 0 (skipped, never clamped)…
+    expect(countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')).toBe(1)
+    // …and channel taps outside the sheet are DROPPED (term 0).
+    expect(countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')).toBe(2)
+  })
+
+  it('is neutral by branch: uBlurOn 0 returns the raw sample everywhere', () => {
+    expect(countOccurrences(SHADERS, 'uniform float uBlurOn;')).toBe(1)
+    expect(countOccurrences(SHADERS, 'uniform float uBlurRadius;')).toBe(1)
+    expect(countOccurrences(SHADERS, 'uniform float uBlurReach;')).toBe(1)
+    expect(countOccurrences(SHADERS, 'uniform vec2 uBlurSheet;')).toBe(1)
+    // One early return in the mask, one in each gather.
+    expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return 0.0;')).toBe(1)
+    expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return v;')).toBe(2)
+  })
+
+  it('re-expresses aEff on the blurred cover in the merge and the live display', () => {
+    for (const src of [strokeLayerMergeFS, strokeLayerCoverFS, strokeLayerReliefFS]) {
+      expect(src.includes('return clamp(lateralWeight(uEdgeFade) * slbCover(uCoverL, uv), 0.0, 1.0);')).toBe(true)
+    }
+    // The surviving display literals stay true because the local IS the
+    // blurred cover: the provenance is the pin, never a weakened literal.
+    expect(displayLayerFS.includes('float layerCover = clamp(slbCover(uLayerCover, uv), 0.0, 1.0);')).toBe(true)
+    expect(displayLayerFS.includes('if (layerCover > 1e-4){')).toBe(true)
+    expect(displayLayerFS.includes('layerAeff = clamp(lateralWeight(uEdgeFade) * layerCover, 0.0, 1.0);')).toBe(true)
+  })
+})
+
+describe('the engine: gate, uniforms, calibration, expanded commit rect', () => {
+  it('opens the layer on edgeFade OR edgeBlur with the guards intact', () => {
+    const gate = sliceBetween(ENGINE, 'private layerStrokeActive(s: Stroke): boolean {', 'private ensureLayer()')
+    expect(gate.includes('return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)')).toBe(true)
+    expect(gate.includes("&& s.tool === 'brush' && isBristleResponse(this.brush);")).toBe(true)
+    // The old single-amount form must not survive.
+    expect(gate.includes('this.params.edgeFade > 0 && s.tool')).toBe(false)
+  })
+
+  it('binds the four blur uniforms and is called by the display and the three merges', () => {
+    const bind = sliceBetween(ENGINE, 'private edgeBlurUniforms(p: Program) {', 'private layerBlend(')
+    expect(bind.includes('gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 ? 1 : 0);')).toBe(true)
+    expect(bind.includes('gl.uniform1f(p.u.uBlurRadius!, this.layerBlurRadius());')).toBe(true)
+    expect(bind.includes('gl.uniform1f(p.u.uBlurReach!, clamp(this.params.edgeBlurFalloff, 0, 1) * EDGE_BLUR_REACH_MAX);')).toBe(true)
+    expect(bind.includes('gl.uniform2f(p.u.uBlurSheet!, this.dw, this.dh);')).toBe(true)
+    expect(ENGINE.includes('return clamp(this.params.edgeBlur, 0, 1) * EDGE_BLUR_RADIUS_MAX;')).toBe(true)
+    // ONE call per consumer: display + merge + cover + relief.
+    expect(countOccurrences(ENGINE, 'this.edgeBlurUniforms(')).toBe(4)
+  })
+
+  it('declares the calibration constants inside their shipped bands', () => {
+    const radius = /export const EDGE_BLUR_RADIUS_MAX = (\d+);/.exec(ENGINE)
+    const reach = /export const EDGE_BLUR_REACH_MAX = (\d+);/.exec(ENGINE)
+    expect(radius, 'EDGE_BLUR_RADIUS_MAX declared').not.toBeNull()
+    expect(reach, 'EDGE_BLUR_REACH_MAX declared').not.toBeNull()
+    const radiusValue = Number(radius![1])
+    const reachValue = Number(reach![1])
+    // The shipped values…
+    expect(radiusValue).toBe(24)
+    expect(reachValue).toBe(40)
+    // …inside the declared retune bands (16..32 / 32..64) — no bar widened.
+    expect(radiusValue).toBeGreaterThanOrEqual(16)
+    expect(radiusValue).toBeLessThanOrEqual(32)
+    expect(reachValue).toBeGreaterThanOrEqual(32)
+    expect(reachValue).toBeLessThanOrEqual(64)
+  })
+
+  it('grows the commit rect by the ceil\'d radius plus one, saved with wake false', () => {
+    const body = sliceBetween(ENGINE, 'private commitLayer(s: Stroke) {', 'private bindLayerAlpha(')
+    expect(body.includes('const grow = Math.ceil(this.layerBlurRadius()) + 1;')).toBe(true)
+    expect(body.includes('x0: Math.max(0, rect.x0 - grow),')).toBe(true)
+    expect(body.includes('y0: Math.max(0, rect.y0 - grow),')).toBe(true)
+    expect(body.includes('x1: Math.min(this.dw, rect.x1 + grow),')).toBe(true)
+    expect(body.includes('y1: Math.min(this.dh, rect.y1 + grow),')).toBe(true)
+    // The spill tiles are protected BEFORE the merge, with the sim asleep.
+    expect(body.indexOf('this.touch(expanded, false);')).toBeGreaterThan(body.indexOf('const expanded = {'))
+    expect(body.indexOf('this.mergeStrokeLayer(expanded);')).toBeGreaterThan(
+      body.indexOf('this.touch(expanded, false);'),
+    )
+    expect(countOccurrences(body, 'this.mergeStrokeLayer(expanded);')).toBe(1)
+    // The unexpanded call site is gone — never two write paths.
+    expect(countOccurrences(ENGINE, 'this.mergeStrokeLayer(rect);')).toBe(0)
+  })
+})
+
+describe('the data surface: two canonical keys, two medium keys, two acrylic rows', () => {
+  it('maps both canonical globals through /100 with the shipped defaults', () => {
+    expect(PARAMS_SOURCE.includes('edgeBlur: clamp01(num(p.edgeBlur, d.edgeBlur) / 100),')).toBe(true)
+    expect(PARAMS_SOURCE.includes('edgeBlurFalloff: clamp01(num(p.edgeBlurFalloff, d.edgeBlurFalloff) / 100),')).toBe(true)
+  })
+
+  it('adds both keys to the twenty-key medium record', () => {
+    expect(MEDIUMS_SOURCE.includes('edgeBlur: 0,')).toBe(true)
+    expect(MEDIUMS_SOURCE.includes('edgeBlurFalloff: 50,')).toBe(true)
+    expect(MEDIUMS_SOURCE.includes('edgeBlur: DEFAULT_CANONICAL_PARAMS.edgeBlur,')).toBe(true)
+    expect(MEDIUMS_SOURCE.includes('edgeBlurFalloff: DEFAULT_CANONICAL_PARAMS.edgeBlurFalloff,')).toBe(true)
+  })
+
+  it('declares exactly the two acrylic-only rows with their exact labels', () => {
+    const table = sliceBetween(VISIBILITY_SOURCE, 'export const AQUARELLE_PARAM_ROWS', 'export function visibleAquarelleParamRows')
+    expect(table.includes("key: 'edgeBlur',")).toBe(true)
+    expect(table.includes("label: 'Edge blur',")).toBe(true)
+    expect(table.includes("key: 'edgeBlurFalloff',")).toBe(true)
+    expect(table.includes("label: 'Edge blur falloff',")).toBe(true)
+    // Acrylic-only scope: both rows sit in the paint group on BRISTLE_MEDIA.
+    expect(table.includes("label: 'Edge blur', group: 'paint', paint: BRISTLE_MEDIA")).toBe(true)
+    const falloffRow = sliceBetween(table, "key: 'edgeBlurFalloff',", '}),')
+    expect(falloffRow.includes("group: 'paint',")).toBe(true)
+    expect(falloffRow.includes('paint: BRISTLE_MEDIA,')).toBe(true)
+  })
+})

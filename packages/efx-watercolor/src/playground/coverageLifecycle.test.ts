@@ -63,7 +63,8 @@
 //      and not the other merges on one drive and leaks on the other.
 //   13. `commitLayer(s)` runs in the ending branch BEFORE the stroke is
 //      dropped and before the end callbacks, merges only the stroke it owns,
-//      and is a no-op when no layer is open. The merge itself draws once.
+//      and is a no-op when no layer is open. The merge itself draws once, on
+//      the blur-expanded rect the undo snapshot was taken over (261128-r9p).
 //   14. Every abandon path discards (never merges): clear, resetSheet,
 //      abortStroke and travel. `discardLayer` is guarded by `layerOpen` and
 //      never touches a nulled field, so a recreate path that nulls first can
@@ -72,9 +73,9 @@
 //      targets (createDocument, resizeDocument, applyWhole, restore), because
 //      `ensureLayer` skips re-allocation while any field survives; the lazy
 //      set joins `docTargets()`, so disposal and the sheet wipe reach it.
-//   16. `layerStrokeActive` reads `params.edgeFade` live and requires the
-//      bristle Brush with a bristle response — the SAME predicate at stroke
-//      start, every dab and the merge.
+//   16. `layerStrokeActive` reads `params.edgeFade` and `params.edgeBlur` live
+//      (the OR gate) and requires the bristle Brush with a bristle response —
+//      the SAME predicate at stroke start, every dab and the merge.
 //
 //   261126 — the layer's pickup leg (live UAT: yellow stayed yellow over blue)
 //   17. `bristleTouch` carries NO layer branch: the layer path stamps the same
@@ -568,9 +569,11 @@ describe('the stroke layer opens at both stroke-creation sites (261125-kvl task 
     const predicate = LAYER_STROKE_ACTIVE()
     // quick 261128-pfd: a Cmd-held relief-smoothing stroke never opens the
     // stroke layer — it diffuses the existing thickness and deposits nothing.
+    // quick 261128-r9p: the Edge-blur amount alone also opens the layer, so
+    // the shipped gate is the OR form (the pair 0/0 still opens nothing).
     expectContains(
       predicate,
-      'return !s.smoothRelief && this.params.edgeFade > 0 && s.tool === \'brush\' && isBristleResponse(this.brush);',
+      'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)\n      && s.tool === \'brush\' && isBristleResponse(this.brush);',
     )
     // Read live, never captured at open: a mid-stroke amount change moves the
     // display and the merge together.
@@ -614,9 +617,21 @@ describe('the stroke end commits the layer exactly once (261125-kvl task 5)', ()
     // A foreign stroke's layer is discarded, never merged.
     expectContains(body, 'if (this.layerStroke !== s) {')
     expectContains(body, 'this.discardLayer();')
-    expectContains(body, 'if (rect) this.mergeStrokeLayer(rect);')
+    // quick 261128-r9p: the merge receives the EXPANDED rect (grown by the
+    // ceil'd blur radius plus one, clamped to the sheet), and the spill tiles
+    // are saved for undo BEFORE the merge with wake false — one undo still
+    // restores the sheet including the spill, and the fluid sim stays asleep.
+    expectContains(body, 'const grow = Math.ceil(this.layerBlurRadius()) + 1;')
+    expectContains(body, 'x0: Math.max(0, rect.x0 - grow),')
+    expectContains(body, 'x1: Math.min(this.dw, rect.x1 + grow),')
+    expect(body.indexOf('this.touch(expanded, false);')).toBeGreaterThan(
+      body.indexOf('const expanded = {'),
+    )
+    expect(body.indexOf('this.mergeStrokeLayer(expanded);')).toBeGreaterThan(
+      body.indexOf('this.touch(expanded, false);'),
+    )
     // ONE merge call site in the commit — the counter advances by exactly one.
-    expect(countOccurrences(body, 'this.mergeStrokeLayer(rect);')).toBe(1)
+    expect(countOccurrences(body, 'this.mergeStrokeLayer(expanded);')).toBe(1)
   })
 })
 

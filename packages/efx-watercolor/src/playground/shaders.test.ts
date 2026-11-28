@@ -168,7 +168,9 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
       // lateral fade and its falloff are retired).
       pin('float lateralWeight(float amount){')
       pin('return 1.0 - clamp(amount, 0.0, 1.0);')
-      pin('return clamp(lateralWeight(uEdgeFade) * coverL, 0.0, 1.0);')
+      // quick 261128-r9p: aEff is re-expressed on the BLURRED layer cover —
+      // the same slbCover the display's layerCover local reads.
+      pin('return clamp(lateralWeight(uEdgeFade) * slbCover(uCoverL, uv), 0.0, 1.0);')
     }
     // ONE declaration of the weight in the module, and every program that
     // APPLIES the law carries that exact snippet — the live display variant
@@ -186,7 +188,9 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     expect((displayLayerFS.match(/float lateralWeight\(/g) ?? []).length).toBe(1)
     expect(displayLayerFS.includes(weight)).toBe(true)
     expect(coverUnion.includes('1.0 - (1.0 - texture(uCoverS, uv).x) * (1.0 - layerAEff(uv))')).toBe(true)
-    expect(reliefUnion.includes('texture(uReliefS, uv).x + layerAEff(uv) * texture(uReliefL, uv).x')).toBe(true)
+    // quick 261128-r9p: the layer's thickness goes through the edge-blur
+    // kernel (slbChannel), so the committed relief matches the softened rim.
+    expect(reliefUnion.includes('texture(uReliefS, uv).x + layerAEff(uv) * slbChannel(uReliefL, uCoverL, uv, mC)')).toBe(true)
   })
 
   it('writes the layer film as two attachments: the cover lerp and the MIN lateral field', () => {
@@ -224,6 +228,10 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     pin('a = mix(a, layerInk, layerAeff);')
     pin('b = mix(b, layerBands, layerAeff);')
     pin('scatter = mix(scatter, layerScatter, layerAeff);')
+    // quick 261128-r9p: the local is the BLURRED layer cover (slbCover), so
+    // the surviving gate and aEff literals below stay true by construction —
+    // the provenance moves to the blur helper, pinned here.
+    pin('float layerCover = clamp(slbCover(uLayerCover, uv), 0.0, 1.0);')
     // The skip guard: no layer mix where the layer never covered.
     pin('if (layerCover > 1e-4){')
     // ONE reconstruction (the shipped basis block, verbatim), none for the
@@ -241,7 +249,9 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     expect(displayLayerFS.indexOf(basis)).toBeGreaterThan(rgbAt)
     // The two committed union fields stay on the same weight.
     pin('float cov = clamp(1.0 - (1.0 - texture(uCover, uv).x) * (1.0 - layerAeff), 0.0, 1.0);')
-    pin('texture(uRelief, uv).x + layerAeff * texture(uLayerRelief, uv).x')
+    // quick 261128-r9p: the live relief reads the blurred layer thickness
+    // through the same slbChannel/slbMask the merge programs instantiate.
+    pin('texture(uRelief, uv).x + layerAeff * slbChannel(uLayerRelief, uLayerCover, uv, slbMask(uLayerCover, uv))')
   })
 
   it('leaves the shipped displayFS and gather programs free of the layer', () => {

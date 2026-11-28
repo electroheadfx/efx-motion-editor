@@ -521,6 +521,12 @@ const MASK_BLOCK = 16;         // texels per wet-mask cell
 const MASK_EVERY = 10;         // frames between wet-mask readbacks that trim the active rect
 const MASK_MARGIN = MASK_BLOCK + 8;
 const PROTECT_MARGIN = 24;     // texels around a dab / fill band saved for undo, where its water and pigment spread to
+// quick 261128-r9p: the Edge-blur calibration — document texels per 0..1 param.
+// Declared bands (16..32 / 32..64) are the ONLY retune range; any in-band
+// retune is recorded in the SUMMARY with its measured reason. The exports let
+// the probe's region spec and the source pins read the shipped values.
+export const EDGE_BLUR_RADIUS_MAX = 24;  // band 16..32: outer-ring radius at blur 100
+export const EDGE_BLUR_REACH_MAX = 40;   // band 32..64: rim-mask reach at falloff 100
 const DESK = [1, 1, 1];      // the table the sheet lies on (sRGB)
 const PAPER_UNITS = 1100;      // paper features are drawn for a sheet this many texels tall
 
@@ -1105,7 +1111,11 @@ export class WatercolorEngine {
   private layerStrokeActive(s: Stroke): boolean {
     // 261128-pfd: a Cmd-held smoothing stroke paints nothing — it must never
     // open (or merge) the Edge stroke layer.
-    return !s.smoothRelief && this.params.edgeFade > 0 && s.tool === 'brush' && isBristleResponse(this.brush);
+    // quick 261128-r9p: the Edge-blur amount alone also opens the layer (the
+    // filter lives inside the layer reads), so the OR is the shipped gate;
+    // the pair 0/0 still opens nothing.
+    return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)
+      && s.tool === 'brush' && isBristleResponse(this.brush);
   }
 
   /** Allocate the lazy layer targets (once per engine life, 40 B/px: the two
@@ -1193,7 +1203,24 @@ export class WatercolorEngine {
       return;
     }
     const rect = this.layerRect;
-    if (rect) this.mergeStrokeLayer(rect);
+    if (rect) {
+      // quick 261128-r9p: the blur reads taps beyond the layer's own
+      // footprint, so the commit rect grows by the ceil'd radius plus one
+      // (the spill cap) on every side, clamped to the sheet. The tiles are
+      // saved for undo BEFORE the merge with wake false: the filter never
+      // moves the fluid sim, so one undo still restores the sheet including
+      // its spill. Outside the raw footprint aEff is 0 and the merge copies
+      // the sheet verbatim, so the extra ring is a verified no-op.
+      const grow = Math.ceil(this.layerBlurRadius()) + 1;
+      const expanded = {
+        x0: Math.max(0, rect.x0 - grow),
+        y0: Math.max(0, rect.y0 - grow),
+        x1: Math.min(this.dw, rect.x1 + grow),
+        y1: Math.min(this.dh, rect.y1 + grow),
+      };
+      this.touch(expanded, false);
+      this.mergeStrokeLayer(expanded);
+    }
     this.discardLayer();
   }
 
@@ -1203,6 +1230,26 @@ export class WatercolorEngine {
   private bindLayerAlpha(p: Program) {
     const { gl } = this;
     gl.uniform1f(p.u.uEdgeFade!, clamp(this.params.edgeFade, 0, 1));
+  }
+
+  /** The Edge-blur outer-ring radius in document texels at the current
+   *  amount — the commit rect grows by this (ceil'd) plus one. */
+  private layerBlurRadius(): number {
+    return clamp(this.params.edgeBlur, 0, 1) * EDGE_BLUR_RADIUS_MAX;
+  }
+
+  /** quick 261128-r9p: the Edge-blur uniforms every layer shader reads — the
+   *  ONE filter law, bound to the three merge programs and the live display at
+   *  the same values. `uBlurOn` 0 is the neutral branch (every helper returns
+   *  its raw sample). Radius and reach are document texels: radius = amount ×
+   *  EDGE_BLUR_RADIUS_MAX (the outer ring), reach = falloff ×
+   *  EDGE_BLUR_REACH_MAX (how deep the rim mask works inward). */
+  private edgeBlurUniforms(p: Program) {
+    const { gl } = this;
+    gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 ? 1 : 0);
+    gl.uniform1f(p.u.uBlurRadius!, this.layerBlurRadius());
+    gl.uniform1f(p.u.uBlurReach!, clamp(this.params.edgeBlurFalloff, 0, 1) * EDGE_BLUR_REACH_MAX);
+    gl.uniform2f(p.u.uBlurSheet!, this.dw, this.dh);
   }
 
   /**
@@ -1271,6 +1318,7 @@ export class WatercolorEngine {
     gl.uniform1i(m.u.uCoverL!, g.bindTex(6, this.layerFilm!.tex[0]!));
     gl.uniform2f(m.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(m);
+    this.edgeBlurUniforms(m);
     g.draw(this.ink.write, rect);
     // Pass 2: `cover_out = 1 − (1 − cover_S)·(1 − aEff)`.
     const c = this.programs.strokeLayerCover;
@@ -1280,6 +1328,7 @@ export class WatercolorEngine {
     gl.uniform1i(c.u.uCoverL!, g.bindTex(1, this.layerFilm!.tex[0]!));
     gl.uniform2f(c.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(c);
+    this.edgeBlurUniforms(c);
     g.draw(this.cover.write, rect);
     // Pass 3: `relief_out = relief_S + aEff · relief_L` into the scratch.
     const r = this.programs.strokeLayerRelief;
@@ -1290,6 +1339,7 @@ export class WatercolorEngine {
     gl.uniform1i(r.u.uCoverL!, g.bindTex(2, this.layerFilm!.tex[0]!));
     gl.uniform2f(r.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(r);
+    this.edgeBlurUniforms(r);
     g.draw(this.mergeRelief!, rect);
     // Copy back — the rect only; outside it the halves already agree.
     const w = rect.x1 - rect.x0, h = rect.y1 - rect.y0;
@@ -5088,6 +5138,9 @@ export class WatercolorEngine {
       gl.uniform1i(p.u.uLayerCover, g.bindTex(12, this.layerFilm!.tex[0]));
       gl.uniform1i(p.u.uLayerRelief, g.bindTex(13, this.layerRelief!.tex[0]));
       this.bindLayerAlpha(p);
+      // quick 261128-r9p: the same Edge-blur uniforms the three merge passes
+      // bind, so the live surface and the commit evaluate ONE filter law.
+      this.edgeBlurUniforms(p);
     }
     g.draw(target, scissor, this.canvasSize);
   }

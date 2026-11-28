@@ -748,8 +748,10 @@ describe('Cmd-held relief smoothing (261128-pfd)', () => {
   })
 
   it('never opens the edge layer for a smoothing stroke', () => {
+    // quick 261128-r9p: the gate is the OR of the two layer-opening params
+    // (Edge blur alone opens the layer); smoothRelief still wins outright.
     expect(ENGINE_SOURCE).toContain(
-      "return !s.smoothRelief && this.params.edgeFade > 0 && s.tool === 'brush' && isBristleResponse(this.brush);",
+      "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)\n      && s.tool === 'brush' && isBristleResponse(this.brush);",
     )
   })
 })
