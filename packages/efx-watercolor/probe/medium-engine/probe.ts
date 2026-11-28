@@ -8116,6 +8116,10 @@ const FN_FEATURE_RUN_MIN_PX = 2
 const FN_FEATURE_FLOOR = Math.max(0.004, 1 / 255)
 /** The silhouette's own extent: the last row at 5 % of the body peak. */
 const FN_OUTER_FRACTION = 0.05
+/** The body-erosion band (2026-11-28): |offset| / radiusPx at or below this
+ *  share of the ENGINE radius counts as interior — the whole-body
+ *  perforation the re-shaped law measures, beside variationByBand's bands. */
+const FN_ERODE_BAND = 0.66
 /** The crop reads every size at the same RELATIVE scale (2.5 half-widths). */
 const FN_CROP_SCALE = 4.0
 const FN_CROP_MIN_HALF = 64
@@ -8266,6 +8270,22 @@ function featherNoiseMetrics(
   const openingClamped = plusOpen === null || minusOpen === null
   const openingHalfOffsetPx = ((plusOpen ?? maxPlus) + (minusOpen ?? maxMinus)) / 2
 
+  // The body-erosion share (2026-11-28): the share (0..100) of INTERIOR
+  // across-profile rows whose mean dark sits below half the profile peak —
+  // the whole-body threshold perforation the re-shaped law measures. Interior
+  // is |offset| / radiusPx <= FN_ERODE_BAND: the ENGINE's own radius (the
+  // same reference variationByBand uses), never a per-state measured width.
+  // A zero-row denominator is reported null, never fabricated.
+  let interiorRows = 0
+  let erodedRows = 0
+  for (let i = 0; i < offsets.length; i += 1) {
+    const u = radiusPx > 0 ? Math.abs(offsets[i]!) / radiusPx : Number.POSITIVE_INFINITY
+    if (u > FN_ERODE_BAND) continue
+    interiorRows += 1
+    if (dark[i]! < halfPeak) erodedRows += 1
+  }
+  const bodyErosionPct = interiorRows > 0 ? round2((100 * erodedRows) / interiorRows) : null
+
   // The grain distribution: RMS of the profile's high-pass inside the three
   // lateral bands (u = |offset| / halfWidthPx; core [0, 0.33), mid
   // [0.33, 0.66), rim [0.66, 1]). The rim is the feather band; the core is
@@ -8394,6 +8414,7 @@ function featherNoiseMetrics(
     rimRows,
     openingHalfOffsetPx: round2(openingHalfOffsetPx),
     openingClamped,
+    bodyErosionPct,
     outerExtentPx: round2(outerExtentPx),
     measuredHalfWidthPx: round2(measuredHalfWidthPx),
     halfWidthDeltaPct: halfWidthDeltaPct === null ? null : round2(halfWidthDeltaPct),

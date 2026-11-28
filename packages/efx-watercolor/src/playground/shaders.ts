@@ -999,8 +999,8 @@ export function bristleGatherSource(extended: boolean): string {
 // Spec 11 — the law's uniforms, declared ONLY by the extended variant.
   const FEATHER_LAW_UNIFORMS = `// Spec 11 (feather noise): the artist's two knobs. The falloff reuses the
 // shipped 2^(2b-1) shape (the tested twin edgeFalloffExponent is its only
-// source — no second table); the noise is a depth-of-penetration control
-// whose front rides the three-scale cloud.
+// source — no second table); the noise is a THRESHOLD break-up whose front
+// rides the silhouette and whose body carve rides the three-scale cloud.
 uniform float uFeatherFalloff;       // the opening shape bias (0..1, 0.5 shipped)
 uniform float uFeatherNoise;         // the DRIVEN break-up amount (0..1, 0 below slider 20)
 uniform float uFeatherNoiseAnchor;   // 1 at the VISUAL edge (BRISTLE_LAYER_EDGE — the Edge-transparency span)
@@ -1029,14 +1029,18 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
   // the default render stays byte-identical to the delivered base. Above
   // 20 the weight is exactly 1 and the break-up owns every change.
   featherShift *= uFeatherEdgeClean;
-  // Spec 11 — Feather noise is a DEPTH-OF-PENETRATION break-up (artist
-  // rulings 2026-11-27e/f/g, re-indexed 2026-11-27k): paint outside a wavy
-  // FRONT is removed, everything inside it stays solid, so the middle keeps
-  // a continuous core at every density and the noise never punches detached
-  // islands into the body. The front rides the natural three-scale cloud
-  // (20/60/200 px) at a small amplitude. The lateral coordinate is the SAME
-  // one Edge transparency uses (0 on the centre line, 1 at the VISUAL edge,
-  // uFeatherNoiseAnchor = BRISTLE_LAYER_EDGE).
+  // Spec 11 — Feather noise is a THRESHOLD break-up (artist rulings
+  // 2026-11-27e/f/g, re-indexed 2026-11-27k, re-shaped 2026-11-28): the mark
+  // keeps the brush's ORIGINAL footprint at every slider value. The lateral
+  // front rides the silhouette at full drive, and the strong erosion is a
+  // threshold AMPLITUDE rise applied across the WHOLE interior — ragged
+  // full-depth holes and specks distributed out to the original footprint.
+  // It is still threshold-only: every texel is inked at full carried paint or
+  // open paper, never a depth fade (a depth fade wrote the measured pale
+  // lane). The cloud is the natural three-scale field (20/60/200 px) at the
+  // document scale. The lateral coordinate is the SAME one Edge transparency
+  // uses (0 on the centre line, 1 at the VISUAL edge, uFeatherNoiseAnchor =
+  // BRISTLE_LAYER_EDGE).
   // The re-index's clean state (2026-11-27k): slider 0 calms the rim's paper
   // tooth to the F0 profile (the same smoothstep rimCalm rides), so the clean
   // edge follows the smooth bristle silhouette instead of the grain speckle.
@@ -1050,11 +1054,14 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     // The shipped shift IS the base look's raggedness. The noisy front may
     // only REMOVE paint from it, never add (the max() below).
     float shippedShift = featherShift;
-    // The drive runs 0 at slider 20 to 1 at slider 100: a thin continuous
-    // core at the top, the base margin at the bottom. The wobble is the
-    // organic three-scale cloud, not a geometric contour (2026-11-27e: the
-    // drawn red shape was an intent, not a target).
-    float pen = mix(0.88, 0.35, uFeatherNoise);
+    // The drive runs 0 at slider 20 to 1 at slider 100. The front's BASE
+    // target (0.88) keeps the shipped rim geometry the artist approved; its
+    // FULL target is the silhouette, so raising the slider never pulls the
+    // front inward — the three-scale wobble only turns the rim ragged there
+    // (2026-11-28: the old inward collapse shrank the mark to a fraction of
+    // the brush width, which the artist rejected). uN is clamped to 1, so a
+    // front at or above 1.04 removes nothing in that column.
+    float pen = mix(0.88, 1.00, uFeatherNoise);
     float wobble = cloudMix(css);
     float front = pen + wobble * 0.30;
     // The front is SOFTENED across ±0.04 uN (~4 px at Size 120): a hard cut
@@ -1069,10 +1076,23 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     featherShift += uFeather * uFeatherNoiseLift * envelope;
     // LOST SPECKS around the front (artist ruling 2026-11-27f): a narrow band
     // straddling the front, perforated by the fine cloud, so a little paint
-    // detaches there like fn-pen4 - contained to the edge, never the body.
+    // detaches there like fn-pen4 — contained to the rim band, never sprayed
+    // far from the mark (the body perforation is the carve term below).
     float band = exp(-pow((uN - (front - 0.07)) / 0.11, 2.0));
     float spray = clamp(max(cloudMix(css * 3.1 + 23.0), 0.0) * 14.0, 0.0, 1.3);
     featherShift += uFeather * uFeatherNoiseLift * band * spray;
+    // BODY CARVE (artist ruling 2026-11-28): the strong erosion at full drive
+    // is perforation across the WHOLE interior, never a narrower mark. A
+    // fourth sampling of the SAME three-scale cloud (document scale, offset
+    // so its holes stay independent of the front's wobble), raised into the
+    // coverage range by the shared LIFT and gated by the DRIVE (0 at slider
+    // 20), so the body is solid at the base and perforates as the slider
+    // rises. Threshold only: a carved texel is open paper, never a paler
+    // deposit. The rim taper (0 there from uN 0.84) keeps the carve off the
+    // outer band, so the perforation never eats the silhouette the footprint
+    // law protects — the rim is frayed by the front terms above instead.
+    float carve = clamp(cloudMix(css + 89.0) * 3.0 + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.70, 0.84, uN));
+    featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve;
     // SPIKES (artist ruling 2026-11-27g): sparse peaks of a SLOW field. The
     // peaks cancel the front erosion, so the base shape is not cut there; it
     // is bulged and frayed into chunks instead. Sparse because only the top

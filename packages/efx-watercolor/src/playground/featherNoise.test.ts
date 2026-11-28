@@ -1,15 +1,20 @@
 // ============================================================
 //  featherNoise.test.ts — Spec 11: Feather noise and Feather falloff.
 //
-//  The delivered law (2026-11-27) is a DEPTH-OF-PENETRATION break-up: paint
-//  outside a wavy front rides the natural three-scale cloud (20 / 60 / 200
-//  document px) and is removed, the interior stays a continuous core, and the
-//  mark never paints beyond the shipped base silhouette. The artist's
-//  re-index (2026-11-27k) then fixes the slider's meaning:
+//  The shipped law (re-shaped 2026-11-28 from the 2026-11-27 delivery) is a
+//  THRESHOLD break-up that keeps the brush's ORIGINAL footprint at every
+//  slider value: the lateral front's full-drive target rides the silhouette
+//  (it never moves inward as the slider rises), and the strong erosion is an
+//  amplitude/perforation rise across the WHOLE interior — ragged full-depth
+//  holes and specks distributed out to the original footprint. It stays
+//  threshold-only (inked or open paper, never a depth fade) and the mark
+//  never paints beyond the shipped base silhouette. The artist's re-index
+//  (2026-11-27k) fixes the slider's meaning:
 //
 //     0    a CLEAN edge — the shipped Feather raggedness scaled to zero
 //     20   the delivered BASE look — the neutral program, byte-identical
-//     40   light break-up · 60 medium · 100 the full three-scale break-up
+//     40   light break-up · 60 medium · 100 the full break-up (body
+//          perforation at the original footprint)
 //
 //  The original Spec 11 band-relative grain twins (features / floor / cap /
 //  reference) survive as the pure helper library the probe's band readout
@@ -30,6 +35,9 @@
 //   5. Above 20 the noisy mark may only REMOVE paint from the shipped base
 //      mark: the final shift is floored at the shipped shift, so no outward
 //      fibers or spikes can exist while the footprint keeps its width.
+//   6. The front NEVER moves inward with the drive (base 0.88, full >= 0.95)
+//      and the body carve is one more sampling of the SAME three-scale cloud,
+//      gated by the drive — no second noise source, no new uniform.
 // ============================================================
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -230,13 +238,16 @@ describe('the re-indexed Feather-noise slider', () => {
 // ============================================================
 //  The law's source pins. The pure twins above prove the arithmetic; these
 //  prove the GLSL and the ONE gather binder carry the law the artist approved
-//  on 2026-11-27 (rulings 2026-11-27e/f/g) as re-indexed on 2026-11-27k:
+//  on 2026-11-27 (rulings 2026-11-27e/f/g), re-indexed on 2026-11-27k and
+//  re-shaped on 2026-11-28:
 //
-//   * Feather noise is a DEPTH-OF-PENETRATION control: a single wavy FRONT is
-//     displaced inward, paint outside it is removed, and the body inside stays
-//     plain (never a field of holes).
-//   * The front is displaced by the natural three-scale cloud (20/60/200 px);
-//     a contained fringe and sparse chips ride the same field.
+//   * Feather noise is a THRESHOLD break-up: the mark keeps the brush's
+//     original footprint. The front's base target is the shipped rim
+//     geometry and its full target rides the silhouette — it never moves
+//     inward as the drive rises.
+//   * The strong erosion is an amplitude/perforation rise across the WHOLE
+//     interior: one more sampling of the SAME three-scale cloud (20/60/200
+//     px), gated by the drive. Threshold only — never a depth fade.
 //   * Slider 0 scales the shipped raggedness to zero (CLEAN edge); slider 20
 //     is the delivered base; above 20 the drive erodes.
 //   * The chip terms are floored at the shipped shift, so the noisy mark can
@@ -261,6 +272,16 @@ describe('the Spec 11 law in BRISTLE_GATHER', () => {
     for (const name of LAW_UNIFORMS) {
       expect(BRISTLE_GATHER.includes(`uniform float ${name};`), `${name} is declared`).toBe(true)
     }
+    // No sixth law uniform: the uniforms the EXTENDED gather declares beyond
+    // the neutral variant's are exactly the five law names (2026-11-28 keeps
+    // the list closed — the body carve rides the shipped LIFT).
+    const declaredFloats = (source: string) =>
+      [...source.matchAll(/uniform float (\w+);/g)].map((match) => match[1])
+    const neutralFloats = new Set(declaredFloats(SHADERS.BRISTLE_GATHER_NEUTRAL ?? ''))
+    const extendedOnly = declaredFloats(BRISTLE_GATHER).filter((name) => !neutralFloats.has(name))
+    expect(extendedOnly.sort(), 'the extended-only uniforms are the five law names').toEqual(
+      [...LAW_UNIFORMS].sort(),
+    )
   })
 
   it('binds every law uniform from the ONE gather binder', () => {
@@ -302,8 +323,20 @@ describe('the Spec 11 law in BRISTLE_GATHER', () => {
     expect(clean, 'the clean-edge scale precedes the noise block').toBeLessThan(noiseBlock)
   })
 
-  it('removes paint outside a wavy FRONT and keeps the body plain (no field of holes)', () => {
-    expect(BRISTLE_GATHER).toContain('float pen = mix(0.88, 0.35, uFeatherNoise);')
+  it('rides the silhouette at full drive — the front NEVER moves inward', () => {
+    // The pen mix is the front's lateral target (2026-11-28). The base
+    // operand is the shipped rim geometry the artist approved (exactly 0.88);
+    // the full operand reaches the silhouette (>= 0.95) and never sits below
+    // the base — an inward collapse shrank the mark and was rejected.
+    const matches = [
+      ...BRISTLE_GATHER.matchAll(/float pen = mix\(([0-9.]+), ([0-9.]+), uFeatherNoise\);/g),
+    ]
+    expect(matches.length, 'the pen mix is declared once').toBe(1)
+    const base = Number(matches[0]![1])
+    const full = Number(matches[0]![2])
+    expect(base, 'the base target keeps the shipped rim geometry').toBe(0.88)
+    expect(full, 'the full target never sits below the base').toBeGreaterThanOrEqual(base)
+    expect(full, 'the full target reaches the silhouette').toBeGreaterThanOrEqual(0.95)
     expect(BRISTLE_GATHER).toContain('float wobble = cloudMix(css);')
     expect(BRISTLE_GATHER).toContain('float front = pen + wobble * 0.30;')
     // The front is SOFTENED (±0.04 uN ~ 4 px at Size 120): a hard cut read
@@ -311,8 +344,41 @@ describe('the Spec 11 law in BRISTLE_GATHER', () => {
     expect(BRISTLE_GATHER).toContain(
       'float envelope = smoothstep(front - 0.04, front + 0.04, uN);',
     )
-    // One radial front = no detached islands in the body.
     expect(BRISTLE_GATHER).toContain('featherShift += uFeather * uFeatherNoiseLift * envelope;')
+  })
+
+  it('carves the WHOLE body with ONE more sampling of the same cloud, drive-gated', () => {
+    // Threshold-only body perforation (2026-11-28): a fourth sampling of the
+    // approved three-scale field, raised into the coverage range by the
+    // shared LIFT and gated by the DRIVE — solid at slider 20, perforated as
+    // the slider rises. A carved texel is open paper, never a paler deposit.
+    const declarations = BRISTLE_GATHER.match(/float carve = clamp\(cloudMix\(/g) ?? []
+    expect(declarations.length, 'one carve declaration').toBe(1)
+    // The rim taper keeps the carve off the outer band (0 from uN 0.84), so
+    // the perforation never eats the silhouette the footprint law protects.
+    expect(BRISTLE_GATHER).toContain(
+      'float carve = clamp(cloudMix(css + 89.0) * 3.0 + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.70, 0.84, uN));',
+    )
+    // Gated by uFeatherNoise (the DRIVE uniform), never the clean-edge twin.
+    expect(BRISTLE_GATHER).toContain(
+      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve;',
+    )
+    const bandAdd = BRISTLE_GATHER.indexOf(
+      'featherShift += uFeather * uFeatherNoiseLift * band * spray;',
+    )
+    const carveAdd = BRISTLE_GATHER.indexOf(
+      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve;',
+    )
+    const spikes = BRISTLE_GATHER.indexOf('float spikeField = cloudMix(css * 0.8 + 41.0);')
+    const floor = BRISTLE_GATHER.indexOf('featherShift = max(featherShift, shippedShift);')
+    expect(carveAdd, 'the carve follows the band/spray add').toBeGreaterThan(bandAdd)
+    expect(carveAdd, 'the carve precedes the spikes').toBeLessThan(spikes)
+    expect(floor, 'the floor still closes the block, the carve included').toBeGreaterThan(carveAdd)
+  })
+
+  it('adds no second noise source: one cloudNoise, one cloudMix in the gather', () => {
+    expect((BRISTLE_GATHER.match(/float cloudNoise\(/g) ?? []).length, 'one cloudNoise').toBe(1)
+    expect((BRISTLE_GATHER.match(/float cloudMix\(/g) ?? []).length, 'one cloudMix').toBe(1)
   })
 
   it('rides the three-scale cloud: 20 / 60 / 200 document px, summed SIGNED', () => {
@@ -419,6 +485,7 @@ describe('the neutral/extended gather permutation', () => {
     for (const token of [
       'cloudNoise',
       'cloudMix',
+      'carve',
       'uFeatherFalloff',
       'uFeatherNoise',
       'uFeatherNoiseLift',

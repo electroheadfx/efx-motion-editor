@@ -1,19 +1,24 @@
 #!/usr/bin/env node
 // ============================================================
-// featherNoise.mjs — quick 261126-v8j's five-state bar (Spec 11).
+// featherNoise.mjs — quick 261126-v8j's five-state bar (Spec 11), re-shaped
+// by quick 261128-ghi (the 2026-11-28 footprint law).
 //
-// The artist's law (2026-11-27, re-indexed 2026-11-27k): ONE three-scale
-// cloud erodes the base shape from a wavy front INWARD as the slider rises,
-// while a continuous core survives and sparse chip peaks restore the base
-// footprint locally. The noisy mark may only REMOVE paint from the shipped
-// base mark — never add — so no outward fibers or spikes can exist. The
-// slider's meaning:
+// The artist's law (2026-11-27, re-indexed 2026-11-27k, re-shaped
+// 2026-11-28): ONE three-scale cloud (20 / 60 / 200 document px) breaks the
+// mark up as the slider rises, and the mark KEEPS THE BRUSH'S ORIGINAL
+// FOOTPRINT at every value. The lateral front rides the silhouette at full
+// drive — it never moves inward — and the strong erosion is body
+// perforation: a threshold amplitude rise across the WHOLE interior, ragged
+// full-depth holes and specks distributed out to the original footprint. It
+// is threshold-only (inked or open paper, never a depth fade) and the noisy
+// mark may only REMOVE paint from the shipped base mark — never add — so no
+// outward fibers or spikes can exist. The slider's meaning:
 //
 //     0    the CLEAN edge (no shipped Feather raggedness)
 //     20   the delivered BASE look — the neutral program, byte-identical
 //     40   light break-up
 //     60   medium break-up
-//     100  the full three-scale break-up: thin continuous core + chips
+//     100  the full breakup: strong body perforation at the base footprint
 //
 // The old band-period gate measured the retired grain law, so it was
 // retired with it; this bar renders and reads the five states the artist
@@ -27,23 +32,32 @@
 //       the slider, Feather and falloff, and the featherNoise block's
 //       slider / drive / edgeClean / neutralProgram match the twins.
 //   (3) NOTHING BEYOND THE BASE. At Feather > 0 every DRIVEN state (40 / 60 /
-//       100) reads openingHalfOffsetPx, outerExtentPx and
-//       measuredHalfWidthPx AT OR BELOW the slider-20 base cell: the chips
-//       restore paint only up to the base silhouette (the max() floor), so a
-//       reading past it is an outward fiber, a law break. The clean edge
-//       (slider 0) is the opposite direction by definition — it removed the
-//       shipped raggedness, never paint — so its three readings are AT OR
-//       ABOVE the base cell.
-//   (4) THE CORE ERODES PROGRESSIVELY. openingHalfOffsetPx is
-//       NON-INCREASING across 20 -> 40 -> 60 -> 100 and opening(100) is
-//       strictly smaller than opening(0) and still positive (the continuous
-//       core survives, at least SPINE_MIN_SHARE of state 0); opening(0) is at
-//       least opening(20) (the clean edge keeps the full width). The
-//       FOOTPRINT readings are NOT ordered — chips are restoration — so they
-//       are held to bar 3 and bar 5 instead.
-//   (5) THE FOOTPRINT SURVIVES. measuredHalfWidthPx(100) keeps at least
-//       FOOTPRINT_SHARE of the base cell's measuredHalfWidthPx: the chips
-//       are kept paint inside the base silhouette, never a thin noodle.
+//       100) reads outerExtentPx and measuredHalfWidthPx AT OR BELOW the
+//       slider-20 base cell: the chips restore paint only up to the base
+//       silhouette (the max() floor), so a reading past it is an outward
+//       fiber, a law break. The clean edge (slider 0) is the opposite
+//       direction by definition — it removed the shipped raggedness, never
+//       paint — so its two readings are AT OR ABOVE the base cell.
+//       openingHalfOffsetPx is an erosion-SHAPE reading now owned by bar 4,
+//       not an extent verdict here.
+//   (4) THE BODY PERFORATES PROGRESSIVELY. bodyErosionPct — the share of
+//       INTERIOR across-profile rows (|offset| / radiusPx <= FN_ERODE_BAND)
+//       below half the profile peak — is NON-DECREASING across 20 -> 40 ->
+//       60 -> 100, state 100 sits at least EROSION_MIN_GAIN points above
+//       state 20 (the full break-up perforates the body strongly), and
+//       state 0 is at most state 20 (the clean edge is SOLID). The
+//       openingHalfOffsetPx is printed for diagnosis but is NOT a verdict.
+//   (5) THE FOOTPRINT SURVIVES. State 100's measuredHalfWidthPx AND
+//       outerExtentPx each keep at least FOOTPRINT_SHARE of the slider-20
+//       BASE cell — the footprint the brush actually paints at this Feather,
+//       which is the artist's "original brush size". The slider-0 clean cell
+//       is NOT a footprint reference: it removed the shipped raggedness, so
+//       the base look already keeps only ~80 % of it and no driven state
+//       could ever reach FOOTPRINT_SHARE against it. The clean cell is held
+//       RELATIVELY instead: state 100's clean retention may fall at most
+//       FOOTPRINT_SHARE short of the base's own clean retention, i.e. the
+//       noise may not narrow the mark by more than that share relative to
+//       the base look. This holds at every size.
 //   (6) FEATHER 0 IS INERT. The law shapes the FEATHER rim, so at Feather 0
 //       every extended-program state (0 / 40 / 60 / 100) must render EXACTLY
 //       the same mark (identical four digests): no rim, no erosion, no
@@ -92,10 +106,12 @@ const STATES = [0, 20, 40, 60, 100]
 const IDENTITY_SIZE = 120
 /** Bar 3/4 tolerance: the rounded readings are printed at 2 dp. */
 const READ_EPSILON = 0.011
-/** Bar 4: the core must retain this share of the state-0 opening. */
-const SPINE_MIN_SHARE = 0.03
-/** Bar 5: state 100 keeps this share of the base cell's measured half-width. */
-const FOOTPRINT_SHARE = 0.8
+/** Bar 4: state 100 perforates at least this many POINTS of the interior
+ *  beyond state 20 (the full break-up's strong body-erosion gain). */
+const EROSION_MIN_GAIN = 15
+/** Bar 5: state 100 keeps this share of the BASE cell's extents, and of the
+ *  base look's share of the clean cell — the mark keeps the brush's width. */
+const FOOTPRINT_SHARE = 0.9
 /** Bar 2 tolerances for the echoed twins. */
 const DRIVE_EPS = 5e-4
 const EDGE_CLEAN_EPS = 5e-4
@@ -276,6 +292,12 @@ const renderCell = (size, feather, noise) => {
       fail(`${gate}: featherNoise.${key} is ${JSON.stringify(fn[key])} (expected a finite number)`)
     }
   }
+  // Bar 4's reading (2026-11-28): the share of interior rows below half the
+  // profile peak. A null here means the whole interior read zero rows — the
+  // measurement could not be made — and is a named FAIL, never a skip.
+  if (num(fn.bodyErosionPct) === null) {
+    fail(`${gate}: featherNoise.bodyErosionPct is ${JSON.stringify(fn.bodyErosionPct)} (expected a finite share)`)
+  }
   return {
     gate,
     size,
@@ -314,7 +336,7 @@ const readBaseline = (path, label) => {
 
 // --- render every cell ------------------------------------------------------
 
-console.log('=== quick 261126-v8j feather-noise five-state bar (Spec 11, re-indexed) ===')
+console.log('=== quick 261126-v8j feather-noise five-state bar (Spec 11, re-indexed, re-shaped 2026-11-28) ===')
 console.log(`prefix   : ${prefix}`)
 console.log(`sizes    : ${sizes.join(', ')}   feathers: ${feathers.join(', ')}   noises: ${noises.join(', ')}`)
 console.log(`sheet    : ${sheet} px      captures: ${CAPTURE_DIR}/${prefix}-s{size}-f{feather}-n{noise}.json`)
@@ -330,8 +352,9 @@ for (const size of sizes) {
       console.log(
         `${pad(cell.gate, 24)} digests ${cell.digests.map((d) => String(d).slice(0, 8)).join(' ')}  ` +
           `open ${pad(fixed(cell.fn.openingHalfOffsetPx), 7)} outer ${pad(fixed(cell.fn.outerExtentPx), 7)} ` +
-          `halfW ${pad(fixed(cell.fn.measuredHalfWidthPx), 7)} drive ${fixed(cell.fn.drive, 3)} ` +
-          `clean ${fixed(cell.fn.edgeClean, 3)} neutral ${cell.fn.neutralProgram === true ? 'yes' : 'no '}`,
+          `halfW ${pad(fixed(cell.fn.measuredHalfWidthPx), 7)} ero ${pad(fixed(cell.fn.bodyErosionPct), 6)} ` +
+          `drive ${fixed(cell.fn.drive, 3)} clean ${fixed(cell.fn.edgeClean, 3)} ` +
+          `neutral ${cell.fn.neutralProgram === true ? 'yes' : 'no '}`,
       )
     }
   }
@@ -369,9 +392,11 @@ for (const [feather, baselinePath, label] of neutralCells) {
   }
 }
 
-// --- bar 3: nothing beyond the base ----------------------------------------
+// --- bar 3: nothing beyond the base (the two EXTENT readings) ---------------
 
-const READING_KEYS = ['openingHalfOffsetPx', 'outerExtentPx', 'measuredHalfWidthPx']
+// openingHalfOffsetPx is an erosion-shape reading owned by bar 4 (2026-11-28);
+// bar 3 verdicts only the extents, where ink beyond the base would show.
+const READING_KEYS = ['outerExtentPx', 'measuredHalfWidthPx']
 let bar3Checks = 0
 for (const size of sizes) {
   for (const feather of feathers) {
@@ -403,7 +428,7 @@ for (const size of sizes) {
   }
 }
 
-// --- bar 4: the core erodes progressively -----------------------------------
+// --- bar 4: the body perforates progressively -------------------------------
 
 let bar4Checks = 0
 for (const size of sizes) {
@@ -416,60 +441,84 @@ for (const size of sizes) {
     const state0 = cells.get(`s${size}-f${feather}-n0`)
     const state20 = cells.get(`s${size}-f${feather}-n20`)
     const state100 = cells.get(`s${size}-f${feather}-n100`)
-    if (state0 === undefined || state100 === undefined) continue
+    if (state20 === undefined || state100 === undefined) continue
     if (ordered.length !== noises.filter((noise) => noise >= 20).length) continue
     bar4Checks += 1
+    // Non-decreasing body erosion across 20 -> 40 -> 60 -> 100.
     for (let i = 1; i < ordered.length; i += 1) {
-      const previous = ordered[i - 1].fn.openingHalfOffsetPx
-      const current = ordered[i].fn.openingHalfOffsetPx
-      if (current > previous + READ_EPSILON) {
+      const previous = ordered[i - 1].fn.bodyErosionPct
+      const current = ordered[i].fn.bodyErosionPct
+      if (num(previous) === null || num(current) === null) continue // renderCell named the FAIL
+      if (current < previous - READ_EPSILON) {
         fail(
-          `${ordered[i].gate}: the core opening grew from slider ${ordered[i - 1].noise} ` +
-            `(${fixed(previous)}) to slider ${ordered[i].noise} (${fixed(current)}) — the core must erode progressively`,
+          `${ordered[i].gate}: the body erosion fell from slider ${ordered[i - 1].noise} ` +
+            `(${fixed(previous)} %) to slider ${ordered[i].noise} (${fixed(current)} %) — ` +
+            `the interior must perforate progressively`,
         )
       }
     }
-    const open0 = state0.fn.openingHalfOffsetPx
-    const open100 = state100.fn.openingHalfOffsetPx
-    if (!(open100 < open0 - READ_EPSILON)) {
+    // The full break-up: state 100 perforates at least EROSION_MIN_GAIN points
+    // of the interior beyond the base look.
+    const gain = num(state100.fn.bodyErosionPct) - num(state20.fn.bodyErosionPct)
+    if (!(gain >= EROSION_MIN_GAIN - READ_EPSILON)) {
       fail(
-        `s${size}-f${feather}: state 100 does not erode (opening ${fixed(open100)} vs state 0 ${fixed(open0)})`,
+        `s${size}-f${feather}: state 100 erodes only ${fixed(gain)} points of the interior beyond state 20 ` +
+          `(bodyErosionPct ${fixed(state100.fn.bodyErosionPct)} vs ${fixed(state20.fn.bodyErosionPct)}; ` +
+          `the bar needs ${EROSION_MIN_GAIN})`,
       )
     }
-    if (!(open100 > 0 && open100 >= SPINE_MIN_SHARE * open0)) {
-      fail(
-        `s${size}-f${feather}: state 100 has no central spine (opening ${fixed(open100)} px vs state 0 ${fixed(open0)} px)`,
-      )
-    }
-    // The clean edge (state 0) keeps the full width: the shipped raggedness
-    // was removed, never added, so its opening cannot be the narrow one.
-    if (state20 !== undefined && !(open0 + READ_EPSILON >= state20.fn.openingHalfOffsetPx)) {
-      fail(
-        `s${size}-f${feather}: the clean edge is narrower than the base look ` +
-          `(opening 0 ${fixed(open0)} vs 20 ${fixed(state20.fn.openingHalfOffsetPx)})`,
-      )
+    // The clean edge is SOLID: it removed the shipped raggedness, never paint.
+    if (state0 !== undefined) {
+      if (!(num(state0.fn.bodyErosionPct) <= num(state20.fn.bodyErosionPct) + READ_EPSILON)) {
+        fail(
+          `s${size}-f${feather}: the clean edge erodes more than the base look ` +
+            `(bodyErosionPct 0 ${fixed(state0.fn.bodyErosionPct)} vs 20 ${fixed(state20.fn.bodyErosionPct)}; ` +
+            `the clean edge is solid)`,
+        )
+      }
     }
   }
 }
 
-// --- bar 5: the footprint survives -----------------------------------------
+// --- bar 5: the footprint survives (the base cell, clean held relatively) ---
 
 let bar5Checks = 0
 for (const size of sizes) {
   for (const feather of feathers) {
     if (!(feather > 0)) continue // bar 6 owns the Feather-0 sweep
     const base = cells.get(`s${size}-f${feather}-n20`)
+    const clean = cells.get(`s${size}-f${feather}-n0`)
     const state100 = cells.get(`s${size}-f${feather}-n100`)
     if (base === undefined || state100 === undefined) continue
     bar5Checks += 1
-    const keep = state100.fn.measuredHalfWidthPx
-    const want = FOOTPRINT_SHARE * base.fn.measuredHalfWidthPx
-    if (!(keep >= want - READ_EPSILON)) {
-      fail(
-        `s${size}-f${feather}: state 100 collapses the footprint ` +
-          `(measured ${fixed(keep)} px vs ${fixed(base.fn.measuredHalfWidthPx)} px at state 20; ` +
-          `kept ${fixed(keep / Math.max(base.fn.measuredHalfWidthPx, EPS))} < ${FOOTPRINT_SHARE})`,
-      )
+    // The artist's exact law (2026-11-28): at slider 100 the mark is not
+    // materially narrower than the base look — the noise erodes the BODY,
+    // never the brush's width. The base cell IS the brush's footprint at this
+    // Feather; the clean cell (a different law state that removed the
+    // raggedness) is held relatively, because the base look itself keeps only
+    // a fraction of it.
+    for (const key of ['measuredHalfWidthPx', 'outerExtentPx']) {
+      const keep = num(state100.fn[key])
+      const baseValue = num(base.fn[key])
+      if (!(keep >= FOOTPRINT_SHARE * baseValue - READ_EPSILON)) {
+        fail(
+          `s${size}-f${feather}: state 100 collapses ${key} against state 20 ` +
+            `(${fixed(keep)} px vs ${fixed(base.fn[key])} px; ` +
+            `kept ${fixed(keep / Math.max(baseValue, EPS))} < ${FOOTPRINT_SHARE})`,
+        )
+      }
+      if (clean !== undefined) {
+        const cleanValue = Math.max(num(clean.fn[key]), EPS)
+        const baseShare = baseValue / cleanValue
+        const keepShare = keep / cleanValue
+        if (!(keepShare >= FOOTPRINT_SHARE * baseShare - READ_EPSILON)) {
+          fail(
+            `s${size}-f${feather}: state 100 loses too much ${key} against the clean edge ` +
+              `(${fixed(keepShare)} of state 0 vs the base look's ${fixed(baseShare)}; ` +
+              `the relative floor is ${fixed(FOOTPRINT_SHARE * baseShare)})`,
+          )
+        }
+      }
     }
   }
 }
@@ -502,7 +551,7 @@ for (const size of sizes) {
 console.log('')
 console.log(
   `bars: (1) neutral digests ${bar1Checks} cells | (2) knob echo ${cells.size} cells | ` +
-    `(3) base bound ${bar3Checks} sweeps | (4) core erosion ${bar4Checks} sweeps | ` +
+    `(3) base bound ${bar3Checks} sweeps | (4) body erosion ${bar4Checks} sweeps | ` +
     `(5) footprint ${bar5Checks} sweeps | (6) Feather-0 inert ${bar6Checks} sweeps`,
 )
 if (bar1Checks === 0) {
