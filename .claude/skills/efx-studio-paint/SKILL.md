@@ -225,7 +225,7 @@ run bands use:
     g.cA *= fiberLane; g.cB *= fiberLane; g.alpha *= fiberLane         // the gathered film
     oB = vec4(cB·a, uScatter·a·fiberLane(g.nearest, …))                // the deposit's S rides the SAME lane
     valueLevel = uFiberValue · (1 − hash21(vec2(float(nearest), 149.0))) · 0.35
-    g.cA = max(g.cA − uLevelA·valueLevel, 0); g.cB likewise            // value arm
+    g.cA −= uLevelA·valueLevel; g.cB −= uLevelB·valueLevel             // value arm — NO clamp
 
 **The lane scales the WHOLE film — absorbance AND the Body scattering S.**
 `fiberLane` is ONE declaration in the gather snippet, consumed twice: by the
@@ -239,9 +239,15 @@ under and no pickup.
 
 The value arm shifts the pigment's flat-band level in the `LEVEL_COEFFS`
 direction (the same direction the carrier's per-bristle value jitter uses)
-and leaves density and S alone. Every arm is behind a `> 0` guard and both
-arms 0 return exactly 1.0, so the defaults 100/0/0/0 paint the shipped mark;
-`fiberWarp` 0 is a straight lattice, never a different coverage law.
+and leaves density and S alone. **Never clamp the shifted coefficients per
+component**: the basis legitimately carries NEGATIVE coefficients (a saturated
+yellow sits at c1 ≈ −7.4 and its large positive c0 cancels it at
+reconstruction). A `max(c, 0)` zeroed those terms at the smallest non-zero
+value and desaturated the mark to gray (the artist's live report at Fiber
+value 1); the carrier's value jitter never clamped either. Every arm is
+behind a `> 0` guard and both arms 0 return exactly 1.0, so the defaults
+100/0/0/0 paint the shipped mark; `fiberWarp` 0 is a straight lattice, never
+a different coverage law.
 
 **The pickup colour lanes keep NO field of their own.** The 261126-rov live
 ruling stands: the smear's per-texel weight remains

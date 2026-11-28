@@ -1446,6 +1446,14 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     // above — so the two can never drift.
     expectContains(g, 'float fiberLane(int nearest, float alongPx){')
     expectContains(g, 'float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);')
+    // The value arm is a flat-band level shift and NEVER clamps per
+    // component: the basis carries legitimate NEGATIVE coefficients (a
+    // saturated yellow sits at c1 ~ -7.4, cancelled by its positive c0).
+    // A component clamp zeroed them at any non-zero value -> gray (the
+    // artist's live Fiber-value-1 report).
+    expectContains(g, 'g.cA -= uLevelA * valueLevel;')
+    expectContains(g, 'g.cB -= uLevelB * valueLevel;')
+    expectNotContains(g, 'max(g.cA - uLevelA')
     expectContains(g, 'uniform vec4 uPigmentA;')
     expectContains(g, 'uniform vec3 uPigmentB;')
     expectContains(d, 'cA = mix(cA, snapA, smear);')

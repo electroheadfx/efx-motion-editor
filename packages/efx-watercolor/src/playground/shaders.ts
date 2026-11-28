@@ -1640,8 +1640,15 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
   if (uFiberValue > 0.0) {
     float hValue = hash21(vec2(float(nearest), 149.0));
     float valueLevel = uFiberValue * (1.0 - hValue) * 0.35;
-    g.cA = max(g.cA - uLevelA * valueLevel, vec4(0.0));
-    g.cB = max(g.cB - uLevelB * valueLevel, vec3(0.0));
+    // NO component-wise clamp: the basis legitimately carries NEGATIVE
+    // coefficients (a saturated yellow sits at c1 ~ -7.4 and its large
+    // positive c0 cancels it at reconstruction). Clamping c_k to >= 0 zeroed
+    // those terms at the smallest non-zero value and desaturated the mark to
+    // gray (the artist's live report at Fiber value 1). The per-bristle value
+    // jitter in the carrier never clamped either — a flat level offset is a
+    // linear band shift, not a non-negative quantity.
+    g.cA -= uLevelA * valueLevel;
+    g.cB -= uLevelB * valueLevel;
   }
   // GAP-4: a texture tip bounds WHERE the dab lands (uTipMix = 0 keeps the
   // untextured law byte-identical: the multiply is never executed).
