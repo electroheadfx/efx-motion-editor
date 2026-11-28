@@ -53,6 +53,7 @@ export type AquarelleParamGroupId =
   | 'paint'
   | 'drying'
   | 'noise'
+  | 'fibers'
   | 'watercolor'
   | 'relief'
   | 'eraser';
@@ -109,13 +110,15 @@ export interface VisibleAquarelleParamGroup {
  *  contrasting under. The surviving transparency is ONE global amount
  *  (`edgeFade`, relabelled Transparency) and lives in Paint & reservoir under
  *  Pickup; its falloff row is gone with the lateral law. `noise` keeps the
- *  break-up pair (Feather noise / Feather falloff, Spec 11). `relief` is the
- *  Medium (acrylic) context's trailing Emboss section. */
+ *  break-up pair (Feather noise / Feather falloff, Spec 11). `fibers` is the
+ *  drawn bristle trellis section (warp + line / cells / value, 2026-11-28).
+ *  `relief` is the Medium (acrylic) context's trailing Emboss section. */
 export const AQUARELLE_PARAM_GROUPS: readonly AquarelleParamGroup[] = Object.freeze([
   Object.freeze({ id: 'medium', label: 'Medium' }),
   Object.freeze({ id: 'paint', label: 'Paint & reservoir' }),
   Object.freeze({ id: 'drying', label: 'Drying' }),
   Object.freeze({ id: 'noise', label: 'Noise' }),
+  Object.freeze({ id: 'fibers', label: 'Fibers' }),
   Object.freeze({ id: 'watercolor', label: 'Watercolor only' }),
   Object.freeze({ id: 'relief', label: 'Relief' }),
   Object.freeze({ id: 'eraser', label: 'Eraser' }),
@@ -152,9 +155,10 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The sixteen rows in Matrix 2's order (fifteen canvas rows + the
- * Eraser-context Lift row). The 16-key count is what makes the Reset
- * key set (`rows - lift` + `body`) reproduce the shipped patch.
+ * The twenty rows in Matrix 2's order (nineteen canvas rows — the four
+ * Fibers rows among them — plus the Eraser-context Lift row). Reset restores
+ * the active medium record and then the four Fibers defaults (the fiber keys
+ * are NOT medium-record keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
   Object.freeze({
@@ -186,6 +190,28 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     paint: BRISTLE_MEDIA,
     invert: true,
   }),
+  // The Fibers section (2026-11-28, artist UAT): the drawn bristle trellis.
+  // Four bristle-only rows — the lattice warp and the three fiber laws. The
+  // row bands are the ONE home of the band (Emboss 0..5 precedent): 70 is the
+  // top of the continuous-lane track and 30 the top of the cell track; the
+  // engine keeps the canonical /100 mapping and honours a recorded value
+  // as-is.
+  Object.freeze({ key: 'fiberWarp', label: 'Fiber warp', group: 'fibers', paint: BRISTLE_MEDIA }),
+  Object.freeze({
+    key: 'fiberLine',
+    label: 'Fiber line',
+    group: 'fibers',
+    paint: BRISTLE_MEDIA,
+    max: 70,
+  }),
+  Object.freeze({
+    key: 'fiberCell',
+    label: 'Fiber cells',
+    group: 'fibers',
+    paint: BRISTLE_MEDIA,
+    max: 30,
+  }),
+  Object.freeze({ key: 'fiberValue', label: 'Fiber value', group: 'fibers', paint: BRISTLE_MEDIA }),
   Object.freeze({
     key: 'refill',
     label: 'Refill',

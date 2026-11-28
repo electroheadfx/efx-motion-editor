@@ -136,6 +136,19 @@ export interface AquarelleGlobalParams {
    */
   featherNoise: number;
   featherFalloff: number;
+  /**
+   * 2026-11-28 (the Fibers section): the drawn bristle trellis.
+   * `fiberWarp` scales the seeded run-lattice displacement (100 = shipped,
+   * 0 = straight lattice); `fiberLine` (row band 0..70) / `fiberCell` (row
+   * band 0..30) / `fiberValue` overlay the brush's own per-bristle lanes on
+   * the deposit (continuous absorbance, the pickup field's 6-px cells,
+   * pigment value). Bristle rows only; the 100/0/0/0 defaults keep the
+   * shipped mark byte-identical.
+   */
+  fiberWarp: number;
+  fiberLine: number;
+  fiberCell: number;
+  fiberValue: number;
 }
 
 export type AquarelleGlobalKey = keyof AquarelleGlobalParams;
@@ -161,6 +174,10 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'edgeFalloff',
   'featherNoise',
   'featherFalloff',
+  'fiberWarp',
+  'fiberLine',
+  'fiberCell',
+  'fiberValue',
 ] as const);
 
 export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.freeze({
@@ -187,6 +204,11 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   // program); falloff 50 is the linear opening shape.
   featherNoise: 20,
   featherFalloff: 50,
+  // 2026-11-28 (Fibers): the shipped displacement at full, the overlay off.
+  fiberWarp: 100,
+  fiberLine: 0,
+  fiberCell: 0,
+  fiberValue: 0,
 });
 
 /** D-08 multiplier band. */

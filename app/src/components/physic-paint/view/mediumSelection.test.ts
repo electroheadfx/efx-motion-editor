@@ -116,7 +116,9 @@ describe('the medium keys in the live bag', () => {
     expect(AQUARELLE_GLOBAL_KEYS).toContain('pickup');
     expect(AQUARELLE_GLOBAL_KEYS).toContain('refill');
     expect(AQUARELLE_GLOBAL_KEYS).toContain('wetSeconds');
-    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(20);
+    // 2026-11-28 (Fibers): the four Fiber keys ride the same list —
+    // 20 + fiberWarp / fiberLine / fiberCell / fiberValue.
+    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(24);
     expect(DEFAULT_AQUARELLE_PARAMS.feather).toBe(0);
     // 261119-pod (D-A): Pickup opens at 100 — the reference's §6 default.
     expect(DEFAULT_AQUARELLE_PARAMS.pickup).toBe(100);
@@ -177,7 +179,8 @@ describe('the medium keys in the live bag', () => {
     expect(snapped.params.featherFalloff).toBe(20);
   });
 
-  it('keeps the bag at exactly the twenty canonical keys', () => {
+  it('keeps the bag at exactly the twenty-four canonical keys', () => {
+    // 2026-11-28 (Fibers): the four Fiber keys.
     expect(Object.keys(aquarelleParams.value).sort()).toEqual([
       'bleed',
       'body',
@@ -189,6 +192,10 @@ describe('the medium keys in the live bag', () => {
       'feather',
       'featherFalloff',
       'featherNoise',
+      'fiberCell',
+      'fiberLine',
+      'fiberValue',
+      'fiberWarp',
       'flow',
       'granulation',
       'lift',

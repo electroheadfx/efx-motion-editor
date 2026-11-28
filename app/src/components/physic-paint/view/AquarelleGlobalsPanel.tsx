@@ -57,6 +57,7 @@ import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
 import { AQUARELLE_TOOL_LABELS, AQUARELLE_TOOL_ORDER } from './AquarelleToolRow';
 import {
+  DEFAULT_AQUARELLE_PARAMS,
   aquarelleActiveTool,
   aquarelleParams,
   aquarelleResponseMenuAnchor,
@@ -195,9 +196,18 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
   // retires the ×100 playground DEFAULT_PARAMS law and the acrylic refill-0
   // branch (Refill 0 lives in the Acrylic record). Never writes size (top-bar
   // Brush size owns it, Q1a / T-261017-WMW-01) and never writes lift.
+  //
+  // 2026-11-28 (the Fibers section): the four fiber keys are global params,
+  // NOT medium-record keys, so the record spread alone left them untouched.
+  // Reset appends their declared defaults (fiberWarp 100 / line 0 / cells 0 /
+  // value 0) to the SAME batch, so one Reset still lands one undo entry.
   const onReset = () => {
     const record = mediumById(aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) ?? MEDIUMS[0];
     const next: Record<string, number> = { ...record.params };
+    next.fiberWarp = DEFAULT_AQUARELLE_PARAMS.fiberWarp;
+    next.fiberLine = DEFAULT_AQUARELLE_PARAMS.fiberLine;
+    next.fiberCell = DEFAULT_AQUARELLE_PARAMS.fiberCell;
+    next.fiberValue = DEFAULT_AQUARELLE_PARAMS.fiberValue;
     for (const [key, value] of Object.entries(next)) {
       setAquarelleParam(key as AquarelleGlobalKey, value);
     }

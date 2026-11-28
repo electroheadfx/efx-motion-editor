@@ -147,6 +147,15 @@ export interface Params {
   edgeFalloff: number; // RETIRED (2026-11-27): kept in the record set; the global law reads no shape bias
   featherNoise: number;   // Spec 11: Feather noise — the break-up slider (0..1, 0.2 neutral: 0 clean edge, >0.2 erosion)
   featherFalloff: number; // Spec 11: Feather falloff — the opening AND grain body's shape bias (0..1, 0.5 shipped)
+  // 2026-11-28 (the Fibers section): the drawn bristle trellis. `fiberWarp`
+  // scales the seeded run-lattice displacement (1 = the shipped wave,
+  // 0 = straight lattice); the three fiber arms overlay the brush's own
+  // per-bristle lanes on the deposit (continuous absorbance, the pickup
+  // field's 6-px cells, pigment value). Every arm is inert at its default.
+  fiberWarp: number;
+  fiberLine: number;
+  fiberCell: number;
+  fiberValue: number;
 }
 
 export const DEFAULT_PARAMS: Params = {
@@ -171,6 +180,12 @@ export const DEFAULT_PARAMS: Params = {
   // opening (the pow is skipped).
   featherNoise: 0.2,
   featherFalloff: 0.5,
+  // 2026-11-28 (Fibers): 1 = the shipped displacement; the three fiber arms
+  // default 0 so a fresh session paints the shipped mark.
+  fiberWarp: 1,
+  fiberLine: 0,
+  fiberCell: 0,
+  fiberValue: 0,
 };
 
 /**
@@ -4177,10 +4192,17 @@ export class WatercolorEngine {
     // fBm on the gather's run lookup. Inert on programs that do not read it
     // (missing locations are null). The seed is per-stroke, recorded in
     // beginBristles.
-    gl.uniform1f(p.u.uDisplaceAmp!, BRISTLE_DISPLACE_AMP);
+    gl.uniform1f(p.u.uDisplaceAmp!, BRISTLE_DISPLACE_AMP * this.params.fiberWarp);
     gl.uniform2f(p.u.uDisplaceCells!, BRISTLE_DISPLACE_CELLS_X, BRISTLE_DISPLACE_CELLS_Y);
     gl.uniform2f(p.u.uDisplaceSeed!, this.bristleDisplaceSeed[0], this.bristleDisplaceSeed[1]);
     gl.uniform2f(p.u.uDisplaceRim!, BRISTLE_DISPLACE_RIM_INNER, BRISTLE_DISPLACE_RIM_OUTER);
+    // 2026-11-28 (Fibers): the drawn trellis — the three fiber proportions
+    // and the flat-band level the value arm shifts by.
+    gl.uniform1f(p.u.uFiberLine!, this.params.fiberLine);
+    gl.uniform1f(p.u.uFiberCell!, this.params.fiberCell);
+    gl.uniform1f(p.u.uFiberValue!, this.params.fiberValue);
+    gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
+    gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
     // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so
     // the drag never weakens as the carried colour drifts toward the canvas.
     const pc = this.pigment.coeffs;

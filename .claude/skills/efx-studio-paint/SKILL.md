@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: Studio paint engine (Physic Paint / watercolor + acrylic bristle media). The shipped compositing laws — pigment replacement with coverage, the Body cliff, the per-stroke stroke layer behind ONE global Opacity (stored `edgeFade`, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the coefficient-space merge and live/committed parity, the feather-noise threshold law (0 clean / 20 base / 40–100 three-scale breakup; the neutral/extended shader permutation) and the Noise panel pair (the legacy Feather row is hidden), the diffuse emboss with its view-fixed Blinn sheen and the paper-matched light default (130/38/1, whole degrees), live-over-committed parity, KEY = CACHE (a key opens on its committed image and strokes are never replayed), the sheet cache and re-render adoption, the capture merge, per-stroke seeds, first-paint pickup parity, cache cost — plus the seams, files, verification gates and debugging discipline for any change to what the artist sees. Load before touching the aquarelle engine, its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, or any medium record.
+description: Studio paint engine (Physic Paint / watercolor + acrylic bristle media). The shipped compositing laws — pigment replacement with coverage, the Body cliff, the per-stroke stroke layer behind ONE global Opacity (stored `edgeFade`, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the coefficient-space merge and live/committed parity, the feather-noise threshold law (0 clean / 20 base / 40–100 three-scale breakup; the neutral/extended shader permutation) and the Noise panel pair (the legacy Feather row is hidden), the Fibers section (run-lattice warp plus the drawn line/cells/value lanes, 70/30 row bands, the Reset contract), the diffuse emboss with its view-fixed Blinn sheen and the paper-matched light default (130/38/1, whole degrees), live-over-committed parity, KEY = CACHE (a key opens on its committed image and strokes are never replayed), the sheet cache and re-render adoption, the capture merge, per-stroke seeds, first-paint pickup parity, cache cost — plus the seams, files, verification gates and debugging discipline for any change to what the artist sees. Load before touching the aquarelle engine, its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, or any medium record.
 ---
 
 <context>
@@ -194,6 +194,68 @@ The two laws compose because the stroke-layer commit is pointwise. Detail and
 measured facts: `references/edge-transparency.md`.
 </edge-law>
 
+<fibers-law>
+## Fibers — the drawn bristle trellis (shipped 2026-11-28)
+
+The acrylic paint panel gains a **Fibers** section (bristle-only, rendered
+after Noise). Four rows, all 0..100 canonical through the ONE
+`toEngineParams` table; all four ride `AQUARELLE_GLOBAL_KEYS` and the
+per-stroke bag:
+
+| Row | Key | Band | Default | Law |
+| --- | --- | --- | --- | --- |
+| Fiber warp | `fiberWarp` | 0..100 | 100 | scales `uDisplaceAmp` = `BRISTLE_DISPLACE_AMP * warp`; 100 is the shipped seeded fBm wave, 0 the straight lattice |
+| Fiber line | `fiberLine` | 0..70 | 0 | continuous per-bristle absorbance lanes |
+| Fiber cells | `fiberCell` | 0..30 | 0 | the pickup field's own 6-px along cells |
+| Fiber value | `fiberValue` | 0..100 | 0 | per-bristle pigment-value lanes (flat-band level) |
+
+**The ROW band is the ONE home of the band** (the Emboss 0..5 precedent): the
+engine keeps the canonical /100 mapping and honours a recorded value as-is.
+Rows are `paint: BRISTLE_MEDIA` (`fiberLine` max 70, `fiberCell` max 30).
+
+**The trellis is the run lattice.** `gatherBristle` indexes the bristles by
+`nearest`, derived from `acrossLookup` — the across coordinate AFTER the
+seeded three-octave Perlin fBm displacement. The fiber field is a function of
+that displaced index, so every lane follows the same wavy lattice the dark
+run bands use:
+
+    hLine  = hash21(vec2(float(nearest), 91.0))                        // per bristle
+    hCell  = hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx)))
+    fiber  = (1 − uFiberLine·(1 − hLine)) · (1 − uFiberCell·(1 − hCell))
+    g.cA *= fiber; g.cB *= fiber; g.alpha *= fiber                     // the gathered film
+    valueLevel = uFiberValue · (1 − hash21(vec2(float(nearest), 149.0))) · 0.35
+    g.cA = max(g.cA − uLevelA·valueLevel, 0); g.cB likewise            // value arm
+
+The two density arms scale the gathered FILM (absorbance), so a lane reads as
+a lighter strand of the SAME pigment — visible on blank paper with no under
+and no pickup. The value arm shifts the pigment's flat-band level in the
+`LEVEL_COEFFS` direction (the same direction the carrier's per-bristle value
+jitter uses) and leaves density alone. Every arm is behind a `> 0` guard, so
+the defaults 100/0/0/0 paint the shipped mark; `fiberWarp` 0 is a straight
+lattice, never a different coverage law.
+
+**The pickup colour lanes keep NO field of their own.** The 261126-rov live
+ruling stands: the smear's per-texel weight remains
+`hash21(vec2(nearest, floor(alongPx / 6)))` times wet/pickup — it inherits
+the lattice's wave and nothing finer. Do not add micro-displacement to the
+colour blend; the Fibers arms are the brush's own deposit texture.
+
+**Reset contract.** The four fiber keys are NOT `MediumParamKey`s.
+`AquarelleGlobalsPanel.onReset` restores the active medium record and then
+appends the `DEFAULT_AQUARELLE_PARAMS` fiber values — warp 100 / line 0 /
+cells 0 / value 0 — to the SAME batch, so one Reset stays one undo entry. A
+new fiber key must be added there with its default.
+
+**Gates.** `params.test.ts` pins the mapping; `aquarelleParamVisibility.test.ts`
+pins the `fibers` group order (after `noise`) and the 70/30 row bands;
+`AquarelleGlobalsPanel.test.ts` pins the acrylic label list, the group
+headings and the Reset batch (medium record + fiber defaults). The laws are
+inert at their defaults by construction, so no committed probe baseline
+changes at a fresh session; any future change to the arms themselves needs a
+probe scene and a live UAT row naming the surface (live / committed /
+re-render).
+</fibers-law>
+
 <emboss-law>
 ## Emboss and its specular sheen (shipped 2026-11-28)
 
@@ -372,6 +434,7 @@ paint paths to "make the test pass".
 | Global-opacity alpha / live layer display | `shaders.ts` (`LATERAL_WEIGHT` = the uniform `lateralWeight(amount)`, `STROKE_LAYER_ALPHA`, `bristleCoverLayerFS`, `strokeLayerMergeFS`, `strokeLayerCoverFS`, `strokeLayerReliefFS`, `displayLayerFS`), `bristles.ts` (`BRISTLE_LAYER_EDGE`) |
 | Opacity/noise rows / records / payload | `aquarelleParamVisibility.ts` (the `edgeFade` row = **Opacity** in the `paint` group under Pickup, `invert: true`; the `noise` pair; the legacy `feather` row is `hidden: true`; the `transparency` group is retired), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `params.ts`, `mediums.ts` (`edgeFalloff` is a record-only key) |
 | Feather-noise threshold law / permutation | `shaders.ts` (`bristleGatherSource`, `FEATHER_CLOUD`, `FEATHER_LAW_BODY`), `bristles.ts` (`featherNoiseDrive`, `featherEdgeClean`, `edgeFalloffExponent`, `FEATHER_NOISE_NEUTRAL`, `FEATHER_NOISE_LIFT`), `Engine.ts` (`featherLawActive`, `gatherProgram`, `bindGather`) |
+| Fibers trellis (warp + line / cells / value) | `shaders.ts` (`BRISTLE_GATHER`: `uFiberLine` / `uFiberCell` / `uFiberValue` / `uLevelA` / `uLevelB`, the drawn-trellis block after the gather's film fade), `Engine.ts` (`Params`/`DEFAULT_PARAMS` fiber fields, `bindGather`: `uDisplaceAmp = BRISTLE_DISPLACE_AMP * params.fiberWarp` + the fiber/level binds), `bristles.ts` (`BRISTLE_DISPLACE_*`, `BRISTLE_SMEAR_PERIOD_PX`), `params.ts` (canonical fields + clamp01 mapping), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `aquarelleParamVisibility.ts` (the `fibers` group: Fiber warp / line (max 70) / cells (max 30) / value), `AquarelleGlobalsPanel.tsx` (`onReset` appends the four fiber defaults) |
 | Opacity probe | `probe/medium-engine/` (`edge-layer` scenario, `baselines/edge-layer-neutral.json`, `compare.mjs --edge-structural`); the retired `--falloff-sweep` cannot separate shapes under the global law |
 | Feather-noise probe | `probe/medium-engine/featherNoise.mjs` — the five-state sweep (slider 0 / 20 / 40 / 60 / 100 × Feather 85 / 0) and its six bars |
 | Medium records / the Body cliff | `playground/mediums.ts`, `mediums.test.ts`, probe `probe/chalk-deposit` |
@@ -455,6 +518,14 @@ Known caveats:
   the base footprint and never fall below it when clean, the core erodes
   progressively with a surviving spine, footprint ≥ 80 % of base, Feather 0
   inert
+- Fibers laws: `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/params.test.ts` (100/0/0/0 mapping) plus the app pins in
+  `aquarelleParamVisibility.test.ts` (`fibers` group after `noise`, Fiber line
+  max 70 / Fiber cells max 30) and `AquarelleGlobalsPanel.test.ts` (acrylic
+  label list, group headings, Reset batch = medium record + fiber defaults).
+  Live rows approved 2026-11-28: the four rows render in their own Fibers
+  section; Fiber warp 0 straightens the lattice; each fiber arm reads on bare
+  paper; Reset restores 100/0/0/0 in one undo entry
 - probe scene(s) for the touched surface through the real engine
 - live UAT row naming the exact surface (live / committed / re-render)
 

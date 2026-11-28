@@ -51,8 +51,10 @@ const MEDIA = ['watercolor', 'acrylic'] as const;
 // reservoir under Pickup and the Edge falloff row is gone. Spec 11's Feather
 // noise / Feather falloff follow. quick 261127-jox: the legacy Feather row is
 // hidden in every context; the Grain row's control is the Paint tab's fixed
-// top row, so it is hidden too. The Medium paint context renders seven rows.
-const P_A = 'load|pickup|edgeFade|dry|featherNoise|featherFalloff|emboss';
+// top row, so it is hidden too. The Medium paint context renders eleven rows.
+// The four Fibers rows (warp, line, cells, value) render in their own section
+// after Noise; `visibleAquarelleParamRows` keeps them in table order.
+const P_A = 'load|pickup|edgeFade|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss';
 // rev 3: Pickup joins Refill as bristle-only — `uPickupRate` (carrier) and
 // `uSmear` (gather) are the only bindings, so the fluid row is dead and the
 // watercolor context hides it. 2026-11-27: Grain is a fixed Paint-tab row.
@@ -113,8 +115,8 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 7, P-W 7, W 5, L 1', () => {
-    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(7);
+  it('reproduces the gated row counts: P-A 11, P-W 7, W 5, L 1', () => {
+    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(11);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(5);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(5);
@@ -172,12 +174,12 @@ describe('decision B — Refill visibility per medium', () => {
 });
 
 describe('groups — fixed order, empty groups dropped', () => {
-  it('keeps the seven group ids in the spec §8 order (Transparency retired, Relief last)', () => {
+  it('keeps the eight group ids in the spec §8 order (Transparency retired, Fibers after Noise, Relief last)', () => {
     expect(AQUARELLE_PARAM_GROUPS.map((group) => group.id).join('|')).toBe(
-      'medium|paint|drying|noise|watercolor|relief|eraser',
+      'medium|paint|drying|noise|fibers|watercolor|relief|eraser',
     );
     expect(AQUARELLE_PARAM_GROUPS.map((group) => group.label).join('|')).toBe(
-      'Medium|Paint & reservoir|Drying|Noise|Watercolor only|Relief|Eraser',
+      'Medium|Paint & reservoir|Drying|Noise|Fibers|Watercolor only|Relief|Eraser',
     );
   });
 
@@ -188,7 +190,7 @@ describe('groups — fixed order, empty groups dropped', () => {
 
   it('drops the Medium group for the bristle medium and closes with Relief', () => {
     const ids = visibleAquarelleParamGroups('brush', 'acrylic').map((group) => group.id);
-    expect(ids.join('|'), 'brush + acrylic').toBe('paint|drying|noise|relief');
+    expect(ids.join('|'), 'brush + acrylic').toBe('paint|drying|noise|fibers|relief');
     const reliefRows = visibleAquarelleParamGroups('brush', 'acrylic')
       .find((group) => group.id === 'relief')!.rows;
     expect(keys(reliefRows), 'Emboss is the Relief section').toBe('emboss');
@@ -217,13 +219,17 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the sixteen Matrix 2 rows in order', () => {
+  it('holds exactly the twenty Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
         'load',
         'pickup',
         'edgeFade',
+        'fiberWarp',
+        'fiberLine',
+        'fiberCell',
+        'fiberValue',
         'refill',
         'water',
         'dry',
@@ -247,11 +253,18 @@ describe('the row table itself', () => {
     expect(rowKeys.includes('size')).toBe(false);
   });
 
-  it('keeps the Emboss 0..5 band and the default band on every other row', () => {
+  it('keeps the Emboss 0..5 band, the Fiber 70 / 30 bands and the default band elsewhere', () => {
     const emboss = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'emboss')!;
     expect(emboss.min, 'the Emboss test floor').toBe(0);
     expect(emboss.max, 'the Emboss test ceiling').toBe(5);
-    for (const row of AQUARELLE_PARAM_ROWS.filter((candidate) => candidate.key !== 'emboss')) {
+    // 2026-11-28 (the Fibers section): the row bands are the ONE home of the
+    // band — 70 tops the continuous-lane track, 30 the cell track.
+    const fiberLine = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'fiberLine')!;
+    expect(fiberLine.max, 'the Fiber line ceiling').toBe(70);
+    const fiberCell = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'fiberCell')!;
+    expect(fiberCell.max, 'the Fiber cells ceiling').toBe(30);
+    const banded = new Set(['emboss', 'fiberLine', 'fiberCell']);
+    for (const row of AQUARELLE_PARAM_ROWS.filter((candidate) => !banded.has(candidate.key))) {
       expect(row.min, `${row.key} keeps the default floor`).toBeUndefined();
       expect(row.max, `${row.key} keeps the default ceiling`).toBeUndefined();
     }

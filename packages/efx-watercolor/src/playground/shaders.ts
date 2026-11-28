@@ -1196,6 +1196,16 @@ uniform float uDisplaceAmp;
 uniform vec2 uDisplaceCells;
 uniform vec2 uDisplaceSeed;
 uniform vec2 uDisplaceRim;
+// 2026-11-28 (the Fibers section): the DRAWN bristle trellis. Three
+// proportions, 0..1; 0 on every arm leaves the shipped mark untouched.
+// uLevelA/uLevelB are the flat-band basis level — the same direction the
+// carrier's per-bristle value jitter uses — so the value arm shifts a lane's
+// lightness without inventing a second colour law.
+uniform float uFiberLine;    // continuous per-bristle absorbance lanes
+uniform float uFiberCell;    // per-bristle × 6-px along-cell absorbance lanes
+uniform float uFiberValue;   // per-bristle pigment-value lanes
+uniform vec4 uLevelA;
+uniform vec3 uLevelB;
 uniform float uBodyFloor;    // the Body-0 cover ceiling (BRISTLE_BODY_ALPHA_FLOOR 0.5)
 uniform vec4 uPigmentA;      // the brush's palette absorbance 0..3 (same-paint gate)
 uniform vec3 uPigmentB;      // the brush's palette absorbance 4..6
@@ -1597,6 +1607,29 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
   g.cA *= filmFade;
   g.cB *= filmFade;
   g.alpha *= filmFade;
+  // 2026-11-28 (the Fibers section): THE DRAWN TRELLIS. nearest
+  // is the run lattice index AFTER the seeded displacement, so every lane
+  // follows the same wavy lattice the dark run bands use — the brush's own
+  // fibers, visible on blank paper with no under and no pickup. The line arm
+  // is the continuous per-bristle lane; the cell arm is the pickup field's own
+  // 6-px along cell. Both scale the gathered FILM (absorbance), so a lane
+  // reads as a lighter strand of the same pigment; the value arm shifts the
+  // pigment's flat-band level instead. Every arm is inert at 0.
+  if (uFiberLine > 0.0 || uFiberCell > 0.0) {
+    float fiberAlongPx = uAlongPx + q.y * uHalfWidthPx;
+    float hLine = hash21(vec2(float(nearest), 91.0));
+    float hCell = hash21(vec2(float(nearest), floor(fiberAlongPx / uSmearPeriodPx)));
+    float fiber = (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+    g.cA *= fiber;
+    g.cB *= fiber;
+    g.alpha *= fiber;
+  }
+  if (uFiberValue > 0.0) {
+    float hValue = hash21(vec2(float(nearest), 149.0));
+    float valueLevel = uFiberValue * (1.0 - hValue) * 0.35;
+    g.cA = max(g.cA - uLevelA * valueLevel, vec4(0.0));
+    g.cB = max(g.cB - uLevelB * valueLevel, vec3(0.0));
+  }
   // GAP-4: a texture tip bounds WHERE the dab lands (uTipMix = 0 keeps the
   // untextured law byte-identical: the multiply is never executed).
   if (uTipMix > 0.0) g.coverage *= tipMask(uv);

@@ -415,8 +415,10 @@ describe('the Paint tab agrees after a cross-group pick (64-12 MED-28)', () => {
     // record-only keys equal the record, the four bag keys equal the bag.
     expectAcrylicRecordMinusBag();
     expectAcrylicBag();
+    // 2026-11-28 (Fibers): the four Fiber keys ride the bag beside the
+    // eighteen medium keys.
     expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its twenty keys').toEqual(
-      [...MEDIUM_KEYS, 'size', 'lift'].sort(),
+      [...MEDIUM_KEYS, 'size', 'lift', 'fiberWarp', 'fiberLine', 'fiberCell', 'fiberValue'].sort(),
     );
     expect(aquarelleParams.value.size, 'the brush bag owns size').toBe(
       aquarellePaintCanonicalFromPx(40),

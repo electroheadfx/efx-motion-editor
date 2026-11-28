@@ -251,6 +251,12 @@ const RESET_EXPECTED = {
   // (20 / 50 is the shipped base look).
   featherNoise: 20,
   featherFalloff: 50,
+  // 2026-11-28 (Fibers): the four fiber keys are NOT medium-record keys —
+  // Reset appends their declared defaults to the same batch.
+  fiberWarp: 100,
+  fiberLine: 0,
+  fiberCell: 0,
+  fiberValue: 0,
 } as const;
 
 /** The Acrylic record, same key order — quick 261122-gys: Reset in the
@@ -276,6 +282,11 @@ const ACRYLIC_RESET_EXPECTED = {
   edgeFalloff: 50,
   featherNoise: 20,
   featherFalloff: 50,
+  // 2026-11-28 (Fibers): appended by Reset after the record spread.
+  fiberWarp: 100,
+  fiberLine: 0,
+  fiberCell: 0,
+  fiberValue: 0,
 } as const;
 
 beforeEach(() => {
@@ -887,6 +898,12 @@ describe('quick 261111-ucf globals release commits + Reset batch', () => {
     setScriptStrokeSelection([10722]);
     applyAquarelleMedium('acrylic');
     setAquarelleParam('refill', 55);
+    // 2026-11-28 (Fibers): a tuned fiber value must come back to its default
+    // through the SAME Reset batch, not survive it.
+    setAquarelleParam('fiberWarp', 0);
+    setAquarelleParam('fiberLine', 40);
+    setAquarelleParam('fiberCell', 20);
+    setAquarelleParam('fiberValue', 15);
 
     const tree = renderPanel();
     const reset = [...walk(tree)].find(
@@ -911,6 +928,12 @@ describe('quick 261111-ucf globals release commits + Reset batch', () => {
     expect(aquarelleParams.value.viscosity, 'viscosity').toBe(90);
     expect(aquarelleParams.value.water, 'water').toBe(26);
     expect(aquarelleParams.value.wetSeconds, 'wetSeconds').toBe(12);
+    // 2026-11-28 (Fibers): Reset restores the four fiber defaults ON TOP of
+    // the record — the keys live outside the medium records.
+    expect(aquarelleParams.value.fiberWarp, 'fiberWarp').toBe(100);
+    expect(aquarelleParams.value.fiberLine, 'fiberLine').toBe(0);
+    expect(aquarelleParams.value.fiberCell, 'fiberCell').toBe(0);
+    expect(aquarelleParams.value.fiberValue, 'fiberValue').toBe(0);
   });
 
   it("Reset under every medium restores that medium record's own Refill (active-record law)", () => {
@@ -1063,6 +1086,8 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     // is gone. Noise keeps the break-up pair (Spec 11); the legacy Feather
     // amplitude row is hidden in every context. Emboss closes the tab in its
     // own trailing Relief section.
+    // 2026-11-28 (Fibers): the four Fiber rows render in their own section
+    // after Noise, so the rendered order follows the GROUP order.
     expect(labels).toEqual([
       'Grain',
       'Pigment',
@@ -1071,6 +1096,10 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Dry speed',
       'Feather noise',
       'Feather falloff',
+      'Fiber warp',
+      'Fiber line',
+      'Fiber cells',
+      'Fiber value',
       'Emboss',
     ]);
     // quick 261124-iq9: Viscosity and Water are hidden for the Gouache paint
@@ -1093,12 +1122,13 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     }
   });
 
-  // 2026-11-27: the Medium panel renders its knobs as FOUR labelled sections
-  // — Paint & reservoir (now carrying the global Transparency), Drying, Noise
-  // and the trailing Relief (Emboss) — in the fixed group order (the
-  // exact-list assertion also forbids any extra group heading). The Medium
-  // group is empty (Viscosity is hidden there) so its heading drops.
-  it('renders the Medium headings as paint, drying, noise, relief', () => {
+  // 2026-11-27: the Medium panel renders its knobs as labelled sections —
+  // Paint & reservoir (now carrying the global Transparency), Drying, Noise,
+  // 2026-11-28 the Fibers section, and the trailing Relief (Emboss) — in the
+  // fixed group order (the exact-list assertion also forbids any extra group
+  // heading). The Medium group is empty (Viscosity is hidden there) so its
+  // heading drops.
+  it('renders the Medium headings as paint, drying, noise, fibers, relief', () => {
     applyAquarelleMedium('acrylic');
     const tree = renderPanel();
     const groups = [...walk(tree)].filter((node) => {
@@ -1106,9 +1136,9 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       return typeof id === 'string' && id.startsWith('aquarelle-param-group-');
     });
     expect(groups.map((group) => group.props?.['data-testid']).join('|')).toBe(
-      'aquarelle-param-group-paint|aquarelle-param-group-drying|aquarelle-param-group-noise|aquarelle-param-group-relief',
+      'aquarelle-param-group-paint|aquarelle-param-group-drying|aquarelle-param-group-noise|aquarelle-param-group-fibers|aquarelle-param-group-relief',
     );
-    const headings = ['Paint & reservoir', 'Drying', 'Noise', 'Relief'];
+    const headings = ['Paint & reservoir', 'Drying', 'Noise', 'Fibers', 'Relief'];
     const texts = groups.map((group) => textContent(group));
     for (let i = 0; i < headings.length; i += 1) {
       expect(texts[i]!.startsWith(headings[i]!), `heading ${headings[i]}`).toBe(true);

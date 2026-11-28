@@ -119,6 +119,19 @@ export interface AquarelleCanonicalParams {
    * at every break-up value.
    */
   featherFalloff: number
+  /**
+   * 2026-11-28 (the Fibers section): the drawn bristle trellis.
+   * `fiberWarp` scales the seeded run-lattice displacement, 0..100 — 100 is
+   * the shipped wave, 0 a straight lattice. The three fiber arms overlay the
+   * brush's own per-bristle lanes on the deposit: `fiberLine` continuous
+   * absorbance lanes (row band 0..70), `fiberCell` the pickup field's 6-px
+   * along cells (row band 0..30), `fiberValue` pigment-value lanes. All four
+   * are bristle-only and 0/100 defaults keep the shipped mark byte-identical.
+   */
+  fiberWarp: number
+  fiberLine: number
+  fiberCell: number
+  fiberValue: number
 }
 
 export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Object.freeze({
@@ -144,6 +157,11 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   // look — the neutral program — so a fresh session paints the shipped mark.
   featherNoise: 20,
   featherFalloff: 50,
+  // 2026-11-28 (Fibers): the shipped displacement at full, the overlay off.
+  fiberWarp: 100,
+  fiberLine: 0,
+  fiberCell: 0,
+  fiberValue: 0,
 })
 
 function num(v: number | undefined, fallback: number): number {
@@ -257,5 +275,12 @@ export function toEngineParams(
     // the shipped opening (the shader skips pow) and the linear grain ramp.
     featherNoise: clamp01(num(p.featherNoise, d.featherNoise) / 100),
     featherFalloff: clamp01(num(p.featherFalloff, d.featherFalloff) / 100),
+    // 2026-11-28 (Fibers): the same 0..100 → 0..1 table. The row bands
+    // (line 0..70, cells 0..30) bound what the UI can store; a recorded
+    // stroke is honoured as-is.
+    fiberWarp: clamp01(num(p.fiberWarp, d.fiberWarp) / 100),
+    fiberLine: clamp01(num(p.fiberLine, d.fiberLine) / 100),
+    fiberCell: clamp01(num(p.fiberCell, d.fiberCell) / 100),
+    fiberValue: clamp01(num(p.fiberValue, d.fiberValue) / 100),
   }
 }
