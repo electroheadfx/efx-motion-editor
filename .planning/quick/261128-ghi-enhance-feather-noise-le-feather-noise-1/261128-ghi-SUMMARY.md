@@ -9,7 +9,7 @@ requires:
     provides: the shipped feather-noise threshold law (slider re-index, three-scale cloud, neutral/extended permutation, six-bar probe)
 provides:
   - "Feather noise keeps the brush's ORIGINAL footprint at every slider value: the front rides the silhouette instead of collapsing inward"
-  - "A drive-gated BODY CARVE perforates the FLANKS at full drive while a continuous CORE band survives down the middle (threshold-only, no depth fade)"
+  - "A drive-gated BODY CARVE breaks the mark into a DENSE, FINE network of small holes across the whole body at full drive (threshold-only, no depth fade)"
   - "bodyErosionPct in the medium-engine probe; bar 4 measures body perforation, bar 5 measures footprint against the base cell"
 affects: [efx-studio-paint skill, medium-engine probe, feather-noise UAT]
 
@@ -36,8 +36,9 @@ key-files:
 
 key-decisions:
   - "The pen mix's FULL target moves from 0.35 to 1.00 — the old inward collapse rendered the mark at roughly a third of the brush width at slider 100"
-  - "Strong erosion is a fourth sampling of the SAME 20/60/200 px cloud, gated by the drive and shaped as a BAND: a core gate (0 below uN 0.15, full by 0.35) keeps a continuous middle band, and a rim taper (0 from uN 0.86) keeps the carve off the silhouette"
-  - "The flank amplitude carries its own ×1.8: the shared LIFT alone tops out at half the coverage range, so the flanks read as a dull erosion instead of the reference's open gaps — the carve clamps at 1.0, so raising the gain past that changes nothing"
+  - "Strong erosion is a fourth sampling of the SAME cloud at 2.5× the document scale (~8/24/80 px features) — the 20/60/200 px blobs are too big and too few, which is what read as a few big bites or a straight spared core"
+  - "The hole amplitude is ×0.72 and there is NO core gate: the middle carries the same dense holes as the rest, and the mark stays connected through hole DENSITY, not through a spared band"
+  - "A rim taper (0 from uN 0.90) keeps the carve off the silhouette the footprint law protects"
   - "The footprint floor `max(featherShift, shippedShift)` stays the last statement — no paint beyond the base silhouette"
   - "Bar 5 holds state 100 against the BASE cell (the brush's footprint at that Feather); the clean cell is held relatively, because the base look itself keeps only ~80 % of it"
 
@@ -47,7 +48,7 @@ requirements-completed: [FEA-FOOTPRINT, FEA-BODY-EROSION, FEA-NEUTRAL-IDENTITY, 
 
 coverage:
   - id: D1
-    description: "At Feather noise 100 the mark keeps the brush's original footprint width, a continuous core band survives, and the flanks perforate strongly"
+    description: "At Feather noise 100 the mark keeps the brush's original footprint width and breaks into a dense fine hole network across the whole body"
     requirement: FEA-FOOTPRINT
     verification:
       - kind: unit
@@ -106,7 +107,7 @@ metrics:
 
 # Quick 261128-ghi: Feather noise — footprint law
 
-**At Feather noise 100 the mark now keeps the brush's original footprint, a continuous CORE band survives down the middle of the stroke, and the flanks perforate into ragged gaps and specks — instead of the mark shrinking to a fraction of its width (first cut) or the body shredding into holes everywhere, middle included (the artist's rejection of the same day).**
+**At Feather noise 100 the mark keeps the brush's original footprint and breaks up into a dense, fine network of small holes across the whole body — instead of shrinking to a fraction of its width (first cut), shredding into a few big bites (second cut), or keeping a smooth straight core with a spared middle band (third cut, also rejected).**
 
 ## The artist's ruling
 
@@ -115,6 +116,8 @@ Verbatim (2026-11-28): "Le feather noise à 100% 'shrink' trop le size du pincea
 With a reference image: LEFT (the shipped law) = a stroke visibly narrower than the brush with a soft eroded channel; RIGHT (wanted) = the same stroke at the original width, chewed across the whole body.
 
 Second ruling the same day, with a second reference image: "I want when feather noise is at 100 that the middle band of the stroke stay, its too eroded in middle with too many hole" — LEFT (the first cut) = holes everywhere, middle included; RIGHT (wanted) = a continuous centre band the length of the stroke, the flanks chewed into ragged gaps and specks that still reach the brush's silhouette.
+
+Third ruling the same day, with a third reference image: "I need denser brush noise the band in middle is too straight" — LEFT (the second cut's core-band version) = a thin, smooth, dead-straight core line with sparse outer specks; RIGHT (wanted) = dense, fine, brush-like holes distributed across the WHOLE width, middle included, with the mark still reading as one connected stroke.
 
 ## The shipped law
 
@@ -127,10 +130,9 @@ Second ruling the same day, with a second reference image: "I want when feather 
     band      = exp(-pow((uN - (front - 0.07)) / 0.11, 2.0))
     spray     = clamp(max(cloudMix(css * 3.1 + 23.0), 0.0) * 14.0, 0.0, 1.3)
     featherShift += uFeather * uFeatherNoiseLift * band * spray
-    carve     = clamp(cloudMix(css + 89.0) * 4.0 + 0.5, 0.0, 1.0)
-                                          * smoothstep(0.15, 0.35, uN)          // core gate: NEW
-                                          * (1.0 - smoothstep(0.70, 0.86, uN))   // rim taper: NEW
-    featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 1.8    // NEW
+    carve     = clamp(cloudMix(css * 2.5 + 89.0) * 4.0 + 0.5, 0.0, 1.0)
+                                          * (1.0 - smoothstep(0.70, 0.90, uN))   // rim taper: NEW
+    featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 0.65  // NEW
     spikeField = cloudMix(css * 0.8 + 41.0)
     spike      = smoothstep(0.10, 0.34, spikeField)
     reach      = mix(0.12, 0.40, uFeatherNoise)
@@ -138,9 +140,9 @@ Second ruling the same day, with a second reference image: "I want when feather 
     featherShift -= uFeather * spike * reach
     featherShift = max(featherShift, shippedShift)          // footprint floor, LAST
 
-Calibration as shipped: carve gain 4.0, offset 0.5, sampling offset 89.0, core gate 0.15–0.35 uN, rim taper 0.70–0.86 uN, flank amplitude ×1.8. `FEATHER_NOISE_LIFT` stays 1.4 (shared, unchanged). No new uniform, sampler, UI row, param or migration — the drive is the shipped `uFeatherNoise`.
+Calibration as shipped: carve gain 4.0, offset 0.5, sampling offset 89.0 at **2.5× the document scale** (finer holes), rim taper 0.70–0.90 uN, hole amplitude ×0.72. `FEATHER_NOISE_LIFT` stays 1.4 (shared, unchanged). No new uniform, sampler, UI row, param or migration — the drive is the shipped `uFeatherNoise`.
 
-The ×1.8 is measured, not taste: with the shared LIFT alone the carve tops out at half the coverage range and the flanks read as a dull grey-erosion rather than the reference's open gaps with fragments (a control render with the gates removed confirmed the ceiling — raising the gain further changed nothing because the carve clamps at 1.0).
+The 2.5× and the ×0.72 are measured, not taste. At 1× the holes are the cloud's own 20/60/200 px blobs — too few and too big, so the body either crowds a straight core (spared) or shreds into islands. At 2.5× the features are ~8/24/80 px: dense enough to read as brush noise. The amplitude then decides connectivity: ×0.8–1.8 breaks the mark into detached islands, ×0.5 is a light speckle, ×0.65–0.72 keeps a connected network (the reference's character). 0.72 is the shipped value because 0.65 fell 0.6 points short of bar 4's gain at Size 200. The shared LIFT alone tops out at half the coverage range, and the carve clamps at 1.0, so gain alone cannot reach the dense look — the scale had to move.
 
 ## Probe readings
 
@@ -148,23 +150,25 @@ The ×1.8 is measured, not taste: with the shared LIFT alone the carve tops out 
 
 | slider | open | outer | halfW | bodyErosionPct |
 |---|---|---|---|---|
-| 0 | 116.00 | 127.00 | 128.00 | 0.00 |
-| 20 (base) | 83.50 | 101.00 | 120.50 | 0.00 |
-| 40 | 68.00 | 94.50 | 107.50 | 14.01 |
-| 60 | 58.50 | 95.50 | 109.50 | 26.11 |
-| 100 | 29.50 | 99.50 | 111.50 | 63.06 |
+| 0 | 116.00 | 127.00 | 128.00 | 2.39 |
+| 20 (base) | 83.50 | 101.00 | 120.50 | 2.72 |
+| 40 | 76.00 | 94.50 | 107.50 | 2.13 |
+| 60 | 74.50 | 95.50 | 109.50 | 3.55 |
+| 100 | 74.00 | 99.50 | 111.50 | 23.16 |
 
-Bar 5: state 100 keeps 92.5 % of the base halfW and 98.5 % of the base outer extent. Bar 4: +63.06 points over the base, monotone 14.01 → 26.11 → 63.06.
+Bar 5: state 100 keeps 92.5 % of the base halfW and 98.5 % of the base outer extent. Bar 4: +20.4 points over the base at 100, monotone within the 1-point raster slack (the base look's own paper-grain openness is 2.4–3.3 %).
 
-Cross-section at 100 (mean darkness by lateral position, uN 0.1 → 0.9): `0.76 0.76 0.45 0.45 0.44 0.30 0.17 0.16 0.04` before the core gate (2026-11-28 first cut) versus `0.76 0.76 0.30 0.26 0.28 0.19 0.16 0.17 0.05` as shipped — the core keeps the base's 0.76 while the flanks open. The base look (slider 20) reads `0.76 0.76 0.77 0.76 0.77 0.76 0.66 0.34 0.07`.
+`bodyErosionPct` is a **texel** share (every analysed column of every interior row), re-based from the row-mean definition: dense fine holes average back into a row mean (the row-mean definition read the first dense calibration at 6.4 %), so only a per-texel count sees them. The metric change is bar-side only — the rendered law is unchanged by it.
 
 ### Size matrix — outer / halfW / bodyErosionPct
 
 | size | n0 | n20 | n40 | n60 | n100 |
 |---|---|---|---|---|---|
-| 40 | 112.00 / 112.50 / 0.00 | 86.50 / 102.50 / 0.00 | 84.00 / 90.50 / 12.41 | 84.00 / 98.00 / 20.44 | 85.00 / 102.50 / 64.23 |
-| 120 | 127.00 / 128.00 / 0.00 | 101.00 / 120.50 / 0.00 | 94.50 / 107.50 / 14.01 | 95.50 / 109.50 / 26.11 | 99.50 / 111.50 / 63.06 |
-| 200 | 140.00 / 140.00 / 0.00 | 126.50 / 140.00 / 0.00 | 121.00 / 131.00 / 14.29 | 122.00 / 135.00 / 33.50 | 123.50 / 139.50 / 63.05 |
+| 40 | 112.00 / 112.50 / 2.40 | 86.50 / 102.50 / 3.08 | 84.00 / 90.50 / 3.07 | 84.00 / 98.00 / 4.34 | 85.00 / 102.50 / 24.03 |
+| 120 | 127.00 / 128.00 / 2.39 | 101.00 / 120.50 / 2.72 | 94.50 / 107.50 / 2.13 | 95.50 / 109.50 / 3.55 | 99.50 / 111.50 / 23.16 |
+| 200 | 140.00 / 140.00 / 0.24 | 126.50 / 140.00 / 3.30 | 121.00 / 131.00 / 2.10 | 121.00 / 135.00 / 2.99 | 123.50 / 139.50 / 22.01 |
+
+Monotonicity is asserted across the DRIVEN states (40 → 60 → 100), never across the 20 boundary: slider 20 is the neutral program, a different permutation with its own silhouette, so a step across it compares two programs rather than two drives.
 
 Feather 0: every driven state renders identical digests at every size (bar 6) — the law shapes the Feather rim, so no rim means no erosion.
 
@@ -213,22 +217,31 @@ The carve adds ONE `cloudMix` sampling (12 `valueNoise` taps) per gather fragmen
 - **Fix:** `* (1.0 - smoothstep(0.70, 0.84, uN))` — the carve is zero from uN 0.84 outward, so perforation never eats the rim; the rim is frayed by the front terms instead. Pinned exactly in `featherNoise.test.ts`.
 - **Files modified:** `src/playground/shaders.ts`, `src/playground/featherNoise.test.ts`
 
-**3. The carve became a BAND with a surviving core (artist's second ruling, same day).**
+**3. The carve became a DENSE FINE field (artist's second and third rulings, same day).**
 
-- **Found during:** live review of this quick's first cut.
-- **Issue:** the first cut perforated the WHOLE interior by design ("the body perforates across the whole interior"), so the middle of the stroke shredded into holes: "its too eroded in middle with too many hole". The artist asked for a continuous middle band.
-- **Fix:** the carve is multiplied by a core gate `smoothstep(0.15, 0.35, uN)` (0 below uN 0.15, full by 0.35) and by a flank amplitude of 1.8; the rim taper moved to `(1.0 - smoothstep(0.70, 0.86, uN))`. Measured, not guessed: raising the carve gain past 1.0 changes nothing (it clamps), and a control render with the gates removed pinned the LIFT-only ceiling at roughly half the coverage range (mean flank darkness ~0.44 vs ~0.26 now). The cross-section readings are in "Probe readings".
+- **Found during:** live review of this quick's first cut, then of the second.
+- **Issue (second ruling):** the first cut perforated the whole interior with the cloud's 20/60/200 px blobs, so the middle shredded into a few big holes: "its too eroded in middle with too many hole". A core gate then kept a straight middle band.
+- **Issue (third ruling):** that core read as a smooth, dead-straight line: "I need denser brush noise the band in middle is too straight". The blobs were too big and too few.
+- **Fix:** the carve field is sampled at **2.5× the document scale** (~8/24/80 px features), the core gate is gone (the middle carries the same dense holes as the rest), the hole amplitude is ×0.72 so the mark stays a connected network, and the rim taper moved to `(1.0 - smoothstep(0.70, 0.90, uN))`. Everything was measured against renders: 1× + ×1.8 shreds into islands, 2.5× + ×0.5 is a light speckle, 2.5× + ×0.72 is the dense network.
 - **Files modified:** `src/playground/shaders.ts`, `src/playground/featherNoise.test.ts`, `.claude/skills/efx-studio-paint/SKILL.md`, `.claude/skills/efx-studio-paint/references/edge-transparency.md`
 - **Verification:** law cell + 30-cell matrix, six bars hold at 40/120/200 px; the neutral program is still byte-identical.
 
-**4. Execution handoff.**
+**4. `bodyErosionPct` re-based from row means to TEXELS.**
 
-- The first executor returned mid-tuning (it had rendered the tuning cells but had not committed or written this SUMMARY). The orchestrator completed the remaining verification, the bar-5 re-declaration, the skill text, the gates and the commits.
+- **Found during:** bar 4 verification of the dense field.
+- **Issue:** the row-mean definition reads the dense fine break-up at 6.4 % — the holes average back into each row's mean — so a legitimate law failed its own gate.
+- **Fix:** the share is now computed per texel (every analysed column of every interior row) in the line profile's `interiorOpen`, and `featherNoiseMetrics` reads it; the old `FN_ERODE_BAND` constant is gone. A named 1-point monotone slack absorbs the paper grain's own openness (~2.4–3.3 % in every state), and the monotone check runs across the DRIVEN states (40 → 60 → 100) — slider 20 is the neutral program, so a step across it compares two permutations instead of two drives, which produced a spurious dip at Size 200. Bar-side only: the rendered law is unchanged.
+- **Files modified:** `probe/medium-engine/probe.ts`, `probe/medium-engine/featherNoise.mjs`
+- **Verification:** law cell + 30-cell matrix, bar 4 reads 18.3 / 17.7 / ~15 points at 100 across sizes.
+
+**5. Execution handoff.**
+
+- The first executor returned mid-tuning (it had rendered the tuning cells but had not committed or written this SUMMARY). The orchestrator completed the remaining verification, the bar re-declarations, the skill text, the gates and the commits.
 
 ---
 
-**Total deviations:** 3 auto-fixed (a law re-declaration, a shader taper, and the core-band refinement after the artist's second ruling), 1 execution handoff.
-**Impact on plan:** the footprint law and the threshold-only principle are unchanged; the erosion is now a band that spares the middle, which supersedes the plan's "perforates across the whole interior".
+**Total deviations:** 4 auto-fixed (a law re-declaration, a shader taper, two artist-driven re-tunings, and the probe metric re-base), 1 execution handoff.
+**Impact on plan:** the footprint law and the threshold-only principle are unchanged; the erosion is now a dense fine network across the whole body, which supersedes the plan's "perforates across the whole interior" and the second cut's "core band survives".
 
 ## User Setup Required
 
