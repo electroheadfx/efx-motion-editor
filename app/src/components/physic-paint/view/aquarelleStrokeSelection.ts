@@ -1130,6 +1130,9 @@ export function cloneAquarelleStrokeForDuplicate(
       : {}),
     ...(stroke.curveMode !== undefined ? { curveMode: stroke.curveMode } : {}),
     ...(stroke.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
+    // quick 261128-pfd: a duplicated Cmd-held smoothing stroke must stay a
+    // smoothing stroke; absent stays absent (the vectorDrawn precedent).
+    ...(stroke.smoothRelief === true ? { smoothRelief: true as const } : {}),
   };
 }
 

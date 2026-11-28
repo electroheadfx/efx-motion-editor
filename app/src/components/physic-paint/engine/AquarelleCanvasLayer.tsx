@@ -728,7 +728,7 @@ export function AquarelleCanvasLayer(props: {
           onLiftDab(x, y, r, amount, angle) {
             onLiftDabRef.current?.(x, y, r, amount, angle);
           },
-          onStrokeEnd(tool) {
+          onStrokeEnd(tool, smoothRelief) {
             painting = false;
             const carrier = engine as unknown as { __samples?: RawSample[] };
             const raw = carrier.__samples ?? [];
@@ -779,6 +779,10 @@ export function AquarelleCanvasLayer(props: {
               // FRAME SCOPE: the stroke is anchored to the edit frame this sheet
               // previews. toStudioStroke maps this to StudioStroke.playFrame.
               playFrame: getPlayFrameRef.current(),
+              // quick 261128-pfd: a Cmd-held smoothing stroke must replay as
+              // smoothing, never as paint. Conditional, so an ordinary stroke
+              // keeps its exact key set.
+              ...(smoothRelief === true ? { smoothRelief: true as const } : {}),
             };
             onStrokeEndRef.current?.(stroke);
             // PLAY FIDELITY: remember the stroke until the sheet sleeps; the

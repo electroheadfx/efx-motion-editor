@@ -566,9 +566,11 @@ describe('the stroke layer opens at both stroke-creation sites (261125-kvl task 
 
   it('gates the decision on the live Edge amount, the bristle Brush and a bristle response', () => {
     const predicate = LAYER_STROKE_ACTIVE()
+    // quick 261128-pfd: a Cmd-held relief-smoothing stroke never opens the
+    // stroke layer — it diffuses the existing thickness and deposits nothing.
     expectContains(
       predicate,
-      'return this.params.edgeFade > 0 && s.tool === \'brush\' && isBristleResponse(this.brush);',
+      'return !s.smoothRelief && this.params.edgeFade > 0 && s.tool === \'brush\' && isBristleResponse(this.brush);',
     )
     // Read live, never captured at open: a mid-stroke amount change moves the
     // display and the merge together.
@@ -594,7 +596,9 @@ describe('the stroke end commits the layer exactly once (261125-kvl task 5)', ()
     const commit = firstIndexAfter(ENGINE, 'this.commitLayer(s);', ending)
     const dropped = firstIndexAfter(ENGINE, 'this.stroke = null;', commit)
     const endTool = firstIndexAfter(ENGINE, 'this.callbacks.onStrokeTool?.(null);', dropped)
-    const endStroke = firstIndexAfter(ENGINE, 'this.callbacks.onStrokeEnd?.(s.tool);', endTool)
+    // quick 261128-pfd: the stroke is nulled before the call, so the
+    // relief-smoothing marker rides the second argument.
+    const endStroke = firstIndexAfter(ENGINE, 'this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief);', endTool)
     // The end callbacks only fire for a live pointer — a scripted drive settles
     // through the tick, never through the pointer's callback pair.
     expectContains(ENGINE.slice(commit, endStroke), 'if (s.pointerId !== SCRIPT_POINTER) {')

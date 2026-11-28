@@ -128,6 +128,10 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   // 62-UAT: drawn provenance is optional and, when present, must be `true`.
   const vectorDrawn = engine['vectorDrawn']
   if (vectorDrawn !== undefined && vectorDrawn !== true) return false
+  // quick 261128-pfd: the relief-smoothing marker follows the same
+  // present-must-be-true rule (fail closed, the vectorDrawn precedent).
+  const smoothRelief = engine['smoothRelief']
+  if (smoothRelief !== undefined && smoothRelief !== true) return false
   // quick-261115-oh9: the texture axis. Absent is valid (no texture); a
   // present value must be a non-empty string. The Roto script schema runs
   // the same rule at its own boundary — a script can meet that guard

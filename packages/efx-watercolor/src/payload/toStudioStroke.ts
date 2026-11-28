@@ -124,6 +124,13 @@ export interface AquarelleStrokePayload {
    * optional boolean keeps schemaVersion 1 (the anchors/curveMode precedent).
    */
   vectorDrawn?: true
+  /**
+   * quick 261128-pfd: true only for a Cmd-held RELIEF-ONLY smoothing stroke —
+   * a 5-tap cross diffusion of the existing thickness with no pigment, no
+   * water and no sim wake. Absent on every paint stroke. A rendering-INPUT
+   * marker like vectorDrawn: it never carries a .mce field of its own.
+   */
+  smoothRelief?: true
 }
 
 /** Host cap policy (55 D-20 / D-19) — engine-owned, script-visible. */
@@ -195,6 +202,12 @@ export interface AquarelleStroke {
    * hand-painted stroke and on a converted path).
    */
   vectorDrawn?: true
+  /**
+   * quick 261128-pfd: true only for a Cmd-held relief-only smoothing stroke
+   * (absent on every paint stroke). A rendering-input marker — never a .mce
+   * field of its own.
+   */
+  smoothRelief?: true
 }
 
 /**
@@ -271,6 +284,10 @@ export function toStudioStroke(
       ...(s.anchors !== undefined ? { anchors: projectVectorPath(s.anchors) } : {}),
       ...(s.curveMode !== undefined ? { curveMode: s.curveMode } : {}),
       ...(s.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
+      // quick 261128-pfd: the relief-smoothing marker is written LAST and
+      // ONLY as `true`, so every pre-existing key position is unchanged and
+      // a paint stroke keeps its exact pre-change key set.
+      ...(s.smoothRelief === true ? { smoothRelief: true as const } : {}),
     },
   }
 }

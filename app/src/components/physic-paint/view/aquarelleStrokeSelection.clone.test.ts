@@ -76,6 +76,7 @@ function stroke(options: {
   anchors?: readonly AquarelleAnchor[];
   curveMode?: AquarelleCurveMode;
   vectorDrawn?: true;
+  smoothRelief?: true;
 }): AquarelleStroke {
   return {
     tool: 'brush',
@@ -97,6 +98,7 @@ function stroke(options: {
     ...(options.anchors === undefined ? {} : { anchors: options.anchors }),
     ...(options.curveMode === undefined ? {} : { curveMode: options.curveMode }),
     ...(options.vectorDrawn === undefined ? {} : { vectorDrawn: options.vectorDrawn }),
+    ...(options.smoothRelief === undefined ? {} : { smoothRelief: options.smoothRelief }),
   };
 }
 
@@ -149,6 +151,7 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
       anchors: [anchor(0.1, 0.2, { width: 1.8, color: '#112233' }), anchor(0.3, 0.4)],
       curveMode: 'spline',
       vectorDrawn: true,
+      smoothRelief: true,
     });
 
     const clone = cloneAquarelleStrokeForDuplicate(source, 1234);
@@ -165,6 +168,7 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
     expect(clone.textureRotation).toBe(45);
     expect(clone.curveMode).toBe('spline');
     expect(clone.vectorDrawn).toBe(true);
+    expect(clone.smoothRelief).toBe(true);
     expect(clone.pointTicks).toEqual([0, 3]);
     expect(clone.toolOverrides).toEqual(source.toolOverrides);
     expect(clone.anchors).toEqual(source.anchors);
@@ -222,6 +226,7 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
     expect('anchors' in clone).toBe(false);
     expect('curveMode' in clone).toBe(false);
     expect('vectorDrawn' in clone).toBe(false);
+    expect('smoothRelief' in clone).toBe(false);
   });
 });
 

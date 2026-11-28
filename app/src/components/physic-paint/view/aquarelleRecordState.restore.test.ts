@@ -169,6 +169,40 @@ describe('quick-261115-oh9 restored textureId carrier', () => {
 });
 
 // ============================================================
+//  quick 261128-pfd — the relief-smoothing marker survives restore.
+//
+//  A reopened Cmd-held smoothing stroke must still replay as smoothing
+//  (never as paint). The reopen rebuild is a field-by-field carrier, so
+//  the marker needs its own conditional spread; an ordinary stroke stays
+//  free of the key.
+// ============================================================
+describe('quick 261128-pfd restored smoothRelief carrier', () => {
+  function smoothFixture(
+    playFrame: number,
+    mutationId: number,
+  ): StudioStroke<AquarelleStrokePayload> {
+    const base = fixtureStroke(playFrame, mutationId);
+    return { ...base, engine: { ...base.engine, smoothRelief: true } };
+  }
+
+  it('preserves engine.smoothRelief through restore and getRecordedAquarelleStroke', () => {
+    restoreAquarelleRecordTimeline([smoothFixture(7, 42)]);
+    const entry = getRecordedAquarellePayloadTimeline()[0] as StudioStroke<AquarelleStrokePayload>;
+    expect(entry.engine.smoothRelief).toBe(true);
+    expect(getRecordedAquarelleStroke(42)!.smoothRelief).toBe(true);
+    // The params-only PlayScript view stays params-only (the vectorDrawn
+    // precedent): it never gains the marker.
+    expect('smoothRelief' in getRecordedAquarellePayload(42)!).toBe(false);
+  });
+
+  it('keeps an ordinary restore free of the key', () => {
+    restoreAquarelleRecordTimeline([fixtureStroke(7, 43)]);
+    expect('smoothRelief' in getRecordedAquarelleStroke(43)!).toBe(false);
+    expect('smoothRelief' in getRecordedAquarellePayload(43)!).toBe(false);
+  });
+});
+
+// ============================================================
 //  quick 261116-inu / Task 9 — the rotation carrier survives restore.
 //
 //  The unit is integer DEGREES in memory and on every JSON carrier.

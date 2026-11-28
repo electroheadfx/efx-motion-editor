@@ -791,16 +791,22 @@ describe('AQTL v2 per-vertex colour (261111-wd6)', () => {
     expect(expectedCode(() => encodeScriptTimelineBinary([stroke]))).toBe('invalid-value');
   });
 
-  it('still refuses an unknown vector flag bit', () => {
+  it('accepts bit 7 (the 261128-pfd smoothing marker) instead of refusing it', () => {
     const bytes = encodeScriptTimelineBinary([coloredVectorStroke()]);
     // 0x10 is the 62-UAT drawn marker; bits 5 and 6 (0x20/0x40) are the
-    // documented LEGACY relief markers (quick 261124-1d7). The next reserved
-    // bit is 0x80 — the reserved-flags check must keep refusing it.
+    // documented LEGACY relief markers (quick 261124-1d7); bit 7 (0x80) is
+    // the relief-smoothing marker (quick 261128-pfd). Every bit of the u8
+    // flags byte now has a meaning, so the next reserved bit is 0x100 —
+    // not expressible here; a ninth marker must bump the format.
+    const flags = bytes[VECTOR_FLAG_OFFSET]!;
+    expect(flags).toBe(0x01); // the anchors bit — this fixture is a path
     new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint8(
       VECTOR_FLAG_OFFSET,
-      VECTOR_FLAG_ANCHOR_COLOR | 0x80,
+      flags | 0x80,
     );
-    expect(expectedCode(() => decodeScriptTimelineBinary(bytes))).toBe('invalid-value');
+    const decoded = decodeScriptTimelineBinary(bytes);
+    expect(decoded).toHaveLength(1);
+    expect(asStroke(decoded[0]!).engine.smoothRelief).toBe(true);
   });
 
   it('round-trips the drawn provenance bit with no extra payload byte (62-UAT)', () => {
@@ -1316,10 +1322,17 @@ describe('261124-1d7 legacy relief markers (bit 5/6)', () => {
     expect(encodeScriptTimelineBinary(decoded)).toEqual(drawnBytes);
   });
 
-  it('still fails closed on bit 7', () => {
-    const reserved = encodeScriptTimelineBinary([drawnMinimalStroke()]);
-    reserved[VECTOR_FLAG_OFFSET] = 0x80;
-    expect(expectedCode(() => decodeScriptTimelineBinary(reserved))).toBe('invalid-value');
+  it('no longer treats bit 7 as reserved (smoothing marker, quick 261128-pfd)', () => {
+    // quick 261128-pfd claimed bit 7 for the Cmd-held relief-smoothing
+    // marker. With every bit of the u8 flags byte now defined, the reserved
+    // bit is 0x100 — beyond this byte; a ninth marker must bump the format.
+    const smooth = encodeScriptTimelineBinary([
+      { ...minimalStroke(), engine: { ...minimalStroke().engine, smoothRelief: true } },
+    ]);
+    expect(smooth[VECTOR_FLAG_OFFSET]).toBe(0x80);
+    const decoded = decodeScriptTimelineBinary(smooth);
+    expect(decoded).toHaveLength(1);
+    expect(asStroke(decoded[0]!).engine.smoothRelief).toBe(true);
   });
 
   it('never writes bits 5/6: the maximal marker stroke encodes 0x1d', () => {
@@ -1342,5 +1355,80 @@ describe('261124-1d7 legacy relief markers (bit 5/6)', () => {
     const flags = bytes[VECTOR_FLAG_OFFSET]!;
     expect(flags).toBe(0x1d);
     expect(flags & 0x60).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// quick 261128-pfd — the relief-smoothing marker rides vectorFlags bit 7.
+//
+//  Bit-only, exactly like the 62-UAT drawn marker: NO payload byte follows,
+//  so the encoded size is identical to the flagless stroke and only the
+//  flags byte differs. A clear bit decodes to an ABSENT key (never
+//  `smoothRelief: undefined`), and a save is faithful byte-for-byte.
+// ---------------------------------------------------------------------------
+
+describe('quick 261128-pfd relief-smoothing marker (bit 7)', () => {
+  const VECTOR_FLAG_OFFSET = 73;
+  const VECTOR_FLAG_SMOOTH_RELIEF = 1 << 7;
+
+  function smoothMinimalStroke(): StudioStroke<AquarelleStrokePayload> {
+    const base = minimalStroke();
+    return { ...base, engine: { ...base.engine, smoothRelief: true } };
+  }
+
+  it('round-trips smoothRelief as the flag bit alone, with no extra payload byte', () => {
+    const plainBytes = encodeScriptTimelineBinary([minimalStroke()]);
+    const smoothBytes = encodeScriptTimelineBinary([smoothMinimalStroke()]);
+
+    // The bit IS the whole marker: the encoded size never changes.
+    expect(smoothBytes.byteLength).toBe(plainBytes.byteLength);
+    const differingOffsets: number[] = [];
+    for (let offset = 0; offset < smoothBytes.byteLength; offset += 1) {
+      if (plainBytes[offset] !== smoothBytes[offset]) differingOffsets.push(offset);
+    }
+    expect(differingOffsets).toEqual([VECTOR_FLAG_OFFSET]);
+    expect(plainBytes[VECTOR_FLAG_OFFSET]).toBe(0x00);
+    expect(smoothBytes[VECTOR_FLAG_OFFSET]).toBe(VECTOR_FLAG_SMOOTH_RELIEF);
+
+    const decoded = decodeScriptTimelineBinary(smoothBytes);
+    expect(decoded).toHaveLength(1);
+    expect((decoded[0] as StudioStroke<AquarelleStrokePayload>).engine.smoothRelief).toBe(true);
+
+    // Absence stays absent — an ordinary stroke gains no key.
+    const decodedPlain = decodeScriptTimelineBinary(plainBytes);
+    expect('smoothRelief' in (decodedPlain[0] as StudioStroke<AquarelleStrokePayload>).engine)
+      .toBe(false);
+
+    // A save after a load is faithful byte-for-byte.
+    expect(encodeScriptTimelineBinary(decoded)).toEqual(smoothBytes);
+  });
+
+  it('keeps bits 5/6 accepted-and-discarded alongside bit 7', () => {
+    const smoothBytes = encodeScriptTimelineBinary([smoothMinimalStroke()]);
+    const legacy = smoothBytes.slice();
+    legacy[VECTOR_FLAG_OFFSET] = 0x80 | 0x20 | 0x40;
+
+    const decoded = decodeScriptTimelineBinary(legacy);
+    expect(decoded).toEqual([smoothMinimalStroke()]);
+    const engine = asStroke(decoded[0]!).engine;
+    expect(engine.smoothRelief).toBe(true);
+    expect('reliefOnly' in engine).toBe(false);
+    expect('relief' in engine).toBe(false);
+    // The legacy bits drop on the next save.
+    expect(encodeScriptTimelineBinary(decoded)).toEqual(smoothBytes);
+  });
+
+  it('encodes 0x80 for the marker alone and 0x90 beside the drawn marker', () => {
+    const smooth = encodeScriptTimelineBinary([smoothMinimalStroke()]);
+    expect(smooth[VECTOR_FLAG_OFFSET]).toBe(0x80);
+
+    const base = minimalStroke();
+    const double: StudioStroke<AquarelleStrokePayload> = {
+      ...base,
+      engine: { ...base.engine, vectorDrawn: true, smoothRelief: true },
+    };
+    const both = encodeScriptTimelineBinary([double]);
+    expect(both[VECTOR_FLAG_OFFSET]).toBe(0x90);
+    expect(decodeScriptTimelineBinary(both)).toEqual([double]);
   });
 });

@@ -232,6 +232,37 @@ describe('curve mode engine block (61-30 G-20)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 4c. Relief smoothing engine flag (quick 261128-pfd)
+//
+//  A Cmd-held relief-only smoothing stroke is recorded as a marker on the
+//  opaque engine slot: present ONLY as `true`, written LAST, so a plain
+//  paint stroke keeps today's exact key set (the vectorDrawn precedent).
+// ---------------------------------------------------------------------------
+
+describe('relief smoothing engine flag (quick 261128-pfd)', () => {
+  it('projects smoothRelief: true into the engine block, last', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ smoothRelief: true }))
+    expect(stroke.engine.smoothRelief).toBe(true)
+    expect(Object.keys(stroke.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS, 'smoothRelief'])
+  })
+
+  it('keeps the pre-change key set when the flag is absent (no undefined residue)', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke())
+    expect('smoothRelief' in stroke.engine).toBe(false)
+    expect(Object.keys(stroke.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS])
+  })
+
+  it('lands after vectorDrawn when both markers are present', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ vectorDrawn: true, smoothRelief: true }))
+    expect(Object.keys(stroke.engine)).toEqual([
+      ...PRE_VECTOR_ENGINE_KEYS,
+      'vectorDrawn',
+      'smoothRelief',
+    ])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 5. Sparse width projection through the engine block and the wire (D-10)
 // ---------------------------------------------------------------------------
 

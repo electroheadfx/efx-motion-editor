@@ -687,6 +687,29 @@ describe('wire validation of the vector fields (61-03 T-61-08)', () => {
     expect(classifyAquarellePayloadFailure(wrapStroke(raw))).toBe('malformed-engine-payload')
   })
 
+  it('round-trips the relief-smoothing marker and refuses a non-true value (261128-pfd)', () => {
+    const smooth = makeStrokeEvent({ smoothRelief: true })
+    const parsed = parse(serialize(smooth)) as StudioStroke<AquarelleStrokePayload>
+    expect(parsed).not.toBeNull()
+    expect(parsed.engine.smoothRelief).toBe(true)
+    expect(parsed).toEqual(smooth)
+
+    const absent = makeStrokeEvent()
+    const absentParsed = parse(serialize(absent)) as StudioStroke<AquarelleStrokePayload>
+    expect('smoothRelief' in absentParsed.engine).toBe(false)
+
+    // Present-must-be-true: every other present value refuses the event.
+    for (const bad of [false, 'true', 1, null]) {
+      const raw = {
+        ...absent,
+        engine: { ...absent.engine, smoothRelief: bad },
+      } as unknown as StudioStroke<AquarelleStrokePayload>
+      expect(() => parse(wrapStroke(raw))).not.toThrow()
+      expect(parse(wrapStroke(raw))).toBeNull()
+      expect(classifyAquarellePayloadFailure(wrapStroke(raw))).toBe('malformed-engine-payload')
+    }
+  })
+
   it('parses to null when curveMode is not a member of the closed union (fail closed)', () => {
     const stroke = makeStrokeEvent()
     const raw = {

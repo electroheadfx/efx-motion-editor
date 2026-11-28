@@ -57,6 +57,13 @@ const replayEngine = vi.hoisted(() => {
     getContext: (id: string) => FakeCanvas2D | null
   }
 
+  /**
+   * quick 261128-pfd: every scriptBegin in this module's replays records the
+   * relief-smoothing flag it was handed, so the pin can prove the adapter
+   * forwards the marker at the ONE call seam.
+   */
+  const beginLog: Array<{ smoothRelief: boolean | undefined }> = []
+
   class FakeWatercolorEngine {
     paperTexture = 1
     isAwake = false
@@ -91,7 +98,10 @@ const replayEngine = vi.hoisted(() => {
       _tiltX?: number,
       _tiltY?: number,
       _widthScale?: number,
+      _pigment?: unknown,
+      smoothRelief?: boolean,
     ): boolean {
+      beginLog.push({ smoothRelief })
       this.dabs.push({ x, y, p })
       return true
     }
@@ -131,7 +141,7 @@ const replayEngine = vi.hoisted(() => {
     }
   }
 
-  return { FakeWatercolorEngine }
+  return { FakeWatercolorEngine, beginLog }
 })
 
 vi.mock('./playground/Engine', () => ({
@@ -222,8 +232,15 @@ function makeMockCanvas(width: number, height: number): {
  * Quick 261123-hr5: the band is SIGNED (-100..100); the negative arm erodes.
  * 64-10: `body` (0..100) is the scattering key. Omitting it is the neutral
  * zero, so a pre-milestone bag replays the pre-milestone script.
+ * quick 261128-pfd: `smoothRelief` is the Cmd-held relief-only smoothing
+ * marker — a rendering-INPUT flag, absent on every paint stroke.
  */
-function makeStroke(viscosity?: number, emboss?: number, body?: number): StudioStroke<AquarelleStrokePayload> {
+function makeStroke(
+  viscosity?: number,
+  emboss?: number,
+  body?: number,
+  smoothRelief?: true,
+): StudioStroke<AquarelleStrokePayload> {
   return toStudioStroke({
     tool: 'brush',
     color: '#2244aa',
@@ -234,6 +251,7 @@ function makeStroke(viscosity?: number, emboss?: number, body?: number): StudioS
       ...(body === undefined ? {} : { body }),
     },
     brushId: 'wc/round-medium',
+    ...(smoothRelief === true ? { smoothRelief: true as const } : {}),
     points: [
       { x: 20, y: 32, p: 0.5, tx: 0, ty: 0, tw: 0 },
       { x: 28, y: 32, p: 0.6, tx: 0, ty: 0, tw: 0 },
@@ -445,6 +463,37 @@ describe('determinism contract', () => {
       Buffer.from(absent.bytes).equals(Buffer.from(zero.bytes)),
       'absent body replays like an explicit zero',
     ).toBe(true)
+  })
+
+  // quick 261128-pfd: the Cmd-held relief-smoothing marker is replay INPUT —
+  // the engine takes the relief-only branch on the live pass, the bake and
+  // every replay from this one flag. Two fresh adapters fed the same
+  // smoothing stroke must export identical bytes; both must hand scriptBegin
+  // the flag as `true`; the recorded bag must keep it for the next replay.
+  it('replays a relief-smoothing stroke identically and passes the flag to the engine', () => {
+    replayEngine.beginLog.length = 0
+    const first = replayRun(makeStroke(undefined, undefined, undefined, true))
+    const second = replayRun(makeStroke(undefined, undefined, undefined, true))
+
+    expect(first.bytes.length).toBe(second.bytes.length)
+    expect(Buffer.from(first.bytes).equals(Buffer.from(second.bytes))).toBe(true)
+
+    // One scriptBegin per replay, each handed the marker as exactly true.
+    expect(replayEngine.beginLog).toHaveLength(2)
+    expect(replayEngine.beginLog.map((call) => call.smoothRelief)).toEqual([true, true])
+
+    // The recorded engine bag keeps the flag so a later replay stays a
+    // smoothing pass rather than silently becoming a paint stroke.
+    expect(first.recorded.engine.smoothRelief).toBe(true)
+    expect(second.recorded.engine.smoothRelief).toBe(true)
+  })
+
+  it('hands scriptBegin `false` for an ordinary paint stroke (flag absent)', () => {
+    replayEngine.beginLog.length = 0
+    const plain = replayRun(makeStroke())
+    expect(plain.recorded.engine.smoothRelief).toBeUndefined()
+    expect('smoothRelief' in plain.recorded.engine).toBe(false)
+    expect(replayEngine.beginLog.map((call) => call.smoothRelief)).toEqual([false])
   })
 })
 

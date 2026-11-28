@@ -506,6 +506,10 @@ export function createAquarelleEngineAdapter(
           p.ty,
           widthFactor,
           samplePigment,
+          // quick 261128-pfd: the Cmd-held relief-smoothing marker rides the
+          // ONE scriptBegin seam, so live, bake and replay take the same
+          // relief-only branch.
+          active.stroke.engine.smoothRelief === true,
         )
       } else {
         engine.scriptMove(p.x, p.y, p.p, clockNow(), p.tx, p.ty, widthFactor, samplePigment)

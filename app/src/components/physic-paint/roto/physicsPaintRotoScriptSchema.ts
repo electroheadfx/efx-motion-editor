@@ -621,6 +621,10 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
       || value.textureRotation < -180
       || value.textureRotation > 180)
   ) return false;
+  // quick 261128-pfd: the relief-smoothing marker. Same rule as the payload
+  // codec's `isStrokeShape` — present must be `true`. Duplicated deliberately:
+  // a saved Roto script can reach this guard without ever calling the codec.
+  if (value.smoothRelief !== undefined && value.smoothRelief !== true) return false;
   return true;
 }
 

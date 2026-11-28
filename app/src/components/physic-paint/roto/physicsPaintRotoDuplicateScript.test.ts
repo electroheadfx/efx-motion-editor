@@ -264,6 +264,7 @@ function aquarelleEvent(
     engineDiffusionFrames?: number;
     anchors?: readonly AquarelleAnchor[];
     textureId?: string;
+    smoothRelief?: true;
   } = {},
 ): StudioStroke<AquarelleStrokePayload> {
   const playFrame = overrides.playFrame ?? 3;
@@ -296,6 +297,8 @@ function aquarelleEvent(
       ...(overrides.anchors !== undefined ? { anchors: overrides.anchors } : {}),
       // quick-261115-oh9: the same conditional-spread law for the texture.
       ...(overrides.textureId !== undefined ? { textureId: overrides.textureId } : {}),
+      // quick 261128-pfd: relief-smoothing marker, conditional like the rest.
+      ...(overrides.smoothRelief === undefined ? {} : { smoothRelief: overrides.smoothRelief }),
     },
   };
 }
@@ -488,6 +491,42 @@ describe('quick-261115-oh9 — the script projection carries the texture', () =>
     });
 
     expect(recorded[0]!.stroke.textureId).toBe('wc/custom-duplicate-texture');
+    expect(JSON.stringify(source)).toBe(before);
+  });
+});
+
+// quick 261128-pfd: a copied Cmd-held smoothing stroke must stay a smoothing
+// stroke — a Roto script copy that dropped the marker would replay it as a
+// pigment stroke under the brush.
+describe('quick 261128-pfd — the script projection carries the smoothRelief marker', () => {
+  it('preserves engine.smoothRelief on a copied stroke', () => {
+    const projected = aquarelleStrokeFromScriptEvent(
+      aquarelleEvent(41, { smoothRelief: true }),
+      9,
+    );
+
+    expect(projected.smoothRelief).toBe(true);
+  });
+
+  it('gains no marker when the source had none', () => {
+    const projected = aquarelleStrokeFromScriptEvent(aquarelleEvent(41), 9);
+
+    expect('smoothRelief' in projected).toBe(false);
+  });
+
+  it('records the copy with its marker intact without mutating the source', () => {
+    const source = aquarelleEvent(41, { smoothRelief: true });
+    const before = JSON.stringify(source);
+    const recorded: Array<{ id: number; stroke: AquarelleStroke }> = [];
+
+    copyAquarelleScriptToFrame({
+      events: [source],
+      destinationFrame: 9,
+      allocateMutationId: () => 777,
+      record: (id, stroke) => { recorded.push({ id, stroke }); },
+    });
+
+    expect(recorded[0]!.stroke.smoothRelief).toBe(true);
     expect(JSON.stringify(source)).toBe(before);
   });
 });

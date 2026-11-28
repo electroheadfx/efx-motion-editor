@@ -49,7 +49,8 @@
 //      bit 5 and bit 6 = LEGACY relief markers written by the reverted
 //      261123-jak/kpy build during the 2026-11-23 window — each is the whole
 //      marker too, NO payload byte follows, accepted and discarded, never
-//      written here),
+//      written here, bit 7 = the Cmd-held relief-only smoothing marker
+//      (quick 261128-pfd) — bit-only, NO payload byte follows),
 //      then when bit 0 is set u16
 //      anchorCount + per anchor u8-order: f32 x, f32 y, u8 kindCode
 //      (auto=0, bezier=1), u8 handleFlags (bit 0 in-present, bit 1
@@ -69,8 +70,10 @@
 //      and bit 4 (reserved-flags check): fail closed, exactly like every
 //      other unknown vector flag. Bits 5 and 6 are the documented LEGACY
 //      exception (261124-1d7) — accepted and discarded so snapshots from the
-//      reverted relief window restore, and dropped by the next save — while
-//      bit 7 and above remain refused by the same reserved-flags check.
+//      reverted relief window restore, and dropped by the next save. Bit 7
+//      is the 261128-pfd smoothing marker, so every bit of this u8 is now
+//      allocated; the next reserved bit is 0x100, which the byte cannot
+//      express — a ninth marker must bump the format, not claim a value.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -227,6 +230,9 @@ const VECTOR_FLAG_DRAWN = 1 << 4;
 // the file. Never exported.
 const VECTOR_FLAG_LEGACY_RELIEF_ERODE = 1 << 5;
 const VECTOR_FLAG_LEGACY_RELIEF_DEPOSIT = 1 << 6;
+// quick 261128-pfd: the Cmd-held relief-only smoothing marker. Bit-only —
+// NO payload byte follows, exactly like DRAWN: the bit IS the whole marker.
+const VECTOR_FLAG_SMOOTH_RELIEF = 1 << 7;
 const VECTOR_FLAGS_MASK =
   VECTOR_FLAG_ANCHORS
   | VECTOR_FLAG_LEGACY_BYTE
@@ -234,7 +240,8 @@ const VECTOR_FLAGS_MASK =
   | VECTOR_FLAG_ANCHOR_COLOR
   | VECTOR_FLAG_DRAWN
   | VECTOR_FLAG_LEGACY_RELIEF_ERODE
-  | VECTOR_FLAG_LEGACY_RELIEF_DEPOSIT;
+  | VECTOR_FLAG_LEGACY_RELIEF_DEPOSIT
+  | VECTOR_FLAG_SMOOTH_RELIEF;
 const ANCHOR_HANDLE_IN = 1 << 0;
 const ANCHOR_HANDLE_OUT = 1 << 1;
 const ANCHOR_HANDLE_MASK = ANCHOR_HANDLE_IN | ANCHOR_HANDLE_OUT;
@@ -654,6 +661,7 @@ function encodeVectorBlock(
   if (curveMode !== undefined) flags |= VECTOR_FLAG_CURVE_MODE;
   if (hasAnchorColor) flags |= VECTOR_FLAG_ANCHOR_COLOR;
   if (engine.vectorDrawn === true) flags |= VECTOR_FLAG_DRAWN;
+  if (engine.smoothRelief === true) flags |= VECTOR_FLAG_SMOOTH_RELIEF;
   writer.u8(flags);
 
   if (anchors !== undefined) {
@@ -955,6 +963,7 @@ function decodeVectorBlock(reader: BinaryReader): {
   anchors?: readonly AquarelleAnchor[];
   curveMode?: AquarelleCurveMode;
   vectorDrawn?: true;
+  smoothRelief?: true;
 } {
   const flags = reader.u8();
   if ((flags & ~VECTOR_FLAGS_MASK) !== 0) {
@@ -964,6 +973,7 @@ function decodeVectorBlock(reader: BinaryReader): {
     anchors?: readonly AquarelleAnchor[];
     curveMode?: AquarelleCurveMode;
     vectorDrawn?: true;
+    smoothRelief?: true;
   } = {};
   if ((flags & VECTOR_FLAG_ANCHORS) !== 0) {
     const anchorCount = reader.u16();
@@ -1003,6 +1013,8 @@ function decodeVectorBlock(reader: BinaryReader): {
   }
   // 62-UAT: the drawn marker is the flag bit alone — no byte follows.
   if ((flags & VECTOR_FLAG_DRAWN) !== 0) result.vectorDrawn = true;
+  // quick 261128-pfd: the relief-smoothing marker is the flag bit alone too.
+  if ((flags & VECTOR_FLAG_SMOOTH_RELIEF) !== 0) result.smoothRelief = true;
   return result;
 }
 
@@ -1145,6 +1157,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(vector.anchors !== undefined ? { anchors: vector.anchors } : {}),
     ...(vector.curveMode !== undefined ? { curveMode: vector.curveMode } : {}),
     ...(vector.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
+    ...(vector.smoothRelief === true ? { smoothRelief: true as const } : {}),
   };
 
   return {

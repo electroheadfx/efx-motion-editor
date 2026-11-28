@@ -260,4 +260,15 @@ describe('record-time stroke literal (61-07)', () => {
   it('writes no anchors key on the hand-painted path', () => {
     expect(recordedStrokeLiteral()).not.toContain('anchors');
   });
+
+  // quick 261128-pfd: the engine hands the Cmd-held relief-smoothing flag to
+  // onStrokeEnd; the literal must stamp it conditionally so a Cmd-held
+  // smoothing stroke replays as smoothing, never as paint, and an ordinary
+  // stroke keeps its exact key set.
+  it('stamps the relief-smoothing marker only when the engine passes it (261128-pfd)', () => {
+    expect(layer).toContain('onStrokeEnd(tool, smoothRelief) {');
+    expect(recordedStrokeLiteral()).toContain(
+      '...(smoothRelief === true ? { smoothRelief: true as const } : {}),',
+    );
+  });
 });

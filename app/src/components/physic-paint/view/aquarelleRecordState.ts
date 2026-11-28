@@ -2465,6 +2465,9 @@ export function restoreAquarelleRecordTimeline(
     // 62-UAT: the drawn-by-the-vector-pen marker rides the same conditional-
     // spread law, so a reopened drawn path still lists as "Vector".
     const vectorDrawn = engine.vectorDrawn === true ? true : undefined;
+    // quick 261128-pfd: the relief-smoothing marker rides the same law — a
+    // reopened Cmd-held stroke must still replay as smoothing, not as paint.
+    const smoothRelief = engine.smoothRelief === true ? true : undefined;
     // quick-261115-oh9: the texture axis. Absent stays absent; a present id
     // rides the stroke so a reopen replays the footprint the user painted.
     const textureId = engine.textureId;
@@ -2496,6 +2499,7 @@ export function restoreAquarelleRecordTimeline(
       ...(anchors !== undefined ? { anchors } : {}),
       ...(curveMode !== undefined ? { curveMode } : {}),
       ...(vectorDrawn !== undefined ? { vectorDrawn } : {}),
+      ...(smoothRelief !== undefined ? { smoothRelief } : {}),
       ...(textureId !== undefined ? { textureId } : {}),
       ...(textureRotation !== undefined ? { textureRotation } : {}),
     };
