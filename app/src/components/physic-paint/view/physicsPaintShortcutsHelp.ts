@@ -43,6 +43,8 @@ export const PHYSICS_PAINT_SHORTCUT_GROUPS: ShortcutGroup[] = [
       {keys: 'V', description: 'Vector pen'},
       {keys: 'I', description: 'Color picker'},
       {keys: '⌥ + click', description: 'Pick a color temporarily'},
+      // 261128-pfd: Cmd-held strokes smooth the existing emboss and paint nothing.
+      {keys: '⌘ + drag', description: 'Smooth the emboss (no paint)'},
       {keys: 'X', description: 'Swap foreground / background'},
       {keys: 'D', description: 'Reset foreground / background'},
       {keys: 'F', description: 'Flash-dry the sheet'},

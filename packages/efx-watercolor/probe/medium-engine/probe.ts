@@ -806,13 +806,26 @@ interface ScriptEntry {
   readonly pickup?: number
   /** quick 261123-hr5: the signed-emboss readings. 'before' records the band
    *  after this entry's own fix (the impasto); 'after' records it again after
-   *  the smoothing entry's fix. Undefined entries capture nothing. */
-  readonly captureRelief?: 'before' | 'after'
+   *  the smoothing entry's fix. quick 261128-pfd adds 'after2': the second
+   *  Cmd-held pass's reading (the convergence row). Undefined entries capture
+   *  nothing. */
+  readonly captureRelief?: 'before' | 'after' | 'after2'
   /** Spec 10 (261125-kvl): read the OPEN stroke's layer + untouched sheet at
    *  3/4 of the stroke, before the stroke-end merge clears the layer. 'a' is
    *  the horizontal stroke (profiled on the paper side), 'b' the vertical one
    *  (profiled on the crossing side). Omitted entries capture nothing. */
   readonly captureEdge?: 'a' | 'b'
+  /** quick 261128-pfd: the Cmd-held relief-only smoothing stroke. The flag
+   *  rides the same toStudioStroke projection the app records, so the probe
+   *  drives the engine through the shipped flag chain — never a private
+   *  branch. Omitted adds no key, exactly like the knobs above. */
+  readonly smoothRelief?: true
+  /** quick 261128-pfd: extra ticks run AFTER this entry's fix call and BEFORE
+   *  its capture. A fix completes over FIX_DURATION seconds of ticks, so a
+   *  capture taken right after fix() photographs a mid-flight sheet — the
+   *  relief-blur baseline needs a fully settled sheet so its pigment-identity
+   *  bar compares like with like. Omitted runs no extra ticks. */
+  readonly postFixSettle?: number
 }
 
 /** The canonical bag as the app records it (0..100). A knob adds its key;
@@ -848,6 +861,10 @@ function makeStroke(entry: ScriptEntry): StudioStroke<AquarelleStrokePayload> {
     // Written only when the entry carries one, so every pre-existing stroke
     // keeps its exact key set (and a lift still drops it, per that projection).
     ...(entry.textureId !== undefined ? { textureId: entry.textureId } : {}),
+    // quick 261128-pfd: the Cmd-held smoothing marker — the SAME projection
+    // the app records, so the probe exercises the shipped flag chain (adapter
+    // → scriptBegin's 11th argument). Written only when the entry carries it.
+    ...(entry.smoothRelief === true ? { smoothRelief: true as const } : {}),
   })
 }
 
@@ -863,6 +880,11 @@ function neutralScript(emboss?: number, body?: number): readonly ScriptEntry[] {
 // so its mean is a band statistic, never a single-pixel probe.
 const EMBOSS_SMOOTH_BOX: BandBox = { x0: 0.24, y0: 0.24, x1: 0.76, y1: 0.68 }
 
+/** quick 261128-pfd: the 5-tap cross radius the smoothing pass samples at, in
+ *  DOCUMENT texels. Mirrors Engine.ts's module-private RELIEF_SMOOTH_KERNEL —
+ *  the probe reads the SAME law it measures, so a retune must move both. */
+const RELIEF_SMOOTH_TAP_TEXELS = 3
+
 /** quick 261123-hr5: the signed-emboss scenario — a +15 impasto, then the same
  *  band at `smoothEmboss` (the `--emboss` operand, default -15). Each entry
  *  carries the resolved brush when one was requested, so `--brush bristle-flat`
@@ -872,6 +894,36 @@ function embossSmoothScript(smoothEmboss: number, brushId?: string): readonly Sc
   return [
     { color: STROKE_COLOR, points: STROKE_POINTS, mutationId: MUTATION_ID, emboss: 15, captureRelief: 'before', ...brush },
     { color: STROKE_COLOR, points: STROKE_POINTS, mutationId: MUTATION_ID + 1, emboss: smoothEmboss, captureRelief: 'after', ...brush },
+  ]
+}
+
+/** quick 261128-pfd: the Cmd-held relief-smoothing scenario — a +15 impasto
+ *  captured as the baseline, then TWO smoothing passes over the SAME path.
+ *  Every smoothing entry carries `smoothRelief` (no `emboss` key: the pass is
+ *  relief-only and never paints), so the difference between the readings is
+ *  the smoothing law alone.
+ *
+ *  The smoothing entries carry `fixAfter: false`, so their captures run after
+ *  the stroke's own dabs and settle but BEFORE any fix. Measured why: the
+ *  engine's post-touch dry transfer (settleFS) only runs while `fixTimer > 0`,
+ *  and the FIRST fix over the dry band flushes its residual mobile ink into
+ *  the half-float fixed field, losing a measured 0.25 % of the band's summed
+ *  absorbance to fp16 rounding — housekeeping every touch-only stroke
+ *  triggers, not paint (a second smoothing pass's fix moved the value not at
+ *  all: 0.064344 -> 0.064344 exact). Capturing pre-fix measures the pass's
+ *  OWN effect: an EXACT pigment identity.
+ *
+ *  The impasto entry DOES run its fix to completion (`postFixSettle: 90`): a
+ *  fix completes over FIX_DURATION seconds of ticks, and a capture taken right
+ *  after fix() would photograph a mid-flight sheet, leaving the transfer to
+ *  drift between the two captures. */
+function reliefBlurScript(brushId?: string): readonly ScriptEntry[] {
+  const brush = brushId === undefined ? {} : { brushId }
+  const smooth = { smoothRelief: true as const, fixAfter: false as const }
+  return [
+    { color: STROKE_COLOR, points: STROKE_POINTS, mutationId: MUTATION_ID, emboss: 15, postFixSettle: 90, captureRelief: 'before', ...brush },
+    { color: STROKE_COLOR, points: STROKE_POINTS, mutationId: MUTATION_ID + 1, ...smooth, captureRelief: 'after', ...brush },
+    { color: STROKE_COLOR, points: STROKE_POINTS, mutationId: MUTATION_ID + 2, ...smooth, captureRelief: 'after2', ...brush },
   ]
 }
 
@@ -6678,6 +6730,12 @@ function round4(value: number): number {
   return Math.round(value * 10000) / 10000
 }
 
+/** quick 261128-pfd: the roughness statistic lives around 1e-4, so four
+ *  decimals would erase half its signal — read it at six. */
+function round6(value: number): number {
+  return Math.round(value * 1000000) / 1000000
+}
+
 /** quick 261123-hr5: the private relief target the signed-emboss readback
  *  taps. Read-only, probe-only — the relief layer has no export channel. */
 interface ReliefEngineInternals {
@@ -6689,12 +6747,20 @@ interface ReliefEngineInternals {
  * quick 261123-hr5: mean and peak paint thickness over a doc-uv box, read
  * straight from the engine's HALF_FLOAT_R relief target. The rect is in
  * DOCUMENT pixels and both axes are y-up, so the uv box maps directly.
+ *
+ * quick 261128-pfd adds `roughness` — the fine-detail statistic the Cmd-held
+ * smoothing relation reads: the mean |h − crossAvg| over the box INTERIOR
+ * (every texel whose four taps at RELIEF_SMOOTH_TAP_TEXELS are in-box), using
+ * the SAME 5-tap cross average the shader computes. It measures exactly the
+ * detail the pass removes: 0 for a constant field and for a linear ramp (the
+ * diffusion law's two fixed points), positive wherever the emboss carries
+ * fine structure.
  */
 function reliefBandStats(
   engine: WatercolorEngine,
   sheet: number,
   box: BandBox,
-): { mean: number; peak: number } {
+): { mean: number; peak: number; roughness: number } {
   const internals = engine as unknown as ReliefEngineInternals
   const x0 = Math.max(0, Math.min(sheet - 1, Math.floor(box.x0 * sheet)))
   const x1 = Math.max(x0 + 1, Math.min(sheet, Math.ceil(box.x1 * sheet)))
@@ -6708,7 +6774,53 @@ function reliefBandStats(
     sum += value
     if (value > peak) peak = value
   }
-  return { mean: rows.length > 0 ? sum / rows.length : 0, peak }
+  const width = x1 - x0
+  const height = y1 - y0
+  const tap = Math.ceil(RELIEF_SMOOTH_TAP_TEXELS)
+  let roughSum = 0
+  let roughCount = 0
+  for (let row = tap; row < height - tap; row += 1) {
+    for (let col = tap; col < width - tap; col += 1) {
+      const i = row * width + col
+      const h = fromHalf(rows[i]!)
+      const cross =
+        (h +
+          fromHalf(rows[i - tap]!) +
+          fromHalf(rows[i + tap]!) +
+          fromHalf(rows[i - tap * width]!) +
+          fromHalf(rows[i + tap * width]!)) /
+        5
+      roughSum += Math.abs(h - cross)
+      roughCount += 1
+    }
+  }
+  return {
+    mean: rows.length > 0 ? sum / rows.length : 0,
+    peak,
+    roughness: roughCount > 0 ? roughSum / roughCount : 0,
+  }
+}
+
+/**
+ * quick 261128-pfd: the PIGMENT itself over a doc-uv box — the ink + fixed
+ * absorbance fields' mean, read straight from the engine's half-float
+ * targets (the `absorbBand` instrument). The exported RGB sheets cannot serve
+ * the "the smoothing stroke adds NO pigment" bar: displayFS scales every
+ * display mode by its emboss `shade` term, so a RELIEF-ONLY pass necessarily
+ * moves them (measured: the shaded sheet's band mean rose 0.84 % while the
+ * pigment fields did not move at all). The fields ARE the paint (fix transfers
+ * mobile → settled without transporting it), so this mean is the exact
+ * instrument the bar needs.
+ */
+function reliefBandAbsorbance(engine: WatercolorEngine, sheet: number, box: BandBox): number {
+  const x0 = Math.max(0, Math.min(sheet - 1, Math.floor(box.x0 * sheet)))
+  const x1 = Math.max(x0 + 1, Math.min(sheet, Math.ceil(box.x1 * sheet)))
+  const y0 = Math.max(0, Math.min(sheet - 1, Math.floor(box.y0 * sheet)))
+  const y1 = Math.max(y0 + 1, Math.min(sheet, Math.ceil(box.y1 * sheet)))
+  const { data } = absorbBand(engine, sheet, sheet, x0, x1, y0, y1)
+  let sum = 0
+  for (let i = 0; i < data.length; i += 1) sum += data[i]!
+  return data.length > 0 ? sum / data.length : 0
 }
 
 // --- 2026-11-22 (UAT row 3, the tiled motif) --------------------------------
@@ -8779,7 +8891,9 @@ function run(
                                             EDGE_LAYER_PICKUP,
                                             EDGE_LAYER_AMOUNT,
                                           )
-                                        : neutralScript(emboss, body)
+                                        : scenario === 'relief-blur'
+                                          ? reliefBlurScript(resolvedBrush)
+                                          : neutralScript(emboss, body)
 
   // 261119-pod (D-F): the scene-parameter echo — `dry` appears in the report
   // only when a script pins it, so every capture records the calibration and a
@@ -8850,16 +8964,35 @@ function run(
     // smoothing pass's band, each taken after its own fix so the relation
     // compares settled surfaces. Probe-only readbacks: capture cost, not medium.
     const reliefSmooth: Record<string, number> = {}
-    const reliefCapture = (surface: 'before' | 'after') => {
-      if (scenario !== 'emboss-smooth') return
+    const reliefCapture = (surface: 'before' | 'after' | 'after2') => {
+      // quick 261128-pfd: `relief-blur` reads the same band statistics as the
+      // signed-emboss scenario, so both relations share one readback.
+      if (scenario !== 'emboss-smooth' && scenario !== 'relief-blur') return
       const start = performance.now()
       const stats = reliefBandStats(engine, sheet, EMBOSS_SMOOTH_BOX)
-      const pigmentMean = bandPigment(engine.exportCanvas('transparent'), EMBOSS_SMOOTH_BOX)
+      // quick 261128-pfd: relief-blur reads the pigment from the ABSORBANCE
+      // FIELDS — the shaded exports carry displayFS's emboss `shade` term, so
+      // they move with a relief-only pass by construction (see
+      // reliefBandAbsorbance). emboss-smooth keeps its shaded-sheet reading.
+      const pigmentMean =
+        scenario === 'relief-blur'
+          ? reliefBandAbsorbance(engine, sheet, EMBOSS_SMOOTH_BOX)
+          : bandPigment(engine.exportCanvas('transparent'), EMBOSS_SMOOTH_BOX)
       captureMs += performance.now() - start
-      const cap = surface === 'before' ? 'Before' : 'After'
+      const cap = surface === 'before' ? 'Before' : surface === 'after' ? 'After' : 'After2'
       reliefSmooth[`reliefMean${cap}`] = round4(stats.mean)
       reliefSmooth[`reliefPeak${cap}`] = round4(stats.peak)
-      reliefSmooth[`pigmentMean${cap}`] = round4(pigmentMean)
+      // quick 261128-pfd: relief-blur writes its absorbance mean at six
+      // decimals (the identity bar must see sub-1e-4 movement); emboss-smooth
+      // keeps its four-decimal shaded-sheet reading, byte-shaped as today.
+      reliefSmooth[`pigmentMean${cap}`] =
+        scenario === 'relief-blur' ? round6(pigmentMean) : round4(pigmentMean)
+      // The roughness reading is written ONLY for relief-blur, so the
+      // emboss-smooth JSON keeps its exact six-field set. Six decimals too:
+      // the statistic lives around 1e-4.
+      if (scenario === 'relief-blur') {
+        reliefSmooth[`reliefRoughness${cap}`] = round6(stats.roughness)
+      }
     }
     // bristle-end: the LIVE end paths drive the captured engine directly (the
     // adapter has no live pointer seam); the re-bake drive rides the normal
@@ -9188,6 +9321,13 @@ function run(
       // quick-261117-tq7: `fixAfter: false` skips the settle so the stroke
       // stays mobile `ink`, the cover-over-wet underlayer.
       if (entry.fixAfter !== false) adapter.fix()
+      // quick 261128-pfd: let the fix FINISH before this entry's capture — a
+      // fix completes over FIX_DURATION seconds of ticks, so a capture taken
+      // right after fix() reads a mid-flight sheet (measured: the pigment
+      // field mean drifted 0.6 % between entries with no paint added at all).
+      if (entry.postFixSettle !== undefined) {
+        for (let tick = 0; tick < entry.postFixSettle; tick += 1) adapter.stepTick(tick)
+      }
       // bristle-line: the DRY surface — the display's own settled field.
       if (entry.captureLine) lineCapture('postFix')
       // quick 261123-hr5: read the signed-emboss band after this entry settled
@@ -9469,6 +9609,17 @@ function run(
           }
         : {}
 
+    // quick 261128-pfd: the Cmd-held relief-smoothing relation's readings
+    // (roughness/mean/peak/pigment at before/after/after2), only for its
+    // scenario — the signed-emboss report above keeps its exact shape.
+    const reliefBlurReport =
+      scenario === 'relief-blur'
+        ? {
+            ...reliefSmooth,
+            pngTransparent: transparentCanvas.toDataURL('image/png'),
+          }
+        : {}
+
     // Spec 10: the edge-layer readings, only for this scenario, so every other
     // report shape is unchanged. Last, because its capture round trip and its
     // replay both move engine state — after every export digest above, nothing
@@ -9554,6 +9705,7 @@ function run(
       ...bristleEndReport,
       ...tipReport,
       ...embossSmoothReport,
+      ...reliefBlurReport,
       ...edgeReport,
       ...pickupUnderReport,
       ...coverLifecycle,
@@ -9630,13 +9782,15 @@ function readBrush(): string | undefined {
  *  a name accepted by the parser but unknown to the probe fails at capture,
  *  and a name the probe knows but the parser rejects can never be requested.
  *  261126-n20 (issue 3) adds `bristle-blend`, the two-colour blend-worm scene.
- *  quick 261127-khp adds `pickup-under`, the pickup-under aliasing scene. */
+ *  quick 261127-khp adds `pickup-under`, the pickup-under aliasing scene.
+ *  quick 261128-pfd adds `relief-blur`, the Cmd-held relief-smoothing
+ *  relation. */
 function readScenario(): string {
   const raw = new URLSearchParams(location.search).get('scenario')
   if (raw === null || raw === '') return 'neutral'
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur') {
     throw new Error(
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

@@ -140,6 +140,23 @@
 //  BOTH captures carry them, so an a/b replay of the negative stroke is
 //  proven to reproduce its numbers, not just its digests.
 //
+//  quick 261128-pfd adds a third self-contained mode:
+//        node compare.mjs <gate> --relief-blur
+//  It reads ONLY the capture's own twelve Cmd-held smoothing readings
+//  (roughness/relief/pigment at before/after/after2) and asserts the relation:
+//  the +15 impasto landed (reliefMeanBefore > 0) and carries fine detail
+//  (reliefRoughnessBefore > 0); ONE pass visibly softens that detail
+//  (reliefRoughnessAfter <= reliefRoughnessBefore * 0.8 — the GENTLE bar,
+//  deliberately not the signed-emboss relation's 0.5 halving: this pass
+//  smooths EXISTING thickness, it does not erode it); a second pass keeps
+//  converging (reliefRoughnessAfter2 <= reliefRoughnessAfter); the band's
+//  mass is preserved (reliefMeanAfter and reliefMeanAfter2 within ±5 % of
+//  reliefMeanBefore — a blur redistributes, it never erodes); the peak never
+//  rises (reliefPeakAfter and reliefPeakAfter2 <= reliefPeakBefore); and the
+//  stroke adds NO pigment (pigmentMeanAfter === pigmentMeanBefore and
+//  pigmentMeanAfter2 === pigmentMeanBefore — exact identity). No baseline and
+//  no other capture is read; the alpha law still runs on the capture.
+//
 //  quick 261126-n20 (issue 3) adds `'bristle-blend'` to SCENARIO_INVARIANTS
 //  and a second self-contained mode:
 //        node compare.mjs <gate> --blend-bar
@@ -176,6 +193,25 @@ const RELIEF_SMOOTH_FIELDS = [
   'reliefMeanAfter',
   'reliefPeakAfter',
   'pigmentMeanAfter',
+]
+
+// quick 261128-pfd: the twelve Cmd-held smoothing readings a `relief-blur`
+// capture carries (probe.ts reliefBlurReport). The self-contained relation
+// reads them all; `reliefRoughness*` is the fine-detail statistic each pass
+// reduces, which is what separates this law from the signed-emboss erode.
+const RELIEF_BLUR_FIELDS = [
+  'reliefMeanBefore',
+  'reliefRoughnessBefore',
+  'reliefPeakBefore',
+  'pigmentMeanBefore',
+  'reliefMeanAfter',
+  'reliefRoughnessAfter',
+  'reliefPeakAfter',
+  'pigmentMeanAfter',
+  'reliefMeanAfter2',
+  'reliefRoughnessAfter2',
+  'reliefPeakAfter2',
+  'pigmentMeanAfter2',
 ]
 
 // 64-17: the one committed baseline captured before the pigment export
@@ -1416,6 +1452,81 @@ function reliefSmoothFailures(data) {
   return failures
 }
 
+/**
+ * quick 261128-pfd: the Cmd-held relief-smoothing relation. Self-contained on
+ * the capture's own readings, so the gate cannot pass by comparing two equally
+ * broken runs: the impasto must land and carry fine detail, ONE pass must
+ * visibly soften that detail (the GENTLE 0.8 bar — this pass smooths EXISTING
+ * thickness, it never erodes it like the signed-emboss pass), a second pass
+ * must keep converging, the band's mass and peak must be preserved, and the
+ * stroke must add NO pigment (exact identity — the pass is relief-only by
+ * construction; any pigment change means the paint branch ran).
+ */
+function reliefBlurFailures(data) {
+  const failures = []
+  const missing = RELIEF_BLUR_FIELDS.filter(
+    (field) => typeof data[field] !== 'number' || !Number.isFinite(data[field]),
+  )
+  if (missing.length > 0) {
+    failures.push(
+      `capture "${data.gate}" is missing the Cmd-held smoothing readings ${missing.join(', ')} ` +
+        '(run --scenario relief-blur)',
+    )
+    return failures
+  }
+  if (!(data.reliefMeanBefore > 0)) {
+    failures.push(
+      `reliefMeanBefore ${data.reliefMeanBefore} is not positive — the +15 impasto did not land`,
+    )
+  }
+  if (!(data.reliefRoughnessBefore > 0)) {
+    failures.push(
+      `reliefRoughnessBefore ${data.reliefRoughnessBefore} is not positive — ` +
+        'the impasto carries no fine detail to smooth',
+    )
+  }
+  if (!(data.reliefRoughnessAfter <= data.reliefRoughnessBefore * 0.8)) {
+    failures.push(
+      `reliefRoughnessAfter ${data.reliefRoughnessAfter} is above 80% of reliefRoughnessBefore ` +
+        `${data.reliefRoughnessBefore} — one smoothing pass must visibly soften the fine relief`,
+    )
+  }
+  if (!(data.reliefRoughnessAfter2 <= data.reliefRoughnessAfter)) {
+    failures.push(
+      `reliefRoughnessAfter2 ${data.reliefRoughnessAfter2} exceeds reliefRoughnessAfter ` +
+        `${data.reliefRoughnessAfter} — a repeated pass must keep converging`,
+    )
+  }
+  for (const cap of ['After', 'After2']) {
+    const mean = data[`reliefMean${cap}`]
+    if (!(Math.abs(mean - data.reliefMeanBefore) <= data.reliefMeanBefore * 0.05)) {
+      failures.push(
+        `reliefMean${cap} ${mean} is outside ±5% of reliefMeanBefore ` +
+          `${data.reliefMeanBefore} — a smoothing pass redistributes the band, it never erodes it`,
+      )
+    }
+  }
+  for (const cap of ['After', 'After2']) {
+    const peak = data[`reliefPeak${cap}`]
+    if (!(peak <= data.reliefPeakBefore)) {
+      failures.push(
+        `reliefPeak${cap} ${peak} exceeds reliefPeakBefore ` +
+          `${data.reliefPeakBefore} — a convex smoothing pass may not raise the peak`,
+      )
+    }
+  }
+  for (const cap of ['After', 'After2']) {
+    const pigment = data[`pigmentMean${cap}`]
+    if (pigment !== data.pigmentMeanBefore) {
+      failures.push(
+        `pigmentMean${cap} ${pigment} differs from pigmentMeanBefore ` +
+          `${data.pigmentMeanBefore} — the smoothing stroke must add NO pigment (exact identity)`,
+      )
+    }
+  }
+  return failures
+}
+
 // ---- Spec 10 (261125-kvl): the per-stroke translucent stroke layer ---------
 //
 // The layer composites ONCE, at stroke end, and the shipped display shows the
@@ -2552,7 +2663,7 @@ function printCoverRegions(actualData, refData) {
 function usage(message) {
   console.error(`compare: ${message}`)
   console.error(
-    'usage: node compare.mjs <gate> [--other <otherGate> | --differs-from <name> | --relief-smooth | --edge-structural | --blend-bar | --falloff-sweep <linear> <rim>]',
+    'usage: node compare.mjs <gate> [--other <otherGate> | --differs-from <name> | --relief-smooth | --relief-blur | --edge-structural | --blend-bar | --falloff-sweep <linear> <rim>]',
   )
   process.exit(2)
 }
@@ -2563,8 +2674,9 @@ if (!gate || gate.startsWith('--')) usage('missing <gate> operand')
 
 // mode: 'baseline' (mode 1), 'other' (mode 2), 'differs' (mode 3),
 // 'relief-smooth' (quick 261123-hr5, a self-contained relation on the capture),
-// 'edge-structural' (Spec 10, the allocate/merge counters on one capture),
-// 'blend-bar' (261126-n20, the blend worm bar on one capture) and
+// 'relief-blur' (quick 261128-pfd, the Cmd-held smoothing relation on the
+// capture), 'edge-structural' (Spec 10, the allocate/merge counters on one
+// capture), 'blend-bar' (261126-n20, the blend worm bar on one capture) and
 // 'falloff-sweep' (Spec 10, the strict mid-alpha ordering across three
 // same-amount captures — the only cross-capture ordering gate).
 let mode = 'baseline'
@@ -2575,6 +2687,9 @@ if (args.length > 1) {
   if (args[1] === '--relief-smooth') {
     if (args.length > 2) usage(`unexpected extra argument "${args[2]}"`)
     mode = 'relief-smooth'
+  } else if (args[1] === '--relief-blur') {
+    if (args.length > 2) usage(`unexpected extra argument "${args[2]}"`)
+    mode = 'relief-blur'
   } else if (args[1] === '--edge-structural') {
     if (args.length > 2) usage(`unexpected extra argument "${args[2]}"`)
     mode = 'edge-structural'
@@ -2708,6 +2823,38 @@ if (mode === 'relief-smooth') {
     process.exit(1)
   }
   console.log(`RESULT: PASS — the smoothing relation holds (${gate})`)
+  console.log('=========================================================')
+  process.exit(0)
+}
+
+// quick 261128-pfd: the self-contained Cmd-held smoothing relation. No
+// baseline and no other capture is read — the capture's own twelve readings
+// carry the gate.
+if (mode === 'relief-blur') {
+  console.log('============ medium-engine pixel-gate compare ============')
+  console.log('mode      : Cmd-held relief-smoothing relation (--relief-blur)')
+  console.log(`capture   : ${actualPath}`)
+  console.log('')
+  printDurations('capture', actual)
+  console.log('')
+  const readings = RELIEF_BLUR_FIELDS.filter((field) => typeof actual[field] === 'number').map(
+    (field) => `${field} ${actual[field]}`,
+  )
+  if (readings.length > 0) console.log(`smoothing : ${readings.join(' | ')}`)
+  console.log('')
+  const lawFailures = alphaLawFailures(actual)
+  for (const line of lawFailures) console.log(`INVARIANT ${line}`)
+  const failures = reliefBlurFailures(actual)
+  for (const line of failures) console.log(`RELATION  ${line}`)
+  if (lawFailures.length > 0 || failures.length > 0) {
+    console.log(
+      `RESULT: FAIL — ${failures.length} smoothing relation failure(s), ` +
+        `${lawFailures.length} alpha law failure(s) (${gate})`,
+    )
+    console.log('=========================================================')
+    process.exit(1)
+  }
+  console.log(`RESULT: PASS — the Cmd-held smoothing relation holds (${gate})`)
   console.log('=========================================================')
   process.exit(0)
 }

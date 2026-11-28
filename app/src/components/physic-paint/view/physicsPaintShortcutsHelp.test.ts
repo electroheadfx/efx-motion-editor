@@ -80,6 +80,8 @@ describe('Studio catalog accuracy', () => {
       'V',
       'I',
       '⌥ + click',
+      // 261128-pfd: Cmd + drag smooths the emboss without painting.
+      '⌘ + drag',
       'X',
       'D',
       'F',
