@@ -56,6 +56,7 @@ import {
   aquarelleSelectedTipId,
   aquarelleToolOverrides,
   applyAquarelleMedium,
+  registerAquarelleBrushDefaultsColorSink,
   aquarellePaintCanonicalFromPx,
   getRecordedAquarelleStroke,
   recordAquarelleStroke,
@@ -122,6 +123,58 @@ function expectAcrylicRecordMinusBag(): void {
 function expectAcrylicBag(): void {
   for (const key of ACRYLIC_BAG_KEYS) {
     expect(aquarelleParams.value[key], `bag.${key}`).toBe(ACRYLIC_BAG[key]);
+  }
+}
+
+/** quick 261128-owa: the Pen (Pen 1B) landing bag names NINE of the eighteen
+ *  medium keys, so a Pen pick gets its own stricter partition.
+ *
+ *  The store's two mappings (`applyAquarelleBrushDefaults`): the preset's
+ *  `grain` lands on the Granulation row (`granulation`) and its displayed
+ *  `opacity` (100 = opaque) lands inverted on `edgeFade` (= 100 − opacity);
+ *  `sizePx` lands as `size` and `color` goes to the registered colour sink, so
+ *  neither is a `MediumParamKey`. Declaration order follows the bag's own order
+ *  after those mappings. */
+const PEN_BAG_KEYS: readonly MediumParamKey[] = [
+  'granulation',
+  'load',
+  'pickup',
+  'edgeFade',
+  'dry',
+  'feather',
+  'featherNoise',
+  'featherFalloff',
+  'emboss',
+];
+const PEN_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
+  granulation: 25,
+  load: 100,
+  pickup: 0,
+  edgeFade: 0,
+  dry: 0,
+  feather: 100,
+  featherNoise: 60,
+  featherFalloff: 0,
+  emboss: 0,
+};
+/** The record keys the Pen bag never touches (nine of the eighteen). */
+const PEN_RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !PEN_BAG_KEYS.includes(key));
+
+/** The nine record-only keys still equal the acrylic record. */
+function expectPenRecordMinusBag(): void {
+  const record = mediumById('acrylic')!;
+  for (const key of PEN_RECORD_ONLY_KEYS) {
+    expect(
+      aquarelleParams.value[key],
+      `acrylic.${key} is the record's (the Pen bag does not name it)`,
+    ).toBe(record.params[key]);
+  }
+}
+
+/** The nine bag keys carry the Pen bag (they land LAST). */
+function expectPenBag(): void {
+  for (const key of PEN_BAG_KEYS) {
+    expect(aquarelleParams.value[key], `pen bag.${key}`).toBe(PEN_BAG[key]);
   }
 }
 
@@ -353,8 +406,15 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     const { calls } = installPort();
     const bag = countBagWrites();
     const ids = countIdWrites();
-
-    await pickAquarelleBrush('pen');
+    // The Pen bag names a pigment; the module-level sink is NOT cleared by
+    // resetState, so this case registers its own and unregisters in `finally`.
+    const colors: string[] = [];
+    const unregister = registerAquarelleBrushDefaultsColorSink((color) => colors.push(color));
+    try {
+      await pickAquarelleBrush('pen');
+    } finally {
+      unregister();
+    }
 
     expect(bag.count(), 'the record plus the bag, two spread writes').toBe(2);
     bag.stop();
@@ -363,14 +423,12 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     expect(aquarelleSelectedMediumId.value).toBe('acrylic');
     expect(calls, 'exactly one selection patch').toHaveLength(1);
     expect(calls[0]!.patch.brushId).toBe('pen');
-    expectAcrylicRecordMinusBag();
+    expectPenRecordMinusBag();
     expect(aquarelleParams.value.size, 'the Pen bag size, via the live response').toBe(
       aquarellePaintCanonicalFromPx(10),
     );
-    expect(aquarelleParams.value.load).toBe(100);
-    expect(aquarelleParams.value.pickup).toBe(0);
-    expect(aquarelleParams.value.dry).toBe(0);
-    expect(aquarelleParams.value.feather).toBe(85);
+    expectPenBag();
+    expect(colors, 'the Pen pigment lands once through the one sink').toEqual(['#333537']);
   });
 
   it('gives a non-preset id no group, no medium write, and the door refusal', async () => {
