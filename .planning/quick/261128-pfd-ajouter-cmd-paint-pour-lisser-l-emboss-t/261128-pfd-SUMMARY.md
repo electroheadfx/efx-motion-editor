@@ -158,17 +158,17 @@ Deterministic: an identical re-run reproduced every digit. The signed-emboss rel
 
 No bar was widened, no bar was skipped, and no committed baseline was edited.
 
-## Live UAT rows — ALL UNCLAIMED
+## Live UAT rows — PASSED (UAT-APPROVED live 2026-11-28)
 
-None of these is claimed as passed; the artist's eyes decide.
+The artist approved all seven rows live on 2026-11-28 ("approvated UAT").
 
-1. **Live flatten** — in the Studio canvas, hold Cmd and drag the brush across a painted, embossed band: the emboss flattens gently where the brush passes, the paint and its colour do not move, and no band edge appears at the dab rim.
-2. **Repeated passes** — dragging again over the same band flattens it further; a single quick swipe barely changes it.
-3. **Bare paper** — a Cmd-held stroke over bare paper gains nothing (no relief, no pigment) and the cursor reads no paint.
-4. **Undo / Redo** — Undo restores the emboss exactly and Redo re-applies it, with the fluid sim asleep (no wash movement on either).
-5. **Settle and re-render** — after the stroke settles and after one forced re-render (G), the effect is unchanged.
-6. **Reopen and reload** — leave the frame and reopen the key (then reload the project): the stroke still reads as smoothing with no pigment added, and a FRESH Cmd + drag after the reopen still flattens the emboss instead of erasing it or silently doing nothing (the same-size restore re-allocates the scratch).
-7. **Duplicate and Roto copy** — Duplicate the smoothing stroke (and copy it through a Roto script): the copy is still a smoothing stroke when replayed.
+1. **Live flatten** — in the Studio canvas, hold Cmd and drag the brush across a painted, embossed band: the emboss flattens gently where the brush passes, the paint and its colour do not move, and no band edge appears at the dab rim. **PASSED**
+2. **Repeated passes** — dragging again over the same band flattens it further; a single quick swipe barely changes it. **PASSED**
+3. **Bare paper** — a Cmd-held stroke over bare paper gains nothing (no relief, no pigment) and the cursor reads no paint. **PASSED**
+4. **Undo / Redo** — Undo restores the emboss exactly and Redo re-applies it, with the fluid sim asleep (no wash movement on either). **PASSED**
+5. **Settle and re-render** — after the stroke settles and after one forced re-render (G), the effect is unchanged. **PASSED**
+6. **Reopen and reload** — leave the frame and reopen the key (then reload the project): the stroke still reads as smoothing with no pigment added, and a FRESH Cmd + drag after the reopen still flattens the emboss instead of erasing it or silently doing nothing (the same-size restore re-allocates the scratch). **PASSED**
+7. **Duplicate and Roto copy** — Duplicate the smoothing stroke (and copy it through a Roto script): the copy is still a smoothing stroke when replayed. **PASSED**
 
 ## Self-Check: PASSED
 
