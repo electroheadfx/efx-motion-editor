@@ -354,20 +354,27 @@ describe('the Spec 11 law in BRISTLE_GATHER', () => {
     // the slider rises. A carved texel is open paper, never a paler deposit.
     const declarations = BRISTLE_GATHER.match(/float carve = clamp\(cloudMix\(/g) ?? []
     expect(declarations.length, 'one carve declaration').toBe(1)
-    // The rim taper keeps the carve off the outer band (0 from uN 0.84), so
-    // the perforation never eats the silhouette the footprint law protects.
-    expect(BRISTLE_GATHER).toContain(
-      'float carve = clamp(cloudMix(css + 89.0) * 3.0 + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.70, 0.84, uN));',
-    )
+    // The carve is a BAND (artist ruling 2026-11-28, refined the same day):
+    // the core gate (0 below uN 0.15, full by 0.35) keeps a continuous centre
+    // band the length of the stroke, and the rim taper (0 from uN 0.86) keeps
+    // the perforation off the silhouette the footprint law protects.
+    expect(
+      BRISTLE_GATHER.match(
+        /float carve = clamp\(cloudMix\(css \+ 89\.0\) \* 4\.0 \+ 0\.5, 0\.0, 1\.0\)\s*\* smoothstep\(0\.15, 0\.35, uN\) \* \(1\.0 - smoothstep\(0\.70, 0\.86, uN\)\);/,
+      ),
+      'the carve is a band: core gate + rim taper',
+    ).not.toBeNull()
     // Gated by uFeatherNoise (the DRIVE uniform), never the clean-edge twin.
+    // ×1.8 is the flank amplitude (the shared LIFT alone reaches only half the
+    // coverage range here).
     expect(BRISTLE_GATHER).toContain(
-      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve;',
+      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 1.8;',
     )
     const bandAdd = BRISTLE_GATHER.indexOf(
       'featherShift += uFeather * uFeatherNoiseLift * band * spray;',
     )
     const carveAdd = BRISTLE_GATHER.indexOf(
-      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve;',
+      'featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 1.8;',
     )
     const spikes = BRISTLE_GATHER.indexOf('float spikeField = cloudMix(css * 0.8 + 41.0);')
     const floor = BRISTLE_GATHER.indexOf('featherShift = max(featherShift, shippedShift);')

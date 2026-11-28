@@ -150,16 +150,18 @@ runs. The breakup is a THRESHOLD law in the gather — a texel is inked at full
 carried paint or open paper, never a paler deposit — and the mark KEEPS THE
 BRUSH'S ORIGINAL FOOTPRINT at every slider value: the lateral front rides the
 silhouette at full drive instead of moving inward, and the strong erosion is
-body perforation across the whole interior:
+a BAND — the flanks perforate while a continuous CORE band survives the length
+of the stroke:
 
     uN       = clamp(lateral / BRISTLE_LAYER_EDGE, 0, 1)   // the SAME lateral coordinate
     front    = mix(0.88, 1.00, drive) + cloudMix(css) * 0.30
     envelope = smoothstep(front - 0.04, front + 0.04, uN)
     featherShift += uFeather * LIFT * envelope            // rim fray (no inward collapse)
     featherShift += uFeather * LIFT * band * spray        // contained fringe specks
-    carve    = clamp(cloudMix(css + 89.0) * 3.0 + 0.5, 0.0, 1.0)
-                 * (1.0 - smoothstep(0.70, 0.84, uN))     // rim taper: never the silhouette
-    featherShift += uFeather * LIFT * drive * carve       // body perforation at full drive
+    carve    = clamp(cloudMix(css + 89.0) * 4.0 + 0.5, 0.0, 1.0)
+                 * smoothstep(0.15, 0.35, uN)             // core gate: the middle band survives
+                 * (1.0 - smoothstep(0.70, 0.86, uN))     // rim taper: never the silhouette
+    featherShift += uFeather * LIFT * drive * carve * 1.8 // flank perforation at full drive
     featherShift -= uFeather * LIFT * envelope * 0.90 * spike
     featherShift -= uFeather * spike * reach              // sparse peaks cancel erosion
     featherShift = max(featherShift, shippedShift)       // never paint beyond the base mark

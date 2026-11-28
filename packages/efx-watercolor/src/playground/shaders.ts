@@ -1081,18 +1081,25 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     float band = exp(-pow((uN - (front - 0.07)) / 0.11, 2.0));
     float spray = clamp(max(cloudMix(css * 3.1 + 23.0), 0.0) * 14.0, 0.0, 1.3);
     featherShift += uFeather * uFeatherNoiseLift * band * spray;
-    // BODY CARVE (artist ruling 2026-11-28): the strong erosion at full drive
-    // is perforation across the WHOLE interior, never a narrower mark. A
-    // fourth sampling of the SAME three-scale cloud (document scale, offset
-    // so its holes stay independent of the front's wobble), raised into the
-    // coverage range by the shared LIFT and gated by the DRIVE (0 at slider
-    // 20), so the body is solid at the base and perforates as the slider
-    // rises. Threshold only: a carved texel is open paper, never a paler
-    // deposit. The rim taper (0 there from uN 0.84) keeps the carve off the
-    // outer band, so the perforation never eats the silhouette the footprint
-    // law protects — the rim is frayed by the front terms above instead.
-    float carve = clamp(cloudMix(css + 89.0) * 3.0 + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.70, 0.84, uN));
-    featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve;
+    // BODY CARVE (artist rulings 2026-11-28, refined the same day): the strong
+    // erosion at full drive is perforation of the FLANKS, never a narrower
+    // mark and never a shredded middle. A fourth sampling of the SAME
+    // three-scale cloud (document scale, offset so its holes stay independent
+    // of the front's wobble), raised into the coverage range by the shared
+    // LIFT and gated by the DRIVE (0 at slider 20), so the body is solid at
+    // the base and perforates as the slider rises. Threshold only: a carved
+    // texel is open paper, never a paler deposit. The profile is a BAND: a
+    // CORE gate (0 below uN 0.15, full by 0.35) keeps a continuous centre
+    // band the length of the stroke, and the rim taper (0 from uN 0.86) keeps
+    // the carve off the outer band, so the perforation neither shreds the
+    // middle nor eats the silhouette the footprint law protects — the rim is
+    // frayed by the front terms above instead. The ×1.8 is the flank
+    // amplitude: the shared LIFT alone reaches only half the coverage range
+    // here, so the flanks would read as a dull erosion instead of the
+    // reference's open gaps with fragments.
+    float carve = clamp(cloudMix(css + 89.0) * 4.0 + 0.5, 0.0, 1.0)
+               * smoothstep(0.15, 0.35, uN) * (1.0 - smoothstep(0.70, 0.86, uN));
+    featherShift += uFeather * uFeatherNoiseLift * uFeatherNoise * carve * 1.8;
     // SPIKES (artist ruling 2026-11-27g): sparse peaks of a SLOW field. The
     // peaks cancel the front erosion, so the base shape is not cut there; it
     // is bulged and frayed into chunks instead. Sparse because only the top
