@@ -182,9 +182,13 @@ shipped variant, so the two cannot drift structurally.
   states (0 / 20 / 40 / 60 / 100) × Feather 85 / 0, six bars; slider 20 +
   falloff 50 digests byte-identical to the pre-change baseline, slider 0
   differs by design, driven states never exceed the base footprint, the clean
-  state never falls below it, the core erodes with a surviving spine,
-  footprint ≥ 80 % of base, Feather 0 inert. Approved anchors and digests:
-  the quick 261126-v8j SUMMARY.
+  state never falls below it, the body perforates progressively
+  (`bodyErosionPct` non-decreasing, state 100 at least `EROSION_MIN_GAIN`
+  points above state 20 while the clean edge stays solid), footprint ≥ 90 %
+  of the base cell (the clean cell is held relatively, never as a footprint
+  reference), Feather 0 inert. Approved anchors and digests: the quick
+  261126-v8j SUMMARY; the 2026-11-28 footprint law and its readings: the
+  quick 261128-ghi SUMMARY.
 - Live UAT rows: Opacity 100 inert (the default look); a mid Opacity stroke
   glazes the whole mark uniformly over paper and over a committed base (no
   zebra band, no white fringe, no cut-off rim); Opacity 0 fully transparent;
@@ -197,7 +201,8 @@ shipped variant, so the two cannot drift structurally.
 The Noise pair (Spec 11, UAT approved 2026-11-27) ships the re-indexed
 threshold law described in `SKILL.md` §Global Opacity and Noise: slider 0
 clean, 20 the shipped base (neutral program), 20+ the three-scale (20/60/200
-px) breakup, footprint floored at the base silhouette; ONE shared exponent map
+px) breakup whose front rides the silhouette and whose carve perforates the
+body (2026-11-28), footprint floored at the base silhouette; ONE shared exponent map
 (`edgeFalloffExponent`), falloff 50 = shipped. Feather lives in the gather
 THRESHOLD (never a depth fade); the global Opacity lives in the uniform layer
 alpha. They compose because the merge is pointwise. A new paint row means:

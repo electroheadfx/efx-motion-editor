@@ -134,7 +134,8 @@ layer's own feather noise and grain survive verbatim.
 is the stroke's own film, not a pull toward the under; colour pickup rides the
 layer's ink. The sheet path keeps the shipped smear arm.
 
-**Feather noise — the shipped threshold law (UAT approved 2026-11-27).** The
+**Feather noise — the shipped threshold law (UAT approved 2026-11-27;
+footprint law re-shaped 2026-11-28).** The
 slider is re-indexed around the shipped look: **0 = clean edge**, **20 = the
 shipped base (default)**, 40 light, 60 medium, **100 full breakup**; linear
 between anchors. In `bristles.ts`:
@@ -145,23 +146,30 @@ between anchors. In `bristles.ts`:
 At 0 the shipped raggedness is scaled away (`featherShift *= uFeatherEdgeClean`)
 and the rim paper tooth is calmed (`rimClean`), so the mark follows the smooth
 bristle silhouette. Above 20 the raggedness is fully restored and the breakup
-runs. The breakup is a DEPTH-OF-PENETRATION threshold in the gather: paint
-outside a wavy front is removed, everything inside stays solid, so the core is
-continuous at every value and no detached islands enter the body:
+runs. The breakup is a THRESHOLD law in the gather — a texel is inked at full
+carried paint or open paper, never a paler deposit — and the mark KEEPS THE
+BRUSH'S ORIGINAL FOOTPRINT at every slider value: the lateral front rides the
+silhouette at full drive instead of moving inward, and the strong erosion is
+body perforation across the whole interior:
 
     uN       = clamp(lateral / BRISTLE_LAYER_EDGE, 0, 1)   // the SAME lateral coordinate
-    front    = mix(0.88, 0.35, drive) + cloudMix(css) * 0.30
+    front    = mix(0.88, 1.00, drive) + cloudMix(css) * 0.30
     envelope = smoothstep(front - 0.04, front + 0.04, uN)
-    featherShift += uFeather * LIFT * envelope            // paint outside the front removed
+    featherShift += uFeather * LIFT * envelope            // rim fray (no inward collapse)
     featherShift += uFeather * LIFT * band * spray        // contained fringe specks
+    carve    = clamp(cloudMix(css + 89.0) * 3.0 + 0.5, 0.0, 1.0)
+                 * (1.0 - smoothstep(0.70, 0.84, uN))     // rim taper: never the silhouette
+    featherShift += uFeather * LIFT * drive * carve       // body perforation at full drive
     featherShift -= uFeather * LIFT * envelope * 0.90 * spike
     featherShift -= uFeather * spike * reach              // sparse peaks cancel erosion
     featherShift = max(featherShift, shippedShift)       // never paint beyond the base mark
 
 `cloudMix` is THREE fixed document scales — 20 / 60 / 200 px — of a four-octave
-rotated value-noise fractal, mixed 0.40 / 0.33 / 0.27. The footprint floor lets
-chips cancel the erosion but never paint beyond the base silhouette. Gate:
-`uFeather > 0` (Feather 0 inert). NEVER a depth fade, a body hole-punch, a
+rotated value-noise fractal, mixed 0.40 / 0.33 / 0.27; the carve is a fourth
+sampling of that same field at the document scale. The footprint floor lets the
+chips and the carve shape the interior but never paint beyond the base
+silhouette. Gate: `uFeather > 0` (Feather 0 inert). NEVER a depth fade, a front
+that moves inward with the slider (it shrank the mark and was rejected), a
 single smooth erosion field (the rejected "noodle" shrink) or a uniform fine
 chip field (the rejected "animal fur"); the 3-noise mix is the approved
 character.
