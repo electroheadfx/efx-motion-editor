@@ -114,6 +114,41 @@ void main(){
   o0 = vec4(uAmount * f);
 }`;
 
+// Quick 261128-pfd — the Cmd-held relief-smoothing pass.
+//
+// A DIFFUSION of the EXISTING thickness, never a replace and never a MAX:
+// each texel mixes toward the 5-tap cross average at a fixed document-texel
+// radius inside a soft round dab mask. A constant field is a fixed point
+// (avg - c = 0), and so is a LINEAR ramp — a symmetric cross average of a
+// linear ramp equals the centre value — so only curvature and high-frequency
+// detail decay: the emboss keeps its shape and loses its tooth, exactly the
+// artist's "peindre un flou qui l'applatit doucement". This replaces the
+// abandoned 261123-jak/kpy reading (relief with no ink, composed with MAX,
+// which left a smooth band the paint never had).
+//
+// The presence gate (c > 0) keeps bare paper bit-exact, and the deadband
+// makes a locally flat field write nothing. The output is a convex mix of the
+// centre and its own neighbours (rate < 1, mask <= 1), so it can never exceed
+// the local 5-tap max and the global peak never rises.
+export const reliefSmoothFS = `${HEADER}
+layout(location=0) out vec4 o0;
+uniform sampler2D uRelief;
+uniform vec2 uTexel;
+uniform vec2 uPoint;
+uniform float uAspect, uRadius, uRate, uTap, uDeadband;
+void main(){
+  vec2 p = vUv - uPoint; p.x *= uAspect;
+  float mask = 1.0 - smoothstep(0.0, 1.0, dot(p, p) / (uRadius * uRadius));
+  float c = texture(uRelief, vUv).r;
+  float L = texture(uRelief, vUv - vec2(uTexel.x * uTap, 0.0)).r;
+  float R = texture(uRelief, vUv + vec2(uTexel.x * uTap, 0.0)).r;
+  float D = texture(uRelief, vUv - vec2(0.0, uTexel.y * uTap)).r;
+  float U = texture(uRelief, vUv + vec2(0.0, uTexel.y * uTap)).r;
+  float avg = (c + L + R + D + U) / 5.0;
+  float gate = (c > 0.0 ? 1.0 : 0.0) * step(uDeadband, abs(avg - c));
+  o0 = vec4(mix(c, avg, uRate * mask * gate), 0.0, 0.0, 0.0);
+}`;
+
 // Water flow: self-advect, damp, and confine to wet paper.
 export const advectVelocityFS = `${HEADER}
 out vec4 o;
