@@ -235,7 +235,12 @@ import {
   shareSpectrum,
   transitionWidthPx,
 } from './blend'
-import { WatercolorEngine, clampDocSize } from '../../src/playground/Engine'
+import {
+  EDGE_BLUR_RADIUS_MAX,
+  EDGE_BLUR_REACH_MAX,
+  WatercolorEngine,
+  clampDocSize,
+} from '../../src/playground/Engine'
 import { BRUSH_PRESETS } from '../../src/playground/brushes'
 import { PAPERS, type PaperPreset } from '../../src/playground/papers'
 import { MEDIUMS } from '../../src/playground/mediums'
@@ -3376,6 +3381,70 @@ function readEdgeFeather(scenario: string): number | null {
   return value
 }
 
+/** quick 261128-r9p: the edge-blur scene's operands — the amount (the
+ *  layer's read-filter radius), the falloff (the rim mask's reach), and the
+ *  region-only core spec the sweep driver passes so a blur-0 comparison
+ *  capture digests the combination's own R. `null` = ABSENT: an omitted
+ *  operand writes no key in the report (the additive-operand contract). */
+let EDGE_BLUR_AMOUNT: number | null = null
+let EDGE_BLUR_FALLOFF: number | null = null
+let EDGE_BLUR_CORE_RADIUS: number | null = null
+let EDGE_BLUR_CORE_REACH: number | null = null
+
+/** quick 261128-r9p: one edge-blur operand, refused off the scene with its
+ *  own message — never silently ignored, and never conflated with the
+ *  edge-layer scene's `--falloff` (which drives edgeFalloff). */
+function readEdgeBlurOperand(name: 'blur' | 'blurFalloff', scenario: string): number | null {
+  const raw = new URLSearchParams(location.search).get(name)
+  if (raw === null || raw === '') return null
+  if (scenario !== 'edge-blur') {
+    const flag = name === 'blur' ? '--blur' : '--blur-falloff'
+    throw new Error(`${flag} is only valid with --scenario edge-blur`)
+  }
+  const value = Number(raw)
+  if (!Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error(`invalid ${name} "${raw}" (expected an integer 0..100)`)
+  }
+  return value
+}
+
+/** quick 261128-r9p: the region-only core spec (document texels). Selects R
+ *  and never changes a rendered byte; absent, R derives from the capture's
+ *  own blur operands. */
+function readEdgeBlurCore(name: 'coreRadius' | 'coreReach', scenario: string): number | null {
+  const raw = new URLSearchParams(location.search).get(name)
+  if (raw === null || raw === '') return null
+  if (scenario !== 'edge-blur') {
+    const flag = name === 'coreRadius' ? '--core-radius' : '--core-reach'
+    throw new Error(`${flag} is only valid with --scenario edge-blur`)
+  }
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`invalid ${name} "${raw}" (expected a non-negative number of texels)`)
+  }
+  return value
+}
+
+/** quick 261128-r9p (M-01, artist-approved 2026-11-28): the region-only core
+ *  MARGIN — how far below a cover read of 1.0 still counts as saturated when
+ *  selecting R. Default 0 = EXACT: the mask is m = 2·(1 − coverMean9), so a
+ *  1 − 1e−3 margin leaves m = 2e−3 at every texel of the region and the
+ *  gather admits blur there — the first instrument's measured failure. 0.001
+ *  reproduces that margin region for the documented fallback only. Selects R
+ *  and never changes a rendered byte. */
+function readEdgeBlurCoreMargin(scenario: string): number {
+  const raw = new URLSearchParams(location.search).get('coreMargin')
+  if (raw === null || raw === '') return 0
+  if (scenario !== 'edge-blur') {
+    throw new Error('--core-margin is only valid with --scenario edge-blur')
+  }
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value >= 1) {
+    throw new Error(`invalid coreMargin "${raw}" (expected a number 0..1, 0 = exact)`)
+  }
+  return value
+}
+
 /** Spec 10: spike 006's stroke A — a horizontal drag across the sheet. */
 function edgeLayerPointsA(): readonly AquarellePoint[] {
   return [
@@ -3429,6 +3498,86 @@ function edgeLayerScript(): readonly ScriptEntry[] {
       captureEdge: 'b',
     },
   ]
+}
+
+// ---------------------------------------------------------------------------
+// quick 261128-r9p: the edge-blur scene — ONE band stroke on the edge-layer
+// scene's own geometry, edgeFade FIXED at 60 (the layer is open at blur 0, so
+// every baseline is a layer-path capture), the two blur keys from their
+// operands. The band's stroke size is wide enough that the reference
+// combination (blur 100 -> radius 24, falloff 50 -> reach 20) has a core
+// plateau well beyond the >= 2*(radius + reach) + 4 texels its core region
+// needs: the measured full-cover half-width at this size/sheet is recorded in
+// the SUMMARY (the size is calibrated ONCE here, never per capture).
+//
+// SCENE CALIBRATION (measured, 2026-11-28): the scene runs at sheet 512 (the
+// driver passes --size 512), stroke size 300, the acrylic record's own
+// feather 85, and dry 0. `dry: 70` (the record default) dries the dabs
+// mid-stroke, so the raw layer cover caps at uCoverTarget·g.alpha = 0.9575 and
+// never reaches 1 — the region R becomes EMPTY and the core-identity bar (g)
+// cannot run. dry 0 keeps the whole band wet and the cover saturates at
+// EXACTLY 1.0 over ~55.5k texels (measured rawCoverSaturated; sheet 512 —
+// a 256 sheet's 300-px band is too short for the plateau, 384 is the
+// measured minimum, 512 the shipped scene). The saturation is perforated by
+// the bristle texture (~25 % of the core rows read below 1.0), so the M-01
+// EXACT-zero region is small but non-empty at the reference combination
+// (blur 100 / falloff 50: 5 texels, reported per capture as coreRegionCount
+// — the reference MUST stay non-empty or the documented fallback applies).
+// ---------------------------------------------------------------------------
+
+/** The scene's fixed Edge transparency: always open, so every capture (blur 0
+ *  included) is the same layer path and the profile baseline is the layer's
+ *  own commit. */
+const EDGE_BLUR_EDGE_FADE = 60
+/** The band's canonical stroke size (px). Sized so the full-cover plateau
+ *  spans >= 2*(24 + 20) + 4 texels at the 512 scene sheet — see the SUMMARY's
+ *  measured full-cover half-width. */
+const EDGE_BLUR_STROKE_SIZE = 300
+/** The profile's normal span: the outward cap (radius + 2 = 26 at the top of
+ *  the amount sweep) plus margin, and the inward depth (radius + reach = 64 at
+ *  the deepest falloff). */
+const EDGE_BLUR_PROFILE_OUT = 32
+const EDGE_BLUR_PROFILE_IN = 64
+/** M-01: R is the EXACT-zero mask region. A cover read is saturated only at
+ *  exactly 1.0 (>= 1 - 0): m = 2·(1 − coverMean9) = 0 exactly, so the gather
+ *  contribution is exactly zero. The `--core-margin 0.001` value is the
+ *  pre-M-01 margin region, admissible ONLY as the documented fallback. */
+let EDGE_BLUR_CORE_MARGIN = 0
+/** The raw footprint threshold (the same 1e-3 the plan's spill contract names). */
+const EDGE_BLUR_RAW_COVER = 1e-3
+/** The committed display darkness's footprint threshold (0..1). */
+const EDGE_BLUR_FOOTPRINT_DARKNESS = 0.02
+
+/** quick 261128-r9p: the edge-blur scene's ONE band stroke. */
+function edgeBlurScript(): readonly ScriptEntry[] {
+  const params = bristleLineParams(100, EDGE_BLUR_STROKE_SIZE)
+  params['dry'] = 0
+  params['edgeFade'] = EDGE_BLUR_EDGE_FADE
+  params['edgeBlur'] = EDGE_BLUR_AMOUNT ?? 0
+  params['edgeBlurFalloff'] = EDGE_BLUR_FALLOFF ?? 50
+  return [
+    {
+      color: EDGE_LAYER_A_COLOR,
+      points: edgeLayerPointsA(),
+      mutationId: EDGE_LAYER_A_MUTATION,
+      brushId: 'bristle-round',
+      params,
+    },
+  ]
+}
+
+/** The scene's committed-sheet read rect: the full width (the mass bar sums
+ *  the whole band) and the central 90 % of the height (the band lives at
+ *  y = 0.5, its spill far inside). */
+function edgeBlurStrokeRect(sheet: number): EdgeRect {
+  const centre = Math.round(0.5 * sheet)
+  const half = Math.round(0.45 * sheet)
+  return {
+    x0: 0,
+    x1: sheet,
+    y0: Math.max(0, centre - half),
+    y1: Math.min(sheet, centre + half),
+  }
 }
 
 /** A document-pixel rect, y-up (the engine's readback convention). */
@@ -4790,6 +4939,322 @@ function captureEdgeStroke(
     nowCore: typeof it.nowSec === 'function' ? round4(it.nowSec()) : null,
     mergeDraws: typeof it.mergeDraws === 'number' ? it.mergeDraws : null,
     merge: null,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// quick 261128-r9p: the edge-blur scene's capture and report. The region
+// selector mirrors slbMask in JS and reads ONLY the raw layer cover — it
+// selects R, it never computes the law, so it cannot hide a blur defect. The
+// raw cover is identical in every capture because the blur is a read filter,
+// never a deposit.
+// ---------------------------------------------------------------------------
+
+/** The scene's drive capture: the raw layer cover the stroke-end merge
+ *  consumed (full sheet — the exact bytes the gather filtered), the layer
+ *  counters and the merge delta of the one band stroke. */
+interface EdgeBlurCapture {
+  readonly rawCover: Float32Array | null
+  readonly layerAllocated: boolean | null
+  readonly mergeDelta: number | null
+}
+
+/** One GL fetch of the raw layer cover at uv. The layer film target is R16F
+ *  NEAREST (Engine.ts `layerFilm` — the merge reads one texel per texel), so
+ *  this is a NEAREST fetch at the texel under uv, not a bilinear blend:
+ *  mirroring a filtered read the GPU never performs would select a different
+ *  region than the shader's mask actually reads. */
+function edgeBlurSampleCover(
+  cover: Float32Array,
+  w: number,
+  h: number,
+  u: number,
+  v: number,
+): number {
+  const x = Math.min(w - 1, Math.max(0, Math.floor(u * w)))
+  const y = Math.min(h - 1, Math.max(0, Math.floor(v * h)))
+  return cover[y * w + x]!
+}
+
+/** slbMask's zero branch, mirrored: every cover read the mask touches (the
+ *  centre plus the eight reach-spaced directions) is IN sheet and saturated
+ *  to at least 1 - EDGE_BLUR_CORE_MARGIN (exactly 1.0 at the M-01 default
+ *  0). An out-of-sheet mask tap is skipped by the shader — which leaves m
+ *  below 9 and the mask nonzero — so it fails here by construction. */
+function edgeBlurMaskZeroAt(
+  cover: Float32Array,
+  w: number,
+  h: number,
+  u: number,
+  v: number,
+  reach: number,
+): boolean {
+  const readOk = (tapU: number, tapV: number) =>
+    tapU >= 0 &&
+    tapV >= 0 &&
+    tapU <= 1 &&
+    tapV <= 1 &&
+    edgeBlurSampleCover(cover, w, h, tapU, tapV) >= 1 - EDGE_BLUR_CORE_MARGIN
+  if (!readOk(u, v)) return false
+  const stepU = reach / Math.max(w, 1)
+  const stepV = reach / Math.max(h, 1)
+  for (let i = 0; i < 8; i += 1) {
+    const a = i * 0.7853981633974483
+    if (!readOk(u + Math.cos(a) * stepU, v + Math.sin(a) * stepV)) return false
+  }
+  return true
+}
+
+/** R — the combination's core-identity region — computed ONCE from that
+ *  combination's own radius and reach over the given raw cover. A texel is in
+ *  R when its own mask is zero AND each of its 16 ring taps' masks are zero
+ *  (so the pair weight at every tap is exactly 0 and the shader's gather
+ *  contribution at R is exactly zero). Out-of-sheet ring taps are DROPPED by
+ *  the shader, so they impose no constraint. */
+function edgeBlurCoreRegion(
+  cover: Float32Array,
+  w: number,
+  h: number,
+  radius: number,
+  reach: number,
+): { mask: Uint8Array; count: number } {
+  const mask = new Uint8Array(w * h)
+  const stepU = radius / Math.max(w, 1)
+  const stepV = radius / Math.max(h, 1)
+  let count = 0
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const u = (x + 0.5) / w
+      const v = (y + 0.5) / h
+      if (!edgeBlurMaskZeroAt(cover, w, h, u, v, reach)) continue
+      let ok = true
+      for (let i = 0; i < 16; i += 1) {
+        const a = (i % 8) * 0.7853981633974483
+        const scale = i < 8 ? 0.5 : 1
+        const tu = u + Math.cos(a) * stepU * scale
+        const tv = v + Math.sin(a) * stepV * scale
+        if (tu < 0 || tv < 0 || tu > 1 || tv > 1) continue
+        if (!edgeBlurMaskZeroAt(cover, w, h, tu, tv, reach)) {
+          ok = false
+          break
+        }
+      }
+      if (ok) {
+        mask[y * w + x] = 1
+        count += 1
+      }
+    }
+  }
+  return { mask, count }
+}
+
+/** FNV-1a over `length` bytes of `bytes` starting at `offset` — the digest
+ *  primitive the core-identity fields share. */
+function fnvBytes(hash: number, bytes: Uint8Array, offset: number, length: number): number {
+  let h = hash >>> 0
+  for (let i = 0; i < length; i += 1) {
+    h ^= bytes[offset + i]!
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
+/** Base64 of a byte array, chunked so a large region (the exact-zero R runs
+ *  to ~55k texels at falloff 0) never overflows `String.fromCharCode`'s
+ *  argument list. */
+function toBase64(bytes: Uint8Array): string {
+  const chunk = 0x4000
+  let text = ''
+  for (let i = 0; i < bytes.length; i += chunk) {
+    text += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunk, bytes.length)))
+  }
+  return btoa(text)
+}
+
+/** quick 261128-r9p: the scene's report. `doc` is the committed sheet over
+ *  the stroke rect, `pixels` the committed transparent export's RGBA8 bytes
+ *  (canvas row order), `amount`/`falloff` the ABSENT-writes-no-key echoes. */
+function edgeBlurSceneReport(
+  sheet: number,
+  capture: EdgeBlurCapture | null,
+  doc: EdgeDocFields,
+  pixels: Uint8ClampedArray,
+  amount: number | null,
+  falloff: number | null,
+): Record<string, unknown> {
+  const w = sheet
+  const h = sheet
+  const rawCover = capture === null ? null : capture.rawCover
+  // The region spec: the driver's region-only operands override; absent, R
+  // derives from the capture's own blur operands (the engine's calibration).
+  const radius = EDGE_BLUR_CORE_RADIUS ?? ((amount ?? 0) / 100) * EDGE_BLUR_RADIUS_MAX
+  const reach = EDGE_BLUR_CORE_REACH ?? ((falloff ?? 50) / 100) * EDGE_BLUR_REACH_MAX
+
+  const region = rawCover === null ? null : edgeBlurCoreRegion(rawCover, w, h, radius, reach)
+  const coreRegionCount = region === null ? null : region.count
+  // The raw-cover saturation witness: R can only be non-empty where the layer
+  // cover reads exactly 1.0 at every mask tap, so the calibration's first
+  // question is whether the cover saturates at all.
+  let rawCoverMax = 0
+  let rawCoverSaturated = 0
+  let rawCoverNearSaturated = 0
+  if (rawCover !== null) {
+    for (let i = 0; i < rawCover.length; i += 1) {
+      const value = rawCover[i]!
+      if (value > rawCoverMax) rawCoverMax = value
+      if (value >= 1) rawCoverSaturated += 1
+      if (value >= 1 - 1e-3) rawCoverNearSaturated += 1
+    }
+  }
+  let coreRegionDigest: string | null = null
+  let coreDisplayBytesB64: string | null = null
+  if (region !== null && region.count > 0) {
+    // FNV-1a over the committed display RGBA8 bytes at R in scan order (canvas
+    // rows; each row maps to a doc row through the readHalf bottom-up flip).
+    // M-02 (artist-approved 2026-11-28): the display is a READING, never the
+    // bar — its shipped 5-tap uFilmBlur polish and the emboss gradient read
+    // film one texel OUTSIDE R, so a display byte at R may move by exactly
+    // 1 LSB. The bytes therefore ride out on EVERY capture, so the driver can
+    // compute the exact max display-byte delta between a combination and its
+    // blur-0 comparison capture and enforce the hard 1-LSB ceiling.
+    const bytes = new Uint8Array(region.count * 4)
+    let at = 0
+    let hash = 0x811c9dc5
+    for (let row = 0; row < h; row += 1) {
+      const docRow = h - 1 - row
+      for (let x = 0; x < w; x += 1) {
+        if (region.mask[docRow * w + x] === 0) continue
+        const i = (row * w + x) * 4
+        for (let k = 0; k < 4; k += 1) {
+          const byte = pixels[i + k]!
+          hash ^= byte
+          hash = Math.imul(hash, 0x01000193)
+          bytes[at] = byte
+          at += 1
+        }
+      }
+    }
+    coreRegionDigest = (hash >>> 0).toString(16).padStart(8, '0')
+    coreDisplayBytesB64 = toBase64(bytes)
+  }
+
+  // M-02: the BAR's surface — the committed FILM over R, i.e. the merge's own
+  // output (a, b, cover and relief per texel through the doc-field reader).
+  // The law owns this surface: at R the rim mask is exactly zero at the centre
+  // AND at every one of the 16 ring taps, so the gather adds exact zeros and
+  // the merge writes the raw product bit for bit. `coreFilmCount` is the R
+  // texels the doc-field rect covers (the driver requires it to equal the
+  // region count — a region the film read cannot see would weaken the bar).
+  let coreFilmDigest: string | null = null
+  let coreFilmCount = 0
+  if (region !== null && region.count > 0) {
+    const rect = doc.rect
+    const aBytes = new Uint8Array(doc.a.buffer, doc.a.byteOffset, doc.a.byteLength)
+    const bBytes = new Uint8Array(doc.b.buffer, doc.b.byteOffset, doc.b.byteLength)
+    const coverBytes = new Uint8Array(doc.cover.buffer, doc.cover.byteOffset, doc.cover.byteLength)
+    const reliefBytes = new Uint8Array(doc.relief.buffer, doc.relief.byteOffset, doc.relief.byteLength)
+    let hash = 0x811c9dc5
+    for (let y = rect.y0; y < rect.y1; y += 1) {
+      for (let x = rect.x0; x < rect.x1; x += 1) {
+        if (region.mask[y * w + x] === 0) continue
+        const index = (y - rect.y0) * doc.width + (x - rect.x0)
+        coreFilmCount += 1
+        hash = fnvBytes(hash, aBytes, index * 16, 16)
+        hash = fnvBytes(hash, bBytes, index * 16, 16)
+        hash = fnvBytes(hash, coverBytes, index * 4, 4)
+        hash = fnvBytes(hash, reliefBytes, index * 4, 4)
+      }
+    }
+    coreFilmDigest = (hash >>> 0).toString(16).padStart(8, '0')
+  }
+
+  // The inward profile: the mean committed display darkness per normal offset,
+  // measured from the raw footprint's top edge (positive = inward, doc row
+  // decreasing). Darkness is the shipped alpha-law reading 255 - min(rgb),
+  // averaged over the central x window (1/255 units).
+  const x0 = Math.round(0.35 * w)
+  const x1 = Math.round(0.65 * w)
+  let edgeRow: number | null = null
+  if (rawCover !== null) {
+    for (let y = h - 1; y >= 0; y -= 1) {
+      let sum = 0
+      for (let x = x0; x < x1; x += 1) sum += rawCover[y * w + x]!
+      if (sum / (x1 - x0) > EDGE_BLUR_RAW_COVER) {
+        edgeRow = y
+        break
+      }
+    }
+  }
+  const offsets: number[] = []
+  const profile: number[] = []
+  if (edgeRow !== null) {
+    for (let k = -EDGE_BLUR_PROFILE_OUT; k <= EDGE_BLUR_PROFILE_IN; k += 1) {
+      offsets.push(k)
+      const y = edgeRow - k
+      if (y < 0 || y >= h) {
+        profile.push(0)
+        continue
+      }
+      const row = h - 1 - y
+      let sum = 0
+      for (let x = x0; x < x1; x += 1) {
+        const i = (row * w + x) * 4
+        sum += 255 - Math.min(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!)
+      }
+      profile.push(round2(sum / (x1 - x0)))
+    }
+  }
+
+  // The committed coefficient mass over the stroke rect: the sheet's two ink
+  // pools summed (A's four coefficients + B's three absorbances; B.w is the
+  // scatter state, never an absorbance).
+  let absorbanceMass = 0
+  for (let i = 0; i < doc.a.length; i += 1) absorbanceMass += doc.a[i]!
+  for (let i = 0; i < doc.b.length; i += 4) {
+    absorbanceMass += doc.b[i]! + doc.b[i + 1]! + doc.b[i + 2]!
+  }
+
+  // The committed display footprint (darkness > 0.02) and the darkness mass
+  // OUTSIDE the raw layer footprint (raw cover <= 1e-3) — the spill the
+  // expanded commit rect exists to protect.
+  let footprintArea = 0
+  let spillBeyondRaw = 0
+  for (let row = 0; row < h; row += 1) {
+    const docRow = h - 1 - row
+    for (let x = 0; x < w; x += 1) {
+      const i = (row * w + x) * 4
+      const darkness = (255 - Math.min(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!)) / 255
+      if (darkness > EDGE_BLUR_FOOTPRINT_DARKNESS) footprintArea += 1
+      if (rawCover !== null && darkness > 0 && rawCover[docRow * w + x]! <= EDGE_BLUR_RAW_COVER) {
+        spillBeyondRaw += darkness
+      }
+    }
+  }
+
+  return {
+    layerAllocated: capture === null ? null : capture.layerAllocated,
+    mergeDraws: capture === null ? null : capture.mergeDelta,
+    mergeDrawsFirst: capture === null ? null : capture.mergeDelta,
+    inwardProfileOffsets: edgeRow === null ? null : offsets,
+    inwardProfile: edgeRow === null ? null : profile,
+    inwardProfileEdgeRow: edgeRow,
+    absorbanceMass: round4(absorbanceMass),
+    footprintArea,
+    spillBeyondRaw: round2(spillBeyondRaw),
+    coreRegionCount,
+    // The display over R: the digest (the single-capture bar's presence check)
+    // and the raw RGBA8 bytes in the digest's own scan order, base64 — the
+    // M-02 READING's exact material for the max display-byte delta.
+    coreRegionDigest,
+    coreDisplayBytesB64,
+    // The M-02 BAR: the committed film over R, bit-identical by law.
+    coreFilmDigest,
+    coreFilmCount,
+    rawCoverMax: rawCover === null ? null : round4(rawCoverMax),
+    rawCoverSaturated: rawCover === null ? null : rawCoverSaturated,
+    rawCoverNearSaturated: rawCover === null ? null : rawCoverNearSaturated,
+    ...(amount !== null ? { edgeBlur: amount } : {}),
+    ...(falloff !== null ? { edgeBlurFalloff: falloff } : {}),
   }
 }
 
@@ -8893,7 +9358,9 @@ function run(
                                           )
                                         : scenario === 'relief-blur'
                                           ? reliefBlurScript(resolvedBrush)
-                                          : neutralScript(emboss, body)
+                                          : scenario === 'edge-blur'
+                                            ? edgeBlurScript()
+                                            : neutralScript(emboss, body)
 
   // 261119-pod (D-F): the scene-parameter echo — `dry` appears in the report
   // only when a script pins it, so every capture records the calibration and a
@@ -9164,6 +9631,39 @@ function run(
         edgeEntry += 1
       }
     }
+    // quick 261128-r9p: the edge-blur scene's own drive — ONE band stroke
+    // through the adapter's exact applyStroke seam. The raw layer cover is
+    // captured inside the stroke-end merge wrapper, immediately before
+    // `baseMerge` consumes it: the exact bytes the gather filtered (the end
+    // cap included), while the layer is still open.
+    let edgeBlurCapture: EdgeBlurCapture | null = null
+    if (scenario === 'edge-blur') {
+      pinStrokeStart(engine)
+      const internals = engine as unknown as EdgeLayerInternals
+      const mergeHost = engine as unknown as {
+        mergeStrokeLayer: (rect: EdgeRect) => void
+        dw: number
+        dh: number
+      }
+      const baseMerge = mergeHost.mergeStrokeLayer.bind(engine)
+      let rawCover: Float32Array | null = null
+      let layerAllocated: boolean | null = null
+      let mergeDelta: number | null = null
+      const drawsBefore = typeof internals.mergeDraws === 'number' ? internals.mergeDraws : null
+      mergeHost.mergeStrokeLayer = (rect: EdgeRect) => {
+        if (rawCover === null && mergeHost.dw === sheet && mergeHost.dh === sheet && internals.layerFilm) {
+          rawCover = edgeDecodeHalf(internals.g.readHalf(internals.layerFilm.views[0]!, sheet, sheet, 1))
+          layerAllocated = typeof internals.layerAllocated === 'boolean' ? internals.layerAllocated : null
+        }
+        baseMerge(rect)
+      }
+      adapter.applyStroke(makeStroke(script[0]!))
+      const drawsAfter = typeof internals.mergeDraws === 'number' ? internals.mergeDraws : null
+      if (drawsBefore !== null && drawsAfter !== null) mergeDelta = drawsAfter - drawsBefore
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      edgeBlurCapture = { rawCover, layerAllocated, mergeDelta }
+    }
     // 261126-hgl Task 3: the artist's rim scene. The wash is a sheet-path
     // stroke (edge 0 — no layer, no merge); the foreground is the layer
     // stroke, and its stroke-end merge is the moment the rim bands are read:
@@ -9280,6 +9780,8 @@ function run(
       // pickup-under visit drives its own split pair above for the replay
       // parity the scene's bar reads.
       if (scenario === 'edge-layer' || scenario === 'edge-rim' || scenario === 'pickup-under') return
+      // quick 261128-r9p: the edge-blur visit drives its own one stroke above.
+      if (scenario === 'edge-blur') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -9411,7 +9913,9 @@ function run(
       scenario === 'feather-noise' ||
       // quick 261127-khp: the pickup-under scene paints the same bristle
       // line (`bristleContent`), so the film-blur exclusion applies.
-      scenario === 'pickup-under'
+      // quick 261128-r9p: the edge-blur band is the same bristle line.
+      scenario === 'pickup-under' ||
+      scenario === 'edge-blur'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -9620,6 +10124,22 @@ function run(
           }
         : {}
 
+    // quick 261128-r9p: the edge-blur scene's readings, only for this
+    // scenario, so every other report shape is unchanged. Read after the
+    // exports: the profile and the core digest read the committed display
+    // bytes, and the mass/footprint/spill read the committed sheet.
+    const edgeBlurReport =
+      scenario === 'edge-blur'
+        ? edgeBlurSceneReport(
+            sheet,
+            edgeBlurCapture,
+            readEdgeDocFields(engine, sheet, edgeBlurStrokeRect(sheet)),
+            transparent.pixels,
+            EDGE_BLUR_AMOUNT,
+            EDGE_BLUR_FALLOFF,
+          )
+        : {}
+
     // Spec 10: the edge-layer readings, only for this scenario, so every other
     // report shape is unchanged. Last, because its capture round trip and its
     // replay both move engine state — after every export digest above, nothing
@@ -9706,6 +10226,7 @@ function run(
       ...tipReport,
       ...embossSmoothReport,
       ...reliefBlurReport,
+      ...edgeBlurReport,
       ...edgeReport,
       ...pickupUnderReport,
       ...coverLifecycle,
@@ -9784,13 +10305,20 @@ function readBrush(): string | undefined {
  *  261126-n20 (issue 3) adds `bristle-blend`, the two-colour blend-worm scene.
  *  quick 261127-khp adds `pickup-under`, the pickup-under aliasing scene.
  *  quick 261128-pfd adds `relief-blur`, the Cmd-held relief-smoothing
- *  relation. */
+ *  relation; quick 261128-r9p adds `edge-blur`, the edge-blur relation's
+ *  single band stroke. */
 function readScenario(): string {
   const raw = new URLSearchParams(location.search).get('scenario')
   if (raw === null || raw === '') return 'neutral'
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur') {
+  // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
+  // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
+  // prefix — the khp precedent.
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur') {
     throw new Error(
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
+      // The name is appended AFTER the pinned `"pickup-under" or "bristle-tip"`
+      // clause so that pin survives verbatim (the khp placement rule, taken to
+      // its end-of-list form).
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw
@@ -9858,6 +10386,13 @@ function main(): void {
     // quick 261127-khp: the pickup-under operand — refused off its scene and
     // on any unknown value, so a typo can never silently paint another control.
     PICKUP_UNDER_KIND = readUnderKind(scenario)
+    // quick 261128-r9p: the edge-blur operands — refused off their scene, so
+    // a typo can never silently paint another control.
+    EDGE_BLUR_AMOUNT = readEdgeBlurOperand('blur', scenario)
+    EDGE_BLUR_FALLOFF = readEdgeBlurOperand('blurFalloff', scenario)
+    EDGE_BLUR_CORE_RADIUS = readEdgeBlurCore('coreRadius', scenario)
+    EDGE_BLUR_CORE_REACH = readEdgeBlurCore('coreReach', scenario)
+    EDGE_BLUR_CORE_MARGIN = readEdgeBlurCoreMargin(scenario)
     sheet = readSize()
     brush = readBrush()
     emboss = readEmboss()

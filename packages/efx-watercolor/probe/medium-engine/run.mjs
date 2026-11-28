@@ -374,7 +374,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -442,9 +442,13 @@ const scenarioFlag = args.indexOf('--scenario')
 const scenarioRaw = scenarioFlag >= 0 ? args[scenarioFlag + 1] : undefined
 let scenario
 if (scenarioRaw !== undefined) {
-  if (scenarioRaw !== 'cover' && scenarioRaw !== 'cover-over-wet' && scenarioRaw !== 'watercolor-50' && scenarioRaw !== 'white-over-blue' && scenarioRaw !== 'cover-advect' && scenarioRaw !== 'cover-lift' && scenarioRaw !== 'cover-textured' && scenarioRaw !== 'red-over-blue-50' && scenarioRaw !== 'bristle-edge' && scenarioRaw !== 'bristle-wet' && scenarioRaw !== 'bristle-line' && scenarioRaw !== 'bristle-blend' && scenarioRaw !== 'bristle-tip' && scenarioRaw !== 'bristle-end' && scenarioRaw !== 'emboss-smooth' && scenarioRaw !== 'edge-layer' && scenarioRaw !== 'edge-rim' && scenarioRaw !== 'feather-noise' && scenarioRaw !== 'pickup-under' && scenarioRaw !== 'relief-blur') {
+  // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
+  // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
+  // prefix, and the message keeps the `"pickup-under" or "bristle-tip"`
+  // clause verbatim (the khp placement rule, end-of-list form).
+  if (scenarioRaw !== 'cover' && scenarioRaw !== 'cover-over-wet' && scenarioRaw !== 'watercolor-50' && scenarioRaw !== 'white-over-blue' && scenarioRaw !== 'cover-advect' && scenarioRaw !== 'cover-lift' && scenarioRaw !== 'cover-textured' && scenarioRaw !== 'red-over-blue-50' && scenarioRaw !== 'bristle-edge' && scenarioRaw !== 'bristle-wet' && scenarioRaw !== 'bristle-line' && scenarioRaw !== 'bristle-blend' && scenarioRaw !== 'bristle-tip' && scenarioRaw !== 'bristle-end' && scenarioRaw !== 'emboss-smooth' && scenarioRaw !== 'edge-layer' && scenarioRaw !== 'edge-rim' && scenarioRaw !== 'feather-noise' && scenarioRaw !== 'pickup-under' && scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur') {
     console.error(
-      `invalid --scenario "${scenarioRaw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid --scenario "${scenarioRaw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
     process.exit(1)
   }
@@ -741,6 +745,55 @@ const feather = readEndPercent('--feather', EDGE_KNOB_SCENES)
 // The feather-noise operand (Spec 11): 0..100, this scene only. `--falloff`
 // on the same scene means FEATHER falloff (see EDGE_KNOB_SCENES above).
 const noise = readEndPercent('--noise', ['feather-noise'])
+// quick 261128-r9p: the edge-blur scene's two blur operands — the amount
+// (the layer's read-filter radius) and the falloff (the rim mask's reach).
+// They must NOT reuse `--falloff` (that drives edgeFalloff); each is refused
+// off the scene with its own message, so a typo can never silently blur
+// another control.
+const blur = readEndPercent('--blur', ['edge-blur'])
+const blurFalloff = readEndPercent('--blur-falloff', ['edge-blur'])
+// quick 261128-r9p: the region-only core spec — the sweep driver passes the
+// combination's own radius and reach so a blur-0 comparison capture digests
+// the SAME texel set (R never changes a rendered byte; it only selects the
+// core region the digest reads). Absent, the probe derives R from the
+// capture's own blur operands. M-01 adds the margin (default 0 = exact).
+const readCoreTexels = (flagName) => {
+  const flag = args.indexOf(flagName)
+  const raw = flag >= 0 ? args[flag + 1] : undefined
+  if (raw === undefined) return undefined
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) {
+    console.error(`invalid ${flagName} "${raw}" (expected a non-negative number of texels)`)
+    process.exit(1)
+  }
+  if (scenario !== 'edge-blur') {
+    console.error(`${flagName} is only valid with --scenario edge-blur`)
+    process.exit(1)
+  }
+  return value
+}
+const coreRadius = readCoreTexels('--core-radius')
+const coreReach = readCoreTexels('--core-reach')
+// quick 261128-r9p (M-01): the region-only core MARGIN — a cover read counts
+// as saturated at >= 1 - margin. Default 0 = EXACT (R is the true zero-mask
+// region: m = 0 exactly); 0.001 reproduces the pre-M-01 margin region for the
+// documented fallback only. Selects R and never changes a rendered byte.
+const readCoreMargin = (flagName) => {
+  const flag = args.indexOf(flagName)
+  const raw = flag >= 0 ? args[flag + 1] : undefined
+  if (raw === undefined) return undefined
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value >= 1) {
+    console.error(`invalid ${flagName} "${raw}" (expected a number 0..1, 0 = exact)`)
+    process.exit(1)
+  }
+  if (scenario !== 'edge-blur') {
+    console.error(`${flagName} is only valid with --scenario edge-blur`)
+    process.exit(1)
+  }
+  return value
+}
+const coreMargin = readCoreMargin('--core-margin')
 // quick 261127-khp: the pickup-under operand — which under the judged stroke
 // crosses. `painted` is the artist's recipe (absent keeps it); `constant` is
 // lpj's constant-under control (the painted under's pigment replaced by its
@@ -817,7 +870,14 @@ const pageQuery =
   // quick 261127-khp: same law as `--noise` above — an operand parsed but not
   // forwarded never reaches the page, and every cell would paint `painted`.
   (under === undefined ? '' : `&under=${under}`) +
-  (release === undefined ? '' : `&release=${release}`)
+  (release === undefined ? '' : `&release=${release}`) +
+  // quick 261128-r9p: the edge-blur operands ride this explicit enumeration
+  // (the --noise precedent) — parsed but not forwarded never reaches the page.
+  (blur === undefined ? '' : `&blur=${blur}`) +
+  (blurFalloff === undefined ? '' : `&blurFalloff=${blurFalloff}`) +
+  (coreRadius === undefined ? '' : `&coreRadius=${coreRadius}`) +
+  (coreReach === undefined ? '' : `&coreReach=${coreReach}`) +
+  (coreMargin === undefined ? '' : `&coreMargin=${coreMargin}`)
 const resultPath = join(outDir, `${gate}.json`)
 
 const esbuildCandidates = [

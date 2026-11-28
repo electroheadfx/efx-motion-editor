@@ -157,6 +157,21 @@
 //  pigmentMeanAfter2 === pigmentMeanBefore — exact identity). No baseline and
 //  no other capture is read; the alpha law still runs on the capture.
 //
+//  quick 261128-r9p adds a fourth self-contained mode:
+//        node compare.mjs <gate> --edge-blur
+//  It enforces the SINGLE-capture bars of the edge-blur scene (the region and
+//  mass relations are two-capture relations owned by edgeBlur.mjs): the
+//  scenario is `edge-blur`; the layer was allocated and the one band stroke
+//  merged exactly once (the scene is open at Edge 60 by the shipped law, so
+//  every capture is a layer-path capture, blur 0 included); the inward profile
+//  is a complete finite array; absorbanceMass / footprintArea / spillBeyondRaw
+//  are finite; and — when edgeBlur > 0 — coreRegionDigest, coreFilmDigest and
+//  coreDisplayBytesB64 are present exactly when coreRegionCount > 0 and null
+//  when it is 0, with coreFilmCount covering every R texel. M-02
+//  (artist-approved 2026-11-28): the FILM digest is the bar's surface; the
+//  display digest and bytes are the 1-LSB reading's material. The alpha law
+//  still runs.
+//
 //  quick 261126-n20 (issue 3) adds `'bristle-blend'` to SCENARIO_INVARIANTS
 //  and a second self-contained mode:
 //        node compare.mjs <gate> --blend-bar
@@ -271,9 +286,12 @@ function alphaLawFailures(data) {
   // bristle-round line). The probe's skip predicate carries the identical
   // clause set; a drift between the two makes every layer capture fail here
   // by construction.
+  // quick 261127-khp adds `pickup-under` and quick 261128-r9p `edge-blur` —
+  // both paint the same bristle-round line the film-blur exclusion exists for.
   const bristle =
     String(data.scenario).startsWith('bristle-') || data.scenario === 'edge-layer' ||
-    data.scenario === 'edge-rim' || data.scenario === 'feather-noise'
+    data.scenario === 'edge-rim' || data.scenario === 'feather-noise' ||
+    data.scenario === 'pickup-under' || data.scenario === 'edge-blur'
   if (bristle) {
     if (typeof data.visibleAlphaSkip !== 'string' || data.visibleAlphaSkip.length === 0) {
       failures.push(
@@ -2479,6 +2497,120 @@ function edgeStructuralFailures(data) {
   return failures
 }
 
+const EDGE_BLUR_SCALAR_FIELDS = ['absorbanceMass', 'footprintArea', 'spillBeyondRaw']
+
+/**
+ * quick 261128-r9p: the edge-blur scene's SINGLE-capture bars. Every
+ * two-capture relation (neutrality, rim width, reach depth, mass, footprint,
+ * core identity) belongs to edgeBlur.mjs — this mode only refuses a capture
+ * that could not carry those relations: the wrong scenario, a layer that
+ * never allocated, a merge count other than one, a broken profile array, a
+ * non-finite mass/footprint/spill, or a core digest that disagrees with its
+ * own region count. `coreRegionDigest` must be present exactly when
+ * `coreRegionCount > 0` — an empty R is recorded absent, never fabricated.
+ */
+function edgeBlurFailures(data) {
+  const failures = []
+  if (data.scenario !== 'edge-blur') {
+    return [
+      `--edge-blur reads an edge-blur capture (scenario ${JSON.stringify(data.scenario)})`,
+    ]
+  }
+  if (data.layerAllocated !== true) {
+    failures.push(
+      `layerAllocated ${JSON.stringify(data.layerAllocated)} is not true — the scene is open ` +
+        'at Edge 60 by the shipped law, so every capture is a layer-path capture',
+    )
+  }
+  if (data.mergeDraws !== 1) {
+    failures.push(
+      `mergeDraws ${JSON.stringify(data.mergeDraws)} is not 1 — the one band stroke must merge ` +
+        'exactly once, at its own stroke end',
+    )
+  }
+  const offsets = data.inwardProfileOffsets
+  const profile = data.inwardProfile
+  if (!Array.isArray(offsets) || !Array.isArray(profile)) {
+    failures.push(
+      `inwardProfile ${JSON.stringify(profile === undefined ? null : profile)} is not an array — ` +
+        'the band edge was never located',
+    )
+  } else if (offsets.length !== profile.length) {
+    failures.push(
+      `inwardProfile carries ${profile.length} readings for ${offsets.length} offsets — ` +
+        'the two arrays must pair',
+    )
+  } else {
+    const bad = profile.findIndex((value) => typeof value !== 'number' || !Number.isFinite(value))
+    if (bad >= 0) {
+      failures.push(
+        `inwardProfile[${bad}] ${JSON.stringify(profile[bad])} is not a finite 1/255 reading ` +
+          `(offset ${offsets[bad]})`,
+      )
+    }
+  }
+  for (const field of EDGE_BLUR_SCALAR_FIELDS) {
+    if (!Number.isFinite(data[field])) {
+      failures.push(`${field} ${JSON.stringify(data[field])} is not a finite reading`)
+    }
+  }
+  const amount = typeof data.edgeBlur === 'number' ? data.edgeBlur : 0
+  // At blur 0 the capture is the ordinary edge-layer-60 layer capture (the
+  // edges above carry it); the core region is not barred there.
+  if (amount > 0) {
+    if (!Number.isInteger(data.coreRegionCount) || data.coreRegionCount < 0) {
+      failures.push(
+        `coreRegionCount ${JSON.stringify(data.coreRegionCount)} is not a texel count at blur ${amount}`,
+      )
+    } else if (data.coreRegionCount > 0) {
+      if (typeof data.coreRegionDigest !== 'string' || !/^[0-9a-f]{8}$/.test(data.coreRegionDigest)) {
+        failures.push(
+          `coreRegionDigest ${JSON.stringify(data.coreRegionDigest)} is not an 8-digit digest at ` +
+            `the non-empty core region (${data.coreRegionCount} texels)`,
+        )
+      }
+      // M-02 (artist-approved 2026-11-28): the FILM digest is the bar's
+      // surface (the merge's own output over R) and the raw display bytes are
+      // the READING's material — both must be present exactly when R is
+      // non-empty, and the film read must cover every R texel.
+      if (typeof data.coreFilmDigest !== 'string' || !/^[0-9a-f]{8}$/.test(data.coreFilmDigest)) {
+        failures.push(
+          `coreFilmDigest ${JSON.stringify(data.coreFilmDigest)} is not an 8-digit digest at ` +
+            `the non-empty core region (${data.coreRegionCount} texels)`,
+        )
+      }
+      if (typeof data.coreDisplayBytesB64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.coreDisplayBytesB64)) {
+        failures.push(
+          `coreDisplayBytesB64 is not a non-empty base64 byte string at the non-empty core ` +
+            `region (${data.coreRegionCount} texels) — the 1-LSB reading has no material`,
+        )
+      }
+      if (data.coreFilmCount !== data.coreRegionCount) {
+        failures.push(
+          `coreFilmCount ${JSON.stringify(data.coreFilmCount)} != coreRegionCount ` +
+            `${data.coreRegionCount} — the film digest must see every R texel`,
+        )
+      }
+    } else {
+      for (const field of ['coreRegionDigest', 'coreFilmDigest', 'coreDisplayBytesB64']) {
+        if (data[field] !== null) {
+          failures.push(
+            `${field} ${JSON.stringify(data[field])} is present although the core region is ` +
+              'empty — an absent region must record no digest and no bytes',
+          )
+        }
+      }
+      if (data.coreFilmCount !== 0) {
+        failures.push(
+          `coreFilmCount ${JSON.stringify(data.coreFilmCount)} is not 0 although the core ` +
+            'region is empty',
+        )
+      }
+    }
+  }
+  return failures
+}
+
 const SCENARIO_INVARIANTS = {
   'white-over-blue': whiteOverBlueFailures,
   'cover-advect': coverAdvectFailures,
@@ -2524,6 +2656,23 @@ function printBristleEdge(data) {
   if (Array.isArray(data.edgeSkippedStations) && data.edgeSkippedStations.length > 0) {
     console.log(`edge skips: ${data.edgeSkippedStations.length} station(s) in dash gaps`)
   }
+  console.log('')
+}
+
+/** quick 261128-r9p: print the edge-blur scene's readings a capture recorded. */
+function printEdgeBlur(data) {
+  if (data.scenario !== 'edge-blur') return
+  const amount = typeof data.edgeBlur === 'number' ? data.edgeBlur : 0
+  const falloff = typeof data.edgeBlurFalloff === 'number' ? data.edgeBlurFalloff : 50
+  const digest =
+    typeof data.coreRegionDigest === 'string' ? data.coreRegionDigest : 'n/a'
+  const film = typeof data.coreFilmDigest === 'string' ? data.coreFilmDigest : 'n/a'
+  console.log(
+    `edge blur : amount ${amount} | falloff ${falloff} | layer ${JSON.stringify(data.layerAllocated)} | ` +
+      `merges ${JSON.stringify(data.mergeDraws)} | mass ${data.absorbanceMass} | ` +
+      `footprint ${data.footprintArea} | spill ${data.spillBeyondRaw} | ` +
+      `core ${JSON.stringify(data.coreRegionCount)} texels | film @ ${film} | display @ ${digest}`,
+  )
   console.log('')
 }
 
@@ -2663,7 +2812,7 @@ function printCoverRegions(actualData, refData) {
 function usage(message) {
   console.error(`compare: ${message}`)
   console.error(
-    'usage: node compare.mjs <gate> [--other <otherGate> | --differs-from <name> | --relief-smooth | --relief-blur | --edge-structural | --blend-bar | --falloff-sweep <linear> <rim>]',
+    'usage: node compare.mjs <gate> [--other <otherGate> | --differs-from <name> | --relief-smooth | --relief-blur | --edge-structural | --blend-bar | --edge-blur | --falloff-sweep <linear> <rim>]',
   )
   process.exit(2)
 }
@@ -2676,8 +2825,9 @@ if (!gate || gate.startsWith('--')) usage('missing <gate> operand')
 // 'relief-smooth' (quick 261123-hr5, a self-contained relation on the capture),
 // 'relief-blur' (quick 261128-pfd, the Cmd-held smoothing relation on the
 // capture), 'edge-structural' (Spec 10, the allocate/merge counters on one
-// capture), 'blend-bar' (261126-n20, the blend worm bar on one capture) and
-// 'falloff-sweep' (Spec 10, the strict mid-alpha ordering across three
+// capture), 'blend-bar' (261126-n20, the blend worm bar on one capture),
+// 'edge-blur' (quick 261128-r9p, the edge-blur scene's single-capture bars)
+// and 'falloff-sweep' (Spec 10, the strict mid-alpha ordering across three
 // same-amount captures — the only cross-capture ordering gate).
 let mode = 'baseline'
 let operand
@@ -2696,6 +2846,9 @@ if (args.length > 1) {
   } else if (args[1] === '--blend-bar') {
     if (args.length > 2) usage(`unexpected extra argument "${args[2]}"`)
     mode = 'blend-bar'
+  } else if (args[1] === '--edge-blur') {
+    if (args.length > 2) usage(`unexpected extra argument "${args[2]}"`)
+    mode = 'edge-blur'
   } else if (args[1] === '--falloff-sweep') {
     for (const extra of args.slice(2)) {
       if (!extra || extra.startsWith('--')) usage(`--falloff-sweep needs two gate names (got "${extra}")`)
@@ -2933,6 +3086,36 @@ if (mode === 'blend-bar') {
     process.exit(1)
   }
   console.log(`RESULT: PASS — the blend bar holds (${gate})`)
+  console.log('=========================================================')
+  process.exit(0)
+}
+
+// quick 261128-r9p: the edge-blur scene's SINGLE-capture bars on ONE capture.
+// The two-capture relations (neutrality, rim width, reach depth, mass,
+// footprint, core identity) belong to edgeBlur.mjs and are NOT read here. No
+// baseline and no second capture is read (the --blend-bar precedent); the
+// alpha law still runs.
+if (mode === 'edge-blur') {
+  console.log('============ medium-engine pixel-gate compare ============')
+  console.log('mode      : edge-blur single-capture bars (--edge-blur)')
+  console.log(`capture   : ${actualPath}`)
+  console.log('')
+  printDurations('capture', actual)
+  console.log('')
+  printEdgeBlur(actual)
+  const lawFailures = alphaLawFailures(actual)
+  for (const line of lawFailures) console.log(`INVARIANT ${line}`)
+  const failures = edgeBlurFailures(actual)
+  for (const line of failures) console.log(`EDGE-BLUR ${line}`)
+  if (lawFailures.length > 0 || failures.length > 0) {
+    console.log(
+      `RESULT: FAIL — ${failures.length} edge-blur failure(s), ` +
+        `${lawFailures.length} alpha law failure(s) (${gate})`,
+    )
+    console.log('=========================================================')
+    process.exit(1)
+  }
+  console.log(`RESULT: PASS — the edge-blur single-capture bars hold (${gate})`)
   console.log('=========================================================')
   process.exit(0)
 }

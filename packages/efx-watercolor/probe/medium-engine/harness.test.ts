@@ -3441,3 +3441,194 @@ describe('the along-coherence detector (261126-rov task 1)', () => {
     expectContains(RUN, "['pngMid', 'mid']")
   })
 })
+
+// ============================================================
+//  quick 261128-r9p: the edge-blur scene's registration.
+//
+//  The scenario is APPENDED LAST in both closed chains so every earlier
+//  adjacency pin survives as a prefix, and the message names it AFTER the
+//  already-pinned `"edge-rim", "pickup-under" or "bristle-tip"` clause. Its
+//  four operands are refused off the scene with their own messages and ride
+//  the explicit pageQuery enumeration — parsed but not forwarded never
+//  reaches the page. The scene constants carry the measured calibration:
+//  dry 0 (dry 70 caps raw cover at uCoverTarget·g.alpha = 0.9575 and the
+//  core region R comes out empty), sheet 512 at the driver, stroke 300,
+//  edgeFade 60, falloff default 50.
+// ============================================================
+
+describe('the edge-blur scene registration (261128-r9p)', () => {
+  it('appends the scenario LAST and keeps every existing prefix pin intact', () => {
+    // Both closed chains: edge-blur follows relief-blur, the previous tail.
+    expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur')")
+    expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur')")
+    // The message name sits BEFORE the pinned tail: the khp adjacency
+    // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
+    // `or "bristle-tip")` clause both survive untouched.
+    expectContains(PROBE, '"relief-blur", "edge-blur", "edge-layer"')
+    expectContains(RUN, '"relief-blur", "edge-blur", "edge-layer"')
+    expectContains(PROBE, '"edge-rim", "pickup-under" or "bristle-tip")')
+    expectContains(RUN, '"edge-rim", "pickup-under" or "bristle-tip")')
+    // The usage line names all five operands on the scene.
+    expectContains(
+      RUN,
+      '[--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]',
+    )
+    expectContains(
+      RUN,
+      '--blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur',
+    )
+  })
+
+  it('refuses --blur and --blur-falloff off the scene with their own messages', () => {
+    // run.mjs: both ride the scene-allowlisted percent reader, so the scene
+    // list IS the refusal (`... is only valid with --scenario edge-blur`).
+    expectContains(RUN, "const blur = readEndPercent('--blur', ['edge-blur'])")
+    expectContains(RUN, "const blurFalloff = readEndPercent('--blur-falloff', ['edge-blur'])")
+    expectContains(RUN, "is only valid with --scenario ${scenes.join(' or ')}")
+    // probe.ts: the URL operands with dedicated refusal messages, never
+    // conflated with the edge-layer scene's `--falloff` (which drives
+    // edgeFalloff).
+    expectContains(
+      PROBE,
+      "function readEdgeBlurOperand(name: 'blur' | 'blurFalloff', scenario: string): number | null {",
+    )
+    expectContains(PROBE, "const flag = name === 'blur' ? '--blur' : '--blur-falloff'")
+    expectContains(PROBE, 'EDGE_BLUR_AMOUNT = readEdgeBlurOperand(\'blur\', scenario)')
+    expectContains(PROBE, "EDGE_BLUR_FALLOFF = readEdgeBlurOperand('blurFalloff', scenario)")
+    // The invalid-value message names the accepted domain.
+    expectContains(PROBE, '`invalid ${name} "${raw}" (expected an integer 0..100)`')
+    // The refusal literal appears once per reader (operand + core spec).
+    expectContains(PROBE, '`${flag} is only valid with --scenario edge-blur`')
+    expect(
+      PROBE.split('`${flag} is only valid with --scenario edge-blur`').length - 1,
+      'the refusal rides both readers',
+    ).toBe(2)
+  })
+
+  it('refuses --core-radius and --core-reach off the scene (region-only spec)', () => {
+    expectContains(RUN, "const readCoreTexels = (flagName) => {")
+    expectContains(RUN, "const coreRadius = readCoreTexels('--core-radius')")
+    expectContains(RUN, "const coreReach = readCoreTexels('--core-reach')")
+    expectContains(RUN, '`invalid ${flagName} "${raw}" (expected a non-negative number of texels)`')
+    // The region spec selects R and never changes a rendered byte, but it is
+    // still refused on a scene that has no R to select.
+    expectContains(RUN, '`${flagName} is only valid with --scenario edge-blur`')
+    expectContains(
+      PROBE,
+      "function readEdgeBlurCore(name: 'coreRadius' | 'coreReach', scenario: string): number | null {",
+    )
+    expectContains(PROBE, "const flag = name === 'coreRadius' ? '--core-radius' : '--core-reach'")
+    expectContains(PROBE, 'EDGE_BLUR_CORE_RADIUS = readEdgeBlurCore(\'coreRadius\', scenario)')
+    expectContains(PROBE, "EDGE_BLUR_CORE_REACH = readEdgeBlurCore('coreReach', scenario)")
+    expectContains(PROBE, '`invalid ${name} "${raw}" (expected a non-negative number of texels)`')
+  })
+
+  it('carries the M-01 margin operand: exact-zero by default, region-only', () => {
+    // M-01 (artist-approved 2026-11-28): R is the EXACT-zero mask region, so
+    // the margin defaults to 0 — a 1 − 1e−3 margin leaves m = 2e−3 there, the
+    // first instrument's measured failure. 0.001 reproduces the old region for
+    // the documented fallback only.
+    expectContains(RUN, 'const readCoreMargin = (flagName) => {')
+    expectContains(RUN, "const coreMargin = readCoreMargin('--core-margin')")
+    expectContains(RUN, '`invalid ${flagName} "${raw}" (expected a number 0..1, 0 = exact)`')
+    expectContains(RUN, '`${flagName} is only valid with --scenario edge-blur`')
+    expectContains(
+      PROBE,
+      'function readEdgeBlurCoreMargin(scenario: string): number {',
+    )
+    expectContains(PROBE, "const raw = new URLSearchParams(location.search).get('coreMargin')")
+    expectContains(PROBE, "throw new Error('--core-margin is only valid with --scenario edge-blur')")
+    expectContains(PROBE, '`invalid coreMargin "${raw}" (expected a number 0..1, 0 = exact)`')
+    expectContains(PROBE, 'EDGE_BLUR_CORE_MARGIN = readEdgeBlurCoreMargin(scenario)')
+    // The default is EXACT zero, never the old 1e-3 margin.
+    expectContains(PROBE, 'let EDGE_BLUR_CORE_MARGIN = 0')
+    expect(PROBE.includes('const EDGE_BLUR_CORE_MARGIN = 1e-3'), 'the old margin is gone').toBe(false)
+    // The margin rides the explicit pageQuery enumeration.
+    expectContains(RUN, "(coreMargin === undefined ? '' : `&coreMargin=${coreMargin}`)")
+  })
+
+  it('forwards all four operands through the explicit pageQuery enumeration', () => {
+    // The --noise precedent: an operand parsed but not forwarded never
+    // reaches the page, and every sweep cell would render at the default.
+    expectContains(RUN, "(blur === undefined ? '' : `&blur=${blur}`)")
+    expectContains(RUN, "(blurFalloff === undefined ? '' : `&blurFalloff=${blurFalloff}`)")
+    expectContains(RUN, "(coreRadius === undefined ? '' : `&coreRadius=${coreRadius}`)")
+    expectContains(RUN, "(coreReach === undefined ? '' : `&coreReach=${coreReach}`)")
+    // The page reads the exact same parameter names.
+    expectContains(PROBE, "new URLSearchParams(location.search).get(name)")
+    expectContains(PROBE, "EDGE_BLUR_CORE_RADIUS ?? ((amount ?? 0) / 100) * EDGE_BLUR_RADIUS_MAX")
+    expectContains(PROBE, "EDGE_BLUR_CORE_REACH ?? ((falloff ?? 50) / 100) * EDGE_BLUR_REACH_MAX")
+  })
+
+  it('pins the calibrated scene: one band stroke, dry 0, the two record keys', () => {
+    expectContains(PROBE, 'function edgeBlurScript(): readonly ScriptEntry[] {')
+    expectContains(PROBE, 'const EDGE_BLUR_EDGE_FADE = 60')
+    expectContains(PROBE, 'const EDGE_BLUR_STROKE_SIZE = 300')
+    // dry 0 is the measured calibration: the record's dry 70 caps the raw
+    // cover at 0.9575 and the core region R comes out empty.
+    expectContains(PROBE, "params['dry'] = 0")
+    expectContains(PROBE, "params['edgeFade'] = EDGE_BLUR_EDGE_FADE")
+    expectContains(PROBE, "params['edgeBlur'] = EDGE_BLUR_AMOUNT ?? 0")
+    expectContains(PROBE, "params['edgeBlurFalloff'] = EDGE_BLUR_FALLOFF ?? 50")
+    // The one band stroke is the edge-layer scene's own geometry.
+    expectContains(PROBE, 'points: edgeLayerPointsA(),')
+    expectContains(PROBE, "brushId: 'bristle-round',")
+  })
+
+  it('emits the sweep readings and the additive operand echoes', () => {
+    expectContains(PROBE, 'function edgeBlurSceneReport(')
+    expectContains(PROBE, 'function edgeBlurCoreRegion(')
+    expectContains(PROBE, 'function edgeBlurMaskZeroAt(')
+    // The region mirror reads the RAW layer cover only — it selects R and
+    // never computes the law — through a NEAREST fetch, the way the R16F
+    // NEAREST layer film actually reads (a bilinear mirror would model a
+    // filter the GPU never runs).
+    expectContains(PROBE, 'const scale = i < 8 ? 0.5 : 1')
+    expectContains(PROBE, 'const x = Math.min(w - 1, Math.max(0, Math.floor(u * w)))')
+    expectContains(PROBE, 'let EDGE_BLUR_CORE_MARGIN = 0')
+    // The report fields the seven bars read.
+    expectContains(PROBE, 'layerAllocated: capture === null ? null : capture.layerAllocated,')
+    expectContains(PROBE, 'mergeDraws: capture === null ? null : capture.mergeDelta,')
+    expectContains(PROBE, 'inwardProfileOffsets: edgeRow === null ? null : offsets,')
+    expectContains(PROBE, 'inwardProfile: edgeRow === null ? null : profile,')
+    expectContains(PROBE, 'inwardProfileEdgeRow: edgeRow,')
+    expectContains(PROBE, 'absorbanceMass: round4(absorbanceMass),')
+    expectContains(PROBE, 'footprintArea,')
+    expectContains(PROBE, 'spillBeyondRaw: round2(spillBeyondRaw),')
+    expectContains(PROBE, 'coreRegionCount,')
+    expectContains(PROBE, 'coreRegionDigest,')
+    // M-02 (artist-approved 2026-11-28): the FILM digest is the bar's surface
+    // (the merge's own output over R) and the raw RGBA8 bytes at R are the
+    // display reading's exact material for the <= 1 LSB ceiling.
+    expectContains(PROBE, 'coreFilmDigest,')
+    expectContains(PROBE, 'coreFilmCount,')
+    expectContains(PROBE, 'coreDisplayBytesB64,')
+    expectContains(PROBE, 'const bytes = new Uint8Array(region.count * 4)')
+    expectContains(
+      PROBE,
+      'const aBytes = new Uint8Array(doc.a.buffer, doc.a.byteOffset, doc.a.byteLength)',
+    )
+    expectContains(PROBE, 'hash = fnvBytes(hash, coverBytes, index * 4, 4)')
+    expectContains(PROBE, 'hash = fnvBytes(hash, reliefBytes, index * 4, 4)')
+    expectContains(
+      PROBE,
+      'function fnvBytes(hash: number, bytes: Uint8Array, offset: number, length: number): number {',
+    )
+    // The raw-cover saturation witness: R can only exist where the cover reads
+    // exactly 1.0, so the calibration's first question is answered in-capture.
+    expectContains(PROBE, 'rawCoverMax: rawCover === null ? null : round4(rawCoverMax),')
+    expectContains(PROBE, 'rawCoverSaturated: rawCover === null ? null : rawCoverSaturated,')
+    expectContains(
+      PROBE,
+      'rawCoverNearSaturated: rawCover === null ? null : rawCoverNearSaturated,',
+    )
+    // Absent operands write NO key (the additive-operand contract).
+    expectContains(PROBE, '...(amount !== null ? { edgeBlur: amount } : {}),')
+    expectContains(PROBE, '...(falloff !== null ? { edgeBlurFalloff: falloff } : {}),')
+    // The scene's own drive captures the raw cover inside the stroke-end
+    // merge, immediately before the merge consumes it.
+    expectContains(PROBE, "if (scenario === 'edge-blur') {")
+    expectContains(PROBE, 'const baseMerge = mergeHost.mergeStrokeLayer.bind(engine)')
+    expectContains(PROBE, '? edgeBlurSceneReport(')
+  })
+})
