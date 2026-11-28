@@ -8701,8 +8701,11 @@ describe('63-05 brush-tip realm channels', () => {
       ]);
     });
 
-    // Same contention note as above: the bounded wait is advanced with fake
-    // timers, so only the module re-import is real time.
+    // The bounded wait is registered only after the request's dynamic import of
+    // the event module settles, which under full-suite load can land AFTER any
+    // fixed advance, leaving the 5 s timer unfired. Keep advancing until the
+    // request settles; runAllTimersAsync also runs timers scheduled while it
+    // runs, so the late-registered wait fires as soon as it appears.
     it('removes its one-shot listener when no receiver answers (bounded wait)', async () => {
       vi.resetModules();
       const unlisten = vi.fn();
@@ -8716,8 +8719,9 @@ describe('63-05 brush-tip realm channels', () => {
 
       const bridge = await import('./physicPaintBridge');
       const pending = bridge.requestPhysicPaintBrushCatalog();
-      await vi.advanceTimersByTimeAsync(1);
-      await vi.advanceTimersByTimeAsync(5_000);
+      let settled = false;
+      void pending.then(() => { settled = true; }, () => { settled = true; });
+      while (!settled) await vi.runAllTimersAsync();
       await pending;
 
       expect(unlisten).toHaveBeenCalledTimes(1);
