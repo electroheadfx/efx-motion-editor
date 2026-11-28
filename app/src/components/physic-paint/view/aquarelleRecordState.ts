@@ -125,6 +125,16 @@ export interface AquarelleGlobalParams {
   edgeFade: number;
   edgeFalloff: number;
   /**
+   * Quick 261128-r9p: the Edge-blur pair, 0..100. `edgeBlur` softens the
+   * stroke's silhouette by a mass-conserving SPATIAL redistribution of the
+   * deposited film (never the retired lateral-opacity law); `edgeBlurFalloff`
+   * sets the reach, 50 the neutral band. Both ride the record loop and the
+   * selection write allowlist. Blur 0 is neutral by branch — the engine's
+   * layer gate stays closed and a pre-milestone bag replays byte-identically.
+   */
+  edgeBlur: number;
+  edgeBlurFalloff: number;
+  /**
    * Spec 11 (Feather noise / Feather falloff): the break-up pair, 0..100.
    * `featherNoise` is the artist's scale — 0 is a clean edge, 20 the
    * delivered base look (the neutral program and the default), then light at
@@ -172,6 +182,8 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'wetSeconds',
   'edgeFade',
   'edgeFalloff',
+  'edgeBlur',
+  'edgeBlurFalloff',
   'featherNoise',
   'featherFalloff',
   'fiberWarp',
@@ -200,6 +212,9 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   // Spec 10: the shipped edge — no transparency, the linear falloff shape.
   edgeFade: 0,
   edgeFalloff: 50,
+  // quick 261128-r9p: blur 0 is the neutral gate, falloff 50 the neutral band.
+  edgeBlur: 0,
+  edgeBlurFalloff: 50,
   // Spec 11 re-index (2026-11-27k): 20 is the delivered base look (neutral
   // program); falloff 50 is the linear opening shape.
   featherNoise: 20,

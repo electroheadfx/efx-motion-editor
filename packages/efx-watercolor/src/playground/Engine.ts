@@ -145,6 +145,8 @@ export interface Params {
   wetSeconds: number;  // 64-22: last-touch wetness lifetime in SECONDS (>= 1) — declared here so the ONE mapping has one destination; consumed by 64-24
   edgeFade: number;    // 2026-11-27: GLOBAL transparency — the stroke layer's uniform alpha scale (0..1, 0 opaque)
   edgeFalloff: number; // RETIRED (2026-11-27): kept in the record set; the global law reads no shape bias
+  edgeBlur: number;    // quick 261128-r9p: stroke-layer SPATIAL edge blur amount (0..1, 0 neutral by branch)
+  edgeBlurFalloff: number; // quick 261128-r9p: edge-blur reach (0..1, 0.5 neutral band) — inert while edgeBlur is 0
   featherNoise: number;   // Spec 11: Feather noise — the break-up slider (0..1, 0.2 neutral: 0 clean edge, >0.2 erosion)
   featherFalloff: number; // Spec 11: Feather falloff — the opening AND grain body's shape bias (0..1, 0.5 shipped)
   // 2026-11-28 (the Fibers section): the drawn bristle trellis. `fiberWarp`
@@ -174,6 +176,10 @@ export const DEFAULT_PARAMS: Params = {
   // 2026-11-27: amount 0 is the shipped opaque path; the falloff is retired.
   edgeFade: 0,
   edgeFalloff: 0.5,
+  // quick 261128-r9p: blur 0 keeps the layer gate closed (neutral by
+  // branch); falloff 0.5 is the neutral reach band.
+  edgeBlur: 0,
+  edgeBlurFalloff: 0.5,
   // Spec 11 (artist re-index 2026-11-27k): 20 canonical (0.2 here) is the
   // delivered base look and runs the NEUTRAL program; 0 is the clean edge;
   // above 20 the three-scale break-up rises. Falloff 50 is the shipped

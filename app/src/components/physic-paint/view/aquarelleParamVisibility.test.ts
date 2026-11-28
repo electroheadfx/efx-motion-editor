@@ -51,10 +51,11 @@ const MEDIA = ['watercolor', 'acrylic'] as const;
 // reservoir under Pickup and the Edge falloff row is gone. Spec 11's Feather
 // noise / Feather falloff follow. quick 261127-jox: the legacy Feather row is
 // hidden in every context; the Grain row's control is the Paint tab's fixed
-// top row, so it is hidden too. The Medium paint context renders eleven rows.
+// top row, so it is hidden too. The Medium paint context renders thirteen rows.
 // The four Fibers rows (warp, line, cells, value) render in their own section
 // after Noise; `visibleAquarelleParamRows` keeps them in table order.
-const P_A = 'load|pickup|edgeFade|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss';
+// quick 261128-r9p: the Edge blur pair sits directly under Opacity.
+const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss';
 // rev 3: Pickup joins Refill as bristle-only — `uPickupRate` (carrier) and
 // `uSmear` (gather) are the only bindings, so the fluid row is dead and the
 // watercolor context hides it. 2026-11-27: Grain is a fixed Paint-tab row.
@@ -115,8 +116,8 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 11, P-W 7, W 5, L 1', () => {
-    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(11);
+  it('reproduces the gated row counts: P-A 13, P-W 7, W 5, L 1', () => {
+    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(13);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(5);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(5);
@@ -219,13 +220,15 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the twenty Matrix 2 rows in order', () => {
+  it('holds exactly the twenty-two Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
         'load',
         'pickup',
         'edgeFade',
+        'edgeBlur',
+        'edgeBlurFalloff',
         'fiberWarp',
         'fiberLine',
         'fiberCell',
@@ -268,6 +271,44 @@ describe('the row table itself', () => {
       expect(row.min, `${row.key} keeps the default floor`).toBeUndefined();
       expect(row.max, `${row.key} keeps the default ceiling`).toBeUndefined();
     }
+  });
+
+  // quick 261128-r9p: the Edge blur pair — two acrylic-only paint rows, the
+  // exact labels, the default 0..100 band, directly under Opacity (under
+  // Pickup). The watercolor `Edges` row is WATERCOLOR_ONLY, so the two can
+  // never co-render despite the shared word.
+  it('adds the Edge blur pair as acrylic-only paint rows under Opacity', () => {
+    const byKey = (key: string) => AQUARELLE_PARAM_ROWS.find((row) => row.key === key)!;
+    for (const [key, label] of [
+      ['edgeBlur', 'Edge blur'],
+      ['edgeBlurFalloff', 'Edge blur falloff'],
+    ] as const) {
+      expect(byKey(key).group, `${key} joins paint`).toBe('paint');
+      expect(byKey(key).label, `${key} keeps its label`).toBe(label);
+      expect(byKey(key).paint, `${key} keeps the bristle law`).toEqual(['acrylic']);
+      expect(byKey(key).min, `${key} keeps the default floor`).toBeUndefined();
+      expect(byKey(key).max, `${key} keeps the default ceiling`).toBeUndefined();
+      expect(byKey(key).hidden, `${key} is not hidden`).toBeUndefined();
+      expect(byKey(key).invert, `${key} is never inverted`).toBeUndefined();
+    }
+    const paintKeys = visibleAquarelleParamRows('brush', 'acrylic').map((row) => row.key);
+    expect(paintKeys.indexOf('edgeBlur'), 'Edge blur sits under Opacity').toBe(
+      paintKeys.indexOf('edgeFade') + 1,
+    );
+    expect(paintKeys.indexOf('edgeBlurFalloff'), 'Edge blur falloff follows').toBe(
+      paintKeys.indexOf('edgeBlur') + 1,
+    );
+    for (const medium of MEDIA) {
+      const shown = visibleAquarelleParamRows('brush', medium).map((row) => row.key);
+      expect(
+        shown.includes('edgeBlur') && shown.includes('edgeBlurFalloff'),
+        `brush + ${medium} shows the pair only for acrylic`,
+      ).toBe(medium === 'acrylic');
+    }
+    // The watercolor Edges row never co-renders with the pair.
+    expect(visibleAquarelleParamRows('brush', 'watercolor').map((row) => row.key)).toContain(
+      'edge',
+    );
   });
 
   it('uses hiddenForMedia on exactly Viscosity, Pickup, Refill and Water', () => {

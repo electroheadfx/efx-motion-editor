@@ -23,7 +23,7 @@ import type { Params } from './Engine'
  * The 8 AQUA-04 globals as the UI records them, plus the Lift strength and
  * the Phase 64 medium keys (viscosity, body, emboss, then 64-22's feather,
  * pickup, refill and the seconds-valued wetSeconds, then Spec 10's edgeFade
- * and edgeFalloff).
+ * and edgeFalloff, then quick 261128-r9p's edge-blur pair).
  */
 export interface AquarelleCanonicalParams {
   size: number
@@ -102,6 +102,21 @@ export interface AquarelleCanonicalParams {
    */
   edgeFalloff: number
   /**
+   * Quick 261128-r9p: how much the stroke's silhouette softens, 0..100 — a
+   * SPATIAL redistribution of the deposited film at the rim (never the retired
+   * lateral-opacity law). The pair (with `edgeBlurFalloff`) is mass-conserving:
+   * what leaves a rim texel lands back on its pair-symmetric neighbour. 0 is
+   * neutral by branch — the layer gate stays closed and every recorded stroke
+   * without the key replays byte-identically. Bristle responses only; the
+   * acrylic record owns the UI rows.
+   */
+  edgeBlur: number
+  /**
+   * Quick 261128-r9p: how deep the edge blur reaches in from the silhouette,
+   * 0..100. 50 is the neutral band. Inert while `edgeBlur` is 0.
+   */
+  edgeBlurFalloff: number
+  /**
    * Spec 11 (re-indexed 2026-11-27): the Feather-noise break-up slider,
    * 0..100. 0 is a CLEAN edge — the shipped Feather raggedness is scaled to
    * zero; 20 is neutral, the delivered base look (and the default), and the
@@ -153,6 +168,11 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   wetSeconds: 7,
   edgeFade: 0,
   edgeFalloff: 50,
+  // quick 261128-r9p: blur 0 keeps the layer gate closed (the neutral
+  // record paints the shipped mark byte-identically); falloff 50 is the
+  // neutral band.
+  edgeBlur: 0,
+  edgeBlurFalloff: 50,
   // Spec 11 re-index (artist ruling 2026-11-27k): 20 is the delivered base
   // look — the neutral program — so a fresh session paints the shipped mark.
   featherNoise: 20,
@@ -270,6 +290,10 @@ export function toEngineParams(
     // clamp01 table; amount 0 is neutral, falloff 50 is linear.
     edgeFade: clamp01(num(p.edgeFade, d.edgeFade) / 100),
     edgeFalloff: clamp01(num(p.edgeFalloff, d.edgeFalloff) / 100),
+    // quick 261128-r9p: the Edge-blur pair rides the same 0..100 → 0..1
+    // table; blur 0 is neutral by branch, falloff 50 is the neutral band.
+    edgeBlur: clamp01(num(p.edgeBlur, d.edgeBlur) / 100),
+    edgeBlurFalloff: clamp01(num(p.edgeBlurFalloff, d.edgeBlurFalloff) / 100),
     // Spec 11: feather noise/falloff ride the same table. Noise 0 is neutral
     // (the shader never takes the second grainHeight sample); falloff 50 is
     // the shipped opening (the shader skips pow) and the linear grain ramp.

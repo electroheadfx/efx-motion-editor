@@ -42,6 +42,9 @@
 //  The Grain row's control is a fixed Paint-tab top row (after Brush
 //  size), so the group row is hidden here (the key keeps its
 //  Reset/persistence).
+//
+//  quick 261128-r9p: the Edge-blur pair (Edge blur / Edge blur falloff)
+//  joins the paint context under Opacity — acrylic only, like Opacity.
 // ============================================================
 
 import { DEFAULT_MEDIUM_ID, type MediumId } from '@efxlab/efx-watercolor';
@@ -155,10 +158,10 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The twenty rows in Matrix 2's order (nineteen canvas rows — the four
- * Fibers rows among them — plus the Eraser-context Lift row). Reset restores
- * the active medium record and then the four Fibers defaults (the fiber keys
- * are NOT medium-record keys), in ONE batch.
+ * The twenty-two rows in Matrix 2's order (twenty-one canvas rows — the four
+ * Fibers rows and the Edge-blur pair among them — plus the Eraser-context
+ * Lift row). Reset restores the active medium record and then the four
+ * Fibers defaults (the fiber keys are NOT medium-record keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
   Object.freeze({
@@ -189,6 +192,18 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     group: 'paint',
     paint: BRISTLE_MEDIA,
     invert: true,
+  }),
+  // quick 261128-r9p: the Edge-blur pair, directly under Opacity — acrylic
+  // only (BRISTLE_MEDIA), like Opacity. Blur 0 is the neutral gate; the
+  // falloff row is inert while blur is 0 but keeps its own band (the
+  // Emboss/Feather precedent: the pair is exposure + persistence, no
+  // per-row gating).
+  Object.freeze({ key: 'edgeBlur', label: 'Edge blur', group: 'paint', paint: BRISTLE_MEDIA }),
+  Object.freeze({
+    key: 'edgeBlurFalloff',
+    label: 'Edge blur falloff',
+    group: 'paint',
+    paint: BRISTLE_MEDIA,
   }),
   // The Fibers section (2026-11-28, artist UAT): the drawn bristle trellis.
   // Four bristle-only rows — the lattice warp and the three fiber laws. The

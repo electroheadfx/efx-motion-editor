@@ -247,6 +247,10 @@ const RESET_EXPECTED = {
   // Spec 10: the stroke layer's pair; Reset restores both from the record.
   edgeFade: 0,
   edgeFalloff: 50,
+  // quick 261128-r9p: the edge-blur pair — Reset restores both from the
+  // record (blur 0 / falloff 50 are the record's own defaults).
+  edgeBlur: 0,
+  edgeBlurFalloff: 50,
   // Spec 11 re-index (2026-11-27k): Reset restores the pair from the record
   // (20 / 50 is the shipped base look).
   featherNoise: 20,
@@ -280,6 +284,9 @@ const ACRYLIC_RESET_EXPECTED = {
   wetSeconds: 12,
   edgeFade: 0,
   edgeFalloff: 50,
+  // quick 261128-r9p: the acrylic record states the edge-blur pair literally.
+  edgeBlur: 0,
+  edgeBlurFalloff: 50,
   featherNoise: 20,
   featherFalloff: 50,
   // 2026-11-28 (Fibers): appended by Reset after the record spread.
@@ -381,6 +388,8 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     setAquarelleParam('wetSeconds', 21);
     setAquarelleParam('edgeFade', 55);
     setAquarelleParam('edgeFalloff', 5);
+    setAquarelleParam('edgeBlur', 55);
+    setAquarelleParam('edgeBlurFalloff', 5);
     setAquarelleParam('featherNoise', 55);
     setAquarelleParam('featherFalloff', 5);
     setAquarelleParam('lift', 33);
@@ -419,6 +428,10 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     expect(params.wetSeconds, 'wetSeconds → the record value').toBe(RESET_EXPECTED.wetSeconds);
     expect(params.edgeFade, 'edgeFade → the record').toBe(RESET_EXPECTED.edgeFade);
     expect(params.edgeFalloff, 'edgeFalloff → the record').toBe(RESET_EXPECTED.edgeFalloff);
+    expect(params.edgeBlur, 'edgeBlur → the record').toBe(RESET_EXPECTED.edgeBlur);
+    expect(params.edgeBlurFalloff, 'edgeBlurFalloff → the record').toBe(
+      RESET_EXPECTED.edgeBlurFalloff,
+    );
     expect(params.featherNoise, 'featherNoise → the record').toBe(RESET_EXPECTED.featherNoise);
     expect(params.featherFalloff, 'featherFalloff → the record').toBe(
       RESET_EXPECTED.featherFalloff,
@@ -1093,6 +1106,8 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Pigment',
       'Pickup',
       'Opacity',
+      'Edge blur',
+      'Edge blur falloff',
       'Dry speed',
       'Feather noise',
       'Feather falloff',

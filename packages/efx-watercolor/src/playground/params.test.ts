@@ -66,7 +66,7 @@ describe('toEngineParams', () => {
     expect(toEngineParams({ water: 50, load: 25, flow: 100, bleed: 0, dry: 75, edge: 60, granulation: 40 }))
       // 2026-11-28 (Fibers): fiberWarp 100 gives the shipped displacement
       // (1.0); the three fiber arms default 0.
-      .toEqual({ size: 12 / 32, water: 0.5, load: 0.25, flow: 1, bleed: 0, dry: 0.75, edge: 0.6, granulation: 0.4, lift: 0.22, viscosity: 0, body: 0, emboss: 0, feather: 0, pickup: 1, refill: 0.6, edgeFade: 0, edgeFalloff: 0.5, featherNoise: 0.2, featherFalloff: 0.5, fiberWarp: 1, fiberLine: 0, fiberCell: 0, fiberValue: 0, wetSeconds: 7 });
+      .toEqual({ size: 12 / 32, water: 0.5, load: 0.25, flow: 1, bleed: 0, dry: 0.75, edge: 0.6, granulation: 0.4, lift: 0.22, viscosity: 0, body: 0, emboss: 0, feather: 0, pickup: 1, refill: 0.6, edgeFade: 0, edgeFalloff: 0.5, edgeBlur: 0, edgeBlurFalloff: 0.5, featherNoise: 0.2, featherFalloff: 0.5, fiberWarp: 1, fiberLine: 0, fiberCell: 0, fiberValue: 0, wetSeconds: 7 });
   });
 
   // Phase 64 (v2.2.0): Body and Emboss join the medium bag. 0 is neutral —
@@ -207,6 +207,41 @@ describe('toEngineParams', () => {
     expect(DEFAULT_CANONICAL_PARAMS.edgeFalloff).toBe(50);
     expect(DEFAULT_PARAMS.edgeFade).toBe(0);
     expect(DEFAULT_PARAMS.edgeFalloff).toBe(0.5);
+  });
+
+  // quick 261128-r9p (Edge blur / Edge blur falloff): two more canonical
+  // 0..100 globals through the same clamp01 table. Blur 0 is the neutral
+  // default (the layer gate stays closed); falloff 50 is the neutral band.
+  it('maps the Edge blur and Edge blur falloff globals 0..100 onto the 0..1 medium bag', () => {
+    expect(toEngineParams({ edgeBlur: 0 }).edgeBlur).toBe(0);
+    expect(toEngineParams({ edgeBlur: 40 }).edgeBlur).toBe(0.4);
+    expect(toEngineParams({ edgeBlur: 100 }).edgeBlur).toBe(1);
+    // T-64-01: out-of-track values are clamped in the ONE mapping.
+    expect(toEngineParams({ edgeBlur: 250 }).edgeBlur).toBe(1);
+    expect(toEngineParams({ edgeBlur: -40 }).edgeBlur).toBe(0);
+    expect(toEngineParams({ edgeBlurFalloff: 0 }).edgeBlurFalloff).toBe(0);
+    expect(toEngineParams({ edgeBlurFalloff: 50 }).edgeBlurFalloff).toBe(0.5);
+    expect(toEngineParams({ edgeBlurFalloff: 100 }).edgeBlurFalloff).toBe(1);
+    expect(toEngineParams({ edgeBlurFalloff: 250 }).edgeBlurFalloff).toBe(1);
+    expect(toEngineParams({ edgeBlurFalloff: -40 }).edgeBlurFalloff).toBe(0);
+  });
+
+  it('replays a stroke without the edge-blur keys at the neutral defaults (blur 0, falloff 50)', () => {
+    expect(toEngineParams({ water: 50 }).edgeBlur).toBe(0);
+    expect(toEngineParams(undefined).edgeBlur).toBe(0);
+    expect(toEngineParams({ edgeBlur: Number.NaN }).edgeBlur).toBe(0);
+    expect(toEngineParams({ edgeBlur: Number.POSITIVE_INFINITY }).edgeBlur).toBe(0);
+    expect(toEngineParams({ water: 50 }).edgeBlurFalloff).toBe(0.5);
+    expect(toEngineParams(undefined).edgeBlurFalloff).toBe(0.5);
+    expect(toEngineParams({ edgeBlurFalloff: Number.NaN }).edgeBlurFalloff).toBe(0.5);
+    expect(toEngineParams({ edgeBlurFalloff: Number.NEGATIVE_INFINITY }).edgeBlurFalloff).toBe(0.5);
+  });
+
+  it('declares Edge blur 0 and Edge blur falloff 50 in the canonical and engine bags', () => {
+    expect(DEFAULT_CANONICAL_PARAMS.edgeBlur).toBe(0);
+    expect(DEFAULT_CANONICAL_PARAMS.edgeBlurFalloff).toBe(50);
+    expect(DEFAULT_PARAMS.edgeBlur).toBe(0);
+    expect(DEFAULT_PARAMS.edgeBlurFalloff).toBe(0.5);
   });
 
   // Spec 11 (feather noise and feather falloff): two canonical 0..100 globals
