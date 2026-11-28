@@ -221,18 +221,27 @@ run bands use:
 
     hLine  = hash21(vec2(float(nearest), 91.0))                        // per bristle
     hCell  = hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx)))
-    fiber  = (1 − uFiberLine·(1 − hLine)) · (1 − uFiberCell·(1 − hCell))
-    g.cA *= fiber; g.cB *= fiber; g.alpha *= fiber                     // the gathered film
+    fiberLane(nearest, alongPx) = (1 − uFiberLine·(1 − hLine)) · (1 − uFiberCell·(1 − hCell))
+    g.cA *= fiberLane; g.cB *= fiberLane; g.alpha *= fiberLane         // the gathered film
+    oB = vec4(cB·a, uScatter·a·fiberLane(g.nearest, …))                // the deposit's S rides the SAME lane
     valueLevel = uFiberValue · (1 − hash21(vec2(float(nearest), 149.0))) · 0.35
     g.cA = max(g.cA − uLevelA·valueLevel, 0); g.cB likewise            // value arm
 
-The two density arms scale the gathered FILM (absorbance), so a lane reads as
-a lighter strand of the SAME pigment — visible on blank paper with no under
-and no pickup. The value arm shifts the pigment's flat-band level in the
-`LEVEL_COEFFS` direction (the same direction the carrier's per-bristle value
-jitter uses) and leaves density alone. Every arm is behind a `> 0` guard, so
-the defaults 100/0/0/0 paint the shipped mark; `fiberWarp` 0 is a straight
-lattice, never a different coverage law.
+**The lane scales the WHOLE film — absorbance AND the Body scattering S.**
+`fiberLane` is ONE declaration in the gather snippet, consumed twice: by the
+gather's film scaling and by `bristleDepositFS`'s scattering write. This is
+not optional: the display is Kubelka-Munk and reads the ratio K/S. A lane
+that scaled K alone left S at the medium's full Body weight, so the lane's
+ratio dropped and the mark read as a GRAY veil (the artist's live report,
+2026-11-28). Scaling both keeps K/S (the hue) and thins the film, so a lane
+reads as less paint of the SAME colour — visible on blank paper with no
+under and no pickup.
+
+The value arm shifts the pigment's flat-band level in the `LEVEL_COEFFS`
+direction (the same direction the carrier's per-bristle value jitter uses)
+and leaves density and S alone. Every arm is behind a `> 0` guard and both
+arms 0 return exactly 1.0, so the defaults 100/0/0/0 paint the shipped mark;
+`fiberWarp` 0 is a straight lattice, never a different coverage law.
 
 **The pickup colour lanes keep NO field of their own.** The 261126-rov live
 ruling stands: the smear's per-texel weight remains
@@ -434,7 +443,7 @@ paint paths to "make the test pass".
 | Global-opacity alpha / live layer display | `shaders.ts` (`LATERAL_WEIGHT` = the uniform `lateralWeight(amount)`, `STROKE_LAYER_ALPHA`, `bristleCoverLayerFS`, `strokeLayerMergeFS`, `strokeLayerCoverFS`, `strokeLayerReliefFS`, `displayLayerFS`), `bristles.ts` (`BRISTLE_LAYER_EDGE`) |
 | Opacity/noise rows / records / payload | `aquarelleParamVisibility.ts` (the `edgeFade` row = **Opacity** in the `paint` group under Pickup, `invert: true`; the `noise` pair; the legacy `feather` row is `hidden: true`; the `transparency` group is retired), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `params.ts`, `mediums.ts` (`edgeFalloff` is a record-only key) |
 | Feather-noise threshold law / permutation | `shaders.ts` (`bristleGatherSource`, `FEATHER_CLOUD`, `FEATHER_LAW_BODY`), `bristles.ts` (`featherNoiseDrive`, `featherEdgeClean`, `edgeFalloffExponent`, `FEATHER_NOISE_NEUTRAL`, `FEATHER_NOISE_LIFT`), `Engine.ts` (`featherLawActive`, `gatherProgram`, `bindGather`) |
-| Fibers trellis (warp + line / cells / value) | `shaders.ts` (`BRISTLE_GATHER`: `uFiberLine` / `uFiberCell` / `uFiberValue` / `uLevelA` / `uLevelB`, the drawn-trellis block after the gather's film fade), `Engine.ts` (`Params`/`DEFAULT_PARAMS` fiber fields, `bindGather`: `uDisplaceAmp = BRISTLE_DISPLACE_AMP * params.fiberWarp` + the fiber/level binds), `bristles.ts` (`BRISTLE_DISPLACE_*`, `BRISTLE_SMEAR_PERIOD_PX`), `params.ts` (canonical fields + clamp01 mapping), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `aquarelleParamVisibility.ts` (the `fibers` group: Fiber warp / line (max 70) / cells (max 30) / value), `AquarelleGlobalsPanel.tsx` (`onReset` appends the four fiber defaults) |
+| Fibers trellis (warp + line / cells / value) | `shaders.ts` (`BRISTLE_GATHER`: `fiberLane` — ONE declaration consumed by the gather's film scaling AND `bristleDepositFS`'s scattering write — plus `uFiberLine` / `uFiberCell` / `uFiberValue` / `uLevelA` / `uLevelB`, the drawn-trellis block after the gather's film fade), `Engine.ts` (`Params`/`DEFAULT_PARAMS` fiber fields, `bindGather`: `uDisplaceAmp = BRISTLE_DISPLACE_AMP * params.fiberWarp` + the fiber/level binds), `bristles.ts` (`BRISTLE_DISPLACE_*`, `BRISTLE_SMEAR_PERIOD_PX`), `params.ts` (canonical fields + clamp01 mapping), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `aquarelleParamVisibility.ts` (the `fibers` group: Fiber warp / line (max 70) / cells (max 30) / value), `AquarelleGlobalsPanel.tsx` (`onReset` appends the four fiber defaults) |
 | Opacity probe | `probe/medium-engine/` (`edge-layer` scenario, `baselines/edge-layer-neutral.json`, `compare.mjs --edge-structural`); the retired `--falloff-sweep` cannot separate shapes under the global law |
 | Feather-noise probe | `probe/medium-engine/featherNoise.mjs` — the five-state sweep (slider 0 / 20 / 40 / 60 / 100 × Feather 85 / 0) and its six bars |
 | Medium records / the Body cliff | `playground/mediums.ts`, `mediums.test.ts`, probe `probe/chalk-deposit` |

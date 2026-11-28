@@ -1343,6 +1343,20 @@ float perlinFbm(vec2 p){
        + 0.1429 * perlinNoise2(p * 4.0 + vec2(31.7, 23.9));
 }
 
+// 2026-11-28 (Fibers): the drawn trellis's lane factor — ONE declaration,
+// consumed by the gather's film scaling AND by the deposit's scattering
+// write, so the two can never drift. The lane must scale the WHOLE film:
+// absorbance alone drops K against the Body scattering S, and the KM display
+// reads K/S — a K-only lane desaturates toward a gray veil (artist's live
+// report). Scaling S by the same factor keeps K/S (the hue) and thins the
+// film: the lane reads as less paint of the same colour. 1.0 = no lane.
+float fiberLane(int nearest, float alongPx){
+  if (uFiberLine <= 0.0 && uFiberCell <= 0.0) return 1.0;
+  float hLine = hash21(vec2(float(nearest), 91.0));
+  float hCell = hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx)));
+  return (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+}
+
 struct Gathered {
   vec4 cA;                   // carried absorbance 0..3
   vec3 cB;                   // carried absorbance 4..6
@@ -1612,14 +1626,13 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
   // follows the same wavy lattice the dark run bands use — the brush's own
   // fibers, visible on blank paper with no under and no pickup. The line arm
   // is the continuous per-bristle lane; the cell arm is the pickup field's own
-  // 6-px along cell. Both scale the gathered FILM (absorbance), so a lane
-  // reads as a lighter strand of the same pigment; the value arm shifts the
-  // pigment's flat-band level instead. Every arm is inert at 0.
+  // 6-px along cell. fiberLane (ONE declaration above) scales the gathered
+  // FILM — absorbance here, and the SAME factor on the deposit's Body
+  // scattering in bristleDepositFS, so a lane is a thinner film of the same
+  // colour, never a K/S desaturation. The value arm shifts the pigment's
+  // flat-band level instead. Every arm is inert at 0.
   if (uFiberLine > 0.0 || uFiberCell > 0.0) {
-    float fiberAlongPx = uAlongPx + q.y * uHalfWidthPx;
-    float hLine = hash21(vec2(float(nearest), 91.0));
-    float hCell = hash21(vec2(float(nearest), floor(fiberAlongPx / uSmearPeriodPx)));
-    float fiber = (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+    float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);
     g.cA *= fiber;
     g.cB *= fiber;
     g.alpha *= fiber;
@@ -1790,8 +1803,13 @@ void main(){
     // The carried half: + carried · a. oB's alpha is the scattering S — the
     // SAME weight, so the veil lands exactly where the paint does and can
     // never accumulate past uScatter.
+    // 2026-11-28 (Fibers): the SAME fiberLane that scaled the gathered
+    // absorbance above scales S here — one film factor, so the drawn lane
+    // thins the whole film instead of dropping K against a full S (the KM
+    // display reads K/S; a K-only lane desaturated to gray, the artist's live
+    // report). Both arms 0 return exactly 1.0 and change no shipped byte.
     oA = cA * a;
-    oB = vec4(cB * a, uScatter * a);
+    oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx));
   }
 }`;
 

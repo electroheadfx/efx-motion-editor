@@ -634,7 +634,13 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     // 261119-pod: the carried half reads the smear-adjusted locals (`cA`,
     // `cB`), which equal the gathered value when Pickup is 0.
     expectContains(deposit, 'oA = cA * a;')
-    expectContains(deposit, 'oB = vec4(cB * a, uScatter * a);')
+    // 2026-11-28 (Fibers): the deposit's S rides the SAME fiber lane as the
+    // gathered absorbance — one film factor, so a drawn lane thins the film
+    // instead of desaturating it (K/S is preserved).
+    expectContains(
+      deposit,
+      'oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx));',
+    )
     // The old additive law is gone: no bare `uAmount` multiply remains.
     expectNotContains(deposit, 'uAmount')
     // Never an RGB average: the gathered value stays in coefficient space.
@@ -1435,12 +1441,20 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     expectContains(d, 'float samePaint = cross7 / sqrt(max(own2 * can2, 1e-8));')
     expectContains(d, 'smear *= 1.0 - smoothstep(0.975, 0.995, samePaint);')
     const g = gather()
+    // 2026-11-28 (Fibers): the lane helper is declared ONCE in the gather and
+    // consumed twice — the gather's film scaling here, the deposit's S write
+    // above — so the two can never drift.
+    expectContains(g, 'float fiberLane(int nearest, float alongPx){')
+    expectContains(g, 'float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);')
     expectContains(g, 'uniform vec4 uPigmentA;')
     expectContains(g, 'uniform vec3 uPigmentB;')
     expectContains(d, 'cA = mix(cA, snapA, smear);')
     expectContains(d, 'cB = mix(cB, snapB.xyz, smear);')
     expectContains(d, 'oA = cA * a;')
-    expectContains(d, 'oB = vec4(cB * a, uScatter * a);')
+    expectContains(
+      d,
+      'oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx));',
+    )
     const c = cover()
     expectContains(c, 'if (uSmear > 0.0) {')
     expectContains(c, 'float target = a * uCoverTarget * g.alpha;')
