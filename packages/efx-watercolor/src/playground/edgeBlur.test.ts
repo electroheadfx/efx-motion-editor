@@ -110,6 +110,32 @@ function countOccurrences(source: string, needle: string): number {
   return count
 }
 
+/** Collapse every whitespace run to one space and trim — layout is not law. */
+function normalize(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Brace-match the body of the function whose signature ends with its opening
+ * brace; fails when the anchor is absent. NOT sliceBetween: slbProduct's first
+ * closing brace belongs to its for-loop, so an indexOf slice would silently
+ * truncate the body and the pin would pass vacuously.
+ */
+function functionBody(source: string, signature: string): string {
+  const start = source.indexOf(signature)
+  expect(start, `anchor not found: ${signature}`).toBeGreaterThanOrEqual(0)
+  expect(source[start + signature.length - 1], `signature must end with its opening brace: ${signature}`).toBe('{')
+  let depth = 0
+  for (let i = start + signature.length - 1; i < source.length; i++) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(start + signature.length, i)
+    }
+  }
+  throw new Error(`unbalanced braces after: ${signature}`)
+}
+
 describe('the shared snippet: ONE edge-blur kernel, four consumers', () => {
   it('defines STROKE_LAYER_BLUR exactly once and interpolates it exactly four times', () => {
     expect(countOccurrences(SHADERS, 'export const STROKE_LAYER_BLUR = ')).toBe(1)
@@ -237,6 +263,37 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     expect(displayLayerFS.includes('float layerCover = clamp(slbCover(uLayerCover, uv), 0.0, 1.0);')).toBe(true)
     expect(displayLayerFS.includes('if (layerCover > 1e-4){')).toBe(true)
     expect(displayLayerFS.includes('layerAeff = clamp(lateralWeight(uEdgeFade) * layerCover, 0.0, 1.0);')).toBe(true)
+  })
+})
+
+describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () => {
+  it('the pair is the confined min — the mean ½(mC + mT) cannot return', () => {
+    const pairBody = functionBody(SHADERS, 'float slbPair(float mC, float mT){')
+    // D-06: exactly the confined min, and no addition anywhere in the body —
+    // the same predicate that guards the shipped source.
+    const isConfinedPair = (body: string): boolean =>
+      normalize(body) === 'return min(mC, mT);' && !body.includes('+')
+    expect(isConfinedPair(pairBody), 'slbPair must be the mask-confined min (D-06)').toBe(true)
+
+    // Fail-if-returned: every retired mean spelling, substituted into an
+    // in-memory copy of the SAME source, must be rejected by that predicate.
+    for (const spelling of [
+      'return 0.5 * (mC + mT);',
+      'return (mC + mT) * 0.5;',
+      'return 0.5 * mC + 0.5 * mT;',
+    ]) {
+      const mutant = SHADERS.replace(pairBody, spelling)
+      // The substitution must actually land, or the probe proves nothing.
+      expect(mutant, `probe substitution did not land: ${spelling}`).not.toBe(SHADERS)
+      const mutantBody = functionBody(mutant, 'float slbPair(float mC, float mT){')
+      expect(isConfinedPair(mutantBody), `the mean pair returned: ${spelling} (D-06 regression)`).toBe(false)
+    }
+
+    // Why it matters (measured live 2026-11-29): a zero-mask interior (mC = 0)
+    // and a fully masked tap (mT = 1) — the confined pair exchanges exactly
+    // nothing; the mean would drag the tap difference in at half weight.
+    expect(Math.min(0, 1), 'the confined pair on (0, 1)').toBe(0)
+    expect(0.5 * (0 + 1), 'the mean pair on (0, 1)').toBe(0.5)
   })
 })
 
