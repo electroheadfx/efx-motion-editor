@@ -165,10 +165,14 @@
 //                                     300-size end sweep; 261126-n20 widens
 //                                     it to the artist's 600 and the 450
 //                                     onset cell, 1..800)
-//             [--band <16..400>]      bristle-line only: the across-profile
-//                                     half-width in document px (default 140,
-//                                     the full brush — the artist-visible
-//                                     lane sat at ±62 px, outside the old 48)
+//             [--band <16..400>]      bristle-line / bristle-end: the
+//                                     across-profile half-width in document px
+//                                     (default 140, the full brush — the
+//                                     artist-visible lane sat at ±62 px,
+//                                     outside the old 48). quick 261129-fxe:
+//                                     on edge-blur it is the scene's one band
+//                                     stroke size (default 300; 48 renders
+//                                     the thin cell of bars h/i)
 //             [--over]                bristle-line only: paint the wide
 //                                     low-load wet understory first; file the
 //                                     capture as `bristle-line-over`
@@ -374,7 +378,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -597,7 +601,8 @@ if (strokeSizeRaw !== undefined) {
 
 // 2026-11-22: the across band the line profile samples. A large brush is
 // wider than the ±48 default, and the lane must be judged against the
-// stroke's true support; bristle-line only, refused elsewhere here first.
+// stroke's true support; bristle-line/bristle-end only (the band reader sits
+// below the mut block).
 const mutFlag = args.indexOf('--mut')
 const mutRaw = mutFlag >= 0 ? args[mutFlag + 1] : undefined
 let mut
@@ -618,6 +623,9 @@ if (mutRaw !== undefined) {
   mut = Math.floor(value)
 }
 
+// quick 261129-fxe: `--band` also belongs to the edge-blur scene, where it is
+// the scene's one band stroke size (default 300; 48 renders the thin cell of
+// bars h/i). Refused on every other scenario here first.
 const bandFlag = args.indexOf('--band')
 const bandRaw = bandFlag >= 0 ? args[bandFlag + 1] : undefined
 let band
@@ -627,8 +635,8 @@ if (bandRaw !== undefined) {
     console.error(`invalid --band "${bandRaw}" (expected 16..400)`)
     process.exit(1)
   }
-  if (scenario !== 'bristle-line' && scenario !== 'bristle-end') {
-    console.error('--band is only valid with --scenario bristle-line or bristle-end')
+  if (scenario !== 'bristle-line' && scenario !== 'bristle-end' && scenario !== 'edge-blur') {
+    console.error('--band is only valid with --scenario bristle-line, bristle-end or edge-blur')
     process.exit(1)
   }
   band = Math.round(value)

@@ -3454,6 +3454,13 @@ describe('the along-coherence detector (261126-rov task 1)', () => {
 //  dry 0 (dry 70 caps raw cover at uCoverTarget·g.alpha = 0.9575 and the
 //  core region R comes out empty), sheet 512 at the driver, stroke 300,
 //  edgeFade 60, falloff default 50.
+//
+//  quick 261129-fxe (D-06) extends the scene: `--band <16..400>` selects the
+//  band stroke size (default 300; 48 renders the thin cells of bars h/i) and
+//  is refused on every scenario outside bristle-line / bristle-end /
+//  edge-blur. The region mirror R is `{mC = 0}` — the reach alone selects it
+//  through the engine's 4..16 ramp; the retired radius/40-reach derivations
+//  and the 16-ring-tap constraint are gone.
 // ============================================================
 
 describe('the edge-blur scene registration (261128-r9p)', () => {
@@ -3547,6 +3554,38 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     expectContains(RUN, "(coreMargin === undefined ? '' : `&coreMargin=${coreMargin}`)")
   })
 
+  it('carries the --band stroke-size operand (261129-fxe) and refuses it elsewhere', () => {
+    // run.mjs: the pre-existing operand widens to the edge-blur scene, where
+    // it is the band stroke size (default 300; 48 the thin cell of bars h/i).
+    // The allow-list IS the refusal, and the operand rides the explicit
+    // pageQuery enumeration like every other one.
+    expectContains(
+      RUN,
+      "scenario !== 'bristle-line' && scenario !== 'bristle-end' && scenario !== 'edge-blur'",
+    )
+    expectContains(
+      RUN,
+      "'--band is only valid with --scenario bristle-line, bristle-end or edge-blur'",
+    )
+    expectContains(RUN, '[--band <16..400>]')
+    expectContains(RUN, "(band === undefined ? '' : `&band=${band}`)")
+    // probe.ts: the dedicated reader — absent writes no key; bristle-line /
+    // bristle-end keep their own across-profile meaning; every other scene
+    // refuses with its own message; the range is the shared 16..400.
+    expectContains(PROBE, 'function readEdgeBlurBand(scenario: string): number | null {')
+    expectContains(
+      PROBE,
+      "throw new Error('--band is only valid with --scenario bristle-line, bristle-end or edge-blur')",
+    )
+    expectContains(PROBE, '`invalid band "${raw}" (expected 16..400)`')
+    expectContains(PROBE, 'EDGE_BLUR_BAND = readEdgeBlurBand(scenario)')
+    expectContains(PROBE, 'EDGE_BLUR_STROKE_SIZE = EDGE_BLUR_BAND ?? EDGE_BLUR_STROKE_SIZE')
+    // The scene's one band stroke consumes the value (the geometry's own
+    // stroke-size key), and the report echoes it additively.
+    expectContains(PROBE, 'bristleLineParams(100, EDGE_BLUR_STROKE_SIZE)')
+    expectContains(PROBE, '...(band !== null ? { edgeBlurBand: band } : {}),')
+  })
+
   it('forwards all four operands through the explicit pageQuery enumeration', () => {
     // The --noise precedent: an operand parsed but not forwarded never
     // reaches the page, and every sweep cell would render at the default.
@@ -3556,14 +3595,27 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     expectContains(RUN, "(coreReach === undefined ? '' : `&coreReach=${coreReach}`)")
     // The page reads the exact same parameter names.
     expectContains(PROBE, "new URLSearchParams(location.search).get(name)")
-    expectContains(PROBE, "EDGE_BLUR_CORE_RADIUS ?? ((amount ?? 0) / 100) * EDGE_BLUR_RADIUS_MAX")
-    expectContains(PROBE, "EDGE_BLUR_CORE_REACH ?? ((falloff ?? 50) / 100) * EDGE_BLUR_REACH_MAX")
+    // D-06 (quick 261129-fxe): R is `{mC = 0}` — a function of the reach
+    // alone, bound through the engine's 4..16 ramp. The retired
+    // radius/40-reach derivations are gone; the radius operand is still
+    // accepted (and refused off-scene) but selects nothing.
+    expectContains(PROBE, 'const reach = EDGE_BLUR_CORE_REACH ?? edgeBlurReachOf(falloff ?? 50)')
+    expectContains(PROBE, 'function edgeBlurReachOf(falloff: number): number {')
+    expectContains(
+      PROBE,
+      'return EDGE_BLUR_REACH_MIN + (EDGE_BLUR_REACH_MAX - EDGE_BLUR_REACH_MIN) * t',
+    )
+    expectNotContains(PROBE, 'EDGE_BLUR_CORE_RADIUS ?? ((amount ?? 0) / 100) * EDGE_BLUR_RADIUS_MAX')
+    expectNotContains(PROBE, 'EDGE_BLUR_CORE_REACH ?? ((falloff ?? 50) / 100) * EDGE_BLUR_REACH_MAX')
+    expectNotContains(PROBE, 'EDGE_BLUR_RADIUS_MAX')
   })
 
   it('pins the calibrated scene: one band stroke, dry 0, the two record keys', () => {
     expectContains(PROBE, 'function edgeBlurScript(): readonly ScriptEntry[] {')
     expectContains(PROBE, 'const EDGE_BLUR_EDGE_FADE = 60')
-    expectContains(PROBE, 'const EDGE_BLUR_STROKE_SIZE = 300')
+    // quick 261129-fxe: the band stroke size is a `let` — absent keeps the
+    // shipped 300 scene, `--band` overrides it for the thin cells.
+    expectContains(PROBE, 'let EDGE_BLUR_STROKE_SIZE = 300')
     // dry 0 is the measured calibration: the record's dry 70 caps the raw
     // cover at 0.9575 and the core region R comes out empty.
     expectContains(PROBE, "params['dry'] = 0")
@@ -3582,8 +3634,11 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // The region mirror reads the RAW layer cover only — it selects R and
     // never computes the law — through a NEAREST fetch, the way the R16F
     // NEAREST layer film actually reads (a bilinear mirror would model a
-    // filter the GPU never runs).
-    expectContains(PROBE, 'const scale = i < 8 ? 0.5 : 1')
+    // filter the GPU never runs). D-06: under the min pair R is `{mC = 0}`,
+    // so the mirror tests the centre mask and nothing else; the retired
+    // 16-ring-tap loop (`const scale = i < 8 ? 0.5 : 1`) is gone.
+    expectContains(PROBE, 'if (!edgeBlurMaskZeroAt(cover, w, h, u, v, reach)) continue')
+    expectNotContains(PROBE, 'const scale = i < 8 ? 0.5 : 1')
     expectContains(PROBE, 'const x = Math.min(w - 1, Math.max(0, Math.floor(u * w)))')
     expectContains(PROBE, 'let EDGE_BLUR_CORE_MARGIN = 0')
     // The report fields the seven bars read.
@@ -3599,11 +3654,21 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     expectContains(PROBE, 'coreRegionDigest,')
     // M-02 (artist-approved 2026-11-28): the FILM digest is the bar's surface
     // (the merge's own output over R) and the raw RGBA8 bytes at R are the
-    // display reading's exact material for the <= 1 LSB ceiling.
+    // full-R diagnostic's material.
     expectContains(PROBE, 'coreFilmDigest,')
     expectContains(PROBE, 'coreFilmCount,')
     expectContains(PROBE, 'coreDisplayBytesB64,')
-    expectContains(PROBE, 'const bytes = new Uint8Array(region.count * 4)')
+    expectContains(PROBE, 'const bytes = new Uint8Array(count * 4)')
+    // M-02a (artist-approved 2026-11-29): the DISPLAY reading lives on R
+    // ERODED by one texel — the cross structuring element of the 5-tap
+    // display footprint — while the FILM identity stays over the FULL R. The
+    // eroded count and its own byte stream ride out for the driver to pair;
+    // R itself stays `{mC = 0}` (a strict subset, never a new region).
+    expectContains(PROBE, 'function erodeRegionCross(')
+    expectContains(PROBE, 'mask[y * w + (x - 1)] === 0 ||')
+    expectContains(PROBE, 'const eroded = region === null ? null : erodeRegionCross(region.mask, w, h)')
+    expectContains(PROBE, 'coreErodedRegionCount,')
+    expectContains(PROBE, 'coreErodedDisplayBytesB64,')
     expectContains(
       PROBE,
       'const aBytes = new Uint8Array(doc.a.buffer, doc.a.byteOffset, doc.a.byteLength)',

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // ============================================================
-// edgeBlur.mjs — quick 261128-r9p's seven-bar edge-blur sweep.
+// edgeBlur.mjs — quick 261128-r9p's edge-blur sweep, extended by quick
+// 261129-fxe's D-06 thin-stroke bars (nine bars).
 //
 // The artist's law (2026-11-28): an EDGE BLUR on the acrylic medium softens
 // only the stroke's silhouette — the 16-tap read filter gathers the layer's
@@ -10,6 +11,12 @@
 // so the committed mass holds and the spill is a slight symmetric bleed. The
 // core of the mark is untouched (the mask is exactly zero there, so the
 // gather contributes exactly nothing).
+//
+// D-06 (artist live UAT, 2026-11-29): the reach is a 4..16 texel RAMP — the
+// old 0..40 sweep made falloff 0 invisible (all probes on the point) and
+// falloff 100 a whole-brush blur (every probe outside a ~40 px mark). The
+// pair is min(mC, mT), never the mean: a zero-mask interior exchanges exactly
+// nothing with the masked band.
 //
 // Bars, all declared here, never revised to fit a capture:
 //
@@ -48,15 +55,17 @@
 //       and the OUTWARD profile reaches zero within radius + 2 texels beyond
 //       the raw footprint (the expanded commit rect's spill cap).
 //   (g) CORE IDENTITY (M-01 region + M-02 IDENTITY SURFACE,
-//       artist-approved 2026-11-28). R is the EXACT-zero mask region: every
-//       cover read the mask touches (the centre plus the 8 reach-radius
-//       directions at p, and the same nine for each of its 16 ring taps) is
-//       EXACTLY 1.0, so m = 2·(1 − c) = 0 exactly and the gather
-//       contribution is exactly zero (a 1 − 1e−3 margin leaves m = 2e−3 —
-//       the first instrument's measured failure). R is the COMBINATION's
-//       region — computed once from that combination's own radius and reach
-//       and passed to BOTH captures as the region-only spec, so the two
-//       sides describe an identical texel set.
+//       artist-approved 2026-11-28; D-06 region, 2026-11-29). R is the
+//       EXACT-zero mask region. D-06: under the mask-confined MIN pair a
+//       texel's gather is exactly zero whenever its OWN mask is zero — R is
+//       `{mC = 0}` alone, every cover read the mask touches (the centre plus
+//       the 8 reach-radius directions at p) EXACTLY 1.0, so m = 2·(1 − c) = 0
+//       exactly. (The retired mean pair exchanged at half weight with a
+//       masked tap where mC was 0, so it also required every one of the 16
+//       ring taps' masks to be zero.) R is the COMBINATION's region —
+//       computed once from that combination's own reach and passed to BOTH
+//       captures as the region-only spec, so the two sides describe an
+//       identical texel set.
 //
 //       M-02: the BAR is the committed FILM digest over R (coreFilmDigest —
 //       the merge's own output: a, b, cover, relief per texel through the
@@ -72,17 +81,48 @@
 //
 //       The committed DISPLAY RGBA8 over R is a READING with a HARD ceiling
 //       of 1 LSB: every texel's max byte delta is computed from the emitted
-//       coreDisplayBytesB64 on both sides, and any texel above 1 LSB is a
-//       FAIL — never a visible allowance. coreRegionCount is a property of
+//       coreErodedDisplayBytesB64 on both sides, and any texel above 1 LSB is
+//       a FAIL — never a visible allowance. coreRegionCount is a property of
 //       R, so the two sides must agree by construction; an empty R is
 //       recorded `n/a` — absent, never a pass and never a fail — and the
 //       reference combination (blur 100, falloff 50) MUST report count > 0
 //       with matching film, so the bar can never pass vacuously.
 //
+//       M-02a (artist-approved 2026-11-29, the D-06 sweep): under the min
+//       pair R became the WHOLE zero-mask band (~18-21k texels vs r9p's 5),
+//       so its outer ring is the first R texels whose own 5-tap display
+//       footprint pokes OUTSIDE R — the polish (uFilmBlur 0.35) and the
+//       emboss/edge central differences read film at the centre plus its four
+//       axial neighbours. The D-06 sweep measured two such boundary texels at
+//       2 LSB (80-50 and 100-50, one texel each, RGB only) while the FILM
+//       stayed byte-identical at all 35 combinations. The DISPLAY reading is
+//       therefore evaluated over R ERODED by one texel (the cross
+//       structuring element; coreErodedRegionCount, reported alongside the
+//       full count), the FILM identity stays over the FULL R, and the 1-LSB
+//       ceiling is UNCHANGED. An empty eroded region makes the display
+//       reading `n/a` (never a pass, never a fail). The full-R delta is
+//       printed as a DIAGNOSTIC only — it is the boundary exposure the
+//       erosion exists to exclude, never a bar. This is an instrument
+//       correction of the same kind as M-02, not a ceiling change.
+//
 //       FALLBACK (only if the reference's exact-zero R is empty): the
 //       1 − 1e−3 margin region is used with the display ≤ 1 LSB ceiling as
 //       the fallback BAR (the margin admits m = 2e−3, so the film digest is
 //       not asserted there); the fact is printed and recorded in the SUMMARY.
+//
+//   (h) THIN CORE PRESERVATION (D-06, quick 261129-fxe). On the 48 px band
+//       (`--band 48`) at blur 100 / falloff 100 the exact-zero core region R
+//       is NON-EMPTY, the committed FILM digest over R equals the thin blur-0
+//       comparison's byte for byte, and the committed display max delta over
+//       R ERODED by one texel is <= 1 LSB (the M-02 surface + the M-02a
+//       reading, same instruments as bar g). This is the regression for BOTH
+//       live defects: the old 40-texel reach saturated the mask across the
+//       whole brush and the old mean pair dragged the core at half weight —
+//       either one makes R empty or the film differ here.
+//   (i) FALLOFF-0 VISIBILITY (D-06). On the thin band at blur 40 /
+//       falloff 0, the 0.05-darkness foot sits at least 2 texels beyond the
+//       thin blur-0 foot: the 4-texel reach FLOOR softens the contour at
+//       falloff 0 (the live report read no blur at all there).
 //
 // usage:
 //   node edgeBlur.mjs --sweep <prefix> [--blurs 0,10,25,40,60,80,100]
@@ -121,11 +161,14 @@ const CAPTURE_DIR = '/tmp/medium-engine'
 // --- the declared bars ------------------------------------------------------
 
 /** The engine's calibration bands (Engine.ts: EDGE_BLUR_RADIUS_MAX = 24 in
- *  the 16..32 band, EDGE_BLUR_REACH_MAX = 40 in the 32..64 band). The
- *  region-only spec must match the law the page runs, so these are restated
- *  here, exactly — a retune inside the band updates both sides together. */
+ *  the 16..32 band; D-06 quick 261129-fxe: the rim-mask reach is the 4..16
+ *  ramp EDGE_BLUR_REACH_MIN/EDGE_BLUR_REACH_MAX, never the retired 0..40).
+ *  The region-only spec must match the law the page runs, so these are
+ *  restated here, exactly — a retune inside the band updates both sides
+ *  together. */
 const RADIUS_MAX = 24
-const REACH_MAX = 40
+const REACH_MIN = 4
+const REACH_MAX = 16
 /** The reference combination: R must be non-empty here (bar g). */
 const REFERENCE_BLUR = 100
 const REFERENCE_FALLOFF = 50
@@ -207,9 +250,11 @@ const fixed = (value, digits = 2) =>
   num(value) === null ? 'n/a' : num(value).toFixed(digits)
 const pad = (value, width) => String(value).padEnd(width)
 
-/** The engine's uniform values for one combination (document texels). */
+/** The engine's uniform values for one combination (document texels). The
+ *  reach is the D-06 4..16 ramp — the engine's own bind expression, mirrored
+ *  exactly (falloff 0 keeps a 4-texel floor, falloff 100 caps at 16). */
 const radiusOf = (blur) => (blur / 100) * RADIUS_MAX
-const reachOf = (falloff) => (falloff / 100) * REACH_MAX
+const reachOf = (falloff) => REACH_MIN + (REACH_MAX - REACH_MIN) * (falloff / 100)
 
 const combinationName = (blur, falloff) => `${prefix}-b${blur}-f${falloff}`
 const comparisonName = (blur, falloff) => `${prefix}-c${blur}-${falloff}`
@@ -298,6 +343,9 @@ const validateCell = (report, gate, label, expectedBlur, expectedFalloff) => {
   // M-02 (artist-approved 2026-11-28): the FILM digest is the bar's surface and
   // the display bytes are the 1-LSB reading's material — both must be present
   // exactly when R is non-empty, and the film read must cover every R texel.
+  // M-02a (2026-11-29): the display reading is placed on R ERODED by one
+  // texel, so the eroded count (and, when non-zero, its own byte stream) must
+  // be coherent with R on EVERY capture — the driver pairs those streams.
   if (report.coreRegionCount > 0) {
     if (typeof report.coreFilmDigest !== 'string' || !/^[0-9a-f]{8}$/.test(report.coreFilmDigest)) {
       fail(
@@ -314,11 +362,49 @@ const validateCell = (report, gate, label, expectedBlur, expectedFalloff) => {
           `coreRegionCount ${report.coreRegionCount} — the film digest must see every R texel`,
       )
     }
+    if (
+      !Number.isInteger(report.coreErodedRegionCount) ||
+      report.coreErodedRegionCount < 0 ||
+      report.coreErodedRegionCount > report.coreRegionCount
+    ) {
+      fail(
+        `${label} (${gate}): coreErodedRegionCount ${JSON.stringify(report.coreErodedRegionCount)} ` +
+          `is not a texel count within [0, ${report.coreRegionCount}] — the M-02a display region ` +
+          'must be a subset of R',
+      )
+    } else if (report.coreErodedRegionCount > 0) {
+      if (
+        typeof report.coreErodedDisplayBytesB64 !== 'string' ||
+        report.coreErodedDisplayBytesB64.length === 0
+      ) {
+        fail(
+          `${label} (${gate}): coreErodedDisplayBytesB64 is absent at the non-empty eroded ` +
+            `region (${report.coreErodedRegionCount} texels) — the M-02a reading has no material`,
+        )
+      }
+    } else if (report.coreErodedDisplayBytesB64 !== null) {
+      fail(
+        `${label} (${gate}): coreErodedDisplayBytesB64 is present although the eroded region is ` +
+          'empty — the n/a reading must carry no bytes',
+      )
+    }
   } else {
     for (const field of ['coreRegionDigest', 'coreFilmDigest', 'coreDisplayBytesB64']) {
       if (report[field] !== null) {
         fail(`${label} (${gate}): ${field} is present although the core region is empty`)
       }
+    }
+    if (report.coreErodedRegionCount !== 0) {
+      fail(
+        `${label} (${gate}): coreErodedRegionCount ` +
+          `${JSON.stringify(report.coreErodedRegionCount)} is not 0 although R is empty — an ` +
+          'eroded region cannot exceed its own region',
+      )
+    }
+    if (report.coreErodedDisplayBytesB64 !== null) {
+      fail(
+        `${label} (${gate}): coreErodedDisplayBytesB64 is present although R is empty`,
+      )
     }
   }
   return {
@@ -420,7 +506,7 @@ const reachDepth = (cell, base) => {
 
 // --- render the sweep -------------------------------------------------------
 
-console.log('=== quick 261128-r9p edge-blur seven-bar sweep ===')
+console.log('=== edge-blur nine-bar sweep (r9p family + D-06 thin cells) ===')
 console.log(`prefix   : ${prefix}`)
 console.log(`blurs    : ${blurs.join(', ')}   falloffs: ${falloffs.join(', ')}`)
 console.log(`sheet    : ${sheet} px      captures: ${CAPTURE_DIR}/${prefix}-b{blur}-f{falloff}.json`)
@@ -575,6 +661,12 @@ for (const [key, cell] of combinations) {
     barB = false
     fail(`${key}: the capture does not echo its two operands`)
   }
+  // quick 261129-fxe: the family never passes --band, so the additive
+  // contract keeps `edgeBlurBand` off these captures entirely.
+  if ('edgeBlurBand' in cell.report) {
+    barB = false
+    fail(`${key}: an absent --band wrote an edgeBlurBand key`)
+  }
 }
 {
   // An ABSENT operand writes NO key (the additive-operand contract). The
@@ -598,7 +690,7 @@ for (const [key, cell] of combinations) {
       fail(`bar (b): the absent-operand capture is unreadable (${error.message})`)
     }
     if (report !== null) {
-      if ('edgeBlur' in report || 'edgeBlurFalloff' in report) {
+      if ('edgeBlur' in report || 'edgeBlurFalloff' in report || 'edgeBlurBand' in report) {
         barB = false
         fail('bar (b): an absent operand wrote a key — the additive-operand contract is broken')
       }
@@ -894,12 +986,21 @@ let barF = true
 // film digest is NOT asserted there. The fact is printed and recorded in the
 // SUMMARY.
 
-/** The hard display ceiling (M-02): any texel above 1 LSB is a FAIL. */
+/** The hard display ceiling (M-02, unchanged by M-02a): any texel above
+ *  1 LSB is a FAIL. */
 const DISPLAY_MAX_LSB = 1
 
+/** The FULL-R display bytes — the M-02a DIAGNOSTIC's material (the boundary
+ *  exposure the erosion excludes), never a bar. */
 const coreBytesOf = (report) =>
   typeof report.coreDisplayBytesB64 === 'string'
     ? Buffer.from(report.coreDisplayBytesB64, 'base64')
+    : null
+
+/** The ERODED-R display bytes — the M-02a reading's material. */
+const coreErodedBytesOf = (report) =>
+  typeof report.coreErodedDisplayBytesB64 === 'string'
+    ? Buffer.from(report.coreErodedDisplayBytesB64, 'base64')
     : null
 
 const coreMaxDelta = (a, b) => {
@@ -963,8 +1064,21 @@ const coreIdentity = (margin) => {
         fails.push(`bar (g): ${key} reports coreRegionCount ${JSON.stringify(count)}`)
         continue
       }
+      const eroded = cellReport.coreErodedRegionCount
+      if (!Number.isInteger(eroded) || eroded < 0 || eroded > count) {
+        fails.push(
+          `bar (g): ${key} reports coreErodedRegionCount ${JSON.stringify(eroded)} outside ` +
+            `[0, ${count}] — the M-02a display region must be a subset of R`,
+        )
+        continue
+      }
       if (blur === REFERENCE_BLUR && falloff === REFERENCE_FALLOFF) {
-        reference = { count, film: cellReport.coreFilmDigest, display: cellReport.coreRegionDigest }
+        reference = {
+          count,
+          eroded,
+          film: cellReport.coreFilmDigest,
+          display: cellReport.coreRegionDigest,
+        }
       }
       if (baseReport.coreRegionCount !== count) {
         fails.push(
@@ -976,14 +1090,26 @@ const coreIdentity = (margin) => {
       }
       if (count === 0) {
         empty += 1
-        readings.push({ key, count, film: null, lsb: null })
+        readings.push({ key, count, eroded: 0, film: null, lsb: null, fullLsb: null })
+        continue
+      }
+      if (baseReport.coreErodedRegionCount !== eroded) {
+        fails.push(
+          `bar (g): ${key} erodes to ${eroded} texels but its comparison capture claims ` +
+            `${JSON.stringify(baseReport.coreErodedRegionCount)} — the eroded region is derived ` +
+            'from R alone and the two sides must agree',
+        )
         continue
       }
       checked += 1
-      const lsb = coreMaxDelta(coreBytesOf(cellReport), coreBytesOf(baseReport))
-      readings.push({ key, count, film: cellReport.coreFilmDigest, lsb })
+      // M-02a: the READING lives on the eroded region; the full-R delta is the
+      // diagnostic (the boundary exposure the erosion exists to exclude).
+      const lsb =
+        eroded > 0 ? coreMaxDelta(coreErodedBytesOf(cellReport), coreErodedBytesOf(baseReport)) : null
+      const fullLsb = coreMaxDelta(coreBytesOf(cellReport), coreBytesOf(baseReport))
+      readings.push({ key, count, eroded, film: cellReport.coreFilmDigest, lsb, fullLsb })
       if (margin === 0) {
-        // M-02: THE BAR — the committed film over R is byte-identical.
+        // M-02: THE BAR — the committed film over the FULL R is byte-identical.
         if (
           typeof cellReport.coreFilmDigest !== 'string' ||
           cellReport.coreFilmDigest !== baseReport.coreFilmDigest
@@ -1004,12 +1130,18 @@ const coreIdentity = (margin) => {
           )
         }
       }
-      // M-02: the DISPLAY reading's hard ceiling, both modes.
-      if (lsb === null) {
-        fails.push(`bar (g): ${key} carries no comparable display bytes over R`)
+      // M-02a: the DISPLAY reading's hard ceiling, over R ERODED by one texel.
+      // An empty eroded region is `n/a` — never a pass, never a fail.
+      if (eroded === 0) {
+        // n/a: recorded in the readings, never asserted.
+      } else if (lsb === null) {
+        fails.push(
+          `bar (g): ${key} carries no comparable display bytes over the eroded region ` +
+            `(${eroded} texels) — the M-02a reading has no material`,
+        )
       } else if (lsb > DISPLAY_MAX_LSB) {
         fails.push(
-          `bar (g): ${key} moves the committed display by ${lsb} LSB over R` +
+          `bar (g): ${key} moves the committed display by ${lsb} LSB over R eroded by 1 texel` +
             `${margin > 0 ? ' at the fallback margin' : ''} — the ceiling is ` +
             `${DISPLAY_MAX_LSB} LSB and may never widen`,
         )
@@ -1051,37 +1183,225 @@ let coreFallback = false
     barG = false
     for (const message of result.fails) fail(message)
   } else {
-    console.log(
-      `bar (g) core identity: PASS — M-02 ${label}: ${result.checked} non-empty R ` +
-        `combination(s): film byte-identical` +
-        `${coreFallback ? ' (fallback: display ceiling only)' : ''}, display max ` +
-        `${Math.max(0, ...result.readings.filter((entry) => entry.lsb !== null).map((entry) => entry.lsb))} ` +
-        `LSB (ceiling ${DISPLAY_MAX_LSB}); ${result.empty} recorded n/a (empty R); reference ` +
-        `blur ${REFERENCE_BLUR}/falloff ${REFERENCE_FALLOFF}: ${result.reference.count} texels ` +
-        `film @ ${result.reference.film} display @ ${result.reference.display}`,
+    const erodedMax = Math.max(
+      0,
+      ...result.readings.filter((entry) => entry.lsb !== null).map((entry) => entry.lsb),
     )
-    console.log('  core identity readings (film = the bar, display = hard <= 1 LSB reading):')
+    const fullMax = Math.max(
+      0,
+      ...result.readings.filter((entry) => entry.fullLsb !== null).map((entry) => entry.fullLsb),
+    )
+    const emptyEroded = result.readings.filter(
+      (entry) => entry.count > 0 && entry.eroded === 0,
+    ).length
+    console.log(
+      `bar (g) core identity: PASS — M-02 film over the FULL R / M-02a ${label}: ` +
+        `${result.checked} non-empty R combination(s): film byte-identical` +
+        `${coreFallback ? ' (fallback: display ceiling only)' : ''}, display max ${erodedMax} LSB ` +
+        `over R eroded by 1 texel (ceiling ${DISPLAY_MAX_LSB}); ${result.empty} empty R, ` +
+        `${emptyEroded} empty eroded region (display n/a); full-R diagnostic max ${fullMax} LSB ` +
+        `(never a bar); reference blur ${REFERENCE_BLUR}/falloff ${REFERENCE_FALLOFF}: ` +
+        `${result.reference.count} texels (eroded ${result.reference.eroded}) film @ ` +
+        `${result.reference.film} display @ ${result.reference.display}`,
+    )
+    console.log(
+      '  core identity readings (film over full R = the bar; display over R eroded by 1 texel = ' +
+        'the hard <= 1 LSB reading; full-R = diagnostic):',
+    )
     for (const entry of result.readings) {
       if (entry.count === 0) {
-        console.log(`  ${pad(entry.key, 10)} R ${pad(0, 7)}  n/a`)
+        console.log(`  ${pad(entry.key, 10)} R ${pad(0, 7)} eroded ${pad(0, 7)}  n/a`)
+      } else if (entry.eroded === 0) {
+        console.log(
+          `  ${pad(entry.key, 10)} R ${pad(entry.count, 7)} eroded ${pad(0, 7)}  film ` +
+            `${entry.film}  display n/a (empty eroded region)`,
+        )
       } else {
         console.log(
-          `  ${pad(entry.key, 10)} R ${pad(entry.count, 7)}  film ${entry.film}  ` +
-            `display max ${entry.lsb} LSB`,
+          `  ${pad(entry.key, 10)} R ${pad(entry.count, 7)} eroded ${pad(entry.eroded, 7)}  ` +
+            `film ${entry.film}  display max ${entry.lsb} LSB (full-R diagnostic ${entry.fullLsb})`,
         )
       }
     }
   }
 }
 
+// --- bars (h)/(i): the thin-band cells (D-06, quick 261129-fxe) -------------
+//
+// The live UAT's two defects were measured on a ~40 px stroke. The 48 px band
+// is the regression cell for BOTH: (h) at blur 100 / falloff 100 the
+// exact-zero core must survive non-empty and byte-identical (the retired
+// 40-texel reach saturated the whole brush, and the mean pair dragged the
+// core at half weight), and (i) at blur 40 / falloff 0 the contour must
+// visibly soften (the retired 0-texel floor covered only the 1-2
+// anti-aliased texels).
+const THIN_BAND = 48
+const thinRegionSpec = (falloff) => [
+  '--core-radius', String(RADIUS_MAX),
+  '--core-reach', String(reachOf(falloff)),
+  '--core-margin', '0',
+]
+const thinHGate = `${prefix}-thin-h`
+const thinHBaseGate = `${prefix}-thin-hc`
+const thinH = renderGate(
+  thinHGate,
+  ['--band', String(THIN_BAND), '--blur', '100', '--blur-falloff', '100', ...thinRegionSpec(100)],
+  'thin core combination',
+)
+const thinHBase = renderGate(
+  thinHBaseGate,
+  ['--band', String(THIN_BAND), '--blur', '0', '--blur-falloff', '100', ...thinRegionSpec(100)],
+  'thin core comparison',
+)
+const thinIGate = `${prefix}-thin-i`
+const thinIBaseGate = `${prefix}-thin-ic`
+const thinI = renderGate(
+  thinIGate,
+  ['--band', String(THIN_BAND), '--blur', '40', '--blur-falloff', '0', ...thinRegionSpec(0)],
+  'thin foot combination',
+)
+const thinIBase = renderGate(
+  thinIBaseGate,
+  ['--band', String(THIN_BAND), '--blur', '0', '--blur-falloff', '0', ...thinRegionSpec(0)],
+  'thin foot comparison',
+)
+
+/** Validate one thin capture and prove the operand reached the stroke. */
+const thinCell = (report, gate, label, blur, falloff) => {
+  const cell = report === null ? null : validateCell(report, gate, label, blur, falloff)
+  if (cell === null) return null
+  if (num(report.edgeBlurBand) !== THIN_BAND) {
+    fail(
+      `${label} (${gate}): edgeBlurBand ${JSON.stringify(report.edgeBlurBand)} != ` +
+        `${THIN_BAND} — the --band operand did not reach the band stroke`,
+    )
+    return null
+  }
+  return cell
+}
+
+let barH = true
+{
+  const cellH = thinCell(thinH, thinHGate, 'thin core combination', 100, 100)
+  const baseH = thinCell(thinHBase, thinHBaseGate, 'thin core comparison', 0, 100)
+  if (cellH === null || baseH === null) {
+    barH = false
+    fail('bar (h): the thin-band blur 100 / falloff 100 pair is missing or malformed')
+  } else {
+    const count = cellH.report.coreRegionCount
+    if (!(count > 0)) {
+      barH = false
+      fail(
+        `bar (h): the thin-band exact-zero core R is EMPTY at blur 100 / falloff 100 — ` +
+          `the ${THIN_BAND} px band must keep a byte-identical core`,
+      )
+    } else {
+      if (baseH.report.coreRegionCount !== count) {
+        barH = false
+        fail(
+          `bar (h): the combination counts ${count} R texels but its comparison claims ` +
+            `${baseH.report.coreRegionCount} — R is a property of the capture pair`,
+        )
+      }
+      if (
+        typeof cellH.report.coreFilmDigest !== 'string' ||
+        cellH.report.coreFilmDigest !== baseH.report.coreFilmDigest
+      ) {
+        barH = false
+        fail(
+          `bar (h): the thin core commits film ${cellH.report.coreFilmDigest} over R but the ` +
+            `blur-0 comparison commits ${baseH.report.coreFilmDigest} — the exact-zero core's ` +
+            'FILM must be byte-identical',
+        )
+      }
+      // M-02a: the display reading lives on R eroded by one texel (same
+      // instrument as bar g); an empty eroded region is n/a, never a fail.
+      const eroded = cellH.report.coreErodedRegionCount
+      let lsb = null
+      let fullLsb = null
+      if (baseH.report.coreErodedRegionCount !== eroded) {
+        barH = false
+        fail(
+          `bar (h): the thin pair erodes to ${eroded} / ` +
+            `${JSON.stringify(baseH.report.coreErodedRegionCount)} texels — the eroded region ` +
+            'is derived from R alone and the two sides must agree',
+        )
+      } else {
+        lsb = eroded > 0 ? coreMaxDelta(coreErodedBytesOf(cellH.report), coreErodedBytesOf(baseH.report)) : null
+        fullLsb = coreMaxDelta(coreBytesOf(cellH.report), coreBytesOf(baseH.report))
+        if (eroded === 0) {
+          // n/a — never a pass, never a fail (M-02a).
+        } else if (lsb === null) {
+          barH = false
+          fail(
+            `bar (h): the thin pair carries no comparable display bytes over the eroded region ` +
+              `(${eroded} texels)`,
+          )
+        } else if (lsb > DISPLAY_MAX_LSB) {
+          barH = false
+          fail(
+            `bar (h): the thin core moves the committed display by ${lsb} LSB over R eroded by ` +
+              `1 texel — the ceiling is ${DISPLAY_MAX_LSB} LSB and may never widen`,
+          )
+        }
+      }
+      if (barH) {
+        console.log(
+          `bar (h) thin core    : PASS — ${THIN_BAND} px band at blur 100 / falloff 100: ` +
+            `R ${count} texels (film read ${cellH.report.coreFilmCount}/${baseH.report.coreFilmCount}), ` +
+            `eroded ${eroded}, film @ ${cellH.report.coreFilmDigest} byte-identical, display ` +
+            `${eroded === 0 ? 'n/a (empty eroded region)' : `max ${lsb} LSB (full-R diagnostic ${fullLsb})`} ` +
+            `(ceiling ${DISPLAY_MAX_LSB})`,
+        )
+      }
+    }
+  }
+}
+
+let barI = true
+{
+  const cellI = thinCell(thinI, thinIGate, 'thin foot combination', 40, 0)
+  const baseI = thinCell(thinIBase, thinIBaseGate, 'thin foot comparison', 0, 0)
+  if (cellI === null || baseI === null) {
+    barI = false
+    fail('bar (i): the thin-band blur 40 / falloff 0 pair is missing or malformed')
+  } else {
+    const foot = footDepth(cellI)
+    const baseFoot = footDepth(baseI)
+    if (foot === null || baseFoot === null) {
+      barI = false
+      fail(
+        'bar (i): the thin-band 0.05-darkness foot cannot be measured ' +
+          `(blur 40: ${foot === null ? 'n/a' : `${fixed(foot)} px`}; ` +
+          `blur 0: ${baseFoot === null ? 'n/a' : `${fixed(baseFoot)} px`})`,
+      )
+    } else if (!(foot >= baseFoot + FOOT_MIN_GAIN)) {
+      barI = false
+      fail(
+        'bar (i): blur 40 / falloff 0 moves the thin-band 0.05-darkness foot only ' +
+          `${fixed(foot - baseFoot)} px beyond the blur-0 foot (${fixed(baseFoot)} px outward); ` +
+          `the 4-texel reach floor must soften the contour by ${FOOT_MIN_GAIN}`,
+      )
+    } else {
+      console.log(
+        `bar (i) falloff-0    : PASS — ${THIN_BAND} px band at blur 40 / falloff 0: 0.05-darkness ` +
+          `foot ${fixed(foot)} px outward vs blur-0 ${fixed(baseFoot)} px ` +
+          `(gain ${fixed(foot - baseFoot)} >= ${FOOT_MIN_GAIN})`,
+      )
+    }
+  }
+}
+
 // --- verdict ----------------------------------------------------------------
 
-const barStates = { a: barA, b: barB, c: barC, d: barD, e: barE, f: barF, g: barG }
+const barStates = {
+  a: barA, b: barB, c: barC, d: barD, e: barE, f: barF, g: barG, h: barH, i: barI,
+}
 console.log('')
 console.log(
   `bars: (a) ${barA ? 'PASS' : 'FAIL'} | (b) ${barB ? 'PASS' : 'FAIL'} | (c) ${barC ? 'PASS' : 'FAIL'} | ` +
     `(d) ${barD ? 'PASS' : 'FAIL'} | (e) ${barE ? 'PASS' : 'FAIL'} | (f) ${barF ? 'PASS' : 'FAIL'} | ` +
-    `(g) ${barG ? 'PASS' : 'FAIL'}`,
+    `(g) ${barG ? 'PASS' : 'FAIL'} | (h) ${barH ? 'PASS' : 'FAIL'} | (i) ${barI ? 'PASS' : 'FAIL'}`,
 )
 const failedBars = Object.entries(barStates).filter(([, pass]) => !pass).map(([name]) => name)
 if (failures.length > 0) {
@@ -1092,4 +1412,7 @@ if (failures.length > 0) {
   for (const message of failures) console.log(`  - ${message}`)
   process.exit(1)
 }
-console.log(`PASS: ${combinations.size} combinations rendered, seven bars hold`)
+console.log(
+  `PASS: ${combinations.size} combinations rendered, nine bars hold ` +
+    `(${THIN_BAND} px thin cells at blur 100/f100 and blur 40/f0 included)`,
+)
