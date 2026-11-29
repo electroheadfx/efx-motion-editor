@@ -1,7 +1,9 @@
 ---
 phase: 261129-ip7
 verified: 2026-11-29T15:58:01Z
-status: human_needed
+uat: failed
+reverted: 0de78edf2
+status: gaps_found
 score: 6/6 must-haves verified
 covered_files: [".planning/quick/261129-ip7-gouache-volume-brush-cross-section-flat-/261129-ip7-PLAN.md", ".planning/quick/261129-ip7-gouache-volume-brush-cross-section-flat-/261129-ip7-SUMMARY.md", "app/src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts", "app/src/components/physic-paint/view/aquarelleParamVisibility.test.ts", "app/src/components/physic-paint/view/aquarelleParamVisibility.ts", "app/src/components/physic-paint/view/aquarelleRecordState.ts", "app/src/components/physic-paint/view/brushGroupMedium.test.ts", "app/src/components/physic-paint/view/mediumSelection.test.ts", "packages/efx-watercolor/probe/medium-engine/harness.test.ts", "packages/efx-watercolor/probe/medium-engine/probe.ts", "packages/efx-watercolor/probe/medium-engine/run.mjs", "packages/efx-watercolor/probe/medium-engine/volume.mjs", "packages/efx-watercolor/src/playground/Engine.ts", "packages/efx-watercolor/src/playground/bristles.ts", "packages/efx-watercolor/src/playground/edgeBlur.test.ts", "packages/efx-watercolor/src/playground/mediums.test.ts", "packages/efx-watercolor/src/playground/mediums.ts", "packages/efx-watercolor/src/playground/params.test.ts", "packages/efx-watercolor/src/playground/params.ts", "packages/efx-watercolor/src/playground/relief.test.ts", "packages/efx-watercolor/src/playground/scattering.test.ts", "packages/efx-watercolor/src/playground/shaders.ts", "packages/efx-watercolor/src/playground/volume.test.ts"]
 covered_digest: "v4:sha256:abc55c6fd4f14a90b0a593254b30b85d143f1dbf29794ae1219b586459c405e7"
@@ -32,8 +34,17 @@ human_verification:
 
 **Phase Goal:** Gouache volume — ONE brush-level cross-section profile (stored per medium) shaping BOTH pigment density (K and S together) and relief thickness.
 **Verified:** 2026-11-29T15:58:01Z
-**Status:** human_needed
+**Status:** gaps_found
 **Re-verification:** No — initial verification
+
+## Live UAT — FAILED and REVERTED (2026-11-29)
+
+The six automated must-haves were verified (6/6), but the artist's live read rejected the law:
+
+- **The core reads as a central line, not a smooth dome.** The profile is built on `|across|` — a V with a cusp on the centre line; at falloff 50 the lift creases at the centre. The twelve bars measured per-row film agreement with that V; no bar measured the centre crease (second difference across the centre), so the perceptual failure could not trip the instrument.
+- **With Pickup on, an inverted colour.** The gather applies the volume factor BEFORE the pickup smear: the under's share arrives unscaled while the brush's own K and S are scaled at the core (research assumption A2 was this exact interaction).
+
+**Verdict:** the law is WITHDRAWN — revert `0de78edf2` restores the code tree to `6c66ab22a` (`git diff 6c66ab22a -- packages app` empty). The evidence above remains the record of the automated verification of the withdrawn build, not of the current tree. Any re-attempt needs a cusp-free profile, a crease metric, a pickup-on scene, and its own live UAT.
 
 ## Goal Achievement
 

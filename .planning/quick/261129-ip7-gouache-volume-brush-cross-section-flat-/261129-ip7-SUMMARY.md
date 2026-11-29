@@ -1,6 +1,8 @@
 ---
 phase: 261129-ip7
 plan: 01
+uat: failed
+reverted: 0de78edf2
 subsystem: studio-paint / probe
 tags: [volume, bristle, cross-section, kubo-munk, edge-falloff-exponent, probe, medium-records, panel]
 
@@ -136,6 +138,15 @@ coverage:
 # Quick 261129-ip7: Gouache volume — brush cross-section (flat ↔ rounded) Summary
 
 **One brush-level volume profile — 1 + volume·GAIN·(1 − u^e) — shared by the gather film (K and S together), the deposit scattering and the relief, verified by a twelve-bar probe (12/12) and wired into both medium records, the app bag and the acrylic panel rows.**
+
+## Live UAT outcome — FAILED (2026-11-29) — REVERTED
+
+The artist tested the shipped build live and rejected the law in two readings:
+
+1. **"The volume looks like a line in the middle, not very smooth."** The profile is built on `|across|`, which is a V with a cusp on the centre line: at falloff 50 the lift ramps linearly from the rim and creases at the centre, so the eye reads a central line instead of a rounded cross-section. The probe bars (per-row film ratios vs the JS twin) validated agreement with that V — none measured the perceived smoothness of the second derivative across the centre, so the crease could not fail a bar. A future attempt needs a cusp-free shape (a quadratic/cosine profile, or a profile smoothed across the centre line) and a probe metric that measures the centre crease (second difference across the centre row), not only per-row agreement.
+2. **"With pickup it gives inversed color, very weird."** The volume factor is applied in the gather BEFORE the pickup smear; with Pickup > 0 the under's colour share arrives unscaled while the brush's own film (K and S) is scaled at the core. Research assumption A2 ("pickup dilutes the profile toward the under — accepted fibre-precedent behaviour") was exactly this interaction; it reads as an inverted colour in the core. A future attempt must either apply the profile after the smear (deposit-only) or scale the pickup reference consistently, and the UAT scene must run with Pickup on.
+
+**Verdict:** the volume cross-section law is WITHDRAWN. Revert commit `0de78edf2` restores the code tree exactly to `6c66ab22a` (verified: `git diff 6c66ab22a -- packages app` empty). The quick keeps the full measured record, the probe driver and bars (recoverable from `eab562a9d`), and this failure analysis. The plumbing pattern (two canonical keys, the shared-body profile, the permutation gate, the four probe operands) is reusable if the shape and the pickup interaction are redesigned and re-probed with a crease metric and a pickup-on scene.
 
 ## Performance
 
@@ -276,7 +287,7 @@ Authorized at the first checkpoint for bars 3, 5, 6, 9, 10, 11, plus the final f
 
 None — no external service configuration required.
 
-## Live UAT rows (artist, Studio canvas, bristle brush, Medium panel · Paint & reservoir) — PENDING
+## Live UAT rows (artist, Studio canvas, bristle brush, Medium panel · Paint & reservoir) — FAILED 2026-11-29
 
 1. Volume 0 on a normal stroke — visually identical to the committed build.
 2. Volume 100 — the stroke core is visibly denser; on a light glaze over paper the hue is preserved (no grey veil).
@@ -284,6 +295,8 @@ None — no external service configuration required.
 4. Volume 100 over the blue under with Edge blur and Feather on — no transparency, no zebra band, no hue shift; the mark keeps its footprint.
 5. A second identical stroke at Volume 100 keeps the same dome and does not deepen the colour.
 6. Fibers on — the fiber lanes ride the denser core; Undo/Redo, leave/reopen show live = committed = bake.
+
+**Outcome:** the artist reported the core reading as a central line (not a smooth dome) and, with Pickup on, an inverted colour. The law was reverted the same day (`0de78edf2`); the rows are kept as the specification for a future cusp-free redesign with a pickup-on scene.
 
 ## Next Phase Readiness
 
@@ -301,4 +314,5 @@ _Completed: 2026-11-29_
 - `261129-ip7-SUMMARY.md` exists at the phase directory.
 - Commit `502814b5f` (Task 1) is an ancestor of HEAD.
 - Commit `eab562a9d` (Task 2) is an ancestor of HEAD.
-- Commit `9cdef0792` (Task 3) is an ancestor of HEAD (current HEAD).
+- Commit `9cdef0792` (Task 3) is an ancestor of HEAD.
+- Revert `0de78edf2` restores the code tree to `6c66ab22a` (`git diff 6c66ab22a -- packages app` empty); the docs are retained.
