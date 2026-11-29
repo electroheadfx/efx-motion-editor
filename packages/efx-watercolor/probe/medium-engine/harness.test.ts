@@ -3697,3 +3697,138 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     expectContains(PROBE, '? edgeBlurSceneReport(')
   })
 })
+
+// ============================================================
+//  The Volume cross-section scene registration (quick 261129-ip7).
+//
+//  The paint law itself is pinned in the package suite
+//  (src/playground/volume.test.ts); THIS block pins the harness that
+//  measures it: the four operands (--volume / --volume-falloff / --twice /
+//  --second-emboss), their per-operand refusals on both sides of the page,
+//  the explicit pageQuery enumeration, the shared scripted-radius law, and
+//  the per-surface cross-section readout volume.mjs reads.
+//
+//  The pre-existing call-shape pins (`readLineOverrides(),`,
+//  `params: bristleLineParams(body, strokeSize, overrides),`, the
+//  `--falloff / --pickup …` refusal) live in their own blocks above and
+//  must keep passing untouched: their survival is proof the volume
+//  plumbing did not move the call shape.
+// ============================================================
+describe('the Volume cross-section scene registration (261129-ip7)', () => {
+  it('appends the four operands to the ONE usage line', () => {
+    expectContains(
+      RUN,
+      '[--volume <0..100>] [--volume-falloff <0..100>] [--twice <0|1>] [--second-emboss <-100..100>]',
+    )
+    expectContains(
+      RUN,
+      '--volume / --volume-falloff / --twice / --second-emboss on --scenario bristle-line',
+    )
+    // The pre-existing scene note survives the append verbatim.
+    expectContains(
+      RUN,
+      '--blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur',
+    )
+  })
+
+  it('reads each operand through its own refusal (never a silent fallback)', () => {
+    // The pair enters through the scene-allowlisted percent reader first…
+    expectContains(RUN, "const volume = readEndPercent('--volume', ['bristle-line'])")
+    expectContains(RUN, "const volumeFalloff = readEndPercent('--volume-falloff', ['bristle-line'])")
+    expectContains(
+      RUN,
+      "'--volume-falloff on bristle-line needs --volume (the pair is one operand set)'",
+    )
+    // …then the second-pass cells through their own readers.
+    expectContains(RUN, 'const readVolumeToggle = (flagName) => {')
+    expectContains(RUN, '`invalid ${flagName} "${raw}" (expected 0 or 1)`')
+    expectContains(RUN, '`${flagName} is only valid with --scenario bristle-line`')
+    expectContains(RUN, '`${flagName} on bristle-line needs --volume`')
+    expectContains(RUN, "const twice = readVolumeToggle('--twice')")
+    expectContains(RUN, '`invalid --second-emboss "${secondEmbossRaw}" (expected -100..100)`')
+    expectContains(RUN, "'--second-emboss is only valid with --scenario bristle-line'")
+    expectContains(RUN, "'--second-emboss on bristle-line needs --twice 1'")
+  })
+
+  it('forwards all four operands through the explicit pageQuery enumeration', () => {
+    expectContains(RUN, "(volume === undefined ? '' : `&volume=${volume}`) +")
+    expectContains(RUN, "(volumeFalloff === undefined ? '' : `&volumeFalloff=${volumeFalloff}`) +")
+    expectContains(RUN, "(twice === undefined ? '' : `&twice=${twice}`) +")
+    expectContains(RUN, "(secondEmboss === undefined ? '' : `&secondEmboss=${secondEmboss}`)")
+  })
+
+  it('refuses the half-set scene on the page with its own messages', () => {
+    expectContains(PROBE, 'function readVolumeOverrides(): {')
+    expectContains(
+      PROBE,
+      "'--volume-falloff / --twice / --second-emboss on bristle-line need --volume'",
+    )
+    expectContains(PROBE, '`invalid volume "${volumeRaw}" (expected an integer 0..100)`')
+    expectContains(PROBE, '`invalid volumeFalloff "${falloffRaw}" (expected an integer 0..100)`')
+    expectContains(PROBE, '`invalid twice "${twiceRaw}" (expected 0 or 1)`')
+    expectContains(PROBE, '`invalid secondEmboss "${secondRaw}" (expected -100..100)`')
+    expectContains(PROBE, "'--second-emboss on bristle-line needs --twice 1'")
+  })
+
+  it('spreads the volume block into BOTH readLineOverrides branches', () => {
+    expectContains(PROBE, 'const volumeBlock = readVolumeOverrides()')
+    expectContains(PROBE, 'return { edge: null, falloff: null, pickup: null, ...volumeBlock }')
+    expectContains(
+      PROBE,
+      'return { edge: EDGE_LAYER_AMOUNT, falloff: EDGE_LAYER_FALLOFF, pickup: EDGE_LAYER_PICKUP, ...volumeBlock }',
+    )
+    // Absent --volume writes NO key: every committed baseline keeps the
+    // record's exact bag (the falloff default 50 rides ONLY the given pair).
+    expectContains(PROBE, '...(overrides?.volume != null')
+    expectContains(
+      PROBE,
+      '? { volume: overrides.volume, volumeFalloff: overrides.volumeFalloff ?? 50 }',
+    )
+  })
+
+  it('drives the second pass through the SAME bristleLineParams call shape', () => {
+    // The pinned dispatch call survives verbatim inside the factory: the
+    // factory only decides HOW MANY entries, never the per-entry bag.
+    expectContains(PROBE, 'params: bristleLineParams(body, strokeSize, overrides),')
+    expectContains(PROBE, 'const emboss = readEmboss()')
+    expectContains(PROBE, 'overrides?.twice === 1')
+    expectContains(
+      PROBE,
+      '? [stroke(false, emboss), stroke(true, overrides.secondEmboss ?? emboss)]',
+    )
+    // Absent --emboss writes NO key (the additive-operand contract).
+    expectContains(PROBE, '...(embossValue === undefined ? {} : { emboss: embossValue }),')
+  })
+
+  it('shares ONE scripted-radius law between feather-noise and the cross-section', () => {
+    expectContains(PROBE, 'function scriptedRadiusPx(')
+    expectContains(PROBE, 'const radiusPx = scriptedRadiusPx(bag, strokeSize, dh)')
+    // The profile's visual edge IS the layer anchor (`BRISTLE_LAYER_EDGE`
+    // of the nominal footprint) — never a second number.
+    expectContains(PROBE, 'anchorPx: round2(BRISTLE_LAYER_EDGE * radiusPx),')
+    expectContains(PROBE, 'BRISTLE_LAYER_EDGE,')
+  })
+
+  it('records per-row cover / k / s / relief on every bristle-line surface', () => {
+    expectContains(PROBE, 'function volumeMetrics(')
+    expectContains(
+      PROBE,
+      'const rows: Array<{ o: number; cover: number; k: number; s: number; relief: number }> = []',
+    )
+    expectContains(PROBE, 'cover: round6(coverSum / width),')
+    expectContains(PROBE, 'k: round6(kSum / width),')
+    expectContains(PROBE, 's: round6(sSum / width),')
+    expectContains(PROBE, 'relief: round6(reliefSum / width),')
+    // K is the mean of the three A coefficients and the three K coefficients
+    // of the B basis; S is B's own fourth channel.
+    expectContains(PROBE, 'sSum += fields.b[i4 + 3]!')
+    expectContains(PROBE, 'const volumeSurfaces: Record<string, unknown> = {}')
+    // The readout rides the bristle-line scene ONLY — feather-noise shares
+    // the stroke but not the rows (the gate is the scene, never the brush).
+    expectContains(
+      PROBE,
+      "if (scenario === 'bristle-line') {\n        volumeSurfaces[surface] = volumeMetrics(",
+    )
+    expectContains(PROBE, 'volumeSurfaces,')
+  })
+})
