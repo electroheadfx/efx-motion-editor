@@ -289,6 +289,19 @@ export const BRISTLE_LANDING = 1.6;
  *  fringe is under 2-5 % cover, so the fade spans the full mark. */
 export const BRISTLE_LAYER_EDGE = 0.9;
 
+/** Quick 261129-ip7 (Volume): the centre FILM lift at Volume 1. The gather's
+ *  cross-section profile reads `1 + uVolume · (1 − shape)`, where the JS bind
+ *  folds this gain into `uVolume` — the shader carries no injected literal, so
+ *  the calibration is one constant here and the GLSL stays a pure law. The
+ *  profile bottoms at exactly 1.0 at the visual edge (`BRISTLE_LAYER_EDGE`)
+ *  and everywhere outside it: paint density deepens toward the stroke's centre
+ *  line, the footprint never moves.
+ *
+ *  1.0 puts the core film at exactly x2 at Volume 100 — K and S scale
+ *  together, so the KM ratio (the hue) is preserved and the mark reads as
+ *  denser paint, never a grey veil. */
+export const BRISTLE_VOLUME_GAIN = 1;
+
 // ------------------------- the contact pressure law (spike 004) -------------------------
 //
 //  The pointer's pressure is NOT the pressure the reference's carrier and

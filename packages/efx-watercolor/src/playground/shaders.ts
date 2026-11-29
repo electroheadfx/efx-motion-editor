@@ -1041,12 +1041,19 @@ float cloudMix(vec2 css){
 //  Adding code to a program shifts the driver's codegen by ~1 LSB even when
 //  the new block never runs. The law therefore ships as a PERMUTATION from
 //  this ONE generator:
-//    * `extended = false` — the NEUTRAL gather, literally the pre-change
-//      source: no cloud, no law uniforms, no reshuffled statement. The
-//      engine runs it at rest and for every slider value at or below 20.
+//    * `extended = false` — the NEUTRAL gather: no cloud, no feather law
+//      uniforms, no reshuffled statement. The engine runs it at rest and for
+//      every slider value at or below 20.
 //    * `extended = true`  — the law-bearing gather (cloud + falloff + front).
 //  The rest of the program is the same text in both variants, so they can
 //  never drift.
+//
+//  Quick 261129-ip7 (Volume): the cross-section profile is a SHARED-BODY
+//  amplitude law, present in BOTH variants, never an extended fragment — the
+//  four consumer programs are shared text that call it. Its identity is the
+//  helper's own guard (`uVolume <= 0.0` returns exactly 1.0) and the exact
+//  1.0 multiplies, exactly like fiberLane. The neutral variant still carries
+//  NO feather law, and the at-rest bytes stay pinned by the vol-base bar.
 // ============================================================
 export function bristleGatherSource(extended: boolean): string {
   // The law fragments live INSIDE the generator — one source, two variants.
@@ -1260,6 +1267,13 @@ uniform float uFiberCell;    // per-bristle × 6-px along-cell absorbance lanes
 uniform float uFiberValue;   // per-bristle pigment-value lanes
 uniform vec4 uLevelA;
 uniform vec3 uLevelB;
+// Quick 261129-ip7 (Volume): the brush cross-section's centre lift. These are
+// SHARED declarations — the neutral consumer programs call volumeProfile too,
+// so the profile lives in BOTH variants (the fiberLane precedent); the
+// EXTENDED-ONLY float set stays exactly the five feather law names.
+uniform float uVolume;        // the centre film lift, 0..1 (the JS bind folds BRISTLE_VOLUME_GAIN in)
+uniform float uVolumeFalloff; // the cross-section shape bias, 0..1 (0.5 = linear, the shipped)
+uniform float uVolumeAnchor;  // the visual-edge coordinate (BRISTLE_LAYER_EDGE, 0.9)
 uniform float uBodyFloor;    // the Body-0 cover ceiling (BRISTLE_BODY_ALPHA_FLOOR 0.5)
 uniform vec4 uPigmentA;      // the brush's palette absorbance 0..3 (same-paint gate)
 uniform vec3 uPigmentB;      // the brush's palette absorbance 4..6
@@ -1409,6 +1423,23 @@ float fiberLane(int nearest, float alongPx){
   float hLine = hash21(vec2(float(nearest), 91.0));
   float hCell = hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx)));
   return (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+}
+
+// Quick 261129-ip7 (Volume): the brush cross-section — ONE brush-level profile,
+// never a second texture. The amplitude guard makes Volume 0 return exactly
+// 1.0, so the shipped neutral bytes survive by identity (the fiberLane
+// precedent). The argument is |across| in nominal-footprint units; 1 at the
+// VISUAL edge (uVolumeAnchor = BRISTLE_LAYER_EDGE) and outside it, and
+// 1 + uVolume at the centre line. The shape exponent is the ONE edgeFalloffExponent map
+// (e = 2^(2b-1), 0.5 = linear): its tested twin is the only source — no second
+// table — and pow is skipped at exactly 0.5, matching the feather idiom
+// (pow(x, 1.0) is not guaranteed exact).
+float volumeProfile(float lateral){
+  if (uVolume <= 0.0) return 1.0;
+  float u = clamp(lateral / uVolumeAnchor, 0.0, 1.0);
+  float shape = u;
+  if (uVolumeFalloff != 0.5) shape = pow(u, exp2(2.0 * uVolumeFalloff - 1.0));
+  return 1.0 + uVolume * (1.0 - shape);
 }
 
 struct Gathered {
@@ -1697,6 +1728,17 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
     g.cA *= fiber;
     g.cB *= fiber;
   }
+  // Quick 261129-ip7 (Volume): the brush's cross-section, applied to the FILM
+  // only — pigment density (K) here, and the deposit's scattering S rides the
+  // SAME profile (bristleDepositFS), so K/S (the hue) is preserved: the mark
+  // reads as denser paint of the same colour, never a grey veil. NEVER
+  // g.coverage / g.alpha / filmFade — the cover is the base-replacement
+  // weight (the 2026-11-28 fiber ruling), and the profile bottoms at exactly
+  // 1.0, so no taper-to-zero at the silhouette. The multiply by exactly 1.0
+  // at Volume 0 is the neutral identity (volumeProfile's amplitude guard).
+  float volume = volumeProfile(lateral);
+  g.cA *= volume;
+  g.cB *= volume;
   if (uFiberValue > 0.0) {
     float hValue = hash21(vec2(float(nearest), 149.0));
     float valueLevel = uFiberValue * (1.0 - hValue) * 0.35;
@@ -1720,7 +1762,11 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
 
 /** The law-bearing gather — the extended variant. */
 export const BRISTLE_GATHER = bristleGatherSource(true);
-/** The NEUTRAL gather — literally the pre-change source, byte-for-byte. */
+/** The NEUTRAL gather — the pre-change FEATHER law absent, byte-for-byte.
+ *  Since quick 261129-ip7 it also carries the SHARED Volume cross-section
+ *  (`volumeProfile`, exactly 1.0 while `uVolume <= 0.0`), which is an
+ *  amplitude identity in both variants — never a feather law fragment. The
+ *  at-rest render stays pinned byte-identical by the probe's vol-base bar. */
 export const BRISTLE_GATHER_NEUTRAL = bristleGatherSource(false);
 
 // 64-22 — the ink deposit. The gathered coefficients are the carried
@@ -1760,6 +1806,11 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
+  // Quick 261129-ip7 (Volume): the SAME cross-section profile as the gather's
+  // film arm — the carried absorbance cA/cB already ride it, so S must ride it
+  // too (K/S is the hue; a K-only lift desaturates to gray — the fiber-lane
+  // lesson). Recomputed here from q.x, never a new Gathered field.
+  float volume = volumeProfile(abs(q.x));
   // §3.3 (261119-pod): carry the deposit toward the PRE-DAB canvas in
   // COEFFICIENT space — absorbance toward the snapshot, the reference's
   // RGB-toward-paper mix re-expressed in the engine's units. ONE helper, and
@@ -1875,8 +1926,12 @@ void main(){
     // thins the whole film instead of dropping K against a full S (the KM
     // display reads K/S; a K-only lane desaturated to gray, the artist's live
     // report). Both arms 0 return exactly 1.0 and change no shipped byte.
+    // Quick 261129-ip7 (Volume): S rides the gather's SAME cross-section
+    // profile, so K and S lift together and the hue holds. Never oA, cA/cB
+    // again (the gather already carries the scaled film) and never the
+    // coverage weight a.
     oA = cA * a;
-    oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx));
+    oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx) * volume);
   }
 }`;
 
@@ -1947,7 +2002,13 @@ void main(){
   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
   float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
-  o0 = vec4(uAmount * a);
+  // Quick 261129-ip7 (Volume): the thickness rides the SAME cross-section
+  // profile as the film — a rounded ridge (centre thicker than rim). The
+  // signed uAmount (emboss / erode) is untouched, so removal is
+  // centre-weighted by the same dome. Relief reads only the gather's
+  // coverage, so the gather's film arm never touches it.
+  float volume = volumeProfile(abs(q.x));
+  o0 = vec4(uAmount * a * volume);
 }`;
 
 // ============================================================

@@ -31,6 +31,7 @@ import {
   BRISTLE_STREAK_LENGTH,
   BRISTLE_STREAK_SHARE,
   BRISTLE_TAKEOFF_SHIFT,
+  BRISTLE_VOLUME_GAIN,
   bristleContactPressure,
   bristleCount,
   bristleSampleScale,
@@ -147,6 +148,8 @@ export interface Params {
   edgeFalloff: number; // RETIRED (2026-11-27): kept in the record set; the global law reads no shape bias
   edgeBlur: number;    // quick 261128-r9p: stroke-layer SPATIAL edge blur amount (0..1, 0 neutral by branch)
   edgeBlurFalloff: number; // quick 261128-r9p: edge-blur reach (0..1, 0.5 neutral band) — inert while edgeBlur is 0
+  volume: number;      // quick 261129-ip7: brush cross-section lift — centre film ×(1 + volume·GAIN) (0..1, 0 neutral by identity)
+  volumeFalloff: number; // quick 261129-ip7: the dome's shape bias (0..1, 0.5 linear) — inert while volume is 0
   featherNoise: number;   // Spec 11: Feather noise — the break-up slider (0..1, 0.2 neutral: 0 clean edge, >0.2 erosion)
   featherFalloff: number; // Spec 11: Feather falloff — the opening AND grain body's shape bias (0..1, 0.5 shipped)
   // 2026-11-28 (the Fibers section): the drawn bristle trellis. `fiberWarp`
@@ -180,6 +183,12 @@ export const DEFAULT_PARAMS: Params = {
   // branch); falloff 0.5 is the neutral reach band.
   edgeBlur: 0,
   edgeBlurFalloff: 0.5,
+  // quick 261129-ip7: volume 0 is neutral by IDENTITY (the profile's
+  // amplitude guard returns exactly 1.0, so the flat knife still paints and
+  // runs the neutral program); falloff 0.5 is the linear dome shape and is
+  // NOT consulted by the permutation gate.
+  volume: 0,
+  volumeFalloff: 0.5,
   // Spec 11 (artist re-index 2026-11-27k): 20 canonical (0.2 here) is the
   // delivered base look and runs the NEUTRAL program; 0 is the clean edge;
   // above 20 the three-scale break-up rises. Falloff 50 is the shipped
@@ -4253,9 +4262,9 @@ export class WatercolorEngine {
   /**
    * Spec 11 (2026-11-27, re-indexed 2026-11-27k): the gather program for the
    * CURRENT params. The shipped (neutral) programs stay bound at the neutral
-   * slider value (20 canonical, drive 0, edge-clean 1) with falloff 50; the
-   * law variants compile once, on the first clean-edge or break-up draw —
-   * never at construction.
+   * slider value (20 canonical, drive 0, edge-clean 1) with falloff 50 and
+   * Volume 0; the law variants compile once, on the first clean-edge,
+   * break-up or Volume draw — never at construction.
    */
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
@@ -4272,14 +4281,19 @@ export class WatercolorEngine {
 
   /**
    * The permutation switch: the break-up drive above 0, the clean-edge weight
-   * below 1 (slider under 20), or falloff off the linear 50. At slider 20 the
-   * drive is 0 and the weight exactly 1, so the shipped bytes survive.
+   * below 1 (slider under 20), falloff off the linear 50, or Volume above 0
+   * (quick 261129-ip7 — the volumeProfile the extended law path shares with
+   * the neutral one only matters once the film lift is non-zero). At slider 20
+   * the drive is 0 and the weight exactly 1, so the shipped bytes survive.
+   * `volumeFalloff` is NOT consulted: falloff alone leaves the profile at
+   * exactly 1.0 and must never compile the extended variant.
    */
   private featherLawActive(): boolean {
     return (
       featherNoiseDrive(this.params.featherNoise) > 0 ||
       featherEdgeClean(this.params.featherNoise) < 1 ||
-      this.params.featherFalloff !== 0.5
+      this.params.featherFalloff !== 0.5 ||
+      this.params.volume > 0
     );
   }
 
@@ -4414,6 +4428,14 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uFiberValue!, this.params.fiberValue);
     gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
     gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
+    // Quick 261129-ip7 (Volume): the cross-section lift, its shape bias and
+    // the visual-edge anchor. The GAIN folds in HERE (the shader carries no
+    // injected literal), clamped like every other normalised bind. Bound
+    // unconditionally: both gather variants declare them, and the neutral
+    // program's profile returns exactly 1.0 whenever uVolume <= 0.0.
+    gl.uniform1f(p.u.uVolume!, clamp(this.params.volume, 0, 1) * BRISTLE_VOLUME_GAIN);
+    gl.uniform1f(p.u.uVolumeFalloff!, clamp(this.params.volumeFalloff, 0, 1));
+    gl.uniform1f(p.u.uVolumeAnchor!, BRISTLE_LAYER_EDGE);
     // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so
     // the drag never weakens as the carried colour drifts toward the canvas.
     const pc = this.pigment.coeffs;

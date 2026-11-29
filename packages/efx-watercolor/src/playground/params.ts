@@ -23,7 +23,8 @@ import type { Params } from './Engine'
  * The 8 AQUA-04 globals as the UI records them, plus the Lift strength and
  * the Phase 64 medium keys (viscosity, body, emboss, then 64-22's feather,
  * pickup, refill and the seconds-valued wetSeconds, then Spec 10's edgeFade
- * and edgeFalloff, then quick 261128-r9p's edge-blur pair).
+ * and edgeFalloff, then quick 261128-r9p's edge-blur pair and quick
+ * 261129-ip7's volume pair).
  */
 export interface AquarelleCanonicalParams {
   size: number
@@ -117,6 +118,23 @@ export interface AquarelleCanonicalParams {
    */
   edgeBlurFalloff: number
   /**
+   * Quick 261129-ip7: the brush cross-section's volume, 0..100. The gouache
+   * mark's FILM density (K and S together — no hue shift) lifts from exactly
+   * 1 at the visual edge toward 1 + Volume·GAIN at the centre line, and the
+   * relief rides the same dome. The footprint, the cover and the one-lerp are
+   * untouched. 0 is neutral by IDENTITY (the shader's amplitude guard
+   * returns exactly 1.0), so every recorded stroke without the key replays
+   * byte-identically and a falloff change alone never compiles the extended
+   * program. Bristle responses only; the acrylic record owns the UI rows.
+   */
+  volume: number
+  /**
+   * Quick 261129-ip7: the dome's shape bias, 0..100. 50 is linear; below
+   * reads a flatter slab, above a centre-weighted dome (the ONE
+   * 2^(2b−1) exponent map, pow skipped at 50). Inert while `volume` is 0.
+   */
+  volumeFalloff: number
+  /**
    * Spec 11 (re-indexed 2026-11-27): the Feather-noise break-up slider,
    * 0..100. 0 is a CLEAN edge — the shipped Feather raggedness is scaled to
    * zero; 20 is neutral, the delivered base look (and the default), and the
@@ -173,6 +191,10 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   // neutral band.
   edgeBlur: 0,
   edgeBlurFalloff: 50,
+  // quick 261129-ip7: volume 0 is neutral by identity (the flat knife still
+  // paints and runs the neutral program); falloff 50 is the linear dome.
+  volume: 0,
+  volumeFalloff: 50,
   // Spec 11 re-index (artist ruling 2026-11-27k): 20 is the delivered base
   // look — the neutral program — so a fresh session paints the shipped mark.
   featherNoise: 20,
@@ -294,6 +316,11 @@ export function toEngineParams(
     // table; blur 0 is neutral by branch, falloff 50 is the neutral band.
     edgeBlur: clamp01(num(p.edgeBlur, d.edgeBlur) / 100),
     edgeBlurFalloff: clamp01(num(p.edgeBlurFalloff, d.edgeBlurFalloff) / 100),
+    // quick 261129-ip7: the Volume pair rides the same table; 0 is neutral
+    // by identity, falloff 50 is the linear dome (T-261129-ip7-01/02 — the
+    // clamp and the num() fallback keep a hostile bag out of the uniforms).
+    volume: clamp01(num(p.volume, d.volume) / 100),
+    volumeFalloff: clamp01(num(p.volumeFalloff, d.volumeFalloff) / 100),
     // Spec 11: feather noise/falloff ride the same table. Noise 0 is neutral
     // (the shader never takes the second grainHeight sample); falloff 50 is
     // the shipped opening (the shader skips pow) and the linear grain ramp.
