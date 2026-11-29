@@ -2047,10 +2047,16 @@ float lateralWeight(float amount){
  *     blur(x)(uv) = x(uv) + Σ over the 16 ring taps j of pair_j · (1/16) · (x(tap_j) − x(uv))
  *
  * with taps at radii r/2 and r in eight directions, and
- * pair_j = ½·(m(uv) + m(tap_j)). pair is symmetric in (i, j) with symmetric
- * weights, so the operator is exactly mass-conserving at any mask — a blur
- * redistributes, never erodes — and every output is a convex mix of the
- * centre and the local hull, so no peak rises.
+ * pair_j = min(m(uv), m(tap_j)) — the mask-CONFINED symmetric pair (D-06,
+ * quick 261129-fxe). A zero-mask interior tap therefore exchanges NOTHING
+ * with the masked band: the blur is confined to the masked band and its
+ * outward spill, so it can never drag the core. (The retired mean pair
+ * ½·(mC + mT) exchanged at half weight even where one side of the pair was
+ * exactly zero — the second cause of the whole-brush blur, live 2026-11-29.)
+ * min is symmetric in (i, j) with symmetric weights, so the operator is
+ * still exactly mass-conserving at any mask — a blur redistributes, never
+ * erodes — and every output is a convex mix of the centre and the local
+ * hull, so no peak rises.
  *
  * D-05 (the artist's law; the per-factor gather measured −9.9 % stroke
  * absorbance): what is committed is the blurred PRODUCT of the RAW weight and
@@ -2065,7 +2071,9 @@ float lateralWeight(float amount){
  *
  * The rim mask (D-03): m(p) = clamp(2·(1 − coverMean9(p, reach)), 0, 1),
  * where coverMean9 is the raw cover at the centre plus the 8 directions at
- * the reach radius. Reach grows with Edge blur falloff. An out-of-sheet tap
+ * the reach radius. Reach is the D-06 4..16 texel ramp (Engine.ts
+ * EDGE_BLUR_REACH_MIN/MAX), never 0 and never 40, so falloff 0 still softens
+ * the contour and falloff 100 is a band, not a whole-brush blur. An out-of-sheet tap
  * reads cover 0 for the mask and is DROPPED from every sum (its term
  * contributes 0) — never clamp-to-edge, which would duplicate the border
  * paint.
@@ -2095,8 +2103,12 @@ float slbMask(sampler2D coverTex, vec2 uv){
   return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);
 }
 
+// D-06 (quick 261129-fxe): the mask-CONFINED pair — min, never the mean. A
+// zero-mask interior tap exchanges exactly nothing with the masked band (the
+// mean let a masked tap drag the core at half weight). min is symmetric, so
+// mass conservation, the convex-mix property and "the peak never rises" hold.
 float slbPair(float mC, float mT){
-  return 0.5 * (mC + mT);
+  return min(mC, mT);
 }
 
 // The blurred cover alone: the ONE weight (aEff = lateralWeight·slbCover).

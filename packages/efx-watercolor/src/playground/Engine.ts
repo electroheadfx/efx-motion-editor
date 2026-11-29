@@ -522,11 +522,21 @@ const MASK_EVERY = 10;         // frames between wet-mask readbacks that trim th
 const MASK_MARGIN = MASK_BLOCK + 8;
 const PROTECT_MARGIN = 24;     // texels around a dab / fill band saved for undo, where its water and pigment spread to
 // quick 261128-r9p: the Edge-blur calibration — document texels per 0..1 param.
-// Declared bands (16..32 / 32..64) are the ONLY retune range; any in-band
-// retune is recorded in the SUMMARY with its measured reason. The exports let
-// the probe's region spec and the source pins read the shipped values.
+// The radius keeps its declared 16..32 retune band; any in-band retune is
+// recorded in the SUMMARY with its measured reason. The exports let the
+// probe's region spec and the source pins read the shipped values.
 export const EDGE_BLUR_RADIUS_MAX = 24;  // band 16..32: outer-ring radius at blur 100
-export const EDGE_BLUR_REACH_MAX = 40;   // band 32..64: rim-mask reach at falloff 100
+// quick 261129-fxe (D-06, artist live UAT 2026-11-29): the rim-mask reach is a
+// 4..16 RAMP, never 0..40. Measured live: the old 40 ceiling put every reach
+// probe OUTSIDE the mark from anywhere on a ~40 px stroke, so the mask
+// saturated to 1 across the whole brush and falloff 100 read as a uniform
+// blur; a 0 floor put every probe on the point itself, so falloff 0 covered
+// only the 1-2 anti-aliased texels and read as no blur at all. The 4-texel
+// floor softens the contour at every falloff; the 16-texel cap keeps the band
+// a deep EDGE band on a ~48 px stroke (the exact-zero core stays byte-
+// identical) while still covering any brush wider than ~32 px.
+export const EDGE_BLUR_REACH_MIN = 4;    // rim-mask reach at falloff 0 (the contour floor)
+export const EDGE_BLUR_REACH_MAX = 16;   // rim-mask reach at falloff 100 (the band cap)
 const DESK = [1, 1, 1];      // the table the sheet lies on (sRGB)
 const PAPER_UNITS = 1100;      // paper features are drawn for a sheet this many texels tall
 
@@ -1242,13 +1252,19 @@ export class WatercolorEngine {
    *  ONE filter law, bound to the three merge programs and the live display at
    *  the same values. `uBlurOn` 0 is the neutral branch (every helper returns
    *  its raw sample). Radius and reach are document texels: radius = amount ×
-   *  EDGE_BLUR_RADIUS_MAX (the outer ring), reach = falloff ×
-   *  EDGE_BLUR_REACH_MAX (how deep the rim mask works inward). */
+   *  EDGE_BLUR_RADIUS_MAX (the outer ring), reach = the D-06 4..16 ramp
+   *  (EDGE_BLUR_REACH_MIN at falloff 0, EDGE_BLUR_REACH_MAX at falloff 100) —
+   *  how deep the rim mask works inward. The floor is what makes falloff 0
+   *  visibly soften the contour; the cap is what keeps falloff 100 a band
+   *  instead of a whole-brush blur. */
   private edgeBlurUniforms(p: Program) {
     const { gl } = this;
     gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 ? 1 : 0);
     gl.uniform1f(p.u.uBlurRadius!, this.layerBlurRadius());
-    gl.uniform1f(p.u.uBlurReach!, clamp(this.params.edgeBlurFalloff, 0, 1) * EDGE_BLUR_REACH_MAX);
+    gl.uniform1f(
+      p.u.uBlurReach!,
+      EDGE_BLUR_REACH_MIN + (EDGE_BLUR_REACH_MAX - EDGE_BLUR_REACH_MIN) * clamp(this.params.edgeBlurFalloff, 0, 1),
+    );
     gl.uniform2f(p.u.uBlurSheet!, this.dw, this.dh);
   }
 

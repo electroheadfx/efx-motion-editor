@@ -11,7 +11,7 @@
 //  Laws pinned here:
 //   1. ONE GLSL snippet `STROKE_LAYER_BLUR` (defined exactly once)
 //      with the four sampler-parameterized helpers slbMask (rim
-//      mask), slbPair (symmetric pair weight), slbCover (the
+//      mask), slbPair (mask-confined symmetric pair weight), slbCover (the
 //      blurred layer cover) and slbProduct (D-05: the 16-tap gather
 //      of the RAW cover times the RAW channel — one blurred PRODUCT
 //      for every committed channel, RGBA so the ink pair and the
@@ -24,7 +24,11 @@
 //      bake path — carries none of it.
 //   3. The kernel is the 261128-pfd pair-symmetric masked gather:
 //      16 ring taps at r/2 and r in eight directions, w = 1/16,
-//      pair_j = ½·(m(uv) + m(tap_j)), a cover-derived rim mask
+//      pair_j = min(m(uv), m(tap_j)) — the D-06 mask-CONFINED pair
+//      (quick 261129-fxe): a zero-mask interior tap exchanges nothing
+//      with the masked band (the retired mean pair dragged the core at
+//      half weight), while min's symmetry keeps mass conservation and
+//      the convex-mix property. A cover-derived rim mask
 //      m(p) = clamp(2·(1 − coverMean9(p)), 0, 1), out-of-sheet
 //      mask taps reading cover 0 and out-of-sheet channel taps
 //      DROPPED (never clamp-to-edge). The uBlurOn early return keeps
@@ -38,14 +42,17 @@
 //      edgeBlur > 0) with the smoothRelief exclusion, the brush-tool
 //      test and the bristle-response test intact.
 //   6. `edgeBlurUniforms` binds uBlurOn / uBlurRadius / uBlurReach /
-//      uBlurSheet at the calibrated values and is called by the live
-//      display and all three merge draws.
+//      uBlurSheet at the calibrated values — uBlurReach is the D-06
+//      4..16 texel ramp, never 0 and never 40 — and is called by the
+//      live display and all three merge draws.
 //   7. `commitLayer` grows the merge rect by the ceil'd radius plus
 //      one, clamps it to the sheet, and calls touch(expanded, false)
 //      BEFORE mergeStrokeLayer(expanded) so the spill is protected
 //      for undo without waking the fluid sim.
-//   8. The calibration constants equal the shipped values inside
-//      their declared bands (radius band 16..32, reach band 32..64).
+//   8. The calibration constants equal the shipped values: radius 24
+//      inside its declared 16..32 band, and the D-06 reach ramp
+//      4 / 16 (a positive floor below its cap — falloff 0 softens,
+//      falloff 100 stays a band).
 //   9. The Task-1 data surface is present: both canonical params
 //      map /100, both medium records carry the keys, and the two
 //      acrylic-only rows carry the exact labels.
@@ -157,8 +164,12 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     expect(countOccurrences(SHADERS, 'vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)')).toBe(1)
     expect(countOccurrences(SHADERS, 'slbChannel')).toBe(0)
     expect(countOccurrences(SHADERS, 'slbLayer')).toBe(0)
-    // The pair weight is symmetric — the mass-conserving form.
-    expect(countOccurrences(SHADERS, 'return 0.5 * (mC + mT);')).toBe(1)
+    // D-06 (quick 261129-fxe): the pair weight is the mask-CONFINED min —
+    // symmetric, mass-conserving, and exactly zero wherever EITHER side of the
+    // pair is zero, so a zero-mask interior never exchanges with the band.
+    expect(countOccurrences(SHADERS, 'return min(mC, mT);')).toBe(1)
+    // The retired mean pair must not survive under any spelling.
+    expect(countOccurrences(SHADERS, '0.5 * (mC + mT)')).toBe(0)
     // The raw product: cover × channel, multiplied BEFORE the pair weight.
     expect(countOccurrences(SHADERS, 'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')).toBe(1)
     // Both gathers carry the 16 ring taps (r/2 and r, eight directions).
@@ -242,28 +253,42 @@ describe('the engine: gate, uniforms, calibration, expanded commit rect', () => 
     const bind = sliceBetween(ENGINE, 'private edgeBlurUniforms(p: Program) {', 'private layerBlend(')
     expect(bind.includes('gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 ? 1 : 0);')).toBe(true)
     expect(bind.includes('gl.uniform1f(p.u.uBlurRadius!, this.layerBlurRadius());')).toBe(true)
-    expect(bind.includes('gl.uniform1f(p.u.uBlurReach!, clamp(this.params.edgeBlurFalloff, 0, 1) * EDGE_BLUR_REACH_MAX);')).toBe(true)
+    // D-06: the reach is the 4..16 ramp — never falloff × 40.
+    expect(
+      bind.includes(
+        'EDGE_BLUR_REACH_MIN + (EDGE_BLUR_REACH_MAX - EDGE_BLUR_REACH_MIN) * clamp(this.params.edgeBlurFalloff, 0, 1)',
+      ),
+    ).toBe(true)
+    expect(bind.includes('* EDGE_BLUR_REACH_MAX);')).toBe(false)
     expect(bind.includes('gl.uniform2f(p.u.uBlurSheet!, this.dw, this.dh);')).toBe(true)
     expect(ENGINE.includes('return clamp(this.params.edgeBlur, 0, 1) * EDGE_BLUR_RADIUS_MAX;')).toBe(true)
     // ONE call per consumer: display + merge + cover + relief.
     expect(countOccurrences(ENGINE, 'this.edgeBlurUniforms(')).toBe(4)
   })
 
-  it('declares the calibration constants inside their shipped bands', () => {
+  it('declares the D-06 reach ramp and the shipped radius', () => {
     const radius = /export const EDGE_BLUR_RADIUS_MAX = (\d+);/.exec(ENGINE)
-    const reach = /export const EDGE_BLUR_REACH_MAX = (\d+);/.exec(ENGINE)
+    const reachMin = /export const EDGE_BLUR_REACH_MIN = (\d+);/.exec(ENGINE)
+    const reachMax = /export const EDGE_BLUR_REACH_MAX = (\d+);/.exec(ENGINE)
     expect(radius, 'EDGE_BLUR_RADIUS_MAX declared').not.toBeNull()
-    expect(reach, 'EDGE_BLUR_REACH_MAX declared').not.toBeNull()
+    expect(reachMin, 'EDGE_BLUR_REACH_MIN declared').not.toBeNull()
+    expect(reachMax, 'EDGE_BLUR_REACH_MAX declared').not.toBeNull()
     const radiusValue = Number(radius![1])
-    const reachValue = Number(reach![1])
-    // The shipped values…
+    const reachMinValue = Number(reachMin![1])
+    const reachMaxValue = Number(reachMax![1])
+    // The shipped values (D-06, artist live UAT 2026-11-29)…
     expect(radiusValue).toBe(24)
-    expect(reachValue).toBe(40)
-    // …inside the declared retune bands (16..32 / 32..64) — no bar widened.
+    expect(reachMinValue).toBe(4)
+    expect(reachMaxValue).toBe(16)
+    // …the radius inside its declared 16..32 retune band, and the reach a REAL
+    // ramp: a positive floor (falloff 0 still softens the contour — the old
+    // 0 floor read as no blur) strictly below a cap that is the D-06 16-texel
+    // band (the old 40 ceiling saturated any brush narrower than ~80 px).
     expect(radiusValue).toBeGreaterThanOrEqual(16)
     expect(radiusValue).toBeLessThanOrEqual(32)
-    expect(reachValue).toBeGreaterThanOrEqual(32)
-    expect(reachValue).toBeLessThanOrEqual(64)
+    expect(reachMinValue).toBeGreaterThan(0)
+    expect(reachMinValue).toBeLessThan(reachMaxValue)
+    expect(reachMaxValue).toBe(16)
   })
 
   it('grows the commit rect by the ceil\'d radius plus one, saved with wake false', () => {
