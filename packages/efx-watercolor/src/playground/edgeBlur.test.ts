@@ -60,6 +60,10 @@
 //      mean pair, the single-scaled reach and the per-factor product
 //      each fail a predicate on the shipped source, proven against an
 //      in-memory mutant of that same source (one mutant per spelling).
+//      The guards are LAYOUT-INDEPENDENT: comments are stripped before
+//      any match, whitespace is squashed, and the opening brace may sit
+//      on its own line — a reformat cannot fail a guard, only a law
+//      change can.
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -114,30 +118,34 @@ function countOccurrences(source: string, needle: string): number {
   return count
 }
 
-/** Collapse every whitespace run to one space and trim — layout is not law. */
-function normalize(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
+/** Remove ALL whitespace — the layout-independent form two pins compare. */
+function squash(text: string): string {
+  return text.replace(/\s+/g, '')
 }
 
 /**
- * Brace-match the body of the function whose signature ends with its opening
- * brace; fails when the anchor is absent. NOT sliceBetween: slbProduct's first
- * closing brace belongs to its for-loop, so an indexOf slice would silently
- * truncate the body and the pin would pass vacuously.
+ * Brace-match the body of the function whose declaration matches `declaration`
+ * (the regex ends at the closing paren). The opening brace is the next one
+ * after the match, so a brace on its own line is layout, not a failed guard.
+ * NOT sliceBetween: slbProduct's first closing brace belongs to its for-loop,
+ * so an indexOf slice would silently truncate the body and the pin would pass
+ * vacuously.
  */
-function functionBody(source: string, signature: string): string {
-  const start = source.indexOf(signature)
-  expect(start, `anchor not found: ${signature}`).toBeGreaterThanOrEqual(0)
-  expect(source[start + signature.length - 1], `signature must end with its opening brace: ${signature}`).toBe('{')
+function functionBody(source: string, declaration: RegExp): string {
+  const match = declaration.exec(source)
+  expect(match, `anchor not found: ${declaration}`).not.toBeNull()
+  if (match === null) throw new Error('unreachable')
+  const brace = source.indexOf('{', match.index + match[0].length)
+  expect(brace, `opening brace not found after: ${declaration}`).toBeGreaterThanOrEqual(0)
   let depth = 0
-  for (let i = start + signature.length - 1; i < source.length; i++) {
+  for (let i = brace; i < source.length; i++) {
     if (source[i] === '{') depth += 1
     else if (source[i] === '}') {
       depth -= 1
-      if (depth === 0) return source.slice(start + signature.length, i)
+      if (depth === 0) return source.slice(brace + 1, i)
     }
   }
-  throw new Error(`unbalanced braces after: ${signature}`)
+  throw new Error(`unbalanced braces after: ${declaration}`)
 }
 
 describe('the shared snippet: ONE edge-blur kernel, four consumers', () => {
@@ -272,12 +280,19 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
 
 describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () => {
   it('the pair is the confined min — the mean ½(mC + mT) cannot return', () => {
-    const pairBody = functionBody(SHADERS, 'float slbPair(float mC, float mT){')
+    const pairBody = functionBody(SHADERS, /float\s+slbPair\s*\(/)
     // D-06: exactly the confined min, and no addition anywhere in the body —
-    // the same predicate that guards the shipped source.
+    // the same predicate that guards the shipped source. The comparison is
+    // layout-independent (squash), so a reformat or a comment cannot fail it;
+    // only a law change (an addition) can.
     const isConfinedPair = (body: string): boolean =>
-      normalize(body) === 'return min(mC, mT);' && !body.includes('+')
+      squash(body) === squash('return min(mC, mT);') && !body.includes('+')
     expect(isConfinedPair(pairBody), 'slbPair must be the mask-confined min (D-06)').toBe(true)
+    // Tolerance witness: a fully re-flowed copy of the SAME body still passes.
+    expect(
+      isConfinedPair(pairBody.replace(/ /g, '\n\t')),
+      'a reflowed slbPair body must not fail the guard',
+    ).toBe(true)
 
     // Fail-if-returned: every retired mean spelling, substituted into an
     // in-memory copy of the SAME source, must be rejected by that predicate.
@@ -289,7 +304,7 @@ describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () =
       const mutant = SHADERS.replace(pairBody, spelling)
       // The substitution must actually land, or the probe proves nothing.
       expect(mutant, `probe substitution did not land: ${spelling}`).not.toBe(SHADERS)
-      const mutantBody = functionBody(mutant, 'float slbPair(float mC, float mT){')
+      const mutantBody = functionBody(mutant, /float\s+slbPair\s*\(/)
       expect(isConfinedPair(mutantBody), `the mean pair returned: ${spelling} (D-06 regression)`).toBe(false)
     }
 
@@ -303,17 +318,23 @@ describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () =
   it('the reach is the floor-anchored 4..16 ramp — falloff·EDGE_BLUR_REACH_MAX alone cannot return', () => {
     const bindBody = sliceBetween(ENGINE, 'private edgeBlurUniforms(p: Program) {', 'private layerBlend(')
     const reachArgument = (body: string): string | null => {
-      const match = /p\.u\.uBlurReach!,\s*([\s\S]*?)\n\s*\);/.exec(body)
+      const match = /p\.u\.uBlurReach!,\s*([\s\S]*?)\);/.exec(body)
       return match === null ? null : match[1]
     }
     const RAMP_REACH =
       'EDGE_BLUR_REACH_MIN + (EDGE_BLUR_REACH_MAX - EDGE_BLUR_REACH_MIN) * clamp(this.params.edgeBlurFalloff, 0, 1)'
-    // D-06: the bind is EXACTLY the floor-anchored ramp (one trailing comma is
-    // layout, not law) — the same predicate that guards the shipped source.
-    const isFloorAnchoredReach = (arg: string): boolean => normalize(arg).replace(/,$/, '') === RAMP_REACH
+    // D-06: the bind is EXACTLY the floor-anchored ramp (a trailing comma and
+    // any layout are not law) — the same predicate that guards the shipped
+    // source, layout-independent so a reformat cannot fail it.
+    const isFloorAnchoredReach = (arg: string): boolean => squash(arg).replace(/,$/, '') === squash(RAMP_REACH)
     const shippedArgument = reachArgument(bindBody)
     expect(shippedArgument, 'the uBlurReach bind argument').not.toBeNull()
     expect(isFloorAnchoredReach(shippedArgument!), 'uBlurReach must bind the D-06 4..16 ramp').toBe(true)
+    // Tolerance witness: a re-flowed argument still passes.
+    expect(
+      isFloorAnchoredReach(shippedArgument!.replace(/ /g, '\n')),
+      'a reflowed uBlurReach argument must not fail the guard',
+    ).toBe(true)
 
     // Fail-if-returned: the retired single-scaled reach, in three spellings,
     // must be rejected on an in-memory copy of the SAME bind.
@@ -350,19 +371,29 @@ describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () =
   })
 
   it('the contribution is one blurred product — blur(a0)·blur(channel0) cannot return', () => {
-    const productBody = functionBody(SHADERS, 'vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){')
+    const productBody = functionBody(SHADERS, /vec4\s+slbProduct\s*\(/)
     // D-05: the raw cover multiplies the raw channel BEFORE the pair weight —
     // one raw read of each per term, no separately blurred field, and the
-    // centre product plus the weighted tap product are the whole law.
-    const isProductGather = (body: string): boolean =>
-      body.includes('vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);') &&
-      body.includes(
-        'slbPair(mC, slbMask(coverTex, tap)) * (texture(coverTex, tap).x * texture(channelTex, tap) - v)',
-      ) &&
-      !body.includes('slbCover(') &&
-      countOccurrences(body, 'texture(coverTex,') === 2 &&
-      countOccurrences(body, 'texture(channelTex,') === 2
+    // centre product plus the weighted tap product are the whole law. The
+    // comparison is layout-independent (squash), so a reformat cannot fail it.
+    const isProductGather = (body: string): boolean => {
+      const flat = squash(body)
+      return (
+        flat.includes(squash('vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')) &&
+        flat.includes(
+          squash('slbPair(mC, slbMask(coverTex, tap)) * (texture(coverTex, tap).x * texture(channelTex, tap) - v)'),
+        ) &&
+        !flat.includes('slbCover(') &&
+        countOccurrences(flat, 'texture(coverTex,') === 2 &&
+        countOccurrences(flat, 'texture(channelTex,') === 2
+      )
+    }
     expect(isProductGather(productBody), 'slbProduct must gather the raw cover × raw channel product').toBe(true)
+    // Tolerance witness: a fully re-flowed copy of the SAME body still passes.
+    expect(
+      isProductGather(productBody.replace(/ /g, '\n\t')),
+      'a reflowed slbProduct body must not fail the guard',
+    ).toBe(true)
 
     // The per-factor shape at the snippet scale: no separately blurred cover is
     // ever multiplied by a channel, and no two helper calls multiply.
@@ -371,13 +402,13 @@ describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () =
     expect(SHADERS.match(helperProduct) ?? [], 'products of two helper calls').toHaveLength(0)
 
     // Fail-if-returned (a): a blurred tap cover inside the gather is rejected.
-    const tapRewritten = productBody.replace('texture(coverTex, tap).x', 'slbCover(coverTex, tap)')
+    const tapRewritten = productBody.replace(/texture\(\s*coverTex\s*,\s*tap\s*\)\.x/, 'slbCover(coverTex, tap)')
     expect(tapRewritten, 'probe substitution did not land: tap cover').not.toBe(productBody)
     expect(isProductGather(tapRewritten), 'blur(a0)·channel0 returned in the tap term (D-05 regression)').toBe(false)
 
     // Fail-if-returned (b): a blurred centre cover in the raw product is rejected.
     const centreRewritten = productBody.replace(
-      'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);',
+      /vec4\s+v\s*=\s*texture\(\s*coverTex\s*,\s*uv\s*\)\.x\s*\*\s*texture\(\s*channelTex\s*,\s*uv\s*\);/,
       'vec4 v = slbCover(coverTex, uv) * texture(channelTex, uv);',
     )
     expect(centreRewritten, 'probe substitution did not land: centre cover').not.toBe(productBody)
