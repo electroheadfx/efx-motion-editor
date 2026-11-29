@@ -1,6 +1,7 @@
 ---
 phase: 261129-ip7
 plan: 01
+status: complete
 uat: failed
 reverted: 0de78edf2
 subsystem: studio-paint / probe
