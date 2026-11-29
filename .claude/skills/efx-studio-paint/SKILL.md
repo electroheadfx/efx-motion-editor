@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: Studio paint engine (Physic Paint / watercolor + acrylic bristle media). The shipped compositing laws — pigment replacement with coverage, the Body cliff, the per-stroke stroke layer behind ONE global Opacity (stored `edgeFade`, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the coefficient-space merge and live/committed parity, the feather-noise threshold law (0 clean / 20 base / 40–100 three-scale breakup; the neutral/extended shader permutation) and the Noise panel pair (the legacy Feather row is hidden), the Fibers section (run-lattice warp plus the drawn line/cells/value lanes, 70/30 row bands, the Reset contract), the diffuse emboss with its view-fixed Blinn sheen and the paper-matched light default (130/38/1, whole degrees), live-over-committed parity, KEY = CACHE (a key opens on its committed image and strokes are never replayed), the sheet cache and re-render adoption, the capture merge, per-stroke seeds, first-paint pickup parity, cache cost — plus the seams, files, verification gates and debugging discipline for any change to what the artist sees. Load before touching the aquarelle engine, its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, or any medium record.
+description: Studio paint engine (Physic Paint / watercolor + acrylic bristle media). The shipped compositing laws — pigment replacement with coverage, the Body cliff, the per-stroke stroke layer behind ONE global Opacity (stored `edgeFade`, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the coefficient-space merge and live/committed parity, the Edge blur spatial band (4..16 reach, mask-confined min pair, product-gather commit, live = committed), the feather-noise threshold law (0 clean / 20 base / 40–100 three-scale breakup; the neutral/extended shader permutation) and the Noise panel pair (the legacy Feather row is hidden), the Fibers section (run-lattice warp plus the drawn line/cells/value lanes, 70/30 row bands, the Reset contract), the diffuse emboss with its view-fixed Blinn sheen and the paper-matched light default (130/38/1, whole degrees), live-over-committed parity, KEY = CACHE (a key opens on its committed image and strokes are never replayed), the sheet cache and re-render adoption, the capture merge, per-stroke seeds, first-paint pickup parity, cache cost — plus the seams, files, verification gates and debugging discipline for any change to what the artist sees. Load before touching the aquarelle engine, its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, or any medium record.
 ---
 
 <context>
@@ -56,7 +56,7 @@ Consequences, and they are not negotiable:
 </the-one-law>
 
 <edge-law>
-## Global Opacity and Noise (bristle only, shipped 2026-11-27)
+## Global Opacity, Edge blur and Noise (bristle only; Edge blur shipped 2026-11-29)
 
 Bristle responses — **Gouache Round** and **Pen 1B** (one shared physics
 record and the same bristle tip; only the landing bag differs) — gain two
@@ -133,6 +133,60 @@ layer's own feather noise and grain survive verbatim.
 **Layer cover ≠ sheet cover.** The layer's cover smear is suppressed: its cover
 is the stroke's own film, not a pull toward the under; colour pickup rides the
 layer's ink. The sheet path keeps the shipped smear arm.
+
+**Edge blur — the stroke-layer spatial band (bristle only, UAT approved
+2026-11-29).** Two paint-group rows after Opacity: **Edge blur** (`edgeBlur`,
+0..100, default 0) and **Edge blur falloff** (`edgeBlurFalloff`, 0..100,
+default 50). Both ARE medium-record keys (persisted like `edgeFade` and
+`featherNoise`, carried by the per-stroke bag, restored by Reset through the
+record spread). Edge blur 0 is a structural branch: it opens no layer by
+itself, `uBlurOn` is 0, every helper returns its raw sample, and the render is
+byte-identical. Blur alone opens the layer (`layerStrokeActive` is
+`edgeFade > 0 || edgeBlur > 0`, same smoothRelief / brush / bristle guards).
+
+The law is a SPATIAL redistribution of the layer film, never an alpha ramp (the
+retired lateral opacity law stays dead). One `STROKE_LAYER_BLUR` snippet is
+instantiated per consumer because the layer samplers are bound under different
+names (`uCoverL` in the merge programs, `uLayerCover` in
+`displaySource(true)`); it is consumed by the three merge shaders and
+`displaySource(true)` only — `displaySource(false)` (exports/bake) carries no
+reference, because the commit already wrote the blurred result into the sheet.
+
+    reach = 4 + 12·falloff              // document texels: 4 at 0, 16 at 100
+    m(p)  = clamp(2·(1 − mean9(cover, reach)), 0, 1)
+    pair  = min(m(p), m(tap))           // the blur is CONFINED to the band
+    radius = amount · 24                // document texels
+    contribution = blur(a0 · channel0)  // D-05: the PRODUCT, never blur(a0)·blur(channel0)
+
+`m` is a distance-to-edge proxy built from the raw cover: 1 at the silhouette
+and outside, decaying to 0 about `reach` texels inward. `min` makes a zero-mask
+interior exchange NOTHING with the band — the mean pair `½(mC + mT)` let a band
+tap drag the core at half weight, which read as a whole-brush blur on a thin
+stroke (the 2026-11-29 live report). The pairs and weights are symmetric, so
+the operator is exactly mass-conserving and every output is a convex mix (no
+peak rises). Every committed channel (absorbance A/B, scattering S, relief) is
+the blurred raw PRODUCT; `slbCover` is the blurred raw cover and the ONE weight
+(`aEff = lateralWeight · slbCover`) for the sheet attenuation and the cover
+union. `blur(a0)·blur(c0)` is FORBIDDEN — it measured −9.9 % stroke absorbance
+(D-05).
+
+Falloff is DEPTH, never strength: 0 = a tight ~4-texel edge softening, 50 =
+~10, 100 = ~16 with a byte-identical core. The amount sets the kernel INSIDE
+that band. The commit rect grows by `ceil(radius) + 1` per side, clamped to the
+sheet, and `touch(expanded, false)` runs BEFORE the merge so the spill is in
+the undo snapshot without waking the sim; out-of-sheet taps are DROPPED, never
+clamp-to-edge (which would duplicate the border paint).
+
+Live = committed: `displayLayerFS` evaluates the same helpers with its own
+uniforms, and the live layer block gates on the blurred cover (`> 1e-4`) so the
+spill renders live too. Probe: `probe/medium-engine/edgeBlur.mjs` — nine bars
+over the thick scene plus the `--band 48` thin cell: (a) neutral, (b) knob
+echo, (c) foot widening, (d) deep-tail growth with falloff, (e) mass within
+5 %, (f) footprint/spill, (g) core identity, (h) thin-core preservation, (i)
+falloff-0 visibility. The core identity is measured on the committed FILM over
+the exact-zero mask region; the display reading is over that region eroded by
+one texel (the shipped 5-tap `uFilmBlur` polish reads one texel outside it) and
+may never exceed 1 LSB.
 
 **Feather noise — the shipped threshold law (UAT approved 2026-11-27;
 footprint and dense-breakup laws re-shaped 2026-11-28, UAT approved).** The
@@ -470,6 +524,8 @@ paint paths to "make the test pass".
 | Per-stroke seed parity | `engineAdapter.ts` (`strokeRandomForMutationId`), `paintMutationLedger.ts` |
 | Edge stroke layer lifecycle | `playground/Engine.ts` (`layerStrokeActive`, `ensureLayer`, `openLayer`, `commitLayer`, `discardLayer`, `mergeStrokeLayer`, `bindLayerAlpha`) |
 | Global-opacity alpha / live layer display | `shaders.ts` (`LATERAL_WEIGHT` = the uniform `lateralWeight(amount)`, `STROKE_LAYER_ALPHA`, `bristleCoverLayerFS`, `strokeLayerMergeFS`, `strokeLayerCoverFS`, `strokeLayerReliefFS`, `displayLayerFS`), `bristles.ts` (`BRISTLE_LAYER_EDGE`) |
+| Edge blur law (spatial band, live = committed) | `shaders.ts` (`STROKE_LAYER_BLUR`: `slbMask` reach ramp, `slbPair` = `min(mC, mT)`, `slbCover`, `slbProduct` = the blurred raw product; the four consumers — the three merge shaders + `displaySource(true)`; `displaySource(false)` free of it), `Engine.ts` (`EDGE_BLUR_RADIUS_MAX` 24, `EDGE_BLUR_REACH_MIN` 4 / `EDGE_BLUR_REACH_MAX` 16, `edgeBlurUniforms`, `layerStrokeActive` OR-gate, the expanded commit rect + `touch(expanded, false)`), `edgeBlur.test.ts` |
+| Edge blur rows / records / probe | `aquarelleParamVisibility.ts` (the `paint` rows `Edge blur` / `Edge blur falloff` after Opacity), `params.ts`, `mediums.ts` (twenty keys), `aquarelleRecordState.ts`, `AquarelleGlobalsPanel.test.ts`, `probe/medium-engine/edgeBlur.mjs` (nine bars) + `probe.ts` (`--band`) + `compare.mjs --edge-blur` |
 | Opacity/noise rows / records / payload | `aquarelleParamVisibility.ts` (the `edgeFade` row = **Opacity** in the `paint` group under Pickup, `invert: true`; the `noise` pair; the legacy `feather` row is `hidden: true`; the `transparency` group is retired), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `params.ts`, `mediums.ts` (`edgeFalloff` is a record-only key) |
 | Feather-noise threshold law / permutation | `shaders.ts` (`bristleGatherSource`, `FEATHER_CLOUD`, `FEATHER_LAW_BODY`), `bristles.ts` (`featherNoiseDrive`, `featherEdgeClean`, `edgeFalloffExponent`, `FEATHER_NOISE_NEUTRAL`, `FEATHER_NOISE_LIFT`), `Engine.ts` (`featherLawActive`, `gatherProgram`, `bindGather`) |
 | Fibers trellis (warp + line / cells / value) | `shaders.ts` (`BRISTLE_GATHER`: `fiberLane` — ONE declaration consumed by the gather's film scaling AND `bristleDepositFS`'s scattering write — plus `uFiberLine` / `uFiberCell` / `uFiberValue` / `uLevelA` / `uLevelB`, the drawn-trellis block after the gather's film fade), `Engine.ts` (`Params`/`DEFAULT_PARAMS` fiber fields, `bindGather`: `uDisplaceAmp = BRISTLE_DISPLACE_AMP * params.fiberWarp` + the fiber/level binds), `bristles.ts` (`BRISTLE_DISPLACE_*`, `BRISTLE_SMEAR_PERIOD_PX`), `params.ts` (canonical fields + clamp01 mapping), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `aquarelleParamVisibility.ts` (the `fibers` group: Fiber warp / line (max 70) / cells (max 30) / value), `AquarelleGlobalsPanel.tsx` (`onReset` appends the four fiber defaults) |
@@ -505,7 +561,10 @@ Known caveats:
   key — no transparency shader reads it. Lowering Opacity glazes the whole
   stroke uniformly; a lateral fade/falloff cannot be expressed by this law and
   was rejected live (the zebra band) — a new lateral control needs a new
-  artist decision and a probe. The layer is transient: capture, cache, export
+  artist decision and a probe. The Edge blur IS that sanctioned lateral
+  control: a SPATIAL band law (reach 4..16, `min` pair), never an alpha ramp.
+  Do not restore the mean pair — it drags the core and reads as a whole-brush
+  blur on a thin stroke (the 2026-11-29 live report). The layer is transient: capture, cache, export
   and bake are layer-blind and see only the merged sheet; undo/redo ride the
   stroke's own transaction. Layer memory is 40 B/px measured (≈160 MiB at
   2048²).
@@ -543,6 +602,19 @@ Known caveats:
   mark uniformly over paper and over a committed base (no zebra band, no
   white fringe); Opacity 0 fully transparent; undo/redo one edit;
   leave/reopen + forced re-render parity
+- Edge blur law: `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/edgeBlur.test.ts` plus `node
+  packages/efx-watercolor/probe/medium-engine/edgeBlur.mjs --sweep <gate>` —
+  NINE bars: (a) neutral byte identity + structural zero-pair, (b) knob echo,
+  (c) foot widening + positive spill, (d) deep-tail growth with falloff,
+  (e) mass within 5 %, (f) footprint/spill, (g) core FILM identity over the
+  exact-zero region (display ≤ 1 LSB on the 1-texel-eroded reading),
+  (h) thin 48 px core preservation at blur 100 / falloff 100,
+  (i) falloff-0 foot ≥ 2 texels. Live rows approved 2026-11-29: falloff 0
+  softens the contour, 50 a moderate band, 100 a deep band with a crisp
+  middle, the 0→100 sweep widens progressively, and the previous rows
+  (live = committed, over a committed base, undo/redo, no stall, Opacity 50
+  composition) still hold
 - Emboss/sheen law: `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/emboss.test.ts` — one CPU half-vector uniform, five relief
   taps reused, exact neutral identity (flat / intensity 0 / bump 0 / uFlat 1 /

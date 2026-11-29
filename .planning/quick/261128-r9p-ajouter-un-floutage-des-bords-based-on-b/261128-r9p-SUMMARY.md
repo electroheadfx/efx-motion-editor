@@ -278,9 +278,9 @@ None — no stubbed code, skipped new test, or unrun verify was left behind by t
 
 None — the instrument writes `/tmp/medium-engine` capture JSON (region digests and base64 display bytes) and introduces no new runtime surface; the two threat-register mitigations (normalization floors / out-of-sheet drops, pinned; the `uBlurOn` early return, covered by UAT row 7) are in place.
 
-## Live UAT rows — PENDING (artist, Studio canvas, acrylic brush, Medium panel > Paint & reservoir > Edge blur / Edge blur falloff)
+## Live UAT rows — PASSED (UAT-APPROVED live 2026-11-29, after the 261129-fxe revision) (artist, Studio canvas, acrylic brush, Medium panel > Paint & reservoir > Edge blur / Edge blur falloff)
 
-Automated-ready until live UAT passes; these rows are the artist's, not the harness's.
+Approved live 2026-11-29 after 261129-fxe: rows 2 (amount) and 3 (falloff reach) were re-specified by D-06 and passed there; the other rows passed as written.
 
 1. **Inert default** — with Edge blur 0, the canvas and every existing acrylic stroke look exactly as before; no edge change anywhere.
 2. **Amount** — Edge blur 40 on a painted band softens only the silhouette; the interior coverage and colour are untouched; the edge reads as a gentle falloff, not a halo.
@@ -293,7 +293,7 @@ Automated-ready until live UAT passes; these rows are the artist's, not the harn
 
 ## Next steps
 
-- The artist's live UAT pass on the 8 rows above (automated-ready until live UAT passes — not done before).
+- Closed UAT-APPROVED live 2026-11-29 after the 261129-fxe revision.
 - Optional one-line follow-up: update the stale `onStrokeEnd(tool)` pin in `aquarelleLiftEraseContract.test.ts` to the shipped two-argument literal (deferred-items.md #1).
 - The `watercolor-50` baseline stays stale-but-forbidden-to-regenerate until a deliberate baseline refresh is scheduled by its owner (deferred-items.md #2).
 

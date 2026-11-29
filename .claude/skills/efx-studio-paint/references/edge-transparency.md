@@ -213,3 +213,61 @@ alpha. They compose because the merge is pointwise. A new paint row means:
 `AQUARELLE_GLOBAL_KEYS` + one visibility row in the `paint` or `noise` group +
 the package and app tests. Do NOT resurrect the lateral fade, the retired
 Edge falloff row or the legacy Feather row.
+
+## 9. Edge blur — the stroke-layer band (UAT approved 2026-11-29)
+
+Two acrylic paint-group rows after Opacity: **Edge blur** (`edgeBlur`, default
+0) and **Edge blur falloff** (`edgeBlurFalloff`, default 50). Both are
+medium-record keys, so persistence, the per-stroke bag and Reset ride the
+record spread — unlike the four Fiber keys, Reset appends nothing extra.
+Watercolor never renders them.
+
+**Law.** A spatial redistribution of the layer film, never an alpha ramp. One
+`STROKE_LAYER_BLUR` snippet is instantiated per consumer (the layer samplers
+are `uCoverL` in the merge programs and `uLayerCover` in `displaySource(true)`)
+and consumed by the three merge shaders plus `displaySource(true)` only;
+`displaySource(false)` carries no reference because the commit already wrote
+the result into the sheet.
+
+    reach = 4 + 12·falloff              // document texels
+    m(p)  = clamp(2·(1 − mean9(cover, reach)), 0, 1)
+    pair  = min(m(p), m(tap))
+    radius = amount · 24
+    contribution = blur(a0 · channel0)
+
+`m` is a distance-to-edge proxy from the raw cover: 1 at the silhouette and
+outside, 0 about `reach` texels inward. `min` confines the blur to the band —
+the zero-mask core exchanges nothing (a measured necessity: the mean pair
+dragged the core at half weight). Symmetric pairs and weights keep the operator
+exactly mass-conserving and the output a convex mix. The committed channel is
+the blurred raw PRODUCT (D-05); `slbCover` is the blurred raw cover and the ONE
+weight for the sheet attenuation and the cover union.
+
+**History — both defects were measured, not guessed.**
+- D-05 (2026-11-28): the first cut blurred cover and film as separate factors
+  and committed `blur(a0)·blur(c0)`; the product of two blurred fields loses
+  the covariance each conserved, so the stroke eroded −9.9 % absorbance with
+  only ~12 % of the loss spilling outward. Fixed by the product gather.
+- D-06 (2026-11-29, live UAT): the 0..40 reach made falloff 0 collapse the
+  probes onto the point (a 1–2-texel mask → invisible) and falloff 100 put
+  every probe outside a ~40 px stroke (mask saturated → whole-brush blur).
+  Fixed by the 4..16 ramp; `min` closed the core drag.
+
+**Commit and undo.** `layerStrokeActive` is `edgeFade > 0 || edgeBlur > 0`
+(same guards), so blur alone opens the layer and blur 0 never does. The commit
+rect grows `ceil(radius) + 1` per side, clamped to the sheet, and
+`touch(expanded, false)` runs BEFORE `mergeStrokeLayer(expanded)` so the spill
+is inside the undo snapshot without waking the sim. Out-of-sheet taps are
+DROPPED — clamp-to-edge would duplicate the border paint.
+
+**Live = committed.** `displayLayerFS` evaluates the same helpers with its own
+uniforms; the live layer block gates on the blurred cover (`> 1e-4`), so the
+spill renders live too. Capture, cache and bake see only the merged sheet.
+
+**Probe.** `probe/medium-engine/edgeBlur.mjs` — nine bars over the thick scene
+and the `--band 48` thin cell. The core identity is the committed FILM over the
+exact-zero mask region; the display reading is over that region eroded one
+texel (the shipped 5-tap `uFilmBlur` polish reads one texel outside) and never
+exceeds 1 LSB. Traps: do not restore the mean pair; do not raise the reach back
+toward 40 (a thin brush saturates); do not read the display at the eroded ring
+as the law's surface; do not scale alpha anywhere in this law.

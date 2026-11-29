@@ -85,8 +85,8 @@ coverage:
     requirement: "261129-fxe"
     verification:
       - kind: manual
-        ref: "Live UAT rows below — PENDING the artist"
-        status: pending
+        ref: "Live UAT rows below — PASSED (UAT-APPROVED live 2026-11-29)"
+        status: pass
     human_judgment: true
     rationale: "The look judgement is the artist's; the bars constrain the bytes, not the reading."
 ---
@@ -252,19 +252,19 @@ None — no stubbed code, skipped new test, or unrun verify was left behind by t
 
 None — the instrument writes `/tmp/medium-engine` capture JSON (region digests and base64 display bytes) and introduces no new runtime surface. The D-06 law is a read filter (`min` pair, 4..16 ramp) with the same out-of-sheet drop and `uBlurOn` early return as r9p.
 
-## Live UAT rows — PENDING (artist, Studio canvas, acrylic brush, Medium panel > Paint & reservoir)
+## Live UAT rows — PASSED (UAT-APPROVED live 2026-11-29) (artist, Studio canvas, acrylic brush, Medium panel > Paint & reservoir)
 
-**Automated-ready until live UAT passes** — these rows are the artist's, not the harness's.
+**Approved live 2026-11-29 ("approbated UAT")** — all five rows passed.
 
-1. **Falloff 0 + Edge blur 40/100 on a thin stroke** — the contour is visibly softened; the interior keeps its density (the live report's first fixed case).
-2. **Falloff 50** — a moderate progressive edge band, core still solid.
-3. **Falloff 100** — a deep edge band; the middle of the brush stays crisp, no whole-brush blur (the live report's second fixed case).
-4. **Sweep falloff 0→100** — the band widens monotonically, no hard inner edge.
-5. **The previous rows still hold** — live = committed, over a committed base (no pale fringe), undo/redo including the spill, no stall, Opacity 50 composition.
+1. **Falloff 0 + Edge blur 40/100 on a thin stroke** — the contour is visibly softened; the interior keeps its density (the live report's first fixed case). **PASSED**
+2. **Falloff 50** — a moderate progressive edge band, core still solid. **PASSED**
+3. **Falloff 100** — a deep edge band; the middle of the brush stays crisp, no whole-brush blur (the live report's second fixed case). **PASSED**
+4. **Sweep falloff 0→100** — the band widens monotonically, no hard inner edge. **PASSED**
+5. **The previous rows still hold** — live = committed, over a committed base (no pale fringe), undo/redo including the spill, no stall, Opacity 50 composition. **PASSED**
 
 ## Next steps
 
-- The artist's live UAT pass on the 5 rows above (automated-ready until live UAT passes — not done before).
+- Closed UAT-APPROVED live 2026-11-29 (all five rows passed).
 - Optional one-line follow-up (unchanged from r9p): update the stale `onStrokeEnd(tool)` pin in `aquarelleLiftEraseContract.test.ts` to the shipped two-argument literal (deferred-items #1).
 - The `watercolor-50` baseline stays stale-but-forbidden-to-regenerate until a deliberate baseline refresh is scheduled by its owner (deferred-items #2).
 
