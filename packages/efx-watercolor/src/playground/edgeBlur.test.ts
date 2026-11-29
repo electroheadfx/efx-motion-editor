@@ -56,6 +56,10 @@
 //   9. The Task-1 data surface is present: both canonical params
 //      map /100, both medium records carry the keys, and the two
 //      acrylic-only rows carry the exact labels.
+//  10. The three rejected Edge-blur forms are fail-if-returned: the
+//      mean pair, the single-scaled reach and the per-factor product
+//      each fail a predicate on the shipped source, proven against an
+//      in-memory mutant of that same source (one mutant per spelling).
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -294,6 +298,107 @@ describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () =
     // nothing; the mean would drag the tap difference in at half weight.
     expect(Math.min(0, 1), 'the confined pair on (0, 1)').toBe(0)
     expect(0.5 * (0 + 1), 'the mean pair on (0, 1)').toBe(0.5)
+  })
+
+  it('the reach is the floor-anchored 4..16 ramp — falloff·EDGE_BLUR_REACH_MAX alone cannot return', () => {
+    const bindBody = sliceBetween(ENGINE, 'private edgeBlurUniforms(p: Program) {', 'private layerBlend(')
+    const reachArgument = (body: string): string | null => {
+      const match = /p\.u\.uBlurReach!,\s*([\s\S]*?)\n\s*\);/.exec(body)
+      return match === null ? null : match[1]
+    }
+    const RAMP_REACH =
+      'EDGE_BLUR_REACH_MIN + (EDGE_BLUR_REACH_MAX - EDGE_BLUR_REACH_MIN) * clamp(this.params.edgeBlurFalloff, 0, 1)'
+    // D-06: the bind is EXACTLY the floor-anchored ramp (one trailing comma is
+    // layout, not law) — the same predicate that guards the shipped source.
+    const isFloorAnchoredReach = (arg: string): boolean => normalize(arg).replace(/,$/, '') === RAMP_REACH
+    const shippedArgument = reachArgument(bindBody)
+    expect(shippedArgument, 'the uBlurReach bind argument').not.toBeNull()
+    expect(isFloorAnchoredReach(shippedArgument!), 'uBlurReach must bind the D-06 4..16 ramp').toBe(true)
+
+    // Fail-if-returned: the retired single-scaled reach, in three spellings,
+    // must be rejected on an in-memory copy of the SAME bind.
+    for (const spelling of [
+      'clamp(this.params.edgeBlurFalloff, 0, 1) * EDGE_BLUR_REACH_MAX,',
+      'this.params.edgeBlurFalloff * EDGE_BLUR_REACH_MAX,',
+      'clamp(this.params.edgeBlurFalloff, 0, 1) * EDGE_BLUR_REACH_MAX',
+    ]) {
+      const mutantBind = bindBody.replace(shippedArgument!, spelling)
+      // The substitution must actually land, or the probe proves nothing.
+      expect(mutantBind, `probe substitution did not land: ${spelling}`).not.toBe(bindBody)
+      const mutantArgument = reachArgument(mutantBind)
+      expect(mutantArgument, `the mutant bind lost its uBlurReach argument: ${spelling}`).not.toBeNull()
+      expect(isFloorAnchoredReach(mutantArgument!), `the single-scaled reach returned: ${spelling} (D-06 regression)`).toBe(false)
+    }
+
+    // Why it matters, keyed to the constants AS DECLARED (never hardcoded):
+    // the ramp has a positive floor at falloff 0, the rejected form a zero
+    // floor — the live 2026-11-29 invisibility defect.
+    const reachMin = /export const EDGE_BLUR_REACH_MIN = (\d+);/.exec(ENGINE)
+    const reachMax = /export const EDGE_BLUR_REACH_MAX = (\d+);/.exec(ENGINE)
+    expect(reachMin, 'EDGE_BLUR_REACH_MIN declared').not.toBeNull()
+    expect(reachMax, 'EDGE_BLUR_REACH_MAX declared').not.toBeNull()
+    const reachMinValue = Number(reachMin![1])
+    const reachMaxValue = Number(reachMax![1])
+    const clamp01 = (f: number): number => Math.min(1, Math.max(0, f))
+    const ramp = (f: number): number => reachMinValue + (reachMaxValue - reachMinValue) * clamp01(f)
+    const single = (f: number): number => clamp01(f) * reachMaxValue
+    expect(ramp(0), 'the ramp at falloff 0 is the floor').toBe(reachMinValue)
+    expect(ramp(1), 'the ramp at falloff 100 is the cap').toBe(reachMaxValue)
+    expect(single(0), 'the rejected form at falloff 0 is zero').toBe(0)
+    expect(ramp(0) - single(0), 'the falloff-0 floor the rejected form lacks').toBe(reachMinValue)
+    expect(ramp(0) - single(0)).toBeGreaterThan(0)
+  })
+
+  it('the contribution is one blurred product — blur(a0)·blur(channel0) cannot return', () => {
+    const productBody = functionBody(SHADERS, 'vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){')
+    // D-05: the raw cover multiplies the raw channel BEFORE the pair weight —
+    // one raw read of each per term, no separately blurred field, and the
+    // centre product plus the weighted tap product are the whole law.
+    const isProductGather = (body: string): boolean =>
+      body.includes('vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);') &&
+      body.includes(
+        'slbPair(mC, slbMask(coverTex, tap)) * (texture(coverTex, tap).x * texture(channelTex, tap) - v)',
+      ) &&
+      !body.includes('slbCover(') &&
+      countOccurrences(body, 'texture(coverTex,') === 2 &&
+      countOccurrences(body, 'texture(channelTex,') === 2
+    expect(isProductGather(productBody), 'slbProduct must gather the raw cover × raw channel product').toBe(true)
+
+    // The per-factor shape at the snippet scale: no separately blurred cover is
+    // ever multiplied by a channel, and no two helper calls multiply.
+    expect(countOccurrences(SHADERS, 'slbCover(coverTex, tap)')).toBe(0)
+    const helperProduct = /slb\w+\s*\([^;]*?\)\s*\*\s*slb\w+\s*\(/g
+    expect(SHADERS.match(helperProduct) ?? [], 'products of two helper calls').toHaveLength(0)
+
+    // Fail-if-returned (a): a blurred tap cover inside the gather is rejected.
+    const tapRewritten = productBody.replace('texture(coverTex, tap).x', 'slbCover(coverTex, tap)')
+    expect(tapRewritten, 'probe substitution did not land: tap cover').not.toBe(productBody)
+    expect(isProductGather(tapRewritten), 'blur(a0)·channel0 returned in the tap term (D-05 regression)').toBe(false)
+
+    // Fail-if-returned (b): a blurred centre cover in the raw product is rejected.
+    const centreRewritten = productBody.replace(
+      'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);',
+      'vec4 v = slbCover(coverTex, uv) * texture(channelTex, uv);',
+    )
+    expect(centreRewritten, 'probe substitution did not land: centre cover').not.toBe(productBody)
+    expect(isProductGather(centreRewritten), 'blur(a0)·channel0 returned in the centre term (D-05 regression)').toBe(false)
+
+    // Fail-if-returned (c): a helper-call product injected into the snippet is
+    // detected by the snippet-scale scan, which the shipped source passes empty.
+    const injected = `${SHADERS}\nvoid slbProbe(){ float x = slbCover(coverTex, uv) * slbCover(coverTex, uv); }`
+    expect(injected, 'probe injection did not land').not.toBe(SHADERS)
+    expect(injected.match(helperProduct) ?? [], 'injected helper product detected').not.toHaveLength(0)
+
+    // Why it matters (the D-05 mass erosion, measured −9.9 % on the rejected
+    // form): weight w = 1/16; centre cover 1 / channel 0, tap cover 0 /
+    // channel 1. The commitment lives in the covariance — the product gather
+    // exchanges exactly 0; the per-factor form manufactures w·(1 − w) = 15/256
+    // out of nothing. The law conserves; the per-factor form does not.
+    const w = 1 / 16
+    const productExchange = (1 - w) * (1 * 0) + w * (0 * 1)
+    const perFactor = ((1 - w) * 1 + w * 0) * ((1 - w) * 0 + w * 1)
+    expect(productExchange, 'the product gather exchanges nothing').toBe(0)
+    expect(perFactor, 'the per-factor form manufactures 15/256 mass').toBe(15 / 256)
   })
 })
 
