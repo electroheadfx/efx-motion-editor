@@ -94,8 +94,18 @@
 //       flips the gather program (it is not a gate input).
 //   (2) KNOB ECHO. Every capture rendered with --volume / --volume-falloff
 //       echoes the requested pair in paramsEcho (a silently dropped operand
-//       fails here), and a capture rendered with NO operand writes NO
-//       volume / volumeFalloff key (the additive-operand contract).
+//       fails here), and a capture rendered with NO operand carries the
+//       acrylic record's canonical pair exactly — volume 0 / volumeFalloff 50
+//       — never an operand echo (the additive-operand contract).
+//
+//   Bar (2), 261129-ip7 Task 3 (2026-11-29): the no-operand cell now carries
+//   the pair BECAUSE THE RECORD DOES. Task 3 adds `volume: 0` and
+//   `volumeFalloff: 50` to both medium records, and `bristleLineParams` spreads
+//   `acrylic.params` — so the provenance clause is "the omitted operand writes
+//   no OVERRIDE", not "no key": the cell must echo exactly 0 / 50 (never a
+//   requested operand's pair), while every operand-rendered cell must echo the
+//   operand. The measured law bars are untouched; this is the schema echo the
+//   Task 3 change legitimately moves.
 //   (3) CORE DENSITY. Volume 100 centre row (o = 0): the k and s ratios vs
 //       the volume-0 control are 2.0 +/- 5 %; volume 40: 1.4 +/- 5 %; at
 //       every interior row (|o| < anchorPx) whose volume-0 control S is at
@@ -425,12 +435,14 @@ const validateCell = (report, gate, label, expected) => {
   }
   if (expected.volume === 'absent') {
     // Bar (2): the additive-operand contract — an omitted operand writes NO
-    // key, so every committed baseline keeps the record's exact bag.
-    if ('volume' in echo || 'volumeFalloff' in echo) {
+    // OVERRIDE, so the cell keeps the acrylic record's exact bag. The record
+    // itself carries the canonical pair (Task 3), so the cell must echo
+    // exactly 0 / 50 — never another cell's requested pair.
+    if (num(echo.volume) !== 0 || num(echo.volumeFalloff) !== 50) {
       echoProblems += 1
       fail(
-        `${label} (${gate}): the no-operand capture echoes volume keys ` +
-          `(${JSON.stringify(echo.volume)} / ${JSON.stringify(echo.volumeFalloff)})`,
+        `${label} (${gate}): the no-operand capture echoes the canonical pair ` +
+          `0 / 50, got ${JSON.stringify(echo.volume)} / ${JSON.stringify(echo.volumeFalloff)}`,
       )
     }
   } else {
@@ -683,7 +695,7 @@ if (bar2) {
   ).length
   console.log(
     `bar (2) knob echo  : PASS — ${echoCells} volume cells echo their pair; the no-operand ` +
-      'capture writes no volume key',
+      'capture carries the record pair 0 / 50 (no override)',
   )
 } else {
   console.log(

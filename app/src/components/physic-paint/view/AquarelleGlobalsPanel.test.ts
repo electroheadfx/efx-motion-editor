@@ -251,6 +251,10 @@ const RESET_EXPECTED = {
   // record (blur 0 / falloff 50 are the record's own defaults).
   edgeBlur: 0,
   edgeBlurFalloff: 50,
+  // quick 261129-ip7: the volume pair — Reset restores both from the record
+  // (volume 0 / falloff 50 are the record's own defaults).
+  volume: 0,
+  volumeFalloff: 50,
   // Spec 11 re-index (2026-11-27k): Reset restores the pair from the record
   // (20 / 50 is the shipped base look).
   featherNoise: 20,
@@ -287,6 +291,9 @@ const ACRYLIC_RESET_EXPECTED = {
   // quick 261128-r9p: the acrylic record states the edge-blur pair literally.
   edgeBlur: 0,
   edgeBlurFalloff: 50,
+  // quick 261129-ip7: and the volume pair too.
+  volume: 0,
+  volumeFalloff: 50,
   featherNoise: 20,
   featherFalloff: 50,
   // 2026-11-28 (Fibers): appended by Reset after the record spread.
@@ -390,6 +397,8 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     setAquarelleParam('edgeFalloff', 5);
     setAquarelleParam('edgeBlur', 55);
     setAquarelleParam('edgeBlurFalloff', 5);
+    setAquarelleParam('volume', 55);
+    setAquarelleParam('volumeFalloff', 5);
     setAquarelleParam('featherNoise', 55);
     setAquarelleParam('featherFalloff', 5);
     setAquarelleParam('lift', 33);
@@ -431,6 +440,10 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     expect(params.edgeBlur, 'edgeBlur → the record').toBe(RESET_EXPECTED.edgeBlur);
     expect(params.edgeBlurFalloff, 'edgeBlurFalloff → the record').toBe(
       RESET_EXPECTED.edgeBlurFalloff,
+    );
+    expect(params.volume, 'volume → the record').toBe(RESET_EXPECTED.volume);
+    expect(params.volumeFalloff, 'volumeFalloff → the record').toBe(
+      RESET_EXPECTED.volumeFalloff,
     );
     expect(params.featherNoise, 'featherNoise → the record').toBe(RESET_EXPECTED.featherNoise);
     expect(params.featherFalloff, 'featherFalloff → the record').toBe(
@@ -1108,6 +1121,8 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Opacity',
       'Edge blur',
       'Edge blur falloff',
+      'Volume',
+      'Volume falloff',
       'Dry speed',
       'Feather noise',
       'Feather falloff',

@@ -2,7 +2,7 @@
 //  mediums.ts — the two built-in paint mediums, as plain data.
 //
 //  A medium is `{ id, name, params }`: a frozen, serializable
-//  record over exactly the twenty medium keys (the canonical bag
+//  record over exactly the twenty-two medium keys (the canonical bag
 //  minus `size` and `lift`, which the medium never writes). No
 //  function, no class, no hidden behaviour — a record is a
 //  parameter set, nothing more.
@@ -12,8 +12,9 @@
 //  Viscosity, Body, Emboss — then 64-22's four (§3.1/§3.4/§6
 //  defaults: Feather, Pickup, Refill, WetSeconds), Spec 10's two
 //  (Edge transparency, Edge falloff), Spec 11's two (Feather
-//  noise, Feather falloff) and quick 261128-r9p's two (Edge blur,
-//  Edge blur falloff).
+//  noise, Feather falloff), quick 261128-r9p's two (Edge blur,
+//  Edge blur falloff) and quick 261129-ip7's two (Volume, Volume
+//  falloff).
 //
 //  quick 261124-iq9: the gouache, pastel (Chalk) and graphite
 //  media are retired outright. The acrylic record keeps its id
@@ -26,7 +27,7 @@ import { DEFAULT_CANONICAL_PARAMS } from './params'
 export type MediumId = 'watercolor' | 'acrylic'
 
 /**
- * The twenty keys a medium may set. `size` (a shared pixel footprint) and
+ * The twenty-two keys a medium may set. `size` (a shared pixel footprint) and
  * `lift` (the eraser popover's strength) are deliberately absent: a
  * medium switch must never resize the brush or change the eraser.
  *
@@ -46,6 +47,12 @@ export type MediumId = 'watercolor' | 'acrylic'
  * globals, not a per-stroke brush property): `edgeBlur` (the silhouette
  * softening amount; 0 is neutral by branch) and `edgeBlurFalloff` (the
  * reach; 50 is the neutral band).
+ *
+ * Quick 261129-ip7 adds the Volume pair (the same precedent): `volume`
+ * (the cross-section dome amount; 0 is neutral by branch — the gather
+ * profile returns 1, so the render is byte-identical) and `volumeFalloff`
+ * (the depth reach from the silhouette; 50 is the neutral band, shared
+ * with the ONE `edgeFalloffExponent` map).
  */
 export type MediumParamKey =
   | 'water'
@@ -66,6 +73,8 @@ export type MediumParamKey =
   | 'edgeFalloff'
   | 'edgeBlur'
   | 'edgeBlurFalloff'
+  | 'volume'
+  | 'volumeFalloff'
   | 'featherNoise'
   | 'featherFalloff'
 
@@ -109,6 +118,10 @@ const WATERCOLOR_PARAMS: Readonly<Record<MediumParamKey, number>> = Object.freez
   // 50 the neutral band.
   edgeBlur: DEFAULT_CANONICAL_PARAMS.edgeBlur,
   edgeBlurFalloff: DEFAULT_CANONICAL_PARAMS.edgeBlurFalloff,
+  // quick 261129-ip7: derived, not retyped — volume 0 is neutral (the
+  // profile branch), falloff 50 the neutral depth band.
+  volume: DEFAULT_CANONICAL_PARAMS.volume,
+  volumeFalloff: DEFAULT_CANONICAL_PARAMS.volumeFalloff,
   // Spec 11: derived, not retyped — the neutral 20 / the linear shape.
   featherNoise: DEFAULT_CANONICAL_PARAMS.featherNoise,
   featherFalloff: DEFAULT_CANONICAL_PARAMS.featherFalloff,
@@ -181,6 +194,11 @@ export const MEDIUMS: ReadonlyArray<MediumRecord> = Object.freeze([
       // literally — blur 0 / falloff 50, the neutral band.
       edgeBlur: 0,
       edgeBlurFalloff: 50,
+      // quick 261129-ip7: the acrylic record states the Volume pair
+      // literally — volume 0 (the neutral profile branch) / falloff 50
+      // (the neutral depth band). The rows are opt-in, like Edge blur.
+      volume: 0,
+      volumeFalloff: 50,
       // Spec 11 re-index (2026-11-27k): the acrylic record starts on the
       // shipped base look — Feather noise 20 is the neutral program; falloff
       // 50 is the linear opening shape (the canonical defaults).
