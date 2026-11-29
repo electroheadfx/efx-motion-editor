@@ -1101,11 +1101,14 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     // own trailing Relief section.
     // 2026-11-28 (Fibers): the four Fiber rows render in their own section
     // after Noise, so the rendered order follows the GROUP order.
+    // 2026-11-29 (artist's live ruling): Opacity is the FIXED row directly
+    // under Brush size (the test's children slot is empty, so it leads the
+    // rendered order before Grain) — it no longer joins Paint & reservoir.
     expect(labels).toEqual([
+      'Opacity',
       'Grain',
       'Pigment',
       'Pickup',
-      'Opacity',
       'Edge blur',
       'Edge blur falloff',
       'Dry speed',

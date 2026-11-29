@@ -4,8 +4,9 @@
 //  Paint-tab content.
 //
 //  Phase 64 (D-01/D-07/D-22): the panel LEADS with Reset, then the
-//  dropdown, then the tab's fixed top rows (Brush size and Grain,
-//  supplied by the right panel), then the context groups.
+//  dropdown, then the tab's fixed top rows (Brush size supplied by the right
+//  panel, then Opacity for every bristle tool, then Grain), then the context
+//  groups.
 //  2026-11-27 (artist's live ruling): the Medium dropdown becomes the
 //  five-tool selector (Medium · Watercolor · Water · Pen · Eraser) with
 //  a single label, and a second dropdown below it picks the BRUSH
@@ -73,7 +74,10 @@ import {
   setAquarelleToolMenuOpen,
   type AquarelleGlobalKey,
 } from './aquarelleRecordState';
-import { visibleAquarelleParamGroups } from './aquarelleParamVisibility';
+import {
+  isAquarelleParamRowVisible,
+  visibleAquarelleParamGroups,
+} from './aquarelleParamVisibility';
 import {
   commitAquarelleSelectionParam,
   commitAquarelleSelectionParams,
@@ -425,10 +429,22 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         </div>
       ) : null}
 
-      {/* The tab's fixed top rows from the right panel: the shared Brush size
-          control (write-through) and, right after it, the Grain control —
-          available under every medium (2026-11-27 artist's ruling). */}
+      {/* The tab's fixed top rows: the shared Brush size control
+          (write-through, supplied by the right panel), then Opacity for every
+          bristle tool (2026-11-29 artist's ruling: directly under Brush size),
+          then Grain — available under every medium (2026-11-27 ruling). The
+          Opacity row is the SAME `edgeFade` row the top bar reads: stored as
+          transparency, rendered inverted (100 = opaque). */}
       {props.children}
+      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade') ? (
+        <GlobalSlider
+          label="Opacity"
+          value={params.edgeFade}
+          invert
+          onChange={onGlobalChange('edgeFade')}
+          onCommit={onGlobalCommit('edgeFade')}
+        />
+      ) : null}
       <GlobalSlider
         label="Grain"
         value={params.granulation}

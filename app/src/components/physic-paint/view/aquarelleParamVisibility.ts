@@ -91,6 +91,15 @@ export interface AquarelleParamRow {
    */
   readonly hidden?: boolean;
   /**
+   * Rendered by the tab's FIXED TOP SECTION, so it never joins a group. The
+   * row stays in the table and in {@link visibleAquarelleParamRows} (the top
+   * bar and the shared visibility selector keep seeing it); only
+   * {@link visibleAquarelleParamGroups} drops it. The panel owns its slot —
+   * Opacity renders directly under Brush size, above Grain (2026-11-29
+   * artist's ruling). See the Opacity row.
+   */
+  readonly fixed?: boolean;
+  /**
    * The row STORES transparency (0 = opaque) but renders and edits OPACITY
    * (max = opaque). The panel inverts for display and maps back on change, so
    * the stored keys, the medium records and the engine keep the shipped
@@ -181,16 +190,21 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     hiddenForMedia: PICKUP_HIDDEN,
   }),
   // 2026-11-27 (artist's live ruling): Edge transparency's lateral fade is
-  // retired; the SAME `edgeFade` key is now ONE global transparency, moved
-  // into Paint & reservoir under Pickup. The row renders as OPACITY — 100 is
-  // opaque (the default), 0 fully transparent (`invert`; the stored key
-  // keeps the transparency semantics), and the former Edge falloff row is
-  // gone with the lateral law.
+  // retired; the SAME `edgeFade` key is now ONE global transparency. The row
+  // renders as OPACITY — 100 is opaque (the default), 0 fully transparent
+  // (`invert`; the stored key keeps the transparency semantics), and the
+  // former Edge falloff row is gone with the lateral law.
+  // 2026-11-29 (artist's live ruling): the row is FIXED — the panel renders
+  // it directly under Brush size (above Grain) for every bristle tool, so it
+  // never joins the Paint & reservoir group. The row stays in the table and
+  // in `visibleAquarelleParamRows`: the top bar and the shared visibility
+  // selector keep their Opacity slider.
   Object.freeze({
     key: 'edgeFade',
     label: 'Opacity',
     group: 'paint',
     paint: BRISTLE_MEDIA,
+    fixed: true,
     invert: true,
   }),
   // quick 261128-r9p: the Edge-blur pair, directly under Opacity — acrylic
@@ -328,7 +342,9 @@ export function isAquarelleParamRowVisible(
 
 /**
  * The same rows grouped for rendering, in the fixed group order, with
- * empty groups dropped (a heading never renders over nothing).
+ * empty groups dropped (a heading never renders over nothing). FIXED rows
+ * never join a group — the panel renders them in its top section (Opacity
+ * under Brush size). They stay in {@link visibleAquarelleParamRows}.
  */
 export function visibleAquarelleParamGroups(
   tool: AquarelleTool,
@@ -337,7 +353,7 @@ export function visibleAquarelleParamGroups(
   const visible = visibleAquarelleParamRows(tool, mediumId);
   const groups: VisibleAquarelleParamGroup[] = [];
   for (const group of AQUARELLE_PARAM_GROUPS) {
-    const rows = visible.filter((row) => row.group === group.id);
+    const rows = visible.filter((row) => row.fixed !== true && row.group === group.id);
     if (rows.length === 0) continue;
     groups.push({ id: group.id, label: group.label, rows });
   }

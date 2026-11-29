@@ -382,6 +382,29 @@ describe('the row table itself', () => {
     );
   });
 
+  // 2026-11-29 (artist's live ruling): Opacity is a FIXED top row — the panel
+  // renders it directly under Brush size (above Grain) for every bristle
+  // tool. It keeps its table slot (the top bar and `visibleAquarelleParamRows`
+  // still see it) but never joins a group.
+  it('renders Opacity in the fixed top section, never in a group', () => {
+    const opacity = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'edgeFade')!;
+    expect(opacity.fixed, 'Opacity is a fixed row').toBe(true);
+    expect(opacity.group, 'the table group slot is untouched').toBe('paint');
+    for (const tool of PAINT_TOOLS) {
+      for (const medium of MEDIA) {
+        const grouped = visibleAquarelleParamGroups(tool, medium).flatMap((group) => group.rows);
+        expect(
+          grouped.some((row) => row.key === 'edgeFade'),
+          `${tool}/${medium}: no group carries Opacity`,
+        ).toBe(false);
+        expect(
+          visibleAquarelleParamRows(tool, medium).some((row) => row.key === 'edgeFade'),
+          `${tool}/${medium}: the fixed visibility follows the bristle law`,
+        ).toBe(medium === 'acrylic');
+      }
+    }
+  });
+
   it('gives the Lift row no paint/water context and the other rows no lift context', () => {
     for (const row of AQUARELLE_PARAM_ROWS) {
       if (row.key === 'lift') {
