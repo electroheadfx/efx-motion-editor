@@ -269,9 +269,6 @@ import {
   BRISTLE_FEATHER_EDGE,
   BRISTLE_FEATHER_MIN,
   BRISTLE_FEATHER_REACH,
-  // quick 261129-ip7 (Volume): the visual-edge anchor the cross-section
-  // profile bottoms at — the volume rows report it as `anchorPx`.
-  BRISTLE_LAYER_EDGE,
   bristleSampleScale,
   featherEdgeClean,
   FEATHER_NOISE_NEUTRAL,
@@ -1983,11 +1980,6 @@ function bristleLineParams(
     edge?: number | null
     falloff?: number | null
     pickup?: number | null
-    /** quick 261129-ip7 (Volume): the brush cross-section pair. Written
-     *  together and ONLY when `--volume` was given — the falloff rides the
-     *  same set (default 50), so a capture can never carry a half-set pair. */
-    volume?: number | null
-    volumeFalloff?: number | null
   },
 ): Record<string, number> {
   const acrylic = MEDIUMS.find((medium) => medium.id === 'acrylic')
@@ -2000,9 +1992,6 @@ function bristleLineParams(
     ...(overrides?.feather != null ? { feather: overrides.feather } : {}),
     ...(overrides?.edge != null ? { edgeFade: overrides.edge, edgeFalloff: overrides.falloff ?? 50 } : {}),
     ...(overrides?.pickup != null ? { pickup: overrides.pickup } : {}),
-    ...(overrides?.volume != null
-      ? { volume: overrides.volume, volumeFalloff: overrides.volumeFalloff ?? 50 }
-      : {}),
     body,
   }
 }
@@ -2045,95 +2034,21 @@ function bristleLineOverEntry(): ScriptEntry {
  *  line stroke, read ONLY when `--edge` was given (the layer switch), so every
  *  committed bristle-line baseline keeps the record's exact bag. `--falloff` /
  *  `--pickup` without `--edge` are refused: a half-set layer is a different
- *  scene, never a silent one.
- *
- *  quick 261129-ip7 (Volume): the brush cross-section block rides the same
- *  override set through `readVolumeOverrides()` — its own couplings
- *  (`volumeFalloff` / `twice` / `secondEmboss` without `volume`, and
- *  `secondEmboss` without `twice 1`) are refused there. The pinned dispatch
- *  call text `readLineOverrides(),` survives verbatim by design. */
+ *  scene, never a silent one. */
 function readLineOverrides(): {
   edge: number | null
   falloff: number | null
   pickup: number | null
-  volume: number | null
-  volumeFalloff: number | null
-  twice: number | null
-  secondEmboss: number | null
 } {
   const params = new URLSearchParams(location.search)
   const edge = params.get('edge')
-  const volumeBlock = readVolumeOverrides()
   if (edge === null || edge === '') {
     if (params.get('falloff') !== null || params.get('pickup') !== null) {
       throw new Error('--falloff / --pickup on bristle-line need --edge as the layer switch')
     }
-    return { edge: null, falloff: null, pickup: null, ...volumeBlock }
+    return { edge: null, falloff: null, pickup: null }
   }
-  return { edge: EDGE_LAYER_AMOUNT, falloff: EDGE_LAYER_FALLOFF, pickup: EDGE_LAYER_PICKUP, ...volumeBlock }
-}
-
-/** quick 261129-ip7 (Volume): the brush cross-section operands — the
- *  `volume` / `volumeFalloff` pair (falloff default 50) plus the second-pass
- *  cells (`twice` 0|1, `secondEmboss` signed). Absent `volume` keeps the
- *  record's exact bag. Refusals mirror `readLineOverrides`' coupling law:
- *  `volumeFalloff` / `twice` / `secondEmboss` without `volume` and
- *  `secondEmboss` without `twice 1` are a half-set scene, never a silent one.
- *  run.mjs refuses the same operands off the scene first. */
-function readVolumeOverrides(): {
-  volume: number | null
-  volumeFalloff: number | null
-  twice: number | null
-  secondEmboss: number | null
-} {
-  const params = new URLSearchParams(location.search)
-  const volumeRaw = params.get('volume')
-  if (volumeRaw === null || volumeRaw === '') {
-    if (
-      params.get('volumeFalloff') !== null ||
-      params.get('twice') !== null ||
-      params.get('secondEmboss') !== null
-    ) {
-      throw new Error(
-        '--volume-falloff / --twice / --second-emboss on bristle-line need --volume',
-      )
-    }
-    return { volume: null, volumeFalloff: null, twice: null, secondEmboss: null }
-  }
-  const volume = Number(volumeRaw)
-  if (!Number.isInteger(volume) || volume < 0 || volume > 100) {
-    throw new Error(`invalid volume "${volumeRaw}" (expected an integer 0..100)`)
-  }
-  const falloffRaw = params.get('volumeFalloff')
-  let volumeFalloff = 50
-  if (falloffRaw !== null && falloffRaw !== '') {
-    const value = Number(falloffRaw)
-    if (!Number.isInteger(value) || value < 0 || value > 100) {
-      throw new Error(`invalid volumeFalloff "${falloffRaw}" (expected an integer 0..100)`)
-    }
-    volumeFalloff = value
-  }
-  const twiceRaw = params.get('twice')
-  let twice: number | null = null
-  if (twiceRaw !== null && twiceRaw !== '') {
-    if (twiceRaw !== '0' && twiceRaw !== '1') {
-      throw new Error(`invalid twice "${twiceRaw}" (expected 0 or 1)`)
-    }
-    twice = twiceRaw === '1' ? 1 : 0
-  }
-  const secondRaw = params.get('secondEmboss')
-  let secondEmboss: number | null = null
-  if (secondRaw !== null && secondRaw !== '') {
-    const value = Number(secondRaw)
-    if (!Number.isFinite(value) || value < -100 || value > 100) {
-      throw new Error(`invalid secondEmboss "${secondRaw}" (expected -100..100)`)
-    }
-    if (twice !== 1) {
-      throw new Error('--second-emboss on bristle-line needs --twice 1')
-    }
-    secondEmboss = value
-  }
-  return { volume, volumeFalloff, twice, secondEmboss }
+  return { edge: EDGE_LAYER_AMOUNT, falloff: EDGE_LAYER_FALLOFF, pickup: EDGE_LAYER_PICKUP }
 }
 
 /** ONE straight bristle-round stroke at the artist's parameters. `--over`
@@ -2146,41 +2061,17 @@ function bristleLineScript(
   strokeSize: number,
   mut: number = LINE_MUTATION_ID,
   over: boolean = false,
-  overrides?: {
-    edge: number | null
-    falloff: number | null
-    pickup: number | null
-    /** quick 261129-ip7 (Volume): the cross-section pair rides
-     *  `bristleLineParams`; `twice` / `secondEmboss` also drive the SECOND
-     *  pass below (the erode-mirror and film-idempotence bars). */
-    volume?: number | null
-    volumeFalloff?: number | null
-    twice?: number | null
-    secondEmboss?: number | null
-  },
+  overrides?: { edge: number | null; falloff: number | null; pickup: number | null },
 ): readonly ScriptEntry[] {
-  // quick 261129-ip7 (Volume): `--emboss` became an operand of THIS scene —
-  // the relief-dome and erode-mirror bars paint one stroke at two emboss
-  // values. Absent writes NO key, so every committed baseline keeps the
-  // record's exact bag (the census's `feather` precedent).
-  const emboss = readEmboss()
-  const stroke = (capture: boolean, embossValue: number | undefined): ScriptEntry => ({
+  const judged: ScriptEntry = {
     color: LINE_COLOR,
     points: straightLine(LINE_Y),
     mutationId: mut,
     params: bristleLineParams(body, strokeSize, overrides),
     brushId: 'bristle-round',
-    ...(embossValue === undefined ? {} : { emboss: embossValue }),
-    ...(capture ? { captureLine: true } : {}),
-  })
-  // `--twice 1`: the identical stroke a SECOND time — the first entry carries
-  // no `captureLine`, the final judged entry alone carries it, so every
-  // existing echo/capture site keeps reading ONE judged entry.
-  const strokes: ScriptEntry[] =
-    overrides?.twice === 1
-      ? [stroke(false, emboss), stroke(true, overrides.secondEmboss ?? emboss)]
-      : [stroke(true, emboss)]
-  return over ? [bristleLineOverEntry(), ...strokes] : strokes
+    captureLine: true,
+  }
+  return over ? [bristleLineOverEntry(), judged] : [judged]
 }
 
 /** 2026-11-22: the across band the line profile samples, in document pixels
@@ -3876,73 +3767,6 @@ function readEdgeDocFields(engine: WatercolorEngine, sheet: number, rect: EdgeRe
     b,
     cover: read(it.cover.read.views[0]!, 1),
     relief: read(it.relief.views[0]!, 1),
-  }
-}
-
-/** quick 261129-ip7 (Volume): the cross-section readout — one row per across
- *  offset over the bristle-line support, each row the mean over the profile
- *  columns of the committed film:
- *    k      = the 7-channel absorbance mean (absorbBand's law)
- *    s      = the b.w channel — the deposit's scattering S
- *    cover  = the cover channel (the base-replacement weight)
- *    relief = the signed relief height
- *  Plus `radiusPx` (the shared scripted-footprint law) and `anchorPx` — the
- *  visual edge `BRISTLE_LAYER_EDGE · radiusPx`, where the profile bottoms at
- *  exactly 1. The Volume driver compares rows against their twin cells. */
-function volumeMetrics(
-  engine: WatercolorEngine,
-  bag: Record<string, number>,
-  strokeSize: number,
-  sheet: number,
-): Record<string, unknown> {
-  const centre = Math.round(LINE_Y * sheet)
-  const rect: EdgeRect = {
-    x0: Math.round(LINE_PROFILE_X0 * sheet),
-    x1: Math.round(LINE_PROFILE_X1 * sheet),
-    y0: Math.max(0, centre - LINE_BAND_PX),
-    y1: Math.min(sheet, centre + LINE_BAND_PX + 1),
-  }
-  const fields = readEdgeDocFields(engine, sheet, rect)
-  const width = fields.width
-  const rows: Array<{ o: number; cover: number; k: number; s: number; relief: number }> = []
-  for (let o = -LINE_BAND_PX; o <= LINE_BAND_PX; o += 1) {
-    const gy = centre + o
-    if (gy < rect.y0 || gy >= rect.y1) continue
-    // readHalf rows are bottom-up: row 0 is the rect's y0.
-    const r = gy - rect.y0
-    let kSum = 0
-    let sSum = 0
-    let coverSum = 0
-    let reliefSum = 0
-    for (let x = 0; x < width; x += 1) {
-      const i = r * width + x
-      const i4 = i * 4
-      kSum +=
-        (fields.a[i4]! +
-          fields.a[i4 + 1]! +
-          fields.a[i4 + 2]! +
-          fields.a[i4 + 3]! +
-          fields.b[i4]! +
-          fields.b[i4 + 1]! +
-          fields.b[i4 + 2]!) /
-        7
-      sSum += fields.b[i4 + 3]!
-      coverSum += fields.cover[i]!
-      reliefSum += fields.relief[i]!
-    }
-    rows.push({
-      o,
-      cover: round6(coverSum / width),
-      k: round6(kSum / width),
-      s: round6(sSum / width),
-      relief: round6(reliefSum / width),
-    })
-  }
-  const radiusPx = scriptedRadiusPx(bag, strokeSize, sheet)
-  return {
-    radiusPx: round2(radiusPx),
-    anchorPx: round2(BRISTLE_LAYER_EDGE * radiusPx),
-    rows,
   }
 }
 
@@ -9030,35 +8854,6 @@ function featherNoiseFeatures(
   return runLengths(flags).filter((n) => n >= FN_FEATURE_RUN_MIN_PX).length
 }
 
-/** The ENGINE's footprint law (Engine.sizeMult / brushRadius) for a scripted
- *  `straightLine` stroke of the bristle-round preset, with the SAME inputs the
- *  scene hands the engine. The scripted stroke carries no maxRadius
- *  (scriptScale 1), `speedThin` 0 makes the speed term exactly 1, and the
- *  pressure is `straightLine`'s constant. `strokeSize / 2` would describe a
- *  fraction of the mark and is FORBIDDEN here.
- *  quick 261129-ip7 (Volume): shared by feather-noise and the Volume
- *  cross-section readout so the radius and its anchor are ONE law. */
-function scriptedRadiusPx(
-  bag: Record<string, number>,
-  strokeSize: number,
-  sheet: number,
-): number {
-  const preset = BRUSH_PRESETS.find((candidate) => candidate.id === 'bristle-round')
-  if (!preset) throw new Error('the bristle-round preset is missing')
-  const engineSize = toEngineParams(bag).size ?? sizeToEngineScale(strokeSize)
-  const pressure = Math.min(Math.max(FN_SAMPLE_PRESSURE, 0), 1)
-  const t = Math.pow(pressure, preset.pressureSize)
-  const speedTerm = Math.min(Math.max(1 - 0 * preset.speedThin, 0.4), 1)
-  const scriptScale = 1
-  const radiusHeights =
-    (preset.size[0] + (preset.size[1] - preset.size[0]) * t) *
-    speedTerm *
-    Math.pow(3, (engineSize - 0.5) * 2) *
-    scriptScale *
-    0.8
-  return radiusHeights * sheet
-}
-
 /** The scene's whole readout. Pure measurement: every threshold and constant
  *  above is a reading definition, never a render input. */
 function featherNoiseMetrics(
@@ -9073,17 +8868,25 @@ function featherNoiseMetrics(
   const dh = transparent.height
   const dw = transparent.width
 
-  // radiusPx: the shared scripted-footprint law (`scriptedRadiusPx`).
-  const radiusPx = scriptedRadiusPx(bag, strokeSize, dh)
-  // The engine's uHalfWidthPx = uRadius · uSheet.y — the same quantity.
-  const halfWidthPx = radiusPx
-  // The radius law's own inputs, restated for the `inputs` echo below. The
-  // LAW lives once in `scriptedRadiusPx`; these are readings, never render
-  // inputs (quick 261129-ip7 extracted the radius and left these echo
-  // references behind).
+  // radiusPx: the ENGINE's footprint law (Engine.sizeMult / brushRadius) with
+  // the SAME inputs the scene hands the engine. The scripted stroke carries no
+  // maxRadius (scriptScale 1), `speedThin` 0 makes the speed term exactly 1,
+  // and the pressure is `straightLine`'s constant. `strokeSize / 2` would
+  // describe a fraction of the mark and is FORBIDDEN here.
   const engineSize = toEngineParams(bag).size ?? sizeToEngineScale(strokeSize)
   const pressure = Math.min(Math.max(FN_SAMPLE_PRESSURE, 0), 1)
+  const t = Math.pow(pressure, preset.pressureSize)
+  const speedTerm = Math.min(Math.max(1 - 0 * preset.speedThin, 0.4), 1)
   const scriptScale = 1
+  const radiusHeights =
+    (preset.size[0] + (preset.size[1] - preset.size[0]) * t) *
+    speedTerm *
+    Math.pow(3, (engineSize - 0.5) * 2) *
+    scriptScale *
+    0.8
+  const radiusPx = radiusHeights * dh
+  // The engine's uHalfWidthPx = uRadius · uSheet.y — the same quantity.
+  const halfWidthPx = radiusPx
 
   // The feather band, from the shipped constants: the shader's
   // `featherStart = uFeatherEdge · (1 − mix(uFeatherMin, uFeatherReach, uFeather))`.
@@ -9693,9 +9496,6 @@ function run(
     // profiled from the engine's own readbacks, so its wall clock is capture
     // time (subtracted from bakeMs), never medium cost.
     const lineSurfaces: Record<string, unknown> = {}
-    // quick 261129-ip7 (Volume): the committed cross-section rows beside the
-    // profile set — the Volume driver's film K/S/cover/relief per across row.
-    const volumeSurfaces: Record<string, unknown> = {}
     const lineCapture = (surface: string) => {
       // quick 261126-v8j (Spec 11): the feather-noise scene paints the SAME
       // bristle-line geometry, so the across profiles are its measurement
@@ -9716,17 +9516,6 @@ function run(
         ;(set as Record<string, unknown>)['blend'] = blendProfileSet(engine, strokeSize)
       }
       lineSurfaces[surface] = set
-      // quick 261129-ip7 (Volume): the judged entry's own bag drives the
-      // radius law — the same entry `paramsEcho` reports. The readout rides
-      // THIS scene only (feather-noise shares the stroke but not the rows).
-      if (scenario === 'bristle-line') {
-        volumeSurfaces[surface] = volumeMetrics(
-          engine,
-          paramsBag(script.find((entry) => entry.captureLine) ?? script[0]!),
-          strokeSize,
-          sheet,
-        )
-      }
       captureMs += performance.now() - start
     }
     // quick 261123-hr5: the signed-emboss readings — the impasto's band and the
@@ -10280,9 +10069,6 @@ function run(
             lineBodyOverride: body ?? 0,
             recordBody: MEDIUMS.find((medium) => medium.id === 'acrylic')?.params.body ?? null,
             lineSurfaces,
-            // quick 261129-ip7 (Volume): the committed cross-section rows per
-            // surface (radius / anchor / film K/S/cover/relief).
-            volumeSurfaces,
             bristleDump: bristleReservoir(engine),
             pngTransparent: transparentCanvas.toDataURL('image/png'),
             pngCoverage: engine.exportCanvas('coverage').toDataURL('image/png'),

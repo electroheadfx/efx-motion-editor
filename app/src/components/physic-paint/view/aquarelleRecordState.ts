@@ -135,19 +135,6 @@ export interface AquarelleGlobalParams {
   edgeBlur: number;
   edgeBlurFalloff: number;
   /**
-   * Quick 261129-ip7: the Volume pair, 0..100. `volume` domes the bristle
-   * cross-section — the gather profile is `1 + volume·(1 − shape)` on the
-   * shared `volumeProfile` (1 at the visual edge, 1 + gain at the centre),
-   * applied to the film's K/S and the relief alike; `volumeFalloff` sets the
-   * depth reach from the silhouette through the ONE `edgeFalloffExponent`
-   * map (50 the neutral band, shared with Feather falloff). Both ride the
-   * record loop and the selection write allowlist. Volume 0 is neutral by
-   * branch — the profile returns exactly 1 and a pre-milestone bag replays
-   * byte-identically.
-   */
-  volume: number;
-  volumeFalloff: number;
-  /**
    * Spec 11 (Feather noise / Feather falloff): the break-up pair, 0..100.
    * `featherNoise` is the artist's scale — 0 is a clean edge, 20 the
    * delivered base look (the neutral program and the default), then light at
@@ -197,8 +184,6 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'edgeFalloff',
   'edgeBlur',
   'edgeBlurFalloff',
-  'volume',
-  'volumeFalloff',
   'featherNoise',
   'featherFalloff',
   'fiberWarp',
@@ -230,10 +215,6 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   // quick 261128-r9p: blur 0 is the neutral gate, falloff 50 the neutral band.
   edgeBlur: 0,
   edgeBlurFalloff: 50,
-  // quick 261129-ip7: volume 0 is the neutral profile branch, falloff 50 the
-  // neutral depth band (the ONE edgeFalloffExponent map).
-  volume: 0,
-  volumeFalloff: 50,
   // Spec 11 re-index (2026-11-27k): 20 is the delivered base look (neutral
   // program); falloff 50 is the linear opening shape.
   featherNoise: 20,

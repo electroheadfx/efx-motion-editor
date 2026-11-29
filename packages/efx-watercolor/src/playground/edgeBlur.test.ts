@@ -508,7 +508,7 @@ describe('the data surface: two canonical keys, two medium keys, two acrylic row
     expect(PARAMS_SOURCE.includes('edgeBlurFalloff: clamp01(num(p.edgeBlurFalloff, d.edgeBlurFalloff) / 100),')).toBe(true)
   })
 
-  it('adds both keys to the twenty-two-key medium record', () => {
+  it('adds both keys to the twenty-key medium record', () => {
     expect(MEDIUMS_SOURCE.includes('edgeBlur: 0,')).toBe(true)
     expect(MEDIUMS_SOURCE.includes('edgeBlurFalloff: 50,')).toBe(true)
     expect(MEDIUMS_SOURCE.includes('edgeBlur: DEFAULT_CANONICAL_PARAMS.edgeBlur,')).toBe(true)

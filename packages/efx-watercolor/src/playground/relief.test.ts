@@ -458,11 +458,7 @@ describe('bristleReliefFS — thickness follows the real bristle mark', () => {
     expect(relief).toContain('${BRISTLE_GATHER}')
     expect(relief).toContain('uniform float uAmount;')
     expect(relief).toContain('float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);')
-    // quick 261129-ip7 (Volume): the thickness rides the SAME cross-section
-    // profile as the film — a rounded ridge; the signed uAmount (emboss /
-    // erode) is untouched, so removal stays centre-weighted by the same dome.
-    expect(relief).toContain('float volume = volumeProfile(abs(q.x));')
-    expect(relief).toContain('o0 = vec4(uAmount * a * volume);')
+    expect(relief).toContain('o0 = vec4(uAmount * a);')
     expect(relief).not.toContain('layout(location=1)')
     // The deposit's own square cull, never a wider stamp rect.
     expect(relief).toContain('if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;')

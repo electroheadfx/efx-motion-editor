@@ -637,11 +637,9 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     // 2026-11-28 (Fibers): the deposit's S rides the SAME fiber lane as the
     // gathered absorbance — one film factor, so a drawn lane thins the film
     // instead of desaturating it (K/S is preserved).
-    // quick 261129-ip7 (Volume): S also rides the gather's cross-section
-    // profile — K and S lift by the same factor, so the hue is preserved.
     expectContains(
       deposit,
-      'oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx) * volume);',
+      'oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx));',
     )
     // The old additive law is gone: no bare `uAmount` multiply remains.
     expectNotContains(deposit, 'uAmount')
@@ -1468,7 +1466,7 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     expectContains(d, 'oA = cA * a;')
     expectContains(
       d,
-      'oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx) * volume);',
+      'oB = vec4(cB * a, uScatter * a * fiberLane(g.nearest, uAlongPx + q.y * uHalfWidthPx));',
     )
     const c = cover()
     expectContains(c, 'if (uSmear > 0.0) {')

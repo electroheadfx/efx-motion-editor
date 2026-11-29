@@ -1,7 +1,7 @@
 // ============================================================
 //  Medium records (Phase 64, MED-07 / MED-08 / MED-09).
 //
-//  The two built-ins are plain frozen data over exactly the twenty-two
+//  The two built-ins are plain frozen data over exactly the twenty
 //  medium keys. Everything here is restated as literals — the
 //  amendment table, the key list, the display names — so a dropped
 //  key or a drifted number fails the pin instead of moving it.
@@ -12,9 +12,9 @@ import { DEFAULT_CANONICAL_PARAMS } from './params'
 import { DEFAULT_MEDIUM_ID, MEDIUM_IDS, MEDIUMS, mediumById } from './mediums'
 import { bodyCurve } from './scattering'
 
-// The twenty-two medium keys: the amendment table's column order, then
+// The twenty medium keys: the amendment table's column order, then
 // 64-22's four (D-22 / §3.1 / §6), Spec 10's pair, quick 261128-r9p's
-// edge-blur pair, quick 261129-ip7's volume pair and Spec 11's pair.
+// edge-blur pair and Spec 11's pair.
 const MEDIUM_KEYS = [
   'water',
   'load',
@@ -34,8 +34,6 @@ const MEDIUM_KEYS = [
   'edgeFalloff',
   'edgeBlur',
   'edgeBlurFalloff',
-  'volume',
-  'volumeFalloff',
   'featherNoise',
   'featherFalloff',
 ] as const
@@ -67,7 +65,7 @@ describe('medium records', () => {
     expect(mediumById('graphite')).toBeNull()
   })
 
-  it('carries exactly the twenty-two medium keys and never size or lift', () => {
+  it('carries exactly the twenty medium keys and never size or lift', () => {
     expect(MEDIUMS).toHaveLength(2)
     for (const medium of MEDIUMS) {
       expect(Object.keys(medium.params).sort(), `${medium.id} keys`).toEqual(
@@ -106,10 +104,6 @@ describe('medium records', () => {
       // blur 0 keeps the layer gate closed, falloff 50 is the neutral band.
       edgeBlur: 0,
       edgeBlurFalloff: 50,
-      // quick 261129-ip7: the volume pair derives the neutral defaults —
-      // volume 0 keeps the profile branch closed, falloff 50 the band.
-      volume: 0,
-      volumeFalloff: 50,
       // Spec 11 re-index (2026-11-27k): 20 is the neutral base look and its
       // falloff is the shipped 50 — the canonical pair, derived for the
       // neutral record.
@@ -142,10 +136,6 @@ describe('medium records', () => {
       // literally — blur 0 / falloff 50, the neutral band.
       edgeBlur: 0,
       edgeBlurFalloff: 50,
-      // quick 261129-ip7: the acrylic record states the volume pair
-      // literally — volume 0 / falloff 50, the neutral band.
-      volume: 0,
-      volumeFalloff: 50,
       // Spec 11 re-index: the acrylic record starts on the shipped base look
       // — noise 20 is the neutral program, falloff 50 the linear shape.
       featherNoise: 20,
@@ -226,11 +216,6 @@ describe('medium records', () => {
     expect(recordOf('watercolor').params.edgeBlur).toBe(DEFAULT_CANONICAL_PARAMS.edgeBlur)
     expect(recordOf('watercolor').params.edgeBlurFalloff).toBe(
       DEFAULT_CANONICAL_PARAMS.edgeBlurFalloff,
-    )
-    // quick 261129-ip7: and so does the volume pair.
-    expect(recordOf('watercolor').params.volume).toBe(DEFAULT_CANONICAL_PARAMS.volume)
-    expect(recordOf('watercolor').params.volumeFalloff).toBe(
-      DEFAULT_CANONICAL_PARAMS.volumeFalloff,
     )
   })
 

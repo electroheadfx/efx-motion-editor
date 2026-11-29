@@ -378,7 +378,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>] [--volume <0..100>] [--volume-falloff <0..100>] [--twice <0|1>] [--second-emboss <-100..100>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur; --volume / --volume-falloff / --twice / --second-emboss on --scenario bristle-line)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -760,58 +760,6 @@ const noise = readEndPercent('--noise', ['feather-noise'])
 // another control.
 const blur = readEndPercent('--blur', ['edge-blur'])
 const blurFalloff = readEndPercent('--blur-falloff', ['edge-blur'])
-// quick 261129-ip7 (Volume): the brush cross-section operands on the
-// bristle-line scene — the pair (`volume`, `volume-falloff` default 50) plus
-// the second-pass cells (`twice`, `second-emboss`). Each is read through its
-// own path with its own refusal message, so a typo can never silently paint
-// another control. The pair and the second pass are ONE operand set:
-// `--volume-falloff` / `--twice` refuse without `--volume`, and
-// `--second-emboss` refuses without `--twice 1` (the --falloff / --edge
-// coupling idiom).
-const volume = readEndPercent('--volume', ['bristle-line'])
-const volumeFalloff = readEndPercent('--volume-falloff', ['bristle-line'])
-if (volumeFalloff !== undefined && volume === undefined) {
-  console.error('--volume-falloff on bristle-line needs --volume (the pair is one operand set)')
-  process.exit(1)
-}
-const readVolumeToggle = (flagName) => {
-  const flag = args.indexOf(flagName)
-  const raw = flag >= 0 ? args[flag + 1] : undefined
-  if (raw === undefined) return undefined
-  if (raw !== '0' && raw !== '1') {
-    console.error(`invalid ${flagName} "${raw}" (expected 0 or 1)`)
-    process.exit(1)
-  }
-  if (scenario !== 'bristle-line') {
-    console.error(`${flagName} is only valid with --scenario bristle-line`)
-    process.exit(1)
-  }
-  if (volume === undefined) {
-    console.error(`${flagName} on bristle-line needs --volume`)
-    process.exit(1)
-  }
-  return Number(raw)
-}
-const twice = readVolumeToggle('--twice')
-const secondEmbossFlag = args.indexOf('--second-emboss')
-const secondEmbossRaw = secondEmbossFlag >= 0 ? args[secondEmbossFlag + 1] : undefined
-let secondEmboss
-if (secondEmbossRaw !== undefined) {
-  const value = Number(secondEmbossRaw)
-  if (!Number.isFinite(value) || value < -100 || value > 100) {
-    console.error(`invalid --second-emboss "${secondEmbossRaw}" (expected -100..100)`)
-    process.exit(1)
-  }
-  if (scenario !== 'bristle-line') {
-    console.error('--second-emboss is only valid with --scenario bristle-line')
-    process.exit(1)
-  }
-  if (twice !== 1) {
-    console.error('--second-emboss on bristle-line needs --twice 1')
-    process.exit(1)
-  }
-  secondEmboss = value
-}
 // quick 261128-r9p: the region-only core spec — the sweep driver passes the
 // combination's own radius and reach so a blur-0 comparison capture digests
 // the SAME texel set (R never changes a rendered byte; it only selects the
@@ -937,14 +885,7 @@ const pageQuery =
   (blurFalloff === undefined ? '' : `&blurFalloff=${blurFalloff}`) +
   (coreRadius === undefined ? '' : `&coreRadius=${coreRadius}`) +
   (coreReach === undefined ? '' : `&coreReach=${coreReach}`) +
-  (coreMargin === undefined ? '' : `&coreMargin=${coreMargin}`) +
-  // quick 261129-ip7: the Volume operands ride this explicit enumeration (the
-  // --noise precedent) — parsed but not forwarded never reaches the page, and
-  // every volume cell would render at Volume 0.
-  (volume === undefined ? '' : `&volume=${volume}`) +
-  (volumeFalloff === undefined ? '' : `&volumeFalloff=${volumeFalloff}`) +
-  (twice === undefined ? '' : `&twice=${twice}`) +
-  (secondEmboss === undefined ? '' : `&secondEmboss=${secondEmboss}`)
+  (coreMargin === undefined ? '' : `&coreMargin=${coreMargin}`)
 const resultPath = join(outDir, `${gate}.json`)
 
 const esbuildCandidates = [

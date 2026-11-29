@@ -66,7 +66,7 @@ describe('toEngineParams', () => {
     expect(toEngineParams({ water: 50, load: 25, flow: 100, bleed: 0, dry: 75, edge: 60, granulation: 40 }))
       // 2026-11-28 (Fibers): fiberWarp 100 gives the shipped displacement
       // (1.0); the three fiber arms default 0.
-      .toEqual({ size: 12 / 32, water: 0.5, load: 0.25, flow: 1, bleed: 0, dry: 0.75, edge: 0.6, granulation: 0.4, lift: 0.22, viscosity: 0, body: 0, emboss: 0, feather: 0, pickup: 1, refill: 0.6, edgeFade: 0, edgeFalloff: 0.5, edgeBlur: 0, edgeBlurFalloff: 0.5, volume: 0, volumeFalloff: 0.5, featherNoise: 0.2, featherFalloff: 0.5, fiberWarp: 1, fiberLine: 0, fiberCell: 0, fiberValue: 0, wetSeconds: 7 });
+      .toEqual({ size: 12 / 32, water: 0.5, load: 0.25, flow: 1, bleed: 0, dry: 0.75, edge: 0.6, granulation: 0.4, lift: 0.22, viscosity: 0, body: 0, emboss: 0, feather: 0, pickup: 1, refill: 0.6, edgeFade: 0, edgeFalloff: 0.5, edgeBlur: 0, edgeBlurFalloff: 0.5, featherNoise: 0.2, featherFalloff: 0.5, fiberWarp: 1, fiberLine: 0, fiberCell: 0, fiberValue: 0, wetSeconds: 7 });
   });
 
   // Phase 64 (v2.2.0): Body and Emboss join the medium bag. 0 is neutral —
@@ -242,43 +242,6 @@ describe('toEngineParams', () => {
     expect(DEFAULT_CANONICAL_PARAMS.edgeBlurFalloff).toBe(50);
     expect(DEFAULT_PARAMS.edgeBlur).toBe(0);
     expect(DEFAULT_PARAMS.edgeBlurFalloff).toBe(0.5);
-  });
-
-  // quick 261129-ip7 (Volume / Volume falloff): two more canonical 0..100
-  // globals through the same clamp01 table. Volume 0 is the neutral default
-  // (the shader's amplitude guard returns exactly 1.0); falloff 50 is the
-  // linear dome.
-  it('maps the Volume and Volume falloff globals 0..100 onto the 0..1 medium bag', () => {
-    expect(toEngineParams({ volume: 0 }).volume).toBe(0);
-    expect(toEngineParams({ volume: 40 }).volume).toBe(0.4);
-    expect(toEngineParams({ volume: 100 }).volume).toBe(1);
-    // T-261129-ip7-01: out-of-track values are clamped in the ONE mapping.
-    expect(toEngineParams({ volume: 250 }).volume).toBe(1);
-    expect(toEngineParams({ volume: -40 }).volume).toBe(0);
-    expect(toEngineParams({ volumeFalloff: 0 }).volumeFalloff).toBe(0);
-    expect(toEngineParams({ volumeFalloff: 50 }).volumeFalloff).toBe(0.5);
-    expect(toEngineParams({ volumeFalloff: 100 }).volumeFalloff).toBe(1);
-    expect(toEngineParams({ volumeFalloff: 250 }).volumeFalloff).toBe(1);
-    expect(toEngineParams({ volumeFalloff: -40 }).volumeFalloff).toBe(0);
-  });
-
-  it('replays a stroke without the volume keys at the neutral defaults (volume 0, falloff 50)', () => {
-    expect(toEngineParams({ water: 50 }).volume).toBe(0);
-    expect(toEngineParams(undefined).volume).toBe(0);
-    // T-261129-ip7-02: non-finite values fall back through num(), never NaN.
-    expect(toEngineParams({ volume: Number.NaN }).volume).toBe(0);
-    expect(toEngineParams({ volume: Number.POSITIVE_INFINITY }).volume).toBe(0);
-    expect(toEngineParams({ water: 50 }).volumeFalloff).toBe(0.5);
-    expect(toEngineParams(undefined).volumeFalloff).toBe(0.5);
-    expect(toEngineParams({ volumeFalloff: Number.NaN }).volumeFalloff).toBe(0.5);
-    expect(toEngineParams({ volumeFalloff: Number.NEGATIVE_INFINITY }).volumeFalloff).toBe(0.5);
-  });
-
-  it('declares Volume 0 and Volume falloff 50 in the canonical and engine bags', () => {
-    expect(DEFAULT_CANONICAL_PARAMS.volume).toBe(0);
-    expect(DEFAULT_CANONICAL_PARAMS.volumeFalloff).toBe(50);
-    expect(DEFAULT_PARAMS.volume).toBe(0);
-    expect(DEFAULT_PARAMS.volumeFalloff).toBe(0.5);
   });
 
   // Spec 11 (feather noise and feather falloff): two canonical 0..100 globals
