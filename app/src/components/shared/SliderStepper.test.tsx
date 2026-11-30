@@ -461,6 +461,13 @@ describe('studio bar variant (quick 261130-i74)', () => {
 
     expect(byClass(tree, 'slider-stepper-knob')).toBeUndefined();
     expect(byClass(tree, 'slider-stepper-track-line')).toBeUndefined();
+
+    // UAT round 6: the fill carries a bevel — light top/right, dark bottom/left.
+    const fillRule = cssRuleBody('.slider-stepper-progress-studio');
+    expect(fillRule, 'the fill bevel rule ships').toBeTruthy();
+    for (const hex of ['#969696', '#8f8f8f', '#636363']) {
+      expect(fillRule, `the bevel keeps ${hex}`).toContain(hex);
+    }
   });
 
   it('flanks the box with the cells — outside it, at the bar height (UAT 2026-11-30)', () => {

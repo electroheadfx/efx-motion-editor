@@ -3947,6 +3947,16 @@ button.destructive {
   color: #dfe5ec;
 }
 
+/* UAT 2026-11-30: the fill carries a bevel — light on the top/right, dark on
+   the bottom/left — so the grey progress reads as a raised bar. */
+.slider-stepper-progress-studio {
+  box-sizing: border-box;
+  border-top: 1px solid #969696;
+  border-bottom: 1px solid #636363;
+  border-right: 1px solid #8f8f8f;
+  border-left: 1px solid #636363;
+}
+
 /* UAT 2026-11-30: hover reads blue (the Studio icon-button recipe), not gray. */
 .slider-stepper-cell-studio:hover:not(:disabled) {
   border-color: #6f90ff;
