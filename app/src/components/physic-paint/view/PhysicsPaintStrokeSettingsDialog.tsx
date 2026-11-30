@@ -1209,8 +1209,10 @@ export function PhysicsPaintStrokeSettingsDialog({
                     stored value is resolved read-only (a stale colour renders
                     All with no write). Platform note: a native HTML <option>
                     cannot paint a swatch inside a WKWebView menu, so the chip
-                    beside the select carries the EFFECTIVE colour — never
-                    replace this select with a custom listbox. */}
+                    beside the select carries the ACTIVE colour — never
+                    replace this select with a custom listbox. The chip mounts
+                    only while a colour filters: under All colors it was a
+                    hollow outline that read as a stray checkbox (live UAT). */}
                 <select
                   class="physics-paint-stroke-settings-select"
                   data-testid="stroke-settings-tool-filter"
@@ -1250,16 +1252,18 @@ export function PhysicsPaintStrokeSettingsDialog({
                 ) : null}
                 {colorOptions.length > 1 ? (
                   <>
-                    {/* quick 261130-k7o: the swatch CHIP carries the effective
-                        colour because a native option cannot (see guardrail). */}
-                    <span
-                      data-testid="stroke-settings-color-filter-swatch"
-                      class="physics-paint-stroke-settings-list-dot"
-                      aria-hidden="true"
-                      style={{
-                        backgroundColor: effectiveColor === 'all' ? 'transparent' : effectiveColor,
-                      }}
-                    />
+                    {/* quick 261130-k7o: the swatch CHIP carries the active
+                        colour because a native option cannot (see guardrail).
+                        Mounted only while a colour filters — under All colors
+                        it was a hollow outline that read as a checkbox. */}
+                    {effectiveColor === 'all' ? null : (
+                      <span
+                        data-testid="stroke-settings-color-filter-swatch"
+                        class="physics-paint-stroke-settings-list-dot"
+                        aria-hidden="true"
+                        style={{ backgroundColor: effectiveColor }}
+                      />
+                    )}
                     <select
                       class="physics-paint-stroke-settings-select"
                       data-testid="stroke-settings-color-filter"

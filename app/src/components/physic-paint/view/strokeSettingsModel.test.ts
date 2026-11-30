@@ -3043,13 +3043,9 @@ describe('261031-euf empty-selection stroke list dialog', () => {
       '#0000cc',
     ]);
 
-    // The chip carries the EFFECTIVE colour; All colors is transparent.
-    const swatch = findByTestId(tree, 'stroke-settings-color-filter-swatch')!;
-    expect(swatch.props['aria-hidden']).toBe('true');
-    expect(swatch.props.class).toContain('physics-paint-stroke-settings-list-dot');
-    expect(
-      (swatch.props.style as Record<string, unknown>).backgroundColor,
-    ).toBe('transparent');
+    // No chip under All colors: there is nothing to paint, and a hollow
+    // outline read as a stray checkbox (live UAT).
+    expect(findByTestId(tree, 'stroke-settings-color-filter-swatch')).toBeUndefined();
   });
 
   it('hides the colour select when the rows carry a single colour', () => {
@@ -3087,10 +3083,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(aquarelleStrokeColorFilter.value).toBe('all');
     const cleared = renderDialog(bundle);
     expect(strokeRows(cleared).length).toBe(3);
-    expect(
-      (findByTestId(cleared, 'stroke-settings-color-filter-swatch')!.props.style as
-        Record<string, unknown>).backgroundColor,
-    ).toBe('transparent');
+    expect(findByTestId(cleared, 'stroke-settings-color-filter-swatch')).toBeUndefined();
   });
 
   it('a stored colour the rows no longer offer renders as All and writes nothing', () => {

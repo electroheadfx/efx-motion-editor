@@ -1066,7 +1066,9 @@ describe('quick 261130-k7o — the Colors select in the List tab', () => {
     );
     expect(fine).toContain('<option value="all">{ALL_COLOR_FILTER_LABEL}</option>');
     expect(fine).toContain('<option key={color} value={color}>{color}</option>');
-    expect(fine).toContain("effectiveColor === 'all' ? 'transparent' : effectiveColor");
+    // The chip mounts only while a colour filters (no hollow square under All).
+    expect(fine).toContain("effectiveColor === 'all' ? null : (");
+    expect(fine).toContain('backgroundColor: effectiveColor');
   });
 
   it('keeps the type filter read-only and the platform note in the guardrail', () => {
