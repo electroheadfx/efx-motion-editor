@@ -443,6 +443,21 @@ reduce the sheen alone only through the spec constants. UAT approved live
 5. **Alpha is darkness.** `alpha = 1 - min(t)` in mode 4 and in
    `rasterAlpha.ts`; the coverage channel drives deposition, erode, the wet
    gate and the base-replacement weight — never display opacity.
+6. **Recover the durable base BEFORE the script mutation (2026-11-30).**
+   Every script edit — delete, move, appearance, transform, Apply, manual
+   re-render, undo/redo — must `ensureAquarelleDurableBase` on the PRE-edit
+   timeline. The recovery inverts the key payload against a bake of the
+   *current* timeline (`recoverAquarelleDurableBase`), so a post-edit bake
+   forges the base: the removed pigment stays in it, or — with every stroke
+   gone — `hasRecordedStrokes` flips false and the whole pre-edit payload is
+   PINNED as the base (`persistPin`). The publish composites `base x bake`,
+   so the edit resurrects in the cache while the live sheet (the raw bake)
+   shows it applied; when the recovery instead refuses after the bake, the
+   adopted sheet hides strokes the rolled-back script still owns. Delete was
+   the one handler that mutated first — the other five already recover before
+   their begin. A base already forged and persisted cannot be told apart from
+   a legitimate one; Trash/Clear on the frame drops the key's base entry so
+   the next stroke re-pins.
 </parity-rules>
 
 <sheet-cache>

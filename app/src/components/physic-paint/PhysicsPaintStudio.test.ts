@@ -3594,6 +3594,64 @@ describe('261022-pim aquarelle delete undo wiring', () => {
   });
 });
 
+// studio-delete-stroke-reappear (2026-11-30): the durable-base recovery
+// inverts the key payload against a bake of the CURRENT timeline, so it must
+// run BEFORE the delete mutates the script. Run after the delete already
+// removed the strokes it turns the deleted pigment into a forged base — and
+// with every stroke gone it pins the whole pre-delete payload as the base.
+// Either way the publish composites the strokes back while the live sheet
+// shows them gone (then a re-render collapses the other way: the script keeps
+// strokes the sheet and cache no longer show).
+describe('261130 delete recovers the durable base before it mutates the script', () => {
+  const deleteHandlerStart = studio.indexOf('const handleAquarelleDeleteStrokes = useCallback(');
+  const deleteHandlerEnd = studio.indexOf('const handleAquarelleMoveStrokes', deleteHandlerStart);
+  const deleteHandler = studio.slice(deleteHandlerStart, deleteHandlerEnd);
+
+  it('holds the delete gate across the recovery, then recovers before the edit', () => {
+    expect(deleteHandlerStart).toBeGreaterThan(-1);
+
+    const gateSite = deleteHandler.indexOf('setAquarelleDeleteInFlight(true);');
+    const ensureSite = deleteHandler.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const beginSite = deleteHandler.indexOf('const editId = beginAquarelleDeleteEdit(frameIds);');
+
+    expect(gateSite, 'the delete gate opens first').toBeGreaterThan(-1);
+    expect(ensureSite, 'the recovery still runs').toBeGreaterThan(-1);
+    expect(beginSite, 'the edit still begins').toBeGreaterThan(-1);
+    // 261130: the recovery reads the PRE-edit timeline. Its bake is the
+    // inversion's script side; a post-delete bake forges the base.
+    expect(ensureSite, 'the recovery precedes the mutation').toBeLessThan(beginSite);
+    // The whole window (recovery included) is single-flight: no second
+    // delete/replay can enter before this one mutates.
+    expect(gateSite, 'the gate covers the recovery').toBeLessThan(ensureSite);
+    // A navigated frame drops the delete instead of editing another frame.
+    const navigateSite = deleteHandler.indexOf('launchContextRef.current?.startFrame !== playFrame');
+    expect(navigateSite, 'the frame is re-checked after the await').toBeGreaterThan(ensureSite);
+    expect(navigateSite, 'the frame check gates the mutation').toBeLessThan(beginSite);
+    // An unprovable base fails closed BEFORE the script moves: aborting here
+    // is what keeps the sheet from baking the deleted state over a script the
+    // failure tail then rolls back.
+    const abortSite = deleteHandler.indexOf('if (!baseOk) {');
+    expect(abortSite, 'the refusal aborts before the mutation').toBeGreaterThan(ensureSite);
+    expect(abortSite, 'the refusal aborts before the mutation').toBeLessThan(beginSite);
+    expect(deleteHandler).toContain('AQUARELLE_LIFT_UNKNOWN_BASE_REFUSAL');
+    // The gate is released on every exit.
+    const finallyAt = deleteHandler.indexOf('} finally {');
+    expect(deleteHandler.indexOf('setAquarelleDeleteInFlight(false);', finallyAt))
+      .toBeGreaterThan(finallyAt);
+  });
+
+  it('reads Draft and the surface state after the recovery, never at the gesture', () => {
+    const ensureSite = deleteHandler.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const draftSite = deleteHandler.indexOf('draft = draftMode.peek();');
+    const selectSite = deleteHandler.indexOf('selectWasOn = aquarelleSelectMode.peek();');
+    const beginSite = deleteHandler.indexOf('const editId = beginAquarelleDeleteEdit(frameIds);');
+    expect(draftSite, 'Draft is read after the await').toBeGreaterThan(ensureSite);
+    expect(draftSite, 'Draft is read before the mutation').toBeLessThan(beginSite);
+    expect(selectSite, 'the pre-close surface state is still captured').toBeGreaterThan(ensureSite);
+    expect(selectSite, 'the pre-close surface state precedes the begin').toBeLessThan(beginSite);
+  });
+});
+
 // 261022-tv1: Cmd+drag stroke move. During the gesture the overlay writes
 // only the ghost signal; the release path is begin edit -> reset sheet ->
 // await the shared apply -> record on success -> raw rollback on failure.
@@ -3825,8 +3883,9 @@ describe('261024-mz5 Studio multi-select surface', () => {
     // on a true result.
     expect(studio).toContain('const handleAquarelleMoveStrokes = useCallback(async (');
     expect(studio).toContain('): Promise<boolean> => {');
-    // Frame filter before any mutation.
-    expect(studio).toContain('aquarelleStrokesOnFrame(ids, launchContextRef.current?.startFrame ?? 0)');
+    // Frame filter before any mutation (261130: the delete reads the frame
+    // ONCE into `playFrame`, so the filter and the base recovery agree).
+    expect(studio).toContain('const playFrame = launchContextRef.current?.startFrame ?? 0;\n    const frameIds = aquarelleStrokesOnFrame(ids, playFrame);');
     // The shared consume law passes the whole set.
     expect(scriptStrokeEdition).toContain('port.deleteStrokes(ids);');
     expect(scriptStrokeEdition).toContain('const ids = [...scriptSelectedStrokeIds.peek()];');
@@ -5899,7 +5958,12 @@ describe('quick 261101-o2m — every edit commits under Draft, the cache eye', (
   it('records and marks dirty on the Draft branch, keeping every Live reset/apply path', () => {
     for (const [handler, next] of handlers) {
       const region = regionOf(studio, `const ${handler} = useCallback`, next);
-      const draftAt = region.indexOf('const draft = draftMode.peek();');
+      // 261130: the delete reads Draft after its recovery await, so its read
+      // sits in the hoisted `let draft` (visible to the finally) rather than a
+      // gesture-time `const`.
+      const draftAt = handler.includes('Delete')
+        ? region.indexOf('draft = draftMode.peek();')
+        : region.indexOf('const draft = draftMode.peek();');
       const resetAt = region.indexOf('aquarelleResetSheetRef.current?.()');
       expect(draftAt, `${handler} reads the Draft state`).toBeGreaterThan(-1);
       expect(resetAt, `${handler} keeps the Live reset path`).toBeGreaterThan(draftAt);
@@ -5918,11 +5982,14 @@ describe('quick 261101-o2m — every edit commits under Draft, the cache eye', (
     }
   });
 
-  it('keeps the durable-base ensure at its Live index (delete after the begin, appearance/transform before it)', () => {
+  it('keeps the durable-base ensure at its Live index (delete, appearance and transform all recover before the begin)', () => {
     const deleteRegion = regionOf(studio, 'const handleAquarelleDeleteStrokes = useCallback', 'const handleAquarelleMoveStrokes');
-    // Live ordering, deliberately untouched by this quick.
-    expect(deleteRegion.indexOf('const editId = beginAquarelleDeleteEdit('))
-      .toBeLessThan(deleteRegion.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);'));
+    // 261130: the delete was the one edit that mutated first — the recovery
+    // then inverted the payload against the POST-delete bake and forged a
+    // durable base holding the deleted strokes. It now follows the same
+    // pre-begin law as appearance/transform (and the manual re-render).
+    expect(deleteRegion.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);'))
+      .toBeLessThan(deleteRegion.indexOf('const editId = beginAquarelleDeleteEdit('));
     // The delete Draft branch still applies the owner law the Live tail applies.
     expect(draftBranchOf(
       deleteRegion,
@@ -6270,20 +6337,23 @@ describe('quick 261101-o2m — review fixes: guarded track switch, delete close 
 
   it('WR-02: marks dirty with the commit and retries the auto-closed sheet after the flag clears', () => {
     const del = regionOf(studio, 'const handleAquarelleDeleteStrokes = useCallback', 'const handleAquarelleMoveStrokes');
-    // The surface state is captured BEFORE the begin can auto-close the sheet.
-    const selectReadAt = del.indexOf('const selectWasOn = aquarelleSelectMode.peek();');
+    // The surface state is captured AFTER the base recovery (Draft can change
+    // during that await) and BEFORE the begin can auto-close the sheet.
+    const selectReadAt = del.indexOf('selectWasOn = aquarelleSelectMode.peek();');
     const beginAt = del.indexOf('const editId = beginAquarelleDeleteEdit(frameIds);');
     expect(selectReadAt, 'the pre-close surface state is captured').toBeGreaterThan(-1);
     expect(beginAt).toBeGreaterThan(selectReadAt);
-    // Dirty is marked WITH the commit — before the shared in-flight flag and
-    // before the await, so the close exit can never observe clean pixels over
-    // a diverged script.
-    const dirtyAt = del.indexOf('if (draft) setDraftPixelsDirty(true);');
-    const inFlightAt = del.indexOf('setAquarelleDeleteInFlight(true);');
+    // 261130: the gate now opens at the gesture, BEFORE the recovery, so the
+    // close exit's settle is refused for the whole delete — including the
+    // recovery window. Dirty is still marked with the commit, in the same
+    // synchronous stack as the begin.
+    const gateAt = del.indexOf('setAquarelleDeleteInFlight(true);');
     const ensureAt = del.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const dirtyAt = del.indexOf('if (draft) setDraftPixelsDirty(true);');
+    expect(gateAt, 'the gate opens at the gesture').toBeGreaterThan(-1);
+    expect(ensureAt, 'the recovery runs under the gate').toBeGreaterThan(gateAt);
+    expect(beginAt, 'the mutation follows the recovery').toBeGreaterThan(ensureAt);
     expect(dirtyAt, 'the commit marks the divergence dirty synchronously').toBeGreaterThan(beginAt);
-    expect(inFlightAt, 'the in-flight flag is set after the mark').toBeGreaterThan(dirtyAt);
-    expect(ensureAt, 'the ensure stays after the begin').toBeGreaterThan(inFlightAt);
     // The retry: the dialog-close exit that was refused by this handler's own
     // flag re-runs after the flag clears, so no dirty Draft can be stranded
     // behind a closed sheet.
@@ -6311,12 +6381,15 @@ describe('quick 261101-o2m — review fixes: guarded track switch, delete close 
       expect(draftAt, `${handler} reads Draft after the await`).toBeGreaterThan(ensureAt);
       expect(region.indexOf('if (draft) {'), `${handler} branches on the fresh read`).toBeGreaterThan(draftAt);
     }
-    // The delete commits BEFORE its await, so its branch re-reads the live
-    // mode instead of reusing the entry read.
+    // 261130: the delete now recovers BEFORE it mutates, so its Draft read
+    // also moves after the await (the old order committed at the gesture and
+    // only re-read the live mode). The belt re-read stays.
     const del = regionOf(studio, 'const handleAquarelleDeleteStrokes = useCallback', 'const handleAquarelleMoveStrokes');
     const ensureAt = del.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const draftAt = del.indexOf('draft = draftMode.peek();');
     const rereadAt = del.indexOf('if (draft && draftMode.peek()) {');
-    expect(rereadAt, 'the delete re-reads Draft after the await').toBeGreaterThan(ensureAt);
+    expect(draftAt, 'the delete reads Draft after the await').toBeGreaterThan(ensureAt);
+    expect(rereadAt, 'the delete keeps the belt re-read').toBeGreaterThan(draftAt);
   });
 });
 

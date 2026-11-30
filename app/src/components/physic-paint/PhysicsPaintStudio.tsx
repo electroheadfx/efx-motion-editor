@@ -9454,40 +9454,60 @@ export function PhysicsPaintStudio() {
     if (isAquarelleDeleteInFlight()) return;
     // Stale ids never leak across frames: keep only live strokes of the
     // current edit frame before the batch edit.
-    const frameIds = aquarelleStrokesOnFrame(ids, launchContextRef.current?.startFrame ?? 0);
+    const playFrame = launchContextRef.current?.startFrame ?? 0;
+    const frameIds = aquarelleStrokesOnFrame(ids, playFrame);
     if (frameIds.length === 0) return;
-    // 261101-o2m (Draft): the entry read decides whether the commit below is a
-    // Draft divergence. A `.peek()` guard: the handler must not subscribe the
-    // Studio body.
-    const draft = draftMode.peek();
-    // 261101-o2m (WR-02): deleting the LAST stroke auto-closes the sheet, and
-    // that close exit settles while THIS handler owns the shared in-flight
-    // flag — a refusal with no retry. Remember the surface state so the
-    // `finally` can tell "closed by this delete" from "still open".
-    const selectWasOn = aquarelleSelectMode.peek();
-    // One delete = one edit with before/after script snapshots. The ledger
-    // records it only after the re-bake succeeds (Task 3).
-    const editId = beginAquarelleDeleteEdit(frameIds);
-    if (editId === null) return;
-    // 261101-o2m (WR-02): the begin ALREADY mutated the script (and may have
-    // closed the sheet). Mark the divergence dirty SYNCHRONOUSLY — before the
-    // in-flight flag and before the await — so no observer (the close exit's
-    // settle, `shouldDeferSave`, the D-07 open reset) can see a clean pixel
-    // state over a diverged script.
-    if (draft) setDraftPixelsDirty(true);
+    // 261130 (studio-delete-stroke-reappear): the shared edit gate opens
+    // BEFORE the durable-base recovery, so the whole delete — recovery
+    // included — is single-flight.
     setAquarelleDeleteInFlight(true);
     void (async () => {
+      let draft = false;
+      let selectWasOn = false;
       try {
         // The recorded timeline IS the script: replay it directly so a delete
         // keeps working after an Apply refresh clears the engine guide strokes.
-        const playFrame = launchContextRef.current?.startFrame ?? 0;
-        // 261028-k03d: recover a legacy key's missing durable base BEFORE the
-        // edit changes the script, or the publish fails closed. Kept at its
-        // Live index under Draft too (a fast no-op once the entry arm
-        // resolved the base) — Live parity, never a re-order.
-        await ensureAquarelleDurableBaseRef.current(playFrame);
-        // 261101-o2m (WR-03): re-read the mode AFTER the durable-base await.
-        // The entry read is not authoritative once a real bake has run — when
+        //
+        // 261028-k03d / 261130: recover a legacy key's missing durable base
+        // BEFORE the edit changes the script. The recovery inverts the key
+        // payload against a bake of the CURRENT timeline; run after the delete
+        // already removed the strokes, the deleted pigment becomes a forged
+        // base — and with every stroke gone the whole pre-delete payload is
+        // pinned as the base. The publish then composites the strokes back
+        // while the live sheet shows them gone.
+        const baseOk = await ensureAquarelleDurableBaseRef.current(playFrame);
+        // The recovery can run for seconds and the ids belong to `playFrame`:
+        // a navigated frame drops the delete instead of editing another one.
+        if (launchContextRef.current?.startFrame !== playFrame) return;
+        // An unprovable base would fail the publish closed only AFTER the
+        // sheet was reset and baked over a script the failure tail then rolls
+        // back — refuse now, while the script and the sheet are intact.
+        if (!baseOk) {
+          setLastError(AQUARELLE_LIFT_UNKNOWN_BASE_REFUSAL);
+          setApplyMessage(AQUARELLE_LIFT_UNKNOWN_BASE_REFUSAL);
+          setApplyStatus('error');
+          scriptApplyRefusalOwnedRef.current = true;
+          return;
+        }
+        // 261101-o2m (WR-03): the mode reads happen AFTER the await — the
+        // recovery bake can run long enough for Draft to change.
+        draft = draftMode.peek();
+        // 261101-o2m (WR-02): deleting the LAST stroke auto-closes the sheet,
+        // and that close exit settles while THIS handler owns the shared
+        // in-flight flag — the settle refuses and the `finally` retries it.
+        // Remember the surface state so the retry can tell "closed by this
+        // delete" from "still open".
+        selectWasOn = aquarelleSelectMode.peek();
+        // One delete = one edit with before/after script snapshots. The ledger
+        // records it only after the re-bake succeeds (Task 3).
+        const editId = beginAquarelleDeleteEdit(frameIds);
+        if (editId === null) return;
+        // 261101-o2m (WR-02): the begin ALREADY mutated the script (and may
+        // have closed the sheet). Mark the divergence dirty SYNCHRONOUSLY with
+        // the commit — the close exit's settle is refused by the gate held
+        // since the gesture, and the `finally` retries it once it clears.
+        if (draft) setDraftPixelsDirty(true);
+        // 261101-o2m (WR-03): re-read the mode after the recovery — when
         // Draft is no longer ON this falls through to the Live path below
         // instead of leaving stale pixels behind a Draft-OFF switch.
         if (draft && draftMode.peek()) {
