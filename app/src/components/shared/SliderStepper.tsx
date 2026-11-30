@@ -237,12 +237,23 @@ const TRACK_STYLE: CSSProperties = {
   cursor: 'pointer',
 };
 
-/** quick 261130-i74: the Studio bar — one box with a percentage fill layer. */
+/**
+ * quick 261130-i74: the Studio bar — one box with a percentage fill layer.
+ * UAT 2026-11-30 (round 2): squared so it butts flush against the two cells
+ * and the three pieces read as ONE control.
+ */
 const BAR_STUDIO_STYLE: CSSProperties = {
   ...BAR_STYLE,
   position: 'relative',
   overflow: 'hidden',
   padding: 0,
+  borderRadius: 0,
+};
+
+/** The studio row closes the gaps — the cells touch the bar. */
+const BAR_ROW_STUDIO_STYLE: CSSProperties = {
+  ...BAR_ROW_STYLE,
+  gap: 0,
 };
 
 /** The fill sits behind the track (z-index 1). */
@@ -274,6 +285,22 @@ const CELL_STUDIO_STYLE: CSSProperties = {
   cursor: 'pointer',
   userSelect: 'none',
   touchAction: 'none',
+};
+
+/**
+ * UAT 2026-11-30 (round 2): the cell that meets the bar drops its inner
+ * radius and its inner border, so the pair reads as one seamless control.
+ */
+const MINUS_STUDIO_EDGE: CSSProperties = {
+  borderTopRightRadius: 0,
+  borderBottomRightRadius: 0,
+  borderRightWidth: 0,
+};
+
+const PLUS_STUDIO_EDGE: CSSProperties = {
+  borderTopLeftRadius: 0,
+  borderBottomLeftRadius: 0,
+  borderLeftWidth: 0,
 };
 
 /** The studio track is the bare gesture surface — no line, no knob. */
@@ -641,7 +668,11 @@ export function SliderStepper({
       <button
         type="button"
         class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
-        style={studioBar ? CELL_STUDIO_STYLE : CELL_STYLE}
+        style={
+          studioBar
+            ? { ...CELL_STUDIO_STYLE, ...(minus ? MINUS_STUDIO_EDGE : PLUS_STUDIO_EDGE) }
+            : CELL_STYLE
+        }
         tabIndex={-1}
         disabled={disabled || atPresetEnd(delta)}
         aria-label={`${minus ? 'Decrease' : 'Increase'} ${ariaLabel}`}
@@ -734,7 +765,7 @@ export function SliderStepper({
           {...(commitOnInput ? { onInput: handleLiveInput } : {})}
         />
       </div>
-      <div class="slider-stepper-bar-row" style={BAR_ROW_STYLE}>
+      <div class="slider-stepper-bar-row" style={studioBar ? BAR_ROW_STUDIO_STYLE : BAR_ROW_STYLE}>
         {studioBar ? minusCell : null}
         <div
           class={studioBar ? 'slider-stepper-bar slider-stepper-bar-studio' : 'slider-stepper-bar'}

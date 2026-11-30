@@ -480,6 +480,22 @@ describe('studio bar variant (quick 261130-i74)', () => {
 
     expect(styleOf(bar).height).toBe('22px');
     for (const node of cellsOf(tree)) expect(styleOf(node).height).toBe('22px');
+
+    // UAT round 2: the three pieces butt together as ONE control — no gap, no
+    // rounded inner corners, no inner border seam.
+    expect(styleOf(row).gap).toBe(0);
+    expect(styleOf(bar).borderRadius).toBe(0);
+    const [minus, plus] = cellsOf(tree);
+    expect(styleOf(minus!)).toMatchObject({
+      borderTopRightRadius: 0,
+      borderBottomRightRadius: 0,
+      borderRightWidth: 0,
+    });
+    expect(styleOf(plus!)).toMatchObject({
+      borderTopLeftRadius: 0,
+      borderBottomLeftRadius: 0,
+      borderLeftWidth: 0,
+    });
   });
 
   it('swaps the bare glyphs for two boxed icon cells while every testid keeps resolving', () => {
