@@ -2,7 +2,7 @@
 status: awaiting-live-recheck
 trigger: "Studio Paint: duplicate produces an invisible stroke + a colliding stroke serial (suspected id collision)"
 created: 2026-11-30T20:47:18Z
-updated: 2026-11-30T21:20:00Z
+updated: 2026-11-30T21:35:00Z
 ---
 
 ## Current Focus
@@ -10,20 +10,21 @@ updated: 2026-11-30T21:20:00Z
 bug_class: designed behavior misread as a defect, plus one separate UI-staleness defect already fixed in 980d10530
 
 reasoning_checkpoint:
-  hypothesis: "The 'clone paints only a guide line' observation is the HIDDEN stroke 3440 — a clone of 3437 — behaving exactly as quick 261130-rvr specifies. The ONE render-visibility predicate excludes it from pigment (no paint), while the listing/overlay deliberately keeps the FULL timeline so a hidden stroke stays selectable and undoable (guide/outline plus serial badge still drawn). 'Guide present, paint absent' is therefore the designed hidden-stroke rendering, not a duplicate-path fault. The row/sheet disagreement that made the state look contradictory was a SEPARATE stale render — the stroke-settings bundle was identity-memoized without aquarelleStrokesRevision, so the memoized dialog never re-rendered after a visibility edit and a second click recomputed 'hide' from the stale row and refused as a zero-change no-op. That defect is FIXED and committed as 980d10530. With it fixed, the artist would have seen a closed eye on 3440 and read the guide line as 'hidden', not as 'a broken clone'."
+  hypothesis: "The 'clone paints only a guide line' observation is the HIDDEN stroke 3440 — a clone of 3437 — drawn by a STALE overlay. Corrected contract (verified ScriptStrokeOverlay.tsx:628): a hidden stroke has NO canvas presence at all — `if (entry.hidden === true) return null;` runs FIRST, before any selection/ghost/wireframe work, so no guide, no wireframe, no badge, no handles; the modal row is its only handle. So a hidden stroke shows neither pigment NOR guide. The guide the artist saw beside the missing pigment was therefore the overlay still holding the pre-hide entries — the same staleness class fixed by 980d10530, not a designed rendering. The ONE render-visibility predicate (isAquarelleEventRenderVisible) explains the missing pigment; the surviving guide is the stale render. The clone path cannot inherit hidden: cloneAquarelleStrokeForDuplicate is field-by-field, translateClonedAquarelleStroke spreads that clone, and `hidden` appears in aquarelleStrokeSelection.ts only as hit-test skip, list metadata, lasso skip and the visibility edit."
   confirming_evidence:
     - "Decoded saved snapshot (frame 0, 28 events / 10 Dry): 3434 #ff6633, 3435 #1178bc, 3436 #f9e01c, 3437 #249e90, 3438 #9f7324, 3439 #9f7324, 3440 #249e90 hidden:true (pts 37, ticks 37 — same shape counts as 3437, i.e. its clone), then 3444 (clone of 3438), 3443 (clone of 3439), 3445 (clone of 3435), 3446 (clone of 3434). Frame 1: 2537-2541. NO duplicate mutationIds anywhere. 3440 is the ONLY entry carrying hidden."
     - "The invisible clone is 3440: a clone of 3437, same colour and same point/tick counts. It is the sole hidden entry — so the stroke the artist saw as 'painted nothing, guide only' is the hidden one."
     - "aquarelleRecordState.ts:2914-2924 doc comment: isAquarelleEventRenderVisible is 'the ONE render-visibility predicate' consumed by live replay, the offscreen bake, the reveal tail and the live seed, while 'record, listing, truth and copy paths keep the FULL timeline so a hidden stroke stays selectable, undoable and reapplicable'. A hidden stroke is therefore deliberately listed (guide/badge) and deliberately not painted."
     - "Static audit outcome: no writer in app/src/components/physic-paint/** can mint payload-hidden plus runtime-visible. toStudioStroke is the sole producer of engine.hidden and reads only the runtime top-level field; updateAquarelleStrokesHiddenInScript writes both surfaces atomically at the same payload index; every other mutator spreads and reprojects."
-  falsification_test: "On a build containing 980d10530: if a clone of a VISIBLE stroke still paints only a guide line while its eye reads open, the designed-behaviour explanation is refuted and the base∘script composite for the clone becomes the target. If the eye and the sheet agree and visible clones paint, the reported fault was the fixed staleness plus this designed hidden rendering, and no duplicate defect exists."
+  falsification_test: "Three discriminators, each independently decisive. (a) If a hidden stroke's guide survives on a build with 980d10530, the stale render is NOT fully fixed — a real defect, not the contract. (b) If a clone of a VISIBLE stroke paints only a guide line while its eye reads open, the base∘script composite for the clone becomes the target. (c) If a clone of a HIDDEN stroke comes out hidden, `hidden` IS being carried into the clone somewhere the audit missed — that alone would explain the original report with no manual hide, and it becomes the target."
   candidate_causes:
     - "closed: stale identity-memoized stroke-settings bundle — fixed 980d10530"
-    - "designed: hidden stroke renders guide/badge but no pigment (quick 261130-rvr) — not a defect"
+    - "corrected: a hidden stroke renders NOTHING on canvas (ScriptStrokeOverlay.tsx:628 returns null first) — a surviving guide is staleness, never the contract"
     - "open only if re-test refutes: clone pigment loss through the base∘script composite (live apply, offscreen bake, committed sheet adoption)"
-  and_gate: "n/a — the two reported symptoms are now attributed to one fixed defect and one designed behaviour. The re-test decides whether a third, composite-side fault exists."
+    - "open only if re-test refutes: a hidden source carrying the marker into its clone"
+  and_gate: "n/a — the reported symptoms are attributed to one fixed staleness defect. The re-test decides which, if any, third fault exists."
 
-next_action: LIVE RE-TEST on a build containing 980d10530 (no instrumentation, no rebuild-by-agent). Ask the artist to: (1) hide a stroke via the eye and confirm the row's eye flips AND the sheet drops its pigment while its guide/badge remains; (2) unhide it and confirm the pigment returns; (3) duplicate a VISIBLE stroke (row action and Alt+drag) and confirm the clone PAINTS pigment at the offset position with its own serial. If all three hold, close this session as no-defect (designed behaviour + 980d10530). Only if (3) fails — a visible clone painting only a guide line with an open eye — pursue the base∘script composite: live apply, offscreen bake, committed sheet adoption.
+next_action: LIVE RE-TEST on a build containing 980d10530 + bb09f702a (no instrumentation, no rebuild-by-agent). Four checks: (1) hide a stroke via the eye — row eye flips to closed, row dims, sheet drops its pigment AND the guide/badge DISAPPEAR (a hidden stroke has zero canvas presence per ScriptStrokeOverlay.tsx:628; a surviving guide is a real stale-render defect, not the contract); (2) unhide it — pigment returns; (3) duplicate a VISIBLE stroke (row action and Alt+drag) — the clone PAINTS pigment at the offset with its own serial; (4) DISCRIMINATOR — duplicate a HIDDEN stroke (row action and Alt+drag) — the clone must be born VISIBLE with its own serial; if it comes out hidden, that IS a defect and it explains the original 'duplicate creates an invisible stroke' report with no manual hide, and it becomes the target. If all four hold, close this session and efx-motion-editor-7ze as no-defect.
 
 ## Symptoms
 
@@ -85,3 +86,13 @@ started: 2026-11-30, artist report. Per-stroke visibility (quick 261130-rvr) was
   checked: User rulings on the two open threads.
   found: (1) The eye-vs-sheet pairing was NOT a misread — it was a stale render, fixed and committed as 980d10530 (stroke-settings bundle identity-memoized without aquarelleStrokesRevision). Thread closed; do not edit PhysicsPaintStrokeSettingsDialog.tsx or the strokeSettingsDialog bundle deps. (2) Drop the #1/#1 contradiction as a screenshot misread. (3) Retarget at the only unexplained observation — but re-test first on a build with 980d10530.
   implication: The remaining question is empirical, not static: does an UNHIDDEN clone still paint only a guide line?
+
+- timestamp: 2026-11-30T21:35:00Z
+  checked: ScriptStrokeOverlay.tsx hidden handling, after the user corrected the expected outcome of check 1.
+  found: Line 628 — `if (entry.hidden === true) return null;` — runs FIRST inside the per-entry map, before `isSelected`, before the ghost/wireframe/transform-preview branches. Comment: "quick 261130-rvr: a hidden stroke has no canvas presence — the modal row is its only handle. The guard runs FIRST so no selection/ghost/wireframe work happens for a mark that never draws." `hidden` appears in that file exactly twice: this guard and its comment.
+  implication: A hidden stroke draws NOTHING on canvas — no guide, no wireframe, no badge, no handles. The earlier reading ("hidden renders a guide but no pigment") was WRONG. The guide seen beside the missing pigment was the overlay still holding pre-hide entries — the staleness class fixed by 980d10530. A surviving guide on a post-980d10530 build is a genuine stale-render defect.
+
+- timestamp: 2026-11-30T21:35:00Z
+  checked: User ruling on clone inheritance of the marker.
+  found: The clone path cannot inherit hidden — cloneAquarelleStrokeForDuplicate is field-by-field, translateClonedAquarelleStroke spreads that clone, and `hidden` appears in aquarelleStrokeSelection.ts only as hit-test skip, list metadata, lasso skip, and the visibility edit itself.
+  implication: A hidden-source clone must be born VISIBLE. That is now the discriminating test (check 4): if a duplicate of a hidden stroke comes out hidden, the marker is being carried somewhere the audit missed, and that would explain the original report with no manual hide.
