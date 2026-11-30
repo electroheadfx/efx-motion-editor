@@ -484,7 +484,7 @@ export function PhysicsPaintRightPanel({
               <div class="paint-tab-size-opacity" data-paint-tab-size-opacity style={{ display: 'flex', flexDirection: 'column', gap: '11px', paddingBottom: '8px' }}>
                 {/* quick 261116-inu / Task 8: the SAME px mapping as the top
                     bar — one handler, one law, no second size state. */}
-                <SliderStepper
+                 <SliderStepper studioBar
                   id="paint-tab-brush-size"
                   label="Brush size"
                   value={aquarellePaintSizePx()}

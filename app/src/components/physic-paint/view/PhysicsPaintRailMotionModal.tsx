@@ -381,7 +381,7 @@ export function PhysicsPaintRailMotionModal({
               // grow to fill the sheet instead of hugging its own two lines.
               return (
                 <div key={field.channelId} class="physics-paint-motion-field">
-                  <SliderStepper
+                   <SliderStepper studioBar
                     key={`${field.channelId}:${rejectionSeq}`}
                     label={`${field.label} (${field.unit})`}
                     ariaLabel={field.label}
@@ -430,7 +430,7 @@ export function PhysicsPaintRailMotionModal({
                 class="physics-paint-motion-field physics-paint-motion-wiggle"
               >
                 <div class="physics-paint-motion-wiggle-row">
-                  <SliderStepper
+                   <SliderStepper studioBar
                     label={`${row.label} wiggle`}
                     ariaLabel={`${row.label} wiggle`}
                     value={row.wiggle}

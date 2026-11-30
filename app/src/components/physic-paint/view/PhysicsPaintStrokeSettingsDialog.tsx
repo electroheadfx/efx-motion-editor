@@ -1390,7 +1390,7 @@ export function PhysicsPaintStrokeSettingsDialog({
               ) : null}
               {opacityField && opacityReading ? (
                 <div data-testid="stroke-settings-geometry-opacity">
-                  <SliderStepper
+                   <SliderStepper studioBar
                     label="Opacity"
                     ariaLabel="Opacity"
                     value={opacityReading.value}
@@ -1410,7 +1410,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 </div>
               ) : null}
               <div data-testid="stroke-settings-geometry-x">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label="X"
                   ariaLabel="X"
                   value={Math.round(liveCenter.x)}
@@ -1424,7 +1424,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 />
               </div>
               <div data-testid="stroke-settings-geometry-y">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label="Y"
                   ariaLabel="Y"
                   value={Math.round(liveCenter.y)}
@@ -1438,7 +1438,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 />
               </div>
               <div data-testid="stroke-settings-geometry-scale">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label="Scale"
                   ariaLabel="Scale"
                   value={geometrySession.uniformPct}
@@ -1452,7 +1452,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 />
               </div>
               <div data-testid="stroke-settings-geometry-scale-x">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label="Scale X"
                   ariaLabel="Scale X"
                   value={geometrySession.scaleXPct}
@@ -1466,7 +1466,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 />
               </div>
               <div data-testid="stroke-settings-geometry-scale-y">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label="Scale Y"
                   ariaLabel="Scale Y"
                   value={geometrySession.scaleYPct}
@@ -1480,7 +1480,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 />
               </div>
               <div data-testid="stroke-settings-geometry-rotation">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label="Rotation"
                   ariaLabel="Rotation"
                   value={geometrySession.rotationDeg}
@@ -1687,7 +1687,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                     </span>
                   </div>
                   <div data-testid="stroke-settings-stack-stepper">
-                    <SliderStepper
+                     <SliderStepper studioBar
                       key={`stack-position-${stackSyncNonce}`}
                       label="Position (1 = top)"
                       ariaLabel="Stack position"
@@ -1792,7 +1792,7 @@ function AnchorWidthControl(props: AnchorWidthControlProps) {
   const anchorWidthEmpty = anchorWidthReading.count === 0;
   return (
     <div data-testid="stroke-settings-anchor-width">
-      <SliderStepper
+       <SliderStepper studioBar
         label="Vertex size"
         ariaLabel="Vertex size"
         value={anchorWidthEmpty

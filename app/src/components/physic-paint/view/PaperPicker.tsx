@@ -336,7 +336,7 @@ export function PaperPicker(props: PaperPickerProps): JSX.Element {
             </button>
           ))}
         </div>
-        <SliderStepper
+         <SliderStepper studioBar
           label="Grain scale"
           value={props.grainScale}
           step={grainScaleStep(props.grainScale)}
@@ -357,7 +357,7 @@ export function PaperPicker(props: PaperPickerProps): JSX.Element {
           data-paper-picker-texture
           title="How strongly the paper's tooth, fibres and flecks show. Saved images use the same strength."
         >
-          <SliderStepper
+           <SliderStepper studioBar
             label="Texture"
             value={props.grainStrength}
             step={0.01}

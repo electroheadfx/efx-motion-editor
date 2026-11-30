@@ -22,7 +22,7 @@ export function RightPanelTrackTab(props: {
       <div class="physics-paint-option-group">
         <span class="physics-paint-right-label">Track: {props.trackName}</span>
         <div class="physics-paint-option-row">
-          <SliderStepper
+           <SliderStepper studioBar
             id="physics-track-opacity"
             label="Opacity"
             value={clampedValue}

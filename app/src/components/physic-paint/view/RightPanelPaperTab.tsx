@@ -61,7 +61,7 @@ export function RightPanelPaperTab(props: {
       <div class="physics-paint-option-group physics-paint-paper-section" data-testid="right-panel-light-group">
         <span class="physics-paint-right-label">Light</span>
         <div class="physics-paint-option-row">
-          <SliderStepper
+           <SliderStepper studioBar
             label="Azimuth"
             value={light.azimuth}
             onChange={(value) => props.onLightChange?.({ azimuth: value })}
@@ -75,7 +75,7 @@ export function RightPanelPaperTab(props: {
           />
         </div>
         <div class="physics-paint-option-row">
-          <SliderStepper
+           <SliderStepper studioBar
             label="Elevation"
             value={light.elevation}
             onChange={(value) => props.onLightChange?.({ elevation: value })}
@@ -89,7 +89,7 @@ export function RightPanelPaperTab(props: {
           />
         </div>
         <div class="physics-paint-option-row">
-          <SliderStepper
+           <SliderStepper studioBar
             label="Intensity"
             value={light.intensity}
             onChange={(value) => props.onLightChange?.({ intensity: value })}

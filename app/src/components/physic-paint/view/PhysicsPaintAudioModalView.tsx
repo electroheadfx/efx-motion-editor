@@ -395,7 +395,7 @@ export function PhysicsPaintAudioModalView({
 
               {/* 4. Position (frames) — band placement; per-step commit, integer >= 0, no upper clamp */}
               <div class="physics-paint-audio-row">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label={`${AUDIO_POSITION_LABEL} (frames)`}
                   value={sound.startFrame}
                   step={1}
@@ -426,7 +426,7 @@ export function PhysicsPaintAudioModalView({
                 );
                 return (
                   <div class="physics-paint-audio-row">
-                    <SliderStepper
+                     <SliderStepper studioBar
                       label={AUDIO_OFFSET_LABEL}
                       value={framesToSeconds(-sound.slipOffset, fps)}
                       step={0.1}
@@ -463,7 +463,7 @@ export function PhysicsPaintAudioModalView({
                   <div class="physics-paint-audio-pair">
                     {/* 5. Trim in (s) — source trim start; 1-frame minimum span
                         preserved in frame space on commit. */}
-                    <SliderStepper
+                     <SliderStepper studioBar
                       label={`${AUDIO_IN_LABEL} (s)`}
                       value={framesToSeconds(sound.inFrame, fps)}
                       step={0.1}
@@ -479,7 +479,7 @@ export function PhysicsPaintAudioModalView({
                     {/* 6. Trim out (s) — source trim end; 1-frame minimum span
                         (min = in + 1 frames). sliderMax is the available audio
                         given the current Offset, not the raw file length. */}
-                    <SliderStepper
+                     <SliderStepper studioBar
                       label={`${AUDIO_OUT_LABEL} (s)`}
                       value={framesToSeconds(sound.outFrame, fps)}
                       step={0.1}
@@ -529,7 +529,7 @@ export function PhysicsPaintAudioModalView({
               {/* 8. Gain — step 1, dB -20..+20 (per-step commit); the dB unit
                   is the label (261010-bkv). */}
               <div class="physics-paint-audio-row">
-                <SliderStepper
+                 <SliderStepper studioBar
                   label={`${AUDIO_GAIN_LABEL} (dB)`}
                   value={previewGain}
                   step={1}
@@ -548,7 +548,7 @@ export function PhysicsPaintAudioModalView({
                 {/* 9. Fade in (frames) — curve select under the bar. Values are
                     FRAMES (the model field is fadeInFrames); the unit is in the
                     label so it never reads as seconds. Integer >= 0, no 99 cap. */}
-                <SliderStepper
+                 <SliderStepper studioBar
                   label={`${AUDIO_FADE_IN_LABEL} (frames)`}
                   value={sound.fadeInFrames}
                   step={1}
@@ -571,7 +571,7 @@ export function PhysicsPaintAudioModalView({
                 />
 
                 {/* 10. Fade out (frames) — same row shape as Fade in */}
-                <SliderStepper
+                 <SliderStepper studioBar
                   label={`${AUDIO_FADE_OUT_LABEL} (frames)`}
                   value={sound.fadeOutFrames}
                   step={1}

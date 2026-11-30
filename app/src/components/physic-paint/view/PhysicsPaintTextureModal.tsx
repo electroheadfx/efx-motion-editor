@@ -204,7 +204,7 @@ export function TextureSizeControl(props: {
       data-testid="watercolor-texture-modal-size"
       title="Brush size — the same shared value as the top bar's Brush size"
     >
-      <SliderStepper
+       <SliderStepper studioBar
         id="physics-texture-size"
         label="Brush size"
         value={aquarellePaintSizePx()}
@@ -286,7 +286,7 @@ export function TextureRotationControl(props: { disabled?: boolean }) {
       data-testid="watercolor-texture-modal-rotation"
       title="Rotation — saved with this texture on this machine"
     >
-      <SliderStepper
+       <SliderStepper studioBar
         id="physics-texture-rotation"
         label="Rotation"
         value={degrees}

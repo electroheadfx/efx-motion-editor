@@ -51,7 +51,7 @@ function MultiplierSlider(props: {
 }) {
   return (
     <div class="physics-paint-option-row">
-      <SliderStepper
+       <SliderStepper studioBar
         label={props.label}
         value={props.multiplier}
         onChange={props.onChange}

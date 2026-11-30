@@ -38,7 +38,7 @@ export function RightPanelOnionTab(props: {
       {/* The shared SliderStepper stacks label+value over a full-width bar —
           native ranges in the old 2-column grid overflowed the sidebar. */}
       <div class="physics-paint-option-row">
-        <SliderStepper
+         <SliderStepper studioBar
           id="physics-onion-count"
           label="Onion frames"
           value={onionCount}
@@ -51,7 +51,7 @@ export function RightPanelOnionTab(props: {
         />
       </div>
       <div class="physics-paint-option-row">
-        <SliderStepper
+         <SliderStepper studioBar
           id="physics-onion-opacity"
           label="Onion value"
           value={onionOpacity}
@@ -82,7 +82,7 @@ export function RightPanelMotionTab(props: {
   return (
     <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-motion" role="tabpanel" aria-label="Motion controls">
       <div class="physics-paint-option-row">
-        <SliderStepper
+         <SliderStepper studioBar
           id="physics-play-deform"
           label="Deform"
           value={clampWiggleValue(props.playWiggle.strokeDeformation)}
@@ -94,7 +94,7 @@ export function RightPanelMotionTab(props: {
         />
       </div>
       <div class="physics-paint-option-row">
-        <SliderStepper
+         <SliderStepper studioBar
           id="physics-play-move"
           label="Move"
           value={clampWiggleValue(props.playWiggle.strokePosition)}
@@ -106,7 +106,7 @@ export function RightPanelMotionTab(props: {
         />
       </div>
       <div class="physics-paint-option-row">
-        <SliderStepper
+         <SliderStepper studioBar
           id="physics-play-rotate"
           label="Rotate"
           value={clampWiggleValue(props.playWiggle.strokeRotation)}
@@ -118,7 +118,7 @@ export function RightPanelMotionTab(props: {
         />
       </div>
       <div class="physics-paint-option-row">
-        <SliderStepper
+         <SliderStepper studioBar
           id="physics-play-scale"
           label="Scale"
           value={clampWiggleValue(props.playWiggle.strokeScale)}
