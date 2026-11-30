@@ -55,7 +55,7 @@ requirements-completed: [261130-k7o]
 duration: 11min
 completed: 2026-11-30
 status: complete
-uat: pending
+uat: approved
 ---
 
 # Quick 261130-k7o: Studio UI polish — Stroke Settings List real families + Colors filter
@@ -136,7 +136,7 @@ uat: pending
 5. **Grep baselines:** `brush: 'Brush'` in model = 0 [EXPECT 0]; `'Brush'` in model test = 0 [EXPECT 0]; `'Brush-Vector'` in model test = 0 [EXPECT 0]; `smoothRelief` in aquarelleStrokeSelection.ts = 4 [plan EXPECT 2 — miscomputed, see deviation 1]; `data-testid="stroke-settings-color-filter"` in dialog = 1 [EXPECT 1]; swatch testid = 1; type-filter setter calls in dialog = 0 [EXPECT 0]; colour-filter setter calls = 1; `aquarelleStrokeTypeFilter.value` reads = 1.
 6. **Discipline:** no dev server started; no watch mode; `vitest run` only.
 
-## Live UAT Rows (PENDING — the artist runs these; nothing is claimed passed)
+## Live UAT Rows (APPROVED 2026-11-30)
 
 1. Open a frame's Stroke Settings List: rows read Medium / Watercolor / Water / Pen / Eraser (not Brush); each row keeps its type, tip name and colour dot.
 2. Paint a Medium stroke with Cmd held: its row reads Emboss, and the Tools filter offers an Emboss entry (after Eraser) that narrows to it.
@@ -169,8 +169,8 @@ None — T-261130-k7o-01's mitigation is pinned by source pins (the dialog never
 
 ## Next Phase Readiness
 
-The List now speaks the Studio's family vocabulary, surfs the Emboss family and filters by colour — pending the artist's seven live UAT rows. Nothing else is blocked.
+The List now speaks the Studio's family vocabulary, surfs the Emboss family and filters by colour. All seven live UAT rows passed 2026-11-30, across two live rounds: the swatch chip that read as a stray checkbox was removed, and the Colors control became a portaled Studio popover because a native `<option>` cannot paint a swatch inside a WKWebView menu and the dialog root's transform was mis-laying a fixed child. Nothing else is blocked.
 
 ---
 *Quick: 261130-k7o*
-*Completed: 2026-11-30 (automated gates; live UAT pending)*
+*Completed: 2026-11-30 (automated gates + live UAT approved)*

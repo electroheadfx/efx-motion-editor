@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-11-30 — Completed quick task 261130-k7o: Studio Stroke List now uses the Studio tool labels (Medium, Medium-Vector), carries an Emboss family for smoothRelief rows, and the List tab gains a Colors filter (display-only, derived from the rows present).
+Last activity: 2026-11-30 — Closed quick 261130-k7o as UAT-APPROVED live: display-only Studio Stroke List polish. (1) Rows and the Tools filter now speak the Studio's own tool vocabulary (Medium, Medium-Vector); Watercolor/Water/Pen/Eraser already matched. (2) Cmd+paint smoothing strokes carry smoothRelief into the list as display-only metadata: those rows read Emboss and own an Emboss Tools category after Eraser; a converted path stays Medium-Vector (vector identity wins) and a non-Medium stroke keeps its own family. (3) The List tab gained a Colors filter derived from the tip-filtered rows; it was corrected across two live rounds — the standalone swatch chip painted transparent under All colors and read as a stray checkbox, so the chip now mounts only while a colour filters, and the control became a portaled Studio popover (a native <option> cannot paint a swatch in a WKWebView menu, and the dialog root's transform made a fixed child lay out against the dialog and land off-screen). Tool/Tip/Color chain is type → tools → tips → colors so no combination is ever empty; a stored colour the rows no longer offer reads All with no write. Guardrails held: the dialog never calls the type-filter setter, and hit-testing, overlay, selection, stack positions and AQTL are untouched.
 
 
 ## Performance Metrics
