@@ -2165,9 +2165,12 @@ button.destructive {
 /* Same reveal law as the scripts list (261022-o2a): hidden until the row is
    hovered, focused or selected. Never `display: none` — the button must stay
    focusable so `:focus-within` can reveal it after a delete round-trip.
-   quick 261116-u63: the duplicate shares this exact 26x26 chrome and reveal. */
+   quick 261116-u63: the duplicate shares this exact 26x26 chrome and reveal.
+   quick 261130-rvr: the visibility eye joins them (a hidden row keeps it
+   always-on below). */
 .physics-paint-stroke-settings-list-row-delete,
-.physics-paint-stroke-settings-list-row-duplicate {
+.physics-paint-stroke-settings-list-row-duplicate,
+.physics-paint-stroke-settings-row-visibility {
   align-self: center;
   justify-self: center;
   display: inline-flex;
@@ -2191,7 +2194,10 @@ button.destructive {
 .physics-paint-stroke-settings-list-item.is-selected .physics-paint-stroke-settings-list-row-delete,
 .physics-paint-stroke-settings-list-item:hover .physics-paint-stroke-settings-list-row-duplicate,
 .physics-paint-stroke-settings-list-item:focus-within .physics-paint-stroke-settings-list-row-duplicate,
-.physics-paint-stroke-settings-list-item.is-selected .physics-paint-stroke-settings-list-row-duplicate {
+.physics-paint-stroke-settings-list-item.is-selected .physics-paint-stroke-settings-list-row-duplicate,
+.physics-paint-stroke-settings-list-item:hover .physics-paint-stroke-settings-row-visibility,
+.physics-paint-stroke-settings-list-item:focus-within .physics-paint-stroke-settings-row-visibility,
+.physics-paint-stroke-settings-list-item.is-selected .physics-paint-stroke-settings-row-visibility {
   opacity: 1;
   pointer-events: auto;
 }
@@ -2210,12 +2216,33 @@ button.destructive {
   color: #a8c0ff;
 }
 
+/* quick 261130-rvr: the eye's hover is a neutral tint — it is a state switch,
+   not the duplicate's blue promise nor the trash's destructive red. */
+.physics-paint-stroke-settings-row-visibility:hover {
+  border-color: #7a828b;
+  background: rgba(148, 158, 168, 0.16);
+  color: #d6dde5;
+}
+
 .physics-paint-stroke-settings-list-row-delete:focus-visible,
-.physics-paint-stroke-settings-list-row-duplicate:focus-visible {
+.physics-paint-stroke-settings-list-row-duplicate:focus-visible,
+.physics-paint-stroke-settings-row-visibility:focus-visible {
   outline: 2px solid var(--color-accent, #2d5be3);
   outline-offset: 2px;
   opacity: 1;
   pointer-events: auto;
+}
+
+/* quick 261130-rvr: a hidden row dims its body, but the eye is the row's only
+   handle back — it stays ALWAYS visible (a hidden row must never lose its
+   un-hide affordance to the hover-reveal law). */
+.physics-paint-stroke-settings-list-item.is-hidden .physics-paint-stroke-settings-row-visibility {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.physics-paint-stroke-settings-list-item.is-hidden .physics-paint-stroke-settings-list-row {
+  opacity: 0.55;
 }
 
 /* 261031-cf9: the 12px switch margin belongs to the top bar; inside the

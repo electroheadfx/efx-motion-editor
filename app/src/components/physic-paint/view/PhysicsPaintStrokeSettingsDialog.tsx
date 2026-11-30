@@ -635,6 +635,7 @@ export function PhysicsPaintStrokeSettingsDialog({
   // passes the SAME handler as Backspace/Delete). Absent hides both trashes.
   const deleteStrokes = bundle.deleteStrokes;
   const duplicateStrokes = bundle.duplicateStrokes;
+  const setStrokesHidden = bundle.setStrokesHidden;
   const requestedSettingsTab = settingsTabRef.current.value;
   const strokes = bundle.listStrokes(bundle.playFrame, bundle.canvasSize);
   // 261031-euf: the Studio lists the WHOLE frame (default 'all'), so the
@@ -1294,7 +1295,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                   <div
                     key={stroke.mutationId}
                     data-testid={`stroke-settings-row-${stroke.mutationId}`}
-                    class={`physics-paint-stroke-settings-list-item${selected ? ' is-selected' : ''}`}
+                    class={`physics-paint-stroke-settings-list-item${selected ? ' is-selected' : ''}${stroke.hidden === true ? ' is-hidden' : ''}`}
                     onClick={(event) => {
                       // The StrokeList multi-select law, on the ONE shared
                       // selection signal: plain replaces, Cmd/Ctrl toggles,
@@ -1364,6 +1365,32 @@ export function PhysicsPaintStrokeSettingsDialog({
                         ) : null}
                       </span>
                     </button>
+                    {setStrokesHidden ? (
+                      <button
+                        type="button"
+                        data-testid={`stroke-settings-row-visibility-${stroke.mutationId}`}
+                        class="physics-paint-stroke-settings-row-visibility"
+                        aria-pressed={stroke.hidden === true}
+                        aria-label={stroke.hidden === true
+                          ? `Show stroke #${stroke.serial}`
+                          : `Hide stroke #${stroke.serial}`}
+                        title={stroke.hidden === true
+                          ? `Show stroke #${stroke.serial}`
+                          : `Hide stroke #${stroke.serial}`}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          // Sibling of the row button: never let the press
+                          // reach the selectable row, and run NO selection
+                          // setter — the visibility path owns the outcome.
+                          event.stopPropagation();
+                          void setStrokesHidden([stroke.mutationId], stroke.hidden !== true);
+                        }}
+                      >
+                        {stroke.hidden === true
+                          ? <EyeOff size={15} aria-hidden="true" />
+                          : <Eye size={15} aria-hidden="true" />}
+                      </button>
+                    ) : null}
                     {duplicateStrokes ? (
                       <button
                         type="button"

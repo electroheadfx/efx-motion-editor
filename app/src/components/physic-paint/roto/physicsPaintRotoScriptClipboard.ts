@@ -21,6 +21,7 @@ import {
   getAquarelleEventsForFrame,
   getRecordedAquarelleStroke,
   hasAquarelleScriptForFrame,
+  isAquarelleEventRenderVisible,
 } from '../view/aquarelleRecordState';
 import { freezeRecordedStrokeGroups, normalizeLogicalBrushes, type RecordedStrokeGroup } from '../view/recordedStrokeGroups';
 import type { RotoTimelineSelectionKind } from './rotoTimelineSelectors';
@@ -1036,11 +1037,17 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
       ) {
         return false;
       }
+      // quick 261130-rvr: the eye is a RENDER filter — a hidden stroke never
+      // reaches this apply seam (live re-bake, Draft preview and every other
+      // applyAquarelleTimeline caller inherit it here). Deletion already
+      // spliced the timeline; this is the one visibility gate.
       // deepFreezeScript freezes every event it receives — clone first so the
       // live payload timeline (and its in-place cuisson patches) stays mutable.
-      const eventsForScript = events.map((event) => isAquarelleDryEvent(event)
-        ? { ...event }
-        : withAquarelleReplayGrid(event));
+      const eventsForScript = events
+        .filter(isAquarelleEventRenderVisible)
+        .map((event) => isAquarelleDryEvent(event)
+          ? { ...event }
+          : withAquarelleReplayGrid(event));
       const script = deepFreezeScript({
         provenance: provenanceFor(source),
         sourceFrame: source.appFrame,

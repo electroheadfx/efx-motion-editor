@@ -98,6 +98,7 @@ import {
   translateAquarelleStrokesInScript,
   updateAquarelleCurveModeInScript,
   updateAquarellePathInScript,
+  updateAquarelleStrokesHiddenInScript,
   updateAquarelleStrokesInScript,
   type AquarellePathWriteOptions,
   type AquarelleStackStepDirection,
@@ -564,6 +565,9 @@ export function listSelectableAquarelleStrokes(
     // quick 261130-k7o: the recorded Cmd-held relief marker (Medium only) —
     // display metadata for the row's Emboss label and fine filter.
     const smoothRelief = stroke.smoothRelief === true;
+    // quick 261130-rvr: the eye state — a hidden stroke stays listed (still
+    // selectable, still undoable); the row reads this for pressed/dim state.
+    const hidden = stroke.hidden === true;
     if (kind === 'lift') {
       // The polygon IS the drawn border: bounds = its exact bbox plus the
       // shared 6px grab margin (padding by the hit radius would float the
@@ -589,6 +593,7 @@ export function listSelectableAquarelleStrokes(
         brushId,
         customResponse,
         ...(smoothRelief ? { smoothRelief: true as const } : {}),
+        ...(hidden ? { hidden: true as const } : {}),
         ribbonPx: ribbon.polygonPx,
         hitRadiusPx: ribbon.hitRadiusPx,
       });
@@ -610,6 +615,7 @@ export function listSelectableAquarelleStrokes(
       brushId,
       customResponse,
       ...(smoothRelief ? { smoothRelief: true as const } : {}),
+      ...(hidden ? { hidden: true as const } : {}),
     });
   }
   return out;
@@ -1426,6 +1432,32 @@ export function beginAquarelleCurveModeEdit(
   if (ids.length === 0) return null;
   const before = captureAquarelleSnapshot();
   if (updateAquarelleCurveModeInScript(ids, mode) === 0) return null;
+  const after = captureAquarelleSnapshot();
+  return storeAquarelleEdit({ before, after });
+}
+
+/**
+ * quick 261130-rvr: hide or show one stroke or the whole selection as ONE
+ * edit (marker write + its re-bake = one `aquarelle-script` ledger command),
+ * so a multi-target eye toggle is a single undo step. Same ghost clear,
+ * in-flight guard and snapshot pair as the curve-mode wrapper; a zero-change
+ * batch stores nothing and returns null.
+ *
+ * Deliberately does NOT call `bumpAquarellePaintSeedSalts`: hiding must not
+ * re-roll the paint, so showing the stroke again replays the IDENTICAL seed —
+ * the stroke reappears with the exact bytes it had (the curve-mode precedent).
+ */
+export function beginAquarelleVisibilityEdit(
+  mutationIds: number | readonly number[],
+  hidden: boolean,
+): number | null {
+  // A visibility commit must never leave a released ghost behind.
+  clearAquarelleStrokeDrag();
+  if (aquarelleScriptEditInFlight) return null;
+  const ids = normalizeAquarelleMutationIds(mutationIds);
+  if (ids.length === 0) return null;
+  const before = captureAquarelleSnapshot();
+  if (updateAquarelleStrokesHiddenInScript(ids, hidden) === 0) return null;
   const after = captureAquarelleSnapshot();
   return storeAquarelleEdit({ before, after });
 }

@@ -1691,6 +1691,60 @@ export function updateAquarelleStrokesInScript(
 }
 
 /**
+ * quick 261130-rvr: set or clear the `hidden` RENDER-INPUT marker on every
+ * target stroke (the Studio stroke-settings eye).
+ *
+ * Mirrors the batch law above: validate `hidden` (a non-boolean refuses the
+ * whole batch), de-duplicate, resolve every target BEFORE mutating (unknown /
+ * deleted / timeline-missing ids are skipped), and skip targets already in
+ * the requested state so a same-state batch is a no-op with no bump. The
+ * record is REPLACED, never mutated in place (snapshots hold the live
+ * references), and the entry is regenerated through `toStudioStroke` at the
+ * SAME timeline index — a hidden stroke keeps its `traceSeed`, `pts` and
+ * params, so showing it again repaints the identical bytes. ONE revision
+ * bump per effective batch. Returns the number of strokes actually changed.
+ */
+export function updateAquarelleStrokesHiddenInScript(
+  mutationIds: readonly number[],
+  hidden: boolean,
+): number {
+  if (typeof hidden !== 'boolean') return 0;
+  const targets: Array<{ mutationId: number; stroke: AquarelleStroke; index: number }> = [];
+  const seen = new Set<number>();
+  for (const mutationId of mutationIds) {
+    if (seen.has(mutationId)) continue;
+    seen.add(mutationId);
+    const stroke = recordedStrokes.get(mutationId);
+    const entry = recordedStrokeEntries.get(mutationId);
+    if (!stroke || !entry || deletedAquarelleStrokeIds.has(mutationId)) continue;
+    const index = payloadTimeline.indexOf(entry);
+    if (index < 0) continue;
+    if ((stroke.hidden === true) === hidden) continue;
+    targets.push({ mutationId, stroke, index });
+  }
+  if (targets.length === 0) return 0;
+
+  for (const { mutationId, stroke, index } of targets) {
+    const nextStroke: AquarelleStroke = { ...stroke };
+    if (hidden) {
+      nextStroke.hidden = true;
+    } else {
+      // Absent, not `undefined` — a visible stroke carries no key at all.
+      delete nextStroke.hidden;
+    }
+    // Reproject through the ONE projection: `hidden` rides the engine block
+    // LAST while every other field (seed, pts, params) re-derives identically.
+    const nextEntry = toStudioStroke(nextStroke);
+    recordedStrokes.set(mutationId, nextStroke);
+    recordedStrokeEntries.set(mutationId, nextEntry);
+    // SAME index — replay order is preserved (replace only, never splice).
+    payloadTimeline[index] = nextEntry;
+  }
+  bumpAquarelleStrokesRevision();
+  return targets.length;
+}
+
+/**
  * 61-30 (G-20 / T-61-89): switch the curve-evaluation mode on every target
  * stroke and re-sample its points from the new evaluation in the SAME write.
  *
@@ -2850,6 +2904,19 @@ export function getAquarelleEventsForFrame(
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     return mutationId === undefined || !deletedAquarelleStrokeIds.has(mutationId);
   });
+}
+
+/**
+ * quick 261130-rvr: the ONE render-visibility predicate. Dry is a sheet
+ * action (D-15) and always renders; a stroke renders unless its engine block
+ * carries the `hidden: true` marker. RENDER consumers only — live replay,
+ * the offscreen bake, the reveal tail and the live seed — filter through
+ * this; record, listing, truth and copy paths keep the FULL timeline so a
+ * hidden stroke stays selectable, undoable and reapplicable. Read-only.
+ */
+export function isAquarelleEventRenderVisible(event: AquarellePayloadEvent): boolean {
+  if (isAquarelleDryEvent(event)) return true;
+  return (event.engine as AquarelleStrokePayload).hidden !== true;
 }
 
 /**

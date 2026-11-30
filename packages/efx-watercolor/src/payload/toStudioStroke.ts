@@ -131,6 +131,13 @@ export interface AquarelleStrokePayload {
    * marker like vectorDrawn: it never carries a .mce field of its own.
    */
   smoothRelief?: true
+  /**
+   * quick 261130-rvr: true only for a stroke the artist HID from the Studio
+   * stroke-settings eye. A rendering-INPUT marker like smoothRelief: absent
+   * means visible, and a visible stroke never carries the key. The record
+   * still exists — hide is a render filter, never a deletion.
+   */
+  hidden?: true
 }
 
 /** Host cap policy (55 D-20 / D-19) — engine-owned, script-visible. */
@@ -208,6 +215,8 @@ export interface AquarelleStroke {
    * field of its own.
    */
   smoothRelief?: true
+  /** quick 261130-rvr: the Studio eye hid this stroke (absent = visible). */
+  hidden?: true
 }
 
 /**
@@ -288,6 +297,10 @@ export function toStudioStroke(
       // ONLY as `true`, so every pre-existing key position is unchanged and
       // a paint stroke keeps its exact pre-change key set.
       ...(s.smoothRelief === true ? { smoothRelief: true as const } : {}),
+      // quick 261130-rvr: the visibility marker follows the same law — LAST,
+      // ONLY as `true`, so a visible stroke keeps the exact pre-change key
+      // set and every earlier key position stays put.
+      ...(s.hidden === true ? { hidden: true as const } : {}),
     },
   }
 }

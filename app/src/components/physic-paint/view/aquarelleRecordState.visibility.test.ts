@@ -152,6 +152,11 @@ describe('261130-rvr updateAquarelleStrokesHiddenInScript', () => {
   it('zero-change and unknown batches refuse with no revision bump', () => {
     const id = 77021;
     recordAquarelleStroke(id, stroke(id));
+    // A deleted stroke is not a target (record it BEFORE the baseline so its
+    // own record bump cannot contaminate the refusal check below).
+    const deleted = 77022;
+    recordAquarelleStroke(deleted, stroke(deleted));
+    markAquarelleStrokeDeleted(deleted);
     const revision = aquarelleStrokesRevision.value;
 
     // Already visible: a hide-less show is a no-op.
@@ -162,10 +167,6 @@ describe('261130-rvr updateAquarelleStrokesHiddenInScript', () => {
     expect(
       updateAquarelleStrokesHiddenInScript([id], undefined as unknown as boolean),
     ).toBe(0);
-    // A deleted stroke is not a target.
-    const deleted = 77022;
-    recordAquarelleStroke(deleted, stroke(deleted));
-    markAquarelleStrokeDeleted(deleted);
     expect(updateAquarelleStrokesHiddenInScript([deleted], true)).toBe(0);
     expect(aquarelleStrokesRevision.value).toBe(revision);
 
@@ -186,10 +187,11 @@ describe('261130-rvr updateAquarelleStrokesHiddenInScript', () => {
     expect(getRecordedAquarelleStroke(first)!.hidden).toBe(true);
     expect(getRecordedAquarelleStroke(second)!.hidden).toBe(true);
 
-    const revision = aquarelleStrokesRevision.value;
-    // Only the still-visible target counts when the batch is mixed.
+    // Only the still-visible target counts when the batch is mixed. The third
+    // stroke is recorded BEFORE the baseline so its own record bump is out.
     const third = 77033;
     recordAquarelleStroke(third, stroke(third));
+    const revision = aquarelleStrokesRevision.value;
     expect(updateAquarelleStrokesHiddenInScript([first, third], true)).toBe(1);
     expect(aquarelleStrokesRevision.value).toBe(revision + 1);
     expect(getRecordedAquarelleStroke(third)!.hidden).toBe(true);

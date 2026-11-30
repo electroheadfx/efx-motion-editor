@@ -700,6 +700,16 @@ export interface StrokeSettingsDialogBundle {
    */
   readonly duplicateStrokes?: (ids: readonly number[]) => boolean | Promise<boolean> | void;
   /**
+   * quick 261130-rvr: the per-stroke visibility eye — the SAME re-bake path
+   * as delete/duplicate (frame guards, one undoable script edit, one
+   * re-bake). `hidden` true filters the stroke out of every render seam;
+   * false restores it with the identical seed. Absent hides the eye.
+   */
+  readonly setStrokesHidden?: (
+    ids: readonly number[],
+    hidden: boolean,
+  ) => boolean | Promise<boolean> | void;
+  /**
    * 261101-o2m: the ONE recompute the sheet runs when it closes (D-04's dialog
    * close exit). The dialog never writes `draftMode` false itself — a dirty
    * Draft may only leave through this settle. Absent means there is nothing to

@@ -132,6 +132,12 @@ export interface SelectableScriptStroke {
    */
   readonly smoothRelief?: boolean;
   /**
+   * quick 261130-rvr: true when the recorded `hidden` marker is set — the
+   * stroke is filtered out of every render seam but stays listed, selectable
+   * and undoable. Absent on a visible stroke. Display metadata only.
+   */
+  readonly hidden?: boolean;
+  /**
    * 261029-eur: lift only — the drawn ribbon polygon in canvas px (closed by
    * the renderer with Z). Absent on paint entries.
    */

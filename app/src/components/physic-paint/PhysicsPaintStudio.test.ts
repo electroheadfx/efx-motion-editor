@@ -2568,8 +2568,10 @@ describe('quick-260922-al1 explicit Action-apply refusal on the status capsule',
     // handleAquarelleCurveModeStrokes — same mapper, same capsule.
     // quick 261116-u63: a fifteenth site — the duplicate re-bake failure in
     // handleAquarelleDuplicateStrokes — same mapper, same capsule.
+    // quick 261130-rvr: a sixteenth site — the visibility re-bake failure in
+    // handleAquarelleVisibilityStrokes — same mapper, same capsule.
     const mentions = studio.split('buildRotoScriptApplyRefusalMessage').length - 1;
-    expect(mentions).toBe(15); // one import + fourteen call sites
+    expect(mentions).toBe(16); // one import + fifteen call sites
     expect(studio).toContain("import { buildRotoScriptApplyRefusalMessage } from './roto/physicsPaintRotoScriptApplyRefusal';");
   });
 
@@ -8410,7 +8412,10 @@ describe('quick 261111-t74 — the selection brush patch stays one edit', () => 
   const REGISTRATION = 'setAquarelleSelectionEditPort({';
   const APPEARANCE_REF = 'aquarelleAppearanceCommitRef.current = handleAquarelleAppearanceStrokes;';
   const WRITE_START = 'export function updateAquarelleStrokesInScript(';
-  const WRITE_END = 'export function updateAquarelleCurveModeInScript(';
+  // quick 261130-rvr: the visibility write now sits between the appearance
+  // write and the curve-mode write; the region still ends at the NEXT
+  // exported function so it measures the appearance write alone.
+  const WRITE_END = 'export function updateAquarelleStrokesHiddenInScript(';
 
   function writeRegion(): string {
     return regionOf(aquarelleRecordStateSource, WRITE_START, WRITE_END);

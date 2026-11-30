@@ -307,6 +307,7 @@ import {
   beginAquarelleScriptPasteEdit,
   beginAquarelleStrokeUndoEdit,
   beginAquarelleTransformEdit,
+  beginAquarelleVisibilityEdit,
   aquarelleScriptEditInFlightRevision,
   cycleAquarelleStrokeTypeFilter,
   isAquarelleDeleteInFlight,
@@ -9922,6 +9923,83 @@ export function PhysicsPaintStudio() {
     applyAppearance: (ids, patch) => handleAquarelleAppearanceStrokes(ids, patch),
   });
 
+  // quick 261130-rvr: the Stroke Settings visibility eye. Same shape as the
+  // appearance handler — one visibility batch + its re-bake = ONE
+  // `aquarelle-script` ledger entry — but the commit seam is the visibility
+  // wrapper, which sets/clears the `hidden` render marker WITHOUT re-rolling
+  // the seed (showing a stroke replays its identical bytes). Guards are
+  // peek-only: the handler must not subscribe the Studio body.
+  const handleAquarelleVisibilityStrokes = useCallback(async (
+    ids: readonly number[],
+    hidden: boolean,
+  ): Promise<boolean> => {
+    if (isPhysicalMutationLocked()) return false;
+    if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return false;
+    if (rotoTimelineModel.currentCell.peek().kind !== 'real') return false;
+    if (isAquarelleScriptEditInFlight()) return false;
+    // Stale ids never leak across frames: keep only live strokes of the
+    // current edit frame before the batch edit.
+    const playFrame = launchContextRef.current?.startFrame ?? 0;
+    const frameIds = aquarelleStrokesOnFrame(ids, playFrame);
+    if (frameIds.length === 0) return false;
+    // 261028-k03d: recover a legacy key's missing durable base before the edit.
+    await ensureAquarelleDurableBaseRef.current(playFrame);
+    // 261101-o2m (WR-03): read the Draft state AFTER the await — an exit that
+    // settled Draft OFF during the recovery must take the Live path below.
+    // `.peek()` only — the handler must not subscribe the Studio body.
+    const draft = draftMode.peek();
+    // One visibility batch = one edit with before/after script snapshots. The
+    // ledger records it only after the re-bake succeeds.
+    const editId = beginAquarelleVisibilityEdit(frameIds, hidden);
+    if (editId === null) return false;
+    // 261101-o2m (Draft): the script commit IS the edit — record exactly like
+    // the Live success tail, mark the pixels dirty, and skip the reset/apply.
+    if (draft) {
+      rotoMoveHistory.recordAquarelleScriptEdit(editId);
+      setDraftPixelsDirty(true);
+      setLastError(null);
+      clearOwnedScriptApplyRefusal();
+      return true;
+    }
+    setAquarelleScriptEditInFlight(true);
+    try {
+      // The recorded timeline IS the script (same replay source as delete);
+      // the apply seam filters the hidden strokes out of the render.
+      aquarelleResetSheetRef.current?.();
+      const ok = await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(playFrame));
+      if (ok) {
+        rotoMoveHistory.recordAquarelleScriptEdit(editId);
+        setLastError(null);
+        clearOwnedScriptApplyRefusal();
+        return true;
+      }
+      // Failed re-bake: put the pre-edit visibility back exactly.
+      restoreAquarelleEditSnapshot(editId, 'undo');
+      const error = rotoScript.error.peek();
+      const message = buildRotoScriptApplyRefusalMessage(error)
+        ?? error?.message
+        ?? 'Could not re-apply the watercolor script — the stroke visibility was restored.';
+      setLastError(message);
+      setApplyMessage(message);
+      setApplyStatus('error');
+      scriptApplyRefusalOwnedRef.current = true;
+      return false;
+    } finally {
+      setAquarelleScriptEditInFlight(false);
+    }
+  }, [
+    isPhysicalMutationLocked,
+    rotoScript,
+    rotoTimelineModel,
+    // The hook returns a fresh wrapper each render; its recorder is the
+    // stable useCallback — depend on it, never the wrapper object.
+    rotoMoveHistory.recordAquarelleScriptEdit,
+    setLastError,
+    setApplyMessage,
+    setApplyStatus,
+    clearOwnedScriptApplyRefusal,
+  ]);
+
   // 61-31 (G-20): the Paint tab's `Curve` row. Same shape as the render-mode
   // handler — one batch + its re-bake = ONE `aquarelle-script` ledger entry —
   // but the commit seam is the curve-mode wrapper, which replaces the
@@ -12514,6 +12592,7 @@ export function PhysicsPaintStudio() {
       handleAquarellePlaceStroke,
       handleAquarelleDeleteStrokes,
       handleAquarelleDuplicateStrokes,
+      handleAquarelleVisibilityStrokes,
       // 261101-o2m: the Draft strip's two engine seams — the entry arm and
       // the ONE recompute. Stable useCallbacks, so the memo identity holds.
       settleDraftScript,
@@ -12645,6 +12724,11 @@ export function PhysicsPaintStudio() {
         // mints ONE undoable edit + ONE re-bake. The dialog never touches the
         // engine.
         duplicateStrokes: (ids) => handleAquarelleDuplicateStrokes(ids),
+        // quick 261130-rvr: the row eye hides/shows its own stroke through
+        // the SAME re-bake pipeline — one undoable script edit, the frame
+        // guards intact, the seed never re-rolled. The dialog never touches
+        // the engine.
+        setStrokesHidden: (ids, hidden) => handleAquarelleVisibilityStrokes(ids, hidden),
         // 261029-eur UAT: close LEAVES the surface — the same result as
         // releasing Cmd or toggling the rail Select off, so painting resumes
         // with the paint tool that was active. `keepOpenOnEmpty` only keeps the

@@ -1143,8 +1143,13 @@ describe('quick 261130-rvr — the per-stroke visibility eye', () => {
       'const requestedSettingsTab',
     );
     expect(destructure).toContain('const setStrokesHidden = bundle.setStrokesHidden;');
+    // The capability gate WRAPS the eye — assert its span, then the body.
+    const gate = dialogSource.indexOf('{setStrokesHidden ? (');
+    const eyeAt = dialogSource.indexOf(EYE_START);
+    expect(gate).toBeGreaterThan(-1);
+    expect(gate).toBeLessThan(eyeAt);
+    expect(dialogSource.indexOf(') : null}', gate)).toBeGreaterThan(eyeAt);
     const button = regionOf(dialogSource, EYE_START, EYE_END);
-    expect(button).toContain('{setStrokesHidden ? (');
     expect(button).toContain('void setStrokesHidden([stroke.mutationId], stroke.hidden !== true);');
     // A press never reaches the selectable row and never touches the selection.
     expect(button).toContain('onPointerDown={(event) => event.stopPropagation()}');
