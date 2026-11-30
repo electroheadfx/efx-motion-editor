@@ -25,6 +25,7 @@ import { MemoizedPhysicsPaintTopBar } from './MemoizedPhysicsPaintTopBar';
 import { PhysicsPaintRightPanelRegion } from './PhysicsPaintRightPanelRegion';
 import { PhysicsPaintToolRail } from './PhysicsPaintToolRail';
 import { PhysicsPaintCanvasZoomBar } from './PhysicsPaintCanvasZoomBar';
+import { PhysicsPaintCanvasActionStack } from './PhysicsPaintCanvasActionStack';
 import { PhysicsPaintCanvasZoomViewport } from './PhysicsPaintCanvasZoomViewport';
 import { BackgroundAssetPickerView } from './BackgroundAssetPickerView';
 import { PhysicsPaintAudioModalView } from './PhysicsPaintAudioModalView';
@@ -596,6 +597,21 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               keeps its seat astride the canvas area. Same picker step-aside as
               every other region overlay. */}
           {!pickerOpen ? <PhysicsPaintCanvasZoomBar /> : null}
+          {/* 261130-gto: the canvas action stack — Re-render / Undo | Redo /
+              Flash-dry float at the canvas TOP-LEFT in the zoom pill's glass
+              family. It rides the same region-sibling seat and picker
+              step-aside as the zoom bar; the five action fields travel on the
+              topBar bundle the bar shell no longer reads. */}
+          {!pickerOpen ? (
+            <PhysicsPaintCanvasActionStack
+              disabled={topBar.disabled === true}
+              rebakeAvailable={topBar.rebakeAvailable}
+              onRebakeScript={topBar.onRebakeScript}
+              historyAvailability={topBar.historyAvailability}
+              onUndo={topBar.onUndo}
+              onRedo={topBar.onRedo}
+            />
+          ) : null}
           {/* quick 261024-p5q: the Stroke Settings dialog seats top-right inside
               the canvas region and rides the same picker step-aside as every
               other parent dialog. It is selection-gated inside the component;

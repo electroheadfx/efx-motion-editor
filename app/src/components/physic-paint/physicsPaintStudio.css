@@ -530,34 +530,11 @@ button.destructive {
 
 /* 261127 (artist's ruling): the Brush size is the primary knob — it takes the
    settings row's FREE width when there is any. The cap keeps it sane on very
-   wide windows; leftover space beyond the cap still feeds the action cluster's
-   auto margins, so the trio stays centered there. */
+   wide windows (261130-gto: the action quartet left the row, so the settings
+   own the free width outright). */
 .physics-paint-topbar-primary .physics-paint-topbar-size {
   flex: 1 1 140px;
   max-width: 480px;
-}
-
-/* quick-261112: Undo | Redo | Flash-dry render for every tool and sit CENTERED
-   between the brush dropdown and the right settings — the auto margins split
-   the free space the settings leave behind. 38px matches the dropdown height. */
-.physics-paint-topbar-actions {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 8px;
-  margin-inline: auto;
-}
-
-/* 261127 (artist's ruling): the action quartet reads smaller than the first
-   cut — 36px boxes with 16px glyphs, still taller than the rail's 35px. */
-.physics-paint-topbar-actions .physics-paint-icon-button {
-  width: 36px;
-  height: 36px;
-}
-
-.physics-paint-topbar-actions .physics-paint-icon-button img {
-  width: 16px;
-  height: 16px;
 }
 
 /* 261127 (artist's ruling): Undo | Redo read as ONE grouped button — a single
@@ -696,11 +673,6 @@ button.destructive {
 .physics-paint-tool-rail .physics-paint-icon-button.active img {
   filter: brightness(0);
   opacity: 0.85;
-}
-
-.physics-paint-topbar-actions {
-  display: flex;
-  gap: 4px;
 }
 
 .physics-paint-tool-rail {
@@ -1448,6 +1420,102 @@ button.destructive {
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
+}
+
+/* 261130-gto: the canvas action stack — Re-render / Undo | Redo / Flash-dry
+   as ONE vertical floating group at the canvas TOP-LEFT, wearing the zoom
+   pill's glass chrome (same recipe, same hover reveal: the host is the whole
+   canvas region, so reaching for a button keeps the stack up). Above the
+   sheet (auto), below the gallery picker (20) and the floating sheets (70+). */
+.physics-paint-canvas-action-stack {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  /* Liquid glass — identical to the zoom pill's seat (.physics-paint-canvas-zoom-bar). */
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 45%, rgba(0, 0, 0, 0.1)),
+    rgba(28, 30, 34, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.physics-paint-canvas-region:hover .physics-paint-canvas-action-stack,
+.physics-paint-canvas-action-stack:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 30px boxes with 16px glyphs — the compact canvas scale. */
+.physics-paint-canvas-action-stack .physics-paint-icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+.physics-paint-canvas-action-stack .physics-paint-icon-button img {
+  width: 16px;
+  height: 16px;
+}
+
+/* Undo | Redo read as ONE segmented button, stacked vertically: a single
+   shared seam, rounded outer (top/bottom) corners only. */
+.physics-paint-canvas-action-stack .physics-paint-history-group {
+  flex-direction: column;
+}
+
+.physics-paint-canvas-action-stack .physics-paint-history-group .physics-paint-icon-button:first-child {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.physics-paint-canvas-action-stack .physics-paint-history-group .physics-paint-icon-button:last-child {
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  margin-left: 0;
+  margin-top: -1px;
+}
+
+/* Pressed: the tool rail's orange fill + the zoom pill's pressed orange, with
+   the amber ring + glow; glyphs read dark on orange (the rail's active law). */
+.physics-paint-canvas-action-stack .physics-paint-icon-button:active:not(:disabled) {
+  border-color: #fbbf24;
+  background: #f59e0b;
+  color: #241a05;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6), 0 0 14px rgba(245, 158, 11, 0.55);
+}
+
+.physics-paint-canvas-action-stack .physics-paint-icon-button:active:not(:disabled) img {
+  filter: brightness(0);
+  opacity: 0.85;
+}
+
+/* Operation latch (261130-gto): while an operation is in flight every action
+   is disabled; the cursor states the wait instead of the generic not-allowed
+   (specificity beats .physics-paint-icon-button:disabled). */
+.physics-paint-canvas-action-stack[data-busy='true'] {
+  cursor: progress;
+}
+
+.physics-paint-canvas-action-stack[data-busy='true'] .physics-paint-icon-button:disabled {
+  cursor: progress;
 }
 
 .physics-paint-canvas-toast {

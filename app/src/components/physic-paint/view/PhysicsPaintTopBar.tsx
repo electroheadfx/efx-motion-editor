@@ -91,15 +91,21 @@ export interface PhysicsPaintTopBarProps {
    */
   moveAvailable: ReadonlySignal<boolean>;
   /**
-   * quick-261112: Undo/Redo moved up from the left rail — they lead the
-   * settings cluster. The availability signal is read in a narrow child
-   * subscriber (38-11 idiom), never in this bar's render body.
+   * quick-261112: Undo/Redo moved up from the left rail. The availability
+   * signal is read in a narrow child subscriber (38-11 idiom), never in this
+   * bar's render body.
+   *
+   * 261130-gto: the bar no longer renders the action quartet — the canvas
+   * action stack (PhysicsPaintCanvasActionStack, mounted by the Studio view)
+   * consumes these five through the same topBar bundle. Kept on the props
+   * contract, never read here (the brushSize/opacity precedent).
    */
   historyAvailability: ReadonlySignal<PaintHistoryAvailability>;
   onUndo: () => void;
   onRedo: () => void;
   /** quick-261112: re-render moved up from the left rail — frame-scoped
-   *  availability, read in the button leaf. */
+   *  availability, read in the button leaf. 261130-gto: mounted by the
+   *  canvas action stack, threaded through this contract. */
   rebakeAvailable: ReadonlySignal<boolean>;
   onRebakeScript: () => void;
 }
@@ -366,6 +372,40 @@ const TOP_BAR_HISTORY_ITEMS = Object.freeze([
   { id: 'redo' as const, label: 'Redo', icon: undoIcon },
 ]);
 
+/**
+ * 261130-gto: Undo | Redo as ONE segmented group — the shipped seam contract
+ * (261127), now mounted vertically by the canvas action stack. Extracted from
+ * the bar shell unchanged; the leaf keeps its narrow availability read.
+ */
+export function PhysicsPaintHistoryGroup({
+  historyAvailability,
+  disabled,
+  onUndo,
+  onRedo,
+}: {
+  historyAvailability: ReadonlySignal<PaintHistoryAvailability>;
+  disabled: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+}) {
+  return (
+    <div class="physics-paint-history-group" data-testid="physics-history-group">
+      <PhysicsPaintHistoryActionButton
+        item={TOP_BAR_HISTORY_ITEMS[0]}
+        historyAvailability={historyAvailability}
+        disabled={disabled}
+        onAction={onUndo}
+      />
+      <PhysicsPaintHistoryActionButton
+        item={TOP_BAR_HISTORY_ITEMS[1]}
+        historyAvailability={historyAvailability}
+        disabled={disabled}
+        onAction={onRedo}
+      />
+    </div>
+  );
+}
+
 export function PhysicsPaintHistoryActionButton({
   item,
   historyAvailability,
@@ -400,11 +440,6 @@ export function PhysicsPaintTopBar({
   disabled = false,
   onBrushSizeChange,
   moveAvailable,
-  historyAvailability,
-  onUndo,
-  onRedo,
-  rebakeAvailable,
-  onRebakeScript,
 }: PhysicsPaintTopBarProps) {
   recordPhysicsPaintPerformanceCounter('render.topBar');
   // Narrow signal reads: picking a brush or opening the dropdown re-renders
@@ -531,39 +566,13 @@ export function PhysicsPaintTopBar({
         </div>
       </div>
 
-      {/* Settings cluster: pinned to the right edge at every width.
-          quick-261112: Undo/Redo and Flash-dry LEAD the cluster and render for
-          every tool — Water and Pen have no settings of their own, but the
-          action trio must stay reachable. The tool settings themselves render
-          only for Brush and Eraser; the last optional knobs hide via container
-          queries.
+      {/* Settings cluster: pinned to the right edge at every width. The tool
+          settings render only for Brush and Eraser; the last optional knobs
+          hide via container queries. 261130-gto: the action quartet left for
+          the canvas action stack — this cluster is settings only.
           261028-k03b / 261029-eur: the Eraser tool swaps the settings for its
           own controls — Size + Eraser strength (eraser icon) + Edit. */}
       <div class="physics-paint-topbar-primary">
-        <div class="physics-paint-topbar-actions" data-testid="physics-topbar-actions">
-          <TopBarRebakeButton
-            disabled={disabled}
-            rebakeAvailable={rebakeAvailable}
-            onRebakeScript={onRebakeScript}
-          />
-          {/* 261127: Undo | Redo are ONE segmented group — shared seam,
-              rounded outer corners only. */}
-          <div class="physics-paint-history-group" data-testid="physics-history-group">
-            <PhysicsPaintHistoryActionButton
-              item={TOP_BAR_HISTORY_ITEMS[0]}
-              historyAvailability={historyAvailability}
-              disabled={disabled}
-              onAction={onUndo}
-            />
-            <PhysicsPaintHistoryActionButton
-              item={TOP_BAR_HISTORY_ITEMS[1]}
-              historyAvailability={historyAvailability}
-              disabled={disabled}
-              onAction={onRedo}
-            />
-          </div>
-          <TopBarDryButton disabled={disabled} />
-        </div>
         {toolOwnsSettings ? (
         activeTool === 'lift' ? (
           <div class="physics-paint-topbar-lift" data-testid="physics-lift-controls">

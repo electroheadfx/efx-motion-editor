@@ -49,6 +49,11 @@ const topBarSource = readFileSync(
   resolve(root, 'src/components/physic-paint/view/PhysicsPaintTopBar.tsx'),
   'utf8',
 );
+// 261130-gto: the canvas action stack mounts the quartet's leaves.
+const canvasActionStackSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/PhysicsPaintCanvasActionStack.tsx'),
+  'utf8',
+);
 const moduleSectionSource = readFileSync(
   resolve(root, 'src/components/physic-paint/view/WatercolorModuleSection.tsx'),
   'utf8',
@@ -193,9 +198,14 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(topBar, 'Undo/Redo reuse PhysicsPaintHistoryActionButton').toMatch(
       /<PhysicsPaintHistoryActionButton\b/,
     );
-    expect(topBar, 'the bar mounts history actions').toContain('onUndo');
-    expect(topBar, 'the bar mounts history actions').toContain('onRedo');
-    expect(topBar, 'Flash-dry moved into the action cluster').toContain('<TopBarDryButton');
+    expect(topBar, 'the bar keeps the history contract fields').toContain('onUndo');
+    expect(topBar, 'the bar keeps the history contract fields').toContain('onRedo');
+    // 261130-gto: the quartet moved out of the bar — the canvas action stack
+    // is the mount site now (the bar keeps the leaf exports).
+    const canvasStack = stripComments(canvasActionStackSource);
+    expect(canvasStack, 'Flash-dry mounts in the canvas action stack').toContain('<TopBarDryButton');
+    expect(canvasStack, 'Re-render mounts in the canvas action stack').toContain('<TopBarRebakeButton');
+    expect(canvasStack, 'the history group mounts in the canvas action stack').toContain('<PhysicsPaintHistoryGroup');
   });
 
   it('Paper tab branch mounts the paper surface with no activeModule gate', () => {

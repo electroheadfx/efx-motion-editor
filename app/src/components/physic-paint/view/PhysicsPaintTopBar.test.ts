@@ -553,10 +553,11 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
       try {
         const tree = renderTopBar(baseTopBarProps());
         const nodes = childrenOf(tree) as AnyVNode[];
-        // quick-261112: the cluster shell always renders — it carries the
-        // Undo/Redo/Water action trio. Only the tool SETTINGS leave the DOM.
+        // quick-261112: the cluster shell always renders; the tool SETTINGS
+        // leave the DOM. 261130-gto: the action quartet lives in the canvas
+        // action stack now, so the shell is empty for Water and Pen.
         const primary = nodes.find((node) => node.props?.class === 'physics-paint-topbar-primary');
-        expect(primary, `${tool} keeps the action cluster`).toBeDefined();
+        expect(primary, `${tool} keeps the primary shell`).toBeDefined();
         const primaryDesc = childrenOf(primary) as AnyVNode[];
         expect(
           primaryDesc.some((node) => typeof node.props?.label === 'string'),
@@ -568,8 +569,8 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
         ).toBe(false);
         expect(
           primaryDesc.some((node) => String(node.props?.class ?? '') === 'physics-paint-topbar-actions'),
-          `${tool} still reaches Undo/Redo/Water`,
-        ).toBe(true);
+          `${tool} renders no action cluster in the bar — the canvas stack owns it`,
+        ).toBe(false);
         const pill = findPill(tree);
         expect(pill, `${tool} keeps the brush pill`).toBeDefined();
         expect(pill!.props?.tool).toBe('brush');
@@ -1344,30 +1345,39 @@ describe('quick 261111-ucf top-bar slider release commits', () => {
   });
 });
 
-// quick-261112: Undo | Redo | Water lead the settings cluster — the trio moved
-// up from the left rail and renders for every tool.
-describe('quick-261112 top-bar action cluster', () => {
-  it('seats Re-render, Undo, Redo and Flash-dry at the head of the settings cluster', () => {
+// quick-261112: Undo | Redo | Water led the settings cluster — the trio moved
+// up from the left rail. 261130-gto: the quartet left the bar for the canvas
+// action stack (PhysicsPaintCanvasActionStack); the bar keeps the leaf
+// components and the five contract fields, never the mounts.
+describe('quick-261112 top-bar action cluster (retired to the canvas stack, 261130-gto)', () => {
+  it('renders no action cluster or action mounts — the canvas stack owns the quartet', () => {
     const tree = renderTopBar(baseTopBarProps());
     const nodes = childrenOf(tree) as AnyVNode[];
     const primary = nodes.find((n) => n.props?.['class'] === 'physics-paint-topbar-primary');
     expect(primary, 'the settings cluster renders for every tool').toBeDefined();
-    const actions = [...childrenOf(primary)].find(
-      (n) => String((n as AnyVNode).props?.['class'] ?? '') === 'physics-paint-topbar-actions',
-    ) as AnyVNode | undefined;
-    expect(actions, 'the action cluster leads the settings').toBeDefined();
-    const actionChildren = (actions!.props?.children as AnyVNode[]) ?? [];
-    expect(actionChildren[0]?.type).toBe(TopBarRebakeButton);
-    // 261127: Undo and Redo are one segmented group.
-    const historyGroup = actionChildren[1];
-    expect(historyGroup?.type).toBe('div');
-    expect(String(historyGroup?.props?.class)).toContain('physics-paint-history-group');
-    const groupChildren = (historyGroup?.props?.children as AnyVNode[]) ?? [];
-    expect(groupChildren[0]?.type).toBe(PhysicsPaintHistoryActionButton);
-    expect(groupChildren[0]?.props?.item?.id).toBe('undo');
-    expect(groupChildren[1]?.type).toBe(PhysicsPaintHistoryActionButton);
-    expect(groupChildren[1]?.props?.item?.id).toBe('redo');
-    expect(actionChildren[2]?.type).toBe(TopBarDryButton);
+    expect(
+      [...childrenOf(primary)].some(
+        (n) => String((n as AnyVNode).props?.['class'] ?? '') === 'physics-paint-topbar-actions',
+      ),
+      'no primary child carries the retired action cluster',
+    ).toBe(false);
+    const types = nodes.map((n) => (n as AnyVNode).type);
+    expect(types).not.toContain(TopBarRebakeButton);
+    expect(types).not.toContain(TopBarDryButton);
+    expect(types).not.toContain(PhysicsPaintHistoryActionButton);
+    // Source: the mounts and the testid left the bar shell; the leaf exports
+    // stay (the canvas stack imports them from this module).
+    const body = stripComments(topBarSource());
+    expect(body).not.toContain('data-testid="physics-topbar-actions"');
+    const shellStart = body.indexOf('export function PhysicsPaintTopBar(');
+    expect(shellStart).toBeGreaterThan(-1);
+    const shell = body.slice(shellStart);
+    expect(shell).not.toContain('<TopBarRebakeButton');
+    expect(shell).not.toContain('<TopBarDryButton');
+    expect(shell).not.toContain('<PhysicsPaintHistoryActionButton');
+    expect(body).toContain('export function TopBarRebakeButton');
+    expect(body).toContain('export function TopBarDryButton');
+    expect(body).toContain('export function PhysicsPaintHistoryActionButton');
   });
 
   it('styles the Undo/Redo group as one segmented button and grows Brush size into free width', () => {
@@ -1411,22 +1421,15 @@ describe('quick-261112 top-bar action cluster', () => {
     expect(onRebakeScript).toHaveBeenCalledTimes(1);
   });
 
-  it('centers the trio between the dropdown and the settings at dropdown height', () => {
+  it('keeps the primary the flexible query container and retires the action cluster rule', () => {
     const styles = css();
-    const actions = getCssRuleBlock(styles, '.physics-paint-topbar-actions {');
-    expect(actions, 'auto margins split the free space the settings leave').toContain('margin-inline: auto');
-    const buttons = getCssRuleBlock(styles, '.physics-paint-topbar-actions .physics-paint-icon-button {');
-    // 261127: the quartet shrank from 43px to 36px with 16px glyphs.
-    expect(buttons).toContain('height: 36px');
-    expect(buttons).toContain('width: 36px');
-    const glyphs = getCssRuleBlock(styles, '.physics-paint-topbar-actions .physics-paint-icon-button img {');
-    expect(glyphs).toContain('width: 16px');
-    expect(glyphs).toContain('height: 16px');
-    // The primary cluster stays the flexible query container — the trio lives
-    // INSIDE it, so its width still tracks the bar and the knobs keep hiding.
+    // The primary cluster stays the flexible query container, so the optional
+    // knobs keep hiding against the bar's width (the quartet's own seat is the
+    // canvas stack — PhysicsPaintCanvasActionStack.test.ts pins its CSS).
     const primary = getCssRuleBlock(styles, '.physics-paint-topbar-primary {');
     expect(primary).toContain('flex: 1 1 auto');
     expect(primary).toContain('container-type: inline-size');
+    expect(styles, 'the retired top-bar action cluster has no rule').not.toContain('.physics-paint-topbar-actions');
   });
 
   it('keeps Undo/Redo count-free and fires the routed action', () => {
