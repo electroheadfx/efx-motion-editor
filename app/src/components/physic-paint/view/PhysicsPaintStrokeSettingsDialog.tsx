@@ -639,14 +639,14 @@ export function PhysicsPaintStrokeSettingsDialog({
   // combination that yields zero rows.
   const toolOptions = listStrokeToolOptions(typeRows);
   const effectiveTool = resolveStrokeToolFilter(strokeToolFilter, toolOptions);
-  const toolRows = filterStrokeListRows(typeRows, { tool: effectiveTool, tip: 'all' });
+  const toolRows = filterStrokeListRows(typeRows, { tool: effectiveTool, tip: 'all', color: 'all' });
   const tipOptions = listStrokeTipOptions(toolRows);
   const effectiveTip = resolveStrokeTipFilter(
     strokeTipFilter,
     tipOptions.map((option) => option.brushId),
   );
   const listRows = sortStrokesTopmostFirst(
-    filterStrokeListRows(typeRows, { tool: effectiveTool, tip: effectiveTip }),
+    filterStrokeListRows(typeRows, { tool: effectiveTool, tip: effectiveTip, color: 'all' }),
   );
   // 261101-jmm: the Shift range walks the DISPLAYED order, so the ids are read
   // from the rendered rows (never from the selection's insertion order).
@@ -1193,7 +1193,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                     // The tip is judged against the NEW tool's rows, so an
                     // orphaned recorded tip falls back to All in the gesture.
                     const nextTipIds = listStrokeTipOptions(
-                      filterStrokeListRows(typeRows, { tool: nextTool, tip: 'all' }),
+                      filterStrokeListRows(typeRows, { tool: nextTool, tip: 'all', color: 'all' }),
                     ).map((option) => option.brushId);
                     setAquarelleStrokeTipFilter(
                       resolveStrokeTipFilter(aquarelleStrokeTipFilter.value, nextTipIds),

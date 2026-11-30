@@ -430,6 +430,7 @@ export function sortStrokesTopmostFirst(
 
 export const ALL_TOOL_FILTER_LABEL = 'All tools';
 export const ALL_TIP_FILTER_LABEL = 'All tips';
+export const ALL_COLOR_FILTER_LABEL = 'All colors';
 
 /**
  * The categories, in canonical display order — tools first, vectors after.
@@ -492,6 +493,8 @@ export function listStrokeTipOptions(
 export interface StrokeListFilter {
   readonly tool: StrokeToolFilterValue;
   readonly tip: string;
+  /** quick 261130-k7o: 'all' or one recorded colour (case-insensitive). */
+  readonly color: string;
 }
 
 /** Rows matching the finer filters; 'all' matches everything. NEW array. */
@@ -499,10 +502,32 @@ export function filterStrokeListRows(
   strokes: readonly SelectableScriptStroke[],
   filter: StrokeListFilter,
 ): SelectableScriptStroke[] {
+  const colorKey = filter.color.toLowerCase();
   return strokes.filter((stroke) => (
     (filter.tool === 'all' || strokeRowFilterValue(stroke) === filter.tool)
     && (filter.tip === 'all' || stroke.brushId === filter.tip)
+    && (filter.color === 'all' || stroke.color.toLowerCase() === colorKey)
   ));
+}
+
+/**
+ * quick 261130-k7o: the distinct stroke colours in FIRST-APPEARANCE order.
+ * Case-insensitive dedupe (the module's colour law, `readAnchorColorReading`):
+ * '#AABBCC' and '#aabbcc' collapse to ONE entry, keeping the FIRST seen
+ * spelling for display.
+ */
+export function listStrokeColorOptions(
+  strokes: readonly Pick<SelectableScriptStroke, 'color'>[],
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const stroke of strokes) {
+    const key = stroke.color.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(stroke.color);
+  }
+  return out;
 }
 
 /** The stored category when the current rows offer it, else 'all' (read-only). */
@@ -519,6 +544,21 @@ export function resolveStrokeTipFilter(
   optionIds: readonly string[],
 ): string {
   return stored !== 'all' && optionIds.includes(stored) ? stored : 'all';
+}
+
+/**
+ * quick 261130-k7o: the stored colour when the current rows offer it
+ * (CASE-INSENSITIVE), else 'all'. Read-only resolution — never a write-back:
+ * the dialog DERIVES the effective value, so a stored colour the rows no
+ * longer offer renders as All without a render-body signal write.
+ */
+export function resolveStrokeColorFilter(
+  stored: string,
+  options: readonly string[],
+): string {
+  if (stored === 'all') return 'all';
+  const key = stored.toLowerCase();
+  return options.some((option) => option.toLowerCase() === key) ? stored : 'all';
 }
 
 /**

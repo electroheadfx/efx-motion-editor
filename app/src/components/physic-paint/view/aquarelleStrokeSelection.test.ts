@@ -59,6 +59,7 @@ import {
   aquarelleSelectionEditActive,
   aquarelleStrokeBoundsPx,
   aquarelleStrokePointsPx,
+  aquarelleStrokeColorFilter,
   aquarelleStrokeSettingsDismissed,
   aquarelleStrokeTipFilter,
   aquarelleStrokeToolFilter,
@@ -93,6 +94,7 @@ import {
   setAquarelleScriptEditInFlight,
   setAquarelleSelectionEditPort,
   setAquarelleSelectMode,
+  setAquarelleStrokeColorFilter,
   setAquarelleStrokeTipFilter,
   setAquarelleStrokeToolFilter,
   setAquarelleStrokeTypeFilter,
@@ -115,7 +117,7 @@ import {
   type CanvasPoint,
 } from './scriptStrokeEdition';
 import { paintRadiusDocFor } from './aquarelleStrokeBand';
-import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
+import { resolveStrokeColorFilter, type ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 import {
   enterPathEdit,
   enterVectorPen,
@@ -1943,6 +1945,55 @@ describe('261031-euf stroke list fine-filter state', () => {
   it('defaults both fine filters to All', () => {
     expect(aquarelleStrokeToolFilter.value).toBe('all');
     expect(aquarelleStrokeTipFilter.value).toBe('all');
+    // quick 261130-k7o: the third (colour) filter follows the same law.
+    expect(aquarelleStrokeColorFilter.value).toBe('all');
+  });
+
+  // quick 261130-k7o: the colour filter mirrors the shipped tool/tip pair —
+  // compare-then-write, and reset at the same choke points.
+  it('the colour filter compare-then-writes and resets at the same choke points', () => {
+    let runs = 0;
+    const dispose = effect(() => {
+      void aquarelleStrokeColorFilter.value;
+      runs += 1;
+    });
+    try {
+      const before = runs;
+      for (let index = 0; index < 1000; index += 1) setAquarelleStrokeColorFilter('all');
+      expect(runs).toBe(before);
+
+      // Pin the type filter to 'all' first, then prove the reset law.
+      setAquarelleStrokeTypeFilter('all');
+      setAquarelleStrokeColorFilter('#AA0000');
+      expect(runs).toBe(before + 1);
+      expect(aquarelleStrokeColorFilter.value).toBe('#AA0000');
+
+      // An idempotent type write keeps it; a real one resets it to All.
+      setAquarelleStrokeTypeFilter('all');
+      expect(aquarelleStrokeColorFilter.value).toBe('#AA0000');
+      setAquarelleStrokeTypeFilter('paint');
+      expect(aquarelleStrokeColorFilter.value).toBe('all');
+
+      // The shared reset choke point.
+      setAquarelleStrokeColorFilter('#00BB00');
+      resetAquarelleStrokeFineFilters();
+      expect(aquarelleStrokeColorFilter.value).toBe('all');
+    } finally {
+      dispose();
+      resetAquarelleStrokeFineFilters();
+    }
+  });
+
+  it('a stored colour the rows no longer offer resolves to All with no signal write', () => {
+    setAquarelleStrokeColorFilter('#00FF00');
+    try {
+      // Read-only resolution: the dialog DERIVES the effective value; the
+      // stored signal is never normalized from a render path.
+      expect(resolveStrokeColorFilter('#00FF00', ['#FF0000'])).toBe('all');
+      expect(aquarelleStrokeColorFilter.value).toBe('#00FF00');
+    } finally {
+      resetAquarelleStrokeFineFilters();
+    }
   });
 
   it('both setters are compare-then-write — 1000 identical writes notify zero times', () => {

@@ -159,6 +159,13 @@ export const aquarelleStrokeToolFilter = signal<AquarelleStrokeToolFilter>('all'
 /** 'all' or a recorded `brushId`. */
 export const aquarelleStrokeTipFilter = signal<string>('all');
 
+/**
+ * quick 261130-k7o: 'all' or one recorded colour (compared case-insensitively
+ * by the model). Display-only, exactly like the tool/tip pair; written ONLY
+ * by the dialog's colour select (an event path).
+ */
+export const aquarelleStrokeColorFilter = signal<string>('all');
+
 export function setAquarelleStrokeToolFilter(next: AquarelleStrokeToolFilter): void {
   if (aquarelleStrokeToolFilter.value === next) return;
   aquarelleStrokeToolFilter.value = next;
@@ -169,10 +176,16 @@ export function setAquarelleStrokeTipFilter(next: string): void {
   aquarelleStrokeTipFilter.value = next;
 }
 
-/** Both finer filters back to All, idempotently (the reset choke points). */
+export function setAquarelleStrokeColorFilter(next: string): void {
+  if (aquarelleStrokeColorFilter.value === next) return;
+  aquarelleStrokeColorFilter.value = next;
+}
+
+/** Every finer filter back to All, idempotently (the reset choke points). */
 export function resetAquarelleStrokeFineFilters(): void {
   setAquarelleStrokeToolFilter('all');
   setAquarelleStrokeTipFilter('all');
+  setAquarelleStrokeColorFilter('all');
 }
 
 /**
@@ -305,6 +318,7 @@ export function setAquarelleStrokeTypeFilter(next: AquarelleStrokeTypeFilter): v
     // 261031-euf: a REAL type change re-scopes the list, so the finer filters
     // never carry a stale tool/tip pair across it. An idempotent write keeps
     // them (compare-then-write, event path only — never a render body).
+    // quick 261130-k7o: the colour filter rides the same reset.
     resetAquarelleStrokeFineFilters();
   }
 }

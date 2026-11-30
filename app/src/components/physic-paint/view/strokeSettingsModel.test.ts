@@ -30,6 +30,7 @@ import {
   type AquarelleStroke,
 } from '@efxlab/efx-watercolor/payload';
 import {
+  ALL_COLOR_FILTER_LABEL,
   ALL_TIP_FILTER_LABEL,
   ALL_TOOL_FILTER_LABEL,
   ANCHOR_COLOR_EMPTY_READING,
@@ -48,6 +49,7 @@ import {
   PATH_EDIT_SINGLE_DISABLED_REASON,
   resolveAnchorWidthTarget,
   resolvePathEditGate,
+  resolveStrokeColorFilter,
   shouldExitPathEdit,
   FRESH_STROKE_GEOMETRY_SESSION,
   STROKE_POSITION_RANGE,
@@ -61,6 +63,7 @@ import {
   filterStrokeListRows,
   geometryMoveDelta,
   geometryTransform,
+  listStrokeColorOptions,
   listStrokeTipOptions,
   listStrokeToolOptions,
   matchesStrokeTypeFilter,
@@ -2146,13 +2149,13 @@ describe('261031-euf finer filter model', () => {
 
   it('filters rows by tool and tip, with All matching everything', () => {
     const ids = (rows: readonly SelectableScriptStroke[]) => rows.map((row) => row.mutationId);
-    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'all' }))).toEqual([7, 9, 8]);
-    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'lift', tip: 'all' }))).toEqual([8]);
-    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'brush', tip: 'wc/flat-wash' }))).toEqual([9]);
-    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'round' }))).toEqual([8]);
-    expect(filterStrokeListRows(MIXED_ROWS, { tool: 'lift', tip: 'wc/flat-wash' })).toEqual([]);
+    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'all', color: 'all' }))).toEqual([7, 9, 8]);
+    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'lift', tip: 'all', color: 'all' }))).toEqual([8]);
+    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'brush', tip: 'wc/flat-wash', color: 'all' }))).toEqual([9]);
+    expect(ids(filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'round', color: 'all' }))).toEqual([8]);
+    expect(filterStrokeListRows(MIXED_ROWS, { tool: 'lift', tip: 'wc/flat-wash', color: 'all' })).toEqual([]);
     // A NEW array; the input keeps its order and its objects.
-    const filtered = filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'all' });
+    const filtered = filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'all', color: 'all' });
     expect(filtered).not.toBe(MIXED_ROWS);
     expect(MIXED_ROWS.map((row) => row.mutationId)).toEqual([7, 9, 8]);
     expect(filtered[0]).toBe(MIXED_ROWS[0]);
@@ -2181,26 +2184,158 @@ describe('261031-euf finer filter model', () => {
     const tools = listStrokeToolOptions(MIXED_ROWS);
     expect(tools.length).toBeGreaterThan(0);
     for (const tool of tools) {
-      const toolRows = filterStrokeListRows(MIXED_ROWS, { tool, tip: 'all' });
+      const toolRows = filterStrokeListRows(MIXED_ROWS, { tool, tip: 'all', color: 'all' });
       expect(toolRows.length, `tool ${tool}`).toBeGreaterThan(0);
       const tips = listStrokeTipOptions(toolRows);
       expect(tips.length, `tools of ${tool}`).toBeGreaterThan(0);
       for (const tip of tips) {
         expect(
-          filterStrokeListRows(MIXED_ROWS, { tool, tip: tip.brushId }).length,
+          filterStrokeListRows(MIXED_ROWS, { tool, tip: tip.brushId, color: 'all' }).length,
           `${tool}/${tip.brushId}`,
         ).toBeGreaterThan(0);
       }
     }
     // The All-tools tip list never offers an orphan either.
-    const allTips = listStrokeTipOptions(filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'all' }));
+    const allTips = listStrokeTipOptions(filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: 'all', color: 'all' }));
     expect(allTips.length).toBeGreaterThan(0);
     for (const tip of allTips) {
       expect(
-        filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: tip.brushId }).length,
+        filterStrokeListRows(MIXED_ROWS, { tool: 'all', tip: tip.brushId, color: 'all' }).length,
         tip.brushId,
       ).toBeGreaterThan(0);
     }
+  });
+});
+
+// ============================================================
+//  quick 261130-k7o — the Colors filter model.
+//
+//  Entries are the distinct stroke colours present in the
+//  current rows, in FIRST-APPEARANCE order, compared
+//  CASE-INSENSITIVELY (the module's colour law) with the
+//  first-seen spelling kept. 'all' matches everything.
+// ============================================================
+
+describe('quick 261130-k7o colour filter model', () => {
+  function colorRow(
+    mutationId: number,
+    tool: SelectableScriptStroke['tool'],
+    brushId: string,
+    color: string,
+  ): SelectableScriptStroke {
+    return {
+      ...selectableStroke(
+        mutationId,
+        { x: 0, y: 0, width: 10, height: 10 },
+        tool === 'lift' ? 'lift' : 'paint',
+      ),
+      tool,
+      brushId,
+      color,
+    };
+  }
+
+  const ROWS: readonly SelectableScriptStroke[] = [
+    colorRow(41, 'brush', 'wc/round-medium', '#AA0000'),
+    colorRow(42, 'brush', 'wc/round-medium', '#aa0000'),
+    colorRow(43, 'brush', 'wc/flat-wash', '#00BB00'),
+    colorRow(44, 'lift', 'round', '#AA0000'),
+  ];
+
+  it('pins the All colors label', () => {
+    expect(ALL_COLOR_FILTER_LABEL).toBe('All colors');
+  });
+
+  it('lists distinct colours in first-appearance order, first spelling kept', () => {
+    expect(listStrokeColorOptions([])).toEqual([]);
+    expect(listStrokeColorOptions(ROWS)).toEqual(['#AA0000', '#00BB00']);
+    // Case-only variants collapse onto the FIRST seen spelling.
+    expect(listStrokeColorOptions([
+      colorRow(1, 'brush', 'wc/round-medium', '#aabbcc'),
+      colorRow(2, 'brush', 'wc/round-medium', '#AABBCC'),
+      colorRow(3, 'brush', 'wc/round-medium', '#aabbcc'),
+    ])).toEqual(['#aabbcc']);
+    // A NEW array; the input keeps its order and its objects.
+    const options = listStrokeColorOptions(ROWS);
+    expect(ROWS.map((row) => row.mutationId)).toEqual([41, 42, 43, 44]);
+    expect(options).not.toBe(ROWS);
+  });
+
+  it('resolves the stored colour only while offered, case-insensitively', () => {
+    expect(resolveStrokeColorFilter('all', ['#AA0000'])).toBe('all');
+    // Offered: the STORED spelling comes back (read-only — never rewritten).
+    expect(resolveStrokeColorFilter('#AA0000', ['#aa0000'])).toBe('#AA0000');
+    expect(resolveStrokeColorFilter('#aa0000', ['#AA0000'])).toBe('#aa0000');
+    expect(resolveStrokeColorFilter('#00BB00', ['#AA0000'])).toBe('all');
+    expect(resolveStrokeColorFilter('#AA0000', [])).toBe('all');
+  });
+
+  it('filters rows by colour case-insensitively; All matches everything', () => {
+    const ids = (rows: readonly SelectableScriptStroke[]) => rows.map((row) => row.mutationId);
+    expect(ids(filterStrokeListRows(ROWS, { tool: 'all', tip: 'all', color: 'all' })))
+      .toEqual([41, 42, 43, 44]);
+    expect(ids(filterStrokeListRows(ROWS, { tool: 'all', tip: 'all', color: '#AA0000' })))
+      .toEqual([41, 42, 44]);
+    // A lowercase stored spelling matches the uppercase recorded one.
+    expect(ids(filterStrokeListRows(ROWS, { tool: 'all', tip: 'all', color: '#aa0000' })))
+      .toEqual([41, 42, 44]);
+    // The tool and tip predicates are untouched and compose with colour.
+    expect(ids(filterStrokeListRows(ROWS, { tool: 'brush', tip: 'all', color: '#AA0000' })))
+      .toEqual([41, 42]);
+    expect(ids(filterStrokeListRows(ROWS, { tool: 'all', tip: 'round', color: 'all' })))
+      .toEqual([44]);
+    // A NEW array; the input keeps its order and its objects.
+    const filtered = filterStrokeListRows(ROWS, { tool: 'all', tip: 'all', color: 'all' });
+    expect(filtered).not.toBe(ROWS);
+    expect(filtered[0]).toBe(ROWS[0]);
+  });
+
+  it('the type → tools → tips → colors chain never offers an empty combination', () => {
+    // The crossed fixture: tip A carries only red, tip B only green.
+    const crossed: readonly SelectableScriptStroke[] = [
+      colorRow(51, 'brush', 'wc/round-medium', '#FF0000'),
+      colorRow(52, 'brush', 'wc/flat-wash', '#00FF00'),
+      colorRow(53, 'lift', 'round', '#0000FF'),
+    ];
+    const tools = listStrokeToolOptions(crossed);
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      const toolRows = filterStrokeListRows(crossed, { tool, tip: 'all', color: 'all' });
+      expect(toolRows.length, `tool ${tool}`).toBeGreaterThan(0);
+      const tips = listStrokeTipOptions(toolRows);
+      expect(tips.length, `tips of ${tool}`).toBeGreaterThan(0);
+      for (const tip of tips) {
+        const tipRows = filterStrokeListRows(crossed, { tool, tip: tip.brushId, color: 'all' });
+        expect(tipRows.length, `${tool}/${tip.brushId}`).toBeGreaterThan(0);
+        // Colours derive from the TIP-filtered rows, so each offered entry
+        // yields at least one row by construction.
+        const colors = listStrokeColorOptions(tipRows);
+        expect(colors.length, `colors of ${tool}/${tip.brushId}`).toBeGreaterThan(0);
+        for (const color of colors) {
+          expect(
+            filterStrokeListRows(crossed, { tool, tip: tip.brushId, color }).length,
+            `${tool}/${tip.brushId}/${color}`,
+          ).toBeGreaterThan(0);
+        }
+      }
+    }
+    // Tip A is only red: a green stored colour is not offered by its rows and
+    // resolves to All (read-only), so the combination still yields rows.
+    const redRows = filterStrokeListRows(crossed, {
+      tool: 'brush',
+      tip: 'wc/round-medium',
+      color: 'all',
+    });
+    const redColors = listStrokeColorOptions(redRows);
+    expect(redColors).toEqual(['#FF0000']);
+    expect(resolveStrokeColorFilter('#00FF00', redColors)).toBe('all');
+    expect(
+      filterStrokeListRows(crossed, {
+        tool: 'brush',
+        tip: 'wc/round-medium',
+        color: resolveStrokeColorFilter('#00FF00', redColors),
+      }).length,
+    ).toBe(1);
   });
 });
 
@@ -2256,10 +2391,10 @@ describe('62-UAT vector row naming and filter categories', () => {
   it('filters vector rows apart from their painted tool rows', () => {
     const rows = [PAINTED, DRAWN, CONVERTED_BRUSH, CONVERTED_WATER, LIFT];
     const ids = (out: readonly SelectableScriptStroke[]) => out.map((entry) => entry.mutationId);
-    expect(ids(filterStrokeListRows(rows, { tool: 'vector', tip: 'all' }))).toEqual([21]);
-    expect(ids(filterStrokeListRows(rows, { tool: 'brush-vector', tip: 'all' }))).toEqual([22]);
-    expect(ids(filterStrokeListRows(rows, { tool: 'water-vector', tip: 'all' }))).toEqual([23]);
-    expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all' }))).toEqual([24]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'vector', tip: 'all', color: 'all' }))).toEqual([21]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'brush-vector', tip: 'all', color: 'all' }))).toEqual([22]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'water-vector', tip: 'all', color: 'all' }))).toEqual([23]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all', color: 'all' }))).toEqual([24]);
   });
 
   it('labels every category the dropdown can show', () => {
@@ -2354,8 +2489,8 @@ describe('quick 261130-k7o the Studio family vocabulary and the Emboss family', 
   it('filters emboss rows apart from their ordinary Medium siblings', () => {
     const rows = [PAINTED, RELIEF, CONVERTED_RELIEF, WATER_RELIEF];
     const ids = (out: readonly SelectableScriptStroke[]) => out.map((row) => row.mutationId);
-    expect(ids(filterStrokeListRows(rows, { tool: 'emboss', tip: 'all' }))).toEqual([32]);
-    expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all' }))).toEqual([31]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'emboss', tip: 'all', color: 'all' }))).toEqual([32]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all', color: 'all' }))).toEqual([31]);
   });
 });
 
