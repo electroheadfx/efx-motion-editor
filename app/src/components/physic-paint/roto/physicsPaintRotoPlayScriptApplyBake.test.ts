@@ -290,3 +290,119 @@ describe('261029-bks applyAquarelleEventsToKey diagnostics pass-through', () => 
     expect(Array.from(published[0]!.bytes)).toEqual([9]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// dup-hidden-marker-divergence (work item a): the failure REASON seam. The
+// bake host settles a throwing turn as plain {ok:false} data and the error
+// used to die there; the package now attaches `cause` to the failed result,
+// and the controller must forward it — or synthesize the no-frames /
+// publish-refused reason — so the Apply capsule can name WHY instead of a
+// bare "could not paint the aquarelle wash".
+// ---------------------------------------------------------------------------
+
+interface ReportedFailure {
+  stage: 'bake' | 'publish';
+  reason: string;
+  cause?: unknown;
+}
+
+describe('dup-hidden-marker-divergence — apply failure reason threading', () => {
+  it('forwards the baked failure with its cause and returns null', async () => {
+    const bakeCause = new Error('aquarelle bake produce failed (output frame 0): boom');
+    harness.bakeResult = { ok: false, reason: 'failed', cause: bakeCause };
+    const failures: ReportedFailure[] = [];
+
+    const baked = await bakeAquarelleEventsToFrame({
+      events: [],
+      size,
+      paper,
+      onFailure: (failure) => failures.push(failure),
+    });
+
+    expect(baked).toBeNull();
+    expect(failures).toEqual([{ stage: 'bake', reason: 'failed', cause: bakeCause }]);
+  });
+
+  it('forwards a cancelled bake', async () => {
+    harness.bakeResult = { ok: false, reason: 'cancelled' };
+    const failures: ReportedFailure[] = [];
+
+    const baked = await bakeAquarelleEventsToFrame({
+      events: [],
+      size,
+      paper,
+      onFailure: (failure) => failures.push(failure),
+    });
+
+    expect(baked).toBeNull();
+    expect(failures).toEqual([{ stage: 'bake', reason: 'cancelled' }]);
+  });
+
+  it('reports no-frames when the bake succeeds with an empty frame list', async () => {
+    harness.bakeResult = { ok: true, frames: [] };
+    const failures: ReportedFailure[] = [];
+
+    const baked = await bakeAquarelleEventsToFrame({
+      events: [],
+      size,
+      paper,
+      onFailure: (failure) => failures.push(failure),
+    });
+
+    expect(baked).toBeNull();
+    expect(failures).toEqual([{ stage: 'bake', reason: 'no-frames' }]);
+  });
+
+  it('reports nothing (and bakes) on success', async () => {
+    const failures: ReportedFailure[] = [];
+
+    const baked = await bakeAquarelleEventsToFrame({
+      events: [],
+      size,
+      paper,
+      onFailure: (failure) => failures.push(failure),
+    });
+
+    expect(baked).not.toBeNull();
+    expect(failures).toEqual([]);
+  });
+
+  it('applyAquarelleEventsToKey reports the bake failure once and never publishes', async () => {
+    const bakeCause = new Error('aquarelle bake produce failed (output frame 0): boom');
+    harness.bakeResult = { ok: false, reason: 'failed', cause: bakeCause };
+    const failures: ReportedFailure[] = [];
+    const publish = vi.fn(async () => true);
+
+    const ok = await applyAquarelleEventsToKey({
+      events: [],
+      target: { keyId: 'key-7', appFrame: 12 },
+      size,
+      paper,
+      onFailure: (failure) => failures.push(failure),
+      publish,
+    });
+
+    expect(ok).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
+    // Exactly one report — the generic publish reason never fires after a bake failure.
+    expect(failures).toEqual([{ stage: 'bake', reason: 'failed', cause: bakeCause }]);
+  });
+
+  it('applyAquarelleEventsToKey synthesizes publish-refused when only the publish refuses', async () => {
+    const failures: ReportedFailure[] = [];
+    const publish = vi.fn(async () => false);
+
+    const ok = await applyAquarelleEventsToKey({
+      events: [],
+      target: { keyId: 'key-7', appFrame: 12 },
+      size,
+      paper,
+      onFailure: (failure) => failures.push(failure),
+      publish,
+    });
+
+    expect(ok).toBe(false);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(failures).toEqual([{ stage: 'publish', reason: 'publish-refused' }]);
+  });
+});

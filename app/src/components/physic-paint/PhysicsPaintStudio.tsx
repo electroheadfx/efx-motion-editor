@@ -260,7 +260,6 @@ import {
   getRecordedAquarelleStroke,
   hasAquarellePaintScriptForFrame,
   hasAquarelleScriptForFrame,
-  isAquarelleEventRenderVisible,
   purgeAllAquarelleKeyScripts,
   purgeAquarelleFrameScript,
   recordAquarelleStroke,
@@ -2253,7 +2252,7 @@ export function PhysicsPaintStudio() {
     },
     // 261018: aquarelle Apply — replay through the fluid engine and publish
     // the wash onto the target key (engine-1 draws only the guide line).
-    applyAquarelleEvents: async ({ events, target, onProgress, settle }) => {
+    applyAquarelleEvents: async ({ events, target, onProgress, settle, onFailure }) => {
       const bgMeta = buildRotoBackgroundMetadata(settings);
       // 261029-bks: the helper fires its callback before returning, so the
       // publish closure below always reads the populated record.
@@ -2264,6 +2263,10 @@ export function PhysicsPaintStudio() {
         // 261123-pee (HOLD-WET): the end-settle law rides the shared Apply
         // path unchanged — the wet settle for Apply and the re-render.
         settle,
+        // dup-hidden-marker-divergence (work item a): the bake's failure
+        // detail reaches the Apply capsule; the publish closure below adds
+        // its own precise refusal reason through the same seam.
+        onFailure,
         onStrokeFed: onProgress,
         onDiagnostics: (diagnostics) => {
           bakeDiagnostics = diagnostics;
@@ -2337,6 +2340,7 @@ export function PhysicsPaintStudio() {
                 ok: false,
                 reason: revealReason,
               });
+              onFailure?.({ stage: 'publish', reason: revealReason });
               return false;
             }
             durableBaseSource = 'reveal';
@@ -2377,6 +2381,7 @@ export function PhysicsPaintStudio() {
                 ok: false,
                 reason: 'durable-base-unavailable',
               });
+              onFailure?.({ stage: 'publish', reason: 'durable-base-unavailable' });
               return false;
             }
             publishBytes = composed.bytes;
@@ -2389,6 +2394,7 @@ export function PhysicsPaintStudio() {
               ok: false,
               reason: 'durable-base-unknown',
             });
+            onFailure?.({ stage: 'publish', reason: 'durable-base-unknown' });
             return false;
           }
           captureAquarelleRenderSplitDisplay('script-bake-before-publish', frame.appFrame, {
@@ -2444,6 +2450,10 @@ export function PhysicsPaintStudio() {
             );
             physicPaintVersion.value++;
           }
+          // dup-hidden-marker-divergence (work item a): a cache write the
+          // persistence layer refused is a publish failure with its own
+          // precise reason — the capsule must say so, not just "could not paint".
+          if (!ok) onFailure?.({ stage: 'publish', reason: 'publish-write-refused' });
           return ok;
         },
       });
@@ -11010,22 +11020,25 @@ export function PhysicsPaintStudio() {
   );
 
   // LIVE-SEED (2026-11-21): the committed frame script, transformed EXACTLY
-  // as `applyAquarelleTimeline` transforms it for the commit bake — the
-  // render-visible events (quick 261130-rvr: hidden strokes filtered through
-  // the ONE predicate, exactly like the seam), vector strokes re-gridded to
-  // their draw-time cadence, Dry events cloned in order. The live sheet
-  // replays this list, so the seed can only ever equal the commit it is
-  // reproducing. Identity-stable getter (the mount memo contract); the event
-  // list is read at seed time, never carried.
+  // as `applyAquarelleTimeline` transforms it for the commit bake — EVERY
+  // event at its recorded slot, vector strokes re-gridded to their draw-time
+  // cadence, Dry events cloned in order. dup-hidden-marker-divergence: a
+  // hidden stroke is NOT filtered out here (quick 261130-rvr's render-seam
+  // filter is the re-timing bug). The seed feeds the sheet cache's script
+  // identity (aquarelleSheetSignature / hasCacheableScript), so it must
+  // describe the PERFORMANCE the bake paints: a hidden stroke still spends
+  // its time slot, and hiding one event is not the same performance as
+  // deleting it — the digest hashes the marker itself, so a filtered seed
+  // would key a hidden-stroke sheet and a deleted-stroke sheet identically.
+  // Identity-stable getter (the mount memo contract); the event list is read
+  // at seed time, never carried.
   // 2026-11-22: by FRAME. The layer reads the frame it is LEAVING to stamp
   // the sheet cache, so the getter must not fall back to the launch frame.
   const getAquarelleSeedEvents = useCallback(
     (frame: number) =>
-      getAquarelleEventsForFrame(frame)
-        .filter(isAquarelleEventRenderVisible)
-        .map((event) =>
-          isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event),
-        ),
+      getAquarelleEventsForFrame(frame).map((event) =>
+        isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event),
+      ),
     [],
   );
 

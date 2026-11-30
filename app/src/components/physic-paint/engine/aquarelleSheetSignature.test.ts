@@ -252,6 +252,50 @@ describe('64-28 canonical sheet signature (IN-05)', () => {
 //  and the restore side answer the same question.
 // ============================================================
 
+// ============================================================
+//  dup-hidden-marker-divergence — hide is not delete in the sheet
+//  cache's identity.
+//
+//  getAquarelleSeedEvents feeds this digest. While it filtered the
+//  render-hidden predicate, a document with stroke X HIDDEN and a
+//  document with X DELETED reduced to the SAME visible event list
+//  (and so the SAME digest): a sheet cached for one was restored
+//  for the other, although the performances differ — hide keeps
+//  X's time slot and suppresses only its deposit, delete removes
+//  the slot and re-times the replay. The seed now keeps every
+//  event, so the marker is part of the identity and the two
+//  documents can never collide.
+// ============================================================
+
+describe('dup-hidden-marker-divergence — the sheet identity distinguishes hide from delete', () => {
+  const hiddenStroke = (): Stroke => withEngine({ hidden: true });
+
+  it('hashes a hidden-marked script apart from the same document spliced (deleted) without the stroke', () => {
+    // The PERFORMANCE the seed must describe: three slots, the middle hidden.
+    const hiddenList = [baseStroke(), hiddenStroke(), withEngine({ mutationId: 10 })];
+    // Deletion is a SPLICE: two slots, no marker, a re-timed replay.
+    const deletedList = [baseStroke(), withEngine({ mutationId: 10 })];
+    expect(digestOf(hiddenList)).not.toBe(digestOf(deletedList));
+    // Both are real scripts (the cache may hold either sheet), they must just
+    // never share one identity.
+    expect(hasCacheableScript(hiddenList)).toBe(true);
+    expect(hasCacheableScript(deletedList)).toBe(true);
+  });
+
+  it('hashes the marker itself — hiding one stroke changes the document identity', () => {
+    const visible = [baseStroke(), withEngine({ mutationId: 10 })];
+    const hidden = [baseStroke(), withEngine({ mutationId: 10, hidden: true })];
+    // Hiding suppresses a deposit but keeps the slot: a different sheet, so a
+    // different cache identity.
+    expect(digestOf(hidden)).not.toBe(digestOf(visible));
+  });
+
+  it('is a deterministic function of the full event list', () => {
+    const list = [baseStroke(), hiddenStroke()];
+    expect(digestOf(list)).toBe(digestOf([baseStroke(), hiddenStroke()]));
+  });
+});
+
 describe('64-30 hasCacheableScript — one predicate for both cache sides (IN-02)', () => {
   it('treats an absent value, a non-array and an empty array as no script', () => {
     expect(hasCacheableScript(undefined)).toBe(false);

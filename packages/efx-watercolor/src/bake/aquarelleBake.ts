@@ -253,7 +253,19 @@ export interface AquarelleBakeOptions {
 
 export type AquarelleBakeResult =
   | { readonly ok: true; readonly frames: readonly AquarelleBakeFrame[] }
-  | { readonly ok: false; readonly reason: 'cancelled' | 'failed' }
+  | {
+      readonly ok: false
+      readonly reason: 'cancelled' | 'failed'
+      /**
+       * dup-hidden-marker-divergence (work item a): WHY the bake produced no
+       * frames. The host settles a throwing produce/commit turn as plain
+       * outcome data (`failed` / `rejected`) and drops the error, so the bake
+       * records the FIRST turn failure itself and carries it here — an Error
+       * naming the stage and output frame, with the original attached as
+       * `.cause`. Absent for a cancelled/stale bake (nothing threw).
+       */
+      readonly cause?: unknown
+    }
 
 export interface AquarelleBake {
   bake(events: readonly AquarellePayloadEvent[]): Promise<AquarelleBakeResult>
@@ -361,6 +373,44 @@ async function defaultEncodeWebp(frame: CanvasImageSource): Promise<Uint8Array> 
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
   return bytes
+}
+
+/**
+ * dup-hidden-marker-divergence (work item a): the bake's turn failures were
+ * unreachable — `createBakeHost` settles a throwing produce/commit turn as
+ * plain `failed` / `rejected` data and drops the error (a bad bake is data,
+ * not a dead fiber). This recorder captures the FIRST failure inside the turn
+ * (the throw is re-thrown unchanged, so the host's control flow is untouched)
+ * and renders it as the failed result's `cause`: an Error naming the stage and
+ * output frame with the original attached, so the app's Apply capsule can name
+ * the engine error instead of a bare "could not paint".
+ */
+interface BakeFailureRecorder {
+  record(stage: 'precondition' | 'produce' | 'commit', frameIndex: number, error: unknown): void
+  cause(): unknown
+}
+
+function createBakeFailureRecorder(): BakeFailureRecorder {
+  let first: { stage: string; frameIndex: number; error: unknown } | null = null
+  return {
+    record(stage, frameIndex, error) {
+      if (first !== null) return
+      first = { stage, frameIndex, error }
+    },
+    cause() {
+      const failure = first
+      if (failure === null) return undefined
+      const detail = failure.error instanceof Error
+        ? failure.error.message
+        : String(failure.error)
+      const where = failure.frameIndex >= 0 ? `output frame ${failure.frameIndex}` : 'bake setup'
+      const surfaced = new Error(
+        `aquarelle bake ${failure.stage} failed (${where}): ${detail || 'no message'}`,
+      )
+      ;(surfaced as { cause?: unknown }).cause = failure.error
+      return surfaced
+    },
+  }
 }
 
 export function createAquarelleBake(
@@ -477,6 +527,9 @@ export function createAquarelleBake(
       resetSheet?: () => void
     }
     const variation = options.paintSeedVariation ?? null
+    // dup-hidden-marker-divergence (work item a): the first turn failure the
+    // host would otherwise swallow.
+    const failure = createBakeFailureRecorder()
     // Fail closed BEFORE any adapter work: an adapter without both seams cannot
     // re-pattern per frame, and a deposit-time-only salt is never an acceptable
     // substitute (T-quick-261030-v1t-03). No frame is produced in that case.
@@ -484,7 +537,8 @@ export function createAquarelleBake(
       variation !== null &&
       (typeof seams.setPaintSeedFrame !== 'function' || typeof seams.resetSheet !== 'function')
     ) {
-      return { ok: false, reason: 'failed' }
+      failure.record('precondition', -1, new Error('paintSeedVariation needs the setPaintSeedFrame and resetSheet adapter seams'))
+      return { ok: false, reason: 'failed', cause: failure.cause() }
     }
 
     if (options.paper) {
@@ -972,28 +1026,40 @@ export function createAquarelleBake(
       const outcome = host.submit<AquarelleBakeFrame>({
         mode: 'flush-survives-navigation',
         produce: async () => {
-          const captured = await framePromise
-          const frame = options.poseFrame ? options.poseFrame(captured, frameIndex) : captured
-          const fallback = readSize(frame)
-          const width = options.width ?? fallback.width
-          const height = options.height ?? fallback.height
-          const encodeStartedAt = readNow()
-          const bytes = await encodeWebp(frame, width, height)
-          diagnostics.encodeMs += readNow() - encodeStartedAt
-          return {
-            eventIndex: frameIndex,
-            strokeIndex: frameIndex,
-            tick: tickBudget,
-            bytes,
-            width,
-            height,
+          try {
+            const captured = await framePromise
+            const frame = options.poseFrame ? options.poseFrame(captured, frameIndex) : captured
+            const fallback = readSize(frame)
+            const width = options.width ?? fallback.width
+            const height = options.height ?? fallback.height
+            const encodeStartedAt = readNow()
+            const bytes = await encodeWebp(frame, width, height)
+            diagnostics.encodeMs += readNow() - encodeStartedAt
+            return {
+              eventIndex: frameIndex,
+              strokeIndex: frameIndex,
+              tick: tickBudget,
+              bytes,
+              width,
+              height,
+            }
+          } catch (error) {
+            // Record, then re-throw: the host's never-rejecting contract (a
+            // failed turn is DATA) is the control flow we must not change.
+            failure.record('produce', frameIndex, error)
+            throw error
           }
         },
         commit: (value) =>
           myBarrier.then(() => {
-            frames.push(value)
-            onCommit?.(value)
-            return true
+            try {
+              frames.push(value)
+              onCommit?.(value)
+              return true
+            } catch (error) {
+              failure.record('commit', frameIndex, error)
+              throw error
+            }
           }),
       })
       void outcome.then(
@@ -1021,10 +1087,10 @@ export function createAquarelleBake(
     await adapterChain
 
     if (settled.some((o) => o === 'cancelled' || o === 'stale')) {
-      return { ok: false, reason: 'cancelled' }
+      return { ok: false, reason: 'cancelled', cause: failure.cause() }
     }
     if (settled.some((o) => o === 'failed' || o === 'rejected')) {
-      return { ok: false, reason: 'failed' }
+      return { ok: false, reason: 'failed', cause: failure.cause() }
     }
     return { ok: true, frames }
   }
@@ -1062,12 +1128,16 @@ export function createAquarelleBake(
     }
     // The legacy branch's counted step site lives in this scope.
     const stepTimeline = countedStep(diagnostics)
+    // dup-hidden-marker-divergence (work item a): same first-turn-failure
+    // capture as the progressive path — a swallowed cause is diagnosable.
+    const failure = createBakeFailureRecorder()
     try {
       // 261030-v1t: the per-frame re-pattern needs an explicit output span. A
       // one-frame-per-stroke legacy bake cannot carry it — fail closed rather
       // than silently dropping the option.
       if (options.paintSeedVariation && !(options.frameCount && options.frameCount > 0)) {
-        return { ok: false, reason: 'failed' }
+        failure.record('precondition', -1, new Error('paintSeedVariation needs an explicit frameCount'))
+        return { ok: false, reason: 'failed', cause: failure.cause() }
       }
       if (options.frameCount && options.frameCount > 0) {
         return await bakeProgressive(events, Math.floor(options.frameCount), diagnostics)
@@ -1139,29 +1209,40 @@ export function createAquarelleBake(
           // AQUA-07 / D-21: long cuisson survives navigation and dispose().
           mode: 'flush-survives-navigation',
           produce: async () => {
-            const frame = await framePromise
-            const fallback = readSize(frame)
-            const width = options.width ?? fallback.width
-            const height = options.height ?? fallback.height
-            const encodeStartedAt = readNow()
-            const bytes = await encodeWebp(frame, width, height)
-            diagnostics.encodeMs += readNow() - encodeStartedAt
-            return {
-              eventIndex,
-              strokeIndex: myStrokeIndex,
-              tick: cuisson,
-              bytes,
-              width,
-              height,
+            try {
+              const frame = await framePromise
+              const fallback = readSize(frame)
+              const width = options.width ?? fallback.width
+              const height = options.height ?? fallback.height
+              const encodeStartedAt = readNow()
+              const bytes = await encodeWebp(frame, width, height)
+              diagnostics.encodeMs += readNow() - encodeStartedAt
+              return {
+                eventIndex,
+                strokeIndex: myStrokeIndex,
+                tick: cuisson,
+                bytes,
+                width,
+                height,
+              }
+            } catch (error) {
+              // Record then re-throw — the host's DATA settlement is unchanged.
+              failure.record('produce', eventIndex, error)
+              throw error
             }
           },
           // Publish IS the commit body — the host's generation-stale guard is
           // what keeps a cancelled/interrupted turn from reaching here (T-56-24).
           commit: (value) =>
             myBarrier.then(() => {
-              frames.push(value)
-              onCommit?.(value)
-              return true
+              try {
+                frames.push(value)
+                onCommit?.(value)
+                return true
+              } catch (error) {
+                failure.record('commit', eventIndex, error)
+                throw error
+              }
             }),
         })
         // Always advance the FIFO barrier once the turn settles, committed or not.
@@ -1177,10 +1258,10 @@ export function createAquarelleBake(
       await adapterChain
 
       if (settled.some((o) => o === 'cancelled' || o === 'stale')) {
-        return { ok: false, reason: 'cancelled' }
+        return { ok: false, reason: 'cancelled', cause: failure.cause() }
       }
       if (settled.some((o) => o === 'failed' || o === 'rejected')) {
-        return { ok: false, reason: 'failed' }
+        return { ok: false, reason: 'failed', cause: failure.cause() }
       }
       return { ok: true, frames }
     } finally {

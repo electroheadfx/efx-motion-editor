@@ -5531,8 +5531,9 @@ describe('261026 watercolor-loop-render-split final regression pins', () => {
     const applyPort = between(
       studio,
       // 261123-pee: the port gained the `settle` flag (the wet end-settle law);
-      // the diagnostics threading this pin owns is unchanged.
-      'applyAquarelleEvents: async ({ events, target, onProgress, settle }) => {',
+      // dup-hidden-marker-divergence: it gained `onFailure` (the reason seam).
+      // The diagnostics threading this pin owns is unchanged.
+      'applyAquarelleEvents: async ({ events, target, onProgress, settle, onFailure }) => {',
       'publish: async (frame) => {',
     );
     expect(applyPort).toContain('settle,');
@@ -9156,18 +9157,22 @@ describe('261124-gfy Roto clipboard mode dispatch', () => {
 // ============================================================
 //  quick 261130-rvr + dup-hidden-marker-divergence — the Studio's
 //  two remaining visibility sites. The live-seed getter feeds the
-//  SHEET-CACHE signature (aquarelleSheetSignature hashes the whole
-//  event, marker included), so it keeps the predicate; the reveal
-//  tail is a SCRIPT BUILDER and keeps every event — the adapter
-//  feed suppresses the hidden stroke's deposit without moving its
-//  slot. Source pins: both are identity-stable closures the suite
-//  cannot drive without the whole Studio.
+//  LIVE aquarelle layer and the SHEET-CACHE signature
+//  (aquarelleSheetSignature hashes the whole event, marker
+//  included), so it must keep EVERY event at its recorded slot —
+//  filtering it re-times the stateful replay AND makes a hidden
+//  stroke collide with a deleted one in the cache identity. The
+//  reveal tail is the same law. Source pins: both are
+//  identity-stable closures the suite cannot drive without the
+//  whole Studio.
 // ============================================================
 
 describe('quick 261130-rvr — seed and reveal render scope', () => {
-  it('the live seed filters through isAquarelleEventRenderVisible before the grid transform', () => {
-    // The predicate rides the module's record-state import list.
-    expect(studio).toMatch(
+  it('the live seed keeps every event — no render-visibility filter before the grid transform', () => {
+    // dup-hidden-marker-divergence: the seed is a PERFORMANCE, exactly like
+    // the applied script. The predicate no longer rides the module import
+    // list at all.
+    expect(studio).not.toMatch(
       /import \{[^}]*isAquarelleEventRenderVisible[^}]*\} from '\.\/view\/aquarelleRecordState';/,
     );
     const seedStart = studio.indexOf('const getAquarelleSeedEvents = useCallback(');
@@ -9176,13 +9181,34 @@ describe('quick 261130-rvr — seed and reveal render scope', () => {
     expect(seedEnd).toBeGreaterThan(seedStart);
     const seed = studio.slice(seedStart, seedEnd);
     const frameAt = seed.indexOf('getAquarelleEventsForFrame(frame)');
-    const filterAt = seed.indexOf('.filter(isAquarelleEventRenderVisible)');
     const mapAt = seed.indexOf('.map((event) =>');
     expect(frameAt).toBeGreaterThan(-1);
-    expect(filterAt).toBeGreaterThan(frameAt);
-    expect(mapAt).toBeGreaterThan(filterAt);
-    // The grid transform stays: the seed must equal the commit's replay.
-    expect(seed).toContain('withAquarelleReplayGrid(event)');
+    expect(mapAt).toBeGreaterThan(frameAt);
+    // No filter of any kind between the frame read and the transform: the
+    // hidden stroke holds its recorded slot (hide != delete).
+    expect(seed).not.toContain('.filter(');
+    expect(seed).not.toContain('isAquarelleEventRenderVisible');
+    // Dry clones, vector strokes re-grid — byte-for-byte the commit's replay.
+    expect(seed).toContain('isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event)');
+  });
+
+  it('the aquarelle apply port forwards onFailure and names every publish refusal', () => {
+    // dup-hidden-marker-divergence (work item a): the capsule's reason seam.
+    const portStart = studio.indexOf('applyAquarelleEvents: async ({');
+    const portEnd = studio.indexOf('pasteAquarelleScript:', portStart);
+    expect(portStart).toBeGreaterThan(-1);
+    expect(portEnd).toBeGreaterThan(portStart);
+    const port = studio.slice(portStart, portEnd);
+    // The port destructures the failure sink and forwards it to the ONE
+    // controller seam (which forwards it to the bake helper).
+    expect(port).toContain('onFailure }) =>');
+    expect(port).toContain('onFailure,');
+    // Every fail-closed publish branch reports its precise reason, plus the
+    // cache-write refusal — never a silent false.
+    expect(port).toContain("onFailure?.({ stage: 'publish', reason: revealReason });");
+    expect(port).toContain("onFailure?.({ stage: 'publish', reason: 'durable-base-unavailable' });");
+    expect(port).toContain("onFailure?.({ stage: 'publish', reason: 'durable-base-unknown' });");
+    expect(port).toContain("onFailure?.({ stage: 'publish', reason: 'publish-write-refused' });");
   });
 
   it('the reveal tail keeps every event — the engine suppresses hidden deposits', () => {

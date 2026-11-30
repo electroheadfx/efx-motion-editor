@@ -1694,8 +1694,14 @@ describe('261030-v1t per-frame paint seed variation', () => {
       seams: false,
     })
 
-    expect(seamless.result).toEqual({ ok: false, reason: 'failed' })
-    expect(noSeamsStatic.result).toEqual({ ok: false, reason: 'failed' })
+    // dup-hidden-marker-divergence: the failed result now names WHY (cause).
+    expect(seamless.result).toMatchObject({ ok: false, reason: 'failed' })
+    expect(noSeamsStatic.result).toMatchObject({ ok: false, reason: 'failed' })
+    if (!seamless.result.ok) {
+      expect((seamless.result.cause as Error).message).toBe(
+        'aquarelle bake precondition failed (bake setup): paintSeedVariation needs the setPaintSeedFrame and resetSheet adapter seams',
+      )
+    }
     // Not a single frame was produced or captured.
     expect(seamless.log.captures).toBe(0)
     expect(noSeamsStatic.log.captures).toBe(0)
@@ -1705,7 +1711,12 @@ describe('261030-v1t per-frame paint seed variation', () => {
 
   it('fails closed when the per-frame option arrives without an output span', async () => {
     const noSpan = await runVariationBake({ events: motionSixFrameScript(), variation: 'progressive' })
-    expect(noSpan.result).toEqual({ ok: false, reason: 'failed' })
+    expect(noSpan.result).toMatchObject({ ok: false, reason: 'failed' })
+    if (!noSpan.result.ok) {
+      expect((noSpan.result.cause as Error).message).toBe(
+        'aquarelle bake precondition failed (bake setup): paintSeedVariation needs an explicit frameCount',
+      )
+    }
     expect(noSpan.log.captures).toBe(0)
     expect(noSpan.log.salts).toEqual([])
   })

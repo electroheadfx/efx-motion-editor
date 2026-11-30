@@ -1658,6 +1658,105 @@ describe('261022-pim applyAquarelleTimeline', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// dup-hidden-marker-divergence (work item a): a failed aquarelle apply must
+// name WHY. The base capsule sentence stays; the engine/bake reason rides the
+// operation error's cause; the raw objects go to the log. The FIRST report
+// wins — the Studio publish closure names its precise refusal branch, then
+// the controller's generic 'publish-refused' fills the same callback and must
+// never overwrite it.
+// ---------------------------------------------------------------------------
+describe('dup-hidden-marker-divergence — aquarelle apply failure reason', () => {
+  it('keeps the capsule sentence and appends the bake failure reason and its cause', async () => {
+    const bakeCause = new Error('aquarelle bake produce failed (output frame 0): encode exploded');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const test = harness([stroke(1)], {
+        applyAquarelleEvents: async (input) => {
+          input.onFailure?.({ stage: 'bake', reason: 'failed', cause: bakeCause });
+          return false;
+        },
+      });
+
+      const ok = await test.controller.applyAquarelleTimeline([aquarelleStrokeEvent(91, 950)]);
+
+      expect(ok).toBe(false);
+      expect(test.controller.status.value).toBe('Failed');
+      expect(test.controller.error.value?.code).toBe('apply-partial-failure');
+      expect(test.controller.error.value?.message).toBe(
+        'Apply Script could not paint the aquarelle wash.: bake failed: aquarelle bake produce failed (output frame 0): encode exploded',
+      );
+      expect(test.controller.error.value?.cause).toBe(
+        'bake failed: aquarelle bake produce failed (output frame 0): encode exploded',
+      );
+      // The raw cause goes to the log, not the pill.
+      expect(warn).toHaveBeenCalledWith('[aquarelle-apply] bake failed', bakeCause);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('reports a cancelled bake without a cause', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const test = harness([stroke(1)], {
+        applyAquarelleEvents: async (input) => {
+          input.onFailure?.({ stage: 'bake', reason: 'cancelled' });
+          return false;
+        },
+      });
+
+      const ok = await test.controller.applyAquarelleTimeline([aquarelleStrokeEvent(92, 951)]);
+
+      expect(ok).toBe(false);
+      expect(test.controller.error.value?.message).toBe(
+        'Apply Script could not paint the aquarelle wash.: bake cancelled',
+      );
+      expect(warn).toHaveBeenCalledWith('[aquarelle-apply] bake cancelled', '');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps the bare capsule sentence when the port reports no reason', async () => {
+    const test = harness([stroke(1)], { applyAquarelleEvents: async () => false });
+
+    const ok = await test.controller.applyAquarelleTimeline([aquarelleStrokeEvent(93, 952)]);
+
+    expect(ok).toBe(false);
+    expect(test.controller.error.value?.message).toBe(
+      'Apply Script could not paint the aquarelle wash.',
+    );
+    expect(test.controller.error.value?.cause).toBeUndefined();
+  });
+
+  it('first failure report wins — a later generic report never overwrites the precise one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const test = harness([stroke(1)], {
+        applyAquarelleEvents: async (input) => {
+          // The Studio publish closure names its precise branch first, then
+          // the controller's generic fallback fills the same callback.
+          input.onFailure?.({ stage: 'publish', reason: 'durable-base-unknown' });
+          input.onFailure?.({ stage: 'publish', reason: 'publish-refused' });
+          return false;
+        },
+      });
+
+      const ok = await test.controller.applyAquarelleTimeline([aquarelleStrokeEvent(94, 953)]);
+
+      expect(ok).toBe(false);
+      expect(test.controller.error.value?.message).toBe(
+        'Apply Script could not paint the aquarelle wash.: publish durable-base-unknown',
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('[aquarelle-apply] publish durable-base-unknown', '');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
 // 261026 axis 1 (watercolor-loop-render-split): on a group occurrence the
 // publish key is the LIFECYCLE target (the override key, or the source key the
 // route creates a new override from) while the mounted projection cell stays

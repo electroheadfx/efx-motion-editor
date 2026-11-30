@@ -4238,6 +4238,21 @@ function zeroDiagnostics(): AquarelleBakeDiagnostics {
 }
 
 /**
+ * dup-hidden-marker-divergence (work item a): why an aquarelle Apply produced
+ * no frame. `stage: 'bake'` is the replay bake — `reason` is the bake result's
+ * own reason ('failed' / 'cancelled' / 'no-frames') and `cause` carries the
+ * first turn failure the bake host would otherwise swallow. `stage: 'publish'`
+ * is the key write — `reason` names the refuse-closed branch. The Apply
+ * controller attaches this to the operation error so the capsule (and the
+ * log) name the cause instead of a bare "could not paint".
+ */
+export interface AquarelleApplyFailure {
+  readonly stage: 'bake' | 'publish';
+  readonly reason: string;
+  readonly cause?: unknown;
+}
+
+/**
  * 261028-k03c D4: replay a payload timeline into ONE settled frame and return
  * its bytes. Shared by Apply and by the legacy scripted-Lift base recovery, so
  * both see exactly the same bake the script would produce.
@@ -4282,6 +4297,8 @@ export async function bakeAquarelleEventsToFrame(input: {
    * (Apply Script, Shift+R) pass `'wet'`; every other caller stays dry.
    */
   settle?: AquarelleBakeSettle;
+  /** dup-hidden-marker-divergence (work item a): the bake's failure detail. */
+  onFailure?: (failure: AquarelleApplyFailure) => void;
 }): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
   const createStartedAt = readNow();
   const adapter = await createDefaultAquarelleAdapter(
@@ -4329,9 +4346,18 @@ export async function bakeAquarelleEventsToFrame(input: {
       ? input.events.filter((event) => !isAquarelleDryEvent(event))
       : input.events;
     const result = await bake.bake(events);
-    if (!result.ok) return null;
+    if (!result.ok) {
+      // Surface WHY: the bake result's reason plus the first turn failure the
+      // host swallowed (dup-hidden-marker-divergence work item a) — a bare
+      // null here is what made the artist's failure undiagnosable.
+      input.onFailure?.({ stage: 'bake', reason: result.reason, cause: result.cause });
+      return null;
+    }
     const last = result.frames[result.frames.length - 1];
-    if (!last) return null;
+    if (!last) {
+      input.onFailure?.({ stage: 'bake', reason: 'no-frames' });
+      return null;
+    }
     await bake.flush();
     // 2026-11-23: hand the bake's exact sheet to the host BEFORE the engine is
     // disposed. The seam is optional (older adapters / test doubles); a
@@ -4393,8 +4419,21 @@ export async function applyAquarelleEventsToKey(input: {
   onSheet?: (sheet: SheetSnapshot) => void;
   /** HOLD-WET (261123-pee): the end-settle law, forwarded unchanged. */
   settle?: AquarelleBakeSettle;
+  /**
+   * dup-hidden-marker-divergence (work item a): the failure detail, forwarded
+   * from the bake and synthesized once when the publish refuses. FIRST report
+   * wins — the publish closure names its precise branch; the generic
+   * 'publish-refused' only fills a silent false.
+   */
+  onFailure?: (failure: AquarelleApplyFailure) => void;
   publish: (frame: { keyId: string; appFrame: number; bytes: Uint8Array; width: number; height: number }) => Promise<boolean>;
 }): Promise<boolean> {
+  let failureReported = false;
+  const reportFailure = (failure: AquarelleApplyFailure): void => {
+    if (failureReported) return;
+    failureReported = true;
+    input.onFailure?.(failure);
+  };
   const baked = await bakeAquarelleEventsToFrame({
     events: input.events,
     size: input.size,
@@ -4405,15 +4444,18 @@ export async function applyAquarelleEventsToKey(input: {
     onDiagnostics: input.onDiagnostics,
     onSheet: input.onSheet,
     settle: input.settle,
+    onFailure: reportFailure,
   });
   if (!baked) return false;
-  return input.publish({
+  const published = await input.publish({
     keyId: input.target.keyId,
     appFrame: input.target.appFrame,
     bytes: baked.bytes,
     width: baked.width,
     height: baked.height,
   });
+  if (!published) reportFailure({ stage: 'publish', reason: 'publish-refused' });
+  return published;
 }
 
 /** Default engine-2 adapter — lazy so the fluid engine stays out of the UI chunk. */

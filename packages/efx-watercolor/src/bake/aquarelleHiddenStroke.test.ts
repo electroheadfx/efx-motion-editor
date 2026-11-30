@@ -28,7 +28,11 @@
 
 import { describe, expect, it } from 'vitest'
 import type { StudioStroke } from '@efxlab/efx-paint-host/animation'
-import { createAquarelleBake, type AquarelleBakeDiagnostics } from './aquarelleBake'
+import {
+  createAquarelleBake,
+  type AquarelleBakeDiagnostics,
+  type AquarelleBakeResult,
+} from './aquarelleBake'
 import { createAquarelleEngineAdapter } from '../adapter/engineAdapter'
 import type { WatercolorEngine } from '../playground/Engine'
 import { toStudioStroke, type AquarelleStroke, type AquarelleStrokePayload } from '../payload/toStudioStroke'
@@ -124,7 +128,7 @@ function inBand(dab: DabCall, fromX: number): boolean {
 
 async function bakeScript(
   events: readonly AquarellePayloadEvent[],
-): Promise<{ diagnostics: AquarelleBakeDiagnostics; log: EngineLog }> {
+): Promise<{ result: AquarelleBakeResult; diagnostics: AquarelleBakeDiagnostics; log: EngineLog }> {
   const log: EngineLog = { dabs: [], tickCount: 0 }
   const adapter = createAquarelleEngineAdapter({ engine: makeStubEngine(log) })
   let diagnostics: AquarelleBakeDiagnostics | null = null
@@ -141,7 +145,7 @@ async function bakeScript(
   adapter.dispose()
   expect(result.ok).toBe(true)
   expect(diagnostics).not.toBeNull()
-  return { diagnostics: diagnostics!, log }
+  return { result, diagnostics: diagnostics!, log }
 }
 
 describe('a hidden stroke keeps the replay composition (dup-hidden-marker-divergence)', () => {
@@ -215,5 +219,65 @@ describe('a hidden stroke keeps the replay composition (dup-hidden-marker-diverg
     expect(visibleLog.tickCount).toBe(hiddenLog.tickCount)
     expect(visibleLog.dabs).toHaveLength(4)
     visibleAdapter.dispose()
+  })
+
+  // ------------------------------------------------------------
+  //  dup-hidden-marker-divergence work item (b): the REAL bake
+  //  result with the hidden stroke FIRST, MIDDLE and LAST. The
+  //  orchestrator's falsification test: whatever the hidden
+  //  stroke's slot, the bake is ok:true, spends the control's
+  //  timelineTicks and tick count, deposits nothing for the
+  //  hidden band, and feeds every other stroke the byte-identical
+  //  deposit stream of the all-visible control.
+  //
+  //  Coverage label: the stub engine has NO tick-time state (no
+  //  wet/cuisson evolution, no drying) — it records script calls
+  //  and counts ticks. These pins therefore fix the ENGINE
+  //  BOUNDARY: the exact input stream the real engine receives.
+  //  What the real engine renders from it (including from the
+  //  ABSENCE of the hidden stroke's water) is only observable on
+  //  the live canvas — the artist's UAT row (vitest has no WebGL2;
+  //  project law feedback_live_evidence_over_unit_probes).
+  // ------------------------------------------------------------
+  const positions = [
+    { label: 'FIRST', hiddenIndex: 0, hiddenFrom: A_FROM },
+    { label: 'MIDDLE', hiddenIndex: 1, hiddenFrom: H_FROM },
+    { label: 'LAST', hiddenIndex: 2, hiddenFrom: B_FROM },
+  ] as const
+  const scriptWithHiddenAt = (hiddenIndex: 0 | 1 | 2): AquarellePayloadEvent[] => [
+    strokeFrom(101, A_FROM, 1000, hiddenIndex === 0),
+    strokeFrom(102, H_FROM, 1100, hiddenIndex === 1),
+    strokeFrom(103, B_FROM, 1200, hiddenIndex === 2),
+  ]
+
+  it('bakes {ok:true} with the hidden stroke FIRST, MIDDLE and LAST — control ticks, control deposits elsewhere', async () => {
+    const controlRun = await bakeScript(control)
+    expect(controlRun.diagnostics.path).toBe('timed')
+    expect(controlRun.diagnostics.timelineTicks).toBeGreaterThan(0)
+
+    for (const { label, hiddenIndex, hiddenFrom } of positions) {
+      const run = await bakeScript(scriptWithHiddenAt(hiddenIndex))
+
+      // The bake RESULT is a success — the reported live failure was ok=false
+      // at this seam, so the result itself is pinned, not only diagnostics.
+      expect(run.result.ok, `${label}: bake result`).toBe(true)
+      expect(run.result, `${label}: result shape`).toEqual({
+        ok: true,
+        frames: expect.any(Array),
+      })
+      // Same composition: the window table never sees the marker.
+      expect(run.diagnostics.path, `${label}: path`).toBe('timed')
+      expect(run.diagnostics.timelineTicks, `${label}: timelineTicks`)
+        .toBe(controlRun.diagnostics.timelineTicks)
+      expect(run.log.tickCount, `${label}: tick count`).toBe(controlRun.log.tickCount)
+      // The hidden stroke deposits NOTHING; every other stroke's deposit
+      // stream (positions, count, order) is identical to the all-visible run.
+      expect(run.log.dabs.filter((dab) => inBand(dab, hiddenFrom)), `${label}: hidden dabs`)
+        .toEqual([])
+      const others = (log: EngineLog): DabCall[] =>
+        log.dabs.filter((dab) => !inBand(dab, hiddenFrom))
+      expect(others(run.log), `${label}: other deposits`).toEqual(others(controlRun.log))
+      expect(others(run.log).length, `${label}: other deposits non-empty`).toBeGreaterThan(0)
+    }
   })
 })

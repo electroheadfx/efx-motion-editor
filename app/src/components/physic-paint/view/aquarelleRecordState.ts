@@ -2918,17 +2918,18 @@ export function getAquarelleEventsForFrame(
  * carries the `hidden: true` marker minted by
  * `updateAquarelleStrokesHiddenInScript` above.
  *
- * RENDER scope ONLY, and a narrow one: the canvas overlay (a hidden stroke
- * has no canvas presence) and the sheet-cache identity (getAquarelleSeedEvents
- * feeds only aquarelleSheetSignature / hasCacheableScript, and the digest
- * hashes the marker itself). It must NEVER filter a SCRIPT COMPOSITION — the
- * offscreen bake, the clipboard apply seam and the reveal tail keep every
- * event at its recorded slot, because the aquarelle replay's timing derives
- * from the event list alone; the hidden stroke's deposit is suppressed at the
- * engine adapter's feed seam instead (dup-hidden-marker-divergence — quick
- * 261130-rvr's render-seam filter re-timed every later stroke). Record,
- * listing, truth and copy paths keep the FULL timeline so a hidden stroke
- * stays selectable, undoable and reapplicable. Read-only.
+ * This predicate DEFINES "renders" — it is NOT a composition filter. The
+ * duplicate-marker debug (dup-hidden-marker-divergence) proved every consumer
+ * that filtered a script with it re-timed the stateful replay (the window
+ * table derives from the event list alone): the clipboard apply seam, the
+ * offscreen bake and the reveal tail now keep every event at its recorded
+ * slot, and the live seed (getAquarelleSeedEvents) likewise keeps the full
+ * performance so the sheet-cache digest (aquarelleSheetSignature, which
+ * hashes the marker itself) separates hide from delete. The hidden stroke's
+ * contribution is suppressed at the engine adapter's feed seam instead — it
+ * spends its ticks, it never wets the paper. Record, listing, truth and copy
+ * paths keep the FULL timeline so a hidden stroke stays selectable, undoable
+ * and reapplicable. Read-only.
  */
 export function isAquarelleEventRenderVisible(event: AquarellePayloadEvent): boolean {
   if (isAquarelleDryEvent(event)) return true;

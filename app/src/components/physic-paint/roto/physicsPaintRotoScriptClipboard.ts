@@ -153,6 +153,17 @@ export interface RotoScriptOperationError {
   cause?: string;
 }
 
+/**
+ * dup-hidden-marker-divergence (work item a): the diagnosable detail of a
+ * failed aquarelle Apply — which stage refused (the replay bake vs the key
+ * publish), the engine/bake reason, and the underlying cause when one threw.
+ */
+export interface RotoScriptAquarelleApplyFailure {
+  stage: 'bake' | 'publish';
+  reason: string;
+  cause?: unknown;
+}
+
 export interface RotoScriptEnginePort {
   getStrokes: () => PaintStroke[];
   getStrokeCount?: () => number;
@@ -226,6 +237,13 @@ export interface RotoScriptClipboardControllerPorts {
      * Only Apply Script and Shift+R pass it.
      */
     settle?: 'dry' | 'wet';
+    /**
+     * dup-hidden-marker-divergence (work item a): the stage + reason a failed
+     * apply produced no frame. The bake host swallows turn errors, so without
+     * this the capsule can only say "could not paint"; the controller attaches
+     * it to the operation error's cause.
+     */
+    onFailure?: (failure: RotoScriptAquarelleApplyFailure) => void;
   }) => Promise<boolean>;
   /**
    * quick 261124-0l5: Apply on a COPIED script RECORDS the strokes on the
@@ -466,6 +484,19 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
     if (cause instanceof Error && cause.message.trim()) return cause.message;
     if (typeof cause === 'string' && cause.trim()) return cause;
     return undefined;
+  }
+
+  /**
+   * dup-hidden-marker-divergence (work item a): render a failed aquarelle
+   * apply's stage/reason/cause as ONE cause string for `operationError`.
+   * `null` (no detail reported) keeps today's bare message — the base
+   * sentence is never replaced, only appended to.
+   */
+  function aquarelleFailureDetail(failure: RotoScriptAquarelleApplyFailure | null): string | undefined {
+    if (!failure) return undefined;
+    const basis = `${failure.stage} ${failure.reason}`;
+    const inner = errorCause(failure.cause);
+    return inner ? `${basis}: ${inner}` : basis;
   }
 
   function operationError(
@@ -1220,6 +1251,17 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
       } else {
         status.value = 'Applying';
       }
+      // dup-hidden-marker-divergence (work item a): the port reports WHY a
+      // failed apply produced no frame; the capsule keeps its base sentence
+      // and appends that reason, and the raw detail goes to the log.
+      // FIRST report wins: the Studio publish closure names its precise
+      // refusal branch, then the controller's generic 'publish-refused' fills
+      // the same callback — the generic must never overwrite the precise one.
+      let aquarelleFailure: RotoScriptAquarelleApplyFailure | null = null;
+      const noteAquarelleFailure = (failure: RotoScriptAquarelleApplyFailure): void => {
+        if (aquarelleFailure !== null) return;
+        aquarelleFailure = failure;
+      };
       try {
         const ok = await ports.applyAquarelleEvents({
           events: bakeEvents,
@@ -1227,6 +1269,7 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
           onProgress: publishAquarelleProgress,
           // HOLD-WET: undefined keeps the dry bake (every non-tool caller).
           settle: options?.settle,
+          onFailure: noteAquarelleFailure,
         });
         // Settle the script mutation with the BAKE's outcome (the render is the
         // paste's consequence) — before the UI-staleness guards, because the
@@ -1234,8 +1277,19 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
         settlePaste(ok);
         if (!disposalRequested && launchGeneration === acceptedLaunchGeneration) {
           status.value = ok ? 'Applied' : 'Failed';
-          if (!ok) error.value = operationError('apply', 'apply-partial-failure', 'Apply Script could not paint the aquarelle wash.');
-          else error.value = null;
+          if (!ok) {
+            // The assertion defeats TS's closure-write blindness: the value is
+            // assigned inside noteAquarelleFailure, which CFA cannot see.
+            const reported = aquarelleFailure as RotoScriptAquarelleApplyFailure | null;
+            if (reported) {
+              // The log keeps the raw objects; the capsule gets the short form.
+              console.warn(
+                `[aquarelle-apply] ${reported.stage} ${reported.reason}`,
+                reported.cause ?? '',
+              );
+            }
+            error.value = operationError('apply', 'apply-partial-failure', 'Apply Script could not paint the aquarelle wash.', aquarelleFailureDetail(reported));
+          } else error.value = null;
         }
         endOperation(engine);
         return ok;
