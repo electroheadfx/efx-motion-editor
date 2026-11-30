@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { VNode } from 'preact';
 import { SliderStepper } from './SliderStepper';
 import { NUMERIC_STEPPER_REPEAT_DELAY_MS, NUMERIC_STEPPER_REPEAT_INTERVAL_MS } from './NumericStepper';
@@ -389,6 +391,160 @@ describe('slider-stepper — mixed display and first-gesture commit (261024-p5q)
     const plus = findAll(tree, (vnode) => vnode.props?.['data-testid'] === 'slider-stepper-plus')[0]!;
     (plus.props as any).onClick({ detail: 0 });
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * quick 261130-i74 — the STUDIO bar variant.
+ *
+ * `studioBar` is an additive, default-off opt-in: ONE rectangular box whose
+ * width fills left-to-right with the blue progress layer and hosts boxed −/+
+ * cells (the Studio stylesheet owns their chrome), with NO track line and NO
+ * knob. The label row, the editable value and the whole commit law stay
+ * byte-identical to the shipping variant.
+ */
+describe('studio bar variant (quick 261130-i74)', () => {
+  function styleOf(vnode: AnyVNode): Record<string, unknown> {
+    return (vnode.props.style ?? {}) as Record<string, unknown>;
+  }
+
+  /** A 100px-wide track starting at x=0 — `clientX` maps straight to a fraction. */
+  function trackTarget(width = 100) {
+    return {
+      setPointerCapture: () => {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width, height: 22, right: width, bottom: 22 }),
+    };
+  }
+
+  function cellsOf(tree: AnyVNode): AnyVNode[] {
+    return findAll(tree, (vnode) =>
+      typeof vnode.type !== 'function' &&
+      String(vnode.props?.class ?? '').split(/\s+/).includes('slider-stepper-cell-studio'),
+    );
+  }
+
+  /** The declaration body of an exact `selector {` rule, or null when absent. */
+  function cssRuleBody(selector: string): string | null {
+    const css = readFileSync(resolve(__dirname, '../physic-paint/physicsPaintStudio.css'), 'utf8');
+    const start = css.indexOf(`${selector} {`);
+    if (start < 0) return null;
+    const open = css.indexOf('{', start);
+    const close = css.indexOf('}', open);
+    return close < 0 ? null : css.slice(open + 1, close);
+  }
+
+  it('defaults off — the shipping bar keeps its bare cell / track / cell chrome', () => {
+    const tree = renderStepper({});
+    expect(byClass(tree, 'slider-stepper-bar-studio')).toBeUndefined();
+    const bar = byClass(tree, 'slider-stepper-bar')!;
+    const barKids = (bar.props.children as unknown[]).filter(Boolean).map((child) => (child as AnyVNode).props.class);
+    expect(barKids).toEqual(['slider-stepper-cell', 'slider-stepper-track', 'slider-stepper-cell']);
+    expect(byClass(tree, 'slider-stepper-track-line')).toBeDefined();
+    expect(byClass(tree, 'slider-stepper-knob')).toBeDefined();
+  });
+
+  it('renders one box with a percentage fill — no thin line, no knob', () => {
+    const tree = renderStepper({ studioBar: true, value: 50, min: 0, max: 100, step: 1 });
+    const bar = byClass(tree, 'slider-stepper-bar');
+    expect(bar, 'the bar must render').toBeDefined();
+    expect(String(bar!.props.class).split(/\s+/)).toContain('slider-stepper-bar-studio');
+    expect(styleOf(bar!).position).toBe('relative');
+    expect(styleOf(bar!).overflow).toBe('hidden');
+
+    const fill = byClass(tree, 'slider-stepper-progress');
+    expect(fill, 'the fill layer must render').toBeDefined();
+    expect(styleOf(fill!).position).toBe('absolute');
+    expect(styleOf(fill!).height).toBe('100%');
+    expect(styleOf(fill!).width).toBe('50%');
+
+    expect(byClass(tree, 'slider-stepper-knob')).toBeUndefined();
+    expect(byClass(tree, 'slider-stepper-track-line')).toBeUndefined();
+  });
+
+  it('swaps the bare glyphs for two boxed cells while every testid keeps resolving', () => {
+    const tree = renderStepper({ studioBar: true, value: 50, min: 0, max: 100, step: 1 });
+    const cells = cellsOf(tree);
+    expect(cells, 'exactly the minus and plus cells').toHaveLength(2);
+    expect(cells[0]!.props.children).toBe('−');
+    expect(cells[1]!.props.children).toBe('+');
+    expect(cells[0]!.props['data-testid']).toBe('slider-stepper-minus');
+    expect(cells[1]!.props['data-testid']).toBe('slider-stepper-plus');
+    for (const testId of ['slider-stepper-bar', 'slider-stepper-track', 'slider-stepper-value']) {
+      expect(
+        findAll(tree, (vnode) => vnode.props?.['data-testid'] === testId).length,
+        `${testId} still resolves`,
+      ).toBe(1);
+    }
+  });
+
+  it('leaves the label row and the editable value byte-identical', () => {
+    const props = { value: 50, min: 0, max: 100, step: 1, ariaLabel: 'Brush size' };
+    const plain = renderStepper(props);
+    const studio = renderStepper({ ...props, studioBar: true });
+    expect(styleOf(byClass(studio, 'slider-stepper-label-row')!)).toEqual(
+      styleOf(byClass(plain, 'slider-stepper-label-row')!),
+    );
+    const value = byClass(studio, 'slider-stepper-value')!;
+    expect(styleOf(value)).toEqual(styleOf(byClass(plain, 'slider-stepper-value')!));
+    expect(value.type).toBe('input');
+    expect(value.props.type).toBe('text');
+    expect(value.props['data-testid']).toBe('slider-stepper-value');
+    expect(value.props['aria-label']).toBe('Brush size');
+  });
+
+  it('gesture parity — the studio track and cells ride the same commit law', () => {
+    const trackChange = vi.fn();
+    const trackTree = renderStepper({
+      studioBar: true,
+      value: 50,
+      min: 0,
+      max: 100,
+      step: 1,
+      onChange: trackChange,
+      ariaLabel: 'Brush size',
+    });
+    const track = byClass(trackTree, 'slider-stepper-track')!;
+    track.props.onPointerDown({ clientX: 25, preventDefault: () => {}, currentTarget: trackTarget() });
+    expect(trackChange).toHaveBeenCalledWith(25);
+    track.props.onPointerUp();
+
+    const pressChange = vi.fn();
+    const pressCommit = vi.fn();
+    const pressTree = renderStepper({
+      studioBar: true,
+      value: 50,
+      min: 0,
+      max: 100,
+      step: 1,
+      onChange: pressChange,
+      onCommit: pressCommit,
+      ariaLabel: 'Brush size',
+    });
+    const minus = findAll(pressTree, (vnode) => vnode.props?.['data-testid'] === 'slider-stepper-minus')[0]!;
+    (minus.props as any).onPointerDown({
+      preventDefault: vi.fn(),
+      pointerId: 7,
+      currentTarget: { setPointerCapture: vi.fn() },
+    });
+    expect(pressChange).toHaveBeenCalledWith(49);
+    (minus.props as any).onPointerUp();
+    expect(pressCommit).toHaveBeenCalledOnce();
+    expect(pressCommit).toHaveBeenCalledWith(49);
+  });
+
+  it('neutralizes the fill for a mixed selection', () => {
+    const tree = renderStepper({ studioBar: true, mixed: true, value: 12, min: 1, max: 80 });
+    expect(styleOf(byClass(tree, 'slider-stepper-progress')!).width).toBe('0%');
+  });
+
+  it('the Studio stylesheet owns the cell chrome and the pressed-orange rule', () => {
+    const resting = cssRuleBody('.slider-stepper-cell-studio');
+    expect(resting, 'the resting cell rule must exist').not.toBeNull();
+    expect(resting!).toMatch(/border:/);
+    const pressed = cssRuleBody('.slider-stepper-cell-studio:active:not(:disabled)');
+    expect(pressed, 'the pressed cell rule must exist').not.toBeNull();
+    expect(pressed!).toContain('background: #f59e0b');
+    expect(pressed!).toContain('rgba(245, 158, 11, 0.55)');
   });
 });
 

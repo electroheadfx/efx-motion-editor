@@ -96,6 +96,16 @@ export interface SliderStepperProps {
   allowOutOfRangeEntry?: boolean;
   /** Second row under the bar — the fade-curve select lives here. */
   below?: ComponentChildren;
+  /**
+   * quick 261130-i74: STUDIO-ONLY visual variant, default false. Every
+   * existing call site renders byte-identical markup. Opted in, the bar is ONE
+   * rectangular box that fills left-to-right with the blue progress layer and
+   * hosts boxed −/+ cells (the Studio stylesheet owns their chrome) — no thin
+   * track line, no knob. The label row, the editable value and the whole
+   * commit law (step grid, presets, clamping, keyboard, formatting, testids,
+   * ARIA) are unchanged.
+   */
+  studioBar?: boolean;
   id?: string;
   class?: string;
 }
@@ -226,6 +236,55 @@ const TRACK_STYLE: CSSProperties = {
   cursor: 'pointer',
 };
 
+/** quick 261130-i74: the Studio bar — one box with a percentage fill layer. */
+const BAR_STUDIO_STYLE: CSSProperties = {
+  ...BAR_STYLE,
+  position: 'relative',
+  overflow: 'hidden',
+  padding: 0,
+};
+
+/** The fill sits behind the cells/track (both z-index 1). */
+const PROGRESS_STUDIO_STYLE: CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  height: '100%',
+  background: 'var(--color-accent, #2f67e8)',
+  zIndex: 0,
+};
+
+/** Boxed cell — geometry only; the Studio stylesheet owns the chrome. */
+const CELL_STUDIO_STYLE: CSSProperties = {
+  position: 'relative',
+  zIndex: 1,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxSizing: 'border-box',
+  width: '28px',
+  height: '18px',
+  margin: '2px',
+  padding: 0,
+  flexShrink: 0,
+  fontSize: '13px',
+  lineHeight: 1,
+  cursor: 'pointer',
+  userSelect: 'none',
+  touchAction: 'none',
+};
+
+/** The studio track is the bare gesture surface — no line, no knob. */
+const TRACK_STUDIO_STYLE: CSSProperties = {
+  position: 'relative',
+  zIndex: 1,
+  flex: '1 1 0',
+  height: '100%',
+  minWidth: 0,
+  touchAction: 'none',
+  cursor: 'pointer',
+};
+
 /* Centered on the track midline so the rail shares the −/+ glyph row (UAT:
    fixed px offsets left the line ~1px above the glyph centers). */
 const TRACK_LINE_STYLE: CSSProperties = {
@@ -300,6 +359,7 @@ export function SliderStepper({
   commitOnInput = false,
   mixed = false,
   allowOutOfRangeEntry = false,
+  studioBar = false,
   below,
   id,
   class: className,
@@ -623,11 +683,21 @@ export function SliderStepper({
         />
       </div>
       <div class="slider-stepper-bar-row" style={BAR_ROW_STYLE}>
-        <div class="slider-stepper-bar" style={BAR_STYLE} data-testid="slider-stepper-bar">
+        <div
+          class={studioBar ? 'slider-stepper-bar slider-stepper-bar-studio' : 'slider-stepper-bar'}
+          style={studioBar ? BAR_STUDIO_STYLE : BAR_STYLE}
+          data-testid="slider-stepper-bar"
+        >
+          {studioBar ? (
+            <div
+              class="slider-stepper-progress slider-stepper-progress-studio"
+              style={{ ...PROGRESS_STUDIO_STYLE, width: `${shownFraction * 100}%` }}
+            />
+          ) : null}
           <button
             type="button"
-            class="slider-stepper-cell"
-            style={CELL_STYLE}
+            class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
+            style={studioBar ? CELL_STUDIO_STYLE : CELL_STYLE}
             tabIndex={-1}
             disabled={disabled || atPresetEnd(-1)}
             aria-label={`Decrease ${ariaLabel}`}
@@ -641,33 +711,37 @@ export function SliderStepper({
             {'−'}
           </button>
           <div
-            class="slider-stepper-track"
-            style={TRACK_STYLE}
+            class={studioBar ? 'slider-stepper-track slider-stepper-track-studio' : 'slider-stepper-track'}
+            style={studioBar ? TRACK_STUDIO_STYLE : TRACK_STYLE}
             data-testid="slider-stepper-track"
             onPointerDown={handleTrackPointerDown}
             onPointerMove={handleTrackPointerMove}
             onPointerUp={handleTrackPointerUp}
             onPointerCancel={handleTrackPointerUp}
           >
-            <div class="slider-stepper-track-line" style={TRACK_LINE_STYLE} />
-            <div
-              class="slider-stepper-progress"
-              style={{
-                ...PROGRESS_STYLE,
-                width: neutralMixed
-                  ? '0px'
-                  : `calc((100% - 11px) * ${shownFraction} + 5.5px)`,
-              }}
-            />
-            <div
-              class="slider-stepper-knob"
-              style={{ ...KNOB_STYLE, left: `calc((100% - 11px) * ${shownFraction})` }}
-            />
+            {studioBar ? null : <div class="slider-stepper-track-line" style={TRACK_LINE_STYLE} />}
+            {studioBar ? null : (
+              <div
+                class="slider-stepper-progress"
+                style={{
+                  ...PROGRESS_STYLE,
+                  width: neutralMixed
+                    ? '0px'
+                    : `calc((100% - 11px) * ${shownFraction} + 5.5px)`,
+                }}
+              />
+            )}
+            {studioBar ? null : (
+              <div
+                class="slider-stepper-knob"
+                style={{ ...KNOB_STYLE, left: `calc((100% - 11px) * ${shownFraction})` }}
+              />
+            )}
           </div>
           <button
             type="button"
-            class="slider-stepper-cell"
-            style={CELL_STYLE}
+            class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
+            style={studioBar ? CELL_STUDIO_STYLE : CELL_STYLE}
             tabIndex={-1}
             disabled={disabled || atPresetEnd(1)}
             aria-label={`Increase ${ariaLabel}`}

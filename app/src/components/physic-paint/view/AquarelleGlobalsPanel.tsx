@@ -115,7 +115,7 @@ function GlobalSlider(props: {
   const toStored = (value: number) => (props.invert === true ? max + min - value : value);
   return (
     <div class="physics-paint-option-row aquarelle-param-row">
-      <SliderStepper
+      <SliderStepper studioBar
         label={props.label}
         value={shown}
         onChange={(value) => props.onChange(toStored(value))}
