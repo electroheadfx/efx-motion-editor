@@ -7005,16 +7005,16 @@ button.destructive {
   padding-bottom: 20px;
 }
 
-/* Apply progress pill — floats centered over the canvas region's
-   bottom edge (just above the workflow strip) while an apply drains.
+/* Apply progress pill — centered over the canvas region while an apply
+   drains (261130-gto: it moved from the bottom edge to the region CENTER).
    It must live OUTSIDE the strip: the strip's
    overflow-y:hidden clips anything anchored past its top edge, which hid the
    pill entirely in its first release. */
 .physics-paint-apply-progress {
   position: absolute;
-  bottom: 8px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: 8px;

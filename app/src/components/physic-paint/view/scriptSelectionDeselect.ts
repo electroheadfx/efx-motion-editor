@@ -12,7 +12,9 @@
  * additive-empty law. No DOM access beyond the target's closest().
  */
 
-const KEEP_SELECTION_WITHIN = '.demo-canvas-shell, .physics-paint-canvas-zoom-bar, [role="dialog"], .physics-paint-background-picker';
+// 261130-gto: the canvas action stack is view chrome — pressing Undo/Redo/
+// Dry/Re-render with a Move/Select set must not drop the selection.
+const KEEP_SELECTION_WITHIN = '.demo-canvas-shell, .physics-paint-canvas-zoom-bar, .physics-paint-canvas-action-stack, [role="dialog"], .physics-paint-background-picker';
 
 type ClosestTarget = { closest?: (selector: string) => unknown };
 

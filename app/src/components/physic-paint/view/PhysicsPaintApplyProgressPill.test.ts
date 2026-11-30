@@ -62,9 +62,14 @@ describe('apply progress pill placement', () => {
     expect(pill).toContain('const rebaking = pathEditRebakeActive.value;');
   });
 
-  it('anchors to the canvas region bottom edge, not outside a clipping parent', () => {
+  it('centers over the canvas region, not outside a clipping parent', () => {
+    // 261130-gto: the pill moved from the bottom edge to the region CENTER.
     const rule = getApplyProgressRule(cssSource());
-    expect(rule).toContain('bottom: 8px');
+    expect(rule).toContain('top: 50%');
+    expect(rule).toContain('left: 50%');
+    expect(rule).toContain('transform: translate(-50%, -50%)');
+    expect(rule).toContain('z-index: 60');
+    expect(rule).not.toContain('bottom: 8px');
     expect(rule).not.toContain('calc(100%');
   });
 });

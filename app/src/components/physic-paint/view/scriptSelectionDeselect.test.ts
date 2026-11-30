@@ -29,6 +29,8 @@ describe('shouldClearSelectionOnCanvasRegionPointerDown', () => {
     // 261104-uyv: the zoom pill is view chrome — a Fit/1:1 click must not drop
     // the Move/Select stroke set.
     expect(shouldClearSelectionOnCanvasRegionPointerDown(plainClick, targetMatching('.physics-paint-canvas-zoom-bar'))).toBe(false);
+    // 261130-gto: the canvas action stack is view chrome too.
+    expect(shouldClearSelectionOnCanvasRegionPointerDown(plainClick, targetMatching('.physics-paint-canvas-action-stack'))).toBe(false);
   });
 
   it('is inert without a real element target', () => {
