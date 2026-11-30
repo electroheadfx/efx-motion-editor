@@ -365,6 +365,29 @@ describe('AquarelleGlobalsPanel sliders (I-02)', () => {
     expect(responseTrigger!.props?.['aria-label']).toBe('Brush response');
     expect(labels.some((l) => l === 'Tip'), 'Tip multiplier leaked in').toBe(false);
   });
+
+  it('dresses both triggers as dropdowns — trailing chevron, shared select class', () => {
+    const tree = renderPanel();
+    for (const testId of ['aquarelle-tool-trigger', 'aquarelle-response-trigger']) {
+      const trigger = findTestId(tree, testId);
+      expect(trigger, `${testId} must render`).toBeTruthy();
+      expect(
+        String(trigger!.props?.class ?? '').split(/\s+/),
+        `${testId} carries the dropdown chrome`,
+      ).toContain('aquarelle-select-trigger');
+      const chevron = (trigger!.props?.children as TestVNode[]).find(
+        (child) => typeof child?.type === 'function',
+      );
+      expect(chevron, `${testId} trails a chevron icon`).toBeTruthy();
+    }
+    const css = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../physicsPaintStudio.css'),
+      'utf8',
+    );
+    expect(css, 'the dropdown chrome rule ships').toContain(
+      '.physics-paint-text-button.aquarelle-select-trigger {',
+    );
+  });
 });
 
 describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {

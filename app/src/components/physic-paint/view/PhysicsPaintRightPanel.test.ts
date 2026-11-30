@@ -130,6 +130,7 @@ vi.mock('lucide-preact', () => {
     Pen: Icon,
     Eraser: Icon,
     Plus: Icon,
+    Minus: Icon,
     FolderOpen: Icon,
     Star: Icon,
     ChevronDown: Icon,

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { Minus, Plus } from 'lucide-preact';
 import { signal } from '@preact/signals';
 import type { ComponentChildren, CSSProperties, JSX, Ref, TargetedInputEvent, TargetedMouseEvent, TargetedPointerEvent } from 'preact';
 import { startCoalescing, stopCoalescing } from '../../lib/history';
@@ -244,31 +245,32 @@ const BAR_STUDIO_STYLE: CSSProperties = {
   padding: 0,
 };
 
-/** The fill sits behind the cells/track (both z-index 1). */
+/** The fill sits behind the track (z-index 1). */
 const PROGRESS_STUDIO_STYLE: CSSProperties = {
   position: 'absolute',
   left: 0,
   top: 0,
   height: '100%',
-  background: 'var(--color-accent, #2f67e8)',
+  background: '#7B8387',
   zIndex: 0,
 };
 
-/** Boxed cell — geometry only; the Studio stylesheet owns the chrome. */
+/**
+ * Boxed cell, EXTERNAL to the bar (UAT 2026-11-30) and matching its 22px
+ * height. Geometry only; the Studio stylesheet owns the chrome. The glyphs
+ * are drawn as icons — the text −/+ sit ~2px low in the font's line box, and
+ * the optical nudge the shipping cell uses would knock these boxes out of
+ * line with the bar.
+ */
 const CELL_STUDIO_STYLE: CSSProperties = {
-  position: 'relative',
-  zIndex: 1,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
   boxSizing: 'border-box',
-  width: '28px',
-  height: '18px',
-  margin: '2px',
+  width: '26px',
+  height: '22px',
   padding: 0,
   flexShrink: 0,
-  fontSize: '13px',
-  lineHeight: 1,
   cursor: 'pointer',
   userSelect: 'none',
   touchAction: 'none',
@@ -396,6 +398,10 @@ export function SliderStepper({
    *  before the press-end early return, so the second press-end route
    *  (pointerup + pointerleave) finds null (T-TUL-02). */
   const pressValue = useRef<number | null>(null);
+  /** UAT 2026-11-30: the click that focuses the value selected the whole
+   *  readout; the browser's default mouseup collapses that to a caret. Set by
+   *  the focus, consumed by that gesture's mouseup, cleared on blur. */
+  const keepSelectOnMouseUp = useRef(false);
 
   const display = mixed ? MIXED_DISPLAY : formatStepperValue(value, step, precision, presets);
   /** quick 261105-sk3: the draft wins while typing so the clamp/formatted
@@ -627,6 +633,42 @@ export function SliderStepper({
     else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = element;
   };
 
+  // UAT 2026-11-30: the Studio cells sit OUTSIDE the bar (flanking it, at the
+  // bar's height); the shipping variant keeps them inside. Same element either way.
+  const cell = (delta: -1 | 1) => {
+    const minus = delta === -1;
+    return (
+      <button
+        type="button"
+        class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
+        style={studioBar ? CELL_STUDIO_STYLE : CELL_STYLE}
+        tabIndex={-1}
+        disabled={disabled || atPresetEnd(delta)}
+        aria-label={`${minus ? 'Decrease' : 'Increase'} ${ariaLabel}`}
+        data-testid={minus ? 'slider-stepper-minus' : 'slider-stepper-plus'}
+        onPointerDown={handlePressStart(delta)}
+        onPointerUp={handlePressEnd}
+        onPointerCancel={handlePressEnd}
+        onPointerLeave={handlePressEnd}
+        onClick={handleClick(delta)}
+      >
+        {studioBar ? (
+          minus ? (
+            <Minus size={12} aria-hidden="true" />
+          ) : (
+            <Plus size={12} aria-hidden="true" />
+          )
+        ) : minus ? (
+          '−'
+        ) : (
+          '+'
+        )}
+      </button>
+    );
+  };
+  const minusCell = cell(-1);
+  const plusCell = cell(1);
+
   return (
     <div id={id} class={rootClass} style={FIELD_STYLE} data-testid="slider-stepper">
       <div class="slider-stepper-label-row" style={LABEL_ROW_STYLE}>
@@ -653,9 +695,19 @@ export function SliderStepper({
             startCoalescing();
             // Focusing selects the whole readout: typing replaces it directly.
             event.currentTarget.select();
+            keepSelectOnMouseUp.current = true;
             onFocus?.(event);
           }}
+          onMouseUp={(event) => {
+            // Keep the all-selected readout the focus just made: the default
+            // mouseup would collapse it to a caret. A drag or a later click
+            // never sets the marker, so normal caret placement still works.
+            if (!keepSelectOnMouseUp.current) return;
+            keepSelectOnMouseUp.current = false;
+            event.preventDefault();
+          }}
           onBlur={(event) => {
+            keepSelectOnMouseUp.current = false;
             const committed = commitInput(event.currentTarget);
             // Enter/Escape already settled this gesture: the blur they trigger
             // consumes the marker instead of committing a second time.
@@ -683,6 +735,7 @@ export function SliderStepper({
         />
       </div>
       <div class="slider-stepper-bar-row" style={BAR_ROW_STYLE}>
+        {studioBar ? minusCell : null}
         <div
           class={studioBar ? 'slider-stepper-bar slider-stepper-bar-studio' : 'slider-stepper-bar'}
           style={studioBar ? BAR_STUDIO_STYLE : BAR_STYLE}
@@ -694,22 +747,7 @@ export function SliderStepper({
               style={{ ...PROGRESS_STUDIO_STYLE, width: `${shownFraction * 100}%` }}
             />
           ) : null}
-          <button
-            type="button"
-            class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
-            style={studioBar ? CELL_STUDIO_STYLE : CELL_STYLE}
-            tabIndex={-1}
-            disabled={disabled || atPresetEnd(-1)}
-            aria-label={`Decrease ${ariaLabel}`}
-            data-testid="slider-stepper-minus"
-            onPointerDown={handlePressStart(-1)}
-            onPointerUp={handlePressEnd}
-            onPointerCancel={handlePressEnd}
-            onPointerLeave={handlePressEnd}
-            onClick={handleClick(-1)}
-          >
-            {'−'}
-          </button>
+          {studioBar ? null : minusCell}
           <div
             class={studioBar ? 'slider-stepper-track slider-stepper-track-studio' : 'slider-stepper-track'}
             style={studioBar ? TRACK_STUDIO_STYLE : TRACK_STYLE}
@@ -738,23 +776,9 @@ export function SliderStepper({
               />
             )}
           </div>
-          <button
-            type="button"
-            class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
-            style={studioBar ? CELL_STUDIO_STYLE : CELL_STYLE}
-            tabIndex={-1}
-            disabled={disabled || atPresetEnd(1)}
-            aria-label={`Increase ${ariaLabel}`}
-            data-testid="slider-stepper-plus"
-            onPointerDown={handlePressStart(1)}
-            onPointerUp={handlePressEnd}
-            onPointerCancel={handlePressEnd}
-            onPointerLeave={handlePressEnd}
-            onClick={handleClick(1)}
-          >
-            {'+'}
-          </button>
+          {studioBar ? null : plusCell}
         </div>
+        {studioBar ? plusCell : null}
       </div>
       {below ? (
         <div class="slider-stepper-below" style={BELOW_STYLE} data-testid="slider-stepper-below">

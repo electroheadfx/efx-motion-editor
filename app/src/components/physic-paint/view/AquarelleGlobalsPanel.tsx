@@ -56,6 +56,7 @@
 
 import type { ComponentChildren, TargetedMouseEvent } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { ChevronDown } from 'lucide-preact';
 import { DEFAULT_MEDIUM_ID, MEDIUMS, mediumById } from '@efxlab/efx-watercolor';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
@@ -300,14 +301,14 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           type="button"
           data-testid="aquarelle-tool-trigger"
           data-aquarelle-popover-trigger
-          class="physics-paint-text-button"
+          class="physics-paint-text-button aquarelle-select-trigger"
           aria-haspopup="menu"
           aria-expanded={toolMenuOpen}
           aria-label="Tool"
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
+            justifyContent: 'space-between',
             flex: '1 1 0',
             minWidth: 0,
             gap: '8px',
@@ -320,6 +321,7 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           >
             {AQUARELLE_TOOL_LABELS[activeTool]}
           </span>
+          <ChevronDown size={12} class="aquarelle-select-trigger-chevron" aria-hidden="true" />
         </button>
         {shownResponse !== undefined ? (
           <div
@@ -334,14 +336,14 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
               type="button"
               data-testid="aquarelle-response-trigger"
               data-aquarelle-popover-trigger
-              class="physics-paint-text-button"
+              class="physics-paint-text-button aquarelle-select-trigger"
               aria-haspopup="menu"
               aria-expanded={responseMenuOpen}
               aria-label="Brush response"
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
+                justifyContent: 'space-between',
                 width: '100%',
                 minWidth: 0,
                 gap: '8px',
@@ -354,6 +356,7 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
               >
                 {shownResponse.name}
               </span>
+              <ChevronDown size={12} class="aquarelle-select-trigger-chevron" aria-hidden="true" />
             </button>
           </div>
         ) : null}

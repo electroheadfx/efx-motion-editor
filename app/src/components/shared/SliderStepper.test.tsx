@@ -398,10 +398,10 @@ describe('slider-stepper — mixed display and first-gesture commit (261024-p5q)
  * quick 261130-i74 — the STUDIO bar variant.
  *
  * `studioBar` is an additive, default-off opt-in: ONE rectangular box whose
- * width fills left-to-right with the blue progress layer and hosts boxed −/+
- * cells (the Studio stylesheet owns their chrome), with NO track line and NO
- * knob. The label row, the editable value and the whole commit law stay
- * byte-identical to the shipping variant.
+ * width fills left-to-right with the gray progress layer, FLANKED by two boxed
+ * −/+ cells of the same height (the Studio stylesheet owns their chrome), with
+ * NO track line and NO knob. The label row, the editable value and the whole
+ * commit law stay byte-identical to the shipping variant.
  */
 describe('studio bar variant (quick 261130-i74)', () => {
   function styleOf(vnode: AnyVNode): Record<string, unknown> {
@@ -456,17 +456,43 @@ describe('studio bar variant (quick 261130-i74)', () => {
     expect(styleOf(fill!).position).toBe('absolute');
     expect(styleOf(fill!).height).toBe('100%');
     expect(styleOf(fill!).width).toBe('50%');
+    // UAT 2026-11-30: the blue accent gave way to the neutral gray-blue.
+    expect(styleOf(fill!).background).toBe('#7B8387');
 
     expect(byClass(tree, 'slider-stepper-knob')).toBeUndefined();
     expect(byClass(tree, 'slider-stepper-track-line')).toBeUndefined();
   });
 
-  it('swaps the bare glyphs for two boxed cells while every testid keeps resolving', () => {
+  it('flanks the box with the cells — outside it, at the bar height (UAT 2026-11-30)', () => {
+    const tree = renderStepper({ studioBar: true, value: 50, min: 0, max: 100, step: 1 });
+    const bar = byClass(tree, 'slider-stepper-bar')!;
+    expect(cellsOf(bar), 'no boxed cell lives inside the box').toHaveLength(0);
+
+    const row = byClass(tree, 'slider-stepper-bar-row')!;
+    const rowKids = (row.props.children as unknown[])
+      .filter(Boolean)
+      .map((child) => String((child as AnyVNode).props.class));
+    expect(rowKids).toEqual([
+      'slider-stepper-cell slider-stepper-cell-studio',
+      'slider-stepper-bar slider-stepper-bar-studio',
+      'slider-stepper-cell slider-stepper-cell-studio',
+    ]);
+
+    expect(styleOf(bar).height).toBe('22px');
+    for (const node of cellsOf(tree)) expect(styleOf(node).height).toBe('22px');
+  });
+
+  it('swaps the bare glyphs for two boxed icon cells while every testid keeps resolving', () => {
     const tree = renderStepper({ studioBar: true, value: 50, min: 0, max: 100, step: 1 });
     const cells = cellsOf(tree);
     expect(cells, 'exactly the minus and plus cells').toHaveLength(2);
-    expect(cells[0]!.props.children).toBe('−');
-    expect(cells[1]!.props.children).toBe('+');
+    // UAT 2026-11-30: icons, not text glyphs — the text −/+ sat ~2px low.
+    const minusIcon = cells[0]!.props.children as AnyVNode;
+    const plusIcon = cells[1]!.props.children as AnyVNode;
+    expect(typeof minusIcon.type, 'the minus renders an icon').toBe('function');
+    expect(typeof plusIcon.type, 'the plus renders an icon').toBe('function');
+    expect(minusIcon.type, 'the two cells carry different icons').not.toBe(plusIcon.type);
+    expect(minusIcon.props['aria-hidden']).toBe('true');
     expect(cells[0]!.props['data-testid']).toBe('slider-stepper-minus');
     expect(cells[1]!.props['data-testid']).toBe('slider-stepper-plus');
     for (const testId of ['slider-stepper-bar', 'slider-stepper-track', 'slider-stepper-value']) {
@@ -490,6 +516,22 @@ describe('studio bar variant (quick 261130-i74)', () => {
     expect(value.props.type).toBe('text');
     expect(value.props['data-testid']).toBe('slider-stepper-value');
     expect(value.props['aria-label']).toBe('Brush size');
+  });
+
+  it('keeps the readout all-selected after the focusing click (UAT 2026-11-30)', () => {
+    const tree = renderStepper({ value: 50 });
+    const input = byClass(tree, 'slider-stepper-value')!;
+    const select = vi.fn();
+    (input.props.onFocus as (event: unknown) => void)({ currentTarget: { select, value: '50' } });
+    expect(select, 'focus still selects the whole readout').toHaveBeenCalledOnce();
+
+    const focusingClick = vi.fn();
+    (input.props.onMouseUp as (event: unknown) => void)({ preventDefault: focusingClick });
+    expect(focusingClick, 'the focusing click keeps the selection').toHaveBeenCalledOnce();
+
+    const laterClick = vi.fn();
+    (input.props.onMouseUp as (event: unknown) => void)({ preventDefault: laterClick });
+    expect(laterClick, 'a later click returns to normal caret placement').not.toHaveBeenCalled();
   });
 
   it('gesture parity — the studio track and cells ride the same commit law', () => {

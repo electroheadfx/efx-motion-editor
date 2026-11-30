@@ -3913,6 +3913,28 @@ button.destructive {
   box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6), 0 0 14px rgba(245, 158, 11, 0.55);
 }
 
+/* quick 261130-i74 (UAT 2026-11-30): the two Paint-tab triggers read as
+   DROPDOWNS — dark box, hairline border, value left, chevron right — not as
+   the filled text button they share by default. */
+.physics-paint-text-button.aquarelle-select-trigger {
+  border: 1px solid #565d64;
+  border-radius: 6px;
+  background: #3c4147;
+  color: #e3e8ee;
+  font-weight: 600;
+  text-align: left;
+}
+
+.physics-paint-text-button.aquarelle-select-trigger:hover:not(:disabled) {
+  border-color: #6d757d;
+  background: #454b52;
+}
+
+.aquarelle-select-trigger-chevron {
+  flex: 0 0 auto;
+  color: #a8b1ba;
+}
+
 /* quick 261130-i74: the Studio SliderStepper bar variant (studioBar opt-in).
    SliderStepper writes the cell geometry inline; the resting chrome and the
    pressed orange (the canvas action stack's recipe) land here. The hover and
