@@ -5,8 +5,8 @@ import type { CSSProperties, TargetedPointerEvent } from 'preact';
 import { CopyPlus, Eye, EyeOff, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';
 import { SliderStepper } from '../../shared/SliderStepper';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
+import { StrokeColorFilterSelect } from './StrokeColorFilterSelect';
 import {
-  ALL_COLOR_FILTER_LABEL,
   ALL_TIP_FILTER_LABEL,
   ALL_TOOL_FILTER_LABEL,
   ANCHOR_COLOR_EMPTY_READING,
@@ -1251,32 +1251,11 @@ export function PhysicsPaintStrokeSettingsDialog({
                   </select>
                 ) : null}
                 {colorOptions.length > 1 ? (
-                  <>
-                    {/* quick 261130-k7o: the swatch CHIP carries the active
-                        colour because a native option cannot (see guardrail).
-                        Mounted only while a colour filters — under All colors
-                        it was a hollow outline that read as a checkbox. */}
-                    {effectiveColor === 'all' ? null : (
-                      <span
-                        data-testid="stroke-settings-color-filter-swatch"
-                        class="physics-paint-stroke-settings-list-dot"
-                        aria-hidden="true"
-                        style={{ backgroundColor: effectiveColor }}
-                      />
-                    )}
-                    <select
-                      class="physics-paint-stroke-settings-select"
-                      data-testid="stroke-settings-color-filter"
-                      aria-label="Color filter"
-                      value={effectiveColor}
-                      onChange={(event) => setAquarelleStrokeColorFilter(event.currentTarget.value)}
-                    >
-                      <option value="all">{ALL_COLOR_FILTER_LABEL}</option>
-                      {colorOptions.map((color) => (
-                        <option key={color} value={color}>{color}</option>
-                      ))}
-                    </select>
-                  </>
+                  <StrokeColorFilterSelect
+                    value={effectiveColor}
+                    options={colorOptions}
+                    onSelect={setAquarelleStrokeColorFilter}
+                  />
                 ) : null}
               </div>
               <span data-testid="stroke-settings-list-summary" style={LIST_SUMMARY_STYLE}>

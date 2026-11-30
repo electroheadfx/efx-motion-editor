@@ -124,6 +124,7 @@ import {
   exitPathEdit,
   setVectorAnchorSelection,
 } from './vectorPathSession';
+import { StrokeColorFilterSelect } from './StrokeColorFilterSelect';
 import { resetFloatingSheetStack } from './floatingSheetStack';
 import type { ScriptStrokeTransform } from './scriptStrokeTransform';
 
@@ -319,6 +320,29 @@ function strokeRows(tree: unknown): AnyVNode[] {
     const testId = vnode.props?.['data-testid'];
     return typeof testId === 'string' && testId.startsWith('stroke-settings-stroke-');
   }) as AnyVNode[];
+}
+
+/** quick 261130-k7o: the Colors trigger's visible face. */
+function colorTriggerLabel(tree: unknown): unknown {
+  const trigger = findByTestId(tree, 'stroke-settings-color-filter');
+  if (!trigger) return undefined;
+  const label = childrenOf(trigger).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function'
+      && vnode.props?.class === 'physics-paint-stroke-settings-color-trigger-label';
+  }) as AnyVNode | undefined;
+  return label?.props.children;
+}
+
+/** The swatch inside the Colors trigger — absent under All colors. */
+function colorTriggerSwatch(tree: unknown): AnyVNode | undefined {
+  const trigger = findByTestId(tree, 'stroke-settings-color-filter');
+  if (!trigger) return undefined;
+  return childrenOf(trigger).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function'
+      && String(vnode.props?.class ?? '').includes('physics-paint-stroke-settings-list-dot');
+  }) as AnyVNode | undefined;
 }
 
 function runDialogEffect(): void {
@@ -3005,10 +3029,11 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(findByTestId(tree, 'stroke-settings-list-summary')).toBeUndefined();
   });
 
-  // quick 261130-k7o: the third Colors select — entries are the distinct
-  // colours of the tip-filtered rows, the chip paints the effective colour,
-  // and the type filter stays read-only.
-  it('renders the colour select after the tip select only when more than one colour is offered', () => {
+  // quick 261130-k7o: the third Colors filter — entries are the distinct
+  // colours of the tip-filtered rows. It is a Studio popover (a native
+  // <option> cannot paint a swatch in a WKWebView menu), and the type
+  // filter stays read-only.
+  it('renders the colour control after the tip select only when more than one colour is offered', () => {
     const { bundle } = watercolorListBundle();
     setAquarelleSelectMode(true);
     setAquarelleStrokeTypeFilter('all');
@@ -3021,69 +3046,105 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(directSelects.map((node) => node.props['data-testid'])).toEqual([
       'stroke-settings-tool-filter',
       'stroke-settings-tip-filter',
-      'stroke-settings-color-filter',
     ]);
 
-    const colorSelect = findByTestId(tree, 'stroke-settings-color-filter')!;
-    expect(colorSelect.props['aria-label']).toBe('Color filter');
-    expect(colorSelect.props.class).toContain('physics-paint-stroke-settings-select');
-    expect(colorSelect.props.value).toBe('all');
-    const options = childrenOf(colorSelect)
-      .filter((node) => (node as AnyVNode).type === 'option') as AnyVNode[];
-    expect(options.map((option) => option.props.value)).toEqual([
-      'all',
-      '#aa0000',
-      '#00bb00',
-      '#0000cc',
-    ]);
-    expect(options.map((option) => option.props.children)).toEqual([
-      ALL_COLOR_FILTER_LABEL,
-      '#aa0000',
-      '#00bb00',
-      '#0000cc',
-    ]);
-
-    // No chip under All colors: there is nothing to paint, and a hollow
-    // outline read as a stray checkbox (live UAT).
-    expect(findByTestId(tree, 'stroke-settings-color-filter-swatch')).toBeUndefined();
+    const trigger = findByTestId(tree, 'stroke-settings-color-filter')!;
+    expect(trigger.type).toBe('button');
+    expect(trigger.props['aria-label']).toBe('Color filter');
+    expect(trigger.props['aria-haspopup']).toBe('menu');
+    expect(trigger.props['aria-expanded']).toBe(false);
+    expect(trigger.props.class).toContain('physics-paint-stroke-settings-select');
+    expect(colorTriggerLabel(tree)).toBe(ALL_COLOR_FILTER_LABEL);
+    // No swatch under All colors: a hollow outline read as a stray checkbox.
+    expect(colorTriggerSwatch(tree)).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-color-menu')).toBeUndefined();
   });
 
-  it('hides the colour select when the rows carry a single colour', () => {
+  it('hides the colour control when the rows carry a single colour', () => {
     const single = watercolorListBundle({ listStrokes: () => [FRAME_STROKES[0]!] });
     setAquarelleSelectMode(true);
     setAquarelleStrokeTypeFilter('all');
     const tree = renderDialog(single.bundle);
     expect(findByTestId(tree, 'stroke-settings-color-filter')).toBeUndefined();
-    expect(findByTestId(tree, 'stroke-settings-color-filter-swatch')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-color-menu')).toBeUndefined();
   });
 
-  it('picking a colour narrows the rows, paints the chip, and All colors clears it', () => {
+  it('the stored colour narrows the rows and paints the trigger swatch', () => {
     const { bundle } = watercolorListBundle();
     setAquarelleSelectMode(true);
     setAquarelleStrokeTypeFilter('all');
 
-    (findByTestId(renderDialog(bundle), 'stroke-settings-color-filter')!.props.onChange as (
-      event: unknown,
-    ) => void)({ currentTarget: { value: '#00bb00' } });
-    expect(aquarelleStrokeColorFilter.value).toBe('#00bb00');
+    aquarelleStrokeColorFilter.value = '#00bb00';
 
     const filtered = renderDialog(bundle);
     expect(strokeRows(filtered).map((row) => row.props['data-testid'])).toEqual([
       'stroke-settings-stroke-9',
     ]);
-    expect(findByTestId(filtered, 'stroke-settings-color-filter')!.props.value).toBe('#00bb00');
+    expect(colorTriggerLabel(filtered)).toBe('#00bb00');
     expect(
-      (findByTestId(filtered, 'stroke-settings-color-filter-swatch')!.props.style as
-        Record<string, unknown>).backgroundColor,
+      (colorTriggerSwatch(filtered)!.props.style as Record<string, unknown>).backgroundColor,
     ).toBe('#00bb00');
 
-    (findByTestId(filtered, 'stroke-settings-color-filter')!.props.onChange as (
-      event: unknown,
-    ) => void)({ currentTarget: { value: 'all' } });
-    expect(aquarelleStrokeColorFilter.value).toBe('all');
+    aquarelleStrokeColorFilter.value = 'all';
     const cleared = renderDialog(bundle);
     expect(strokeRows(cleared).length).toBe(3);
-    expect(findByTestId(cleared, 'stroke-settings-color-filter-swatch')).toBeUndefined();
+    expect(colorTriggerSwatch(cleared)).toBeUndefined();
+  });
+
+  it('the popover lists every colour with a swatch and picking one calls onSelect', () => {
+    // The trigger owns its open state, so the popover is exercised on the
+    // component itself: open it, then read the menu it mounts.
+    const options = Object.freeze(['#aa0000', '#00bb00', '#0000cc']);
+    const picked: string[] = [];
+    const onClickTarget = {
+      currentTarget: { getBoundingClientRect: () => ({ left: 40, bottom: 100, width: 120 }) },
+    };
+
+    hooks.beginRender();
+    const closed = StrokeColorFilterSelect({
+      value: 'all',
+      options,
+      onSelect: (next) => picked.push(next),
+    });
+    expect(findByTestId(closed, 'stroke-settings-color-menu')).toBeUndefined();
+    (findByTestId(closed, 'stroke-settings-color-filter')!.props.onClick as (
+      event: unknown,
+    ) => void)(onClickTarget);
+
+    hooks.beginRender();
+    const open = StrokeColorFilterSelect({
+      value: 'all',
+      options,
+      onSelect: (next) => picked.push(next),
+    });
+    expect(findByTestId(open, 'stroke-settings-color-filter')!.props['aria-expanded']).toBe(true);
+    const menu = findByTestId(open, 'stroke-settings-color-menu')!;
+    expect(menu).toBeDefined();
+    const optionRows = childrenOf(menu).filter((node) => {
+      const vnode = node as AnyVNode;
+      return vnode.type === 'button' && String(vnode.props?.['data-testid'] ?? '')
+        .startsWith('stroke-settings-color-option-');
+    }) as AnyVNode[];
+    expect(optionRows.map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-color-option-all',
+      'stroke-settings-color-option-#aa0000',
+      'stroke-settings-color-option-#00bb00',
+      'stroke-settings-color-option-#0000cc',
+    ]);
+    // Every colour row paints its own swatch; All colors carries none.
+    const rowSwatches = optionRows.map((row) => childrenOf(row).find((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').includes('physics-paint-stroke-settings-list-dot');
+    }) as AnyVNode | undefined);
+    expect(rowSwatches[0]).toBeUndefined();
+    expect(
+      rowSwatches.map((swatch) => (swatch?.props.style as Record<string, unknown> | undefined)
+        ?.backgroundColor),
+    ).toEqual([undefined, '#aa0000', '#00bb00', '#0000cc']);
+
+    (optionRows[2]!.props.onClick as () => void)();
+    expect(picked).toEqual(['#00bb00']);
   });
 
   it('a stored colour the rows no longer offer renders as All and writes nothing', () => {
@@ -3094,7 +3155,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     aquarelleStrokeColorFilter.value = '#123456';
 
     const tree = renderDialog(bundle);
-    expect(findByTestId(tree, 'stroke-settings-color-filter')!.props.value).toBe('all');
+    expect(colorTriggerLabel(tree)).toBe(ALL_COLOR_FILTER_LABEL);
     // The render body only DERIVES the effective value — it never normalizes.
     expect(aquarelleStrokeColorFilter.value).toBe('#123456');
     expect(strokeRows(tree).length).toBe(3);
@@ -3142,9 +3203,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     setAquarelleStrokeTypeFilter('all');
 
     // Store the red; the list narrows to the round-tip stroke.
-    (findByTestId(renderDialog(bundle), 'stroke-settings-color-filter')!.props.onChange as (
-      event: unknown,
-    ) => void)({ currentTarget: { value: '#ff0000' } });
+    aquarelleStrokeColorFilter.value = '#ff0000';
     expect(aquarelleStrokeColorFilter.value).toBe('#ff0000');
     expect(strokeRows(renderDialog(bundle)).map((row) => row.props['data-testid'])).toEqual([
       'stroke-settings-stroke-7',
@@ -3166,7 +3225,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     // Back to All tips: the stored red is offered again and re-applies.
     setAquarelleStrokeTipFilter('all');
     const allTips = renderDialog(bundle);
-    expect(findByTestId(allTips, 'stroke-settings-color-filter')!.props.value).toBe('#ff0000');
+    expect(colorTriggerLabel(allTips)).toBe('#ff0000');
     expect(strokeRows(allTips).map((row) => row.props['data-testid'])).toEqual([
       'stroke-settings-stroke-7',
     ]);
@@ -3178,7 +3237,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     ) => void)({ currentTarget: { value: 'lift' } });
     const liftTree = renderDialog(bundle);
     expect(aquarelleStrokeColorFilter.value).toBe('#ff0000');
-    expect(findByTestId(liftTree, 'stroke-settings-color-filter')!.props.value).toBe('all');
+    expect(colorTriggerLabel(liftTree)).toBe(ALL_COLOR_FILTER_LABEL);
     expect(strokeRows(liftTree).map((row) => row.props['data-testid'])).toEqual([
       'stroke-settings-stroke-10',
       'stroke-settings-stroke-8',

@@ -39,6 +39,11 @@ const modelSource = readFileSync(
   fileURLToPath(new URL('./strokeSettingsModel.ts', import.meta.url)),
   'utf8',
 );
+// quick 261130-k7o: the Colors filter's trigger and popover live here.
+const colorSource = readFileSync(
+  fileURLToPath(new URL('./StrokeColorFilterSelect.tsx', import.meta.url)),
+  'utf8',
+);
 const cssSource = readFileSync(
   fileURLToPath(new URL('../physicsPaintStudio.css', import.meta.url)),
   'utf8',
@@ -1020,9 +1025,8 @@ describe('62-UAT vertex colour row in the Curve tab', () => {
 //  beside the select carries the colour — no custom listbox.
 // ============================================================
 
-describe('quick 261130-k7o — the Colors select in the List tab', () => {
+describe('quick 261130-k7o — the Colors filter in the List tab', () => {
   const COLOR_FILTER_TESTID = 'data-testid="stroke-settings-color-filter"';
-  const SWATCH_TESTID = 'data-testid="stroke-settings-color-filter-swatch"';
 
   function fineFiltersRegion(): string {
     return regionOf(
@@ -1032,20 +1036,22 @@ describe('quick 261130-k7o — the Colors select in the List tab', () => {
     );
   }
 
-  it('mounts the swatch chip and the select once, after the tip select', () => {
-    expect(countOf(dialogSource, COLOR_FILTER_TESTID)).toBe(1);
-    expect(countOf(dialogSource, SWATCH_TESTID)).toBe(1);
+  it('mounts the colour control once, after the tip select', () => {
+    expect(countOf(dialogSource, '<StrokeColorFilterSelect')).toBe(1);
     const tipAt = dialogSource.indexOf('data-testid="stroke-settings-tip-filter"');
-    const swatchAt = dialogSource.indexOf(SWATCH_TESTID);
-    const colorAt = dialogSource.indexOf(COLOR_FILTER_TESTID);
+    const colorAt = dialogSource.indexOf('<StrokeColorFilterSelect');
     expect(tipAt).toBeGreaterThan(-1);
-    expect(swatchAt).toBeGreaterThan(tipAt);
-    expect(colorAt).toBeGreaterThan(swatchAt);
+    expect(colorAt).toBeGreaterThan(tipAt);
+    // The trigger and its popover live in the control's own module: a native
+    // <option> cannot paint a swatch in a WKWebView menu.
+    expect(countOf(colorSource, COLOR_FILTER_TESTID)).toBe(1);
+    expect(countOf(colorSource, 'data-testid="stroke-settings-color-menu"')).toBe(1);
   });
 
   it('renders only when the rows carry more than one colour (the tip rule)', () => {
     const fine = fineFiltersRegion();
     expect(fine).toContain('{colorOptions.length > 1 ? (');
+    expect(fine).toContain('<StrokeColorFilterSelect');
   });
 
   it('derives options → effective colour → rows, read-only', () => {
@@ -1057,18 +1063,12 @@ describe('quick 261130-k7o — the Colors select in the List tab', () => {
       'const effectiveColor = resolveStrokeColorFilter(strokeColorFilter, colorOptions);',
     );
     expect(dialogSource).toContain('color: effectiveColor');
-    // No render-body write: the select's onChange is the only write site.
-    expect(countOf(dialogSource, 'setAquarelleStrokeColorFilter(')).toBe(1);
+    // No render-body write: the dialog never CALLS the setter — it only hands
+    // it to the control's onSelect.
+    expect(countOf(dialogSource, 'setAquarelleStrokeColorFilter(')).toBe(0);
     const fine = fineFiltersRegion();
     expect(fine).toContain('value={effectiveColor}');
-    expect(fine).toContain(
-      'onChange={(event) => setAquarelleStrokeColorFilter(event.currentTarget.value)}',
-    );
-    expect(fine).toContain('<option value="all">{ALL_COLOR_FILTER_LABEL}</option>');
-    expect(fine).toContain('<option key={color} value={color}>{color}</option>');
-    // The chip mounts only while a colour filters (no hollow square under All).
-    expect(fine).toContain("effectiveColor === 'all' ? null : (");
-    expect(fine).toContain('backgroundColor: effectiveColor');
+    expect(fine).toContain('onSelect={setAquarelleStrokeColorFilter}');
   });
 
   it('keeps the type filter read-only and the platform note in the guardrail', () => {
@@ -1076,6 +1076,8 @@ describe('quick 261130-k7o — the Colors select in the List tab', () => {
     expect(dialogSource).not.toContain('setAquarelleStrokeTypeFilter(');
     const fine = fineFiltersRegion();
     expect(fine).toContain('WKWebView');
+    // The control is display-only: it never touches the type filter.
+    expect(colorSource).not.toContain('aquarelleStrokeTypeFilter');
     // The shipped not-a-color-control pin stays green: the new testid only
     // continues past `color`, never closes it with a quote.
     expect(dialogSource).not.toContain('data-testid="stroke-settings-color"');
@@ -1091,7 +1093,7 @@ describe('quick 261130-k7o — the Colors select in the List tab', () => {
     expect(selectionImport).toContain('setAquarelleStrokeColorFilter');
     const modelImport = regionOf(
       dialogSource,
-      'import {\n  ALL_COLOR_FILTER_LABEL,',
+      'import {\n  ALL_TIP_FILTER_LABEL,',
       "} from './strokeSettingsModel';",
     );
     expect(modelImport).toContain('listStrokeColorOptions,');

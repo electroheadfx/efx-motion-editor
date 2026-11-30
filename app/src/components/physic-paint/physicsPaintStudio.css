@@ -2017,6 +2017,30 @@ button.destructive {
   text-transform: none;
 }
 
+/* quick 261130-k7o: the Colors filter is a Studio popover (a native option
+   cannot paint a swatch in a WKWebView menu). It keeps the select chrome so
+   the fine-filter row stays aligned. */
+.physics-paint-stroke-settings-color-trigger {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.physics-paint-stroke-settings-color-trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* Compact rows: a colour list, not the 46px command menu. */
+.physics-paint-stroke-settings-color-menu .physics-paint-brush-menu-item {
+  height: 30px;
+}
+
 .physics-paint-stroke-settings-list {
   display: flex;
   flex-direction: column;
