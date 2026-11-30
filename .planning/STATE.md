@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-11-30T13:52:09.671Z"
+last_updated: "2026-11-30T15:19:28.091Z"
 last_activity: 2026-11-30
-last_activity_desc: Quick 261130-htv (UAT approved) — zoomed Studio canvas fills the viewport with no dark mat (no black padding); Fit keeps the framed mat
-state_head: ee152720b545c7d0d707d1bfe833de9ab60ed0ee
+last_activity_desc: Quick 261130-lxs (live UAT pending) — freehand LASSO selection on the Studio Move/Edit surface; whole-footprint containment, Shift/Cmd modifiers, Esc discard, selection only
+state_head: ae0864d3aef6c9fb339c9bee2503d6f9c14c9b13
 progress:
   total_phases: 2
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-11-30 — Closed quick 261130-k7o as UAT-APPROVED live: display-only Studio Stroke List polish. (1) Rows and the Tools filter now speak the Studio's own tool vocabulary (Medium, Medium-Vector); Watercolor/Water/Pen/Eraser already matched. (2) Cmd+paint smoothing strokes carry smoothRelief into the list as display-only metadata: those rows read Emboss and own an Emboss Tools category after Eraser; a converted path stays Medium-Vector (vector identity wins) and a non-Medium stroke keeps its own family. (3) The List tab gained a Colors filter derived from the tip-filtered rows; it was corrected across two live rounds — the standalone swatch chip painted transparent under All colors and read as a stray checkbox, so the chip now mounts only while a colour filters, and the control became a portaled Studio popover (a native <option> cannot paint a swatch in a WKWebView menu, and the dialog root's transform made a fixed child lay out against the dialog and land off-screen). Tool/Tip/Color chain is type → tools → tips → colors so no combination is ever empty; a stored colour the rows no longer offer reads All with no write. Guardrails held: the dialog never calls the type-filter setter, and hit-testing, overlay, selection, stack positions and AQTL are untouched.
+Last activity: 2026-11-30 — Completed quick 261130-lxs (live UAT pending): freehand LASSO selection on the Studio Move/Edit (Select, A) surface. An empty-canvas press-and-drag past 3px draws a dashed loop; on release every stroke of the current edit frame whose whole visible footprint (each point inflated by half the recorded brush size, an Eraser by its listed ribbon/hit radius) lies inside the even-odd loop joins the selection — plain drag replaces, Shift adds, Cmd/Ctrl toggles. Esc/pointercancel discard the loop and leave the selection untouched; a drag starting on a stroke keeps the shipped drag-move. The listing reuses listSelectableAquarelleStrokes (frame, non-deleted, active type filter, vector included) and containment reuses pointInPolygon behind a new pure scriptStrokeLasso helper. Selection only: no script mutation, no engine call, no AQTL/cache/stack/hit-test change, one selection commit on pointerup. Prior entry — Closed quick 261130-k7o as UAT-APPROVED live: display-only Studio Stroke List polish. (1) Rows and the Tools filter now speak the Studio's own tool vocabulary (Medium, Medium-Vector); Watercolor/Water/Pen/Eraser already matched. (2) Cmd+paint smoothing strokes carry smoothRelief into the list as display-only metadata: those rows read Emboss and own an Emboss Tools category after Eraser; a converted path stays Medium-Vector (vector identity wins) and a non-Medium stroke keeps its own family. (3) The List tab gained a Colors filter derived from the tip-filtered rows; it was corrected across two live rounds — the standalone swatch chip painted transparent under All colors and read as a stray checkbox, so the chip now mounts only while a colour filters, and the control became a portaled Studio popover (a native <option> cannot paint a swatch in a WKWebView menu, and the dialog root's transform made a fixed child lay out against the dialog and land off-screen). Tool/Tip/Color chain is type → tools → tips → colors so no combination is ever empty; a stored colour the rows no longer offer reads All with no write. Guardrails held: the dialog never calls the type-filter setter, and hit-testing, overlay, selection, stack positions and AQTL are untouched.
 
 
 ## Performance Metrics
@@ -756,6 +756,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261130-htv | Studio: zoomed canvas fills the viewport with no dark mat (black padding) around the sheet; Fit keeps the framed mat | 2026-11-30 | 4139a2394 | [261130-htv-fix-in-studio-the-black-border-around-ca](./quick/261130-htv-fix-in-studio-the-black-border-around-ca/) |
 | 261130-i74 | Studio UI polish: Paint tab Tool + Brush response in one value-only row with dropdown chrome + chevron (Tool full-width for Water/Pen/Eraser); Reset orange press; Studio-only SliderStepper bar (gray #7B8387 beveled fill, ± joined as one closed-box control, blue hover, no knob) at 37 sites (UAT approved) | 2026-11-30 | 0570cc182 | [261130-i74-ui-polish-studio-paint-tab-controls-stud](./quick/261130-i74-ui-polish-studio-paint-tab-controls-stud/) |
 | 261130-k7o | Studio Stroke List: Studio tool labels (Medium, Medium-Vector), an Emboss family for smoothRelief rows, and a Colors filter in the List tab | 2026-11-30 | ee152720b | [261130-k7o-ui-polish-studio-stroke-list-real-famili](./quick/261130-k7o-ui-polish-studio-stroke-list-real-famili/) |
+| 261130-lxs | Add freehand LASSO selection to the Studio Move/Edit (Select, A) surface — empty-canvas drag loop, whole-footprint containment, Shift/Cmd modifiers, Esc discard | 2026-11-30 | ae0864d3a | [261130-lxs-add-freehand-lasso-selection-to-the-stud](./quick/261130-lxs-add-freehand-lasso-selection-to-the-stud/) |
 
 ## Roadmap Evolution
 
