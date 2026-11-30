@@ -85,14 +85,14 @@ export function PhysicPaintProperties({ layer }: PhysicPaintPropertiesProps) {
     }
   };
 
-  const handleRowBodyDoubleClick = (event: MouseEvent) => {
-    event.stopPropagation();
-    handleOpenCanvas();
-  };
-
-  const handleNameLabelDoubleClick = (event: MouseEvent) => {
-    event.stopPropagation();
-    event.preventDefault();
+  const handleCardKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      // CanvasArea's window-level Space handlers skip only INPUT/TEXTAREA/contentEditable,
+      // so a focused card must stop Space here or it would also toggle playback.
+      event.stopPropagation();
+      handleOpenCanvas();
+    }
   };
 
   const deleteCurrentRotoFrame = () => {
@@ -107,17 +107,24 @@ export function PhysicPaintProperties({ layer }: PhysicPaintPropertiesProps) {
     <div class="px-3 py-2 space-y-6 text-[13px]" style={{ color: 'var(--sidebar-text-primary)' }}>
       <div class="space-y-1">
         <PaintSectionLabel text="Physics Paint" />
+        {/* 261130-frh: one click anywhere on the card opens the Studio; the
+            resting background rides the class list so the hover tint can win. */}
         <div
-          class="rounded px-2 py-2 space-y-1 cursor-pointer"
-          style={{ backgroundColor: 'var(--sidebar-input-bg)', borderLeft: '2px solid var(--color-accent)' }}
-          onDblClick={handleRowBodyDoubleClick}
+          class={`rounded px-2 py-2 space-y-1 bg-(--sidebar-input-bg) ${validContext && !opening ? 'cursor-pointer hover:bg-[#FF6633]/15' : 'cursor-default'}`}
+          style={{ borderLeft: '2px solid var(--color-accent)' }}
+          role={validContext ? 'button' : undefined}
+          tabIndex={validContext ? 0 : undefined}
+          aria-busy={opening ? 'true' : undefined}
+          title="Open Roto paint at the current editor frame."
+          onClick={handleOpenCanvas}
+          onKeyDown={validContext ? handleCardKeyDown : undefined}
         >
           <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-semibold" style={{ color: 'var(--sidebar-text-secondary)' }}>Layer</span>
-            <span class="text-[11px] truncate" title={displayName} onDblClick={handleNameLabelDoubleClick}>{displayName}</span>
+            <span class="text-[11px] truncate" title={displayName}>{displayName}</span>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold" style={{ color: 'var(--sidebar-text-secondary)' }}>Current frame</span>
+            <span class="text-[11px] font-semibold" style={{ color: 'var(--sidebar-text-secondary)' }}>Edit</span>
             <span class="text-[11px] tabular-nums">{currentFrame}</span>
           </div>
         </div>
@@ -161,24 +168,17 @@ export function PhysicPaintProperties({ layer }: PhysicPaintPropertiesProps) {
 
       <div class="space-y-2">
         <div class="space-y-2">
-          <button
-            type="button"
-            class="w-full rounded px-3 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ backgroundColor: 'var(--color-accent)', color: 'white' }}
-            disabled={!validContext || opening}
-            title="Open Roto paint at the current editor frame."
-            onClick={handleOpenCanvas}
-          >
-            {opening ? 'Opening Roto paint...' : 'Roto paint'}
-          </button>
           {hasCurrentRotoFrame ? (
+            // The block is a SIBLING of the clickable card, so a click cannot
+            // bubble into the card today — the guard keeps that true if the
+            // layout is later nested.
             <button
               type="button"
               class="w-full rounded px-3 py-1.5 text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ backgroundColor: 'var(--sidebar-input-bg)', color: 'var(--color-error-text)' }}
               disabled={!validContext}
               title="Delete the Roto paint frame at the current editor frame."
-              onClick={deleteCurrentRotoFrame}
+              onClick={(event) => { event.stopPropagation(); deleteCurrentRotoFrame(); }}
             >
               Delete Roto
             </button>
