@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { signal, type Signal } from '@preact/signals';
 import { memo } from 'preact/compat';
 import type { CSSProperties, TargetedPointerEvent } from 'preact';
-import { CopyPlus, Eye, EyeOff, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';
+import { CopyPlus, Eye, EyeOff, ListChecks, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';
 import { SliderStepper } from '../../shared/SliderStepper';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import { StrokeColorFilterSelect } from './StrokeColorFilterSelect';
@@ -1257,6 +1257,23 @@ export function PhysicsPaintStrokeSettingsDialog({
                     onSelect={setAquarelleStrokeColorFilter}
                   />
                 ) : null}
+                {/* 2026-11-30: select every stroke the fine filters list —
+                    exactly the ids (and order) the rows render, so the action
+                    always matches what the artist sees. */}
+                <button
+                  type="button"
+                  data-testid="stroke-settings-select-all-filtered"
+                  class="physics-paint-stroke-settings-header-button"
+                  aria-label="Select all filtered strokes"
+                  title="Select all filtered strokes"
+                  disabled={displayedIds.length === 0}
+                  // Not a drag handle, but the press guard is kept so a press
+                  // never starts pointer work above it.
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => setAquarelleStrokeSelection(displayedIds)}
+                >
+                  <ListChecks size={14} aria-hidden="true" />
+                </button>
               </div>
               <span data-testid="stroke-settings-list-summary" style={LIST_SUMMARY_STYLE}>
                 {listSummary}

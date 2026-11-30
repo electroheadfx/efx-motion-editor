@@ -151,7 +151,8 @@ export const scriptSelectMode = signal(false);
  * state only — never written to the document, never part of the undo stack,
  * never persisted. OFF (the default, Eraser included) draws every stroke as
  * its thin centerline. Read by the Stroke settings header leaf and the
- * overlay leaf; NEVER the Studio render body (rule 5).
+ * overlay leaf; NEVER the Studio render body (rule 5). Written by every
+ * genuine Draft transition (Preview -> Draft, 2026-11-30).
  */
 export const strokeSizePreview = signal(false);
 
@@ -200,11 +201,20 @@ export function setDraftPixelsDirty(on: boolean): void {
  * then settles Draft, which is why the intended exit still completes.
  *
  * A refused leave is a silent no-op (nothing is written, nobody is notified).
+ *
+ * 2026-11-30 (artist): Draft OWNS the two Watercolor view preferences. Every
+ * GENUINE transition drives them as Preview = Draft and the cache eye =
+ * !Draft: Draft ON hides the committed sheet (so the draft edits read on
+ * their own), Draft OFF shows it again. The forcing is one-shot: both
+ * controls stay clickable, and a REFUSED leave writes nothing, so it forces
+ * nothing either.
  */
 export function setDraftMode(on: boolean): void {
   if (!on && (draftPixelsDirty.value || wireframeMode.peek())) return;
   if (draftMode.value === on) return;
   draftMode.value = on;
+  setStrokeSizePreview(on);
+  setFrozenCacheVisible(!on);
 }
 
 /**
@@ -297,7 +307,9 @@ export function runWireframeOffTransition(settle: () => Promise<boolean>): Promi
  * its own. Session/UI state only, default visible, never persisted, never
  * undoable, and DISPLAY-only: no commit, capture, save or export ever consults
  * it (T-261101-o2m-04). Read by the strip leaf and the cached-base leaf only;
- * never the Studio render body (rule 5).
+ * never the Studio render body (rule 5). Driven by every genuine Draft
+ * transition as !Draft — hidden on ON, visible on OFF (2026-11-30); a manual
+ * change under Draft still wins.
  */
 export const frozenCacheVisible = signal(true);
 

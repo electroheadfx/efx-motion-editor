@@ -570,6 +570,15 @@ Known caveats:
   only) while keeping the selection/vector overlays: the toggle works on every
   frame state (2026-11-30). The committed paint and the seeded live sheet are
   ONE image; there is no separate base to show while it is hidden.
+- **Draft owns both Watercolor view preferences (2026-11-30, artist).** Every
+  GENUINE `setDraftMode` transition drives them as Preview stroke = Draft and
+  the cache eye = !Draft: Draft ON HIDES the committed sheet (so the draft
+  edits read on their own), Draft OFF shows it again. The forcing is one-shot:
+  both controls stay clickable and a manual change wins until the next
+  transition. A refused Draft leave (dirty pixels / wireframe) writes nothing,
+  so it forces nothing. Wireframe ON routes through the same latch and
+  therefore drives both too. Pin: `scriptStrokeEdition.test.ts` (the Draft
+  laws) and `strokeSettingsModel.test.ts` (the eye/preview under Draft).
 - On a first-visit key the sheet is blank over the cached image: instant, but
   the first strokes do not pick up/blend with the committed base until ONE
   manual re-render adopts the bake's sheet. That residual is by design; never

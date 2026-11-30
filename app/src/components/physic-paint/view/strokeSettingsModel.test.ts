@@ -2858,6 +2858,43 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     ]);
   });
 
+  it('the select-all button selects exactly the rows the fine filters list', () => {
+    const { bundle } = watercolorListBundle();
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('all');
+
+    const all = renderDialog(bundle);
+    const selectAll = findByTestId(all, 'stroke-settings-select-all-filtered');
+    expect(selectAll, 'select-all button').toBeDefined();
+    expect(selectAll!.props.type).toBe('button');
+    expect(selectAll!.props['aria-label']).toBe('Select all filtered strokes');
+    expect(selectAll!.props.disabled).toBe(false);
+
+    // All tools: every visible row lands in the selection.
+    (selectAll!.props.onClick as () => void)();
+    expect(scriptSelectedStrokeIds.value).toEqual(new Set([9, 7, 8]));
+
+    // The tool filter narrows what "all" means: the Eraser row only, and the
+    // selection REPLACES the previous one.
+    (findByTestId(renderDialog(bundle), 'stroke-settings-tool-filter')!.props.onChange as (
+      event: unknown,
+    ) => void)({ currentTarget: { value: 'lift' } });
+    expect(strokeRows(renderDialog(bundle)).map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-stroke-8',
+    ]);
+    (findByTestId(renderDialog(bundle), 'stroke-settings-select-all-filtered')!.props.onClick as
+      () => void)();
+    expect(scriptSelectedStrokeIds.value).toEqual(new Set([8]));
+
+    // Nothing listed: the action is disabled.
+    const empty = watercolorListBundle({ listStrokes: () => [], playFrame: 12 });
+    const emptyTree = renderDialog(empty.bundle);
+    expect(findByTestId(emptyTree, 'stroke-settings-list-empty-frame')).toBeDefined();
+    expect(
+      findByTestId(emptyTree, 'stroke-settings-select-all-filtered')!.props.disabled,
+    ).toBe(true);
+  });
+
   it('the tip select narrows rows and an orphaned tip resets to All on a tool change', () => {
     const { bundle } = watercolorListBundle();
     setAquarelleSelectMode(true);
@@ -4002,36 +4039,41 @@ describe('261101-o2m cache eye', () => {
     setFrozenCacheVisible(true);
   });
 
-  it('is available in Draft too, and Draft and Preview never reset each other', () => {
+  it('is available in Draft, where entry hides the sheet and enables Preview — manual changes still win', () => {
     const { bundle } = watercolorBundle();
     setAquarelleSelectMode(true);
     setScriptStrokeSelection([7]);
     setDraftMode(true);
 
-    const draftTree = renderDialog(bundle);
-    const eye = eyeOf(draftTree);
-    expect(eye.props.disabled).toBeUndefined();
-    (eye.props.onClick as () => void)();
+    // 2026-11-30 (artist): Draft entry hides the committed sheet and turns
+    // Preview stroke ON.
+    expect(strokeSizePreview.value).toBe(true);
     expect(frozenCacheVisible.value).toBe(false);
 
-    // D-08 both ways: the Preview switch still toggles under Draft and neither
-    // click resets the other session preference.
+    const draftTree = renderDialog(bundle);
+    const eye = eyeOf(draftTree);
+    // The eye STAYS clickable under Draft — forcing happens once, on entry.
+    expect(eye.props.disabled).toBeUndefined();
+    (eye.props.onClick as () => void)();
+    expect(frozenCacheVisible.value).toBe(true);
+
+    // The Preview switch stays clickable too, and a manual OFF wins.
     const preview = findByTestId(renderDialog(bundle), 'stroke-settings-preview-stroke-size');
     expect(preview, 'preview switch').toBeDefined();
     (preview!.props.onClick as () => void)();
-    expect(strokeSizePreview.value).toBe(true);
+    expect(strokeSizePreview.value).toBe(false);
     expect(draftMode.value).toBe(true);
-    expect(frozenCacheVisible.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
 
-    // And the Draft switch keeps Draft while Preview is ON.
+    // The Draft switch still reads ON while the manual view is changed.
     const draftSwitch = findByTestId(renderDialog(bundle), 'stroke-settings-draft-switch');
     expect(draftSwitch!.props['aria-checked']).toBe('true');
-    expect(strokeSizePreview.value).toBe(true);
 
+    // A genuine leave shows the committed sheet and turns Preview off.
     setDraftPixelsDirty(false);
     setDraftMode(false);
-    setStrokeSizePreview(false);
-    setFrozenCacheVisible(true);
+    expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
   });
 
   it('renders no eye for a brush bundle (the strip is watercolor-only)', () => {

@@ -549,27 +549,58 @@ describe('scriptStrokeEdition — Draft mode session law', () => {
     }
   });
 
-  it('never blocks entering Draft on a dirty flag and never resets the other session preference', () => {
+  it('drives the cache eye as !Draft and the stroke-size preview as Draft on every genuine transition', () => {
+    // 2026-11-30 (artist): supersedes D-08 — Draft OWNS both view
+    // preferences. Draft ON hides the committed sheet (so the draft edits read
+    // on their own) and turns Preview stroke ON; Draft OFF shows the sheet and
+    // turns Preview stroke OFF.
+    setFrozenCacheVisible(true);
+    setStrokeSizePreview(false);
+    setDraftMode(true);
+    expect(draftMode.value).toBe(true);
+    expect(strokeSizePreview.value).toBe(true);
+    expect(frozenCacheVisible.value).toBe(false);
+
+    // Forcing happens ONCE per transition: both controls stay clickable.
+    setStrokeSizePreview(false);
+    setFrozenCacheVisible(true);
+    expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
+
+    // A repeated same-value write is not a transition: it forces nothing.
+    setDraftMode(true);
+    expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
+
+    // A genuine leave shows the sheet again and turns Preview off.
+    setDraftMode(false);
+    expect(draftMode.value).toBe(false);
+    expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
+  });
+
+  it('never blocks entering Draft on a dirty flag and never forces on a refused leave', () => {
+    setFrozenCacheVisible(true);
     setDraftPixelsDirty(true);
     setDraftMode(true);
     expect(draftMode.value).toBe(true);
+    expect(frozenCacheVisible.value).toBe(false);
 
-    // D-08: Draft and Preview stroke size never reset each other, both ways.
-    setStrokeSizePreview(true);
-    expect(draftMode.value).toBe(true);
-    expect(strokeSizePreview.value).toBe(true);
-    setDraftMode(false);
-    setDraftPixelsDirty(false);
-    expect(strokeSizePreview.value).toBe(true);
-
-    setDraftMode(true);
+    // Manual changes win until a genuine transition.
     setStrokeSizePreview(false);
+    setFrozenCacheVisible(true);
+    // The leave guard refuses: no transition, so neither control is forced.
+    setDraftMode(false);
     expect(draftMode.value).toBe(true);
     expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
 
+    // The settle's exact order: clear the invariant, THEN leave Draft.
     setDraftPixelsDirty(false);
     setDraftMode(false);
-    setStrokeSizePreview(false);
+    expect(draftMode.value).toBe(false);
+    expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
   });
 
   it('survives the generic select-mode teardown (the reset lives at the aquarelle choke point)', () => {
@@ -712,26 +743,39 @@ describe('scriptStrokeEdition — cache eye session law', () => {
     }
   });
 
-  it('is never reset by the Draft, Preview or select-mode setters', () => {
-    setFrozenCacheVisible(false);
-    setDraftMode(true);
-    setDraftPixelsDirty(true);
-    expect(frozenCacheVisible.value).toBe(false);
-    setStrokeSizePreview(true);
-    expect(frozenCacheVisible.value).toBe(false);
-    setDraftMode(false);
-    setDraftPixelsDirty(false);
-    expect(frozenCacheVisible.value).toBe(false);
+  it('is driven by a genuine Draft transition and left alone otherwise', () => {
+    // 2026-11-30 (artist): Draft ON hides the committed sheet; Draft OFF shows
+    // it. The other session setters never touch the eye; a REFUSED Draft
+    // leave writes nothing, so it forces nothing either.
+    setFrozenCacheVisible(true);
+    setStrokeSizePreview(false);
+    expect(frozenCacheVisible.value).toBe(true);
     setScriptSelectMode(true);
     setScriptSelectMode(false);
-    expect(frozenCacheVisible.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
 
-    // Both other session setters keep working while the cache is hidden.
+    setDraftPixelsDirty(true);
     setDraftMode(true);
     expect(draftMode.value).toBe(true);
     expect(strokeSizePreview.value).toBe(true);
+    expect(frozenCacheVisible.value).toBe(false);
+
+    // Manual changes stay clickable under Draft...
+    setFrozenCacheVisible(true);
+    // ...and a repeated same-value ON is not a transition: it forces nothing.
+    setDraftMode(true);
+    expect(frozenCacheVisible.value).toBe(true);
+
+    // The leave is refused while dirty: no transition, no forcing.
     setDraftMode(false);
-    setStrokeSizePreview(false);
+    expect(draftMode.value).toBe(true);
+    expect(frozenCacheVisible.value).toBe(true);
+
+    // The settle's route leaves Draft: Preview off, sheet visible.
+    setDraftPixelsDirty(false);
+    setDraftMode(false);
+    expect(strokeSizePreview.value).toBe(false);
+    expect(frozenCacheVisible.value).toBe(true);
   });
 });
 
