@@ -557,9 +557,6 @@ export function PaintOverlay({
   // --- Ref for Alt+drag duplicate (D-01) ---
   const isDuplicating = useRef(false);
   const duplicateCloneIds = useRef<string[]>([]);
-  // True once the current select-drag has committed a non-zero delta; gates
-  // mid-drag and drop-time Alt promotion (261130-qcb).
-  const hasDragged = useRef(false);
 
   // --- Pen tool state refs (Phase 25 Plan 03) ---
   const penEditStrokeId = useRef<string | null>(null);
@@ -942,98 +939,6 @@ export function PaintOverlay({
     queueMicrotask(() => { isSyncingStyle.current = false; });
   }
 
-  /**
-   * Press-time Alt duplicate (D-01, D-02, D-03): clone every selected element,
-   * switch the selection to the clones and start their drag. Originals stay in
-   * place. Called only from the Alt branch of handleSelectPointerDown.
-   */
-  function beginDuplicateGesture(
-    pointX: number,
-    pointY: number,
-    frameData: PaintFrame,
-    selected: Set<string>,
-    layerId: string,
-    frame: number,
-  ): void {
-    const clones: PaintElement[] = [];
-    const cloneIds: string[] = [];
-
-    for (const el of frameData.elements) {
-      if (!selected.has(el.id)) continue;
-      const clone = structuredClone(el) as PaintElement;
-      (clone as {id: string}).id = crypto.randomUUID();
-      cloneIds.push((clone as {id: string}).id);
-      clones.push(clone);
-    }
-
-    // Add clones to frame (originals stay at original positions per D-01)
-    for (const clone of clones) {
-      frameData.elements.push(clone);
-    }
-
-    // Switch selection to clones (user drags clones, not originals)
-    paintStore.selectedStrokeIds.value = new Set(cloneIds);
-
-    // Mark as duplicating for undo tracking
-    isDuplicating.current = true;
-    duplicateCloneIds.current = cloneIds;
-
-    // Capture snapshot of clones' initial positions for combined undo
-    transformSnapshot.current = captureElementSnapshot(frameData.elements, new Set(cloneIds));
-    transformLayerId.current = layerId;
-    transformFrame.current = frame;
-
-    // Start drag of clones
-    isDragging.current = true;
-    dragStart.current = {x: pointX, y: pointY};
-
-    paintStore.markDirty(layerId, frame);
-    paintStore.paintVersion.value++;
-    paintStore.invalidateFrameFxCache(layerId, frame);
-  }
-
-  /**
-   * 261130-qcb: convert an in-flight plain select-drag move into a duplicate.
-   * The current dragged geometry becomes the clones; the originals are restored
-   * to their press-time snapshot positions. Writes no history and re-arms no
-   * drag state — the drop finalize owns the single duplicate undo entry.
-   */
-  function promoteSelectDragToDuplicate(layerId: string, frame: number): void {
-    if (!transformSnapshot.current) return;
-    const frameData = paintStore.getFrame(layerId, frame);
-    if (!frameData) return;
-    const selected = paintStore.selectedStrokeIds.peek();
-    if (selected.size === 0) return;
-
-    const dragged = captureElementSnapshot(frameData.elements, selected);
-    restoreElementSnapshot(frameData.elements, transformSnapshot.current);
-
-    const clones: PaintElement[] = [];
-    const cloneIds: string[] = [];
-    for (const el of dragged.values()) {
-      const clone = structuredClone(el) as PaintElement;
-      (clone as {id: string}).id = crypto.randomUUID();
-      cloneIds.push((clone as {id: string}).id);
-      clones.push(clone);
-    }
-
-    for (const clone of clones) {
-      frameData.elements.push(clone);
-    }
-
-    paintStore.selectedStrokeIds.value = new Set(cloneIds);
-    isDuplicating.current = true;
-    duplicateCloneIds.current = cloneIds;
-    transformSnapshot.current = captureElementSnapshot(frameData.elements, new Set(cloneIds));
-    transformLayerId.current = layerId;
-    transformFrame.current = frame;
-
-    paintStore.markDirty(layerId, frame);
-    paintStore.paintVersion.value++;
-    paintStore.invalidateFrameFxCache(layerId, frame);
-    requestPreview();
-  }
-
   function handleSelectPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
     const point = getProjectPoint(e);
@@ -1114,12 +1019,45 @@ export function PaintOverlay({
       if (e.metaKey || e.ctrlKey) {
         paintStore.toggleStrokeSelection(hitStrokeId);
       } else if (selected.has(hitStrokeId)) {
-        hasDragged.current = false;
         if (e.altKey) {
           // Alt+drag = duplicate all selected elements (D-01, D-02, D-03)
           const frameData = paintStore.getFrame(layerId, frame);
           if (!frameData) return;
-          beginDuplicateGesture(point.x, point.y, frameData, selected, layerId, frame);
+          const clones: PaintElement[] = [];
+          const cloneIds: string[] = [];
+
+          for (const el of frameData.elements) {
+            if (!selected.has(el.id)) continue;
+            const clone = structuredClone(el) as PaintElement;
+            (clone as {id: string}).id = crypto.randomUUID();
+            cloneIds.push((clone as {id: string}).id);
+            clones.push(clone);
+          }
+
+          // Add clones to frame (originals stay at original positions per D-01)
+          for (const clone of clones) {
+            frameData.elements.push(clone);
+          }
+
+          // Switch selection to clones (user drags clones, not originals)
+          paintStore.selectedStrokeIds.value = new Set(cloneIds);
+
+          // Mark as duplicating for undo tracking
+          isDuplicating.current = true;
+          duplicateCloneIds.current = cloneIds;
+
+          // Capture snapshot of clones' initial positions for combined undo
+          transformSnapshot.current = captureElementSnapshot(frameData.elements, new Set(cloneIds));
+          transformLayerId.current = layerId;
+          transformFrame.current = frame;
+
+          // Start drag of clones
+          isDragging.current = true;
+          dragStart.current = {x: point.x, y: point.y};
+
+          paintStore.markDirty(layerId, frame);
+          paintStore.paintVersion.value++;
+          paintStore.invalidateFrameFxCache(layerId, frame);
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         } else {
           // Normal drag (existing behavior)
@@ -1755,14 +1693,6 @@ export function PaintOverlay({
       const paintFrame = paintStore.getFrame(layerId, frame);
       if (!paintFrame) return;
 
-      // 261130-qcb: Alt pressed mid-drag converts the in-flight move into a
-      // duplicate (once per gesture) BEFORE the selected-set read below, so
-      // this same event's delta moves the freshly selected clones.
-      if (dx !== 0 || dy !== 0) hasDragged.current = true;
-      if (e.altKey && !isDuplicating.current && hasDragged.current) {
-        promoteSelectDragToDuplicate(layerId, frame);
-      }
-
       const selected = paintStore.selectedStrokeIds.peek();
       for (const el of paintFrame.elements) {
         if (!selected.has(el.id)) continue;
@@ -1963,12 +1893,6 @@ export function PaintOverlay({
 
       const dragLayerId = transformLayerId.current;
       const dragFrame = transformFrame.current;
-
-      // 261130-qcb: Alt held only at the drop promotes the committed drag into
-      // a duplicate before the finalize, so the Duplicate undo branch owns it.
-      if (e.altKey && !isDuplicating.current && hasDragged.current) {
-        promoteSelectDragToDuplicate(dragLayerId, dragFrame);
-      }
 
       if (isDuplicating.current) {
         // Alt+drag duplicate: single undo removes all clones (D-03, D-09)
