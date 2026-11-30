@@ -366,6 +366,73 @@ export function clearScriptStrokeSelection(): void {
   scriptSelectedStrokeIds.value = new Set();
 }
 
+/**
+ * 261130-lxs: how a released lasso loop joins the selection — captured at
+ * POINTERDOWN, mirroring the shipped click law exactly (a later modifier
+ * change never retargets an in-flight gesture).
+ */
+export type ScriptStrokeLassoMode = 'replace' | 'add' | 'toggle';
+
+/**
+ * 261130-lxs: the live freehand-lasso loop preview (canvas px). Written in
+ * the overlay's pointer handlers, read ONLY by that overlay leaf — the
+ * display-only dashed polyline. No Studio or layer render body subscribes
+ * to it, and no selection write happens while the loop is being drawn.
+ */
+export const scriptStrokeLasso = signal<readonly CanvasPoint[] | null>(null);
+
+function sameLassoPoints(
+  a: readonly CanvasPoint[] | null,
+  b: readonly CanvasPoint[] | null,
+): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index]!.x !== b[index]!.x || a[index]!.y !== b[index]!.y) return false;
+  }
+  return true;
+}
+
+/** Compare-then-write over the point list; copies on write (rule 3). */
+export function setScriptStrokeLasso(next: readonly CanvasPoint[] | null): void {
+  if (sameLassoPoints(scriptStrokeLasso.value, next)) return;
+  scriptStrokeLasso.value = next === null
+    ? null
+    : next.map((point) => ({ x: point.x, y: point.y }));
+}
+
+/** Idempotent clear — a release/cancel with no loop armed is a no-op. */
+export function clearScriptStrokeLasso(): void {
+  setScriptStrokeLasso(null);
+}
+
+/**
+ * 261130-lxs: THE one selection write of a released lasso. The shipped
+ * selection-set law behind a single commit: the finite DEDUPED ids
+ * ('replace' sets exactly them — empty clears; 'add' unions; 'toggle' is
+ * their symmetric difference, so each enclosed stroke flips membership ONCE
+ * however many ways the caller listed it). Goes through `sameSelection`, so
+ * an unchanged result never notifies — ONE write per commit, never one per id.
+ */
+export function commitScriptStrokeLassoSelection(
+  ids: Iterable<number>,
+  mode: ScriptStrokeLassoMode,
+): void {
+  const incoming = new Set<number>();
+  for (const id of ids) {
+    if (Number.isFinite(id)) incoming.add(id);
+  }
+  const current = scriptSelectedStrokeIds.value;
+  const next = mode === 'replace' ? new Set<number>() : new Set(current);
+  for (const id of incoming) {
+    if (mode === 'toggle' && next.has(id)) next.delete(id);
+    else next.add(id);
+  }
+  if (sameSelection(current, next)) return;
+  scriptSelectedStrokeIds.value = next;
+}
+
 export function setScriptSelectMode(on: boolean): void {
   if (scriptSelectMode.value === on) return;
   scriptSelectMode.value = on;
@@ -375,6 +442,7 @@ export function setScriptSelectMode(on: boolean): void {
     clearScriptStrokeSelection();
     clearScriptStrokeDrag();
     clearScriptStrokeTransform();
+    clearScriptStrokeLasso();
   }
 }
 
@@ -601,6 +669,18 @@ export interface ScriptStrokeEditionPort {
    * produced the polygon.
    */
   bandFor?(entry: SelectableScriptStroke, size: ScriptStrokeSize): ScriptStrokeBand | undefined;
+  /**
+   * 261130-lxs: the active module's inside ids for a RELEASED freehand lasso
+   * loop (canvas px). Absent means the overlay arms no lasso and the empty
+   * press keeps the shipped click law byte-identically. The module resolves
+   * frame/deleted/filter scoping and stroke geometry through its own listing;
+   * the overlay asks for ids and never lists or resolves geometry itself.
+   */
+  lassoSelect?(
+    loopPx: readonly CanvasPoint[],
+    playFrame: number,
+    size: ScriptStrokeSize,
+  ): readonly number[];
   /** 261024-mz5: the WHOLE selection in one batch edit. */
   deleteStrokes(ids: readonly number[]): void;
   moveStrokes(ids: readonly number[], dxPx: number, dyPx: number): void;

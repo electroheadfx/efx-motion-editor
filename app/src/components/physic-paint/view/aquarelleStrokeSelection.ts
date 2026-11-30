@@ -62,6 +62,7 @@ import {
   type ScriptStrokeFilterValue,
   type SelectableScriptStroke,
 } from './scriptStrokeEdition';
+import { LASSO_MIN_LOOP_POINTS, strokeFootprintInsideLoop } from './scriptStrokeLasso';
 import { disarmAquarellePicker } from './aquarelleColorPicker';
 import { exitRailMotionEditing } from './railMotionEditingMode';
 import { exitPathEdit, exitVectorPen } from './vectorPathLatches';
@@ -615,6 +616,50 @@ export function listSelectableAquarelleStrokes(
 }
 
 /**
+ * 261130-lxs: the VISIBLE paint half-size — the recorded `size / 2` with no
+ * hit floor (a lasso selects the footprint the artist sees, not the 6px
+ * click margin). A missing/invalid size is 0 (the centerline law).
+ */
+function paintLassoRadiusPx(stroke: AquarelleStroke): number {
+  const declared = Number(stroke.params['size']);
+  return Number.isFinite(declared) && declared > 0 ? declared / 2 : 0;
+}
+
+/**
+ * 261130-lxs: the freehand-lasso adapter — every listed stroke of the frame
+ * whose WHOLE visible footprint lies inside the released loop.
+ *
+ * The candidate SET is the shipped listing (frame scope, deleted exclusion,
+ * live type filter — never re-derived here), the geometry is EVERY recorded
+ * point (the entry's `pointsPx` is decimated for rendering only: a selection
+ * decision must not miss an excursion between rendered samples), and the
+ * radius is the visible footprint — paint: recorded `size / 2`; Eraser: the
+ * listed ribbon hit radius (`entry.hitRadiusPx`, MIN floor when absent).
+ *
+ * Selection only: nothing here mutates the script, calls the engine or
+ * writes the selection; the overlay owns the ONE commit.
+ */
+export function lassoSelectAquarelleStrokes(
+  loopPx: readonly CanvasPoint[],
+  playFrame: number,
+  size: EnginePixelSize,
+  filter: AquarelleStrokeTypeFilter = aquarelleStrokeTypeFilter.value,
+): number[] {
+  if (loopPx.length < LASSO_MIN_LOOP_POINTS) return [];
+  const out: number[] = [];
+  for (const entry of listSelectableAquarelleStrokes(playFrame, size, filter)) {
+    const stroke = getRecordedAquarelleStroke(entry.mutationId);
+    if (!stroke) continue;
+    const pointsPx = aquarelleStrokePointsPx(stroke, size);
+    const radiusPx = entry.kind === 'lift'
+      ? entry.hitRadiusPx ?? MIN_STROKE_PAD_PX
+      : paintLassoRadiusPx(stroke);
+    if (strokeFootprintInsideLoop(pointsPx, radiusPx, loopPx)) out.push(entry.mutationId);
+  }
+  return out;
+}
+
+/**
  * 261101-mvg: the band the overlay draws for one listed entry while the
  * "Preview stroke size" switch is ON. DISPLAY-ONLY: this path is unreachable
  * from `hitTestAquarelleStroke` (which walks the registry directly), and it
@@ -680,13 +725,17 @@ export function resolveAquarelleStrokeBandPx(
  */
 export const aquarelleScriptStrokeEditionPort: Pick<
   ScriptStrokeEditionPort,
-  'listStrokes' | 'hitTestStroke' | 'bandFor'
+  'listStrokes' | 'hitTestStroke' | 'bandFor' | 'lassoSelect'
 > = {
   listStrokes: (playFrame, size) =>
     listSelectableAquarelleStrokes(playFrame, size, aquarelleStrokeTypeFilter.value),
   hitTestStroke: (pointPx, playFrame, size) =>
     hitTestAquarelleStroke(pointPx, playFrame, size, aquarelleStrokeTypeFilter.value),
   bandFor: (entry, size) => resolveAquarelleStrokeBandPx(entry, size),
+  // 261130-lxs: the live filter rides the listing call, exactly like the
+  // outline and the hit-test above — the lasso never re-derives the scope.
+  lassoSelect: (loopPx, playFrame, size) =>
+    lassoSelectAquarelleStrokes(loopPx, playFrame, size, aquarelleStrokeTypeFilter.value),
 };
 
 // ============================================================

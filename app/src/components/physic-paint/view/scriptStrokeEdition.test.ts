@@ -26,8 +26,10 @@ import {
 } from './aquarelleStrokeSelection';
 import {
   clearScriptStrokeDrag,
+  clearScriptStrokeLasso,
   clearScriptStrokeSelection,
   clearScriptStrokeTransform,
+  commitScriptStrokeLassoSelection,
   deleteSelectedScriptStroke,
   draftMode,
   draftPixelsDirty,
@@ -39,6 +41,7 @@ import {
   scriptSelectMode,
   scriptStrokeBoundsPx,
   scriptStrokeDrag,
+  scriptStrokeLasso,
   scriptStrokeTransform,
   selectScriptStroke,
   selectScriptStrokeAt,
@@ -49,6 +52,7 @@ import {
   setScriptStrokeDrag,
   setScriptStrokeEditionPort,
   setScriptStrokeEditionPorts,
+  setScriptStrokeLasso,
   setScriptStrokeSelection,
   setScriptStrokeTransform,
   setStrokeSizePreview,
@@ -108,6 +112,7 @@ afterEach(() => {
   setScriptStrokeEditionPorts(null);
   clearScriptStrokeSelection();
   clearScriptStrokeTransform();
+  clearScriptStrokeLasso();
   setScriptSelectMode(false);
   // 61-18: the wireframe latch must clear BEFORE the Draft reset — while it is
   // on, the leave guard makes that reset a silent no-op.
@@ -341,6 +346,133 @@ describe('scriptStrokeEdition — selection set law', () => {
     } finally {
       dispose();
     }
+  });
+});
+
+// 261130-lxs: the Studio lasso's shared seam. The loop preview is the drag
+// signal's shape (compare-then-write, read ONLY by the overlay leaf); the
+// commit is the shipped selection-set law behind ONE write.
+describe('scriptStrokeEdition — lasso preview signal', () => {
+  it('starts null and is compare-then-write on the point list', () => {
+    expect(scriptStrokeLasso.value).toBeNull();
+    // Seed the preview, THEN subscribe: the identical-write law starts here.
+    setScriptStrokeLasso([point(0, 0), point(10, 10)]);
+    let runs = 0;
+    const dispose = effect(() => {
+      void scriptStrokeLasso.value;
+      runs += 1;
+    });
+    try {
+      const before = runs;
+      // 1000 identical writes (fresh arrays, same values) notify zero times.
+      for (let index = 0; index < 1000; index += 1) {
+        setScriptStrokeLasso([point(0, 0), point(10, 10)]);
+      }
+      expect(runs).toBe(before);
+      // A changed point is a change.
+      setScriptStrokeLasso([point(0, 0), point(11, 10)]);
+      expect(runs).toBe(before + 1);
+      setScriptStrokeLasso([point(0, 0), point(11, 10)]);
+      expect(runs).toBe(before + 1);
+      // Idempotent clear.
+      clearScriptStrokeLasso();
+      clearScriptStrokeLasso();
+      expect(scriptStrokeLasso.value).toBeNull();
+      expect(runs).toBe(before + 2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('copies on write — the signal never aliases the caller array', () => {
+    const live = [point(0, 0), point(10, 10), point(20, 5)];
+    setScriptStrokeLasso(live);
+    live[0]!.x = 999;
+    expect(scriptStrokeLasso.value).toEqual([point(0, 0), point(10, 10), point(20, 5)]);
+    setScriptStrokeLasso(null);
+    expect(scriptStrokeLasso.value).toBeNull();
+  });
+
+  it('leaving select mode clears the loop preview; a repeated OFF notifies nobody', () => {
+    setScriptSelectMode(true);
+    setScriptStrokeLasso([point(0, 0), point(10, 0), point(10, 10)]);
+    setScriptSelectMode(false);
+    expect(scriptStrokeLasso.value).toBeNull();
+
+    let runs = 0;
+    const dispose = effect(() => {
+      void scriptStrokeLasso.value;
+      runs += 1;
+    });
+    try {
+      const before = runs;
+      setScriptSelectMode(false);
+      setScriptSelectMode(false);
+      expect(runs).toBe(before);
+      expect(scriptStrokeLasso.value).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('scriptStrokeEdition — lasso selection commit', () => {
+  it('replace sets exactly the finite deduped ids and an empty list clears', () => {
+    setScriptStrokeSelection([3, 5, 7]);
+    commitScriptStrokeLassoSelection([9, 9, Number.NaN, 11], 'replace');
+    expect(selected()).toEqual([9, 11]);
+    commitScriptStrokeLassoSelection([], 'replace');
+    expect(scriptSelectedStrokeIds.value.size).toBe(0);
+  });
+
+  it('add unions and toggle flips each enclosed id exactly once', () => {
+    setScriptStrokeSelection([7]);
+    // The duplicate 9 is deduped by the union.
+    commitScriptStrokeLassoSelection([7, 9, 9], 'add');
+    expect(selected()).toEqual([7, 9]);
+    // Toggle: the enclosed 9 was selected => it drops out; 11 joins; the
+    // un-enclosed 7 is untouched (the shipped Cmd/Ctrl click law, batched).
+    commitScriptStrokeLassoSelection([9, 11], 'toggle');
+    expect(selected()).toEqual([7, 11]);
+  });
+
+  it('is compare-then-write: an unchanged result never notifies, a real change notifies exactly ONCE per commit', () => {
+    let runs = 0;
+    const dispose = effect(() => {
+      void scriptSelectedStrokeIds.value;
+      runs += 1;
+    });
+    try {
+      const before = runs;
+      commitScriptStrokeLassoSelection([7, 9], 'replace');
+      expect(runs).toBe(before + 1);
+      // Equal membership in a different order: no notification.
+      commitScriptStrokeLassoSelection([9, 7], 'replace');
+      expect(runs).toBe(before + 1);
+      // A multi-id toggle is ONE write.
+      commitScriptStrokeLassoSelection([7, 11], 'toggle');
+      expect(runs).toBe(before + 2);
+      // An additive commit that changes nothing notifies nobody.
+      commitScriptStrokeLassoSelection([], 'add');
+      expect(runs).toBe(before + 2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('the port accepts an optional lassoSelect member (fakePort compiles unchanged)', () => {
+    const port: ScriptStrokeEditionPort = {
+      ...fakePort({ calls: calls() }),
+      lassoSelect: (loopPx, playFrame, size) => {
+        expect(loopPx).toEqual([point(0, 0), point(1, 0), point(1, 1)]);
+        expect(playFrame).toBe(3);
+        expect(size).toEqual(SIZE);
+        return [42];
+      },
+    };
+    expect(
+      port.lassoSelect?.([point(0, 0), point(1, 0), point(1, 1)], 3, SIZE),
+    ).toEqual([42]);
   });
 });
 

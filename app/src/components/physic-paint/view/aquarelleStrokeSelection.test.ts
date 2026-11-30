@@ -78,6 +78,7 @@ import {
   commitAquarelleSelectionAppearance,
   cycleAquarelleStrokeTypeFilter,
   hitTestAquarelleStroke,
+  lassoSelectAquarelleStrokes,
   listAquarelleStrokeSelectionIds,
   listSelectableAquarelleStrokes,
   matchesAquarelleStrokeFilter,
@@ -1931,6 +1932,132 @@ describe('261031-euf selectable listing metadata', () => {
     expect(plain.stackTotal).toBe(2);
     expect(relief.bounds).toEqual(plain.bounds);
     expect(relief.color).toBe(plain.color);
+  });
+});
+
+// ============================================================
+//  261130-lxs — the aquarelle lasso adapter. The candidate SET
+//  is the shipped listing (frame / deleted / live type filter),
+//  the geometry is EVERY recorded point (the listing's pointsPx
+//  is decimated for rendering), and the radius is the visible
+//  footprint: paint = recorded size / 2 (never the 6px hit
+//  floor), Eraser = the listed ribbon hit radius (MIN floor).
+// ============================================================
+
+describe('261130-lxs aquarelle lasso adapter', () => {
+  // Canvas-px square loop: x 50..350, y 50..150 on the 400×200 sheet.
+  const LOOP: readonly CanvasPoint[] = [
+    { x: 50, y: 50 },
+    { x: 350, y: 50 },
+    { x: 350, y: 150 },
+    { x: 50, y: 150 },
+  ];
+
+  /** Document uv for a canvas-pixel position on the 400×200 test sheet. */
+  function uvFromPx(x: number, y: number): AquarellePoint {
+    return point(x / SHEET.width, 1 - y / SHEET.height);
+  }
+
+  it('selects a fully-inside paint stroke through the shipped listing', () => {
+    recordAquarelleStroke(86101, stroke({
+      points: [uvFromPx(100, 100), uvFromPx(300, 100)],
+      playFrame: 860,
+      size: 12,
+    }));
+    // Both points sit ≥ 50px from every loop edge; radius = 12 / 2 = 6.
+    expect(lassoSelectAquarelleStrokes(LOOP, 860, SHEET, 'paint')).toEqual([86101]);
+  });
+
+  it('excludes a stroke that pokes out of the loop', () => {
+    recordAquarelleStroke(86102, stroke({
+      points: [uvFromPx(300, 100), uvFromPx(380, 100)],
+      playFrame: 861,
+      size: 12,
+    }));
+    // 380 > 350: the second point is outside the loop.
+    expect(lassoSelectAquarelleStrokes(LOOP, 861, SHEET, 'paint')).toEqual([]);
+  });
+
+  it('honours the listing scope: deleted strokes and other frames never join', () => {
+    recordAquarelleStroke(86103, stroke({ points: [uvFromPx(200, 100)], playFrame: 862, size: 12 }));
+    markAquarelleStrokeDeleted(86103);
+    recordAquarelleStroke(86104, stroke({ points: [uvFromPx(200, 100)], playFrame: 863, size: 12 }));
+    recordAquarelleStroke(86105, stroke({ points: [uvFromPx(200, 100)], playFrame: 862, size: 12 }));
+    // Frame 862 lists only its live stroke; 86104 belongs to frame 863.
+    expect(lassoSelectAquarelleStrokes(LOOP, 862, SHEET, 'paint')).toEqual([86105]);
+    expect(lassoSelectAquarelleStrokes(LOOP, 863, SHEET, 'paint')).toEqual([86104]);
+  });
+
+  it('follows the type filter: lift lists erasers only, all lists both', () => {
+    recordAquarelleStroke(86106, stroke({ points: [uvFromPx(100, 100)], playFrame: 864, size: 12 }));
+    recordAquarelleStroke(86107, {
+      ...stroke({ points: [uvFromPx(200, 100)], playFrame: 864, size: 12 }),
+      tool: 'lift',
+    });
+    expect(lassoSelectAquarelleStrokes(LOOP, 864, SHEET, 'lift')).toEqual([86107]);
+    expect(lassoSelectAquarelleStrokes(LOOP, 864, SHEET, 'paint')).toEqual([86106]);
+    expect(lassoSelectAquarelleStrokes(LOOP, 864, SHEET, 'all')).toEqual([86106, 86107]);
+  });
+
+  it('reads the LIVE type filter when the caller omits one', () => {
+    recordAquarelleStroke(86108, stroke({ points: [uvFromPx(100, 100)], playFrame: 865, size: 12 }));
+    recordAquarelleStroke(86109, {
+      ...stroke({ points: [uvFromPx(200, 100)], playFrame: 865, size: 12 }),
+      tool: 'lift',
+    });
+    setAquarelleStrokeTypeFilter('all');
+    try {
+      expect(lassoSelectAquarelleStrokes(LOOP, 865, SHEET)).toEqual([86108, 86109]);
+    } finally {
+      setAquarelleStrokeTypeFilter(AQUARELLE_STROKE_FILTER_DEFAULT);
+    }
+  });
+
+  it('includes a recorded vector stroke (anchors never exclude it)', () => {
+    recordAquarelleStroke(86110, stroke({
+      points: [uvFromPx(100, 100), uvFromPx(300, 100)],
+      playFrame: 866,
+      size: 12,
+      anchors: [
+        { x: 0.25, y: 0.5, kind: 'auto' },
+        { x: 0.75, y: 0.5, kind: 'auto' },
+      ],
+    }));
+    expect(lassoSelectAquarelleStrokes(LOOP, 866, SHEET, 'paint')).toEqual([86110]);
+  });
+
+  it('uses the listed lift hit radius, not the paint half-size law', () => {
+    // Centre (55,100): 5px from the loop's LEFT edge.
+    const centre = uvFromPx(55, 100);
+    recordAquarelleStroke(86111, {
+      ...stroke({ points: [centre], playFrame: 867, size: 0.2 }),
+      tool: 'lift',
+    });
+    recordAquarelleStroke(86112, stroke({ points: [centre], playFrame: 867, size: 4 }));
+
+    const listedLift = listSelectableAquarelleStrokes(867, SHEET, 'lift')[0]!;
+    expect(listedLift.mutationId).toBe(86111);
+    // The listed ribbon hit radius is floored at MIN_STROKE_PAD_PX (6), which
+    // already exceeds the 5px gap — the lift's footprint pokes out.
+    expect(listedLift.hitRadiusPx).toBeGreaterThanOrEqual(MIN_STROKE_PAD_PX);
+    expect(lassoSelectAquarelleStrokes(LOOP, 867, SHEET, 'lift')).toEqual([]);
+    // The paint's VISIBLE radius is 4 / 2 = 2 — inside at the same centre.
+    expect(lassoSelectAquarelleStrokes(LOOP, 867, SHEET, 'paint')).toEqual([86112]);
+  });
+
+  it('commits nothing for a loop under three points or far away', () => {
+    recordAquarelleStroke(86113, stroke({ points: [uvFromPx(200, 100)], playFrame: 868, size: 12 }));
+    expect(
+      lassoSelectAquarelleStrokes([{ x: 0, y: 0 }, { x: 10, y: 0 }], 868, SHEET, 'paint'),
+    ).toEqual([]);
+    const FAR: readonly CanvasPoint[] = [
+      { x: 500, y: 500 },
+      { x: 600, y: 500 },
+      { x: 600, y: 600 },
+    ];
+    expect(lassoSelectAquarelleStrokes(FAR, 868, SHEET, 'paint')).toEqual([]);
+    // Sanity: the containing loop does select the same stroke.
+    expect(lassoSelectAquarelleStrokes(LOOP, 868, SHEET, 'paint')).toEqual([86113]);
   });
 });
 
