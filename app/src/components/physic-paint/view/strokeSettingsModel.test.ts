@@ -2636,17 +2636,23 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(findByTestId(row9, 'stroke-settings-stroke-tip')!.props.children).toBe('Flat wash');
     expect(findByTestId(row9, 'stroke-settings-stroke-custom')!.props.children).toBe('Custom response');
 
-    // The serial is the CARD's last column (the trash sits before it), not a
-    // child of the selectable button.
+    // quick 261130-rvr (UAT fix): the serial rides the type's line INSIDE the
+    // selectable button. As a fifth card child it auto-placed onto an implicit
+    // second row, which grew the card and put a lone `#n` in the bottom-left.
     const item9 = findByTestId(tree, 'stroke-settings-row-9')!;
-    expect(findByTestId(item9, 'stroke-settings-stroke-serial')!.props.children).toBe('#2');
+    const button9 = findByTestId(item9, 'stroke-settings-stroke-9')!;
+    const title9 = findByTestId(button9, 'stroke-settings-stroke-title')!;
+    expect(findByTestId(title9, 'stroke-settings-stroke-type')!.props.children).toBe('Medium');
+    expect(findByTestId(title9, 'stroke-settings-stroke-serial')!.props.children).toBe('#2');
 
     // The neutral row wears no Custom response marker and its own tip name.
     const row7 = rows[1]!;
     expect(findByTestId(row7, 'stroke-settings-stroke-type')!.props.children).toBe('Medium');
     expect(
-      findByTestId(findByTestId(tree, 'stroke-settings-row-7')!, 'stroke-settings-stroke-serial')!
-        .props.children,
+      findByTestId(
+        findByTestId(findByTestId(tree, 'stroke-settings-row-7')!, 'stroke-settings-stroke-title')!,
+        'stroke-settings-stroke-serial',
+      )!.props.children,
     ).toBe('#1');
     expect(findByTestId(row7, 'stroke-settings-stroke-position')!.props.children).toBe('2/3');
     expect(findByTestId(row7, 'stroke-settings-stroke-tip')!.props.children).toBe('Round medium');
@@ -3505,6 +3511,68 @@ describe('261112-lq4 four-tab stroke settings sheet', () => {
     expect(deleteStrokes).toHaveBeenCalledWith([7]);
     // No selection setter ran: the other row stays exactly as selected.
     expect(scriptSelectedStrokeIds.value).toEqual(new Set([9]));
+  });
+
+  // quick 261130-rvr (UAT fix): the row actions follow the canvas Alt+click
+  // law — a pressed row that belongs to the selection acts on the WHOLE
+  // selection (every handler batches its ids into one undo), a row outside the
+  // selection acts alone, and the eye targets the pressed row's state.
+  it('a row action covers the whole selection when its row is selected', () => {
+    const deleteStrokes = deleteStub();
+    const duplicateStrokes = duplicateStub();
+    const setStrokesHidden = vi.fn();
+    setAquarelleSelectMode(true);
+    setScriptStrokeSelection([9, 7]);
+    const { bundle } = sheetBundle({ deleteStrokes, duplicateStrokes, setStrokesHidden });
+    const tree = renderDialog(bundle);
+
+    const eye = findByTestId(tree, 'stroke-settings-row-visibility-9')!;
+    expect(eye.props['aria-label']).toBe('Hide 2 selected strokes');
+    (eye.props.onClick as (event: unknown) => void)({ stopPropagation: vi.fn() });
+    expect(setStrokesHidden).toHaveBeenCalledWith([9, 7], true);
+
+    const duplicate = findByTestId(tree, 'stroke-settings-row-duplicate-7')!;
+    expect(duplicate.props['aria-label']).toBe('Duplicate 2 selected strokes');
+    (duplicate.props.onClick as (event: unknown) => void)({ stopPropagation: vi.fn() });
+    expect(duplicateStrokes).toHaveBeenCalledWith([9, 7]);
+
+    const trash = findByTestId(tree, 'stroke-settings-row-delete-9')!;
+    expect(trash.props['aria-label']).toBe('Delete 2 selected strokes');
+    (trash.props.onClick as (event: unknown) => void)({ stopPropagation: vi.fn() });
+    expect(deleteStrokes).toHaveBeenCalledWith([9, 7]);
+    // The selection is the action's scope, never its side effect.
+    expect(scriptSelectedStrokeIds.value).toEqual(new Set([9, 7]));
+  });
+
+  it('a row outside the selection keeps the single-row action', () => {
+    const setStrokesHidden = vi.fn();
+    setAquarelleSelectMode(true);
+    setScriptStrokeSelection([9]);
+    const { bundle } = sheetBundle({ setStrokesHidden });
+    const tree = renderDialog(bundle);
+
+    const eye = findByTestId(tree, 'stroke-settings-row-visibility-7')!;
+    expect(eye.props['aria-label']).toBe('Hide stroke #7');
+    (eye.props.onClick as (event: unknown) => void)({ stopPropagation: vi.fn() });
+    expect(setStrokesHidden).toHaveBeenCalledWith([7], true);
+    expect(scriptSelectedStrokeIds.value).toEqual(new Set([9]));
+  });
+
+  it('shows the whole selection back when the pressed row is hidden', () => {
+    const setStrokesHidden = vi.fn();
+    setAquarelleSelectMode(true);
+    setScriptStrokeSelection([9, 7]);
+    const { bundle } = sheetBundle({
+      setStrokesHidden,
+      listStrokes: () => [FRAME_STROKES[0]!, { ...FRAME_STROKES[1]!, hidden: true }],
+    });
+    const tree = renderDialog(bundle);
+
+    const eye = findByTestId(tree, 'stroke-settings-row-visibility-9')!;
+    expect(eye.props['aria-label']).toBe('Show 2 selected strokes');
+    expect(eye.props['aria-pressed']).toBe(true);
+    (eye.props.onClick as (event: unknown) => void)({ stopPropagation: vi.fn() });
+    expect(setStrokesHidden).toHaveBeenCalledWith([9, 7], false);
   });
 
   it('the global trash is disabled below two strokes and deletes the whole selection', () => {

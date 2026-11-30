@@ -155,7 +155,8 @@ describe('61-11 Edit path Draft-strip button (E2)', () => {
     expect(guard).toContain('pathEditExitRequested = true;');
     expect(guard).not.toContain('exitPathEdit(');
     // The shipped lifecycle effect consumes the marker (no NEW useEffect).
-    expect(countOf(dialogSource, 'useEffect(')).toBe(2);
+    // quick 261130-rvr (UAT fix) is the third: the List scroll follower.
+    expect(countOf(dialogSource, 'useEffect(')).toBe(3);
     // 61-27 (WR-04): the dependency tail gained the target-mismatch marker, so
     // this shipped end marker was repointed at the new array (nothing else in
     // the region changed).
@@ -206,8 +207,9 @@ describe('61-27 WR-04 — selecting another stroke closes the open path edit', (
     );
     expect(lifecycle).toContain('pathEditExitRequested = false;');
     expect(lifecycle).toContain('exitPathEdit();');
-    // Still the ONE shipped effect: the exit added no third useEffect.
-    expect(countOf(dialogSource, 'useEffect(')).toBe(2);
+    // The exit added no effect of its own — the two shipped effects plus quick
+    // 261130-rvr's List scroll follower are the whole set.
+    expect(countOf(dialogSource, 'useEffect(')).toBe(3);
   });
 });
 
@@ -943,9 +945,10 @@ describe('62-02 painted-curve entry through the shipped spline-pointer', () => {
     expect(button).not.toContain('fitVectorPathAnchors');
     expect(button).not.toContain('getRecordedAquarelleStroke');
     expect(countOf(dialogSource, SPLINE_TESTID)).toBe(1);
-    // No new lifecycle effect and no new session import: the entry is a
-    // bundle action, exactly like every other commit of this sheet.
-    expect(countOf(dialogSource, 'useEffect(')).toBe(2);
+    // No new lifecycle effect from the entry and no new session import: the
+    // entry is a bundle action, exactly like every other commit of this sheet.
+    // quick 261130-rvr (UAT fix) owns the third effect (the List scroll).
+    expect(countOf(dialogSource, 'useEffect(')).toBe(3);
     expect(dialogSource).toContain(
       "import { enterPathEdit, exitPathEdit, pathEditMutationId, vectorAnchorSelection } from './vectorPathSession';",
     );
@@ -1150,7 +1153,9 @@ describe('quick 261130-rvr — the per-stroke visibility eye', () => {
     expect(gate).toBeLessThan(eyeAt);
     expect(dialogSource.indexOf(') : null}', gate)).toBeGreaterThan(eyeAt);
     const button = regionOf(dialogSource, EYE_START, EYE_END);
-    expect(button).toContain('void setStrokesHidden([stroke.mutationId], stroke.hidden !== true);');
+    // quick 261130-rvr (UAT fix): the eye covers the WHOLE selection when its
+    // row belongs to it (the `actionIds` law), else just that row.
+    expect(button).toContain('void setStrokesHidden(actionIds, stroke.hidden !== true);');
     // A press never reaches the selectable row and never touches the selection.
     expect(button).toContain('onPointerDown={(event) => event.stopPropagation()}');
     expect(button).toContain('event.stopPropagation();');
@@ -1164,8 +1169,10 @@ describe('quick 261130-rvr — the per-stroke visibility eye', () => {
     expect(button).toContain('aria-pressed={stroke.hidden === true}');
     expect(button).toContain('<Eye size={15} aria-hidden="true" />');
     expect(button).toContain('<EyeOff size={15} aria-hidden="true" />');
-    expect(button).toContain('Hide stroke #');
-    expect(button).toContain('Show stroke #');
+    // The label names the action scope: one stroke's serial, or the whole
+    // selection when the pressed row belongs to it.
+    expect(button).toContain('`Hide ${actionLabel}`');
+    expect(button).toContain('`Show ${actionLabel}`');
     // Sentence case: the shared stylesheet's uppercase base never applies to
     // a title, but no ALL-CAPS copy may sneak in either.
     expect(button).not.toContain('HIDE STROKE');
@@ -1211,5 +1218,57 @@ describe('quick 261130-rvr — the per-stroke visibility eye', () => {
       '.physics-paint-stroke-settings-list-item.is-hidden .physics-paint-stroke-settings-list-row {',
     );
     expect(countOf(cssSource, 'physics-paint-stroke-settings-row-visibility')).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// ============================================================
+//  quick 261130-rvr (UAT fix) — the List's follow-up laws: a
+//  row action covers the whole selection when its row belongs
+//  to it, the serial rides the type line inside the row button
+//  (never a fifth card column), and the list scrolls the
+//  selected stroke's row into view.
+// ============================================================
+
+describe('quick 261130-rvr UAT fix — selection-scoped row actions and the list scroll', () => {
+  it('scopes a row action to the whole selection when its row is selected', () => {
+    // The law is the canvas Alt+click one: a member row acts on the selection,
+    // a non-member row acts alone.
+    expect(dialogSource).toContain('const actionIds = selected && selection.size > 1');
+    expect(dialogSource).toContain(': [stroke.mutationId];');
+    expect(dialogSource).toContain('const actionLabel = actionIds.length > 1');
+    expect(dialogSource).toContain('void duplicateStrokes(actionIds);');
+    expect(dialogSource).toContain('void deleteStrokes(actionIds);');
+  });
+
+  it('keeps the serial on the type line inside the row button', () => {
+    // The eye is the card's fourth grid child; the serial must not be a fifth
+    // (a fifth child auto-places onto an implicit second row and grows the card).
+    const titleAt = dialogSource.indexOf('data-testid="stroke-settings-stroke-title"');
+    const serialAt = dialogSource.indexOf('data-testid="stroke-settings-stroke-serial"');
+    expect(titleAt).toBeGreaterThan(-1);
+    expect(serialAt).toBeGreaterThan(titleAt);
+    const titleBlock = regionOf(
+      dialogSource,
+      'data-testid="stroke-settings-stroke-title"',
+      'data-testid={`stroke-settings-row-visibility-${stroke.mutationId}`}',
+    );
+    expect(titleBlock).toContain('`#${stroke.serial}`');
+    expect(countOf(dialogSource, 'stroke-settings-stroke-serial')).toBe(1);
+  });
+
+  it('follows the canvas selection with the list scroll', () => {
+    // The sidebar StrokeList precedent: one effect keyed on the selection, its
+    // newest id resolved inside the list container, `block: 'nearest'` so an
+    // already-visible row never moves.
+    expect(dialogSource).toContain('const listRef = useRef<HTMLDivElement | null>(null);');
+    expect(dialogSource).toContain('ref={listRef}');
+    const effect = regionOf(
+      dialogSource,
+      'const scrollTab = settingsTabRef.current.value;',
+      '}, [open, scrollTab, selection]);',
+    );
+    expect(effect).toContain('if (!open || selection.size === 0) return;');
+    expect(effect).toContain('[data-testid="stroke-settings-row-${mutationId}"]');
+    expect(effect).toContain("row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });");
   });
 });

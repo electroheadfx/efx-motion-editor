@@ -2047,10 +2047,11 @@ button.destructive {
   gap: 6px;
 }
 
-/* 261101-jmm UAT: the ITEM owns the card and its grid, so the per-row trash
-   sits INSIDE the bordered row IMMEDIATELY BEFORE the serial, and the serial
-   is the last column flush against the card's right edge. The button keeps
-   the dot/type/meta anatomy; the serial and the trash are its siblings. */
+/* 261101-jmm UAT: the ITEM owns the card and its grid, so the per-row actions
+   sit INSIDE the bordered row flush against its right edge. The button keeps
+   the dot/type/meta anatomy; quick 261130-rvr (UAT fix) moved the serial back
+   INSIDE that button, on the type's line, so the eye never pushes it onto a
+   wrap row. */
 .physics-paint-stroke-settings-list-row {
   display: grid;
   grid-template-columns: 10px minmax(0, 1fr);
@@ -2120,9 +2121,10 @@ button.destructive {
 }
 
 /* 261101-jmm UAT: the card is a grid — the selectable button, then the per-row
-   actions and the serial flush right. quick 261116-u63 makes it four columns:
-   content, duplicate, trash, serial. The case lives on the item so an action
-   can never sit in a gutter outside the row. */
+   actions flush right. Four columns: content, visibility, duplicate, trash
+   (quick 261130-rvr added the eye; the serial left this grid — it lives on the
+   button's type line). The case lives on the item so an action can never sit
+   in a gutter outside the row. */
 .physics-paint-stroke-settings-list-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
@@ -2153,11 +2155,25 @@ button.destructive {
   outline-offset: -1px;
 }
 
-/* First-line row of the card: the serial keeps the type's baseline instead of
-   centring across the two-line button. */
-.physics-paint-stroke-settings-list-item .physics-paint-stroke-settings-list-serial {
-  align-self: start;
-  margin-top: 5px;
+/* quick 261130-rvr (UAT fix): the type label and the serial share the card's
+   first line — the serial reads as part of the identity (`Medium #2`) instead
+   of a lone number in a wrap row, and the card keeps its two-line height. */
+.physics-paint-stroke-settings-list-title {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.physics-paint-stroke-settings-list-title .physics-paint-stroke-settings-list-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.physics-paint-stroke-settings-list-title .physics-paint-stroke-settings-list-serial {
+  flex: 0 0 auto;
   line-height: 13px;
   white-space: nowrap;
 }

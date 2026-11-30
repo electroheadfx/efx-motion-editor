@@ -442,6 +442,13 @@ export function PhysicsPaintStrokeSettingsDialog({
   const rowAnchorRef = useRef<number>(-1);
   /** 261101-o2m: the previous render's `open` — the dialog-close exit edge. */
   const wasOpenRef = useRef(false);
+  /**
+   * quick 261130-rvr (UAT fix): the List's scroll container. The
+   * follow-the-selection effect below resolves the selected row through it —
+   * a stroke near the bottom of a long list is selectable on the canvas yet
+   * sits outside the viewport, so its row was invisible.
+   */
+  const listRef = useRef<HTMLDivElement | null>(null);
   const selection = scriptSelectedStrokeIds.value;
   const engineModule = bundle?.module ?? 'brush';
   const surfaceActive = bundle !== null && bundle !== undefined
@@ -628,6 +635,23 @@ export function PhysicsPaintStrokeSettingsDialog({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, closeSurface]);
+
+  // quick 261130-rvr (UAT fix): the List follows the selection. The sidebar
+  // StrokeList precedent, verbatim: one effect keyed on the selection, the
+  // newest id (`ReadonlySet` insertion order) resolved to its row, and
+  // `block: 'nearest'` so an already-visible row never moves. The tab read
+  // re-runs the effect when the List mounts (the row exists only there) — it
+  // is inert on every other tab because no list resolves.
+  const scrollTab = settingsTabRef.current.value;
+  useEffect(() => {
+    if (!open || selection.size === 0) return;
+    const selectedIds = [...selection];
+    const mutationId = selectedIds[selectedIds.length - 1];
+    const row = listRef.current?.querySelector(
+      `[data-testid="stroke-settings-row-${mutationId}"]`,
+    );
+    row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [open, scrollTab, selection]);
 
   if (!bundle || !open) return null;
 
@@ -1187,6 +1211,7 @@ export function PhysicsPaintStrokeSettingsDialog({
         <div style={SCROLL_CONTENT_STYLE}>
           {activeSettingsTab === 'list' ? (
             <div
+              ref={listRef}
               data-testid="stroke-settings-list"
               class="physics-paint-stroke-settings-list"
             >
@@ -1291,6 +1316,19 @@ export function PhysicsPaintStrokeSettingsDialog({
                 const typeLabel = strokeRowTypeLabel(stroke);
                 const tipName = resolveStrokeTipName(stroke.brushId);
                 const selected = selection.has(stroke.mutationId);
+                // quick 261130-rvr (UAT fix): a row action follows the canvas
+                // Alt+click law — when the pressed row belongs to a
+                // multi-selection the action covers the WHOLE selection (every
+                // handler batches its ids into ONE undo), otherwise it covers
+                // only this row. The eye's target state is always the pressed
+                // row's: a visible row hides the selection, a hidden row shows
+                // it back.
+                const actionIds = selected && selection.size > 1
+                  ? [...selection]
+                  : [stroke.mutationId];
+                const actionLabel = actionIds.length > 1
+                  ? `${actionIds.length} selected strokes`
+                  : `stroke #${stroke.serial}`;
                 return (
                   <div
                     key={stroke.mutationId}
@@ -1337,10 +1375,25 @@ export function PhysicsPaintStrokeSettingsDialog({
                         style={{ backgroundColor: stroke.color }}
                       />
                       <span
-                        data-testid="stroke-settings-stroke-type"
-                        class="physics-paint-stroke-settings-list-type"
+                        data-testid="stroke-settings-stroke-title"
+                        class="physics-paint-stroke-settings-list-title"
                       >
-                        {typeLabel}
+                        <span
+                          data-testid="stroke-settings-stroke-type"
+                          class="physics-paint-stroke-settings-list-type"
+                        >
+                          {typeLabel}
+                        </span>
+                        {/* quick 261130-rvr (UAT fix): the serial rides the
+                            type's line — as the card's fifth grid child it
+                            wrapped onto its own row, grew the card and read as
+                            a mystery number in the bottom-left corner. */}
+                        <span
+                          data-testid="stroke-settings-stroke-serial"
+                          class="physics-paint-stroke-settings-list-serial"
+                        >
+                          {`#${stroke.serial}`}
+                        </span>
                       </span>
                       <span class="physics-paint-stroke-settings-list-meta">
                         <span
@@ -1372,18 +1425,18 @@ export function PhysicsPaintStrokeSettingsDialog({
                         class="physics-paint-stroke-settings-row-visibility"
                         aria-pressed={stroke.hidden === true}
                         aria-label={stroke.hidden === true
-                          ? `Show stroke #${stroke.serial}`
-                          : `Hide stroke #${stroke.serial}`}
+                          ? `Show ${actionLabel}`
+                          : `Hide ${actionLabel}`}
                         title={stroke.hidden === true
-                          ? `Show stroke #${stroke.serial}`
-                          : `Hide stroke #${stroke.serial}`}
+                          ? `Show ${actionLabel}`
+                          : `Hide ${actionLabel}`}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           // Sibling of the row button: never let the press
                           // reach the selectable row, and run NO selection
                           // setter — the visibility path owns the outcome.
                           event.stopPropagation();
-                          void setStrokesHidden([stroke.mutationId], stroke.hidden !== true);
+                          void setStrokesHidden(actionIds, stroke.hidden !== true);
                         }}
                       >
                         {stroke.hidden === true
@@ -1396,8 +1449,8 @@ export function PhysicsPaintStrokeSettingsDialog({
                         type="button"
                         data-testid={`stroke-settings-row-duplicate-${stroke.mutationId}`}
                         class="physics-paint-stroke-settings-list-row-duplicate"
-                        aria-label={`Duplicate stroke #${stroke.serial}`}
-                        title={`Duplicate stroke #${stroke.serial}`}
+                        aria-label={`Duplicate ${actionLabel}`}
+                        title={`Duplicate ${actionLabel}`}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           // Sibling of the row button: never let the press
@@ -1405,7 +1458,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                           // setter — the duplicate handler selects the clones
                           // only on success.
                           event.stopPropagation();
-                          void duplicateStrokes([stroke.mutationId]);
+                          void duplicateStrokes(actionIds);
                         }}
                       >
                         <CopyPlus size={15} aria-hidden="true" />
@@ -1416,26 +1469,20 @@ export function PhysicsPaintStrokeSettingsDialog({
                         type="button"
                         data-testid={`stroke-settings-row-delete-${stroke.mutationId}`}
                         class="physics-paint-stroke-settings-list-row-delete"
-                        aria-label={`Delete stroke #${stroke.serial}`}
-                        title={`Delete stroke #${stroke.serial}`}
+                        aria-label={`Delete ${actionLabel}`}
+                        title={`Delete ${actionLabel}`}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           // Sibling of the row button: never let the press
                           // reach the selectable row, and run NO selection
                           // setter — the delete path owns the outcome.
                           event.stopPropagation();
-                          void deleteStrokes([stroke.mutationId]);
+                          void deleteStrokes(actionIds);
                         }}
                       >
                         <Trash2 size={15} aria-hidden="true" />
                       </button>
                     ) : null}
-                    <span
-                      data-testid="stroke-settings-stroke-serial"
-                      class="physics-paint-stroke-settings-list-serial"
-                    >
-                      {`#${stroke.serial}`}
-                    </span>
                   </div>
                 );
               })}
