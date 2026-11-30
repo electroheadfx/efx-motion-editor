@@ -751,41 +751,36 @@ describe('aquarelle bake consume branch (56-08)', () => {
 });
 
 // ============================================================
-//  quick 261130-rvr — the offscreen bake is a RENDER seam. The
-//  events handed to bake.bake are the render-visible list,
-//  composed with the shipped wet-mode Dry filter; the recorded
-//  timeline and the copy/truth paths stay full. Source pin only:
-//  the helper above spins a real offscreen adapter, so no fake
-//  bake is built here.
+//  dup-hidden-marker-divergence — the offscreen bake replays the
+//  FULL script. Visibility is a render property, never a
+//  composition edit: the bake's window table and sample ticks are
+//  derived from the event list, so a hidden stroke keeps its slot
+//  and the adapter feed suppresses only its own deposit. The
+//  shipped wet-mode Dry filter stays (a Dry is a sheet action with
+//  its own HOLD-WET law). Source pin only: the helper above spins a
+//  real offscreen adapter, so no fake bake is built here.
 // ============================================================
 
-describe('quick 261130-rvr render scope at the bake seam', () => {
-  it('filters through isAquarelleEventRenderVisible before the wet Dry filter', () => {
+describe('dup-hidden-marker-divergence — the bake seam keeps the full script', () => {
+  it('hands every event to bake.bake, composing only the wet-mode Dry filter', () => {
     const source = readFileSync(
       resolve(__dirname, './physicsPaintRotoPlayScriptController.ts'),
       'utf8',
-    );
-    // The predicate rides the module's existing record-state import list (a
-    // separate statement is equally valid — the pin is the binding itself).
-    expect(source).toMatch(
-      /import \{[^}]*isAquarelleEventRenderVisible[^}]*\} from '\.\.\/view\/aquarelleRecordState';/,
     );
     const start = source.indexOf('export async function bakeAquarelleEventsToFrame(');
     expect(start).toBeGreaterThan(-1);
     const bakeCall = source.indexOf('const result = await bake.bake(events);', start);
     expect(bakeCall).toBeGreaterThan(start);
     const region = source.slice(start, bakeCall);
-    const visibleAt = region.indexOf(
-      'const visible = input.events.filter(isAquarelleEventRenderVisible);',
-    );
+    // No visibility filter at this seam — the hidden marker rides the event
+    // to the adapter, which suppresses its deposit without moving its ticks.
+    expect(region).not.toContain('isAquarelleEventRenderVisible');
     const eventsAt = region.indexOf("const events = input.settle === 'wet'");
-    expect(visibleAt).toBeGreaterThan(-1);
-    // The visible list is computed FIRST; the wet branch composes the shipped
-    // Dry filter on top of it, the dry branch hands it over unchanged.
-    expect(eventsAt).toBeGreaterThan(visibleAt);
-    expect(region).toContain('? visible.filter((event) => !isAquarelleDryEvent(event))');
-    expect(region).toContain(': visible;');
-    // The raw input list never reaches bake.bake.
-    expect(region).not.toContain(': input.events;');
+    expect(eventsAt).toBeGreaterThan(-1);
+    // Wet bakes drop the recorded Dry (its applyDry would flash-dry the sheet
+    // HOLD-WET keeps wet); the dry branch hands the full list over unchanged.
+    expect(region).toContain('? input.events.filter((event) => !isAquarelleDryEvent(event))');
+    expect(region).toContain(': input.events;');
+    expect(region).not.toContain(': visible;');
   });
 });

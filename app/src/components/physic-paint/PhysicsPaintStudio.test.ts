@@ -9154,12 +9154,14 @@ describe('261124-gfy Roto clipboard mode dispatch', () => {
 });
 
 // ============================================================
-//  quick 261130-rvr — the two remaining render seams in the
-//  Studio: the live seed replays exactly what applyAquarelleTimeline
-//  replays (hidden filtered, then the grid transform), and the
-//  reveal tail builds its script from the render-visible events.
-//  Source pins: both are identity-stable closures the suite cannot
-//  drive without the whole Studio.
+//  quick 261130-rvr + dup-hidden-marker-divergence — the Studio's
+//  two remaining visibility sites. The live-seed getter feeds the
+//  SHEET-CACHE signature (aquarelleSheetSignature hashes the whole
+//  event, marker included), so it keeps the predicate; the reveal
+//  tail is a SCRIPT BUILDER and keeps every event — the adapter
+//  feed suppresses the hidden stroke's deposit without moving its
+//  slot. Source pins: both are identity-stable closures the suite
+//  cannot drive without the whole Studio.
 // ============================================================
 
 describe('quick 261130-rvr — seed and reveal render scope', () => {
@@ -9183,15 +9185,16 @@ describe('quick 261130-rvr — seed and reveal render scope', () => {
     expect(seed).toContain('withAquarelleReplayGrid(event)');
   });
 
-  it('the reveal tail builds its script from the render-visible events', () => {
+  it('the reveal tail keeps every event — the engine suppresses hidden deposits', () => {
     const revealStart = studio.indexOf('async function renderRevealTail(input: {');
     const scriptEnd = studio.indexOf('return renderRevealTailFrames({', revealStart);
     expect(revealStart).toBeGreaterThan(-1);
     expect(scriptEnd).toBeGreaterThan(revealStart);
     const reveal = studio.slice(revealStart, scriptEnd);
-    expect(reveal).toContain(
-      'aquarelleEvents: input.events.filter(isAquarelleEventRenderVisible),',
-    );
+    // Composition is never filtered here: the hidden stroke keeps its slot
+    // (the replay's window table needs it) and deposits nothing at the feed.
+    expect(reveal).toContain('aquarelleEvents: input.events,');
+    expect(reveal).not.toContain('isAquarelleEventRenderVisible');
     // Frame truth keeps the FULL timeline — a frame whose only stroke is
     // hidden still counts as painted.
     expect(studio).toContain('const events = getAquarelleEventsForFrame(frame);');

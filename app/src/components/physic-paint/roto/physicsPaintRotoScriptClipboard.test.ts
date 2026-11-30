@@ -1621,10 +1621,13 @@ describe('261022-pim applyAquarelleTimeline', () => {
     expect(test.controller.applyProgress.value).toBeNull();
   });
 
-  // quick 261130-rvr: the render seam — a hidden stroke never reaches a
-  // replay. Dry stays (a sheet action, not a stroke) and the visible events
-  // keep their order and identity transforms.
-  it('drops hidden stroke events at the render seam and keeps Dry + visible order', async () => {
+  // dup-hidden-marker-divergence: visibility is a RENDER property, never a
+  // composition edit. The applied script keeps EVERY event at its recorded
+  // slot — the replay's window table and sample ticks derive from the full
+  // list, so dropping a hidden event re-times every stroke after it (the
+  // #10-hides-#11 bug). The engine suppresses the hidden stroke's own
+  // deposit at its feed seam; Dry stays a sheet action.
+  it('keeps a hidden stroke at its recorded slot in the applied script', async () => {
     const port = gatedAquarellePort();
     const test = harness([stroke(1)], { applyAquarelleEvents: port.applyAquarelleEvents });
     const events: AquarellePayloadEvent[] = [
@@ -1639,11 +1642,16 @@ describe('261022-pim applyAquarelleTimeline', () => {
 
     expect(port.calls).toHaveLength(1);
     const dispatched = port.calls[0]!.events;
-    expect(dispatched).toHaveLength(3);
-    expect(strokeMutationIds(dispatched)).toEqual([71, 73]);
-    expect(isAquarelleDryEvent(dispatched[1]!)).toBe(true);
-    // The full timeline the caller fed in stays untouched (hidden included).
+    // Every event survives, in recorded order — the hidden stroke keeps its
+    // positional slot and its marker; the engine never paints it.
+    expect(dispatched).toHaveLength(4);
+    expect(strokeMutationIds(dispatched)).toEqual([71, 72, 73]);
+    expect(isAquarelleDryEvent(dispatched[2]!)).toBe(true);
+    expect((dispatched[1] as { engine: { hidden?: true } }).engine.hidden).toBe(true);
+    expect((dispatched[0] as { engine: { hidden?: true } }).engine.hidden).toBeUndefined();
+    // The full timeline the caller fed in stays untouched (and mutable).
     expect(events).toHaveLength(4);
+    expect(Object.isFrozen(events[1])).toBe(false);
 
     port.resolve(true);
     await expect(applying).resolves.toBe(true);

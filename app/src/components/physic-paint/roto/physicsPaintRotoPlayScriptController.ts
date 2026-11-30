@@ -39,7 +39,7 @@ import type { EngineAdapter, StudioStroke } from '@efxlab/efx-paint-host';
 import type { LightSettings, SheetSnapshot } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
 import { isAquarelleDryEvent, toStudioStroke, type AquarellePayloadEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
-import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarelleStroke, isAquarelleEventRenderVisible, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
+import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
 import {
   createAquarelleBake as defaultCreateAquarelleBake,
   type AquarelleBake,
@@ -4317,17 +4317,17 @@ export async function bakeAquarelleEventsToFrame(input: {
     },
   });
   try {
-    // quick 261130-rvr: hidden strokes are a RENDER-INPUT marker — the bake
-    // replays the visible list only, so lift recovery, the lift base bake and
-    // Apply-to-key agree with the live sheet. The recorded timeline and the
-    // copy/truth paths stay full; this is render scope, never record scope.
-    const visible = input.events.filter(isAquarelleEventRenderVisible);
+    // dup-hidden-marker-divergence: the bake receives the FULL recorded script
+    // — a hidden stroke keeps its event and its recorded slot so the window
+    // table (timelineEnd, sampleTicks, every budget) never re-times. Its
+    // deposit is suppressed at the adapter's feed seam, not by removing it
+    // here (quick 261130-rvr's render-seam filter was the re-timing bug).
     // HOLD-WET: in wet mode a recorded Dry is not applied — its applyDry
     // would flash-dry the very sheet the mode exists to keep wet. The filter
     // only suppresses the application; the event schema and cook window stay.
     const events = input.settle === 'wet'
-      ? visible.filter((event) => !isAquarelleDryEvent(event))
-      : visible;
+      ? input.events.filter((event) => !isAquarelleDryEvent(event))
+      : input.events;
     const result = await bake.bake(events);
     if (!result.ok) return null;
     const last = result.frames[result.frames.length - 1];

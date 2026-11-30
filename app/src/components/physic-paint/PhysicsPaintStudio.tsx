@@ -4673,9 +4673,10 @@ export function PhysicsPaintStudio() {
       sourceDisplayFrame: input.canonicalStart,
       sourceRevision: 0,
       brushes: [],
-      // quick 261130-rvr: render scope only — a hidden stroke never reaches a
-      // reveal-tail bake; the recorded timeline stays full everywhere else.
-      aquarelleEvents: input.events.filter(isAquarelleEventRenderVisible),
+      // dup-hidden-marker-divergence: the reveal tail keeps the FULL script —
+      // a hidden stroke holds its recorded slot so the bake's window table
+      // never re-times; its deposit is suppressed at the adapter feed seam.
+      aquarelleEvents: input.events,
     };
     return renderRevealTailFrames({
       layerId: launch.layerId,

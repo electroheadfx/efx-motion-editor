@@ -2913,13 +2913,22 @@ export function getAquarelleEventsForFrame(
 }
 
 /**
- * quick 261130-rvr: the ONE render-visibility predicate. Dry is a sheet
- * action (D-15) and always renders; a stroke renders unless its engine block
+ * quick 261130-rvr: the render-visibility predicate. Dry is a sheet action
+ * (D-15) and always renders; a stroke renders unless its engine block
  * carries the `hidden: true` marker minted by
- * `updateAquarelleStrokesHiddenInScript` above. RENDER consumers only — live
- * replay, the offscreen bake, the reveal tail and the live seed — filter
- * through this; record, listing, truth and copy paths keep the FULL timeline
- * so a hidden stroke stays selectable, undoable and reapplicable. Read-only.
+ * `updateAquarelleStrokesHiddenInScript` above.
+ *
+ * RENDER scope ONLY, and a narrow one: the canvas overlay (a hidden stroke
+ * has no canvas presence) and the sheet-cache identity (getAquarelleSeedEvents
+ * feeds only aquarelleSheetSignature / hasCacheableScript, and the digest
+ * hashes the marker itself). It must NEVER filter a SCRIPT COMPOSITION — the
+ * offscreen bake, the clipboard apply seam and the reveal tail keep every
+ * event at its recorded slot, because the aquarelle replay's timing derives
+ * from the event list alone; the hidden stroke's deposit is suppressed at the
+ * engine adapter's feed seam instead (dup-hidden-marker-divergence — quick
+ * 261130-rvr's render-seam filter re-timed every later stroke). Record,
+ * listing, truth and copy paths keep the FULL timeline so a hidden stroke
+ * stays selectable, undoable and reapplicable. Read-only.
  */
 export function isAquarelleEventRenderVisible(event: AquarellePayloadEvent): boolean {
   if (isAquarelleDryEvent(event)) return true;

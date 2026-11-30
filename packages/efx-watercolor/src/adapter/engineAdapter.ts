@@ -467,6 +467,33 @@ export function createAquarelleEngineAdapter(
   }
 
   /**
+   * dup-hidden-marker-divergence (quick 261130-rvr follow-up): a hidden stroke
+   * keeps its TIME SLOT and deposits nothing. Visibility is a render property;
+   * the applied script is a performance, and the bake's whole window table
+   * (timelineEnd, sampleTicks, every window budget) derives from the event
+   * list alone — modelling visibility as ABSENCE re-timed every later stroke
+   * and starved the last one's cook. The suppression therefore lives HERE, at
+   * the deposit seam: a hidden stroke advances one engine tick per due sample
+   * (exactly the count a visible run makes, so the clock, drying and every
+   * later sample's absolute time are unchanged) and never calls scriptBegin /
+   * scriptMove / scriptEnd. It contributes time, not paint — not even water,
+   * whose bloom would change its neighbours.
+   */
+  const isHiddenStroke = (stroke: StudioStroke<AquarelleStrokePayload>): boolean =>
+    stroke.engine.hidden === true
+
+  /** Advance `count` due samples of a hidden stroke: time moves, paint does not. */
+  const stepHiddenSamples = (count: number): void => {
+    if (!engine) return
+    let remaining = Math.max(0, Math.trunc(count))
+    while (remaining > 0) {
+      advanceClock(1000 * HOST_DT)
+      engine.tick(HOST_DT)
+      remaining -= 1
+    }
+  }
+
+  /**
    * Feed the first `maxCount` recorded samples for the active stroke.
    *
    * COUNT, never a tick index: `pts[].tick` now carries the real 60 Hz pointer
@@ -627,6 +654,15 @@ export function createAquarelleEngineAdapter(
       strokes.push(parsed)
       if (!engine) return
       configure(parsed)
+      // dup-hidden-marker-divergence: the hidden stroke's slot costs the same
+      // ticks the visible path spends below (N samples + the trailing flush
+      // tick) — only the deposits are skipped.
+      if (isHiddenStroke(parsed)) {
+        stepHiddenSamples(parsed.pts.length)
+        advanceClock(1000 * HOST_DT)
+        engine.tick(HOST_DT)
+        return
+      }
       active = {
         stroke: parsed,
         index: 0,
@@ -645,6 +681,14 @@ export function createAquarelleEngineAdapter(
       if (disposed || !engine) return
       for (const stroke of strokes) {
         configure(stroke)
+        // dup-hidden-marker-divergence: same tick cost as a visible stroke
+        // (N samples + the trailing flush tick), no deposits.
+        if (isHiddenStroke(stroke)) {
+          stepHiddenSamples(stroke.pts.length)
+          advanceClock(1000 * HOST_DT)
+          engine.tick(HOST_DT)
+          continue
+        }
         active = {
           stroke,
           index: 0,
@@ -684,6 +728,21 @@ export function createAquarelleEngineAdapter(
           strokes.push(stroke)
         }
         if (state.ended) continue
+        // dup-hidden-marker-divergence: a hidden stroke never opens a script,
+        // so it needs no wait from the one-open-script law — it advances the
+        // due samples as pure time (one tick each, the visible run's exact
+        // count) and completes like any fully-fed stroke.
+        if (isHiddenStroke(stroke)) {
+          if (!state.started) {
+            configure(stroke)
+            state.started = true
+          }
+          const target = Math.min(stroke.pts.length, Math.max(0, Math.trunc(pointCount)))
+          stepHiddenSamples(target - state.index)
+          state.index = Math.max(state.index, target)
+          if (state.index >= stroke.pts.length) state.ended = true
+          continue
+        }
         // One-open-script law: the engine refuses a second scriptBegin while
         // a stroke is on the paper, so a not-yet-started stroke waits for the
         // open one to close (the sequential schedule guarantees it will).
