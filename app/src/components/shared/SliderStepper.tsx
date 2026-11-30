@@ -300,6 +300,8 @@ const CELL_STUDIO_STYLE: CSSProperties = {
 const MINUS_STUDIO_EDGE: CSSProperties = {
   borderTopRightRadius: 0,
   borderBottomRightRadius: 0,
+  /** UAT 2026-11-30: the right edge keeps its 1px width but draws no line. */
+  borderRightColor: 'transparent',
 };
 
 const PLUS_STUDIO_EDGE: CSSProperties = {

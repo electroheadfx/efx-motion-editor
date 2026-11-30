@@ -507,6 +507,8 @@ describe('studio bar variant (quick 261130-i74)', () => {
       expect(styleOf(edge.cell).borderRightWidth, 'the inner hairline stays').toBeUndefined();
       expect(styleOf(edge.cell).borderLeftWidth, 'the inner hairline stays').toBeUndefined();
     }
+    // UAT round 7: the minus keeps its 1px right border but draws no line.
+    expect(styleOf(minus!).borderRightColor).toBe('transparent');
   });
 
   it('swaps the bare glyphs for two boxed icon cells while every testid keeps resolving', () => {
