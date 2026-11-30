@@ -293,19 +293,18 @@ const CELL_STUDIO_STYLE: CSSProperties = {
 };
 
 /**
- * UAT 2026-11-30 (round 2): the cell that meets the bar drops its inner
- * radius and its inner border, so the pair reads as one seamless control.
+ * UAT 2026-11-30 (round 4): the cell that meets the bar squares its inner
+ * corners but KEEPS its full border, so each ± reads as a closed box and the
+ * hairline visibly separates it from the bar.
  */
 const MINUS_STUDIO_EDGE: CSSProperties = {
   borderTopRightRadius: 0,
   borderBottomRightRadius: 0,
-  borderRightWidth: 0,
 };
 
 const PLUS_STUDIO_EDGE: CSSProperties = {
   borderTopLeftRadius: 0,
   borderBottomLeftRadius: 0,
-  borderLeftWidth: 0,
 };
 
 /** The studio track is the bare gesture surface — no line, no knob. */

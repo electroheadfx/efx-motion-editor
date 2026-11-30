@@ -481,26 +481,25 @@ describe('studio bar variant (quick 261130-i74)', () => {
     expect(styleOf(bar).height).toBe('22px');
     for (const node of cellsOf(tree)) expect(styleOf(node).height).toBe('22px');
 
-    // UAT round 2: the three pieces butt together as ONE control — no gap, no
-    // rounded inner corners, no inner border seam.
+    // UAT rounds 2-4: the pieces butt together as ONE control — no gap, no
+    // rounded inner corners. The bar carries the cells' hairline top and
+    // bottom, and each cell keeps its FULL border so it reads as a closed box
+    // with a visible separator against the bar.
     expect(styleOf(row).gap).toBe(0);
     expect(styleOf(bar).borderRadius).toBe(0);
-    // UAT round 3: the bar carries the cells' hairline top and bottom only.
     expect(styleOf(bar)).toMatchObject({
       borderTop: '1px solid #696d72',
       borderBottom: '1px solid #696d72',
     });
     const [minus, plus] = cellsOf(tree);
-    expect(styleOf(minus!)).toMatchObject({
-      borderTopRightRadius: 0,
-      borderBottomRightRadius: 0,
-      borderRightWidth: 0,
-    });
-    expect(styleOf(plus!)).toMatchObject({
-      borderTopLeftRadius: 0,
-      borderBottomLeftRadius: 0,
-      borderLeftWidth: 0,
-    });
+    for (const edge of [
+      { cell: minus!, keys: ['borderTopRightRadius', 'borderBottomRightRadius'] },
+      { cell: plus!, keys: ['borderTopLeftRadius', 'borderBottomLeftRadius'] },
+    ]) {
+      for (const key of edge.keys) expect(styleOf(edge.cell)[key]).toBe(0);
+      expect(styleOf(edge.cell).borderRightWidth, 'the inner hairline stays').toBeUndefined();
+      expect(styleOf(edge.cell).borderLeftWidth, 'the inner hairline stays').toBeUndefined();
+    }
   });
 
   it('swaps the bare glyphs for two boxed icon cells while every testid keeps resolving', () => {
