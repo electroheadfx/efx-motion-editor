@@ -75,6 +75,7 @@ import {
   beginAquarelleScriptPasteEdit,
   beginAquarelleStrokeUndoEdit,
   beginAquarelleTransformEdit,
+  beginAquarelleVisibilityEdit,
   commitAquarelleSelectionAppearance,
   cycleAquarelleStrokeTypeFilter,
   hitTestAquarelleStroke,
@@ -1933,6 +1934,32 @@ describe('261031-euf selectable listing metadata', () => {
     expect(relief.bounds).toEqual(plain.bounds);
     expect(relief.color).toBe(plain.color);
   });
+
+  // quick 261130-rvr: the visibility marker rides the row as display-only
+  // metadata on BOTH branches, and a hidden stroke is STILL LISTED — the
+  // modal row is its only handle.
+  it('carries the visibility marker on both branches and keeps hidden rows listed', () => {
+    recordAquarelleStroke(10121, stroke({ points: [point(0.2, 0.5)], playFrame: 953 }));
+    recordAquarelleStroke(10122, {
+      ...stroke({ points: [point(0.4, 0.5)], playFrame: 953 }),
+      tool: 'lift',
+    });
+    expect(beginAquarelleVisibilityEdit([10121, 10122], true)).not.toBeNull();
+
+    const entries = listSelectableAquarelleStrokes(953, SHEET);
+    expect(entries.map((entry) => entry.mutationId)).toEqual([10121, 10122]);
+    expect(entries[0]!.hidden).toBe(true);
+    expect(entries[1]!.hidden).toBe(true);
+    // Stack and bounds are untouched — the marker is display metadata only.
+    expect(entries[0]!.stackPosition).toBe(2);
+    expect(entries[1]!.stackPosition).toBe(1);
+
+    expect(beginAquarelleVisibilityEdit([10121], false)).not.toBeNull();
+    const after = listSelectableAquarelleStrokes(953, SHEET);
+    // A visible row carries NO own key (the marker is absent, never false).
+    expect('hidden' in after[0]!).toBe(false);
+    expect(after[1]!.hidden).toBe(true);
+  });
 });
 
 // ============================================================
@@ -2405,6 +2432,81 @@ describe('61-31 curve-mode batch edit (G-20)', () => {
     // The params object (and its salt key) is the same reference — never re-seeded.
     expect(getRecordedAquarelleStroke(id)!.params).toBe(beforeStroke.params);
     expect(paintSeedSaltOf(getRecordedAquarelleStroke(id)!.params)).toBe(7);
+  });
+});
+
+// ============================================================
+//  quick 261130-rvr — the per-stroke visibility eye's edit door.
+//
+//  ONE marker-only snapshot pair = one undo entry. The paint
+//  inputs and the seed are never touched: an unhide must replay
+//  the identical texture (the curve-mode no-bump precedent).
+// ============================================================
+
+describe('quick 261130-rvr visibility edit (Studio eye)', () => {
+  it('stores ONE edit and one undo restores the stroke reference-identically', () => {
+    const id = 64101;
+    recordAquarelleStroke(id, stroke({ points: [point(0.2, 0.5)], playFrame: 940 }));
+    const beforeStroke = getRecordedAquarelleStroke(id)!;
+    const beforeEntry = strokeEntryAt(getRecordedAquarellePayloadTimeline(), id);
+
+    const editId = beginAquarelleVisibilityEdit([id], true);
+    expect(editId).not.toBeNull();
+    expect(getRecordedAquarelleStroke(id)!.hidden).toBe(true);
+    expect(strokeEntryAt(getRecordedAquarellePayloadTimeline(), id).engine.hidden).toBe(true);
+
+    expect(restoreAquarelleEditSnapshot(editId!, 'undo')).not.toBeNull();
+    expect(getRecordedAquarelleStroke(id)).toBe(beforeStroke);
+    expect(strokeEntryAt(getRecordedAquarellePayloadTimeline(), id)).toBe(beforeEntry);
+    expect('hidden' in getRecordedAquarelleStroke(id)!).toBe(false);
+  });
+
+  it('a repeat press stores nothing; a show consumes exactly one next id', () => {
+    const id = 64111;
+    recordAquarelleStroke(id, stroke({ points: [point(0.2, 0.5)], playFrame: 941 }));
+    const firstEditId = beginAquarelleVisibilityEdit([id], true);
+    expect(firstEditId).not.toBeNull();
+    // Pressing the state the stroke already holds returns null and writes nothing.
+    expect(beginAquarelleVisibilityEdit([id], true)).toBeNull();
+    expect(getRecordedAquarelleStroke(id)!.hidden).toBe(true);
+    // No history entry was consumed: the next accepted flip is EXACTLY one id later.
+    const showEditId = beginAquarelleVisibilityEdit([id], false);
+    expect(showEditId).toBe(firstEditId! + 1);
+    expect('hidden' in getRecordedAquarelleStroke(id)!).toBe(false);
+  });
+
+  it('never re-rolls the paint: hide+show leaves traceSeed and params untouched', () => {
+    const id = 64121;
+    recordAquarelleStroke(id, {
+      ...stroke({ points: [point(0.2, 0.5)], playFrame: 942 }),
+      params: { size: 12, [PAINT_SEED_SALT_PARAM]: 7 },
+    });
+    const beforeStroke = getRecordedAquarelleStroke(id)!;
+    const beforeSeed = entrySeed(id);
+    // The 7 salt is folded into the seed, so a re-roll would change this value.
+    expect(beforeSeed).toBe(expectedSaltedSeed(id, 7));
+
+    expect(beginAquarelleVisibilityEdit([id], true)).not.toBeNull();
+    expect(entrySeed(id)).toBe(beforeSeed);
+    expect(beginAquarelleVisibilityEdit([id], false)).not.toBeNull();
+
+    expect(entrySeed(id)).toBe(beforeSeed);
+    // The params object (and its salt key) is the same reference — never re-seeded.
+    expect(getRecordedAquarelleStroke(id)!.params).toBe(beforeStroke.params);
+    expect(paintSeedSaltOf(getRecordedAquarelleStroke(id)!.params)).toBe(7);
+  });
+
+  it('refuses empty batches and an in-flight script edit', () => {
+    expect(beginAquarelleVisibilityEdit([], true)).toBeNull();
+    const id = 64131;
+    recordAquarelleStroke(id, stroke({ points: [point(0.2, 0.5)], playFrame: 943 }));
+    setAquarelleScriptEditInFlight(true);
+    try {
+      expect(beginAquarelleVisibilityEdit([id], true)).toBeNull();
+    } finally {
+      setAquarelleScriptEditInFlight(false);
+    }
+    expect('hidden' in getRecordedAquarelleStroke(id)!).toBe(false);
   });
 });
 

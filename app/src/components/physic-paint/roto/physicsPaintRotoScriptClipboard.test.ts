@@ -133,6 +133,23 @@ function aquarelleStrokeEvent(mutationId: number, timestamp: number, playFrame?:
   });
 }
 
+/** quick 261130-rvr: the same stroke carrying the visibility marker. */
+function hiddenAquarelleStrokeEvent(mutationId: number, timestamp: number): AquarellePayloadEvent {
+  return aquarelleToStudioStroke({
+    tool: 'brush',
+    color: '#123456',
+    params: { size: 8, water: 50, flow: 50 },
+    brushId: 'wc/round-medium',
+    points: [
+      { x: 10, y: 20, p: 0.5, tx: 0, ty: 0, tw: 0 },
+      { x: 14, y: 20, p: 0.5, tx: 0, ty: 0, tw: 0 },
+    ],
+    mutationId,
+    timestamp,
+    hidden: true,
+  });
+}
+
 /** The stroke ids of a script's aquarelle events, Dry events skipped. */
 function strokeMutationIds(
   events: readonly AquarellePayloadEvent[] | undefined,
@@ -1602,6 +1619,34 @@ describe('261022-pim applyAquarelleTimeline', () => {
     port.resolve(true);
     await expect(applying).resolves.toBe(true);
     expect(test.controller.applyProgress.value).toBeNull();
+  });
+
+  // quick 261130-rvr: the render seam — a hidden stroke never reaches a
+  // replay. Dry stays (a sheet action, not a stroke) and the visible events
+  // keep their order and identity transforms.
+  it('drops hidden stroke events at the render seam and keeps Dry + visible order', async () => {
+    const port = gatedAquarellePort();
+    const test = harness([stroke(1)], { applyAquarelleEvents: port.applyAquarelleEvents });
+    const events: AquarellePayloadEvent[] = [
+      aquarelleStrokeEvent(71, 500),
+      hiddenAquarelleStrokeEvent(72, 510),
+      createDryEvent(2, 520),
+      aquarelleStrokeEvent(73, 530),
+    ];
+
+    const applying = test.controller.applyAquarelleTimeline(events);
+    await flushMicrotasks(20);
+
+    expect(port.calls).toHaveLength(1);
+    const dispatched = port.calls[0]!.events;
+    expect(dispatched).toHaveLength(3);
+    expect(strokeMutationIds(dispatched)).toEqual([71, 73]);
+    expect(isAquarelleDryEvent(dispatched[1]!)).toBe(true);
+    // The full timeline the caller fed in stays untouched (hidden included).
+    expect(events).toHaveLength(4);
+
+    port.resolve(true);
+    await expect(applying).resolves.toBe(true);
   });
 });
 

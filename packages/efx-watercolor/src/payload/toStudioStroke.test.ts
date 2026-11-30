@@ -263,6 +263,37 @@ describe('relief smoothing engine flag (quick 261128-pfd)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 4d. Visibility marker engine flag (quick 261130-rvr)
+//
+//  `hidden` is a render-input marker like `smoothRelief`: present ONLY as
+//  `true`, written LAST, so a visible stroke keeps today's exact key set
+//  (the vectorDrawn/smoothRelief precedent).
+// ---------------------------------------------------------------------------
+
+describe('visibility marker engine flag (quick 261130-rvr)', () => {
+  it('projects hidden: true into the engine block, last', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ hidden: true }))
+    expect(stroke.engine.hidden).toBe(true)
+    expect(Object.keys(stroke.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS, 'hidden'])
+  })
+
+  it('keeps the pre-change key set when the marker is absent (no undefined residue)', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke())
+    expect('hidden' in stroke.engine).toBe(false)
+    expect(Object.keys(stroke.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS])
+  })
+
+  it('lands after smoothRelief when both markers are present', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ smoothRelief: true, hidden: true }))
+    expect(Object.keys(stroke.engine)).toEqual([
+      ...PRE_VECTOR_ENGINE_KEYS,
+      'smoothRelief',
+      'hidden',
+    ])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 5. Sparse width projection through the engine block and the wire (D-10)
 // ---------------------------------------------------------------------------
 

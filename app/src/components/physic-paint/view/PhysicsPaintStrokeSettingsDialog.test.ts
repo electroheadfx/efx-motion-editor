@@ -1108,3 +1108,103 @@ describe('quick 261130-k7o — the Colors filter in the List tab', () => {
     expect(modelImport).toContain('resolveStrokeColorFilter,');
   });
 });
+
+// ============================================================
+//  quick 261130-rvr — the per-stroke visibility eye in the List
+//  tab. A sibling of the row button, between it and the
+//  duplicate: it reflects the stroke's hidden state (Eye while
+//  visible, EyeOff while hidden, aria-pressed on the hidden
+//  state), calls ONLY the bundle's setStrokesHidden with its own
+//  id, and never runs a selection setter. Without the capability
+//  the button is absent.
+// ============================================================
+
+describe('quick 261130-rvr — the per-stroke visibility eye', () => {
+  const EYE_START = 'data-testid={`stroke-settings-row-visibility-${stroke.mutationId}`}';
+  const EYE_END = 'data-testid={`stroke-settings-row-duplicate-${stroke.mutationId}`}';
+
+  it('mounts one eye per row between the row button and the duplicate', () => {
+    // The marker string appears twice: the testid and the class.
+    expect(countOf(dialogSource, 'stroke-settings-row-visibility')).toBe(2);
+    const rowButton = dialogSource.indexOf(
+      'data-testid={`stroke-settings-stroke-${stroke.mutationId}`}',
+    );
+    const eye = dialogSource.indexOf(EYE_START);
+    const duplicate = dialogSource.indexOf(EYE_END);
+    expect(rowButton).toBeGreaterThan(-1);
+    expect(eye).toBeGreaterThan(rowButton);
+    expect(duplicate).toBeGreaterThan(eye);
+  });
+
+  it('gates on the bundle capability and calls only setStrokesHidden', () => {
+    const destructure = regionOf(
+      dialogSource,
+      'const deleteStrokes = bundle.deleteStrokes;',
+      'const requestedSettingsTab',
+    );
+    expect(destructure).toContain('const setStrokesHidden = bundle.setStrokesHidden;');
+    const button = regionOf(dialogSource, EYE_START, EYE_END);
+    expect(button).toContain('{setStrokesHidden ? (');
+    expect(button).toContain('void setStrokesHidden([stroke.mutationId], stroke.hidden !== true);');
+    // A press never reaches the selectable row and never touches the selection.
+    expect(button).toContain('onPointerDown={(event) => event.stopPropagation()}');
+    expect(button).toContain('event.stopPropagation();');
+    expect(button).not.toContain('setAquarelleStrokeSelection(');
+    expect(button).not.toContain('toggleAquarelleStrokeSelection(');
+    expect(button).not.toContain('selectAquarelleStroke(');
+  });
+
+  it('reflects the hidden state: aria-pressed, Eye/EyeOff and sentence-case titles', () => {
+    const button = regionOf(dialogSource, EYE_START, EYE_END);
+    expect(button).toContain('aria-pressed={stroke.hidden === true}');
+    expect(button).toContain('<Eye size={15} aria-hidden="true" />');
+    expect(button).toContain('<EyeOff size={15} aria-hidden="true" />');
+    expect(button).toContain('Hide stroke #');
+    expect(button).toContain('Show stroke #');
+    // Sentence case: the shared stylesheet's uppercase base never applies to
+    // a title, but no ALL-CAPS copy may sneak in either.
+    expect(button).not.toContain('HIDE STROKE');
+    expect(button).not.toContain('SHOW STROKE');
+  });
+
+  it('marks the row wrapper with is-hidden', () => {
+    expect(dialogSource).toContain(
+      "`physics-paint-stroke-settings-list-item${selected ? ' is-selected' : ''}${stroke.hidden === true ? ' is-hidden' : ''}`",
+    );
+  });
+
+  it('adds the eye chrome to the shared chrome, reveal, focus and always-visible lists', () => {
+    // The 26x26 chrome rule is shared with the delete/duplicate siblings.
+    const chrome = regionOf(
+      cssSource,
+      '.physics-paint-stroke-settings-list-row-delete,',
+      '{',
+    );
+    expect(chrome).toContain('.physics-paint-stroke-settings-row-visibility');
+    // The reveal law covers all three row states.
+    const reveal = regionOf(
+      cssSource,
+      '.physics-paint-stroke-settings-list-item:hover .physics-paint-stroke-settings-list-row-delete,',
+      '{',
+    );
+    expect(reveal).toContain(
+      '.physics-paint-stroke-settings-list-item:hover .physics-paint-stroke-settings-row-visibility',
+    );
+    expect(reveal).toContain(
+      '.physics-paint-stroke-settings-list-item:focus-within .physics-paint-stroke-settings-row-visibility',
+    );
+    expect(reveal).toContain(
+      '.physics-paint-stroke-settings-list-item.is-selected .physics-paint-stroke-settings-row-visibility',
+    );
+    // The focus ring joins the shared list; a hidden row's eye is ALWAYS
+    // visible (the row's only handle) and the row body dims.
+    expect(cssSource).toContain('.physics-paint-stroke-settings-row-visibility:focus-visible');
+    expect(cssSource).toContain(
+      '.physics-paint-stroke-settings-list-item.is-hidden .physics-paint-stroke-settings-row-visibility {',
+    );
+    expect(cssSource).toContain(
+      '.physics-paint-stroke-settings-list-item.is-hidden .physics-paint-stroke-settings-list-row {',
+    );
+    expect(countOf(cssSource, 'physics-paint-stroke-settings-row-visibility')).toBeGreaterThanOrEqual(3);
+  });
+});

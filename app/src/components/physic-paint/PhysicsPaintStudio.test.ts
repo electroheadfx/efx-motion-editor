@@ -4523,6 +4523,74 @@ describe('261024-vga watercolor exact stack placement wiring', () => {
 });
 
 // ============================================================
+//  quick 261130-rvr — the per-stroke visibility eye's Studio
+//  wiring. The bundle member sits beside the duplicate; the
+//  handler mirrors the appearance template (guard order, the
+//  durable-base await, the post-await Draft read, the Draft/Live
+//  tails and restore-on-failure).
+// ============================================================
+
+describe('quick 261130-rvr — stroke visibility wiring', () => {
+  it('wires the setStrokesHidden bundle callback beside the duplicate', () => {
+    const memoStart = studio.indexOf('const strokeSettingsDialog = strokeSettingsDialogPropsMemo.resolve(');
+    expect(memoStart).toBeGreaterThan(-1);
+    const memoDepEnd = studio.indexOf('() => {', memoStart);
+    expect(memoDepEnd).toBeGreaterThan(memoStart);
+    expect(studio.slice(memoStart, memoDepEnd)).toContain('handleAquarelleVisibilityStrokes');
+
+    const bodyEnd = studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel({', memoDepEnd);
+    expect(bodyEnd).toBeGreaterThan(memoDepEnd);
+    const body = studio.slice(memoDepEnd, bodyEnd);
+    expect(body).toContain(
+      'setStrokesHidden: (ids, hidden) => handleAquarelleVisibilityStrokes(ids, hidden),',
+    );
+    // Additive insert: the shipped neighbours stay byte-identical.
+    const duplicateAt = body.indexOf('duplicateStrokes: (ids) => handleAquarelleDuplicateStrokes(ids),');
+    const visibilityAt = body.indexOf('setStrokesHidden: (ids, hidden) => handleAquarelleVisibilityStrokes(ids, hidden),');
+    expect(duplicateAt).toBeGreaterThan(-1);
+    expect(visibilityAt).toBeGreaterThan(duplicateAt);
+    expect(body).toContain('settleDraft: () => settleDraftScript(),');
+  });
+
+  it('the visibility handler mirrors the appearance template exactly', () => {
+    const handlerStart = studio.indexOf('const handleAquarelleVisibilityStrokes = useCallback(');
+    const handlerEnd = studio.indexOf('const handleAquarelleCurveModeStrokes', handlerStart);
+    expect(handlerStart).toBeGreaterThan(-1);
+    expect(handlerEnd).toBeGreaterThan(handlerStart);
+    const handler = studio.slice(handlerStart, handlerEnd);
+    expect(handler).toContain('if (isPhysicalMutationLocked()) return false;');
+    expect(handler).toContain(
+      'if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return false;',
+    );
+    expect(handler).toContain("if (rotoTimelineModel.currentCell.peek().kind !== 'real') return false;");
+    expect(handler).toContain('if (isAquarelleScriptEditInFlight()) return false;');
+    expect(handler).toContain('aquarelleStrokesOnFrame(ids, playFrame)');
+    // The WR-03 law: the Draft read sits AFTER the durable-base await.
+    const durableSite = handler.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const draftSite = handler.indexOf('const draft = draftMode.peek();');
+    expect(durableSite).toBeGreaterThan(-1);
+    expect(draftSite).toBeGreaterThan(durableSite);
+    expect(handler).toContain('beginAquarelleVisibilityEdit(frameIds, hidden)');
+    // One visibility toggle = begin -> reset -> await apply -> record on
+    // success -> rollback with the visibility refusal copy.
+    const beginSite = handler.indexOf('beginAquarelleVisibilityEdit(frameIds, hidden)');
+    const resetSite = handler.indexOf('aquarelleResetSheetRef.current?.();');
+    const applySite = handler.indexOf(
+      'await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(playFrame))',
+    );
+    const recordSite = handler.indexOf('rotoMoveHistory.recordAquarelleScriptEdit(editId)', applySite);
+    const rollbackSite = handler.indexOf("restoreAquarelleEditSnapshot(editId, 'undo')");
+    expect(resetSite).toBeGreaterThan(beginSite);
+    expect(applySite).toBeGreaterThan(resetSite);
+    expect(recordSite).toBeGreaterThan(applySite);
+    expect(rollbackSite).toBeGreaterThan(recordSite);
+    expect(handler).toContain(
+      "'Could not re-apply the watercolor script — the stroke visibility was restored.'",
+    );
+  });
+});
+
+// ============================================================
 //  quick-261025-awl Task 2 — explicit-selection module ownership.
 //
 //  ONE stable funnel resolves the frame's script owner; every
@@ -5866,8 +5934,9 @@ describe('quick 261028-k03d — key-payload recovery and non-blanking failures',
     // 61-15: the shared vector path edit commit joins them.
     // 61-31: the curve-mode batch joins them.
     // quick 261116-u63: the Stroke Settings duplicate joins them.
-    expect(calls, 'delete + move + appearance + curve mode + duplicate + transform + apply + rebake target + draft arm + draft settle + path edit').toBe(11);
-    for (const handler of ['handleAquarelleDeleteStrokes', 'handleAquarelleMoveStrokes', 'handleAquarelleAppearanceStrokes', 'handleAquarelleCurveModeStrokes', 'handleAquarelleDuplicateStrokes', 'handleAquarelleTransformStrokes', 'commitAquarelleVectorPathEdit']) {
+    // quick 261130-rvr: the Stroke Settings visibility eye joins them.
+    expect(calls, 'delete + move + appearance + curve mode + duplicate + transform + apply + rebake target + draft arm + draft settle + path edit + visibility').toBe(12);
+    for (const handler of ['handleAquarelleDeleteStrokes', 'handleAquarelleMoveStrokes', 'handleAquarelleAppearanceStrokes', 'handleAquarelleCurveModeStrokes', 'handleAquarelleDuplicateStrokes', 'handleAquarelleVisibilityStrokes', 'handleAquarelleTransformStrokes', 'commitAquarelleVectorPathEdit']) {
       const start = studio.indexOf(`const ${handler} = useCallback`);
       expect(start, `${handler} exists`).toBeGreaterThan(-1);
       const call = studio.indexOf('await ensureAquarelleDurableBaseRef.current(', start);
