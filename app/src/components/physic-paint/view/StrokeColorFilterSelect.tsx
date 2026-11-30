@@ -12,6 +12,7 @@
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { signal, type Signal } from '@preact/signals';
 import { ChevronDown } from 'lucide-preact';
 import { ALL_COLOR_FILTER_LABEL } from './strokeSettingsModel';
@@ -103,52 +104,60 @@ export function StrokeColorFilterSelect(props: StrokeColorFilterSelectProps) {
         </span>
         <ChevronDown size={12} class="aquarelle-select-trigger-chevron" aria-hidden="true" />
       </button>
-      {isOpen && position !== null ? (
-        <div
-          ref={menuRef}
-          class="physics-paint-brush-menu physics-paint-stroke-settings-color-menu"
-          role="menu"
-          aria-label="Color filter"
-          data-testid="stroke-settings-color-menu"
-          style={{
-            left: `${position.left}px`,
-            top: `${position.top}px`,
-            maxHeight: `${position.maxHeight}px`,
-            overflowY: 'auto',
-          }}
-        >
-          <div class="physics-paint-brush-menu-list">
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={value === 'all'}
-              class={`physics-paint-brush-menu-item${value === 'all' ? ' active' : ''}`}
-              data-testid="stroke-settings-color-option-all"
-              onClick={() => pick('all')}
-            >
-              <span class="physics-paint-brush-menu-name">{ALL_COLOR_FILTER_LABEL}</span>
-            </button>
-            {options.map((color) => (
-              <button
-                key={color}
-                type="button"
-                role="menuitemradio"
-                aria-checked={value === color}
-                class={`physics-paint-brush-menu-item${value === color ? ' active' : ''}`}
-                data-testid={`stroke-settings-color-option-${color}`}
-                onClick={() => pick(color)}
-              >
-                <span
-                  class="physics-paint-stroke-settings-list-dot"
-                  aria-hidden="true"
-                  style={{ backgroundColor: color }}
-                />
-                <span class="physics-paint-brush-menu-name">{color}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {isOpen && position !== null ? renderMenu() : null}
     </>
   );
+
+  function renderMenu() {
+    const menu = (
+      <div
+        ref={menuRef}
+        class="physics-paint-brush-menu physics-paint-stroke-settings-color-menu"
+        role="menu"
+        aria-label="Color filter"
+        data-testid="stroke-settings-color-menu"
+        style={{
+          left: `${position!.left}px`,
+          top: `${position!.top}px`,
+          maxHeight: `${position!.maxHeight}px`,
+          overflowY: 'auto',
+        }}
+      >
+        <div class="physics-paint-brush-menu-list">
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={value === 'all'}
+            class={`physics-paint-brush-menu-item${value === 'all' ? ' active' : ''}`}
+            data-testid="stroke-settings-color-option-all"
+            onClick={() => pick('all')}
+          >
+            <span class="physics-paint-brush-menu-name">{ALL_COLOR_FILTER_LABEL}</span>
+          </button>
+          {options.map((color) => (
+            <button
+              key={color}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === color}
+              class={`physics-paint-brush-menu-item${value === color ? ' active' : ''}`}
+              data-testid={`stroke-settings-color-option-${color}`}
+              onClick={() => pick(color)}
+            >
+              <span
+                class="physics-paint-stroke-settings-list-dot"
+                aria-hidden="true"
+                style={{ backgroundColor: color }}
+              />
+              <span class="physics-paint-brush-menu-name">{color}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+    // The dialog root wears a transform, which makes it the containing block
+    // for a position:fixed child — the menu would be laid out against the
+    // dialog instead of the viewport and land off-screen. Portal to <body>.
+    return typeof document === 'undefined' ? menu : createPortal(menu, document.body);
+  }
 }

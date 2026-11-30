@@ -1071,6 +1071,14 @@ describe('quick 261130-k7o — the Colors filter in the List tab', () => {
     expect(fine).toContain('onSelect={setAquarelleStrokeColorFilter}');
   });
 
+  it('portals the popover out of the transformed dialog root', () => {
+    // The dialog root wears a transform, so it is the containing block for a
+    // position:fixed child: an in-dialog menu is laid out against the dialog
+    // instead of the viewport and lands off-screen. The portal escapes it.
+    expect(colorSource).toContain("import { createPortal } from 'preact/compat';");
+    expect(colorSource).toContain('createPortal(menu, document.body)');
+  });
+
   it('keeps the type filter read-only and the platform note in the guardrail', () => {
     expect(dialogSource).toContain('aquarelleStrokeTypeFilter.value');
     expect(dialogSource).not.toContain('setAquarelleStrokeTypeFilter(');
