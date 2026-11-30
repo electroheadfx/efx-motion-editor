@@ -4453,6 +4453,20 @@ describe('261024-vga watercolor exact stack placement wiring', () => {
     expect(placeHandler).not.toContain('applyCurrentScript');
   });
 
+  // quick 261130-rvr (UAT fix): the dialog's rows (hidden state, serials,
+  // stack positions) are read from the record through `bundle.listStrokes`, so
+  // the identity memo must mint a new bundle on every script revision. Without
+  // that dep the memoized dialog never re-rendered after a visibility edit: the
+  // sheet re-baked (the stroke really went hidden) while the row kept its stale
+  // open eye, and the next click recomputed "hide" and refused as a no-op.
+  it('rebuilds the stroke-settings bundle on every script revision', () => {
+    const memoStart = studio.indexOf('const strokeSettingsDialog = strokeSettingsDialogPropsMemo.resolve(');
+    expect(memoStart).toBeGreaterThan(-1);
+    const memoDepEnd = studio.indexOf('() => {', memoStart);
+    expect(memoDepEnd).toBeGreaterThan(memoStart);
+    expect(studio.slice(memoStart, memoDepEnd)).toContain('aquarelleStrokesRevision.value');
+  });
+
   it('wires the watercolor bundle callback and the memo dependency', () => {
     expect(studio).toContain('reorderStroke: (mutationId, positionFromTop) => handleAquarellePlaceStroke(mutationId, positionFromTop),');
     const memoStart = studio.indexOf('const strokeSettingsDialog = strokeSettingsDialogPropsMemo.resolve(');

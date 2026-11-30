@@ -12592,6 +12592,14 @@ export function PhysicsPaintStudio() {
       launchContext?.startFrame ?? 0,
       canvasWidth,
       canvasHeight,
+      // quick 261130-rvr (UAT fix): the rows' hidden state, serials and stack
+      // positions come from the record through `bundle.listStrokes`, never from
+      // this bundle's own fields. The identity memo must therefore mint a NEW
+      // bundle on every script revision — without this dep the memoized dialog
+      // kept its stale rows: an eye click re-baked the sheet (the stroke really
+      // went hidden) but the icon never flipped, and the next click recomputed
+      // "hide" from the stale row and refused as a zero-change no-op.
+      aquarelleStrokesRevision.value,
       handleAquarelleAppearanceStrokes,
       handleAquarelleCurveModeStrokes,
       handleAquarelleMoveStrokes,
