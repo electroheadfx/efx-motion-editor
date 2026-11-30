@@ -3347,7 +3347,7 @@ describe('261022-pim watercolor stroke select surface', () => {
       'onDeleteStrokes={(mutationIds) => onAquarelleDeleteStrokesRef.current?.(mutationIds)}',
     );
     expect(studio).toContain('onAquarelleDeleteStrokes: handleAquarelleDeleteStrokes,');
-    expect(studio).toContain('getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit]');
+    expect(studio).toContain('getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes]');
   });
 });
 
@@ -3700,10 +3700,50 @@ describe('261022-tv1 watercolor stroke move wiring', () => {
     expect(studio).toContain('onAquarelleMoveStrokes: handleAquarelleMoveStrokes,');
     // LIVE-SEED (2026-11-21): getAquarelleSeedEvents joins the identity-stable
     // memo deps — the committed script the live sheet is seeded from.
-    expect(studio).toContain('handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit]');
+    expect(studio).toContain('handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes]');
     expect(aquarelleCanvasLayer).toContain('onMoveStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;');
     expect(aquarelleCanvasLayer).toContain('onMoveStrokes={(mutationIds, dxPx, dyPx) => onMoveStrokesRef.current?.(mutationIds, dxPx, dyPx)}');
     expect(aquarelleStrokeOverlay).toContain('onMoveStrokes: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;');
+  });
+
+  it('wires the Alt+drag duplicate capability through every seam (261130-qyg)', () => {
+    // Mount: the optional capability declaration and its RAW pass to the layer.
+    expect(canvasMount).toContain(
+      'onAquarelleDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;',
+    );
+    expect(canvasMount).toContain('onDuplicateStrokes={props.onAquarelleDuplicateStrokes}');
+    // Layer: the optional capability and its RAW pass to the shared overlay.
+    expect(aquarelleCanvasLayer).toContain(
+      'onDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;',
+    );
+    expect(aquarelleCanvasLayer).toContain('onDuplicateStrokes={props.onDuplicateStrokes}');
+    // Adapter: optional, so absence stays absence at the shared overlay.
+    expect(aquarelleStrokeOverlay).toContain(
+      'onDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;',
+    );
+    // The Studio supplies the capability from the ONE mount factory.
+    expect(studio).toContain(
+      'onAquarelleDuplicateStrokes: (mutationIds: readonly number[], dxPx: number, dyPx: number) =>',
+    );
+    expect(studio).toContain('handleAquarelleDuplicateStrokes(mutationIds, { dxPx, dyPx }),');
+    // Handler: an optional pixel delta converts ONCE and rides the clone edit.
+    const handlerStart = studio.indexOf('const handleAquarelleDuplicateStrokes = useCallback(');
+    const handlerEnd = studio.indexOf('const handleAquarelleAppearanceStrokes', handlerStart);
+    expect(handlerStart).toBeGreaterThan(-1);
+    expect(handlerEnd).toBeGreaterThan(handlerStart);
+    const handler = studio.slice(handlerStart, handlerEnd);
+    expect(handler).toContain('deltaPx?: { readonly dxPx: number; readonly dyPx: number },');
+    expect(handler).toContain('aquarelleEnginePixelDeltaToUv(');
+    expect(handler).toContain('translate: { dxUv: delta.x, dyUv: delta.y }');
+    // The UV conversion happens BEFORE the durable-base await and the edit.
+    const deltaSite = handler.indexOf('aquarelleEnginePixelDeltaToUv(');
+    const durableSite = handler.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const beginSite = handler.indexOf('beginAquarelleCloneEdit(');
+    expect(deltaSite).toBeGreaterThan(-1);
+    expect(durableSite).toBeGreaterThan(deltaSite);
+    expect(beginSite).toBeGreaterThan(durableSite);
+    // The handler REUSES the shared recovery seam — exactly one call here.
+    expect(handler.split('await ensureAquarelleDurableBaseRef.current(').length - 1).toBe(1);
   });
 
   it('keeps the gesture surface in the ONE shared overlay leaf and the ghost signal out of the Studio', () => {
@@ -6693,7 +6733,7 @@ describe('61-10 vector path edit wiring in the Studio', () => {
     // `AquarelleTool` type join the ONE payload import line.
     expect(studio).toContain("import { isAquarelleDryEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';");
     expect(studio).toContain('  beginAquarellePathEdit,');
-    expect(studio).toContain('handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit], () => {');
+    expect(studio).toContain('handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {');
     expect(studio).toContain('onAquarelleVectorPathEdit: handleAquarelleVectorPathEdit,');
   });
 

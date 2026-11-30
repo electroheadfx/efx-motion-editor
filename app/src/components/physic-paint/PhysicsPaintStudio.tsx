@@ -9726,8 +9726,13 @@ export function PhysicsPaintStudio() {
   // moves the selection — this handler selects the clones on success only, so
   // a refused re-bake leaves the user's selection untouched. A Draft edit is
   // synchronous (no in-flight flag, no reset, no apply).
+  //
+  // 261130-qyg: the Alt+drag drop calls the SAME handler with a pixel delta;
+  // the clones are born at source + that delta (one translated clone edit).
+  // The list-row call site stays byte-identical — no delta, clones in place.
   const handleAquarelleDuplicateStrokes = useCallback(async (
     ids: readonly number[],
+    deltaPx?: { readonly dxPx: number; readonly dyPx: number },
   ): Promise<boolean> => {
     if (isPhysicalMutationLocked()) return false;
     if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return false;
@@ -9738,6 +9743,15 @@ export function PhysicsPaintStudio() {
     const playFrame = launchContextRef.current?.startFrame ?? 0;
     const frameIds = aquarelleStrokesOnFrame(ids, playFrame);
     if (frameIds.length === 0) return false;
+    // 261130-qyg: the pixel delta crosses to document UV exactly once, BEFORE
+    // the await — the same seam as the move handler. Non-finite input resolves
+    // to (0, 0) and the translate law then leaves the clone in place.
+    const delta = deltaPx === undefined
+      ? null
+      : aquarelleEnginePixelDeltaToUv(
+          { x: deltaPx.dxPx, y: deltaPx.dyPx },
+          { width: canvasWidth, height: canvasHeight },
+        );
     // 261028-k03d: recover the key's durable base BEFORE the clone mutates the
     // script, exactly like the delete/move paths.
     await ensureAquarelleDurableBaseRef.current(playFrame);
@@ -9760,7 +9774,7 @@ export function PhysicsPaintStudio() {
             height: canvasHeight,
           }),
         }),
-        { keyId },
+        delta === null ? { keyId } : { keyId, translate: { dxUv: delta.x, dyUv: delta.y } },
       );
     } catch {
       return false;
@@ -11190,7 +11204,7 @@ export function PhysicsPaintStudio() {
   // completion/performance/input telemetry, beforeEngineDestroy, stroke
   // metadata, the brush script overlay) are gone; `onEnginePortReady` is the
   // Wave 3 D8 narrow port the frame-editing controller consumes.
-  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit], () => {
+  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
     // 48-06 (N2/N3): the active track's opacity/blend (D-01) ride the engine
     // shell as CSS group opacity/mix-blend — the D-05 exclusion keeps the
     // active track out of the monitor's composite, so without this the Studio
@@ -11236,6 +11250,10 @@ export function PhysicsPaintStudio() {
       onAquarelleDryApplied: handleAquarelleDryApplied,
       onAquarelleDeleteStrokes: handleAquarelleDeleteStrokes,
       onAquarelleMoveStrokes: handleAquarelleMoveStrokes,
+      // 261130-qyg: the ONE Alt+drag duplicate capability. A per-resolve
+      // closure over the stable useCallback — never a per-render identity.
+      onAquarelleDuplicateStrokes: (mutationIds: readonly number[], dxPx: number, dyPx: number) =>
+        handleAquarelleDuplicateStrokes(mutationIds, { dxPx, dyPx }),
       onAquarelleTransformStrokes: handleAquarelleTransformStrokes,
       onAquarelleVectorPathEdit: handleAquarelleVectorPathEdit,
       onEnginePortReady: handleAquarelleEnginePortReady,

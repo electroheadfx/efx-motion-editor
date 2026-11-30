@@ -91,6 +91,10 @@ export function PhysicsPaintCanvasMount(props: {
   onAquarelleDryApplied?: (opened: boolean) => void;
   onAquarelleDeleteStrokes?: (mutationIds: readonly number[]) => void;
   onAquarelleMoveStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;
+  /** 261130-qyg: the Alt+drag duplicate callback, RAW (no ref): absence IS the
+   *  capability gate — the siblings use refs because they are always supplied,
+   *  but this one must stay absent when the Studio supplies none. */
+  onAquarelleDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;
   onAquarelleTransformStrokes?: (mutationIds: readonly number[], transform: ScriptStrokeTransform) => void;
   /** 61-10 (VEC-02) / 61-15 (G-1/G-2): one completed path-edit gesture,
    *  forwarded from the layer's ONE overlay seam. Resolves to the stored edit
@@ -285,6 +289,7 @@ export function PhysicsPaintCanvasMount(props: {
         onDryApplied={(opened) => onAquarelleDryAppliedRef.current?.(opened)}
         onDeleteStrokes={(mutationIds) => onAquarelleDeleteStrokesRef.current?.(mutationIds)}
         onMoveStrokes={(mutationIds, dxPx, dyPx) => onAquarelleMoveStrokesRef.current?.(mutationIds, dxPx, dyPx)}
+        onDuplicateStrokes={props.onAquarelleDuplicateStrokes}
         onTransformStrokes={(mutationIds, transform) => onAquarelleTransformStrokesRef.current?.(mutationIds, transform)}
         onEditVectorPath={(mutationId, anchors) => onAquarelleVectorPathEditRef.current?.(mutationId, anchors)}
         onEnginePortReady={(port) => onEnginePortReadyRef.current?.(port)}

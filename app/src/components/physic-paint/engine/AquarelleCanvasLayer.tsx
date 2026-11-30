@@ -546,6 +546,13 @@ export function AquarelleCanvasLayer(props: {
    */
   onMoveStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;
   /**
+   * 261130-qyg: a committed Alt+drag release. The Studio duplicates the
+   * captured strokes born at the drag delta and re-bakes through the shared
+   * Apply path. Forwarded RAW (never ref-wrapped): absence IS the capability
+   * gate — without it the overlay keeps its shipped press-time Alt delete.
+   */
+  onDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;
+  /**
    * 261024-mz5: a committed corner-scale / rotate release. The Studio
    * transforms every recorded stroke of the selection + its timeline entry in
    * UV space and re-bakes through the shared Apply path.
@@ -1483,7 +1490,10 @@ export function AquarelleCanvasLayer(props: {
         aria-label="Water color canvas"
       />
       {/* 261022-pim: select surface ABOVE the vendor canvas (it owns the
-          pointer while active, so nothing paints) and BELOW the cursor. */}
+          pointer while active, so nothing paints) and BELOW the cursor.
+          261130-qyg: `onDuplicateStrokes` is forwarded RAW, never through a
+          ref like its siblings — absence IS the capability gate (a wrapper
+          would make it always-present and the shipped Alt delete unreachable). */}
       <AquarelleStrokeOverlay
         width={props.width}
         height={props.height}
@@ -1491,6 +1501,7 @@ export function AquarelleCanvasLayer(props: {
         onDeleteStrokes={(mutationIds) => onDeleteStrokesRef.current?.(mutationIds)}
         onMoveStrokes={(mutationIds, dxPx, dyPx) => onMoveStrokesRef.current?.(mutationIds, dxPx, dyPx)}
         onTransformStrokes={(mutationIds, transform) => onTransformStrokesRef.current?.(mutationIds, transform)}
+        onDuplicateStrokes={props.onDuplicateStrokes}
       />
       {/* 61-09 (VEC-01 / VEC-07): the vector draw surface, directly above the
           stroke overlay. It owns gesture only — the commit lands on the ONE
