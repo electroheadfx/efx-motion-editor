@@ -27,19 +27,32 @@
 //  never an effect. The shared select/drag signals are read here
 //  and nowhere in a render body that owns the engine
 //  (efx-preact-reactivity).
+//
+//  261130-lxs: an EMPTY press on a port carrying `lassoSelect` arms
+//  the freehand lasso. Past the drag threshold the only write is the
+//  display-only loop preview signal (the dashed polyline); the ONE
+//  selection commit runs on release under the pointerdown-captured
+//  modifier (plain replaces, Shift adds, Cmd/Ctrl toggles). A
+//  capture-phase Escape listener discards the loop and never writes.
+//  Without the port member the shipped empty click is unchanged.
 // ============================================================
 
 import type { JSX, TargetedMouseEvent, TargetedPointerEvent } from 'preact';
 import { useRef } from 'preact/hooks';
 import {
   clearScriptStrokeDrag,
+  clearScriptStrokeLasso,
+  clearScriptStrokeSelection,
   clearScriptStrokeTransform,
+  commitScriptStrokeLassoSelection,
   scriptSelectedStrokeIds,
   scriptStrokeDrag,
+  scriptStrokeLasso,
   scriptStrokeTransform,
   selectScriptStroke,
   selectScriptStrokeAt,
   setScriptStrokeDrag,
+  setScriptStrokeLasso,
   setScriptStrokeSelection,
   setScriptStrokeTransform,
   strokeSizePreview,
@@ -47,7 +60,9 @@ import {
   wireframeMode,
   type CanvasPoint,
   type ScriptStrokeEditionPort,
+  type ScriptStrokeLassoMode,
 } from '../view/scriptStrokeEdition';
+import { LASSO_MIN_LOOP_POINTS } from '../view/scriptStrokeLasso';
 import { getRecordedAquarelleStroke } from '../view/aquarelleRecordState';
 import { buildStrokeBand } from '../view/aquarelleStrokeBand';
 import {
@@ -71,6 +86,8 @@ const OUTLINE_LIGHT = '#ffffff';
 const TRANSFORM_HANDLE_COLOR = '#f59e0b';
 /** 261029-eur: the Eraser ribbon's one red — fill, edge and badge tint. */
 const LIFT_RIBBON_COLOR = '#ef4444';
+/** 261130-lxs: the in-drag lasso loop — the transform handles' amber. */
+const LASSO_PREVIEW_COLOR = '#f59e0b';
 
 /** Canvas pixels the pointer must travel before the press becomes a move. */
 const DRAG_THRESHOLD_PX = 3;
@@ -98,7 +115,39 @@ interface ScriptTransformGesture {
   started: boolean;
 }
 
-type ScriptOverlayGesture = ScriptDragGesture | ScriptTransformGesture;
+/**
+ * 261130-lxs: the empty-press freehand lasso. The loop is collected while the
+ * pointer drags (press point, crossed move points, release point); the ONE
+ * selection write happens on release under the captured mode.
+ */
+interface ScriptLassoGesture {
+  readonly kind: 'lasso';
+  readonly pointerId: number;
+  /** Captured at pointerdown — a mid-gesture modifier flip never retargets. */
+  readonly mode: ScriptStrokeLassoMode;
+  readonly startX: number;
+  readonly startY: number;
+  /** Mutable: press point, then every crossed move point, then the release. */
+  readonly points: CanvasPoint[];
+  started: boolean;
+  /** The capture-phase window Escape listener armed with this gesture. */
+  escListener: ((event: KeyboardEvent) => void) | null;
+}
+
+type ScriptOverlayGesture = ScriptDragGesture | ScriptTransformGesture | ScriptLassoGesture;
+
+/**
+ * 261130-lxs: the ONE armed lasso's Escape listener. A fresh arm removes any
+ * listener a discarded overlay left behind, so a detached handler can never
+ * steal a later gesture's Escape.
+ */
+let armedLassoEscape: ((event: KeyboardEvent) => void) | null = null;
+
+function disarmLassoEscape(listener: ((event: KeyboardEvent) => void) | null): void {
+  if (listener === null) return;
+  if (armedLassoEscape === listener) armedLassoEscape = null;
+  if (typeof window !== 'undefined') window.removeEventListener('keydown', listener, true);
+}
 
 function cursorForHandle(id: ScriptStrokeTransformHandle['id']): string {
   // The cursor names the axis pair the drag follows, matching the box's
@@ -141,6 +190,9 @@ export function ScriptStrokeOverlay(props: {
   // select mode is exited, or a transform preview is in flight, mid-gesture.
   const drag = scriptStrokeDrag.value;
   const transformPreview = scriptStrokeTransform.value;
+  // 261130-lxs: the in-drag lasso loop — the same narrow-leaf subscription
+  // pattern as the ghost. Display-only: written by pointermove, read here.
+  const lassoPreview = scriptStrokeLasso.value;
   // 261101-mvg: the "Preview stroke size" leaf gate. THIS overlay is the
   // narrow leaf that owns the subscription — the Studio render body never
   // reads it (efx-preact-reactivity rule 5).
@@ -185,6 +237,72 @@ export function ScriptStrokeOverlay(props: {
     };
   };
 
+  /**
+   * 261130-lxs: drop an armed lasso — detach its Escape listener, clear the
+   * display-only loop and forget the gesture. NEVER writes the selection:
+   * Esc and pointercancel discard the loop exactly as it was drawn.
+   */
+  const discardLasso = (gesture: ScriptLassoGesture) => {
+    if (gestureRef.current === gesture) gestureRef.current = null;
+    disarmLassoEscape(gesture.escListener);
+    gesture.escListener = null;
+    clearScriptStrokeLasso();
+  };
+
+  /**
+   * 261130-lxs: arm the freehand lasso from an EMPTY press. The mode is
+   * captured here — a modifier change mid-gesture never retargets. Nothing is
+   * written until the pointer crosses the drag threshold, and the ONE
+   * selection commit happens on release.
+   */
+  const armLasso = (
+    event: TargetedPointerEvent<HTMLDivElement>,
+    point: CanvasPoint,
+    mode: ScriptStrokeLassoMode,
+  ) => {
+    const gesture: ScriptLassoGesture = {
+      kind: 'lasso',
+      pointerId: event.pointerId,
+      mode,
+      startX: point.x,
+      startY: point.y,
+      // Seeded with the press point: the loop always starts where the press
+      // landed, so the same point is both the pointerdown and the first
+      // drawn vertex.
+      points: [{ x: point.x, y: point.y }],
+      started: false,
+      escListener: null,
+    };
+    gestureRef.current = gesture;
+    if (typeof window !== 'undefined') {
+      // ONE armed lasso at a time: a fresh arm removes any listener a
+      // discarded overlay left behind, so an orphan can never steal this
+      // gesture's Escape.
+      disarmLassoEscape(armedLassoEscape);
+      const listener = (keyEvent: KeyboardEvent) => {
+        if (keyEvent.key !== 'Escape') return;
+        // Live-state check: an unmounted overlay (leaving Select clears the
+        // preview) leaves this handler detached — it drops itself and passes
+        // the key through instead of swallowing one Escape.
+        if (gestureRef.current !== gesture || scriptStrokeLasso.peek() === null) {
+          disarmLassoEscape(listener);
+          return;
+        }
+        keyEvent.preventDefault();
+        keyEvent.stopImmediatePropagation();
+        discardLasso(gesture);
+      };
+      gesture.escListener = listener;
+      armedLassoEscape = listener;
+      window.addEventListener('keydown', listener, true);
+    }
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      // A detached overlay cannot capture; the element still owns pointerup.
+    }
+  };
+
   const handlePointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     // The overlay owns the gesture: no pointer reaches the engine canvas.
@@ -227,20 +345,33 @@ export function ScriptStrokeOverlay(props: {
     }
     if (toggleModifier) {
       // Cmd/Ctrl toggles membership and never arms a drag; an additive empty
-      // click keeps the set.
-      if (hit === null) return;
+      // press arms the lasso in toggle mode when the module offers it, else
+      // the shipped early return keeps the set.
+      if (hit === null) {
+        if (props.port.lassoSelect !== undefined) armLasso(event, point, 'toggle');
+        return;
+      }
       toggleScriptStrokeSelection(hit);
       return;
     }
     if (event.shiftKey) {
       // Shift ADDS (never removes) and never arms a drag.
-      if (hit === null) return;
+      if (hit === null) {
+        if (props.port.lassoSelect !== undefined) armLasso(event, point, 'add');
+        return;
+      }
       if (!current.has(hit)) setScriptStrokeSelection([...current, hit]);
       return;
     }
     if (hit === null) {
-      // Plain empty click clears through the shared helper; additive-empty
-      // returned above and keeps the set.
+      // 261130-lxs: an empty press arms the freehand lasso when the active
+      // module resolves loops; the ONE selection commit happens on release.
+      // Without the port member the shipped empty click clears immediately;
+      // additive-empty returned above and keeps the set.
+      if (props.port.lassoSelect !== undefined) {
+        armLasso(event, point, 'replace');
+        return;
+      }
       selectScriptStrokeAt(point, playFrame, size, props.port);
       return;
     }
@@ -293,6 +424,13 @@ export function ScriptStrokeOverlay(props: {
       if (Math.hypot(dxPx, dyPx) < DRAG_THRESHOLD_PX) return;
       gesture.started = true;
     }
+    if (gesture.kind === 'lasso') {
+      // Preview only: the loop is display-only until release — no selection
+      // write, no script mutation, no engine call.
+      gesture.points.push(point);
+      setScriptStrokeLasso(gesture.points);
+      return;
+    }
     if (gesture.kind === 'transform') {
       // Preview only: no script mutation and no apply before release.
       const transform = buildScriptStrokeTransform(
@@ -330,6 +468,29 @@ export function ScriptStrokeOverlay(props: {
     const crossed = gesture.started || Math.hypot(dxPx, dyPx) >= DRAG_THRESHOLD_PX;
     gestureRef.current = null;
     releasePointerCapture(event);
+    if (gesture.kind === 'lasso') {
+      disarmLassoEscape(gesture.escListener);
+      gesture.escListener = null;
+      clearScriptStrokeLasso();
+      if (!crossed) {
+        // A sub-threshold empty press is the shipped empty click: plain
+        // clears, Shift/Cmd keeps. No hit-test — the press already
+        // established empty and the selection write owns it.
+        if (gesture.mode === 'replace') clearScriptStrokeSelection();
+        return;
+      }
+      gesture.points.push(point);
+      // Under 3 points no loop exists: commit nothing, touch nothing.
+      if (gesture.points.length < LASSO_MIN_LOOP_POINTS) return;
+      const lassoSelect = props.port.lassoSelect;
+      if (lassoSelect === undefined) return;
+      // ONE adapter call, ONE commit, under the captured modifier.
+      commitScriptStrokeLassoSelection(
+        lassoSelect(gesture.points, playFrame, size),
+        gesture.mode,
+      );
+      return;
+    }
     if (gesture.kind === 'transform') {
       const transform = buildScriptStrokeTransform(
         gesture.handle,
@@ -350,9 +511,15 @@ export function ScriptStrokeOverlay(props: {
   };
 
   // A cancelled gesture leaves the script untouched: no move, no transform.
+  // 261130-lxs: a cancelled lasso discards its loop the same way — listener
+  // detached, preview cleared, selection untouched.
   const handlePointerCancel = (event: TargetedPointerEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.kind === 'lasso') {
+      discardLasso(gesture);
+      return;
+    }
     gestureRef.current = null;
     clearScriptStrokeDrag();
     clearScriptStrokeTransform();
@@ -638,6 +805,20 @@ export function ScriptStrokeOverlay(props: {
             </g>
           );
         })}
+        {/* 261130-lxs: the in-drag freehand loop. Display-only — the
+            release owns the ONE commit; the line never hit-tests, never
+            mutates and disappears the moment the gesture ends. */}
+        {lassoPreview !== null && lassoPreview.length >= 2 ? (
+          <polyline
+            data-testid="script-stroke-lasso-preview"
+            points={lassoPreview.map((point) => `${point.x},${point.y}`).join(' ')}
+            fill="none"
+            stroke={LASSO_PREVIEW_COLOR}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : null}
         {/* 261024-mz5 Task 2: the selection union box and its nine handles
             (four uniform corners, four non-uniform edge midpoints, rotate).
             Rendered only when the adapter can commit a transform. */}
