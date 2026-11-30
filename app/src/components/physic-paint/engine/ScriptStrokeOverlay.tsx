@@ -35,6 +35,14 @@
 //  modifier (plain replaces, Shift adds, Cmd/Ctrl toggles). A
 //  capture-phase Escape listener discards the loop and never writes.
 //  Without the port member the shipped empty click is unchanged.
+//
+//  261130-qyg: on a surface carrying the optional `onDuplicateStrokes`
+//  capability, Alt no longer deletes at the press — the press stages
+//  the shipped delete target and the RELEASE decides: crossed → the
+//  caller duplicates the captured set at the drag delta; sub-threshold
+//  → the shipped stroke delete. Alt is sticky (seen at the press, on
+//  any move, or only at the drop). Without the capability Alt keeps
+//  the shipped press-time delete byte-identically.
 // ============================================================
 
 import type { JSX, TargetedMouseEvent, TargetedPointerEvent } from 'preact';
@@ -100,6 +108,13 @@ interface ScriptDragGesture {
   readonly startX: number;
   readonly startY: number;
   started: boolean;
+  /**
+   * 261130-qyg: the press began under Alt on a duplicate-capable surface —
+   * a sub-threshold release is the shipped stroke delete.
+   */
+  readonly altAtPress: boolean;
+  /** 261130-qyg: Alt was seen at the press or on any move (sticky). */
+  altSeen: boolean;
 }
 
 interface ScriptTransformGesture {
@@ -179,6 +194,13 @@ export function ScriptStrokeOverlay(props: {
    * open the path edit); this surface only resolves the hit.
    */
   onStrokeDoubleClick?: (mutationId: number) => void;
+  /**
+   * 261130-qyg: the Alt+drag duplicate capability, same absent-means-no-
+   * behaviour law as `onTransformStrokes` — without it Alt keeps the shipped
+   * press-time delete. The handler receives the press-captured id array and
+   * the pixel delta of the drop; the overlay never rewrites the selection.
+   */
+  onDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;
   testId: string;
   badgeTestId: string;
   ghostTestId: string;
@@ -335,6 +357,30 @@ export function ScriptStrokeOverlay(props: {
     const toggleModifier = event.metaKey || event.ctrlKey;
     const hit = props.port.hitTestStroke(point, playFrame, size);
     const current = scriptSelectedStrokeIds.peek();
+    if (event.altKey && props.onDuplicateStrokes !== undefined) {
+      // 261130-qyg: a duplicate-capable surface cannot decide at the press —
+      // a drag follows or it does not. Stage the shipped delete target and let
+      // the release resolve: crossed → duplicate at the drag delta, otherwise
+      // the shipped stroke delete. No script write, no selection write, no
+      // delete at the press; an empty Alt press keeps the shipped early return.
+      if (hit === null) return;
+      gestureRef.current = {
+        kind: 'drag',
+        pointerId: event.pointerId,
+        mutationIds: current.has(hit) ? [...current] : [hit],
+        startX: point.x,
+        startY: point.y,
+        started: false,
+        altAtPress: true,
+        altSeen: true,
+      };
+      try {
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      } catch {
+        // A detached overlay cannot capture; the element still owns pointerup.
+      }
+      return;
+    }
     if (event.altKey) {
       if (hit === null) return;
       // Alt+click deletes the selection when the hit belongs to it, else the
@@ -387,6 +433,8 @@ export function ScriptStrokeOverlay(props: {
       startX: point.x,
       startY: point.y,
       started: false,
+      altAtPress: false,
+      altSeen: false,
     };
     // Own the pointer for the whole gesture: a drag that leaves the overlay
     // still streams its moves and ends here exactly once.
@@ -420,6 +468,9 @@ export function ScriptStrokeOverlay(props: {
     const point = canvasPointOf(event);
     const dxPx = point.x - gesture.startX;
     const dyPx = point.y - gesture.startY;
+    // 261130-qyg: Alt is STICKY — seen on any move, the release duplicates
+    // even if the key is up by the drop. Recorded before the threshold test.
+    if (gesture.kind === 'drag' && event.altKey) gesture.altSeen = true;
     if (!gesture.started) {
       if (Math.hypot(dxPx, dyPx) < DRAG_THRESHOLD_PX) return;
       gesture.started = true;
@@ -506,7 +557,23 @@ export function ScriptStrokeOverlay(props: {
       return;
     }
     clearScriptStrokeDrag();
-    if (!crossed) return;
+    if (!crossed) {
+      // 261130-qyg: a sub-threshold Alt press on a duplicate-capable surface
+      // is the shipped stroke DELETE, resolved at the press and fired here —
+      // the press had to wait to see whether a drag followed. Any other
+      // sub-threshold press is the shipped click (selection ran at the press).
+      if (gesture.altAtPress && props.onDuplicateStrokes !== undefined) {
+        props.onDeleteStrokes(gesture.mutationIds);
+      }
+      return;
+    }
+    // 261130-qyg: Alt makes the drop a DUPLICATE — sticky from the press, any
+    // move, or the drop itself. Without the capability the shipped move stands.
+    const duplicate = gesture.altSeen || event.altKey;
+    if (duplicate && props.onDuplicateStrokes !== undefined) {
+      props.onDuplicateStrokes(gesture.mutationIds, dxPx, dyPx);
+      return;
+    }
     props.onMoveStrokes(gesture.mutationIds, dxPx, dyPx);
   };
 

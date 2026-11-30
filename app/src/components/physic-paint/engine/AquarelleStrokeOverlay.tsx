@@ -68,6 +68,9 @@ export function AquarelleStrokeOverlay(props: {
   // 261024-mz5: supplied by the Studio — the handles render only when this
   // callback exists, so an adapter that cannot commit never shows them.
   onTransformStrokes: (mutationIds: readonly number[], transform: ScriptStrokeTransform) => void;
+  // 261130-qyg: the Alt+drag duplicate capability — forwarded RAW, so an
+  // adapter without it keeps the shared overlay's shipped press-time delete.
+  onDuplicateStrokes?: (mutationIds: readonly number[], dxPx: number, dyPx: number) => void;
 }): JSX.Element | null {
   const port: ScriptStrokeEditionPort = {
     ...aquarelleScriptStrokeEditionPort,
@@ -89,6 +92,7 @@ export function AquarelleStrokeOverlay(props: {
       onDeleteStrokes={props.onDeleteStrokes}
       onMoveStrokes={props.onMoveStrokes}
       onTransformStrokes={props.onTransformStrokes}
+      onDuplicateStrokes={props.onDuplicateStrokes}
       onStrokeDoubleClick={requestAquarellePathEdit}
       testId="aquarelle-stroke-overlay"
       badgeTestId="aquarelle-stroke-badge"

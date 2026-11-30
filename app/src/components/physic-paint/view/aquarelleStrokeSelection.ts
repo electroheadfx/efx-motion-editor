@@ -1209,6 +1209,59 @@ export function cloneAquarelleStrokeForDuplicate(
   };
 }
 
+/**
+ * 261130-qyg: the ONE anchor map a translated clone shares with the shipped
+ * whole-stroke move — anchors and every stored handle endpoint move, `kind`,
+ * `width` and the explicit `color` ride along verbatim (paint properties, never
+ * geometry), and only the handles the anchor STORED are mapped.
+ */
+function translateAnchorList(
+  anchors: readonly AquarelleAnchor[] | undefined,
+  dxUv: number,
+  dyUv: number,
+): readonly AquarelleAnchor[] | undefined {
+  if (anchors === undefined) return undefined;
+  return anchors.map((anchor) => ({
+    x: anchor.x + dxUv,
+    y: anchor.y + dyUv,
+    kind: anchor.kind,
+    ...(anchor.in !== undefined ? { in: { x: anchor.in.x + dxUv, y: anchor.in.y + dyUv } } : {}),
+    ...(anchor.out !== undefined ? { out: { x: anchor.out.x + dxUv, y: anchor.out.y + dyUv } } : {}),
+    ...(anchor.width !== undefined ? { width: anchor.width } : {}),
+    ...(anchor.color !== undefined ? { color: anchor.color } : {}),
+  }));
+}
+
+/**
+ * 261130-qyg: birth-offset a duplicate by a document-UV delta (the Alt+drag
+ * drop). Mirrors `translateAquarelleStrokesInScript`: points x/y, every anchor
+ * x/y and every stored in/out handle endpoint move; ticks, params, timestamp,
+ * playFrame and every texture key are untouched. Objects are REPLACED, never
+ * mutated — the source clone keeps its own graph. A zero or non-finite delta
+ * returns the SAME reference (the shipped move law for a no-op).
+ */
+export function translateClonedAquarelleStroke(
+  clone: AquarelleStroke,
+  dxUv: number,
+  dyUv: number,
+): AquarelleStroke {
+  if (!Number.isFinite(dxUv) || !Number.isFinite(dyUv)) return clone;
+  if (dxUv === 0 && dyUv === 0) return clone;
+  const nextAnchors = translateAnchorList(clone.anchors, dxUv, dyUv);
+  return {
+    ...clone,
+    points: clone.points.map((strokePoint) => ({
+      x: strokePoint.x + dxUv,
+      y: strokePoint.y + dyUv,
+      p: strokePoint.p,
+      tx: strokePoint.tx,
+      ty: strokePoint.ty,
+      tw: strokePoint.tw,
+    })),
+    ...(nextAnchors === undefined ? {} : { anchors: nextAnchors }),
+  };
+}
+
 /** quick 261116-u63: the Duplicate edit handle — one edit id, one id per clone. */
 export interface AquarelleCloneEdit {
   readonly editId: number;
@@ -1220,6 +1273,11 @@ export interface BeginAquarelleCloneEditOptions {
   readonly keyId?: string | null;
   /** Ordering-clock seam (tests inject; production keeps Date.now). */
   readonly now?: () => number;
+  /**
+   * 261130-qyg: the Alt+drag drop — each clone is born at source + this
+   * document-UV delta (one edit, same insertion law).
+   */
+  readonly translate?: { readonly dxUv: number; readonly dyUv: number };
 }
 
 /**
@@ -1276,10 +1334,14 @@ export function beginAquarelleCloneEdit(
   const stampBase = Math.max((options.now ?? Date.now)(), maxRecordedOrder + 1);
 
   const before = captureAquarelleSnapshot();
-  // INVARIANT 1 — allocate every clone id before the first record.
+  // INVARIANT 1 — allocate every clone id before the first record. 261130-qyg:
+  // the translated graph is the clone the allocator and the record seam see.
   const clones = sources.map((source, index) => {
     const clone = cloneAquarelleStrokeForDuplicate(source.stroke, stampBase + index);
-    return { source, clone, newId: allocateMutationId(clone) };
+    const placed = options.translate
+      ? translateClonedAquarelleStroke(clone, options.translate.dxUv, options.translate.dyUv)
+      : clone;
+    return { source, clone: placed, newId: allocateMutationId(placed) };
   });
 
   const keyAnchors = getAquarelleStrokeKeyAnchors();

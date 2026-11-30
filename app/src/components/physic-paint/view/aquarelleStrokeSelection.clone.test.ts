@@ -38,6 +38,7 @@ import {
   cloneAquarelleStrokeForDuplicate,
   restoreAquarelleEditSnapshot,
   setAquarelleScriptEditInFlight,
+  translateClonedAquarelleStroke,
 } from './aquarelleStrokeSelection';
 
 beforeEach(() => {
@@ -227,6 +228,153 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
     expect('curveMode' in clone).toBe(false);
     expect('vectorDrawn' in clone).toBe(false);
     expect('smoothRelief' in clone).toBe(false);
+  });
+});
+
+// 261130-qyg: the Alt+drag duplicate is born OFFSET. The translation mirrors
+// `translateAquarelleStrokesInScript`: points x/y, every anchor x/y and every
+// stored in/out handle endpoint move; ticks/params/timestamp/playFrame/kind/
+// width/colour/texture keys do not. Absent anchors stay absent.
+describe('translateClonedAquarelleStroke (261130-qyg)', () => {
+  it('moves points, anchors and stored handle endpoints — nothing else', () => {
+    const source = stroke({
+      points: [point(0.1, 0.2), point(0.3, 0.4)],
+      pointTicks: [0, 3],
+      playFrame: 9120,
+      timestamp: 100,
+      color: '#224466',
+      brushId: 'wc/round-medium',
+      params: { size: 12, water: 60, dry: 30 },
+      toolOverrides: { ...NEUTRAL_TOOL_OVERRIDES, aspect: 2 },
+      textureId: 'wc/texture-a',
+      textureRotation: 45,
+      diffusionFrames: 7,
+      anchors: [anchor(0.1, 0.2, { width: 1.8, color: '#112233' }), anchor(0.3, 0.4)],
+      curveMode: 'spline',
+      vectorDrawn: true,
+      smoothRelief: true,
+    });
+    const clone = cloneAquarelleStrokeForDuplicate(source, 1234);
+
+    const moved = translateClonedAquarelleStroke(clone, 0.25, -0.125);
+
+    expect(moved).not.toBe(clone);
+    expect(moved.points).toHaveLength(2);
+    expect(moved.points[0]!.x).toBeCloseTo(0.35, 12);
+    expect(moved.points[0]!.y).toBeCloseTo(0.075, 12);
+    expect(moved.points[1]!.x).toBeCloseTo(0.55, 12);
+    expect(moved.points[1]!.y).toBeCloseTo(0.275, 12);
+    // The per-point response fields ride along untouched.
+    for (const movedPoint of moved.points) {
+      expect([movedPoint.p, movedPoint.tx, movedPoint.ty, movedPoint.tw]).toEqual([1, 0, 0, 0]);
+    }
+    // Every anchor AND its stored handle endpoints move by the same delta.
+    expect(moved.anchors).toHaveLength(2);
+    expect(moved.anchors![0]!.x).toBeCloseTo(0.35, 12);
+    expect(moved.anchors![0]!.y).toBeCloseTo(0.075, 12);
+    expect(moved.anchors![0]!.in!.x).toBeCloseTo(0.34, 12);
+    expect(moved.anchors![0]!.in!.y).toBeCloseTo(0.075, 12);
+    expect(moved.anchors![0]!.out!.x).toBeCloseTo(0.36, 12);
+    expect(moved.anchors![1]!.x).toBeCloseTo(0.55, 12);
+    expect(moved.anchors![1]!.y).toBeCloseTo(0.275, 12);
+    // Anchor metadata survives: kind, width, colour.
+    expect(moved.anchors![0]!.kind).toBe('bezier');
+    expect(moved.anchors![0]!.width).toBe(1.8);
+    expect(moved.anchors![0]!.color).toBe('#112233');
+    // Everything recordable that is NOT geometry is untouched.
+    expect(moved.timestamp).toBe(clone.timestamp);
+    expect(moved.params).toEqual(clone.params);
+    expect(moved.pointTicks).toEqual(clone.pointTicks);
+    expect(moved.toolOverrides).toEqual(clone.toolOverrides);
+    expect(moved.playFrame).toBe(clone.playFrame);
+    expect(moved.tool).toBe(clone.tool);
+    expect(moved.color).toBe(clone.color);
+    expect(moved.brushId).toBe(clone.brushId);
+    expect(moved.textureId).toBe(clone.textureId);
+    expect(moved.textureRotation).toBe(clone.textureRotation);
+    expect(moved.diffusionFrames).toBe(clone.diffusionFrames);
+    expect(moved.curveMode).toBe(clone.curveMode);
+    expect(moved.vectorDrawn).toBe(clone.vectorDrawn);
+    expect(moved.smoothRelief).toBe(clone.smoothRelief);
+    expect('mutationId' in moved).toBe(false);
+    // The input clone is never mutated — the move REPLACES the graph.
+    expect(clone.points[0]!.x).toBe(0.1);
+    expect(clone.anchors![0]!.in!.x).toBeCloseTo(0.09, 12);
+  });
+
+  it('keeps an absent anchors key absent', () => {
+    const clone = cloneAquarelleStrokeForDuplicate(
+      stroke({ points: [point(0.5, 0.5)], playFrame: 9121 }),
+      7,
+    );
+    const moved = translateClonedAquarelleStroke(clone, 0.25, 0.125);
+
+    expect('anchors' in moved).toBe(false);
+    expect(moved.points[0]!.x).toBeCloseTo(0.75, 12);
+    expect(moved.points[0]!.y).toBeCloseTo(0.625, 12);
+  });
+
+  it('returns the SAME reference for a zero or non-finite delta', () => {
+    const clone = cloneAquarelleStrokeForDuplicate(
+      stroke({ points: [point(0.5, 0.5)] }),
+      7,
+    );
+    expect(translateClonedAquarelleStroke(clone, 0, 0)).toBe(clone);
+    expect(translateClonedAquarelleStroke(clone, Number.NaN, 0.25)).toBe(clone);
+    expect(translateClonedAquarelleStroke(clone, 0.25, Number.POSITIVE_INFINITY)).toBe(clone);
+  });
+});
+
+describe('beginAquarelleCloneEdit — born-offset duplicates (261130-qyg)', () => {
+  it('records the clone at source + translate in ONE edit; the source keeps its exact geometry', () => {
+    recordAquarelleStroke(13001, stroke({
+      points: [point(0.1, 0.2), point(0.3, 0.4)],
+      playFrame: 9122,
+      anchors: [anchor(0.2, 0.3, { width: 1.5 }), anchor(0.5, 0.6)],
+    }));
+    recordAquarelleStroke(13002, stroke({ points: [point(0.4, 0.4)], playFrame: 9122 }));
+    const sourceBefore = getRecordedAquarelleStroke(13001)!;
+    const frameBefore = frameIds(9122);
+
+    const edit = beginAquarelleCloneEdit(13001, allocator(13100), {
+      now: () => 5000,
+      translate: { dxUv: 0.25, dyUv: -0.125 },
+    });
+
+    expect(edit).not.toBeNull();
+    const clone = getRecordedAquarelleStroke(edit!.newIds[0]!)!;
+    expect(clone.points[0]!.x).toBeCloseTo(0.35, 12);
+    expect(clone.points[0]!.y).toBeCloseTo(0.075, 12);
+    expect(clone.points[1]!.x).toBeCloseTo(0.55, 12);
+    expect(clone.points[1]!.y).toBeCloseTo(0.275, 12);
+    expect(clone.anchors![0]!.x).toBeCloseTo(0.45, 12);
+    expect(clone.anchors![0]!.y).toBeCloseTo(0.175, 12);
+    expect(clone.anchors![0]!.in!.x).toBeCloseTo(0.19 + 0.25, 12);
+    expect(clone.anchors![0]!.out!.x).toBeCloseTo(0.21 + 0.25, 12);
+    expect(clone.anchors![1]!.x).toBeCloseTo(0.75, 12);
+    expect(clone.anchors![1]!.y).toBeCloseTo(0.475, 12);
+    expect(clone.anchors![0]!.width).toBe(1.5);
+    // The fresh clone owns the translated graph; the source is untouched.
+    expect(getRecordedAquarelleStroke(13001)).toBe(sourceBefore);
+    expect(sourceBefore.points[0]!.x).toBe(0.1);
+    expect(sourceBefore.anchors![0]!.in!.x).toBeCloseTo(0.19, 12);
+    expect(clone).not.toBe(sourceBefore);
+    // Fresh id, directly ABOVE its source, one edit.
+    expect(edit!.newIds[0]).not.toBe(13001);
+    expect(frameBefore).toEqual([13001, 13002]);
+    expect(frameIds(9122)).toEqual([13001, edit!.newIds[0], 13002]);
+    expect(restoreAquarelleEditSnapshot(edit!.editId, 'undo')).not.toBeNull();
+    expect(frameIds(9122)).toEqual([13001, 13002]);
+  });
+
+  it('leaves the clone in place when no translate is passed', () => {
+    recordAquarelleStroke(13201, stroke({ points: [point(0.2, 0.3)], playFrame: 9123 }));
+    const edit = beginAquarelleCloneEdit(13201, allocator(13210), { now: () => 5000 });
+
+    expect(edit).not.toBeNull();
+    const clone = getRecordedAquarelleStroke(edit!.newIds[0]!)!;
+    expect(clone.points[0]!.x).toBe(0.2);
+    expect(clone.points[0]!.y).toBe(0.3);
   });
 });
 
