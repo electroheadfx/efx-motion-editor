@@ -710,6 +710,34 @@ describe('wire validation of the vector fields (61-03 T-61-08)', () => {
     }
   })
 
+  it('round-trips the visibility marker and keeps an absent key absent (261130-rvr)', () => {
+    const hidden = makeStrokeEvent({ hidden: true })
+    const parsed = parse(serialize(hidden)) as StudioStroke<AquarelleStrokePayload>
+    expect(parsed).not.toBeNull()
+    expect(parsed.engine.hidden).toBe(true)
+    expect(parsed).toEqual(hidden)
+
+    const absent = makeStrokeEvent()
+    const absentParsed = parse(serialize(absent)) as StudioStroke<AquarelleStrokePayload>
+    expect('hidden' in absentParsed.engine).toBe(false)
+  })
+
+  it('refuses a present non-true visibility marker (261130-rvr)', () => {
+    const stroke = makeStrokeEvent()
+    // Present-must-be-true: every other present value refuses the event.
+    for (const bad of [false, 0, 'true', 1, null]) {
+      const raw = {
+        ...stroke,
+        engine: { ...stroke.engine, hidden: bad },
+      } as unknown as StudioStroke<AquarelleStrokePayload>
+      expect(() => parse(wrapStroke(raw))).not.toThrow()
+      expect(
+        classifyAquarellePayloadFailure(wrapStroke(raw)),
+        `value ${String(bad)}`,
+      ).toBe('malformed-engine-payload')
+    }
+  })
+
   it('parses to null when curveMode is not a member of the closed union (fail closed)', () => {
     const stroke = makeStrokeEvent()
     const raw = {

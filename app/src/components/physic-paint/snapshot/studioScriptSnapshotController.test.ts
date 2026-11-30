@@ -169,21 +169,24 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 
 /**
  * A SNAP v5 container whose watercolor body is a GENUINE AQTL v3 body:
- * the rotation presence byte is removed from a one-stroke, one-point buffer
- * and the header version/body length are corrected. This is the shape of every
- * snapshot written before quick 261116-inu, so the controller must restore it
- * instead of latching the save.
+ * the rotation presence byte AND the hidden presence byte are removed from a
+ * one-stroke, one-point buffer and the header version/body length are
+ * corrected. This is the shape of every snapshot written before
+ * quick 261116-inu, so the controller must restore it instead of latching the
+ * save.
  */
 function v3AqtlContainer(stroke: StudioStroke<AquarelleStrokePayload>): Uint8Array {
-  const v4 = encodeScriptTimelineBinary([stroke]);
-  const body = v4.subarray(24);
+  const current = encodeScriptTimelineBinary([stroke]);
+  const body = current.subarray(24);
   // One point and no trailing event: the point record ends the body, so the
-  // v4 rotation presence byte is the 21st byte from the end (1 + 4 + 16).
-  const rotationAt = body.length - 21;
-  const v3Body = new Uint8Array(body.length - 1);
+  // v5 hidden presence byte (quick 261130-rvr) is the 21st byte from the end
+  // (1 + 4 + 16) and the v4 rotation presence byte (quick 261116-inu) the
+  // 22nd. A genuine v3 body carries neither.
+  const rotationAt = body.length - 22;
+  const v3Body = new Uint8Array(body.length - 2);
   v3Body.set(body.subarray(0, rotationAt));
-  v3Body.set(body.subarray(rotationAt + 1), rotationAt);
-  const header = v4.slice(0, 24);
+  v3Body.set(body.subarray(rotationAt + 2), rotationAt);
+  const header = current.slice(0, 24);
   const headerView = new DataView(header.buffer, header.byteOffset, header.byteLength);
   headerView.setUint16(4, 3, true);
   headerView.setUint32(16, v3Body.length, true);
@@ -614,7 +617,7 @@ describe('studioScriptSnapshotController — SNAP v5 clean break (261027-klx)', 
 // ------------------------------------------------------------
 
 describe('studioScriptSnapshotController — retired AQTL body (WR-12)', () => {
-  it('AQTL_RETIRED: retires inner AQTL versions 1-2 and accepts v3 and v4', async () => {
+  it('AQTL_RETIRED: retires inner AQTL versions 1-2 and accepts v3 and the current version', async () => {
     // quick 261116-inu: v1/v2 predate the texture format and have no migration
     // reader, so they are named retirements, never watercolor corruption. v3
     // is READ (rotation-less predecessor), so it must never be called older.
@@ -631,9 +634,9 @@ describe('studioScriptSnapshotController — retired AQTL body (WR-12)', () => {
       expect(report.mock.calls[0]?.[0]).toBe(AQTL_RETIRED_NOTICE);
     }
 
-    // This fixture's body is v4-shaped (rotation byte present), so relabelling
-    // it v3 is corruption. The point of the assertion is that the failure is
-    // NOT the AQTL retirement notice any more.
+    // This fixture's body is v5-shaped (rotation and hidden presence bytes
+    // present), so relabelling it v3 is corruption. The point of the assertion
+    // is that the failure is NOT the AQTL retirement notice any more.
     {
       const bytes = retiredAqtlContainer(3);
       const { controller, read, report } = harness();
@@ -646,7 +649,7 @@ describe('studioScriptSnapshotController — retired AQTL body (WR-12)', () => {
     }
 
     // The current version is a valid body: the same fixture restores.
-    const currentBytes = retiredAqtlContainer(4);
+    const currentBytes = retiredAqtlContainer(5);
     const { controller, read, report } = harness();
     read.mockResolvedValue({
       ok: true,
@@ -675,7 +678,7 @@ describe('studioScriptSnapshotController — retired AQTL body (WR-12)', () => {
     expect(report).not.toHaveBeenCalled();
 
     // The latch stayed clear: a later edit is written, and the encoder
-    // upgrades the body to the current v4.
+    // upgrades the body to the current v5.
     recordAquarelleStroke(920, recordableAquarelleStroke(920, 0));
     setSignature('sig-after-v3-restore');
     await controller.saveNow();

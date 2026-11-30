@@ -35,8 +35,13 @@ import {
   markAquarelleStrokeDeleted,
   recordAquarelleStroke,
   resetAquarelleRecordState,
+  restoreAquarelleRecordTimeline,
   updateAquarelleStrokesHiddenInScript,
 } from './aquarelleRecordState';
+import {
+  decodeScriptTimelineBinary,
+  encodeScriptTimelineBinary,
+} from '../performance/scriptTimelineCodec';
 
 function point(x: number, y: number): AquarellePoint {
   return { x, y, p: 1, tx: 0, ty: 0, tw: 0 };
@@ -242,5 +247,37 @@ describe('261130-rvr isAquarelleEventRenderVisible', () => {
     expect(rendered.some(isAquarelleDryEvent)).toBe(true);
     expect(entryIndexOf(rendered, hidden)).toBe(-1);
     expect(entryIndexOf(rendered, visible)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('261130-rvr persistence round-trip', () => {
+  it('a hidden stroke survives AQTL save/decode and the reopen restore still hides it', () => {
+    const visible = 77061;
+    const hidden = 77062;
+    recordAquarelleStroke(visible, stroke(visible));
+    recordAquarelleStroke(hidden, stroke(hidden));
+    expect(updateAquarelleStrokesHiddenInScript([hidden], true)).toBe(1);
+
+    // Save: the recorded timeline through the AQTL codec.
+    const bytes = encodeScriptTimelineBinary(getRecordedAquarellePayloadTimeline());
+    const saved = decodeScriptTimelineBinary(bytes);
+
+    // Reopen: the decoded timeline seeds the record state.
+    restoreAquarelleRecordTimeline(saved);
+
+    const restoredHidden = getRecordedAquarelleStroke(hidden)!;
+    expect(restoredHidden.hidden).toBe(true);
+    const restoredVisible = getRecordedAquarelleStroke(visible)!;
+    expect(hasOwnHidden(restoredVisible)).toBe(false);
+
+    // The re-projection carries the marker into the payload and the render
+    // predicate scopes it; the full timeline still keeps both strokes.
+    const events = getRecordedAquarellePayloadTimeline();
+    expect(strokeEntryAt(events, hidden).engine.hidden).toBe(true);
+    expect(hasOwnHidden(strokeEntryAt(events, visible).engine)).toBe(false);
+    expect(entryIndexOf(events, hidden)).toBeGreaterThanOrEqual(0);
+    expect(entryIndexOf(events, visible)).toBeGreaterThanOrEqual(0);
+    expect(isAquarelleEventRenderVisible(strokeEntryAt(events, hidden))).toBe(false);
+    expect(isAquarelleEventRenderVisible(strokeEntryAt(events, visible))).toBe(true);
   });
 });

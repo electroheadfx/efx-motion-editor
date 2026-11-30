@@ -278,6 +278,36 @@ describe('studioScriptSnapshotCodec', () => {
     ).toEqual(bytes);
   });
 
+  it('round-trips the hidden-stroke marker (261130-rvr) and keeps the container at v5', () => {
+    const visible = fixtureStroke();
+    const base = fixtureStroke();
+    const hidden: StudioStroke<AquarelleStrokePayload> = {
+      ...base,
+      engine: { ...base.engine, hidden: true },
+    };
+    const bytes = encodeStudioScriptSnapshot({
+      ...IDENTITY,
+      watercolorEvents: [visible, hidden],
+    });
+    // The SNAP contract is unchanged: the marker rides the inner AQTL v5
+    // body, never a container-version bump.
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint16(4, true)).toBe(
+      STUDIO_SCRIPT_SNAPSHOT_VERSION,
+    );
+    expect(STUDIO_SCRIPT_SNAPSHOT_VERSION).toBe(5);
+
+    const decoded = decodeStudioScriptSnapshot(bytes, IDENTITY);
+    const decodedVisible = decoded.watercolorEvents[0] as StudioStroke<AquarelleStrokePayload>;
+    const decodedHidden = decoded.watercolorEvents[1] as StudioStroke<AquarelleStrokePayload>;
+    expect('hidden' in decodedVisible.engine).toBe(false);
+    expect(decodedHidden.engine.hidden).toBe(true);
+
+    // Re-encoding the decoded timeline is byte-stable — the whole container.
+    expect(
+      encodeStudioScriptSnapshot({ ...IDENTITY, watercolorEvents: decoded.watercolorEvents }),
+    ).toEqual(bytes);
+  });
+
   it('carries no brush body: the decoded result is exactly the watercolor container', () => {
     const decoded: StudioScriptSnapshotDecodeResult = decodeStudioScriptSnapshot(
       encodeFixture(),
@@ -414,27 +444,27 @@ describe('studioScriptSnapshotCodec', () => {
       'version 1',
     ).toBe('aqtl-retired');
     // v3 is read, so it must NOT be labelled a retirement. This fixture's body
-    // is v4-shaped (it carries the rotation byte), so relabelling it v3 is
-    // genuine corruption, not a retired payload.
+    // is v5-shaped (it carries the rotation and hidden presence bytes), so
+    // relabelling it v3 is genuine corruption, not a retired payload.
     expect(
       codeOf(() => decodeStudioScriptSnapshot(writeVersion(3), IDENTITY)),
       'version 3',
     ).toBe('watercolor');
 
-    // The CURRENT v4 body is not retired: patching an already-v4 fixture to
-    // version 4 is a no-op and decodes normally.
-    const current = decodeStudioScriptSnapshot(writeVersion(4), IDENTITY);
+    // The CURRENT v5 body is not retired: patching an already-v5 fixture to
+    // version 5 is a no-op and decodes normally.
+    const current = decodeStudioScriptSnapshot(writeVersion(5), IDENTITY);
     expect(current.watercolorEvents).toHaveLength(2);
 
     // WR-01: retirement is versions 1 and 2 ONLY. The inner codec raises
     // `unsupported-version` for every version it does not read (v1, v2 and
-    // anything above v4), so a wholesale mapping would mislabel a future body,
+    // anything above v5), so a wholesale mapping would mislabel a future body,
     // a pre-format body and a bit-flipped version word as a deliberate
     // retirement — and "predates the texture format" is factually backwards for
-    // a v5 body, while "the frame pixels are unchanged" steers the user away
+    // a v6 body, while "the frame pixels are unchanged" steers the user away
     // from genuine corruption.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(0), IDENTITY))).toBe('watercolor');
-    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(5), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(6), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(7), IDENTITY))).toBe('watercolor');
 
     // A genuinely corrupt body keeps the watercolor tag, and the container
