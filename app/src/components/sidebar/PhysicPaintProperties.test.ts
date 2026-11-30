@@ -37,8 +37,7 @@ describe('PhysicPaintProperties source contract', () => {
     expect(source).not.toContain('openPhysicPaintCanvas(');
   });
 
-  it('keeps Roto-only button copy and no success status log', () => {
-    expect(source).toContain("{opening ? 'Opening Roto paint...' : 'Roto paint'}");
+  it('keeps Roto-only copy and no success status log', () => {
     expect(source).not.toContain('Opened Roto paint');
     expect(source).not.toContain('setStatusMessage');
     expect(source).not.toContain('Opening Play paint');
@@ -59,7 +58,6 @@ describe('PhysicPaintProperties source contract', () => {
   it('keeps invalid context copy and readable button labels', () => {
     expect(source).toContain('Select a physics paint layer and frame first.');
     expect(source).toContain('disabled:opacity-50 disabled:cursor-not-allowed');
-    expect(source).toContain("{opening ? 'Opening Roto paint...' : 'Roto paint'}");
   });
 });
 
@@ -75,28 +73,65 @@ describe('Physics paint layer row surface (261006-dfy)', () => {
     expect(source).not.toContain('Rendered Output');
   });
 
-  it('splits double-click: body opens the Studio, name label never does', () => {
-    expect(source).toContain('onDblClick={handleRowBodyDoubleClick}');
-    expect(source).toContain('onDblClick={handleNameLabelDoubleClick}');
-    // 261008-ful UAT: the double-clickable body advertises the pointer cursor.
-    expect(source).toContain('rounded px-2 py-2 space-y-1 cursor-pointer');
-
-    const bodyHandler = source.slice(
-      source.indexOf('const handleRowBodyDoubleClick'),
-      source.indexOf('const handleNameLabelDoubleClick'),
-    );
-    expect(bodyHandler).toContain('handleOpenCanvas()');
-
-    const nameHandler = source.slice(
-      source.indexOf('const handleNameLabelDoubleClick'),
-      source.indexOf('const deleteCurrentRotoFrame'),
-    );
-    expect(nameHandler).toContain('stopPropagation');
-    expect(nameHandler).not.toContain('handleOpenCanvas');
-  });
-
   it('accents the row with the existing token, no literal hex', () => {
     expect(source).toContain("borderLeft: '2px solid var(--color-accent)'");
     expect(source).not.toContain('#2D5BE3');
+  });
+});
+
+describe('single-click card contract (261130-frh)', () => {
+  it('binds a single click on the card to the guarded open path', () => {
+    expect(source).not.toContain('onDblClick');
+    const cardClickCount = (source.match(/onClick=\{handleOpenCanvas\}/g) ?? []).length;
+    expect(cardClickCount).toBe(1);
+    // The inert-when-invalid rule AND the no-double-open/busy guard survive verbatim.
+    expect(source).toContain('if (!validContext || opening) return;');
+  });
+
+  it('retires the launch button and its busy label', () => {
+    expect(source).not.toContain("'Opening Roto paint...'");
+    expect(source).not.toContain(": 'Roto paint'");
+  });
+
+  it('reads Edit plus the live current frame', () => {
+    expect(source).toContain('>Edit<');
+    expect(source).not.toContain('Current frame');
+    expect(source).toContain('{currentFrame}');
+  });
+
+  it('moves the resting background to a class and keeps the accent border inline', () => {
+    expect(source).toContain('bg-(--sidebar-input-bg)');
+    expect(source).toContain("style={{ borderLeft: '2px solid var(--color-accent)' }}");
+  });
+
+  it('tints the hover orange only when valid and not opening', () => {
+    const hoverCount = (source.match(/hover:bg-\[#FF6633\]\/15/g) ?? []).length;
+    expect(hoverCount).toBe(1);
+    expect(source).toContain("validContext && !opening ? 'cursor-pointer hover:bg-[#FF6633]/15' : 'cursor-default'");
+  });
+
+  it('gates role, tab stop and keyboard activation on a valid context', () => {
+    expect(source).toContain("role={validContext ? 'button' : undefined}");
+    expect(source).toContain('tabIndex={validContext ? 0 : undefined}');
+    expect(source).toContain('onKeyDown={validContext ? handleCardKeyDown : undefined}');
+    expect(source).toContain('aria-busy');
+    expect(source).toContain("event.key === 'Enter'");
+    expect(source).toContain("event.key === ' '");
+  });
+
+  it('stops propagation exactly twice: the Delete Roto click and the card keydown', () => {
+    // The CanvasArea window-level Space handlers skip only INPUT/TEXTAREA/
+    // contentEditable, so the card keydown must stop Space or it would also
+    // toggle playback. Delete Roto stays a sibling and guards its own click.
+    const stopCount = (source.match(/stopPropagation/g) ?? []).length;
+    expect(stopCount).toBe(2);
+
+    const deleteIdx = source.indexOf('Delete Roto');
+    const deleteBlock = source.slice(source.lastIndexOf('<button', deleteIdx), source.indexOf('</button>', deleteIdx));
+    expect(deleteBlock).toContain('event.stopPropagation()');
+  });
+
+  it('keeps Delete Roto conditional on a frame that owns a roto frame', () => {
+    expect(source).toContain('hasCurrentRotoFrame ?');
   });
 });
