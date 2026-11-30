@@ -224,6 +224,19 @@ describe('261130-rvr isAquarelleEventRenderVisible', () => {
     expect(events.some(isAquarelleDryEvent)).toBe(true);
   });
 
+  it('is total: a bare stroke stub with no engine block renders, never crashes', () => {
+    // The Apply-bake diagnostic suites feed `{ kind: 'stroke', pts, ... }`
+    // stubs with no engine slot through the ONE render seam; no engine means
+    // no marker, so the stub renders (fail-open — no paint is dropped).
+    const stub = {
+      kind: 'stroke',
+      pts: [],
+      recordedOrder: 0,
+      ticks: 1,
+    } as unknown as AquarellePayloadEvent;
+    expect(isAquarelleEventRenderVisible(stub)).toBe(true);
+  });
+
   it('the frame read keeps the FULL timeline; the predicate scopes rendering', () => {
     const visible = 77051;
     const hidden = 77052;

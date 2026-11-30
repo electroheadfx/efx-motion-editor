@@ -2915,14 +2915,19 @@ export function getAquarelleEventsForFrame(
 /**
  * quick 261130-rvr: the ONE render-visibility predicate. Dry is a sheet
  * action (D-15) and always renders; a stroke renders unless its engine block
- * carries the `hidden: true` marker. RENDER consumers only — live replay,
- * the offscreen bake, the reveal tail and the live seed — filter through
- * this; record, listing, truth and copy paths keep the FULL timeline so a
- * hidden stroke stays selectable, undoable and reapplicable. Read-only.
+ * carries the `hidden: true` marker minted by
+ * `updateAquarelleStrokesHiddenInScript` above. RENDER consumers only — live
+ * replay, the offscreen bake, the reveal tail and the live seed — filter
+ * through this; record, listing, truth and copy paths keep the FULL timeline
+ * so a hidden stroke stays selectable, undoable and reapplicable. Read-only.
  */
 export function isAquarelleEventRenderVisible(event: AquarellePayloadEvent): boolean {
   if (isAquarelleDryEvent(event)) return true;
-  return (event.engine as AquarelleStrokePayload).hidden !== true;
+  // Total by design: the bake/diagnostic suites feed bare stroke stubs with no
+  // engine block (the payload type guarantees one, the fixtures cast), and a
+  // stub with no engine carries no marker — it renders rather than crashing
+  // the render seam (fail-open is safe here: no paint is ever dropped).
+  return (event as { engine?: AquarelleStrokePayload }).engine?.hidden !== true;
 }
 
 /**
