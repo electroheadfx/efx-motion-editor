@@ -52,7 +52,7 @@ test: `aquarelleLayerContract.test.ts` — new pin
   (RED before the fix: the live canvas had no eye-aware visibility state).
 expecting: RED before the fix; GREEN after adding the CSS-only hide of the live
   canvas while `!frozenCacheVisible && aquarelleSheetSeeded`.
-next_action: done — fix landed; live UAT rows below.
+next_action: done — fix landed and UAT approved live (2026-11-30).
 reasoning_checkpoint: The committed paint is inside the live sheet exactly when
   `aquarelleSheetSeeded` is true. Hiding it cannot be done by hiding the
   cached-base layer or unbinding the underlay (both already absent). The only
@@ -215,12 +215,11 @@ tdd_checkpoint: RED at 17:29:28 (1 failed / 32), GREEN at 17:29:38 (32/32).
   base (17:29:28, 1 failed / 32), GREEN after the fix (17:29:38, 32/32).
 - **verification:** `vitest run src/components/physic-paint/engine` — 21 files
   / 323 tests pass; `PhysicsPaintStudio.test.ts` — 461/461 pass;
-  `tsc --noEmit` clean. Live UAT (user runs the dev server — do NOT start it)
-  pending: (1) toggle off/on/off repeatedly on a first-visit key; (2) do the
-  same after a duplicate/move/delete and after a Re-render — the toggle must
-  hide/show the sheet every time; (3) selection boxes/curves remain visible
-  while the sheet is hidden; (4) save/export/reopen while the eye is off
-  produce the same pixels as with it on.
+  `tsc --noEmit` clean. Live UAT approved 2026-11-30 (user-run dev server):
+  repeat toggles on a first-visit key and after duplicate/move/delete/Re-render
+  hide/show the sheet every time; selection boxes/curves remain visible while
+  the sheet is hidden; save/export/reopen with the eye off match the eye-on
+  pixels.
 - **follow-ups (recorded, not changed — need live evidence):**
   1. ADOPT SHEET ≠ COMMITTED BASE for `authority-base` keys: the bake has no
      base input, so `adoptSheet` seeds a strokes-only sheet and hides the
