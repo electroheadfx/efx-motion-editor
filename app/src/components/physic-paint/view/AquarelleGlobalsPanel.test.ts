@@ -341,14 +341,28 @@ describe('AquarelleGlobalsPanel sliders (I-02)', () => {
     expect(/\bsize\b/i.test(text), 'found size text in panel').toBe(false);
   });
 
-  it('renders the Tool and Brush response rows, with no Tip multiplier chrome', () => {
+  it('renders value-only Tool and Brush response faces, with no Tip multiplier chrome', () => {
     const tree = renderPanel();
     const text = textContent(tree);
     // 2026-11-27: the panel now owns the response picker; the retired
-    // BrushResponsePanel instruction never comes back.
-    expect(text, 'the response row renders').toContain('Brush response');
-    expect(text).not.toContain('Select a brush to edit response');
+    // BrushResponsePanel instruction never comes back. quick 261130-i74: the
+    // triggers show the CURRENT VALUE alone — the control names ride the
+    // aria-labels, never the rendered text.
     const labels = collectLabels(tree);
+    expect(labels, 'the response control name rides the aria-label').toContain('Brush response');
+    expect(text, 'no visible Brush response label').not.toContain('Brush response');
+    expect(labels, 'the tool control name rides the aria-label').toContain('Tool');
+    expect(text).not.toContain('Select a brush to edit response');
+    const toolTrigger = findTestId(tree, 'aquarelle-tool-trigger');
+    expect(toolTrigger, 'the tool trigger must render').toBeTruthy();
+    expect(textContent(toolTrigger).trim(), 'the tool face is the value alone').toBe('Medium');
+    expect(toolTrigger!.props?.['aria-label']).toBe('Tool');
+    const responseTrigger = findTestId(tree, 'aquarelle-response-trigger');
+    expect(responseTrigger, 'the response trigger must render').toBeTruthy();
+    expect(textContent(responseTrigger).trim(), 'the response face is the value alone').toBe(
+      'Gouache Round',
+    );
+    expect(responseTrigger!.props?.['aria-label']).toBe('Brush response');
     expect(labels.some((l) => l === 'Tip'), 'Tip multiplier leaked in').toBe(false);
   });
 });
@@ -368,6 +382,28 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
       textContent(tree).indexOf('Reset'),
       'Reset precedes the dropdown',
     ).toBeLessThan(textContent(tree).indexOf('Medium'));
+  });
+
+  // quick 261130-i74: Reset takes the Studio's pressed-orange fill + glow while
+  // held (pure CSS :active) and returns to the resting text-button chrome on
+  // release. The rule rides the canvas action stack's shipped recipe.
+  it('carries the pressed-orange Reset rule (quick 261130-i74)', () => {
+    const tree = renderPanel();
+    const reset = findTestId(tree, 'aquarelle-params-reset');
+    expect(reset, 'Reset control must render').toBeTruthy();
+    const classes = String(reset!.props.class ?? '').split(/\s+/);
+    expect(classes, 'keeps the shared text-button chrome').toContain('physics-paint-text-button');
+    expect(classes, 'carries the pressed-state hook').toContain('aquarelle-params-reset');
+    const styles = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../physicsPaintStudio.css'),
+      'utf8',
+    );
+    const selector = '.physics-paint-text-button.aquarelle-params-reset:active:not(:disabled) {';
+    const start = styles.indexOf(selector);
+    expect(start, 'the pressed Reset rule must exist').toBeGreaterThanOrEqual(0);
+    const body = styles.slice(styles.indexOf('{', start) + 1, styles.indexOf('}', start));
+    expect(body).toContain('background: #f59e0b');
+    expect(body).toContain('rgba(245, 158, 11, 0.55)');
   });
 
   it('Reset restores the active medium record through setAquarelleParam and never writes size or lift', () => {
@@ -458,38 +494,50 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
 
 // Phase 64 (D-01/D-03/D-07) — the medium dropdown leads the Paint tab.
 describe('Phase 64 tool + response dropdowns', () => {
-  it('leads the panel with Reset, then the Tool row, then the Brush response row', () => {
+  it('leads the panel with Reset, then ONE Tool/response row of two equal columns', () => {
     const tree = renderPanel();
     const root = findTestId(tree, 'aquarelle-globals-panel');
     expect(root, 'panel root must render').toBeTruthy();
-    // 2026-11-27 (artist's live ruling): Reset opens the tab; the Tool row
-    // follows it, and the Brush response row sits under the Tool row.
+    // 2026-11-27 (artist's live ruling): Reset opens the tab. quick
+    // 261130-i74: the Tool and Brush response triggers share ONE row of two
+    // equal columns; the response wrapper lives INSIDE the tool row.
     const children = childrenOf(root!) as TestVNode[];
     expect(children[0]?.props?.['data-testid'], 'Reset is first').toBe(
       'aquarelle-params-reset',
     );
-    expect(children[1]?.props?.['data-testid'], 'the Tool row follows').toBe(
+    expect(children[1]?.props?.['data-testid'], 'the one Tool/response row follows').toBe(
       'aquarelle-tool-row',
     );
-    const trigger = findTestId(tree, 'aquarelle-tool-trigger');
-    expect(trigger, 'the trigger must render').toBeTruthy();
-    const text = textContent(trigger);
-    expect(text, 'the row names the control').toContain('Tool');
-    expect(text, 'the row names the active tool').toContain('Medium');
-    // The old "Medium … Medium" duplicate is retired: the value appears once.
-    expect((text.match(/Medium/g) ?? []), 'no duplicated value label').toHaveLength(1);
+    const row = children[1]!;
+    const rowStyle = (row.props.style ?? {}) as Record<string, unknown>;
+    expect(rowStyle.flexDirection, 'the row lays out horizontally').toBe('row');
+    expect(rowStyle.gap).toBe('8px');
+
+    const trigger = findTestId(row, 'aquarelle-tool-trigger');
+    expect(trigger, 'the Tool trigger lives inside the one row').toBeTruthy();
+    const responseRow = findTestId(row, 'aquarelle-response-row');
+    expect(responseRow, 'the response wrapper lives inside the one row').toBeTruthy();
+    // Equal columns: the tool trigger and the response wrapper each take one
+    // half of the row.
+    const triggerStyle = (trigger!.props.style ?? {}) as Record<string, unknown>;
+    expect(triggerStyle.flex, 'the tool column takes half the row').toBe('1 1 0');
+    expect(triggerStyle.minWidth).toBe(0);
+    const responseRowStyle = (responseRow!.props.style ?? {}) as Record<string, unknown>;
+    expect(responseRowStyle.flex, 'the response column takes the other half').toBe('1 1 0');
+    expect(responseRowStyle.minWidth).toBe(0);
+    expect(
+      children[2]?.props?.['data-testid'],
+      'no standalone response row sibling',
+    ).not.toBe('aquarelle-response-row');
+
+    const triggerText = textContent(trigger).trim();
+    expect(triggerText, 'the tool face is the active tool alone').toBe('Medium');
+    expect((triggerText.match(/Medium/g) ?? []), 'no duplicated value label').toHaveLength(1);
     const responseTrigger = findTestId(tree, 'aquarelle-response-trigger');
-    expect(responseTrigger, 'the response row must render').toBeTruthy();
-    expect(textContent(responseTrigger), 'the response row names the brush').toContain(
+    expect(responseTrigger, 'the response trigger must render').toBeTruthy();
+    expect(textContent(responseTrigger), 'the response face names the brush').toContain(
       'Gouache Round',
     );
-    const renderedRows = children.filter(
-      (child): child is TestVNode => typeof child === 'object' && child !== null,
-    );
-    const responseRowIndex = renderedRows.findIndex(
-      (child) => child.props?.['data-testid'] === 'aquarelle-response-row',
-    );
-    expect(responseRowIndex, 'the response row sits right under the Tool row').toBe(2);
   });
 
   it('renders the seven default-context rows below the dropdown in Matrix 2 order', () => {
@@ -819,12 +867,19 @@ describe('Brush response dropdown (2026-11-27)', () => {
     expect(ids, 'the selected watercolor response is listed').toContain('round');
   });
 
-  it('renders no response row for Water, Pen or Eraser', () => {
+  it('renders no response row for Water, Pen or Eraser — the Tool trigger fills the row', () => {
     for (const tool of ['water', 'pen', 'lift'] as const) {
       aquarelleActiveTool.value = tool;
       const tree = renderPanel();
       expect(findTestId(tree, 'aquarelle-response-row'), `${tool} owns no family`).toBeUndefined();
       expect(findTestId(tree, 'aquarelle-response-trigger'), `${tool} hides the trigger`).toBeUndefined();
+      const row = findTestId(tree, 'aquarelle-tool-row');
+      expect(row, `${tool} keeps the one row`).toBeTruthy();
+      const rowButtons = [...walk(row!)].filter((node) => node.type === 'button');
+      expect(rowButtons, `${tool}: the tool trigger stands alone`).toHaveLength(1);
+      expect(rowButtons[0]!.props?.['data-testid']).toBe('aquarelle-tool-trigger');
+      const style = (rowButtons[0]!.props.style ?? {}) as Record<string, unknown>;
+      expect(style.flex, `${tool}: the lone trigger fills the row`).toBe('1 1 0');
     }
   });
 });
@@ -1085,8 +1140,11 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
   function renderedSliders(): string[] {
     // The stepper's +/- buttons carry "Decrease X" / "Increase X" aria
     // labels; only the row labels themselves are under test here.
+    // quick 261130-i74: the Tool / Brush response triggers carry their control
+    // names on aria-label (value-only faces) — they are not slider rows.
     return collectOrderedLabels(renderPanel()).filter(
-      (label) => !/^(Decrease|Increase) /.test(label),
+      (label) =>
+        !/^(Decrease|Increase) /.test(label) && label !== 'Tool' && label !== 'Brush response',
     );
   }
 

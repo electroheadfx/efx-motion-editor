@@ -3,10 +3,13 @@
 //  dropdown, the context-driven parameter groups + Reset. This is the
 //  Paint-tab content.
 //
-//  Phase 64 (D-01/D-07/D-22): the panel LEADS with Reset, then the
-//  dropdown, then the tab's fixed top rows (Brush size supplied by the right
-//  panel, then Opacity for every bristle tool, then Grain), then the context
-//  groups.
+//  Phase 64 (D-01/D-07/D-22): the panel LEADS with Reset, then ONE row of
+//  two equal columns — the Tool dropdown and the Brush response dropdown —
+//  then the tab's fixed top rows (Brush size supplied by the right panel,
+//  then Opacity for every bristle tool, then Grain), then the context
+//  groups. quick 261130-i74: each trigger's face is its CURRENT VALUE alone
+//  (the control names ride aria-label), and the tool trigger fills the whole
+//  row when the response control is absent.
 //  2026-11-27 (artist's live ruling): the Medium dropdown becomes the
 //  five-tool selector (Medium · Watercolor · Water · Pen · Eraser) with
 //  a single label, and a second dropdown below it picks the BRUSH
@@ -275,7 +278,7 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         type="button"
         data-testid="aquarelle-params-reset"
         onClick={onReset}
-        class="physics-paint-text-button"
+        class="physics-paint-text-button aquarelle-params-reset"
         style={{
           display: 'block',
           width: '100%',
@@ -284,7 +287,15 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         Reset
       </button>
 
-      <div class="physics-paint-option-row" data-testid="aquarelle-tool-row">
+      <div
+        class="physics-paint-option-row"
+        data-testid="aquarelle-tool-row"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'stretch',
+          gap: '8px',
+        }}
+      >
         <button
           type="button"
           data-testid="aquarelle-tool-trigger"
@@ -292,18 +303,59 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           class="physics-paint-text-button"
           aria-haspopup="menu"
           aria-expanded={toolMenuOpen}
+          aria-label="Tool"
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            width: '100%',
+            justifyContent: 'center',
+            flex: '1 1 0',
+            minWidth: 0,
             gap: '8px',
           }}
           onClick={toggleToolMenu}
         >
-          <span>Tool</span>
-          <span data-testid="aquarelle-tool-name">{AQUARELLE_TOOL_LABELS[activeTool]}</span>
+          <span
+            data-testid="aquarelle-tool-name"
+            style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          >
+            {AQUARELLE_TOOL_LABELS[activeTool]}
+          </span>
         </button>
+        {shownResponse !== undefined ? (
+          <div
+            data-testid="aquarelle-response-row"
+            style={{
+              display: 'flex',
+              flex: '1 1 0',
+              minWidth: 0,
+            }}
+          >
+            <button
+              type="button"
+              data-testid="aquarelle-response-trigger"
+              data-aquarelle-popover-trigger
+              class="physics-paint-text-button"
+              aria-haspopup="menu"
+              aria-expanded={responseMenuOpen}
+              aria-label="Brush response"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                width: '100%',
+                gap: '8px',
+              }}
+              onClick={toggleResponseMenu}
+            >
+              <span
+                data-testid="aquarelle-response-name"
+                style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {shownResponse.name}
+              </span>
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {toolMenuOpen && toolMenuAnchor !== null ? (
@@ -359,30 +411,6 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
               );
             })}
           </div>
-        </div>
-      ) : null}
-
-      {shownResponse !== undefined ? (
-        <div class="physics-paint-option-row" data-testid="aquarelle-response-row">
-          <button
-            type="button"
-            data-testid="aquarelle-response-trigger"
-            data-aquarelle-popover-trigger
-            class="physics-paint-text-button"
-            aria-haspopup="menu"
-            aria-expanded={responseMenuOpen}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              gap: '8px',
-            }}
-            onClick={toggleResponseMenu}
-          >
-            <span>Brush response</span>
-            <span data-testid="aquarelle-response-name">{shownResponse.name}</span>
-          </button>
         </div>
       ) : null}
 

@@ -3903,6 +3903,16 @@ button.destructive {
   color: #a8b1ba !important;
 }
 
+/* quick 261130-i74: the Paint tab's Reset takes the Studio pressed-orange
+   fill + amber ring + glow while held (the canvas action stack's recipe),
+   back to the resting text-button chrome on release. */
+.physics-paint-text-button.aquarelle-params-reset:active:not(:disabled) {
+  border-color: #fbbf24;
+  background: #f59e0b;
+  color: #241a05;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6), 0 0 14px rgba(245, 158, 11, 0.55);
+}
+
 /* quick 261130-i74: the Studio SliderStepper bar variant (studioBar opt-in).
    SliderStepper writes the cell geometry inline; the resting chrome and the
    pressed orange (the canvas action stack's recipe) land here. The hover and

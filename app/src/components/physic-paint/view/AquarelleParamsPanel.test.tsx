@@ -280,11 +280,13 @@ describe('AquarelleParamsPanel owns the response picker, not a response block (I
     const text = textContent(tree);
     // 2026-11-27 (artist's live ruling): the response picker joins the Paint
     // tab. The retired I-02 collapsible and its placeholder never come back.
-    expect(text, 'the response picker renders').toContain('Brush response');
+    // quick 261130-i74: the trigger face is the value alone — the control name
+    // rides the aria-label.
+    const labels = collectLabels(tree);
+    expect(labels, 'the response picker renders').toContain('Brush response');
     expect(text, 'response placeholder stays retired').not.toContain(
       'Select a brush to edit response',
     );
-    const labels = collectLabels(tree);
     expect(labels.some((l) => l === 'Tip'), 'Tip multiplier must leave this panel').toBe(false);
     expect(labels.some((l) => l === 'Wet round'), 'Wet round multiplier must leave this panel').toBe(false);
   });
