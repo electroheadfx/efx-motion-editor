@@ -477,6 +477,9 @@ export function hitTestAquarelleStroke(
     if (isAquarelleStrokeDeleted(mutationId)) continue;
     if ((stroke.playFrame ?? 0) !== playFrame) continue;
     if (!matchesAquarelleStrokeFilter(stroke, filter)) continue;
+    // quick 261130-rvr: a hidden stroke is not a canvas target — a press
+    // passes through to the next visible stroke underneath (or nothing).
+    if (stroke.hidden === true) continue;
     const pointsPx = aquarelleStrokePointsPx(stroke, size);
     // 261029-eur: a lift's click target is the drawn ribbon's maximum support
     // (an aspect > 1 tip reaches past the bare footprint radius on its wide
@@ -654,6 +657,9 @@ export function lassoSelectAquarelleStrokes(
   if (loopPx.length < LASSO_MIN_LOOP_POINTS) return [];
   const out: number[] = [];
   for (const entry of listSelectableAquarelleStrokes(playFrame, size, filter)) {
+    // quick 261130-rvr: hidden strokes stay listed but are never lasso
+    // targets — the modal row is their only handle.
+    if (entry.hidden === true) continue;
     const stroke = getRecordedAquarelleStroke(entry.mutationId);
     if (!stroke) continue;
     const pointsPx = aquarelleStrokePointsPx(stroke, size);

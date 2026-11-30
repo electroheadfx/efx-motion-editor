@@ -260,6 +260,7 @@ import {
   getRecordedAquarelleStroke,
   hasAquarellePaintScriptForFrame,
   hasAquarelleScriptForFrame,
+  isAquarelleEventRenderVisible,
   purgeAllAquarelleKeyScripts,
   purgeAquarelleFrameScript,
   recordAquarelleStroke,
@@ -4672,7 +4673,9 @@ export function PhysicsPaintStudio() {
       sourceDisplayFrame: input.canonicalStart,
       sourceRevision: 0,
       brushes: [],
-      aquarelleEvents: input.events,
+      // quick 261130-rvr: render scope only — a hidden stroke never reaches a
+      // reveal-tail bake; the recorded timeline stays full everywhere else.
+      aquarelleEvents: input.events.filter(isAquarelleEventRenderVisible),
     };
     return renderRevealTailFrames({
       layerId: launch.layerId,
@@ -11006,18 +11009,22 @@ export function PhysicsPaintStudio() {
   );
 
   // LIVE-SEED (2026-11-21): the committed frame script, transformed EXACTLY
-  // as `applyAquarelleTimeline` transforms it for the commit bake — vector
-  // strokes re-gridded to their draw-time cadence, Dry events cloned in
-  // order. The live sheet replays this list, so the seed can only ever equal
-  // the commit it is reproducing. Identity-stable getter (the mount memo
-  // contract); the event list is read at seed time, never carried.
+  // as `applyAquarelleTimeline` transforms it for the commit bake — the
+  // render-visible events (quick 261130-rvr: hidden strokes filtered through
+  // the ONE predicate, exactly like the seam), vector strokes re-gridded to
+  // their draw-time cadence, Dry events cloned in order. The live sheet
+  // replays this list, so the seed can only ever equal the commit it is
+  // reproducing. Identity-stable getter (the mount memo contract); the event
+  // list is read at seed time, never carried.
   // 2026-11-22: by FRAME. The layer reads the frame it is LEAVING to stamp
   // the sheet cache, so the getter must not fall back to the launch frame.
   const getAquarelleSeedEvents = useCallback(
     (frame: number) =>
-      getAquarelleEventsForFrame(frame).map((event) =>
-        isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event),
-      ),
+      getAquarelleEventsForFrame(frame)
+        .filter(isAquarelleEventRenderVisible)
+        .map((event) =>
+          isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event),
+        ),
     [],
   );
 

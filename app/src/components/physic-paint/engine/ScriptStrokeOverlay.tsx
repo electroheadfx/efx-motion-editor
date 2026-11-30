@@ -621,6 +621,11 @@ export function ScriptStrokeOverlay(props: {
         }}
       >
         {strokes.map((entry) => {
+          // quick 261130-rvr: a hidden stroke has no canvas presence — the
+          // modal row is its only handle. The guard runs FIRST so no
+          // selection/ghost/wireframe work happens for a mark that never
+          // draws (the modal row can still select it).
+          if (entry.hidden === true) return null;
           const isSelected = selectedIds.has(entry.mutationId);
           // Every selected stroke renders as the GHOST during a drag: its
           // polyline and bbox translated by the live drag offset. No engine
