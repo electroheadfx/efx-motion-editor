@@ -979,10 +979,15 @@ function normalizeAquarelleMutationIds(ids: number | readonly number[]): number[
  */
 export function beginAquarelleDeleteEdit(
   mutationIds: number | readonly number[],
+  options?: { readonly ownsEditGate?: boolean },
 ): number | null {
   // A delete/apply must never leave a drag ghost behind.
   clearAquarelleStrokeDrag();
-  if (aquarelleScriptEditInFlight) return null;
+  // 261130 (studio-delete-stroke-reappear): the delete handler opens the
+  // shared edit gate BEFORE its durable-base recovery, so the delete's OWN
+  // begin must not read that gate as a competing edit. Every other script
+  // edit still refuses while any edit is in flight.
+  if (!options?.ownsEditGate && aquarelleScriptEditInFlight) return null;
   const ids = normalizeAquarelleMutationIds(mutationIds);
   if (ids.length === 0) return null;
   const before = captureAquarelleSnapshot();

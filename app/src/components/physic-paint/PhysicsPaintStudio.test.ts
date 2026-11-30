@@ -3363,7 +3363,7 @@ describe('261022-pim aquarelle delete undo wiring', () => {
 
   it('records the edit as one aquarelle-script command only after the re-bake succeeds', () => {
     expect(deleteHandlerStart).toBeGreaterThan(-1);
-    expect(deleteHandler).toContain('const editId = beginAquarelleDeleteEdit(frameIds);');
+    expect(deleteHandler).toContain('const editId = beginAquarelleDeleteEdit(frameIds, { ownsEditGate: true });');
     expect(deleteHandler).not.toContain('deleteAquarelleStrokeForEdit');
 
     // 261022-pim: the re-bake reads the RECORDED timeline, never the live
@@ -3612,7 +3612,7 @@ describe('261130 delete recovers the durable base before it mutates the script',
 
     const gateSite = deleteHandler.indexOf('setAquarelleDeleteInFlight(true);');
     const ensureSite = deleteHandler.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
-    const beginSite = deleteHandler.indexOf('const editId = beginAquarelleDeleteEdit(frameIds);');
+    const beginSite = deleteHandler.indexOf('const editId = beginAquarelleDeleteEdit(frameIds, { ownsEditGate: true });');
 
     expect(gateSite, 'the delete gate opens first').toBeGreaterThan(-1);
     expect(ensureSite, 'the recovery still runs').toBeGreaterThan(-1);
@@ -3644,7 +3644,7 @@ describe('261130 delete recovers the durable base before it mutates the script',
     const ensureSite = deleteHandler.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
     const draftSite = deleteHandler.indexOf('draft = draftMode.peek();');
     const selectSite = deleteHandler.indexOf('selectWasOn = aquarelleSelectMode.peek();');
-    const beginSite = deleteHandler.indexOf('const editId = beginAquarelleDeleteEdit(frameIds);');
+    const beginSite = deleteHandler.indexOf('const editId = beginAquarelleDeleteEdit(frameIds, { ownsEditGate: true });');
     expect(draftSite, 'Draft is read after the await').toBeGreaterThan(ensureSite);
     expect(draftSite, 'Draft is read before the mutation').toBeLessThan(beginSite);
     expect(selectSite, 'the pre-close surface state is still captured').toBeGreaterThan(ensureSite);
@@ -6340,7 +6340,7 @@ describe('quick 261101-o2m — review fixes: guarded track switch, delete close 
     // The surface state is captured AFTER the base recovery (Draft can change
     // during that await) and BEFORE the begin can auto-close the sheet.
     const selectReadAt = del.indexOf('selectWasOn = aquarelleSelectMode.peek();');
-    const beginAt = del.indexOf('const editId = beginAquarelleDeleteEdit(frameIds);');
+    const beginAt = del.indexOf('const editId = beginAquarelleDeleteEdit(frameIds, { ownsEditGate: true });');
     expect(selectReadAt, 'the pre-close surface state is captured').toBeGreaterThan(-1);
     expect(beginAt).toBeGreaterThan(selectReadAt);
     // 261130: the gate now opens at the gesture, BEFORE the recovery, so the

@@ -23,6 +23,7 @@ import {
 import {
   beginAquarelleDeleteEdit,
   restoreAquarelleEditSnapshot,
+  setAquarelleScriptEditInFlight,
 } from './aquarelleStrokeSelection';
 
 function point(x: number, y: number): AquarellePoint {
@@ -141,6 +142,32 @@ describe('261022-pim aquarelle delete edit snapshots', () => {
     expect(restored[restored.length - 3]).toBe(tail[0]);
     expect(restored[restored.length - 2]).toBe(tail[1]);
     expect(restored[restored.length - 1]).toBe(tail[2]);
+  });
+
+  // 261130 (studio-delete-stroke-reappear follow-up): the delete handler opens
+  // the shared edit gate BEFORE its durable-base recovery. Its own begin must
+  // not read that gate as a competing edit, or every delete silently no-ops.
+  it('a competing script edit still refuses the begin', () => {
+    recordAquarelleStroke(7401, stroke(7401));
+    setAquarelleScriptEditInFlight(true);
+    try {
+      expect(beginAquarelleDeleteEdit(7401)).toBeNull();
+      expect(isAquarelleStrokeDeleted(7401)).toBe(false);
+    } finally {
+      setAquarelleScriptEditInFlight(false);
+    }
+  });
+
+  it('accepts the begin when the caller declares it owns the edit gate', () => {
+    recordAquarelleStroke(7501, stroke(7501));
+    setAquarelleScriptEditInFlight(true);
+    try {
+      const editId = beginAquarelleDeleteEdit(7501, { ownsEditGate: true });
+      expect(editId).not.toBeNull();
+      expect(isAquarelleStrokeDeleted(7501)).toBe(true);
+    } finally {
+      setAquarelleScriptEditInFlight(false);
+    }
   });
 
   it('a stale snapshot is refused', () => {

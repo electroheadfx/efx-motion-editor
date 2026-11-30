@@ -9448,15 +9448,38 @@ export function PhysicsPaintStudio() {
   // bake, pill, publish, display reconcile). Guards are peek-only: the
   // handler must not subscribe the Studio body.
   const handleAquarelleDeleteStrokes = useCallback((ids: readonly number[]) => {
-    if (isPhysicalMutationLocked()) return;
-    if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return;
-    if (rotoTimelineModel.currentCell.peek().kind !== 'real') return;
-    if (isAquarelleDeleteInFlight()) return;
+    // A delete that vanishes without a word is the one outcome this flow must
+    // never produce, so every refusal below names its reason in the capsule.
+    const refuseDelete = (reason: string) => {
+      setLastError(reason);
+      setApplyMessage(reason);
+      setApplyStatus('error');
+      scriptApplyRefusalOwnedRef.current = true;
+    };
+    const playFrame = launchContextRef.current?.startFrame ?? 0;
+    if (isPhysicalMutationLocked()) {
+      refuseDelete('Delete blocked — the frame is locked while another edit is in flight.');
+      return;
+    }
+    if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) {
+      refuseDelete('Delete blocked — a script apply is still running.');
+      return;
+    }
+    if (rotoTimelineModel.currentCell.peek().kind !== 'real') {
+      refuseDelete(`Delete blocked — frame ${playFrame} is not a real key.`);
+      return;
+    }
+    if (isAquarelleDeleteInFlight()) {
+      refuseDelete('Delete blocked — a delete is already in progress.');
+      return;
+    }
     // Stale ids never leak across frames: keep only live strokes of the
     // current edit frame before the batch edit.
-    const playFrame = launchContextRef.current?.startFrame ?? 0;
     const frameIds = aquarelleStrokesOnFrame(ids, playFrame);
-    if (frameIds.length === 0) return;
+    if (frameIds.length === 0) {
+      refuseDelete(`Delete blocked — no selected stroke belongs to edit frame ${playFrame}.`);
+      return;
+    }
     // 261130 (studio-delete-stroke-reappear): the shared edit gate opens
     // BEFORE the durable-base recovery, so the whole delete — recovery
     // included — is single-flight.
@@ -9500,8 +9523,13 @@ export function PhysicsPaintStudio() {
         selectWasOn = aquarelleSelectMode.peek();
         // One delete = one edit with before/after script snapshots. The ledger
         // records it only after the re-bake succeeds (Task 3).
-        const editId = beginAquarelleDeleteEdit(frameIds);
-        if (editId === null) return;
+        // 261130: this handler already opened the shared edit gate for the
+        // durable-base recovery above, so the begin must not reject its own gate.
+        const editId = beginAquarelleDeleteEdit(frameIds, { ownsEditGate: true });
+        if (editId === null) {
+          refuseDelete('Delete blocked — the recorded script did not accept the stroke removal.');
+          return;
+        }
         // 261101-o2m (WR-02): the begin ALREADY mutated the script (and may
         // have closed the sheet). Mark the divergence dirty SYNCHRONOUSLY with
         // the commit — the close exit's settle is refused by the gate held
