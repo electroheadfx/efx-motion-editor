@@ -1008,3 +1008,91 @@ describe('62-UAT vertex colour row in the Curve tab', () => {
     expect(dialogSource).toContain('selectedStrokeColor');
   });
 });
+
+// ============================================================
+//  quick 261130-k7o — the third Colors select in the List tab.
+//
+//  A display-only filter derived from the TIP-filtered rows: its
+//  entries are the distinct recorded colours (first-appearance,
+//  case-insensitive), its chip paints the EFFECTIVE colour, and
+//  it never writes the type filter. Platform note: a native HTML
+//  option cannot paint a swatch in a WKWebView menu, so the chip
+//  beside the select carries the colour — no custom listbox.
+// ============================================================
+
+describe('quick 261130-k7o — the Colors select in the List tab', () => {
+  const COLOR_FILTER_TESTID = 'data-testid="stroke-settings-color-filter"';
+  const SWATCH_TESTID = 'data-testid="stroke-settings-color-filter-swatch"';
+
+  function fineFiltersRegion(): string {
+    return regionOf(
+      dialogSource,
+      'data-testid="stroke-settings-fine-filters"',
+      'data-testid="stroke-settings-list-summary"',
+    );
+  }
+
+  it('mounts the swatch chip and the select once, after the tip select', () => {
+    expect(countOf(dialogSource, COLOR_FILTER_TESTID)).toBe(1);
+    expect(countOf(dialogSource, SWATCH_TESTID)).toBe(1);
+    const tipAt = dialogSource.indexOf('data-testid="stroke-settings-tip-filter"');
+    const swatchAt = dialogSource.indexOf(SWATCH_TESTID);
+    const colorAt = dialogSource.indexOf(COLOR_FILTER_TESTID);
+    expect(tipAt).toBeGreaterThan(-1);
+    expect(swatchAt).toBeGreaterThan(tipAt);
+    expect(colorAt).toBeGreaterThan(swatchAt);
+  });
+
+  it('renders only when the rows carry more than one colour (the tip rule)', () => {
+    const fine = fineFiltersRegion();
+    expect(fine).toContain('{colorOptions.length > 1 ? (');
+  });
+
+  it('derives options → effective colour → rows, read-only', () => {
+    expect(dialogSource).toContain(
+      'const strokeColorFilter = aquarelleStrokeColorFilter.value;',
+    );
+    expect(dialogSource).toContain('const colorOptions = listStrokeColorOptions(tipRows);');
+    expect(dialogSource).toContain(
+      'const effectiveColor = resolveStrokeColorFilter(strokeColorFilter, colorOptions);',
+    );
+    expect(dialogSource).toContain('color: effectiveColor');
+    // No render-body write: the select's onChange is the only write site.
+    expect(countOf(dialogSource, 'setAquarelleStrokeColorFilter(')).toBe(1);
+    const fine = fineFiltersRegion();
+    expect(fine).toContain('value={effectiveColor}');
+    expect(fine).toContain(
+      'onChange={(event) => setAquarelleStrokeColorFilter(event.currentTarget.value)}',
+    );
+    expect(fine).toContain('<option value="all">{ALL_COLOR_FILTER_LABEL}</option>');
+    expect(fine).toContain('<option key={color} value={color}>{color}</option>');
+    expect(fine).toContain("effectiveColor === 'all' ? 'transparent' : effectiveColor");
+  });
+
+  it('keeps the type filter read-only and the platform note in the guardrail', () => {
+    expect(dialogSource).toContain('aquarelleStrokeTypeFilter.value');
+    expect(dialogSource).not.toContain('setAquarelleStrokeTypeFilter(');
+    const fine = fineFiltersRegion();
+    expect(fine).toContain('WKWebView');
+    // The shipped not-a-color-control pin stays green: the new testid only
+    // continues past `color`, never closes it with a quote.
+    expect(dialogSource).not.toContain('data-testid="stroke-settings-color"');
+  });
+
+  it('imports the colour pair and the model helpers', () => {
+    const selectionImport = regionOf(
+      dialogSource,
+      'import {\n  aquarelleStrokeSettingsDismissed,',
+      "} from './aquarelleStrokeSelection';",
+    );
+    expect(selectionImport).toContain('aquarelleStrokeColorFilter');
+    expect(selectionImport).toContain('setAquarelleStrokeColorFilter');
+    const modelImport = regionOf(
+      dialogSource,
+      'import {\n  ALL_COLOR_FILTER_LABEL,',
+      "} from './strokeSettingsModel';",
+    );
+    expect(modelImport).toContain('listStrokeColorOptions,');
+    expect(modelImport).toContain('resolveStrokeColorFilter,');
+  });
+});

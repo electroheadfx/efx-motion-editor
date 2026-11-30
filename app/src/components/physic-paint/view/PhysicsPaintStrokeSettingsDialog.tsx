@@ -6,6 +6,7 @@ import { CopyPlus, Eye, EyeOff, SlidersHorizontal, Spline, SplinePointer, Trash2
 import { SliderStepper } from '../../shared/SliderStepper';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import {
+  ALL_COLOR_FILTER_LABEL,
   ALL_TIP_FILTER_LABEL,
   ALL_TOOL_FILTER_LABEL,
   ANCHOR_COLOR_EMPTY_READING,
@@ -33,6 +34,7 @@ import {
   filterStrokeListRows,
   geometryMoveDelta,
   geometryTransform,
+  listStrokeColorOptions,
   listStrokeTipOptions,
   listStrokeToolOptions,
   matchesStrokeTypeFilter,
@@ -44,6 +46,7 @@ import {
   readPaintSeedVariation,
   resolveAnchorWidthTarget,
   resolvePathEditGate,
+  resolveStrokeColorFilter,
   resolveStrokeListRange,
   resolveStrokeSettingsOpen,
   resolveStrokeTipFilter,
@@ -84,11 +87,13 @@ import {
 } from './floatingSheetStack';
 import {
   aquarelleStrokeSettingsDismissed,
+  aquarelleStrokeColorFilter,
   aquarelleStrokeTipFilter,
   aquarelleStrokeToolFilter,
   aquarelleStrokeTypeFilter,
   selectAquarelleStroke,
   setAquarelleStrokeSelection,
+  setAquarelleStrokeColorFilter,
   setAquarelleStrokeTipFilter,
   setAquarelleStrokeToolFilter,
   toggleAquarelleStrokeSelection,
@@ -452,6 +457,8 @@ export function PhysicsPaintStrokeSettingsDialog({
   // stored filter the rows do not offer renders All without a state write.
   const strokeToolFilter = aquarelleStrokeToolFilter.value;
   const strokeTipFilter = aquarelleStrokeTipFilter.value;
+  // quick 261130-k7o: the third finer filter — display-only, same contract.
+  const strokeColorFilter = aquarelleStrokeColorFilter.value;
   // 261101-mvg: the "Preview stroke size" switch. A session-only VIEW
   // preference (never a document edit, never undoable) read by this header
   // leaf and the overlay leaf — never the Studio render body.
@@ -645,8 +652,22 @@ export function PhysicsPaintStrokeSettingsDialog({
     strokeTipFilter,
     tipOptions.map((option) => option.brushId),
   );
+  // quick 261130-k7o: colour options derive from the TIP-filtered rows (one
+  // level up only), so the 4-level chain stays acyclic and never offers an
+  // empty combination. Each effective value is resolved read-only.
+  const tipRows = filterStrokeListRows(typeRows, {
+    tool: effectiveTool,
+    tip: effectiveTip,
+    color: 'all',
+  });
+  const colorOptions = listStrokeColorOptions(tipRows);
+  const effectiveColor = resolveStrokeColorFilter(strokeColorFilter, colorOptions);
   const listRows = sortStrokesTopmostFirst(
-    filterStrokeListRows(typeRows, { tool: effectiveTool, tip: effectiveTip, color: 'all' }),
+    filterStrokeListRows(typeRows, {
+      tool: effectiveTool,
+      tip: effectiveTip,
+      color: effectiveColor,
+    }),
   );
   // 261101-jmm: the Shift range walks the DISPLAYED order, so the ids are read
   // from the rendered rows (never from the selection's insertion order).
@@ -1182,7 +1203,14 @@ export function PhysicsPaintStrokeSettingsDialog({
                     never overrides, the type filter. Guardrail — never import or
                     call `setAquarelleStrokeTypeFilter` here: that setter prunes
                     the selection and owns the global filter behind hit-testing,
-                    the overlay, Select-All and the top-bar Edit switch. */}
+                    the overlay, Select-All and the top-bar Edit switch.
+                    quick 261130-k7o: the Colors select below is display-only
+                    too — its options derive from the TIP-filtered rows and its
+                    stored value is resolved read-only (a stale colour renders
+                    All with no write). Platform note: a native HTML <option>
+                    cannot paint a swatch inside a WKWebView menu, so the chip
+                    beside the select carries the EFFECTIVE colour — never
+                    replace this select with a custom listbox. */}
                 <select
                   class="physics-paint-stroke-settings-select"
                   data-testid="stroke-settings-tool-filter"
@@ -1219,6 +1247,32 @@ export function PhysicsPaintStrokeSettingsDialog({
                       <option key={option.brushId} value={option.brushId}>{option.name}</option>
                     ))}
                   </select>
+                ) : null}
+                {colorOptions.length > 1 ? (
+                  <>
+                    {/* quick 261130-k7o: the swatch CHIP carries the effective
+                        colour because a native option cannot (see guardrail). */}
+                    <span
+                      data-testid="stroke-settings-color-filter-swatch"
+                      class="physics-paint-stroke-settings-list-dot"
+                      aria-hidden="true"
+                      style={{
+                        backgroundColor: effectiveColor === 'all' ? 'transparent' : effectiveColor,
+                      }}
+                    />
+                    <select
+                      class="physics-paint-stroke-settings-select"
+                      data-testid="stroke-settings-color-filter"
+                      aria-label="Color filter"
+                      value={effectiveColor}
+                      onChange={(event) => setAquarelleStrokeColorFilter(event.currentTarget.value)}
+                    >
+                      <option value="all">{ALL_COLOR_FILTER_LABEL}</option>
+                      {colorOptions.map((color) => (
+                        <option key={color} value={color}>{color}</option>
+                      ))}
+                    </select>
+                  </>
                 ) : null}
               </div>
               <span data-testid="stroke-settings-list-summary" style={LIST_SUMMARY_STYLE}>

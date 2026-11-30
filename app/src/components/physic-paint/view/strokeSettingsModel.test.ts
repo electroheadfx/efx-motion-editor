@@ -108,6 +108,7 @@ import {
   type SelectableScriptStroke,
 } from './scriptStrokeEdition';
 import {
+  aquarelleStrokeColorFilter,
   aquarelleStrokeSettingsDismissed,
   aquarelleStrokeTipFilter,
   aquarelleStrokeToolFilter,
@@ -3000,7 +3001,195 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(findByTestId(tree, 'stroke-settings-fine-filters')).toBeUndefined();
     expect(findByTestId(tree, 'stroke-settings-tool-filter')).toBeUndefined();
     expect(findByTestId(tree, 'stroke-settings-tip-filter')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-color-filter')).toBeUndefined();
     expect(findByTestId(tree, 'stroke-settings-list-summary')).toBeUndefined();
+  });
+
+  // quick 261130-k7o: the third Colors select — entries are the distinct
+  // colours of the tip-filtered rows, the chip paints the effective colour,
+  // and the type filter stays read-only.
+  it('renders the colour select after the tip select only when more than one colour is offered', () => {
+    const { bundle } = watercolorListBundle();
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('all');
+    const tree = renderDialog(bundle);
+
+    const fineFilters = findByTestId(tree, 'stroke-settings-fine-filters')!;
+    const directSelects = childrenOf(fineFilters).filter(
+      (node) => (node as AnyVNode).type === 'select',
+    ) as AnyVNode[];
+    expect(directSelects.map((node) => node.props['data-testid'])).toEqual([
+      'stroke-settings-tool-filter',
+      'stroke-settings-tip-filter',
+      'stroke-settings-color-filter',
+    ]);
+
+    const colorSelect = findByTestId(tree, 'stroke-settings-color-filter')!;
+    expect(colorSelect.props['aria-label']).toBe('Color filter');
+    expect(colorSelect.props.class).toContain('physics-paint-stroke-settings-select');
+    expect(colorSelect.props.value).toBe('all');
+    const options = childrenOf(colorSelect)
+      .filter((node) => (node as AnyVNode).type === 'option') as AnyVNode[];
+    expect(options.map((option) => option.props.value)).toEqual([
+      'all',
+      '#aa0000',
+      '#00bb00',
+      '#0000cc',
+    ]);
+    expect(options.map((option) => option.props.children)).toEqual([
+      ALL_COLOR_FILTER_LABEL,
+      '#aa0000',
+      '#00bb00',
+      '#0000cc',
+    ]);
+
+    // The chip carries the EFFECTIVE colour; All colors is transparent.
+    const swatch = findByTestId(tree, 'stroke-settings-color-filter-swatch')!;
+    expect(swatch.props['aria-hidden']).toBe('true');
+    expect(swatch.props.class).toContain('physics-paint-stroke-settings-list-dot');
+    expect(
+      (swatch.props.style as Record<string, unknown>).backgroundColor,
+    ).toBe('transparent');
+  });
+
+  it('hides the colour select when the rows carry a single colour', () => {
+    const single = watercolorListBundle({ listStrokes: () => [FRAME_STROKES[0]!] });
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('all');
+    const tree = renderDialog(single.bundle);
+    expect(findByTestId(tree, 'stroke-settings-color-filter')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-color-filter-swatch')).toBeUndefined();
+  });
+
+  it('picking a colour narrows the rows, paints the chip, and All colors clears it', () => {
+    const { bundle } = watercolorListBundle();
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('all');
+
+    (findByTestId(renderDialog(bundle), 'stroke-settings-color-filter')!.props.onChange as (
+      event: unknown,
+    ) => void)({ currentTarget: { value: '#00bb00' } });
+    expect(aquarelleStrokeColorFilter.value).toBe('#00bb00');
+
+    const filtered = renderDialog(bundle);
+    expect(strokeRows(filtered).map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-stroke-9',
+    ]);
+    expect(findByTestId(filtered, 'stroke-settings-color-filter')!.props.value).toBe('#00bb00');
+    expect(
+      (findByTestId(filtered, 'stroke-settings-color-filter-swatch')!.props.style as
+        Record<string, unknown>).backgroundColor,
+    ).toBe('#00bb00');
+
+    (findByTestId(filtered, 'stroke-settings-color-filter')!.props.onChange as (
+      event: unknown,
+    ) => void)({ currentTarget: { value: 'all' } });
+    expect(aquarelleStrokeColorFilter.value).toBe('all');
+    const cleared = renderDialog(bundle);
+    expect(strokeRows(cleared).length).toBe(3);
+    expect(
+      (findByTestId(cleared, 'stroke-settings-color-filter-swatch')!.props.style as
+        Record<string, unknown>).backgroundColor,
+    ).toBe('transparent');
+  });
+
+  it('a stored colour the rows no longer offer renders as All and writes nothing', () => {
+    const { bundle } = watercolorListBundle();
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('all');
+    // A stale colour from a previous frame (no row of this frame wears it).
+    aquarelleStrokeColorFilter.value = '#123456';
+
+    const tree = renderDialog(bundle);
+    expect(findByTestId(tree, 'stroke-settings-color-filter')!.props.value).toBe('all');
+    // The render body only DERIVES the effective value — it never normalizes.
+    expect(aquarelleStrokeColorFilter.value).toBe('#123456');
+    expect(strokeRows(tree).length).toBe(3);
+  });
+
+  it('changing the tip or the tool re-resolves the colour and never empties the list', () => {
+    // Crossed fixture: round is red only, flat is green only; the lifts carry
+    // blue and yellow, so a tool change still offers more than one colour.
+    const crossed = Object.freeze([
+      frameStroke(7, {
+        serial: 1,
+        stackPosition: 4,
+        stackTotal: 4,
+        color: '#ff0000',
+        brushId: 'wc/round-medium',
+      }),
+      frameStroke(9, {
+        serial: 2,
+        stackPosition: 3,
+        stackTotal: 4,
+        color: '#00ff00',
+        brushId: 'wc/flat-wash',
+      }),
+      frameStroke(8, {
+        serial: 3,
+        stackPosition: 2,
+        stackTotal: 4,
+        color: '#0000ff',
+        kind: 'lift',
+        tool: 'lift',
+        brushId: 'round',
+      }),
+      frameStroke(10, {
+        serial: 4,
+        stackPosition: 1,
+        stackTotal: 4,
+        color: '#ffee00',
+        kind: 'lift',
+        tool: 'lift',
+        brushId: 'round',
+      }),
+    ]);
+    const { bundle } = watercolorListBundle({ listStrokes: () => [...crossed] });
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('all');
+
+    // Store the red; the list narrows to the round-tip stroke.
+    (findByTestId(renderDialog(bundle), 'stroke-settings-color-filter')!.props.onChange as (
+      event: unknown,
+    ) => void)({ currentTarget: { value: '#ff0000' } });
+    expect(aquarelleStrokeColorFilter.value).toBe('#ff0000');
+    expect(strokeRows(renderDialog(bundle)).map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-stroke-7',
+    ]);
+
+    // Tip change to the green-only tip: red is not offered by its rows, so
+    // the effective colour reads All, the stored value is never rewritten and
+    // the rows never empty. One colour left → the select hides.
+    (findByTestId(renderDialog(bundle), 'stroke-settings-tip-filter')!.props.onChange as (
+      event: unknown,
+    ) => void)({ currentTarget: { value: 'wc/flat-wash' } });
+    const greenTree = renderDialog(bundle);
+    expect(aquarelleStrokeColorFilter.value).toBe('#ff0000');
+    expect(findByTestId(greenTree, 'stroke-settings-color-filter')).toBeUndefined();
+    expect(strokeRows(greenTree).map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-stroke-9',
+    ]);
+
+    // Back to All tips: the stored red is offered again and re-applies.
+    setAquarelleStrokeTipFilter('all');
+    const allTips = renderDialog(bundle);
+    expect(findByTestId(allTips, 'stroke-settings-color-filter')!.props.value).toBe('#ff0000');
+    expect(strokeRows(allTips).map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-stroke-7',
+    ]);
+
+    // Tool change to Eraser: red is not offered under the lift rows, so the
+    // select reads All (two lift colours keep it mounted) and rows never empty.
+    (findByTestId(allTips, 'stroke-settings-tool-filter')!.props.onChange as (
+      event: unknown,
+    ) => void)({ currentTarget: { value: 'lift' } });
+    const liftTree = renderDialog(bundle);
+    expect(aquarelleStrokeColorFilter.value).toBe('#ff0000');
+    expect(findByTestId(liftTree, 'stroke-settings-color-filter')!.props.value).toBe('all');
+    expect(strokeRows(liftTree).map((row) => row.props['data-testid'])).toEqual([
+      'stroke-settings-stroke-10',
+      'stroke-settings-stroke-8',
+    ]);
   });
 
   it('pins the sentence-case CSS for the selects and the rows', () => {
