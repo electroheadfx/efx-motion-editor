@@ -310,9 +310,13 @@ export function getCursorForHandle(
 
 /**
  * Standard ray-casting algorithm for testing if a point is inside a polygon.
- * Works for convex and concave polygons.
+ * Works for convex and concave polygons (even-odd: a self-intersecting ring
+ * fills its alternating lobes).
+ *
+ * 261130-lxs: the polygon is `readonly` — callers may pass a readonly point
+ * array (the lasso loop) with unchanged verdicts.
  */
-export function pointInPolygon(point: Point, polygon: Point[]): boolean {
+export function pointInPolygon(point: Point, polygon: readonly Point[]): boolean {
   const n = polygon.length;
   if (n < 3) return false;
 
