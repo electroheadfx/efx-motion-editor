@@ -74,6 +74,30 @@ describe('Studio canvas zoom wiring (261104-uyv)', () => {
     expect(barRule).toContain('bottom: 16px');
   });
 
+  it('breaks the zoomed viewport out of the canvas-region mat (261130-htv)', () => {
+    // 261130-htv: the mat breakout is MODE-driven, never a measured size — the
+    // measured container IS the viewport box, so a size-driven trigger would
+    // oscillate. The read is a narrow leaf subscription: a computed boolean
+    // that flips on fit↔absolute mode changes only.
+    expect(viewport).toContain('const zoomFit = physicsPaintCanvasZoom.isFit.value;');
+    expect(viewport).toContain("data-canvas-zoom={zoomFit ? 'fit' : 'absolute'}");
+    expect(viewport).not.toContain("from '@preact/signals'");
+    expect(viewport).toContain('physicsPaintCanvasZoom.resetForStudioOpen();');
+
+    const breakoutSelector = ".physics-paint-canvas-zoom-viewport[data-canvas-zoom='absolute']";
+    const breakoutRule = ruleBody(css, breakoutSelector);
+    expect(breakoutRule).toContain('width: calc(100% + 2 * var(--physics-paint-canvas-mat));');
+    expect(breakoutRule).toContain('height: calc(100% + 2 * var(--physics-paint-canvas-mat));');
+    expect(breakoutRule).toContain('margin: calc(-1 * var(--physics-paint-canvas-mat));');
+    // Fit keeps today's framed mat through the same ONE variable: the region
+    // padding resolves to the identical clamp value.
+    const regionRule = ruleBody(css, '.physics-paint-canvas-region');
+    expect(regionRule).toContain('--physics-paint-canvas-mat: clamp(16px, 2.4vw, 32px);');
+    expect(regionRule).toContain('padding: var(--physics-paint-canvas-mat);');
+    // Exactly one breakout rule — no duplicate or conflicting mat seam.
+    expect(css.split(breakoutSelector).length - 1).toBe(1);
+  });
+
   it('keeps the mount sizing seam and every pinned mount contract', () => {
     expect(mount).toContain('}, [props.height, props.width]);');
     for (const counter of [
