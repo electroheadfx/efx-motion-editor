@@ -132,6 +132,10 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   // present-must-be-true rule (fail closed, the vectorDrawn precedent).
   const smoothRelief = engine['smoothRelief']
   if (smoothRelief !== undefined && smoothRelief !== true) return false
+  // quick 261130-rvr: the visibility marker is a render input, present must
+  // be `true` (absent means visible). Anything else refuses the event.
+  const hidden = engine['hidden']
+  if (hidden !== undefined && hidden !== true) return false
   // quick-261115-oh9: the texture axis. Absent is valid (no texture); a
   // present value must be a non-empty string. The Roto script schema runs
   // the same rule at its own boundary — a script can meet that guard

@@ -2543,6 +2543,11 @@ export function restoreAquarelleRecordTimeline(
     // quick 261116-inu: the rotation rides the same conditional law, in
     // integer DEGREES — the AQTL body already divided its hundredths.
     const textureRotation = engine.textureRotation;
+    // quick 261130-rvr: the visibility marker rides the same conditional law,
+    // so a reopened hidden stroke stays hidden — and an unhidden one never
+    // gains a stray key. The marker is render input only; the geometry,
+    // seeds and colour below are untouched by it.
+    const hidden = engine.hidden === true ? true : undefined;
     const stroke: AquarelleStroke = {
       tool: engine.tool,
       color: engine.color,
@@ -2571,6 +2576,7 @@ export function restoreAquarelleRecordTimeline(
       ...(smoothRelief !== undefined ? { smoothRelief } : {}),
       ...(textureId !== undefined ? { textureId } : {}),
       ...(textureRotation !== undefined ? { textureRotation } : {}),
+      ...(hidden !== undefined ? { hidden } : {}),
     };
     const entry = toStudioStroke(stroke);
     payloadTimeline.push(entry);

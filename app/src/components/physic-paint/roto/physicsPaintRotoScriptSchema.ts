@@ -625,6 +625,9 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
   // codec's `isStrokeShape` — present must be `true`. Duplicated deliberately:
   // a saved Roto script can reach this guard without ever calling the codec.
   if (value.smoothRelief !== undefined && value.smoothRelief !== true) return false;
+  // quick 261130-rvr: the visibility marker rides the same present-must-be-
+  // true rule; absent means visible and stays absent.
+  if (value.hidden !== undefined && value.hidden !== true) return false;
   return true;
 }
 

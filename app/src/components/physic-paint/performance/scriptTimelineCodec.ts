@@ -9,13 +9,14 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v4 packed binary (61-05; textureId in 63-15; textureRotation in
-//     quick 261116-inu) — little-endian, 24-byte fixed header, packed stroke
-//     metadata, quantized point records, the vector path block and the
-//     texture axis.
+//  2. AQTL v5 packed binary (61-05; textureId in 63-15; textureRotation in
+//     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr) —
+//     little-endian, 24-byte fixed header, packed stroke metadata, quantized
+//     point records, the vector path block, the texture axis and the
+//     visibility marker.
 //
 //  HEADER (24 bytes):
-//    magic 'AQTL' (4) | u16 version=4 | u16 flags=0 | u32 eventCount |
+//    magic 'AQTL' (4) | u16 version=5 | u16 flags=0 | u32 eventCount |
 //    u32 totalPointCount | u32 bodyByteLength | u32 reserved=0
 //  bodyByteLength counts the bytes AFTER the header, so
 //  bodyByteLength + 24 must equal the buffer length (no trailing bytes).
@@ -36,7 +37,9 @@
 //      presence + u32; f64 timestamp; u8 playFrame presence + i32; and —
 //      written AFTER the vector block and BEFORE pointCount — u8 textureId
 //      presence + u16-length UTF-8 textureId (63-15), then u8 textureRotation
-//      presence + i16 hundredths of a degree (quick 261116-inu). The AQTL body
+//      presence + i16 hundredths of a degree (quick 261116-inu), then u8
+//      hidden presence (quick 261130-rvr; present must be `true`, absent
+//      means visible). The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
 //    Vector block (61-05 / 61-30 / 261111-wd6 / 62-UAT / 261124-1d7), AFTER
@@ -74,6 +77,9 @@
 //      is the 261128-pfd smoothing marker, so every bit of this u8 is now
 //      allocated; the next reserved bit is 0x100, which the byte cannot
 //      express — a ninth marker must bump the format, not claim a value.
+//      The ninth marker (the hidden presence byte, quick 261130-rvr) did
+//      exactly that: it bumped the format to v5 and lives in its own byte
+//      AFTER textureRotation, never in this flags byte.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -94,13 +100,15 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v4 is the ONE encoded version. The decoder reads v3 and v4:
-//  v3 is the rotation-less predecessor whose only wire difference is the
-//  absent `engine.textureRotation` presence byte, and snapshots written
-//  before quick 261116-inu still carry it. Reading v3 is not a migration —
-//  the next save re-encodes as v4. Versions 1 and 2 remain refused with
-//  `unsupported-version`: they predate the texture format and have no
-//  reader (project law: no backward compatibility for retired payloads).
+//  VERSION LAW: v5 is the ONE encoded version. The decoder reads v3, v4 and
+//  v5: v4 is the hidden-less predecessor whose only wire difference is the
+//  absent `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both
+//  that byte and the `engine.textureRotation` presence byte (quick
+//  261116-inu). Snapshots saved before those quicks still carry the older
+//  bodies. Reading v3/v4 is not a migration — the next save re-encodes as v5.
+//  Versions 1 and 2 remain refused with `unsupported-version`: they predate
+//  the texture format and have no reader (project law: no backward
+//  compatibility for retired payloads).
 //
 //  NOTE on the point-record size: the field list above (three u16 +
 //  three i16 + one u32) is 16 bytes; the plan's 14-byte lower bound in
@@ -120,15 +128,16 @@ import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (261116-inu: v4). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 4;
+/** The binary version this module always encodes (261130-rvr: v5). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 5;
 
 /**
- * Versions this decoder reads. v3 differs from v4 by exactly the absent
- * rotation presence byte, so one version-aware branch reads it; the encoder
- * still writes v4, upgrading the body on the next save.
+ * Versions this decoder reads. v4 differs from v5 by exactly the absent
+ * hidden presence byte and v3 by the absent rotation byte too, so
+ * version-aware branches read them; the encoder still writes v5, upgrading
+ * the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5]);
 
 /** Rotation hundredths: the AQTL body's ONLY degree→wire conversion. */
 const ROTATION_HUNDREDTHS_MAX = 18000;
@@ -818,6 +827,19 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.i16(hundredths);
   }
 
+  // quick 261130-rvr: the hidden-stroke marker. Present must be `true` (the
+  // vectorDrawn/smoothRelief present-must-be-true law, refused before any
+  // byte is written) so a tampered value never encodes a truthy-but-not-true
+  // state; absent means visible and writes the 0 marker.
+  const hidden = engine.hidden;
+  if (hidden === undefined) {
+    writer.u8(0);
+  } else if (hidden !== true) {
+    fail('invalid-value', 'engine.hidden must be true when present');
+  } else {
+    writer.u8(1);
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1130,6 +1152,14 @@ function decodeStroke(reader: BinaryReader, version: number): {
     }
   }
 
+  // quick 261130-rvr: mirror of the encoder. v4 bodies predate the field
+  // entirely — no presence byte, a visible stroke. Absence stays absent so a
+  // visible stroke never gains a `hidden: undefined` residue.
+  let hidden = false;
+  if (version >= 5) {
+    hidden = reader.presence('engine.hidden');
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1158,6 +1188,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(vector.curveMode !== undefined ? { curveMode: vector.curveMode } : {}),
     ...(vector.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
     ...(vector.smoothRelief === true ? { smoothRelief: true as const } : {}),
+    ...(hidden ? { hidden: true as const } : {}),
   };
 
   return {
