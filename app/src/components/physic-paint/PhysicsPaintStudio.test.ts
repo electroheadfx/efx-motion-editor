@@ -9138,3 +9138,48 @@ describe('261124-gfy Roto clipboard mode dispatch', () => {
     expect(countOccurrences(studio, 'runRotoCutWithScript(')).toBe(1);
   });
 });
+
+// ============================================================
+//  quick 261130-rvr — the two remaining render seams in the
+//  Studio: the live seed replays exactly what applyAquarelleTimeline
+//  replays (hidden filtered, then the grid transform), and the
+//  reveal tail builds its script from the render-visible events.
+//  Source pins: both are identity-stable closures the suite cannot
+//  drive without the whole Studio.
+// ============================================================
+
+describe('quick 261130-rvr — seed and reveal render scope', () => {
+  it('the live seed filters through isAquarelleEventRenderVisible before the grid transform', () => {
+    // The predicate rides the module's record-state import list.
+    expect(studio).toMatch(
+      /import \{[^}]*isAquarelleEventRenderVisible[^}]*\} from '\.\/view\/aquarelleRecordState';/,
+    );
+    const seedStart = studio.indexOf('const getAquarelleSeedEvents = useCallback(');
+    const seedEnd = studio.indexOf('const getAquarellePaperId = useCallback(', seedStart);
+    expect(seedStart).toBeGreaterThan(-1);
+    expect(seedEnd).toBeGreaterThan(seedStart);
+    const seed = studio.slice(seedStart, seedEnd);
+    const frameAt = seed.indexOf('getAquarelleEventsForFrame(frame)');
+    const filterAt = seed.indexOf('.filter(isAquarelleEventRenderVisible)');
+    const mapAt = seed.indexOf('.map((event) =>');
+    expect(frameAt).toBeGreaterThan(-1);
+    expect(filterAt).toBeGreaterThan(frameAt);
+    expect(mapAt).toBeGreaterThan(filterAt);
+    // The grid transform stays: the seed must equal the commit's replay.
+    expect(seed).toContain('withAquarelleReplayGrid(event)');
+  });
+
+  it('the reveal tail builds its script from the render-visible events', () => {
+    const revealStart = studio.indexOf('async function renderRevealTail(input: {');
+    const scriptEnd = studio.indexOf('return renderRevealTailFrames({', revealStart);
+    expect(revealStart).toBeGreaterThan(-1);
+    expect(scriptEnd).toBeGreaterThan(revealStart);
+    const reveal = studio.slice(revealStart, scriptEnd);
+    expect(reveal).toContain(
+      'aquarelleEvents: input.events.filter(isAquarelleEventRenderVisible),',
+    );
+    // Frame truth keeps the FULL timeline — a frame whose only stroke is
+    // hidden still counts as painted.
+    expect(studio).toContain('const events = getAquarelleEventsForFrame(frame);');
+  });
+});

@@ -48,6 +48,7 @@ import {
   markAquarelleStrokeDeleted,
   recordAquarelleStroke,
   sendAquarelleStrokeBackwardInScript,
+  updateAquarelleStrokesHiddenInScript,
   updateAquarelleStrokesInScript,
 } from './aquarelleRecordState';
 import {
@@ -2507,6 +2508,80 @@ describe('quick 261130-rvr visibility edit (Studio eye)', () => {
       setAquarelleScriptEditInFlight(false);
     }
     expect('hidden' in getRecordedAquarelleStroke(id)!).toBe(false);
+  });
+});
+
+// ============================================================
+//  quick 261130-rvr — hidden strokes stay off the canvas. The
+//  render predicate never reaches these laws: a hidden stroke is
+//  not a hit target, not a lasso target, and still a listing row
+//  (the modal eye is its only handle).
+// ============================================================
+
+describe('quick 261130-rvr hidden strokes are not canvas targets', () => {
+  it('the hit-test skips a hidden stroke and hits the visible one underneath', () => {
+    const hiddenId = 64201;
+    const visibleId = 64202;
+    // Same geometry; the hidden stroke is recorded LAST, so it owns the
+    // newest-first hit until the eye hides it.
+    recordAquarelleStroke(
+      visibleId,
+      stroke({ points: [point(0.2, 0.5), point(0.8, 0.5)], playFrame: 945, size: 40 }),
+    );
+    recordAquarelleStroke(
+      hiddenId,
+      stroke({ points: [point(0.2, 0.5), point(0.8, 0.5)], playFrame: 945, size: 40 }),
+    );
+    // uv (0.5, 0.5) → canvas px (200, 100) — dead on both ribbons.
+    expect(hitTestAquarelleStroke({ x: 200, y: 100 }, 945, SHEET)).toBe(hiddenId);
+    expect(updateAquarelleStrokesHiddenInScript([hiddenId], true)).toBe(1);
+    expect(hitTestAquarelleStroke({ x: 200, y: 100 }, 945, SHEET)).toBe(visibleId);
+  });
+
+  it('keeps the hidden row in the listing with its marker and geometry', () => {
+    const id = 64211;
+    recordAquarelleStroke(id, stroke({ points: [point(0.5, 0.5)], playFrame: 946, size: 40 }));
+    const beforeEntry = listSelectableAquarelleStrokes(946, SHEET).find(
+      (entry) => entry.mutationId === id,
+    )!;
+    expect(beforeEntry.hidden).toBeUndefined();
+
+    expect(updateAquarelleStrokesHiddenInScript([id], true)).toBe(1);
+    const listed = listSelectableAquarelleStrokes(946, SHEET).find(
+      (entry) => entry.mutationId === id,
+    );
+    expect(listed).toBeDefined();
+    expect(listed!.hidden).toBe(true);
+    // The marker never re-stacks or re-geometries the row.
+    expect(listed!.serial).toBe(beforeEntry.serial);
+    expect(listed!.stackPosition).toBe(beforeEntry.stackPosition);
+    expect(listed!.pointsPx).toEqual(beforeEntry.pointsPx);
+  });
+
+  it('the lasso never selects a hidden stroke', () => {
+    const hiddenId = 64221;
+    const visibleId = 64222;
+    recordAquarelleStroke(
+      hiddenId,
+      stroke({ points: [point(0.5, 0.5)], playFrame: 947, size: 12 }),
+    );
+    recordAquarelleStroke(
+      visibleId,
+      stroke({ points: [point(0.5, 0.5)], playFrame: 947, size: 12 }),
+    );
+    // A whole-sheet loop: every listed stroke's footprint lies fully inside.
+    const WHOLE: readonly CanvasPoint[] = [
+      { x: 2, y: 2 },
+      { x: 398, y: 2 },
+      { x: 398, y: 198 },
+      { x: 2, y: 198 },
+    ];
+    expect(lassoSelectAquarelleStrokes(WHOLE, 947, SHEET, 'paint')).toEqual([
+      hiddenId,
+      visibleId,
+    ]);
+    expect(updateAquarelleStrokesHiddenInScript([hiddenId], true)).toBe(1);
+    expect(lassoSelectAquarelleStrokes(WHOLE, 947, SHEET, 'paint')).toEqual([visibleId]);
   });
 });
 
