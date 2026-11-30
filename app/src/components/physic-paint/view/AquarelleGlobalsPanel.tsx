@@ -341,8 +341,9 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
+                justifyContent: 'center',
                 width: '100%',
+                minWidth: 0,
                 gap: '8px',
               }}
               onClick={toggleResponseMenu}
