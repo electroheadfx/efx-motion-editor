@@ -333,6 +333,41 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
     expect(studio).toContain('onAquarelleAdoptSheetReady: handleAquarelleAdoptSheetReady,');
   });
 
+  it('CACHE EYE: hiding the committed sheet also hides a SEEDED live sheet (2026-11-30)', () => {
+    // The eye must hide the committed sheet on EVERY toggle. On a SEEDED
+    // sheet the committed paint lives in the live engine canvas itself:
+    // `syncUnderlay` forces `visible = false, url = null` and
+    // `aquarelleBaseCompositedLive` steps the cached base aside, so the old
+    // CSS hide had nothing left to hide. The eye became a no-op after the
+    // first re-bake — any move/duplicate/delete re-applies the frame script
+    // through `applyAquarelleTimeline`, whose `onSheet` seeds the live sheet
+    // (the artist's "works once, then the second time I switch off the cache
+    // stays visible all time").
+    //
+    // The fix is DISPLAY-ONLY, exactly like the cached-base hide: the live
+    // canvas element itself is hidden while the eye is off and the sheet is
+    // seeded, so no capture, save or export ever reads the eye. The
+    // selection/vector overlays are SIBLINGS of the canvas and stay on
+    // screen — the curves remain inspectable while the sheet is hidden.
+    const expectSource = (source: string, needle: string): void => {
+      expect(source.includes(needle), `missing source text: ${needle}`).toBe(true);
+    };
+    expectSource(
+      layer,
+      'const eyeHidesSeededSheet = !frozenCacheVisible.value && aquarelleSheetSeeded.value;',
+    );
+    expectSource(layer, "visibility: eyeHidesSeededSheet ? 'hidden' : undefined,");
+    // The eye never writes engine or seed state: toggling it is not a
+    // capture, a save or an export input (261101-o2m D-02).
+    expect(layer).not.toContain('frozenCacheVisible.value = ');
+    // The overlays stay siblings AFTER the canvas node, so a hidden sheet
+    // never hides the selection boxes or curves.
+    const canvasIdx = layer.indexOf('class="aquarelle-live-canvas"');
+    const overlayIdx = layer.indexOf('<AquarelleStrokeOverlay');
+    expect(canvasIdx).toBeGreaterThan(-1);
+    expect(overlayIdx).toBeGreaterThan(canvasIdx);
+  });
+
   it('SHEET CACHE: the signature is the canonical whole-event digest (64-28 IN-05)', () => {
     // IN-05: the shipped signature hashed `events.length`, each event's
     // mutationId and each event's point count only, so a script edit that kept

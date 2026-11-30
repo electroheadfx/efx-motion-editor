@@ -1376,6 +1376,14 @@ export function AquarelleCanvasLayer(props: {
     };
   }, []);
 
+  // CACHE EYE ON A SEEDED SHEET (2026-11-30): the eye must hide the committed
+  // sheet on EVERY toggle. A SEEDED sheet carries the committed paint as
+  // engine state (syncUnderlay forces the underlay unbound and
+  // `aquarelleBaseCompositedLive` steps the cached base aside), so hiding the
+  // committed sheet means hiding THIS canvas. Display-only, exactly like the
+  // cached-base hide: captures, saves and exports still read the sheet, and
+  // the selection/vector overlays are siblings so their curves stay visible.
+  const eyeHidesSeededSheet = !frozenCacheVisible.value && aquarelleSheetSeeded.value;
   const style: CSSProperties = {
     position: 'absolute',
     inset: '0',
@@ -1387,6 +1395,7 @@ export function AquarelleCanvasLayer(props: {
     // tracks show through (an opaque white transmittance sheet would cover
     // them under source-over). Opacity keeps the canvas as the pointer target.
     opacity: aquarelleLivePaint.value ? 1 : 0,
+    visibility: eyeHidesSeededSheet ? 'hidden' : undefined,
   };
 
   return (

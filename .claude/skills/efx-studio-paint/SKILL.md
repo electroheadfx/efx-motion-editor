@@ -565,8 +565,11 @@ Known caveats:
   aside during a live composite the preview is only visible when the live sheet
   is empty (the shipped flow). Do not "fix" this by stacking the base.
 - The cache eye (`frozenCacheVisible`) disables the underlay and hides the
-  cached base — both display-only. On a RESTORED sheet it cannot hide the
-  committed paint: the paint is in the sheet (artist-accepted surface change).
+  cached base — both display-only. On a SEEDED (restored) sheet the committed
+  paint is in the live sheet itself, so the eye hides the live canvas (CSS
+  only) while keeping the selection/vector overlays: the toggle works on every
+  frame state (2026-11-30). The committed paint and the seeded live sheet are
+  ONE image; there is no separate base to show while it is hidden.
 - On a first-visit key the sheet is blank over the cached image: instant, but
   the first strokes do not pick up/blend with the committed base until ONE
   manual re-render adopts the bake's sheet. That residual is by design; never

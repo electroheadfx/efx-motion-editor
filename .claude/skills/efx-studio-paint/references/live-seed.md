@@ -56,6 +56,11 @@ it never owns the main thread.
 - **Capture:** `handleAquarelleCaptureFrame` merges with `base: null` when
   `aquarelleSheetSeeded` — the restored sheet already contains the base.
   Roto promotion/Lift composites keep their laws.
+- **Eye (2026-11-30):** while the eye is off (`frozenCacheVisible === false`)
+  AND the sheet is seeded, the live canvas gets `visibility: hidden` — the
+  committed base is already stepped aside, so the canvas is the only display
+  target left. CSS-only: no capture, save or export ever reads the eye, and
+  the selection/vector overlays stay visible.
 
 ## Cost (cache law)
 
@@ -137,9 +142,11 @@ artist-sanctioned base rebuild.
   a sheet after the script changed (undo, delete, edit elsewhere) would show
   paint the script no longer owns. `restoreSheet` also refuses a size mismatch.
 - Known residuals (blank-sheet keys): no base pickup on the first strokes of a
-  first-visit key; the filter-mode eye cannot hide a RESTORED sheet's paint
-  (a blank key's cached image hides normally); the gather's mid-stroke smear
-  read is sheet-only (live < bake).
+  first-visit key; on a RESTORED (seeded) sheet the eye hides the live canvas
+  itself — the committed paint and the live sheet are ONE image, so there is
+  no separate base to show while the eye is off (a blank key's cached image
+  hides normally); the gather's mid-stroke smear read is sheet-only
+  (live < bake).
 
 ## Origin
 
