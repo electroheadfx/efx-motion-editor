@@ -248,6 +248,11 @@ const BAR_STUDIO_STYLE: CSSProperties = {
   overflow: 'hidden',
   padding: 0,
   borderRadius: 0,
+  // UAT 2026-11-30 (round 3): the same hairline the ± cells carry, top and
+  // bottom only — the inner verticals stay absent so the outline runs
+  // continuously across the three pieces.
+  borderTop: '1px solid #696d72',
+  borderBottom: '1px solid #696d72',
 };
 
 /** The studio row closes the gaps — the cells touch the bar. */

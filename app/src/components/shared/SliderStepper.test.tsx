@@ -485,6 +485,11 @@ describe('studio bar variant (quick 261130-i74)', () => {
     // rounded inner corners, no inner border seam.
     expect(styleOf(row).gap).toBe(0);
     expect(styleOf(bar).borderRadius).toBe(0);
+    // UAT round 3: the bar carries the cells' hairline top and bottom only.
+    expect(styleOf(bar)).toMatchObject({
+      borderTop: '1px solid #696d72',
+      borderBottom: '1px solid #696d72',
+    });
     const [minus, plus] = cellsOf(tree);
     expect(styleOf(minus!)).toMatchObject({
       borderTopRightRadius: 0,
