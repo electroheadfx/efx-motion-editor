@@ -2,7 +2,7 @@
 status: resolved
 trigger: "Studio Paint: duplicate produces an invisible stroke + a colliding stroke serial (suspected id collision)"
 created: 2026-11-30T20:47:18Z
-updated: 2026-12-01T00:14:00Z
+updated: 2026-12-01T00:58:00Z
 ---
 
 ## Current Focus
@@ -25,7 +25,7 @@ reasoning_checkpoint:
 
 mechanism: "A — keep every event in the applied script (indices, ticks and sample slots unchanged) and suppress only the hidden stroke's own deposit at the adapter feed seam (engineAdapter.ts renderPartialStrokes / applyStroke / renderAllStrokes). The hidden stroke STILL ADVANCES TICKS (one engine tick per due sample, exactly the count a visible run makes, so the clock, drying and every later sample's absolute time are unchanged) and DOES NOT WET THE PAPER (no dab at all — water is invisible on canvas but changes neighbours' bloom; the approved contract is that a hidden stroke has no canvas presence, so it contributes time, not paint). B was rejected: re-deriving a compensated budget invents a second timing model beside the window table and still drops the event from the positional sequence. The bake itself needs NO change — only the app seams stop filtering composition, and the adapter suppresses the deposit."
 
-next_action: "CLOSED 2026-12-01. Cause attributed to corrupt paint-key state in the artist's document (see the Closing section). The artist destroyed and repainted the key; every symptom is gone and the original document is no longer a repro. Remaining step: the artist runs the five UAT rows on the recreated key; when they pass, close Beads efx-motion-editor-7ze. The delete-#11 ok=false is recorded as UNOBSERVED — the repro is gone, so it must not be given an invented cause."
+next_action: "CLOSED 2026-12-01. Cause attributed to corrupt paint-key state in the artist's document (see the Closing section). The artist destroyed and repainted the key; every symptom is gone and the original document is no longer a repro. The five UAT rows PASSED on the recreated key (artist, 2026-12-01) and Beads efx-motion-editor-7ze is CLOSED. The delete-#11 ok=false is recorded as UNOBSERVED — the repro is gone, so it must not be given an invented cause."
 
 resume_context: "Orchestrator-verified findings (do not re-derive): (1) TICK ARITHMETIC IS ALREADY CORRECT — hidden and visible paths both spend N+1 ticks (feedDueSample N x advanceClock+tick, scriptEnd, one trailing flush) and renderPartialStrokes spends exactly one tick per due sample; do NOT fix the arithmetic; a fault would be sequencing/state. (2) Commits 1cd0a2971 (fix) + f0af396a6 (docs) on dev, not pushed; probe deleted. (3) getAquarelleSeedEvents (PhysicsPaintStudio.tsx:11022-11031) ends with .filter(isAquarelleEventRenderVisible) and its result IS passed as getSeedEvents into PhysicsPaintCanvasMount.tsx:275 which feeds the LIVE aquarelle layer — the prior session's claim that 'the seed never feeds an engine' is FALSE; this plausibly explains #11 (topmost, replayed last) painting nothing live while the committed bake paints #10. Fix this first. (4) ok=false comes from bakeAquarelleEventsToFrame using frameCount:1 -> bakeProgressive -> {ok:false, reason:'cancelled'|'failed'} at packages/efx-watercolor/src/bake/aquarelleBake.ts:1024-1027; a turn is 'rejected' when its produce throws inside walkWindow/applySettle/adapter.captureFrame(); the underlying cause is swallowed today — surface it. (5) One concrete sequencing divergence to CHECK (not proven to throw): in renderPartialStrokes the hidden branch (~engineAdapter.ts:731) runs BEFORE the one-open-script guard 'if (active && active.stroke !== stroke) continue', so a hidden stroke advances clock+ticks while ANOTHER stroke's script is open, where a visible stroke would wait — verify whether the real engine tolerates tick during an open script and whether this consumes a hidden stroke's time inside another stroke's wet window."
 
@@ -158,7 +158,7 @@ shipped_defects (all on `dev`, none pushed):
 - 1cd0a2971 — quick 261130-rvr modelled visibility as ABSENCE in the applied script. Because the replay's window table derives from the event list alone, dropping a hidden event re-timed every later stroke and starved the last cook. Suppression moved to the engine adapter's deposit seam: the hidden stroke keeps its slot (same tick count) and deposits nothing.
 - 6fe2a82b0 — bake failure causes surfaced end-to-end (`AquarelleBakeResult.cause` → capsule + `console.warn`), and the sheet-seed identity no longer filters hidden strokes, so a hidden stroke can no longer collide with a deleted one in the cache digest.
 
-uat (PENDING — artist, on the recreated key; efx-motion-editor-7ze closes only when these pass):
+uat (PASSED — artist, 2026-12-01, on the recreated key; efx-motion-editor-7ze CLOSED):
 (1) hide a middle stroke -> every later stroke keeps its pigment;
 (2) show it again -> nothing re-times;
 (3) a hidden stroke contributes nothing to the sheet;
@@ -181,6 +181,6 @@ failing_test_first: packages/efx-watercolor/src/bake/aquarelleHiddenStroke.test.
 
 verification: package `src/bake` 62/62 (incl. the 4 new pins) and engineAdapter 52 (8 skipped); app clipboard 90, controller-bake 13, PhysicsPaintStudio 467, aquarelleRecordState.visibility 8, ScriptStrokeOverlay.visibility 3 — all green. tdd_mode gate: no separate RED checkpoint was raised because the RED state was captured by the pre-fix test runs above.
 
-uat (PENDING — artist rows, Beads efx-motion-editor-7ze stays OPEN until they pass): (1) hide a middle stroke -> every later stroke keeps its pigment; (2) show it again -> nothing re-times; (3) a hidden stroke contributes nothing to the sheet; (4) Apply re-bake matches the live sheet; (5) reload keeps the hidden marker and the composition.
+uat (PASSED — artist rows, 2026-12-01, on the recreated key; Beads efx-motion-editor-7ze CLOSED): (1) hide a middle stroke -> every later stroke keeps its pigment; (2) show it again -> nothing re-times; (3) a hidden stroke contributes nothing to the sheet; (4) Apply re-bake matches the live sheet; (5) reload keeps the hidden marker and the composition.
 
 prevention: why not caught — the visibility test suite pinned the ROW (listed/selectable/undoable) and the overlay guard, but no test pinned the invariant that render visibility must not alter the applied script's composition; the filter's own comment asserted the wrong intent. guard — aquarelleHiddenStroke.test.ts now pins timelineTicks/tick-count/deposit byte-identity for the visible-vs-hidden document pair at the real bake+adapter seam. Follow-up worth considering: the comment-claims-vs-behaviour mismatch class.
