@@ -50,6 +50,7 @@ const { reportStatusOf, isReportContained, VERIFICATION_STATUS } = verificationM
 const pristineBaseline = require("./pristine-baseline.cjs");
 const { gitExec } = pristineBaseline;
 const security_cjs_1 = require("./security.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-loader.cjs is an export= CommonJS module
 const configLoader = require("./config-loader.cjs");
 const { loadConfig } = configLoader;
@@ -353,12 +354,13 @@ function cmdAuditUat(cwd, raw) {
     output({ results, summary, acknowledged_files: acknowledgedFiles }, raw, undefined);
 }
 // ─── cmdRenderCheckpoint ──────────────────────────────────────────────────────
-function cmdRenderCheckpoint(cwd, options = {}, raw) {
+function cmdRenderCheckpoint(ctx, options = {}, raw) {
     const filePath = options.file;
     if (!filePath) {
         error('UAT file required: use uat render-checkpoint --file <path>');
+        return;
     }
-    const resolvedPath = (0, security_cjs_1.requireSafePath)(filePath, cwd, 'UAT file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
+    const { resolved: resolvedPath, display } = (0, project_context_cjs_1.requirePlanningArtifactPath)(ctx, filePath, 'UAT file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
     if (!node_fs_1.default.existsSync(resolvedPath)) {
         error(`UAT file not found: ${filePath}`);
     }
@@ -367,11 +369,11 @@ function cmdRenderCheckpoint(cwd, options = {}, raw) {
     if (currentTest.complete) {
         error('UAT session is already complete; no pending checkpoint to render');
     }
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx.projectRoot);
     const responseLanguage = typeof config.response_language === 'string' ? config.response_language : undefined;
     const checkpoint = buildCheckpoint(currentTest, responseLanguage);
     output({
-        file_path: toPosixPath(node_path_1.default.relative(cwd, resolvedPath)),
+        file_path: toPosixPath(display),
         test_number: currentTest.number,
         test_name: currentTest.name,
         checkpoint,
@@ -656,12 +658,14 @@ function readBaselineAtHead(absPath) {
  * byte-exact restore to the committed baseline — but never commits: this is
  * still a no-op from git's perspective (see `completeUatSession`'s own doc).
  */
-function cmdUatCompleteSession(cwd, uatPathArg, options = {}, raw) {
+function cmdUatCompleteSession(ctx, uatPathArg, options = {}, raw) {
+    // ADR-4908 §3: the UAT path is a project-relative planning artifact; the commit below takes the same context.
+    const cwd = ctx.projectRoot;
     if (!uatPathArg) {
         error('UAT file required: use uat.complete-session <uatPath>');
         return;
     }
-    const resolvedPath = (0, security_cjs_1.requireSafePath)(uatPathArg, cwd, 'UAT file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
+    const resolvedPath = (0, project_context_cjs_1.requirePlanningArtifactPath)(ctx, uatPathArg, 'UAT file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot).resolved;
     if (!node_fs_1.default.existsSync(resolvedPath)) {
         error(`UAT file not found: ${uatPathArg}`);
         return;
@@ -696,6 +700,18 @@ function cmdUatCompleteSession(cwd, uatPathArg, options = {}, raw) {
     const message = options.message || `test: complete UAT session (${relPath})`;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const commandsMod = require('./commands.cjs');
+    // The UAT file is already written, so a commit the context refuses (not a git repository, or a file
+    // outside the worktree) is reported in the envelope, never raised: this command's exit code answers
+    // "did the session complete", and `committed:false` + `reason` answers the commit. cmdCommit's own order
+    // is kept: a commit_docs skip wins over a refusal, so the refusal is checked only when the policy would
+    // commit; otherwise cmdCommit below reports the skip itself.
+    const wouldCommit = commandsMod.commitDocsPolicyFor(ctx, loadConfig(ctx.projectRoot), [relPath]).resolved;
+    const refusal = wouldCommit ? commandsMod.commitRefusal(ctx, ctx.projectRoot, [relPath], undefined) : null;
+    if (refusal) {
+        process.stderr.write(`${refusal.message}\n`);
+        output({ changed: true, status: result.status, committed: false, reason: refusal.reason }, raw);
+        return;
+    }
     // `raw: false` — cmdCommit's `raw: true` shape emits only a bare hash/reason
     // STRING (its own `output(result, raw, hash || 'committed')` rawValue arm),
     // not the structured `{ committed, reason }` object this command needs to
@@ -705,7 +721,7 @@ function cmdUatCompleteSession(cwd, uatPathArg, options = {}, raw) {
     // so the capture returns its text and this command finishes before it
     // returns (#6333): a synchronous in-process call can serve it.
     const captured = captureStdoutMaybeSync(() => {
-        commandsMod.cmdCommit(cwd, message, [relPath], false, false, false);
+        commandsMod.cmdCommit(ctx, message, [relPath], false, false, false);
     });
     let committed = false;
     let reason;

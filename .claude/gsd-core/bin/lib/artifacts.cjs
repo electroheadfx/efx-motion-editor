@@ -14,6 +14,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CANONICAL_PATTERNS = exports.CANONICAL_EXACT = void 0;
 exports.isCanonicalPlanningFile = isCanonicalPlanningFile;
+const session_store_cjs_1 = require("./session-store.cjs");
 // Exact-match canonical file names at .planning/ root
 exports.CANONICAL_EXACT = new Set([
     'PROJECT.md',
@@ -48,6 +49,9 @@ exports.CANONICAL_PATTERNS = [
  */
 function isCanonicalPlanningFile(filename) {
     if (exports.CANONICAL_EXACT.has(filename))
+        return true;
+    // #6797 (ADR-4962): every per-session handoff name the store's grammar recognizes (the store owns that grammar).
+    if ((0, session_store_cjs_1.classifyHandoffName)(filename) !== null)
         return true;
     for (const pattern of exports.CANONICAL_PATTERNS) {
         if (pattern.test(filename))

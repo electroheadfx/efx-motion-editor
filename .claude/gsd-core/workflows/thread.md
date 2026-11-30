@@ -148,9 +148,9 @@ If $ARGUMENTS is a new description (no matching thread file):
 
 1. Generate slug from description:
    ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_9c683c7f5d86dba592a67f57d6c31a3f' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46' || true
 $ARGUMENTS
-GSD_ARGS_END_9c683c7f5d86dba592a67f57d6c31a3f
+GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46
 GSD_ARGS=${GSD_ARGS%$'\n'}
    SLUG=$(gsd_run query generate-slug "$GSD_ARGS" --raw)
    ```
@@ -196,9 +196,9 @@ updated: {today ISO date}
 
 5. Commit:
    ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_9c683c7f5d86dba592a67f57d6c31a3f' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46' || true
 $ARGUMENTS
-GSD_ARGS_END_9c683c7f5d86dba592a67f57d6c31a3f
+GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46
 GSD_ARGS=${GSD_ARGS%$'\n'}
    gsd_run query commit "docs: create thread — ${GSD_ARGS}" --files ".planning/threads/${SLUG}.md"
    ```

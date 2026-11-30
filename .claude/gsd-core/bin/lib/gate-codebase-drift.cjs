@@ -28,6 +28,7 @@ const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
 const gate_config_cjs_1 = require("./gate-config.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- planning-workspace.cjs is an export= CommonJS module
 const planningWorkspace = require("./planning-workspace.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- worktree-safety.cjs is an export= CommonJS module
@@ -84,8 +85,11 @@ function skipped(reason, extra = {}) {
 function unreadable(reason, extra = {}) {
     return (0, gate_verdict_cjs_1.gateUnreadable)(false, nonAnswer(reason, extra));
 }
-function runCodebaseDriftGate(cwd) {
-    const codebaseDir = node_path_1.default.join(planningDir(cwd), 'codebase');
+function runCodebaseDriftGate(ctx) {
+    // ADR-4908 §3: git runs in the worktree root; `.planning` and config resolve from the project root.
+    const gitCwd = ctx.worktreeRoot;
+    const projectRoot = ctx.projectRoot;
+    const codebaseDir = node_path_1.default.join(planningDir(projectRoot), 'codebase');
     const structurePath = node_path_1.default.join(codebaseDir, 'STRUCTURE.md');
     let structureMd;
     try {
@@ -98,7 +102,7 @@ function runCodebaseDriftGate(cwd) {
         return unreadable('cannot-read-structure-md: ' + (err instanceof Error ? err.message : String(err)));
     }
     const lastMapped = drift['readMappedCommit'](structurePath);
-    const revProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', 'HEAD'], { cwd });
+    const revProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', 'HEAD'], { cwd: gitCwd });
     if (revProbe.exitCode !== 0) {
         return skipped('not-a-git-repo');
     }
@@ -118,7 +122,7 @@ function runCodebaseDriftGate(cwd) {
     if (!HEX_OBJECT_ID_RE.test(lastMapped)) {
         return unreadable('unresolvable-mapped-commit', { last_mapped_commit: lastMapped });
     }
-    const baseProbe = (0, shell_command_projection_cjs_1.execGit)(['cat-file', '-t', lastMapped], { cwd });
+    const baseProbe = (0, shell_command_projection_cjs_1.execGit)(['cat-file', '-t', lastMapped], { cwd: gitCwd });
     if (baseProbe.exitCode !== 0 || baseProbe.stdout.trim() !== 'commit') {
         // A stamp git cannot resolve: history rewrite, GC, or a shallow clone.
         // Distinct reason from 'no-mapped-commit' -- the map claims a baseline,
@@ -130,7 +134,7 @@ function runCodebaseDriftGate(cwd) {
         return unreadable('unresolvable-mapped-commit', { last_mapped_commit: lastMapped });
     }
     const base = lastMapped;
-    const diff = (0, shell_command_projection_cjs_1.execGit)(['diff', '--name-status', base, 'HEAD'], { cwd });
+    const diff = (0, shell_command_projection_cjs_1.execGit)(['diff', '--name-status', base, 'HEAD'], { cwd: gitCwd });
     if (diff.exitCode !== 0) {
         return unreadable('git-diff-failed');
     }
@@ -150,10 +154,12 @@ function runCodebaseDriftGate(cwd) {
     // Windows os.tmpdir() hands back the 8.3 short form while git resolves the
     // long one, so relative() between them yields a `../..` chain that matches
     // nothing. The `.planning` half below is safe to compute with relative()
-    // because both of its sides are the same cwd string.
-    const prefixProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', '--show-prefix'], { cwd });
+    // because both of its sides derive from `projectRoot`. #6878: that holds only while git's prefix is
+    // taken at the same directory, so the probe runs in `projectRoot` (not `ctx.worktreeRoot`, which the
+    // resolver spells through another producer and which put `..` chains into the relative path on Windows).
+    const prefixProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', '--show-prefix'], { cwd: projectRoot });
     const repoPrefix = prefixProbe.exitCode === 0 ? prefixProbe.stdout.trim() : '';
-    const planningPrefix = repoPrefix + node_path_1.default.relative(cwd, planningRoot(cwd)).split(node_path_1.default.sep).join('/') + '/';
+    const planningPrefix = repoPrefix + node_path_1.default.relative(projectRoot, planningRoot(projectRoot)).split(node_path_1.default.sep).join('/') + '/';
     const isPlanningArtifact = (file) => file.split('\\').join('/').startsWith(planningPrefix);
     const added = [];
     const modified = [];
@@ -222,11 +228,11 @@ function runCodebaseDriftGate(cwd) {
     // key. Read the workflow-scoped keys through the quiet gate-config reader (the dot-path
     // resolver `config-get workflow.*` shares: workstream config first, then the project
     // root's; a missing or malformed config is "key absent", nothing is printed).
-    const configuredThreshold = (0, gate_config_cjs_1.readWorkflowConfigValue)(cwd, 'workflow.drift_threshold').value;
+    const configuredThreshold = (0, gate_config_cjs_1.readWorkflowConfigValue)(projectRoot, 'workflow.drift_threshold').value;
     const threshold = Number.isInteger(configuredThreshold) && configuredThreshold >= 1
         ? configuredThreshold
         : 3;
-    const action = (0, gate_config_cjs_1.readWorkflowConfigValue)(cwd, 'workflow.drift_action').value === 'auto-remap' ? 'auto-remap' : 'warn';
+    const action = (0, gate_config_cjs_1.readWorkflowConfigValue)(projectRoot, 'workflow.drift_action').value === 'auto-remap' ? 'auto-remap' : 'warn';
     const driftResult = drift['detectDrift']({
         addedFiles: added,
         modifiedFiles: modified,
@@ -234,7 +240,7 @@ function runCodebaseDriftGate(cwd) {
         documents,
         threshold,
         action,
-        runtime: (0, runtime_slash_cjs_1.resolveRuntime)(cwd),
+        runtime: (0, runtime_slash_cjs_1.resolveRuntime)(projectRoot),
     });
     const actionRequired = !!driftResult['actionRequired'];
     // Paths are attacker-controlled (they come from git); the raw values stay
@@ -274,10 +280,13 @@ function runCodebaseDriftGate(cwd) {
             : (0, gate_verdict_cjs_1.gateVerdict)(isSkipped ? 'skip' : 'pass', false, payload);
 }
 function evaluateCodebaseDriftGate(input) {
+    // A non-context argument is a caller bug, not a "could not look" condition: it throws before the
+    // non-blocking wrapper so it cannot be reported as an `unreadable` verdict.
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'check verify-codebase-drift');
     // Non-blocking contract: a throw anywhere yields the non-blocking payload; the exit status says
     // "could not look" (#5170) rather than a clean exit 0.
     try {
-        return runCodebaseDriftGate(input.projectDir);
+        return runCodebaseDriftGate(input.ctx);
     }
     catch (err) {
         return unreadable('exception: ' + (err && err instanceof Error ? err.message : String(err)));

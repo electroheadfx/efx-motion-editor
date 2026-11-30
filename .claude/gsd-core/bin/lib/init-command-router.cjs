@@ -66,7 +66,7 @@ function normalizePhaseAlias(args, error) {
         return { args, phase: undefined };
     return { args, phase: tok };
 }
-function routeInitCommand({ init, args, cwd, raw, error }) {
+function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
     routeCjsCommandFamily({
         args,
         subcommands: command_aliases_cjs_1.INIT_SUBCOMMANDS,
@@ -122,7 +122,7 @@ function routeInitCommand({ init, args, cwd, raw, error }) {
             },
             'new-project': () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['auto'], positionals: 2 }, error);
-                init.cmdInitNewProject(cwd, raw, { auto: namedArgs['auto'] });
+                init.cmdInitNewProject(ctx, raw, { auto: namedArgs['auto'] });
             },
             'new-milestone': () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['reset-phase-numbers'], positionals: 2 }, error);
@@ -132,7 +132,7 @@ function routeInitCommand({ init, args, cwd, raw, error }) {
             },
             onboard: () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['fast', 'text'], positionals: 2 }, error);
-                init.cmdInitOnboard(cwd, raw, { fast: namedArgs['fast'], text: namedArgs['text'] });
+                init.cmdInitOnboard(ctx, raw, { fast: namedArgs['fast'], text: namedArgs['text'] });
             },
             quick: () => {
                 // #3180 Decision 4a / L2 (ADR-3473 §8.4): `positionals: 'rest'` because
@@ -172,7 +172,7 @@ function routeInitCommand({ init, args, cwd, raw, error }) {
                     validate: namedArgs['validate'],
                 });
             },
-            'ingest-docs': () => init.cmdInitIngestDocs(cwd, raw),
+            'ingest-docs': () => init.cmdInitIngestDocs(ctx, raw),
             resume: () => init.cmdInitResume(cwd, raw),
             // ADR-3473 §8.4 / #3358 gap: these handlers read args[2] positionally
             // without ever calling parseNamedArgsOrExit, so an unrecognized flag or

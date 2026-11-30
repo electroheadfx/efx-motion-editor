@@ -3,12 +3,9 @@
  * Manifest-backed state subcommand router.
  * Keeps gsd-tools.cjs thin while preserving existing command semantics.
  *
- * Phase 5.1: handlers that have SDK equivalents are dispatched via
- * executeForCjs (the sync bridge). CJS fallback is retained for:
- * - complete-phase: no SDK counterpart.
- * - Any command when GSD_WORKSTREAM is active (GSDTransport forces subprocess
- *   for workstream requests; subprocess is disabled in the sync bridge worker).
- * - Any command when the SDK is not available (build not present).
+ * Every subcommand runs the `state.*` handlers directly (no SDK bridge remains in this router). #6896
+ * (ADR-4908 section 3): each handler takes the resolved ProjectContext, which the router receives as `ctx` and
+ * forwards untouched.
  *
  * ADR-457 build-at-publish: the hand-written bin/lib/state-command-router.cjs
  * collapsed to a TypeScript source of truth. Behaviour is preserved byte-for-behaviour
@@ -19,16 +16,18 @@ const command_aliases_cjs_1 = require("./command-aliases.cjs");
 const cjsCommandRouterAdapter = require("./cjs-command-router-adapter.cjs");
 const { routeHubCommandFamily } = cjsCommandRouterAdapter;
 const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
+const cli_surface_cjs_1 = require("./cli-surface.cjs");
 // ─── Types ────────────────────────────────────────────────────────────────────
 // Helper: extract string-only named arg value (value flags never return boolean).
+// A registry spec may declare a repeatable flag (a list), which no state verb uses: undefined, like a switch.
 function strArg(opts, key) {
     const v = opts[key];
-    if (typeof v === 'boolean')
+    if (typeof v === 'boolean' || Array.isArray(v))
         return undefined;
     return v;
 }
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routeStateCommand({ state, args, cwd, raw, error }) {
+function routeStateCommand({ state, args, cwd, raw, error, ctx }) {
     const parsePlans = (plans) => {
         const parsedPlans = plans == null ? null : Number.parseInt(plans, 10);
         if (plans != null && Number.isNaN(parsedPlans)) {
@@ -51,8 +50,8 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
         raw,
         unknownMessage: (subcommand, available) => `Unknown state subcommand: "${subcommand}". Available: ${available.join(', ')}`,
         handlers: {
-            load: () => state.cmdStateLoad(cwd, raw),
-            json: () => state.cmdStateJson(cwd, raw),
+            load: () => state.cmdStateLoad(ctx, raw),
+            json: () => state.cmdStateJson(ctx, raw),
             // ADR-3473 §8.4 / #3358 gap: these two read args[2]/args[3] positionally
             // without ever calling parseNamedArgsOrExit, so an unrecognized flag or
             // stray positional was silently dropped instead of rejected. No flags
@@ -60,11 +59,11 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
             // (docs/CLI-TOOLS.md:86,89) and no shipped workflow passes any.
             get: () => {
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { positionals: 3 }, error);
-                state.cmdStateGet(cwd, args[2], raw);
+                state.cmdStateGet(ctx, args[2], raw);
             },
             update: () => {
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { positionals: 4 }, error);
-                state.cmdStateUpdate(cwd, args[2], args[3]);
+                state.cmdStateUpdate(ctx, args[2], args[3]);
             },
             patch: () => {
                 const patches = {};
@@ -97,12 +96,12 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
                         }
                     }
                 }
-                state.cmdStatePatch(cwd, patches, raw);
+                state.cmdStatePatch(ctx, patches, raw);
             },
-            'advance-plan': () => state.cmdStateAdvancePlan(cwd, raw),
+            'advance-plan': () => state.cmdStateAdvancePlan(ctx, raw),
             'record-metric': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['phase', 'plan', 'duration', 'tasks', 'files'], positionals: 2 }, error);
-                state.cmdStateRecordMetric(cwd, {
+                state.cmdStateRecordMetric(ctx, {
                     phase: strArg(a, 'phase'),
                     plan: strArg(a, 'plan'),
                     duration: strArg(a, 'duration'),
@@ -110,10 +109,10 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
                     files: strArg(a, 'files'),
                 }, raw);
             },
-            'update-progress': () => state.cmdStateUpdateProgress(cwd, raw),
+            'update-progress': () => state.cmdStateUpdateProgress(ctx, raw),
             'add-decision': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['phase', 'summary', 'summary-file', 'rationale', 'rationale-file'], positionals: 2 }, error);
-                state.cmdStateAddDecision(cwd, {
+                state.cmdStateAddDecision(ctx, {
                     phase: strArg(a, 'phase'),
                     summary: strArg(a, 'summary'),
                     summary_file: strArg(a, 'summary-file'),
@@ -123,11 +122,11 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
             },
             'add-blocker': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['text', 'text-file'], positionals: 2 }, error);
-                state.cmdStateAddBlocker(cwd, { text: strArg(a, 'text'), text_file: strArg(a, 'text-file') }, raw);
+                state.cmdStateAddBlocker(ctx, { text: strArg(a, 'text'), text_file: strArg(a, 'text-file') }, raw);
             },
             'add-roadmap-evolution': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['phase', 'action', 'after', 'note', 'note-file'], booleanFlags: ['urgent'], positionals: 2 }, error);
-                state.cmdStateAddRoadmapEvolution(cwd, {
+                state.cmdStateAddRoadmapEvolution(ctx, {
                     phase: strArg(a, 'phase'),
                     action: strArg(a, 'action'),
                     after: strArg(a, 'after'),
@@ -136,49 +135,74 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
                     urgent: a['urgent'] === true,
                 }, raw);
             },
-            'resolve-blocker': () => state.cmdStateResolveBlocker(cwd, strArg((0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['text'], positionals: 2 }, error), 'text'), raw),
+            'resolve-blocker': () => state.cmdStateResolveBlocker(ctx, strArg((0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['text'], positionals: 2 }, error), 'text'), raw),
             'record-session': () => {
-                const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['stopped-at', 'resume-file'], positionals: 2 }, error);
+                const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['stopped-at', 'resume-file', 'session', 'role', 'role-id'], positionals: 2 }, error);
                 // Pass resume_file as-is (undefined when --resume-file was not provided) so
                 // cmdStateRecordSession can distinguish "caller explicitly passed a value" from
                 // "option was not supplied" and apply the template-default-only replacement guard.
-                state.cmdStateRecordSession(cwd, { stopped_at: strArg(a, 'stopped-at'), resume_file: strArg(a, 'resume-file') }, raw);
+                // #6796: session/role/role_id are likewise undefined unless passed; only an explicit
+                // --session writes `.planning/sessions/<id>.json` (a runtime key alone never does).
+                state.cmdStateRecordSession(ctx, {
+                    stopped_at: strArg(a, 'stopped-at'),
+                    resume_file: strArg(a, 'resume-file'),
+                    session: strArg(a, 'session'),
+                    role: strArg(a, 'role'),
+                    role_id: strArg(a, 'role-id'),
+                }, raw);
+            },
+            // #6796 (ADR-4962): per-session pause. The session id comes from --session or a
+            // runtime key, never a terminal token; with neither, both verbs write and delete nothing.
+            'session-resume': () => {
+                const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, (0, cli_surface_cjs_1.specFor)('state.session-resume'), error);
+                state.cmdStateSessionResume(ctx, {
+                    session: strArg(a, 'session'),
+                    role: strArg(a, 'role'),
+                    role_id: strArg(a, 'role-id'),
+                    handoff: strArg(a, 'handoff'),
+                    action: strArg(a, 'action'),
+                    keep_handoff: a['keep-handoff'] === true,
+                }, raw);
+            },
+            sessions: () => {
+                const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, (0, cli_surface_cjs_1.specFor)('state.sessions'), error);
+                state.cmdStateSessions(ctx, { session: strArg(a, 'session'), role: strArg(a, 'role'), role_id: strArg(a, 'role-id') }, raw);
             },
             'begin-phase': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['phase', 'name', 'plans'], positionals: 2 }, error);
-                state.cmdStateBeginPhase(cwd, strArg(a, 'phase'), strArg(a, 'name'), parsePlans(strArg(a, 'plans')), raw);
+                state.cmdStateBeginPhase(ctx, strArg(a, 'phase'), strArg(a, 'name'), parsePlans(strArg(a, 'plans')), raw);
             },
             'signal-waiting': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['type', 'question', 'options', 'phase'], positionals: 2 }, error);
-                state.cmdSignalWaiting(cwd, strArg(a, 'type'), strArg(a, 'question'), strArg(a, 'options'), strArg(a, 'phase'), raw);
+                state.cmdSignalWaiting(ctx, strArg(a, 'type'), strArg(a, 'question'), strArg(a, 'options'), strArg(a, 'phase'), raw);
             },
-            'signal-resume': () => state.cmdSignalResume(cwd, raw),
+            'signal-resume': () => state.cmdSignalResume(ctx, raw),
             'planned-phase': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['phase', 'name', 'plans'], positionals: 2 }, error);
                 // #3395: --name was parsed here but never forwarded (the StateModule
                 // signature had no channel for it), so the argument was silently
                 // dropped. It now persists into the Current Position `Phase:` line and
                 // the authoritative current_phase_name, mirroring begin-phase.
-                state.cmdStatePlannedPhase(cwd, strArg(a, 'phase'), strArg(a, 'name'), parsePlans(strArg(a, 'plans')), raw);
+                state.cmdStatePlannedPhase(ctx, strArg(a, 'phase'), strArg(a, 'name'), parsePlans(strArg(a, 'plans')), raw);
             },
             validate: () => {
                 // #3696: --strict makes the verdict gateable by exit status. The
                 // default stays exit 0 — the exit code is Tier-2 observable output
                 // reaching unenumerable downstream consumers (ADR-3180 Decision 3).
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['strict'], positionals: 2 }, error);
-                state.cmdStateValidate(cwd, raw, { strict: a['strict'] === true });
+                state.cmdStateValidate(ctx, raw, { strict: a['strict'] === true });
             },
             sync: () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['verify'], positionals: 2 }, error);
-                state.cmdStateSync(cwd, { verify: a['verify'] }, raw);
+                state.cmdStateSync(ctx, { verify: a['verify'] }, raw);
             },
             prune: () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['keep-recent'], booleanFlags: ['dry-run'], positionals: 2 }, error);
-                state.cmdStatePrune(cwd, { keepRecent: strArg(a, 'keep-recent') || '3', dryRun: a['dry-run'] === true }, raw);
+                state.cmdStatePrune(ctx, { keepRecent: strArg(a, 'keep-recent') || '3', dryRun: a['dry-run'] === true }, raw);
             },
             rebuild: () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['dry-run', 'verbose'], positionals: 2 }, error);
-                state.cmdStateRebuild(cwd, { dryRun: a['dry-run'] === true, verbose: a['verbose'] === true }, raw);
+                state.cmdStateRebuild(ctx, { dryRun: a['dry-run'] === true, verbose: a['verbose'] === true }, raw);
             },
             // complete-phase: CJS-only — no SDK counterpart. Supports two shapes:
             // the documented `--phase N` flag (docs/COMMANDS.md:2207) and an
@@ -195,11 +219,11 @@ function routeStateCommand({ state, args, cwd, raw, error }) {
             'complete-phase': () => {
                 const bareTrailingPositional = args[2] !== undefined && !args[2].startsWith('--');
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['phase'], positionals: bareTrailingPositional ? 3 : 2 }, error);
-                state.cmdStateCompletePhase(cwd, raw, strArg(a, 'phase') || args[2]);
+                state.cmdStateCompletePhase(ctx, raw, strArg(a, 'phase') || args[2]);
             },
             'milestone-switch': () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['milestone', 'name'], positionals: 2 }, error);
-                state.cmdStateMilestoneSwitch(cwd, strArg(a, 'milestone'), strArg(a, 'name'), raw);
+                state.cmdStateMilestoneSwitch(ctx, strArg(a, 'milestone'), strArg(a, 'name'), raw);
             },
         },
     });

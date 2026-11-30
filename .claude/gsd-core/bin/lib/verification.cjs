@@ -33,7 +33,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const node_crypto_1 = __importDefault(require("node:crypto"));
-const project_root_cjs_1 = require("./project-root.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- io.cjs is an export= CommonJS module
 const io = require("./io.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-id.cjs is an export= CommonJS module
@@ -757,7 +757,7 @@ function deriveCoveredDigest(projectRoot, coveredFiles, version = FINGERPRINT_VE
     // Canonicalize the roots ONCE — every candidate's realpath is checked
     // against these, not the possibly-symlinked `projectRoot`/`.planning`
     // arguments themselves. Always via the REAL fs, never fsImpl: `projectRoot`
-    // is a trusted anchor the CALLER derived (resolveProjectRoot), not
+    // is a trusted anchor the CALLER derived (ctx.projectRoot), not
     // attacker-influenced covered-input data — routing it through a
     // caller-scoped containment seam (e.g. #4155's
     // containmentEnforcingVerificationFs, confined to `.planning/`, a proper
@@ -1506,7 +1506,7 @@ function findStaleVerificationSummary(phaseDir, fsImpl = defaultFsImpl, phaseCle
  *                   `opts.runtime` selects the command surface `next_command` is
  *                   projected into (#2617).
  */
-function readVerificationStatus(phaseDir, opts = {}) {
+function readVerificationStatus(phaseDir, opts) {
     const fsImpl = opts.fs ?? defaultFsImpl;
     const phaseCleanCommitTimesMs = opts.phaseCleanCommitTimesMs ?? defaultPhaseCleanCommitTimesMs;
     const runtime = opts.runtime ?? 'claude';
@@ -1591,7 +1591,7 @@ function readVerificationStatus(phaseDir, opts = {}) {
         // change keeps its own semantics rather than going stale on upgrade. An
         // unknown version parses to `null`, which `computeCoveredDigest`
         // refuses (returns `null`), so the compare below fails closed.
-        const projectRoot = (0, project_root_cjs_1.resolveProjectRoot)(phaseDir);
+        const projectRoot = opts.ctx.projectRoot;
         const storedVersion = hasWellFormedFingerprint && typeof coveredDigestVal === 'string'
             ? parseFingerprintVersion(coveredDigestVal)
             : null;
@@ -1680,7 +1680,7 @@ function readVerificationStatus(phaseDir, opts = {}) {
  * (e.g. buildPhaseCompletionProjection's own `implementation_complete`); it
  * never re-derives or requires them itself.
  */
-function isPhaseComplete(phaseDir, deps = {}) {
+function isPhaseComplete(phaseDir, deps) {
     const fsImpl = deps.fs ?? defaultFsImpl;
     let readable = true;
     try {
@@ -1698,6 +1698,7 @@ function isPhaseComplete(phaseDir, deps = {}) {
             runtime: deps.runtime,
             phaseNumber: deps.phaseNumber,
             convention: deps.convention,
+            ctx: deps.ctx,
         });
     }
     catch (err) {
@@ -1731,13 +1732,13 @@ function isPhaseComplete(phaseDir, deps = {}) {
  * @param phaseDirArg - Phase directory path (absolute or relative to cwd).
  * @param raw         - Whether to emit raw (non-JSON) output.
  */
-function cmdVerificationStatus(cwd, phaseDirArg, raw) {
+function cmdVerificationStatus(ctx, phaseDirArg, raw) {
     if (!phaseDirArg) {
         error('phase directory required for verification.status');
         return;
     }
-    const phaseDir = node_path_1.default.resolve(cwd, phaseDirArg);
-    const result = readVerificationStatus(phaseDir, { runtime: (0, runtime_slash_cjs_1.resolveRuntime)(cwd) });
+    const phaseDir = node_path_1.default.resolve(ctx.projectRoot, phaseDirArg);
+    const result = readVerificationStatus(phaseDir, { runtime: (0, runtime_slash_cjs_1.resolveRuntime)(ctx.projectRoot), ctx });
     output(result, raw);
 }
 // ─── The all-plans-summarized decision (#6096) ───────────────────────────────────
@@ -1852,7 +1853,7 @@ function parseAllSummarizedFacts(tokens) {
  * result when the decision needed it, so a caller can `--pick decision` and, for `present-route`, read
  * `next_action` / `next_command` from the same call. The three plan-index exits never read the report.
  */
-function cmdVerificationAllSummarized(cwd, phaseDirArg, tokens, raw) {
+function cmdVerificationAllSummarized(ctx, phaseDirArg, tokens, raw) {
     if (!phaseDirArg) {
         error('phase directory required for verification.all-summarized');
         return;
@@ -1866,8 +1867,8 @@ function cmdVerificationAllSummarized(cwd, phaseDirArg, tokens, raw) {
         output({ decision: decideAllSummarized(facts, null) }, raw);
         return;
     }
-    const phaseDir = node_path_1.default.resolve(cwd, phaseDirArg);
-    const result = readVerificationStatus(phaseDir, { runtime: (0, runtime_slash_cjs_1.resolveRuntime)(cwd) });
+    const phaseDir = node_path_1.default.resolve(ctx.projectRoot, phaseDirArg);
+    const result = readVerificationStatus(phaseDir, { runtime: (0, runtime_slash_cjs_1.resolveRuntime)(ctx.projectRoot), ctx });
     output({ decision: decideAllSummarized(facts, result), ...result }, raw);
 }
 /**
@@ -1890,16 +1891,16 @@ function cmdVerificationAllSummarized(cwd, phaseDirArg, tokens, raw) {
  * field (that would declare DEGRADED) — so it is distinguishable from an
  * existing directory with no report, where `""` alone keeps its meaning.
  *
- * @param cwd         - Current working directory (used to resolve phaseDirArg).
- * @param phaseDirArg - Phase directory path (absolute or relative to cwd).
+ * @param ctx         - Resolved ProjectContext (`ctx.projectRoot` resolves phaseDirArg).
+ * @param phaseDirArg - Phase directory path (absolute or relative to the project root).
  * @param raw         - Whether to emit raw (non-JSON) output.
  */
-function cmdVerificationResolveFile(cwd, phaseDirArg, raw) {
+function cmdVerificationResolveFile(ctx, phaseDirArg, raw) {
     if (!phaseDirArg) {
         error('phase directory required for verification.resolve-file');
         return;
     }
-    const phaseDir = node_path_1.default.resolve(cwd, phaseDirArg);
+    const phaseDir = node_path_1.default.resolve(ctx.projectRoot, phaseDirArg);
     if (isPhaseDirNotFound(defaultFsImpl, phaseDir)) {
         output({
             verification_file: '',
@@ -2022,12 +2023,12 @@ function parseFingerprintFileArgs(tokens) {
  *                       plans/summaries) alongside the raw digest still
  *                       matches — the checker adds the identical union.
  */
-function cmdVerificationFingerprint(cwd, phaseDirArg, fileArgs, raw) {
+function cmdVerificationFingerprint(ctx, phaseDirArg, fileArgs, raw) {
     if (!phaseDirArg) {
         error('phase directory required for verification.fingerprint');
         return;
     }
-    const phaseDir = node_path_1.default.resolve(cwd, phaseDirArg);
+    const phaseDir = node_path_1.default.resolve(ctx.projectRoot, phaseDirArg);
     let phaseDirIsDir = false;
     try {
         phaseDirIsDir = node_fs_1.default.statSync(phaseDir).isDirectory();
@@ -2049,7 +2050,7 @@ function cmdVerificationFingerprint(cwd, phaseDirArg, fileArgs, raw) {
         error('at least one covered file required for verification.fingerprint');
         return;
     }
-    const projectRoot = (0, project_root_cjs_1.resolveProjectRoot)(phaseDir);
+    const projectRoot = ctx.projectRoot;
     // canonicalizeCoveredFiles here is for `deriveCoveredDigest`'s
     // `coveredFiles` argument — it canonicalizes internally too (it must, for
     // callers like readVerificationStatus that pass raw, un-canonicalized
@@ -2294,7 +2295,7 @@ function isAllowedAuditTargetBasenameCI(basename) {
  * `*-VALIDATION.md` file — the only two artifact kinds this command may
  * mutate.
  */
-function cmdVerificationAppendAudit(cwd, fileArg, argTokens, raw) {
+function cmdVerificationAppendAudit(ctx, fileArg, argTokens, raw) {
     if (!fileArg) {
         error('file required for verification.append-audit');
         return;
@@ -2326,7 +2327,7 @@ function cmdVerificationAppendAudit(cwd, fileArg, argTokens, raw) {
         error(validation.reason);
         return;
     }
-    const resolvedPath = (0, security_cjs_1.requireSafePath)(fileArg, cwd, 'verification.append-audit file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
+    const resolvedPath = (0, project_context_cjs_1.requirePlanningArtifactPath)(ctx, fileArg, 'verification.append-audit file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot).resolved;
     const realBasename = node_path_1.default.basename(resolvedPath);
     if (isVerificationReportBasenameCI(realBasename)) {
         error('verification.append-audit refuses a verification report path');

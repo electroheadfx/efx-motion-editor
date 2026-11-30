@@ -46,6 +46,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningSnapshotMod = require("./planning-snapshot.cjs");
 const { buildPlanningSnapshot, worstScope } = planningSnapshotMod;
@@ -1103,6 +1104,7 @@ function buildPlanningInspectResult(cwd) {
         let verification;
         try {
             verification = readVerificationStatus(phaseDir, {
+                ctx: (0, project_context_cjs_1.resolveProjectContext)(phaseDir),
                 fs: containmentEnforcingVerificationFs(paths.planning),
             });
         }

@@ -180,14 +180,17 @@ const SCOPE_SEVERITY = Object.freeze({
 });
 let _verification = null;
 let _planScan = null;
+let _projectContext = null;
 function owners() {
     /* eslint-disable @typescript-eslint/no-require-imports */
     if (!_verification)
         _verification = require('./verification.cjs');
     if (!_planScan)
         _planScan = require('./plan-scan.cjs');
+    if (!_projectContext)
+        _projectContext = require('./project-context.cjs');
     /* eslint-enable @typescript-eslint/no-require-imports */
-    return { verification: _verification, planScan: _planScan };
+    return { verification: _verification, planScan: _planScan, resolveProjectContext: _projectContext.resolveProjectContext };
 }
 /**
  * What state is the phase in `phaseDir` in? Composes only ADR-3180's §7
@@ -195,9 +198,13 @@ function owners() {
  * scopes, so a caller can tell "not started" from "could not look".
  */
 function phaseStatus(phaseDir, deps = {}) {
-    const { verification, planScan } = owners();
+    const { verification, planScan, resolveProjectContext } = owners();
     const scan = planScan.scanPhasePlans(phaseDir);
     const completion = verification.isPhaseComplete(phaseDir, {
+        // phaseStatus is keyed by a phase directory and none of its callers (commands, init, phase,
+        // roadmap) holds a ProjectContext yet; the context is resolved here, once, through the seam. 2b/2c
+        // (#6821/#6822) thread the caller's context in as those verbs take `ctx`.
+        ctx: resolveProjectContext(phaseDir),
         convention: deps.convention,
         fs: deps.fs,
         phaseCleanCommitTimesMs: deps.phaseCleanCommitTimesMs,

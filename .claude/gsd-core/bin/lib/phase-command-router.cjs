@@ -29,7 +29,7 @@ const { createHub, ERROR_KINDS, makeInvalidArgs } = commandRoutingHub;
 const observabilityLogger = require("./observability/logger.cjs");
 const { resolveDispatchLogger } = observabilityLogger;
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routePhaseCommand({ phase, args, cwd, raw, error }) {
+function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
     // ── Unsupported subcommands ─────────────────────────────────────────────────
     // Resolved before dispatch so the error message stays deterministic.
     const UNSUPPORTED = {
@@ -56,14 +56,14 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
     // Dispatch it early to preserve pre-migration observable behaviour (correct
     // exit code, correct JSON error reason code, correct ROADMAP scan).
     if (subcommand === 'mvp-mode') {
-        phase.cmdPhaseMvpMode(cwd, args.slice(2), raw);
+        phase.cmdPhaseMvpMode(ctx, args.slice(2), raw);
         return;
     }
     // `tdd-applicable` (#4273): same CJS-native dispatch shape as `mvp-mode`
     // immediately above — a precedence cascade over plan/task/config sources
     // with its own typed JSON result, not routed through the SDK query layer.
     if (subcommand === 'tdd-applicable') {
-        phase.cmdPhaseTddApplicable(cwd, args.slice(2), raw);
+        phase.cmdPhaseTddApplicable(ctx, args.slice(2), raw);
         return;
     }
     // ── Build the CJS registry ──────────────────────────────────────────────────
@@ -71,7 +71,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
     const cjsRegistry = {
         phase: {
             'next-decimal': (_ctx) => {
-                phase.cmdPhaseNextDecimal(cwd, args[2], raw);
+                phase.cmdPhaseNextDecimal(ctx, args[2], raw);
                 return { ok: true, data: null };
             },
             add: (_ctx) => {
@@ -97,7 +97,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                         descArgs.push(token);
                     }
                 }
-                phase.cmdPhaseAdd(cwd, descArgs.join(' '), raw, customId);
+                phase.cmdPhaseAdd(ctx, descArgs.join(' '), raw, customId);
                 return { ok: true, data: null };
             },
             'add-batch': (_ctx) => {
@@ -121,7 +121,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                 else {
                     descriptions = args.slice(2).filter(a => a !== '--raw');
                 }
-                phase.cmdPhaseAddBatch(cwd, descriptions, raw);
+                phase.cmdPhaseAddBatch(ctx, descriptions, raw);
                 return { ok: true, data: null };
             },
             insert: (_ctx) => {
@@ -134,7 +134,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                 // leaks into the free-text description.
                 const sibling = args.includes('--sibling');
                 const insertArgs = args.slice(2).filter(token => token !== '--sibling');
-                phase.cmdPhaseInsert(cwd, insertArgs[0], insertArgs.slice(1).join(' '), raw, sibling ? 'sibling' : 'nested');
+                phase.cmdPhaseInsert(ctx, insertArgs[0], insertArgs.slice(1).join(' '), raw, sibling ? 'sibling' : 'nested');
                 return { ok: true, data: null };
             },
             remove: (_ctx) => {
@@ -154,7 +154,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                 if (positional.length !== 1) {
                     return makeInvalidArgs('<phase-number>', 'phase remove accepts exactly one phase number');
                 }
-                phase.cmdPhaseRemove(cwd, positional[0], { force: forceFlag }, raw);
+                phase.cmdPhaseRemove(ctx, positional[0], { force: forceFlag }, raw);
                 return { ok: true, data: null };
             },
             complete: (_ctx) => {
@@ -183,7 +183,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                 }
                 if (!phaseNum)
                     return makeInvalidArgs('--phase', 'phase number required (positional or --phase N)');
-                phase.cmdPhaseComplete(cwd, phaseNum, raw);
+                phase.cmdPhaseComplete(ctx, phaseNum, raw);
                 return { ok: true, data: null };
             },
             'uat-passed': (_ctx) => {
@@ -211,7 +211,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                 if (requireVerification && uatOnly) {
                     return makeInvalidArgs('--uat-only', '--uat-only and --require-verification are mutually exclusive');
                 }
-                phase.cmdPhaseUatPassed(cwd, positional[0], raw, { policy: { requireVerification, uatOnly } });
+                phase.cmdPhaseUatPassed(ctx, positional[0], raw, { policy: { requireVerification, uatOnly } });
                 return { ok: true, data: null };
             },
             // #1437 — list plan files for a phase
@@ -239,7 +239,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }) {
                 }
                 if (!phaseNum)
                     return makeInvalidArgs('--phase', 'phase number required (positional or --phase N)');
-                phase.cmdPhaseListPlans(cwd, phaseNum, raw);
+                phase.cmdPhaseListPlans(ctx, phaseNum, raw);
                 return { ok: true, data: null };
             },
         },

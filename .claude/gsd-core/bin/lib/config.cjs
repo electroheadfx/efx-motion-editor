@@ -24,7 +24,7 @@ const { CONFIG_DEFAULTS, resolvePlannerStallDetectionEnabled } = configLoader;
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("./planning-workspace.cjs");
-const { planningDir, planningRoot, resolveEnvWorkstream, withPlanningLock } = planningWorkspace;
+const { planningDir, resolveEnvWorkstream, withPlanningLock } = planningWorkspace;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const modelProfiles = require("./model-profiles.cjs");
 const { VALID_PROFILES, getAgentToModelMapForProfile, formatAgentToModelMapAsTable } = modelProfiles;
@@ -281,6 +281,8 @@ function planNewProjectConfig(userChoices) {
     const hasPerplexity = !!(process.env['PERPLEXITY_API_KEY'] || node_fs_1.default.existsSync(perplexityKeyFile));
     const jinaKeyFile = node_path_1.default.join(gsdHome, '.gsd', 'jina_api_key');
     const hasJina = !!(process.env['JINA_API_KEY'] || node_fs_1.default.existsSync(jinaKeyFile));
+    const serplyKeyFile = node_path_1.default.join(gsdHome, '.gsd', 'serply_api_key');
+    const hasSerplySearch = !!(process.env['SERPLY_API_KEY'] || node_fs_1.default.existsSync(serplyKeyFile));
     // Load user-level defaults from $GSD_HOME/.gsd/defaults.json if available
     const globalDefaultsPath = configLoader.globalDefaultsPath(gsdHome);
     let userDefaults = {};
@@ -313,6 +315,7 @@ function planNewProjectConfig(userChoices) {
         ref_search: hasRefSearch,
         perplexity: hasPerplexity,
         jina: hasJina,
+        serply_search: hasSerplySearch,
         git: {
             branching_strategy: CONFIG_DEFAULTS.branching_strategy,
             create_tag: true,
@@ -765,7 +768,7 @@ function _unsetNestedValue(config, keyPath) {
  * drift apart).
  */
 function loadConfigJson(cwd) {
-    const configPath = node_path_1.default.join(planningDir(cwd), 'config.json');
+    const configPath = planningWorkspace.projectConfigPath(cwd);
     let config = {};
     try {
         // Bounded read (#5759): null is an absent file; a FIFO/device/oversized file throws.
@@ -780,7 +783,7 @@ function loadConfigJson(cwd) {
     return config;
 }
 function unsetConfigValue(cwd, keyPath) {
-    const configPath = node_path_1.default.join(planningDir(cwd), 'config.json');
+    const configPath = planningWorkspace.projectConfigPath(cwd);
     return withPlanningLock(cwd, () => {
         const config = loadConfigJson(cwd);
         const { previousValue, existed } = _unsetNestedValue(config, keyPath);
@@ -822,7 +825,7 @@ function isNoopFlagClear(config, keyPath, parsedValue) {
  * the happy path. But note that `error()` will still `exit(1)` out of the process.
  */
 function setConfigValue(cwd, keyPath, parsedValue) {
-    const configPath = node_path_1.default.join(planningDir(cwd), 'config.json');
+    const configPath = planningWorkspace.projectConfigPath(cwd);
     return withPlanningLock(cwd, () => {
         const config = loadConfigJson(cwd);
         if (isNoopFlagClear(config, keyPath, parsedValue)) {
@@ -880,7 +883,7 @@ function setConfigValues(cwd, entries) {
     if (entries.length === 0) {
         return { updated: false, results: [] };
     }
-    const configPath = node_path_1.default.join(planningDir(cwd), 'config.json');
+    const configPath = planningWorkspace.projectConfigPath(cwd);
     return withPlanningLock(cwd, () => {
         const config = loadConfigJson(cwd);
         const results = [];
@@ -1311,7 +1314,7 @@ function validateConfigValue(cwd, kp, parsedValue, val) {
     return parsedValue;
 }
 function cmdConfigGet(cwd, keyPath, raw, defaultValue) {
-    const configPath = node_path_1.default.join(planningDir(cwd), 'config.json');
+    const configPath = planningWorkspace.projectConfigPath(cwd);
     if (!keyPath) {
         error('Usage: config-get <key.path> [--default <value>]');
     }
@@ -1452,7 +1455,7 @@ function resolveUndeclaredFromRoot(cwd, kp) {
     let current;
     try {
         // Bounded read (#5759): null is an absent root config; a FIFO/device/oversized one throws.
-        const rawRoot = configLoader.readConfigFileBounded(node_path_1.default.join(planningRoot(cwd), 'config.json'));
+        const rawRoot = configLoader.readConfigFileBounded(planningWorkspace.rootConfigPath(cwd));
         if (rawRoot === null)
             return { found: false, value: undefined };
         current = JSON.parse(rawRoot);
@@ -1543,7 +1546,7 @@ function cmdConfigPath(cwd, _raw, workstreamContext = null) {
     // never consumed as JSON. Passing raw=true forces plain-text output.
     const configPath = workstreamContext && workstreamContext.configPath
         ? workstreamContext.configPath
-        : node_path_1.default.join(planningDir(cwd), 'config.json');
+        : planningWorkspace.projectConfigPath(cwd);
     output(configPath, true, configPath);
 }
 /**
@@ -1567,13 +1570,13 @@ function cmdMigrateConfig(cwd, raw) {
     // #3749: resolve the migration target through the project-aware resolver so
     // GSD_PROJECT scopes the write; migrateOnDisk itself cannot (see its
     // configPathOverride note).
-    const scopedConfigPath = node_path_1.default.join(planningDir(cwd, ws || undefined), 'config.json');
-    const report = (0, configuration_cjs_1.migrateOnDisk)(cwd, ws || undefined, scopedConfigPath);
+    const scopedConfigPath = planningWorkspace.projectConfigPath(cwd, ws || undefined);
+    const report = (0, configuration_cjs_1.migrateOnDisk)(cwd, scopedConfigPath);
     // #3760: deduplicated on (path, reason), so a repeated invocation stays quiet.
     if (report.skipped.length > 0) {
         warnUnusableInput({
             reason: UNUSABLE_REASON.CONFIG_SECTION_NOT_OBJECT,
-            source: node_path_1.default.join(planningDir(cwd, ws || undefined), 'config.json'),
+            source: planningWorkspace.projectConfigPath(cwd, ws || undefined),
         });
     }
     if (raw) {

@@ -21,6 +21,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const project_context_cjs_1 = require("./project-context.cjs");
 const node_child_process_1 = require("node:child_process");
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- io.cjs is an export= CommonJS module
@@ -296,7 +297,9 @@ function cmdPhasesList(cwd, options, raw) {
         error('Failed to list phases: ' + msg);
     }
 }
-function cmdPhaseNextDecimal(cwd, basePhase, raw) {
+function cmdPhaseNextDecimal(ctx, basePhase, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseNextDecimal');
+    const cwd = ctx.projectRoot;
     const phasesDir = node_path_1.default.join(planningDir(cwd), 'phases');
     const lookup = resolvePhaseDirectoryLookup(cwd, basePhase);
     const normalized = lookup.normalized;
@@ -414,7 +417,9 @@ function getRoadmapModeForPhase(cwd, phaseNum) {
     }
     return null;
 }
-function cmdPhaseMvpMode(cwd, args, raw) {
+function cmdPhaseMvpMode(ctx, args, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseMvpMode');
+    const cwd = ctx.projectRoot;
     const phaseNum = args[0];
     if (!phaseNum) {
         error('Usage: phase.mvp-mode <phase-number> [--cli-flag]', ERROR_REASON.USAGE);
@@ -454,7 +459,9 @@ function cmdPhaseMvpMode(cwd, args, raw) {
  * the project-wide `workflow.tdd_mode` config default. Mirrors
  * `cmdPhaseMvpMode`'s precedence-cascade shape immediately above.
  */
-function cmdPhaseTddApplicable(cwd, args, raw) {
+function cmdPhaseTddApplicable(ctx, args, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseTddApplicable');
+    const cwd = ctx.projectRoot;
     const planPath = args[0];
     if (!planPath) {
         error('Usage: phase.tdd-applicable <plan-file> [--cli-flag]', ERROR_REASON.USAGE);
@@ -1874,7 +1881,9 @@ function assertBracketAddWindowLocated(rawContent, cwd, context, command) {
         + 'Writing the new phase there would place it outside the milestone. Rename or remove the earlier heading '
         + 'so it no longer carries the active version token, then retry.');
 }
-function cmdPhaseAdd(cwd, description, raw, customId) {
+function cmdPhaseAdd(ctx, description, raw, customId) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseAdd');
+    const cwd = ctx.projectRoot;
     if (!description) {
         error('description required for phase add');
     }
@@ -1983,7 +1992,9 @@ function cmdPhaseAdd(cwd, description, raw, customId) {
     // cannot throw, cannot change this command's exit code or output.
     publishStateContract(cwd);
 }
-function cmdPhaseAddBatch(cwd, descriptions, raw) {
+function cmdPhaseAddBatch(ctx, descriptions, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseAddBatch');
+    const cwd = ctx.projectRoot;
     if (!Array.isArray(descriptions) || descriptions.length === 0) {
         error('descriptions array required for phase add-batch');
     }
@@ -2408,7 +2419,9 @@ function otherMilestonePhaseMessage(rawContent, foundAt, cwd, afterPhase) {
         currentClause = `the current milestone is ${derivedVersion}`;
     return `Phase ${afterPhase} ${ownerClause}, but ${currentClause}. phase insert only targets phases in the current milestone.`;
 }
-function cmdPhaseInsert(cwd, afterPhase, description, raw, allocation = 'nested') {
+function cmdPhaseInsert(ctx, afterPhase, description, raw, allocation = 'nested') {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseInsert');
+    const cwd = ctx.projectRoot;
     if (!afterPhase || !description) {
         error('after-phase and description required for phase insert');
     }
@@ -4638,7 +4651,9 @@ function stateCurrentPhaseAffectedByBracketRemoval(cwd, targetId, mapping) {
         && (id.subphase === undefined ? subphase === undefined : Number(id.subphase) === subphase);
     return sameNumber(targetId) || mapping.some(({ oldId }) => sameNumber(oldId)) ? String(current).trim() : null;
 }
-function cmdPhaseRemove(cwd, targetPhase, options, raw) {
+function cmdPhaseRemove(ctx, targetPhase, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseRemove');
+    const cwd = ctx.projectRoot;
     if (!targetPhase)
         error('phase number required for phase remove');
     const roadmapPath = node_path_1.default.join(planningDir(cwd), 'ROADMAP.md');
@@ -5760,7 +5775,9 @@ function auditArtifactWarnings(cwd, phaseFullDir) {
     }
     return out;
 }
-function cmdPhaseComplete(cwd, phaseNum, raw) {
+function cmdPhaseComplete(ctx, phaseNum, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseComplete');
+    const cwd = ctx.projectRoot;
     const directoryContext = phaseDirectoryOptions(cwd);
     if (!phaseNum) {
         error('phase number required for phase complete');
@@ -6028,6 +6045,7 @@ function cmdPhaseComplete(cwd, phaseNum, raw) {
         // of here; withPlanningLock releases the lock on the way out and the CLI
         // seam reports `verification_status_invalid`.
         const verificationStatus = readVerificationStatus(phaseFullDir, {
+            ctx: (0, project_context_cjs_1.resolveProjectContext)(cwd),
             runtime: (0, runtime_slash_cjs_1.resolveRuntime)(cwd),
             convention: resolvePhaseIdConvention(cwd),
         });
@@ -7140,7 +7158,7 @@ function cmdPhaseComplete(cwd, phaseNum, raw) {
             // Non-hoisted: load-order matters (stateMod must be fully resolved first).
             const { cmdStatePrune } = stateMod;
             try {
-                const pruneResult = cmdStatePrune(cwd, { keepRecent: '3', dryRun: false, silent: true }, true);
+                const pruneResult = cmdStatePrune(ctx, { keepRecent: '3', dryRun: false, silent: true }, true);
                 // Only a prune that moved entries counts: a no-op prune leaves auto_pruned false.
                 autoPruned = pruneResult.pruned === true;
             }
@@ -7188,7 +7206,9 @@ function cmdPhaseComplete(cwd, phaseNum, raw) {
     if (anyPlanningWrite)
         publishStateContract(cwd);
 }
-function cmdPhaseUatPassed(cwd, phaseNum, raw, opts = {}) {
+function cmdPhaseUatPassed(ctx, phaseNum, raw, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseUatPassed');
+    const cwd = ctx.projectRoot;
     if (!phaseNum) {
         error('phase number required for phase uat-passed');
     }
@@ -7210,7 +7230,9 @@ function cmdPhaseUatPassed(cwd, phaseNum, raw, opts = {}) {
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-scan.cjs is an export= CommonJS module
 const planScanMod = require("./plan-scan.cjs");
 const { scanPhasePlans, isCanonicalPlanFile } = planScanMod;
-function cmdPhaseListPlans(cwd, phaseNum, raw) {
+function cmdPhaseListPlans(ctx, phaseNum, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhaseListPlans');
+    const cwd = ctx.projectRoot;
     if (!phaseNum) {
         error('phase number required for phase list-plans');
     }

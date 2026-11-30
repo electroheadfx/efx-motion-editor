@@ -11,6 +11,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const project_context_cjs_1 = require("./project-context.cjs");
 const clock_cjs_1 = require("./clock.cjs");
 const pattern_cjs_1 = require("./pattern.cjs");
 const phase_entry_grammar_cjs_1 = require("./phase-entry-grammar.cjs");
@@ -1221,7 +1222,7 @@ function cmdRoadmapUpdatePlanProgress(cwd, phaseNum, raw) {
     // thread convention here too, so this write path's completion reading
     // agrees with the read path's under the bracket convention.
     const convention = resolvePhaseIdConvention(cwd);
-    const completionResult = isPhaseComplete(phaseDir, { convention });
+    const completionResult = isPhaseComplete(phaseDir, { ctx: (0, project_context_cjs_1.resolveProjectContext)(cwd), convention });
     // #5118: no write before the error — a report whose `status` is outside the
     // closed set fails this writer before ROADMAP.md is touched.
     if (completionResult.value.statusError)

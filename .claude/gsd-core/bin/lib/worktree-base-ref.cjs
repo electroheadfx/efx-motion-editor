@@ -29,6 +29,7 @@ const node_crypto_1 = __importDefault(require("node:crypto"));
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const gsd_tool_dir_cjs_1 = require("./gsd-tool-dir.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const runtime_homes_cjs_1 = require("./runtime-homes.cjs");
 const settings_jsonc_cjs_1 = require("./settings-jsonc.cjs");
@@ -283,7 +284,10 @@ function evaluateWorktreeBaseDegradeForCwd(cwd, isolationMode = 'harness-worktre
  * deps.userClaudeDir overrides the user/global config directory resolution
  * (default: getGlobalConfigDir('claude'), which honours CLAUDE_CONFIG_DIR).
  */
-function cmdWorktreeBaseCheck(cwd, args, deps) {
+function cmdWorktreeBaseCheck(ctx, args, deps) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWorktreeBaseCheck');
+    // HEAD and the `.claude` settings both belong to the checkout the dispatch runs from.
+    const cwd = ctx.worktreeRoot;
     // --mode threads the dispatch isolation mode through to the evaluation
     // (#3659): 'harness-worktree' (default) or 'orchestrator-worktree'. Invalid
     // or missing values after --mode fail closed — a silently defaulted typo
@@ -337,8 +341,9 @@ function cmdWorktreeBaseCheck(cwd, args, deps) {
  * If the file contains malformed JSON, throws a clear error rather than
  * silently clobbering the user's file.
  */
-function cmdWorktreeSetBaseRef(cwd, _args, deps) {
-    const file = node_path_1.default.join(cwd, '.claude', 'settings.local.json');
+function cmdWorktreeSetBaseRef(ctx, _args, deps) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWorktreeSetBaseRef');
+    const file = node_path_1.default.join(ctx.worktreeRoot, '.claude', 'settings.local.json');
     const readFile = deps?.readFile ??
         ((p) => { try {
             return node_fs_1.default.readFileSync(p, 'utf8');

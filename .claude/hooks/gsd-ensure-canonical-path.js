@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.23.0
+// gsd-hook-version: 1.24.0
 //
 // gsd-ensure-canonical-path — SessionStart hook (#997)
 //

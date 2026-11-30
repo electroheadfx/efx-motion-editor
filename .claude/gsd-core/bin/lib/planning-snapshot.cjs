@@ -24,6 +24,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const roadmapParserMod = require("./roadmap-parser.cjs");
 const { getMilestoneInfo, extractCurrentMilestone } = roadmapParserMod;
@@ -126,7 +127,7 @@ function buildPhaseSnapshot(phasesDir, dir, convention) {
     // #612: the snapshot's single federated convention resolution rides into
     // completion, so a bracket phase dir resolves and scopes its verification
     // report exactly like its legacy twin.
-    const completionResult = isPhaseComplete(fullPhaseDir, { convention });
+    const completionResult = isPhaseComplete(fullPhaseDir, { ctx: (0, project_context_cjs_1.resolveProjectContext)(fullPhaseDir), convention });
     const scanResult = scanPhasePlans(fullPhaseDir);
     const statusError = completionResult.value.statusError;
     return {
@@ -303,7 +304,7 @@ function buildStateFields(statePath) {
  * rootBase-vs-wsBase split at cmdValidateHealth's top.
  */
 function buildConfigField(cwd) {
-    const configPath = node_path_1.default.join(planningRoot(cwd), 'config.json');
+    const configPath = planningWorkspace.rootConfigPath(cwd);
     try {
         // Bounded read (#5759): null is an absent file; a FIFO/device/oversized one throws and is
         // reported as present-but-unreadable below.
@@ -1037,7 +1038,7 @@ function buildPerPhasePlanScanFields(phasesDir, phaseDirNames, enumerationScope)
  * their respective owners already compute. See the design doc for the
  * behavior table and rejected alternatives.
  */
-function buildPlanningSnapshot(cwd) {
+function buildPlanningSnapshot(cwd, opts = {}) {
     const paths = planningPaths(cwd);
     // #612: ONE federated (workstream -> root) resolution for the whole snapshot.
     // See the `phaseIdConvention` field's comment for why one resolution point is
@@ -1085,7 +1086,9 @@ function buildPlanningSnapshot(cwd) {
         currentPhaseLabel: stateFields.currentPhaseLabel,
         config: buildConfigField(cwd),
         agentInstall: buildAgentInstallField(cwd),
-        worktreeHealth: buildWorktreeHealthField(cwd),
+        // #6879 (ADR-4908 §3): the worktree list is shared history, which belongs to `repoRoot`; `cwd` stays the
+        // project root that `.planning` is read from. Callers holding a context pass `ctx.repoRoot`.
+        worktreeHealth: buildWorktreeHealthField(opts.repoRoot ?? cwd),
         planningTracked: buildPlanningTrackedField(cwd),
         projectSections: buildProjectSectionsField(cwd),
         statePhaseTokens: stateFields.statePhaseTokens,

@@ -247,9 +247,11 @@ function overlayRoots(cwd, gsdHome) {
     const globalCanon = canonicalDir(globalDir);
     let projectRoot = null;
     try {
+        // #6820 (ADR-4908): the project overlay root comes from the seam's git-free walk; the loader runs
+        // on every CLI call, so it must not start a second git resolution (tests/git-layout-parity).
         // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
-        const projectRootMod = require('./project-root.cjs');
-        projectRoot = projectRootMod.findProjectRoot(cwd);
+        const projectContextMod = require('./project-context.cjs');
+        projectRoot = projectContextMod.walkUpForPlanning(cwd).root;
     }
     catch {
         projectRoot = null;

@@ -5,22 +5,12 @@
  * Shared by the Capability State Resolver and Loop Resolver so config-key
  * activation uses one precedence chain and one prototype-pollution guard.
  */
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-const node_path_1 = __importDefault(require("node:path"));
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6030 CJS interop import, as in the sibling config modules
-const planningWorkspaceMod = require("./planning-workspace.cjs");
-const { planningDir, planningRoot } = planningWorkspaceMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6030 CJS interop import, as in the sibling config modules
 const configValueResolver = require("./config-value-resolver.cjs");
 const { resolveConfigValue } = configValueResolver;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6030 CJS interop import, as in the sibling config modules
 const configLoader = require("./config-loader.cjs");
 const { honorsGlobalDefaults } = configLoader;
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- config-file-read.cjs is an export= CommonJS module
-const configFileReadMod = require("./config-file-read.cjs");
-const { readConfigFileBounded } = configFileReadMod;
 function _getNestedConfigValue(config, dotKey) {
     const segments = dotKey.split('.');
     let current = config;
@@ -38,38 +28,6 @@ function _getNestedConfigValue(config, dotKey) {
         current = cur[seg];
     }
     return { found: true, value: current };
-}
-const _warnedRawConfigPaths = new Set();
-// #6332: per invocation, like the config-loader warning sets.
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- invocation-scope.cjs is an export= CommonJS module
-const invocationScopeMod = require("./invocation-scope.cjs");
-invocationScopeMod.registerInvocationReset('capability-activation.warnedRawConfigPaths', () => { _warnedRawConfigPaths.clear(); });
-function _readRawConfigKey(filePath, dotKey, quiet = false) {
-    try {
-        // Bounded read (#5759): null is an absent file; a FIFO/device/oversized one throws to the
-        // catch below, which reports the key as not found.
-        const raw = readConfigFileBounded(filePath);
-        if (raw === null)
-            return { found: false, value: undefined };
-        let parsed;
-        try {
-            parsed = JSON.parse(raw);
-        }
-        catch {
-            if (!quiet && !_warnedRawConfigPaths.has(filePath)) {
-                _warnedRawConfigPaths.add(filePath);
-                try {
-                    process.stderr.write(`gsd-tools: warning: failed to parse ${filePath} as JSON — skipping for activation resolution\n`);
-                }
-                catch { /* stderr might be closed */ }
-            }
-            return { found: false, value: undefined };
-        }
-        return _getNestedConfigValue(parsed, dotKey);
-    }
-    catch {
-        return { found: false, value: undefined };
-    }
 }
 /**
  * Resolve the raw value for a dotted config key using the four-level precedence
@@ -105,27 +63,14 @@ function resolveConfigKey(dotKey, opts) {
             cwd,
             quiet,
             honorGlobal: honorsGlobalDefaults,
+            // A gate key the registry does not declare still resolves over the file layers (#6032).
+            allowUndeclared: true,
             ...(rawSchema && typeof rawSchema === 'object' && !Array.isArray(rawSchema)
                 ? { configSchema: rawSchema }
                 : {}),
         });
         if (resolved.found && (resolved.layer === 'workstream' || resolved.layer === 'root' || resolved.layer === 'global-defaults')) {
             return { found: true, value: resolved.value };
-        }
-        // A gate key the resolver does not declare (not central, not a well-formed registry slice) is
-        // still read from the project's own files, as it always was; only declared keys gain the
-        // resolver's layers. Nothing is resolved for such a key beyond the workstream and root files.
-        if (!resolved.found && resolved.reason === configLoader.CONFIG_REASON.NOT_CONFIGURED) {
-            const wsConfigPath = node_path_1.default.join(planningDir(cwd), 'config.json');
-            const rootConfigPath = node_path_1.default.join(planningRoot(cwd), 'config.json');
-            const fromWs = _readRawConfigKey(wsConfigPath, dotKey, quiet);
-            if (fromWs.found)
-                return { found: true, value: fromWs.value };
-            if (wsConfigPath !== rootConfigPath) {
-                const fromRoot = _readRawConfigKey(rootConfigPath, dotKey, quiet);
-                if (fromRoot.found)
-                    return { found: true, value: fromRoot.value };
-            }
         }
     }
     // Level 4: registry configSchema default
@@ -144,7 +89,19 @@ function resolveConfigKey(dotKey, opts) {
 }
 function _resolveActivationValue(dotKey, config, cwd, registry) {
     const r = resolveConfigKey(dotKey, { config, cwd, registry });
-    return r.found ? Boolean(r.value) : false;
+    return r.found ? isActivationValueOn(r.value) : false;
+}
+/**
+ * A hand-edited config can carry a boolean switch as a string. `Boolean("false")` is true, which would
+ * turn a switch ON that the file says is off, so a string is read for its meaning: empty, "false", "0",
+ * "no" and "off" (any case, surrounding whitespace ignored) are off; every other string is on. A non-string
+ * keeps plain truthiness, so numbers, booleans and objects behave as before.
+ */
+const OFF_STRINGS = new Set(['', 'false', '0', 'no', 'off']);
+function isActivationValueOn(value) {
+    if (typeof value === 'string')
+        return !OFF_STRINGS.has(value.trim().toLowerCase());
+    return Boolean(value);
 }
 /**
  * Resolve a step's optional `pointFrom` gate (#3661): a step declaring
@@ -174,7 +131,6 @@ function _resolvePointGate(pointFrom, point, config, cwd, registry) {
 }
 module.exports = {
     _getNestedConfigValue,
-    _readRawConfigKey,
     _resolveActivationValue,
     _resolvePointGate,
     resolveConfigKey,

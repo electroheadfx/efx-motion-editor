@@ -97,9 +97,9 @@ This runs in parallel - all gaps investigated simultaneously.
 **Load agent skills:**
 
 ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_9c683c7f5d86dba592a67f57d6c31a3f' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46' || true
 $ARGUMENTS
-GSD_ARGS_END_9c683c7f5d86dba592a67f57d6c31a3f
+GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46
 GSD_ARGS=${GSD_ARGS%$'\n'}
 GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
 AGENT_SKILLS_DEBUGGER=$(gsd_run query agent-skills gsd-debugger ${GSD_WS:+--ws=${GSD_WS##* }})

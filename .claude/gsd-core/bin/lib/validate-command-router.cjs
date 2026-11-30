@@ -27,7 +27,7 @@ const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
 const context_utilization_cjs_1 = require("./context-utilization.cjs");
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error }) {
+function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error, ctx }) {
     routeCjsCommandFamily({
         args,
         subcommands: command_aliases_cjs_1.VALIDATE_SUBCOMMANDS,
@@ -41,7 +41,7 @@ function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error 
             health: () => {
                 const repairFlag = args.includes('--repair');
                 const backfillFlag = args.includes('--backfill');
-                verify.cmdValidateHealth(cwd, { repair: repairFlag, backfill: backfillFlag }, raw);
+                verify.cmdValidateHealth(ctx, { repair: repairFlag, backfill: backfillFlag }, raw);
             },
             agents: () => verify.cmdValidateAgents(cwd, raw),
             // context: CJS-only — complex inline logic using classifyContextUtilization

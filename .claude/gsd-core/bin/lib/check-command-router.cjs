@@ -104,8 +104,8 @@ function cmdApiCoverageVerifyPre(projectDir, args, raw) {
 function cmdSchemaDriftGate(projectDir, args, raw, env) {
     emitGateResult((0, gate_schema_drift_cjs_1.evaluateSchemaDriftGate)({ projectDir, args: args.slice(2), env }), raw);
 }
-function cmdCodebaseDriftGate(projectDir, args, raw) {
-    emitGateResult((0, gate_codebase_drift_cjs_1.evaluateCodebaseDriftGate)({ projectDir, args: args.slice(2) }), raw);
+function cmdCodebaseDriftGate(ctx, args, raw) {
+    emitGateResult((0, gate_codebase_drift_cjs_1.evaluateCodebaseDriftGate)({ ctx, args: args.slice(2) }), raw);
 }
 function cmdContextDriftGate(projectDir, args, raw) {
     emitGateResult((0, gate_context_drift_cjs_1.evaluateContextDriftGate)({ projectDir, args: args.slice(2) }), raw);
@@ -113,7 +113,7 @@ function cmdContextDriftGate(projectDir, args, raw) {
 function cmdProhibitionEnforcement(projectDir, args, raw) {
     emitGateResult((0, gate_prohibition_enforcement_cjs_1.evaluateProhibitionEnforcementGate)({ projectDir, args: args.slice(2) }), raw);
 }
-function routeCheckCommand({ args, cwd, raw, env = process.env }) {
+function routeCheckCommand({ args, cwd, raw, env = process.env, ctx }) {
     // Normalize dots to hyphens in the subcommand so both forms are accepted.
     // This makes `check.query = "ui.plan-gate"` (dotted form in capability.json gates)
     // directly runnable as `gsd_run check ui.plan-gate` — the dot is normalized to
@@ -178,7 +178,7 @@ function routeCheckCommand({ args, cwd, raw, env = process.env }) {
         case 'verify-codebase-drift':
             // The drift capability's gate at execute:wave:post (non-blocking; src/gate-codebase-drift.cts).
             // Dot-to-hyphen normalization means query "verify.codebase-drift" routes here.
-            cmdCodebaseDriftGate(cwd, args, raw);
+            cmdCodebaseDriftGate(ctx, args, raw);
             return;
         case 'verify-context-drift':
             // The drift capability's gate at plan:pre (non-blocking; src/gate-context-drift.cts).

@@ -23,7 +23,7 @@
  * Dependencies (leaf modules only — no circular risk):
  *   - ./config-loader.cjs  (loadConfig)
  *   - ./io.cjs             (output, error)
- *   - ./capability-activation.cjs (resolveConfigKey, _resolveActivationValue, _getNestedConfigValue, _readRawConfigKey)
+ *   - ./capability-activation.cjs (resolveConfigKey, _resolveActivationValue, _getNestedConfigValue)
  *   - loop-host-contract.cjs (CANONICAL_POINTS via LOOP_HOST_CONTRACT)
  *   - capability-registry.cjs (byLoopPoint, consumed at call time)
  *   - capability-state.cjs (resolveCapabilityRuntimeState — for capabilities list)
@@ -40,6 +40,7 @@ const { output: coreOutput, error: coreError } = ioMod;
 const verificationMod = require("./verification.cjs");
 const { resolvePhaseArtifactFile } = verificationMod;
 const security_cjs_1 = require("./security.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configLoaderModule = require("./config-loader.cjs");
 const { loadConfig } = configLoaderModule;
@@ -49,7 +50,7 @@ const { resolveCapabilityRuntimeState } = capabilityStateModule;
 // ─── Capability-activation engine (single owner for config-key precedence) ────
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const capabilityActivationModule = require("./capability-activation.cjs");
-const { _getNestedConfigValue, _readRawConfigKey, _resolveActivationValue, _resolvePointGate, resolveConfigKey } = capabilityActivationModule;
+const { _getNestedConfigValue, _resolveActivationValue, _resolvePointGate, resolveConfigKey } = capabilityActivationModule;
 // ─── Canonical points (derived from LOOP_HOST_CONTRACT — authoritative 12) ───
 // FIX 2: Derive the authoritative canonical set from LOOP_HOST_CONTRACT so it
 // cannot drift from the host contract. CANONICAL_POINTS_FALLBACK is kept as an
@@ -621,7 +622,7 @@ function cmdLoopRenderHooks(cwd, point, raw, options = {}) {
         // own path argument.
         let safePhaseDir;
         try {
-            safePhaseDir = (0, security_cjs_1.requireSafePath)(afterFingerprintDir, cwd, '--after-fingerprint directory', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
+            safePhaseDir = (0, project_context_cjs_1.requirePlanningArtifactPath)((0, project_context_cjs_1.resolveProjectContext)(cwd), afterFingerprintDir, '--after-fingerprint directory', security_cjs_1.PathAcceptance.AbsoluteInsideRoot).resolved;
         }
         catch (err) {
             const msg = (err instanceof Error) ? err.message : String(err);
@@ -668,7 +669,6 @@ module.exports = {
     // Exported for tests
     _getNestedConfigValue,
     _resolveActivationValue,
-    _readRawConfigKey,
     // Re-exported for identity parity guard (FIX 2: resolveConfigValues in this module
     // calls resolveConfigKey; exporting it here makes the single-owner contract testable).
     resolveConfigKey,

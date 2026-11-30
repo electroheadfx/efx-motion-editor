@@ -18,6 +18,7 @@ const phase_entry_grammar_cjs_1 = require("./phase-entry-grammar.cjs");
 const install_manifest_record_cjs_1 = require("./install-manifest-record.cjs");
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
 const security_cjs_1 = require("./security.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
 const { output, ERROR_REASON } = ioMod;
@@ -264,6 +265,8 @@ function cmdListSeeds(cwd, statusFilter, raw) {
     // (`.toLowerCase()` on a non-string throws) or leak a raw object/array into the
     // JSON contract. Mirrors the existing `typeof fm.id === 'string'` guard below.
     const fmStr = (v) => (typeof v === 'string' ? v : '');
+    // `outcome_ref` is a requirement id or a phase number; a bare number may arrive as a number.
+    const fmRef = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : fmStr(v));
     let files;
     try {
         files = node_fs_1.default.readdirSync(seedsDir, { withFileTypes: true });
@@ -286,9 +289,12 @@ function cmdListSeeds(cwd, statusFilter, raw) {
         catch {
             continue;
         }
-        const content = (0, shell_command_projection_cjs_1.platformReadSync)(safeFilePath);
-        if (content === null)
+        const rawContent = (0, shell_command_projection_cjs_1.platformReadSync)(safeFilePath);
+        if (rawContent === null)
             continue;
+        // #4647: normalize at the read boundary, as `audit.scanSeeds` does. A CRLF-written seed otherwise parsed
+        // with no frontmatter here, so `list-seeds` showed a closed seed as `dormant` while `audit-open` skipped it.
+        const content = (0, text_lines_cjs_1.normalizeEol)(rawContent);
         const fm = extractFrontmatter(content, safeFilePath);
         const status = (fmStr(fm.status) || 'dormant').toLowerCase().trim() || 'dormant';
         // Match on the raw lowercased status (both sides already normalized);
@@ -319,6 +325,10 @@ function cmdListSeeds(cwd, statusFilter, raw) {
             planted: (0, security_cjs_1.sanitizeForDisplay)(fmStr(fm.planted)),
             title,
             path: toPosixPath(node_path_1.default.relative(cwd, safeFilePath)),
+            // #4647: what a closed seed became, as fields a tool can join on. Empty for an open seed.
+            outcome_kind: (0, security_cjs_1.sanitizeForDisplay)(fmStr(fm.outcome_kind)),
+            outcome_ref: (0, security_cjs_1.sanitizeForDisplay)(fmRef(fm.outcome_ref)),
+            outcome: (0, security_cjs_1.sanitizeForDisplay)(fmStr(fm.outcome)),
         });
     }
     // Stable order: by seed_id so output is deterministic across filesystems.
@@ -1865,7 +1875,47 @@ function commitRefusal(ctx, cwd, files, filesRemoved) {
             'pass the checkout that owns the path with --project-dir to commit there',
     };
 }
-function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx) {
+/**
+ * Declared paths are relative to the project root (where `.planning` lives); git runs in the
+ * worktree root. Equal roots (the common layout) leave every path as the caller wrote it; a
+ * project nested inside the worktree gets its paths re-based so git sees the same files.
+ */
+function rebaseToWorktree(ctx, declared) {
+    if (!declared)
+        return declared;
+    // Compared as real paths: the resolver keeps the caller's spelling of projectRoot (a symlinked
+    // /tmp, a symlinked checkout) while worktreeRoot is canonical, so the strings can differ for
+    // one directory. A lexical relative() across the two spellings yields `..`-prefixed paths.
+    const real = (p) => {
+        try {
+            return node_fs_1.default.realpathSync.native(p);
+        }
+        catch {
+            return p;
+        }
+    };
+    const projectReal = real(ctx.projectRoot);
+    const worktreeReal = real(ctx.worktreeRoot);
+    if (projectReal === worktreeReal)
+        return declared;
+    return declared.map((p) => (node_path_1.default.isAbsolute(p)
+        ? p
+        : node_path_1.default.relative(worktreeReal, node_path_1.default.resolve(projectReal, p)).split(node_path_1.default.sep).join('/')));
+}
+/**
+ * The one evaluation of "would a commit of these files proceed under commit_docs": shared by
+ * cmdCommit and `uat complete-session`'s pre-check so the two cannot diverge. Config and the
+ * gitignore probe read the project root (ADR-4908 section 3).
+ */
+function commitDocsPolicyFor(ctx, config, files) {
+    return resolveCommitDocsPolicy(config, detectPhaseNumberFromFiles(files), () => isGitIgnored(ctx.projectRoot, '.planning'));
+}
+function cmdCommit(ctx, message, files, raw, amend, noVerify, filesRemoved) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCommit');
+    // ADR-4908 §3: git and the commit run in worktreeRoot; `.planning` content and config
+    // resolve against projectRoot.
+    const cwd = ctx.worktreeRoot;
+    const planningCwd = ctx.projectRoot;
     if (!message && !amend) {
         error('commit message required');
     }
@@ -1877,14 +1927,14 @@ function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx)
         const { sanitizeForPrompt } = require('./security.cjs');
         sanitizedMessage = sanitizeForPrompt(sanitizedMessage);
     }
-    const config = loadConfig(cwd);
+    const config = loadConfig(planningCwd);
     // Check commit_docs config — #3587: resolved through the tier 1
     // (phase_commit_docs.<phase-id>) → tier 2 (commit_docs) → tier 3 (.gitignore)
     // → tier 4 (default) precedence chain; see resolveCommitDocsPolicy above.
     // `skipped: true` is explicit so agent prompts can match on a first-class
     // success signal rather than inferring "skip" from "committed is missing"
     // and improvising raw git fallbacks (#3678).
-    const commitDocsPolicy = resolveCommitDocsPolicy(config, detectPhaseNumberFromFiles(files), () => isGitIgnored(cwd, '.planning'));
+    const commitDocsPolicy = commitDocsPolicyFor(ctx, config, files);
     if (!commitDocsPolicy.resolved) {
         const result = {
             committed: false,
@@ -1897,7 +1947,7 @@ function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx)
     }
     // #6043: refuse before branching or staging, and only AFTER the commit_docs
     // skip above, so a benign skip is never turned into an error.
-    const refusal = ctx ? commitRefusal(ctx, cwd, files, filesRemoved) : null;
+    const refusal = commitRefusal(ctx, planningCwd, files, filesRemoved);
     if (refusal) {
         error(refusal.message, refusal.reason === 'not_git_repo' ? ERROR_REASON.COMMIT_NOT_GIT_REPO : ERROR_REASON.COMMIT_OUTSIDE_WORKTREE, {
             committed: false,
@@ -1905,6 +1955,9 @@ function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx)
             hash: null,
         });
     }
+    // Past the refusal, git sees the declared paths relative to the worktree it runs in.
+    files = rebaseToWorktree(ctx, files);
+    filesRemoved = rebaseToWorktree(ctx, filesRemoved);
     // Ensure branching strategy branch exists before first commit (#1278).
     // Pre-execution workflows (discuss, plan, research) commit artifacts but the branch
     // was previously only created during execute-phase — too late.
@@ -1934,7 +1987,7 @@ function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx)
             // phase — the phase arm must never branch-mutate for it (isSentinelPhaseId
             // is the invariant's single owner, src/phase-id.cts).
             if (phaseNum && !isSentinelPhaseId(phaseNum)) {
-                const phaseInfo = findPhaseInternal(cwd, phaseNum, undefined, phaseDirectoryOptions(cwd, config));
+                const phaseInfo = findPhaseInternal(planningCwd, phaseNum, undefined, phaseDirectoryOptions(planningCwd, config));
                 if (phaseInfo) {
                     // #4126: shared with init.cts's cmdInitExecutePhase branch_name field
                     // via the one canonical renderer (src/phase-id.cts) so an undeliverable
@@ -1945,12 +1998,12 @@ function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx)
                     // cwd-relative POSIX path.
                     const dir = phaseInfo['directory'];
                     if (typeof dir === 'string' && dir !== '')
-                        phaseDirRelative = dir;
+                        phaseDirRelative = rebaseToWorktree(ctx, [dir])?.[0] ?? dir;
                 }
             }
         }
         else if (branchingStrategy === 'milestone') {
-            const milestoneInfo = getMilestoneInfo(cwd);
+            const milestoneInfo = getMilestoneInfo(planningCwd);
             // #3216 review Finding 3: explicit scope gate instead of plain truthiness.
             // COMPLETE and TRUNCATED both carry a real `version` (ADR-3180 §7.2 rule
             // 6 — TRUNCATED means the version resolved but the milestone's NAME did
@@ -2065,7 +2118,8 @@ function cmdCommit(cwd, message, files, raw, amend, noVerify, filesRemoved, ctx)
     // `.planning/` sweep, which would commit everything under it.
     const removedDeclared = filesRemoved ?? [];
     const explicitFiles = (files && files.length > 0) || removedDeclared.length > 0;
-    const filesToStage = explicitFiles ? (files ?? []) : ['.planning/'];
+    // The default scope is a project-relative path too: rebase it like the declared ones.
+    const filesToStage = explicitFiles ? (files ?? []) : (rebaseToWorktree(ctx, ['.planning/']) ?? ['.planning/']);
     const stagedPaths = [];
     // #2608: a `git add` that fails must abort the commit, not be skipped.
     // #2523 stopped a failed path entering the commit pathspec, but skipping it
@@ -2690,7 +2744,10 @@ function groupFilesBySubrepo(files, subRepos) {
     }
     return { grouped, unmatched };
 }
-function cmdCommitToSubrepo(cwd, message, files, raw) {
+function cmdCommitToSubrepo(ctx, message, files, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCommitToSubrepo');
+    // ADR-4908 §3: `sub_repos` names are relative to the workspace that holds `.planning`.
+    const cwd = ctx.projectRoot;
     if (!message) {
         error('commit message required');
     }
@@ -2807,7 +2864,10 @@ function cmdCommitToSubrepo(cwd, message, files, raw) {
  * push failure, the commit already exists — the branch is left in place instead
  * so the user's work is not lost; the error includes a retry instruction.
  */
-function cmdPrSubrepo(cwd, repo, branch, commitMessage, raw) {
+function cmdPrSubrepo(ctx, repo, branch, commitMessage, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPrSubrepo');
+    // ADR-4908 §3: the sub-repo is named relative to the workspace that holds `.planning`.
+    const cwd = ctx.projectRoot;
     if (!repo) {
         error('--repo required');
     }
@@ -2976,7 +3036,7 @@ function cmdSummaryExtract(cwd, summaryPath, fields, raw) {
     // path within the project resolves correctly) while refusing one that
     // escapes cwd, and rejects relative `../` escapes the same way (pre-existing
     // in this function, closed as a direct consequence, not separately in scope).
-    const fullPath = (0, security_cjs_1.requireSafePath)(summaryPath, cwd, 'summary-extract target', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
+    const fullPath = (0, project_context_cjs_1.requirePlanningArtifactPath)((0, project_context_cjs_1.resolveProjectContext)(cwd), summaryPath, 'summary-extract target', security_cjs_1.PathAcceptance.AbsoluteInsideRoot).resolved;
     if (!node_fs_1.default.existsSync(fullPath)) {
         output({ error: 'File not found', path: summaryPath }, raw, undefined);
         return;
@@ -3562,7 +3622,11 @@ function cmdScaffold(cwd, type, options, raw) {
     const relPath = toPosixPath(node_path_1.default.relative(cwd, filePath));
     output({ created: true, path: relPath }, raw, relPath);
 }
-function cmdStats(cwd, format, raw) {
+function cmdStats(ctx, format, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStats');
+    // ADR-4908 §3: `.planning` reads resolve against projectRoot; the commit-history git calls run in worktreeRoot.
+    const cwd = ctx.projectRoot;
+    const gitCwd = ctx.worktreeRoot;
     const phasesDir = planningPaths(cwd).phases;
     const roadmapPath = planningPaths(cwd).roadmap;
     const reqPath = planningPaths(cwd).requirements;
@@ -3752,14 +3816,14 @@ function cmdStats(cwd, format, raw) {
     // Git stats
     let gitCommits = 0;
     let gitFirstCommitDate = null;
-    const commitCount = (0, shell_command_projection_cjs_1.execGit)(['rev-list', '--count', 'HEAD'], { cwd });
+    const commitCount = (0, shell_command_projection_cjs_1.execGit)(['rev-list', '--count', 'HEAD'], { cwd: gitCwd });
     if (commitCount.exitCode === 0) {
         gitCommits = parseInt(commitCount.stdout, 10) || 0;
     }
-    const rootHash = (0, shell_command_projection_cjs_1.execGit)(['rev-list', '--max-parents=0', 'HEAD'], { cwd });
+    const rootHash = (0, shell_command_projection_cjs_1.execGit)(['rev-list', '--max-parents=0', 'HEAD'], { cwd: gitCwd });
     if (rootHash.exitCode === 0 && rootHash.stdout) {
         const firstCommit = rootHash.stdout.split('\n')[0].trim();
-        const firstDate = (0, shell_command_projection_cjs_1.execGit)(['show', '-s', '--format=%as', firstCommit], { cwd });
+        const firstDate = (0, shell_command_projection_cjs_1.execGit)(['show', '-s', '--format=%as', firstCommit], { cwd: gitCwd });
         if (firstDate.exitCode === 0) {
             gitFirstCommitDate = firstDate.stdout || null;
         }
@@ -3842,8 +3906,11 @@ function cmdStats(cwd, format, raw) {
  * entirely and NUL-terminates each path instead, so every staged path is
  * read as literal, unquoted bytes and no unquoting logic is needed.
  */
-function cmdCheckCommit(cwd, raw) {
-    const config = loadConfig(cwd);
+function cmdCheckCommit(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCheckCommit');
+    // ADR-4908 §3: the staged-files probe runs git in worktreeRoot; config and the ignore check read the project.
+    const cwd = ctx.worktreeRoot;
+    const config = loadConfig(ctx.projectRoot);
     // #5548: execGit scrubs the repo-location vars, but inside the pre-commit hook git sets them
     // (GIT_DIR/GIT_WORK_TREE of an explicit --git-dir commit, GIT_INDEX_FILE of a `-a` / `<path>`
     // commit) to name the repo being committed: hand them back or the guard finds no repo and allows.
@@ -3856,7 +3923,7 @@ function cmdCheckCommit(cwd, raw) {
         const files = stagedResult.stdout.split('\0').filter(Boolean);
         const planningFiles = files.filter(f => f.startsWith('.planning/'));
         if (planningFiles.length > 0) {
-            const policy = resolveCommitDocsPolicy(config, detectPhaseNumberFromFiles(planningFiles), () => isGitIgnored(cwd, '.planning', hookEnv));
+            const policy = resolveCommitDocsPolicy(config, detectPhaseNumberFromFiles(planningFiles), () => isGitIgnored(ctx.projectRoot, '.planning', hookEnv));
             if (!policy.resolved) {
                 error(`commit_docs is false but ${planningFiles.length} .planning/ file(s) are staged:\n` +
                     planningFiles.map(f => `  ${f}`).join('\n') +
@@ -3990,7 +4057,10 @@ function isCommitDocsGuardHook(content) {
  * hook, refuses when `core.hooksPath` would make our own write inert, and is
  * idempotent when already enabled.
  */
-function cmdCommitDocsGuardEnable(cwd, raw) {
+function cmdCommitDocsGuardEnable(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCommitDocsGuardEnable');
+    // ADR-4908 §3: git resolves the shared hooks directory itself, from the checkout it runs in.
+    const cwd = ctx.worktreeRoot;
     const hooksDir = resolveCommitDocsGuardHooksDir(cwd);
     if (!hooksDir.ok || !hooksDir.dir) {
         error('not a git repository (or any of the parent directories)', ERROR_REASON.COMMIT_DOCS_GUARD_NOT_A_REPO);
@@ -4032,7 +4102,9 @@ function cmdCommitDocsGuardEnable(cwd, raw) {
  * foreign hook (design row 5); a missing hook is a no-op success, not an
  * error (row 6).
  */
-function cmdCommitDocsGuardDisable(cwd, raw) {
+function cmdCommitDocsGuardDisable(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCommitDocsGuardDisable');
+    const cwd = ctx.worktreeRoot;
     const hooksDir = resolveCommitDocsGuardHooksDir(cwd);
     if (!hooksDir.ok || !hooksDir.dir) {
         error('not a git repository (or any of the parent directories)', ERROR_REASON.COMMIT_DOCS_GUARD_NOT_A_REPO);
@@ -4069,6 +4141,8 @@ module.exports = {
     resolvePhaseCommitDocsOverride,
     resolveCommitDocsPolicy,
     COMMIT_DOCS_SKIP_REASON,
+    commitRefusal,
+    commitDocsPolicyFor,
     cmdCommit,
     cmdCommitToSubrepo,
     cmdPrSubrepo,

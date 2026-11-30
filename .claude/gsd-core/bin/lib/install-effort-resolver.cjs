@@ -153,7 +153,7 @@ function _getGsdEffortCatalog() {
 function _findAncestorGsdConfigPath(targetDir) {
     let probeDir = node_path_1.default.resolve(targetDir);
     for (let depth = 0; depth < 8; depth += 1) {
-        const candidate = node_path_1.default.join(probeDir, '.planning', 'config.json');
+        const candidate = configLoader.rootConfigPath(probeDir);
         if (installFs().existsSync(candidate))
             return candidate;
         const parent = node_path_1.default.dirname(probeDir);

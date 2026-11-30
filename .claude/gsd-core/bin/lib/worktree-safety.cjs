@@ -18,6 +18,17 @@ const node_os_1 = __importDefault(require("node:os"));
 const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const security_cjs_1 = require("./security.cjs");
+/**
+ * project-context.cjs requires this module (an `export =` module), so a top-level value import of it here
+ * would be a require cycle that hands project-context an empty module whenever this one loads first.
+ * The guard is therefore resolved at call time, after both modules have finished loading.
+ */
+function requireProjectContext(ctx, verb) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6878 require cycle with project-context.cts, see above; removable when worktree-safety no longer sits under project-context
+    const projectContextMod = require('./project-context.cjs');
+    const guard = projectContextMod.requireProjectContext;
+    guard(ctx, verb);
+}
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #4941 io.cts is an `export =` module, which only `import x = require` can name
 const ioMod = require("./io.cjs");
 const { formatDiagnosticToken } = ioMod;
@@ -1421,7 +1432,8 @@ function executeWorktreeWaveCleanupPlan(plan, deps = {}) {
         warnings: allWarnings,
     };
 }
-function cmdWorktreeCleanupWave(cwd, args = []) {
+function cmdWorktreeCleanupWave(ctx, args = []) {
+    requireProjectContext(ctx, 'cmdWorktreeCleanupWave');
     const manifestFlagIndex = args.indexOf('--manifest');
     const manifestPath = manifestFlagIndex >= 0 ? args[manifestFlagIndex + 1] : '';
     if (!manifestPath) {
@@ -1431,7 +1443,7 @@ function cmdWorktreeCleanupWave(cwd, args = []) {
     }
     let manifest;
     try {
-        manifest = node_fs_1.default.readFileSync(node_path_1.default.resolve(cwd, manifestPath), 'utf8');
+        manifest = node_fs_1.default.readFileSync(node_path_1.default.resolve(ctx.projectRoot, manifestPath), 'utf8');
     }
     catch (err) {
         process.stdout.write(`${JSON.stringify({
@@ -1442,7 +1454,8 @@ function cmdWorktreeCleanupWave(cwd, args = []) {
         process.exitCode = 1;
         return;
     }
-    const plan = planWorktreeWaveCleanup(cwd, manifest);
+    // The wave merges each agent branch into the checkout the orchestrator is in: git runs in worktreeRoot.
+    const plan = planWorktreeWaveCleanup(ctx.worktreeRoot, manifest);
     const result = executeWorktreeWaveCleanupPlan(plan);
     const response = {
         ok: result.ok,
@@ -1467,6 +1480,26 @@ function cmdWorktreeCleanupWave(cwd, args = []) {
  */
 function parseDeclaredScopeFlag(raw) {
     return String(raw || '').split(/\s+/).filter((token) => token.length > 0);
+}
+/**
+ * #6510: `--files`/`--deletions` values are whitespace-separated, so a token
+ * containing a comma is a comma-joined list mis-typed as ONE path — exactly
+ * the silent scope-defeat the cleanup-wave warnings exist to fail loudly
+ * about. Reject it outright rather than split it: splitting on commas would
+ * invent a second separator the flag never promised. Returns null when clean.
+ */
+function commaJoinedScopeRejection(files, deletions) {
+    const flags = [['--files', files], ['--deletions', deletions]];
+    for (const [flagName, raw] of flags) {
+        const offender = String(raw || '').split(/\s+/).find((token) => token.includes(',')) || null;
+        if (offender !== null) {
+            return {
+                reason: 'comma_joined_scope',
+                hint: `${flagName} paths are whitespace-separated; "${offender}" contains a comma. Re-run with paths separated by spaces, never commas, e.g. ${flagName} "a b c".`,
+            };
+        }
+    }
+    return null;
 }
 /**
  * Pure planner for the per-agent wave-manifest append.
@@ -1520,6 +1553,18 @@ function planWorktreeRecordAgent(manifestRaw, fields) {
     // #3003: reuse parseDeclaredScopeFlag — a blank/absent --deletions leaves the
     // entry shape untouched, mirroring the --files rule directly above.
     const declaredDeletions = parseDeclaredScopeFlag(fields.deletions);
+    // #6510: a comma-joined scope value is rejected outright, never recorded as
+    // one bogus path — before any candidate construction or manifest write.
+    const commaRejection = commaJoinedScopeRejection(fields.files, fields.deletions);
+    if (commaRejection) {
+        return {
+            ok: false,
+            reason: commaRejection.reason,
+            hint: commaRejection.hint,
+            entry: null,
+            manifest: null,
+        };
+    }
     const candidate = {
         agent_id: agentId,
         worktree_path: worktreePath,
@@ -1642,7 +1687,8 @@ function planWorktreeRecordAgent(manifestRaw, fields) {
  * missing/garbled or the manifest is absent/malformed, rather than appending an
  * under-populated entry that the cleanup reader would silently drop.
  */
-function cmdWorktreeRecordAgent(cwd, args = [], deps = {}) {
+function cmdWorktreeRecordAgent(ctx, args = [], deps = {}) {
+    requireProjectContext(ctx, 'cmdWorktreeRecordAgent');
     const flag = (name) => {
         const i = args.indexOf(name);
         if (i < 0 || i + 1 >= args.length)
@@ -1657,7 +1703,7 @@ function cmdWorktreeRecordAgent(cwd, args = [], deps = {}) {
         process.exitCode = 2;
         return { ok: false, reason: 'usage', entry: null };
     }
-    const resolved = node_path_1.default.resolve(cwd, manifestPath);
+    const resolved = node_path_1.default.resolve(ctx.projectRoot, manifestPath);
     const readFile = deps.readFile || ((p) => node_fs_1.default.readFileSync(p, 'utf8'));
     let manifestRaw;
     try {
@@ -1724,6 +1770,17 @@ function planWorktreeCreate(fields) {
     // #3003: reuse parseDeclaredScopeFlag — a blank/absent --deletions leaves the
     // entry shape untouched, mirroring the --files rule directly above.
     const declaredDeletions = parseDeclaredScopeFlag(fields.deletions);
+    // #6510: same comma gate as planWorktreeRecordAgent — reject before any
+    // candidate construction, manifest write, or git command runs.
+    const commaRejection = commaJoinedScopeRejection(fields.files, fields.deletions);
+    if (commaRejection) {
+        return {
+            ok: false,
+            reason: commaRejection.reason,
+            hint: commaRejection.hint,
+            entry: null,
+        };
+    }
     const candidate = {
         agent_id: agentId,
         worktree_path: worktreePath,
@@ -1870,7 +1927,10 @@ function executeWorktreeCreatePlan(plan, repoRoot, deps = {}) {
  * manifest entry (cleanup-wave/reap-orphans only discover worktrees via the
  * manifest, never a directory scan) or an uncaught throw.
  */
-function cmdWorktreeCreate(cwd, args = [], deps = {}) {
+function cmdWorktreeCreate(ctx, args = [], deps = {}) {
+    requireProjectContext(ctx, 'cmdWorktreeCreate');
+    // git runs in the checkout the orchestrator is in; a relative worktree path is git's, so it resolves there.
+    const cwd = ctx.worktreeRoot;
     const flag = (name) => {
         const i = args.indexOf(name);
         if (i < 0 || i + 1 >= args.length)
@@ -1886,7 +1946,7 @@ function cmdWorktreeCreate(cwd, args = [], deps = {}) {
         return { ok: false, reason: 'usage' };
     }
     // 1. Read the manifest (no side effect yet).
-    const resolved = node_path_1.default.resolve(cwd, manifestPath);
+    const resolved = node_path_1.default.resolve(ctx.projectRoot, manifestPath);
     const readFile = deps.readFile || ((p) => node_fs_1.default.readFileSync(p, 'utf8'));
     let manifestRaw;
     try {
@@ -1987,6 +2047,7 @@ function cmdWorktreeCreate(cwd, args = [], deps = {}) {
         return { ok: false, reason: 'root_required', hint };
     }
     {
+        // --root bounds --path, so both resolve against the same base (the checkout git runs in).
         const absRoot = node_path_1.default.resolve(cwd, rootFlag);
         const absWorktree = node_path_1.default.resolve(cwd, plan.entry.worktree_path);
         // Lexical containment (ADR-4650): the worktree does not exist yet, so there is
@@ -2924,13 +2985,14 @@ function defaultRemoveDir(dir) {
     }
     throw lastErr;
 }
-function cmdWorktreeReapOrphans(cwd, deps = {}) {
+function cmdWorktreeReapOrphans(ctx, deps = {}) {
+    requireProjectContext(ctx, 'cmdWorktreeReapOrphans');
     const write = deps.write || ((s) => process.stdout.write(s));
     const writeErr = deps.writeErr || ((s) => process.stderr.write(s));
     let result;
     let scan = null;
     try {
-        ({ results: result, scan } = reapOrphanWorktreesDetailed(cwd, deps));
+        ({ results: result, scan } = reapOrphanWorktreesDetailed(ctx.worktreeRoot, deps));
     }
     catch (err) {
         // Surface failure as a one-line warning; keep exit-zero so workflows don't break.
@@ -2997,7 +3059,9 @@ function writeWorkerRecord(recordPath, record, deps = {}) {
     writeFile(tmp, `${JSON.stringify(record, null, 2)}\n`);
     renameWithRetry(tmp, recordPath);
 }
-function cmdWorktreeWorkerRecord(cwd, args = [], deps = {}) {
+function cmdWorktreeWorkerRecord(ctx, args = [], deps = {}) {
+    requireProjectContext(ctx, 'cmdWorktreeWorkerRecord');
+    const cwd = ctx.projectRoot; // paths only; this verb runs no git
     const flag = (name) => {
         const i = args.indexOf(name);
         if (i < 0 || i + 1 >= args.length)
@@ -3110,7 +3174,9 @@ function readWorkerRecordsFromRoot(root, readFile, readdir) {
     }
     return out;
 }
-function cmdWorktreeWorkerStatus(cwd, args = [], deps = {}) {
+function cmdWorktreeWorkerStatus(ctx, args = [], deps = {}) {
+    requireProjectContext(ctx, 'cmdWorktreeWorkerStatus');
+    const cwd = ctx.projectRoot; // paths only; this verb runs no git
     const flag = (name) => {
         const i = args.indexOf(name);
         if (i < 0 || i + 1 >= args.length)
@@ -3165,7 +3231,9 @@ function cmdWorktreeWorkerStatus(cwd, args = [], deps = {}) {
     }
     write(`${JSON.stringify({ ok: true, found: true, workers: views }, null, 2)}\n`);
 }
-function cmdWorktreeWorkerComplete(cwd, args = [], deps = {}) {
+function cmdWorktreeWorkerComplete(ctx, args = [], deps = {}) {
+    requireProjectContext(ctx, 'cmdWorktreeWorkerComplete');
+    const cwd = ctx.projectRoot; // paths only; this verb runs no git
     const flag = (name) => {
         const i = args.indexOf(name);
         if (i < 0 || i + 1 >= args.length)

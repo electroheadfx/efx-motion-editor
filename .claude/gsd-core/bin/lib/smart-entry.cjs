@@ -45,6 +45,8 @@ const node_child_process_1 = require("node:child_process");
 const markdown_sectionizer_cjs_1 = require("./markdown-sectionizer.cjs");
 const read_only_git_env_cjs_1 = require("./read-only-git-env.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
+// #6797 (ADR-4962): the pause is per session; the store owns the handoff grammar, identity and ownership.
+const session_store_cjs_1 = require("./session-store.cjs");
 // #3696: the calendar-validity predicate moved to the STATE.md document module
 // so `state validate` can assert the same `last_activity` invariant this reader
 // already enforces (ADR-227). Two copies would let the two surfaces disagree
@@ -364,10 +366,16 @@ function detectSignals(cwd, now = Date.now) {
     const hasPlanning = node_fs_1.default.existsSync(paths.planning);
     const hasRoadmap = node_fs_1.default.existsSync(paths.roadmap);
     const git = readGitSignals(cwd);
-    // #6431: `/gsd-pause-work` never writes `paused_at`; what it always writes is the ROOT `.planning/HANDOFF.json` (whatever scope
-    // the human-readable `.continue-here.md` lands in, and under a workstream too), and `/gsd-resume-work` consumes it. That file
+    // #6431: `/gsd-pause-work` never writes `paused_at`; what it writes is a handoff file in the ROOT `.planning/` (whatever scope
+    // the human-readable `.continue-here.md` lands in, and under a workstream too), and `/gsd-resume-work` consumes it. A handoff
     // IS the recorded pause, so it classifies as paused alongside the STATE.md field, and a resume routes forward again.
-    const handoffPresent = hasPlanning && node_fs_1.default.existsSync(node_path_1.default.join(cwd, '.planning', 'HANDOFF.json'));
+    // #6797: a handoff pauses only the session that owns it (its role slot, its own session file, or a legacy file that names no
+    // other role). The caller's identity comes from a runtime key, never a terminal, so with none a handoff owns nobody here.
+    const planningRootDir = node_path_1.default.join(cwd, '.planning');
+    let handoffPresent = false;
+    if (hasPlanning) {
+        handoffPresent = (0, session_store_cjs_1.hasOwnHandoff)(planningRootDir, (0, session_store_cjs_1.resolveIdentity)(planningRootDir, {}));
+    }
     const empty = {
         current_phase: null,
         total_phases: null,

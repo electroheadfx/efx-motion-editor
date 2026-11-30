@@ -20,6 +20,7 @@ const stateMod = require("./state.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const clock_cjs_1 = require("./clock.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const state_transition_cjs_1 = require("./state-transition.cjs");
 const write_set_cjs_1 = require("./write-set.cjs");
 const markdown_table_cjs_1 = require("./markdown-table.cjs");
@@ -73,7 +74,9 @@ const { syncAndPreserveStateMd, withStateLock, readModifyWriteStateMd, assertVer
 // the caller-supplied `--archive-version` override and the STATE.md-derived
 // live-read value, so a crafted value cannot escape `.planning/milestones/`.
 const ARCHIVE_VERSION_LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-function cmdRequirementsMarkComplete(cwd, reqIdsRaw, raw) {
+function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdRequirementsMarkComplete');
+    const cwd = ctx.projectRoot;
     if (!reqIdsRaw || reqIdsRaw.length === 0) {
         error('requirement IDs required. Usage: requirements mark-complete REQ-01,REQ-02 or REQ-01 REQ-02');
     }
@@ -274,7 +277,9 @@ function cmdRequirementsMarkComplete(cwd, reqIdsRaw, raw) {
  * write REQUIREMENTS.md itself; callers pass the `ready` subset on to
  * `cmdRequirementsMarkComplete` (whose own flip semantics are untouched).
  */
-function cmdRequirementsReadyIds(cwd, args, raw) {
+function cmdRequirementsReadyIds(ctx, args, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdRequirementsReadyIds');
+    const cwd = ctx.projectRoot;
     const planPathArg = args[0];
     if (!planPathArg) {
         error('plan path required. Usage: requirements ready-ids <plan-path> REQ-01,REQ-02');
@@ -366,7 +371,9 @@ function cmdRequirementsReadyIds(cwd, args, raw) {
  * phase's own `phase_req_ids` never touches another phase's `Complete` row.
  * Never call this on the pass path; it is `gaps_found`-only.
  */
-function cmdRequirementsRevertPhase(cwd, reqIdsRaw, raw) {
+function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdRequirementsRevertPhase');
+    const cwd = ctx.projectRoot;
     const reqIds = (reqIdsRaw || [])
         .join(' ')
         .replace(/[\[\]]/g, '')
@@ -448,7 +455,9 @@ function applyQuickTasksReset(content) {
     }
     return { content, warning: null };
 }
-function cmdMilestoneComplete(cwd, version, options, raw) {
+function cmdMilestoneComplete(ctx, version, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdMilestoneComplete');
+    const cwd = ctx.projectRoot;
     if (!version) {
         error('version required for milestone complete (e.g., v1.0) — and --confirm to mutate');
     }
@@ -1195,7 +1204,11 @@ function cmdMilestoneComplete(cwd, version, options, raw) {
     // workstream planning root itself via planningPaths.
     publishStateContract(cwd);
 }
-function cmdPhasesClear(cwd, raw, args) {
+function cmdPhasesClear(ctx, raw, args) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhasesClear');
+    // #6879 (ADR-4908 §3): the uncommitted-changes guard asks the repository that holds `.planning/phases`, so
+    // git runs in the project root with a root-relative pathspec (never a relative() across two roots).
+    const cwd = ctx.projectRoot;
     const phasesDir = planningPaths(cwd).phases;
     const confirm = Array.isArray(args) && args.includes('--confirm');
     // --force skips only the uncommitted-changes guard (#1447); the directories,
@@ -1696,7 +1709,9 @@ function archiveQuickTaskDirectories(cwd, version) {
  * the same lock file twice in the same process, and the second acquire would
  * spin against a lock this same call already holds until it times out.
  */
-function cmdQuickArchive(cwd, version, options, raw) {
+function cmdQuickArchive(ctx, version, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdQuickArchive');
+    const cwd = ctx.projectRoot;
     if (!version) {
         error('version required for milestone.archive-quick (e.g., v1.0)');
     }

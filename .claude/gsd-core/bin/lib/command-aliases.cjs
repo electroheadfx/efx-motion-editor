@@ -182,6 +182,22 @@ exports.STATE_COMMAND_ALIASES = [
         ],
         "subcommand": "add-roadmap-evolution",
         "mutation": true
+    },
+    {
+        "canonical": "state.session-resume",
+        "aliases": [
+            "state session-resume"
+        ],
+        "subcommand": "session-resume",
+        "mutation": true
+    },
+    {
+        "canonical": "state.sessions",
+        "aliases": [
+            "state sessions"
+        ],
+        "subcommand": "sessions",
+        "mutation": false
     }
 ];
 exports.VERIFY_COMMAND_ALIASES = [

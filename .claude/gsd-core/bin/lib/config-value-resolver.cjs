@@ -192,7 +192,8 @@ function resolveConfigValue(key, opts) {
     const warn = opts.quiet === true ? () => false : warnUnusableInput;
     let cachedSchema;
     const capabilitySchema = () => cachedSchema ??= opts.configSchema ?? getCapabilityConfigSchema(opts.cwd);
-    const family = keyFamily(key, capabilitySchema);
+    const declaredFamily = keyFamily(key, capabilitySchema);
+    const family = declaredFamily ?? (opts.allowUndeclared === true ? 'A' : null);
     const missing = (reason) => ({
         found: false, value: undefined, layer: null, reason,
     });
@@ -200,7 +201,7 @@ function resolveConfigValue(key, opts) {
         return missing(CONFIG_REASON.NOT_CONFIGURED);
     if (opts.family && opts.family !== family)
         throw new RangeError(`Config key ${key} belongs to family ${family}`);
-    const federatedSlice = family === 'A' && !isCentralConfigKey(key)
+    const federatedSlice = declaredFamily === 'A' && !isCentralConfigKey(key)
         ? capabilitySchema()[key] : null;
     const entries = [];
     const faults = [];

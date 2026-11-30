@@ -30,9 +30,6 @@
  * Pure/testable: all I/O is injectable via the `deps` argument so unit
  * tests can run without touching the real filesystem or spawning real git.
  */
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports._readGitNested = _readGitNested;
 exports._readGitKey = _readGitKey;
@@ -46,12 +43,12 @@ exports.gitWorktreeInfoInternal = gitWorktreeInfoInternal;
 exports.phaseStartCommit = phaseStartCommit;
 exports.changedFilesSince = changedFilesSince;
 exports.cmdGitBaseBranch = cmdGitBaseBranch;
-const node_path_1 = __importDefault(require("node:path"));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configLoader = require("./config-loader.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const io = require("./io.cjs");
 const configuration_cjs_1 = require("./configuration.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const security_cjs_1 = require("./security.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const { error, ERROR_REASON } = io;
@@ -113,7 +110,7 @@ function _readGitKey(config, field) {
 function readEffectiveGitConfig(cwd, deps) {
     let config = {};
     if (deps?.readFile && !deps.loadConfig) {
-        const raw = deps.readFile(node_path_1.default.join(cwd, '.planning', 'config.json'));
+        const raw = deps.readFile(configLoader.rootConfigPath(cwd));
         if (raw) {
             try {
                 const parsed = JSON.parse(raw);
@@ -303,8 +300,10 @@ function resolveBaseBranch(cwd, deps) {
     return resolveBaseBranchDiagnostics(cwd, deps).branch;
 }
 /** Resolve the base branch plus configured protected-branch extensions. */
-function resolveProtectedBranchStatus(cwd, currentBranch, deps) {
-    const effectiveConfig = readEffectiveGitConfig(cwd, deps);
+function resolveProtectedBranchStatus(cwd, currentBranch, deps, 
+/** Where `.planning/config.json` lives when it is not the directory git runs in (default: `cwd`). */
+configCwd = cwd) {
+    const effectiveConfig = readEffectiveGitConfig(configCwd, deps);
     const { branch: baseBranch, verified } = resolveBaseBranchDiagnosticsWithConfig(cwd, effectiveConfig.baseBranch, deps);
     const protectedBranches = [...new Set([
             ...(effectiveConfig.allowDefaultBranchCommits ? [] : [baseBranch]),
@@ -451,7 +450,8 @@ function changedFilesSince(cwd, sinceRef, execGit) {
  * Resolves the default branch and writes it to stdout (raw string, newline-terminated).
  * Called by workflows via `gsd_run query git.base-branch`.
  */
-function cmdGitBaseBranch(cwd, args, deps) {
+function cmdGitBaseBranch(ctx, args, deps) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdGitBaseBranch');
     if (args[0] === '--is-protected') {
         if (args.length > 2) {
             error('Usage: git base-branch --is-protected [<branch>]', ERROR_REASON.USAGE);
@@ -473,7 +473,8 @@ function cmdGitBaseBranch(cwd, args, deps) {
                 `treating it as an empty branch name. Pass the branch to test, ` +
                 `e.g. --is-protected "$CURRENT_BRANCH".\n`);
         }
-        const status = resolveProtectedBranchStatus(cwd, args[1] ?? '', deps);
+        // git runs in the checkout; the effective config is read from the project root.
+        const status = resolveProtectedBranchStatus(ctx.worktreeRoot, args[1] ?? '', deps, ctx.projectRoot);
         if (status.rejectedProtectedBranches.length > 0) {
             writeDiagnostic(`⚠ git-base-branch: ignoring ${status.rejectedProtectedBranches.length} unusable ` +
                 `git.protected_branches entr${status.rejectedProtectedBranches.length === 1 ? 'y' : 'ies'} ` +
@@ -496,7 +497,8 @@ function cmdGitBaseBranch(cwd, args, deps) {
     if (args.length > 0) {
         error(`Unknown flag for git.base-branch: ${args[0]}`, ERROR_REASON.USAGE);
     }
-    const { branch, verified } = resolveBaseBranchDiagnostics(cwd, deps);
+    const { baseBranch: configuredBase } = readEffectiveGitConfig(ctx.projectRoot, deps);
+    const { branch, verified } = resolveBaseBranchDiagnosticsWithConfig(ctx.worktreeRoot, configuredBase, deps);
     if (!verified) {
         const writeDiagnostic = deps?.writeDiagnostic ?? ((s) => process.stderr.write(s));
         writeDiagnostic(`⚠ git-base-branch: defaulted to 'main' WITHOUT verifying against this repository — ` +

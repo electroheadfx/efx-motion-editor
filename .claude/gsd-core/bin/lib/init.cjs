@@ -26,7 +26,7 @@ const configLoader = require("./config-loader.cjs");
 const configValueResolver = require("./config-value-resolver.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- capability-ledger.cjs is an export= CommonJS module
 const capabilityLedger = require("./capability-ledger.cjs");
-const project_root_cjs_1 = require("./project-root.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- model-resolver.cjs is an export= CommonJS module
 const modelResolver = require("./model-resolver.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-locator.cjs is an export= CommonJS module
@@ -103,7 +103,7 @@ const { resolveModelInternal, resolveGranularityInternal, assertValidGranularity
 const { phaseDirectoryOptions, findPhaseInternal, listMilestonePhaseDirs, listAllPhaseDirs, } = phaseLocator;
 const { getRoadmapPhaseInternal, getMilestoneInfo, stripShippedMilestones, extractCurrentMilestone, } = roadmapParser;
 const { pathExistsInternal, generateSlugInternal, toPosixPath } = coreUtils;
-const { comparePhaseNum, phaseDirectoryName, customPhaseQuery, customDirectoryOwner, phaseScanTokenSource, phaseNumberTokenSource, phaseKeyFromToken, phaseDirectoryContext, normalizePhaseName, stripProjectCodePrefix, PHASE_NUMBER_TOKEN_SOURCE, PHASE_DEP_REF_SOURCE, extractPhaseDependencyTokens, isForeignPrefixedPhaseQuery, isSentinelPhaseId, extractPhaseToken, scopeToPhase, renderPhaseBranchName, parsePhaseId, renderPhaseId, bracketQualifiedKey, phaseHeadingPrefixSrcFor, parsePhaseChecklistLine, PHASE_HEADING_BASELINE, buildPhaseHeadingScanRegex, } = phaseId;
+const { comparePhaseNum, phaseDirectoryName, customPhaseQuery, customDirectoryOwner, phaseScanTokenSource, phaseNumberTokenSource, phaseKeyFromToken, phaseDirectoryContext, normalizePhaseName, stripProjectCodePrefix, PHASE_NUMBER_TOKEN_SOURCE, PHASE_DEP_REF_SOURCE, extractPhaseDependencyTokens, isNegatedDependencyLead, isForeignPrefixedPhaseQuery, isSentinelPhaseId, extractPhaseToken, scopeToPhase, renderPhaseBranchName, parsePhaseId, renderPhaseId, bracketQualifiedKey, phaseHeadingPrefixSrcFor, parsePhaseChecklistLine, PHASE_HEADING_BASELINE, buildPhaseHeadingScanRegex, } = phaseId;
 const { phaseToken } = phaseIdDisplayMod;
 const { pruneOrphanedWorktrees } = worktreeSafety;
 const { planningPaths, planningDir, planningRoot, todosDir, listAvailableWorkstreams, peekActiveWorkstream, resolveEnvWorkstream, diagnoseUnresolvedActiveWorkstream, describeUnresolvedWorkstreamReason, findContextMdIn, findPhaseSpecIn, resolvePhaseIdConvention, worktreesOptedOut, } = planningWorkspace;
@@ -264,7 +264,7 @@ function buildPhaseCompletionProjection(cwd, phaseNumber, phaseDir, planCount, s
     // #2617: the router still owns both the message content and the runtime
     // projection; init passes the phase number it already knows (its phaseDir
     // is unresolved in some branches, where the router could not derive one).
-    const completionResult = isPhaseComplete(phaseFullDir, { runtime: slashRuntime, phaseNumber, convention });
+    const completionResult = isPhaseComplete(phaseFullDir, { ctx: (0, project_context_cjs_1.resolveProjectContext)(cwd), runtime: slashRuntime, phaseNumber, convention });
     // #5118: the owner carried an out-of-set report status in its result
     // (`statusError`, `verification.status: null`); an init bundle is never
     // assembled over a report the owner refused — the carried error is raised
@@ -586,7 +586,7 @@ function readConfigJsonValue(cwd, keyPath) {
         if (resolved.reason !== configLoader.CONFIG_REASON.NOT_CONFIGURED)
             return undefined;
         // Bounded read (#5759): a FIFO/device/oversized config throws and degrades to undefined below.
-        const raw = configLoader.readConfigFileBounded(node_path_1.default.join(planningDir(cwd), 'config.json'));
+        const raw = configLoader.readConfigFileBounded(planningWorkspace.projectConfigPath(cwd));
         if (raw === null)
             return undefined;
         let cursor = JSON.parse(raw);
@@ -1381,7 +1381,9 @@ function buildInitCompletenessFields(cwd) {
         init_incomplete: planningExists && !coreComplete && !milestonesExists,
     };
 }
-function cmdInitNewProject(cwd, raw, options = {}) {
+function cmdInitNewProject(ctx, raw, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdInitNewProject');
+    const cwd = ctx.projectRoot;
     const config = loadConfig(cwd);
     // #4976: probe the GSD-owned store the config loader resolves
     // (`GSD_HOME || homedir()`), so these flags agree with config-new-project's
@@ -1662,7 +1664,9 @@ function cmdInitQuickBatch(cwd, raw, options = {}) {
     result['section_manifest'] = buildSectionManifestField(cwd, null, options, 'quick-batch');
     output(withProjectRoot(cwd, result), raw);
 }
-function cmdInitIngestDocs(cwd, raw) {
+function cmdInitIngestDocs(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdInitIngestDocs');
+    const cwd = ctx.projectRoot;
     const config = loadConfig(cwd);
     const result = {
         // #4455 follow-up (code-review finding): PROJECT.md is shared across
@@ -1688,7 +1692,9 @@ function cmdInitIngestDocs(cwd, raw) {
     };
     output(withProjectRoot(cwd, result), raw);
 }
-function cmdInitOnboard(cwd, raw, options = {}) {
+function cmdInitOnboard(ctx, raw, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdInitOnboard');
+    const cwd = ctx.projectRoot;
     const config = loadConfig(cwd);
     const result = {
         ...buildOnboardProjection(cwd, {
@@ -2958,9 +2964,22 @@ function cmdInitManager(cwd, raw) {
                 : null;
             const depNums = [];
             const seen = new Set();
-            const dependencyTokens = phaseIdConvention === 'bracket'
-                ? extractPhaseDependencyTokens(prose, phaseIdConvention)
-                : legacyManagerDependencyTokens(prose);
+            let dependencyTokens;
+            if (phaseIdConvention === 'bracket') {
+                // #6507: the shared owner returns [] for a Nothing/None lead itself.
+                dependencyTokens = extractPhaseDependencyTokens(prose, phaseIdConvention);
+            }
+            else if (isNegatedDependencyLead(prose)) {
+                // #6507: a lead negation is the writer's decision, not prose to mine —
+                // even "Nothing except Phase 1" resolves to no dependencies; guidance
+                // tells writers to use a plain list when a dependency exists. The gate
+                // stays inside this branch so the exact-none short-circuit above keeps
+                // its payload shape (no dep_phases key).
+                dependencyTokens = [];
+            }
+            else {
+                dependencyTokens = legacyManagerDependencyTokens(prose);
+            }
             for (const token of dependencyTokens) {
                 const identity = bracketIdentityKey(token);
                 if (identity) {
@@ -3290,7 +3309,7 @@ function cmdInitDocsUpdate(cwd, raw, options = {}) {
  * `state:chunked-mode`/`state:plan-strategy-converge`). This DELIBERATELY
  * does not replace `update.md`'s own `parse_update_channel` case-statement
  * (`TAG="next"`/`TAG="latest"`) — issue #815's regression test
- * (`tests/update-workflow.test.cjs`) asserts that literal
+ * (the `update-workflow` text contract) asserts that literal
  * case-statement text stays in `update.md` verbatim (the npm dist-tag
  * selection has to run in the workflow's own shell before any `gsd_run`
  * round-trip), so `next_channel` exists purely to gate the `channel-banner`
@@ -3992,7 +4011,7 @@ function cmdAgentSkills(cwd, agentType, raw, jsonMode, skillsOnly = false) {
         return;
     }
     // Anchor to project root before loading config (#1415/#1366 cwd-drift fix).
-    const projectRoot = (0, project_root_cjs_1.findProjectRoot)(cwd);
+    const projectRoot = (0, project_context_cjs_1.resolveProjectContext)(cwd).projectRoot;
     const { config, source, degraded } = loadConfigResolved(projectRoot);
     const diagnostics = { warnings: [] };
     let block = buildAgentSkillsBlock(config, agentType, projectRoot, diagnostics);
@@ -4117,6 +4136,23 @@ function cmdAgentSkills(cwd, agentType, raw, jsonMode, skillsOnly = false) {
     // ${AGENT_SKILLS_*} substitution expands empty. output() writes every byte with
     // writeAllSync and returns, letting the event loop drain naturally.
     output(block || '', true, block || '');
+}
+/**
+ * A directory entry that is a directory, or a symlink that resolves to one (#6719): a skill pack
+ * installed through a link is still a skill directory. A dangling link or a link to a file is not,
+ * and is skipped rather than thrown on.
+ */
+function isDirectoryEntry(parent, entry) {
+    if (entry.isDirectory())
+        return true;
+    if (!entry.isSymbolicLink())
+        return false;
+    try {
+        return node_fs_1.default.statSync(node_path_1.default.join(parent, entry.name)).isDirectory();
+    }
+    catch {
+        return false;
+    }
 }
 function buildSkillManifest(cwd, skillsDir = null) {
     const canonicalRoots = skillsDir
@@ -4286,7 +4322,8 @@ function buildSkillManifest(cwd, skillsDir = null) {
         }
         let skillCount = 0;
         for (const entry of entries) {
-            if (!entry.isDirectory())
+            // #6719: a skill installed through a directory symlink is a skill directory too.
+            if (!isDirectoryEntry(rootPath, entry))
                 continue;
             const skillMdPath = node_path_1.default.join(rootPath, entry.name, 'SKILL.md');
             const content = capabilityLedger.readSkillFile(skillMdPath);

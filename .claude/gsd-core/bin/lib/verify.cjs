@@ -59,6 +59,7 @@ const { buildPlanningSnapshot } = planningSnapshotMod;
 const onboardProjectionMod = require("./onboard-projection.cjs");
 const { REQUIRED_CODEBASE_MAP_FILES } = onboardProjectionMod;
 const clock_cjs_1 = require("./clock.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { planningDir, withPlanningLock } = planningWorkspace;
 const { extractFrontmatter, parseMustHavesBlock } = frontmatterMod;
 const { readStateHeadFreshness } = stateMod;
@@ -118,7 +119,13 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
     }
     const content = node_fs_1.default.readFileSync(fullPath, 'utf-8');
     const errors = [];
+    // `projectRoot` is the root claims are contained against and, historically, resolved against (#2844).
+    // #6879 (ADR-4908 §3): a caller holding a ProjectContext also names the checkout it runs in
+    // (`opts.worktreeRoot`); a claimed file counts as present when it exists under either root, because the
+    // worktree root is the project's own directory only when git answered and the project is the repository
+    // top level (outside git, and in a monorepo package, the two differ and claims stay project-relative).
     const projectRoot = node_path_1.default.resolve(cwd);
+    const worktreeRoot = opts?.worktreeRoot !== undefined ? node_path_1.default.resolve(opts.worktreeRoot) : projectRoot;
     /**
      * Is `candidate` plausibly a repo-relative file this check should probe?
      *
@@ -210,7 +217,7 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
     const filesToCheck = Array.from(mentionedFiles).slice(0, checkCount);
     const missing = [];
     for (const file of filesToCheck) {
-        if (!node_fs_1.default.existsSync(node_path_1.default.resolve(projectRoot, file))) {
+        if (!node_fs_1.default.existsSync(node_path_1.default.resolve(worktreeRoot, file)) && !node_fs_1.default.existsSync(node_path_1.default.resolve(projectRoot, file))) {
             missing.push(file);
         }
     }
@@ -219,7 +226,7 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
     let commitsExist = false;
     if (hashes.length > 0) {
         for (const hash of hashes.slice(0, 3)) {
-            const result = (0, shell_command_projection_cjs_1.execGit)(['cat-file', '-t', hash], { cwd });
+            const result = (0, shell_command_projection_cjs_1.execGit)(['cat-file', '-t', hash], { cwd: worktreeRoot });
             if (result.exitCode === 0 && result.stdout.trim() === 'commit') {
                 commitsExist = true;
                 break;
@@ -255,11 +262,12 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
     return { passed, checks, errors };
 }
 /** CLI adapter over verifySummaryCore — arg guard + output shaping only. */
-function cmdVerifySummary(cwd, summaryPath, checkFileCount, raw) {
+function cmdVerifySummary(ctx, summaryPath, checkFileCount, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifySummary');
     if (!summaryPath) {
         error('summary-path required');
     }
-    const result = verifySummaryCore(cwd, summaryPath, checkFileCount);
+    const result = verifySummaryCore(ctx.projectRoot, summaryPath, checkFileCount, { worktreeRoot: ctx.worktreeRoot });
     output(result, raw, result.passed ? 'passed' : 'failed');
 }
 /**
@@ -1181,14 +1189,15 @@ function scanPlanTruncation(content) {
     }
     return errors;
 }
-function cmdVerifyPlanStructure(cwd, filePath, raw, opts = {}) {
+function cmdVerifyPlanStructure(ctx, filePath, raw, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifyPlanStructure');
     if (!filePath) {
         error('file path required');
     }
     if (filePath.includes('\0')) {
         error('file path contains null bytes');
     }
-    const fullPath = node_path_1.default.isAbsolute(filePath) ? filePath : node_path_1.default.join(cwd, filePath);
+    const fullPath = node_path_1.default.isAbsolute(filePath) ? filePath : node_path_1.default.join(ctx.projectRoot, filePath);
     const read = readVerbFile(fullPath);
     if (read.kind !== 'found') {
         emitVerbVerdict(unreadableFileVerdict(read, filePath), 'status', raw);
@@ -1300,7 +1309,11 @@ function cmdVerifyPlanStructure(cwd, filePath, raw, opts = {}) {
     // #4310: opt-in replay (ADR-4310). Advisory: mismatches are warnings, statuses never change validity.
     let replayReport = null;
     if (opts.replay === true) {
-        const projectDir = node_path_1.default.resolve(cwd);
+        // #6879 (ADR-4908 §3): the replayed commands read code, so they and the HEAD they report belong to the
+        // checkout the process runs in, not to the root that holds `.planning`.
+        // Only while git answered: outside git, or when git degrades, the context's worktreeRoot is the start
+        // directory (possibly a subdirectory), so the project root keeps the replay where it ran before.
+        const projectDir = node_path_1.default.resolve(ctx.provenance.reason === 'ok' ? ctx.worktreeRoot : ctx.projectRoot);
         const head = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', 'HEAD'], { cwd: projectDir, timeout: 5000 });
         const headSha = head.exitCode === 0 && /^[0-9a-f]{40}$/.test(head.stdout) ? head.stdout : null;
         const replayEnv = { ...process.env, ...(0, read_only_git_env_cjs_1.readOnlyGitEnv)(), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_PAGER: 'cat', PAGER: 'cat' };
@@ -1453,10 +1466,13 @@ function cmdVerifyReferences(cwd, filePath, raw) {
         total: found.length + missing.length,
     }), 'status', raw, missing.length === 0 ? 'valid' : 'invalid');
 }
-function cmdVerifyCommits(cwd, hashes, raw) {
+function cmdVerifyCommits(ctx, hashes, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifyCommits');
     if (!hashes || hashes.length === 0) {
         error('At least one commit hash required');
     }
+    // #6879 (ADR-4908 §3): git runs in the checkout the process runs in.
+    const cwd = ctx.worktreeRoot;
     // A directory that is not a git work tree cannot answer "is this a commit": could not look, not "invalid".
     const inWorkTree = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', '--is-inside-work-tree'], { cwd });
     if (inWorkTree.exitCode !== 0) {
@@ -1952,7 +1968,9 @@ function cmdValidateConsistency(cwd, raw) {
     const passed = errors.length === 0;
     output({ passed, errors, warnings, warning_count: warnings.length }, raw, passed ? 'passed' : 'failed');
 }
-function cmdValidateHealth(cwd, options, raw) {
+function cmdValidateHealth(ctx, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdValidateHealth');
+    const cwd = ctx.projectRoot;
     const resolved = node_path_1.default.resolve(cwd);
     if (resolved === node_os_1.default.homedir()) {
         output({
@@ -1999,7 +2017,7 @@ function cmdValidateHealth(cwd, options, raw) {
     // function used to run inline (verify.cts, pre-migration) — see the
     // design doc's "Output-shape preservation" section for the exact
     // Diagnostic -> IssueEntry mapping contract this reproduces.
-    const snapshot = buildPlanningSnapshot(cwd);
+    const snapshot = buildPlanningSnapshot(cwd, { repoRoot: ctx.repoRoot });
     const diagnostics = evaluateRules(snapshot);
     // #5118: an out-of-set verification report status is carried by the
     // snapshot (`verificationStatusError`) and reported as the W030 finding — a
@@ -2148,7 +2166,11 @@ function cmdValidateAgents(cwd, raw) {
  * Non-blocking by contract, like every other drift surface: any failure emits
  * `skipped` with a reason and exits 0.
  */
-function cmdStampCodebaseMap(cwd, raw, only) {
+function cmdStampCodebaseMap(ctx, raw, only) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStampCodebaseMap');
+    // #6879 (ADR-4908 §3): the map documents live under the project root; the stamped HEAD is the checkout's.
+    const cwd = ctx.projectRoot;
+    const gitCwd = ctx.worktreeRoot;
     // Non-hoisted: load-order matters for circular dep guard
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- drift.cjs is an export= CommonJS module
     const drift = require('./drift.cjs');
@@ -2199,7 +2221,7 @@ function cmdStampCodebaseMap(cwd, raw, only) {
         // the lock would write its now-stale sha over the newer one, or recreate a
         // document deleted while it waited as a frontmatter-only stub.
         const result = withPlanningLock(cwd, () => {
-            const revProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', 'HEAD'], { cwd });
+            const revProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', 'HEAD'], { cwd: gitCwd });
             if (revProbe.exitCode !== 0)
                 return skip('not-a-git-repo');
             const commit = revProbe.stdout.trim();

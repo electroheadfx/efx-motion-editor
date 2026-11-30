@@ -16,6 +16,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const project_context_cjs_1 = require("./project-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatter = require("./frontmatter.cjs");
 const { extractFrontmatter, frontmatterBlock } = frontmatter;
@@ -631,7 +632,7 @@ function evaluateUatPassed(phaseFullDir, opts) {
     // only records the fact for the report below; it never itself gates `blockers`.
     let verificationStaleCheckIndeterminate = false;
     if (requireVerification) {
-        const verificationResult = readVerificationStatus(phaseFullDir);
+        const verificationResult = readVerificationStatus(phaseFullDir, { ctx: (0, project_context_cjs_1.resolveProjectContext)(phaseFullDir) });
         const verificationStatus = verificationResult.status;
         verificationStaleCheckIndeterminate = verificationResult.staleCheckIndeterminate === true;
         if (verificationStatus === VERIFICATION_STATUS.STALE) {
