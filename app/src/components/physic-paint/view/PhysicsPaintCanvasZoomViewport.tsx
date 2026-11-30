@@ -12,6 +12,8 @@ import { disarmHandTool, disarmSpacePan, isSpacePanArmedPeek, setSpacePanArmed }
  * ancestor of the whole stack, so every client-rect-derived mapping
  * (canvasBounds, pointer ratios, the picker, the brush ring) stays exact: the
  * shell grows by real CSS size, never by a scale transform.
+ *
+ * 261130-htv: the canvas-zoom mode attribute drives the CSS region-mat breakout; the read is a narrow leaf subscription that flips only on fit↔absolute mode changes.
  */
 
 /** Safari/WKWebView pinch gesture events are not part of the DOM lib. */
@@ -27,6 +29,9 @@ type PendingInteraction =
 
 export function PhysicsPaintCanvasZoomViewport({ children }: { children: ComponentChildren }) {
   const viewportRef = useRef<HTMLDivElement>(null);
+  // 261130-htv: mode-driven only — `isFit` is a computed boolean, so this leaf
+  // re-renders on fit↔absolute flips, never per zoom tick or pan.
+  const zoomFit = physicsPaintCanvasZoom.isFit.value;
 
   // The Studio window is a fresh document per open, so this is a defensive
   // no-op there; it also covers a view remount inside one document.
@@ -250,7 +255,7 @@ export function PhysicsPaintCanvasZoomViewport({ children }: { children: Compone
   }, []);
 
   return (
-    <div class="physics-paint-canvas-zoom-viewport" ref={viewportRef}>
+    <div class="physics-paint-canvas-zoom-viewport" data-canvas-zoom={zoomFit ? 'fit' : 'absolute'} ref={viewportRef}>
       <PhysicsPaintCanvasZoomPanLayer>{children}</PhysicsPaintCanvasZoomPanLayer>
     </div>
   );

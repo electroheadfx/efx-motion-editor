@@ -1296,7 +1296,8 @@ button.destructive {
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  padding: clamp(16px, 2.4vw, 32px);
+  --physics-paint-canvas-mat: clamp(16px, 2.4vw, 32px);
+  padding: var(--physics-paint-canvas-mat);
   background: #222529;
 }
 
@@ -1318,6 +1319,18 @@ button.destructive {
 .physics-paint-canvas-zoom-pan {
   position: absolute;
   inset: 0;
+}
+
+/* 261130-htv: display-only. Absolute zoom breaks the viewport out of the
+   canvas-region mat so the sheet clips at the region edges; Fit keeps the mat.
+   The break is MODE-driven, never a measured-size comparison — the measured
+   container IS the viewport box, so a size-driven trigger would oscillate. The
+   region is flex-centred with symmetric padding, so the centre (and every
+   client-rect-derived mapping) is unchanged. */
+.physics-paint-canvas-zoom-viewport[data-canvas-zoom='absolute'] {
+  width: calc(100% + 2 * var(--physics-paint-canvas-mat));
+  height: calc(100% + 2 * var(--physics-paint-canvas-mat));
+  margin: calc(-1 * var(--physics-paint-canvas-mat));
 }
 
 /* The zoomed sheet must OVERFLOW the tracks group. The shell carries
