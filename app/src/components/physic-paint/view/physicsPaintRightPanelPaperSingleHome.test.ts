@@ -140,7 +140,7 @@ describe('261017-vcn I-04 remainder paper-tab single home', () => {
     expect(body.indexOf('overflowY'), 'no inner overflowY').toBe(-1);
   });
 
-  it('top bar keeps status + brush trigger + Brush size + Opacity only', () => {
+  it('top bar keeps the EFX mark + brush trigger + Brush size + Opacity only', () => {
     // Pin 2: Background / Grain strength / Grain scale rows and those props
     // are gone; Brush size + Opacity remain. Scalar predicates keep TAP
     // diagnostics one-line (project idiom).
@@ -151,7 +151,11 @@ describe('261017-vcn I-04 remainder paper-tab single home', () => {
     // brush trigger owns that slot.
     expect(body.includes('ModuleSwitcher'), 'ModuleSwitcher must leave').toBe(false);
     expect(body.includes('TopBarBrushTrigger'), 'brush trigger must remain').toBe(true);
-    expect(body.includes('physics-paint-status-pill'), 'status pill must remain').toBe(true);
+    // 261130: the engine-status pill is retired — it fired on every ordinary
+    // boot because `ready` is the apply-readiness gate, not an error signal.
+    // The EFX mark holds that seat in every readiness state.
+    expect(body.includes('physics-paint-topbar-logo'), 'the EFX mark keeps the left seat').toBe(true);
+    expect(body.includes('physics-paint-status-pill'), 'the boot-time failure pill stays retired').toBe(false);
     // The Background row leaves with the swatch group.
     expect(body.indexOf('Background'), 'Background row must leave the top bar').toBe(-1);
     expect(body.indexOf('Grain strength'), 'Grain strength row must leave the top bar').toBe(-1);

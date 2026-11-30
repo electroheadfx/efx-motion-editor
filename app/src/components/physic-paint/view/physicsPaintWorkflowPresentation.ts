@@ -11,7 +11,6 @@ import type {
 
 export type PhysicsPaintWorkflowMode = 'roto';
 export type PhysicsPaintApplyStatus = 'idle' | 'applying' | 'success' | 'error';
-export type PhysicsPaintEngineStatusTone = 'ready' | 'not-ready' | 'error';
 export type RotoCellFill = 'empty' | 'cached-only';
 export type RotoCellBaseMeaning = 'empty' | 'cached' | 'generated' | 'background-only';
 export type RotoCellOverlay = 'current' | 'dirty' | 'pending';
@@ -490,18 +489,6 @@ export function getRotoResolutionCellTooltipCopy(
 export function getRotoCellSelectedTooltipCopy(base: RotoCellSemanticTooltipKind): string {
   if (base === 'real-key') return 'Selected key';
   return `Selected key — ${ROTO_CELL_STATE_TOOLTIP_COPY[base].toLowerCase()}`;
-}
-
-export function getPhysicsPaintEngineStatusTone({
-  ready,
-  error,
-}: {
-  ready: boolean;
-  error?: string | null;
-  applyStatus?: PhysicsPaintApplyStatus;
-}): PhysicsPaintEngineStatusTone {
-  if (ready) return 'ready';
-  return error ? 'error' : 'not-ready';
 }
 
 export function isPhysicsPaintDevExportEnabled(env: { DEV?: boolean; MODE?: string }): boolean {

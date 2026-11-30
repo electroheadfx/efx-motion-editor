@@ -698,40 +698,6 @@ button.destructive {
   opacity: 0.85;
 }
 
-.physics-paint-topbar-status {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.physics-paint-status-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.physics-paint-status-pill.ready {
-  color: var(--sidebar-dot-green, #4caf70);
-  background: rgba(76, 175, 112, 0.16);
-}
-
-.physics-paint-status-pill.not-ready {
-  color: var(--color-dot-yellow, #ccaa22);
-  background: rgba(204, 170, 34, 0.14);
-}
-
-.physics-paint-status-pill.error {
-  color: var(--color-error-text, #ff6666);
-  background: rgba(255, 102, 102, 0.14);
-}
-
 .physics-paint-topbar-actions {
   display: flex;
   gap: 4px;
@@ -9536,12 +9502,6 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   .physics-paint-options-tab {
     padding-inline: 4px;
     font-size: 11px;
-  }
-}
-
-@media (max-width: 860px) {
-  .physics-paint-topbar-status {
-    justify-content: center;
   }
 }
 

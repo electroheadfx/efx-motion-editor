@@ -3,7 +3,6 @@ import type { ReadonlySignal } from '@preact/signals';
 import { BRUSH_PRESETS, DEFAULT_MEDIUM_ID } from '@efxlab/efx-watercolor';
 import { ChevronDown, Eraser, Grid2x2, Paintbrush, RefreshCcwDot, Wind } from 'lucide-preact';
 import { SliderStepper } from '../../shared/SliderStepper';
-import { getPhysicsPaintEngineStatusTone } from './physicsPaintWorkflowPresentation';
 import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPaintPerformanceTrace';
 import undoIcon from '../../../assets/physics-paint-ui/icons/MaterialSymbolsUndo.svg';
 import type { PaintHistoryAvailability } from '../types/paintCore';
@@ -408,7 +407,6 @@ export function PhysicsPaintTopBar({
   onRebakeScript,
 }: PhysicsPaintTopBarProps) {
   recordPhysicsPaintPerformanceCounter('render.topBar');
-  const statusTone = getPhysicsPaintEngineStatusTone({ ready });
   // Narrow signal reads: picking a brush or opening the dropdown re-renders
   // only this bar.
   const selectedTipId = aquarelleSelectedTipId.value;
@@ -484,24 +482,19 @@ export function PhysicsPaintTopBar({
   return (
     <header class="physics-paint-topbar" aria-label="Physics Paint controls">
       {/* Left slot: tool pill + Paint script/raster switch (261018-k1o /
-          261027-gh9g). quick-261112: the switch rides INSIDE the brush pill;
-          a failed engine shows a status pill instead and removes the switch. */}
+          261027-gh9g). quick-261112: the switch rides INSIDE the brush pill. */}
       <div class="physics-paint-topbar-left">
-        {/* quick-261112: the EFX mark takes the retired Engine-ready seat; an
-            engine failure swaps it for the fail pill. */}
-        {ready ? (
-          <img
-            class="physics-paint-topbar-logo"
-            src="/img/efx-logo.png"
-            alt="EFX Motion"
-            width={30}
-            height={30}
-          />
-        ) : (
-          <div class="physics-paint-topbar-status" aria-live="polite">
-            <span class={`physics-paint-status-pill ${statusTone}`}>Engine fail</span>
-          </div>
-        )}
+        {/* quick-261112: the EFX mark takes the retired Engine-ready seat. It
+            stays put while the engine initializes — `ready` is the APPLY
+            readiness gate, not an engine-failure signal, so the old
+            "Engine fail" pill fired on every ordinary boot (261130). */}
+        <img
+          class="physics-paint-topbar-logo"
+          src="/img/efx-logo.png"
+          alt="EFX Motion"
+          width={30}
+          height={30}
+        />
         {/* 261027-gh9g / 261029-hy2: the module switcher is gone from the
             Studio top bar — a single Water color mode. ONE pill for both
             tools: the Eraser tool shows its own icon + shape, every other

@@ -224,10 +224,10 @@ describe('PhysicsPaintTopBar small-width responsiveness (36.15-06 fix)', () => {
   it('folds the Eraser cluster instead of clipping it at narrow widths (261029-hy2 CR-02)', () => {
     const styles = css();
     const responsiveStart = styles.indexOf('@media (max-width: 1180px) {\n  .physics-paint-studio {');
-    const responsiveEnd = styles.indexOf('@media (max-width: 860px) {');
     expect(responsiveStart, 'the responsive block exists').toBeGreaterThan(-1);
-    expect(responsiveEnd).toBeGreaterThan(responsiveStart);
-    const responsive = styles.slice(responsiveStart, responsiveEnd);
+    // 261130: the old 860px status-pill block (the former slice end) is gone;
+    // the lift fold lives in a later narrow block, so slice to the sheet end.
+    const responsive = styles.slice(responsiveStart);
     expect(responsive).toContain('.physics-paint-topbar-lift {');
     expect(responsive).toContain('flex-wrap: wrap');
     const strengthAt = responsive.indexOf('.physics-paint-topbar-lift-strength {');
@@ -311,13 +311,14 @@ describe('261027-gh9g top bar brush trigger + centered sliders', () => {
     expect(primaryStart).toBeGreaterThan(leftStart);
     expect(triggerAt, 'brush trigger follows the left-slot opening tag').toBeGreaterThan(leftStart);
     expect(triggerAt, 'brush trigger precedes the primary cluster').toBeLessThan(primaryStart);
-    // quick-261112: the switch rides inside the pill, after the trigger; the
-    // failure pill still seats in the left slot.
-    const statusAt = body.indexOf('physics-paint-topbar-status', leftStart);
+    // quick-261112: the switch rides inside the pill, after the trigger. 261130:
+    // the EFX mark — not a status pill — seats in the left slot.
+    const logoAt = body.indexOf('physics-paint-topbar-logo', leftStart);
     const switchAt = body.indexOf('<ScriptRecordingSwitch />', leftStart);
     expect(switchAt, 'the switch seats in the pill').toBeGreaterThan(leftStart);
     expect(switchAt, 'the switch follows the trigger in source').toBeGreaterThan(triggerAt);
-    expect(statusAt, 'the failure pill still seats in the left slot').toBeGreaterThan(leftStart);
+    expect(logoAt, 'the EFX mark seats in the left slot').toBeGreaterThan(leftStart);
+    expect(body, 'the boot-time failure pill stays retired').not.toContain('physics-paint-status-pill');
   });
 
   it('keeps the seating CSS contract: 15px separator, larger thumb, one scrolling row', () => {
@@ -912,14 +913,18 @@ describe('261027-k6j Script switch', () => {
     expect(nodes.some((n) => String(n.props?.['class'] ?? '').includes('physics-paint-status-pill'))).toBe(false);
   });
 
-  it('a failed engine replaces the EFX mark + switch with the Engine fail pill', () => {
+  it('an initializing engine keeps the EFX mark and only hides the switch', () => {
+    // `ready` is the APPLY readiness gate (boot, playback, apply-in-flight all
+    // make it false) — it is not an engine-failure signal, so the mark must not
+    // be swapped for a failure pill during ordinary initialization (261130).
     const tree = renderTopBar({ ...baseTopBarProps(), ready: false });
     const nodes = childrenOf(tree) as AnyVNode[];
-    expect(nodes.some((n) => n.type === ScriptRecordingSwitch), 'no switch without an engine').toBe(false);
-    expect(nodes.some((n) => String(n.props?.['class'] ?? '') === 'physics-paint-topbar-logo'), 'no mark on failure').toBe(false);
-    const pill = nodes.find((n) => String(n.props?.['class'] ?? '').includes('physics-paint-status-pill'));
-    expect(pill, 'the failure pill renders').toBeDefined();
-    expect(pill!.props?.children).toBe('Engine fail');
+    expect(nodes.some((n) => n.type === ScriptRecordingSwitch), 'no switch before the engine is ready').toBe(false);
+    const logo = nodes.find((n) => String(n.props?.['class'] ?? '') === 'physics-paint-topbar-logo');
+    expect(logo, 'the mark stays while the engine initializes').toBeDefined();
+    expect(logo!.props?.src).toBe('/img/efx-logo.png');
+    expect(logo!.props?.alt).toBe('EFX Motion');
+    expect(nodes.some((n) => String(n.props?.['class'] ?? '').includes('physics-paint-status-pill')), 'no failure pill exists').toBe(false);
   });
 
   it('renders a pulse dot + STATE label mirrored to the session signal', () => {

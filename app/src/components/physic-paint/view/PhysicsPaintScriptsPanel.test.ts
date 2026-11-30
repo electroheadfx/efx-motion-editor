@@ -216,8 +216,9 @@ describe('Physics Paint SCRIPTS panel contract', () => {
     expect(scrollAreaRule).toMatch(/width:\s*100%/);
     expect(css).toMatch(/\.physics-paint-script-thumbnail[\s\S]*?(?:width|height):\s*48px/);
     expect(css).toMatch(/text-overflow:\s*ellipsis/);
-    // The 860px breakpoint exists (topbar scroll fallback — 56-ui-04).
-    expect(css).toMatch(/@media[\s\S]*?max-width:\s*860px/);
+    // 261130: the 860px block held only the retired engine-status pill's
+    // centering, so the breakpoint is retired with it.
+    expect(css).not.toMatch(/@media[\s\S]*?max-width:\s*860px/);
   });
 });
 

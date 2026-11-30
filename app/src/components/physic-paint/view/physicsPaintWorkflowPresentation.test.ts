@@ -3,7 +3,7 @@ import {
   clampOnionCount, clampOnionOpacity,
   classifyLoopClipRailKind,
   collectRotoGroupDragGapPreviewAppFrames,
-  getPhysicsPaintEngineStatusTone, getRotoAcceptedCellFillClass, getRotoCellFill,
+  getRotoAcceptedCellFillClass, getRotoCellFill,
   getRotoCellPresentationViewModel,
   getRotoCellSelectedTooltipCopy, getRotoCellStateLabel, getRotoCellStateTooltipCopy, getRotoCellViewModel, getRotoMissingFrameStatus,
   getRotoDragPreviewViewModel,
@@ -230,17 +230,6 @@ describe('physicsPaintWorkflowPresentation', () => {
     expect(clampOnionOpacity(0)).toBe(0);
     expect(clampOnionOpacity(42.8)).toBe(42);
     expect(clampOnionOpacity(120)).toBe(100);
-  });
-
-
-  it('keeps the engine status tone ready across non-error apply states', () => {
-    expect(getPhysicsPaintEngineStatusTone({ ready: true })).toBe('ready');
-    expect(getPhysicsPaintEngineStatusTone({ ready: true, applyStatus: 'applying' })).toBe('ready');
-    expect(getPhysicsPaintEngineStatusTone({ ready: true, applyStatus: 'success' })).toBe('ready');
-    expect(getPhysicsPaintEngineStatusTone({ ready: true, applyStatus: 'error' })).toBe('ready');
-    expect(getPhysicsPaintEngineStatusTone({ ready: true, error: 'Apply failed' })).toBe('ready');
-    expect(getPhysicsPaintEngineStatusTone({ ready: false })).toBe('not-ready');
-    expect(getPhysicsPaintEngineStatusTone({ ready: false, error: 'Engine failed' })).toBe('error');
   });
 
 

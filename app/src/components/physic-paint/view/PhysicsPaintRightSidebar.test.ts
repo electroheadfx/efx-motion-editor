@@ -233,17 +233,21 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(rule('.physics-paint-scripts-toolbar')).toMatch(/grid-template-columns:\s*repeat\(4,\s*auto\)[\s\S]*min-width:\s*0/);
     expect(rule('.physics-paint-scripts-list')).toMatch(/min-width:\s*0[\s\S]*overflow-x:\s*hidden/);
 
-    const narrow = css.slice(css.indexOf('@media (max-width: 1180px)'), css.indexOf('@media (max-width: 860px)'));
+    // 261130: the 860px block is retired, so the narrow slice is the LAST
+    // 1180 block (the one that carries the layout rules), cut at its own
+    // column-0 closing brace.
+    const narrowStart = css.lastIndexOf('@media (max-width: 1180px)');
+    expect(narrowStart, 'the layout 1180 block exists').toBeGreaterThanOrEqual(0);
+    const narrowEnd = css.indexOf('\n}\n', narrowStart);
+    expect(narrowEnd, 'the layout 1180 block closes').toBeGreaterThan(narrowStart);
+    const narrow = css.slice(narrowStart, narrowEnd + 1);
     expect(narrow).toContain('grid-template-columns: 48px minmax(0, 1fr) 286px');
     expect(narrow).toMatch(/\.physics-paint-options-tab\s*\{[\s\S]*padding-inline:\s*4px[\s\S]*font-size:\s*11px/);
 
-    const mobile = css.slice(css.indexOf('@media (max-width: 860px)'));
-    // D-18 fixed layout contract (36.15-06): the 860px query no longer reflows
-    // the studio grid, re-places panels, or overrides right-panel/strip
-    // heights; the strip scrolls horizontally below the minimum host width.
-    expect(mobile).not.toContain('.physics-paint-studio');
-    expect(mobile).not.toContain('.physics-paint-right-panel');
-    expect(mobile).not.toContain('.physics-paint-workflow-strip');
-    expect(mobile).not.toContain('260px');
+    // D-18 fixed layout contract (36.15-06): no 860px query reflows the studio
+    // grid, re-places panels, or overrides right-panel/strip heights; the strip
+    // scrolls horizontally below the minimum host width. 261130 retired that
+    // query entirely, so the whole sheet must stay free of it.
+    expect(css).not.toContain('@media (max-width: 860px)');
   });
 });

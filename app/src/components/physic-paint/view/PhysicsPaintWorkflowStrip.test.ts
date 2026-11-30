@@ -1406,7 +1406,9 @@ describe('PhysicsPaintWorkflowStrip dynamic band stack contract (36.15-06 task 2
   it('removes the 860px responsive collapse and declares D-18 horizontal scroll on the strip shell', () => {
     const styles = css();
     const query = getMediaQueryBlock(styles, '@media (max-width: 860px)');
-    expect(query).not.toBe('');
+    // 261130: the 860px block is fully retired — its last rule centered the
+    // engine-status pill, so nothing reflows at that width anymore.
+    expect(query).toBe('');
     expect(query).not.toContain('.physics-paint-workflow-strip');
     expect(query).not.toContain('.physics-paint-right-panel');
     expect(query).not.toContain('.physics-paint-studio');
