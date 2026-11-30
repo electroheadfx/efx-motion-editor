@@ -42,6 +42,7 @@ import {
   AQUARELLE_ANCHOR_WIDTH_SLIDER_MAX,
   AQUARELLE_ANCHOR_WIDTH_STEP,
   BRUSH_SETTINGS_FIELDS,
+  EMBOSS_FILTER_LABEL,
   PATH_EDIT_LABEL,
   PATH_EDIT_MULTI_DISABLED_REASON,
   PATH_EDIT_SINGLE_DISABLED_REASON,
@@ -1958,7 +1959,7 @@ describe('261031-cf9 the Paint seed variation switch row', () => {
 
 describe('261031-euf stroke list model', () => {
   it('maps each recorded tool to its display label', () => {
-    expect(strokeToolLabel('brush')).toBe('Brush');
+    expect(strokeToolLabel('brush')).toBe('Medium');
     // quick 261121-mtu: the fifth payload tool is its own list category.
     expect(strokeToolLabel('watercolor')).toBe('Watercolor');
     expect(strokeToolLabel('water')).toBe('Water');
@@ -2232,9 +2233,9 @@ describe('62-UAT vector row naming and filter categories', () => {
 
   it('names a drawn path Vector, a converted path <Tool>-Vector, a painted row by its tool', () => {
     expect(strokeRowTypeLabel(DRAWN)).toBe('Vector');
-    expect(strokeRowTypeLabel(CONVERTED_BRUSH)).toBe('Brush-Vector');
+    expect(strokeRowTypeLabel(CONVERTED_BRUSH)).toBe('Medium-Vector');
     expect(strokeRowTypeLabel(CONVERTED_WATER)).toBe('Water-Vector');
-    expect(strokeRowTypeLabel(PAINTED)).toBe('Brush');
+    expect(strokeRowTypeLabel(PAINTED)).toBe('Medium');
     expect(strokeRowTypeLabel(LIFT)).toBe('Eraser');
   });
 
@@ -2263,10 +2264,98 @@ describe('62-UAT vector row naming and filter categories', () => {
 
   it('labels every category the dropdown can show', () => {
     expect(strokeToolFilterLabel('vector')).toBe('Vector');
-    expect(strokeToolFilterLabel('brush-vector')).toBe('Brush-Vector');
+    expect(strokeToolFilterLabel('brush-vector')).toBe('Medium-Vector');
     expect(strokeToolFilterLabel('water-vector')).toBe('Water-Vector');
     expect(strokeToolFilterLabel('pen-vector')).toBe('Pen-Vector');
-    expect(strokeToolFilterLabel('brush')).toBe('Brush');
+    expect(strokeToolFilterLabel('brush')).toBe('Medium');
+  });
+});
+
+// ============================================================
+//  quick 261130-k7o — the Studio's REAL family vocabulary.
+//
+//  The List names families the way the Studio tool rails do:
+//  the brush tool reads Medium (never "Brush"), a converted brush
+//  path reads Medium-Vector, and a Cmd-painted relief stroke (the
+//  recorded `smoothRelief` marker, Medium only) reads Emboss with
+//  its own Tools category after Eraser. A converted relief path
+//  keeps its vector identity; the marker never relabels another
+//  family.
+// ============================================================
+
+describe('quick 261130-k7o the Studio family vocabulary and the Emboss family', () => {
+  function familyRow(
+    mutationId: number,
+    tool: SelectableScriptStroke['tool'],
+    overrides: Partial<SelectableScriptStroke> = {},
+  ): SelectableScriptStroke {
+    return {
+      ...selectableStroke(
+        mutationId,
+        { x: 0, y: 0, width: 10, height: 10 },
+        tool === 'lift' ? 'lift' : 'paint',
+      ),
+      tool,
+      ...overrides,
+    };
+  }
+
+  const PAINTED = familyRow(31, 'brush');
+  const RELIEF = familyRow(32, 'brush', { smoothRelief: true });
+  const CONVERTED_RELIEF = familyRow(33, 'brush', { vector: true, smoothRelief: true });
+  const WATER_RELIEF = familyRow(34, 'water', { smoothRelief: true });
+  const DRAWN = familyRow(35, 'brush', { vector: true, vectorDrawn: true });
+  const LIFT = familyRow(36, 'lift');
+
+  it('names the brush family Medium, matching the Studio tool rails', () => {
+    expect(strokeToolLabel('brush')).toBe('Medium');
+    expect(strokeToolLabel('watercolor')).toBe('Watercolor');
+    expect(strokeToolLabel('water')).toBe('Water');
+    expect(strokeToolLabel('pen')).toBe('Pen');
+    expect(strokeToolLabel('lift')).toBe('Eraser');
+  });
+
+  it('labels Medium, Medium-Vector and Emboss; every other label unchanged', () => {
+    expect(EMBOSS_FILTER_LABEL).toBe('Emboss');
+    expect(strokeToolFilterLabel('emboss')).toBe(EMBOSS_FILTER_LABEL);
+    expect(strokeToolFilterLabel('brush')).toBe('Medium');
+    expect(strokeToolFilterLabel('brush-vector')).toBe('Medium-Vector');
+    expect(strokeToolFilterLabel('vector')).toBe('Vector');
+    expect(strokeToolFilterLabel('watercolor-vector')).toBe('Watercolor-Vector');
+    expect(strokeToolFilterLabel('water-vector')).toBe('Water-Vector');
+    expect(strokeToolFilterLabel('pen-vector')).toBe('Pen-Vector');
+    expect(strokeToolFilterLabel('lift')).toBe('Eraser');
+  });
+
+  it('derives the row type: Emboss for a Medium relief, vector identity first', () => {
+    expect(strokeRowTypeLabel(PAINTED)).toBe('Medium');
+    expect(strokeRowTypeLabel(RELIEF)).toBe('Emboss');
+    // A converted relief path reads by its vector identity.
+    expect(strokeRowTypeLabel(CONVERTED_RELIEF)).toBe('Medium-Vector');
+    expect(strokeRowTypeLabel(DRAWN)).toBe('Vector');
+    // The marker is Medium-only: a corrupt marker changes no other family.
+    expect(strokeRowTypeLabel(WATER_RELIEF)).toBe('Water');
+    expect(strokeRowTypeLabel(LIFT)).toBe('Eraser');
+  });
+
+  it('introduces the emboss filter category only for a Medium relief row', () => {
+    expect(strokeRowFilterValue(PAINTED)).toBe('brush');
+    expect(strokeRowFilterValue(RELIEF)).toBe('emboss');
+    expect(strokeRowFilterValue(CONVERTED_RELIEF)).toBe('brush-vector');
+    expect(strokeRowFilterValue(WATER_RELIEF)).toBe('water');
+  });
+
+  it('orders Emboss after Eraser and before the vector categories', () => {
+    expect(listStrokeToolOptions([PAINTED, RELIEF, LIFT])).toEqual(['brush', 'lift', 'emboss']);
+    expect(listStrokeToolOptions([DRAWN, RELIEF, PAINTED])).toEqual(['brush', 'emboss', 'vector']);
+    expect(listStrokeToolOptions([RELIEF])).toEqual(['emboss']);
+  });
+
+  it('filters emboss rows apart from their ordinary Medium siblings', () => {
+    const rows = [PAINTED, RELIEF, CONVERTED_RELIEF, WATER_RELIEF];
+    const ids = (out: readonly SelectableScriptStroke[]) => out.map((row) => row.mutationId);
+    expect(ids(filterStrokeListRows(rows, { tool: 'emboss', tip: 'all' }))).toEqual([32]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all' }))).toEqual([31]);
   });
 });
 
@@ -2374,7 +2463,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(row9.props.type).toBe('button');
     expect(row9.props.class).toContain('physics-paint-stroke-settings-list-row');
     expect((row9.props.style as Record<string, unknown>).textTransform).toBe('none');
-    expect(row9.props['aria-label']).toContain('Brush');
+    expect(row9.props['aria-label']).toContain('Medium');
     expect(row9.props['aria-label']).toContain('#2');
     expect(row9.props['aria-label']).toContain('Flat wash');
     expect(row9.props['aria-label']).toContain('1 of 3');
@@ -2382,7 +2471,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
       (findByTestId(row9, 'stroke-settings-stroke-dot')!.props.style as Record<string, unknown>)
         .backgroundColor,
     ).toBe('#00bb00');
-    expect(findByTestId(row9, 'stroke-settings-stroke-type')!.props.children).toBe('Brush');
+    expect(findByTestId(row9, 'stroke-settings-stroke-type')!.props.children).toBe('Medium');
     expect(findByTestId(row9, 'stroke-settings-stroke-position')!.props.children).toBe('1/3');
     expect(findByTestId(row9, 'stroke-settings-stroke-tip')!.props.children).toBe('Flat wash');
     expect(findByTestId(row9, 'stroke-settings-stroke-custom')!.props.children).toBe('Custom response');
@@ -2394,7 +2483,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
 
     // The neutral row wears no Custom response marker and its own tip name.
     const row7 = rows[1]!;
-    expect(findByTestId(row7, 'stroke-settings-stroke-type')!.props.children).toBe('Brush');
+    expect(findByTestId(row7, 'stroke-settings-stroke-type')!.props.children).toBe('Medium');
     expect(
       findByTestId(findByTestId(tree, 'stroke-settings-row-7')!, 'stroke-settings-stroke-serial')!
         .props.children,
@@ -2513,7 +2602,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     setAquarelleStrokeTypeFilter('paint');
     expect(toolSelectOptions()).toEqual({
       values: ['all', 'brush'],
-      labels: [ALL_TOOL_FILTER_LABEL, 'Brush'],
+      labels: [ALL_TOOL_FILTER_LABEL, 'Medium'],
     });
     expect(
       findByTestId(renderDialog(bundle), 'stroke-settings-stroke-8'),
@@ -2538,7 +2627,7 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(toolOptions.map((option) => option.props.value)).toEqual(['all', 'brush', 'lift']);
     expect(toolOptions.map((option) => option.props.children)).toEqual([
       ALL_TOOL_FILTER_LABEL,
-      'Brush',
+      'Medium',
       'Eraser',
     ]);
 

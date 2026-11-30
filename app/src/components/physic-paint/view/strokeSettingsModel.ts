@@ -308,9 +308,13 @@ export function buildPaintSeedVariationPatch(enabled: boolean): ScriptStrokeAppe
 
 export type StrokeListTypeFilter = 'all' | 'paint' | 'lift';
 
-/** Closed map over the five payload tools (quick 261121-mtu added watercolor). */
+/**
+ * Closed map over the five payload tools (quick 261121-mtu added watercolor).
+ * quick 261130-k7o: the names mirror the Studio tool rails (`AquarelleToolRow`
+ * / `PhysicsPaintToolRail` label the brush tool "Medium").
+ */
 const STROKE_TOOL_LABELS: Readonly<Record<ScriptStrokeTool, string>> = Object.freeze({
-  brush: 'Brush',
+  brush: 'Medium',
   watercolor: 'Watercolor',
   water: 'Water',
   pen: 'Pen',
@@ -321,26 +325,38 @@ export function strokeToolLabel(tool: ScriptStrokeTool): string {
   return STROKE_TOOL_LABELS[tool];
 }
 
-/** 62-UAT: the vector categories' display names. */
+/**
+ * 62-UAT: the vector categories' display names. quick 261130-k7o: the brush
+ * family reads Medium-Vector, matching the Studio rails.
+ */
 const STROKE_VECTOR_FILTER_LABELS: Readonly<Record<'vector' | `${ScriptStrokeTool}-vector`, string>> =
   Object.freeze({
     vector: 'Vector',
-    'brush-vector': 'Brush-Vector',
+    'brush-vector': 'Medium-Vector',
     'watercolor-vector': 'Watercolor-Vector',
     'water-vector': 'Water-Vector',
     'pen-vector': 'Pen-Vector',
     'lift-vector': 'Eraser-Vector',
   });
 
+/** quick 261130-k7o: the relief family's display name (a Cmd-painted Medium). */
+export const EMBOSS_FILTER_LABEL = 'Emboss';
+
 /**
  * 62-UAT: the row's filter category. A drawn vector is `vector`; a converted
  * painted path keeps its tool and gains the `-vector` suffix. A lift stroke
  * never carries anchors, so it always resolves to its tool.
+ * quick 261130-k7o: a non-vector row carrying the recorded `smoothRelief`
+ * marker is `emboss` — but ONLY on the `brush` tool (the marker is recorded
+ * Medium-only, so a corrupt marker never relabels another family). The vector
+ * branch stays untouched: a converted relief path keeps its vector identity.
  */
 export function strokeRowFilterValue(
-  stroke: Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn'>,
+  stroke: Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief'>,
 ): ScriptStrokeFilterValue {
-  if (!stroke.vector) return stroke.tool;
+  if (!stroke.vector) {
+    return stroke.smoothRelief === true && stroke.tool === 'brush' ? 'emboss' : stroke.tool;
+  }
   if (stroke.vectorDrawn) return 'vector';
   switch (stroke.tool) {
     case 'brush':
@@ -358,15 +374,16 @@ export function strokeRowFilterValue(
 
 /** The filter dropdown's display label for one category. */
 export function strokeToolFilterLabel(value: ScriptStrokeFilterValue): string {
+  if (value === 'emboss') return EMBOSS_FILTER_LABEL;
   if (value === 'vector' || value.endsWith('-vector')) {
     return STROKE_VECTOR_FILTER_LABELS[value as keyof typeof STROKE_VECTOR_FILTER_LABELS];
   }
   return strokeToolLabel(value as ScriptStrokeTool);
 }
 
-/** The list row's type label — `Vector`, `<Tool>-Vector`, or the tool name. */
+/** The list row's type label — `Vector`, `<Tool>-Vector`, `Emboss`, or the tool name. */
 export function strokeRowTypeLabel(
-  stroke: Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn'>,
+  stroke: Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief'>,
 ): string {
   return strokeToolFilterLabel(strokeRowFilterValue(stroke));
 }
@@ -414,7 +431,11 @@ export function sortStrokesTopmostFirst(
 export const ALL_TOOL_FILTER_LABEL = 'All tools';
 export const ALL_TIP_FILTER_LABEL = 'All tips';
 
-/** The categories, in canonical display order — tools first, vectors after. */
+/**
+ * The categories, in canonical display order — tools first, vectors after.
+ * quick 261130-k7o: Emboss slots between Eraser and the vector categories
+ * (the user's order: Medium, Watercolor, Water, Pen, Eraser, Emboss, vectors).
+ */
 const STROKE_FILTER_ORDER: readonly ScriptStrokeFilterValue[] = Object.freeze([
   'brush',
   // quick 261121-mtu: the fifth payload tool, after Brush (tool-row order).
@@ -422,6 +443,8 @@ const STROKE_FILTER_ORDER: readonly ScriptStrokeFilterValue[] = Object.freeze([
   'water',
   'pen',
   'lift',
+  // quick 261130-k7o: the relief family, before the vector categories.
+  'emboss',
   'vector',
   'brush-vector',
   'watercolor-vector',
@@ -433,7 +456,10 @@ export type StrokeToolFilterValue = ScriptStrokeFilterValue | 'all';
 
 /** The categories PRESENT in the given rows, in canonical order. */
 export function listStrokeToolOptions(
-  strokes: readonly Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn'>[],
+  strokes: readonly Pick<
+    SelectableScriptStroke,
+    'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief'
+  >[],
 ): ScriptStrokeFilterValue[] {
   const present = new Set<ScriptStrokeFilterValue>();
   for (const stroke of strokes) present.add(strokeRowFilterValue(stroke));

@@ -157,6 +157,8 @@ function stroke(options: {
   toolOverrides?: AquarelleToolOverrides;
   // 261113-fkm: an anchor-carrying fixture; omitted => the key stays absent.
   anchors?: readonly AquarelleAnchor[];
+  // 261130-k7o: the recorded Cmd-held relief marker; omitted => key absent.
+  smoothRelief?: true;
 }): AquarelleStroke {
   return {
     tool: 'brush',
@@ -172,6 +174,7 @@ function stroke(options: {
       ? { toolOverrides: options.toolOverrides }
       : {}),
     ...(options.anchors !== undefined ? { anchors: options.anchors } : {}),
+    ...(options.smoothRelief === true ? { smoothRelief: true as const } : {}),
     playFrame: options.playFrame,
   };
 }
@@ -1900,6 +1903,32 @@ describe('261031-euf selectable listing metadata', () => {
       [10103, 'lift', 'round', true],
       [10104, 'brush', 'wc/flat-dry', false],
     ]);
+  });
+
+  // quick 261130-k7o: the recorded Cmd-held relief marker rides the row as
+  // display-only metadata. Absent on a plain stroke (no own key), and the
+  // stack/bounds/colour law stays byte-identical on both.
+  it('carries the recorded relief marker and leaves it absent on a plain stroke', () => {
+    recordAquarelleStroke(10111, stroke({
+      points: [point(0.2, 0.5)],
+      playFrame: 952,
+      smoothRelief: true,
+    }));
+    recordAquarelleStroke(10112, stroke({ points: [point(0.2, 0.5)], playFrame: 952 }));
+
+    const entries = listSelectableAquarelleStrokes(952, SHEET);
+    expect(entries.map((entry) => entry.mutationId)).toEqual([10111, 10112]);
+    const relief = entries[0]!;
+    const plain = entries[1]!;
+    expect(relief.smoothRelief).toBe(true);
+    expect('smoothRelief' in plain).toBe(false);
+    // Display metadata only: stack, bounds and colour are untouched.
+    expect(relief.stackPosition).toBe(2);
+    expect(plain.stackPosition).toBe(1);
+    expect(relief.stackTotal).toBe(2);
+    expect(plain.stackTotal).toBe(2);
+    expect(relief.bounds).toEqual(plain.bounds);
+    expect(relief.color).toBe(plain.color);
   });
 });
 

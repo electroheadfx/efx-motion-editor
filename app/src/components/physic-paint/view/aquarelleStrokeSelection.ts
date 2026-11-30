@@ -546,6 +546,9 @@ export function listSelectableAquarelleStrokes(
     // 62-UAT: the row's vector provenance — display metadata only.
     const vector = stroke.anchors !== undefined && stroke.anchors.length > 0;
     const vectorDrawn = vector && stroke.vectorDrawn === true;
+    // quick 261130-k7o: the recorded Cmd-held relief marker (Medium only) —
+    // display metadata for the row's Emboss label and fine filter.
+    const smoothRelief = stroke.smoothRelief === true;
     if (kind === 'lift') {
       // The polygon IS the drawn border: bounds = its exact bbox plus the
       // shared 6px grab margin (padding by the hit radius would float the
@@ -570,6 +573,7 @@ export function listSelectableAquarelleStrokes(
         vectorDrawn,
         brushId,
         customResponse,
+        ...(smoothRelief ? { smoothRelief: true as const } : {}),
         ribbonPx: ribbon.polygonPx,
         hitRadiusPx: ribbon.hitRadiusPx,
       });
@@ -590,6 +594,7 @@ export function listSelectableAquarelleStrokes(
       vectorDrawn,
       brushId,
       customResponse,
+      ...(smoothRelief ? { smoothRelief: true as const } : {}),
     });
   }
   return out;
