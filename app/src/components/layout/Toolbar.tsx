@@ -89,6 +89,8 @@ export function Toolbar() {
 
   return (
     <div class="flex items-center gap-1 h-11 w-full bg-(--color-bg-toolbar) px-3 shrink-0">
+      {/* 261130-frh: the same asset and 30×30 size the Studio top bar renders (PhysicsPaintTopBar.tsx). */}
+      <img src="/img/efx-logo.png" alt="EFX Motion" width={30} height={30} class="h-[30px] w-[30px] shrink-0 object-contain" />
       {/* New button */}
       <button
         class="flex items-center justify-center rounded-[5px] bg-(--color-accent) w-8 h-8 hover:bg-(--color-accent-hover) transition-colors"
@@ -249,7 +251,7 @@ export function Toolbar() {
         <Settings size={16} />
       </button>
       <button
-        class="flex items-center justify-center rounded-[5px] bg-[#F97316] hover:brightness-125 w-8 h-8 cursor-pointer transition-colors"
+        class="flex items-center justify-center rounded-[5px] bg-(--color-accent) hover:bg-(--color-accent-hover) w-8 h-8 cursor-pointer transition-colors"
         onClick={() => uiStore.setEditorMode(
           uiStore.editorMode.value === 'export' ? 'editor' : 'export'
         )}
