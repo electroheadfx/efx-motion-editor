@@ -1,30 +1,29 @@
 ---
-status: awaiting-live-recheck
+status: fixing
 trigger: "Studio Paint: duplicate produces an invisible stroke + a colliding stroke serial (suspected id collision)"
 created: 2026-11-30T20:47:18Z
-updated: 2026-11-30T21:35:00Z
+updated: 2026-11-30T21:55:00Z
 ---
 
 ## Current Focus
 
-bug_class: designed behavior misread as a defect, plus one separate UI-staleness defect already fixed in 980d10530
+bug_class: Bohrbug — deterministic composition bug in the applied-script builder
 
 reasoning_checkpoint:
-  hypothesis: "The 'clone paints only a guide line' observation is the HIDDEN stroke 3440 — a clone of 3437 — drawn by a STALE overlay. Corrected contract (verified ScriptStrokeOverlay.tsx:628): a hidden stroke has NO canvas presence at all — `if (entry.hidden === true) return null;` runs FIRST, before any selection/ghost/wireframe work, so no guide, no wireframe, no badge, no handles; the modal row is its only handle. So a hidden stroke shows neither pigment NOR guide. The guide the artist saw beside the missing pigment was therefore the overlay still holding the pre-hide entries — the same staleness class fixed by 980d10530, not a designed rendering. The ONE render-visibility predicate (isAquarelleEventRenderVisible) explains the missing pigment; the surviving guide is the stale render. The clone path cannot inherit hidden: cloneAquarelleStrokeForDuplicate is field-by-field, translateClonedAquarelleStroke spreads that clone, and `hidden` appears in aquarelleStrokeSelection.ts only as hit-test skip, list metadata, lasso skip and the visibility edit."
+  hypothesis: "CONFIRMED ROOT CAUSE (live discriminator, artist, build 980d10530). quick 261130-rvr models visibility as ABSENCE in the applied script: physicsPaintRotoScriptClipboard.ts:1046-1049 builds `eventsForScript = events.filter(isAquarelleEventRenderVisible).map(...)`. But the aquarelle replay is a STATEFUL wet/cuisson simulation whose timing is derived from the script it is handed — the FrameWindow table in aquarelleBake.ts:747-790 derives timelineEnd, sampleTicks, every windowEnd and every window.tickBudget from the event list alone, and the feed is positionally sequenced. Dropping one event shortens timelineEnd and reshapes every later window's budget, re-timing strokes the artist never touched; the last-applied stroke starves because the final window no longer carries enough ticks to finish its cook. Visibility is a RENDER property; the applied script is a PERFORMANCE and must keep the hidden stroke's time slot."
   confirming_evidence:
-    - "Decoded saved snapshot (frame 0, 28 events / 10 Dry): 3434 #ff6633, 3435 #1178bc, 3436 #f9e01c, 3437 #249e90, 3438 #9f7324, 3439 #9f7324, 3440 #249e90 hidden:true (pts 37, ticks 37 — same shape counts as 3437, i.e. its clone), then 3444 (clone of 3438), 3443 (clone of 3439), 3445 (clone of 3435), 3446 (clone of 3434). Frame 1: 2537-2541. NO duplicate mutationIds anywhere. 3440 is the ONLY entry carrying hidden."
-    - "The invisible clone is 3440: a clone of 3437, same colour and same point/tick counts. It is the sole hidden entry — so the stroke the artist saw as 'painted nothing, guide only' is the hidden one."
-    - "aquarelleRecordState.ts:2914-2924 doc comment: isAquarelleEventRenderVisible is 'the ONE render-visibility predicate' consumed by live replay, the offscreen bake, the reveal tail and the live seed, while 'record, listing, truth and copy paths keep the FULL timeline so a hidden stroke stays selectable, undoable and reapplicable'. A hidden stroke is therefore deliberately listed (guide/badge) and deliberately not painted."
-    - "Static audit outcome: no writer in app/src/components/physic-paint/** can mint payload-hidden plus runtime-visible. toStudioStroke is the sole producer of engine.hidden and reads only the runtime top-level field; updateAquarelleStrokesHiddenInScript writes both surfaces atomically at the same payload index; every other mutator spreads and reprojects."
-  falsification_test: "Three discriminators, each independently decisive. (a) If a hidden stroke's guide survives on a build with 980d10530, the stale render is NOT fully fixed — a real defect, not the contract. (b) If a clone of a VISIBLE stroke paints only a guide line while its eye reads open, the base∘script composite for the clone becomes the target. (c) If a clone of a HIDDEN stroke comes out hidden, `hidden` IS being carried into the clone somewhere the audit missed — that alone would explain the original report with no manual hide, and it becomes the target."
+    - "Live discriminator (artist, 980d10530): #10 · 2/11 is the pre-existing unpainted stroke. Hide #10 -> #11 · 1/11 (topmost, replayed last) loses pigment and keeps only its outline; row #11 stays OPEN and not dimmed. Show #10 -> #11 repaints. #10 never paints in any state."
+    - "physicsPaintRotoScriptClipboard.ts:1046-1049 — `const eventsForScript = events.filter(isAquarelleEventRenderVisible).map(...)`, with an in-code comment asserting 'the eye is a RENDER filter — a hidden stroke never reaches this apply seam'. The comment states the intent the behaviour violates."
+    - "aquarelleBake.ts:747-790 — the FrameWindow table derives windowStart/windowEnd/tickBudget from the script data alone (recorded timing or the shared point-weight schedule); diagnostics.timelineTicks sums window.tickBudget. Remove an event and the whole table re-times."
+    - "aquarelleReplayGrid.ts:88-95 — a vector stroke's replay grid owns its duration ('the derived grid owns the stroke's duration: it IS the wet lifetime'), so per-event geometry feeds the timing budget too."
+    - "Row #11 stays open and not dimmed while its pigment vanishes: the runtime record and the payload are both correct; only the APPLIED SCRIPT lost the composition."
+  falsification_test: "Bake the same script twice, once with stroke X visible and once with X hidden: diagnostics.timelineTicks must be identical and every OTHER stroke's deposited pixels must be identical. If timelineTicks differs, the filter is still changing the composition."
   candidate_causes:
-    - "closed: stale identity-memoized stroke-settings bundle — fixed 980d10530"
-    - "corrected: a hidden stroke renders NOTHING on canvas (ScriptStrokeOverlay.tsx:628 returns null first) — a surviving guide is staleness, never the contract"
-    - "open only if re-test refutes: clone pigment loss through the base∘script composite (live apply, offscreen bake, committed sheet adoption)"
-    - "open only if re-test refutes: a hidden source carrying the marker into its clone"
-  and_gate: "n/a — the reported symptoms are attributed to one fixed staleness defect. The re-test decides which, if any, third fault exists."
+    - "code: visibility modelled as absence in the applied-script builder — CONFIRMED at physicsPaintRotoScriptClipboard.ts:1046-1049"
+    - "design: a hidden stroke must keep its slot in the applied script (preserve indices + tick budget) and be skipped at the engine/deposit level, OR the replay budget must be compensated explicitly"
+  and_gate: "n/a — one fault, one seam."
 
-next_action: LIVE RE-TEST on a build containing 980d10530 + bb09f702a (no instrumentation, no rebuild-by-agent). Four checks: (1) hide a stroke via the eye — row eye flips to closed, row dims, sheet drops its pigment AND the guide/badge DISAPPEAR (a hidden stroke has zero canvas presence per ScriptStrokeOverlay.tsx:628; a surviving guide is a real stale-render defect, not the contract); (2) unhide it — pigment returns; (3) duplicate a VISIBLE stroke (row action and Alt+drag) — the clone PAINTS pigment at the offset with its own serial; (4) DISCRIMINATOR — duplicate a HIDDEN stroke (row action and Alt+drag) — the clone must be born VISIBLE with its own serial; if it comes out hidden, that IS a defect and it explains the original 'duplicate creates an invisible stroke' report with no manual hide, and it becomes the target. If all four hold, close this session and efx-motion-editor-7ze as no-defect.
+next_action: FIX. Target: the visibility filter must not change the applied script's composition — deletion remains a splice; visibility must NOT be modelled as absence. Two candidate approaches, to be chosen with evidence: (A) keep hidden strokes in the applied list so the window table and positional sequencing are byte-identical, and suppress only their own contribution at the engine/deposit level; (B) compensate the replay budget explicitly so every visible stroke's window is unchanged. Failing test FIRST: bake a multi-stroke script with stroke A visible vs hidden and assert identical diagnostics.timelineTicks and identical pixels for every other stroke. Then fix, keeping quick 261130-rvr's user-visible contract intact (hidden stroke = no pigment, no canvas presence, row stays selectable/undoable) and keeping aquarelleRecordState.visibility.test.ts green.
 
 ## Symptoms
 
@@ -49,6 +48,16 @@ started: 2026-11-30, artist report. Per-stroke visibility (quick 261130-rvr) was
   evidence: Exhaustive writer audit found no such writer: toStudioStroke is the sole producer of engine.hidden and reads only the runtime top-level field; updateAquarelleStrokesHiddenInScript writes both surfaces atomically; all other mutators spread and reproject. The real cause was a UI staleness defect, not a marker-skew writer — the stroke-settings bundle was identity-memoized without aquarelleStrokesRevision, so the row kept a stale open eye while the sheet correctly re-baked. Fixed and committed as 980d10530.
   timestamp: 2026-11-30T21:15:00Z
   scope: closed by user decision — do NOT re-investigate, and do not edit PhysicsPaintStrokeSettingsDialog.tsx or the strokeSettingsDialog bundle deps.
+
+- hypothesis: The duplicate/clone path is at fault — a clone is recorded but fails to paint.
+  evidence: The live discriminator shows pigment loss lands on a stroke the artist NEVER duplicated. Hiding #10 makes #11 lose its pigment and #11 is not a clone; showing #10 repaints #11. The clone path is a bystander: it produces the extra stroke whose presence/absence is what perturbs the replay. Nothing in the clone path needs changing.
+  timestamp: 2026-11-30T21:55:00Z
+  scope: refuted — do not touch cloneAquarelleStrokeForDuplicate, beginAquarelleCloneEdit or the allocator for this bug.
+
+- hypothesis: The missing pigment is the designed hidden-stroke rendering (hide a stroke, its own paint disappears).
+  evidence: True and unchanged for the HIDDEN stroke itself — but it does not explain an unhidden stroke losing pigment, and does not explain #10 never painting in any state. The defect is that hiding one stroke re-times every OTHER stroke.
+  timestamp: 2026-11-30T21:55:00Z
+  scope: superseded — the hidden stroke's own disappearance is correct by contract; the collateral loss is the bug.
 
 ## Evidence
 
@@ -96,3 +105,13 @@ started: 2026-11-30, artist report. Per-stroke visibility (quick 261130-rvr) was
   checked: User ruling on clone inheritance of the marker.
   found: The clone path cannot inherit hidden — cloneAquarelleStrokeForDuplicate is field-by-field, translateClonedAquarelleStroke spreads that clone, and `hidden` appears in aquarelleStrokeSelection.ts only as hit-test skip, list metadata, lasso skip, and the visibility edit itself.
   implication: A hidden-source clone must be born VISIBLE. That is now the discriminating test (check 4): if a duplicate of a hidden stroke comes out hidden, the marker is being carried somewhere the audit missed, and that would explain the original report with no manual hide.
+
+- timestamp: 2026-11-30T21:55:00Z
+  checked: The live discriminator run by the artist on build 980d10530, at the seam it points to.
+  found: "#10 · 2/11 is the pre-existing unpainted stroke. Hide #10 -> #11 · 1/11 (the topmost, replayed last) loses pigment and keeps only its outline; row #11 stays open/not dimmed. Show #10 -> #11 repaints. #10 never paints in any state." The seam: physicsPaintRotoScriptClipboard.ts:1046-1049 `eventsForScript = events.filter(isAquarelleEventRenderVisible).map(...)`.
+  implication: Visibility is modelled as ABSENCE in the applied script. The replay is stateful — tick budget plus positional sequencing — so dropping one event re-times the strokes after it. The row being correct while the pigment vanishes on a DIFFERENT stroke is the signature of the applied-script composition changing, not of a record or marker fault.
+
+- timestamp: 2026-11-30T21:55:00Z
+  checked: How the replay derives its timing from the event list (packages/efx-watercolor/src/bake/aquarelleBake.ts:735-933).
+  found: The FrameWindow table computes windowStart/windowEnd/tickBudget from the script data alone (recorded timing, else the shared point-weight schedule): timed windows advance previousWindowEnd and budget `Math.max(0, windowEnd - previousWindowEnd)`; the non-timed path budgets `diffusionPerFrame` plus a final-frame `lastStrokeCatchUp`. diagnostics.timelineTicks += window.tickBudget. aquarelleReplayGrid.ts sets `ticks = max(1, pts.length - 1)` and documents that the derived grid IS the stroke's wet lifetime.
+  implication: The composition is a function of the full event list. Removing any event changes timelineEnd, sampleTicks and every downstream window budget — so a render filter placed on this list is a timing edit. The fix must keep every hidden event in the list and suppress only what it contributes.
