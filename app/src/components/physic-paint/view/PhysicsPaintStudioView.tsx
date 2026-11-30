@@ -481,6 +481,10 @@ export interface PhysicsPaintStudioViewProps {
     onSetRightPanelCollapsed: (collapsed: boolean) => void;
   };
   topBar: ComponentProps<typeof MemoizedPhysicsPaintTopBar>;
+  /** 261130-gto: the Studio's ONE operation-in-flight latch — the canvas
+   *  action stack reads it as its busy signal (busy cursor, disabled
+   *  quartet). Passed by identity; only the stack subscribes. */
+  operationInFlight?: ReadonlySignal<boolean>;
   toolRail: ComponentProps<typeof PhysicsPaintToolRail>;
   canvas: PhysicsPaintCanvasStackViewProps;
   rightPanel: ComponentProps<typeof MemoizedPhysicsPaintRightPanel>;
@@ -525,7 +529,7 @@ export interface PhysicsPaintStudioViewProps {
 
 export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
   recordPhysicsPaintPerformanceCounter('render.studioView');
-  const { layout, topBar, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
+  const { layout, topBar, operationInFlight, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
   // 260923-fhn (Quick 4): while either gallery picker is open, every parent
   // modal steps aside — the picker overlay is absolute z-20 inside the canvas
   // region, the parents are fixed z-70/72, and stacked they fight for space.
@@ -605,6 +609,7 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
           {!pickerOpen ? (
             <PhysicsPaintCanvasActionStack
               disabled={topBar.disabled === true}
+              busy={operationInFlight}
               rebakeAvailable={topBar.rebakeAvailable}
               onRebakeScript={topBar.onRebakeScript}
               historyAvailability={topBar.historyAvailability}

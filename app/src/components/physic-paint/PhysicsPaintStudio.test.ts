@@ -3457,12 +3457,14 @@ describe('261022-pim aquarelle delete undo wiring', () => {
     expect(undoBlock).toContain('if (isPlaying) return false;');
     // 62-04 T3: the pending-apply branch replays through `runScriptReplay`, so
     // the callback gained exactly that one dependency.
-    expect(undoBlock).toContain('}, [rotoMoveHistoryUndo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, runScriptReplay]);');
+    // 261130-gto: the ONE operation latch joins as the re-entry guard.
+    expect(undoBlock).toContain('}, [rotoMoveHistoryUndo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, runScriptReplay, operationInFlight]);');
     const redoStart = studio.indexOf('const redo = useCallback(async () => {');
     expect(redoStart).toBeGreaterThan(-1);
     const redoBlock = studio.slice(redoStart, studio.indexOf('// 52.1 (undo/redo shortcut)', redoStart));
     expect(redoBlock).toContain('if (isPlaying) return false;');
-    expect(redoBlock).toContain('}, [rotoMoveHistoryRedo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument]);');
+    // 261130-gto: the operation latch joins as the re-entry guard.
+    expect(redoBlock).toContain('}, [rotoMoveHistoryRedo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, operationInFlight]);');
     // The ledger itself stays playback-agnostic.
     expect(historyHook).not.toContain('stopPlayback');
   });
@@ -8423,25 +8425,26 @@ describe('62-04 the undo router: cancel THIS apply, never the previous history e
     expect(historyAt).toBeGreaterThan(settleAt);
   });
 
-  it('keeps the shipped post-change tail and adds runScriptReplay to the deps', () => {
+  it('keeps the shipped post-change tail and adds runScriptReplay + the operation latch to the deps', () => {
     const undo = regionOf(studio, UNDO_START, UNDO_END);
     expect(undo).toContain('if (isPlaying) return false;');
     expect(undo).toContain('rotoScript.notifySourceRevision();');
     expect(undo).toContain('syncBackgroundSettingsFromDocument();');
     expect(undo).toContain(
-      '}, [rotoMoveHistoryUndo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, runScriptReplay]);',
+      '}, [rotoMoveHistoryUndo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, runScriptReplay, operationInFlight]);',
     );
   });
 
-  it('leaves redo exactly as shipped', () => {
+  it('keeps redo minimal — only the operation latch guard joins the shipped body', () => {
     const redo = regionOf(studio, UNDO_END, REDO_END);
     expect(redo).toContain('if (isPlaying) return false;');
+    expect(redo).toContain('if (operationInFlight.peek()) return false;');
     expect(redo).toContain('const changed = await rotoMoveHistoryRedo();');
     expect(redo).not.toContain('pendingPathEditApply');
     expect(redo).not.toContain('runScriptReplay');
     expect(redo).not.toContain('draftSettlePromiseRef');
     expect(redo).toContain(
-      '}, [rotoMoveHistoryRedo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument]);',
+      '}, [rotoMoveHistoryRedo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, operationInFlight]);',
     );
   });
 });

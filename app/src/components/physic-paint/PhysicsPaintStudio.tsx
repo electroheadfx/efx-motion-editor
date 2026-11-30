@@ -343,6 +343,10 @@ import {
   WIREFRAME_SETTLE_REFUSED_MESSAGE,
 } from './view/scriptStrokeEdition';
 import {
+  isStudioOperationInFlight,
+  notifyCaptureInFlightChanged,
+} from './view/studioOperationLatch';
+import {
   VECTOR_PATH_SCRIPT_OFF_MESSAGE,
   isVectorAquarelleStroke,
   resolveVectorCommitRoute,
@@ -2519,6 +2523,11 @@ export function PhysicsPaintStudio() {
     () => rotoScript.mutationLocked.peek() || !physicalMutationAvailable.peek(),
     [physicalMutationAvailable, rotoScript.mutationLocked],
   );
+  // 261130-gto: ONE operation-in-flight latch over the shipped gates (script
+  // apply, path-edit re-bake, undo/redo replay, script edit, capture
+  // settlement, wireframe settle). The four canvas actions gate on it; the
+  // action entry points refuse programmatic re-entry through the same latch.
+  const operationInFlight = useComputed(() => isStudioOperationInFlight({ applying: rotoScript.applying.value, capturesInFlight: aquarelleCapturesInFlightRef.current.size > 0 }));
   // 43.5-05 (D-18): entering a mutation-locked state disarms an armed Push
   // tool; the unmount cleanup guarantees the session-only armed state never
   // survives a Studio reopen (D-19). A push tool mid-commit is exempt (smoke
@@ -6439,6 +6448,7 @@ export function PhysicsPaintStudio() {
   const handleRebakeScript = useCallback(async () => {
     const playFrame = launchContextRef.current?.startFrame ?? 0;
     if (staticControlsLocked) return;
+    if (operationInFlight.peek()) return;
     if (isPhysicalMutationLocked()) return;
     if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return;
     if (isAquarelleScriptEditInFlight()) return;
@@ -6468,7 +6478,7 @@ export function PhysicsPaintStudio() {
     } finally {
       setAquarelleScriptEditInFlight(false);
     }
-  }, [staticControlsLocked, isPhysicalMutationLocked, rotoScript, rotoPersistence, applyFrameModuleState]);
+  }, [staticControlsLocked, isPhysicalMutationLocked, rotoScript, rotoPersistence, applyFrameModuleState, operationInFlight]);
   const rotoMoveHistory = useRotoPhysicalEditHistory<RotoEditableState>({
     identity: launchContext ? {
       launchOperationId: launchContext.operationId,
@@ -6742,6 +6752,7 @@ export function PhysicsPaintStudio() {
   //  3. The shipped history undo, unchanged.
   const undo = useCallback(async () => {
     if (isPlaying) return false;
+    if (operationInFlight.peek()) return false;
     const record = vectorPathSession.pendingPathEditApply.peek();
     if (record !== null) {
       vectorPathSession.cancelPathEditApply(record.token);
@@ -6766,16 +6777,17 @@ export function PhysicsPaintStudio() {
       syncBackgroundSettingsFromDocument();
     }
     return changed;
-  }, [rotoMoveHistoryUndo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, runScriptReplay]);
+  }, [rotoMoveHistoryUndo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, runScriptReplay, operationInFlight]);
   const redo = useCallback(async () => {
     if (isPlaying) return false;
+    if (operationInFlight.peek()) return false;
     const changed = await rotoMoveHistoryRedo();
     if (changed) {
       rotoScript.notifySourceRevision();
       syncBackgroundSettingsFromDocument();
     }
     return changed;
-  }, [rotoMoveHistoryRedo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument]);
+  }, [rotoMoveHistoryRedo, rotoScript, isPlaying, syncBackgroundSettingsFromDocument, operationInFlight]);
 
   // 52.1 (undo/redo shortcut): Cmd+Z / Cmd+Shift+Z are intercepted by the native
   // macOS menu at the Cocoa layer and emitted as menu:undo / menu:redo events —
@@ -7240,6 +7252,7 @@ export function PhysicsPaintStudio() {
       cycleAquarelleSelectFilter: handleCycleAquarelleSelectFilter,
       dryAquarelleSheet: () => {
         if (staticControlsLocked || wireframeMode.peek()) return;
+        if (operationInFlight.peek()) return;
         emitAquarelleDry(aquarelleRecordClock());
       },
       // 261116: bare S — the same session flag the top-bar pulse-dot switch
@@ -10580,7 +10593,8 @@ export function PhysicsPaintStudio() {
       console.error('[PhysicsPaintStudio] Aquarelle cache capture failed', error);
     });
     aquarelleCapturesInFlightRef.current.add(run);
-    void run.finally(() => { aquarelleCapturesInFlightRef.current.delete(run); });
+    notifyCaptureInFlightChanged();
+    void run.finally(() => { aquarelleCapturesInFlightRef.current.delete(run); notifyCaptureInFlightChanged(); });
   }, [canvasWidth, canvasHeight]);
   // The replay route (declared far above) snapshots through this ref.
   aquarelleCaptureFrameRef.current = handleAquarelleCaptureFrame;
@@ -12816,7 +12830,7 @@ export function PhysicsPaintStudio() {
       };
   return (
     <>
-      <PhysicsPaintStudioView {...viewModel} />
+      <PhysicsPaintStudioView {...viewModel} operationInFlight={operationInFlight} />
       {soleOccurrenceDeleteDialog ? (
         <div class="physics-paint-group-delete-overlay">
           <div
