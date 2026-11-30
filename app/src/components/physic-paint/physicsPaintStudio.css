@@ -3892,7 +3892,7 @@ button.destructive {
    inline, so the override needs !important; the play-script dialog skins below
    (3-class selectors) are more specific and keep their own colors. */
 .physics-paint-studio .slider-stepper-bar {
-  background: #444a4f !important;
+  background: #34383b !important;
 }
 
 .physics-paint-studio .slider-stepper-value {
@@ -3947,9 +3947,11 @@ button.destructive {
   color: #dfe5ec;
 }
 
+/* UAT 2026-11-30: hover reads blue (the Studio icon-button recipe), not gray. */
 .slider-stepper-cell-studio:hover:not(:disabled) {
-  border-color: #7a7f86;
-  background: #4d545a;
+  border-color: #6f90ff;
+  background: #365ed6;
+  color: #fff;
 }
 
 .slider-stepper-cell-studio:active:not(:disabled) {
