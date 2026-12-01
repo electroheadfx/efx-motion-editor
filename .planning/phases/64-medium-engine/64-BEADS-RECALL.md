@@ -1,7 +1,7 @@
 ---
 phase: 64-medium-engine
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-11-30T12:06:25Z
+generated_at: 2026-12-01T18:38:06Z
 recall_status: ok
 ---
 
@@ -15,4 +15,5 @@ None matched this phase's scope.
 
 | Issue | Title | Status |
 |-------|-------|--------|
+| efx-motion-editor-i6a | Studio: a corrupt paint key renders partially and refuses applies with no detection or repair path | open |
 | efx-motion-editor-9zz | probe(medium-engine): re-capture stale neutral-identity baseline | open |
