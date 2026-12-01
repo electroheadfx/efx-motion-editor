@@ -13,7 +13,7 @@
 //  script-edition port.
 // ============================================================
 
-import { DEFAULT_CANONICAL_PARAMS } from '@efxlab/efx-watercolor';
+import { BRUSH_PRESETS, DEFAULT_CANONICAL_PARAMS } from '@efxlab/efx-watercolor';
 import { findTip, type AquarelleToolOverrides } from '@efxlab/efx-watercolor/brushes';
 import {
   ANCHOR_WIDTH_MAX,
@@ -343,6 +343,28 @@ const STROKE_VECTOR_FILTER_LABELS: Readonly<Record<'vector' | `${ScriptStrokeToo
 export const EMBOSS_FILTER_LABEL = 'Emboss';
 
 /**
+ * quick 261201-r9i: the recorded-tip → preset-group table. Built ONCE from
+ * `BRUSH_PRESETS` so a row's category is a table read, never a per-row scan.
+ * A tip-pack id, a custom tip or a deleted preset is absent here.
+ */
+const BRUSH_PRESET_GROUPS_BY_ID: ReadonlyMap<string, string | undefined> = new Map(
+  BRUSH_PRESETS.map((preset): [string, string | undefined] => [preset.id, preset.group]),
+);
+
+/**
+ * quick 261201-r9i: true ONLY when the recorded tip id names a `BRUSH_PRESETS`
+ * preset whose OWN optional `group` is exactly 'watercolor'. Fail-closed: an
+ * unknown id (a tip-pack id such as 'wc/round-medium', a custom or deleted
+ * tip) or an untagged preset is NOT watercolor. Deliberately NOT routed
+ * through the library's group accessor: that accessor maps an ABSENT group
+ * onto the default medium ('watercolor'), which would misfile an untagged
+ * preset as Watercolor.
+ */
+function isWatercolorGroupTip(brushId: string): boolean {
+  return BRUSH_PRESET_GROUPS_BY_ID.get(brushId) === 'watercolor';
+}
+
+/**
  * 62-UAT: the row's filter category. A drawn vector is `vector`; a converted
  * painted path keeps its tool and gains the `-vector` suffix. A lift stroke
  * never carries anchors, so it always resolves to its tool.
@@ -350,12 +372,22 @@ export const EMBOSS_FILTER_LABEL = 'Emboss';
  * marker is `emboss` — but ONLY on the `brush` tool (the marker is recorded
  * Medium-only, so a corrupt marker never relabels another family). The vector
  * branch stays untouched: a converted relief path keeps its vector identity.
+ * quick 261201-r9i: full non-vector precedence is emboss (smoothRelief +
+ * `brush`) > watercolor-tip > raw tool. A `brush` row whose recorded tip is a
+ * watercolor-group preset reads `watercolor`; the tip rung is brush-only, so
+ * Water / Pen / Watercolor / Eraser rows keep their own category even with a
+ * watercolor-group tip, and an unknown or untagged tip falls back to `brush`.
  */
 export function strokeRowFilterValue(
-  stroke: Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief'>,
+  stroke: Pick<
+    SelectableScriptStroke,
+    'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief' | 'brushId'
+  >,
 ): ScriptStrokeFilterValue {
   if (!stroke.vector) {
-    return stroke.smoothRelief === true && stroke.tool === 'brush' ? 'emboss' : stroke.tool;
+    if (stroke.tool !== 'brush') return stroke.tool;
+    if (stroke.smoothRelief === true) return 'emboss';
+    return isWatercolorGroupTip(stroke.brushId) ? 'watercolor' : 'brush';
   }
   if (stroke.vectorDrawn) return 'vector';
   switch (stroke.tool) {
@@ -383,7 +415,10 @@ export function strokeToolFilterLabel(value: ScriptStrokeFilterValue): string {
 
 /** The list row's type label — `Vector`, `<Tool>-Vector`, `Emboss`, or the tool name. */
 export function strokeRowTypeLabel(
-  stroke: Pick<SelectableScriptStroke, 'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief'>,
+  stroke: Pick<
+    SelectableScriptStroke,
+    'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief' | 'brushId'
+  >,
 ): string {
   return strokeToolFilterLabel(strokeRowFilterValue(stroke));
 }
@@ -459,7 +494,7 @@ export type StrokeToolFilterValue = ScriptStrokeFilterValue | 'all';
 export function listStrokeToolOptions(
   strokes: readonly Pick<
     SelectableScriptStroke,
-    'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief'
+    'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief' | 'brushId'
   >[],
 ): ScriptStrokeFilterValue[] {
   const present = new Set<ScriptStrokeFilterValue>();

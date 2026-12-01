@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effect } from '@preact/signals';
 import type { VNode } from 'preact';
-import { DEFAULT_CANONICAL_PARAMS } from '@efxlab/efx-watercolor';
+import { BRUSH_PRESETS, DEFAULT_CANONICAL_PARAMS } from '@efxlab/efx-watercolor';
 import {
   ANCHOR_WIDTH_MAX,
   PAINT_SEED_SALT_PARAM,
@@ -2428,6 +2428,8 @@ describe('62-UAT vector row naming and filter categories', () => {
     expect(strokeToolFilterLabel('water-vector')).toBe('Water-Vector');
     expect(strokeToolFilterLabel('pen-vector')).toBe('Pen-Vector');
     expect(strokeToolFilterLabel('brush')).toBe('Medium');
+    // quick 261201-r9i: the watercolor-tip family's category label.
+    expect(strokeToolFilterLabel('watercolor')).toBe('Watercolor');
   });
 });
 
@@ -2516,6 +2518,102 @@ describe('quick 261130-k7o the Studio family vocabulary and the Emboss family', 
     const ids = (out: readonly SelectableScriptStroke[]) => out.map((row) => row.mutationId);
     expect(ids(filterStrokeListRows(rows, { tool: 'emboss', tip: 'all', color: 'all' }))).toEqual([32]);
     expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all', color: 'all' }))).toEqual([31]);
+  });
+});
+
+// ============================================================
+//  quick 261201-r9i — the watercolor-tip family.
+//
+//  A hand-painted wash is recorded tool 'brush' with a
+//  watercolor-group tip (brushId 'round'); the List files it under
+//  Watercolor by that recorded tip's PRESET GROUP, never by the raw
+//  tool. Precedence: vector/vectorDrawn > emboss > watercolor-tip >
+//  raw tool. The tip rung is brush-only and fails closed on unknown,
+//  untagged or acrylic tips; the recorded payload is never rewritten.
+// ============================================================
+
+describe('quick 261201-r9i the watercolor-tip family', () => {
+  function tipRow(
+    mutationId: number,
+    tool: SelectableScriptStroke['tool'],
+    brushId: string,
+    overrides: Partial<SelectableScriptStroke> = {},
+  ): SelectableScriptStroke {
+    return {
+      ...selectableStroke(
+        mutationId,
+        { x: 0, y: 0, width: 10, height: 10 },
+        tool === 'lift' ? 'lift' : 'paint',
+      ),
+      tool,
+      brushId,
+      ...overrides,
+    };
+  }
+
+  it('files a brush row with a watercolor-group tip under Watercolor', () => {
+    const WASH = tipRow(41, 'brush', 'round');
+    expect(strokeRowFilterValue(WASH)).toBe('watercolor');
+    expect(strokeRowTypeLabel(WASH)).toBe('Watercolor');
+  });
+
+  it('keeps the Emboss marker above the tip rung', () => {
+    const RELIEF = tipRow(42, 'brush', 'round', { smoothRelief: true });
+    expect(strokeRowFilterValue(RELIEF)).toBe('emboss');
+    expect(strokeRowTypeLabel(RELIEF)).toBe('Emboss');
+  });
+
+  it('keeps the vector identity above both', () => {
+    const CONVERTED = tipRow(43, 'brush', 'round', { vector: true, vectorDrawn: false });
+    expect(strokeRowFilterValue(CONVERTED)).toBe('brush-vector');
+    expect(strokeRowTypeLabel(CONVERTED)).toBe('Medium-Vector');
+    const DRAWN = tipRow(44, 'brush', 'round', { vector: true, vectorDrawn: true });
+    expect(strokeRowFilterValue(DRAWN)).toBe('vector');
+    expect(strokeRowTypeLabel(DRAWN)).toBe('Vector');
+  });
+
+  it('applies the tip rung to the brush tool only', () => {
+    expect(strokeRowFilterValue(tipRow(45, 'water', 'round'))).toBe('water');
+    expect(strokeRowTypeLabel(tipRow(45, 'water', 'round'))).toBe('Water');
+    expect(strokeRowFilterValue(tipRow(46, 'pen', 'round'))).toBe('pen');
+    expect(strokeRowTypeLabel(tipRow(46, 'pen', 'round'))).toBe('Pen');
+    expect(strokeRowFilterValue(tipRow(47, 'lift', 'round'))).toBe('lift');
+    expect(strokeRowTypeLabel(tipRow(47, 'lift', 'round'))).toBe('Eraser');
+    // The raw watercolor tool is unchanged (already its own category).
+    expect(strokeRowFilterValue(tipRow(48, 'watercolor', 'round'))).toBe('watercolor');
+    expect(strokeRowTypeLabel(tipRow(48, 'watercolor', 'round'))).toBe('Watercolor');
+  });
+
+  it('fails closed on acrylic, tip-pack and unknown tip ids', () => {
+    for (const brushId of ['bristle-round', 'pen', 'wc/round-medium', 'no-such-tip']) {
+      expect(strokeRowFilterValue(tipRow(49, 'brush', brushId))).toBe('brush');
+      expect(strokeRowTypeLabel(tipRow(49, 'brush', brushId))).toBe('Medium');
+    }
+  });
+
+  it('classifies every watercolor-group BRUSH_PRESETS entry, and neither acrylic id', () => {
+    const watercolorIds = BRUSH_PRESETS
+      .filter((preset) => preset.group === 'watercolor')
+      .map((preset) => preset.id);
+    expect(watercolorIds.length).toBeGreaterThan(0);
+    for (const id of watercolorIds) {
+      expect(strokeRowFilterValue(tipRow(50, 'brush', id))).toBe('watercolor');
+    }
+    // The two acrylic responses stay Medium.
+    expect(strokeRowFilterValue(tipRow(51, 'brush', 'bristle-round'))).toBe('brush');
+    expect(strokeRowFilterValue(tipRow(52, 'brush', 'pen'))).toBe('brush');
+  });
+
+  it('offers Watercolor directly after Medium and filters the rows apart', () => {
+    const WASH = tipRow(53, 'brush', 'round');
+    const ACRYLIC = tipRow(54, 'brush', 'bristle-round');
+    expect(listStrokeToolOptions([WASH, ACRYLIC])).toEqual(['brush', 'watercolor']);
+    const ids = (out: readonly SelectableScriptStroke[]) => out.map((row) => row.mutationId);
+    const rows = [WASH, ACRYLIC];
+    expect(ids(filterStrokeListRows(rows, { tool: 'watercolor', tip: 'all', color: 'all' })))
+      .toEqual([53]);
+    expect(ids(filterStrokeListRows(rows, { tool: 'brush', tip: 'all', color: 'all' })))
+      .toEqual([54]);
   });
 });
 
