@@ -120,7 +120,7 @@ None - no external service configuration required.
 ## Next Phase Readiness
 
 - Automated gates are green: typecheck clean; model suite 219/219; full app suite 477 files passed | 2 skipped, 10,133 tests passed | 1 skipped | 96 todo; grep baselines hold (BRUSH_PRESETS=5, isWatercolorGroupTip=2, 261201-r9i test marker=3); diff confined to the 2 declared files.
-- Live UAT is PENDING and handed to the artist (no done before UAT):
+- Live UAT APPROVED by the artist on 2026-12-01 — all three rows pass:
   1. Saved project `v2.1.0-phase-60-2` → Studio Paint → stroke settings → List: the wash row reads Watercolor and the ten acrylic rows read Medium; the Tools filter offers a Watercolor entry that narrows the list to the wash.
   2. A frame whose tips are all acrylic or custom/deleted offers no Watercolor entry (fail closed).
   3. Water / Pen / Eraser rows keep their own labels; painting, replay, Apply, selection, the overlay and export are unchanged.
