@@ -47,7 +47,12 @@ dimmer at every level); the moiré is a displacement-feature-size problem — la
 features at the same amplitude remove it; the fiber lanes already follow the brush's
 curvature (proven on a parabola with warp 0); and a 9-tap blur of the deposit coverage
 gives the smoke/cloud relief the artist asked for, at the cost of ~half the emboss's lit
-energy. See `VERDICT.md` §7a and contact-sheet §6.
+energy. A fifth probe matched the reference's curved magenta stroke with a **broad sine**
+displacement and the sheen gate/gain/gloss exposed: long and gentle with the cell arm off,
+the lanes flow as continuous curved ribbons; a short/strong sine plus cells recreates a
+chevron moiré, and even the strongest sheen reaches only ~46/255 lit delta against the
+reference's 253 luma — its ribbon width and paper valleys need the wide-clump model. See
+`VERDICT.md` §7a and contact-sheet §6–7.
 
 ## Research
 
@@ -137,6 +142,10 @@ node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate curve --sheet 
 
 # relief smoothing: 9-tap blur of the deposit coverage at 2/4/8 px, E5/E20/E100
 node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate relief --sizePx 256 --sheet 1536 --body 85
+
+# reference-matched look: magenta curved stroke; perlin / no-warp / broad sine / cells /
+# strong sheen. --warpMode 1 is REQUIRED: it compiles the sine gather variant.
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate look --sheet 512 --sizePx 84 --body 85 --warpMode 1
 ```
 
 The workbench is a throwaway copy of `packages/efx-watercolor/src` with two files
@@ -178,6 +187,14 @@ patched; the patch is preserved in `patches/{shaders,Engine}.diff` against base 
   into cloud-like height and preserves the mean (0.0669 → 0.0666 at E20), but the emboss's
   lit energy falls 44 % (E20) to 55 % (E100). It needs a compensation gain and a cheaper
   (separate-pass) implementation.
+- **Reference-matched look (2026-12-02)**: on a wide magenta stroke, the perlin control is
+  a fine irregular moiré (alongHP 5.62); no warp is clean (3.19); a long gentle sine (3.5
+  halfwidths, amp 0.25, line only) keeps a hand-made drift (4.62); a short/strong sine (2.0,
+  amp 0.5) plus cell 30 returns a chevron moiré (7.64). The sheen gate/gain/gloss probe
+  reaches max 46/255 lit delta at E20 + ×6 + gloss 4, against the reference's 253 luma
+  (7.3 % of its core is near-white paper valleys; its ribbons are 10–12 px vs our 2.3 px
+  lanes). The sine gather variant is compiled only for `--warpMode 1` pages; the default
+  pages stay byte-identical.
 
 ## Observability
 
@@ -255,6 +272,24 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
     gradient (lit energy 0.56× at E20, 0.44× at E100). Any shipped version needs a
     compensation gain, a brush-relative radius, and a cheaper path than 8 extra gathers
     per relief fragment (a separate blur pass or a low-frequency deposit).
+13. **The sine's shape and the cell arm decide whether the moiré returns, and the sheen
+    is not the reference's white.** On the reference-matched magenta stroke the film's
+    alongHP is 5.62 with the perlin, 3.19 with no displacement, 4.62 with a long gentle
+    sine (3.5 halfwidths, amp 0.25) on the line arm only, and 7.64 with a short/strong
+    sine (2.0, amp 0.5) plus cell 30. The cell arm is a 6-px along-stroke pattern that the
+    displacement re-times; the line arm is a continuous per-bristle field and stays
+    continuous. Rule for the look: **long (≥3 halfwidths), gentle (≤0.25), line only — or
+    no displacement**. The sheen probe (gate 0.02/0.12, gain ×2–6, gloss 4–16) tops out at
+    a 46/255 lit delta at E20 against the reference's 253 luma; the reference's near-white
+    is partly paper in thin valleys (7.3 % of its core ≥240 vs 5.4 % in ours, mostly
+    edges), and its ribbons are 10–12 px against our 2.3 px lanes. The width gap is the
+    clump model, not the sheen.
+14. **A runtime branch in the gather broke byte identity even with its mode off.** The
+    first sine implementation selected the perlin/sine paths with a uniform branch; the
+    candidate's fibers-0 digest moved (`e5ed3557` → `a8df0233`) because SwiftShader
+    compiled the block differently. The sine gather is now selected at **source build
+    time** from the probe page's `warpMode=1` (`PROBE_WAVE_GATHER`); default pages compile
+    the shipped expression verbatim and the identity gate passes again.
 
 ## Results
 
@@ -280,6 +315,8 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
 | Follow-up: displacement size | larger features remove the moiré | alongHP 3.33 → 2.90 (×0.25) → 2.62 (×0.125); acrossHP 6.95 → 8.16 → 8.66; signFlip ≈0.24 | PASS ✓ (look) |
 | Follow-up: curved path | lanes follow the brush | continuous lanes around a parabola; warp 0 clean, warp 85 ripples | PASS ✓ |
 | Follow-up: relief blur | smoke/cloud field | mean preserved (0.0669 → 0.0666); lit energy 0.56× (E20), 0.44× (E100) | look trade-off |
+| Follow-up: look — sine shape | moiré controlled by shape + arm | alongHP: perlin 5.62; no warp 3.19; sine 3.5/amp .25 line-only 4.62; sine 2.0/amp .5 + cells 7.64 | long/gentle · line only |
+| Follow-up: look — sheen | reference near-white reachable | max lit delta 46/255 at E20 + gain ×6 + gloss 4; reference p95 253 luma | FAIL (structural) |
 
 ## Limitations
 

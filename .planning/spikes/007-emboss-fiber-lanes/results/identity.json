@@ -72,6 +72,7 @@
         "texelEnergy": 1.1076,
         "meanAbs": 3.914,
         "p95Abs": 11.667,
+        "p999Abs": 22,
         "maxAbs": 23.667,
         "signFlipRate": 0.30461,
         "gradientCorr": 0.0252
@@ -152,6 +153,7 @@
         "texelEnergy": 1.1076,
         "meanAbs": 3.914,
         "p95Abs": 11.667,
+        "p999Abs": 22,
         "maxAbs": 23.667,
         "signFlipRate": 0.30461,
         "gradientCorr": 0.0252
@@ -232,6 +234,7 @@
         "texelEnergy": 1.1076,
         "meanAbs": 3.914,
         "p95Abs": 11.667,
+        "p999Abs": 22,
         "maxAbs": 23.667,
         "signFlipRate": 0.30461,
         "gradientCorr": 0.0252
@@ -312,6 +315,7 @@
         "texelEnergy": 1.1076,
         "meanAbs": 3.914,
         "p95Abs": 11.667,
+        "p999Abs": 22,
         "maxAbs": 23.667,
         "signFlipRate": 0.30461,
         "gradientCorr": 0.0252
@@ -392,6 +396,7 @@
         "texelEnergy": 0.7624,
         "meanAbs": 2.6085,
         "p95Abs": 8,
+        "p999Abs": 15.667,
         "maxAbs": 18.667,
         "signFlipRate": 0.27325,
         "gradientCorr": null
@@ -472,6 +477,7 @@
         "texelEnergy": 0.7624,
         "meanAbs": 2.6085,
         "p95Abs": 8,
+        "p999Abs": 15.667,
         "maxAbs": 18.667,
         "signFlipRate": 0.27325,
         "gradientCorr": null
@@ -552,6 +558,7 @@
         "texelEnergy": 0.5799,
         "meanAbs": 2.1125,
         "p95Abs": 5.667,
+        "p999Abs": 10.667,
         "maxAbs": 14.333,
         "signFlipRate": 0.25778,
         "gradientCorr": 0.0241
@@ -632,6 +639,7 @@
         "texelEnergy": 0.5799,
         "meanAbs": 2.1125,
         "p95Abs": 5.667,
+        "p999Abs": 10.667,
         "maxAbs": 14.333,
         "signFlipRate": 0.25778,
         "gradientCorr": 0.0241
@@ -712,6 +720,7 @@
         "texelEnergy": 0.7794,
         "meanAbs": 2.6255,
         "p95Abs": 8,
+        "p999Abs": 15.667,
         "maxAbs": 19,
         "signFlipRate": 0.27916,
         "gradientCorr": 0.0233
@@ -792,6 +801,7 @@
         "texelEnergy": 0.7689,
         "meanAbs": 2.6147,
         "p95Abs": 8,
+        "p999Abs": 15.333,
         "maxAbs": 18.667,
         "signFlipRate": 0.27574,
         "gradientCorr": 0.0215
@@ -872,6 +882,7 @@
         "texelEnergy": 0.7689,
         "meanAbs": 2.6147,
         "p95Abs": 8,
+        "p999Abs": 15.333,
         "maxAbs": 18.667,
         "signFlipRate": 0.27574,
         "gradientCorr": 0.0215

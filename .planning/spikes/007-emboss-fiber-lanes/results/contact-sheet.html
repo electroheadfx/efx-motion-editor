@@ -345,5 +345,92 @@
       coupling itself stays off: amplified emboss confirms there is no hidden thread groove to
       reveal.
     </div>
+
+    <h2>7 · Reference-matched look test (2026-12-02, artist-directed)</h2>
+    <div class="verdict">
+      <strong>The broad sine removes the moiré; the reference's ribbon width still needs the clump model.</strong>
+      A wide magenta stroke with a broad centerline wave, painted with the probe's along-stroke
+      sine. <em>Line-only</em> fibers and a <em>long, low-amplitude</em> sine (or no displacement
+      at all) give continuous wavy ribbons; the <em>cell</em> arm plus a short/strong sine
+      reintroduces a chevron moiré. The sheen is real but weak: even at Emboss 20 with the gate
+      lowered and the gain ×4–6, the lit delta peaks at ~46/255, against the reference's near-white
+      p95 of 253. Part of the reference's white is thin unpainted paper valleys between ribbons
+      (7.3 % of the stroke core vs our 5.4 %, mostly edges); the bigger gap is that its ribbons are
+      10–12 px wide against our 2.3 px lanes. No shipped change.
+    </div>
+
+    <h3>7.1 · The reference stroke (pink, cropped)</h3>
+    <div class="grid">
+      <div class="card wide">
+        <img src="./look-reference.png" alt="reference magenta stroke" />
+        <p class="note">
+          Measured in <code>results/reference.json</code>: bbox 681 × 134, luma p5/p50/p95
+          93/144/253 (range 160), ~13 ribbons across (pitch ≈ 10 px), 7.3 % of the core is
+          near-white paper. The white crests are a mix of thin paper valleys and gloss.
+        </p>
+      </div>
+    </div>
+
+    <h3>7.2 · Our candidates at the same stroke scale (512², 84 px brush, fully loaded)</h3>
+    <div class="grid">
+      <div class="card wide">
+        <h3>Perlin warp · Emboss 5 · shipped sheen — the noisy control</h3>
+        <img src="./look-perlin-e5-sheen-shipped.png" alt="perlin control" />
+        <p class="note">The current look: fine-grained, irregular moiré. This is the "too much detail" the artist rejected.</p>
+      </div>
+      <div class="card wide">
+        <h3>No warp · Emboss 5 · line only · lowered sheen</h3>
+        <img src="./look-no-warp-e5-line-only-spec.png" alt="no warp line only" />
+        <p class="note">The cleanest flow: the lanes follow the stroke's centerline wave with no displacement at all.</p>
+      </div>
+      <div class="card wide">
+        <h3>Sine 3.5 halfwidths, amplitude 0.25 · Emboss 5 · line only · lowered sheen</h3>
+        <img src="./look-sine-3-5-amp-25-e5-line-only-spec.png" alt="broad sine line only" />
+        <p class="note">A long, gentle sine: the ribbons keep a hand-made drift without the grain.</p>
+      </div>
+      <div class="card wide">
+        <h3>Sine 2.0 halfwidths, amplitude 0.5 · cell 30 — the chevron caution</h3>
+        <img src="./look-sine-2-0-amp-5-e5-cells-spec.png" alt="sine with cells" />
+        <p class="note">A shorter, stronger sine plus the 6-px cell arm: the lattice re-phases and the chevron moiré returns. Cell must stay off (or very low) when the wave is on.</p>
+      </div>
+      <div class="card wide">
+        <h3>Sine 3.5 · Emboss 20 · line only · sheen gate 0.02/0.12, gain ×6, gloss 4</h3>
+        <img src="./look-sine-3-5-amp-25-e20-line-only-spec-x6-gloss-4.png" alt="sine E20 strong sheen" />
+        <p class="note">The strongest shadow + specular this law can reach: sculpted lanes, but the highlights stay far below the reference's near-white.</p>
+      </div>
+    </div>
+
+    <h3>7.3 · Numbers</h3>
+    <table>
+      <thead><tr><th>Variant</th><th>Film alongHP</th><th>Shade texelE</th><th>mean |shade|</th><th>p95</th><th>p99.9</th><th>max</th></tr></thead>
+      <tbody>
+        <tr><td>Perlin warp · E5 · shipped sheen</td><td>5.62</td><td>1.209</td><td>4.236</td><td>11.333</td><td>21.333</td><td>26.333</td></tr>
+        <tr><td>No warp · E5 · line only · spec</td><td><strong>3.19</strong></td><td>1.424</td><td>4.810</td><td>13.333</td><td>23.667</td><td>28.333</td></tr>
+        <tr><td>Sine 3.5 · amp .25 · E5 · line only · spec</td><td><strong>4.62</strong></td><td>1.395</td><td>4.768</td><td>13.000</td><td>24.333</td><td>29.333</td></tr>
+        <tr><td>Sine 2.0 · amp .5 · E5 · cells · spec</td><td><strong>7.64</strong></td><td>1.344</td><td>4.522</td><td>12.333</td><td>22.667</td><td>27.333</td></tr>
+        <tr><td>Sine 3.5 · amp .25 · E20 · line only · spec</td><td>4.62</td><td>2.993</td><td>7.556</td><td>21.333</td><td>35.667</td><td>41.000</td></tr>
+        <tr><td>Sine 3.5 · amp .25 · E20 · line only · spec ×6 gloss 4</td><td>4.62</td><td>3.891</td><td>9.211</td><td>26.333</td><td>39.667</td><td><strong>46.000</strong></td></tr>
+        <tr><td>Reference pink (luma, not a shade delta)</td><td>—</td><td>—</td><td>—</td><td>253 (p95)</td><td>—</td><td>253</td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      Film alongHP is the unshaded film's along-stroke high-pass: the perlin scene is 5.62, the
+      no-warp stroke 3.19, the long gentle sine 4.62, and the short/strong sine with cells 7.64 —
+      the metric follows the visual chevron. The sheen's absolute strength is the remaining
+      problem: the lowered gate and ×4 gain raise the tail (max 46/255), but the reference's
+      highlight is near-white 253 luma on the same magenta paint.
+    </p>
+
+    <div class="verdict">
+      <strong>Reference-look verdict.</strong>
+      The sine displacement is the right direction <em>if</em> it is long and gentle and the cell
+      arm is off; the path's own wave already does most of the ribbon flow. The curvature is
+      followed. The reference's two remaining gaps cannot be closed by the current fiber law:
+      its ribbons are 10–12 px wide against our 2.3 px lanes (the coarser clump model), and its
+      near-white crests need both paper valleys (coverage variation the 2026-11-28 fiber law
+      deliberately forbids) and a much stronger finish than the Blinn sheen delivers at the
+      delivered relief. <strong>The next experiment for this look is the wide-clump model with
+      controlled coverage valleys, not another coupling on the fine lanes.</strong>
+    </div>
   </body>
 </html>

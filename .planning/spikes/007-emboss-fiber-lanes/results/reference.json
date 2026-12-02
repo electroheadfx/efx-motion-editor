@@ -6,6 +6,7 @@
   },
   "blue": {
     "ridgesAcross": 13,
+    "paperFraction": 0.027,
     "ridgePitch": 12.4,
     "bbox": {
       "x0": 142,
@@ -59,6 +60,7 @@
   },
   "pink": {
     "ridgesAcross": 31,
+    "paperFraction": 0.073,
     "ridgePitch": 4.3,
     "bbox": {
       "x0": 152,

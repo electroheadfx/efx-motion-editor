@@ -518,11 +518,30 @@ function curveScene(color = '#16227a'): Entry[] {
   return [{ color, points, mutationId: 0x5a1c03 }]
 }
 
+/**
+ * The reference's curved magenta stroke: a wide, fully loaded body with a
+ * broad centerline wave and tapered ends. The fiber displacement (perlin or
+ * the probe's sine) rides on top. Smoke-test palette: the reference's hot
+ * magenta.
+ */
+function waveScene(color = '#d6008f'): Entry[] {
+  const points: Array<{ x: number; y: number; p: number; tx: number; ty: number; tw: number }> = []
+  for (let i = 0; i <= 48; i += 1) {
+    const t = i / 48
+    const x = 0.03 + 0.94 * t
+    const y = 0.5 + 0.045 * Math.sin(t * Math.PI * 2 * 1.15 + 0.6)
+    const taper = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.04) / 0.92)))
+    points.push({ x, y, p: 0.55 + 0.4 * taper, tx: 0, ty: 0, tw: 0 })
+  }
+  return [{ color, points, mutationId: 0x5a1c04 }]
+}
+
 // (kept as a function so the mutation id is a plain integer literal)
 function readScene(name: string): Entry[] {
   if (name === 'refscene') return referenceScene()
   if (name === 'recreate') return recreateScene()
   if (name === 'curve') return curveScene()
+  if (name === 'wave') return waveScene()
   return singleScene()
 }
 
@@ -545,6 +564,16 @@ interface RunOptions {
   /** SPIKE 007 probe only: 0 = shipped relief, 1 = blurred coverage. */
   readonly reliefSmooth?: number
   readonly reliefBlurPx?: number
+  /** SPIKE 007 probe only: 0 = shipped perlin fBm, 1 = broad along-stroke sine. */
+  readonly warpMode?: number
+  readonly waveLen?: number
+  readonly waveAmp?: number
+  readonly waveSkew?: number
+  /** SPIKE 007 probe only: the sheen gate/gain (defaults are the shipped constants). */
+  readonly specLo?: number
+  readonly specHi?: number
+  readonly specGain?: number
+  readonly specGloss?: number
 }
 
 interface RunReport {
@@ -575,6 +604,7 @@ interface RunReport {
     texelEnergy: number
     meanAbs: number
     p95Abs: number
+    p999Abs: number
     maxAbs: number
     signFlipRate: number
     gradientCorr: number | null
@@ -587,6 +617,8 @@ interface RunReport {
     signFlipRate: number
     laneHalfLag: number | null
     laneTroughLag: number | null
+    /** Near-white inside the ink bbox: unpainted paper gaps (0..1). */
+    paperFraction: number
   } | null
 }
 
@@ -632,10 +664,14 @@ function runOne(opts: RunOptions): RunOutput {
         setProbeFiberRelief?: (arms: number, gain: number, base?: number) => void
         setProbeWarpScale?: (scale: number) => void
         setProbeReliefSmooth?: (mix: number, blurPx: number) => void
+        setProbeWave?: (mode: number, lenHalfWidths: number, amp: number, skew: number) => void
+        setProbeSpec?: (lo: number, hi: number, gain: number, gloss?: number) => void
       }
       if (typeof probe.setProbeFiberRelief === 'function') probe.setProbeFiberRelief(opts.arms, opts.gain, opts.base)
       if (typeof probe.setProbeWarpScale === 'function') probe.setProbeWarpScale(opts.warpScale ?? WARP_SCALE)
       if (typeof probe.setProbeReliefSmooth === 'function') probe.setProbeReliefSmooth(opts.reliefSmooth ?? RELIEF_SMOOTH, opts.reliefBlurPx ?? RELIEF_BLUR)
+      if (typeof probe.setProbeWave === 'function') probe.setProbeWave(opts.warpMode ?? WAVE_MODE, opts.waveLen ?? WAVE_LEN, opts.waveAmp ?? WAVE_AMP, opts.waveSkew ?? WAVE_SKEW)
+      if (typeof probe.setProbeSpec === 'function') probe.setProbeSpec(opts.specLo ?? SPEC_LO, opts.specHi ?? SPEC_HI, opts.specGain ?? SPEC_GAIN, opts.specGloss ?? SPEC_GLOSS)
     }
 
     for (const entry of opts.scene) {
@@ -714,11 +750,20 @@ function runOne(opts: RunOptions): RunOutput {
         texelEnergy: round(texelEnergy(shade, w, core), 4),
         meanAbs: round(absShade.reduce((s, v) => s + v, 0) / Math.max(absShade.length, 1), 4),
         p95Abs: round(at(0.95), 3),
+        p999Abs: round(at(0.999), 3),
         maxAbs: round(absShade[absShade.length - 1] ?? 0, 3),
         signFlipRate: round(signFlipRate(shade, w, core, 1.0), 5),
         gradientCorr: (() => { const c = gradientCorr(relief.field, shade, w, core); return c === null ? null : round(c, 4) })(),
       }
       const filmAuto = profileAutocorr(unshaded, w, core)
+      let paperPx = 0
+      let boxPx = 0
+      for (let y = core.y0; y < core.y1; y += 1) {
+        for (let x = core.x0; x < core.x1; x += 1) {
+          if (unshaded[y * w + x]! >= 240) paperPx += 1
+          boxPx += 1
+        }
+      }
       filmMetrics = {
         acrossHighPass: round(acrossHighPass(unshaded, w, core), 4),
         alongHighPass: round(alongHighPass(unshaded, w, core), 4),
@@ -726,6 +771,7 @@ function runOne(opts: RunOptions): RunOutput {
         signFlipRate: round(signFlipRate(unshaded, w, core, 1.5), 5),
         laneHalfLag: filmAuto.halfLag,
         laneTroughLag: filmAuto.troughLag,
+        paperFraction: round(boxPx > 0 ? paperPx / boxPx : 0, 4),
       }
     }
 
@@ -951,6 +997,14 @@ const BODY = Number(QUERY.get("body") ?? "0")
 const WARP_SCALE = Number(QUERY.get('warpScale') ?? '1')
 const RELIEF_SMOOTH = Number(QUERY.get('reliefSmooth') ?? '0')
 const RELIEF_BLUR = Number(QUERY.get('reliefBlur') ?? '4')
+const WAVE_MODE = Number(QUERY.get('warpMode') ?? '0')
+const WAVE_LEN = Number(QUERY.get('waveLen') ?? '2')
+const WAVE_AMP = Number(QUERY.get('waveAmp') ?? '0.5')
+const WAVE_SKEW = Number(QUERY.get('waveSkew') ?? '0')
+const SPEC_LO = Number(QUERY.get('specLo') ?? '0.05')
+const SPEC_HI = Number(QUERY.get('specHi') ?? '0.35')
+const SPEC_GAIN = Number(QUERY.get('specGain') ?? '1')
+const SPEC_GLOSS = Number(QUERY.get('specGloss') ?? '16')
 
 const LIGHTS: Record<string, { azimuth: number; elevation: number; intensity: number }> = {
   default: { azimuth: 130, elevation: 38, intensity: 1 },
@@ -1137,6 +1191,55 @@ function runGate(): GateResult {
       pngs[tag] = panelPng([
         { label: `${label} — apex x3`, canvas: out.transparent, win: apex, zoom: 3 },
         { label: `${label} — flank x3`, canvas: out.transparent, win: flank, zoom: 3 },
+      ]).toDataURL('image/png')
+    }
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
+  }
+
+  if (GATE === 'look') {
+    // The artist's reference comparison: one wide, fully loaded magenta
+    // stroke with a broad centerline wave, painted (a) with the shipped
+    // perlin displacement and sheen, (b) with the probe's broad sine, and
+    // (c) with the sine plus a lowered sheen gate so the specular highlight
+    // fires like the reference's near-white crests.
+    const variants = [
+      { label: 'perlin · E5 · sheen shipped', mode: 0, warp: 85, len: 2, amp: 0.5, cell: 30, emboss: 5, spec: [0.05, 0.35, 1] as const, gloss: 16 },
+      { label: 'no warp · E5 · line only · spec', mode: 0, warp: 0, len: 2, amp: 0.5, cell: 0, emboss: 5, spec: [0.02, 0.12, 2] as const, gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E5 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2] as const, gloss: 16 },
+      { label: 'sine 2.0 amp .5 · E5 · cells · spec', mode: 1, warp: 85, len: 2, amp: 0.5, cell: 30, emboss: 5, spec: [0.02, 0.12, 2] as const, gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 2] as const, gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E5 · line only · spec x4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 4] as const, gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec x4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4] as const, gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec x4 gloss 6', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4] as const, gloss: 6 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec x6 gloss 4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 6] as const, gloss: 4 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · raking', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4] as const, gloss: 4, light: 'raking' },
+    ]
+    const s = SHEET
+    const body = {
+      x0: Math.round(s * 0.02), y0: Math.round(s * 0.28),
+      x1: Math.round(s * 0.98), y1: Math.round(s * 0.72),
+    }
+    const close = {
+      x0: Math.round(s * 0.30), y0: Math.round(s * 0.36),
+      x1: Math.round(s * 0.62), y1: Math.round(s * 0.64),
+    }
+    for (const v of variants) {
+      const out = runOne({
+        flavor: 'candidate', sheet: SHEET, brush: BRUSH, sizePx: sizeDefault(),
+        params: params({
+          emboss: v.emboss, load: 100, flow: 100, refill: 100,
+          fiberWarp: v.warp, fiberLine: 70, fiberCell: v.cell, fiberValue: 0,
+        }),
+        scene: readScene('wave'), light: lightFor(v.light ?? LIGHT_NAME), arms: 0, gain: 1, base: 1,
+        warpMode: v.mode, waveLen: v.len, waveAmp: v.amp, waveSkew: 0,
+        specLo: v.spec[0], specHi: v.spec[1], specGain: v.spec[2], specGloss: v.gloss,
+        label: v.label,
+      })
+      runs.push(out.report)
+      const tag = v.label.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/g, '').toLowerCase()
+      pngs[tag] = panelPng([
+        { label: `${v.label} — body x2`, canvas: out.transparent, win: body, zoom: 2 },
+        { label: `${v.label} — close x3`, canvas: out.transparent, win: close, zoom: 3 },
       ]).toDataURL('image/png')
     }
     return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }

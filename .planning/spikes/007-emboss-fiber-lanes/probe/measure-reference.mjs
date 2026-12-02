@@ -173,8 +173,26 @@ function strokeStats(box) {
     ridgeCounts.push(count)
   }
   const ridgesAcross = median(ridgeCounts)
+  // The near-white INSIDE the stroke's CORE (the same 10 %/20 % inset the
+  // engine probe uses): the competitor's ribbons are separated by unpainted
+  // paper valleys, so much of the luma range is paper, not specular. This is
+  // the share the engine's density-only fiber lanes cannot produce.
+  let paperPx = 0
+  let boxPx = 0
+  const coreX0 = box.x0 + Math.round((box.x1 - box.x0) * 0.10)
+  const coreX1 = box.x1 - Math.round((box.x1 - box.x0) * 0.10)
+  const coreY0 = box.y0 + Math.round((box.y1 - box.y0) * 0.20)
+  const coreY1 = box.y1 - Math.round((box.y1 - box.y0) * 0.20)
+  for (let y = coreY0; y < coreY1; y += 1) {
+    for (let x = coreX0; x < coreX1; x += 1) {
+      const [r, g, b] = pixel(x, y)
+      if ((r + g + b) / 3 >= 240) paperPx += 1
+      boxPx += 1
+    }
+  }
   return {
     ridgesAcross,
+    paperFraction: round(boxPx > 0 ? paperPx / boxPx : 0, 3),
     ridgePitch: ridgesAcross > 0 ? round(rows / ridgesAcross, 1) : null,
     bbox: box,
     bboxWidth: box.x1 - box.x0,

@@ -1,25 +1,68 @@
 diff --git a/packages/efx-watercolor/src/playground/shaders.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
-index 16a8875cc..cc91ba477 100644
+index 16a8875cc..1088069c0 100644
 --- a/packages/efx-watercolor/src/playground/shaders.ts
 +++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
-@@ -1250,6 +1250,7 @@ uniform float uDisplaceAmp;
+@@ -1250,6 +1250,11 @@ uniform float uDisplaceAmp;
  uniform vec2 uDisplaceCells;
  uniform vec2 uDisplaceSeed;
  uniform vec2 uDisplaceRim;
 +uniform float uProbeWarpScale; // SPIKE 007 probe only: < 1 = larger noise features
++uniform int uProbeWarpMode;   // SPIKE 007 probe only: 0 = shipped perlin fBm, 1 = broad sine
++uniform float uProbeWaveLen;  // SPIKE 007 probe only: sine wavelength in halfwidths
++uniform float uProbeWaveAmp;  // SPIKE 007 probe only: sine amplitude as a fraction of uDisplaceAmp
++uniform float uProbeWaveSkew; // SPIKE 007 probe only: phase drift (radians) across the width
  // 2026-11-28 (the Fibers section): the DRAWN bristle trellis. Three
  // proportions, 0..1; 0 on every arm leaves the shipped mark untouched.
  // uLevelA/uLevelB are the flat-band basis level — the same direction the
-@@ -1445,7 +1446,7 @@ Gathered gatherBristle(vec2 uv){
+@@ -1443,10 +1448,11 @@ Gathered gatherBristle(vec2 uv){
+   if (uDisplaceAmp > 0.0 && displaceGate > 0.0) {
+     float interior = 1.0 - smoothstep(uDisplaceRim.x, uDisplaceRim.y, abs(across));
      float alongWarp = (uAlongPx + q.y * uHalfWidthPx) / max(uHalfWidthPx, 1.0);
-     acrossLookup = clamp(
-       across + uDisplaceAmp * displaceGate * interior *
+-    acrossLookup = clamp(
+-      across + uDisplaceAmp * displaceGate * interior *
 -        perlinFbm(vec2(across * uDisplaceCells.x, alongWarp * uDisplaceCells.y) + uDisplaceSeed),
-+        perlinFbm(vec2(across * uDisplaceCells.x, alongWarp * uDisplaceCells.y) * uProbeWarpScale + uDisplaceSeed),
-       -1.0, 1.0);
+-      -1.0, 1.0);
++    // SPIKE 007 probe only: the displacement field. The broad-sine variant is
++    // selected at SOURCE BUILD time (see PROBE_WAVE_GATHER); a runtime branch
++    // here measurably changed SwiftShader's code and broke the byte-identity
++    // gate even with mode 0 selected.
++    ${PROBE_WAVE_GATHER}
    }
    int count = int(uCount + 0.5);
-@@ -1935,9 +1936,40 @@ void main(){
+   float spacing = 2.0 / float(count);
+@@ -1718,6 +1724,31 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
+ `;
+ }
+ 
++// SPIKE 007 probe only: the broad-sine displacement variant is compiled only
++// when the probe page's `warpMode=1` asks for it. The default source is the
++// shipped expression verbatim, so the dual-engine identity gate stays
++// byte-identical (a runtime branch in this block changed SwiftShader's code
++// even with mode 0 selected).
++const PROBE_WAVE_GATHER: string = (() => {
++  const shipped = `acrossLookup = clamp(
++      across + uDisplaceAmp * displaceGate * interior *
++        perlinFbm(vec2(across * uDisplaceCells.x, alongWarp * uDisplaceCells.y) * uProbeWarpScale + uDisplaceSeed),
++      -1.0, 1.0);`;
++  const requested = typeof location !== 'undefined'
++    ? new URLSearchParams(location.search).get('warpMode')
++    : null;
++  if (requested !== '1') return shipped;
++  return `if (uProbeWarpMode == 1) {
++      float wl = max(uProbeWaveLen, 0.25);
++      acrossLookup = clamp(
++        across + uDisplaceAmp * displaceGate * interior *
++          sin(6.28318530718 * (alongWarp / wl) + uProbeWaveSkew * across + uDisplaceSeed.x) * uProbeWaveAmp,
++        -1.0, 1.0);
++    } else {
++      ${shipped}
++    }`;
++})();
++
+ /** The law-bearing gather — the extended variant. */
+ export const BRISTLE_GATHER = bristleGatherSource(true);
+ /** The NEUTRAL gather — literally the pre-change source, byte-for-byte. */
+@@ -1935,9 +1966,40 @@ void main(){
  // dark/white seam that ignored the real silhouette. Here thickness is written
  // with the very weight the ink deposit moved by, so the lit ramp ends exactly
  // on the edge the artist sees. A third gather consumer (D-29's delivery law).
@@ -60,7 +103,7 @@ index 16a8875cc..cc91ba477 100644
  void main(){
    // The deposit's own square cull — an early-out only: coverage can be 0
    // inside it and is then written as a zero addition.
-@@ -1945,9 +1977,42 @@ void main(){
+@@ -1945,9 +2007,42 @@ void main(){
    p.x *= uSheetAspect;
    vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
    if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
@@ -105,3 +148,30 @@ index 16a8875cc..cc91ba477 100644
  }`;
  
  // ============================================================
+@@ -2849,6 +2944,13 @@ uniform float uLightAzimuth, uLightElevation, uLightIntensity, uReliefBump; // P
+ // built ONCE per draw on the CPU (Engine.drawDisplay) and uploaded as this ONE
+ // vec3; never normalized per fragment, and no new fetch, sampler or unit.
+ uniform vec3 uSpecHalf;
++// SPIKE 007 probe only: the sheen gate and gain, so the artist's "shadow +
++// specular" reference can be matched without touching the shipped law.
++// Defaults are the shipped constants (0.05 / 0.35 / 1.0).
++uniform float uProbeSpecLo;
++uniform float uProbeSpecHi;
++uniform float uProbeSpecGain;
++uniform float uProbeSpecGloss;
+ const float EMBOSS_GAIN = 2.3;
+ const float EMBOSS_SHADE_MAX = 1.5;
+ // 261128-fm3: the sheen's CALIBRATION START values (the artist's live UAT may
+@@ -2975,9 +3077,9 @@ ${displayBasisGLSL()}
+       // Accepted: folded into the ONE shade, the sheen LIFTS pigment /
+       // transmittance and cannot exceed the fond in the multiply compositor; a
+       // true additive white glint is out of scope. The alpha is never scaled.
+-      float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
+-      float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
+-        max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
++      float specGate = smoothstep(uProbeSpecLo, uProbeSpecHi, c);
++      float specDelta = uLightIntensity * uReliefBump * specGate * uProbeSpecGain *
++        max(pow(max(dot(n, uSpecHalf), 0.0), uProbeSpecGloss) - pow(uSpecHalf.z, uProbeSpecGloss), 0.0);
+       shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
+     }
+   }

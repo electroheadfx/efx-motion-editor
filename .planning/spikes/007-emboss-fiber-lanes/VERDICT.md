@@ -306,12 +306,58 @@ version need a separate blur pass or a low-frequency deposit. Identity still hol
 `e5ed3557`, emboss 0 `5f0ad053`, watercolor `1b269174`, deterministic `dce8fb60` (§5), because
 both probe uniforms default to their shipped behaviour.
 
+### 7a.6 Reference-matched look test — broad sine and the sheen
+
+The artist asked for a test matching the curved magenta stroke of the reference (Image #2),
+with the same emboss strength including its shadow and specular, and proposed replacing the
+noisy perlin with a broad sine wave. Probe: one wide, fully loaded magenta stroke on a 512²
+sheet (84 px brush, centerline wave, line 70 / cell per variant), the sine mode compiled only
+when the probe page asks for it (`warpMode=1`).
+
+| Variant | Film alongHP | Shade texelE | mean \|shade\| | p95 | p99.9 | max |
+|---|---|---|---|---|---|---|
+| Perlin warp · E5 · shipped sheen | 5.62 | 1.209 | 4.236 | 11.3 | 21.3 | 26.3 |
+| No warp · E5 · line only · sheen 0.02/0.12 | **3.19** | 1.424 | 4.810 | 13.3 | 23.7 | 28.3 |
+| Sine 3.5 hw · amp .25 · E5 · line only · sheen | **4.62** | 1.395 | 4.768 | 13.0 | 24.3 | 29.3 |
+| Sine 2.0 hw · amp .5 · E5 · cell 30 · sheen | **7.64** | 1.344 | 4.522 | 12.3 | 22.7 | 27.3 |
+| Sine 3.5 hw · amp .25 · E20 · line only · sheen ×6 gloss 4 | 4.62 | 3.891 | 9.211 | 26.3 | 39.7 | **46.0** |
+| Reference pink (luma, not a shade delta) | — | — | — | 253 | — | 253 |
+
+**The sine is the right shape only when it is long and gentle and the cell arm is off.** With
+the shipped perlin the stroke is a fine irregular moiré (alongHP 5.62). With no displacement
+the lanes follow the stroke's centerline wave continuously (3.19). A 3.5-halfwidth sine at
+amplitude 0.25 keeps a gentle hand-made drift (4.62). A 2.0-halfwidth sine at amplitude 0.5
+with cell 30 re-phases the 6-px cell lattice and the chevron moiré returns (7.64). The cell
+arm is the confounder: the line arm is a continuous per-bristle field, while the cell arm is a
+6-px along-stroke pattern that the displacement re-times.
+
+**The sheen is real but weak.** The probe lowered the gate to 0.02/0.12 and raised the gain to
+×2/×4/×6 and broadened the gloss from 16 to 6/4. At Emboss 20 + gain 6 + gloss 4 the lit term
+reaches texel energy 3.891, mean 9.21/255, p95 26.3, max 46/255 — against the reference's
+near-white p95 of 253 on the same magenta paint. The reference's white is partly thin paper
+valleys between ribbons: 7.3 % of its core is ≥240 luma, against 5.4 % in our stroke (mostly
+its ragged edges). The rest of the gap is structural: the reference's ribbons are 10–12 px
+wide, ours 2.3 px lanes, so its crests are broad areas of light while ours are 1–2-texel
+ridges.
+
+**Scope/identity:** the sine mode is a compile-time probe variant; the default pages compile
+the shipped expression verbatim and the dual-engine identity gate still passes (`e5ed3557`,
+`5f0ad053`, `1b269174`, deterministic `dce8fb60`). The sheen gate/gain/gloss defaults are the
+shipped constants (0.05 / 0.35 / 1.0 / 16). No shipped change.
+
+**Conclusion:** the current fiber law can follow the curvature and can be made smooth (no
+perlin, long gentle sine, line only), but it cannot reach the reference's ribbon width or its
+near-white crests — those need a wide-clump model with controlled paper valleys and a stronger
+finish, not another modulation of the fine lanes.
+
 ### 7a.5 Ordering
 
-1. **Displacement size** — immediate moiré fix, one constant or one control, no new pass.
+1. **Displacement size and shape** — the immediate moiré fix: larger fBm features, or a long
+   (≥3 halfwidths) low-amplitude (≤0.25) sine with the cell arm off; no new pass.
 2. **Relief smoothing** — blur pass + amplitude compensation, then re-measure at the shipped row.
 3. **Wide-clump model** (§7 option 1) — still the only lever reaching the reference's thread
-   width and specular gloss.
+   width, its paper valleys and its specular gloss. It is the look; the sheen gate/gain
+   calibration alone tops out at ~46/255.
 The coupling stays off; the amplified emboss confirms it has nothing to reveal.
 
 ## 8. Proposed live UAT rows
@@ -338,6 +384,9 @@ the winning lever's rows are defined by that spike.
 | W1 | Displacement size | Acrylic, Fibers 70/30, warp 85, paint a 256 px sweep | no zigzag moiré; long lanes with a slow hand-made drift |
 | W2 | Displacement size | Same at 64 and 1024 px | no new speckle; the drift scales with the brush, not the sheet |
 | W3 | Displacement size | Warp 0 / 40 / 85 / 100 comparison | the size law is independent of the amplitude row |
+| W4 | Displacement shape | Paint a wavy stroke with the long/gentle sine, line only, then cell 30 | continuous lanes with no chevrons; cell 30 shows the re-phase pattern |
+| L1 | Sheen calibration | Emboss 5 and 20 with the shipped sheen | the highlight stays subtle; no clipping; the body is unchanged |
+| L2 | Coarser clump (future spike) | Wide ribbons with controlled paper valleys | reference-like width and near-white crests; coverage valleys approved as a new law |
 | S1 | Relief smoothing | Emboss 5, paint a sweep, view the relief field | cloud-like height, no 1-texel grain |
 | S2 | Relief smoothing | Same at Emboss 5, compare lit body with the current build | body/edge agreement; the emboss strength is compensated |
 | S3 | Relief smoothing | Stroke edge with Feather 100 | no relief halo outside the film |

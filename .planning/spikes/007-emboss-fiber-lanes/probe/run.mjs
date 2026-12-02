@@ -5,12 +5,14 @@
 //
 //  Usage:
 //    node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs \
-//      --gate q1|ladder|arms|gain|identity|parity|scene|emboss|warp|curve|relief \
+//      --gate q1|ladder|arms|gain|identity|parity|scene|emboss|warp|curve|relief|look \
 //      [--sheet 1536] [--brush bristle-acrylic|bristle-impasto-hard] \
 //      [--sizePx 256] [--light default|raking] \
 //      [--line 70] [--cell 30] [--value 0] [--warp 85] [--emboss 5] \
 //      [--warpScale 1] [--reliefSmooth 0] [--reliefBlur 4] \
-//      [--engine baseline|candidate] [--scene recreate|single|refscene|curve]
+//      [--warpMode 0|1] [--waveLen 2] [--waveAmp 0.5] [--waveSkew 0] \
+//      [--specLo 0.05] [--specHi 0.35] [--specGain 1] [--specGloss 16] \
+//      [--engine baseline|candidate] [--scene recreate|single|refscene|curve|wave]
 //
 //  Writes results/<gate>.json plus every pngs[name] as results/<gate>-<name>.png.
 // ============================================================
@@ -46,6 +48,14 @@ const scene = flag('scene', 'recreate')
 const warpScale = flag('warpScale', '1')
 const reliefSmooth = flag('reliefSmooth', '0')
 const reliefBlur = flag('reliefBlur', '4')
+const warpMode = flag('warpMode', '0')
+const waveLen = flag('waveLen', '2')
+const waveAmp = flag('waveAmp', '0.5')
+const waveSkew = flag('waveSkew', '0')
+const specLo = flag('specLo', '0.05')
+const specHi = flag('specHi', '0.35')
+const specGain = flag('specGain', '1')
+const specGloss = flag('specGloss', '16')
 
 const resultPath = join(outDir, `${gate}.json`)
 
@@ -99,6 +109,8 @@ const query =
   `&light=${encodeURIComponent(light)}` +
   `&line=${line}&cell=${cell}&value=${value}&warp=${warp}&emboss=${emboss}&body=${body}` +
   `&warpScale=${warpScale}&reliefSmooth=${reliefSmooth}&reliefBlur=${reliefBlur}` +
+  `&warpMode=${warpMode}&waveLen=${waveLen}&waveAmp=${waveAmp}&waveSkew=${waveSkew}` +
+  `&specLo=${specLo}&specHi=${specHi}&specGain=${specGain}&specGloss=${specGloss}` +
   `&engine=${encodeURIComponent(engine)}` +
   `&scene=${encodeURIComponent(scene)}`
 
@@ -190,10 +202,10 @@ for (const r of result.runs) {
     console.log(`     relief     : mean ${f(r.relief.mean, 4)}  acrossHP ${f(r.relief.acrossHighPass, 4)} (norm ${f(r.relief.acrossHighPassNorm, 2)})  alongHP ${f(r.relief.alongHighPass, 4)}  range ${f(r.relief.acrossRangeMedian, 4)} (norm ${f(r.relief.acrossRangeNorm, 2)})  lane halfLag ${r.relief.laneHalfLag}  trough ${r.relief.laneTroughLag}`)
   }
   if (r.display) {
-    console.log(`     shade      : acrossHP ${f(r.display.acrossHighPass)}  alongHP ${f(r.display.alongHighPass)}  texelEnergy ${f(r.display.texelEnergy)}  |shade| mean ${f(r.display.meanAbs)} p95 ${f(r.display.p95Abs)} max ${f(r.display.maxAbs)}  signFlip ${f(r.display.signFlipRate, 3)}  gradCorr ${f(r.display.gradientCorr, 3)}`)
+    console.log(`     shade      : acrossHP ${f(r.display.acrossHighPass)}  alongHP ${f(r.display.alongHighPass)}  texelEnergy ${f(r.display.texelEnergy)}  |shade| mean ${f(r.display.meanAbs)} p95 ${f(r.display.p95Abs)} p99.9 ${f(r.display.p999Abs)} max ${f(r.display.maxAbs)}  signFlip ${f(r.display.signFlipRate, 3)}  gradCorr ${f(r.display.gradientCorr, 3)}`)
   }
   if (r.film) {
-    console.log(`     film       : acrossHP ${f(r.film.acrossHighPass)}  alongHP ${f(r.film.alongHighPass)}  texelEnergy ${f(r.film.texelEnergy)}  signFlip ${f(r.film.signFlipRate, 3)}  lane halfLag ${r.film.laneHalfLag} trough ${r.film.laneTroughLag}`)
+    console.log(`     film       : acrossHP ${f(r.film.acrossHighPass)}  alongHP ${f(r.film.alongHighPass)}  texelEnergy ${f(r.film.texelEnergy)}  signFlip ${f(r.film.signFlipRate, 3)}  paper ${f(r.film.paperFraction, 3)}  lane halfLag ${r.film.laneHalfLag} trough ${r.film.laneTroughLag}`)
   }
   console.log('')
 }

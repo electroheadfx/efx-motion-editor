@@ -1,8 +1,8 @@
 diff --git a/packages/efx-watercolor/src/playground/Engine.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
-index 3978213e6..033ee0d52 100644
+index 3978213e6..59e1cefee 100644
 --- a/packages/efx-watercolor/src/playground/Engine.ts
 +++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
-@@ -773,6 +773,19 @@ export class WatercolorEngine {
+@@ -773,6 +773,27 @@ export class WatercolorEngine {
     * the determinism contract; a re-bake replays the same field.
     */
    private bristleDisplaceSeed: [number, number] = [0, 0];
@@ -19,10 +19,18 @@ index 3978213e6..033ee0d52 100644
 +  private probeWarpScale = 1;
 +  private probeReliefSmooth = 0;
 +  private probeReliefBlurPx = 4;
++  private probeWarpMode = 0;
++  private probeWaveLen = 2;
++  private probeWaveAmp = 0.35;
++  private probeWaveSkew = 0;
++  private probeSpecLo = 0.05;
++  private probeSpecHi = 0.35;
++  private probeSpecGain = 1;
++  private probeSpecGloss = 16;
    /**
     * 261125-kvl (SPIKE 006, Spec 10) — the per-stroke stroke layer.
     *
-@@ -2220,6 +2233,33 @@ export class WatercolorEngine {
+@@ -2220,6 +2241,49 @@ export class WatercolorEngine {
    /** The current emboss light state (Phase 64). A copy: callers cannot mutate the engine. */
    getLight(): LightSettings { return { ...this.light }; }
  
@@ -53,14 +61,34 @@ index 3978213e6..033ee0d52 100644
 +    this.probeReliefBlurPx = clamp(blurPx, 0, 32);
 +  }
 +
++  /** SPIKE 007 probe only: 0 = the shipped perlin fBm, 1 = a broad along-stroke sine. */
++  setProbeWave(mode: number, lenHalfWidths: number, amp: number, skew: number) {
++    this.probeWarpMode = mode | 0;
++    this.probeWaveLen = clamp(lenHalfWidths, 0.25, 16);
++    this.probeWaveAmp = clamp(amp, 0, 1);
++    this.probeWaveSkew = clamp(skew, -4, 4);
++  }
++
++  /** SPIKE 007 probe only: the sheen gate/gain/gloss (defaults are the shipped constants). */
++  setProbeSpec(lo: number, hi: number, gain: number, gloss = 16) {
++    this.probeSpecLo = clamp(lo, 0, 2);
++    this.probeSpecHi = clamp(hi, 0, 2);
++    this.probeSpecGain = clamp(gain, 0, 8);
++    this.probeSpecGloss = clamp(gloss, 1, 128);
++  }
++
    /**
     * 64-21: pin the sheet seed (null = roll one per sheet, the pre-64-21 law).
     * The paper grain is render state like the light, but unlike the light it is
-@@ -4407,11 +4447,20 @@ export class WatercolorEngine {
+@@ -4407,11 +4471,24 @@ export class WatercolorEngine {
      gl.uniform2f(p.u.uDisplaceCells!, BRISTLE_DISPLACE_CELLS_X, BRISTLE_DISPLACE_CELLS_Y);
      gl.uniform2f(p.u.uDisplaceSeed!, this.bristleDisplaceSeed[0], this.bristleDisplaceSeed[1]);
      gl.uniform2f(p.u.uDisplaceRim!, BRISTLE_DISPLACE_RIM_INNER, BRISTLE_DISPLACE_RIM_OUTER);
 +    if (p.u.uProbeWarpScale != null) gl.uniform1f(p.u.uProbeWarpScale, this.probeWarpScale);
++    if (p.u.uProbeWarpMode != null) gl.uniform1i(p.u.uProbeWarpMode, this.probeWarpMode);
++    if (p.u.uProbeWaveLen != null) gl.uniform1f(p.u.uProbeWaveLen, this.probeWaveLen);
++    if (p.u.uProbeWaveAmp != null) gl.uniform1f(p.u.uProbeWaveAmp, this.probeWaveAmp);
++    if (p.u.uProbeWaveSkew != null) gl.uniform1f(p.u.uProbeWaveSkew, this.probeWaveSkew);
      // 2026-11-28 (Fibers): the drawn trellis — the three fiber proportions
      // and the flat-band level the value arm shifts by.
      gl.uniform1f(p.u.uFiberLine!, this.params.fiberLine);
@@ -77,3 +105,14 @@ index 3978213e6..033ee0d52 100644
      gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
      gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
      // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so
+@@ -5137,6 +5214,10 @@ export class WatercolorEngine {
+     const lz = Math.sin(lightEl);
+     const hLen = Math.hypot(lx, ly, lz + 1);
+     gl.uniform3f(p.u.uSpecHalf, lx / hLen, ly / hLen, (lz + 1) / hLen);
++    if (p.u.uProbeSpecLo != null) gl.uniform1f(p.u.uProbeSpecLo, this.probeSpecLo);
++    if (p.u.uProbeSpecHi != null) gl.uniform1f(p.u.uProbeSpecHi, this.probeSpecHi);
++    if (p.u.uProbeSpecGain != null) gl.uniform1f(p.u.uProbeSpecGain, this.probeSpecGain);
++    if (p.u.uProbeSpecGloss != null) gl.uniform1f(p.u.uProbeSpecGloss, this.probeSpecGloss);
+     const r = this.refRect;
+     gl.uniform4f(p.u.uRefRect, r.x, r.y, r.w, r.h);
+     // the shadow grows with the sheet on screen, within a range that always reads as paper on a desk
