@@ -1,2 +1,5 @@
 workbench/
 probe/probe.bundle.js
+results/scene.json
+results/scene-sheet.png
+results/scene-strokes.png

@@ -75,6 +75,14 @@
         "maxAbs": 33,
         "signFlipRate": 0.1674,
         "gradientCorr": 0.0227
+      },
+      "film": {
+        "acrossHighPass": 6.9446,
+        "alongHighPass": 3.33,
+        "texelEnergy": 3.5614,
+        "signFlipRate": 0.23292,
+        "laneHalfLag": null,
+        "laneTroughLag": null
       }
     }
   ]

@@ -187,6 +187,9 @@ for (const r of result.runs) {
   if (r.display) {
     console.log(`     shade      : acrossHP ${f(r.display.acrossHighPass)}  alongHP ${f(r.display.alongHighPass)}  texelEnergy ${f(r.display.texelEnergy)}  |shade| mean ${f(r.display.meanAbs)} p95 ${f(r.display.p95Abs)} max ${f(r.display.maxAbs)}  signFlip ${f(r.display.signFlipRate, 3)}  gradCorr ${f(r.display.gradientCorr, 3)}`)
   }
+  if (r.film) {
+    console.log(`     film       : acrossHP ${f(r.film.acrossHighPass)}  alongHP ${f(r.film.alongHighPass)}  texelEnergy ${f(r.film.texelEnergy)}  signFlip ${f(r.film.signFlipRate, 3)}  lane halfLag ${r.film.laneHalfLag} trough ${r.film.laneTroughLag}`)
+  }
   console.log('')
 }
 

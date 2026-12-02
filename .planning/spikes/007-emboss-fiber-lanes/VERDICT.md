@@ -175,7 +175,7 @@ arms 0 vs 3 coupled:
 | Risk | Measured | Severity |
 |---|---|---|
 | **Speckle at 1-texel lanes** | sign-flip rate 0.187→0.172 (64 px), 0.149→0.136 (256 px), 0.114→0.113 (1024 px) — *lower*, not higher | none introduced |
-| **Moiré** | lane ratio field halfLag 2 (the lane period); no new periodic peak in the shade | none introduced |
+| **Moiré from the Fiber warp (artist-observed)** | isolation A–D on the reference scene: displacement on → film along-stroke energy **3.33**; off, same fibers → **2.07**; off + cells 0 → **1.74**; no fibers → 2.58 (paper). The perlin displacement (`uDisplaceAmp = BRISTLE_DISPLACE_AMP · fiberWarp`, gated by Pickup) warps the 1–2 px lattice; the wavy lanes compress/expand and interfere at display scale. Crops: `results/moire-{A,B,C,D}-strokes.png` | **pre-existing fiber law, not the coupling**; the `Fiber warp` row already lets the artist set it to 0 |
 | **Lane width vs the 1-texel tap** | lanes are 1.12 / 1.92 / 6.00 px at 64/256/1024 px (bristle count 256 cap); the central difference reads lane *edges*, not plateaus; the lane's optical amplitude is 5/255 high-pass vs a 28/255 global film shift | structural — the thread scale is a bristle-count/resolution property |
 | **Emboss loss** | shade energy ×0.93 (64), ×0.92 (256), ×1.00 (1024) default; ×0.91/0.89/1.00 raking | small negative |
 | **Sheen placement** | `specGate = smoothstep(0.05, 0.35, c)`; delivered relief peaks 0.0057 (1024 px) / 0.0476 (256 px, Emboss 5) / 0.0897 (scene) → sheen ~0 at the shipped band. Where it fires it is a thickness-gated **crest blob**, not a thread outline | the sheen does **not** ride the threads |
@@ -220,6 +220,12 @@ The **reference row is now closed and measured** (see §1a). The recreation in `
 matches the stroke scale and pigments but not the ribbon model; the side-by-side in
 `results/contact-sheet.html` is the artefact to review before choosing between (1) and the
 relief/sheen levers.
+
+**The moiré is orthogonal and already controllable.** The wavy lanes the artist saw are the
+shipped `fiberWarp` displacement warping the 1–2 px lattice (isolation A–D in §6). The
+`Fiber warp` row exists and 0 removes it today; the shipped acrylic default is 85. A coarser
+clump model (option 1) with a low warp would remove the moiré by construction. No engine
+change is needed for that row — only a default/UX decision.
 
 ## 8. Proposed live UAT rows
 

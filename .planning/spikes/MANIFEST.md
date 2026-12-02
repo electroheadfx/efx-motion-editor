@@ -202,6 +202,14 @@ the relief), **(2) the sheen depth gate**, **(3) a real Fiber relief depth**; th
 emboss tap scale, a relief-only coarser lattice, or a higher Emboss UI band. The
 side-by-side is `results/contact-sheet.html` / `results/refscene-{baseline,candidate}.png`.
 
+**Moiré isolation (2026-12-02, artist-observed).** The wavy lanes in the pink stroke are the
+shipped `fiberWarp` displacement warping the 1–2 px lattice, not the coupling: film
+along-stroke energy is 3.33 at warp 85, 2.07 at warp 0 (same fibers), 1.74 at warp 0 +
+cells 0, and 2.58 with no fibers (paper). The `Fiber warp` row already exposes the control
+(0 removes the moiré); the shipped acrylic default is 85. Crops
+`results/moire-{A,B,C,D}-strokes.png`; the coupling inherits the wavy lanes via `g.nearest`
+but does not create the artifact.
+
 ## Spikes
 
 | # | Idea | Name | Type | Validates | Verdict | Tags |

@@ -187,6 +187,13 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
    count is stable: ~13 ribbons over 161 px → pitch ≈ 12 px. The magenta stroke's gloss
    adds fine maxima, so its raw count (~31) overstates the ribbons — the blue is the
    clean measurement. Recorded so a future reader does not quote the 32-px harmonic.
+8. **The artist's moiré is the Fiber warp, not the coupling (isolation A–D).** With the
+   displacement on (`fiberWarp 85`), the film's along-stroke energy is 3.33; with warp 0,
+   same fibers, 2.07; with warp 0 and cells 0, 1.74; with no fibers, 2.58 (paper). The
+   perlin displacement of the 1–2 px lattice makes the lanes wander and interfere at
+   display scale. The `Fiber warp` row already exposes the control (0 removes it); the
+   shipped acrylic default is 85. The coupling inherits the wavy lanes via `g.nearest`
+   but does not create the moiré. Crops: `results/moire-{A,B,C,D}-strokes.png`.
 
 ## Results
 
@@ -202,6 +209,7 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
 | Q1 delta vs Fiber 0 | the added law is a delta | 2.506 vs 2.515 (shipped) vs 3.831 (no fibers) | negligible |
 | Reference, thread scale | match the competitor | competitor ~13 ribbons / 161 px (pitch ≈ 12 px); engine ~68–256 lanes / 70–490 px (≈1–2 px) | FAIL (structural) |
 | Reference, highlight contrast | match the competitor | competitor luma range 221/255 (specular); engine emboss p95 ≈ 9/255, max ≈ 33/255 | FAIL (structural) |
+| Moiré isolation (film) | displacement is the source | film along-stroke energy: warp 85 → 3.33; warp 0 → 2.07; warp 0 + cells 0 → 1.74; no fibers → 2.58 | warp is the source (pre-existing) |
 | Ladder, no artifacts | no speckle/moiré growth | sign-flip 0.187→0.172 (64), 0.149→0.136 (256), 0.114→0.113 (1024); shade energy 0.92–1.00× | PASS ✓ (no new artifacts) |
 | Arm rule | line only | line 0.314; +cells 0.309; +value 0.304; alongHP 0.0014/0.0012/0.0012 | line only |
 | Parameterisation | a decoupled row helps | contrast 0.336–0.338 vs automatic 0.309 vs shipped 0.336 | no visible gain |

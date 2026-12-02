@@ -1,0 +1,89 @@
+{
+  "gate": "scene",
+  "renderer": "WebKit WebGL",
+  "sheet": 512,
+  "brush": "bristle-acrylic",
+  "light": "default",
+  "runs": [
+    {
+      "label": "candidate",
+      "arms": 3,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "858ee815",
+        "white": "4d564f7f",
+        "relief": "08611b9b"
+      },
+      "reliefPeak": 0.06046,
+      "bristleCount": 116,
+      "strokeWidthPx": 332,
+      "bbox": {
+        "x0": 0,
+        "y0": 81,
+        "x1": 400,
+        "y1": 413
+      },
+      "core": {
+        "x0": 40,
+        "x1": 360,
+        "y0": 147,
+        "y1": 347
+      },
+      "relief": {
+        "mean": 0.006323,
+        "acrossHighPass": 0.00221,
+        "acrossHighPassNorm": 0.349,
+        "alongHighPass": 0.0006,
+        "acrossRangeMedian": 0.040039,
+        "acrossRangeNorm": 6.332,
+        "laneHalfLag": 20,
+        "laneTroughLag": null,
+        "corr": [
+          0.87,
+          0.843,
+          0.822,
+          0.806,
+          0.799,
+          0.783,
+          0.751,
+          0.722,
+          0.719,
+          0.692,
+          0.691,
+          0.673,
+          0.642,
+          0.622,
+          0.614,
+          0.571,
+          0.553,
+          0.538,
+          0.504,
+          0.473,
+          0.456,
+          0.433,
+          0.435,
+          0.416
+        ]
+      },
+      "display": {
+        "acrossHighPass": 1.4534,
+        "alongHighPass": 1.3177,
+        "texelEnergy": 0.6465,
+        "meanAbs": 2.0662,
+        "p95Abs": 9.667,
+        "maxAbs": 34,
+        "signFlipRate": 0.16713,
+        "gradientCorr": 0.0395
+      },
+      "film": {
+        "acrossHighPass": 10.14,
+        "alongHighPass": 1.7432,
+        "texelEnergy": 5.4634,
+        "signFlipRate": 0.25303,
+        "laneHalfLag": null,
+        "laneTroughLag": null
+      }
+    }
+  ]
+}

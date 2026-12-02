@@ -554,6 +554,15 @@ interface RunReport {
     signFlipRate: number
     gradientCorr: number | null
   } | null
+  /** The FILM's own texture (unshaded) — where the fiber lanes and their moiré live. */
+  readonly film: {
+    acrossHighPass: number
+    alongHighPass: number
+    texelEnergy: number
+    signFlipRate: number
+    laneHalfLag: number | null
+    laneTroughLag: number | null
+  } | null
 }
 
 function separator(): void { /* no-op: the probe page never scrolls */ }
@@ -638,6 +647,7 @@ function runOne(opts: RunOptions): RunOutput {
 
     let reliefMetrics: RunReport['relief'] = null
     let displayMetrics: RunReport['display'] = null
+    let filmMetrics: RunReport['film'] = null
     if (bbox && core) {
       const sum = (() => {
         let s = 0
@@ -677,6 +687,15 @@ function runOne(opts: RunOptions): RunOutput {
         signFlipRate: round(signFlipRate(shade, w, core, 1.0), 5),
         gradientCorr: (() => { const c = gradientCorr(relief.field, shade, w, core); return c === null ? null : round(c, 4) })(),
       }
+      const filmAuto = profileAutocorr(unshaded, w, core)
+      filmMetrics = {
+        acrossHighPass: round(acrossHighPass(unshaded, w, core), 4),
+        alongHighPass: round(alongHighPass(unshaded, w, core), 4),
+        texelEnergy: round(texelEnergy(unshaded, w, core), 4),
+        signFlipRate: round(signFlipRate(unshaded, w, core, 1.5), 5),
+        laneHalfLag: filmAuto.halfLag,
+        laneTroughLag: filmAuto.troughLag,
+      }
     }
 
     const it = engine as unknown as EngineInternals
@@ -701,6 +720,7 @@ function runOne(opts: RunOptions): RunOutput {
         core,
         relief: reliefMetrics,
         display: displayMetrics,
+        film: filmMetrics,
       },
       transparent,
       unshaded,
@@ -1008,11 +1028,22 @@ function runGate(): GateResult {
     runs.push(out.report)
     // The reference scene has two strokes plus a blob: a single centred crop
     // lands between them, so ship the whole sheet (the contact sheet shows it
-    // beside the reference at the same display width).
-    const composed = (QUERY.get('scene') ?? '') === 'refscene'
-      ? out.transparent
-      : composePng(out.transparent, [cropFor(out.report.bbox, SHEET, sizeDefault())])
-    pngs.sheet = composed.toDataURL('image/png')
+    // beside the reference at the same display width) plus 1:1 crops of each
+    // stroke, where the lane/moiré structure is judged.
+    if ((QUERY.get('scene') ?? '') === 'refscene') {
+      pngs.sheet = out.transparent.toDataURL('image/png')
+      const s = SHEET
+      const win = (y0: number, y1: number) => ({
+        x0: Math.round(s * 0.06), y0: Math.round(s * y0),
+        x1: Math.round(s * 0.94), y1: Math.round(s * y1),
+      })
+      pngs.strokes = panelPng([
+        { label: 'blue (x3)', canvas: out.transparent, win: win(0.58, 0.78), zoom: 3 },
+        { label: 'magenta (x3)', canvas: out.transparent, win: win(0.18, 0.38), zoom: 3 },
+      ]).toDataURL('image/png')
+    } else {
+      pngs.sheet = composePng(out.transparent, [cropFor(out.report.bbox, SHEET, sizeDefault())]).toDataURL('image/png')
+    }
     return { gate: GATE, renderer: renderer(FLAVOR), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
   }
 
