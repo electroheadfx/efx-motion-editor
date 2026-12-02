@@ -274,9 +274,14 @@ function isBrushResponsesPayload(payload: unknown): payload is BrushResponsesPay
 }
 
 /**
- * The STUDIO realm's one application path: drop a stale revision and every
- * malformed entry (valid siblings survive), adopt the payload revision, and
- * NEVER publish — the owner publishes. A malformed payload is refused whole.
+ * The STUDIO realm's application path: drop a stale revision, adopt the
+ * payload revision, and NEVER publish — the owner publishes.
+ *
+ * Layering: the production caller (`usePhysicsPaintParentBridge`) runs the
+ * strict `isPhysicPaintBrushResponsesPayload` guard FIRST, so a payload with
+ * any malformed entry is already refused whole there and never reaches this
+ * function. The per-entry filtering below only matters for direct/defensive
+ * callers; it cannot widen what the strict guard admits.
  */
 export function applyBrushResponsesPayload(payload: unknown): void {
   if (!isBrushResponsesPayload(payload)) return;
