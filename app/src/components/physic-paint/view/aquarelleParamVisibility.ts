@@ -248,12 +248,15 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     paint: 'all',
     hiddenForMedia: REFILL_HIDDEN,
   }),
+  // quick 261202-m70: the Water row is live on the Water tool too (one-row
+  // law). Its Paint-tab exposure and medium gate are unchanged.
   Object.freeze({
     key: 'water',
     label: 'Water',
     group: 'drying',
     paint: 'all',
     hiddenForMedia: ACRYLIC_HIDDEN,
+    water: true,
   }),
   Object.freeze({ key: 'dry', label: 'Dry speed', group: 'drying', paint: 'all', water: true }),
   // quick 261127-jox: HIDDEN (Emboss precedent). The legacy Feather amplitude

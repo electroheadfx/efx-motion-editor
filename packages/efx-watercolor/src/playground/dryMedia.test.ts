@@ -10,8 +10,9 @@
 //  stick to the gouache, pastel, graphite and acrylic responses;
 //  quick 261124-iq9 retires all but the acrylic family, and the
 //  2026-11-27 ruling makes Pen 1B a derivative of Gouache Round sharing
-//  ACRYLIC_RESPONSE_PHYSICS (roughness 0.4), so the dry path now covers
-//  the TWO surviving bristle responses while the smooth-path law still
+//  ACRYLIC_RESPONSE_PHYSICS (roughness 0.4). quick 261202-m70 adds the
+//  five new acrylic defaults on the same shared record, so the dry path
+//  now covers the SEVEN acrylic responses while the smooth-path law still
 //  covers the eleven watercolour presets.
 // ============================================================
 
@@ -19,9 +20,17 @@ import { describe, expect, it } from 'vitest';
 import { BRUSH_PRESETS, buildBrush } from './brushes';
 import { stampFS } from './shaders';
 
-// The preset table's order, restated: the surviving dry-bristle responses
-// whose roughness is above zero because both spread ACRYLIC_RESPONSE_PHYSICS.
-const DRY_IDS = ['bristle-round', 'pen'];
+// The preset table's order, restated: the seven dry-bristle responses whose
+// roughness is above zero because every one spreads ACRYLIC_RESPONSE_PHYSICS.
+const DRY_IDS = [
+  'bristle-round',
+  'bristle-acrylic',
+  'bristle-impasto-soft',
+  'bristle-impasto-hard',
+  'bristle-chalk',
+  'bristle-fiber-soft',
+  'pen',
+];
 
 describe('261027-gh9f dry media stamp law', () => {
   it('the stamp shader carries the per-dab dry threshold and tip jitter', () => {
@@ -35,10 +44,11 @@ describe('261027-gh9f dry media stamp law', () => {
   it('only the dry-bristle responses opt into the dry path, and buildBrush keeps the fields for replay', () => {
     const dry = BRUSH_PRESETS.filter((preset) => preset.roughness > 0);
     expect(dry.map((preset) => preset.id)).toEqual(DRY_IDS);
-    // quick 261124-iq9: no surviving preset declares stampJitter > 0 — both
-    // Medium responses spread ACRYLIC_RESPONSE_PHYSICS (roughness 0.4,
-    // artist's ruling 2026-11-27) and inherit the base jitter 0. The
-    // shader's jitter SUPPORT stays pinned by the source assertions above.
+    // quick 261124-iq9 / quick 261202-m70: no surviving preset declares
+    // stampJitter > 0 — every Medium response spreads ACRYLIC_RESPONSE_PHYSICS
+    // (roughness 0.4, artist's rulings 2026-11-27 / 2026-12-02) and inherits
+    // the base jitter 0. The shader's jitter SUPPORT stays pinned by the
+    // source assertions above.
     for (const id of DRY_IDS) {
       const preset = BRUSH_PRESETS.find((candidate) => candidate.id === id)!;
       const brush = buildBrush(preset);

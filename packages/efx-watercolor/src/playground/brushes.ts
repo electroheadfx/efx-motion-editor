@@ -32,6 +32,19 @@ export interface BrushDefaults {
   featherNoise?: number;
   featherFalloff?: number;
   emboss?: number;
+  /* quick 261202-m70: the six response values the earlier bags never named. */
+  edgeBlur?: number;
+  edgeBlurFalloff?: number;
+  fiberWarp?: number;
+  fiberLine?: number;
+  fiberCell?: number;
+  fiberValue?: number;
+  /**
+   * quick 261202-m70: the texture the pick BINDS — a bundled `wc/default-*`
+   * tip id, or null for the response's procedural tip. PRESENCE law: absent
+   * (undefined) leaves the current texture untouched; null clears it.
+   */
+  textureId?: string | null;
   /** `'#rrggbb'` pigment, landed through the Studio's one colour setter. */
   color?: string;
 }
@@ -297,15 +310,18 @@ function bristleTip(n: number, N: Noise): Float32Array {
  * predicate — the ONE place a bristle id is read as "this stroke runs the
  * per-bristle engine".
  *
- * A bristle response is `bristle-round` or `pen`, whatever tip it carries
- * (quick 261124-iq9 retires the flat sibling; its answer is now false and
- * the retired id replays through the shipped round fallback). D-27
- * originally made a picked texture the escape hatch OUT of the engine; the
- * UAT found the textured stroke was the one that looked best and was
- * bypassing the engine entirely. The texture tip now COMPOSES with the
- * gather (`tipMask` in BRISTLE_GATHER, gated by `uTipMix`), so a textured
- * bristle stroke runs the same carrier and the same one lerp as an
- * untextured one — the tip only bounds where the dab lands.
+ * quick 261202-m70: an EXPLICIT id list over the seven acrylic responses —
+ * Gouache Round, the five new defaults and the Pen. Never a group predicate:
+ * an unknown `bristle-` prefix must not sneak into the per-bristle engine.
+ * A response runs the engine whatever tip it carries (quick 261124-iq9
+ * retires the flat sibling; its answer is now false and the retired id
+ * replays through the shipped round fallback). D-27 originally made a
+ * picked texture the escape hatch OUT of the engine; the UAT found the
+ * textured stroke was the one that looked best and was bypassing the engine
+ * entirely. The texture tip now COMPOSES with the gather (`tipMask` in
+ * BRISTLE_GATHER, gated by `uTipMix`), so a textured bristle stroke runs
+ * the same carrier and the same one lerp as an untextured one — the tip
+ * only bounds where the dab lands.
  *
  * quick 261124-tje: Pen runs the per-bristle engine because Pickup and
  * Feather are bristle-only bindings; its procedural crisp tip composes with
@@ -314,8 +330,18 @@ function bristleTip(n: number, N: Noise): Float32Array {
  * Engine edit. (Declared after `bristleTip` on purpose: the tip-source pin
  * in brushes.test.ts matches the FIRST `*bristle*` function.)
  */
+const BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([
+  'bristle-round',
+  'bristle-acrylic',
+  'bristle-impasto-soft',
+  'bristle-impasto-hard',
+  'bristle-chalk',
+  'bristle-fiber-soft',
+  'pen',
+]);
+
 export function isBristleResponse(b: { id: string; textureId?: string | null }): boolean {
-  return b.id === 'bristle-round' || b.id === 'pen';
+  return BRISTLE_RESPONSE_IDS.has(b.id);
 }
 
 /* --------------------------------------------------------------- presets */
@@ -514,9 +540,148 @@ export const BRUSH_PRESETS: BrushPreset[] = [
   define({
     // 2026-11-27 (artist's live ruling): the acrylic family's response card
     // reads "Gouache Round" — distinct from the Medium group header.
+    // quick 261202-m70: the artist's fifteen-value Gouache bag; the
+    // response stays FIRST and procedural (textureId null clears any pick).
     id: 'bristle-round', name: 'Gouache Round', hint: 'Round acrylic brush with body: springy, loaded hairs',
     ...ACRYLIC_RESPONSE_PHYSICS,
-    defaults: { sizePx: 40, load: 100, pickup: 100, dry: 0, feather: 100 },
+    defaults: {
+      sizePx: 60,
+      opacity: 98,
+      grain: 30,
+      load: 100,
+      pickup: 85,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 30,
+      featherNoise: 5,
+      featherFalloff: 50,
+      fiberWarp: 4,
+      fiberLine: 35,
+      fiberCell: 5,
+      fiberValue: 10,
+      emboss: 1,
+      textureId: null,
+    },
+    tip: bristleTip,
+  }),
+  /* quick 261202-m70: the five new acrylic defaults, between Gouache Round
+   * and the Pen. Every one spreads the shared `ACRYLIC_RESPONSE_PHYSICS`
+   * record and the procedural bristle tip; only the id, name, hint and
+   * landing bag differ. The bags carry the artist's exact fifteen values
+   * plus the texture binding — the four bundled Wootha tips, or null. */
+  define({
+    id: 'bristle-acrylic', name: 'Acrylic brush', hint: 'Smooth acrylic flow with a clean, even edge',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    defaults: {
+      sizePx: 120,
+      opacity: 100,
+      grain: 50,
+      load: 50,
+      pickup: 100,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 50,
+      featherNoise: 60,
+      featherFalloff: 85,
+      fiberWarp: 85,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 2,
+      textureId: null,
+    },
+    tip: bristleTip,
+  }),
+  define({
+    id: 'bristle-impasto-soft', name: 'Impasto soft', hint: 'Soft impasto: thick paint, rounded ridges',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    defaults: {
+      sizePx: 160,
+      opacity: 100,
+      grain: 50,
+      load: 100,
+      pickup: 65,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 0,
+      featherNoise: 60,
+      featherFalloff: 100,
+      fiberWarp: 100,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 2,
+      textureId: 'wc/default-wootha-charcoal-017',
+    },
+    tip: bristleTip,
+  }),
+  define({
+    id: 'bristle-impasto-hard', name: 'Impasto hard', hint: 'Hard impasto: stiff peaks and deep texture',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    defaults: {
+      sizePx: 160,
+      opacity: 100,
+      grain: 50,
+      load: 100,
+      pickup: 50,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 0,
+      featherNoise: 100,
+      featherFalloff: 100,
+      fiberWarp: 100,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 3,
+      textureId: 'wc/default-wootha-charcoal-006',
+    },
+    tip: bristleTip,
+  }),
+  define({
+    id: 'bristle-chalk', name: 'Chalk', hint: 'Dry chalk: broken, grainy deposits',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    defaults: {
+      sizePx: 65,
+      opacity: 100,
+      grain: 50,
+      load: 100,
+      pickup: 50,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 0,
+      featherNoise: 75,
+      featherFalloff: 100,
+      fiberWarp: 100,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 2,
+      textureId: 'wc/default-wootha-charcoal-006',
+    },
+    tip: bristleTip,
+  }),
+  define({
+    id: 'bristle-fiber-soft', name: 'Fiber soft', hint: 'Soft fibers: streaked, brushed texture',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    defaults: {
+      sizePx: 100,
+      opacity: 100,
+      grain: 33,
+      load: 25,
+      pickup: 33,
+      edgeBlur: 50,
+      edgeBlurFalloff: 100,
+      dry: 10,
+      featherNoise: 0,
+      featherFalloff: 100,
+      fiberWarp: 31,
+      fiberLine: 20,
+      fiberCell: 10,
+      fiberValue: 20,
+      emboss: 0,
+      textureId: 'wc/default-wootha-050',
+    },
     tip: bristleTip,
   }),
   define({

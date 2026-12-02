@@ -24,6 +24,7 @@ import {
   aquarelleBrushMenuTarget,
   aquarellePaintCanonicalFromPx,
   aquarelleScriptRecordingEnabled,
+  aquarelleSelectedMediumId,
   aquarelleTextureMenuAnchor,
   aquarelleTextureMenuOpen,
   applyAquarelleMedium,
@@ -100,6 +101,13 @@ function childrenOf(node: unknown): unknown[] {
   // components (SliderStepper) must not be expanded — they need hook state.
   const children = vnode.props?.children;
   return [vnode, ...childrenOf(children)];
+}
+
+/** The `id` props of the slider controls this bar renders, in DOM order. */
+function controlIds(node: unknown): string[] {
+  return childrenOf(node)
+    .map((child) => (child as AnyVNode).props?.id)
+    .filter((id): id is string => typeof id === 'string');
 }
 
 function findByAria(tree: AnyVNode, label: string): AnyVNode {
@@ -547,15 +555,18 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
     for (const mount of mounts) expect(mount).toContain('disabled={disabled}');
   });
 
-  it('renders the brush pill but no tool settings for Water and Pen', () => {
-    for (const tool of ['water', 'pen'] as const) {
+  it('renders the brush pill but no tool settings for Pen', () => {
+    // quick 261202-m70 retargeted this pin: Water used to share the
+    // no-settings assertion; it now owns its own cluster (asserted below), so
+    // the retargeted literal covers Pen alone.
+    for (const tool of ['pen'] as const) {
       setAquarelleTool(tool);
       try {
         const tree = renderTopBar(baseTopBarProps());
         const nodes = childrenOf(tree) as AnyVNode[];
         // quick-261112: the cluster shell always renders; the tool SETTINGS
         // leave the DOM. 261130-gto: the action quartet lives in the canvas
-        // action stack now, so the shell is empty for Water and Pen.
+        // action stack now, so the shell is empty for Pen.
         const primary = nodes.find((node) => node.props?.class === 'physics-paint-topbar-primary');
         expect(primary, `${tool} keeps the primary shell`).toBeDefined();
         const primaryDesc = childrenOf(primary) as AnyVNode[];
@@ -578,6 +589,99 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
       } finally {
         setAquarelleTool('brush');
       }
+    }
+  });
+
+  // quick 261202-m70 (locked CONTEXT law 2): the Water tool owns the bar and
+  // renders EXACTLY Brush size, Flow, Bleed, Edges. The Water row itself is
+  // Paint-tab-only, so the bar's Water slider is suppressed for this tool.
+  it('renders exactly Brush size, Flow, Bleed, Edges for the Water tool', () => {
+    setAquarelleTool('water');
+    try {
+      const tree = renderTopBar(baseTopBarProps());
+      const ids = controlIds(tree);
+      expect(ids).toEqual([
+        'physics-brush-size',
+        'physics-aquarelle-flow',
+        'physics-aquarelle-bleed',
+        'physics-aquarelle-edges',
+      ]);
+      for (const forbidden of [
+        'physics-aquarelle-water',
+        'physics-aquarelle-pickup',
+        'physics-aquarelle-opacity',
+        'physics-aquarelle-feather-noise',
+        'physics-aquarelle-emboss',
+        'physics-aquarelle-pigment',
+      ]) {
+        expect(ids, `Water must not render ${forbidden}`).not.toContain(forbidden);
+      }
+      // The Water pill keeps the brush response (never a tool-less shell).
+      const pill = findPill(tree);
+      expect(pill, 'Water keeps the brush pill').toBeDefined();
+      expect(pill!.props?.tool).toBe('brush');
+    } finally {
+      setAquarelleTool('brush');
+    }
+  });
+
+  // The one-row law: adding Water to the bar must leave every other tool's
+  // cluster byte-identical. Watercolor keeps Water + Edges (never Flow/Bleed);
+  // the acrylic Brush keeps its bristle knobs and no fluid row.
+  it('keeps Watercolor and Brush clusters unchanged by the Water addition', () => {
+    setAquarelleTool('watercolor');
+    aquarelleSelectedMediumId.value = 'watercolor';
+    try {
+      const watercolorIds = controlIds(renderTopBar(baseTopBarProps()));
+      expect(watercolorIds).toEqual([
+        'physics-brush-size',
+        'physics-aquarelle-pigment',
+        'physics-aquarelle-water',
+        'physics-aquarelle-edges',
+      ]);
+      expect(watercolorIds).not.toContain('physics-aquarelle-flow');
+      expect(watercolorIds).not.toContain('physics-aquarelle-bleed');
+    } finally {
+      setAquarelleTool('brush');
+      aquarelleSelectedMediumId.value = 'acrylic';
+    }
+    const brushIds = controlIds(renderTopBar(baseTopBarProps()));
+    expect(brushIds).toEqual([
+      'physics-brush-size',
+      'physics-aquarelle-pickup',
+      'physics-aquarelle-opacity',
+      'physics-aquarelle-feather-noise',
+      'physics-aquarelle-emboss',
+    ]);
+    for (const forbidden of [
+      'physics-aquarelle-water',
+      'physics-aquarelle-flow',
+      'physics-aquarelle-bleed',
+      'physics-aquarelle-edges',
+      'physics-aquarelle-pigment',
+    ]) {
+      expect(brushIds, `Brush + acrylic must not render ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  it('keeps the Eraser cluster untouched by the Water addition', () => {
+    setAquarelleTool('lift');
+    try {
+      const tree = renderTopBar(baseTopBarProps());
+      const ids = controlIds(tree);
+      expect(ids).toContain('physics-lift-size');
+      expect(ids).toContain('physics-lift-strength');
+      for (const forbidden of [
+        'physics-brush-size',
+        'physics-aquarelle-flow',
+        'physics-aquarelle-bleed',
+        'physics-aquarelle-water',
+        'physics-aquarelle-edges',
+      ]) {
+        expect(ids, `Eraser must not render ${forbidden}`).not.toContain(forbidden);
+      }
+    } finally {
+      setAquarelleTool('brush');
     }
   });
 
@@ -752,8 +856,14 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     // 261027-klx: one module — no branch gate.
     expect(body).not.toContain('isWatercolor');
     // Every optional knob is gated through the shared row law (one import +
-    // seven call sites).
-    expect(body.split('isAquarelleParamRowVisible').length - 1).toBe(8);
+    // nine call sites; quick 261202-m70 added the Flow/Bleed gates).
+    expect(body.split('isAquarelleParamRowVisible').length - 1).toBe(10);
+    // quick 261202-m70: the Water tool's own bar — Flow and Bleed resolve
+    // through the SAME selector (no hand-rolled medium gate).
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'flow')");
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'bleed')");
+    expect(body).toContain("setAquarelleParam('flow'");
+    expect(body).toContain("setAquarelleParam('bleed'");
     // Optional knobs carry the query-hidden classes.
     expect(body).toContain('physics-paint-topbar-optional-edges');
   });

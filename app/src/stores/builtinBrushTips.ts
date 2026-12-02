@@ -105,8 +105,12 @@ async function fetchBuiltinMask(file: string): Promise<Uint8Array | null> {
   }
 }
 
-/** The bundled asset namespace: never the machine library's `wc/custom-*`. */
-function isValidBundledId(id: string): boolean {
+/**
+ * The bundled asset namespace: never the machine library's `wc/custom-*`.
+ * quick 261202-m70: exported as the portable-tip gate for saved responses —
+ * a saved brush response may bind only a tip every machine ships.
+ */
+export function isBundledBrushTipId(id: string): boolean {
   return id.startsWith('wc/default-') && !id.startsWith('wc/custom-');
 }
 
@@ -126,7 +130,7 @@ async function loadOnce(port: BuiltinTipMaskPort): Promise<BuiltinBrushTipsLoadR
       const id = typeof record?.id === 'string' ? record.id : '';
       const name = typeof record?.name === 'string' ? record.name : '';
       const file = typeof record?.file === 'string' ? record.file : '';
-      if (!isValidBundledId(id) || name.length === 0 || file.length === 0 || seen.has(id)) {
+      if (!isBundledBrushTipId(id) || name.length === 0 || file.length === 0 || seen.has(id)) {
         console.warn('[builtinBrushTips] skipping a malformed manifest entry', item);
         skipped.push(id.length > 0 ? id : file);
         continue;

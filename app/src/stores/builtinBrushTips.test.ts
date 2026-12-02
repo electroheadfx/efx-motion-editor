@@ -16,6 +16,9 @@
  *   5. The strip's ONE ordering law: Default -> the 22 bundled tips -> the
  *      user's machine-library imports (the exported `textureEntries`).
  *   6. Both boot branches await `loadBuiltinBrushTips` before the first render.
+ *   7. quick 261202-m70: the exported `isBundledBrushTipId` is the saved-
+ *      response gate — it accepts only the portable `wc/default-*` tips and
+ *      rejects the machine-library prefix, a bare `default` and the empty id.
  *
  * Node-safe by construction: the loader takes an injected port, so no fetch,
  * Blob or DOM is touched here.
@@ -35,6 +38,7 @@ import manifest from '../assets/brush-tips/manifest.json';
 import {
   builtinBrushTips,
   builtinMaskEntries,
+  isBundledBrushTipId,
   loadBuiltinBrushTips,
   resetBuiltinBrushTips,
   type BuiltinTipMaskPort,
@@ -211,6 +215,17 @@ describe('builtinBrushTips — the load', () => {
     expect(calls, 'one port call per manifest file in total').toHaveLength(22);
     expect(builtinBrushTips.value).toBe(tipsAfterFirst);
     expect(builtinMaskEntries()).toBe(entriesAfterFirst);
+  });
+});
+
+describe('builtinBrushTips — the saved-response tip gate (quick 261202-m70)', () => {
+  it('accepts a bundled wc/default-* tip and rejects everything else', () => {
+    expect(isBundledBrushTipId('wc/default-wootha-050')).toBe(true);
+    expect(isBundledBrushTipId(manifest.tips[0]!.id)).toBe(true);
+    expect(isBundledBrushTipId(manifest.tips[manifest.tips.length - 1]!.id)).toBe(true);
+    expect(isBundledBrushTipId('wc/custom-0123456789abcdef0123456789abcdef')).toBe(false);
+    expect(isBundledBrushTipId('default')).toBe(false);
+    expect(isBundledBrushTipId('')).toBe(false);
   });
 });
 

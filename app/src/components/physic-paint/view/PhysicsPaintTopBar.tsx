@@ -490,21 +490,34 @@ export function PhysicsPaintTopBar({
   // water/edges/grain) do not describe an eraser stroke.
   const activeTool = aquarelleActiveTool.value;
   const liftStrength = aquarelleParams.value.lift;
-  // 261029-hy2: only the paint tools (Brush, and quick 261121-mtu's
-  // Watercolor) and the Eraser own top-bar settings. Water and Pen REMOVE the
+  // 261029-hy2 / quick 261202-m70: the paint tools (Brush, quick 261121-mtu's
+  // Watercolor and Water) and the Eraser own top-bar settings. Pen REMOVES the
   // cluster from the DOM (not merely disable it) — an empty flex: 1 1 auto box
   // would still eat the bar's remaining width. 'watercolor' is a paint tool
   // with the brush family: without it the Size slider would vanish while
-  // painting watercolor.
+  // painting watercolor. Water now owns the bar (Size, Flow, Bleed, Edges);
+  // its size slider is the Water-150 default writer.
   const toolOwnsSettings =
-    activeTool === 'brush' || activeTool === 'watercolor' || activeTool === 'lift';
+    activeTool === 'brush' ||
+    activeTool === 'watercolor' ||
+    activeTool === 'water' ||
+    activeTool === 'lift';
   // 2026-11-27 (artist's live ruling): EVERY top-bar paint knob is gated by
   // the SAME row law the Paint panel renders, so a row the panel hides can
   // never keep a dead top-bar slider alive. For the Medium (acrylic) context
   // that means Water, Edges, Pigment and Grain leave the bar, while Pickup,
   // Opacity, Feather noise and Emboss render. Pigment is the Watercolor
   // context's knob — Emboss belongs to the Medium context.
-  const waterRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'water');
+  // quick 261202-m70: the Water tool's cluster is exactly Brush size, Flow,
+  // Bleed, Edges. Flow and Bleed stay on the shared row law; the Water slider
+  // is explicitly suppressed for the Water tool (that row is Paint-tab-only).
+  const waterToolActive = activeTool === 'water';
+  const waterRowVisible =
+    !waterToolActive && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'water');
+  const flowRowVisible =
+    waterToolActive && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'flow');
+  const bleedRowVisible =
+    waterToolActive && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'bleed');
   const pickupRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'pickup');
   const opacityRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade');
   const featherNoiseRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'featherNoise');
@@ -621,6 +634,38 @@ export function PhysicsPaintTopBar({
               disabled={disabled}
               class="physics-paint-topbar-size"
             />
+            {/* quick 261202-m70: the Water tool's two fluid knobs — the same
+                `flow` / `bleed` keys the Watercolor context writes, gated by
+                the shared row law plus `waterToolActive` so every other
+                context's bar stays byte-identical. */}
+            {flowRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-flow"
+                label="Flow"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.flow}
+                onChange={(value) => setAquarelleParam('flow', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('flow', value);
+                }}
+                disabled={disabled}
+              />
+            )}
+            {bleedRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-bleed"
+                label="Bleed"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.bleed}
+                onChange={(value) => setAquarelleParam('bleed', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('bleed', value);
+                }}
+                disabled={disabled}
+              />
+            )}
             {/* 2026-11-27 (artist's live ruling): Pigment stays in Paint &
                 reservoir — the Medium bar carries its bristle knobs instead.
                 Pickup is the carrier/gather rate; Opacity is the `edgeFade`

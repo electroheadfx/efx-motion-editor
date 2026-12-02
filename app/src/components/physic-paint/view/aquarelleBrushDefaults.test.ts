@@ -1,26 +1,34 @@
 // ============================================================
 //  quick 261124-tje — the per-response LANDING BAG seam.
+//  quick 261202-m70 — the six response bags and the texture axis.
 //
 //  Laws pinned here:
-//   1. Applying Gouache's bag (`bristle-round`) is ONE compare-
-//      then-write spread: size from 40 px, load 100, pickup 100,
-//      dry 0, feather 100 — never lift, never an unnamed key.
-//   2. Applying Pen 1B's bag lands size from 10 px, grain 25,
+//   1. Applying Gouache Round's bag (`bristle-round`) is ONE
+//      compare-then-write spread: the fifteen artist values — size
+//      from 60 px, opacity 98 (stored edgeFade 2), grain 30, load
+//      100, pickup 85, edge blur 0, edge falloff 50, dry 30,
+//      feather noise 5, feather falloff 50, fibers 4 / 35 / 5 / 10,
+//      emboss 1 — plus the procedural texture (null, clears);
+//      never lift, never feather, never an unnamed key.
+//   2. Every one of the six response bags lands its exact fifteen
+//      values and its texture binding (`bristle-acrylic`, Impasto
+//      soft/hard, Chalk and Fiber soft included).
+//   3. Applying Pen 1B's bag lands size from 10 px, grain 25,
 //      load 100, pickup 0, opacity 100 (stored edgeFade 0), dry 0,
-//      feather 100 (Gouache Round's, since the response derives from
-//      it), feather noise 60, feather falloff 0, emboss 0, and its
-//      #333537 pigment lands through the registered colour sink
-//      exactly once.
-//   3. The colour sink mirrors the lift-preview contract: last
+//      feather 100, feather noise 60, feather falloff 0, emboss 0,
+//      its #333537 pigment through the registered colour sink
+//      exactly once — and NO texture key, so a selected texture
+//      stays untouched.
+//   4. The colour sink mirrors the lift-preview contract: last
 //      registration wins and a stale unregister clears nothing.
-//   4. A bagless preset ('round') and an unknown id are TOTAL
-//      no-ops — zero bag writes, zero sink calls.
-//   5. Order law: the medium record lands FIRST, the bag LAST, so
-//      the bag's four keys win; the record alone keeps dry 70 /
-//      feather 85.
-//   6. The bag is compile-time-only: neither the record snapshot
+//   5. A bagless preset ('round') and an unknown id are TOTAL
+//      no-ops — zero bag writes, zero sink calls, no texture write.
+//   6. Order law: the medium record lands FIRST, the bag LAST; the
+//      record alone keeps dry 70 / feather 85, the bag lands dry 30
+//      and the record's feather 85 stays (no bag names feather).
+//   7. The bag is compile-time-only: neither the record snapshot
 //      nor the stroke payload exposes a `defaults` property.
-//   7. The Studio registers `handleActiveColorChanged` as the sink
+//   8. The Studio registers `handleActiveColorChanged` as the sink
 //      inside an effect that returns the unregister, and lands the
 //      active brush's bag ONE-SHOT after the first positive
 //      working-height report.
@@ -54,19 +62,153 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STUDIO_PATH = resolve(HERE, '..', 'PhysicsPaintStudio.tsx');
 
-/** The other medium keys a bag never touches. */
+/** The other medium keys no bag touches. */
 const OTHER_MEDIUM_KEYS = [
   'water',
   'flow',
   'bleed',
   'edge',
-  'granulation',
   'viscosity',
   'body',
-  'emboss',
   'refill',
   'wetSeconds',
 ] as const;
+
+/**
+ * quick 261202-m70: the six response bags, exactly as the artist
+ * specified them (display values; opacity inverts into `edgeFade`,
+ * sizePx converts through the ONE px law). `textureId` null is the
+ * procedural tip; a string binds that bundled Wootha tip.
+ */
+interface ExpectedBag {
+  sizePx: number;
+  opacity: number;
+  grain: number;
+  pigment: number;
+  pickup: number;
+  edgeBlur: number;
+  edgeBlurFalloff: number;
+  dry: number;
+  featherNoise: number;
+  featherFalloff: number;
+  fiberWarp: number;
+  fiberLine: number;
+  fiberCell: number;
+  fiberValue: number;
+  emboss: number;
+  textureId: string | null;
+}
+
+const SIX_BAGS: Record<string, ExpectedBag> = {
+  'bristle-round': {
+    sizePx: 60,
+    opacity: 98,
+    grain: 30,
+    pigment: 100,
+    pickup: 85,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 30,
+    featherNoise: 5,
+    featherFalloff: 50,
+    fiberWarp: 4,
+    fiberLine: 35,
+    fiberCell: 5,
+    fiberValue: 10,
+    emboss: 1,
+    textureId: null,
+  },
+  'bristle-acrylic': {
+    sizePx: 120,
+    opacity: 100,
+    grain: 50,
+    pigment: 50,
+    pickup: 100,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 50,
+    featherNoise: 60,
+    featherFalloff: 85,
+    fiberWarp: 85,
+    fiberLine: 0,
+    fiberCell: 0,
+    fiberValue: 0,
+    emboss: 2,
+    textureId: null,
+  },
+  'bristle-impasto-soft': {
+    sizePx: 160,
+    opacity: 100,
+    grain: 50,
+    pigment: 100,
+    pickup: 65,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 0,
+    featherNoise: 60,
+    featherFalloff: 100,
+    fiberWarp: 100,
+    fiberLine: 0,
+    fiberCell: 0,
+    fiberValue: 0,
+    emboss: 2,
+    textureId: 'wc/default-wootha-charcoal-017',
+  },
+  'bristle-impasto-hard': {
+    sizePx: 160,
+    opacity: 100,
+    grain: 50,
+    pigment: 100,
+    pickup: 50,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 0,
+    featherNoise: 100,
+    featherFalloff: 100,
+    fiberWarp: 100,
+    fiberLine: 0,
+    fiberCell: 0,
+    fiberValue: 0,
+    emboss: 3,
+    textureId: 'wc/default-wootha-charcoal-006',
+  },
+  'bristle-chalk': {
+    sizePx: 65,
+    opacity: 100,
+    grain: 50,
+    pigment: 100,
+    pickup: 50,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 0,
+    featherNoise: 75,
+    featherFalloff: 100,
+    fiberWarp: 100,
+    fiberLine: 0,
+    fiberCell: 0,
+    fiberValue: 0,
+    emboss: 2,
+    textureId: 'wc/default-wootha-charcoal-006',
+  },
+  'bristle-fiber-soft': {
+    sizePx: 100,
+    opacity: 100,
+    grain: 33,
+    pigment: 25,
+    pickup: 33,
+    edgeBlur: 50,
+    edgeBlurFalloff: 100,
+    dry: 10,
+    featherNoise: 0,
+    featherFalloff: 100,
+    fiberWarp: 31,
+    fiberLine: 20,
+    fiberCell: 10,
+    fiberValue: 20,
+    emboss: 0,
+    textureId: 'wc/default-wootha-050',
+  },
+};
 
 const unregisters: Array<() => void> = [];
 
@@ -137,18 +279,33 @@ afterEach(() => {
   resetState();
 });
 
-describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
-  it('lands one spread of size/load/pickup/dry/feather and touches nothing else', () => {
+describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
+  it('lands the fifteen values plus the procedural texture and touches nothing else', () => {
     aquarelleParams.value = { ...aquarelleParams.value, lift: 55 };
+    aquarelleSelectedTextureId.value = 'wc/default-wootha-050';
     const writeCount = countBagWrites();
     applyAquarelleBrushDefaults('bristle-round');
     writeCount.stop();
     expect(writeCount.count(), 'one compare-then-write spread').toBe(1);
-    expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(40));
+    expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(60));
+    expect(aquarelleParams.value.edgeFade, 'Opacity 98 is stored as transparency 2').toBe(2);
+    expect(aquarelleParams.value.granulation).toBe(30);
     expect(aquarelleParams.value.load).toBe(100);
-    expect(aquarelleParams.value.pickup).toBe(100);
-    expect(aquarelleParams.value.dry).toBe(0);
-    expect(aquarelleParams.value.feather).toBe(100);
+    expect(aquarelleParams.value.pickup).toBe(85);
+    expect(aquarelleParams.value.edgeBlur).toBe(0);
+    expect(aquarelleParams.value.edgeBlurFalloff).toBe(50);
+    expect(aquarelleParams.value.dry).toBe(30);
+    expect(aquarelleParams.value.featherNoise).toBe(5);
+    expect(aquarelleParams.value.featherFalloff).toBe(50);
+    expect(aquarelleParams.value.fiberWarp).toBe(4);
+    expect(aquarelleParams.value.fiberLine).toBe(35);
+    expect(aquarelleParams.value.fiberCell).toBe(5);
+    expect(aquarelleParams.value.fiberValue).toBe(10);
+    expect(aquarelleParams.value.emboss).toBe(1);
+    expect(aquarelleParams.value.feather, 'the bag names no feather').toBe(
+      DEFAULT_AQUARELLE_PARAMS.feather,
+    );
+    expect(aquarelleSelectedTextureId.value, 'Gouache Round is procedural').toBeNull();
     expect(aquarelleParams.value.lift, 'the bag never moves lift').toBe(55);
     for (const key of OTHER_MEDIUM_KEYS) {
       expect(aquarelleParams.value[key], `bag never writes ${key}`).toBe(
@@ -160,7 +317,57 @@ describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
     applyAquarelleBrushDefaults('bristle-round');
     second.stop();
     expect(second.count(), 'a repeated bag writes nothing').toBe(0);
-    expect(aquarelleParams.value.dry, 'the bag is still applied').toBe(0);
+    expect(aquarelleParams.value.dry, 'the bag is still applied').toBe(30);
+  });
+});
+
+describe('the six response bags (quick 261202-m70)', () => {
+  for (const [id, bag] of Object.entries(SIX_BAGS)) {
+    it(`${id} lands its exact fifteen values and its texture binding`, () => {
+      aquarelleSelectedTextureId.value = 'wc/custom-preexisting';
+      applyAquarelleBrushDefaults(id);
+      expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(bag.sizePx));
+      expect(aquarelleParams.value.edgeFade, 'opacity inverts into edgeFade').toBe(
+        100 - bag.opacity,
+      );
+      expect(aquarelleParams.value.granulation).toBe(bag.grain);
+      expect(aquarelleParams.value.load).toBe(bag.pigment);
+      expect(aquarelleParams.value.pickup).toBe(bag.pickup);
+      expect(aquarelleParams.value.edgeBlur).toBe(bag.edgeBlur);
+      expect(aquarelleParams.value.edgeBlurFalloff).toBe(bag.edgeBlurFalloff);
+      expect(aquarelleParams.value.dry).toBe(bag.dry);
+      expect(aquarelleParams.value.featherNoise).toBe(bag.featherNoise);
+      expect(aquarelleParams.value.featherFalloff).toBe(bag.featherFalloff);
+      expect(aquarelleParams.value.fiberWarp).toBe(bag.fiberWarp);
+      expect(aquarelleParams.value.fiberLine).toBe(bag.fiberLine);
+      expect(aquarelleParams.value.fiberCell).toBe(bag.fiberCell);
+      expect(aquarelleParams.value.fiberValue).toBe(bag.fiberValue);
+      expect(aquarelleParams.value.emboss).toBe(bag.emboss);
+      expect(aquarelleSelectedTextureId.value, `${id} texture`).toBe(bag.textureId);
+      expect(aquarelleParams.value.feather, 'no bag names feather').toBe(
+        DEFAULT_AQUARELLE_PARAMS.feather,
+      );
+      expect(aquarelleParams.value.lift, 'no bag names lift').toBe(
+        DEFAULT_AQUARELLE_PARAMS.lift,
+      );
+    });
+  }
+});
+
+describe('the texture binding law (quick 261202-m70)', () => {
+  it('a bag naming a texture binds it; a bag naming null clears it', () => {
+    aquarelleSelectedTextureId.value = 'wc/custom-abc123';
+    applyAquarelleBrushDefaults('bristle-impasto-soft');
+    expect(aquarelleSelectedTextureId.value).toBe('wc/default-wootha-charcoal-017');
+    aquarelleSelectedTextureId.value = 'wc/default-wootha-050';
+    applyAquarelleBrushDefaults('bristle-round');
+    expect(aquarelleSelectedTextureId.value, 'null clears to procedural').toBeNull();
+  });
+
+  it('a bag without the texture key leaves a selected custom texture untouched', () => {
+    aquarelleSelectedTextureId.value = 'wc/custom-keepme';
+    applyAquarelleBrushDefaults('pen');
+    expect(aquarelleSelectedTextureId.value).toBe('wc/custom-keepme');
   });
 });
 
@@ -176,7 +383,7 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     expect(aquarelleParams.value.pickup).toBe(0);
     expect(aquarelleParams.value.edgeFade, 'Opacity 100 is stored as transparency 0').toBe(0);
     expect(aquarelleParams.value.dry).toBe(0);
-    expect(aquarelleParams.value.feather, 'Gouache Round derives the shared Feather').toBe(100);
+    expect(aquarelleParams.value.feather, 'the pen bag names feather 100').toBe(100);
     expect(aquarelleParams.value.featherNoise).toBe(60);
     expect(aquarelleParams.value.featherFalloff).toBe(0);
     expect(aquarelleParams.value.emboss).toBe(0);
@@ -221,6 +428,7 @@ describe('the brush-defaults colour sink lifecycle', () => {
 
 describe('the bagless no-op paths', () => {
   it('a bagless preset and an unknown id write nothing and call no sink', () => {
+    aquarelleSelectedTextureId.value = 'wc/custom-keepme';
     const colors: string[] = [];
     registerSink((color) => colors.push(color));
     const writeCount = countBagWrites();
@@ -230,20 +438,23 @@ describe('the bagless no-op paths', () => {
     writeCount.stop();
     expect(writeCount.count(), 'a bagless pick is a total no-op').toBe(0);
     expect(colors, 'no sink call without a bag colour').toEqual([]);
+    expect(aquarelleSelectedTextureId.value, 'no texture write without a bag').toBe(
+      'wc/custom-keepme',
+    );
   });
 });
 
 describe('the ordering law — record first, bag last', () => {
-  it('the record alone keeps dry 70 / feather 85; the bag then wins', () => {
+  it('the record alone keeps dry 70 / feather 85; the bag then wins dry only', () => {
     applyAquarelleMedium('acrylic');
     expect(aquarelleParams.value.dry, 'the acrylic record').toBe(70);
     expect(aquarelleParams.value.feather, 'the acrylic record').toBe(85);
 
     applyAquarelleBrushDefaults('bristle-round');
-    expect(aquarelleParams.value.dry, 'the bag lands last').toBe(0);
-    expect(aquarelleParams.value.feather, 'the bag lands last').toBe(100);
+    expect(aquarelleParams.value.dry, 'the bag lands last').toBe(30);
+    expect(aquarelleParams.value.feather, 'no bag names feather — the record stays').toBe(85);
     expect(aquarelleParams.value.load).toBe(100);
-    expect(aquarelleParams.value.pickup).toBe(100);
+    expect(aquarelleParams.value.pickup).toBe(85);
   });
 });
 

@@ -60,7 +60,11 @@ const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|f
 // `uSmear` (gather) are the only bindings, so the fluid row is dead and the
 // watercolor context hides it. 2026-11-27: Grain is a fixed Paint-tab row.
 const P_W = 'viscosity|load|water|dry|flow|bleed|edge';
-const W_KEYS = 'viscosity|dry|flow|bleed|edge';
+// quick 261202-m70: the Water tool gains its REAL `water` row — the engine
+// reads `P.water` in its own dab loop (Engine.ts:3632-3634), so the row is
+// live and the fluid set becomes six rows. The top bar shows only Brush size,
+// Flow, Bleed and Edges (the Water row stays Paint-tab-only).
+const W_KEYS = 'viscosity|water|dry|flow|bleed|edge';
 const L_KEYS = 'lift';
 
 function keys(rows: readonly AquarelleParamRow[]): string {
@@ -116,11 +120,11 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 13, P-W 7, W 5, L 1', () => {
+  it('reproduces the gated row counts: P-A 13, P-W 7, W 6, L 1', () => {
     expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(13);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
-    expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(5);
-    expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(5);
+    expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
+    expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
     expect(visibleAquarelleParamRows('lift', 'watercolor'), 'L').toHaveLength(1);
     expect(visibleAquarelleParamRows('lift', 'acrylic'), 'L (acrylic)').toHaveLength(1);
   });
@@ -457,6 +461,24 @@ describe('the shared row selector — isAquarelleParamRowVisible', () => {
       true,
     );
     expect(isAquarelleParamRowVisible('lift', 'acrylic', 'lift'), 'the Eraser shows Lift').toBe(true);
+  });
+
+  // quick 261202-m70: the Water tool exposes its real fluid set. `water` is
+  // live (the engine reads `P.water` in the Water dab loop) and joins the
+  // Water context; the acrylic-only paint rows stay out.
+  it('shows the Water row for the Water tool and hides it from the paint tools', () => {
+    for (const medium of MEDIA) {
+      expect(isAquarelleParamRowVisible('water', medium, 'water'), `water + ${medium}`).toBe(true);
+    }
+    expect(isAquarelleParamRowVisible('brush', 'watercolor', 'water'), 'brush + watercolor').toBe(
+      true,
+    );
+    expect(isAquarelleParamRowVisible('brush', 'acrylic', 'water'), 'brush + acrylic').toBe(false);
+    for (const key of ['load', 'pickup', 'edgeFade', 'featherNoise', 'emboss'] as const) {
+      expect(isAquarelleParamRowVisible('water', 'watercolor', key), `water hides ${key}`).toBe(
+        false,
+      );
+    }
   });
 
   it('hides Viscosity for Brush + acrylic and keeps it for Brush + watercolor and the Water tool', () => {

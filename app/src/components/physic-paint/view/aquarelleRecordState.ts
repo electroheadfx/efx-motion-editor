@@ -327,12 +327,18 @@ export function applyAquarelleMedium(id: string): void {
  * id alone.
  *
  * ORDERING LAW: the medium RECORD lands first and this bag LAST, so the bag's
- * keys win over a disagreeing record (the acrylic record's dry 70 / feather 85
- * become the Gouache bag's 0 / 100). `size` is the visible Brush size in px on
- * the table, converted through the ACTIVE response so the landed value matches
- * the visible slider by construction. ONE compare-then-write spread; `lift`
+ * keys win over a disagreeing record (the acrylic record's dry 70 becomes the
+ * Gouache bag's 30, while its feather 85 stays — no bag names feather).
+ * `size` is the visible Brush size in px on the table, converted through the
+ * ACTIVE response so the landed value matches the visible slider by
+ * construction. ONE compare-then-write spread over the six bag groups; `lift`
  * and every key the bag does not name are never touched. A colour, when the
  * bag names one, lands through the Studio's registered colour sink.
+ *
+ * TEXTURE PRESENCE LAW (quick 261202-m70): `bag.textureId` binds through the
+ * compare-then-write texture setter only when the KEY IS PRESENT — a string
+ * binds that bundled tip, null clears to procedural, and an absent key
+ * leaves the current texture untouched (the Pen bag names none).
  */
 export function applyAquarelleBrushDefaults(presetId: string | null): void {
   if (presetId === null) return;
@@ -351,12 +357,19 @@ export function applyAquarelleBrushDefaults(presetId: string | null): void {
   if (bag.feather !== undefined) partial.feather = bag.feather;
   if (bag.featherNoise !== undefined) partial.featherNoise = bag.featherNoise;
   if (bag.featherFalloff !== undefined) partial.featherFalloff = bag.featherFalloff;
+  if (bag.edgeBlur !== undefined) partial.edgeBlur = bag.edgeBlur;
+  if (bag.edgeBlurFalloff !== undefined) partial.edgeBlurFalloff = bag.edgeBlurFalloff;
+  if (bag.fiberWarp !== undefined) partial.fiberWarp = bag.fiberWarp;
+  if (bag.fiberLine !== undefined) partial.fiberLine = bag.fiberLine;
+  if (bag.fiberCell !== undefined) partial.fiberCell = bag.fiberCell;
+  if (bag.fiberValue !== undefined) partial.fiberValue = bag.fiberValue;
   if (bag.emboss !== undefined) partial.emboss = bag.emboss;
   const current = aquarelleParams.value;
   const keys = Object.keys(partial) as (keyof AquarelleGlobalParams)[];
   if (keys.some((key) => current[key] !== partial[key])) {
     aquarelleParams.value = { ...current, ...partial };
   }
+  if (bag.textureId !== undefined) setAquarelleSelectedTextureId(bag.textureId);
   if (bag.color !== undefined) brushDefaultsColorSink?.(bag.color);
 }
 
