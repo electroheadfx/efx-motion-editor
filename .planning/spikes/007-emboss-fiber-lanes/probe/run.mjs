@@ -5,11 +5,12 @@
 //
 //  Usage:
 //    node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs \
-//      --gate q1|ladder|arms|gain|identity|parity|scene \
+//      --gate q1|ladder|arms|gain|identity|parity|scene|emboss|warp|curve|relief \
 //      [--sheet 1536] [--brush bristle-acrylic|bristle-impasto-hard] \
 //      [--sizePx 256] [--light default|raking] \
 //      [--line 70] [--cell 30] [--value 0] [--warp 85] [--emboss 5] \
-//      [--engine baseline|candidate] [--scene recreate|single]
+//      [--warpScale 1] [--reliefSmooth 0] [--reliefBlur 4] \
+//      [--engine baseline|candidate] [--scene recreate|single|refscene|curve]
 //
 //  Writes results/<gate>.json plus every pngs[name] as results/<gate>-<name>.png.
 // ============================================================
@@ -42,6 +43,9 @@ const emboss = flag('emboss', '5')
 const engine = flag('engine', 'candidate')
 const body = flag('body', '0')
 const scene = flag('scene', 'recreate')
+const warpScale = flag('warpScale', '1')
+const reliefSmooth = flag('reliefSmooth', '0')
+const reliefBlur = flag('reliefBlur', '4')
 
 const resultPath = join(outDir, `${gate}.json`)
 
@@ -94,6 +98,7 @@ const query =
   (sizePx ? `&sizePx=${encodeURIComponent(sizePx)}` : '') +
   `&light=${encodeURIComponent(light)}` +
   `&line=${line}&cell=${cell}&value=${value}&warp=${warp}&emboss=${emboss}&body=${body}` +
+  `&warpScale=${warpScale}&reliefSmooth=${reliefSmooth}&reliefBlur=${reliefBlur}` +
   `&engine=${encodeURIComponent(engine)}` +
   `&scene=${encodeURIComponent(scene)}`
 

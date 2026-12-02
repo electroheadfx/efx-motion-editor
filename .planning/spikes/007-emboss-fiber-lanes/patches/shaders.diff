@@ -1,8 +1,25 @@
 diff --git a/packages/efx-watercolor/src/playground/shaders.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
-index 16a8875cc..53975ac44 100644
+index 16a8875cc..cc91ba477 100644
 --- a/packages/efx-watercolor/src/playground/shaders.ts
 +++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
-@@ -1935,9 +1935,38 @@ void main(){
+@@ -1250,6 +1250,7 @@ uniform float uDisplaceAmp;
+ uniform vec2 uDisplaceCells;
+ uniform vec2 uDisplaceSeed;
+ uniform vec2 uDisplaceRim;
++uniform float uProbeWarpScale; // SPIKE 007 probe only: < 1 = larger noise features
+ // 2026-11-28 (the Fibers section): the DRAWN bristle trellis. Three
+ // proportions, 0..1; 0 on every arm leaves the shipped mark untouched.
+ // uLevelA/uLevelB are the flat-band basis level — the same direction the
+@@ -1445,7 +1446,7 @@ Gathered gatherBristle(vec2 uv){
+     float alongWarp = (uAlongPx + q.y * uHalfWidthPx) / max(uHalfWidthPx, 1.0);
+     acrossLookup = clamp(
+       across + uDisplaceAmp * displaceGate * interior *
+-        perlinFbm(vec2(across * uDisplaceCells.x, alongWarp * uDisplaceCells.y) + uDisplaceSeed),
++        perlinFbm(vec2(across * uDisplaceCells.x, alongWarp * uDisplaceCells.y) * uProbeWarpScale + uDisplaceSeed),
+       -1.0, 1.0);
+   }
+   int count = int(uCount + 0.5);
+@@ -1935,9 +1936,40 @@ void main(){
  // dark/white seam that ignored the real silhouette. Here thickness is written
  // with the very weight the ink deposit moved by, so the lit ramp ends exactly
  // on the edge the artist sees. A third gather consumer (D-29's delivery law).
@@ -26,6 +43,8 @@ index 16a8875cc..53975ac44 100644
 +uniform int uFiberReliefArms;    // probe only: 1 line, 2 cell, 4 value
 +uniform float uFiberReliefGain;  // probe only: relief/film coupling
 +uniform float uFiberReliefBase;  // probe only: 1 = the film's factor, < 1 = a contrast boost around it
++uniform float uProbeReliefSmooth; // SPIKE 007 probe only: 0 = shipped coverage, 1 = fully blurred
++uniform float uProbeReliefBlurPx; // SPIKE 007 probe only: blur radius in document texels
 +
 +float probeReliefLane(int nearest, float alongPx, int arms){
 +  float lane = 1.0;
@@ -41,13 +60,32 @@ index 16a8875cc..53975ac44 100644
  void main(){
    // The deposit's own square cull — an early-out only: coverage can be 0
    // inside it and is then written as a zero addition.
-@@ -1945,9 +1974,23 @@ void main(){
+@@ -1945,9 +1977,42 @@ void main(){
    p.x *= uSheetAspect;
    vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
    if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
 -  float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
 +  Gathered g = gatherBristle(vUv);
 +  float a = clamp(g.coverage, 0.0, 1.0);
++  // SPIKE 007 probe only: "the relief should be smooth like smoke/clouds".
++  // The shipped coverage is the paper-thresholded per-bristle field — a
++  // 1-texel mottle. A 9-tap box (centre + cross + diagonals at r) turns that
++  // binary field into a soft, cloud-like height. uProbeReliefSmooth 0 skips
++  // every extra gather and leaves the shipped bytes untouched.
++  if (uProbeReliefSmooth > 0.0 && uProbeReliefBlurPx > 0.0) {
++    vec2 stepUv = uProbeReliefBlurPx / max(uSheet, vec2(1.0));
++    vec2 d = stepUv * 0.70710678;
++    float sum = a;
++    sum += clamp(gatherBristle(vUv + vec2( stepUv.x, 0.0)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2(-stepUv.x, 0.0)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2(0.0,  stepUv.y)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2(0.0, -stepUv.y)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2( d.x,  d.y)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2(-d.x,  d.y)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2( d.x, -d.y)).coverage, 0.0, 1.0);
++    sum += clamp(gatherBristle(vUv + vec2(-d.x, -d.y)).coverage, 0.0, 1.0);
++    a = mix(a, sum / 9.0, clamp(uProbeReliefSmooth, 0.0, 1.0));
++  }
    if (a <= 1e-3) discard;
 -  o0 = vec4(uAmount * a);
 +  float lane = 1.0;

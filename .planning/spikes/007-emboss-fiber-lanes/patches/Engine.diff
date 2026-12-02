@@ -1,8 +1,8 @@
 diff --git a/packages/efx-watercolor/src/playground/Engine.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
-index 3978213e6..0b2f6a3f0 100644
+index 3978213e6..033ee0d52 100644
 --- a/packages/efx-watercolor/src/playground/Engine.ts
 +++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
-@@ -773,6 +773,16 @@ export class WatercolorEngine {
+@@ -773,6 +773,19 @@ export class WatercolorEngine {
     * the determinism contract; a re-bake replays the same field.
     */
    private bristleDisplaceSeed: [number, number] = [0, 0];
@@ -16,10 +16,13 @@ index 3978213e6..0b2f6a3f0 100644
 +  private probeFiberReliefArms = 0;
 +  private probeFiberReliefGain = 1;
 +  private probeFiberReliefBase = 1;
++  private probeWarpScale = 1;
++  private probeReliefSmooth = 0;
++  private probeReliefBlurPx = 4;
    /**
     * 261125-kvl (SPIKE 006, Spec 10) — the per-stroke stroke layer.
     *
-@@ -2220,6 +2230,22 @@ export class WatercolorEngine {
+@@ -2220,6 +2233,33 @@ export class WatercolorEngine {
    /** The current emboss light state (Phase 64). A copy: callers cannot mutate the engine. */
    getLight(): LightSettings { return { ...this.light }; }
  
@@ -39,10 +42,27 @@ index 3978213e6..0b2f6a3f0 100644
 +    this.probeFiberReliefBase = clamp(base, 0, 2);
 +  }
 +
++  /** SPIKE 007 probe only: scale the fiber-warp noise frequency (< 1 = larger features). */
++  setProbeWarpScale(scale: number) {
++    this.probeWarpScale = clamp(scale, 0.02, 8);
++  }
++
++  /** SPIKE 007 probe only: blur the relief deposit's coverage (0 = shipped). */
++  setProbeReliefSmooth(mix: number, blurPx: number) {
++    this.probeReliefSmooth = clamp(mix, 0, 1);
++    this.probeReliefBlurPx = clamp(blurPx, 0, 32);
++  }
++
    /**
     * 64-21: pin the sheet seed (null = roll one per sheet, the pre-64-21 law).
     * The paper grain is render state like the light, but unlike the light it is
-@@ -4412,6 +4438,12 @@ export class WatercolorEngine {
+@@ -4407,11 +4447,20 @@ export class WatercolorEngine {
+     gl.uniform2f(p.u.uDisplaceCells!, BRISTLE_DISPLACE_CELLS_X, BRISTLE_DISPLACE_CELLS_Y);
+     gl.uniform2f(p.u.uDisplaceSeed!, this.bristleDisplaceSeed[0], this.bristleDisplaceSeed[1]);
+     gl.uniform2f(p.u.uDisplaceRim!, BRISTLE_DISPLACE_RIM_INNER, BRISTLE_DISPLACE_RIM_OUTER);
++    if (p.u.uProbeWarpScale != null) gl.uniform1f(p.u.uProbeWarpScale, this.probeWarpScale);
+     // 2026-11-28 (Fibers): the drawn trellis — the three fiber proportions
+     // and the flat-band level the value arm shifts by.
      gl.uniform1f(p.u.uFiberLine!, this.params.fiberLine);
      gl.uniform1f(p.u.uFiberCell!, this.params.fiberCell);
      gl.uniform1f(p.u.uFiberValue!, this.params.fiberValue);
@@ -52,6 +72,8 @@ index 3978213e6..0b2f6a3f0 100644
 +    if (p.u.uFiberReliefArms != null) gl.uniform1i(p.u.uFiberReliefArms, this.probeFiberReliefArms);
 +    if (p.u.uFiberReliefGain != null) gl.uniform1f(p.u.uFiberReliefGain, this.probeFiberReliefGain);
 +    if (p.u.uFiberReliefBase != null) gl.uniform1f(p.u.uFiberReliefBase, this.probeFiberReliefBase);
++    if (p.u.uProbeReliefSmooth != null) gl.uniform1f(p.u.uProbeReliefSmooth, this.probeReliefSmooth);
++    if (p.u.uProbeReliefBlurPx != null) gl.uniform1f(p.u.uProbeReliefBlurPx, this.probeReliefBlurPx);
      gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
      gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
      // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so

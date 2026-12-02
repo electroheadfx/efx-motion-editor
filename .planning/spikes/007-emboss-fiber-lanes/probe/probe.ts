@@ -499,10 +499,30 @@ function referenceScene(): Entry[] {
   ]
 }
 
+/**
+ * One smooth arc (a parabola) — the reference's threads follow the brush's
+ * path, so the lanes must bend with it. The curvature radius at the apex is
+ * ~114 px against a ~95 px brush half-width: gentle enough that no dab folds
+ * on itself, curved enough that a straight lane would visibly leave it.
+ */
+function curveScene(color = '#16227a'): Entry[] {
+  const points: Array<{ x: number; y: number; p: number; tx: number; ty: number; tw: number }> = []
+  for (let i = 0; i <= 32; i += 1) {
+    const t = i / 32
+    points.push({
+      x: 0.10 + 0.80 * t,
+      y: 0.32 + 0.36 * (1 - (2 * t - 1) * (2 * t - 1)),
+      p: 0.72, tx: 0, ty: 0, tw: 0,
+    })
+  }
+  return [{ color, points, mutationId: 0x5a1c03 }]
+}
+
 // (kept as a function so the mutation id is a plain integer literal)
 function readScene(name: string): Entry[] {
   if (name === 'refscene') return referenceScene()
   if (name === 'recreate') return recreateScene()
+  if (name === 'curve') return curveScene()
   return singleScene()
 }
 
@@ -520,6 +540,11 @@ interface RunOptions {
   readonly gain: number
   readonly base: number
   readonly label: string
+  /** SPIKE 007 probe only: fiber-warp noise size (< 1 = larger features). */
+  readonly warpScale?: number
+  /** SPIKE 007 probe only: 0 = shipped relief, 1 = blurred coverage. */
+  readonly reliefSmooth?: number
+  readonly reliefBlurPx?: number
 }
 
 interface RunReport {
@@ -603,8 +628,14 @@ function runOne(opts: RunOptions): RunOutput {
     if (engine === null) throw new Error(`probe never captured the ${opts.flavor} engine`)
 
     if (!isBase) {
-      const probe = engine as unknown as { setProbeFiberRelief?: (arms: number, gain: number, base?: number) => void }
+      const probe = engine as unknown as {
+        setProbeFiberRelief?: (arms: number, gain: number, base?: number) => void
+        setProbeWarpScale?: (scale: number) => void
+        setProbeReliefSmooth?: (mix: number, blurPx: number) => void
+      }
       if (typeof probe.setProbeFiberRelief === 'function') probe.setProbeFiberRelief(opts.arms, opts.gain, opts.base)
+      if (typeof probe.setProbeWarpScale === 'function') probe.setProbeWarpScale(opts.warpScale ?? WARP_SCALE)
+      if (typeof probe.setProbeReliefSmooth === 'function') probe.setProbeReliefSmooth(opts.reliefSmooth ?? RELIEF_SMOOTH, opts.reliefBlurPx ?? RELIEF_BLUR)
     }
 
     for (const entry of opts.scene) {
@@ -917,6 +948,9 @@ const CELL = Number(QUERY.get('cell') ?? '30')
 const VALUE = Number(QUERY.get('value') ?? '0')
 const WARP = Number(QUERY.get("warp") ?? "85")
 const BODY = Number(QUERY.get("body") ?? "0")
+const WARP_SCALE = Number(QUERY.get('warpScale') ?? '1')
+const RELIEF_SMOOTH = Number(QUERY.get('reliefSmooth') ?? '0')
+const RELIEF_BLUR = Number(QUERY.get('reliefBlur') ?? '4')
 
 const LIGHTS: Record<string, { azimuth: number; elevation: number; intensity: number }> = {
   default: { azimuth: 130, elevation: 38, intensity: 1 },
@@ -1047,6 +1081,113 @@ function runGate(): GateResult {
     return { gate: GATE, renderer: renderer(FLAVOR), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
   }
 
+  if (GATE === 'warp') {
+    // The artist's hypothesis: the moiré comes from displacement features that
+    // are too SMALL. Same reference scene, same amplitude; only the noise size
+    // changes (warpScale < 1 = larger features). Note the frequency multiplier
+    // scales BOTH axes of the fBm lookup, so every octave grows together.
+    const s = SHEET
+    const win = (y0: number, y1: number) => ({
+      x0: Math.round(s * 0.06), y0: Math.round(s * y0),
+      x1: Math.round(s * 0.94), y1: Math.round(s * y1),
+    })
+    for (const scale of [1, 0.5, 0.25, 0.125]) {
+      const out = runOne({
+        flavor: 'candidate', sheet: SHEET, brush: BRUSH, sizePx: sizeDefault(),
+        params: params({}), scene: readScene('refscene'), light, arms: 0, gain: 1, base: 1,
+        warpScale: scale, label: `warpScale ${scale}`,
+      })
+      runs.push(out.report)
+      const tag = String(scale).replace(/[^a-z0-9]+/gi, '-')
+      pngs[`scale-${tag}`] = panelPng([
+        { label: `blue x3 — noise size x${scale}`, canvas: out.transparent, win: win(0.58, 0.78), zoom: 3 },
+        { label: `magenta x3 — noise size x${scale}`, canvas: out.transparent, win: win(0.18, 0.38), zoom: 3 },
+      ]).toDataURL('image/png')
+    }
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
+  }
+
+  if (GATE === 'curve') {
+    // Do the drawn fiber lanes follow the brush's path around a bend? One
+    // smooth arc, fibers on; displacement off vs shipped. The apex crop is the
+    // inside of the bend, where a lane that is not advected with the path
+    // would fan or tear.
+    const s = SHEET
+    const apex = {
+      x0: Math.round(s * 0.30), y0: Math.round(s * 0.50),
+      x1: Math.round(s * 0.70), y1: Math.round(s * 0.88),
+    }
+    const flank = {
+      x0: Math.round(s * 0.60), y0: Math.round(s * 0.32),
+      x1: Math.round(s * 0.90), y1: Math.round(s * 0.66),
+    }
+    for (const [label, warp] of [['warp 0', 0], ['warp 85', WARP]] as const) {
+      const out = runOne({
+        flavor: 'candidate', sheet: SHEET, brush: BRUSH, sizePx: sizeDefault(),
+        // A fully loaded brush: the canonical 50/50 load runs dry before the
+        // arc ends, and a truncated stroke cannot show whether the lanes
+        // follow the path. Only the paint budget changes; every fiber law is
+        // untouched.
+        params: params({ fiberWarp: warp, load: 100, flow: 100, refill: 100 }),
+        scene: readScene('curve'), light, arms: 0, gain: 1, base: 1,
+        label,
+      })
+      runs.push(out.report)
+      const tag = label.replace(/[^a-z0-9]+/gi, '-')
+      pngs[tag] = panelPng([
+        { label: `${label} — apex x3`, canvas: out.transparent, win: apex, zoom: 3 },
+        { label: `${label} — flank x3`, canvas: out.transparent, win: flank, zoom: 3 },
+      ]).toDataURL('image/png')
+    }
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
+  }
+
+  if (GATE === 'relief') {
+    // "The relief field is too noisy — it should be smooth like smoke/clouds."
+    // Probe law: blur the deposit's coverage with a 9-tap box before writing
+    // thickness. Nothing else changes; the film is untouched. The field panel
+    // is normalised per variant so the texture, not the amplitude, is judged.
+    const variants = [
+      { label: 'shipped emboss 5', smooth: 0, blur: 4, emboss: 5 },
+      { label: 'blur 4 emboss 5', smooth: 1, blur: 4, emboss: 5 },
+      { label: 'shipped emboss 20', smooth: 0, blur: 4, emboss: 20 },
+      { label: 'blur 2 emboss 20', smooth: 1, blur: 2, emboss: 20 },
+      { label: 'blur 4 emboss 20', smooth: 1, blur: 4, emboss: 20 },
+      { label: 'blur 8 emboss 20', smooth: 1, blur: 8, emboss: 20 },
+      { label: 'shipped emboss 100', smooth: 0, blur: 4, emboss: 100 },
+      { label: 'blur 4 emboss 100', smooth: 1, blur: 4, emboss: 100 },
+      { label: 'blur 8 emboss 100', smooth: 1, blur: 8, emboss: 100 },
+    ]
+    const outputs: RunOutput[] = []
+    for (const v of variants) {
+      const out = runOne({
+        flavor: 'candidate', sheet: SHEET, brush: BRUSH, sizePx: sizeDefault(),
+        params: params({ emboss: v.emboss }), scene: singleScene(), light, arms: 0, gain: 1, base: 1,
+        reliefSmooth: v.smooth, reliefBlurPx: v.blur, label: v.label,
+      })
+      outputs.push(out)
+      runs.push(out.report)
+      const crop = cropFor(out.report.bbox, SHEET, sizeDefault())
+      pngs[v.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()] = composePng(out.transparent, [crop]).toDataURL('image/png')
+    }
+    const first = outputs[0]
+    if (first && first.core) {
+      const w = first.w
+      const h = first.h
+      const crop = cropFor(first.report.bbox, SHEET, sizeDefault())
+      pngs.fields = panelPng(variants.map((v, i) => {
+        const peak = outputs[i]!.report.reliefPeak
+        return {
+          label: `${v.label} — relief (peak-normalised)`,
+          canvas: fieldCanvas(outputs[i]!.reliefField, w, h, 0.9 / Math.max(peak, 1e-6)),
+          win: crop.win,
+          zoom: crop.zoom,
+        }
+      })).toDataURL('image/png')
+    }
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
+  }
+
   interface Variant { label: string; arms: number; gain: number; base?: number; params?: Record<string, number>; sizePx?: number; light?: string }
   const variants: Variant[] = []
   if (GATE === 'q1') {
@@ -1062,6 +1203,16 @@ function runGate(): GateResult {
     variants.push({ label: "contrast base .55 gain 1", arms: 3, gain: 1, base: 0.55 })
     variants.push({ label: "contrast base .55 gain 2", arms: 3, gain: 2, base: 0.55 })
     variants.push({ label: "contrast base .55 gain 3", arms: 3, gain: 3, base: 0.55 })
+  } else if (GATE === 'emboss') {
+    // Can the coupling be SEEN when the emboss is pushed above the UI band?
+    // Emboss 100 is 20x the row's ceiling (engine 1.0) — an exaggeration, not
+    // a shipping suggestion, that tells whether the grooves exist at all.
+    variants.push({ label: 'emboss 5 shipped', arms: 0, gain: 1 })
+    variants.push({ label: 'emboss 20 shipped', arms: 0, gain: 1, params: { emboss: 20 } })
+    variants.push({ label: 'emboss 20 coupled', arms: 3, gain: 1, params: { emboss: 20 } })
+    variants.push({ label: 'emboss 20 no fibers', arms: 3, gain: 1, params: { emboss: 20, fiberLine: 0, fiberCell: 0 } })
+    variants.push({ label: 'emboss 100 shipped', arms: 0, gain: 1, params: { emboss: 100 } })
+    variants.push({ label: 'emboss 100 coupled', arms: 3, gain: 1, params: { emboss: 100 } })
   } else {
     for (const sizePx of [64, 256, 1024]) {
       for (const lightName of ['default', 'raking']) {

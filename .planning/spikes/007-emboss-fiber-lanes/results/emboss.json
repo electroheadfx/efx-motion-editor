@@ -1,0 +1,490 @@
+{
+  "gate": "emboss",
+  "renderer": "WebKit WebGL",
+  "sheet": 1536,
+  "brush": "bristle-acrylic",
+  "light": "default",
+  "runs": [
+    {
+      "label": "emboss 5 shipped",
+      "arms": 0,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "089e9136",
+        "white": "827cc297",
+        "relief": "b7eaa10f"
+      },
+      "reliefPeak": 0.04758,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.016718,
+        "acrossHighPass": 0.002411,
+        "acrossHighPassNorm": 0.144,
+        "alongHighPass": 0.002279,
+        "acrossRangeMedian": 0.025063,
+        "acrossRangeNorm": 1.499,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.738,
+          0.626,
+          0.555,
+          0.507,
+          0.462,
+          0.421,
+          0.378,
+          0.34,
+          0.307,
+          0.279,
+          0.256,
+          0.239,
+          0.226,
+          0.215,
+          0.203,
+          0.192,
+          0.179,
+          0.165,
+          0.152,
+          0.14,
+          0.128,
+          0.118,
+          0.109,
+          0.1
+        ]
+      },
+      "display": {
+        "acrossHighPass": 0.8403,
+        "alongHighPass": 0.8008,
+        "texelEnergy": 0.336,
+        "meanAbs": 2.515,
+        "p95Abs": 7.667,
+        "maxAbs": 21.333,
+        "signFlipRate": 0.14911,
+        "gradientCorr": 0.0193
+      },
+      "film": {
+        "acrossHighPass": 6.1119,
+        "alongHighPass": 4.7291,
+        "texelEnergy": 3.2336,
+        "signFlipRate": 0.39443,
+        "laneHalfLag": 3,
+        "laneTroughLag": 22
+      }
+    },
+    {
+      "label": "emboss 20 shipped",
+      "arms": 0,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "f04d32a4",
+        "white": "3f048b87",
+        "relief": "aaf2c406"
+      },
+      "reliefPeak": 0.19031,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.066873,
+        "acrossHighPass": 0.009643,
+        "acrossHighPassNorm": 0.144,
+        "alongHighPass": 0.009118,
+        "acrossRangeMedian": 0.10025,
+        "acrossRangeNorm": 1.499,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.738,
+          0.626,
+          0.555,
+          0.507,
+          0.462,
+          0.421,
+          0.378,
+          0.34,
+          0.307,
+          0.279,
+          0.256,
+          0.239,
+          0.226,
+          0.215,
+          0.203,
+          0.192,
+          0.179,
+          0.165,
+          0.152,
+          0.14,
+          0.128,
+          0.118,
+          0.109,
+          0.1
+        ]
+      },
+      "display": {
+        "acrossHighPass": 1.3641,
+        "alongHighPass": 1.3003,
+        "texelEnergy": 0.647,
+        "meanAbs": 2.6886,
+        "p95Abs": 8.333,
+        "maxAbs": 24.667,
+        "signFlipRate": 0.26156,
+        "gradientCorr": 0.0197
+      },
+      "film": {
+        "acrossHighPass": 6.1119,
+        "alongHighPass": 4.7291,
+        "texelEnergy": 3.2336,
+        "signFlipRate": 0.39443,
+        "laneHalfLag": 3,
+        "laneTroughLag": 22
+      }
+    },
+    {
+      "label": "emboss 20 coupled",
+      "arms": 3,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "d0c3e0d8",
+        "white": "ba883ef7",
+        "relief": "93921639"
+      },
+      "reliefPeak": 0.10529,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.03574,
+        "acrossHighPass": 0.005483,
+        "acrossHighPassNorm": 0.153,
+        "alongHighPass": 0.004911,
+        "acrossRangeMedian": 0.060226,
+        "acrossRangeNorm": 1.685,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.746,
+          0.629,
+          0.554,
+          0.505,
+          0.464,
+          0.424,
+          0.379,
+          0.339,
+          0.303,
+          0.272,
+          0.246,
+          0.224,
+          0.205,
+          0.192,
+          0.183,
+          0.176,
+          0.162,
+          0.143,
+          0.124,
+          0.112,
+          0.102,
+          0.093,
+          0.085,
+          0.076
+        ]
+      },
+      "display": {
+        "acrossHighPass": 1.0124,
+        "alongHighPass": 0.9558,
+        "texelEnergy": 0.4438,
+        "meanAbs": 2.5614,
+        "p95Abs": 8,
+        "maxAbs": 22.333,
+        "signFlipRate": 0.20116,
+        "gradientCorr": 0.0194
+      },
+      "film": {
+        "acrossHighPass": 6.1119,
+        "alongHighPass": 4.7291,
+        "texelEnergy": 3.2336,
+        "signFlipRate": 0.39443,
+        "laneHalfLag": 3,
+        "laneTroughLag": 22
+      }
+    },
+    {
+      "label": "emboss 20 no fibers",
+      "arms": 3,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "f1900018",
+        "white": "3cc8d550",
+        "relief": "aaf2c406"
+      },
+      "reliefPeak": 0.19031,
+      "bristleCount": 256,
+      "strokeWidthPx": 493,
+      "bbox": {
+        "x0": 0,
+        "y0": 530,
+        "x1": 1219,
+        "y1": 1023
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.066873,
+        "acrossHighPass": 0.009643,
+        "acrossHighPassNorm": 0.144,
+        "alongHighPass": 0.009118,
+        "acrossRangeMedian": 0.10025,
+        "acrossRangeNorm": 1.499,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.738,
+          0.626,
+          0.555,
+          0.507,
+          0.462,
+          0.421,
+          0.378,
+          0.34,
+          0.307,
+          0.279,
+          0.256,
+          0.239,
+          0.226,
+          0.215,
+          0.203,
+          0.192,
+          0.179,
+          0.165,
+          0.152,
+          0.14,
+          0.128,
+          0.118,
+          0.109,
+          0.1
+        ]
+      },
+      "display": {
+        "acrossHighPass": 1.9772,
+        "alongHighPass": 1.9142,
+        "texelEnergy": 0.9205,
+        "meanAbs": 4.0898,
+        "p95Abs": 12.333,
+        "maxAbs": 33.333,
+        "signFlipRate": 0.29009,
+        "gradientCorr": 0.0202
+      },
+      "film": {
+        "acrossHighPass": 4.2334,
+        "alongHighPass": 3.7863,
+        "texelEnergy": 2.3268,
+        "signFlipRate": 0.1652,
+        "laneHalfLag": 5,
+        "laneTroughLag": null
+      }
+    },
+    {
+      "label": "emboss 100 shipped",
+      "arms": 0,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "454d7d2c",
+        "white": "0ec8c3aa",
+        "relief": "3b72b34a"
+      },
+      "reliefPeak": 0.9375,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.334579,
+        "acrossHighPass": 0.048082,
+        "acrossHighPassNorm": 0.144,
+        "alongHighPass": 0.045428,
+        "acrossRangeMedian": 0.505859,
+        "acrossRangeNorm": 1.512,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.737,
+          0.626,
+          0.554,
+          0.506,
+          0.462,
+          0.42,
+          0.377,
+          0.339,
+          0.307,
+          0.278,
+          0.256,
+          0.239,
+          0.226,
+          0.215,
+          0.203,
+          0.192,
+          0.179,
+          0.165,
+          0.152,
+          0.14,
+          0.128,
+          0.118,
+          0.109,
+          0.1
+        ]
+      },
+      "display": {
+        "acrossHighPass": 5.0274,
+        "alongHighPass": 4.7523,
+        "texelEnergy": 2.6444,
+        "meanAbs": 5.0482,
+        "p95Abs": 15.667,
+        "maxAbs": 55.333,
+        "signFlipRate": 0.39891,
+        "gradientCorr": 0.0114
+      },
+      "film": {
+        "acrossHighPass": 6.1119,
+        "alongHighPass": 4.7291,
+        "texelEnergy": 3.2336,
+        "signFlipRate": 0.39443,
+        "laneHalfLag": 3,
+        "laneTroughLag": 22
+      }
+    },
+    {
+      "label": "emboss 100 coupled",
+      "arms": 3,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "9b5343ab",
+        "white": "3858d994",
+        "relief": "796f1caf"
+      },
+      "reliefPeak": 0.52734,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.17868,
+        "acrossHighPass": 0.027443,
+        "acrossHighPassNorm": 0.154,
+        "alongHighPass": 0.02458,
+        "acrossRangeMedian": 0.30127,
+        "acrossRangeNorm": 1.686,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.746,
+          0.629,
+          0.554,
+          0.505,
+          0.464,
+          0.424,
+          0.379,
+          0.339,
+          0.303,
+          0.272,
+          0.246,
+          0.224,
+          0.205,
+          0.192,
+          0.183,
+          0.176,
+          0.162,
+          0.143,
+          0.124,
+          0.112,
+          0.102,
+          0.093,
+          0.085,
+          0.076
+        ]
+      },
+      "display": {
+        "acrossHighPass": 3.2564,
+        "alongHighPass": 2.9551,
+        "texelEnergy": 1.6635,
+        "meanAbs": 3.77,
+        "p95Abs": 11.667,
+        "maxAbs": 36.333,
+        "signFlipRate": 0.37186,
+        "gradientCorr": 0.0262
+      },
+      "film": {
+        "acrossHighPass": 6.1119,
+        "alongHighPass": 4.7291,
+        "texelEnergy": 3.2336,
+        "signFlipRate": 0.39443,
+        "laneHalfLag": 3,
+        "laneTroughLag": 22
+      }
+    }
+  ],
+  "extra": {}
+}

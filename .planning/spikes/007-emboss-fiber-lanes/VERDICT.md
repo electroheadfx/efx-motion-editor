@@ -227,6 +227,93 @@ shipped `fiberWarp` displacement warping the 1–2 px lattice (isolation A–D i
 clump model (option 1) with a low warp would remove the moiré by construction. No engine
 change is needed for that row — only a default/UX decision.
 
+## 7a. Follow-up probes (2026-12-02, artist-directed)
+
+Four probes were run at the artist's request after the first verdict. All are probe-only
+(workbench); nothing shipped. Artifacts: `results/emboss*`, `results/warp*`,
+`results/curve*`, `results/relief*`; review surface §6 of `contact-sheet.html`.
+
+### 7a.1 Amplified emboss
+
+Pushing the row to Emboss 20 (4× its ceiling: engine 0.2 → relief peak 0.19) and Emboss 100
+(20×: relief peak 0.94), same stroke, same film:
+
+| Variant | Relief peak | Shade texelE | mean \|shade\| | p95 | max |
+|---|---|---|---|---|---|
+| E5 shipped | 0.0476 | 0.336 | 2.515 | 7.67 | 21.3 |
+| E20 shipped | 0.1903 | 0.647 | 2.689 | 8.33 | 24.7 |
+| E20 coupled | 0.1053 | 0.444 | 2.561 | 8.00 | 22.3 |
+| E20 no fibers | 0.1903 | 0.920 | 4.090 | 12.3 | 33.3 |
+| E100 shipped | 0.9375 | 2.644 | 5.048 | 15.7 | 55.3 |
+| E100 coupled | 0.5273 | 1.663 | 3.770 | 11.7 | 36.3 |
+
+The emboss becomes plainly visible at 20×, but what appears is the paper/bristle **mottle**,
+not a ridge/shadow pair on the drawn lanes. The coupled build is dimmer than shipped at every
+level (0.69× at E20, 0.63× at E100): the lane factor only redistributes the existing relief
+budget, and the fibers themselves had already cost 20–34 % (§1). No hidden thread groove exists
+to reveal; the coupling stays off.
+
+### 7a.2 Displacement feature size — the artist's hypothesis, confirmed
+
+The artist proposed that the moiré comes from displacement features that are too small. Probe:
+same reference scene, same amplitude (`uDisplaceAmp` unchanged), only the fBm lookup scaled
+(`uProbeWarpScale`; < 1 = larger features). Shipped cells 0.5 / 0.6.
+
+| Noise size | Film acrossHP | Film alongHP | Film texelE | Film signFlip |
+|---|---|---|---|---|
+| ×1 (shipped) | 6.95 | **3.33** | 3.56 | 0.233 |
+| ×0.5 | 7.62 | 3.21 | 3.97 | 0.241 |
+| ×0.25 | 8.16 | **2.90** | 4.22 | 0.249 |
+| ×0.125 | 8.66 | **2.62** | 4.55 | 0.242 |
+
+Along-stroke variance falls 21 %, across contrast rises 25 %, texel energy rises 28 %, and
+sign-flip stays flat (no new speckle). Visually the corrugated zigzag becomes long, nearly
+parallel lanes with gentle bends — the moiré is gone at ×0.25 and ×0.125 (`warp-scale-*.png`
+crops). This is the cheapest lever: one frequency constant (`BRISTLE_DISPLACE_CELLS_X/Y`) or
+a new size control; no new pass or texture. It changes every acrylic stroke's run pattern, so
+it is a default/look decision with its own UAT.
+
+### 7a.3 Fibers on a curved path
+
+The lane law is evaluated in the brush frame, so it follows the path by construction. A smooth
+parabola (curvature radius ≈114 px, brush ≈95 px half-width, fully loaded so the arc does not
+run dry) shows continuous parallel lanes around the bend with `fiberWarp = 0`; with the shipped
+warp 85 the lanes ripple but never tear or fan at the apex (`curve-warp-*.png`). The reference's
+threads follow the brush's path the same way; the remaining gap is thread width and gloss
+(§1a), not curvature.
+
+### 7a.4 Relief smoothing — the smoke/cloud look
+
+The shipped relief is the paper-thresholded per-bristle coverage: a 1-texel binary mottle.
+Probe law: a 9-tap box blur of `gatherBristle().coverage` at radius 2/4/8 document px before the
+thickness write (film untouched; 8 extra gathers per fragment). The field becomes soft,
+cloud-like; the mean thickness is preserved; the emboss's lit energy falls because the gradient
+is smaller:
+
+| Variant | Relief mean | Relief acrossHP | Range norm | Shade texelE | mean \|shade\| |
+|---|---|---|---|---|---|
+| E20 shipped | 0.0669 | 0.0096 | 1.50 | 0.647 | 2.689 |
+| E20 blur 4 | 0.0666 | 0.0035 | 0.93 | 0.365 | 2.527 |
+| E20 blur 8 | 0.0666 | 0.0035 | 0.77 | 0.364 | 2.523 |
+| E100 shipped | 0.3346 | 0.0481 | 1.51 | 2.644 | 5.048 |
+| E100 blur 4 | 0.3332 | 0.0174 | 0.94 | 1.174 | 3.230 |
+| E100 blur 8 | 0.3329 | 0.0177 | 0.76 | 1.183 | 3.207 |
+
+The look is the reference's soft impasto, not its glossy sculpted ribbons: smoothing must be
+paired with an amplitude/gain compensation. The radii are document px (a brush-relative radius
+is needed for a size-independent cloud scale), and the probe's 8 extra gathers make a shipped
+version need a separate blur pass or a low-frequency deposit. Identity still holds: fibers 0
+`e5ed3557`, emboss 0 `5f0ad053`, watercolor `1b269174`, deterministic `dce8fb60` (§5), because
+both probe uniforms default to their shipped behaviour.
+
+### 7a.5 Ordering
+
+1. **Displacement size** — immediate moiré fix, one constant or one control, no new pass.
+2. **Relief smoothing** — blur pass + amplitude compensation, then re-measure at the shipped row.
+3. **Wide-clump model** (§7 option 1) — still the only lever reaching the reference's thread
+   width and specular gloss.
+The coupling stays off; the amplified emboss confirms it has nothing to reveal.
+
 ## 8. Proposed live UAT rows
 
 **If the automatic line-only coupling is scheduled** (safety rows only — it is not the
@@ -244,6 +331,18 @@ look):
 **For the look follow-up (next spike/quick)**, the first row is the reference comparison;
 the winning lever's rows are defined by that spike.
 
+**For the two 7a levers** (each needs its own quick and UAT):
+
+| # | Lever | Row | Expected |
+|---|---|---|---|
+| W1 | Displacement size | Acrylic, Fibers 70/30, warp 85, paint a 256 px sweep | no zigzag moiré; long lanes with a slow hand-made drift |
+| W2 | Displacement size | Same at 64 and 1024 px | no new speckle; the drift scales with the brush, not the sheet |
+| W3 | Displacement size | Warp 0 / 40 / 85 / 100 comparison | the size law is independent of the amplitude row |
+| S1 | Relief smoothing | Emboss 5, paint a sweep, view the relief field | cloud-like height, no 1-texel grain |
+| S2 | Relief smoothing | Same at Emboss 5, compare lit body with the current build | body/edge agreement; the emboss strength is compensated |
+| S3 | Relief smoothing | Stroke edge with Feather 100 | no relief halo outside the film |
+| S4 | Relief smoothing | Live vs committed (stroke layer) | the blurred thickness merges by the same `aEff` law |
+
 ## 9. Scope compliance
 
 - The main tree was never edited: the engine copy lives in `workbench/` (gitignored) and
@@ -251,6 +350,9 @@ the winning lever's rows are defined by that spike.
 - No fiber factor was reintroduced on `cover`/`coverage` — the relief-only law touches
   thickness, the film's coefficient scale is untouched.
 - No watercolor change (byte-identical).
+- The 7a probes add three probe-only uniforms (`uProbeWarpScale`, `uProbeReliefSmooth`,
+  `uProbeReliefBlurPx`); all are identity at their defaults and the dual-engine identity gate
+  still passes (`e5ed3557` / `5f0ad053` / `1b269174`, deterministic `dce8fb60`).
 - No dev server; headless Chrome only; no push.
 - No shipped change: this verdict proposes nothing implemented.
 - The artist's reference and its measurement are part of the spike: the PNG lives in

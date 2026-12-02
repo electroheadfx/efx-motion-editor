@@ -41,6 +41,14 @@ needs a coarser thread model, a real relief depth and the sheen gate. See `VERDI
 the decision, the exact minimal law, the arm rule, the artifact list and the proposed next
 steps.
 
+**Follow-ups (2026-12-02, artist-directed).** Four probes extended the verdict: the
+amplified emboss shows paper/bristle mottle, not thread grooves (the coupled build is
+dimmer at every level); the moiré is a displacement-feature-size problem — larger noise
+features at the same amplitude remove it; the fiber lanes already follow the brush's
+curvature (proven on a parabola with warp 0); and a 9-tap blur of the deposit coverage
+gives the smoke/cloud relief the artist asked for, at the cost of ~half the emboss's lit
+energy. See `VERDICT.md` §7a and contact-sheet §6.
+
 ## Research
 
 No external library: the repo's own laws. The stack read, in order:
@@ -112,8 +120,24 @@ node .planning/spikes/007-emboss-fiber-lanes/probe/measure-reference.mjs
 ```
 
 `results/contact-sheet.html` collects the crops and both recreations; the artist's
-competitor screenshot (2026-11-30) was not available at the time of writing — the
-reference row is deliberately open (see `reference/`).
+competitor screenshot (2026-11-30) lives in `reference/` and its measurement in
+`results/reference.json`.
+
+Artist-directed follow-ups (2026-12-02):
+
+```bash
+# amplified emboss: E5 / E20 / E100, shipped vs coupled vs no-fibers
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate emboss --sizePx 256 --sheet 1536 --body 85
+
+# displacement feature size: ×1 / ×0.5 / ×0.25 / ×0.125 (larger noise, same amplitude)
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate warp --sheet 512 --sizePx 168 --body 85
+
+# fibers on a curved path: warp 0 vs 85 (the scene loads the brush fully)
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate curve --sheet 512 --sizePx 96 --body 85
+
+# relief smoothing: 9-tap blur of the deposit coverage at 2/4/8 px, E5/E20/E100
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate relief --sizePx 256 --sheet 1536 --body 85
+```
 
 The workbench is a throwaway copy of `packages/efx-watercolor/src` with two files
 patched; the patch is preserved in `patches/{shaders,Engine}.diff` against base commit
@@ -141,6 +165,19 @@ patched; the patch is preserved in `patches/{shaders,Engine}.diff` against base 
 - **Parity**: the layer path's relief is the sheet path's × 0.9256 — exactly the Body-85
   `cover_L`; the normalised lane structure is × 1.0000. The merge weights thickness by
   `layerAEff`, exactly like the film.
+- **Emboss amplified (2026-12-02)**: at Emboss 20 the texture is visible, at 100 it is
+  strong, but the structure is the paper/bristle mottle; the coupled build is dimmer at
+  every level (0.69× / 0.63× the shipped lit energy). No hidden thread groove.
+- **Displacement size (2026-12-02)**: scaling the fBm features to ×0.5/×0.25/×0.125 (same
+  amplitude) drops the along-stroke film energy 3.33 → 3.21 → 2.90 → 2.62 and raises the
+  across contrast 6.95 → 7.62 → 8.16 → 8.66; the corrugated moiré becomes long, gentle
+  lanes. No new speckle (sign-flip ≈0.24 throughout).
+- **Curvature (2026-12-02)**: on a parabola the fiber lanes follow the path continuously;
+  warp 0 is clean, warp 85 ripples. The lane law is brush-frame by construction.
+- **Relief smoothing (2026-12-02)**: a 9-tap coverage blur at 2/4/8 px turns the mottle
+  into cloud-like height and preserves the mean (0.0669 → 0.0666 at E20), but the emboss's
+  lit energy falls 44 % (E20) to 55 % (E100). It needs a compensation gain and a cheaper
+  (separate-pass) implementation.
 
 ## Observability
 
@@ -194,6 +231,30 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
    display scale. The `Fiber warp` row already exposes the control (0 removes it); the
    shipped acrylic default is 85. The coupling inherits the wavy lanes via `g.nearest`
    but does not create the moiré. Crops: `results/moire-{A,B,C,D}-strokes.png`.
+9. **The amplified emboss confirms the ceiling is structural, not a visibility trick.**
+   At Emboss 100 (20× the row's ceiling) the lit texture is strong, but it is the
+   paper/bristle mottle; the coupled relief is still dimmer (1.663 vs 2.644 shade energy,
+   a 0.63× ratio — the same as the 0.69× at E20). There is no per-thread ridge/shadow pair
+   to uncover.
+10. **The moiré is a displacement-feature-size problem.** Scaling the fBm lookup to ×0.25
+    (larger features, same amplitude) cuts the along-stroke film energy 3.33 → 2.90 and the
+    visual zigzag disappears; ×0.125 is almost straight. The mechanism is the local
+    gradient of the displacement: smaller features compress/expand adjacent lanes past the
+    display sampling, larger ones bend the whole bundle smoothly. Sign-flip is flat, so no
+    speckle is traded in. The shipped cells are `BRISTLE_DISPLACE_CELLS_X/Y = 0.5/0.6`;
+    the probe multiplies both by `uProbeWarpScale`.
+11. **Curvature was never the missing piece.** The fiber lane is evaluated in the brush
+    frame (`across`/`nearest` per dab), so a curved stroke draws curved lanes by
+    construction. The parabola crops show continuous lanes around the bend with warp 0;
+    the shipped displacement adds the ripple but does not tear or fan the lanes. The
+    reference's curvature behavior is already present; thread width and gloss remain the
+    structural gap.
+12. **Blurring the relief is a look decision with a cost.** The 1-texel mottle is the
+    paper threshold, not a bug; a 9-tap box at 4–8 document px produces the smoke/cloud
+    field the artist asked for and preserves the mean thickness, but it halves the emboss
+    gradient (lit energy 0.56× at E20, 0.44× at E100). Any shipped version needs a
+    compensation gain, a brush-relative radius, and a cheaper path than 8 extra gathers
+    per relief fragment (a separate blur pass or a low-frequency deposit).
 
 ## Results
 
@@ -215,6 +276,10 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
 | Parameterisation | a decoupled row helps | contrast 0.336–0.338 vs automatic 0.309 vs shipped 0.336 | no visible gain |
 | Parity | law survives the layer merge | layer/sheet mean 0.9256 (the Body-85 cover); norm structure ×1.0000 | PASS ✓ |
 | Above-band diagnostic (Emboss 20) | coupling can add energy | coupled 0.4438 vs shipped 0.647 vs control 0.9205 | FAIL ✗ |
+| Follow-up: amplified emboss | coupling visible at 20× | E100 coupled 0.63× the shipped lit energy; the texture is mottle, not grooves | no hidden groove |
+| Follow-up: displacement size | larger features remove the moiré | alongHP 3.33 → 2.90 (×0.25) → 2.62 (×0.125); acrossHP 6.95 → 8.16 → 8.66; signFlip ≈0.24 | PASS ✓ (look) |
+| Follow-up: curved path | lanes follow the brush | continuous lanes around a parabola; warp 0 clean, warp 85 ripples | PASS ✓ |
+| Follow-up: relief blur | smoke/cloud field | mean preserved (0.0669 → 0.0666); lit energy 0.56× (E20), 0.44× (E100) | look trade-off |
 
 ## Limitations
 
