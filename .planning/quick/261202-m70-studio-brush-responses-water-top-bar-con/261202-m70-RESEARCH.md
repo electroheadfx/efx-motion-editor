@@ -131,11 +131,11 @@ Bundled tip ids verified in the manifest: `wc/default-wootha-charcoal-017` [VERI
 | A4 | Pen stays outside the top-bar cluster (not in scope) | Top bar | Out-of-scope change |
 | A5 | App typecheck is `pnpm --dir app exec tsc --noEmit` (`build` script runs the same) | Validation | Wrong gate command — harmless |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Does the user-response snapshot exclude fluid keys for watercolor responses?** CONTEXT says snapshot "visible params" but also that a landing must not alter Water/Flow/Bleed/Edges/Viscosity/Refill. Recommendation: treat the preserve-rule as applying to the six shipped defaults; for user saves, snapshot what the artist sees for that tool and flag during UAT.
-2. **`isBristleResponse` extension vs group predicate:** extending the id list is the minimal, explicit change; the group predicate is future-proof but changes behaviour for any future acrylic-tagged id. Recommendation: explicit id list, pinned in `brushes.test.ts`.
-3. **Cross-realm transport granularity:** one payload for the whole per-tool response catalog (recommended — mirrors `aquarelleBrushCatalog`) vs per-tool payloads. The merge/delete semantics live Rust-side either way.
+1. **Does the user-response snapshot exclude fluid keys for watercolor responses?** RESOLVED (CONTEXT "Research resolutions"): saved user responses snapshot ALL params visible for the active tool exactly as shown (including fluid rows for Water/Watercolor). The "landing must not alter Water/Flow/Bleed/Edges/Viscosity/Refill" rule applies to the six shipped default bags only, never to user saves.
+2. **`isBristleResponse` extension vs group predicate:** RESOLVED (CONTEXT "Research resolutions"): an EXPLICIT id list for the five new acrylic responses plus the existing `bristle-round` and `pen` (no group predicate), and every new id is pinned in `brushes.test.ts`.
+3. **Cross-realm transport granularity:** RESOLVED (CONTEXT "Research resolutions"): ONE payload for the whole per-tool saved-response catalog, mirroring `aquarelleBrushCatalog`'s publish/apply; the merge/delete semantics live Rust-side either way.
 
 ## Environment Availability
 
