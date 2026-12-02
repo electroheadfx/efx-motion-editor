@@ -423,6 +423,16 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     expect(port.mutations).toHaveLength(0);
   });
 
+  it('subscribes to the texture in the render body and re-checks freshly on confirm (IN-01)', () => {
+    const source = readFileSync(resolve(__dirname, 'AquarelleUserResponseDialog.tsx'), 'utf8');
+    expect(source, 'the render body reads .value, not peek()').toContain(
+      'aquarelleSelectedTextureId.value',
+    );
+    expect(source, 'confirm keeps a fresh peek()').toContain(
+      'aquarelleSelectedTextureId.peek()',
+    );
+  });
+
   it('renders the custom-tip hint and disables confirm for a custom texture', async () => {
     aquarelleSelectedTextureId.value = 'wc/custom-0123456789abcdef';
     const port = installFakePort();

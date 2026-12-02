@@ -92,6 +92,11 @@ export function closeAquarelleUserResponseDialog(): void {
   setError(null);
 }
 
+/**
+ * The behavioral gate for `confirm`: a FRESH peek, never the render snapshot,
+ * so a direct invocation of the control refuses a custom texture even when the
+ * visual state was stale at render time.
+ */
 function customTextureBound(): boolean {
   const textureId = aquarelleSelectedTextureId.peek();
   return textureId !== null && !isBundledBrushTipId(textureId);
@@ -100,10 +105,14 @@ function customTextureBound(): boolean {
 export function AquarelleUserResponseDialog() {
   const open = openSignal.value;
   if (!open) return null;
-  // Narrow signal reads (efx-preact-reactivity rule 5).
+  // Narrow signal reads (efx-preact-reactivity rule 5). The texture read
+  // subscribes this component, so the hint and the disabled state cannot lag
+  // a texture change; `confirm` keeps its own fresh peek below.
   const draft = draftSignal.value;
   const error = errorSignal.value;
-  const customTexture = customTextureBound();
+  const selectedTextureId = aquarelleSelectedTextureId.value;
+  const customTexture =
+    selectedTextureId !== null && !isBundledBrushTipId(selectedTextureId);
   const disabled = customTexture || draft.trim().length === 0;
 
   const confirm = () => {
