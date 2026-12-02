@@ -131,6 +131,12 @@ fn lock_responses() -> MutexGuard<'static, ()> {
 /// catalog, a non-regular file, an oversized document and a whole-document
 /// parse failure all refuse instead. The scan keeps its own deliberately
 /// lenient reader below.
+///
+/// ROW-level policy is the scan's: a row that parses but fails [`valid_entry`],
+/// and every repeated id after the first, are dropped from the in-memory
+/// catalog. A mutation answer (and every rewrite) therefore never carries a
+/// row the lenient scan or the renderer guard would drop — one corrupt-but-
+/// parseable row can no longer freeze the Studio's saved-response list.
 fn read_catalog(root: &Path) -> Result<BrushResponsesCatalog, String> {
     let path = catalog_path(root);
     reject_symlink(&path, "brush responses catalog")
@@ -154,6 +160,7 @@ fn read_catalog(root: &Path) -> Result<BrushResponsesCatalog, String> {
     if catalog.version == 0 {
         catalog.version = BRUSH_RESPONSES_CATALOG_VERSION;
     }
+    retain_valid_unique_entries(&mut catalog.entries);
     Ok(catalog)
 }
 
@@ -190,19 +197,13 @@ fn read_catalog_entries_lenient(root: &Path) -> Vec<BrushResponseEntry> {
         return Vec::new();
     };
     let mut entries: Vec<BrushResponseEntry> = Vec::new();
-    let mut seen_ids = HashSet::new();
     for raw in raw_entries {
         let Ok(entry) = serde_json::from_value::<BrushResponseEntry>(raw.clone()) else {
             continue;
         };
-        if !valid_entry(&entry) {
-            continue;
-        }
-        if !seen_ids.insert(entry.id.clone()) {
-            continue;
-        }
         entries.push(entry);
     }
+    retain_valid_unique_entries(&mut entries);
     entries
 }
 
@@ -332,6 +333,14 @@ fn valid_entry(entry: &BrushResponseEntry) -> bool {
         && validate_size(entry.size_px).is_ok()
         && validate_params(&entry.params).is_ok()
         && validate_texture(entry.texture_id.as_deref()).is_ok()
+}
+
+/// Drop every row the lenient scan or the renderer guard would drop: an
+/// invalid field and every repeated id after the first. Shared by the scan
+/// and the strict mutation read so both lists are always the same subset.
+fn retain_valid_unique_entries(entries: &mut Vec<BrushResponseEntry>) {
+    let mut seen_ids = HashSet::new();
+    entries.retain(|entry| valid_entry(entry) && seen_ids.insert(entry.id.clone()));
 }
 
 /// Save the active tool's capture. Every refusal leaves the catalog untouched.
@@ -600,6 +609,80 @@ mod tests {
         assert_eq!(entries[0].id, "resp-seed-0000");
         assert_eq!(entries[0].name, "Seed 0", "a duplicate id keeps the first row");
         assert_eq!(entries[1].id, "resp-goodsib-01");
+    }
+
+    fn write_catalog_with_hostile_rows(root: &Path) {
+        let document = json!({
+            "version": 1,
+            "entries": [
+                seeded_entry(0),
+                { "id": "resp-badtool-01", "tool": "lift", "name": "Bad tool", "sizePx": 60, "params": {}, "textureId": null },
+                { "id": "resp-seed-0000", "tool": "brush", "name": "Duplicate id", "sizePx": 70, "params": {}, "textureId": null }
+            ]
+        });
+        fs::write(catalog_path(root), serde_json::to_vec(&document).expect("catalog json"))
+            .expect("catalog");
+    }
+
+    fn assert_answer_never_carries_hostile_rows(entries: &[BrushResponseEntry]) {
+        assert!(
+            entries.iter().all(valid_entry),
+            "a mutation answer carries only valid rows"
+        );
+        let mut ids = HashSet::new();
+        assert!(
+            entries.iter().all(|entry| ids.insert(entry.id.clone())),
+            "a mutation answer carries unique ids"
+        );
+    }
+
+    #[test]
+    fn mutation_answers_omit_parseable_but_invalid_and_duplicate_rows() {
+        let root = scratch_root();
+
+        write_catalog_with_hostile_rows(&root);
+        let entries = save_at(&root, draft("brush", "Next", 60)).expect("save");
+        assert_answer_never_carries_hostile_rows(&entries);
+        assert_eq!(entries.len(), 2, "the valid row and the new row; duplicate id kept once");
+        assert!(entries.iter().all(|entry| entry.id != "resp-badtool-01"));
+
+        write_catalog_with_hostile_rows(&root);
+        let entries = rename_at(&root, "resp-seed-0000", "Renamed").expect("rename");
+        assert_answer_never_carries_hostile_rows(&entries);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "Renamed");
+        // The rewrite self-heals the file: the hostile rows are gone.
+        let on_disk = scan_at(&root);
+        assert_eq!(on_disk.len(), 1);
+        assert_eq!(on_disk[0].name, "Renamed");
+
+        write_catalog_with_hostile_rows(&root);
+        let entries = delete_at(&root, "resp-seed-0000").expect("delete");
+        assert_answer_never_carries_hostile_rows(&entries);
+        assert!(entries.is_empty());
+
+        write_catalog_with_hostile_rows(&root);
+        let result = merge_at(&root, vec![merge_row("brush", "Incoming", 60)]).expect("merge");
+        assert_eq!(result.imported, 1);
+        assert_answer_never_carries_hostile_rows(&result.entries);
+        assert_eq!(result.entries.len(), 2);
+    }
+
+    #[test]
+    fn a_zero_import_merge_answers_the_filtered_catalog_without_rewriting() {
+        let root = scratch_root();
+        write_catalog_with_hostile_rows(&root);
+        let before = fs::read(catalog_path(&root)).expect("catalog before");
+
+        let result = merge_at(&root, Vec::new()).expect("merge nothing");
+        assert_eq!(result.imported, 0);
+        assert_answer_never_carries_hostile_rows(&result.entries);
+        assert_eq!(result.entries.len(), 1);
+        assert_eq!(
+            fs::read(catalog_path(&root)).expect("catalog after"),
+            before,
+            "a zero-import merge rewrites nothing"
+        );
     }
 
     #[test]
