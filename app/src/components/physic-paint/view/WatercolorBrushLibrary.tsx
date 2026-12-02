@@ -83,12 +83,9 @@ import {
 import { pickAquarelleBrush } from './aquarellePaintControls';
 import { AquarelleUserResponsesSection } from './AquarelleUserResponsesSection';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
-import {
-  STROKE_THUMB_HEIGHT,
-  STROKE_THUMB_WIDTH,
-  blitStrokeThumb,
-  getStrokeThumb,
-} from './watercolorStrokeThumb';
+import { WatercolorBrushThumb } from './WatercolorBrushThumb';
+
+export { WatercolorBrushThumb } from './WatercolorBrushThumb';
 
 /**
  * Import-row state (63-06 D-01 / T-63-17). Module-scope signals, not
@@ -222,32 +219,6 @@ export function WatercolorTextureImport(props: { testIdPrefix?: string }) {
         </div>
       ) : null}
     </>
-  );
-}
-
-/**
- * The painted stroke thumbnail, shared by the response cards and the Studio
- * top bar. `presetId` is the RESPONSE id — the thumb module resolves a
- * preset or a legacy catalog id to the response's procedural tip. Paint-once
- * cache fill (module-level Map keyed by id + mask generation): first call
- * paints, later renders are a Map hit — no repaint, no bitmap serialization.
- */
-export function WatercolorBrushThumb(props: {
-  presetId: string;
-  class?: string;
-  testId?: string;
-}) {
-  getStrokeThumb(props.presetId);
-  return (
-    <canvas
-      class={props.class ?? 'watercolor-brush-thumb'}
-      data-testid={props.testId}
-      width={STROKE_THUMB_WIDTH}
-      height={STROKE_THUMB_HEIGHT}
-      ref={(el: HTMLCanvasElement | null) => {
-        if (el) blitStrokeThumb(el, props.presetId);
-      }}
-    />
   );
 }
 

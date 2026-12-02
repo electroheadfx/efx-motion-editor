@@ -61,6 +61,7 @@ import {
   openAquarelleUserResponseDialog,
   setAquarelleUserResponseDialogDraft,
 } from './AquarelleUserResponseDialog';
+import { brushResponseThumbImage } from './brushResponseThumbAssets';
 
 interface TestVNode {
   type: unknown;
@@ -184,6 +185,7 @@ function entry(
     sizePx: 150,
     params: { granulation: 44, load: 60 },
     textureId: 'wc/default-wootha-017',
+    basePresetId: 'bristle-round',
     ...overrides,
   };
 }
@@ -254,6 +256,28 @@ describe('AquarelleUserResponsesSection (quick 261202-m70)', () => {
       'brush-response-user-row-resp-cccccccc-3333',
     ]);
     expect(textContent(tree), 'scoped to the Water tool').not.toContain('Brush one');
+  });
+
+  it('shows the factory response preview in each saved row', () => {
+    const saved = entry('resp-iiiiiiii-9999', { basePresetId: 'pen' });
+    replaceSavedBrushResponses([saved]);
+    const tree = renderSection()!;
+    const thumb = findTestId(tree, 'brush-response-user-thumb-resp-iiiiiiii-9999');
+    expect(thumb, 'the saved row carries the shared preview').toBeTruthy();
+    expect(thumb!.type).toBe('img');
+    expect(thumb!.props?.['src']).toBe(brushResponseThumbImage('pen'));
+  });
+
+  it('a legacy "Pen 1B copy" row infers the Pen preview from its name', () => {
+    const saved = entry('resp-kkkkkkkk-0000', {
+      name: 'Pen 1B copy',
+      basePresetId: undefined,
+    });
+    replaceSavedBrushResponses([saved]);
+    const tree = renderSection()!;
+    const thumb = findTestId(tree, 'brush-response-user-thumb-resp-kkkkkkkk-0000');
+    expect(thumb, 'the legacy row still carries a preview').toBeTruthy();
+    expect(thumb!.props?.['src']).toBe(brushResponseThumbImage('pen'));
   });
 
   it('picking a saved response lands its snapshot with no selection commit', () => {
@@ -370,12 +394,22 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     expect(aquarelleUserResponseDialogDraft.value).toBe('Gouache Round copy');
 
     const tree = renderDialog();
+    const overlay = findTestId(tree, 'brush-response-save-overlay');
+    expect(overlay, 'the dialog renders as a local modal overlay').toBeTruthy();
+    expect(
+      (overlay!.props?.['style'] as Record<string, unknown>)['position'],
+      'the overlay is fixed — never laid out at the bottom of the scrolling panel',
+    ).toBe('fixed');
     const input = findTestId(tree, 'brush-response-save-name');
     expect(input, 'the name input must render').toBeTruthy();
     expect(input!.props?.['value']).toBe('Gouache Round copy');
     expect(input!.props?.['maxLength'], 'the input caps the name at the shared bound').toBe(
       SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS,
     );
+    expect(
+      findTestId(tree, 'brush-response-save-dialog')!.props?.['role'],
+      'the card is a modal dialog',
+    ).toBe('dialog');
     expect(port.mutations, 'opening never saves').toHaveLength(0);
   });
 
@@ -407,6 +441,9 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     if (port.mutations[0]!.operation === 'save') {
       expect(port.mutations[0]!.entry.name).toBe('My saved');
       expect(port.mutations[0]!.entry.tool).toBe('brush');
+      expect(port.mutations[0]!.entry.basePresetId, 'the save names its factory preview').toBe(
+        'bristle-round',
+      );
     }
     expect(aquarelleUserResponseDialogOpen.value, 'success closes the dialog').toBe(false);
   });

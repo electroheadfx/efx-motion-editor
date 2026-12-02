@@ -265,6 +265,7 @@ export function usePhysicsPaintBrushResponsesBridge(): void {
               sizePx: mutation.entry.sizePx,
               params: { ...mutation.entry.params },
               textureId: mutation.entry.textureId,
+              basePresetId: mutation.entry.basePresetId,
             },
           }
         : mutation;

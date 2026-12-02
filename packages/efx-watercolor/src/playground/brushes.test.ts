@@ -624,28 +624,40 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     expect(defaultsOf(presetById('bristle-fiber-soft'))!.textureId).toBe('wc/default-wootha-050')
   })
 
-  it('pins the Pen 1B bag unchanged: size 10 px, pigment #333537, no tip binding', () => {
+  it('pins the Pen 1B bag: size 12 px, pigment #333537, no tip binding', () => {
     const bag = defaultsOf(presetById('pen'))
     expect(bag).toEqual({
-      sizePx: 10,
+      sizePx: 12,
       grain: 25,
       load: 100,
       pickup: 0,
       opacity: 100,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
       dry: 0,
       feather: 100,
       featherNoise: 60,
-      featherFalloff: 0,
+      featherFalloff: 100,
+      fiberWarp: 0,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
       emboss: 0,
       color: '#333537',
     })
-    expect(Object.keys(bag!).sort(), 'exactly the eleven landing keys').toEqual([
+    expect(Object.keys(bag!).sort(), 'exactly the seventeen landing keys').toEqual([
       'color',
       'dry',
+      'edgeBlur',
+      'edgeBlurFalloff',
       'emboss',
       'feather',
       'featherFalloff',
       'featherNoise',
+      'fiberCell',
+      'fiberLine',
+      'fiberValue',
+      'fiberWarp',
       'grain',
       'load',
       'opacity',

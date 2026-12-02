@@ -9259,6 +9259,7 @@ function savedBrushResponseRow(overrides: Record<string, unknown> = {}): Record<
     sizePx: 120,
     params: { granulation: 44, load: 60 },
     textureId: null,
+    basePresetId: 'bristle-round',
     ...overrides,
   };
 }
@@ -9330,6 +9331,18 @@ describe('quick 261202-m70 saved brush-response wire', () => {
       isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ textureId: `wc/default-${'x'.repeat(128)}` })),
     ).toBe(false);
 
+    // The factory preview id is optional on a legacy row, but a named one must
+    // be a plain preset id.
+    const legacyRow = savedBrushResponseRow();
+    delete legacyRow.basePresetId;
+    expect(
+      isPhysicPaintSavedBrushResponse(legacyRow),
+      'a legacy row without a base preset stays readable',
+    ).toBe(true);
+    for (const bad of ['', '../escape', 'Bristle-Round', 'x'.repeat(65)]) {
+      expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ basePresetId: bad }))).toBe(false);
+    }
+
     // Unknown members are refused whole.
     expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ extra: true }))).toBe(false);
   });
@@ -9365,6 +9378,12 @@ describe('quick 261202-m70 saved brush-response wire', () => {
     expect(
       isPhysicPaintBrushResponseMutation({ operation: 'save', entry: savedBrushResponseRow() }),
       'the save draft never carries an id — Rust mints it',
+    ).toBe(false);
+    const draftWithoutBase = savedBrushResponseDraft();
+    delete draftWithoutBase.basePresetId;
+    expect(
+      isPhysicPaintBrushResponseMutation({ operation: 'save', entry: draftWithoutBase }),
+      'a new save must name its factory preview',
     ).toBe(false);
     expect(
       isPhysicPaintBrushResponseMutation({

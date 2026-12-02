@@ -27,9 +27,11 @@
  */
 
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
+import { BRUSH_PRESETS } from '@efxlab/efx-watercolor';
 import type { AquarelleTool } from '@efxlab/efx-watercolor/payload';
 import {
   SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS,
+  type PhysicPaintBrushResponseDraft,
   type PhysicPaintSavedBrushResponse,
 } from '../types/physicPaint';
 import {
@@ -37,10 +39,12 @@ import {
   PAINT_SIZE_MIN_PX,
 } from '../components/physic-paint/engine/aquarelleBrushSize';
 import {
+  activeSavedResponseId,
   aquarelleActiveTool,
   aquarelleParams,
   aquarelleSelectedMediumId,
   aquarelleSelectedTextureId,
+  aquarelleSelectedTipId,
   aquarellePaintSizePx,
 } from '../components/physic-paint/view/aquarelleRecordState';
 import { visibleAquarelleParamRows } from '../components/physic-paint/view/aquarelleParamVisibility';
@@ -48,6 +52,7 @@ import { isBundledBrushTipId } from './builtinBrushTips';
 
 /** The shared wire bounds the Rust validator states (design law 11). */
 const ID_PATTERN = /^resp-[a-z0-9-]{8,56}$/;
+const BASE_PRESET_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 const PARAMS_MAX_KEYS = 40;
 /** The longest bundled texture id the wire accepts. */
 const TEXTURE_ID_MAX_CHARS = 128;
@@ -94,7 +99,7 @@ export function _setBrushResponsesPublisher(
 export type BrushResponseMutationVerdict = { ok: boolean; reason?: string };
 
 export type BrushResponseMutation =
-  | { operation: 'save'; entry: Omit<PhysicPaintSavedBrushResponse, 'id'> }
+  | { operation: 'save'; entry: PhysicPaintBrushResponseDraft }
   | { operation: 'rename'; id: string; name: string }
   | { operation: 'delete'; id: string };
 
@@ -132,6 +137,7 @@ function sameSavedEntry(
     || a.name !== b.name
     || a.sizePx !== b.sizePx
     || a.textureId !== b.textureId
+    || a.basePresetId !== b.basePresetId
   ) {
     return false;
   }
@@ -247,6 +253,13 @@ function validSavedEntry(raw: unknown): PhysicPaintSavedBrushResponse | null {
     if (textureId.length > TEXTURE_ID_MAX_CHARS) return null;
     if (!isBundledBrushTipId(textureId)) return null;
   }
+  const basePresetId = record.basePresetId;
+  if (
+    basePresetId !== undefined
+    && (typeof basePresetId !== 'string' || !BASE_PRESET_ID_PATTERN.test(basePresetId))
+  ) {
+    return null;
+  }
   return {
     id,
     tool: tool as PhysicPaintSavedBrushResponse['tool'],
@@ -254,6 +267,7 @@ function validSavedEntry(raw: unknown): PhysicPaintSavedBrushResponse | null {
     sizePx,
     params,
     textureId,
+    ...(basePresetId !== undefined ? { basePresetId } : {}),
   };
 }
 
@@ -363,9 +377,27 @@ export async function saveBrushResponse(name: string): Promise<boolean> {
       sizePx,
       params: captureVisibleParamValues(tool),
       textureId,
+      basePresetId: captureBasePresetId(),
     },
   });
   return verdict.ok;
+}
+
+/**
+ * The factory response a save is based on — the shared preview's identity.
+ * A save of a landed user response inherits that response's base; otherwise
+ * the active preset when it is a factory response, else the family's landing
+ * brush. The fallback keeps every save previewable.
+ */
+function captureBasePresetId(): string {
+  const savedId = activeSavedResponseId.peek();
+  if (savedId !== null) {
+    const saved = savedBrushResponsesSignal.peek().find((entry) => entry.id === savedId);
+    if (saved?.basePresetId !== undefined) return saved.basePresetId;
+  }
+  const tip = aquarelleSelectedTipId.peek();
+  if (tip !== null && BRUSH_PRESETS.some((preset) => preset.id === tip)) return tip;
+  return 'bristle-round';
 }
 
 /** Rename one saved response; an empty or overlong name never reaches the port. */

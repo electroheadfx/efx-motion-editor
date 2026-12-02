@@ -2559,6 +2559,12 @@ export interface PhysicPaintSavedBrushResponse {
   sizePx: number;
   params: Record<string, number>;
   textureId: string | null;
+  /**
+   * The factory response this snapshot was saved from — the shared preview's
+   * identity. Absent on a legacy row (the UI falls back by tool); every new
+   * save names it.
+   */
+  basePresetId?: string;
 }
 
 /** What the Studio captures for a save — Rust mints the id, so the draft never carries one. */
@@ -2568,6 +2574,7 @@ export interface PhysicPaintBrushResponseDraft {
   sizePx: number;
   params: Record<string, number>;
   textureId: string | null;
+  basePresetId: string;
 }
 
 /**
@@ -2614,6 +2621,7 @@ export type PhysicPaintBrushResponseMutationFailureReason =
   | 'invalid-size'
   | 'invalid-params'
   | 'invalid-texture'
+  | 'invalid-base-preset'
   | 'catalog-full'
   | 'catalog-unreadable'
   | 'catalog-too-large'
@@ -3276,6 +3284,7 @@ const SAVED_BRUSH_RESPONSE_MAX_ENTRIES = 500;
 export const SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS = 80;
 const SAVED_BRUSH_RESPONSE_PARAMS_MAX_KEYS = 40;
 const SAVED_BRUSH_RESPONSE_TEXTURE_ID_MAX_CHARS = 128;
+const SAVED_BRUSH_RESPONSE_BASE_PRESET_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 const SAVED_BRUSH_RESPONSE_TOOLS: ReadonlySet<string> = new Set([
   'brush',
   'watercolor',
@@ -3294,6 +3303,7 @@ const BRUSH_RESPONSE_MUTATION_FAILURE_REASONS: ReadonlySet<string> =
     'invalid-size',
     'invalid-params',
     'invalid-texture',
+    'invalid-base-preset',
     'catalog-full',
     'catalog-unreadable',
     'catalog-too-large',
@@ -3351,19 +3361,38 @@ function isSavedBrushResponseSizePx(value: unknown): value is number {
   );
 }
 
+function isSavedBrushResponseBasePresetId(value: unknown): value is string {
+  return (
+    typeof value === 'string'
+    && SAVED_BRUSH_RESPONSE_BASE_PRESET_ID_PATTERN.test(value)
+  );
+}
+
 export function isPhysicPaintSavedBrushResponse(
   value: unknown,
 ): value is PhysicPaintSavedBrushResponse {
   return Boolean(
     isRecord(value)
-      && hasOnlyKeys(value, ['id', 'tool', 'name', 'sizePx', 'params', 'textureId'])
+      && hasOnlyKeys(value, [
+        'id',
+        'tool',
+        'name',
+        'sizePx',
+        'params',
+        'textureId',
+        'basePresetId',
+      ])
       && isSavedBrushResponseId(value.id)
       && typeof value.tool === 'string'
       && SAVED_BRUSH_RESPONSE_TOOLS.has(value.tool)
       && isSavedBrushResponseName(value.name)
       && isSavedBrushResponseSizePx(value.sizePx)
       && isSavedBrushResponseParams(value.params)
-      && isSavedBrushResponseTextureId(value.textureId),
+      && isSavedBrushResponseTextureId(value.textureId)
+      && (
+        value.basePresetId === undefined
+        || isSavedBrushResponseBasePresetId(value.basePresetId)
+      ),
   );
 }
 
@@ -3372,13 +3401,21 @@ export function isPhysicPaintBrushResponseDraft(
 ): value is PhysicPaintBrushResponseDraft {
   return Boolean(
     isRecord(value)
-      && hasOnlyKeys(value, ['tool', 'name', 'sizePx', 'params', 'textureId'])
+      && hasOnlyKeys(value, [
+        'tool',
+        'name',
+        'sizePx',
+        'params',
+        'textureId',
+        'basePresetId',
+      ])
       && typeof value.tool === 'string'
       && SAVED_BRUSH_RESPONSE_TOOLS.has(value.tool)
       && isSavedBrushResponseName(value.name)
       && isSavedBrushResponseSizePx(value.sizePx)
       && isSavedBrushResponseParams(value.params)
-      && isSavedBrushResponseTextureId(value.textureId),
+      && isSavedBrushResponseTextureId(value.textureId)
+      && isSavedBrushResponseBasePresetId(value.basePresetId),
   );
 }
 

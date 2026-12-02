@@ -133,18 +133,38 @@ export function AquarelleUserResponseDialog() {
 
   return (
     <div
-      data-testid="brush-response-save-dialog"
+      data-testid="brush-response-save-overlay"
       style={{
-        gridColumn: '1 / -1',
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1000,
         display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
-        padding: '10px',
-        border: '1px solid var(--sidebar-border-unselected, rgba(159, 165, 174, 0.55))',
-        borderRadius: '4px',
-        background: 'var(--sidebar-background, #202124)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'rgba(0, 0, 0, 0.45)',
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeAquarelleUserResponseDialog();
       }}
     >
+      <div
+        data-testid="brush-response-save-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Save user setting"
+        style={{
+          width: '300px',
+          maxWidth: 'calc(100vw - 32px)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          padding: '10px',
+          border: '1px solid var(--sidebar-border-unselected, rgba(159, 165, 174, 0.55))',
+          borderRadius: '6px',
+          background: 'var(--sidebar-background, #202124)',
+          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+        }}
+      >
       <div
         style={{
           fontSize: '10px',
@@ -159,6 +179,7 @@ export function AquarelleUserResponseDialog() {
       <input
         type="text"
         data-testid="brush-response-save-name"
+        autoFocus
         maxLength={SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS}
         value={draft}
         onInput={(event) => {
@@ -226,6 +247,7 @@ export function AquarelleUserResponseDialog() {
         >
           Save
         </button>
+      </div>
       </div>
     </div>
   );

@@ -792,6 +792,7 @@ button.destructive {
   height: 28px;
   border-radius: 5px;
   background: #fff;
+  object-fit: cover;
 }
 
 .physics-paint-brush-trigger-thumb.is-empty {
@@ -2547,6 +2548,17 @@ button.destructive {
   display: block;
   border-radius: 4px;
   background: #fff;
+  object-fit: cover;
+}
+
+/* quick 261202-m70 follow-up: the user-response row reuses the factory
+   response preview at a compact row size. */
+.brush-response-user-thumb {
+  width: 72px;
+  height: 21px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  object-fit: cover;
 }
 
 .watercolor-brush-name {

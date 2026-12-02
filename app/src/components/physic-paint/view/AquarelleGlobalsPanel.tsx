@@ -542,8 +542,8 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         </div>
       ))}
 
-      {/* quick 261202-m70: the Save dialog renders inline (module-scope open
-          state); closed it renders nothing. */}
+      {/* quick 261202-m70: the Save dialog is a fixed local modal
+          (module-scope open state); closed it renders nothing. */}
       <AquarelleUserResponseDialog />
     </div>
   );

@@ -34,6 +34,8 @@ const MAX_PARAMS_KEYS: usize = 40;
 
 /// The longest bundled texture id the wire accepts.
 const MAX_TEXTURE_ID_CHARS: usize = 128;
+/// The factory-response id that owns the shared preview (e.g. `bristle-round`).
+const MAX_BASE_PRESET_ID_CHARS: usize = 64;
 
 /// A saved response may bind only a tip every machine ships.
 const TEXTURE_ID_PREFIX: &str = "wc/default-";
@@ -56,6 +58,10 @@ pub struct BrushResponseEntry {
     pub size_px: u32,
     pub params: BTreeMap<String, f64>,
     pub texture_id: Option<String>,
+    /// The factory response this snapshot was saved from (the shared preview).
+    /// A legacy row without it reads as the family's landing brush.
+    #[serde(default = "default_base_preset_id")]
+    pub base_preset_id: String,
 }
 
 /// The capture the renderer sends for a save — the id is minted here, never
@@ -69,6 +75,12 @@ pub struct BrushResponseDraft {
     pub params: BTreeMap<String, f64>,
     #[serde(default)]
     pub texture_id: Option<String>,
+    #[serde(default = "default_base_preset_id")]
+    pub base_preset_id: String,
+}
+
+fn default_base_preset_id() -> String {
+    "bristle-round".to_string()
 }
 
 /// The answer to a `.mce` merge: the whole catalog plus how many rows the open
@@ -274,6 +286,18 @@ fn validate_texture(texture_id: Option<&str>) -> Result<(), String> {
     }
 }
 
+fn validate_base_preset_id(value: &str) -> Result<(), String> {
+    if (1..=MAX_BASE_PRESET_ID_CHARS).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    {
+        Ok(())
+    } else {
+        Err("invalid-base-preset".to_string())
+    }
+}
+
 /// Same-tool name comparison is trimmed and case-insensitive.
 fn names_equal(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
@@ -312,6 +336,7 @@ fn same_snapshot(entry: &BrushResponseEntry, draft: &BrushResponseDraft) -> bool
     entry.tool == draft.tool
         && entry.size_px == draft.size_px
         && entry.texture_id == draft.texture_id
+        && entry.base_preset_id == draft.base_preset_id
         && entry.params == draft.params
 }
 
@@ -323,6 +348,7 @@ fn entry_from_draft(draft: BrushResponseDraft, name: String) -> BrushResponseEnt
         size_px: draft.size_px,
         params: draft.params,
         texture_id: draft.texture_id,
+        base_preset_id: draft.base_preset_id,
     }
 }
 
@@ -333,6 +359,7 @@ fn valid_entry(entry: &BrushResponseEntry) -> bool {
         && validate_size(entry.size_px).is_ok()
         && validate_params(&entry.params).is_ok()
         && validate_texture(entry.texture_id.as_deref()).is_ok()
+        && validate_base_preset_id(&entry.base_preset_id).is_ok()
 }
 
 /// Drop every row the lenient scan or the renderer guard would drop: an
@@ -350,6 +377,7 @@ fn save_at(root: &Path, draft: BrushResponseDraft) -> Result<Vec<BrushResponseEn
     validate_size(draft.size_px)?;
     validate_params(&draft.params)?;
     validate_texture(draft.texture_id.as_deref())?;
+    validate_base_preset_id(&draft.base_preset_id)?;
 
     let mut catalog = read_catalog(root)?;
     if catalog.entries.len() >= MAX_ENTRIES {
@@ -539,6 +567,7 @@ mod tests {
                 ("load".to_string(), 60.0),
             ]),
             texture_id: Some("wc/default-wootha-017".to_string()),
+            base_preset_id: "bristle-round".to_string(),
         }
     }
 
@@ -550,6 +579,7 @@ mod tests {
             size_px: 60,
             params: BTreeMap::from([("granulation".to_string(), 44.0)]),
             texture_id: None,
+            base_preset_id: "bristle-round".to_string(),
         }
     }
 
@@ -859,6 +889,40 @@ mod tests {
         );
 
         assert!(!catalog_path(&root).exists(), "no refusal writes a catalog");
+    }
+
+    #[test]
+    fn the_base_preset_id_is_validated_and_legacy_rows_default() {
+        let root = scratch_root();
+
+        let mut path_like = draft("brush", "Bad base", 60);
+        path_like.base_preset_id = "../escape".to_string();
+        assert_eq!(
+            save_at(&root, path_like),
+            Err("invalid-base-preset".to_string())
+        );
+
+        let mut too_long = draft("brush", "Long base", 60);
+        too_long.base_preset_id = "x".repeat(MAX_BASE_PRESET_ID_CHARS + 1);
+        assert_eq!(
+            save_at(&root, too_long),
+            Err("invalid-base-preset".to_string())
+        );
+
+        let saved = save_at(&root, draft("brush", "Base", 60)).expect("a valid base saves");
+        assert_eq!(saved.last().expect("row").base_preset_id, "bristle-round");
+
+        let legacy: BrushResponseEntry = serde_json::from_value(json!({
+            "id": "resp-legacy-0001",
+            "tool": "brush",
+            "name": "Legacy",
+            "sizePx": 60,
+            "params": { "granulation": 44 },
+            "textureId": null,
+        }))
+        .expect("a legacy row without the field reads");
+        assert_eq!(legacy.base_preset_id, "bristle-round");
+        assert!(valid_entry(&legacy));
     }
 
     #[test]

@@ -101,6 +101,7 @@ import {
   watercolorBrushImportFailure,
   watercolorBrushImporting,
 } from './WatercolorBrushLibrary';
+import { brushResponseThumbImage } from './brushResponseThumbAssets';
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>();
@@ -513,6 +514,17 @@ describe('WatercolorBrushLibrary brush-card grid (I-03, 261027-gh9)', () => {
       // Hint is a title tooltip only — never a description paragraph.
       expect(card!.props?.['title'], `card ${preset.id} title tooltip`).toBe(preset.hint);
       expect(text, `card ${preset.id} has no hint paragraph`).not.toContain(preset.hint);
+      const imageSrc = brushResponseThumbImage(preset.id);
+      if (imageSrc !== null) {
+        const images = [...walk(card)].filter((n) => n.type === 'img');
+        expect(images.length, `card ${preset.id} bundled thumb`).toBe(1);
+        expect(images[0]!.props?.['src'], `card ${preset.id} thumb asset`).toBe(imageSrc);
+        expect(
+          [...walk(card)].filter((n) => n.type === 'canvas').length,
+          `card ${preset.id} keeps no canvas when an asset exists`,
+        ).toBe(0);
+        continue;
+      }
       const canvases = [...walk(card)].filter((n) => n.type === 'canvas');
       expect(canvases.length, `card ${preset.id} thumb canvas`).toBe(1);
       const canvas = canvases[0]!;
@@ -797,8 +809,11 @@ describe('WatercolorBrushLibrary stroke-thumb cache (52.1 D-19)', () => {
     try {
       renderLibrary();
       renderLibrary();
-      expect(paintSpy.mock.calls.length, 'one paint per response id across two mounts').toBe(
-        BRUSH_PRESETS.length,
+      const canvasBacked = BRUSH_PRESETS.filter(
+        (preset) => brushResponseThumbImage(preset.id) === null,
+      );
+      expect(paintSpy.mock.calls.length, 'one paint per canvas response id across two mounts').toBe(
+        canvasBacked.length,
       );
       expect(toDataUrlCalls, 'never toDataURL / toBlob').toEqual([]);
     } finally {

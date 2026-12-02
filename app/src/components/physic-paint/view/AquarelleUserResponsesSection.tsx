@@ -19,6 +19,7 @@
 // ============================================================
 
 import { signal, type ReadonlySignal } from '@preact/signals';
+import { BRUSH_PRESETS } from '@efxlab/efx-watercolor';
 import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
 import {
   activeSavedResponseId,
@@ -30,6 +31,7 @@ import {
   renameSavedBrushResponse,
   savedBrushResponsesForTool,
 } from '../../../stores/aquarelleBrushResponses';
+import { WatercolorBrushThumb } from './WatercolorBrushThumb';
 
 const renameIdSignal = signal<string | null>(null);
 const renameDraftSignal = signal('');
@@ -128,6 +130,25 @@ function renameRow(entry: PhysicPaintSavedBrushResponse): unknown {
   );
 }
 
+/**
+ * The preview id a saved row shows. A legacy row saved before the base id
+ * existed falls back to its tool's family landing response; every new save
+ * names the factory response it copied.
+ */
+function entryBasePresetId(entry: PhysicPaintSavedBrushResponse): string {
+  if (entry.basePresetId !== undefined) return entry.basePresetId;
+  // Legacy rows: the Save dialog's default name is `${preset.name} copy`, so
+  // the name still names the factory preview the row was captured from.
+  const name = entry.name.trim();
+  const named = BRUSH_PRESETS.find(
+    (preset) => name === `${preset.name} copy` || name.startsWith(`${preset.name} copy `),
+  );
+  if (named !== undefined) return named.id;
+  if (entry.tool === 'pen') return 'pen';
+  if (entry.tool === 'watercolor') return 'round';
+  return 'bristle-round';
+}
+
 function pickRow(entry: PhysicPaintSavedBrushResponse): unknown {
   const active = activeSavedResponseId.value === entry.id;
   return (
@@ -139,15 +160,30 @@ function pickRow(entry: PhysicPaintSavedBrushResponse): unknown {
       class="physics-paint-text-button"
       onClick={() => landAquarelleSavedResponse(entry)}
       style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '6px',
         flex: '1 1 0',
         minWidth: 0,
         overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
         textAlign: 'left',
       }}
     >
-      {entry.name}
+      <WatercolorBrushThumb
+        presetId={entryBasePresetId(entry)}
+        class="watercolor-brush-thumb brush-response-user-thumb"
+        testId={`brush-response-user-thumb-${entry.id}`}
+      />
+      <span
+        style={{
+          minWidth: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {entry.name}
+      </span>
     </button>
   );
 }
