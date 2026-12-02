@@ -34,6 +34,7 @@
         "mean": 0.016718,
         "acrossHighPass": 0.002411,
         "acrossHighPassNorm": 0.144,
+        "alongHighPass": 0.002279,
         "acrossRangeMedian": 0.025063,
         "acrossRangeNorm": 1.499,
         "laneHalfLag": 5,
@@ -67,6 +68,7 @@
       },
       "display": {
         "acrossHighPass": 0.8403,
+        "alongHighPass": 0.8008,
         "texelEnergy": 0.336,
         "meanAbs": 2.515,
         "p95Abs": 7.667,
@@ -104,6 +106,7 @@
         "mean": 0.008935,
         "acrossHighPass": 0.001371,
         "acrossHighPassNorm": 0.153,
+        "alongHighPass": 0.001228,
         "acrossRangeMedian": 0.015057,
         "acrossRangeNorm": 1.685,
         "laneHalfLag": 5,
@@ -137,6 +140,7 @@
       },
       "display": {
         "acrossHighPass": 0.8029,
+        "alongHighPass": 0.7637,
         "texelEnergy": 0.3088,
         "meanAbs": 2.5061,
         "p95Abs": 7.667,
@@ -174,6 +178,7 @@
         "mean": 0.016718,
         "acrossHighPass": 0.002411,
         "acrossHighPassNorm": 0.144,
+        "alongHighPass": 0.002279,
         "acrossRangeMedian": 0.025063,
         "acrossRangeNorm": 1.499,
         "laneHalfLag": 5,
@@ -207,6 +212,7 @@
       },
       "display": {
         "acrossHighPass": 1.1633,
+        "alongHighPass": 1.1435,
         "texelEnergy": 0.4203,
         "meanAbs": 3.8305,
         "p95Abs": 11.667,

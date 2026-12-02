@@ -473,7 +473,7 @@ function singleScene(color = '#e26aa6'): Entry[] {
   return [{ color, points: horizontal(0.5), mutationId: 0x5a1c01 }]
 }
 
-/** The competitor recreation: a blue + yellow pair and a pink stroke. */
+/** Early three-stroke recreation (the first pass, before the reference arrived). */
 function recreateScene(): Entry[] {
   return [
     { color: '#1b4fd8', points: horizontal(0.70, 0.08, 0.92), mutationId: 0x5c0a01 },
@@ -482,8 +482,26 @@ function recreateScene(): Entry[] {
   ]
 }
 
+/**
+ * The reference recreation (`reference/brush-emboss.png`): a deep-blue load that
+ * crosses a yellow patch (the pickup blob at the blue stroke's centre) and a
+ * magenta stroke below. Yellow is painted first and fixed, so the blue picks it
+ * up as it crosses — the engine's closest analogue of the competitor's blob.
+ * The sheet is 512² and the brush ~168 px so the strokes are the reference's
+ * own scale (~70 px tall); the thread scale remains the engine's (see VERDICT).
+ */
+function referenceScene(): Entry[] {
+  return [
+    { color: '#16227a', points: horizontal(0.68, 0.08, 0.92), mutationId: 0x5c0b01 },
+    { color: '#e0178c', points: horizontal(0.28, 0.10, 0.90), mutationId: 0x5c0b02 },
+    // A short yellow load laid OVER the blue's centre — the reference's blob.
+    { color: '#e8c81e', points: horizontal(0.68, 0.40, 0.52), mutationId: 0x5c0b03 },
+  ]
+}
+
 // (kept as a function so the mutation id is a plain integer literal)
 function readScene(name: string): Entry[] {
+  if (name === 'refscene') return referenceScene()
   if (name === 'recreate') return recreateScene()
   return singleScene()
 }
@@ -988,9 +1006,12 @@ function runGate(): GateResult {
       label: FLAVOR,
     })
     runs.push(out.report)
-    const bbox = out.report.bbox
-    const crop = cropFor(bbox, SHEET, sizeDefault())
-    const composed = composePng(out.transparent, [crop])
+    // The reference scene has two strokes plus a blob: a single centred crop
+    // lands between them, so ship the whole sheet (the contact sheet shows it
+    // beside the reference at the same display width).
+    const composed = (QUERY.get('scene') ?? '') === 'refscene'
+      ? out.transparent
+      : composePng(out.transparent, [cropFor(out.report.bbox, SHEET, sizeDefault())])
     pngs.sheet = composed.toDataURL('image/png')
     return { gate: GATE, renderer: renderer(FLAVOR), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
   }

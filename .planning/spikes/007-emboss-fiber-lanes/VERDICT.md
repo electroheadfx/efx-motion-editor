@@ -4,8 +4,16 @@
 **Base commit:** `bca75ee07`
 **Decision:** **DO NOT SHIP the coupling as the requested look.** The law is correct, safe
 and deterministic, but it is visually inert: it changes the emboss by less than the visible
-threshold. The competitor's "every bristle thread is a sculpted groove" needs a different
-lever (see §7).
+threshold. The reference (measured below) then shows the gap is structural — the competitor
+paints ~13 wide glossy ribbons per stroke; the engine paints 68–256 fine lanes with a
+diffuse emboss. The competitor's "every bristle thread is a sculpted groove" needs a
+different lever (see §7).
+
+**Reference update (after the first verdict):** the artist's 2026-11-30 screenshot arrived
+and is measured in §1a and `results/reference.json`; the recreation is in
+`results/refscene-{baseline,candidate}.png` and `results/contact-sheet.html`. It confirms
+the diagnosis: thread pitch ≈ 12 px vs the engine's 1–2 px, highlight luma range 221/255 vs
+the engine emboss's p95 ≈ 9/255 (specular vs diffuse).
 
 ---
 
@@ -36,6 +44,30 @@ visible energy even with the shipped law (texel energy 0.420 → 0.336, ×0.80; 
 3.831/255 at fibers 0 → 2.515 at fibers 70, ×0.66). The lit term scales the film's
 transmittance and a lane lightens the film. The candidate does not recover that; it stays at
 the fibers-on level.
+
+### 1a. The reference (measured)
+
+`reference/brush-emboss.png`, 923 × 421, measured by `probe/measure-reference.mjs`:
+
+| Stroke | bbox | luma p5/p50/p95 | range | ribbons across | pitch |
+|---|---|---|---|---|---|
+| deep blue + yellow pickup | 684 × 161 | 31 / 69 / **252** | **221/255** | **~13** | **≈12 px** |
+| magenta | 681 × 134 | 93 / 144 / 253 | 160/255 | ~13 (gloss inflates the raw count) | ≈4–12 px |
+
+The competitor's highlights are **specular** — near-white on dark paint — with a continuous
+bright crest on every ribbon. The engine, at the reference's own stroke scale (512², 168 px
+brush, Body 85, Emboss 5), delivers 1.1 px lanes and an emboss p95 of ≈ 9/255. The gap:
+
+| Dimension | Competitor | Engine | Gap |
+|---|---|---|---|
+| Thread pitch | ≈ 12 px (13 ribbons / 161 px) | 1.1–1.9 px (68–256 lanes) | **6–10×** |
+| Highlight contrast | 221/255 (specular) | 9/255 p95, 33/255 max (diffuse) | **~20×** |
+| Gloss | near-white crest | sheen gate at 0.05–0.35 vs relief 0.006–0.09 → off | absent |
+
+**No coupling of the relief to the film's lane can close either gap**: the lane factor's
+contrast range is [0,1] of an already-maximal thickness, and the specular term is gated far
+above the delivered relief. The reference is a different brush *model* (few wide clumps with
+a glossy impasto), not a missing emboss coupling on the same model.
 
 ## 2. The minimal law (if any coupling ships)
 
@@ -153,32 +185,41 @@ arms 0 vs 3 coupled:
 
 ## 7. What the look actually needs (follow-up options for the artist)
 
-The measurements point away from the lane coupling and toward the relief's amplitude and
-scale. Options, in increasing scope:
+The reference settles the priority. The competitor is a **few-wide-clump brush with a glossy
+impasto**: ~13 ribbons at ≈12 px pitch and a 221/255 near-white highlight. The engine's
+Fibers are a **many-fine-lane model**: 68–256 lanes at 1–2 px with a diffuse emboss. The
+relief coupling is a fine-lane law; applying it to the fine lanes cannot produce the
+reference's wide, glossy ribbons. Options, in increasing scope:
 
-1. **Fiber relief depth** — a recorded parameter (+ UI row) that raises the *thickness*
-   when fibers are on, instead of redistributing it. The contrast arm gives the shape
-   (`1 + gain·(lane − mean)`); a true depth boost would scale the mean above the shipped
-   relief, which is the only lever on the lit energy within the relief law. Requires the
-   artist's band decision and its own UAT.
-2. **Sheen gate recalibration** — `EMBOSS_SPEC_DEPTH_LO/HI` (0.05/0.35) sit far above the
-   delivered relief (0.005–0.09). Lowering them to the delivered scale would make the
-   Blinn sheen fire on real impasto; it lights crests (a wet-gloss blob), not thread
-   outlines — a look decision, not a simple fix.
-3. **Emboss tap scale** — a 2–3 texel 5-tap for the relief gradient so 1–2 px lanes read as
-   grooves rather than edges. This changes every emboss (silhouette edges too) and needs
-   its own spike.
-4. **A relief-only coarser lattice** — group bristles for the relief deposit so the grooves
+1. **A coarser clump model (the primary lever).** Draw fewer, wider clumps (the reference's
+   ~13 across, not 256), with the *same* clump index feeding the film lane and the relief.
+   That closes the 6–10× thread-scale gap at its source. It changes the acrylic brush's
+   character and is a medium/brush law with its own spike and UAT — the highest potential,
+   highest identity risk.
+2. **Sheen gate recalibration.** `EMBOSS_SPEC_DEPTH_LO/HI` (0.05/0.35) sit far above the
+   delivered relief (0.005–0.09), so the Blinn sheen is off on every measured stroke. The
+   reference's near-white crests are specular; lowering the gate to the delivered scale is
+   the direct route to gloss. It lights crests (a wet-gloss blob), not thread outlines — a
+   look decision, not a simple fix.
+3. **Fiber relief depth.** A recorded parameter (+ UI row) that raises the *thickness* when
+   fibers are on, instead of redistributing it. The contrast arm gives the shape
+   (`1 + gain·(lane − mean)`); a true depth boost scales the mean above the shipped relief —
+   the only lever on the lit energy within the relief law. Pairs with (1): wide clumps plus
+   depth is the reference's ribbon profile.
+4. **Emboss tap scale.** A 2–3 texel 5-tap for the relief gradient so 1–2 px lanes read as
+   grooves rather than edges. Changes every emboss (silhouette edges too); its own spike.
+5. **A relief-only coarser lattice.** Group bristles for the relief deposit so the grooves
    are wider than the film lane. This breaks "every drawn thread is a groove" (adjacent
-   threads merge) and is a second law; highest visual potential, highest identity risk.
-5. **Raise the Emboss UI band** — the row is 0..5 canonical (engine 0..0.05); the engine
+   threads merge) and is a second law; a cheaper experiment than (1) but visually
+   inconsistent with the fine film lanes.
+6. **Raise the Emboss UI band.** The row is 0..5 canonical (engine 0..0.05); the engine
    already accepts up to 100. A product decision; it strengthens the existing per-bristle
    emboss, not specifically the fibers.
 
-The **open reference row**: the artist's 2026-11-30 competitor screenshot was not available
-during this spike. Before any follow-up is scheduled, run the recreation side-by-side
-against it (`results/scene-baseline.png` / `scene-candidate.png` are the engine's closest
-own approximation) and confirm which of the five levers the competitor actually uses.
+The **reference row is now closed and measured** (see §1a). The recreation in `results/`
+matches the stroke scale and pigments but not the ribbon model; the side-by-side in
+`results/contact-sheet.html` is the artefact to review before choosing between (1) and the
+relief/sheen levers.
 
 ## 8. Proposed live UAT rows
 
@@ -206,3 +247,9 @@ the winning lever's rows are defined by that spike.
 - No watercolor change (byte-identical).
 - No dev server; headless Chrome only; no push.
 - No shipped change: this verdict proposes nothing implemented.
+- The artist's reference and its measurement are part of the spike: the PNG lives in
+  `reference/`, the numbers in `results/reference.json`, the parser in
+  `probe/measure-reference.mjs` (macOS `sips` → BMP → pixels; it runs outside the browser
+  harness because a `file://` PNG cannot be decoded before headless Chrome dumps the DOM).
+  The recreation writes `results/refscene-{baseline,candidate}.png`; the review surface is
+  `results/contact-sheet.html`.

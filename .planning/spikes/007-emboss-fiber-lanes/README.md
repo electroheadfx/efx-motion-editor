@@ -29,9 +29,17 @@ and determinism.
 grooves do follow the drawn lane (lane-scale correlation −0.54), yet the emboss's visible
 lit energy is *slightly lower* than the shipped law (0.92× at 256 px, 0.69× at Emboss 20).
 The relief field is already at its maximum per-bristle contrast from the thresholded
-coverage; a factor ≤ 1 can only redistribute that budget, never add to it. The competitor
-look needs a different lever. See `VERDICT.md` for the decision, the exact minimal law,
-the arm rule, the artifact list and the proposed next steps.
+coverage; a factor ≤ 1 can only redistribute that budget, never add to it.
+
+**The artist's reference (2026-11-30) arrived after the first verdict and closes the
+question.** It shows ~13 wide, glossy ribbons across a 161 px stroke (pitch ≈ 12 px) with a
+luma range of 221/255 (near-white specular highlights on dark paint). The engine's Fibers
+draw ~68–256 fine lanes at 1–2 px with a diffuse emboss of p95 ≈ 9/255. The gap is the
+brush/clump model and the gloss law, not the relief coupling — a 6–10× thread-scale gap and
+a 20× highlight-contrast gap that no factor on the same lane can close. The competitor look
+needs a coarser thread model, a real relief depth and the sheen gate. See `VERDICT.md` for
+the decision, the exact minimal law, the arm rule, the artifact list and the proposed next
+steps.
 
 ## Research
 
@@ -55,6 +63,26 @@ Competing approaches considered for the coupling:
 | C | normalised contrast `1 + gain·(lane − meanLane)` ("separate Fiber relief row") | restore the mean thickness and deepen the ridge/groove contrast beyond the coverage budget | restores the amplitude but the **visible** shade energy stays 0.336 (shipped 0.336); no visible gain |
 | D | line vs line+cells vs +value | the minimal-arm rule | line only preserves the most relief; cells/value only thin it further |
 
+## The Reference
+
+`reference/brush-emboss.png` (923 × 421, the artist's 2026-11-30 competitor screenshot) is
+measured by `probe/measure-reference.mjs` (macOS `sips` → 32-bit BMP → direct pixel parse;
+the prompt's headless probe cannot decode the PNG before `--dump-dom`, so the measurement
+lives outside it). `results/reference.json` carries the numbers:
+
+| Stroke | bbox | luma p5 / p50 / p95 | range | ribbons across | pitch |
+|---|---|---|---|---|---|
+| deep blue + yellow pickup | 684 × 161 | 31 / 69 / **252** | **221** | **~13** | **≈12 px** |
+| magenta | 681 × 134 | 93 / 144 / 253 | 160 | ~13 (fine gloss counted ~31) | ≈4–12 px |
+
+The highlights are **specular — near-white on dark paint** — and each ribbon runs
+continuously along the stroke, wavy, with its own bright crest and dark groove. Our
+recreation at the reference's stroke scale (512², 168 px brush, Body 85, Emboss 5) is in
+`results/refscene-baseline.png` / `refscene-candidate.png`: same pigment family, same stroke
+height, but the engine's threads are ~1.1 px and the emboss's p95 delta is ≈9/255. The
+`results/contact-sheet.html` shows the reference above the recreation at the same display
+width.
+
 ## How to Run
 
 ```bash
@@ -75,9 +103,12 @@ node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate gain --sizePx 
 # stroke-layer parity (sheet path vs layer merge at edgeFade ≈ 0)
 node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate parity --sizePx 256 --sheet 1024 --body 85
 
-# the artist's recreation (blue/yellow + pink), baseline and candidate
-node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate scene --engine baseline  --sheet 1024 --sizePx 256 --body 85
-node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate scene --engine candidate --sheet 1024 --sizePx 256 --body 85
+# the reference-matched recreation (blue + yellow pickup + magenta), 512²
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate scene --engine baseline  --sheet 512 --sizePx 168 --body 85 --scene refscene
+node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs --gate scene --engine candidate --sheet 512 --sizePx 168 --body 85 --scene refscene
+
+# measure the artist's reference (outside the browser: sips -> BMP -> pixels)
+node .planning/spikes/007-emboss-fiber-lanes/probe/measure-reference.mjs
 ```
 
 `results/contact-sheet.html` collects the crops and both recreations; the artist's
@@ -150,6 +181,12 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
    stroke params they render identically. The law's result is therefore
    response-independent; the presets differ only in their default bag (and the impasto's
    texture tip, which the probe does not load).
+7. **The reference's thread period needed two methods.** The across-profile
+   autocorrelation of the whole stroke is smeared by the wavy ribbons and reports a
+   first local max at 32 px, which is the second harmonic; the direct per-column ridge
+   count is stable: ~13 ribbons over 161 px → pitch ≈ 12 px. The magenta stroke's gloss
+   adds fine maxima, so its raw count (~31) overstates the ribbons — the blue is the
+   clean measurement. Recorded so a future reader does not quote the 32-px harmonic.
 
 ## Results
 
@@ -163,6 +200,8 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
 | Q1 field | groove on the drawn lane | lane-scale corr **−0.54**; factor 0.52–0.56 on the light lanes vs 0.62–0.69 on the dark side | PASS ✓ |
 | Q1 display | measurable lit delta | shade energy ×0.919, mean \|shade\| ×0.996; ×8 diff image near-black | FAIL ✗ |
 | Q1 delta vs Fiber 0 | the added law is a delta | 2.506 vs 2.515 (shipped) vs 3.831 (no fibers) | negligible |
+| Reference, thread scale | match the competitor | competitor ~13 ribbons / 161 px (pitch ≈ 12 px); engine ~68–256 lanes / 70–490 px (≈1–2 px) | FAIL (structural) |
+| Reference, highlight contrast | match the competitor | competitor luma range 221/255 (specular); engine emboss p95 ≈ 9/255, max ≈ 33/255 | FAIL (structural) |
 | Ladder, no artifacts | no speckle/moiré growth | sign-flip 0.187→0.172 (64), 0.149→0.136 (256), 0.114→0.113 (1024); shade energy 0.92–1.00× | PASS ✓ (no new artifacts) |
 | Arm rule | line only | line 0.314; +cells 0.309; +value 0.304; alongHP 0.0014/0.0012/0.0012 | line only |
 | Parameterisation | a decoupled row helps | contrast 0.336–0.338 vs automatic 0.309 vs shipped 0.336 | no visible gain |
@@ -171,10 +210,11 @@ signature (its raw global shift is 28/255, which would otherwise swamp the lane)
 
 ## Limitations
 
-- **The artist's 2026-11-30 competitor screenshot was not supplied.** The recreation
-  (blue/yellow + pink on 1024², 256 px brush, Body 85) is the engine's closest own
-  approximation; the side-by-side against the competitor is left as an open row in
-  `VERDICT.md`.
+- **The reference comparison is scale-only, not an engine-matched reproduction.** The
+  competitor is a different brush model (few wide ribbons with specular gloss); the
+  recreation matches the stroke height, pigments and the yellow pickup, not the ribbon
+  model. The measured gap (thread pitch 1–2 px vs ≈12 px; highlight range 9/255 vs
+  221/255) is therefore a *design* gap, not a bug in the recreation.
 - The probe's strokes carry **no texture tip** (`textureId` absent), so the impasto
   preset's charcoal tip is not exercised. A textured tip adds coverage structure and can
   only make the relief noisier — the negative result stands, but the quick's UAT should

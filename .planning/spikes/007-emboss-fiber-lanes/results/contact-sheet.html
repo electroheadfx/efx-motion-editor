@@ -17,11 +17,7 @@
       .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; min-width: 0; }
       .card { background: #fff; border: 1px solid #d7dbe0; border-radius: 8px; padding: 12px; min-width: 0; }
       .card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #374151; }
-      .card img { width: 100%; height: auto; display: block; border-radius: 4px; background: #111; }
-      .ref-missing {
-        display: flex; align-items: center; justify-content: center; min-height: 220px;
-        border: 2px dashed #b9c0c8; border-radius: 4px; color: #6b7280; text-align: center; padding: 18px;
-      }
+      .card img { width: 100%; height: auto; display: block; border-radius: 4px; background: #fff; }
       .verdict { background: #fff4e5; border: 1px solid #f0b46b; border-radius: 8px; padding: 14px 16px; margin: 18px 0; }
       .verdict strong { color: #8a4b00; }
       table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid #d7dbe0; border-radius: 8px; overflow: hidden; }
@@ -41,37 +37,48 @@
 
     <div class="verdict">
       <strong>Verdict: the law is correct but invisible.</strong>
-      The relief grooves do follow the drawn lane (lane-scale correlation −0.54), but the
-      emboss's visible lit energy is <em>0.92×</em> the shipped law and the amplified display
-      difference is near-black. The relief already carries maximum per-bristle contrast from
-      the thresholded coverage; a factor ≤ 1 can only redistribute it, not add.
-      Do not ship as the competitor look — see <code>VERDICT.md</code> §7 for the levers that
-      can actually move it.
+      The relief grooves follow the drawn lane (lane-scale correlation −0.54), but the
+      emboss's visible lit energy is <em>0.92×</em> the shipped law and the ×8 display
+      difference is near-black. The reference below shows why the gap is structural: the
+      competitor draws <strong>~13 wide ribbons</strong> across a stroke with near-white
+      specular highlights (luma range <strong>221/255</strong>); our Fibers draw
+      <strong>~68–256 fine lanes</strong> at 1–2 px with a diffuse emboss of
+      <strong>≈9/255 p95</strong>. No coupling of the two fields can close that scale and
+      gloss gap — see <code>VERDICT.md</code> §7.
     </div>
 
-    <h2>0 · Reference (open)</h2>
+    <h2>0 · The reference (artist, 2026-11-30)</h2>
     <div class="grid">
       <div class="card wide">
-        <h3>Artist's competitor screenshot — 2026-11-30 (not supplied during the spike)</h3>
-        <div id="refSlot" class="ref-missing">
-          Drop the screenshot at <code>.planning/spikes/007-emboss-fiber-lanes/reference/competitor.png</code>
-          and reload this page to see it beside the recreation.
-        </div>
+        <h3>Competitor brush — deep blue + yellow pickup, magenta (923 × 421)</h3>
+        <img src="../reference/brush-emboss.png" alt="competitor reference" />
+        <p class="note">
+          Measured by <code>probe/measure-reference.mjs</code> → <code>results/reference.json</code>.
+          Blue: bbox 684×161, luma p5/p50/p95 31/69/252 (range 221), ~13 ribbons across (pitch ≈ 12 px).
+          Magenta: bbox 681×134, luma 93/144/253 (range 160).
+          The highlights are specular — near-white on dark paint — and each ribbon reads as a
+          continuous sculpted ridge.
+        </p>
       </div>
     </div>
 
-    <h2>1 · The recreation (blue/yellow + pink, 1024², 256 px brush, Body 85, Emboss 5)</h2>
+    <h2>1 · The recreation at the reference's own stroke scale (512², 168 px brush, Body 85, Emboss 5)</h2>
     <div class="grid">
       <div class="card">
         <h3>Shipped build — baseline</h3>
-        <img src="./scene-baseline.png" alt="baseline recreation" />
+        <img src="./refscene-baseline.png" alt="baseline recreation" />
       </div>
       <div class="card">
-        <h3>Candidate — line+cells coupled (arms 3, gain 1)</h3>
-        <img src="./scene-candidate.png" alt="candidate recreation" />
+        <h3>Candidate — coupled line+cells (arms 3, gain 1)</h3>
+        <img src="./refscene-candidate.png" alt="candidate recreation" />
       </div>
     </div>
-    <p class="note">The two are visually indistinguishable; the recreation is the engine's closest own approximation until the reference arrives.</p>
+    <p class="note">
+      Same stroke scale as the reference (~70 px tall), same pigment family, the yellow blob at
+      the blue's centre. The engine's threads are ~1.1 px — an order of magnitude finer than the
+      reference's ~6–7 px ribbons, so the strokes read smooth where the reference reads carved.
+      Baseline and candidate are visually indistinguishable.
+    </p>
 
     <h2>2 · Q1 — does the coupling read?</h2>
     <div class="grid">
@@ -122,6 +129,8 @@
         <tr><td>Determinism</td><td>two runs identical</td><td><code>dce8fb60</code> twice</td><td class="pass">PASS</td></tr>
         <tr><td>Q1 — groove follows the lane</td><td>positive alignment</td><td>lane-scale correlation −0.54; factor 0.52–0.56 on light lanes vs 0.62–0.69 dark</td><td class="pass">PASS (field)</td></tr>
         <tr><td>Q1 — visible lit delta</td><td>measurable</td><td>shade energy ×0.919; mean |shade| ×0.996; ×8 diff near-black</td><td class="fail">FAIL</td></tr>
+        <tr><td>Reference — thread scale</td><td>match the competitor</td><td>competitor ~13 ribbons / 161 px (pitch ≈ 12 px); engine ~68–256 lanes / 70–490 px (≈1–2 px)</td><td class="fail">FAIL (structural)</td></tr>
+        <tr><td>Reference — highlight contrast</td><td>match the competitor</td><td>competitor luma range 221/255 (specular near-white); engine emboss p95 ≈ 9/255, max ≈ 33/255</td><td class="fail">FAIL (structural)</td></tr>
         <tr><td>Ladder — no new artifacts</td><td>no speckle/moiré growth</td><td>sign-flip 0.187→0.172 / 0.149→0.136 / 0.114→0.113 (1.1 / 1.9 / 6.0 px lanes)</td><td class="pass">PASS</td></tr>
         <tr><td>Arm rule</td><td>minimal set</td><td>line only: peak 0.0311, energy 0.314; +cells 0.0263/0.309; +value 0.0259/0.304</td><td>line only</td></tr>
         <tr><td>Parity — stroke layer</td><td>law survives the merge</td><td>layer/sheet mean 0.9256 = the Body-85 cover; normalised structure ×1.0000</td><td class="pass">PASS</td></tr>
@@ -130,19 +139,5 @@
     </table>
 
     <p class="note">Generated by the spike's own probe. Everything is deterministic: paper seed <code>0xc0ffee</code>, fixed mutation ids, seeded Math.random. Reproduce with the commands in <code>README.md</code>.</p>
-
-    <script>
-      // Show the reference beside the recreation when the artist has dropped it in.
-      (async () => {
-        const url = '../reference/competitor.png'
-        try {
-          const res = await fetch(url, { method: 'HEAD' })
-          if (!res.ok) return
-          const slot = document.getElementById('refSlot')
-          slot.className = ''
-          slot.innerHTML = '<img src="' + url + '" alt="competitor reference" style="width:100%;height:auto;border-radius:4px" />'
-        } catch { /* file:// fetch may be blocked; the placeholder stays */ }
-      })()
-    </script>
   </body>
 </html>
