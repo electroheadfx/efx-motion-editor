@@ -900,26 +900,21 @@ export async function ipcBrushLibraryDecode(
 
 // --- Machine brush-response catalog (quick 261202-m70, design laws 11/12) ---
 
-/**
- * One `catalog.json` row as Rust serializes it. `sizePx` is the anchor width in
- * integer pixels; `params` maps control keys to finite numbers; `textureId` is
- * either null or a `wc/default-` library texture reference.
- */
-export interface BrushResponsesScanResult {
-  /** Every well-formed row, in catalog order. Never fails: a hostile catalog scans empty. */
-  entries: PhysicPaintSavedBrushResponse[];
-}
-
 /** The merge verdict: the resulting catalog plus how many rows were imported. */
 export interface BrushResponsesMergeResult {
   entries: PhysicPaintSavedBrushResponse[];
   imported: number;
 }
 
-/** One boot scan of the machine response catalog. */
+/**
+ * One boot scan of the machine response catalog. The Rust command answers a
+ * BARE array of rows (like its sibling catalog commands), not an `{ entries }`
+ * envelope — `invoke` resolves with that array, so it is consumed as-is. A
+ * hostile catalog already scans empty on the Rust side.
+ */
 export async function ipcBrushResponsesScan(): Promise<PhysicPaintSavedBrushResponse[]> {
-  const result = await safeInvoke<BrushResponsesScanResult>('brush_responses_scan');
-  return result.ok ? result.data.entries : [];
+  const result = await safeInvoke<PhysicPaintSavedBrushResponse[]>('brush_responses_scan');
+  return result.ok ? result.data : [];
 }
 
 /**

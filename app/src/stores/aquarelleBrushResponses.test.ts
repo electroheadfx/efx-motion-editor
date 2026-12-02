@@ -436,13 +436,9 @@ describe('aquarelleBrushResponses — production wiring (quick 261202-m70)', () 
     expect(loadAt).toBeLessThan(renderAt);
   });
 
-  it('routes the home scan and the project merge through the home module', () => {
-    const home = readFileSync(new URL('../lib/brushResponsesHome.ts', import.meta.url), 'utf8');
-    expect(home).toContain('ipcBrushResponsesScan');
-    expect(home).toContain('replaceSavedBrushResponses');
-    expect(home).toContain('mergeProjectBrushResponses');
-    expect(home).toContain('ipcBrushResponsesMerge');
-  });
+  // The home loader's scan/merge contract is owned BEHAVIORALLY by
+  // `src/lib/brushResponsesHome.test.ts` (CR-01: the old source pin said
+  // nothing about the wire shape and let the `.entries` bug through).
 
   it('projects the saved list into buildMceProject and merges it on project open', () => {
     const store = readFileSync(new URL('./projectStore.ts', import.meta.url), 'utf8');
