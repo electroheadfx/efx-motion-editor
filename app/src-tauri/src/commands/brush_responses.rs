@@ -907,6 +907,32 @@ mod tests {
     }
 
     #[test]
+    fn a_suffixed_emoji_name_stays_renderer_valid_in_code_points() {
+        let root = scratch_root();
+        let emoji = "😀".repeat(40);
+        assert_eq!(emoji.chars().count(), 40);
+        assert_eq!(
+            emoji.encode_utf16().count(),
+            80,
+            "non-BMP names take two UTF-16 units per character"
+        );
+
+        save_at(&root, draft("brush", &emoji, 60)).expect("first");
+        let entries = save_at(&root, draft("brush", &emoji, 70)).expect("second");
+        let suffixed = &entries.last().expect("row").name;
+        assert!(suffixed.ends_with(" 2"));
+        assert_eq!(suffixed.chars().count(), 42);
+        assert!(
+            suffixed.chars().count() <= MAX_NAME_CHARS,
+            "the renderer now counts code points, matching chars().count()"
+        );
+        assert!(
+            suffixed.encode_utf16().count() > MAX_NAME_CHARS,
+            "the suffix crosses the 80 UTF-16 units; only the shared code-point cap keeps it valid"
+        );
+    }
+
+    #[test]
     fn save_refuses_when_the_catalog_holds_its_maximum() {
         let root = scratch_root();
         let entries: Vec<BrushResponseEntry> = (0..MAX_ENTRIES).map(seeded_entry).collect();

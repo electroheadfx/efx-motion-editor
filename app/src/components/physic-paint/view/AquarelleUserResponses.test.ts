@@ -17,7 +17,10 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mediumById } from '@efxlab/efx-watercolor';
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
-import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
+import {
+  SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS,
+  type PhysicPaintSavedBrushResponse,
+} from '../../../types/physicPaint';
 import {
   DEFAULT_AQUARELLE_PARAMS,
   activeSavedResponseId,
@@ -370,6 +373,9 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     const input = findTestId(tree, 'brush-response-save-name');
     expect(input, 'the name input must render').toBeTruthy();
     expect(input!.props?.['value']).toBe('Gouache Round copy');
+    expect(input!.props?.['maxLength'], 'the input caps the name at the shared bound').toBe(
+      SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS,
+    );
     expect(port.mutations, 'opening never saves').toHaveLength(0);
   });
 

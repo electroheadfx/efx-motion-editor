@@ -9293,13 +9293,23 @@ describe('quick 261202-m70 saved brush-response wire', () => {
       expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ tool: bad }))).toBe(false);
     }
 
-    // Names: trimmed non-empty, at most 80 chars, no control characters.
+    // Names: trimmed non-empty, at most 80 CODE POINTS (Rust's chars unit), no
+    // control characters.
     expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: '   ' }))).toBe(false);
     expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: 'x'.repeat(81) }))).toBe(false);
     expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: 'x'.repeat(80) }))).toBe(true);
     expect(
       isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: 'a' + String.fromCharCode(0) + 'b' })),
     ).toBe(false);
+
+    // WR-02: Rust's own auto-suffix on a 40-emoji name mints 42 code points
+    // (82 UTF-16 units) — the renderer must accept the row Rust wrote.
+    const emojiSuffixed = `${'😀'.repeat(40)} 2`;
+    expect(emojiSuffixed.length).toBe(82);
+    expect([...emojiSuffixed].length).toBe(42);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: emojiSuffixed }))).toBe(true);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: '😀'.repeat(80) }))).toBe(true);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: '😀'.repeat(81) }))).toBe(false);
 
     // Params: a finite-number map of at most 40 keys.
     expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ params: { load: Number.NaN } }))).toBe(false);

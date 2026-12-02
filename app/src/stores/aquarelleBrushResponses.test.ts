@@ -227,6 +227,16 @@ describe('aquarelleBrushResponses — cross-realm apply (quick 261202-m70)', () 
     }
   });
 
+  it('keeps an emoji name that is 42 code points but 82 UTF-16 units (WR-02)', () => {
+    const suffixed = `${'😀'.repeat(40)} 2`;
+    expect(suffixed.length).toBe(82);
+    expect([...suffixed].length).toBe(42);
+    const saved = entry('resp-rrrrrrrr-3333', { name: suffixed });
+    applyBrushResponsesPayload({ revision: 2, entries: [saved] });
+    expect(savedBrushResponses.value.map((e) => e.name)).toEqual([suffixed]);
+    expect(savedBrushResponsesRevision.value).toBe(2);
+  });
+
   it('drops a malformed payload whole', () => {
     replaceSavedBrushResponses([entry()]);
     applyBrushResponsesPayload(null);
@@ -371,6 +381,17 @@ describe('aquarelleBrushResponses — save capture (quick 261202-m70)', () => {
     expect(mutations).toHaveLength(0);
   });
 
+  it('refuses a name over 80 code points before any port call (WR-02)', async () => {
+    const { mutations } = installFakePort();
+    expect(await saveBrushResponse('x'.repeat(81))).toBe(false);
+    expect(await saveBrushResponse('😀'.repeat(81))).toBe(false);
+    expect(mutations, 'an overlong name never round-trips to a wire refusal').toHaveLength(0);
+
+    // 80 code points is the cap — even at 160 UTF-16 units.
+    expect(await saveBrushResponse('😀'.repeat(80))).toBe(true);
+    expect(mutations).toHaveLength(1);
+  });
+
   it('resolves the port verdict', async () => {
     installFakePort({ ok: false, reason: 'name-taken' });
     expect(await saveBrushResponse('Taken')).toBe(false);
@@ -394,6 +415,13 @@ describe('aquarelleBrushResponses — rename and delete (quick 261202-m70)', () 
   it('rename refuses an empty name and never calls the port', async () => {
     const { mutations } = installFakePort();
     expect(await renameSavedBrushResponse('resp-12345678-abcd', '   ')).toBe(false);
+    expect(mutations).toHaveLength(0);
+  });
+
+  it('rename refuses a name over 80 code points and never calls the port (WR-02)', async () => {
+    const { mutations } = installFakePort();
+    expect(await renameSavedBrushResponse('resp-12345678-abcd', 'x'.repeat(81))).toBe(false);
+    expect(await renameSavedBrushResponse('resp-12345678-abcd', '😀'.repeat(81))).toBe(false);
     expect(mutations).toHaveLength(0);
   });
 

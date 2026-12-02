@@ -28,7 +28,10 @@
 
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
 import type { AquarelleTool } from '@efxlab/efx-watercolor/payload';
-import type { PhysicPaintSavedBrushResponse } from '../types/physicPaint';
+import {
+  SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS,
+  type PhysicPaintSavedBrushResponse,
+} from '../types/physicPaint';
 import {
   PAINT_SIZE_MAX_PX,
   PAINT_SIZE_MIN_PX,
@@ -45,7 +48,6 @@ import { isBundledBrushTipId } from './builtinBrushTips';
 
 /** The shared wire bounds the Rust validator states (design law 11). */
 const ID_PATTERN = /^resp-[a-z0-9-]{8,56}$/;
-const NAME_MAX_CHARS = 80;
 const PARAMS_MAX_KEYS = 40;
 /** The longest bundled texture id the wire accepts. */
 const TEXTURE_ID_MAX_CHARS = 128;
@@ -55,6 +57,11 @@ const RESPONSE_TOOLS: readonly PhysicPaintSavedBrushResponse['tool'][] = Object.
   'water',
   'pen',
 ]);
+
+/** Names count CODE POINTS — the same unit as Rust's `chars().count()` (WR-02). */
+function nameCharCount(value: string): number {
+  return [...value].length;
+}
 
 const savedBrushResponsesSignal = signal<readonly PhysicPaintSavedBrushResponse[]>([]);
 const savedBrushResponsesRevisionSignal = signal(0);
@@ -207,7 +214,12 @@ function validSavedEntry(raw: unknown): PhysicPaintSavedBrushResponse | null {
   const name = record.name;
   if (typeof name !== 'string') return null;
   const trimmed = name.trim();
-  if (trimmed.length === 0 || trimmed.length > NAME_MAX_CHARS) return null;
+  if (
+    trimmed.length === 0
+    || nameCharCount(trimmed) > SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS
+  ) {
+    return null;
+  }
   const sizePx = record.sizePx;
   if (
     typeof sizePx !== 'number'
@@ -314,15 +326,22 @@ function captureVisibleParamValues(tool: AquarelleTool): Record<string, number> 
 
 /**
  * Save the active tool's full visible settings under `name`. Resolves false
- * without a port, for the Eraser, for an empty name and for a custom texture —
- * no mutation is sent in any refusal. `sizePx` is the VISIBLE Brush size as an
+ * without a port, for the Eraser, for an empty or overlong name and for a
+ * custom texture — no mutation is sent in any refusal, so an overlong name
+ * never round-trips to a generic `invalid-request`. The cap counts CODE
+ * POINTS, matching Rust (WR-02). `sizePx` is the VISIBLE Brush size as an
  * integer in 1..512 (the derived readout is a float; never store it raw).
  */
 export async function saveBrushResponse(name: string): Promise<boolean> {
   const tool = aquarelleActiveTool.value;
   if (tool === 'lift') return false;
   const trimmed = name.trim();
-  if (trimmed.length === 0) return false;
+  if (
+    trimmed.length === 0
+    || nameCharCount(trimmed) > SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS
+  ) {
+    return false;
+  }
   const textureId = aquarelleSelectedTextureId.value;
   if (textureId !== null && !isBundledBrushTipId(textureId)) return false;
   const port = brushResponseMutationPort;
@@ -344,10 +363,15 @@ export async function saveBrushResponse(name: string): Promise<boolean> {
   return verdict.ok;
 }
 
-/** Rename one saved response; an empty name never reaches the port. */
+/** Rename one saved response; an empty or overlong name never reaches the port. */
 export async function renameSavedBrushResponse(id: string, name: string): Promise<boolean> {
   const trimmed = name.trim();
-  if (trimmed.length === 0) return false;
+  if (
+    trimmed.length === 0
+    || nameCharCount(trimmed) > SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS
+  ) {
+    return false;
+  }
   const port = brushResponseMutationPort;
   if (port === null) return false;
   const verdict = await port({ operation: 'rename', id, name: trimmed });

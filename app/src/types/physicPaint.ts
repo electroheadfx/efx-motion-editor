@@ -3268,7 +3268,12 @@ export function isPhysicPaintBrushTextureMutationResult(
 
 const SAVED_BRUSH_RESPONSE_ID_PATTERN = /^resp-[a-z0-9-]{8,56}$/;
 const SAVED_BRUSH_RESPONSE_MAX_ENTRIES = 500;
-const SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS = 80;
+/**
+ * The name cap in CODE POINTS — the same unit as Rust's `chars().count()`
+ * (WR-02). A UTF-16 `length` check would let Rust's own auto-suffix mint an
+ * emoji name the renderer then refuses whole.
+ */
+export const SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS = 80;
 const SAVED_BRUSH_RESPONSE_PARAMS_MAX_KEYS = 40;
 const SAVED_BRUSH_RESPONSE_TEXTURE_ID_MAX_CHARS = 128;
 const SAVED_BRUSH_RESPONSE_TOOLS: ReadonlySet<string> = new Set([
@@ -3313,7 +3318,7 @@ function isSavedBrushResponseName(value: unknown): value is string {
   const trimmed = value.trim();
   return (
     trimmed.length > 0
-    && trimmed.length <= SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS
+    && [...trimmed].length <= SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS
     && !hasSavedBrushResponseControlChar(value)
   );
 }

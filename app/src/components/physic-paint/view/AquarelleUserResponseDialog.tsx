@@ -26,6 +26,7 @@
 // ============================================================
 
 import { signal, type ReadonlySignal } from '@preact/signals';
+import { SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS } from '../../../types/physicPaint';
 import {
   aquarelleActiveTool,
   aquarelleSelectedTextureId,
@@ -149,6 +150,7 @@ export function AquarelleUserResponseDialog() {
       <input
         type="text"
         data-testid="brush-response-save-name"
+        maxLength={SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS}
         value={draft}
         onInput={(event) => {
           setAquarelleUserResponseDialogDraft(
