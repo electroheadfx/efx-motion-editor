@@ -61,7 +61,6 @@ import {
   openAquarelleUserResponseDialog,
   setAquarelleUserResponseDialogDraft,
 } from './AquarelleUserResponseDialog';
-import { brushResponseThumbImage } from './brushResponseThumbAssets';
 
 interface TestVNode {
   type: unknown;
@@ -204,7 +203,46 @@ function installFakePort(): FakePort {
   return port;
 }
 
+/** Minimal canvas stub so the default Round preview can paint under node. */
+function makeStubCanvas(): Record<string, unknown> {
+  return {
+    width: 0,
+    height: 0,
+    dataset: {} as Record<string, string>,
+    clientWidth: 0,
+    clientHeight: 0,
+    getContext: () => ({
+      setTransform() {},
+      clearRect() {},
+      createImageData: (w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4),
+        width: w,
+        height: h,
+      }),
+      putImageData() {},
+      drawImage() {},
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      stroke() {},
+      globalAlpha: 1,
+    }),
+  };
+}
+
+let originalDocument: typeof globalThis.document;
+
 beforeEach(() => {
+  originalDocument = globalThis.document;
+  Object.assign(globalThis, {
+    document: {
+      createElement: () => makeStubCanvas(),
+    },
+  });
   resetRecordState();
   resetSavedBrushResponses();
   // The module-scope editor signals are writable only through their setters
@@ -219,6 +257,7 @@ beforeEach(() => {
 afterEach(() => {
   _setBrushResponsesMutationPort(null);
   resetSavedBrushResponses();
+  Object.assign(globalThis, { document: originalDocument });
 });
 
 describe('AquarelleUserResponsesSection (quick 261202-m70)', () => {
@@ -258,17 +297,21 @@ describe('AquarelleUserResponsesSection (quick 261202-m70)', () => {
     expect(textContent(tree), 'scoped to the Water tool').not.toContain('Brush one');
   });
 
-  it('shows the factory response preview in each saved row', () => {
+  it('shows the default Round preview and a user badge in each saved row', () => {
     const saved = entry('resp-iiiiiiii-9999', { basePresetId: 'pen' });
     replaceSavedBrushResponses([saved]);
     const tree = renderSection()!;
     const thumb = findTestId(tree, 'brush-response-user-thumb-resp-iiiiiiii-9999');
-    expect(thumb, 'the saved row carries the shared preview').toBeTruthy();
-    expect(thumb!.type).toBe('img');
-    expect(thumb!.props?.['src']).toBe(brushResponseThumbImage('pen'));
+    expect(thumb, 'the saved row carries the default preview').toBeTruthy();
+    expect(thumb!.type, 'the default preview is the procedural Round thumb').toBe('canvas');
+    expect(thumb!.props?.['width']).toBe(150);
+    expect(
+      findTestId(tree, 'brush-response-user-badge-resp-iiiiiiii-9999'),
+      'the user badge marks the row',
+    ).toBeTruthy();
   });
 
-  it('a legacy "Pen 1B copy" row infers the Pen preview from its name', () => {
+  it('a legacy row without a base preset still shows the default preview', () => {
     const saved = entry('resp-kkkkkkkk-0000', {
       name: 'Pen 1B copy',
       basePresetId: undefined,
@@ -276,8 +319,8 @@ describe('AquarelleUserResponsesSection (quick 261202-m70)', () => {
     replaceSavedBrushResponses([saved]);
     const tree = renderSection()!;
     const thumb = findTestId(tree, 'brush-response-user-thumb-resp-kkkkkkkk-0000');
-    expect(thumb, 'the legacy row still carries a preview').toBeTruthy();
-    expect(thumb!.props?.['src']).toBe(brushResponseThumbImage('pen'));
+    expect(thumb?.type).toBe('canvas');
+    expect(findTestId(tree, 'brush-response-user-badge-resp-kkkkkkkk-0000')).toBeTruthy();
   });
 
   it('picking a saved response lands its snapshot with no selection commit', () => {

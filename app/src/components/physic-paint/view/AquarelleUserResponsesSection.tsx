@@ -10,6 +10,9 @@
 //   · Pick lands the snapshot through `landAquarelleSavedResponse`:
 //     live settings only, NEVER a selection edit/undo entry (this
 //     surface does not touch the selection seams at all).
+//   · Every row shows the SAME default response preview plus a user
+//     badge — a saved entry never poses as the factory response it
+//     was captured from.
 //   · Inline rename — Enter commits through the store's mutation
 //     port, Escape cancels, a refusal keeps the editor open with an
 //     inline error. Delete sends the id through the same port.
@@ -19,7 +22,7 @@
 // ============================================================
 
 import { signal, type ReadonlySignal } from '@preact/signals';
-import { BRUSH_PRESETS } from '@efxlab/efx-watercolor';
+import { User } from 'lucide-preact';
 import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
 import {
   activeSavedResponseId,
@@ -130,25 +133,6 @@ function renameRow(entry: PhysicPaintSavedBrushResponse): unknown {
   );
 }
 
-/**
- * The preview id a saved row shows. A legacy row saved before the base id
- * existed falls back to its tool's family landing response; every new save
- * names the factory response it copied.
- */
-function entryBasePresetId(entry: PhysicPaintSavedBrushResponse): string {
-  if (entry.basePresetId !== undefined) return entry.basePresetId;
-  // Legacy rows: the Save dialog's default name is `${preset.name} copy`, so
-  // the name still names the factory preview the row was captured from.
-  const name = entry.name.trim();
-  const named = BRUSH_PRESETS.find(
-    (preset) => name === `${preset.name} copy` || name.startsWith(`${preset.name} copy `),
-  );
-  if (named !== undefined) return named.id;
-  if (entry.tool === 'pen') return 'pen';
-  if (entry.tool === 'watercolor') return 'round';
-  return 'bristle-round';
-}
-
 function pickRow(entry: PhysicPaintSavedBrushResponse): unknown {
   const active = activeSavedResponseId.value === entry.id;
   return (
@@ -169,11 +153,20 @@ function pickRow(entry: PhysicPaintSavedBrushResponse): unknown {
         textAlign: 'left',
       }}
     >
-      <WatercolorBrushThumb
-        presetId={entryBasePresetId(entry)}
-        class="watercolor-brush-thumb brush-response-user-thumb"
-        testId={`brush-response-user-thumb-${entry.id}`}
-      />
+      <span class="brush-response-user-thumb-frame">
+        <WatercolorBrushThumb
+          presetId="round"
+          class="watercolor-brush-thumb brush-response-user-thumb"
+          testId={`brush-response-user-thumb-${entry.id}`}
+        />
+        <span
+          class="brush-response-user-badge"
+          data-testid={`brush-response-user-badge-${entry.id}`}
+          aria-hidden="true"
+        >
+          <User size={9} strokeWidth={2.4} />
+        </span>
+      </span>
       <span
         style={{
           minWidth: 0,

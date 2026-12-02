@@ -2551,14 +2551,44 @@ button.destructive {
   object-fit: cover;
 }
 
-/* quick 261202-m70 follow-up: the user-response row reuses the factory
-   response preview at a compact row size. */
-.brush-response-user-thumb {
+/* quick 261202-m70 follow-up: a saved row always shows the default Round
+   preview plus a user badge, never the factory response it copied. */
+.brush-response-user-thumb-frame {
+  position: relative;
+  flex: 0 0 auto;
   width: 72px;
   height: 21px;
-  flex: 0 0 auto;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.brush-response-user-thumb {
+  width: 100%;
+  height: 100%;
+  display: block;
   border-radius: 3px;
   object-fit: cover;
+}
+
+.brush-response-user-badge {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(24, 27, 31, 0.66);
+  color: #fff;
+}
+
+.brush-response-user-badge svg {
+  display: block;
+  width: 9px;
+  height: 9px;
 }
 
 .watercolor-brush-name {

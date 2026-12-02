@@ -5,8 +5,8 @@
 //  cropped swatch (`brushResponseThumbAssets`); every other response
 //  and every catalog tip keeps the procedural canvas thumb
 //  (`watercolorStrokeThumb`). Extracted from WatercolorBrushLibrary so
-//  the Brush tab's user-response rows can share the SAME preview
-//  without importing the library back (no cycle).
+//  the Brush tab's user-response rows can render the default Round
+//  preview without importing the library back (no cycle).
 // ============================================================
 
 import { brushResponseThumbImage } from './brushResponseThumbAssets';
