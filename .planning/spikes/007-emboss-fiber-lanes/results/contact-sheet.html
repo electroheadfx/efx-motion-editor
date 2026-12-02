@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Spike 007 — emboss on Fiber lanes</title>
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; padding: 32px;
+        font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #f4f5f7; color: #1d2129;
+      }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      h2 { font-size: 16px; margin: 36px 0 10px; border-bottom: 1px solid #d7dbe0; padding-bottom: 6px; }
+      .sub { color: #5b6470; margin: 0 0 24px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; min-width: 0; }
+      .card { background: #fff; border: 1px solid #d7dbe0; border-radius: 8px; padding: 12px; min-width: 0; }
+      .card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #374151; }
+      .card img { width: 100%; height: auto; display: block; border-radius: 4px; background: #111; }
+      .ref-missing {
+        display: flex; align-items: center; justify-content: center; min-height: 220px;
+        border: 2px dashed #b9c0c8; border-radius: 4px; color: #6b7280; text-align: center; padding: 18px;
+      }
+      .verdict { background: #fff4e5; border: 1px solid #f0b46b; border-radius: 8px; padding: 14px 16px; margin: 18px 0; }
+      .verdict strong { color: #8a4b00; }
+      table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid #d7dbe0; border-radius: 8px; overflow: hidden; }
+      th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e6e9ed; font-size: 13px; }
+      th { background: #eef1f4; font-weight: 600; }
+      tr:last-child td { border-bottom: none; }
+      code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+      .pass { color: #156f3b; font-weight: 600; }
+      .fail { color: #a4231f; font-weight: 600; }
+      .note { color: #5b6470; font-size: 12px; margin-top: 6px; }
+      .wide { grid-column: 1 / -1; }
+    </style>
+  </head>
+  <body>
+    <h1>Spike 007 — Emboss on Fiber lanes</h1>
+    <p class="sub">Acrylic bristle relief coupling · base <code>bca75ee07</code> · 2026-12-02 · headless Chrome / SwiftShader, real engine</p>
+
+    <div class="verdict">
+      <strong>Verdict: the law is correct but invisible.</strong>
+      The relief grooves do follow the drawn lane (lane-scale correlation −0.54), but the
+      emboss's visible lit energy is <em>0.92×</em> the shipped law and the amplified display
+      difference is near-black. The relief already carries maximum per-bristle contrast from
+      the thresholded coverage; a factor ≤ 1 can only redistribute it, not add.
+      Do not ship as the competitor look — see <code>VERDICT.md</code> §7 for the levers that
+      can actually move it.
+    </div>
+
+    <h2>0 · Reference (open)</h2>
+    <div class="grid">
+      <div class="card wide">
+        <h3>Artist's competitor screenshot — 2026-11-30 (not supplied during the spike)</h3>
+        <div id="refSlot" class="ref-missing">
+          Drop the screenshot at <code>.planning/spikes/007-emboss-fiber-lanes/reference/competitor.png</code>
+          and reload this page to see it beside the recreation.
+        </div>
+      </div>
+    </div>
+
+    <h2>1 · The recreation (blue/yellow + pink, 1024², 256 px brush, Body 85, Emboss 5)</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Shipped build — baseline</h3>
+        <img src="./scene-baseline.png" alt="baseline recreation" />
+      </div>
+      <div class="card">
+        <h3>Candidate — line+cells coupled (arms 3, gain 1)</h3>
+        <img src="./scene-candidate.png" alt="candidate recreation" />
+      </div>
+    </div>
+    <p class="note">The two are visually indistinguishable; the recreation is the engine's closest own approximation until the reference arrives.</p>
+
+    <h2>2 · Q1 — does the coupling read?</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Shipped (arms 0) — film lanes, flat relief law</h3>
+        <img src="./q1-shipped-arms-0-.png" alt="shipped" />
+      </div>
+      <div class="card">
+        <h3>Coupled (arms 3, gain 1) — lane also a groove</h3>
+        <img src="./q1-coupled-line-cells-arms-3-gain-1-.png" alt="coupled" />
+      </div>
+      <div class="card">
+        <h3>No-fibers control — the natural per-bristle relief</h3>
+        <img src="./q1-no-fibers-control.png" alt="no fibers" />
+      </div>
+      <div class="card wide">
+        <h3>Relief fields and the lane factor (direct evidence)</h3>
+        <img src="./q1-relief-fields.png" alt="relief fields" />
+        <p class="note">Left: the shipped relief is already a rich per-bristle mottle — not flat. Middle: the coupled relief is the same structure, thinner. Right: the lane factor is a gentle stripe on top.</p>
+      </div>
+      <div class="card wide">
+        <h3>|coupled − shipped| × 8 — where the screen changed</h3>
+        <img src="./q1-display-diff.png" alt="display diff" />
+        <p class="note">Almost black at eight times amplification: the display delta is below 1/255 across the stroke.</p>
+      </div>
+    </div>
+
+    <h2>3 · Parameterisation — automatic vs decoupled contrast</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Automatic (lane × 1)</h3>
+        <img src="./gain-automatic-base-1-gain-1-.png" alt="automatic" />
+      </div>
+      <div class="card">
+        <h3>Contrast base 0.55, gain 3</h3>
+        <img src="./gain-contrast-base-55-gain-3.png" alt="contrast gain 3" />
+      </div>
+    </div>
+    <p class="note">The contrast arm restores and exceeds the shipped relief amplitude (peak 0.0519 vs 0.0476) yet the visible shade energy stays 0.338 vs 0.336.</p>
+
+    <h2>4 · Numbers</h2>
+    <table>
+      <thead><tr><th>Gate</th><th>Bar</th><th>Measured</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Identity — fibers 0</td><td>byte-identical</td><td><code>e5ed3557</code> both</td><td class="pass">PASS</td></tr>
+        <tr><td>Identity — emboss 0</td><td>byte-identical</td><td><code>5f0ad053</code> both</td><td class="pass">PASS</td></tr>
+        <tr><td>Identity — watercolor</td><td>byte-identical</td><td><code>1b269174</code> both</td><td class="pass">PASS</td></tr>
+        <tr><td>Determinism</td><td>two runs identical</td><td><code>dce8fb60</code> twice</td><td class="pass">PASS</td></tr>
+        <tr><td>Q1 — groove follows the lane</td><td>positive alignment</td><td>lane-scale correlation −0.54; factor 0.52–0.56 on light lanes vs 0.62–0.69 dark</td><td class="pass">PASS (field)</td></tr>
+        <tr><td>Q1 — visible lit delta</td><td>measurable</td><td>shade energy ×0.919; mean |shade| ×0.996; ×8 diff near-black</td><td class="fail">FAIL</td></tr>
+        <tr><td>Ladder — no new artifacts</td><td>no speckle/moiré growth</td><td>sign-flip 0.187→0.172 / 0.149→0.136 / 0.114→0.113 (1.1 / 1.9 / 6.0 px lanes)</td><td class="pass">PASS</td></tr>
+        <tr><td>Arm rule</td><td>minimal set</td><td>line only: peak 0.0311, energy 0.314; +cells 0.0263/0.309; +value 0.0259/0.304</td><td>line only</td></tr>
+        <tr><td>Parity — stroke layer</td><td>law survives the merge</td><td>layer/sheet mean 0.9256 = the Body-85 cover; normalised structure ×1.0000</td><td class="pass">PASS</td></tr>
+        <tr><td>Above-band diagnostic (Emboss 20)</td><td>coupling can add energy</td><td>coupled 0.4438 vs shipped 0.647 vs no-fibers 0.9205</td><td class="fail">FAIL</td></tr>
+      </tbody>
+    </table>
+
+    <p class="note">Generated by the spike's own probe. Everything is deterministic: paper seed <code>0xc0ffee</code>, fixed mutation ids, seeded Math.random. Reproduce with the commands in <code>README.md</code>.</p>
+
+    <script>
+      // Show the reference beside the recreation when the artist has dropped it in.
+      (async () => {
+        const url = '../reference/competitor.png'
+        try {
+          const res = await fetch(url, { method: 'HEAD' })
+          if (!res.ok) return
+          const slot = document.getElementById('refSlot')
+          slot.className = ''
+          slot.innerHTML = '<img src="' + url + '" alt="competitor reference" style="width:100%;height:auto;border-radius:4px" />'
+        } catch { /* file:// fetch may be blocked; the placeholder stays */ }
+      })()
+    </script>
+  </body>
+</html>

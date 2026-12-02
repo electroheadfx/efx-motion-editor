@@ -1,0 +1,226 @@
+{
+  "gate": "arms",
+  "renderer": "WebKit WebGL",
+  "sheet": 1536,
+  "brush": "bristle-acrylic",
+  "light": "default",
+  "runs": [
+    {
+      "label": "line only",
+      "arms": 1,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "54819407",
+        "white": "e4fdb431",
+        "relief": "030038cd"
+      },
+      "reliefPeak": 0.03111,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.010512,
+        "acrossHighPass": 0.001604,
+        "acrossHighPassNorm": 0.153,
+        "alongHighPass": 0.00144,
+        "acrossRangeMedian": 0.017624,
+        "acrossRangeNorm": 1.677,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.746,
+          0.629,
+          0.554,
+          0.506,
+          0.464,
+          0.423,
+          0.379,
+          0.338,
+          0.302,
+          0.271,
+          0.245,
+          0.222,
+          0.203,
+          0.191,
+          0.183,
+          0.175,
+          0.162,
+          0.142,
+          0.124,
+          0.111,
+          0.101,
+          0.093,
+          0.085,
+          0.075
+        ]
+      },
+      "display": {
+        "acrossHighPass": 0.8093,
+        "alongHighPass": 0.7697,
+        "texelEnergy": 0.3137,
+        "meanAbs": 2.508,
+        "p95Abs": 7.667,
+        "maxAbs": 21.333,
+        "signFlipRate": 0.13819,
+        "gradientCorr": 0.0217
+      }
+    },
+    {
+      "label": "line + cells",
+      "arms": 3,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "6c1a0ec5",
+        "white": "db35735c",
+        "relief": "f5c5b216"
+      },
+      "reliefPeak": 0.02632,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.008935,
+        "acrossHighPass": 0.001371,
+        "acrossHighPassNorm": 0.153,
+        "alongHighPass": 0.001228,
+        "acrossRangeMedian": 0.015057,
+        "acrossRangeNorm": 1.685,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.746,
+          0.629,
+          0.554,
+          0.505,
+          0.464,
+          0.424,
+          0.379,
+          0.339,
+          0.303,
+          0.272,
+          0.246,
+          0.224,
+          0.205,
+          0.192,
+          0.183,
+          0.176,
+          0.162,
+          0.143,
+          0.124,
+          0.112,
+          0.102,
+          0.093,
+          0.085,
+          0.076
+        ]
+      },
+      "display": {
+        "acrossHighPass": 0.8029,
+        "alongHighPass": 0.7637,
+        "texelEnergy": 0.3088,
+        "meanAbs": 2.5061,
+        "p95Abs": 7.667,
+        "maxAbs": 21.333,
+        "signFlipRate": 0.1362,
+        "gradientCorr": 0.0219
+      }
+    },
+    {
+      "label": "line + cells + value",
+      "arms": 7,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "f8446ac5",
+        "white": "36ca0855",
+        "relief": "e606d40b"
+      },
+      "reliefPeak": 0.02592,
+      "bristleCount": 256,
+      "strokeWidthPx": 491,
+      "bbox": {
+        "x0": 0,
+        "y0": 531,
+        "x1": 1219,
+        "y1": 1022
+      },
+      "core": {
+        "x0": 122,
+        "x1": 1097,
+        "y0": 629,
+        "y1": 924
+      },
+      "relief": {
+        "mean": 0.008672,
+        "acrossHighPass": 0.001329,
+        "acrossHighPassNorm": 0.153,
+        "alongHighPass": 0.001189,
+        "acrossRangeMedian": 0.014565,
+        "acrossRangeNorm": 1.679,
+        "laneHalfLag": 5,
+        "laneTroughLag": null,
+        "corr": [
+          0.747,
+          0.63,
+          0.556,
+          0.507,
+          0.466,
+          0.425,
+          0.381,
+          0.34,
+          0.305,
+          0.273,
+          0.247,
+          0.226,
+          0.206,
+          0.193,
+          0.185,
+          0.178,
+          0.165,
+          0.147,
+          0.128,
+          0.116,
+          0.106,
+          0.098,
+          0.089,
+          0.08
+        ]
+      },
+      "display": {
+        "acrossHighPass": 0.7753,
+        "alongHighPass": 0.7316,
+        "texelEnergy": 0.3037,
+        "meanAbs": 2.364,
+        "p95Abs": 7.333,
+        "maxAbs": 20.333,
+        "signFlipRate": 0.13478,
+        "gradientCorr": 0.0236
+      }
+    }
+  ],
+  "extra": {}
+}

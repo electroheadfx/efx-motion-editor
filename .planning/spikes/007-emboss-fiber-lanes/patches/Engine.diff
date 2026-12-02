@@ -1,0 +1,57 @@
+diff --git a/packages/efx-watercolor/src/playground/Engine.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
+index 3978213e6..0b2f6a3f0 100644
+--- a/packages/efx-watercolor/src/playground/Engine.ts
++++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
+@@ -773,6 +773,16 @@ export class WatercolorEngine {
+    * the determinism contract; a re-bake replays the same field.
+    */
+   private bristleDisplaceSeed: [number, number] = [0, 0];
++  /**
++   * SPIKE 007 (PROBE ONLY): the Fibers→relief coupling under test. `arms`
++   * selects which Fiber arms feed the thickness deposit (1 line, 2 cell,
++   * 4 value); `gain` mixes flat relief (0) against the film's own lane (1).
++   * No shipped path reads these: the workbench's `bristleReliefFS` is the
++   * only consumer, and arms 0 keeps its arithmetic byte-identical.
++   */
++  private probeFiberReliefArms = 0;
++  private probeFiberReliefGain = 1;
++  private probeFiberReliefBase = 1;
+   /**
+    * 261125-kvl (SPIKE 006, Spec 10) — the per-stroke stroke layer.
+    *
+@@ -2220,6 +2230,22 @@ export class WatercolorEngine {
+   /** The current emboss light state (Phase 64). A copy: callers cannot mutate the engine. */
+   getLight(): LightSettings { return { ...this.light }; }
+ 
++  /**
++   * SPIKE 007 — PROBE ONLY. Configure the Fibers→relief coupling under test.
++   * Set BEFORE the strokes: the thickness deposit is additive per dab, so a
++   * late change cannot rewrite relief already on the sheet.
++   *   arms  1 = Fiber line, 2 = Fiber cells, 4 = Fiber value (bitmask)
++   *   gain  0..3 — applied to (lane − base)
++   *   base  1 = the film's own factor (automatic coupling, attenuation only);
++   *         < 1 = a decoupled relief-contrast boost around the film's mean
++   * arms 0 disables the probe block entirely (the shipped bytes).
++   */
++  setProbeFiberRelief(arms: number, gain: number, base = 1) {
++    this.probeFiberReliefArms = arms | 0;
++    this.probeFiberReliefGain = clamp(gain, 0, 3);
++    this.probeFiberReliefBase = clamp(base, 0, 2);
++  }
++
+   /**
+    * 64-21: pin the sheet seed (null = roll one per sheet, the pre-64-21 law).
+    * The paper grain is render state like the light, but unlike the light it is
+@@ -4412,6 +4438,12 @@ export class WatercolorEngine {
+     gl.uniform1f(p.u.uFiberLine!, this.params.fiberLine);
+     gl.uniform1f(p.u.uFiberCell!, this.params.fiberCell);
+     gl.uniform1f(p.u.uFiberValue!, this.params.fiberValue);
++    // SPIKE 007 (PROBE ONLY): the relief coupling. Declared (and therefore
++    // present) only in the relief program; every other gather consumer has
++    // no location and is skipped.
++    if (p.u.uFiberReliefArms != null) gl.uniform1i(p.u.uFiberReliefArms, this.probeFiberReliefArms);
++    if (p.u.uFiberReliefGain != null) gl.uniform1f(p.u.uFiberReliefGain, this.probeFiberReliefGain);
++    if (p.u.uFiberReliefBase != null) gl.uniform1f(p.u.uFiberReliefBase, this.probeFiberReliefBase);
+     gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
+     gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
+     // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so

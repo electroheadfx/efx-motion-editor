@@ -1,0 +1,69 @@
+diff --git a/packages/efx-watercolor/src/playground/shaders.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
+index 16a8875cc..53975ac44 100644
+--- a/packages/efx-watercolor/src/playground/shaders.ts
++++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
+@@ -1935,9 +1935,38 @@ void main(){
+ // dark/white seam that ignored the real silhouette. Here thickness is written
+ // with the very weight the ink deposit moved by, so the lit ramp ends exactly
+ // on the edge the artist sees. A third gather consumer (D-29's delivery law).
++// SPIKE 007 CANDIDATE — bristle relief coupled to the Fibers lane.
++//
++// The film's fibers scale ONLY the gathered absorbance and the deposit's
++// scattering S (fiberLane in the gather, never the cover/coverage). This
++// candidate scales the THICKNESS deposit by the SAME lane field, so a lane
++// is also a shallower groove: the emboss's 5-tap central difference then
++// lights a per-bristle ridge/shadow pair on the very threads the film
++// draws. `uFiberReliefArms` is a PROBE-ONLY bitmask (1 line, 2 cell,
++// 4 value) and `uFiberReliefGain` a PROBE-ONLY 0..1 coupling; the winning
++// law hard-wires the minimal arms and drops both uniforms. Arms 1 and 2
++// transcribe fiberLane's exact expressions, so at arms=3, gain=1 the
++// factor is byte-identical to the film's own `fiberLane(g.nearest, along)`.
++// Every arm is inert at 0 and the whole block is skipped at arms=0, so the
++// shipped bytes survive.
+ export const bristleReliefFS = `${HEADER}${BRISTLE_GATHER}
+ layout(location=0) out vec4 o0;
+ uniform float uAmount;       // the delivered per-dab thickness
++uniform int uFiberReliefArms;    // probe only: 1 line, 2 cell, 4 value
++uniform float uFiberReliefGain;  // probe only: relief/film coupling
++uniform float uFiberReliefBase;  // probe only: 1 = the film's factor, < 1 = a contrast boost around it
++
++float probeReliefLane(int nearest, float alongPx, int arms){
++  float lane = 1.0;
++  if ((arms & 1) != 0)
++    lane *= 1.0 - uFiberLine * (1.0 - hash21(vec2(float(nearest), 91.0)));
++  if ((arms & 2) != 0)
++    lane *= 1.0 - uFiberCell * (1.0 - hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx))));
++  if ((arms & 4) != 0)
++    lane *= 1.0 - uFiberValue * (1.0 - hash21(vec2(float(nearest), 149.0))) * 0.35;
++  return lane;
++}
++
+ void main(){
+   // The deposit's own square cull — an early-out only: coverage can be 0
+   // inside it and is then written as a zero addition.
+@@ -1945,9 +1974,23 @@ void main(){
+   p.x *= uSheetAspect;
+   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
+-  float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
++  Gathered g = gatherBristle(vUv);
++  float a = clamp(g.coverage, 0.0, 1.0);
+   if (a <= 1e-3) discard;
+-  o0 = vec4(uAmount * a);
++  float lane = 1.0;
++  // The explicit fiber gate is load-bearing for the CONTRAST arm: its base is
++  // the film's mean lane, so without the gate an all-zero fiber set would
++  // still raise every ridge (reliefLane 1, base 0.55). At zero the shipped
++  // bytes survive on every arm.
++  if (uFiberReliefArms != 0 && (uFiberLine > 0.0 || uFiberCell > 0.0 || uFiberValue > 0.0)) {
++    float reliefLane = probeReliefLane(g.nearest, uAlongPx + q.y * uHalfWidthPx, uFiberReliefArms);
++    // base 1 = the film's own factor (automatic coupling: attenuation only).
++    // base < 1 + gain > 1 = a DECOUPLED relief-contrast arm: ridges rise above
++    // the shipped thickness and grooves fall below it, around the film's own
++    // mean lane. Negative thickness is unphysical: clamp at the sheet floor.
++    lane = clamp(1.0 + clamp(uFiberReliefGain, 0.0, 3.0) * (reliefLane - uFiberReliefBase), 0.0, 2.0);
++  }
++  o0 = vec4(uAmount * a * lane);
+ }`;
+ 
+ // ============================================================
