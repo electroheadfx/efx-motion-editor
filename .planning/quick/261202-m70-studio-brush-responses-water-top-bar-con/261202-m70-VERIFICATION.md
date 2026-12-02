@@ -117,7 +117,7 @@ SKIPPED — no probes are declared by the plan/SUMMARY and this is not a migrati
 
 ### Requirements Coverage
 
-This is a quick task (`requirements: [261202-m70]`); no REQUIREMENTS.md or ROADMAP.md row references it. The plan's own seven success criteria map 1:1 to the seven truths above and are all satisfied at the automated level, with the seven live UAT rows below pending the artist.
+This is a quick task (`requirements: [261202-m70]`); no REQUIREMENTS.md or ROADMAP.md row references it. The plan's own seven success criteria map 1:1 to the seven truths above and are all satisfied at the automated level, and the seven live UAT rows were approved live by the artist on 2026-12-02.
 
 ### Anti-Patterns Found
 
@@ -127,7 +127,7 @@ This is a quick task (`requirements: [261202-m70]`); no REQUIREMENTS.md or ROADM
 
 ### Human Verification Required
 
-The seven live UAT rows are PENDING by rule (no done before live UAT); they are not failures.
+The seven live UAT rows were APPROVED live by the artist on 2026-12-02.
 
 ### 1. Water tool top bar, 150 px default and Paint-tab rows
 
@@ -173,7 +173,7 @@ The seven live UAT rows are PENDING by rule (no done before live UAT); they are 
 
 ### Gaps Summary
 
-No automated gaps. All seven must-have truths are verified, every declared artifact exists and is wired, every declared key link is connected, and the engine/shaders/deposit/stroke schema is byte-identical to the base commit. Status is `human_needed` solely because the seven live UAT rows are pending the artist's run (project rule: no done before live UAT).
+No automated gaps. All seven must-have truths are verified, every declared artifact exists and is wired, every declared key link is connected, and the engine/shaders/deposit/stroke schema is byte-identical to the base commit. Status is `passed`: the seven live UAT rows were approved live by the artist on 2026-12-02.
 
 ---
 

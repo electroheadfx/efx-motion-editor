@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-02 — Completed quick task 261202-m70: Studio brush responses (Water top bar, per-tool + per-response session memory, saved user responses in home + .mce, six acrylic defaults). Automated verification 7/7 must-haves; 5 code-review findings fixed (CR-01 boot scan shape, WR-01 valid-row mutation answers, WR-02 code-point name cap, IN-01/02). Live UAT PENDING (7 native rows).
+Last activity: 2026-12-02 — Quick task 261202-m70 done: Studio brush responses (Water top bar, per-tool + per-response session memory, saved user responses in home + .mce, six acrylic defaults). Automated verification 7/7 must-haves; 5 code-review findings fixed (CR-01 boot scan shape, WR-01 valid-row mutation answers, WR-02 code-point name cap, IN-01/02). Live UAT APPROVED by the artist (7/7 rows); UAT follow-ups landed (Pen 1B defaults, centered Save modal, user-response badge thumb, latest artist thumbnails, Settings entry below Import tip).
 
 
 ## Performance Metrics
@@ -763,7 +763,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261201-r9i | Studio Paint stroke list: show the watercolor medium as its own Tools category (display-only) — UAT approved | 2026-12-01 | 059f02bea | [261201-r9i-studio-paint-stroke-list-show-the-waterc](./quick/261201-r9i-studio-paint-stroke-list-show-the-waterc/) |
 | 261202-gjj | Bump xstate 6.0.0-beta.1 → 6.0.0-beta.7 at every live pin (manifest, REL-01 baseline, skill prose, lockfile) in one atomic commit; preact confirmed already at 11.2.0, no change | 2026-12-02 | c4a39730f | [261202-gjj-bump-xstate-to-6-0-0-beta-7-and-confirm-](./quick/261202-gjj-bump-xstate-to-6-0-0-beta-7-and-confirm-/) |
 | 261202-gwp | Fix flaky physicPaintBridge full-suite test: pre-warm mocked event module, fake-clock the 15 s bounded wait in the three brush-import round-trip tests, stub unregisterListener (test-only) | 2026-12-02 | 98a9be5d6 | [261202-gwp-fix-the-flaky-physicpaintbridge-full-sui](./quick/261202-gwp-fix-the-flaky-physicpaintbridge-full-sui/) |
-| 261202-m70 | Studio brush responses: Water top bar, session memory, saved user responses, six acrylic defaults | 2026-12-02 | 670f5126c | [261202-m70-studio-brush-responses-water-top-bar-con](./quick/261202-m70-studio-brush-responses-water-top-bar-con/) |
+| 261202-m70 | Studio brush responses: Water top bar, session memory, saved user responses, six acrylic defaults — UAT approved | 2026-12-02 | f6b9447dc | [261202-m70-studio-brush-responses-water-top-bar-con](./quick/261202-m70-studio-brush-responses-water-top-bar-con/) |
 
 ## Roadmap Evolution
 
