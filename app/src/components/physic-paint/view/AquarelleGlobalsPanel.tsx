@@ -57,12 +57,11 @@
 import type { ComponentChildren, TargetedMouseEvent } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ChevronDown } from 'lucide-preact';
-import { DEFAULT_MEDIUM_ID, MEDIUMS, mediumById } from '@efxlab/efx-watercolor';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
 import { AQUARELLE_TOOL_LABELS, AQUARELLE_TOOL_ORDER } from './AquarelleToolRow';
 import {
-  DEFAULT_AQUARELLE_PARAMS,
+  activeSavedResponseId,
   aquarelleActiveTool,
   aquarelleParams,
   aquarelleResponseMenuAnchor,
@@ -72,12 +71,19 @@ import {
   aquarelleToolMenuAnchor,
   aquarelleToolMenuOpen,
   pickAquarelleMedium,
+  resetAquarellePaintSettings,
   selectAquarellePaintTool,
   setAquarelleParam,
   setAquarelleResponseMenuOpen,
+  setAquarelleSelectedTextureId,
   setAquarelleToolMenuOpen,
   type AquarelleGlobalKey,
 } from './aquarelleRecordState';
+import { savedBrushResponsesForTool } from '../../../stores/aquarelleBrushResponses';
+import {
+  AquarelleUserResponseDialog,
+  openAquarelleUserResponseDialog,
+} from './AquarelleUserResponseDialog';
 import {
   isAquarelleParamRowVisible,
   visibleAquarelleParamGroups,
@@ -197,27 +203,33 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
     void commitAquarelleSelectionParam(key, value);
   };
 
-  // I-01 Reset (quick 261122-gys): restores the ACTIVE MEDIUM RECORD — the
-  // same record the Medium label resolves — through the one record seam
-  // (setAquarelleParam), then forwards the same fourteen values as ONE
-  // selection patch (at most one undo entry; no selection is a no-op). This
-  // retires the ×100 playground DEFAULT_PARAMS law and the acrylic refill-0
-  // branch (Refill 0 lives in the Acrylic record). Never writes size (top-bar
-  // Brush size owns it, Q1a / T-261017-WMW-01) and never writes lift.
-  //
-  // 2026-11-28 (the Fibers section): the four fiber keys are global params,
-  // NOT medium-record keys, so the record spread alone left them untouched.
-  // Reset appends their declared defaults (fiberWarp 100 / line 0 / cells 0 /
-  // value 0) to the SAME batch, so one Reset still lands one undo entry.
+  // I-01 Reset (quick 261122-gys, widened by quick 261202-m70): the ONE batch
+  // is resolved by `resetAquarellePaintSettings` — the ACTIVE MEDIUM RECORD's
+  // keys, the four fiber defaults, then the active response bag's mapped keys.
+  // A landed saved response (resolved through `activeSavedResponseId` + the
+  // store list; a dangling id falls back to the bag) makes its snapshot the
+  // default instead. The panel applies the returned batch through the one
+  // record seam (setAquarelleParam), writes the texture only under the
+  // presence law (absent = leave untouched, null = clear), then forwards the
+  // same values as ONE selection patch (at most one undo entry; no selection
+  // is a no-op). Never writes size unless a bag/snapshot names it and never
+  // writes lift.
   const onReset = () => {
-    const record = mediumById(aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) ?? MEDIUMS[0];
-    const next: Record<string, number> = { ...record.params };
-    next.fiberWarp = DEFAULT_AQUARELLE_PARAMS.fiberWarp;
-    next.fiberLine = DEFAULT_AQUARELLE_PARAMS.fiberLine;
-    next.fiberCell = DEFAULT_AQUARELLE_PARAMS.fiberCell;
-    next.fiberValue = DEFAULT_AQUARELLE_PARAMS.fiberValue;
+    const landedId = activeSavedResponseId.peek();
+    const activeToolNow = aquarelleActiveTool.peek();
+    const landed =
+      landedId === null
+        ? null
+        : savedBrushResponsesForTool(activeToolNow).find(
+          (entry) => entry.id === landedId,
+        ) ?? null;
+    const resolved = resetAquarellePaintSettings(landed);
+    const next = resolved.params;
     for (const [key, value] of Object.entries(next)) {
       setAquarelleParam(key as AquarelleGlobalKey, value);
+    }
+    if (resolved.textureId !== undefined) {
+      setAquarelleSelectedTextureId(resolved.textureId);
     }
     void commitAquarelleSelectionParams(next);
   };
@@ -274,19 +286,47 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
       {/* 2026-11-27 (artist's live ruling): the Paint tab opens with Reset,
           then the Tool dropdown, then the Brush response dropdown (paint tools
           only), then the tab's fixed top rows (Brush size and Grain, supplied
-          by the right panel as children), then the context-driven groups. */}
-      <button
-        type="button"
-        data-testid="aquarelle-params-reset"
-        onClick={onReset}
-        class="physics-paint-text-button aquarelle-params-reset"
+          by the right panel as children), then the context-driven groups.
+          quick 261202-m70: Save sits beside Reset in the leading row (the
+          Eraser renders no Save — it has no save surface). */}
+      <div
+        class="physics-paint-option-row"
+        data-testid="aquarelle-reset-save-row"
         style={{
-          display: 'block',
-          width: '100%',
+          flexDirection: 'row',
+          alignItems: 'stretch',
+          gap: '8px',
         }}
       >
-        Reset
-      </button>
+        <button
+          type="button"
+          data-testid="aquarelle-params-reset"
+          onClick={onReset}
+          class="physics-paint-text-button aquarelle-params-reset"
+          style={{
+            display: 'block',
+            flex: '1 1 0',
+            minWidth: 0,
+          }}
+        >
+          Reset
+        </button>
+        {activeTool !== 'lift' ? (
+          <button
+            type="button"
+            data-testid="paint-tab-save-user-setting"
+            onClick={openAquarelleUserResponseDialog}
+            class="physics-paint-text-button"
+            style={{
+              display: 'block',
+              flex: '1 1 0',
+              minWidth: 0,
+            }}
+          >
+            Save user setting
+          </button>
+        ) : null}
+      </div>
 
       <div
         class="physics-paint-option-row"
@@ -502,6 +542,9 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         </div>
       ))}
 
+      {/* quick 261202-m70: the Save dialog renders inline (module-scope open
+          state); closed it renders nothing. */}
+      <AquarelleUserResponseDialog />
     </div>
   );
 }

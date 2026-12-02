@@ -43,12 +43,14 @@ import {
 } from '@efxlab/efx-watercolor/brushes';
 import {
   BRUSH_PRESETS,
+  DEFAULT_MEDIUM_ID,
   brushGroupOf,
   mediumById,
   resolveMask,
   type MediumId,
   type MediumParamKey,
 } from '@efxlab/efx-watercolor';
+import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
 import { libraryRowFor, resolveCatalogTip } from '../../../stores/aquarelleBrushCatalog';
 import { canonicalFromDiameter, diameterFromCanonical } from '../engine/aquarelleBrushSize';
 import { aquarelleFullPressureSizeFor } from '../engine/aquarelleFootprint';
@@ -342,6 +344,14 @@ export function applyAquarelleMedium(id: string): void {
  */
 export function applyAquarelleBrushDefaults(presetId: string | null): void {
   if (presetId === null) return;
+  // quick 261202-m70: MEMORY-FIRST. A response this session has already left
+  // restores its EDITED full settings (params, multipliers, texture) and never
+  // re-lands the shipped bag — a first visit is the only bag landing.
+  const remembered = aquarelleBrushResponseMemory.value[presetId];
+  if (remembered !== undefined) {
+    restoreAquarelleResponseMemoryEntry(remembered);
+    return;
+  }
   const preset = BRUSH_PRESETS.find((candidate) => candidate.id === presetId);
   const bag = preset?.defaults;
   if (!bag) return;
@@ -679,13 +689,293 @@ export function resetAquarelleScriptRecording(): void {
 }
 
 /**
- * Per-brush response memory (I-11 / D). The active bag above is the one
- * consumer contract; this store keeps each brush's edits keyed by brush id
- * so switching brushes no longer resets them to neutral.
+ * One response's remembered FULL live settings (quick 261202-m70, widening
+ * I-11's multiplier-only memory): the params bag, the multiplier bag and the
+ * texture at the moment the session left that response. Never the shipped
+ * bag — a switch captures what the artist EDITED.
+ */
+export interface AquarelleResponseMemoryEntry {
+  readonly params: Readonly<AquarelleGlobalParams>;
+  readonly toolOverrides: AquarelleToolOverrides;
+  readonly textureId: string | null;
+}
+
+/**
+ * One tool's remembered response slot + full settings (quick 261202-m70):
+ * captured on every tool switch, restored LAST on the way back. `tipId` lets
+ * a paint tool re-select its remembered response; Water and Pen never write
+ * the shared tip, and the Eraser restores its OWN `liftTipId` / `liftSize`.
+ */
+export interface AquarelleToolMemoryEntry {
+  readonly tipId: string | null;
+  readonly liftTipId: string | null;
+  readonly liftSize: number;
+  readonly params: Readonly<AquarelleGlobalParams>;
+  readonly toolOverrides: AquarelleToolOverrides;
+  readonly textureId: string | null;
+}
+
+/**
+ * Per-response session memory (I-11 / D; quick 261202-m70 widened it). The
+ * active bag above is the one consumer contract; this store keeps each
+ * response's edited full settings keyed by response id so switching responses
+ * restores them wholesale (memory-first in `applyAquarelleBrushDefaults`).
+ * Session-only, never persisted.
  */
 export const aquarelleBrushResponseMemory = signal<
-  Readonly<Record<string, AquarelleToolOverrides>>
+  Readonly<Record<string, AquarelleResponseMemoryEntry>>
 >({});
+
+/**
+ * Per-tool session memory (quick 261202-m70). Session-only, never persisted;
+ * `resetAquarelleRecordState` (the track switch) deliberately leaves it
+ * intact.
+ */
+export const aquarelleToolSessionMemory = signal<
+  Readonly<Partial<Record<AquarelleTool, AquarelleToolMemoryEntry>>>
+>({});
+
+/**
+ * The landed saved-response slot (quick 261202-m70). `selectAquarelleTip`
+ * normalizes a minted `resp-<uuid>` id to null, so a saved pick can never
+ * occupy `aquarelleSelectedTipId`; the Paint-tab Reset resolves its default
+ * through THIS signal plus the store list. Set by `landAquarelleSavedResponse`
+ * (compare-then-write), cleared by a tip pick, a tool switch, a medium pick and
+ * Reset itself.
+ */
+export const activeSavedResponseId = signal<string | null>(null);
+
+function aquarelleParamsEqual(
+  a: Readonly<AquarelleGlobalParams>,
+  b: Readonly<AquarelleGlobalParams>,
+): boolean {
+  for (const key of AQUARELLE_GLOBAL_KEYS) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+/** Compare-then-write ONE full params restore (efx-preact-reactivity rule 3). */
+function restoreAquarelleParams(params: Readonly<AquarelleGlobalParams>): void {
+  if (aquarelleParamsEqual(aquarelleParams.value, params)) return;
+  aquarelleParams.value = { ...params };
+}
+
+/** Compare-then-write ONE full multiplier restore. */
+function restoreAquarelleToolOverrides(overrides: AquarelleToolOverrides): void {
+  if (overridesEqual(aquarelleToolOverrides.value, overrides)) return;
+  aquarelleToolOverrides.value = { ...overrides };
+}
+
+/** The texture leg of a restore goes through the ONE compare-then-write setter. */
+function restoreAquarelleTextureId(textureId: string | null): void {
+  setAquarelleSelectedTextureId(textureId);
+}
+
+function captureAquarelleResponseEntry(): AquarelleResponseMemoryEntry {
+  return {
+    params: { ...aquarelleParams.value },
+    toolOverrides: { ...aquarelleToolOverrides.value },
+    textureId: aquarelleSelectedTextureId.value,
+  };
+}
+
+function aquarelleResponseEntryEqual(
+  existing: AquarelleResponseMemoryEntry | undefined,
+  next: AquarelleResponseMemoryEntry,
+): boolean {
+  return (
+    existing !== undefined
+    && aquarelleParamsEqual(existing.params, next.params)
+    && overridesEqual(existing.toolOverrides, next.toolOverrides)
+    && existing.textureId === next.textureId
+  );
+}
+
+/** Capture the outgoing response's full settings (only when they changed). */
+function captureAquarelleResponseMemory(tipId: string): void {
+  const entry = captureAquarelleResponseEntry();
+  const memory = aquarelleBrushResponseMemory.value;
+  if (aquarelleResponseEntryEqual(memory[tipId], entry)) return;
+  aquarelleBrushResponseMemory.value = { ...memory, [tipId]: entry };
+}
+
+function restoreAquarelleResponseMemoryEntry(entry: AquarelleResponseMemoryEntry): void {
+  restoreAquarelleParams(entry.params);
+  restoreAquarelleToolOverrides(entry.toolOverrides);
+  restoreAquarelleTextureId(entry.textureId);
+}
+
+function clearActiveSavedResponse(): void {
+  if (activeSavedResponseId.value === null) return;
+  activeSavedResponseId.value = null;
+}
+
+function clearAquarelleBrushResponseMemory(tipId: string | null): void {
+  if (tipId === null) return;
+  const memory = aquarelleBrushResponseMemory.value;
+  if (!(tipId in memory)) return;
+  const next = { ...memory };
+  delete next[tipId];
+  aquarelleBrushResponseMemory.value = next;
+}
+
+function clearAquarelleToolSessionMemory(tool: AquarelleTool): void {
+  const memory = aquarelleToolSessionMemory.value;
+  if (!(tool in memory)) return;
+  const next = { ...memory };
+  delete next[tool];
+  aquarelleToolSessionMemory.value = next;
+}
+
+function aquarelleToolMemoryEqual(
+  existing: AquarelleToolMemoryEntry | undefined,
+  next: AquarelleToolMemoryEntry,
+): boolean {
+  return (
+    existing !== undefined
+    && existing.tipId === next.tipId
+    && existing.liftTipId === next.liftTipId
+    && existing.liftSize === next.liftSize
+    && aquarelleParamsEqual(existing.params, next.params)
+    && overridesEqual(existing.toolOverrides, next.toolOverrides)
+    && existing.textureId === next.textureId
+  );
+}
+
+/** Capture the outgoing tool's full settings (only when they changed). */
+function captureAquarelleToolMemory(tool: AquarelleTool): void {
+  const entry: AquarelleToolMemoryEntry = {
+    tipId: aquarelleSelectedTipId.value,
+    liftTipId: aquarelleLiftTipId.value,
+    liftSize: aquarelleLiftSize.value,
+    params: { ...aquarelleParams.value },
+    toolOverrides: { ...aquarelleToolOverrides.value },
+    textureId: aquarelleSelectedTextureId.value,
+  };
+  const memory = aquarelleToolSessionMemory.value;
+  if (aquarelleToolMemoryEqual(memory[tool], entry)) return;
+  aquarelleToolSessionMemory.value = { ...memory, [tool]: entry };
+}
+
+/**
+ * Restore a tool's remembered settings (quick 261202-m70, design law 5). Runs
+ * LAST in `selectAquarellePaintTool`, after the family/record/bag logic:
+ * paint tools re-select their remembered response, the Eraser restores its own
+ * shape/size, Water and Pen only restore settings (the shared tip is theirs to
+ * leave alone). A FIRST Water visit of the session lands the 150 px default
+ * and nothing else.
+ */
+function restoreAquarelleToolMemory(tool: AquarelleTool): void {
+  const entry = aquarelleToolSessionMemory.value[tool];
+  if (entry === undefined) {
+    if (tool === 'water') {
+      setAquarelleParam('size', aquarellePaintCanonicalFromPx(150));
+    }
+    return;
+  }
+  if (tool === 'lift') {
+    setAquarelleLiftTipId(entry.liftTipId);
+    setAquarelleLiftSize(entry.liftSize);
+  } else if (tool === 'brush' || tool === 'watercolor') {
+    if (entry.tipId !== null && aquarelleSelectedTipId.value !== entry.tipId) {
+      selectAquarelleTip(entry.tipId);
+    }
+  }
+  restoreAquarelleParams(entry.params);
+  restoreAquarelleToolOverrides(entry.toolOverrides);
+  restoreAquarelleTextureId(entry.textureId);
+}
+
+/**
+ * Land ONE saved user response (quick 261202-m70): its Brush size through the
+ * ONE px law, its stored params, its texture binding, and the saved-response
+ * slot Reset resolves. NEVER a selection commit/undo entry — a pick is a live
+ * setting, not a recorded-stroke edit. The medium label binds so Reset reads
+ * the matching record (a watercolor snapshot rides the watercolor record, any
+ * other tool the acrylic one).
+ */
+export function landAquarelleSavedResponse(entry: PhysicPaintSavedBrushResponse): void {
+  setAquarelleParam('size', aquarellePaintCanonicalFromPx(entry.sizePx));
+  for (const [key, value] of Object.entries(entry.params)) {
+    if (key === 'size' || key === 'lift') continue;
+    if (!(AQUARELLE_GLOBAL_KEYS as readonly string[]).includes(key)) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    setAquarelleParam(key as AquarelleGlobalKey, value);
+  }
+  setAquarelleSelectedTextureId(entry.textureId);
+  const mediumId: MediumId = entry.tool === 'watercolor' ? 'watercolor' : 'acrylic';
+  if (aquarelleSelectedMediumId.value !== mediumId) {
+    aquarelleSelectedMediumId.value = mediumId;
+  }
+  if (activeSavedResponseId.value !== entry.id) {
+    activeSavedResponseId.value = entry.id;
+  }
+}
+
+/**
+ * The Paint-tab Reset batch (quick 261202-m70). PURE apart from clearing the
+ * session memory it resets: no signal write to params/overrides/texture — the
+ * panel writes the returned batch through `setAquarelleParam` + the texture
+ * setter and commits it once.
+ *
+ * Batch law: the active medium record keys, then the four fiber defaults, then
+ * the active response bag's mapped keys (opacity inverted; `size` included
+ * through the px law). The four fiber keys are NEVER mapped from the bag here
+ * — they always ride as the declared defaults. When `activeSavedResponse` is
+ * non-null its snapshot IS its defaults: record + fibers + the snapshot's
+ * params, `size` from `sizePx`, and the snapshot's texture. `textureId` follows
+ * the presence law: `null` clears, a string binds, an absent bag key omits the
+ * property (the texture stays untouched — Pen).
+ */
+export function resetAquarellePaintSettings(
+  activeSavedResponse?: PhysicPaintSavedBrushResponse | null,
+): { params: Record<string, number>; textureId?: string | null } {
+  clearAquarelleBrushResponseMemory(aquarelleSelectedTipId.value);
+  clearAquarelleToolSessionMemory(aquarelleActiveTool.value);
+  clearActiveSavedResponse();
+
+  const record =
+    mediumById(aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID)
+    ?? mediumById(DEFAULT_MEDIUM_ID)!;
+  const params: Record<string, number> = { ...record.params };
+  params.fiberWarp = DEFAULT_AQUARELLE_PARAMS.fiberWarp;
+  params.fiberLine = DEFAULT_AQUARELLE_PARAMS.fiberLine;
+  params.fiberCell = DEFAULT_AQUARELLE_PARAMS.fiberCell;
+  params.fiberValue = DEFAULT_AQUARELLE_PARAMS.fiberValue;
+
+  if (activeSavedResponse) {
+    params.size = aquarellePaintCanonicalFromPx(activeSavedResponse.sizePx);
+    for (const [key, value] of Object.entries(activeSavedResponse.params)) {
+      if (key === 'size' || key === 'lift') continue;
+      if (!(AQUARELLE_GLOBAL_KEYS as readonly string[]).includes(key)) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+      params[key] = value;
+    }
+    return { params, textureId: activeSavedResponse.textureId };
+  }
+
+  const bag = BRUSH_PRESETS.find(
+    (preset) => preset.id === aquarelleSelectedTipId.value,
+  )?.defaults;
+  if (!bag) return { params };
+  if (bag.sizePx !== undefined) params.size = aquarellePaintCanonicalFromPx(bag.sizePx);
+  if (bag.grain !== undefined) params.granulation = bag.grain;
+  if (bag.load !== undefined) params.load = bag.load;
+  if (bag.pickup !== undefined) params.pickup = bag.pickup;
+  if (bag.opacity !== undefined) params.edgeFade = 100 - bag.opacity;
+  if (bag.dry !== undefined) params.dry = bag.dry;
+  if (bag.feather !== undefined) params.feather = bag.feather;
+  if (bag.featherNoise !== undefined) params.featherNoise = bag.featherNoise;
+  if (bag.featherFalloff !== undefined) params.featherFalloff = bag.featherFalloff;
+  if (bag.edgeBlur !== undefined) params.edgeBlur = bag.edgeBlur;
+  if (bag.edgeBlurFalloff !== undefined) params.edgeBlurFalloff = bag.edgeBlurFalloff;
+  if (bag.emboss !== undefined) params.emboss = bag.emboss;
+  return {
+    params,
+    ...(bag.textureId !== undefined ? { textureId: bag.textureId } : {}),
+  };
+}
 
 /** Compare-then-write (efx-preact-reactivity rule 3). */
 export function setAquarelleParam(key: AquarelleGlobalKey, value: number): void {
@@ -776,6 +1066,12 @@ export function paintToolForTip(tipId: string | null): AquarelleTool {
  * in the click handler — never a render body.
  */
 export function selectAquarellePaintTool(tool: AquarelleTool): void {
+  const outgoingTool = aquarelleActiveTool.value;
+  // quick 261202-m70: capture the OUTGOING tool's full settings before any
+  // branch write (a same-tool press captures nothing — MED-13 keeps manual
+  // globals), and a tool press supersedes a landed saved response.
+  if (outgoingTool !== tool) captureAquarelleToolMemory(outgoingTool);
+  clearActiveSavedResponse();
   if (tool === 'watercolor') {
     const current = aquarelleSelectedTipId.value;
     if (presetGroupOfId(current) === 'watercolor') {
@@ -786,9 +1082,7 @@ export function selectAquarellePaintTool(tool: AquarelleTool): void {
     }
     applyAquarelleMedium('watercolor');
     setAquarelleTool('watercolor');
-    return;
-  }
-  if (tool === 'brush') {
+  } else if (tool === 'brush') {
     const current = aquarelleSelectedTipId.value;
     const currentGroup = presetGroupOfId(current);
     const crossing = current === null || currentGroup === 'watercolor';
@@ -812,9 +1106,13 @@ export function selectAquarellePaintTool(tool: AquarelleTool): void {
       applyAquarelleBrushDefaults(aquarelleSelectedTipId.value);
     }
     setAquarelleTool('brush');
-    return;
+  } else {
+    setAquarelleTool(tool);
   }
-  setAquarelleTool(tool);
+  // quick 261202-m70: the incoming tool's remembered settings land LAST, after
+  // the family/record/bag logic above (which may itself have selected a tip).
+  // A first visit writes nothing here except Water's 150 px size.
+  if (outgoingTool !== tool) restoreAquarelleToolMemory(tool);
 }
 
 /**
@@ -834,6 +1132,12 @@ export function pickAquarelleMedium(id: string): void {
     const landing = lastTipIdInGroup(record.id);
     if (landing !== null) selectAquarelleTip(landing);
   }
+  // quick 261202-m70: the D-03 "pure record" gesture clears the session memory
+  // it is about to supersede, so the record + bag land as a FIRST visit and a
+  // later tool round-trip cannot restore the pre-pick edits.
+  clearAquarelleBrushResponseMemory(aquarelleSelectedTipId.value);
+  clearAquarelleToolSessionMemory(aquarelleActiveTool.value);
+  clearActiveSavedResponse();
   applyAquarelleMedium(record.id);
   // quick 261124-tje: the bound brush's bag lands LAST, after its record.
   applyAquarelleBrushDefaults(aquarelleSelectedTipId.value);
@@ -871,6 +1175,9 @@ export function selectAquarelleTip(tipId: string | null): void {
     : undefined;
   const catalogTip = !tip && !preset && tipId ? resolveCatalogTip(tipId) : null;
   const nextId = tip ? tip.id : preset ? preset.id : catalogTip ? catalogTip.id : null;
+  // quick 261202-m70: a tip pick supersedes a landed saved response — the
+  // Reset default follows the response slot again.
+  clearActiveSavedResponse();
   // A successful pick is a paint-tool variant pick — set the tool first so a
   // re-pick of the already-selected id still returns to its family. quick
   // 261121-mtu: the tool follows the picked brush's GROUP (watercolor →
@@ -882,31 +1189,26 @@ export function selectAquarelleTip(tipId: string | null): void {
   // records. A no-group id records nothing.
   if (nextId !== null) rememberAquarelleTipPick(nextId);
   const currentId = aquarelleSelectedTipId.value;
+  // I-11 widened (quick 261202-m70): remember the outgoing response's FULL
+  // settings — still BEFORE the same-id early return, so a re-pick after edits
+  // records them for the memory-first landing.
+  if (currentId !== null) captureAquarelleResponseMemory(currentId);
   if (currentId === nextId) return;
-
-  // I-11: remember the outgoing brush's edits before loading the next one.
-  if (currentId !== null) {
-    const memory = aquarelleBrushResponseMemory.value;
-    const existing = memory[currentId];
-    const active = aquarelleToolOverrides.value;
-    if (!existing || !overridesEqual(existing, active)) {
-      aquarelleBrushResponseMemory.value = {
-        ...memory,
-        [currentId]: { ...active },
-      };
-    }
-  }
 
   aquarelleSelectedTipId.value = nextId;
   const remembered = nextId ? aquarelleBrushResponseMemory.value[nextId] : undefined;
-  // A catalog tip carries its own eight multipliers (63-04 stores the import's
-  // response profile in the entry); a preset hit keeps the neutral bag.
+  if (remembered !== undefined) {
+    // A remembered response restores its edited full settings wholesale.
+    restoreAquarelleResponseMemoryEntry(remembered);
+    return;
+  }
+  // First visit: a catalog tip carries its own eight multipliers (63-04 stores
+  // the import's response profile in the entry); a preset hit keeps the
+  // neutral bag. Params and texture are left as they are.
   const picked = tip ?? catalogTip ?? null;
-  aquarelleToolOverrides.value = remembered
-    ? { ...remembered }
-    : picked
-      ? toolOverridesFromTip(picked)
-      : { ...NEUTRAL_TOOL_OVERRIDES };
+  restoreAquarelleToolOverrides(
+    picked ? toolOverridesFromTip(picked) : { ...NEUTRAL_TOOL_OVERRIDES },
+  );
 }
 
 /**

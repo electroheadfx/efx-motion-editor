@@ -81,6 +81,7 @@ import {
   setAquarelleSelectMode,
 } from './aquarelleStrokeSelection';
 import { pickAquarelleBrush } from './aquarellePaintControls';
+import { AquarelleUserResponsesSection } from './AquarelleUserResponsesSection';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 import {
   STROKE_THUMB_HEIGHT,
@@ -375,6 +376,9 @@ export function WatercolorBrushLibrary() {
           ))}
         </BrushSection>
       ))}
+      {/* quick 261202-m70: the active tool's saved user responses sit between
+          the response grid and the Tips brush section. */}
+      <AquarelleUserResponsesSection />
       {/* 2026-11-27 (artist's live ruling): the texture axis now CLOSES the
           library — the responses lead, then the Tips brush section holding the
           shared strip and the ONE import control (63-06 D-01). */}

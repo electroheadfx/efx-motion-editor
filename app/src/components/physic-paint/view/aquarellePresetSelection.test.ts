@@ -11,7 +11,10 @@
  *   quick 261124-iq9: the catalog is twelve responses in two groups — the
  *   Chalk/Graphite/Gouache-round responses and Bristle Flat are retired, so
  *   the old chalk dry-media contract is deleted with its subject
- *   quick 261124-tje: the Pen appends to the acrylic group — thirteen ids
+ *   quick 261124-tje: the Pen appends to the acrylic group
+ *   quick 261202-m70: the five acrylic defaults (Acrylic brush, Impasto soft,
+ *   Impasto hard, Chalk, Fiber soft) join between Gouache Round and the Pen —
+ *   eighteen ids
  *   legacy wc/* tip ids and the null-clear path stay unchanged
  *
  * Assertion style: scalar predicates so TAP diagnostics stay one-line.
@@ -58,7 +61,9 @@ describe('I-03 playground preset ids on the tip seam', () => {
   it('exposes every playground preset id in catalog order', () => {
     // quick 261124-iq9: twelve survivors in two groups — Watercolor keeps its
     // eleven, the Gouache (acrylic) group keeps exactly `bristle-round`.
-    // quick 261124-tje: the Pen appends after Gouache — thirteen ids.
+    // quick 261124-tje: the Pen appends after Gouache.
+    // quick 261202-m70: the five acrylic defaults join between Gouache Round
+    // and the Pen — eighteen ids.
     expect(PRESET_IDS).toEqual([
       'round',
       'detail',
@@ -72,6 +77,11 @@ describe('I-03 playground preset ids on the tip seam', () => {
       'sumi',
       'dagger',
       'bristle-round',
+      'bristle-acrylic',
+      'bristle-impasto-soft',
+      'bristle-impasto-hard',
+      'bristle-chalk',
+      'bristle-fiber-soft',
       'pen',
     ]);
   });

@@ -17,8 +17,9 @@
  *     (`bristle-round` / acrylic by default) and applies that record
  *   a no-group tip (catalog / TIPS / unknown) keeps the current medium
  *   a second press of the active paint tool writes no signal at all
- *   quick 261124-tje: every bag-carrying pick lands the brush's own landing
- *     bag LAST — the record's ten keys survive, the four bag keys win
+ *   quick 261124-tje / quick 261202-m70: every bag-carrying pick lands the
+ *     brush's own landing bag LAST — the record's unnamed keys survive, the
+ *     bag's mapped keys win (the Gouache bag names eight of the twenty)
  *   the Water tool is a plain tool write (no family or medium change)
  *
  * Assertion style: scalar predicates so TAP diagnostics stay one-line.
@@ -29,6 +30,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { BRUSH_PRESETS, brushGroupOf, mediumById, type MediumId } from '@efxlab/efx-watercolor';
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
 import {
+  activeSavedResponseId,
   aquarelleActiveTool,
   aquarelleBrushResponseMemory,
   aquarelleLastBrushFamilyTipId,
@@ -37,6 +39,8 @@ import {
   aquarelleSelectedMediumId,
   aquarelleSelectedTipId,
   aquarelleToolOverrides,
+  aquarelleToolSessionMemory,
+  applyAquarelleBrushDefaults,
   applyAquarelleMedium,
   paintToolForTip,
   selectAquarellePaintTool,
@@ -55,16 +59,26 @@ function expectRecordApplied(group: MediumId): void {
   }
 }
 
-// quick 261124-tje: the acrylic family's landing bags. The Gouache bag
-// overwrites four of the record's fourteen keys, so a bag-carrying pick is
-// pinned as record-minus-bag PLUS the bag — the record's other ten keys
-// survive, proving the medium landed first and the bag last.
-const ACRYLIC_BAG_KEYS: readonly string[] = ['load', 'pickup', 'dry', 'feather'];
+// quick 261124-tje / quick 261202-m70: the acrylic family's landing bags. The
+// Gouache bag names eight of the record's twenty keys, so a bag-carrying pick
+// is pinned as record-minus-bag PLUS the bag — the record's other twelve keys
+// survive, proving the medium landed first and the bag last. The bag lands
+// `grain` on `granulation` and `opacity` 98 inverted on `edgeFade` 2.
+const ACRYLIC_BAG_KEYS: readonly string[] = [
+  'granulation',
+  'load',
+  'pickup',
+  'edgeFade',
+  'dry',
+  'featherNoise',
+  'featherFalloff',
+  'emboss',
+];
 const ACRYLIC_RECORD_ONLY_KEYS = Object.keys(mediumById('acrylic')!.params).filter(
   (key) => !ACRYLIC_BAG_KEYS.includes(key),
 );
 
-/** The ten acrylic record keys the brush bag never overwrites. */
+/** The twelve acrylic record keys the brush bag never overwrites. */
 function expectAcrylicRecordMinusBag(): void {
   const record = mediumById('acrylic')!;
   for (const key of ACRYLIC_RECORD_ONLY_KEYS) {
@@ -75,12 +89,16 @@ function expectAcrylicRecordMinusBag(): void {
   }
 }
 
-/** The four Gouache bag keys (they land LAST, after the record). */
+/** The eight Gouache bag keys (they land LAST, after the record). */
 function expectBrushBagApplied(): void {
+  expect(aquarelleParams.value.granulation, 'Gouache bag grain').toBe(30);
   expect(aquarelleParams.value.load, 'Gouache bag load').toBe(100);
-  expect(aquarelleParams.value.pickup, 'Gouache bag pickup').toBe(100);
-  expect(aquarelleParams.value.dry, 'Gouache bag dry').toBe(0);
-  expect(aquarelleParams.value.feather, 'Gouache bag feather').toBe(100);
+  expect(aquarelleParams.value.pickup, 'Gouache bag pickup').toBe(85);
+  expect(aquarelleParams.value.edgeFade, 'Gouache bag opacity inverted').toBe(2);
+  expect(aquarelleParams.value.dry, 'Gouache bag dry').toBe(30);
+  expect(aquarelleParams.value.featherNoise, 'Gouache bag featherNoise').toBe(5);
+  expect(aquarelleParams.value.featherFalloff, 'Gouache bag featherFalloff').toBe(50);
+  expect(aquarelleParams.value.emboss, 'Gouache bag emboss').toBe(1);
 }
 
 describe('the opening tool follows the default brush (2026-11-22)', () => {
@@ -126,6 +144,11 @@ function resetFamily(): void {
   aquarelleActiveTool.value = 'brush';
   aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES };
   aquarelleBrushResponseMemory.value = {};
+  // quick 261202-m70: the tool memory and the landed saved-response slot are
+  // module-scope session state too — a leaked entry would rewrite the next
+  // case's tip/params on the way back into a tool.
+  aquarelleToolSessionMemory.value = {};
+  activeSavedResponseId.value = null;
   aquarelleSelectedMediumId.value = null;
   aquarelleLastTipByGroup.value = {};
   aquarelleLastBrushFamilyTipId.value = 'bristle-round';
@@ -175,6 +198,9 @@ describe('selectAquarellePaintTool — the identity law (quick 261122-gys)', () 
     // Start from the acrylic family, as a fresh Studio does.
     selectAquarelleTip('bristle-round');
     applyAquarelleMedium('acrylic');
+    // quick 261202-m70: the memory-first landing restores what the session
+    // EDITED, so the setup must first land the bag a real pick lands.
+    applyAquarelleBrushDefaults('bristle-round');
 
     selectAquarellePaintTool('watercolor');
     expect(aquarelleActiveTool.value).toBe('watercolor');
@@ -190,10 +216,11 @@ describe('selectAquarellePaintTool — the identity law (quick 261122-gys)', () 
     expectAcrylicRecordMinusBag();
     expectBrushBagApplied();
     // The artist-named values, at their source: the record's body / viscosity /
-    // water / wetSeconds, the bag's feather 100 and dry 0.
+    // water / wetSeconds and its feather 85 (the bag names no feather), the
+    // bag's dry 30.
     expect(aquarelleParams.value.body).toBe(100);
-    expect(aquarelleParams.value.feather).toBe(100);
-    expect(aquarelleParams.value.dry).toBe(0);
+    expect(aquarelleParams.value.feather).toBe(85);
+    expect(aquarelleParams.value.dry).toBe(30);
     expect(aquarelleParams.value.viscosity).toBe(90);
     expect(aquarelleParams.value.water).toBe(26);
     expect(aquarelleParams.value.wetSeconds).toBe(12);
@@ -270,6 +297,10 @@ describe('selectAquarellePaintTool — the identity law (quick 261122-gys)', () 
   it('the Brush tool lands on the family\'s remembered pick (bristle-round)', () => {
     selectAquarelleTip('hake');
     selectAquarelleTip('bristle-round');
+    // quick 261202-m70: a real pick lands the record and then the bag; the
+    // switch remembers that landed state and restores it wholesale.
+    applyAquarelleMedium('acrylic');
+    applyAquarelleBrushDefaults('bristle-round');
     selectAquarellePaintTool('watercolor');
     selectAquarellePaintTool('brush');
     expect(aquarelleSelectedTipId.value).toBe('bristle-round');

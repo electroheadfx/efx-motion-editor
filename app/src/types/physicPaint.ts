@@ -2544,6 +2544,23 @@ export interface PhysicPaintBrushCatalogPayload {
   unavailableTipIds: string[];
 }
 
+/**
+ * quick 261202-m70 — ONE saved user brush response, shared by the store, the
+ * bridge, the Rust home catalog and the `.mce`. `params` carries the canonical
+ * stored values of every Paint-tab row the tool rendered at save time (the
+ * fixed Grain row included; never `size`/`lift`); `sizePx` is the VISIBLE
+ * integer Brush size in 1..512 (landing maps it back through the ONE px law);
+ * `textureId` names the bound bundled tip or null for procedural.
+ */
+export interface PhysicPaintSavedBrushResponse {
+  id: string;
+  tool: 'brush' | 'watercolor' | 'water' | 'pen';
+  name: string;
+  sizePx: number;
+  params: Record<string, number>;
+  textureId: string | null;
+}
+
 /** The child's read-only pull for a fresh snapshot (mount pull after a re-boot). */
 export interface PhysicPaintBrushCatalogRequest {
   operationId: string;

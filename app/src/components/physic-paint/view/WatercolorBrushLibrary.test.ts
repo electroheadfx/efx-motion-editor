@@ -51,15 +51,30 @@ import {
 } from '../../../stores/aquarelleBrushCatalog';
 import type { AquarellePoint, AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import {
+  DEFAULT_AQUARELLE_PARAMS,
+  activeSavedResponseId,
   aquarelleActiveTool,
+  aquarelleBrushResponseMemory,
+  aquarelleLiftSize,
+  aquarelleLiftTipId,
+  aquarelleParams,
+  aquarelleSelectedMediumId,
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
   aquarelleToolOverrides,
+  aquarelleToolSessionMemory,
+  aquarelleWorkingHeight,
+  aquarellePaintCanonicalFromPx,
   recordAquarelleStroke,
   selectAquarelleTip,
   setAquarelleSelectedTextureId,
   setAquarelleTool,
 } from './aquarelleRecordState';
+import {
+  replaceSavedBrushResponses,
+  resetSavedBrushResponses,
+} from '../../../stores/aquarelleBrushResponses';
+import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
 import {
   aquarelleSelectMode,
   setAquarelleSelectMode,
@@ -393,6 +408,18 @@ function resetSelection(): void {
   // and its pure law in brushToolFamily.test.ts.
   aquarelleActiveTool.value = 'water';
   aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES };
+  // quick 261202-m70: the session memory, the saved-response slot, the lift
+  // selection and the responses store seed the new User responses section —
+  // every case starts clean.
+  aquarelleParams.value = { ...DEFAULT_AQUARELLE_PARAMS };
+  aquarelleSelectedMediumId.value = null;
+  aquarelleWorkingHeight.value = 1080;
+  aquarelleBrushResponseMemory.value = {};
+  aquarelleToolSessionMemory.value = {};
+  activeSavedResponseId.value = null;
+  aquarelleLiftTipId.value = 'filbert';
+  aquarelleLiftSize.value = 12;
+  resetSavedBrushResponses();
   // quick 261116-inu: the catalog is the machine library; every case starts
   // with none, and there are no compile-time masks to restore.
   replaceCustomBrushTips([]);
@@ -849,11 +876,20 @@ describe('WatercolorBrushLibrary import row and unavailable tips (63-06)', () =>
           : last,
       -1,
     );
+    // quick 261202-m70: the User responses section sits between the response
+    // grid and the Tips brush section.
+    const userSectionIndex = nodes.findIndex(
+      (n) => n.props?.['data-testid'] === 'brush-response-user-section',
+    );
     expect(rowIndex, 'import row renders').toBeGreaterThanOrEqual(0);
     // 2026-11-27 (artist's live ruling): the Tips brush section CLOSES the
     // library — the responses lead, the textures follow.
     expect(tipsIndex, 'the Tips brush section renders').toBeGreaterThan(lastSectionIndex);
-    expect(rowIndex, 'import row sits below the response grid').toBeGreaterThan(lastSectionIndex);
+    expect(userSectionIndex, 'the User responses section renders').toBeGreaterThan(
+      lastSectionIndex,
+    );
+    expect(tipsIndex, 'Tips brush still closes the library').toBeGreaterThan(userSectionIndex);
+    expect(rowIndex, 'import row sits below the response grid').toBeGreaterThan(userSectionIndex);
     expect(rowIndex, 'import row lives inside the Tips brush section').toBeGreaterThan(tipsIndex);
     const fileInputs = nodes.filter(
       (n) => n.type === 'input' && n.props?.['type'] === 'file',
@@ -1192,6 +1228,89 @@ describe('brush family filter per tool (quick 261121-mtu rev 2)', () => {
       expect(cardIds(tree), tool).toContain('watercolor-brush-card-round');
       expect(cardIds(tree), tool).toContain('watercolor-brush-card-bristle-round');
     }
+  });
+});
+
+// quick 261202-m70 — the Brush tab's User responses section: scoped to the
+// active tool, lands a saved snapshot with no selection commit, and is absent
+// for the eraser. Task 2 pins the render + land seam against the store
+// skeleton (Task 3 wires the home catalog through the bridge).
+describe('WatercolorBrushLibrary user responses (quick 261202-m70)', () => {
+  beforeEach(() => {
+    originalDocument = globalThis.document;
+    resetSelection();
+  });
+
+  afterEach(() => {
+    Object.assign(globalThis, { document: originalDocument });
+    resetSavedBrushResponses();
+  });
+
+  function savedEntry(
+    id: string,
+    overrides: Partial<PhysicPaintSavedBrushResponse> = {},
+  ): PhysicPaintSavedBrushResponse {
+    return {
+      id,
+      tool: 'brush',
+      name: 'My Gouache',
+      sizePx: 150,
+      params: { granulation: 44, load: 60 },
+      textureId: 'wc/default-wootha-017',
+      ...overrides,
+    };
+  }
+
+  function userSectionOf(tree: TestVNode): TestVNode | undefined {
+    return [...walk(tree)].find(
+      (n) => n.props?.['data-testid'] === 'brush-response-user-section',
+    );
+  }
+
+  it('renders the heading and the empty hint for the active tool', () => {
+    const section = userSectionOf(renderLibrary());
+    expect(section, 'the section renders').toBeTruthy();
+    expect(textContent(section), 'the heading').toContain('User responses');
+    expect(textContent(section), 'the empty hint').toContain('No saved responses for this tool');
+  });
+
+  it('lists only the active tool\'s saved responses', () => {
+    replaceSavedBrushResponses([
+      savedEntry('resp-aaaaaaaa-1111', { name: 'Brush one' }),
+      savedEntry('resp-bbbbbbbb-2222', { tool: 'water', name: 'Water one' }),
+    ]);
+    aquarelleActiveTool.value = 'water';
+    const tree = renderLibrary();
+    const rows = [...walk(tree)].filter((n) => {
+      const id = n.props?.['data-testid'];
+      return typeof id === 'string' && id.startsWith('brush-response-user-row-');
+    });
+    expect(rows.map((row) => row.props?.['data-testid'])).toEqual([
+      'brush-response-user-row-resp-bbbbbbbb-2222',
+    ]);
+    expect(textContent(rows[0]), 'scoped to the Water tool').not.toContain('Brush one');
+  });
+
+  it('picking a saved response lands its snapshot and marks it active', () => {
+    replaceSavedBrushResponses([savedEntry('resp-cccccccc-3333')]);
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = null;
+    const pick = [...walk(renderLibrary())].find(
+      (n) => n.props?.['data-testid'] === 'brush-response-user-pick-resp-cccccccc-3333',
+    );
+    expect(pick, 'the pick control renders').toBeTruthy();
+    (pick!.props?.['onClick'] as () => void)();
+
+    expect(aquarelleParams.value.granulation).toBe(44);
+    expect(aquarelleParams.value.load).toBe(60);
+    expect(aquarelleParams.value.size).toBeCloseTo(aquarellePaintCanonicalFromPx(150), 10);
+    expect(aquarelleSelectedTextureId.value).toBe('wc/default-wootha-017');
+    expect(activeSavedResponseId.value).toBe('resp-cccccccc-3333');
+  });
+
+  it('renders no User responses section for the eraser', () => {
+    aquarelleActiveTool.value = 'lift';
+    expect(userSectionOf(renderLibrary())).toBeUndefined();
   });
 });
 

@@ -240,8 +240,9 @@ describe('commitAquarelleSelectionParam(s) — event-time params patches', () =>
 
   // quick 261121-mtu (decision B): a same-group acrylic pick writes no record,
   // so the acrylic Refill 0 survives the pick instead of reverting to 60.
-  // quick 261124-tje: a pick is a pick — the same-group pick still lands the
-  // brush's own bag LAST (Dry 0, Feather 100), never the record.
+  // quick 261124-tje / quick 261202-m70: a pick is a pick — the same-group
+  // pick still lands the brush's own bag LAST (Dry 30, Granulation 30, …),
+  // never the record.
   it('a same-group acrylic pick lands the brush bag, never the record', () => {
     applyAquarelleMedium('acrylic');
     aquarelleSelectedTipId.value = 'round';
@@ -253,8 +254,10 @@ describe('commitAquarelleSelectionParam(s) — event-time params patches', () =>
     expect(aquarelleSelectedMediumId.value, 'the group did not change').toBe('acrylic');
     expect(aquarelleParams.value, 'the landing is a new reference').not.toBe(bag);
     expect(aquarelleParams.value.refill, 'Refill stays 0 — no record write').toBe(0);
-    expect(aquarelleParams.value.dry, 'the Gouache bag landed').toBe(0);
-    expect(aquarelleParams.value.feather).toBe(100);
+    expect(aquarelleParams.value.dry, 'the Gouache bag landed').toBe(30);
+    // quick 261202-m70: the bag names no `feather`, so the acrylic record's 85
+    // survives a bag landing — only the bag's eight mapped keys change.
+    expect(aquarelleParams.value.feather).toBe(85);
   });
 
   it('sends the Reset batch as ONE call, and an empty batch is no attempt', async () => {

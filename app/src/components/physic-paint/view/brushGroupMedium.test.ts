@@ -47,6 +47,7 @@ import {
 import type { AquarellePoint, AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import {
   DEFAULT_AQUARELLE_PARAMS,
+  activeSavedResponseId,
   aquarelleBrushResponseMemory,
   aquarelleLastBrushFamilyTipId,
   aquarelleLastTipByGroup,
@@ -55,6 +56,7 @@ import {
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
   aquarelleToolOverrides,
+  aquarelleToolSessionMemory,
   applyAquarelleMedium,
   registerAquarelleBrushDefaultsColorSink,
   aquarellePaintCanonicalFromPx,
@@ -104,19 +106,34 @@ const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'featherFalloff',
 ];
 
-/** quick 261124-tje: the Gouache (acrylic) landing bag — the four medium
- *  keys the bag overwrites last, on the record's own 0..100 scale. */
-const ACRYLIC_BAG_KEYS: readonly MediumParamKey[] = ['load', 'pickup', 'dry', 'feather'];
+/** quick 261124-tje / quick 261202-m70: the Gouache (acrylic) landing bag —
+ *  the eight medium keys the bag overwrites last, on the record's own 0..100
+ *  scale. The bag lands `grain` on `granulation` and `opacity` 98 inverted on
+ *  `edgeFade` 2. */
+const ACRYLIC_BAG_KEYS: readonly MediumParamKey[] = [
+  'granulation',
+  'load',
+  'pickup',
+  'edgeFade',
+  'dry',
+  'featherNoise',
+  'featherFalloff',
+  'emboss',
+];
 const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
+  granulation: 30,
   load: 100,
-  pickup: 100,
-  dry: 0,
-  feather: 100,
+  pickup: 85,
+  edgeFade: 2,
+  dry: 30,
+  featherNoise: 5,
+  featherFalloff: 50,
+  emboss: 1,
 };
-/** The record keys the bag never touches (sixteen of the twenty). */
+/** The record keys the bag never touches (twelve of the twenty). */
 const RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !ACRYLIC_BAG_KEYS.includes(key));
 
-/** The sixteen record-only keys still equal the acrylic record. */
+/** The twelve record-only keys still equal the acrylic record. */
 function expectAcrylicRecordMinusBag(): void {
   const record = mediumById('acrylic')!;
   for (const key of RECORD_ONLY_KEYS) {
@@ -124,7 +141,7 @@ function expectAcrylicRecordMinusBag(): void {
   }
 }
 
-/** The four bag keys carry the Gouache bag (they land LAST). */
+/** The eight bag keys carry the Gouache bag (they land LAST). */
 function expectAcrylicBag(): void {
   for (const key of ACRYLIC_BAG_KEYS) {
     expect(aquarelleParams.value[key], `bag.${key}`).toBe(ACRYLIC_BAG[key]);
@@ -251,6 +268,10 @@ function resetState(): void {
   aquarelleSelectedTipId.value = 'filbert';
   aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES };
   aquarelleBrushResponseMemory.value = {};
+  // quick 261202-m70: the tool memory and the landed saved-response slot must
+  // not leak across cases either.
+  aquarelleToolSessionMemory.value = {};
+  activeSavedResponseId.value = null;
   // quick 261122-gys: the session family memory must not leak across cases.
   aquarelleLastTipByGroup.value = {};
   aquarelleLastBrushFamilyTipId.value = 'bristle-round';
@@ -324,11 +345,11 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     setAquarelleParam('size', 77);
     setAquarelleParam('lift', 33);
     await pickAquarelleBrush('bristle-round');
-    expect(aquarelleParams.value.dry, 'the Gouache bag landed last').toBe(0);
+    expect(aquarelleParams.value.dry, 'the Gouache bag landed last').toBe(30);
     // quick 261124-tje: the brush bag owns size — capture the landed canonical
     // and re-prove the MEDIUM law below with a medium-only call.
     const bagSize = aquarelleParams.value.size;
-    expect(bagSize, 'the bag stores the 40 px conversion').toBe(aquarellePaintCanonicalFromPx(40));
+    expect(bagSize, 'the bag stores the 60 px conversion').toBe(aquarellePaintCanonicalFromPx(60));
 
     await pickAquarelleBrush('round');
 
@@ -389,8 +410,8 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     setAquarelleParam('lift', 31);
 
     await pickAquarelleBrush('bristle-round');
-    const bagSize = aquarellePaintCanonicalFromPx(40);
-    expect(aquarelleParams.value.size, 'the Gouache bag landed its 40 px').toBe(bagSize);
+    const bagSize = aquarellePaintCanonicalFromPx(60);
+    expect(aquarelleParams.value.size, 'the Gouache bag landed its 60 px').toBe(bagSize);
     await pickAquarelleBrush('flat');
     expect(aquarelleParams.value.size, 'a watercolor pick carries no bag').toBe(bagSize);
     await pickAquarelleBrush('bristle-round');
@@ -484,7 +505,7 @@ describe('the Paint tab agrees after a cross-group pick (64-12 MED-28)', () => {
       [...MEDIUM_KEYS, 'size', 'lift', 'fiberWarp', 'fiberLine', 'fiberCell', 'fiberValue'].sort(),
     );
     expect(aquarelleParams.value.size, 'the brush bag owns size').toBe(
-      aquarellePaintCanonicalFromPx(40),
+      aquarellePaintCanonicalFromPx(60),
     );
     expect(aquarelleParams.value.lift, 'lift is reference-equal to its prior value').toBe(
       liftBefore,
@@ -617,10 +638,10 @@ describe('the seam audit (64-12 MED-28)', () => {
     // "Each beside its definition": one definition, the ONE tool-pick seam
     // (selectAquarellePaintTool calls it from BOTH branches — a Watercolor
     // press binds the family's remembered tip, a crossing Brush press the
-    // non-watercolor family's), plus the dropdown handler — never a second
-    // pathway. quick 261122-gys: 4 = definition + Watercolor branch + Brush
-    // branch + pickAquarelleMedium.
-    expect(countOf(sources, 'aquarelleRecordState.ts', 'selectAquarelleTip(')).toBe(4);
+    // non-watercolor family's), the dropdown handler and the tool-memory
+    // restore — never a second pathway. quick 261202-m70: 5 = definition +
+    // Watercolor branch + Brush branch + pickAquarelleMedium + tool restore.
+    expect(countOf(sources, 'aquarelleRecordState.ts', 'selectAquarelleTip(')).toBe(5);
     expect(countOf(sources, 'aquarellePaintControls.ts', 'selectAquarelleTip(')).toBe(1);
     // 4 = definition + Watercolor branch + Brush branch + pickAquarelleMedium.
     expect(countOf(sources, 'aquarelleRecordState.ts', 'applyAquarelleMedium(')).toBe(4);
