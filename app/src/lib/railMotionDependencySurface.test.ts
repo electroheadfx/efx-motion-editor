@@ -13,7 +13,9 @@
  * (commit 724bb6194, unchanged through every plan). A phase module importing a
  * package that happens to be a transitive/dev dependency would slip through a
  * "does it resolve?" check; the frozen literal closes that hole by asserting
- * the runtime dependency SET itself did not move.
+ * the runtime dependency SET itself did not move. An intentional dependency
+ * bump amends this baseline in the same commit (quick 261202-gjj moved xstate
+ * to beta.7) so the law keeps catching unintentional drift.
  *
  * Both halves fail loudly instead of vacuously: the scan list is asserted
  * non-empty and the positive-control case names the bare packages the phase
@@ -78,7 +80,7 @@ const FROZEN_APP_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze(
   sortablejs: '^1.15.7',
   'stackblur-canvas': '^3.0.0',
   tinykeys: '^3.0.0',
-  xstate: '6.0.0-beta.1',
+  xstate: '6.0.0-beta.7',
 });
 
 const DEP_FIELDS = [

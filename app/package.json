@@ -36,7 +36,7 @@
     "sortablejs": "^1.15.7",
     "stackblur-canvas": "^3.0.0",
     "tinykeys": "^3.0.0",
-    "xstate": "6.0.0-beta.1"
+    "xstate": "6.0.0-beta.7"
   },
   "devDependencies": {
     "@efxlab/motion-canvas-ui": "4.0.0",
