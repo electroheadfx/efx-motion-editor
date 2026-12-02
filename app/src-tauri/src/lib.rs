@@ -15,6 +15,7 @@ pub use services::project_io;
 pub mod script_library_test_support;
 
 use commands::brush_library;
+use commands::brush_responses;
 use commands::config;
 use commands::debug_capture;
 use commands::efx_paint_media as efx_paint_media_commands;
@@ -979,6 +980,11 @@ pub fn run() {
             brush_library::brush_library_scan,
             brush_library::brush_library_delete,
             brush_library::brush_library_set_rotation,
+            brush_responses::brush_responses_scan,
+            brush_responses::brush_responses_save,
+            brush_responses::brush_responses_rename,
+            brush_responses::brush_responses_delete,
+            brush_responses::brush_responses_merge,
             studio_script_snapshot_commands::studio_script_snapshot_write,
             studio_script_snapshot_commands::studio_script_snapshot_read,
             studio_script_snapshot_commands::studio_script_snapshot_delete,

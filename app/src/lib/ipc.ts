@@ -10,6 +10,8 @@ import {
   type PhysicPaintActionTransactionFailure,
   type PhysicPaintActionTransactionPrepareRequest,
   type PhysicPaintActionTransactionResult,
+  type PhysicPaintBrushResponseDraft,
+  type PhysicPaintSavedBrushResponse,
   type PhysicPaintScriptLibraryResult,
 } from '../types/physicPaint';
 
@@ -894,6 +896,72 @@ export async function ipcBrushLibraryDecode(
   } catch (error) {
     return { ok: false, error: String(error) };
   }
+}
+
+// --- Machine brush-response catalog (quick 261202-m70, design laws 11/12) ---
+
+/**
+ * One `catalog.json` row as Rust serializes it. `sizePx` is the anchor width in
+ * integer pixels; `params` maps control keys to finite numbers; `textureId` is
+ * either null or a `wc/default-` library texture reference.
+ */
+export interface BrushResponsesScanResult {
+  /** Every well-formed row, in catalog order. Never fails: a hostile catalog scans empty. */
+  entries: PhysicPaintSavedBrushResponse[];
+}
+
+/** The merge verdict: the resulting catalog plus how many rows were imported. */
+export interface BrushResponsesMergeResult {
+  entries: PhysicPaintSavedBrushResponse[];
+  imported: number;
+}
+
+/** One boot scan of the machine response catalog. */
+export async function ipcBrushResponsesScan(): Promise<PhysicPaintSavedBrushResponse[]> {
+  const result = await safeInvoke<BrushResponsesScanResult>('brush_responses_scan');
+  return result.ok ? result.data.entries : [];
+}
+
+/**
+ * Save one response draft under a possibly-suffixed unique name. The renderer
+ * never mints the id — Rust assigns `resp-<uuid>` after validating name, tool,
+ * size, params and texture. Answers with the whole rewritten catalog.
+ */
+export async function ipcBrushResponsesSave(
+  entry: PhysicPaintBrushResponseDraft,
+): Promise<Result<PhysicPaintSavedBrushResponse[]>> {
+  return safeInvoke<PhysicPaintSavedBrushResponse[]>('brush_responses_save', { entry });
+}
+
+/**
+ * Rename one saved response. Name collisions are scoped per tool and resolved
+ * by refusal (`name-taken`) rather than silent suffixing here; a rename to the
+ * row's own current name is a no-op that still answers with the catalog.
+ */
+export async function ipcBrushResponsesRename(
+  id: string,
+  name: string,
+): Promise<Result<PhysicPaintSavedBrushResponse[]>> {
+  return safeInvoke<PhysicPaintSavedBrushResponse[]>('brush_responses_rename', { id, name });
+}
+
+/** Remove one saved response by id. A missing id is an idempotent no-op. */
+export async function ipcBrushResponsesDelete(
+  id: string,
+): Promise<Result<PhysicPaintSavedBrushResponse[]>> {
+  return safeInvoke<PhysicPaintSavedBrushResponse[]>('brush_responses_delete', { id });
+}
+
+/**
+ * Merge manifest rows into the machine catalog (design law 12): rows import as
+ * drafts (ids ignored, fresh ids minted), invalid rows are skipped one by one,
+ * and name collisions resolve to `Name (imported)` suffixes. The catalog is
+ * only rewritten when at least one row imported.
+ */
+export async function ipcBrushResponsesMerge(
+  entries: PhysicPaintSavedBrushResponse[],
+): Promise<Result<BrushResponsesMergeResult>> {
+  return safeInvoke<BrushResponsesMergeResult>('brush_responses_merge', { entries });
 }
 
 // --- Studio script snapshot commands (quick-261023-l35, package leg o3n) ---

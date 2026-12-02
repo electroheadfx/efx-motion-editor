@@ -403,6 +403,16 @@ mod tests {
                 preview_quality: "medium".into(),
                 export_sub_frames: 8,
             }),
+            // quick 261202-m70: one saved user response rides the .mce under the
+            // camelCase wire key; an undeclared field would be erased on save.
+            brush_responses: vec![serde_json::json!({
+                "id": "resp-12345678-abcd",
+                "tool": "brush",
+                "name": "Imported Gouache",
+                "sizePx": 66,
+                "params": { "granulation": 44, "load": 60 },
+                "textureId": null,
+            })],
         };
 
         let mce_path = test_dir.join("test.mce");
@@ -410,6 +420,11 @@ mod tests {
         save_project(&project, mce_path.to_str().unwrap(), project_root).unwrap();
 
         assert!(mce_path.exists());
+        let saved_manifest = std::fs::read_to_string(&mce_path).unwrap();
+        assert!(
+            saved_manifest.contains("brushResponses"),
+            "the .mce carries the camelCase wire key"
+        );
 
         let loaded = open_project(mce_path.to_str().unwrap()).unwrap();
         assert_eq!(loaded.name, "Test Project");
@@ -466,6 +481,19 @@ mod tests {
         assert_eq!(mb.shutter_angle, 180.0);
         assert_eq!(mb.preview_quality, "medium");
         assert_eq!(mb.export_sub_frames, 8);
+        // quick 261202-m70: the saved user responses survive the serde
+        // round-trip byte-identical (same drop-hole class as LOOP/N1).
+        assert_eq!(loaded.brush_responses.len(), 1);
+        assert_eq!(
+            loaded.brush_responses[0]["name"].as_str(),
+            Some("Imported Gouache")
+        );
+        assert_eq!(loaded.brush_responses[0]["tool"].as_str(), Some("brush"));
+        assert_eq!(loaded.brush_responses[0]["sizePx"].as_u64(), Some(66));
+        assert_eq!(
+            loaded.brush_responses[0]["params"]["granulation"].as_f64(),
+            Some(44.0)
+        );
 
         let _ = std::fs::remove_dir_all(&test_dir);
     }
@@ -600,6 +628,7 @@ mod tests {
             project_id: None,
             efx_paint: std::collections::HashMap::new(),
             motion_blur: None,
+            brush_responses: vec![],
         };
 
         let mce_path = test_dir.join("empty_keys.mce");
@@ -618,6 +647,9 @@ mod tests {
         assert!(!saved.contains("formatVersion"));
         assert!(!saved.contains("projectId"));
         assert!(!saved.contains("efxPaint"));
+        // quick 261202-m70: an empty response list emits no key at all, so old
+        // projects and fresh ones keep byte-identical empty manifests.
+        assert!(!saved.contains("brushResponses"));
 
         let _ = std::fs::remove_dir_all(&test_dir);
     }
@@ -647,6 +679,7 @@ mod tests {
             project_id: None,
             efx_paint: std::collections::HashMap::new(),
             motion_blur: None,
+            brush_responses: vec![],
         };
 
         // A package save hands the manifest its STAGING path, and the renderer
@@ -702,6 +735,7 @@ mod tests {
             project_id: None,
             efx_paint: std::collections::HashMap::new(),
             motion_blur: None,
+            brush_responses: vec![],
         };
 
         let mce_path = test_dir.join("test.mce");
@@ -917,6 +951,7 @@ mod tests {
             project_id: None,
             efx_paint: std::collections::HashMap::new(),
             motion_blur: None,
+            brush_responses: vec![],
         };
 
         // Save

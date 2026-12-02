@@ -1,9 +1,14 @@
 import type { Result } from './ipc';
 import { effect, signal } from '@preact/signals';
 import type { Layer } from '../types/layer';
-import type { EfxPaintAudioPreviewContext, PhysicPaintActionRetainedArtifactReference, PhysicPaintActionTransactionRecord, PhysicPaintApplyPayload, PhysicPaintApplyResult, PhysicPaintAudioAssetRef, PhysicPaintBrushImportResult, PhysicPaintBrushTextureMutation, PhysicPaintBrushTextureMutationResult, PhysicPaintDocumentAudioClipRef, PhysicPaintDocumentAudioSection, PhysicPaintImageImportResult, PhysicPaintImageLibraryRequest, PhysicPaintImageLibraryResult, PhysicPaintLaunchContext, PhysicPaintProjectContextRequest, PhysicPaintRailMotionMergeNotice, PhysicPaintRotoAuthorityRequest, PhysicPaintRotoAuthorityResult, PhysicPaintRotoInterpolationSettings, PhysicPaintRotoPhysicalEditApplyResult, PhysicPaintRotoPhysicalEditIntent, PhysicPaintRotoPhysicalEditRecord, PhysicPaintRotoPhysicalEditSemanticDelta, PhysicPaintRotoPhysicalEditOperationKind, PhysicPaintScriptLibraryResult, PhysicPaintStateSaveRequest, PhysicPaintStateSaveResult } from '../types/physicPaint';
-import { PHYSIC_PAINT_MAX_APPLY_FRAMES, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_NAME_LENGTH, buildFrameBytesToken, isPhysicPaintApplyPayload, isPhysicPaintBrushCatalogPayload, isPhysicPaintBrushCatalogRequest, isPhysicPaintBrushImportRequest, isPhysicPaintBrushImportResult, isPhysicPaintBrushTextureMutationRequest, isPhysicPaintBrushTextureMutationResult, isPhysicPaintFrameSyncMessage, isPhysicPaintImageImportRequest, isPhysicPaintImageImportResult, isPhysicPaintImageLibraryRequest, isPhysicPaintImageLibraryResult, isPhysicPaintProjectContextRequest, isPhysicPaintRotoAuthorityRequest, isPhysicPaintRotoPhysicalEditApplyPayload, isPhysicPaintRotoPhysicalEditRecordRef, isPhysicPaintScriptLibraryRequest, isWebpBytes, serializePhysicPaintRotoPhysicalEditIntent } from '../types/physicPaint';
+import type { EfxPaintAudioPreviewContext, PhysicPaintActionRetainedArtifactReference, PhysicPaintActionTransactionRecord, PhysicPaintApplyPayload, PhysicPaintApplyResult, PhysicPaintAudioAssetRef, PhysicPaintBrushImportResult, PhysicPaintBrushResponseMutation, PhysicPaintBrushResponseMutationFailureReason, PhysicPaintBrushResponseMutationResult, PhysicPaintBrushTextureMutation, PhysicPaintBrushTextureMutationResult, PhysicPaintDocumentAudioClipRef, PhysicPaintDocumentAudioSection, PhysicPaintImageImportResult, PhysicPaintImageLibraryRequest, PhysicPaintImageLibraryResult, PhysicPaintLaunchContext, PhysicPaintProjectContextRequest, PhysicPaintRailMotionMergeNotice, PhysicPaintRotoAuthorityRequest, PhysicPaintRotoAuthorityResult, PhysicPaintRotoInterpolationSettings, PhysicPaintRotoPhysicalEditApplyResult, PhysicPaintRotoPhysicalEditIntent, PhysicPaintRotoPhysicalEditRecord, PhysicPaintRotoPhysicalEditSemanticDelta, PhysicPaintRotoPhysicalEditOperationKind, PhysicPaintSavedBrushResponse, PhysicPaintScriptLibraryResult, PhysicPaintStateSaveRequest, PhysicPaintStateSaveResult } from '../types/physicPaint';
+import { PHYSIC_PAINT_MAX_APPLY_FRAMES, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_NAME_LENGTH, buildFrameBytesToken, isPhysicPaintApplyPayload, isPhysicPaintBrushCatalogPayload, isPhysicPaintBrushCatalogRequest, isPhysicPaintBrushImportRequest, isPhysicPaintBrushImportResult, isPhysicPaintBrushResponseMutationRequest, isPhysicPaintBrushResponseMutationResult, isPhysicPaintBrushResponsesPayload, isPhysicPaintBrushResponsesRequest, isPhysicPaintBrushTextureMutationRequest, isPhysicPaintBrushTextureMutationResult, isPhysicPaintFrameSyncMessage, isPhysicPaintImageImportRequest, isPhysicPaintImageImportResult, isPhysicPaintImageLibraryRequest, isPhysicPaintImageLibraryResult, isPhysicPaintProjectContextRequest, isPhysicPaintRotoAuthorityRequest, isPhysicPaintRotoPhysicalEditApplyPayload, isPhysicPaintRotoPhysicalEditRecordRef, isPhysicPaintScriptLibraryRequest, isWebpBytes, serializePhysicPaintRotoPhysicalEditIntent } from '../types/physicPaint';
 import { deleteBrushTexture, setBrushTextureRotation } from './brushLibrary';
+import {
+  ipcBrushResponsesDelete,
+  ipcBrushResponsesRename,
+  ipcBrushResponsesSave,
+} from './ipc';
 import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTransportPayload, sha256HexBytes, toTransportPayload } from './webpBytes';
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
@@ -77,6 +82,11 @@ import { sequenceStore } from '../stores/sequenceStore';
 import { timelineStore } from '../stores/timelineStore';
 import { projectStore } from '../stores/projectStore';
 import { _setBrushCatalogPublisher, buildBrushCatalogPayload, libraryRevision } from '../stores/aquarelleBrushCatalog';
+import {
+  _setBrushResponsesPublisher,
+  buildBrushResponsesPayload,
+  replaceSavedBrushResponses,
+} from '../stores/aquarelleBrushResponses';
 import { applyBrushImportRequest, type EfxPaintBrushImportResult } from './efxPaintBrushImport';
 import { imageStore } from '../stores/imageStore';
 import { tempProjectDir } from './projectDir';
@@ -176,6 +186,19 @@ export const PHYSIC_PAINT_BRUSH_CATALOG_REQUEST_EVENT = 'physic-paint:brush-cata
  */
 export const PHYSIC_PAINT_BRUSH_TEXTURE_MUTATION_REQUEST_EVENT = 'physic-paint:brush-texture-mutation-request';
 export const PHYSIC_PAINT_BRUSH_TEXTURE_MUTATION_RESULT_EVENT = 'physic-paint:brush-texture-mutation-result';
+/**
+ * quick 261202-m70 (design law 14): saved brush-response channel. Same shape
+ * as the catalog + texture-mutation pairs — the main realm owns the Rust home
+ * catalog and the store; the Studio child pulls a snapshot on mount, and every
+ * save/rename/delete travels as a correlated request the owner applies and
+ * answers after republishing.
+ */
+export const PHYSIC_PAINT_BRUSH_RESPONSES_EVENT = 'physic-paint:brush-responses';
+export const PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_EVENT = 'physic-paint:brush-responses-request';
+export const PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_EVENT = 'physic-paint:brush-response-mutation-request';
+export const PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_RESULT_EVENT = 'physic-paint:brush-response-mutation-result';
+const PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_TIMEOUT_MS = 5_000;
+const PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_TIMEOUT_MS = 15_000;
 /** Bounded waits: a missing receiver never hangs a Studio request. */
 const PHYSIC_PAINT_BRUSH_IMPORT_REQUEST_TIMEOUT_MS = 15_000;
 const PHYSIC_PAINT_BRUSH_CATALOG_REQUEST_TIMEOUT_MS = 5_000;
@@ -3521,6 +3544,284 @@ export async function installPhysicPaintBrushTextureMutationListener(): Promise<
   window.addEventListener('message', message);
   return () => {
     window.removeEventListener(PHYSIC_PAINT_BRUSH_TEXTURE_MUTATION_REQUEST_EVENT, custom);
+    window.removeEventListener('message', message);
+  };
+}
+
+/**
+ * quick 261202-m70 (design law 14): MAIN-realm publisher of the whole saved
+ * brush-response snapshot. Same triple transport as
+ * `publishPhysicPaintBrushCatalog` (Tauri `emitTo` window-label + CustomEvent
+ * + opener.postMessage fallbacks); never a bare `emit`.
+ */
+export async function publishPhysicPaintBrushResponses(): Promise<void> {
+  const payload = buildBrushResponsesPayload();
+  if (isTauriRuntime()) {
+    const eventApi = await import('@tauri-apps/api/event');
+    await eventApi.emitTo?.(PHYSIC_PAINT_WINDOW_LABEL, PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, payload);
+  }
+  if (typeof window !== 'undefined') {
+    const message = { type: PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, payload };
+    window.dispatchEvent(new CustomEvent(PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, { detail: payload }));
+    window.opener?.postMessage?.(message, window.location.origin);
+  }
+}
+
+/**
+ * quick 261202-m70: STUDIO-side PULL half of the saved-response channel. A
+ * re-booted child realm starts empty, so its mounted receiver asks once; the
+ * pull writes NOTHING in the main realm (a READ-ONLY republish), never throws,
+ * and always removes the one-shot listener.
+ */
+export async function requestPhysicPaintBrushResponses(): Promise<void> {
+  const eventApi = await import('@tauri-apps/api/event');
+  if (typeof eventApi.emitTo !== 'function' || typeof eventApi.listen !== 'function') return;
+  const operationId = `physics-paint-brush-responses-${Date.now()}-${crypto.randomUUID()}`;
+  let timeout = 0;
+  let unlisten: (() => void) | undefined;
+  try {
+    let resolveReceived: () => void = () => {};
+    const received = new Promise<void>((resolve) => { resolveReceived = resolve; });
+    unlisten = await eventApi.listen(PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, (event) => {
+      if (isPhysicPaintBrushResponsesPayload(event.payload)) resolveReceived();
+    });
+    timeout = window.setTimeout(resolveReceived, PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_TIMEOUT_MS);
+    await eventApi.emitTo('main', PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_EVENT, { operationId });
+    await received;
+  } catch (error) {
+    console.warn('[physicPaintBridge] Brush responses request failed', error);
+  } finally {
+    if (timeout) window.clearTimeout(timeout);
+    unlisten?.();
+  }
+}
+
+/**
+ * The Rust failure labels a mutation may answer with, surfaced verbatim so the
+ * Studio can show the precise refusal; anything else collapses to
+ * `mutation-failed`.
+ */
+const BRUSH_RESPONSE_MUTATION_FAILURE_REASONS: ReadonlySet<PhysicPaintBrushResponseMutationFailureReason> =
+  new Set<PhysicPaintBrushResponseMutationFailureReason>([
+    'invalid-name',
+    'invalid-tool',
+    'invalid-size',
+    'invalid-params',
+    'invalid-texture',
+    'catalog-full',
+    'catalog-unreadable',
+    'catalog-too-large',
+    'unknown-id',
+    'name-taken',
+  ]);
+
+function brushResponseFailureReasonFromError(
+  error: string,
+): PhysicPaintBrushResponseMutationFailureReason {
+  const label = error.trim().replace(/^"(.*)"$/, '$1');
+  return BRUSH_RESPONSE_MUTATION_FAILURE_REASONS.has(
+    label as PhysicPaintBrushResponseMutationFailureReason,
+  )
+    ? (label as PhysicPaintBrushResponseMutationFailureReason)
+    : 'mutation-failed';
+}
+
+/**
+ * quick 261202-m70: STUDIO-side request half of the saved-response mutation
+ * pair — save, rename and delete share the one correlated request. On `ok` it
+ * awaits the snapshot pull, so the caller's next read of
+ * `savedBrushResponsesForTool` already reflects the mutation.
+ */
+export async function requestPhysicPaintBrushResponseMutation(
+  mutation: PhysicPaintBrushResponseMutation,
+): Promise<PhysicPaintBrushResponseMutationResult> {
+  const eventApi = await import('@tauri-apps/api/event');
+  const operationId = `physics-paint-brush-response-mutation-${Date.now()}-${crypto.randomUUID()}`;
+  if (typeof eventApi.emitTo !== 'function' || typeof eventApi.listen !== 'function') {
+    return { operationId, ok: false, reason: 'bridge-unavailable' };
+  }
+  let timeout = 0;
+  let unlisten: (() => void) | undefined;
+  try {
+    let resolveResult: (result: PhysicPaintBrushResponseMutationResult) => void = () => {};
+    const resultPromise = new Promise<PhysicPaintBrushResponseMutationResult>((resolve) => {
+      resolveResult = resolve;
+    });
+    unlisten = await eventApi.listen(PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_RESULT_EVENT, (event) => {
+      if (!isPhysicPaintBrushResponseMutationResult(event.payload)) return;
+      if (event.payload.operationId !== operationId) return;
+      resolveResult(event.payload);
+    });
+    timeout = window.setTimeout(
+      () => resolveResult({ operationId, ok: false, reason: 'timed-out' }),
+      PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_TIMEOUT_MS,
+    );
+    await eventApi.emitTo('main', PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_EVENT, {
+      operationId,
+      mutation,
+    });
+    const result = await resultPromise;
+    // Freshness before resolution: the owner published the snapshot ahead of
+    // its answer, and this pull guarantees the child APPLIED it.
+    if (result.ok) await requestPhysicPaintBrushResponses();
+    return result;
+  } finally {
+    if (timeout) window.clearTimeout(timeout);
+    unlisten?.();
+  }
+}
+
+/**
+ * Answer a correlated but malformed saved-response mutation request with a
+ * fail-closed refusal. The guard refuses it whole (nothing mutates); the
+ * caller still gets an answer instead of waiting out the bounded timer. An
+ * uncorrelated payload (no usable operationId) is dropped silently.
+ */
+function refusalForMalformedBrushResponseMutationRequest(
+  value: unknown,
+): PhysicPaintBrushResponseMutationResult | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const operationId = (value as Record<string, unknown>).operationId;
+  if (
+    typeof operationId !== 'string'
+    || operationId.length === 0
+    || operationId.length > 256
+    || /[^\x20-\x7e]/.test(operationId)
+  ) {
+    return null;
+  }
+  return { operationId, ok: false, reason: 'invalid-request' };
+}
+
+/**
+ * quick 261202-m70: MAIN-window installer for the child's saved-response pull.
+ * Installs the publisher every real change calls (boot scan, import merge,
+ * mutation) and republishes on a valid pull — read-only, the main realm's
+ * state is never written by a pull.
+ */
+export async function installPhysicPaintBrushResponsesRequestListener(): Promise<() => void> {
+  const previousPublisher = _setBrushResponsesPublisher(() => {
+    void publishPhysicPaintBrushResponses().catch((error) => {
+      console.warn('[physicPaintBridge] Brush responses publish failed', error);
+    });
+  });
+  const restorePublisher = () => { _setBrushResponsesPublisher(previousPublisher); };
+  const applyRequest = async (value: unknown): Promise<void> => {
+    if (!isPhysicPaintBrushResponsesRequest(value)) return;
+    await publishPhysicPaintBrushResponses();
+  };
+  if (isTauriRuntime()) {
+    const eventApi = await import('@tauri-apps/api/event');
+    const unlisten = await eventApi.listen?.(PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_EVENT, (event) => { void applyRequest(event.payload); });
+    if (unlisten) return () => { unlisten(); restorePublisher(); };
+  }
+  if (typeof window === 'undefined') {
+    restorePublisher();
+    return () => {};
+  }
+  const custom = (event: Event) => { void applyRequest((event as CustomEvent).detail); };
+  const message = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_EVENT) return;
+    void applyRequest(event.data.payload);
+  };
+  window.addEventListener(PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_EVENT, custom);
+  window.addEventListener('message', message);
+  return () => {
+    window.removeEventListener(PHYSIC_PAINT_BRUSH_RESPONSES_REQUEST_EVENT, custom);
+    window.removeEventListener('message', message);
+    restorePublisher();
+  };
+}
+
+/**
+ * quick 261202-m70: MAIN-realm installer for the Studio's saved-response
+ * mutations. The owner applies each request against the Rust home catalog
+ * through the IPC wrappers, replaces the store with the authoritative
+ * rewritten catalog (which publishes the snapshot through the installed
+ * publisher — publish-before-answer), marks the project dirty, then answers
+ * with the correlation id. A correlated malformed request is answered
+ * `invalid-request`; the mutation is never applied.
+ */
+export async function installPhysicPaintBrushResponseMutationListener(): Promise<() => void> {
+  const applyRequest = async (
+    value: unknown,
+  ): Promise<PhysicPaintBrushResponseMutationResult | null> => {
+    if (!isPhysicPaintBrushResponseMutationRequest(value)) {
+      return refusalForMalformedBrushResponseMutationRequest(value);
+    }
+    const { operationId, mutation } = value;
+    let result: Result<PhysicPaintSavedBrushResponse[]>;
+    try {
+      switch (mutation.operation) {
+        case 'save':
+          result = await ipcBrushResponsesSave(mutation.entry);
+          break;
+        case 'rename':
+          result = await ipcBrushResponsesRename(mutation.id, mutation.name);
+          break;
+        case 'delete':
+          result = await ipcBrushResponsesDelete(mutation.id);
+          break;
+        default:
+          // Unreachable behind the request guard; kept for definite assignment.
+          return { operationId, ok: false, reason: 'invalid-request' };
+      }
+    } catch (error) {
+      // A throw on the mutation path is a refusal, never a hung request.
+      console.warn('[physicPaintBridge] Brush response mutation failed', error);
+      return { operationId, ok: false, reason: 'mutation-failed' };
+    }
+    if (!result.ok) {
+      return {
+        operationId,
+        ok: false,
+        reason: brushResponseFailureReasonFromError(result.error),
+      };
+    }
+    replaceSavedBrushResponses(result.data);
+    projectStore.markDirty();
+    return { operationId, ok: true };
+  };
+  const emitResult = async (
+    result: PhysicPaintBrushResponseMutationResult,
+    source?: Pick<Window, 'postMessage'> | null,
+  ) => {
+    if (isTauriRuntime()) {
+      try {
+        const eventApi = await import('@tauri-apps/api/event');
+        await eventApi.emitTo?.(PHYSIC_PAINT_WINDOW_LABEL, PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_RESULT_EVENT, result);
+      } catch (error) {
+        console.warn('[physicPaintBridge] Brush response mutation result emit failed', error);
+      }
+    }
+    if (typeof window !== 'undefined') {
+      const message = { type: PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_RESULT_EVENT, payload: result };
+      window.dispatchEvent(new CustomEvent(PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_RESULT_EVENT, { detail: result }));
+      source?.postMessage?.(message, window.location.origin);
+      window.opener?.postMessage?.(message, window.location.origin);
+    }
+  };
+  if (isTauriRuntime()) {
+    const eventApi = await import('@tauri-apps/api/event');
+    const unlisten = await eventApi.listen?.(PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_EVENT, async (event) => {
+      const result = await applyRequest(event.payload);
+      if (result) await emitResult(result);
+    });
+    if (unlisten) return unlisten;
+  }
+  if (typeof window === 'undefined') return () => {};
+  const custom = (event: Event) => {
+    void applyRequest((event as CustomEvent).detail).then((result) => { if (result) void emitResult(result); });
+  };
+  const message = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_EVENT) return;
+    const source = event.source && 'postMessage' in event.source ? event.source as Pick<Window, 'postMessage'> : undefined;
+    void applyRequest(event.data.payload).then((result) => { if (result) void emitResult(result, source); });
+  };
+  window.addEventListener(PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_EVENT, custom);
+  window.addEventListener('message', message);
+  return () => {
+    window.removeEventListener(PHYSIC_PAINT_BRUSH_RESPONSE_MUTATION_REQUEST_EVENT, custom);
     window.removeEventListener('message', message);
   };
 }

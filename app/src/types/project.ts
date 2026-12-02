@@ -1,4 +1,5 @@
 import type {MceAudioTrack} from './audio';
+import type { PhysicPaintSavedBrushResponse } from './physicPaint';
 
 /** Legacy type -- used by project_get_default */
 export interface ProjectData {
@@ -64,6 +65,14 @@ export interface MceProject {
   // library owns the textures; an old manifest's `brushPack` key is ignored
   // (serde does not deny unknown fields) and its `brushes/` files stay on
   // disk, untouched.
+  /**
+   * quick 261202-m70 (design law 13): the project's carried saved
+   * brush-response rows. The machine home catalog is the truth; this copy
+   * travels with the project so another machine can re-open the document
+   * (imported on open — design law 12). Omit-when-empty; declared in Rust
+   * `MceProject` too (the dual-language law — serde drops undeclared keys).
+   */
+  brushResponses?: PhysicPaintSavedBrushResponse[];
 }
 
 /** Runtime project shape: identical to the persisted MceProject (v1.0). */

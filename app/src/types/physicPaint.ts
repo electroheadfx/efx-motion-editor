@@ -2561,6 +2561,72 @@ export interface PhysicPaintSavedBrushResponse {
   textureId: string | null;
 }
 
+/** What the Studio captures for a save — Rust mints the id, so the draft never carries one. */
+export interface PhysicPaintBrushResponseDraft {
+  tool: PhysicPaintSavedBrushResponse['tool'];
+  name: string;
+  sizePx: number;
+  params: Record<string, number>;
+  textureId: string | null;
+}
+
+/**
+ * quick 261202-m70: ONE child→main saved-response mutation. The Studio child
+ * owns the save surface while the home catalog, its Rust IO and the store live
+ * in the main realm — each operation travels as a request the owner applies.
+ */
+export type PhysicPaintBrushResponseMutation =
+  | { operation: 'save'; entry: PhysicPaintBrushResponseDraft }
+  | { operation: 'rename'; id: string; name: string }
+  | { operation: 'delete'; id: string };
+
+/** The cross-realm saved-response snapshot; the revision is the staleness key. */
+export interface PhysicPaintBrushResponsesPayload {
+  revision: number;
+  entries: PhysicPaintSavedBrushResponse[];
+}
+
+/** The child's read-only pull for a fresh snapshot (mount + post-mutation pull). */
+export interface PhysicPaintBrushResponsesRequest {
+  operationId: string;
+}
+
+export interface PhysicPaintBrushResponseMutationRequest {
+  operationId: string;
+  mutation: PhysicPaintBrushResponseMutation;
+}
+
+/**
+ * Why one saved-response mutation was refused on the wire. `invalid-request`
+ * is the fail-closed answer to a request the guard refused whole;
+ * `mutation-failed` collapses the native/IPC refusal unless Rust named a
+ * specific cause (invalid-name … name-taken); the last two are synthesized by
+ * the child's request when the bridge is unavailable or the bounded wait
+ * expires.
+ */
+export type PhysicPaintBrushResponseMutationFailureReason =
+  | 'invalid-request'
+  | 'mutation-failed'
+  | 'bridge-unavailable'
+  | 'timed-out'
+  | 'invalid-name'
+  | 'invalid-tool'
+  | 'invalid-size'
+  | 'invalid-params'
+  | 'invalid-texture'
+  | 'catalog-full'
+  | 'catalog-unreadable'
+  | 'catalog-too-large'
+  | 'unknown-id'
+  | 'name-taken';
+
+/** The mutation answer — correlation id plus status (the catalog itself is pulled). */
+export interface PhysicPaintBrushResponseMutationResult {
+  operationId: string;
+  ok: boolean;
+  reason?: PhysicPaintBrushResponseMutationFailureReason;
+}
+
 /** The child's read-only pull for a fresh snapshot (mount pull after a re-boot). */
 export interface PhysicPaintBrushCatalogRequest {
   operationId: string;
@@ -3193,6 +3259,194 @@ export function isPhysicPaintBrushTextureMutationResult(
   }
   if (value.ok) return value.reason === undefined;
   return typeof value.reason === 'string' && BRUSH_TEXTURE_MUTATION_FAILURE_REASONS.has(value.reason);
+}
+
+// ---------------------------------------------------------------------------
+// quick 261202-m70 — saved brush-response wire guards. The Rust home catalog
+// states the same bounds (design law 11); a disagreement refuses on the wire.
+// ---------------------------------------------------------------------------
+
+const SAVED_BRUSH_RESPONSE_ID_PATTERN = /^resp-[a-z0-9-]{8,56}$/;
+const SAVED_BRUSH_RESPONSE_MAX_ENTRIES = 500;
+const SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS = 80;
+const SAVED_BRUSH_RESPONSE_PARAMS_MAX_KEYS = 40;
+const SAVED_BRUSH_RESPONSE_TEXTURE_ID_MAX_CHARS = 128;
+const SAVED_BRUSH_RESPONSE_TOOLS: ReadonlySet<string> = new Set([
+  'brush',
+  'watercolor',
+  'water',
+  'pen',
+]);
+
+const BRUSH_RESPONSE_MUTATION_FAILURE_REASONS: ReadonlySet<string> =
+  new Set<PhysicPaintBrushResponseMutationFailureReason>([
+    'invalid-request',
+    'mutation-failed',
+    'bridge-unavailable',
+    'timed-out',
+    'invalid-name',
+    'invalid-tool',
+    'invalid-size',
+    'invalid-params',
+    'invalid-texture',
+    'catalog-full',
+    'catalog-unreadable',
+    'catalog-too-large',
+    'unknown-id',
+    'name-taken',
+  ]);
+
+function isSavedBrushResponseId(value: unknown): value is string {
+  return typeof value === 'string' && SAVED_BRUSH_RESPONSE_ID_PATTERN.test(value);
+}
+
+function hasSavedBrushResponseControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+  }
+  return false;
+}
+
+function isSavedBrushResponseName(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return (
+    trimmed.length > 0
+    && trimmed.length <= SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS
+    && !hasSavedBrushResponseControlChar(value)
+  );
+}
+
+function isSavedBrushResponseParams(value: unknown): value is Record<string, number> {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length > SAVED_BRUSH_RESPONSE_PARAMS_MAX_KEYS) return false;
+  return keys.every((key) => {
+    const entry = value[key];
+    return typeof entry === 'number' && Number.isFinite(entry);
+  });
+}
+
+function isSavedBrushResponseTextureId(value: unknown): value is string | null {
+  if (value === null) return true;
+  return (
+    typeof value === 'string'
+    && value.length <= SAVED_BRUSH_RESPONSE_TEXTURE_ID_MAX_CHARS
+    && value.startsWith('wc/default-')
+  );
+}
+
+function isSavedBrushResponseSizePx(value: unknown): value is number {
+  return (
+    typeof value === 'number'
+    && Number.isInteger(value)
+    && value >= 1
+    && value <= 512
+  );
+}
+
+export function isPhysicPaintSavedBrushResponse(
+  value: unknown,
+): value is PhysicPaintSavedBrushResponse {
+  return Boolean(
+    isRecord(value)
+      && hasOnlyKeys(value, ['id', 'tool', 'name', 'sizePx', 'params', 'textureId'])
+      && isSavedBrushResponseId(value.id)
+      && typeof value.tool === 'string'
+      && SAVED_BRUSH_RESPONSE_TOOLS.has(value.tool)
+      && isSavedBrushResponseName(value.name)
+      && isSavedBrushResponseSizePx(value.sizePx)
+      && isSavedBrushResponseParams(value.params)
+      && isSavedBrushResponseTextureId(value.textureId),
+  );
+}
+
+export function isPhysicPaintBrushResponseDraft(
+  value: unknown,
+): value is PhysicPaintBrushResponseDraft {
+  return Boolean(
+    isRecord(value)
+      && hasOnlyKeys(value, ['tool', 'name', 'sizePx', 'params', 'textureId'])
+      && typeof value.tool === 'string'
+      && SAVED_BRUSH_RESPONSE_TOOLS.has(value.tool)
+      && isSavedBrushResponseName(value.name)
+      && isSavedBrushResponseSizePx(value.sizePx)
+      && isSavedBrushResponseParams(value.params)
+      && isSavedBrushResponseTextureId(value.textureId),
+  );
+}
+
+export function isPhysicPaintBrushResponsesPayload(
+  value: unknown,
+): value is PhysicPaintBrushResponsesPayload {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['revision', 'entries'])) return false;
+  if (!isNonNegativeInteger(value.revision)) return false;
+  if (!Array.isArray(value.entries)) return false;
+  if (value.entries.length > SAVED_BRUSH_RESPONSE_MAX_ENTRIES) return false;
+  const ids = new Set<string>();
+  for (const entry of value.entries) {
+    if (!isPhysicPaintSavedBrushResponse(entry)) return false;
+    if (ids.has(entry.id)) return false;
+    ids.add(entry.id);
+  }
+  return true;
+}
+
+export function isPhysicPaintBrushResponseMutation(
+  value: unknown,
+): value is PhysicPaintBrushResponseMutation {
+  if (!isRecord(value)) return false;
+  if (value.operation === 'save') {
+    return (
+      hasOnlyKeys(value, ['operation', 'entry'])
+      && isPhysicPaintBrushResponseDraft(value.entry)
+    );
+  }
+  if (value.operation === 'rename') {
+    return (
+      hasOnlyKeys(value, ['operation', 'id', 'name'])
+      && isSavedBrushResponseId(value.id)
+      && isSavedBrushResponseName(value.name)
+    );
+  }
+  if (value.operation === 'delete') {
+    return hasOnlyKeys(value, ['operation', 'id']) && isSavedBrushResponseId(value.id);
+  }
+  return false;
+}
+
+export function isPhysicPaintBrushResponsesRequest(
+  value: unknown,
+): value is PhysicPaintBrushResponsesRequest {
+  return Boolean(
+    isRecord(value)
+      && hasOnlyKeys(value, ['operationId'])
+      && isBoundedOperationId(value.operationId),
+  );
+}
+
+export function isPhysicPaintBrushResponseMutationRequest(
+  value: unknown,
+): value is PhysicPaintBrushResponseMutationRequest {
+  return Boolean(
+    isRecord(value)
+      && hasOnlyKeys(value, ['operationId', 'mutation'])
+      && isBoundedOperationId(value.operationId)
+      && isPhysicPaintBrushResponseMutation(value.mutation),
+  );
+}
+
+export function isPhysicPaintBrushResponseMutationResult(
+  value: unknown,
+): value is PhysicPaintBrushResponseMutationResult {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'reason'])) return false;
+  if (!isBoundedOperationId(value.operationId) || typeof value.ok !== 'boolean') return false;
+  if (value.ok) return value.reason === undefined;
+  return (
+    typeof value.reason === 'string'
+    && BRUSH_RESPONSE_MUTATION_FAILURE_REASONS.has(value.reason)
+  );
 }
 
 export function isPhysicPaintProjectContextLayer(value: unknown): value is PhysicPaintProjectContextLayer {

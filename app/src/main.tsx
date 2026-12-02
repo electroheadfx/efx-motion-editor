@@ -6,6 +6,7 @@ import {invoke} from '@tauri-apps/api/core';
 import {App} from './app';
 import {initTempProjectDir} from './lib/projectDir';
 import {loadBrushLibrary} from './lib/brushLibrary';
+import {loadBrushResponses} from './lib/brushResponsesHome';
 import {loadBuiltinBrushTips} from './stores/builtinBrushTips';
 import {initTheme} from './lib/themeManager';
 import {guardUnsavedChanges} from './lib/unsavedGuard';
@@ -19,7 +20,7 @@ import {canvasStore} from './stores/canvasStore';
 import {uiStore} from './stores/uiStore';
 import {timelineStore} from './stores/timelineStore';
 import {paintStore} from './stores/paintStore';
-import {installPhysicPaintApplyListener, installPhysicPaintAudioContextPublisher, installPhysicPaintAudioOwnershipListener, installPhysicPaintBrushCatalogRequestListener, installPhysicPaintBrushImportListener, installPhysicPaintBrushTextureMutationListener, installPhysicPaintEfxPaintDocumentListener, installPhysicPaintFrameSyncListener, installPhysicPaintImageImportListener, installPhysicPaintImageLibraryListener, installPhysicPaintProjectContextRequestListener, installPhysicPaintRotoAuthorityListener, installPhysicPaintScriptLibraryListener, installPhysicPaintStateSaveListener} from './lib/physicPaintBridge';
+import {installPhysicPaintApplyListener, installPhysicPaintAudioContextPublisher, installPhysicPaintAudioOwnershipListener, installPhysicPaintBrushCatalogRequestListener, installPhysicPaintBrushImportListener, installPhysicPaintBrushResponseMutationListener, installPhysicPaintBrushResponsesRequestListener, installPhysicPaintBrushTextureMutationListener, installPhysicPaintEfxPaintDocumentListener, installPhysicPaintFrameSyncListener, installPhysicPaintImageImportListener, installPhysicPaintImageLibraryListener, installPhysicPaintProjectContextRequestListener, installPhysicPaintRotoAuthorityListener, installPhysicPaintScriptLibraryListener, installPhysicPaintStateSaveListener} from './lib/physicPaintBridge';
 import {installPhysicPaintDraftModeListener} from './lib/physicPaintDraftMode';
 import {setDebugApplyPayloadValidation} from './types/physicPaint';
 import {shouldReloadPaintWindow} from './lib/paintWindowWatchdog';
@@ -118,6 +119,10 @@ if (window.location.pathname === '/physics-paint') {
     // before the first render, so any project open can replay a stroke. It
     // never rejects — a failed scan degrades to an empty catalog.
     await loadBrushLibrary();
+    // quick 261202-m70: the machine saved-response catalog is scanned ONCE
+    // before the first render, so every Water/Paint surface lists the rows this
+    // machine already has. Never rejects — a hostile catalog scans empty.
+    await loadBrushResponses();
     // quick 261127-uxj: the 22 bundled Wootha tips are APP ASSETS — registered
     // in this realm's registry before the first render, beside the library
     // load. Never rejects; a failed asset leaves the surfaces to Default +
@@ -177,6 +182,14 @@ if (window.location.pathname === '/physics-paint') {
     // the Textures surfaces mount only in the Studio child. Main window only;
     // app-lifetime install like the siblings.
     await installPhysicPaintBrushTextureMutationListener();
+    // quick 261202-m70: the main webview owns the saved brush-response catalog
+    // (Rust home dir + store). The pull installer republishes the snapshot on a
+    // mounted Studio's request (read-only); the mutation installer applies the
+    // Studio's save/rename/delete through the IPC wrappers, replaces the store
+    // (publishing before it answers) and marks the project dirty. Main window
+    // only; app-lifetime install like the siblings.
+    await installPhysicPaintBrushResponsesRequestListener();
+    await installPhysicPaintBrushResponseMutationListener();
     // Route physic-paint:seek-frame navigation events from the standalone
     // Physics Paint window to the editor timeline. Awaited install like the
     // sibling bridge installs above; the discarded cleanup handle matches the

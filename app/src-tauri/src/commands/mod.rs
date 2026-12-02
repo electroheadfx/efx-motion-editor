@@ -1,4 +1,5 @@
 pub mod brush_library;
+pub mod brush_responses;
 pub mod config;
 pub mod debug_capture;
 pub mod efx_paint_media;

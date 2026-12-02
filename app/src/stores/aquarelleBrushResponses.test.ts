@@ -11,6 +11,7 @@
 //  row and the tool's visible-row params.
 // ============================================================
 
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mediumById } from '@efxlab/efx-watercolor';
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
@@ -414,5 +415,40 @@ describe('aquarelleBrushResponses — reset (quick 261202-m70)', () => {
     resetSavedBrushResponses();
     expect(savedBrushResponses.value).toHaveLength(0);
     expect(savedBrushResponsesRevision.value).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// quick 261202-m70 — production wiring (source pins). The bridge test owns the
+// wire guards; these pins keep the home loader, the boot sequence and the .mce
+// projection from silently disappearing.
+// ---------------------------------------------------------------------------
+
+describe('aquarelleBrushResponses — production wiring (quick 261202-m70)', () => {
+  it('boots the home catalog and installs both main-realm listeners before the first render', () => {
+    const main = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+    expect(main).toContain('await loadBrushResponses();');
+    expect(main).toContain('installPhysicPaintBrushResponsesRequestListener()');
+    expect(main).toContain('installPhysicPaintBrushResponseMutationListener()');
+    const loadAt = main.indexOf('await loadBrushResponses();');
+    const renderAt = main.indexOf('render(<App />, root);');
+    expect(loadAt > 0).toBe(true);
+    expect(loadAt).toBeLessThan(renderAt);
+  });
+
+  it('routes the home scan and the project merge through the home module', () => {
+    const home = readFileSync(new URL('../lib/brushResponsesHome.ts', import.meta.url), 'utf8');
+    expect(home).toContain('ipcBrushResponsesScan');
+    expect(home).toContain('replaceSavedBrushResponses');
+    expect(home).toContain('mergeProjectBrushResponses');
+    expect(home).toContain('ipcBrushResponsesMerge');
+  });
+
+  it('projects the saved list into buildMceProject and merges it on project open', () => {
+    const store = readFileSync(new URL('./projectStore.ts', import.meta.url), 'utf8');
+    expect(store).toContain('brushResponses');
+    expect(store).toContain('savedBrushResponses.value');
+    expect(store).toContain('mergeProjectBrushResponses(runtimeProject.brushResponses ?? [])');
+    expect(store).toContain('if (importedBrushResponses > 0) projectStore.markDirty();');
   });
 });

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { PhysicPaintApplyResult, PhysicPaintLaunchContext, PhysicPaintProjectContext, PhysicPaintProjectContextLayer, PhysicPaintRotoAuthorityResult, PhysicPaintScriptLibraryResult } from '../../../types/physicPaint';
-import { PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYERS, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_ID_LENGTH, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_NAME_LENGTH, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_SCOPE_LENGTH, isPhysicPaintApplyResult, isPhysicPaintApplyResultMessage, isPhysicPaintBrushCatalogPayload, isPhysicPaintLaunchContext, isPhysicPaintScriptLibraryResult, isPhysicPaintScriptLibraryResultMessage } from '../../../types/physicPaint';
-import { PHYSIC_PAINT_APPLY_RESULT_EVENT, PHYSIC_PAINT_AUDIO_CONTEXT_EVENT, PHYSIC_PAINT_BRUSH_CATALOG_EVENT, PHYSIC_PAINT_LAUNCH_EVENT, PHYSIC_PAINT_PROJECT_CONTEXT_EVENT, PHYSIC_PAINT_ROTO_AUTHORITY_RESULT_EVENT, PHYSIC_PAINT_SCRIPT_LIBRARY_RESULT_EVENT, requestPhysicPaintBrushCatalog, requestPhysicPaintProjectContext } from '../../../lib/physicPaintBridge';
+import type { PhysicPaintApplyResult, PhysicPaintBrushResponseMutation, PhysicPaintLaunchContext, PhysicPaintProjectContext, PhysicPaintProjectContextLayer, PhysicPaintRotoAuthorityResult, PhysicPaintScriptLibraryResult } from '../../../types/physicPaint';
+import { PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYERS, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_ID_LENGTH, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_NAME_LENGTH, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_SCOPE_LENGTH, isPhysicPaintApplyResult, isPhysicPaintApplyResultMessage, isPhysicPaintBrushCatalogPayload, isPhysicPaintBrushResponsesPayload, isPhysicPaintLaunchContext, isPhysicPaintScriptLibraryResult, isPhysicPaintScriptLibraryResultMessage } from '../../../types/physicPaint';
+import { PHYSIC_PAINT_APPLY_RESULT_EVENT, PHYSIC_PAINT_AUDIO_CONTEXT_EVENT, PHYSIC_PAINT_BRUSH_CATALOG_EVENT, PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, PHYSIC_PAINT_LAUNCH_EVENT, PHYSIC_PAINT_PROJECT_CONTEXT_EVENT, PHYSIC_PAINT_ROTO_AUTHORITY_RESULT_EVENT, PHYSIC_PAINT_SCRIPT_LIBRARY_RESULT_EVENT, requestPhysicPaintBrushCatalog, requestPhysicPaintBrushResponseMutation, requestPhysicPaintBrushResponses, requestPhysicPaintProjectContext } from '../../../lib/physicPaintBridge';
 import { applyBrushCatalogPayload } from '../../../stores/aquarelleBrushCatalog';
+import { _setBrushResponsesMutationPort, applyBrushResponsesPayload } from '../../../stores/aquarelleBrushResponses';
 import { fromTransportPayload, isWebpBytes } from '../../../lib/webpBytes';
 
 export type PhysicsPaintBridgeMode = 'Tauri' | 'Browser fallback' | 'Unavailable';
@@ -229,6 +230,57 @@ export function usePhysicsPaintBrushCatalogBridge(): void {
     }).catch(() => undefined);
     void requestPhysicPaintBrushCatalog();
     return () => { disposed = true; unlisten?.(); window.removeEventListener(PHYSIC_PAINT_BRUSH_CATALOG_EVENT, custom); window.removeEventListener('message', message); };
+  }, []);
+}
+
+/**
+ * quick 261202-m70: child-realm receiver for the main realm's saved
+ * brush-response snapshot plus the mutation port — the saved-response twin of
+ * `usePhysicsPaintBrushCatalogBridge`. Every accepted payload is applied
+ * through `applyBrushResponsesPayload` into THIS realm's store instance; the
+ * mount pull is load-bearing because the child is navigated on every layer
+ * switch. The installed port maps each store mutation (save/rename/delete)
+ * onto the correlated bridge request; the main realm owns the Rust IO and
+ * answers with the verdict.
+ */
+export function usePhysicsPaintBrushResponsesBridge(): void {
+  useEffect(() => {
+    let disposed = false; let unlisten: (() => void) | undefined;
+    const accept = (value: unknown) => { if (isPhysicPaintBrushResponsesPayload(value)) applyBrushResponsesPayload(value); };
+    const custom = (event: Event) => accept((event as CustomEvent).detail);
+    const message = (event: MessageEvent) => { if (event.origin === window.location.origin && event.data?.type === PHYSIC_PAINT_BRUSH_RESPONSES_EVENT) accept(event.data.payload); };
+    window.addEventListener(PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, custom);
+    window.addEventListener('message', message);
+    void import('@tauri-apps/api/event').then(async (eventApi) => {
+      unlisten = await eventApi.listen?.(PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, (event) => accept(event.payload));
+      if (disposed) unlisten?.();
+    }).catch(() => undefined);
+    const previousPort = _setBrushResponsesMutationPort(async (mutation) => {
+      const wireMutation: PhysicPaintBrushResponseMutation = mutation.operation === 'save'
+        ? {
+            operation: 'save',
+            entry: {
+              tool: mutation.entry.tool,
+              name: mutation.entry.name,
+              sizePx: mutation.entry.sizePx,
+              params: { ...mutation.entry.params },
+              textureId: mutation.entry.textureId,
+            },
+          }
+        : mutation;
+      const result = await requestPhysicPaintBrushResponseMutation(wireMutation);
+      return result.ok
+        ? { ok: true }
+        : { ok: false, ...(result.reason ? { reason: result.reason } : {}) };
+    });
+    void requestPhysicPaintBrushResponses();
+    return () => {
+      disposed = true;
+      unlisten?.();
+      window.removeEventListener(PHYSIC_PAINT_BRUSH_RESPONSES_EVENT, custom);
+      window.removeEventListener('message', message);
+      _setBrushResponsesMutationPort(previousPort);
+    };
   }, []);
 }
 

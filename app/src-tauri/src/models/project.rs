@@ -60,6 +60,13 @@ pub struct MceProject {
     /// save -> close -> reopen reset the prefs to defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion_blur: Option<MceMotionBlur>,
+    /// quick 261202-m70: the Studio's saved user responses ride the manifest so
+    /// a project can carry them to another machine. Rows are opaque here (the
+    /// renderer's guard owns their shape); the machine home catalog
+    /// (`brush_responses`) is the truth, and an open merges these in. Empty
+    /// lists are omitted so old and fresh manifests stay byte-identical.
+    #[serde(default, rename = "brushResponses", skip_serializing_if = "Vec::is_empty")]
+    pub brush_responses: Vec<Value>,
     // quick 261116-inu: no `brush_pack` field. The project carries no brush
     // textures — the machine library owns them. serde drops an old manifest's
     // `brushPack` key on open, and nothing re-emits it.

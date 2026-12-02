@@ -342,3 +342,28 @@ describe('debug studio-idle-cursor-mismatch: the checkpoint document owns the la
     expect(source).not.toContain('sessionDocument ? { ...context, document: sessionDocument } : context');
   });
 });
+
+describe('quick 261202-m70 saved brush responses — Studio hook wiring', () => {
+  it('mounts the responses bridge after the brush catalog bridge', () => {
+    const launch = readFileSync(new URL('./usePhysicsPaintLaunchIntegration.ts', import.meta.url), 'utf8');
+
+    const catalogAt = launch.indexOf('usePhysicsPaintBrushCatalogBridge();');
+    const responsesAt = launch.indexOf('usePhysicsPaintBrushResponsesBridge();');
+    expect(catalogAt > 0).toBe(true);
+    expect(responsesAt > 0).toBe(true);
+    expect(catalogAt).toBeLessThan(responsesAt);
+  });
+
+  it('pulls on mount, applies the payload and installs the mutation port', () => {
+    const hook = readFileSync(
+      new URL('../bridge/usePhysicsPaintParentBridge.ts', import.meta.url),
+      'utf8',
+    );
+
+    expect(hook).toContain('void requestPhysicPaintBrushResponses();');
+    expect(hook).toContain('PHYSIC_PAINT_BRUSH_RESPONSES_EVENT');
+    expect(hook).toContain('applyBrushResponsesPayload(value)');
+    expect(hook).toContain('_setBrushResponsesMutationPort');
+    expect(hook).toContain('requestPhysicPaintBrushResponseMutation');
+  });
+});

@@ -19,7 +19,7 @@ import { registerDocument } from '../../../stores/efxPaintStore';
 import { imageStore } from '../../../stores/imageStore';
 import { requestImageLibrary } from '../../../lib/physicPaintBridge';
 import { readEfxPaintSessionDocumentCheckpoint } from '../bridge/physicsPaintBridgeTransport';
-import { useEfxPaintAudioContextBridge, usePhysicsPaintBrushCatalogBridge, usePhysicsPaintLaunchBridge, usePhysicsPaintProjectContextBridge } from '../bridge/usePhysicsPaintParentBridge';
+import { useEfxPaintAudioContextBridge, usePhysicsPaintBrushCatalogBridge, usePhysicsPaintBrushResponsesBridge, usePhysicsPaintLaunchBridge, usePhysicsPaintProjectContextBridge } from '../bridge/usePhysicsPaintParentBridge';
 import { createPhysicsPaintProjectContextSettlement, type PhysicsPaintProjectContextSettlement } from './physicsPaintProjectContextSettlement';
 
 type ApplyStatus = 'idle' | 'applying' | 'success' | 'error';
@@ -337,4 +337,9 @@ export function usePhysicsPaintLaunchIntegration(input: {
   // webview) repopulates without a new import. Mounted beside the
   // project-context receiver it mirrors.
   usePhysicsPaintBrushCatalogBridge();
+  // quick 261202-m70: the saved brush-response snapshot + mutation port — the
+  // Water top bar's saved list and Save/Rename/Delete actions live in this
+  // realm, while the Rust home catalog and its store live in the main one.
+  // Mounted after the catalog bridge (same mount-pull idiom).
+  usePhysicsPaintBrushResponsesBridge();
 }

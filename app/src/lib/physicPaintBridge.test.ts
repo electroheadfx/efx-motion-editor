@@ -50,10 +50,16 @@ import {
   isPhysicPaintBrushCatalogRequest,
   isPhysicPaintBrushImportRequest,
   isPhysicPaintBrushImportResult,
+  isPhysicPaintBrushResponseMutation,
+  isPhysicPaintBrushResponseMutationRequest,
+  isPhysicPaintBrushResponseMutationResult,
+  isPhysicPaintBrushResponsesPayload,
+  isPhysicPaintBrushResponsesRequest,
   isPhysicPaintBrushTextureMutationRequest,
   isPhysicPaintBrushTextureMutationResult,
   isPhysicPaintRotoPhysicalEditApplyPayload,
   isPhysicPaintRotoPhysicalEditIntent,
+  isPhysicPaintSavedBrushResponse,
 } from '../types/physicPaint';
 import {
   PHYSIC_PAINT_ROTO_INCOMING_INTERPOLATION_BREAK_KEY_IDS_EMPTY,
@@ -9236,5 +9242,217 @@ describe('63-05 brush-tip realm channels', () => {
     const renderAt = main.indexOf('render(<App />, root);');
     expect(loadAt > 0).toBe(true);
     expect(loadAt).toBeLessThan(renderAt);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// quick 261202-m70 — the saved brush-response wire (store + Rust home catalog).
+// The Studio child sends save/rename/delete requests; the main realm owns Rust
+// IO and answers with the whole catalog. The guards are total and fail-closed.
+// ---------------------------------------------------------------------------
+
+function savedBrushResponseRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'resp-aaaaaaaa-1111',
+    tool: 'brush',
+    name: 'Gouache Round copy',
+    sizePx: 120,
+    params: { granulation: 44, load: 60 },
+    textureId: null,
+    ...overrides,
+  };
+}
+
+function savedBrushResponseDraft(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const { id: _id, ...rest } = savedBrushResponseRow();
+  return { ...rest, ...overrides };
+}
+
+describe('quick 261202-m70 saved brush-response wire', () => {
+  it('accepts one well-formed saved response and refuses every out-of-band field', () => {
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow())).toBe(true);
+    expect(
+      isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ textureId: 'wc/default-wootha-017' })),
+    ).toBe(true);
+
+    // The integer px band (design law 11): 1..512, never 0/513/1.5/'60'/absent.
+    for (const bad of [0, 513, 1.5, '60', null]) {
+      expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ sizePx: bad }))).toBe(false);
+    }
+    const noSize = savedBrushResponseRow();
+    delete noSize.sizePx;
+    expect(isPhysicPaintSavedBrushResponse(noSize)).toBe(false);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ sizePx: 1 }))).toBe(true);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ sizePx: 512 }))).toBe(true);
+
+    // The id pattern and the tool whitelist.
+    for (const bad of ['', 'resp-aaaaaaa', 'resp-AAAAAAAA', '../escape-0001', 'wc/custom-12345678']) {
+      expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ id: bad }))).toBe(false);
+    }
+    for (const bad of ['lift', 'eraser', 'Brush']) {
+      expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ tool: bad }))).toBe(false);
+    }
+
+    // Names: trimmed non-empty, at most 80 chars, no control characters.
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: '   ' }))).toBe(false);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: 'x'.repeat(81) }))).toBe(false);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: 'x'.repeat(80) }))).toBe(true);
+    expect(
+      isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ name: 'a' + String.fromCharCode(0) + 'b' })),
+    ).toBe(false);
+
+    // Params: a finite-number map of at most 40 keys.
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ params: { load: Number.NaN } }))).toBe(false);
+    expect(
+      isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ params: { load: Number.POSITIVE_INFINITY } })),
+    ).toBe(false);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ params: { load: '60' } }))).toBe(false);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ params: [] }))).toBe(false);
+    const tooMany = Object.fromEntries(Array.from({ length: 41 }, (_, index) => [`p${index}`, index]));
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ params: tooMany }))).toBe(false);
+
+    // Textures: null or a bundled `wc/default-` id within 128 chars.
+    expect(
+      isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ textureId: 'wc/custom-0123456789abcdef' })),
+    ).toBe(false);
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ textureId: 'not-a-texture' }))).toBe(false);
+    expect(
+      isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ textureId: `wc/default-${'x'.repeat(128)}` })),
+    ).toBe(false);
+
+    // Unknown members are refused whole.
+    expect(isPhysicPaintSavedBrushResponse(savedBrushResponseRow({ extra: true }))).toBe(false);
+  });
+
+  it('guards the cross-realm payload: revision, 500-entry cap and unique ids', () => {
+    expect(isPhysicPaintBrushResponsesPayload({ revision: 0, entries: [] })).toBe(true);
+    expect(
+      isPhysicPaintBrushResponsesPayload({ revision: 3, entries: [savedBrushResponseRow()] }),
+    ).toBe(true);
+    for (const bad of [-1, 1.5, '2', null]) {
+      expect(isPhysicPaintBrushResponsesPayload({ revision: bad, entries: [] })).toBe(false);
+    }
+    expect(isPhysicPaintBrushResponsesPayload({ entries: [] })).toBe(false);
+    expect(
+      isPhysicPaintBrushResponsesPayload({
+        revision: 0,
+        entries: [savedBrushResponseRow(), savedBrushResponseRow()],
+      }),
+    ).toBe(false);
+    const many = Array.from({ length: 501 }, (_, index) =>
+      savedBrushResponseRow({ id: `resp-row-${String(index).padStart(4, '0')}` }),
+    );
+    expect(isPhysicPaintBrushResponsesPayload({ revision: 0, entries: many })).toBe(false);
+    expect(isPhysicPaintBrushResponsesPayload({ revision: 0, entries: many.slice(0, 500) })).toBe(true);
+    expect(isPhysicPaintBrushResponsesPayload({ revision: 0, entries: 'nope' })).toBe(false);
+    expect(isPhysicPaintBrushResponsesPayload(null)).toBe(false);
+  });
+
+  it('guards save/rename/delete mutations fail-closed', () => {
+    expect(
+      isPhysicPaintBrushResponseMutation({ operation: 'save', entry: savedBrushResponseDraft() }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintBrushResponseMutation({ operation: 'save', entry: savedBrushResponseRow() }),
+      'the save draft never carries an id — Rust mints it',
+    ).toBe(false);
+    expect(
+      isPhysicPaintBrushResponseMutation({
+        operation: 'save',
+        entry: savedBrushResponseDraft({ sizePx: 0 }),
+      }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintBrushResponseMutation({
+        operation: 'rename',
+        id: 'resp-aaaaaaaa-1111',
+        name: 'Renamed',
+      }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintBrushResponseMutation({
+        operation: 'rename',
+        id: 'resp-aaaaaaaa-1111',
+        name: '   ',
+      }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintBrushResponseMutation({ operation: 'rename', id: 'nope', name: 'Renamed' }),
+    ).toBe(false);
+    expect(isPhysicPaintBrushResponseMutation({ operation: 'delete', id: 'resp-aaaaaaaa-1111' })).toBe(
+      true,
+    );
+    expect(isPhysicPaintBrushResponseMutation({ operation: 'delete', id: 'nope' })).toBe(false);
+    expect(isPhysicPaintBrushResponseMutation({ operation: 'scan' })).toBe(false);
+    expect(isPhysicPaintBrushResponseMutation(null)).toBe(false);
+  });
+
+  it('guards the request and result envelopes', () => {
+    expect(isPhysicPaintBrushResponsesRequest({ operationId: 'op-1' })).toBe(true);
+    expect(isPhysicPaintBrushResponsesRequest({ operationId: '' })).toBe(false);
+    expect(isPhysicPaintBrushResponsesRequest({ operationId: 'op-1', extra: true })).toBe(false);
+
+    expect(
+      isPhysicPaintBrushResponseMutationRequest({
+        operationId: 'op-1',
+        mutation: { operation: 'delete', id: 'resp-aaaaaaaa-1111' },
+      }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintBrushResponseMutationRequest({
+        operationId: 'op-1',
+        mutation: { operation: 'delete', id: '../escape' },
+      }),
+    ).toBe(false);
+
+    expect(isPhysicPaintBrushResponseMutationResult({ operationId: 'op-1', ok: true })).toBe(true);
+    expect(
+      isPhysicPaintBrushResponseMutationResult({
+        operationId: 'op-1',
+        ok: false,
+        reason: 'name-taken',
+      }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintBrushResponseMutationResult({
+        operationId: 'op-1',
+        ok: false,
+        reason: 'mutation-failed',
+      }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintBrushResponseMutationResult({
+        operationId: 'op-1',
+        ok: false,
+        reason: 'whatever',
+      }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintBrushResponseMutationResult({
+        operationId: 'op-1',
+        ok: true,
+        reason: 'timed-out',
+      }),
+    ).toBe(false);
+    expect(isPhysicPaintBrushResponseMutationResult({ operationId: 'op-1', ok: false })).toBe(false);
+    expect(isPhysicPaintBrushResponseMutationResult({ ok: true })).toBe(false);
+  });
+
+  it('declares the four saved-response events and the bridge functions in source', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('./physicPaintBridge.ts', import.meta.url)),
+      'utf8',
+    );
+    expect(source).toContain("physic-paint:brush-responses'");
+    expect(source).toContain('physic-paint:brush-responses-request');
+    expect(source).toContain('physic-paint:brush-response-mutation-request');
+    expect(source).toContain('physic-paint:brush-response-mutation-result');
+    expect(source).toContain('publishPhysicPaintBrushResponses');
+    expect(source).toContain('requestPhysicPaintBrushResponses');
+    expect(source).toContain('requestPhysicPaintBrushResponseMutation');
+    expect(source).toContain('installPhysicPaintBrushResponsesRequestListener');
+    expect(source).toContain('installPhysicPaintBrushResponseMutationListener');
+    expect(source).toContain('buildBrushResponsesPayload');
+    expect(source).toContain('replaceSavedBrushResponses(result.data)');
   });
 });

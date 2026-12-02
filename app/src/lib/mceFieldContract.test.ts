@@ -424,6 +424,8 @@ describe('Phase 63 brush-tip carrier — retired with the project pack (quick 26
       'version', 'name', 'fps', 'width', 'height', 'created_at', 'modified_at',
       'sequences', 'images', 'audio_assets', 'video_assets', 'audio_tracks',
       'motion_blur', 'efx_paint_documents', 'formatVersion', 'projectId', 'efxPaint',
+      // quick 261202-m70: the Studio's saved user responses travel in the .mce.
+      'brushResponses',
     ]);
     expect(ts.get('MceProject')!.has('brushPack')).toBe(false);
     expect(rust.get('MceProject')!.has('brush_pack')).toBe(false);

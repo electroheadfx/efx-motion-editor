@@ -76,6 +76,8 @@ pub fn project_create(
         project_id: None,
         efx_paint: std::collections::HashMap::new(),
         motion_blur: None,
+        // quick 261202-m70: a new project carries no saved responses yet.
+        brush_responses: vec![],
     })
 }
 

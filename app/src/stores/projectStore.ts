@@ -35,6 +35,8 @@ import {ensureDocumentSoundPeaks} from '../lib/documentSoundPeaks';
 import type {EfxPaintDocumentSaveInput, EfxPaintLoadedDocument} from '../lib/efxPaintPersistence';
 import type {EfxPaintDocument} from '../efx-paint/document/efxPaintDocument';
 import {materializePackageRotoMediaBytes} from '../lib/efxPaintMediaMaterialize';
+import {mergeProjectBrushResponses} from '../lib/brushResponsesHome';
+import {savedBrushResponses} from './aquarelleBrushResponses';
 import {isProjectId} from '../lib/efxPaintPackage';
 import {toPackageManifestPath} from '../lib/openedProjectUrls';
 import {findPackageFormatRejection} from '../efx-paint/document/efxPaintCleanBreak';
@@ -489,6 +491,16 @@ function buildMceProject(): RuntimeMceProject {
       preview_quality: motionBlurStore.previewQuality.peek(),
       export_sub_frames: exportStore.motionBlurSubFrames.peek(),
     },
+    // quick 261202-m70 (design law 13): the saved brush responses ride the
+    // manifest so another machine can carry them home on open. Omit-when-empty
+    // (the dual-language law puts the same key in Rust `MceProject`); params
+    // are copied so the persisted rows never alias live signal objects.
+    ...(savedBrushResponses.value.length > 0 ? {
+      brushResponses: savedBrushResponses.value.map((entry) => ({
+        ...entry,
+        params: { ...entry.params },
+      })),
+    } : {}),
     // v1.0: EFX Paint documents are persisted by the package save funnel
     // (savePackage), never by this builder — buildMceProject emits only the
     // main-editor fields the manifest is built from (D-04, one save path only).
@@ -1164,6 +1176,14 @@ export const projectStore = {
     hydrateFromMce(runtimeProject, projectRoot, loadedDocuments, materialized.runtimeDocuments);
     await bindScriptLibraryAuthority(openFilePath);
     if (currentRequest !== openRequestSeq) return;
+
+    // quick 261202-m70 (design law 12): the rows this manifest carries come
+    // home to the machine catalog — deduplicated, suffixed on same-tool name
+    // collisions, never overwriting an existing row. A positive import is the
+    // only dirt: re-opening the same project imports nothing.
+    const importedBrushResponses = await mergeProjectBrushResponses(runtimeProject.brushResponses ?? []);
+    if (currentRequest !== openRequestSeq) return;
+    if (importedBrushResponses > 0) projectStore.markDirty();
 
     // Update recent projects
     await addRecentProject({
