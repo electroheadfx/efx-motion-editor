@@ -30,6 +30,7 @@ import {
   aquarelleParams,
   aquarelleSelectedMediumId,
   aquarelleSelectedTipId,
+  aquarellePaintCanonicalFromPx,
   buildAquarelleStrokePayload,
   selectAquarelleTip,
   setAquarelleParam,
@@ -166,17 +167,19 @@ const GLOBAL_LABELS = [
   'Edges',
 ] as const;
 
-/** quick 261122-gys: Reset is RECORD-driven — these seven keys come from the
- *  Watercolor record (the context this suite pins), all 50. The retired
- *  ×100 playground DEFAULT_PARAMS mapping is not restored here. */
+/** quick 261202-m70 (supersedes the record-only 261122-gys pin): Reset now
+ *  lands the Watercolor record (this suite's pinned context), the four fiber
+ *  defaults, THEN the active response bag's mapped keys — the default
+ *  `bristle-round` Gouache Round bag sets grain 30 → granulation, load 100,
+ *  dry 30, while water/flow/bleed/edge stay at the record's 50. */
 const RESET_EXPECTED = {
   water: 50,
-  load: 50,
+  load: 100,
   flow: 50,
   bleed: 50,
   edge: 50,
-  granulation: 50,
-  dry: 50,
+  granulation: 30,
+  dry: 30,
 } as const;
 
 // 2026-11-22: the fresh session now opens on Brush + Acrylic. This suite pins
@@ -236,10 +239,11 @@ describe('AquarelleParamsPanel Reset (I-01 / T-261017-WMW-01)', () => {
     expect(textContent(reset).trim()).toBe('Reset');
   });
 
-  it('Reset restores the active record values for the 7 non-size globals and never writes size', () => {
-    // Non-default bag, including size — Reset must leave size alone (Q1a).
-    // quick 261122-gys: Reset now spreads the whole active medium record; the
-    // seven keys below are its record values (all 50 for Watercolor).
+  it('Reset lands the record + response bag, with size following the bag px law', () => {
+    // Non-default bag, including size. quick 261202-m70 (design law 6): Reset
+    // spreads the whole active medium record, the four fiber defaults and the
+    // active response bag's mapped keys — including `size` through the px law
+    // (the superseded T-261017-WMW-01 record-only pin never wrote it).
     setAquarelleParam('size', 77);
     setAquarelleParam('water', 1);
     setAquarelleParam('load', 2);
@@ -259,17 +263,20 @@ describe('AquarelleParamsPanel Reset (I-01 / T-261017-WMW-01)', () => {
     onClick!();
 
     const params = aquarelleParams.value;
-    expect(params.water, "water resets to the record's 50").toBe(RESET_EXPECTED.water);
-    expect(params.load, "load resets to the record's 50").toBe(RESET_EXPECTED.load);
-    expect(params.flow, "flow resets to the record's 50").toBe(RESET_EXPECTED.flow);
-    expect(params.bleed, "bleed resets to the record's 50").toBe(RESET_EXPECTED.bleed);
-    expect(params.edge, "edge resets to the record's 50").toBe(RESET_EXPECTED.edge);
-    expect(params.granulation, "granulation resets to the record's 50").toBe(
+    expect(params.water, 'water keeps the record value').toBe(RESET_EXPECTED.water);
+    expect(params.load, 'load lands the bag value').toBe(RESET_EXPECTED.load);
+    expect(params.flow, 'flow keeps the record value').toBe(RESET_EXPECTED.flow);
+    expect(params.bleed, 'bleed keeps the record value').toBe(RESET_EXPECTED.bleed);
+    expect(params.edge, 'edge keeps the record value').toBe(RESET_EXPECTED.edge);
+    expect(params.granulation, 'granulation lands the bag grain').toBe(
       RESET_EXPECTED.granulation,
     );
-    expect(params.dry, "dry resets to the record's 50").toBe(RESET_EXPECTED.dry);
-    // T-261017-WMW-01: Reset must never write size (top-bar Brush size owns it).
-    expect(params.size, 'size is untouched by Reset').toBe(77);
+    expect(params.dry, 'dry lands the bag value').toBe(RESET_EXPECTED.dry);
+    // quick 261202-m70: the bag names sizePx 60, so Reset lands it through the
+    // ONE px law — the assertion derives the value with that same law.
+    expect(params.size, 'size follows the active bag px law').toBe(
+      aquarellePaintCanonicalFromPx(60),
+    );
   });
 });
 
