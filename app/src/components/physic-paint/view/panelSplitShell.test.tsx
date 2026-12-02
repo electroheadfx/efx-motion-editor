@@ -323,13 +323,14 @@ describe('panel split shell — Brush-tab watercolor arm', () => {
     // The component file stays on disk (I-01 home; not deleted by I-10).
     expect(() => readFileSync(resolve(__dirname, 'BrushesDocker.tsx'), 'utf8')).not.toThrow();
 
-    // Order: the Settings button is the FIRST child, the catalog follows.
+    // Order: the catalog (ending in its Import tip row) leads; the Settings
+    // button is the LAST child.
     const wrapperAt = brushTabSource.indexOf('physics-paint-brush-tab-body');
-    const settingsButtonAt = brushTabSource.indexOf('data-testid="brush-tab-open-settings"');
     const libraryAt = brushTabSource.indexOf('<WatercolorBrushLibrary');
+    const settingsButtonAt = brushTabSource.indexOf('data-testid="brush-tab-open-settings"');
     expect(wrapperAt, 'the tab body wrapper exists').toBeGreaterThan(-1);
-    expect(settingsButtonAt, 'the Settings button mounts').toBeGreaterThan(wrapperAt);
-    expect(libraryAt, 'the catalog follows the Settings button').toBeGreaterThan(settingsButtonAt);
+    expect(libraryAt, 'the catalog mounts').toBeGreaterThan(wrapperAt);
+    expect(settingsButtonAt, 'the Settings button follows the catalog').toBeGreaterThan(libraryAt);
     expect(brushTabSource, 'the button opens the Settings sheet').toContain(
       'setAquarelleSettingsModalOpen(true)',
     );
