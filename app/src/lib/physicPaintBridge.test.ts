@@ -8237,6 +8237,10 @@ function installBridgeWindow(): void {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
       location: { origin: 'http://localhost:1420' },
+      // A stray real-Tauri unlisten can run against this stub window after a
+      // mock reset; the real _unlisten reads unregisterListener off this
+      // object, so without the stub it rejects with 'undefined.unregisterListener'.
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: vi.fn() },
       // Delegate at CALL time so vi.useFakeTimers() governs the bridge waits.
       setTimeout: (handler: () => void, timeout: number) => setTimeout(handler, timeout),
       clearTimeout: (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
@@ -8451,14 +8455,28 @@ describe('63-05 brush-tip realm channels', () => {
       installBridgeWindow();
       markTauriRuntime();
 
+      // The round trip dynamically imports this module three times; resolving
+      // it under full-suite load is what can stretch the round trip, so
+      // pre-warm the mocked transport before the bounded window opens.
+      const eventApi = await import('@tauri-apps/api/event');
+      expect(eventApi.emitTo).toBe(emitTo);
+
       const bridge = await import('./physicPaintBridge');
       const catalog = await import('../stores/aquarelleBrushCatalog');
       const watercolor = await import('@efxlab/efx-watercolor');
       expect(catalog.libraryRows.peek()).toHaveLength(0);
 
       const cleanup = await bridge.installPhysicPaintBrushImportListener();
-      const result = await bridge.requestPhysicPaintBrushImport(new Uint8Array(TIP_MASK_BYTES).fill(7), 'stamp.png');
-      cleanup();
+      // The production 15 s bounded wait is pinned by its own test; this test
+      // asserts the round trip, so run the wait on the fake clock where a
+      // load-delayed round trip cannot become a false 'timed-out'.
+      vi.useFakeTimers();
+      let result: Awaited<ReturnType<typeof bridge.requestPhysicPaintBrushImport>>;
+      try {
+        result = await bridge.requestPhysicPaintBrushImport(new Uint8Array(TIP_MASK_BYTES).fill(7), 'stamp.png');
+      } finally {
+        cleanup();
+      }
 
       expect(result.ok).toBe(true);
       expect(result.entry?.name).toBe('stamp.png');
@@ -8531,10 +8549,17 @@ describe('63-05 brush-tip realm channels', () => {
       markTauriRuntime();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+      // The round trip dynamically imports this module three times; resolving
+      // it under full-suite load is what can stretch the round trip, so
+      // pre-warm the mocked transport before the bounded window opens.
+      const eventApi = await import('@tauri-apps/api/event');
+      expect(eventApi.emitTo).toBeDefined();
+
       const bridge = await import('./physicPaintBridge');
       const catalog = await import('../stores/aquarelleBrushCatalog');
 
       const cleanup = await bridge.installPhysicPaintBrushImportListener();
+      vi.useFakeTimers();
       const result = await bridge.requestPhysicPaintBrushImport(new Uint8Array(TIP_MASK_BYTES).fill(2), 'larch.png');
       cleanup();
 
@@ -8578,10 +8603,17 @@ describe('63-05 brush-tip realm channels', () => {
       markTauriRuntime();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+      // The round trip dynamically imports this module three times; resolving
+      // it under full-suite load is what can stretch the round trip, so
+      // pre-warm the mocked transport before the bounded window opens.
+      const eventApi = await import('@tauri-apps/api/event');
+      expect(eventApi.emitTo).toBeDefined();
+
       const bridge = await import('./physicPaintBridge');
       const catalog = await import('../stores/aquarelleBrushCatalog');
 
       const cleanup = await bridge.installPhysicPaintBrushImportListener();
+      vi.useFakeTimers();
       const result = await bridge.requestPhysicPaintBrushImport(new Uint8Array(TIP_MASK_BYTES).fill(5), 'pine.png');
       cleanup();
 
