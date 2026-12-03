@@ -158,7 +158,7 @@ stops bulging at dab cadence.
 | baseline (dab) | 4 / **6** / 9 (dots) | 3 | 0.458 |
 | L=8 | — (dashes) | 26 | 0.724 |
 | L=100 | — | 136 | 0.630 |
-| L=150 (warp 0) | 77 / **254** / 737 | (full-width runs) | 0.635 |
+| L=150 (warp 0) | 77 / **254** / 737 | — (row runs degenerate: a row is all-in or all-out) | 0.635 |
 | L=150 (warp 0.2) | 33 / **256** / 735 | 18 | 0.622 |
 
 At L = 150 the tip's own dot heights (6–24 px) become 162–648 px threads; the
