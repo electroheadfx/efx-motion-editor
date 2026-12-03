@@ -74,12 +74,18 @@ describe('stroke-anchored tip law (quick 261203-h8x)', () => {
   const pin = (needle: string) =>
     expect(tip.includes(needle), `missing tipMask text: ${needle}`).toBe(true)
 
-  it('declares the law uniform exactly once in each permutation', () => {
+  it('declares the law uniforms exactly once in each permutation', () => {
     expect(tip.length, 'the tipMask slice must exist in BRISTLE_GATHER').toBeGreaterThan(0)
     expect(BRISTLE_GATHER.split('uniform float uTipStrokeAnchored;').length - 1).toBe(1)
     // The neutral gather shares the tip block (uTipMix precedent), so the
     // one gather binder can set the uniform whichever permutation compiled.
     expect(BRISTLE_GATHER_NEUTRAL.split('uniform float uTipStrokeAnchored;').length - 1).toBe(1)
+    expect(BRISTLE_GATHER.split('uniform float uTipAlongStretch;').length - 1).toBe(1)
+    expect(BRISTLE_GATHER_NEUTRAL.split('uniform float uTipAlongStretch;').length - 1).toBe(1)
+    expect(BRISTLE_GATHER.split('uniform vec2 uTipStrokeAxis;').length - 1).toBe(1)
+    expect(BRISTLE_GATHER_NEUTRAL.split('uniform vec2 uTipStrokeAxis;').length - 1).toBe(1)
+    expect(BRISTLE_GATHER.split('uniform float uTipCurvature;').length - 1).toBe(1)
+    expect(BRISTLE_GATHER_NEUTRAL.split('uniform float uTipCurvature;').length - 1).toBe(1)
   })
 
   it('keeps the shipped dab-space statements verbatim under the flag-off branch', () => {
@@ -93,9 +99,20 @@ describe('stroke-anchored tip law (quick 261203-h8x)', () => {
     pin('return smoothstep(th, th + 0.5, t);')
   })
 
-  it('anchors the along axis on the arc length (minus) and a per-stroke phase', () => {
-    pin('float alongPx = uAlongPx - q.y * hw;')
-    pin('fract(uDisplaceSeed.y * 0.0773)')
+  it('anchors the along axis on the arc length (minus), stretches it into threads, and phases per stroke', () => {
+    // The anchored tip uses the STROKE frame (uTipStrokeAxis), never the
+    // brush-rotated dab frame: a fixed/follow angle, pen tilt or jitter would
+    // otherwise fan the lanes on curves.
+    pin('vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;')
+    // The curvature correction is tip-only and proportional to the radius;
+    // it cancels the per-dab across step that grows with the brush size.
+    pin('float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;')
+    pin('float alongPx = uAlongPx - qs.y * hw;')
+    // Spike 008's thread regime: the along stretch L is what turns the L=1
+    // dash/projector (tip repeat every 2·hw) into the smooth lanes the artist
+    // kept from the workbench (L≈100–300).
+    pin('float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);')
+    pin('along * 0.5 + 0.5 + fract(uDisplaceSeed.y * 0.0773)')
     pin('fract(uDisplaceSeed.x * 0.1131)')
     // The forbidden form for the TIP law: q.y·hw added would read 2·dab − arc
     // (the fiber laws' anchor), reversing with the stroke direction.
@@ -103,7 +120,7 @@ describe('stroke-anchored tip law (quick 261203-h8x)', () => {
     // The anchored arm ignores the dab-frame uniforms entirely (recorded
     // decision, UAT-confirmed): no aspect squash, rotation, jitter or the
     // per-dab hash may ride it.
-    expect(tip.indexOf('uAlongPx - q.y * hw')).toBeGreaterThan(tip.indexOf('if (uTipStrokeAnchored < 0.5) {'))
+    expect(tip.indexOf('uAlongPx - qs.y * hw')).toBeGreaterThan(tip.indexOf('if (uTipStrokeAnchored < 0.5) {'))
   })
 })
 

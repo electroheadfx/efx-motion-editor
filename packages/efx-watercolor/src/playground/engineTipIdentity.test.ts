@@ -80,6 +80,25 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     expect(ENGINE_SOURCE).toContain(
       'gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);',
     )
+    // The thread regime's along stretch is bound beside it; the same
+    // structural exclusion from brushTipCacheKey applies (constant, no UI).
+    const stretchBindings = ENGINE_SOURCE.split('uTipAlongStretch').length - 1
+    expect(stretchBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain(
+      'gl.uniform1f(p.u.uTipAlongStretch!, TIP_ALONG_STRETCH);',
+    )
+    // The tip's frame is the stroke's own direction, independent of the dab
+    // angle; the footprint/emboss keep uAxis.
+    const strokeAxisBindings = ENGINE_SOURCE.split('uTipStrokeAxis').length - 1
+    expect(strokeAxisBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain(
+      'gl.uniform2f(p.u.uTipStrokeAxis!, -Math.sin(this.tipStrokeAngle), Math.cos(this.tipStrokeAngle));',
+    )
+    // The curvature term is tip-only too: it cancels the per-dab across step
+    // on curves, and its effect scales with the brush radius.
+    const curvatureBindings = ENGINE_SOURCE.split('uTipCurvature').length - 1
+    expect(curvatureBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipCurvature!, this.tipCurvature);')
   })
 
   it('binds uTipRotation in drawStamp, lift and the bristle gather from the brush degrees', () => {

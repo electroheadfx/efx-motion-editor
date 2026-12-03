@@ -6,10 +6,14 @@
 // TEXTURED BRISTLE tip rides the stroke-anchored along axis —
 // `alongPx = uAlongPx - q.y * hw` (the minus is load-bearing: q.y·hw is
 // dab − arc, so the arc length is dab-invariant) — with the phase taken from
-// the record-derived seed instead of the per-dab hash. The shipped dab-space
-// mask parks a phase-locked bead at every dab: on a sparse-dab stroke
-// (tipMult 0.15) the mark fragments into dots at the dab cadence. The
-// anchored law removes the bead and draws continuous lanes.
+// the record-derived seed instead of the per-dab hash, and the along stretch
+// `L` (TIP_ALONG_STRETCH = 150): one tip height spans 2·L·hw px. L=1 is the
+// handoff's dash/projector regime (the tip repeats every 2·hw; the artist
+// rejected it live on 2026-12-03); the workbench's smooth thread lanes are
+// L≈100–300. The shipped dab-space mask parks a phase-locked bead at every
+// dab: on a sparse-dab stroke (tipMult 0.15) the mark fragments into dots at
+// the dab cadence. The anchored law removes the bead and draws continuous
+// lanes.
 //
 // The behavior cell is the re-staged spike-008 cell: `--scenario bristle-tip
 // --brush bristle-round --stroke-size 80 --size 1024 --texture probe/tip-ab
@@ -38,10 +42,11 @@
 //   BAR-CONTINUITY. At the behavior cell AND every ladder cell, on the
 //       corrected darkness instrument, the anchored arm's tipAlongRuns median
 //       AND max are >= the shipped arm's (no regression). The original 3x /
-//       100 px floor is WITHDRAWN: it was borrowed from spike 008's
-//       INVALIDATED L=150 fibre look, and this quick forbids L — at L=1 the
-//       tip's own dot duty legitimately paints 1-3 px runs. SHIPPED-DEFECT +
-//       BEAD-GONE carry the defect proof.
+//       100 px floor is WITHDRAWN: it was borrowed from the invalidated
+//       L=150 fibre-look measurement. The thread law ships L=150, so the
+//       anchored lanes are long by construction; the honest contract is
+//       "no worse than the shipped arm". SHIPPED-DEFECT + BEAD-GONE carry
+//       the defect proof.
 //   BAR-ACROSS (final, user-approved 2026-12-03). At every ladder cell the
 //       anchored across profile is NON-COLLAPSED — anchored tipBands > 0 AND
 //       anchored tipAcrossDuty > 0 — and the anchored/shipped duty ratio is
@@ -54,14 +59,14 @@
 //       behavior cell prints -54 %); UAT-1/UAT-2 judge the look and density.
 //       The behavior cell's across readings are printed, not barred (the plan
 //       scopes ACROSS to the size ladder).
-//   BAR-TIP-PERIOD. At every anchored cell where 2 x the echoed
-//       tipHalfWidthPx fits inside half the along-profile window (the
-//       maximum observable lag, floor(window/2)) the autocorrelation
-//       top-peak lag is within +/-25 % of 2 x tipHalfWidthPx — the motif
-//       repeats at the tip's own period (spike 008: "the motif repeats at
-//       2·hw instead of at the dab spacing"). Cells where it does not fit
-//       are recorded as unobservable WITH their echoed numbers; they are
-//       never silently passed.
+//   BAR-TIP-PERIOD. The motif period is 2·L·tipHalfWidthPx (L=150, the thread
+//       regime). At every anchored cell where that period fits inside half
+//       the along-profile window (the maximum observable lag, floor(window/2))
+//       the autocorrelation top-peak lag is within +/-25 % of it. At L=150 the
+//       period is far longer than every cell's stroke, so the cells are
+//       recorded as UNOBSERVABLE with their echoed numbers — never silently
+//       passed; the repeat-seam judgment is UAT-2's (the thread stretch
+//       carries the tip's along content through the whole stroke).
 //   BAR-REPLAY. Two identical anchored captures (gates tip-law-on-textured
 //       and tip-law-on-repeat, same operands) compared through
 //       `compare.mjs tip-law-on-textured --other tip-law-on-repeat` exit 0 —
@@ -147,7 +152,13 @@ const BEAD_GONE_CEILING = 0.5
  *  duty > 0 at every ladder cell; the anchored/shipped duty ratio is printed,
  *  never bounded (the shipped per-dab union is denser by design, spike 008).
  *  Band-count invariance and the +/-25 % duty bound are withdrawn. */
-/** BAR-TIP-PERIOD: the top-peak lag against 2 x the echoed half-width. */
+/** BAR-TIP-PERIOD: the top-peak lag against 2·L x the echoed half-width.
+ *  L mirrors the engine's TIP_ALONG_STRETCH (spike 008's thread regime: one
+ *  tip height spans 2·L half-widths; L=1 is the rejected dash/projector arm,
+ *  the workbench's smooth lanes are L≈100–300, default 150). At L=150 the
+ *  period is far longer than any stroke here, so the bar records the
+ *  unobservable cells with their numbers instead of silently passing. */
+const TIP_ALONG_STRETCH = 150
 const TIP_PERIOD_TOLERANCE = 0.25
 /** Mirrors probe.ts LINE_PROFILE_X0 / X1 — the along-profile window, in
  *  document-width fractions. The window length decides "fragments" and the
@@ -456,9 +467,10 @@ for (const cell of texturedCells) {
 
   // BAR-CONTINUITY (corrected): no regression on the corrected darkness
   // instrument — the anchored along runs (median AND max) must reach the
-  // shipped arm's. The original fragment/floor rule is withdrawn; see the
-  // header for why (the L=150 fibre look it was borrowed from is invalidated,
-  // and L is forbidden in this quick).
+  // shipped arm's. The original fragment/floor rule is withdrawn (it was
+  // borrowed from the invalidated fibre-look measurement); the thread law
+  // ships L=150, so the lanes are long and the honest contract is
+  // "no worse than the shipped arm".
   const shippedMedian = num(shippedArm.tipAlongRuns?.median)
   const shippedMax = num(shippedArm.tipAlongRuns?.max)
   const anchoredMedian = num(anchoredArm.tipAlongRuns?.median)
@@ -539,14 +551,14 @@ for (const { id, gate, report } of anchoredCells) {
     fail(`${id}: tipHalfWidthPx / width / topPeakLagPx / topPeakR is null (the tip-period bar cannot be read)`)
     continue
   }
-  const motif = 2 * halfWidth
+  const motif = 2 * TIP_ALONG_STRETCH * halfWidth
   const maxLag = Math.floor(windowPx / 2)
   if (motif > maxLag) {
     // Not observable at this cell: record the echoed numbers, never pass
     // silently.
     console.log(
-      `BAR-TIP-PERIOD ${pad(id, 9)} UNOBSERVABLE: 2 x halfW ${fixed(motif)} px > max observable lag ${maxLag} px ` +
-        `(window ${windowPx} px; top peak ${topLag} px @ ${fixed(topR, 4)})`,
+      `BAR-TIP-PERIOD ${pad(id, 9)} UNOBSERVABLE: 2·L·halfW (L=${TIP_ALONG_STRETCH}) ${fixed(motif)} px > ` +
+        `max observable lag ${maxLag} px (window ${windowPx} px; top peak ${topLag} px @ ${fixed(topR, 4)})`,
     )
     continue
   }
@@ -557,8 +569,8 @@ for (const { id, gate, report } of anchoredCells) {
   )
   if (!(delta <= TIP_PERIOD_TOLERANCE * motif)) {
     fail(
-      `${id}: ${gate} topPeakLagPx ${topLag} is outside +/-${TIP_PERIOD_TOLERANCE * 100} % of 2 x ` +
-        `tipHalfWidthPx ${fixed(motif)} px — the motif must repeat at the tip's own period`,
+      `${id}: ${gate} topPeakLagPx ${topLag} is outside +/-${TIP_PERIOD_TOLERANCE * 100} % of ` +
+        `2·L·tipHalfWidthPx (L=${TIP_ALONG_STRETCH}) ${fixed(motif)} px — the motif must repeat at the tip's own period`,
     )
   }
 }

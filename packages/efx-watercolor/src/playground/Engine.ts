@@ -390,6 +390,15 @@ const RELIEF_SMOOTH_DEADBAND = 1e-4;
  */
 const BRISTLE_BODY_ALPHA_FLOOR = 0.5;
 
+/**
+ * quick 261203-h8x follow-up (spike 008's thread regime): the tip's along
+ * stretch. One tip height spans 2·L·half-widths. L=1 is the handoff's
+ * dash/projector regime (the tip repeats every 2·hw); L≈100–300 gives the
+ * smooth threads the workbench measured (its default 150). Fixed constant:
+ * the artist's quick forbids a new UI; a different L is a one-line change.
+ */
+const TIP_ALONG_STRETCH = 150;
+
 // 61-04: `w` is the per-sample width factor (VEC-03). It rides the queued
 // sample — never a mutable engine field — so a sample can only ever be
 // stamped at its own width, even when the queue drains late. 1 = today's
@@ -640,6 +649,13 @@ export class WatercolorEngine {
   private refVisible = true;
   private lastDir: [number, number] = [1, 0];      // direction of the last stroke, for the first dab
   private lastAngle = 0;                            // tip angle shown by the hover cursor
+  private tipStrokeAngle = 0;                       // the stroke's own direction (rad), for the anchored tip frame
+  private tipCurvature = 0;                         // the stroke's turning rate (1/doc heights), tip-only
+  private tipPrevDirAngle = Number.NaN;             // previous dab's stroke direction (rad)
+  private tipPrevTravelled = Number.NaN;            // previous dab's arc (doc heights)
+  private tipFrameExact = false;                    // the trace supplies the analytic tangent/curvature for this stamp
+  private tipExactAngle = 0;                        // analytic stroke tangent (rad)
+  private tipExactCurvature = 0;                    // analytic turning rate (1/doc heights)
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -3334,6 +3350,22 @@ export class WatercolorEngine {
     const x0 = s.x, y0 = s.y, pr0 = s.pr;
     const approx = Math.hypot((qx - x0) * aspect, qy - y0) + Math.hypot((ex - qx) * aspect, ey - qy);
     if (approx < 1e-7) return;
+    // quick 261203-h8x: the exact tip frame for this segment's stamps — the
+    // quadratic's analytic tangent and signed curvature (aspect-corrected
+    // space). No extra draws: it replaces the lagging finite difference on
+    // accelerated curves and keeps the big-brush edge lanes in step.
+    const setExactTipFrame = (u: number) => {
+      const ox = qx - x0, oy = qy - y0;
+      const ix = ex - qx, iy = ey - qy;
+      const dxu = 2 * (1 - u) * ox + 2 * u * ix;
+      const dyu = 2 * (1 - u) * oy + 2 * u * iy;
+      const X = dxu * aspect, Y = dyu;
+      const d2x = 2 * (ix - ox) * aspect, d2y = 2 * (iy - oy);
+      const denom = Math.pow(X * X + Y * Y, 1.5);
+      this.tipExactAngle = Math.atan2(Y, X);
+      this.tipExactCurvature = denom > 1e-12 ? (X * d2y - Y * d2x) / denom : 0;
+      this.tipFrameExact = true;
+    };
     // 61-04: the width factor ramps from the previous sample's factor to this
     // one's across the segment; spacing derives from the radius it scales, so
     // a wider stroke keeps the same wash density instead of streaking.
@@ -3394,7 +3426,9 @@ export class WatercolorEngine {
           // distance at all: end this segment's loop. The negated-positive
           // form also rejects NaN.
           if (!(spacing > 0)) break;
+          setExactTipFrame((i - 1) / n);
           this.stampScripted(s, px, py, p, vx, vy, 1, 0, this.widthFactorAt(s, (i - 1) / n), (i - 1) / n, amountScale);
+          this.tipFrameExact = false;
           s.carry = 0;
           continue;
         }
@@ -3402,7 +3436,9 @@ export class WatercolorEngine {
         s.carry = 0;
         const t = pos / len;
         const fraction = (i - 1 + t) / n;
+        setExactTipFrame(fraction);
         this.stampScripted(s, px + (cx - px) * t, py + (cy - py) * t, p, vx, vy, 1, 0, this.widthFactorAt(s, fraction), fraction, amountScale);
+        this.tipFrameExact = false;
       }
       s.carry += len - pos;
       s.travelled += len;
@@ -3677,6 +3713,30 @@ export class WatercolorEngine {
   private eachDab(s: Stroke, x: number, y: number, r: number, fn: (x: number, y: number, r: number, angle: number) => void) {
     const b = this.brush;
     const aspect = this.dw / this.dh;
+    // quick 261203-h8x follow-up: the anchored tip's frame is the STROKE'S OWN
+    // direction — the brush-rotated dab angle (follow/fixed angle, pen tilt,
+    // jitter) only shapes the footprint/emboss, never the tip lanes. The
+    // direction's turning rate feeds the across correction; its per-dab
+    // across error grows with the brush radius, so big brushes need it most.
+    const dirLen = Math.hypot(s.dx, s.dy);
+    if (dirLen > 1e-6) {
+      const dir = Math.atan2(s.dy, s.dx);
+      this.tipStrokeAngle = dir;
+      const dA = s.travelled - this.tipPrevTravelled;
+      if (dA > 1e-6 && Number.isFinite(this.tipPrevDirAngle)) {
+        let da = dir - this.tipPrevDirAngle;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        this.tipCurvature = da / dA;
+      }
+      this.tipPrevDirAngle = dir;
+      this.tipPrevTravelled = s.travelled;
+    }
+    // The trace knows the exact quadratic, so its stamps carry the analytic
+    // tangent/curvature — finer than any finite difference at no GPU cost.
+    if (this.tipFrameExact) {
+      this.tipStrokeAngle = this.tipExactAngle;
+      this.tipCurvature = this.tipExactCurvature;
+    }
     for (let i = 0; i < b.dabs; i++) {
       let dx = x, dy = y, dr = r;
       if (b.scatter > 0) {
@@ -4367,6 +4427,13 @@ export class WatercolorEngine {
     // the texture), so every existing stroke keeps the shipped dab-space law.
     // Not part of `brushTipCacheKey`: the tip bytes never change.
     gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);
+    gl.uniform1f(p.u.uTipAlongStretch!, TIP_ALONG_STRETCH);
+    // The anchored tip samples in the STROKE frame, not the brush-rotated dab
+    // frame: a follow/fixed angle, pen tilt or angle jitter rotates `uAxis` per
+    // dab, which sheared the tip's lanes into a fan on curves. The footprint,
+    // emboss and bristle laws keep `uAxis`; only the tip mask reads this.
+    gl.uniform2f(p.u.uTipStrokeAxis!, -Math.sin(this.tipStrokeAngle), Math.cos(this.tipStrokeAngle));
+    gl.uniform1f(p.u.uTipCurvature!, this.tipCurvature);
     // 261119-pod (§3.3): the smear's three sources on the free units 5/6/7 —
     // the pre-dab snapshot's two attachments and the last-touch field. The
     // gather has ONE wetness law, so no A/B mode rides this program. `uSmear`

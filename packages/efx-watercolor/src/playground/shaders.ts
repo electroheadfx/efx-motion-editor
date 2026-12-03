@@ -1277,6 +1277,20 @@ uniform float uTipMix;
 // quick 261203-h8x: the textured-tip law's arm. 0 = the shipped dab-space tip
 // (the expressions below run verbatim); 1 = the stroke-anchored along axis.
 uniform float uTipStrokeAnchored;
+// Spike 008's thread regime: one tip height spans 2·uTipAlongStretch half-widths.
+// L=1 is the "short flat dashes" handoff regime; the workbench's smooth threads
+// were measured at L≈100–300 (default 150). Fixed constant — no new UI.
+uniform float uTipAlongStretch;
+// The stroke's own normal (unit, doc frame), bound independently of the dab
+// angle: the anchored tip samples in this frame so a brush rotation, pen tilt
+// or angle jitter never fans its lanes. Only tipMask reads it; the footprint,
+// emboss and bristle laws keep uAxis.
+uniform vec2 uTipStrokeAxis;
+// The stroke's turning rate (1/doc heights). On a curve the dab normal at the
+// dab's arc differs from the pixel's; the across offset is over-read by
+// κ·(along offset)²/2, a per-dab step that grows with the brush radius. The
+// tip-only correction below cancels it (κ·r ∝ the brush size).
+uniform float uTipCurvature;
 // 2026-11-20 (the artist's pen end block): 1 when this dab is a catch-up
 // impression — the pointer stopped, so no next dab follows to cover its
 // trailing half. Its cap must fade BOTH halves; a running dab (0) keeps the
@@ -1306,15 +1320,27 @@ float tipMask(vec2 uv){
     float th = uRough * 0.45;
     return smoothstep(th, th + 0.5, t);
   }
-  // Stroke-anchored along axis: q.y·hw = dab − arc, so the dab-invariant arc
-  // length is uAlongPx − q.y·hw. (The shipped fiber laws use '+': 2·dab − arc.)
+  // The tip samples in the STROKE's own frame (uTipStrokeAxis), not the
+  // brush-rotated dab frame: a follow/fixed angle, pen tilt or angle jitter
+  // rotates q per dab and shears the lanes into a fan on curves.
+  vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
+  // Curvature correction (tip only): the dab-normal across over-reads the
+  // pixel's true across at its own arc by κ·(along)²/2. Cancel it here; the
+  // term is proportional to the radius, so big brushes keep the same lanes.
+  float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;
+  // Stroke-anchored along axis: qs.y·hw = dab − arc, so the dab-invariant arc
+  // length is uAlongPx − qs.y·hw. (The shipped fiber laws use '+': 2·dab − arc.)
   float hw = max(uHalfWidthPx, 1.0);
-  float alongPx = uAlongPx - q.y * hw;
+  float alongPx = uAlongPx - qs.y * hw;
+  // The thread regime: one tip height spans 2·L·hw px, pushing the tip's own
+  // along repeat out of the stroke. L=1 repeats every 2·hw — the dash/projector
+  // regime the artist rejected; the workbench's smooth lanes are L≈100–300.
+  float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);
   // Per-stroke phase, not the per-dab hash. Across is bounded (inscribed disc);
   // along is free.
   vec2 suv = vec2(
-    q.x * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10,
-    alongPx / (2.0 * hw) + fract(uDisplaceSeed.y * 0.0773));
+    acrossX * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10,
+    along * 0.5 + 0.5 + fract(uDisplaceSeed.y * 0.0773));
   float t = texture(uTip, fract(suv)).r;
   float th = uRough * 0.45;
   return smoothstep(th, th + 0.5, t);
