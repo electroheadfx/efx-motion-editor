@@ -221,6 +221,9 @@ export function aquarelleStrokeFromScriptEvent(
     ...(engine.textureRotation !== undefined
       ? { textureRotation: engine.textureRotation }
       : {}),
+    // quick 261203-h8x: the stroke-anchored tip marker rides the same law —
+    // a copied stroke must replay the tip motif it was painted with.
+    ...(engine.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
   };
 }
 

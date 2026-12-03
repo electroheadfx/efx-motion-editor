@@ -1218,6 +1218,9 @@ export function cloneAquarelleStrokeForDuplicate(
     // quick 261128-pfd: a duplicated Cmd-held smoothing stroke must stay a
     // smoothing stroke; absent stays absent (the vectorDrawn precedent).
     ...(stroke.smoothRelief === true ? { smoothRelief: true as const } : {}),
+    // quick 261203-h8x: a duplicated textured stroke keeps the stroke-anchored
+    // tip motif; absent stays absent (same conditional-spread law).
+    ...(stroke.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
   };
 }
 

@@ -628,6 +628,9 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
   // quick 261130-rvr: the visibility marker rides the same present-must-be-
   // true rule; absent means visible and stays absent.
   if (value.hidden !== undefined && value.hidden !== true) return false;
+  // quick 261203-h8x: the stroke-anchored tip marker rides the same present-
+  // must-be-true rule; absent means the shipped bag and stays absent.
+  if (value.tipStrokeAnchored !== undefined && value.tipStrokeAnchored !== true) return false;
   return true;
 }
 

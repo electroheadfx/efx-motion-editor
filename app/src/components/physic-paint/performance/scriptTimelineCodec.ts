@@ -9,14 +9,15 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v5 packed binary (61-05; textureId in 63-15; textureRotation in
-//     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr) —
+//  2. AQTL v6 packed binary (61-05; textureId in 63-15; textureRotation in
+//     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
+//     stroke-anchored tip marker in quick 261203-h8x) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
-//     point records, the vector path block, the texture axis and the
-//     visibility marker.
+//     point records, the vector path block, the texture axis, the
+//     visibility marker and the tip-law marker.
 //
 //  HEADER (24 bytes):
-//    magic 'AQTL' (4) | u16 version=5 | u16 flags=0 | u32 eventCount |
+//    magic 'AQTL' (4) | u16 version=6 | u16 flags=0 | u32 eventCount |
 //    u32 totalPointCount | u32 bodyByteLength | u32 reserved=0
 //  bodyByteLength counts the bytes AFTER the header, so
 //  bodyByteLength + 24 must equal the buffer length (no trailing bytes).
@@ -39,7 +40,9 @@
 //      presence + u16-length UTF-8 textureId (63-15), then u8 textureRotation
 //      presence + i16 hundredths of a degree (quick 261116-inu), then u8
 //      hidden presence (quick 261130-rvr; present must be `true`, absent
-//      means visible). The AQTL body
+//      means visible), then u8 tipStrokeAnchored presence (quick
+//      261203-h8x; present must be `true`, absent means the shipped bag).
+//      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
 //    Vector block (61-05 / 61-30 / 261111-wd6 / 62-UAT / 261124-1d7), AFTER
@@ -79,7 +82,9 @@
 //      express — a ninth marker must bump the format, not claim a value.
 //      The ninth marker (the hidden presence byte, quick 261130-rvr) did
 //      exactly that: it bumped the format to v5 and lives in its own byte
-//      AFTER textureRotation, never in this flags byte.
+//      AFTER textureRotation, never in this flags byte. The tenth marker
+//      (the tipStrokeAnchored presence byte, quick 261203-h8x) bumped the
+//      format to v6 and sits in its own byte right after hidden.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -100,12 +105,15 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v5 is the ONE encoded version. The decoder reads v3, v4 and
-//  v5: v4 is the hidden-less predecessor whose only wire difference is the
-//  absent `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both
-//  that byte and the `engine.textureRotation` presence byte (quick
+//  VERSION LAW: v6 is the ONE encoded version. The decoder reads v3, v4, v5
+//  and v6: v5 is the tip-anchored-less predecessor whose only wire
+//  difference is the absent `engine.tipStrokeAnchored` presence byte (quick
+//  261203-h8x); v4 is the hidden-less predecessor whose only wire difference
+//  is the absent `engine.hidden` presence byte (quick 261130-rvr); v3 lacks
+//  both that byte and the `engine.textureRotation` presence byte (quick
 //  261116-inu). Snapshots saved before those quicks still carry the older
-//  bodies. Reading v3/v4 is not a migration — the next save re-encodes as v5.
+//  bodies. Reading v3/v4/v5 is not a migration — the next save re-encodes
+//  as v6.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -128,16 +136,16 @@ import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (261130-rvr: v5). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 5;
+/** The binary version this module always encodes (261203-h8x: v6). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 6;
 
 /**
- * Versions this decoder reads. v4 differs from v5 by exactly the absent
- * hidden presence byte and v3 by the absent rotation byte too, so
- * version-aware branches read them; the encoder still writes v5, upgrading
- * the body on the next save.
+ * Versions this decoder reads. v5 differs from v6 by exactly the absent
+ * tip-anchored presence byte, v4 by the absent hidden presence byte and v3
+ * by the absent rotation byte too, so version-aware branches read them; the
+ * encoder still writes v6, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6]);
 
 /** Rotation hundredths: the AQTL body's ONLY degree→wire conversion. */
 const ROTATION_HUNDREDTHS_MAX = 18000;
@@ -840,6 +848,19 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u8(1);
   }
 
+  // quick 261203-h8x: the stroke-anchored tip marker rides the same
+  // present-must-be-true law as hidden: absent stays absent (0 marker), a
+  // non-true value is refused before any byte so a tampered body never
+  // encodes a truthy-but-not-true state.
+  const tipStrokeAnchored = engine.tipStrokeAnchored;
+  if (tipStrokeAnchored === undefined) {
+    writer.u8(0);
+  } else if (tipStrokeAnchored !== true) {
+    fail('invalid-value', 'engine.tipStrokeAnchored must be true when present');
+  } else {
+    writer.u8(1);
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1160,6 +1181,14 @@ function decodeStroke(reader: BinaryReader, version: number): {
     hidden = reader.presence('engine.hidden');
   }
 
+  // quick 261203-h8x: the stroke-anchored tip marker. v5 bodies predate the
+  // field — no presence byte, an unmarked stroke. Absence stays absent so a
+  // plain stroke never gains a `tipStrokeAnchored: undefined` residue.
+  let tipStrokeAnchored = false;
+  if (version >= 6) {
+    tipStrokeAnchored = reader.presence('engine.tipStrokeAnchored');
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1189,6 +1218,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(vector.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
     ...(vector.smoothRelief === true ? { smoothRelief: true as const } : {}),
     ...(hidden ? { hidden: true as const } : {}),
+    ...(tipStrokeAnchored ? { tipStrokeAnchored: true as const } : {}),
   };
 
   return {

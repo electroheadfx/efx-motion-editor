@@ -45,6 +45,7 @@ import {
   BRUSH_PRESETS,
   DEFAULT_MEDIUM_ID,
   brushGroupOf,
+  isTexturedBristleResponse,
   mediumById,
   resolveMask,
   type MediumId,
@@ -1450,6 +1451,11 @@ export function buildAquarelleStrokePayload(
     // quick 261116-inu: same conditional law for the recorded rotation.
     ...(snap.textureRotation !== undefined
       ? { textureRotation: snap.textureRotation }
+      : {}),
+    // quick 261203-h8x: the record-time snapshot carries the tip-law marker
+    // whenever the selected textured bristle response anchors its tip.
+    ...(snap.textureId !== null && isTexturedBristleResponse(snap.brushId, snap.textureId)
+      ? { tipStrokeAnchored: true as const }
       : {}),
     timestamp: 0,
     ...extra,
@@ -2863,6 +2869,10 @@ export function restoreAquarelleRecordTimeline(
     // gains a stray key. The marker is render input only; the geometry,
     // seeds and colour below are untouched by it.
     const hidden = engine.hidden === true ? true : undefined;
+    // quick 261203-h8x: the stroke-anchored tip marker rides the same
+    // conditional law, so a reopened textured stroke replays the tip motif
+    // and a plain stroke never gains the key. Render input only.
+    const tipStrokeAnchored = engine.tipStrokeAnchored === true ? true : undefined;
     const stroke: AquarelleStroke = {
       tool: engine.tool,
       color: engine.color,
@@ -2892,6 +2902,7 @@ export function restoreAquarelleRecordTimeline(
       ...(textureId !== undefined ? { textureId } : {}),
       ...(textureRotation !== undefined ? { textureRotation } : {}),
       ...(hidden !== undefined ? { hidden } : {}),
+      ...(tipStrokeAnchored !== undefined ? { tipStrokeAnchored } : {}),
     };
     const entry = toStudioStroke(stroke);
     payloadTimeline.push(entry);
@@ -3141,6 +3152,9 @@ export function getRecordedAquarellePayload(
     ...(stroke.textureRotation !== undefined
       ? { textureRotation: stroke.textureRotation }
       : {}),
+    // quick 261203-h8x: the PlayScript fallback seam carries the recorded tip
+    // marker beside the texture, so a bake replays the motif the user painted.
+    ...(stroke.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
     mutationId: stroke.mutationId,
     diffusionFrames: stroke.diffusionFrames,
     timestamp: stroke.timestamp,

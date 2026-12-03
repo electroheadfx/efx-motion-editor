@@ -4529,6 +4529,9 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       ...(stored?.textureRotation !== undefined
         ? { textureRotation: stored.textureRotation }
         : {}),
+      // quick 261203-h8x: the recorded tip marker is copied beside the stored
+      // texture, so a Play-script bake replays the tip motif the user painted.
+      ...(stored?.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
       // 56-11: prefer the recorded aquarelle stroke's own points (the live
       // surface is the record source of truth). Fall back to the script's
       // points only when no aquarelle stroke was recorded for this id.
