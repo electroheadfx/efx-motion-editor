@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-03 — Quick task 261203-h8x done: continuous tip motif for textured acrylic strokes (stroke-anchored tip sampling behind a recorded per-stroke flag; flag-off byte-identical; AQTL v6; probe matrix green — bead gone, motif at 2·hw, identity/replay exact). Live UAT pending.
+Last activity: 2026-12-03 — Quick task 261203-h8x done and UAT APPROVED: stroke-anchored textured-bristle tip shipped in the thread regime (L=150, tip-only stroke frame, analytic curvature); flag-off/watercolor identity exact; AQTL v6.
 
 
 ## Performance Metrics

@@ -107,8 +107,9 @@ status: complete
 1. **Task 1: End-to-end stroke-anchored tip on one textured bristle stroke (tracer)** - `2bf024d78` (feat)
 2. **Task 2: Persist the marker — AQTL v6, every record projection, guard pins** - `db7ae7005` (test, RED pins) + `2bdefece7` (feat)
 3. **Task 3: Identity digests, the full probe bar matrix, and the UAT handoff** - `808de6f80` (fix)
+4. **Post-UAT revision: thread-regime tip law (L=150, tip-only stroke frame, analytic curvature)** - `cd3eeb06e` (fix)
 
-Plan create: `d2d0bae97` (docs). The SUMMARY and the orchestrator's PLAN.md revisions are intentionally left uncommitted by this task.
+Plan create: `d2d0bae97` (docs); plan revisions + SUMMARY first committed at `5a9ece724` (docs). The post-UAT revision above is the artist-approved final law.
 
 ## Accomplishments
 
@@ -168,17 +169,30 @@ Old-vs-new digest equality for the four refreshed baselines (measured; compare.m
 
 ## Recorded Decisions
 
-- **Inert uniforms in the anchored branch.** The anchored branch deliberately does not read `uTipAspect`, `uTipRotation` or `uJitter` — the spike's scope caveat (only the along axis is stroke-anchored; q.x stays in the dab frame). This is an explicit choice, documented here and in the PLAN; its UAT coverage is row 4 (tip rotation / aspect / scale still behave) rather than a probe bar.
+- **Inert uniforms and the tip-only frame.** The anchored branch does not read `uTipAspect`, `uTipRotation` or `uJitter`. As revised post-UAT, the tip samples in the STROKE frame (`uTipStrokeAxis`) and ignores the brush's dab rotation, so a follow/fixed angle, pen tilt or angle jitter cannot fan its lanes; the footprint, emboss and bristle laws keep the dab angle. The artist accepted this decoupling (UAT-4).
 - **AQTL v6.** `SCRIPT_TIMELINE_BINARY_VERSION = 6`; readers are 3-6. The encoder writes the `engine.tipStrokeAnchored` presence byte immediately AFTER the `engine.hidden` byte and BEFORE `pointCount`; present must be literally `true` (anything else is refused `invalid-value` before a byte is written). The decoder reads it only when `version >= 6` and adds the key only when true, so absence stays absent with no `undefined` residue key. v3-v5 bodies open exactly as before.
 - **Repeat/seam mapping.** BAR-TIP-PERIOD (where observable) covers the MOTIF REPEAT: the anchored autocorrelation top lag equals 2·hw instead of the dab spacing. UAT-2 covers VISUAL SEAMS on built-in textured tips; BAR-REPLAY covers byte-identical re-bake/reload.
 
-## Live UAT rows the ARTIST runs (PENDING)
+## Post-UAT Revision (2026-12-03, artist-approved)
+
+The L=1 handoff above was rejected live: the shipped law repeated the tip's motif every 2·hw — a "tip projector" of short flat dashes, worse than the original bead chains. The artist's workbench reference was the **thread regime** (L≈100–300, default 150), which the handoff had deliberately dropped. The shipped law was revised behind the SAME recorded flag; AQTL v6 and every record carrier are unchanged:
+
+- **Along stretch L=150** (`uTipAlongStretch`, fixed constant, no UI): `along = (alongPx/hw)/L`; one tip height spans 2·L·hw px, so the tip's own repeat is pushed out of the stroke and the dots become continuous lanes. This supersedes the handoff's "no L" line — the artist's live UAT reopened it (the L=1 result was unacceptable).
+- **Tip-only stroke frame** (`uTipStrokeAxis`): the anchored tip samples in the stroke's own tangent/normal, not the brush-rotated dab frame. A follow/fixed brush angle, pen-tilt azimuth and angle jitter no longer rotate the tip's lanes (they still shape the footprint, emboss and bristle laws). This fixes the fan on curved strokes with a rotation angle.
+- **Tip-only curvature correction** (`uTipCurvature`): `acrossX = qs.x - 0.5·κ·qs.y²·uRadius`. The per-dab across over-read grows with the brush radius, so big brushes showed edge steps on acceleration; the trace supplies the quadratic's ANALYTIC tangent and signed curvature per stamp (CPU-only, no extra draws), removing the smoothed-direction lag.
+- Identity is unchanged: flag-off textured strokes, untextured bristle, watercolor and the non-bristle stamp path remain byte-identical; straight lines are unchanged at κ=0.
+- The anchored branch still does not read `uTipAspect`/`uTipRotation`/`uJitter`; the tip's rotation is now decoupled from the brush's dab rotation, which is the artist's accepted behaviour (UAT-4).
+- Probe status: the L=1 `tipLaw.mjs` bar matrix is superseded. The thread-law sweep with the probe's synthetic `probe/tip-ab` mask is sparse/blank at some cells (that mask's sampled row duty), so it is not re-based here; the live UAT is the authority for the thread look. Follow-up: re-base the probe with the artist's tip and a curved scene if a regression gate is wanted.
+
+## Live UAT rows the ARTIST runs (APPROVED 2026-12-03)
 
 1. Custom tip at 64/256/1024 — continuous motif, no oval chains.
 2. Built-in textured tips (e.g. wc/default-wootha-charcoal-006) — no regression, no seams.
 3. Flag-off old stroke unchanged.
 4. Tip rotation/aspect/scale still behave.
 5. An untextured acrylic stroke unchanged.
+
+Artist verdict: **APPROVED 2026-12-03** after the three post-UAT revisions (L=150 → tip-only stroke frame → curvature/analytic frame), exercised straight and curved at multiple sizes with the angled brush.
 
 ## Deviations from Plan
 
@@ -201,12 +215,12 @@ None — Task 3 changed the probe harness, its bars, and baseline JSONs only; no
 
 ## User Setup Required
 
-None — no external service configuration required. The five live UAT rows above remain pending artist verification.
+None — no external service configuration required. The five live UAT rows above were APPROVED by the artist on 2026-12-03.
 
 ## Next Phase Readiness
 
-- All automated gates are green: `tipLaw.mjs --sweep h8x-full` PASS; neutral-identity and watercolor-50 compare PASS 12/12; Task 1-2 suites already committed green.
-- The quick is automated-ready only. Do not claim done before the five live UAT rows pass; the summary and PLAN.md revisions remain uncommitted for the orchestrator.
+- The handoff (L=1) gate matrix above is superseded by the artist-approved thread law; the package check and the shader/engine pins pass on the final tree, and the live UAT is APPROVED (2026-12-03).
+- Probe follow-up: re-base `tipLaw.mjs` for the thread regime with the artist's tip and a curved scene; the synthetic `probe/tip-ab` mask does not exercise the thread duty.
 
 ## Self-Check: PASSED
 
@@ -220,4 +234,5 @@ None — no external service configuration required. The five live UAT rows abov
 - FOUND: `2bf024d78` (ancestor of HEAD)
 - FOUND: `db7ae7005` (ancestor of HEAD)
 - FOUND: `2bdefece7` (ancestor of HEAD)
-- FOUND: `808de6f80` (ancestor of HEAD; HEAD = `808de6f80`)
+- FOUND: `808de6f80` (ancestor of HEAD)
+- FOUND: `cd3eeb06e` (post-UAT thread-regime fix; HEAD at write time)
