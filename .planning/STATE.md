@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-02T17:37:08.927Z"
+last_updated: "2026-12-03T12:53:41.776Z"
 last_activity: 2026-12-02
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: 670f5126ccc5d0b20af7545a129e8130032f6257
+state_head: 808de6f80fae630b371940c7185b42baeaa3bda1
 progress:
   total_phases: 2
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-02 — Quick task 261202-m70 done: Studio brush responses (Water top bar, per-tool + per-response session memory, saved user responses in home + .mce, six acrylic defaults). Automated verification 7/7 must-haves; 5 code-review findings fixed (CR-01 boot scan shape, WR-01 valid-row mutation answers, WR-02 code-point name cap, IN-01/02). Live UAT APPROVED by the artist (7/7 rows); UAT follow-ups landed (Pen 1B defaults, centered Save modal, user-response badge thumb, latest artist thumbnails, Settings entry below Import tip).
+Last activity: 2026-12-03 — Quick task 261203-h8x done: continuous tip motif for textured acrylic strokes (stroke-anchored tip sampling behind a recorded per-stroke flag; flag-off byte-identical; AQTL v6; probe matrix green — bead gone, motif at 2·hw, identity/replay exact). Live UAT pending.
 
 
 ## Performance Metrics
@@ -764,6 +764,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261202-gjj | Bump xstate 6.0.0-beta.1 → 6.0.0-beta.7 at every live pin (manifest, REL-01 baseline, skill prose, lockfile) in one atomic commit; preact confirmed already at 11.2.0, no change | 2026-12-02 | c4a39730f | [261202-gjj-bump-xstate-to-6-0-0-beta-7-and-confirm-](./quick/261202-gjj-bump-xstate-to-6-0-0-beta-7-and-confirm-/) |
 | 261202-gwp | Fix flaky physicPaintBridge full-suite test: pre-warm mocked event module, fake-clock the 15 s bounded wait in the three brush-import round-trip tests, stub unregisterListener (test-only) | 2026-12-02 | 98a9be5d6 | [261202-gwp-fix-the-flaky-physicpaintbridge-full-sui](./quick/261202-gwp-fix-the-flaky-physicpaintbridge-full-sui/) |
 | 261202-m70 | Studio brush responses: Water top bar, session memory, saved user responses, six acrylic defaults — UAT approved | 2026-12-02 | f6b9447dc | [261202-m70-studio-brush-responses-water-top-bar-con](./quick/261202-m70-studio-brush-responses-water-top-bar-con/) |
+| 261203-h8x | Continuous tip motif for textured acrylic strokes | 2026-12-03 | 808de6f80 | [261203-h8x-continuous-tip-motif-for-textured-acryli](./quick/261203-h8x-continuous-tip-motif-for-textured-acryli/) |
 
 ## Roadmap Evolution
 
