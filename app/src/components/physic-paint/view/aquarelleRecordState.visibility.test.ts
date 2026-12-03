@@ -18,6 +18,7 @@
 //  counts as painted and nothing is deleted.
 // ============================================================
 
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   type AquarellePayloadEvent,
@@ -25,6 +26,7 @@ import {
   type AquarelleStroke,
   isAquarelleDryEvent,
 } from '@efxlab/efx-watercolor/payload';
+import { aquarelleStrokeFromScriptEvent } from '../roto/physicsPaintRotoDuplicateScript';
 import {
   aquarelleStrokesRevision,
   emitAquarelleDry,
@@ -292,5 +294,79 @@ describe('261130-rvr persistence round-trip', () => {
     expect(entryIndexOf(events, visible)).toBeGreaterThanOrEqual(0);
     expect(isAquarelleEventRenderVisible(strokeEntryAt(events, hidden))).toBe(false);
     expect(isAquarelleEventRenderVisible(strokeEntryAt(events, visible))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// quick 261203-h8x — the stroke-anchored tip marker rides the same record
+// carriers as the visibility marker: the record stroke, the payload timeline
+// entry, the AQTL body (v6) and the reopen restore. Absent stays absent.
+// ---------------------------------------------------------------------------
+
+describe('quick 261203-h8x stroke-anchored tip marker persistence', () => {
+  it('a marker-bearing stroke survives AQTL save/decode and the reopen restore', () => {
+    const anchored = 77071;
+    const plain = 77072;
+    recordAquarelleStroke(anchored, {
+      ...stroke(anchored),
+      brushId: 'bristle-round',
+      textureId: 'probe/tip-ab',
+      tipStrokeAnchored: true,
+    });
+    recordAquarelleStroke(plain, stroke(plain));
+
+    // Save: the recorded timeline through the AQTL codec (now v6).
+    const bytes = encodeScriptTimelineBinary(getRecordedAquarellePayloadTimeline());
+    const saved = decodeScriptTimelineBinary(bytes);
+
+    // Reopen: the decoded timeline seeds the record state.
+    restoreAquarelleRecordTimeline(saved);
+
+    const restored = getRecordedAquarelleStroke(anchored)!;
+    expect(restored.tipStrokeAnchored).toBe(true);
+    expect(restored.textureId).toBe('probe/tip-ab');
+    expect('tipStrokeAnchored' in getRecordedAquarelleStroke(plain)!).toBe(false);
+
+    // The re-projection carries the marker into the payload — the record
+    // source every replay and the next save read from.
+    const events = getRecordedAquarellePayloadTimeline();
+    expect(strokeEntryAt(events, anchored).engine.tipStrokeAnchored).toBe(true);
+    expect(strokeEntryAt(events, anchored).engine.textureId).toBe('probe/tip-ab');
+    expect('tipStrokeAnchored' in strokeEntryAt(events, plain).engine).toBe(false);
+  });
+
+  it('the roto Duplicate script projection copies the marker, plain events gain none', () => {
+    const anchored = 77081;
+    const plain = 77082;
+    recordAquarelleStroke(anchored, {
+      ...stroke(anchored),
+      brushId: 'bristle-round',
+      textureId: 'probe/tip-ab',
+      tipStrokeAnchored: true,
+    });
+    recordAquarelleStroke(plain, stroke(plain));
+    const events = getRecordedAquarellePayloadTimeline();
+
+    const anchoredCopy = aquarelleStrokeFromScriptEvent(strokeEntryAt(events, anchored), 42);
+    expect(anchoredCopy.tipStrokeAnchored).toBe(true);
+    expect(anchoredCopy.textureId).toBe('probe/tip-ab');
+    expect(anchoredCopy.playFrame).toBe(42);
+
+    const plainCopy = aquarelleStrokeFromScriptEvent(strokeEntryAt(events, plain), 42);
+    expect('tipStrokeAnchored' in plainCopy).toBe(false);
+  });
+
+  it('the Play-script engine rebuild copies the marker beside the stored texture', () => {
+    // `aquarelleEventsFromScript` is module-private and reachable only through
+    // heavy controller ports; pin its engine rebuild structurally (the
+    // engineTipIdentity.test.ts idiom) so the stored-marker spread can never
+    // be dropped from the replay projection.
+    const source = readFileSync(
+      new URL('../roto/physicsPaintRotoPlayScriptController.ts', import.meta.url),
+      'utf8',
+    );
+    expect(source).toContain(
+      '...(stored?.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {})',
+    );
   });
 });

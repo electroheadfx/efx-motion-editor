@@ -38,6 +38,7 @@ import {
   bumpAquarellePaintSeedSaltsForFrame,
   bumpAquarelleStrokesRevision,
   clearAquarelleStrokeDeletion,
+  cloneAquarelleStrokeForDuplicate,
   deleteAquarelleStrokesFromScript,
   emitAquarelleDry,
   getAquarelleEventsForFrame,
@@ -1934,6 +1935,29 @@ describe('261031-euf selectable listing metadata', () => {
     expect(plain.stackTotal).toBe(2);
     expect(relief.bounds).toEqual(plain.bounds);
     expect(relief.color).toBe(plain.color);
+  });
+
+  // quick 261203-h8x: the Duplicate clone copies the stroke-anchored tip
+  // marker exactly where it copies smoothRelief — a marker-bearing stroke
+  // keeps it (with its texture), a plain stroke gains no key.
+  it('the Duplicate clone carries the stroke-anchored tip marker, absent stays absent', () => {
+    const anchored: AquarelleStroke = {
+      ...stroke({ points: [point(0.3, 0.4)], playFrame: 960 }),
+      brushId: 'bristle-round',
+      textureId: 'probe/tip-ab',
+      tipStrokeAnchored: true,
+    };
+    const clone = cloneAquarelleStrokeForDuplicate(anchored, 1234);
+    expect(clone.tipStrokeAnchored).toBe(true);
+    expect(clone.textureId).toBe('probe/tip-ab');
+    expect(clone.timestamp).toBe(1234);
+    expect(clone).not.toBe(anchored);
+
+    const plain = cloneAquarelleStrokeForDuplicate(
+      stroke({ points: [point(0.3, 0.4)], playFrame: 960 }),
+      1234,
+    );
+    expect('tipStrokeAnchored' in plain).toBe(false);
   });
 
   // quick 261130-rvr: the visibility marker rides the row as display-only

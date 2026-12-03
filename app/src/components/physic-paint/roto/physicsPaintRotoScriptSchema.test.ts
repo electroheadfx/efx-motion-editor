@@ -627,6 +627,60 @@ describe('hidden visibility marker on the script engine slot (quick 261130-rvr)'
 });
 
 // ---------------------------------------------------------------------------
+// quick 261203-h8x: the stroke-anchored tip marker on the script engine slot.
+// Present must be `true` — the package codec's rule duplicated deliberately,
+// because a saved Roto script can reach this guard without ever calling it.
+// ---------------------------------------------------------------------------
+
+describe('tipStrokeAnchored on the script engine slot (quick 261203-h8x)', () => {
+  function anchoredEvent(tipStrokeAnchored: unknown): any {
+    const event = aquarelleStrokeEvent();
+    event.engine = { ...event.engine, tipStrokeAnchored };
+    return event;
+  }
+
+  it('accepts a true marker and round-trips it', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [anchoredEvent(true)],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect(runtime.aquarelleEvents![0].engine.tipStrokeAnchored).toBe(true);
+  });
+
+  it('absence still parses and stays absent', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect('tipStrokeAnchored' in runtime.aquarelleEvents![0].engine).toBe(false);
+  });
+
+  it('a present non-true value refuses as malformed-engine-payload', async () => {
+    const schema = await loadSchema();
+    // The serializer shares the guard, so malformed data can only reach the
+    // parse leg from disk: serialize a valid stroke, then tamper.
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [anchoredEvent(true)],
+    }));
+    for (const bad of [false, 'true', 1, null]) {
+      const tampered = structuredClone(value);
+      tampered.strokes[0].engine.tipStrokeAnchored = bad;
+      const parsed = schema.parseRotoScript!(tampered);
+      expect(parsed.ok, `value ${String(bad)}`).toBe(false);
+      if (!parsed.ok) expect(parsed.refusal.code).toBe('malformed-engine-payload');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // quick 261116-inu / Task 9: the rotation rides the same opaque engine slot as
 // integer DEGREES in -180..180. The JSON carrier NEVER holds hundredths —
 // those exist only inside the AQTL i16 byte body — so a 3700 reaching a saved
