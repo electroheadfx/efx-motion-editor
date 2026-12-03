@@ -1,0 +1,187 @@
+{
+  "gate": "fibertry",
+  "renderer": "WebKit WebGL",
+  "sheet": 512,
+  "brush": "bristle-acrylic",
+  "light": "default",
+  "runs": [
+    {
+      "label": "fibertry · sizes 18/10/5/2/2/3/6/12/18 · overlap 0.5 · wave 0.015/1.8 · no base",
+      "arms": 0,
+      "gain": 1,
+      "base": 1,
+      "digests": {
+        "transparent": "60a75e7c",
+        "white": "a5a181ba",
+        "relief": "0c8fdcfe"
+      },
+      "reliefPeak": 1.86621,
+      "bristleCount": 40,
+      "strokeWidthPx": 152,
+      "bbox": {
+        "x0": 0,
+        "y0": 180,
+        "x1": 512,
+        "y1": 332
+      },
+      "core": {
+        "x0": 51,
+        "x1": 461,
+        "y0": 210,
+        "y1": 302
+      },
+      "relief": {
+        "mean": 0.885093,
+        "acrossHighPass": 0.058919,
+        "acrossHighPassNorm": 0.067,
+        "alongHighPass": 0.024936,
+        "acrossRangeMedian": 1.01181,
+        "acrossRangeNorm": 1.143,
+        "laneHalfLag": 4,
+        "laneTroughLag": 22,
+        "corr": [
+          0.896,
+          0.751,
+          0.612,
+          0.493,
+          0.396,
+          0.316,
+          0.25,
+          0.192,
+          0.136,
+          0.075,
+          0.013,
+          -0.045,
+          -0.092,
+          -0.119,
+          -0.134,
+          -0.146,
+          -0.161,
+          -0.175,
+          -0.188,
+          -0.205,
+          -0.221,
+          -0.226,
+          -0.219,
+          -0.206
+        ]
+      },
+      "display": {
+        "acrossHighPass": 15.5009,
+        "alongHighPass": 8.8581,
+        "texelEnergy": 7.3009,
+        "meanAbs": 18.7562,
+        "p95Abs": 45.333,
+        "p999Abs": 91,
+        "maxAbs": 118.667,
+        "signFlipRate": 0.43683,
+        "gradientCorr": 0.0037
+      },
+      "film": {
+        "acrossHighPass": 1.3566,
+        "alongHighPass": 0.2828,
+        "texelEnergy": 0.7039,
+        "signFlipRate": 0.15738,
+        "laneHalfLag": 9,
+        "laneTroughLag": null,
+        "paperFraction": 0,
+        "ridgesAcross": 18,
+        "ridgePitch": 5.1,
+        "strands": {
+          "inkWidthMedian": null,
+          "gapWidthMedian": null,
+          "inkRunsMedian": 1,
+          "paperFraction": 0
+        }
+      }
+    }
+  ],
+  "extra": {
+    "design": {
+      "sizes": [
+        18,
+        10,
+        5,
+        2,
+        2,
+        3,
+        6,
+        12,
+        18
+      ],
+      "overlap": 0.5,
+      "lateralJitter": 0,
+      "waveAmp": 0.015,
+      "waveCycles": 1.8,
+      "baseCount": 0,
+      "baseSize": 24,
+      "baseSpan": 40,
+      "baseEntries": 0,
+      "sceneEntries": 11,
+      "sceneSizes": [
+        [
+          24,
+          65,
+          5905184
+        ],
+        [
+          24,
+          65,
+          5905167
+        ],
+        [
+          18,
+          61,
+          5905440
+        ],
+        [
+          10,
+          56,
+          5905697
+        ],
+        [
+          5,
+          59,
+          5905954
+        ],
+        [
+          2,
+          60,
+          5906211
+        ],
+        [
+          2,
+          59,
+          5906468
+        ],
+        [
+          3,
+          62,
+          5906725
+        ],
+        [
+          6,
+          62,
+          5906982
+        ],
+        [
+          12,
+          58,
+          5907239
+        ],
+        [
+          18,
+          59,
+          5907496
+        ]
+      ],
+      "emboss": 12
+    },
+    "timings": [
+      {
+        "label": "fibertry · sizes 18/10/5/2/2/3/6/12/18 · overlap 0.5 · wave 0.015/1.8 · no base",
+        "ms": 2426
+      }
+    ]
+  }
+}

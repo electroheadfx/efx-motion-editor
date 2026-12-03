@@ -56,7 +56,18 @@
     "halfLag": 4,
     "troughLag": 24,
     "periodLag": 32,
-    "threadsAcross": 5
+    "threadsAcross": 5,
+    "inkWidthMedian": 15,
+    "gapWidthMedian": 2,
+    "inkRunsMedian": 2,
+    "paperCoreFraction": 0.027,
+    "centerlineP10": 128.7,
+    "centerlineP90": 155.5,
+    "centerlineSwingP10P90": 26.8,
+    "centerlineMin": 122.4,
+    "centerlineMax": 176.5,
+    "waveCrossings": 26,
+    "wavelengthPx": 52.6
   },
   "pink": {
     "ridgesAcross": 31,
@@ -110,6 +121,17 @@
     "halfLag": 3,
     "troughLag": 24,
     "periodLag": 32,
-    "threadsAcross": 4.2
+    "threadsAcross": 4.2,
+    "inkWidthMedian": 6,
+    "gapWidthMedian": 1,
+    "inkRunsMedian": 2,
+    "paperCoreFraction": 0.073,
+    "centerlineP10": 356.1,
+    "centerlineP90": 382.4,
+    "centerlineSwingP10P90": 26.3,
+    "centerlineMin": 354.4,
+    "centerlineMax": 394.5,
+    "waveCrossings": 10,
+    "wavelengthPx": 136.2
   }
 }

@@ -93,7 +93,80 @@ function bbox(mask) {
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d
 
-function strokeStats(box) {
+function median(arr) {
+  if (arr.length === 0) return null
+  const s = [...arr].sort((a, b) => a - b)
+  return s[Math.floor((s.length - 1) / 2)]
+}
+
+/**
+ * The artist's own frame, measured on the reference exactly like the engine's
+ * `strandStats`: ribbon width (ink run), valley width (paper run), and how many
+ * ribbons one column crosses; plus the centerline wave (p10–p90 swing and the
+ * zero-crossing wavelength) that the probe's scene is matched to.
+ */
+function strandAndWaveStats(box, mask) {
+  const coreX0 = box.x0 + Math.round((box.x1 - box.x0) * 0.10)
+  const coreX1 = box.x1 - Math.round((box.x1 - box.x0) * 0.10)
+  const coreY0 = box.y0 + Math.round((box.y1 - box.y0) * 0.20)
+  const coreY1 = box.y1 - Math.round((box.y1 - box.y0) * 0.20)
+  const inkWidths = []
+  const gapWidths = []
+  const runs = []
+  let paper = 0
+  let total = 0
+  for (let x = coreX0; x < coreX1; x += 1) {
+    let ink = null
+    let start = coreY0
+    let colRuns = 0
+    for (let y = coreY0; y < coreY1; y += 1) {
+      const [r, g, b] = pixel(x, y)
+      const isInk = (r + g + b) / 3 < 240
+      total += 1
+      if (!isInk) paper += 1
+      if (ink === null) { ink = isInk; start = y; continue }
+      if (isInk === ink) continue
+      if (start > coreY0) (ink ? inkWidths : gapWidths).push(y - start)
+      if (ink) colRuns += 1
+      start = y
+      ink = isInk
+    }
+    if (ink) colRuns += 1
+    runs.push(colRuns)
+  }
+  const cy = []
+  for (let x = box.x0; x < box.x1; x += 1) {
+    let sum = 0
+    let n = 0
+    for (let y = box.y0; y < box.y1; y += 1) {
+      const [r, g, b] = pixel(x, y)
+      if (mask(r, g, b)) { sum += y + 0.5; n += 1 }
+    }
+    if (n > 0) cy.push(sum / n)
+  }
+  const sorted = [...cy].sort((a, b) => a - b)
+  const at = (q) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))]
+  const mean = cy.reduce((s, v) => s + v, 0) / Math.max(cy.length, 1)
+  let crossings = 0
+  for (let i = 1; i < cy.length; i += 1) {
+    if ((cy[i - 1] - mean) * (cy[i] - mean) < 0) crossings += 1
+  }
+  return {
+    inkWidthMedian: median(inkWidths),
+    gapWidthMedian: median(gapWidths),
+    inkRunsMedian: median(runs),
+    paperCoreFraction: round(total > 0 ? paper / total : 0, 3),
+    centerlineP10: round(at(0.1), 1),
+    centerlineP90: round(at(0.9), 1),
+    centerlineSwingP10P90: round(at(0.9) - at(0.1), 1),
+    centerlineMin: round(sorted[0] ?? 0, 1),
+    centerlineMax: round(sorted[sorted.length - 1] ?? 0, 1),
+    waveCrossings: crossings,
+    wavelengthPx: crossings >= 2 ? round((box.x1 - box.x0) / (crossings / 2), 1) : null,
+  }
+}
+
+function strokeStats(box, mask) {
   const x0 = box.x0 + Math.round((box.x1 - box.x0) * 0.15)
   const x1 = box.x1 - Math.round((box.x1 - box.x0) * 0.15)
   const y0 = box.y0
@@ -207,6 +280,7 @@ function strokeStats(box) {
     troughLag,
     periodLag,
     threadsAcross: periodLag !== null ? round(rows / periodLag, 1) : null,
+    ...strandAndWaveStats(box, mask),
   }
 }
 
@@ -215,8 +289,8 @@ const pinkBox = bbox(isPink)
 const report = {
   source,
   image: { width, height },
-  blue: blueBox ? strokeStats(blueBox) : null,
-  pink: pinkBox ? strokeStats(pinkBox) : null,
+  blue: blueBox ? strokeStats(blueBox, isBlue) : null,
+  pink: pinkBox ? strokeStats(pinkBox, isPink) : null,
 }
 mkdirSync(outDir, { recursive: true })
 writeFileSync(join(outDir, 'reference.json'), JSON.stringify(report, null, 2) + '\n')
@@ -227,5 +301,7 @@ for (const key of ['blue', 'pink']) {
   if (!s) { console.log(`  ${key.padEnd(9)} : not found`); continue }
   console.log(`  ${key.padEnd(9)} : bbox ${s.bboxWidth}x${s.bboxHeight} at (${s.bbox.x0},${s.bbox.y0})  luma p5/p50/p95 ${s.lumaP5}/${s.lumaP50}/${s.lumaP95} (range ${s.lumaRange})  textureHP ${s.textureHP}`)
   console.log(`  ${''.padEnd(9)}   thread period ${s.periodLag} px (half ${s.halfLag}, trough ${s.troughLag}) -> ${s.threadsAcross} threads across`)
+  console.log(`  ${''.padEnd(9)}   ribbons: ink ${s.inkWidthMedian} px  valley ${s.gapWidthMedian} px  runs/column ${s.inkRunsMedian}  paper(core) ${s.paperCoreFraction}`)
+  console.log(`  ${''.padEnd(9)}   centerline: swing p10–p90 ${s.centerlineSwingP10P90} px  min/max ${s.centerlineMin}/${s.centerlineMax}  crossings ${s.waveCrossings}  wavelength ${s.wavelengthPx} px`)
 }
 console.log(`\n  report: ${join(outDir, 'reference.json')}`)

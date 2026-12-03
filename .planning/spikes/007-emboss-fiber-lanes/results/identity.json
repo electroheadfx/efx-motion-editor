@@ -83,7 +83,18 @@
         "texelEnergy": 2.5109,
         "signFlipRate": 0.16775,
         "laneHalfLag": 3,
-        "laneTroughLag": null
+        "laneTroughLag": null,
+        "paperFraction": 0.1861,
+        "ridgesAcross": 21,
+        "ridgePitch": 4.6,
+        "ridgesFull": 31,
+        "ridgePitchFull": 5.3,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 3,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1861
+        }
       }
     },
     {
@@ -164,7 +175,18 @@
         "texelEnergy": 2.5109,
         "signFlipRate": 0.16775,
         "laneHalfLag": 3,
-        "laneTroughLag": null
+        "laneTroughLag": null,
+        "paperFraction": 0.1861,
+        "ridgesAcross": 21,
+        "ridgePitch": 4.6,
+        "ridgesFull": 31,
+        "ridgePitchFull": 5.3,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 3,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1861
+        }
       }
     },
     {
@@ -245,7 +267,18 @@
         "texelEnergy": 2.5109,
         "signFlipRate": 0.16775,
         "laneHalfLag": 3,
-        "laneTroughLag": null
+        "laneTroughLag": null,
+        "paperFraction": 0.1861,
+        "ridgesAcross": 21,
+        "ridgePitch": 4.6,
+        "ridgesFull": 31,
+        "ridgePitchFull": 5.3,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 3,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1861
+        }
       }
     },
     {
@@ -326,7 +359,18 @@
         "texelEnergy": 2.5109,
         "signFlipRate": 0.16775,
         "laneHalfLag": 3,
-        "laneTroughLag": null
+        "laneTroughLag": null,
+        "paperFraction": 0.1861,
+        "ridgesAcross": 21,
+        "ridgePitch": 4.6,
+        "ridgesFull": 31,
+        "ridgePitchFull": 5.3,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 3,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1861
+        }
       }
     },
     {
@@ -407,7 +451,18 @@
         "texelEnergy": 4.1409,
         "signFlipRate": 0.43006,
         "laneHalfLag": 2,
-        "laneTroughLag": 13
+        "laneTroughLag": 13,
+        "paperFraction": 0.1979,
+        "ridgesAcross": 25,
+        "ridgePitch": 3.8,
+        "ridgesFull": 35,
+        "ridgePitchFull": 4.5,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 2,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1979
+        }
       }
     },
     {
@@ -488,7 +543,18 @@
         "texelEnergy": 4.1409,
         "signFlipRate": 0.43006,
         "laneHalfLag": 2,
-        "laneTroughLag": 13
+        "laneTroughLag": 13,
+        "paperFraction": 0.1979,
+        "ridgesAcross": 25,
+        "ridgePitch": 3.8,
+        "ridgesFull": 35,
+        "ridgePitchFull": 4.5,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 2,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1979
+        }
       }
     },
     {
@@ -569,7 +635,18 @@
         "texelEnergy": 0.1185,
         "signFlipRate": 0.01494,
         "laneHalfLag": 7,
-        "laneTroughLag": null
+        "laneTroughLag": null,
+        "paperFraction": 0.1068,
+        "ridgesAcross": 2,
+        "ridgePitch": 28,
+        "ridgesFull": 3,
+        "ridgePitchFull": 30.7,
+        "strands": {
+          "inkWidthMedian": 43,
+          "gapWidthMedian": null,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1068
+        }
       }
     },
     {
@@ -650,7 +727,18 @@
         "texelEnergy": 0.1185,
         "signFlipRate": 0.01494,
         "laneHalfLag": 7,
-        "laneTroughLag": null
+        "laneTroughLag": null,
+        "paperFraction": 0.1068,
+        "ridgesAcross": 2,
+        "ridgePitch": 28,
+        "ridgesFull": 3,
+        "ridgePitchFull": 30.7,
+        "strands": {
+          "inkWidthMedian": 43,
+          "gapWidthMedian": null,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1068
+        }
       }
     },
     {
@@ -731,7 +819,18 @@
         "texelEnergy": 4.1409,
         "signFlipRate": 0.43006,
         "laneHalfLag": 2,
-        "laneTroughLag": 13
+        "laneTroughLag": 13,
+        "paperFraction": 0.1979,
+        "ridgesAcross": 25,
+        "ridgePitch": 3.8,
+        "ridgesFull": 35,
+        "ridgePitchFull": 4.5,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 2,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1979
+        }
       }
     },
     {
@@ -812,7 +911,18 @@
         "texelEnergy": 4.1409,
         "signFlipRate": 0.43006,
         "laneHalfLag": 2,
-        "laneTroughLag": 13
+        "laneTroughLag": 13,
+        "paperFraction": 0.1979,
+        "ridgesAcross": 25,
+        "ridgePitch": 3.8,
+        "ridgesFull": 35,
+        "ridgePitchFull": 4.5,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 2,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1979
+        }
       }
     },
     {
@@ -893,7 +1003,18 @@
         "texelEnergy": 4.1409,
         "signFlipRate": 0.43006,
         "laneHalfLag": 2,
-        "laneTroughLag": 13
+        "laneTroughLag": 13,
+        "paperFraction": 0.1979,
+        "ridgesAcross": 25,
+        "ridgePitch": 3.8,
+        "ridgesFull": 35,
+        "ridgePitchFull": 4.5,
+        "strands": {
+          "inkWidthMedian": 2,
+          "gapWidthMedian": 2,
+          "inkRunsMedian": 1,
+          "paperFraction": 0.1979
+        }
       }
     }
   ]

@@ -1,5 +1,5 @@
 diff --git a/packages/efx-watercolor/src/playground/shaders.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
-index 16a8875cc..1088069c0 100644
+index 16a8875cc..4423cb259 100644
 --- a/packages/efx-watercolor/src/playground/shaders.ts
 +++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/shaders.ts
 @@ -1250,6 +1250,11 @@ uniform float uDisplaceAmp;
@@ -14,7 +14,30 @@ index 16a8875cc..1088069c0 100644
  // 2026-11-28 (the Fibers section): the DRAWN bristle trellis. Three
  // proportions, 0..1; 0 on every arm leaves the shipped mark untouched.
  // uLevelA/uLevelB are the flat-band basis level — the same direction the
-@@ -1443,10 +1448,11 @@ Gathered gatherBristle(vec2 uv){
+@@ -1410,12 +1415,13 @@ float fiberLane(int nearest, float alongPx){
+   float hCell = hash21(vec2(float(nearest), floor(alongPx / uSmearPeriodPx)));
+   return (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+ }
+-
++${PROBE_RIBBON.decls}
+ struct Gathered {
+   vec4 cA;                   // carried absorbance 0..3
+   vec3 cB;                   // carried absorbance 4..6
+   float alpha;               // carried layer alpha
+   float coverage;            // §4.4-thresholded body, 0..1
++  float brush;               // SPIKE 007 probe: pre-threshold smooth brush ink, 0..1${PROBE_RIBBON.field}
+   int nearest;               // the gathered centre bristle
+ };
+ 
+@@ -1425,6 +1431,7 @@ Gathered gatherBristle(vec2 uv){
+   g.cB = vec3(0.0);
+   g.alpha = 0.0;
+   g.coverage = 0.0;
++  g.brush = 0.0;${PROBE_RIBBON.init}
+   g.nearest = 0;
+   vec2 p = uv - uPoint;
+   p.x *= uSheetAspect;
+@@ -1443,10 +1450,11 @@ Gathered gatherBristle(vec2 uv){
    if (uDisplaceAmp > 0.0 && displaceGate > 0.0) {
      float interior = 1.0 - smoothstep(uDisplaceRim.x, uDisplaceRim.y, abs(across));
      float alongWarp = (uAlongPx + q.y * uHalfWidthPx) / max(uHalfWidthPx, 1.0);
@@ -30,7 +53,37 @@ index 16a8875cc..1088069c0 100644
    }
    int count = int(uCount + 0.5);
    float spacing = 2.0 / float(count);
-@@ -1718,6 +1724,31 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
+@@ -1508,7 +1516,7 @@ Gathered gatherBristle(vec2 uv){
+   }
+   float presence = min(profileSum / 0.5, 1.0);
+   float local = inkSum / max(profileSum, 0.5);
+-  float body = mix(wide / 5.0 * presence, local, uHairs);
++  float body = mix(wide / 5.0 * presence, local, ${PROBE_HAIR_MIX});
+ 
+   // §4.4 / §5.5: the paper threshold, biased at the rim. uGrain is §6's
+   // BRISTLE_GRAIN (1.2) — the paper-tooth scale, never Brush.grain.
+@@ -1658,6 +1666,11 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
+   // "the body gets lighter as the brush grows"), so the film keeps its full
+   // weight and only the coverage gate breaks the end.
+   float coverage = body * (0.3 + 0.7 * uPressure) * dryEdge * alongFade * trailSupport;
++  // SPIKE 007 probe only: the SMOOTH pre-threshold brush ink — the bristle
++  // profile itself, with no paper-tooth threshold. The relief can be lit from
++  // this instead of the binary coverage, so the emboss follows the brush and
++  // its threads instead of the paper noise.
++  g.brush = clamp(coverage, 0.0, 1.0);
+   featherFade *= alongFade;
+   // The band itself is the reference's constant; its width never moves.
+   float inked = uSoftness > 0.0
+@@ -1693,7 +1706,7 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
+   // The value arm shifts the pigment's flat-band level instead. Every arm is
+   // inert at 0 (fiberLane returns exactly 1.0).
+   if (uFiberLine > 0.0 || uFiberCell > 0.0) {
+-    float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);
++${PROBE_RIBBON.call}
+     g.cA *= fiber;
+     g.cB *= fiber;
+   }
+@@ -1718,6 +1731,120 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
  `;
  }
  
@@ -59,10 +112,99 @@ index 16a8875cc..1088069c0 100644
 +    }`;
 +})();
 +
++// SPIKE 007 probe only (2026-12-02) — THE CLEAN RIBBON LAW. The artist's
++// direction: the relief must read as wide, smooth ribbons formed by the
++// BRUSH's own fibers, never as the per-bristle hash's 1–2 px speckle lit by
++// the one-texel emboss. Selected ONLY by the probe URL (`ribbon=1`); every
++// default build keeps the shipped source text verbatim.
++//
++//  * The gather's line factor is replaced by `probeRibbonLane`: a broad
++//    periodic field (a fraction of the brush width), a soft crest / V-groove
++//    cross-section, and a slow phase drift so the ribbons wander.
++//  * The factor is STORED on `Gathered.fiber` and the relief pass consumes
++//    it directly, so the film and the lit thickness share ONE field by
++//    construction (no second transcription to drift).
++//  * `hairMix` (optional) reweights the gather's wide/local body mix; the
++//    artist's wide-clump hypothesis. Absent = the shipped `uHairs`.
++const PROBE_RIBBON: { decls: string; field: string; init: string; call: string; relief: string } = (() => {
++  const off = {
++    decls: '',
++    field: '',
++    init: '',
++    call: `    float fiber = fiberLane(nearest, uAlongPx + q.y * uHalfWidthPx);`,
++    relief: `    float reliefLane = probeReliefLane(g.nearest, uAlongPx + q.y * uHalfWidthPx, uFiberReliefArms);`,
++  };
++  const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
++  if (query?.get('ribbon') !== '1') return off;
++  // The artist's target grooves are THIN dark valleys between broad ribbons.
++  // The default ribbon law spends the whole half-period rising from groove to
++  // crest (a soft, cloudy band). `ribbonCrisp=1` keeps a flat groove floor and
++  // then a short 22 % transition, so each ribbon gets a distinct edge while
++  // its crest stays broad and smooth.
++  const crest = query?.get('ribbonCrisp') === '1'
++    ? 'smoothstep(uProbeRibbonGroove, min(uProbeRibbonGroove + 0.22, 1.0), f)'
++    : 'smoothstep(uProbeRibbonGroove, 1.0, f)';
++  return {
++    decls: `
++// SPIKE 007 probe (ribbon build): the wide fiber field. 0 at a ribbon
++// boundary (the groove), 1 at the ribbon centre (the crest). Every term is
++// far coarser than the emboss's sampling pitch, so there is no texel-scale
++// noise for the lighting to amplify.
++uniform float uProbeRibbonCount;   // ribbons across the brush's full width
++uniform float uProbeRibbonGroove;  // 0..0.9: the groove's share of a period
++uniform float uProbeRibbonJitter;  // phase drift amplitude, in periods
++uniform float uProbeRibbonDriftPx; // along-stroke wavelength of the drift
++uniform float uProbeRibbonDepth;   // 0..1: the groove's film-density loss
++float probeRibbonLane(float across, float alongPx){
++  float period = 2.0 / max(uProbeRibbonCount, 1.0);
++  float drift = uProbeRibbonJitter * (
++      sin(alongPx / max(uProbeRibbonDriftPx, 1.0) + uDisplaceSeed.x * 6.2831853)
++    + 0.5 * sin(across * 2.4 + uDisplaceSeed.y * 6.2831853));
++  float u = across / period + drift;
++  float f = abs(fract(u) - 0.5) * 2.0;
++  float crest = ${crest};
++  float h = hash21(vec2(floor(u), 91.0));
++  float depth = clamp(uProbeRibbonDepth, 0.0, 1.0) * mix(0.72, 1.0, h);
++  return 1.0 - depth * (1.0 - crest);
++}
++`,
++    field: '\n  float fiber;               // ribbon build: the film lane this fragment received',
++    init: '\n  g.fiber = 1.0;',
++    call: `    float fiber = probeRibbonLane(acrossLookup, uAlongPx + q.y * uHalfWidthPx);\n    g.fiber = fiber;`,
++    relief: `    float reliefLane = g.fiber;`,
++  };
++})();
++
++// SPIKE 007 probe only — the gather body's wide/local weight. The artist's
++// wide-clump hypothesis: `wide` samples the bundle 7 bristles apart, so a
++// lower weight gives fewer, wider clumps. Absent = the shipped `uHairs`.
++const PROBE_HAIR_MIX: string = (() => {
++  const requested = typeof location !== 'undefined'
++    ? new URLSearchParams(location.search).get('hairMix')
++    : null;
++  if (requested === null) return 'uHairs';
++  const value = Number(requested);
++  return Number.isFinite(value) ? `(${Math.min(1, Math.max(0, value))})` : 'uHairs';
++})();
++
++// SPIKE 007 probe only — the emboss's central difference is taken across
++// `reliefTap` texels instead of one. A wider baseline halves the slope noise
++// that the 1-texel kernel derives from the film's own texture.
++const PROBE_TAP: { x: string; y: string } = (() => {
++  const requested = typeof location !== 'undefined'
++    ? new URLSearchParams(location.search).get('reliefTap')
++    : null;
++  const tap = requested === null ? 1 : Math.min(4, Math.max(1, Math.round(Number(requested))));
++  return {
++    x: tap > 1 ? `uTexel.x * ${tap}.0` : 'uTexel.x',
++    y: tap > 1 ? `uTexel.y * ${tap}.0` : 'uTexel.y',
++  };
++})();
++
  /** The law-bearing gather — the extended variant. */
  export const BRISTLE_GATHER = bristleGatherSource(true);
  /** The NEUTRAL gather — literally the pre-change source, byte-for-byte. */
-@@ -1935,9 +1966,40 @@ void main(){
+@@ -1935,9 +2062,41 @@ void main(){
  // dark/white seam that ignored the real silhouette. Here thickness is written
  // with the very weight the ink deposit moved by, so the lit ramp ends exactly
  // on the edge the artist sees. A third gather consumer (D-29's delivery law).
@@ -88,6 +230,7 @@ index 16a8875cc..1088069c0 100644
 +uniform float uFiberReliefBase;  // probe only: 1 = the film's factor, < 1 = a contrast boost around it
 +uniform float uProbeReliefSmooth; // SPIKE 007 probe only: 0 = shipped coverage, 1 = fully blurred
 +uniform float uProbeReliefBlurPx; // SPIKE 007 probe only: blur radius in document texels
++uniform float uProbeReliefSource; // SPIKE 007 probe only: 0 = thresholded coverage, 1 = smooth brush, 2 = smooth × paint mask
 +
 +float probeReliefLane(int nearest, float alongPx, int arms){
 +  float lane = 1.0;
@@ -103,13 +246,19 @@ index 16a8875cc..1088069c0 100644
  void main(){
    // The deposit's own square cull — an early-out only: coverage can be 0
    // inside it and is then written as a zero addition.
-@@ -1945,9 +2007,42 @@ void main(){
+@@ -1945,9 +2104,53 @@ void main(){
    p.x *= uSheetAspect;
    vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
    if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
 -  float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
 +  Gathered g = gatherBristle(vUv);
-+  float a = clamp(g.coverage, 0.0, 1.0);
++  // SPIKE 007 probe only: choose the relief's source field. 0 = the shipped
++  // paper-thresholded coverage (binary mottle); 1 = the smooth pre-threshold
++  // brush ink (the bristle profile); 2 = the smooth brush ink masked by the
++  // paint's own threshold, so the impasto stays inside the visible film.
++  float src = clamp(uProbeReliefSource, 0.0, 2.0);
++  float smoothA = src > 1.5 ? g.brush * clamp(g.coverage, 0.0, 1.0) : g.brush;
++  float a = clamp(mix(g.coverage, smoothA, step(0.5, src)), 0.0, 1.0);
 +  // SPIKE 007 probe only: "the relief should be smooth like smoke/clouds".
 +  // The shipped coverage is the paper-thresholded per-bristle field — a
 +  // 1-texel mottle. A 9-tap box (centre + cross + diagonals at r) turns that
@@ -118,15 +267,20 @@ index 16a8875cc..1088069c0 100644
 +  if (uProbeReliefSmooth > 0.0 && uProbeReliefBlurPx > 0.0) {
 +    vec2 stepUv = uProbeReliefBlurPx / max(uSheet, vec2(1.0));
 +    vec2 d = stepUv * 0.70710678;
++    // 2026-12-02 probe fix: every neighbour reads the SAME source the centre
++    // did. The first cut averaged the smooth centre with binary coverage
++    // neighbours, which lifted the interior and re-injected the mask's tooth.
++    float ns = clamp(uProbeReliefSource, 0.0, 2.0);
++    vec2 offs[8] = vec2[8](
++      vec2( stepUv.x, 0.0), vec2(-stepUv.x, 0.0),
++      vec2(0.0,  stepUv.y), vec2(0.0, -stepUv.y),
++      vec2( d.x,  d.y), vec2(-d.x,  d.y), vec2( d.x, -d.y), vec2(-d.x, -d.y));
 +    float sum = a;
-+    sum += clamp(gatherBristle(vUv + vec2( stepUv.x, 0.0)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2(-stepUv.x, 0.0)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2(0.0,  stepUv.y)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2(0.0, -stepUv.y)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2( d.x,  d.y)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2(-d.x,  d.y)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2( d.x, -d.y)).coverage, 0.0, 1.0);
-+    sum += clamp(gatherBristle(vUv + vec2(-d.x, -d.y)).coverage, 0.0, 1.0);
++    for (int i = 0; i < 8; i++) {
++      Gathered gn = gatherBristle(vUv + offs[i]);
++      float smoothN = ns > 1.5 ? gn.brush * clamp(gn.coverage, 0.0, 1.0) : gn.brush;
++      sum += clamp(mix(gn.coverage, smoothN, step(0.5, ns)), 0.0, 1.0);
++    }
 +    a = mix(a, sum / 9.0, clamp(uProbeReliefSmooth, 0.0, 1.0));
 +  }
    if (a <= 1e-3) discard;
@@ -137,7 +291,7 @@ index 16a8875cc..1088069c0 100644
 +  // still raise every ridge (reliefLane 1, base 0.55). At zero the shipped
 +  // bytes survive on every arm.
 +  if (uFiberReliefArms != 0 && (uFiberLine > 0.0 || uFiberCell > 0.0 || uFiberValue > 0.0)) {
-+    float reliefLane = probeReliefLane(g.nearest, uAlongPx + q.y * uHalfWidthPx, uFiberReliefArms);
++${PROBE_RIBBON.relief}
 +    // base 1 = the film's own factor (automatic coupling: attenuation only).
 +    // base < 1 + gain > 1 = a DECOUPLED relief-contrast arm: ridges rise above
 +    // the shipped thickness and grooves fall below it, around the film's own
@@ -148,7 +302,7 @@ index 16a8875cc..1088069c0 100644
  }`;
  
  // ============================================================
-@@ -2849,6 +2944,13 @@ uniform float uLightAzimuth, uLightElevation, uLightIntensity, uReliefBump; // P
+@@ -2849,6 +3052,13 @@ uniform float uLightAzimuth, uLightElevation, uLightIntensity, uReliefBump; // P
  // built ONCE per draw on the CPU (Engine.drawDisplay) and uploaded as this ONE
  // vec3; never normalized per fragment, and no new fetch, sampler or unit.
  uniform vec3 uSpecHalf;
@@ -162,7 +316,18 @@ index 16a8875cc..1088069c0 100644
  const float EMBOSS_GAIN = 2.3;
  const float EMBOSS_SHADE_MAX = 1.5;
  // 261128-fm3: the sheen's CALIBRATION START values (the artist's live UAT may
-@@ -2975,9 +3077,9 @@ ${displayBasisGLSL()}
+@@ -2950,8 +3160,8 @@ ${displayBasisGLSL()}
+   {
+     float c = ${reliefAt('uv')};
+     if (c > 0.0){
+-      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
+-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
++      float l = ${reliefAt(`uv - vec2(${PROBE_TAP.x}, 0.0)`)}, r = ${reliefAt(`uv + vec2(${PROBE_TAP.x}, 0.0)`)};
++      float b = ${reliefAt(`uv - vec2(0.0, ${PROBE_TAP.y})`)}, t = ${reliefAt(`uv + vec2(0.0, ${PROBE_TAP.y})`)};
+       vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
+       vec3 L = normalize(vec3(
+         cos(uLightElevation) * cos(uLightAzimuth),
+@@ -2975,9 +3185,9 @@ ${displayBasisGLSL()}
        // Accepted: folded into the ONE shade, the sheen LIFTS pigment /
        // transmittance and cannot exceed the fond in the multiply compositor; a
        // true additive white glint is out of scope. The alpha is never scaled.

@@ -421,16 +421,74 @@
       highlight is near-white 253 luma on the same magenta paint.
     </p>
 
+    <h3>7.4 · Smooth brush relief — emboss the brush, not the noise</h3>
+    <p class="note">
+      The artist's critique: the emboss was lighting the paper-thresholded coverage — a 1-texel
+      binary mottle — so it embossed the <em>noise</em> instead of the brush and its threads.
+      Probe: the gather's <strong>smooth pre-threshold brush ink</strong> (<code>g.brush</code>)
+      as the relief source. Source 1 is the raw smooth field; source 2 masks it by the paint's own
+      threshold so the impasto stays inside the film. All variants: sine 3.5 halfwidths, amp .25,
+      line arm only.
+    </p>
+    <div class="grid">
+      <div class="card wide">
+        <h3>Smooth brush · Emboss 5 · line only (source 1)</h3>
+        <img src="./look-smooth-brush-sine-3-5-amp-25-e5-line-only.png" alt="smooth brush relief" />
+        <p class="note">The paper-noise is gone from the relief; the emboss follows the bristle profile.</p>
+      </div>
+      <div class="card wide">
+        <h3>Smooth masked · Emboss 5 · line only · spec (source 2)</h3>
+        <img src="./look-smooth-masked-sine-3-5-amp-25-e5-line-only-spec.png" alt="smooth masked relief" />
+        <p class="note">Masked by the paint's own threshold: the impasto stays inside the visible film.</p>
+      </div>
+      <div class="card wide">
+        <h3>Smooth masked + lane coupling · Emboss 5 · line only · spec</h3>
+        <img src="./look-smooth-masked-lane-coupling-sine-3-5-amp-25-e5-line-only-spec.png" alt="smooth masked coupling" />
+        <p class="note">The coupling that was inert on the binary coverage becomes a real groove law on the smooth brush field: the drawn lanes are now ridges.</p>
+      </div>
+      <div class="card wide">
+        <h3>Smooth masked · Emboss 20 · spec ×6 gloss 4</h3>
+        <img src="./look-smooth-masked-sine-3-5-amp-25-e20-spec-x6-gloss-4.png" alt="smooth masked E20" />
+        <p class="note">Strong shadow + sheen on the smooth source; no chalky noise.</p>
+      </div>
+      <div class="card wide">
+        <h3>Smooth masked + lane coupling · Emboss 20 · spec ×6 gloss 4</h3>
+        <img src="./look-smooth-masked-lane-coupling-sine-3-5-amp-25-e20-spec-x6-gloss-4.png" alt="smooth masked coupling E20" />
+        <p class="note">The most sculpted threads the probe reaches: the fiber lanes carry the emboss's shadow and highlight.</p>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Variant</th><th>Relief mean</th><th>Relief acrossHP</th><th>Range norm</th><th>Shade texelE</th><th>mean |shade|</th><th>p95</th><th>max</th></tr></thead>
+      <tbody>
+        <tr><td>Sine 3.5 · E5 · shipped thresholded relief</td><td>0.1867</td><td>0.00484</td><td>1.05</td><td>1.395</td><td>4.768</td><td>13.0</td><td>29.3</td></tr>
+        <tr><td>Smooth brush · E5 (source 1)</td><td>0.1783</td><td>0.00317</td><td>1.05</td><td>1.168</td><td>4.570</td><td>12.3</td><td>27.3</td></tr>
+        <tr><td>Smooth masked · E5 (source 2)</td><td>0.1400</td><td>0.00398</td><td>1.34</td><td>1.257</td><td>4.568</td><td>12.3</td><td>27.0</td></tr>
+        <tr><td>Smooth masked + lane coupling · E5</td><td>0.0911</td><td><strong>0.00661</strong></td><td>1.67</td><td>1.536</td><td>4.782</td><td>13.0</td><td>31.7</td></tr>
+        <tr><td>Smooth masked · E20 · spec ×6 gloss 4</td><td>0.5599</td><td>0.01593</td><td>1.34</td><td>2.947</td><td>8.709</td><td>24.3</td><td>44.3</td></tr>
+        <tr><td>Smooth masked + lane coupling · E20 · spec ×6 gloss 4</td><td>0.3644</td><td><strong>0.02643</strong></td><td>1.67</td><td><strong>4.770</strong></td><td>10.039</td><td>27.7</td><td><strong>49.7</strong></td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      The smooth source removes the paper noise from the relief and the emboss follows the brush's
+      bristle profile. The lane coupling — <em>inert on the binary coverage</em> (VERDICT §1) — is a
+      real groove law on the smooth field: at E20 it raises the lit energy 2.95 → 4.77 (+62 %) and
+      the max 44.3 → 49.7, with the fiber lanes as the ridges. The remaining gap is still the
+      ribbon width: 2.3 px lanes against the reference's 10–12 px.
+    </p>
+
     <div class="verdict">
       <strong>Reference-look verdict.</strong>
       The sine displacement is the right direction <em>if</em> it is long and gentle and the cell
       arm is off; the path's own wave already does most of the ribbon flow. The curvature is
-      followed. The reference's two remaining gaps cannot be closed by the current fiber law:
-      its ribbons are 10–12 px wide against our 2.3 px lanes (the coarser clump model), and its
-      near-white crests need both paper valleys (coverage variation the 2026-11-28 fiber law
-      deliberately forbids) and a much stronger finish than the Blinn sheen delivers at the
-      delivered relief. <strong>The next experiment for this look is the wide-clump model with
-      controlled coverage valleys, not another coupling on the fine lanes.</strong>
+      followed. The relief source is the second key: the binary paper-thresholded coverage makes
+      the emboss light the noise, while the smooth brush field makes it light the brush — and on
+      that field the fiber-lane coupling finally reads as the thread grooves the artist asked for.
+      The two remaining gaps cannot be closed by the current fiber law: the reference's ribbons are
+      10–12 px wide against our 2.3 px lanes (the coarser clump model), and its near-white crests
+      need paper valleys (coverage variation the 2026-11-28 fiber law deliberately forbids on the
+      fine lanes) and a stronger finish. <strong>The next experiment for the full look is the
+      wide-clump model; the smooth-relief-source + line-coupling pair is the viable fine-lane
+      version and is ready for a live UAT.</strong>
     </div>
   </body>
 </html>

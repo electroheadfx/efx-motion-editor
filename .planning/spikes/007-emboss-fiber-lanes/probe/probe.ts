@@ -255,6 +255,106 @@ function acrossRange(field: Float32Array, w: number, win: Win): { median: number
 }
 
 /**
+ * The reference measurement's direct ridge count: in each column, local
+ * maxima above `threshold`; median across columns. This is the metric the
+ * artist's target was measured with (probe/measure-reference.mjs), so the
+ * film's ribbon scale can be compared against the reference honestly.
+ */
+function ridgeStats(field: Float32Array, w: number, win: Win, threshold: number): { across: number; pitch: number | null } {
+  const counts: number[] = []
+  for (let x = win.x0; x < win.x1; x += 1) {
+    let count = 0
+    for (let y = win.y0 + 1; y < win.y1 - 1; y += 1) {
+      const v = field[y * w + x]!
+      if (v > field[(y - 1) * w + x]! && v >= field[(y + 1) * w + x]! && v > threshold) count += 1
+    }
+    counts.push(count)
+  }
+  if (counts.length === 0) return { across: 0, pitch: null }
+  counts.sort((a, b) => a - b)
+  const across = counts[Math.floor(counts.length / 2)] ?? 0
+  return { across, pitch: across > 0 ? (win.y1 - win.y0) / across : null }
+}
+
+/**
+ * The reference image's exact ridge window (probe/measure-reference.mjs):
+ * local maxima above 120 over the WHOLE ink bbox height, x from 15 % to 85 %
+ * of the bbox width, median across columns. Reference pink reads 31 ridges /
+ * 4.3 px with this law; the core-only `ridgeStats` above undercounts because
+ * it insets 20 % of the band. Report both so the comparison is named.
+ */
+function ridgeStatsFull(field: Float32Array, w: number, bbox: Win, threshold: number): { across: number; pitch: number | null } {
+  const bw = bbox.x1 - bbox.x0
+  const x0 = bbox.x0 + Math.round(bw * 0.15)
+  const x1 = bbox.x1 - Math.round(bw * 0.15)
+  const counts: number[] = []
+  for (let x = x0; x < x1; x += 1) {
+    let count = 0
+    for (let y = bbox.y0 + 1; y < bbox.y1 - 1; y += 1) {
+      const v = field[y * w + x]!
+      if (v > field[(y - 1) * w + x]! && v >= field[(y + 1) * w + x]! && v > threshold) count += 1
+    }
+    counts.push(count)
+  }
+  if (counts.length === 0) return { across: 0, pitch: null }
+  counts.sort((a, b) => a - b)
+  const across = counts[Math.floor(counts.length / 2)] ?? 0
+  return { across, pitch: across > 0 ? (bbox.y1 - bbox.y0) / across : null }
+}
+
+/**
+ * Strand and valley widths across the band, per column: runs of ink
+ * (luma < 240) and runs of paper (luma >= 240) clipped to the core window.
+ * Only interior runs enter the medians (a run touching the window edge is
+ * cut short and would bias the width down). `inkRunsMedian` is the visible
+ * ribbon count of a column; `paperFraction` repeats the core paper share so
+ * the strand numbers and the mission's "white gaps" number agree.
+ */
+function strandStats(field: Float32Array, w: number, win: Win): {
+  inkWidthMedian: number | null
+  gapWidthMedian: number | null
+  inkRunsMedian: number | null
+  paperFraction: number
+} {
+  const inkWidths: number[] = []
+  const gapWidths: number[] = []
+  const runsPerColumn: number[] = []
+  let paper = 0
+  let total = 0
+  for (let x = win.x0; x < win.x1; x += 1) {
+    let ink = field[win.y0 * w + x]! < 240
+    let start = win.y0
+    let runs = 0
+    total += 1
+    if (!ink) paper += 1
+    for (let y = win.y0 + 1; y < win.y1; y += 1) {
+      const v = field[y * w + x]! < 240
+      total += 1
+      if (!v) paper += 1
+      if (v === ink) continue
+      const len = y - start
+      if (start > win.y0) (ink ? inkWidths : gapWidths).push(len)
+      if (ink) runs += 1
+      start = y
+      ink = v
+    }
+    if (ink) runs += 1
+    runsPerColumn.push(runs)
+  }
+  const median = (arr: number[]): number | null => {
+    if (arr.length === 0) return null
+    arr.sort((a, b) => a - b)
+    return arr[Math.floor((arr.length - 1) / 2)]!
+  }
+  return {
+    inkWidthMedian: median(inkWidths),
+    gapWidthMedian: median(gapWidths),
+    inkRunsMedian: median(runsPerColumn),
+    paperFraction: total > 0 ? round(paper / total, 4) : 0,
+  }
+}
+
+/**
  * The across autocorrelation of the profile, averaged over columns.
  * `halfLag` — the first lag where the mean correlation drops below 0.5:
  * a stable proxy for the lane width (a 1–2 px lane decorrelates at lag 1–2;
@@ -458,6 +558,15 @@ interface Entry {
   readonly color: string
   readonly points: readonly { x: number; y: number; p: number; tx: number; ty: number; tw: number }[]
   readonly mutationId: number
+  /**
+   * SPIKE 007 (real-fiber-paint probe): per-sub-stroke param overrides and
+   * footprint. A composite "one brush per fiber" stroke is K ordinary,
+   * independent strokes; each carries its own size, load, flow, dry and
+   * seed. Absent keeps the run-wide params/size (every earlier scene is
+   * byte-identical).
+   */
+  readonly params?: Record<string, number>
+  readonly sizePx?: number
 }
 
 function horizontal(y: number, x0 = 0.10, x1 = 0.90, pressure = 0.72): Entry['points'] {
@@ -536,6 +645,28 @@ function waveScene(color = '#d6008f'): Entry[] {
   return [{ color, points, mutationId: 0x5a1c04 }]
 }
 
+/**
+ * The MATCHED-SCALE magenta stroke for the artist's reference
+ * (`reference/brush-emboss.png`, 923×421): body ≈ 134 px tall, a centerline
+ * wave of ~20 px amplitude and ~5.4 cycles over the authored span (the
+ * reference's 136 px wavelength over its 681 px bbox), and tapered ends. The
+ * amplitude is expressed in sheet-height fractions, so the 421-high sheet
+ * reproduces the reference's 26 px p10–p90 swing.
+ */
+function trackScene(sheetH = 421, color = '#d6008f'): Entry[] {
+  const points: Array<{ x: number; y: number; p: number; tx: number; ty: number; tw: number }> = []
+  const cycles = 5.4
+  const amp = 20 / sheetH
+  for (let i = 0; i <= 64; i += 1) {
+    const t = i / 64
+    const x = 0.10 + 0.80 * t
+    const y = 0.5 + amp * Math.sin(t * Math.PI * 2 * cycles + 0.5)
+    const taper = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.03) / 0.94)))
+    points.push({ x, y, p: 0.62 + 0.33 * taper, tx: 0, ty: 0, tw: 0 })
+  }
+  return [{ color, points, mutationId: 0x5a1c07 }]
+}
+
 // (kept as a function so the mutation id is a plain integer literal)
 function readScene(name: string): Entry[] {
   if (name === 'refscene') return referenceScene()
@@ -545,11 +676,296 @@ function readScene(name: string): Entry[] {
   return singleScene()
 }
 
+// --- real fiber paint: one independent brush per ribbon ---------------------
+//
+// The artist's reference has no emboss texture on a single stroke: each
+// ribbon is its own full brush pass, with its own width, load, wobble,
+// ends and seed, laid side by side. This scene paints K ordinary strokes
+// that follow one broad wave, each offset along the path normal, so the
+// composite's volume/shadow/sheen comes from real, independent deposits.
+
+/** Mix a #rrggbb toward white (t>0) or black (t<0) by |t|. */
+function shadeColor(hex: string, t: number): string {
+  const n = parseInt(hex.replace('#', ''), 16)
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
+  const target = t >= 0 ? 255 : 0
+  const a = Math.min(1, Math.abs(t))
+  const mix = (c: number) => Math.round(c + (target - c) * a)
+  return '#' + [mix(r), mix(g), mix(b)].map((c) => c.toString(16).padStart(2, '0')).join('')
+}
+
+interface FiberOptions {
+  readonly k: number
+  readonly sheet: number
+  readonly spacingPx: number
+  readonly sizePx: number
+  /** Per-fiber size multiplier band: sizePx × (1 ± jitter). */
+  readonly sizeJitter: number
+  /** Mid-stroke pressure; the ends always taper toward 0.55×. */
+  readonly pressure: number
+  readonly pressureJitter: number
+  /** Per-fiber lateral wobble, in sheet pixels, and its along-path wavelength. */
+  readonly wobbleAmpPx: number
+  readonly wobbleLenPx: number
+  /** Max fraction of the length trimmed off each end, per fiber. */
+  readonly trim: number
+  /** Per-fiber paint bag: load / flow / dry, canonical 0..100. */
+  readonly loadBase: number
+  readonly loadJitter: number
+  readonly flowBase: number
+  readonly flowJitter: number
+  readonly dryBase: number
+  readonly dryJitter: number
+  /** Base pigment and the per-fiber light/dark variation (± fraction). */
+  readonly color: string
+  readonly colorJitter: number
+  readonly seed: number
+  /**
+   * 0 = every fiber sits on a pure normal offset (parallel ribbons);
+   * > 0 lets the spacing itself breathe per fiber (fibers cross and part).
+   */
+  readonly spacingJitter?: number
+  /** Centerline wave: amplitude as a fraction of the sheet, in sine cycles over
+   *  the 0.94-sheet span, and its phase. Defaults are the stopped agent's
+   *  composite (0.045 / 1.15 / 0.6), so that run stays reproducible. */
+  readonly waveAmp?: number
+  readonly waveCycles?: number
+  readonly wavePhase?: number
+  /**
+   * Explicit per-fiber sizes, index 0 = the most negative normal offset
+   * (bottom of the band). When present, `k` and the size jitter are ignored.
+   */
+  readonly sizes?: readonly number[]
+  /**
+   * When set, adjacent fibers are placed `meanWidthPx × (1 − overlap)` apart
+   * (percolated overlap), using the measured footprint table. `spacingPx` is
+   * ignored. 0 = edge-to-edge touching; 0.5 = half a width of overlap.
+   */
+  readonly overlap?: number
+  /**
+   * Per-pair overlap band: each adjacent pair's overlap varies in
+   * [overlap − jitter, overlap + jitter] (clamped 0.10..0.80). This is what
+   * makes the VISIBLE band widths vary even when the stroke widths are
+   * similar, because a neighbor hides a different fraction of each ribbon.
+   */
+  readonly overlapJitter?: number
+  /** Per-fiber lateral position jitter, as a fraction of the local width. */
+  readonly lateralJitter?: number
+  /**
+   * Tip taper law (2026-12-02 artist: "every fiber needs start and end
+   * falloff; currently they start and end bluntly"). When present, each
+   * fiber's pressure ramps from `press × taperFloor` at its first point up to
+   * `press` over `taperRamp` of its own (trimmed) length, and back down over
+   * the same fraction at the end. Absent = the old sine bell (0.55..0.95), so
+   * every earlier composite keeps its bytes.
+   */
+  readonly taperFloor?: number
+  /** Ramp length as a fraction of the fiber's own length (default 0.12). */
+  readonly taperRamp?: number
+  /**
+   * Per-fiber ramp-length jitter as a fraction of `taperRamp` (default 0).
+   * Drawn AFTER every existing per-fiber RNG call, so old scenes stay
+   * byte-identical.
+   */
+  readonly taperRampJitter?: number
+  /**
+   * A broad undercoat painted BEFORE the fibers: `count` full-length strokes
+   * of `sizePx`, their normal offsets spread `spanPx` apart. It fills the
+   * stroke band with solid pigment so no paper shows inside the body.
+   */
+  readonly base?: {
+    readonly count: number
+    readonly sizePx: number
+    readonly spanPx: number
+    readonly pressure?: number
+    readonly load?: number
+    readonly flow?: number
+    readonly dry?: number
+  }
+}
+
+/**
+ * Measured footprint (px) of one isolated fiber stroke on the 512² sheet at
+ * the composite's pressure, flat centerline (gate `fibercal`): the ink bbox
+ * height IS the footprint there. Size is not linear — the engine floors at
+ * 14 px, grows ~2×Size, then JUMPS at Size 32 (64 → 110 px), saturates
+ * 32..80 (all 110 px, same digests), and only creeps to 118/126 at 100/120.
+ */
+const FIBER_FOOTPRINT: ReadonlyArray<readonly [number, number]> = [
+  [0, 14], [1, 14], [2, 16], [4, 18], [6, 20], [8, 22], [10, 26], [12, 30],
+  [14, 34], [16, 38], [20, 50], [24, 64], [32, 110], [48, 110], [64, 110],
+  [80, 110], [100, 118], [120, 126],
+]
+
+function fiberWidthPx(sizePx: number): number {
+  const s = Math.max(0, sizePx)
+  for (let i = 1; i < FIBER_FOOTPRINT.length; i += 1) {
+    const [s1, w1] = FIBER_FOOTPRINT[i]!
+    if (s <= s1) {
+      const [s0, w0] = FIBER_FOOTPRINT[i - 1]!
+      const t = (s - s0) / Math.max(1e-6, s1 - s0)
+      return w0 + (w1 - w0) * t
+    }
+  }
+  const [sl, wl] = FIBER_FOOTPRINT[FIBER_FOOTPRINT.length - 1]!
+  const [sp, wp] = FIBER_FOOTPRINT[FIBER_FOOTPRINT.length - 2]!
+  return wl + ((s - sl) / Math.max(1e-6, sl - sp)) * (wl - wp)
+}
+
+function fiberBrushScene(o: FiberOptions): Entry[] {
+  const n = 64
+  const amp = o.waveAmp ?? 0.045
+  const cycles = o.waveCycles ?? 1.15
+  const phase = o.wavePhase ?? 0.6
+  const base: Array<{ x: number; y: number; t: number }> = []
+  for (let i = 0; i <= n; i += 1) {
+    const t = i / n
+    base.push({
+      x: 0.03 + 0.94 * t,
+      y: 0.5 + amp * Math.sin(t * Math.PI * 2 * cycles + phase),
+      t,
+    })
+  }
+  const entries: Entry[] = []
+  const sizes: number[] = o.sizes ? [...o.sizes] : []
+  const k = o.sizes ? sizes.length : o.k
+  const half = (k - 1) / 2
+  // Varied-width layout: center offsets in sheet px, computed from the
+  // measured footprints so the overlap is a real fraction of each pair's widths.
+  const centersPx: number[] = []
+  if (o.overlap !== undefined) {
+    const widths = o.sizes
+      ? sizes.map((sz) => fiberWidthPx(sz))
+      : Array.from({ length: k }, () => fiberWidthPx(o.sizePx))
+    centersPx.push(0)
+    let acc = 0
+    for (let j = 1; j < k; j += 1) {
+      // A dedicated stream, so existing overlap designs keep their bytes.
+      const jr = seededRandom(o.seed + 0x777 + j * 104729)
+      const ov = Math.min(0.8, Math.max(0.1, o.overlap + (o.overlapJitter ?? 0) * (jr() * 2 - 1)))
+      acc += ((widths[j - 1]! + widths[j]!) / 2) * (1 - ov)
+      centersPx.push(acc)
+    }
+    const mid = (centersPx[0]! + centersPx[k - 1]!) / 2
+    for (let j = 0; j < k; j += 1) centersPx[j] = centersPx[j]! - mid
+  }
+  // The undercoat: full-length broad strokes, same wave, no wobble/trim.
+  if (o.base) {
+    const b = o.base
+    const count = Math.max(1, Math.round(b.count))
+    const press = b.pressure ?? 0.9
+    for (let bj = 0; bj < count; bj += 1) {
+      const offPx = count === 1 ? 0 : (bj / (count - 1) - 0.5) * b.spanPx
+      const points: Array<{ x: number; y: number; p: number; tx: number; ty: number; tw: number }> = []
+      for (let i = 0; i <= n; i += 1) {
+        const p0 = base[Math.max(0, i - 1)]!
+        const p1 = base[Math.min(n, i + 1)]!
+        const dx = p1.x - p0.x
+        const dy = p1.y - p0.y
+        const len = Math.hypot(dx, dy) || 1
+        const nx = -dy / len
+        const ny = dx / len
+        const taper = Math.sin(Math.PI * Math.min(1, Math.max(0, (base[i]!.t - 0.03) / 0.94)))
+        points.push({
+          x: base[i]!.x + (offPx / o.sheet) * nx,
+          y: base[i]!.y + (offPx / o.sheet) * ny,
+          p: press * (0.55 + 0.4 * taper),
+          tx: 0, ty: 0, tw: 0,
+        })
+      }
+      entries.push({
+        color: o.color,
+        points,
+        mutationId: (o.seed - 0x100 - bj * 0x11) >>> 0,
+        sizePx: b.sizePx,
+        params: { load: b.load ?? 100, flow: b.flow ?? 100, dry: b.dry ?? 40 },
+      })
+    }
+  }
+  for (let j = 0; j < k; j += 1) {
+    const rng = seededRandom(o.seed + j * 7919)
+    let off = 0
+    if (o.overlap !== undefined) {
+      off = centersPx[j]! / o.sheet
+      if (o.lateralJitter) {
+        const wpx = o.sizes ? fiberWidthPx(sizes[j]!) : fiberWidthPx(o.sizePx)
+        off += (wpx / o.sheet) * o.lateralJitter * (rng() * 2 - 1)
+      }
+    } else {
+      const spacingPx = o.spacingPx * (1 + (o.spacingJitter ?? 0) * (rng() * 2 - 1))
+      off = (j - half) * (spacingPx / o.sheet)
+    }
+    const sizePx = o.sizes ? sizes[j]! : o.sizePx * Math.max(0.4, 1 + o.sizeJitter * (rng() * 2 - 1))
+    const press = Math.min(1, Math.max(0.25, o.pressure + o.pressureJitter * (rng() * 2 - 1)))
+    const phase = rng() * Math.PI * 2
+    const wobAmp = (o.wobbleAmpPx * (0.4 + 0.6 * rng())) / o.sheet
+    const wobLen = o.wobbleLenPx * (0.7 + 0.6 * rng())
+    const trimStart = Math.floor(o.trim * rng() * n * 0.8)
+    const trimEnd = Math.floor(o.trim * rng() * n * 0.8)
+    const load = Math.min(100, Math.max(5, o.loadBase + o.loadJitter * (rng() * 2 - 1)))
+    const flow = Math.min(100, Math.max(5, o.flowBase + o.flowJitter * (rng() * 2 - 1)))
+    const dry = Math.min(100, Math.max(0, o.dryBase + o.dryJitter * (rng() * 2 - 1)))
+    const color = shadeColor(o.color, o.colorJitter * (rng() * 2 - 1))
+    // Taper-off law only draws an extra RNG value when it is enabled, so every
+    // earlier scene keeps its bytes.
+    const ramp = o.taperFloor === undefined
+      ? 0
+      : Math.max(0.02, (o.taperRamp ?? 0.12) * (1 + (o.taperRampJitter ?? 0) * (rng() * 2 - 1)))
+    const points: Array<{ x: number; y: number; p: number; tx: number; ty: number; tw: number }> = []
+    const i0 = trimStart
+    const i1 = n - trimEnd
+    for (let i = i0; i <= i1; i += 1) {
+      const p0 = base[Math.max(0, i - 1)]!
+      const p1 = base[Math.min(n, i + 1)]!
+      const dx = p1.x - p0.x
+      const dy = p1.y - p0.y
+      const len = Math.hypot(dx, dy) || 1
+      // For a left-to-right path (dx > 0), this normal points +y (up).
+      const nx = -dy / len
+      const ny = dx / len
+      const u = (base[i]!.t - base[i0]!.t) / Math.max(1e-6, base[i1]!.t - base[i0]!.t)
+      const wob = wobAmp * Math.sin((2 * Math.PI * base[i]!.x * o.sheet) / wobLen + phase)
+      let pScale: number
+      if (o.taperFloor === undefined) {
+        const taper = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.03) / 0.94)))
+        pScale = 0.55 + 0.4 * taper
+      } else {
+        // Smoothstep in over the first `ramp`, out over the last `ramp`, of the
+        // fiber's own trimmed length: the tip is a faint thin dab, not a blunt
+        // end. Each fiber draws its own ramp length, so tips fade at different
+        // x positions along the stroke.
+        const sm = (x: number) => {
+          const c = Math.min(1, Math.max(0, x))
+          return c * c * (3 - 2 * c)
+        }
+        const edge = Math.min(sm(u / ramp), sm((1 - u) / ramp))
+        pScale = o.taperFloor + (1 - o.taperFloor) * edge
+      }
+      points.push({
+        x: base[i]!.x + off * nx,
+        y: base[i]!.y + off * ny + wob,
+        p: Math.min(1, Math.max(0.02, press * pScale)),
+        tx: 0, ty: 0, tw: 0,
+      })
+    }
+    entries.push({
+      color,
+      points,
+      mutationId: (o.seed + j * 0x0101) >>> 0,
+      sizePx,
+      params: { load, flow, dry },
+    })
+  }
+  return entries
+}
+
 // --- one run ----------------------------------------------------------------
 
 interface RunOptions {
   readonly flavor: 'baseline' | 'candidate'
   readonly sheet: number
+  /** Sheet height when the capture must match a non-square reference (default = square). */
+  readonly sheetH?: number
   readonly brush: string
   readonly sizePx: number
   readonly params: Record<string, number>
@@ -564,6 +980,8 @@ interface RunOptions {
   /** SPIKE 007 probe only: 0 = shipped relief, 1 = blurred coverage. */
   readonly reliefSmooth?: number
   readonly reliefBlurPx?: number
+  /** SPIKE 007 probe only: 0 = thresholded coverage, 1 = smooth brush, 2 = smooth × paint. */
+  readonly reliefSource?: number
   /** SPIKE 007 probe only: 0 = shipped perlin fBm, 1 = broad along-stroke sine. */
   readonly warpMode?: number
   readonly waveLen?: number
@@ -574,6 +992,30 @@ interface RunOptions {
   readonly specHi?: number
   readonly specGain?: number
   readonly specGloss?: number
+  /** SPIKE 007 probe only: the CLEAN RIBBON law (compiled only with URL `ribbon=1`). */
+  readonly ribbonCount?: number
+  readonly ribbonGroove?: number
+  readonly ribbonJitter?: number
+  readonly ribbonDriftPx?: number
+  readonly ribbonDepth?: number
+  /** SPIKE 007 probe only: the single-stroke BRISTLE TRACK law (URL `tracks=1`). */
+  readonly tracks?: {
+    count: number
+    covWidth: number
+    relWidth: number
+    jitter: number
+    widthVar: number
+    wave: number
+    waveLen: number
+    landing: number
+    dry: number
+    dryLen: number
+    coverGain: number
+    reliefGain: number
+    seed: number
+  }
+  /** Optional per-track pigment band (the reference's yellow filament). */
+  readonly tint?: { hex: string; centre: number; width: number; strength: number }
 }
 
 interface RunReport {
@@ -619,6 +1061,25 @@ interface RunReport {
     laneTroughLag: number | null
     /** Near-white inside the ink bbox: unpainted paper gaps (0..1). */
     paperFraction: number
+    /** Reference-style ridge count/pitch (>120 luma local maxima, core median). */
+    ridgesAcross: number
+    ridgePitch: number | null
+    /**
+     * The reference image's OWN ridge window (measure-reference.mjs): local
+     * maxima over the FULL ink bbox rows, x inset 15 %. This is the number the
+     * artist compares ("reference card: 31 ridges / 4.3 px"), so the candidate
+     * can be held to the same frame on the same pixels.
+     */
+    ridgesFull: number
+    ridgePitchFull: number | null
+    /** The artist's own frame: how wide are the ribbons, how wide are the
+     *  valleys between them, and how many ribbons does one column see. */
+    strands: {
+      inkWidthMedian: number | null
+      gapWidthMedian: number | null
+      inkRunsMedian: number | null
+      paperFraction: number
+    }
   } | null
 }
 
@@ -627,6 +1088,9 @@ function separator(): void { /* no-op: the probe page never scrolls */ }
 interface RunOutput {
   readonly report: RunReport
   readonly transparent: HTMLCanvasElement
+  /** The shaded display on white paper — the artist-facing surface the
+   *  reference PNG is measured on. */
+  readonly white: HTMLCanvasElement
   readonly unshaded: Float32Array
   readonly reliefField: Float32Array
   readonly core: Win | null
@@ -648,7 +1112,7 @@ function runOne(opts: RunOptions): RunOutput {
   const fromHalf = isBase ? baseFromHalf : candFromHalf
   const make = () => createAdapter({
     width: opts.sheet,
-    height: opts.sheet,
+    height: opts.sheetH ?? opts.sheet,
     paperPreset: cold as never,
     paperStrength: PAPER_STRENGTH,
     paperSeed: PAPER_SEED,
@@ -664,21 +1128,46 @@ function runOne(opts: RunOptions): RunOutput {
         setProbeFiberRelief?: (arms: number, gain: number, base?: number) => void
         setProbeWarpScale?: (scale: number) => void
         setProbeReliefSmooth?: (mix: number, blurPx: number) => void
+        setProbeReliefSource?: (src: number) => void
         setProbeWave?: (mode: number, lenHalfWidths: number, amp: number, skew: number) => void
         setProbeSpec?: (lo: number, hi: number, gain: number, gloss?: number) => void
+        setProbeRibbon?: (count: number, groove?: number, jitter?: number, driftPx?: number, depth?: number) => void
+        setProbeTracks?: (
+          count: number, covWidth: number, relWidth: number, jitter: number,
+          widthVar: number, wave: number, waveLen: number, landing: number,
+          dry: number, dryLen: number, coverGain: number, reliefGain: number, seed?: number,
+        ) => void
+        setProbeTrackTint?: (hex: string, centre?: number, width?: number, strength?: number) => void
+        setProbeBristleCount?: (count: number) => void
+        setProbeBristleRadius?: (radius: number) => void
+      }
+      if (typeof probe.setProbeBristleCount === 'function' && BRISTLE_COUNT_OVERRIDE > 0) {
+        probe.setProbeBristleCount(BRISTLE_COUNT_OVERRIDE)
+      }
+      if (typeof probe.setProbeBristleRadius === 'function') {
+        probe.setProbeBristleRadius(BRISTLE_RADIUS)
       }
       if (typeof probe.setProbeFiberRelief === 'function') probe.setProbeFiberRelief(opts.arms, opts.gain, opts.base)
       if (typeof probe.setProbeWarpScale === 'function') probe.setProbeWarpScale(opts.warpScale ?? WARP_SCALE)
       if (typeof probe.setProbeReliefSmooth === 'function') probe.setProbeReliefSmooth(opts.reliefSmooth ?? RELIEF_SMOOTH, opts.reliefBlurPx ?? RELIEF_BLUR)
+      if (typeof probe.setProbeReliefSource === 'function') probe.setProbeReliefSource(opts.reliefSource ?? RELIEF_SOURCE)
       if (typeof probe.setProbeWave === 'function') probe.setProbeWave(opts.warpMode ?? WAVE_MODE, opts.waveLen ?? WAVE_LEN, opts.waveAmp ?? WAVE_AMP, opts.waveSkew ?? WAVE_SKEW)
       if (typeof probe.setProbeSpec === 'function') probe.setProbeSpec(opts.specLo ?? SPEC_LO, opts.specHi ?? SPEC_HI, opts.specGain ?? SPEC_GAIN, opts.specGloss ?? SPEC_GLOSS)
+      if (typeof probe.setProbeRibbon === 'function') probe.setProbeRibbon(opts.ribbonCount ?? RIBBON_COUNT, opts.ribbonGroove ?? RIBBON_GROOVE, opts.ribbonJitter ?? RIBBON_JITTER, opts.ribbonDriftPx ?? RIBBON_DRIFT, opts.ribbonDepth ?? RIBBON_DEPTH)
+      if (opts.tracks && typeof probe.setProbeTracks === 'function') {
+        const t = opts.tracks
+        probe.setProbeTracks(t.count, t.covWidth, t.relWidth, t.jitter, t.widthVar, t.wave, t.waveLen, t.landing, t.dry, t.dryLen, t.coverGain, t.reliefGain, t.seed)
+      }
+      if (opts.tint && typeof probe.setProbeTrackTint === 'function') {
+        probe.setProbeTrackTint(opts.tint.hex, opts.tint.centre, opts.tint.width, opts.tint.strength)
+      }
     }
 
     for (const entry of opts.scene) {
       const stroke = toStroke({
         tool: 'brush',
         color: entry.color,
-        params: { ...opts.params, size: opts.sizePx },
+        params: { ...opts.params, ...(entry.params ?? {}), size: entry.sizePx ?? opts.sizePx },
         brushId: opts.brush,
         points: entry.points.map((p) => ({ ...p })),
         mutationId: entry.mutationId,
@@ -756,14 +1245,9 @@ function runOne(opts: RunOptions): RunOutput {
         gradientCorr: (() => { const c = gradientCorr(relief.field, shade, w, core); return c === null ? null : round(c, 4) })(),
       }
       const filmAuto = profileAutocorr(unshaded, w, core)
-      let paperPx = 0
-      let boxPx = 0
-      for (let y = core.y0; y < core.y1; y += 1) {
-        for (let x = core.x0; x < core.x1; x += 1) {
-          if (unshaded[y * w + x]! >= 240) paperPx += 1
-          boxPx += 1
-        }
-      }
+      const ridges = ridgeStats(unshaded, w, core, 120)
+      const ridgesFull = ridgeStatsFull(unshaded, w, bbox, 120)
+      const strands = strandStats(unshaded, w, core)
       filmMetrics = {
         acrossHighPass: round(acrossHighPass(unshaded, w, core), 4),
         alongHighPass: round(alongHighPass(unshaded, w, core), 4),
@@ -771,7 +1255,12 @@ function runOne(opts: RunOptions): RunOutput {
         signFlipRate: round(signFlipRate(unshaded, w, core, 1.5), 5),
         laneHalfLag: filmAuto.halfLag,
         laneTroughLag: filmAuto.troughLag,
-        paperFraction: round(boxPx > 0 ? paperPx / boxPx : 0, 4),
+        paperFraction: strands.paperFraction,
+        ridgesAcross: ridges.across,
+        ridgePitch: ridges.pitch === null ? null : round(ridges.pitch, 1),
+        ridgesFull: ridgesFull.across,
+        ridgePitchFull: ridgesFull.pitch === null ? null : round(ridgesFull.pitch, 1),
+        strands,
       }
     }
 
@@ -800,6 +1289,7 @@ function runOne(opts: RunOptions): RunOutput {
         film: filmMetrics,
       },
       transparent,
+      white,
       unshaded,
       reliefField: relief.field,
       core,
@@ -935,6 +1425,78 @@ function composePng(full: HTMLCanvasElement, crops: Crop[]): HTMLCanvasElement {
   return out
 }
 
+/**
+ * The reference's OWN frame, measured on a candidate's SHADED white-paper
+ * canvas (the surface `reference/brush-emboss.png` is): luma percentiles over
+ * the ink bbox, the full-bbox ridge count, strand/valley widths and paper
+ * share in the core, and the centerline swing/wavelength from the pigment
+ * mask (luma < 240 — the analogue of the reference's colour mask, which also
+ * excludes the near-white specular streaks). Rows are flipped into the
+ * readback's bottom-up convention so the bbox coordinates line up.
+ */
+function whiteStats(canvas: HTMLCanvasElement, bbox: Win): Record<string, unknown> | null {
+  const w = canvas.width
+  const h = canvas.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const px = ctx.getImageData(0, 0, w, h).data
+  const field = new Float32Array(w * h)
+  for (let y = 0; y < h; y += 1) {
+    const src = (h - 1 - y) * w * 4
+    for (let x = 0; x < w; x += 1) {
+      const i = src + x * 4
+      field[y * w + x] = (px[i]! + px[i + 1]! + px[i + 2]!) / 3
+    }
+  }
+  const win = clampWin(bbox, w, h)
+  const core = clampWin(coreWindow(win), w, h)
+  const values: number[] = []
+  for (let y = win.y0; y < win.y1; y += 1) {
+    for (let x = win.x0; x < win.x1; x += 1) values.push(field[y * w + x]!)
+  }
+  values.sort((a, b) => a - b)
+  const at = (q: number) => values[Math.min(values.length - 1, Math.max(0, Math.round(q * (values.length - 1))))] ?? 0
+  const ridges = ridgeStats(field, w, core, 120)
+  const ridgesFull = ridgeStatsFull(field, w, win, 120)
+  const strands = strandStats(field, w, core)
+  // Centerline from the pigment mask, per column (the reference's own law).
+  const cy: number[] = []
+  for (let x = win.x0; x < win.x1; x += 1) {
+    let sum = 0
+    let n = 0
+    for (let y = win.y0; y < win.y1; y += 1) {
+      if (field[y * w + x]! < 240) { sum += y + 0.5; n += 1 }
+    }
+    if (n > 0) cy.push(sum / n)
+  }
+  const sortedCy = [...cy].sort((a, b) => a - b)
+  const atCy = (q: number) => sortedCy[Math.min(sortedCy.length - 1, Math.max(0, Math.round(q * (sortedCy.length - 1))))] ?? 0
+  const meanCy = cy.reduce((s, v) => s + v, 0) / Math.max(cy.length, 1)
+  let crossings = 0
+  for (let i = 1; i < cy.length; i += 1) {
+    if ((cy[i - 1]! - meanCy) * (cy[i]! - meanCy) < 0) crossings += 1
+  }
+  return {
+    lumaP5: Math.round(at(0.05)),
+    lumaP50: Math.round(at(0.5)),
+    lumaP95: Math.round(at(0.95)),
+    paperFraction: strands.paperFraction,
+    ridgesAcross: ridges.across,
+    ridgePitch: ridges.pitch === null ? null : round(ridges.pitch, 1),
+    ridgesFull: ridgesFull.across,
+    ridgePitchFull: ridgesFull.pitch === null ? null : round(ridgesFull.pitch, 1),
+    strands,
+    texelEnergy: round(texelEnergy(field, w, core), 4),
+    acrossHighPass: round(acrossHighPass(field, w, core), 4),
+    alongHighPass: round(alongHighPass(field, w, core), 4),
+    centerlineSwingP10P90: round(atCy(0.9) - atCy(0.1), 1),
+    centerlineMin: round(sortedCy[0] ?? 0, 1),
+    centerlineMax: round(sortedCy[sortedCy.length - 1] ?? 0, 1),
+    waveCrossings: crossings,
+    wavelengthPx: crossings >= 2 ? round((win.x1 - win.x0) / (crossings / 2), 1) : null,
+  }
+}
+
 function cropFor(bbox: Win | null, sheet: number, sizePx: number): Crop {
   // About half a brush wide, so a 1–2 px lane is several screen pixels after
   // the zoom. The zoom is what makes a groove visible in the report.
@@ -997,6 +1559,7 @@ const BODY = Number(QUERY.get("body") ?? "0")
 const WARP_SCALE = Number(QUERY.get('warpScale') ?? '1')
 const RELIEF_SMOOTH = Number(QUERY.get('reliefSmooth') ?? '0')
 const RELIEF_BLUR = Number(QUERY.get('reliefBlur') ?? '4')
+const RELIEF_SOURCE = Number(QUERY.get('reliefSource') ?? '0')
 const WAVE_MODE = Number(QUERY.get('warpMode') ?? '0')
 const WAVE_LEN = Number(QUERY.get('waveLen') ?? '2')
 const WAVE_AMP = Number(QUERY.get('waveAmp') ?? '0.5')
@@ -1005,6 +1568,66 @@ const SPEC_LO = Number(QUERY.get('specLo') ?? '0.05')
 const SPEC_HI = Number(QUERY.get('specHi') ?? '0.35')
 const SPEC_GAIN = Number(QUERY.get('specGain') ?? '1')
 const SPEC_GLOSS = Number(QUERY.get('specGloss') ?? '16')
+const RIBBON_COUNT = Number(QUERY.get('ribbonCount') ?? '0')
+const RIBBON_GROOVE = Number(QUERY.get('ribbonGroove') ?? '0.3')
+const RIBBON_JITTER = Number(QUERY.get('ribbonJitter') ?? '0.2')
+const RIBBON_DRIFT = Number(QUERY.get('ribbonDrift') ?? '90')
+const RIBBON_DEPTH = Number(QUERY.get('ribbonDepth') ?? '0.22')
+// The single-stroke bristle-track gate (923×421, the artist's reference).
+const SHEET_H = Number(QUERY.get('sheetH') ?? String(SHEET))
+const TRACK_N = Number(QUERY.get('trackN') ?? '31')
+const TRACK_COV_W = Number(QUERY.get('trackCovWidth') ?? '0.85')
+const TRACK_REL_W = Number(QUERY.get('trackRelWidth') ?? '0.38')
+const TRACK_JITTER = Number(QUERY.get('trackJitter') ?? '0.18')
+const TRACK_WIDTH_VAR = Number(QUERY.get('trackWidthVar') ?? '0.35')
+const TRACK_WAVE = Number(QUERY.get('trackWave') ?? '0.35')
+const TRACK_WAVE_LEN = Number(QUERY.get('trackWaveLen') ?? '8')
+const TRACK_LANDING = Number(QUERY.get('trackLanding') ?? '1')
+const TRACK_DRY = Number(QUERY.get('trackDry') ?? '0.7')
+const TRACK_DRY_LEN = Number(QUERY.get('trackDryLen') ?? '22')
+const TRACK_COVER_GAIN = Number(QUERY.get('trackCoverGain') ?? '1.35')
+const TRACK_RELIEF_GAIN = Number(QUERY.get('trackReliefGain') ?? '1')
+const TRACK_SEED = Number(QUERY.get('trackSeed') ?? '0')
+const TRACK_TINT_HEX = QUERY.get('trackTint') ?? ''
+const TRACK_TINT_CENTRE = Number(QUERY.get('trackTintCentre') ?? '0')
+const TRACK_TINT_WIDTH = Number(QUERY.get('trackTintWidth') ?? '1')
+const TRACK_TINT_STRENGTH = Number(QUERY.get('trackTintStrength') ?? '1')
+/** SPIKE 007 probe only: bristle-count override (0 = shipped); below the 40 floor. */
+const BRISTLE_COUNT_OVERRIDE = Number(QUERY.get('bristleCount') ?? '0')
+/** SPIKE 007 probe only: bristle radius multiplier (1 = shipped). */
+const BRISTLE_RADIUS = Number(QUERY.get('bristleRadius') ?? '1')
+// Real fiber paint: one independent brush per ribbon.
+const FIB_K = Number(QUERY.get('fibK') ?? '10')
+const FIB_SPACING = Number(QUERY.get('fibSpacing') ?? '12')
+const FIB_SIZE = Number(QUERY.get('fibSize') ?? '11')
+const FIB_SIZE_JITTER = Number(QUERY.get('fibSizeJitter') ?? '0.28')
+const FIB_PRESSURE = Number(QUERY.get('fibPressure') ?? '0.9')
+const FIB_PRESSURE_JITTER = Number(QUERY.get('fibPressureJitter') ?? '0.12')
+const FIB_WOBBLE_AMP = Number(QUERY.get('fibWobbleAmp') ?? '2.2')
+const FIB_WOBBLE_LEN = Number(QUERY.get('fibWobbleLen') ?? '150')
+const FIB_TRIM = Number(QUERY.get('fibTrim') ?? '0.10')
+const FIB_LOAD = Number(QUERY.get('fibLoad') ?? '100')
+const FIB_LOAD_JITTER = Number(QUERY.get('fibLoadJitter') ?? '12')
+const FIB_FLOW = Number(QUERY.get('fibFlow') ?? '100')
+const FIB_FLOW_JITTER = Number(QUERY.get('fibFlowJitter') ?? '8')
+const FIB_DRY = Number(QUERY.get('fibDry') ?? '50')
+const FIB_DRY_JITTER = Number(QUERY.get('fibDryJitter') ?? '22')
+const FIB_COLOR_JITTER = Number(QUERY.get('fibColorJitter') ?? '0.05')
+const FIB_SPACING_JITTER = Number(QUERY.get('fibSpacingJitter') ?? '0.18')
+// Pass-2 knobs (gates fibercohesion / fibertry).
+const FIB_SIZES = (QUERY.get('fibSizes') ?? '')
+  .split(',')
+  .map((v) => Number(v))
+  .filter((v) => Number.isFinite(v) && v > 0)
+const FIB_OVERLAP_RAW = QUERY.get('fibOverlap')
+const FIB_OVERLAP = FIB_OVERLAP_RAW === null || FIB_OVERLAP_RAW === '' ? undefined : Number(FIB_OVERLAP_RAW)
+const FIB_LATERAL_JITTER = Number(QUERY.get('fibLateralJitter') ?? '0')
+const FIB_OVERLAP_JITTER = Number(QUERY.get('fibOverlapJitter') ?? '0')
+const FIB_WAVE_AMP = Number(QUERY.get('fibWaveAmp') ?? '0.015')
+const FIB_WAVE_CYCLES = Number(QUERY.get('fibWaveCycles') ?? '1.8')
+const FIB_BASE_COUNT = Number(QUERY.get('fibBaseCount') ?? '0')
+const FIB_BASE_SIZE = Number(QUERY.get('fibBaseSize') ?? '24')
+const FIB_BASE_SPAN = Number(QUERY.get('fibBaseSpan') ?? '40')
 
 const LIGHTS: Record<string, { azimuth: number; elevation: number; intensity: number }> = {
   default: { azimuth: 130, elevation: 38, intensity: 1 },
@@ -1202,18 +1825,76 @@ function runGate(): GateResult {
     // perlin displacement and sheen, (b) with the probe's broad sine, and
     // (c) with the sine plus a lowered sheen gate so the specular highlight
     // fires like the reference's near-white crests.
-    const variants = [
-      { label: 'perlin · E5 · sheen shipped', mode: 0, warp: 85, len: 2, amp: 0.5, cell: 30, emboss: 5, spec: [0.05, 0.35, 1] as const, gloss: 16 },
-      { label: 'no warp · E5 · line only · spec', mode: 0, warp: 0, len: 2, amp: 0.5, cell: 0, emboss: 5, spec: [0.02, 0.12, 2] as const, gloss: 16 },
-      { label: 'sine 3.5 amp .25 · E5 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2] as const, gloss: 16 },
-      { label: 'sine 2.0 amp .5 · E5 · cells · spec', mode: 1, warp: 85, len: 2, amp: 0.5, cell: 30, emboss: 5, spec: [0.02, 0.12, 2] as const, gloss: 16 },
-      { label: 'sine 3.5 amp .25 · E20 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 2] as const, gloss: 16 },
-      { label: 'sine 3.5 amp .25 · E5 · line only · spec x4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 4] as const, gloss: 16 },
-      { label: 'sine 3.5 amp .25 · E20 · line only · spec x4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4] as const, gloss: 16 },
-      { label: 'sine 3.5 amp .25 · E20 · line only · spec x4 gloss 6', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4] as const, gloss: 6 },
-      { label: 'sine 3.5 amp .25 · E20 · line only · spec x6 gloss 4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 6] as const, gloss: 4 },
-      { label: 'sine 3.5 amp .25 · E20 · line only · raking', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4] as const, gloss: 4, light: 'raking' },
+    interface LookVariant {
+      label: string
+      mode: number
+      warp: number
+      len: number
+      amp: number
+      cell: number
+      emboss: number
+      spec: readonly [number, number, number]
+      gloss: number
+      light?: string
+      /** 0 = shipped relief, 1 = smooth brush, 2 = smooth × paint mask. */
+      source?: number
+      /** Probe fiber-lane relief coupling arms (0 = off). */
+      arms?: number
+      /** Probe relief coupling gain/base (base 1 = automatic). */
+      gain?: number
+      base?: number
+      /** CLEAN RIBBON law (compiled only with URL ribbon=1). */
+      ribbonCount?: number
+      ribbonGroove?: number
+      ribbonJitter?: number
+      ribbonDrift?: number
+      ribbonDepth?: number
+      /** Probe relief 9-tap blur (mix, px). */
+      smooth?: number
+      blur?: number
+    }
+    // The CLEAN RIBBON matrix — run only when this page compiled `ribbon=1`.
+    // The control page (no ribbon flag) keeps the previous matrix below.
+    // The final law: one broad ribbon field carried from the gather's film to
+    // the relief deposit, thin crisp grooves, E12, gated sheen. The alternates
+    // below are the honest runners-up kept for the contact sheet.
+    const ribbonVariants: LookVariant[] = [
+      { label: 'final law · ribbon 18 · groove .22 · depth .22 · E12', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 12, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 3, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
+      { label: 'final law · raking', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 12, spec: [0.02, 0.12, 2], gloss: 16, light: 'raking', source: 2, arms: 3, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
+      { label: 'final law · calmer sheen · spec x1 gloss 20', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 12, spec: [0.02, 0.12, 1], gloss: 20, source: 2, arms: 3, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
+      { label: 'final law · wider ribbons · count 14', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 12, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 3, ribbonCount: 14, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
+      { label: 'film control · no relief coupling', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 12, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 0, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
+      { label: 'decoupled relief · depth .12 · relief x2', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 12, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 3, gain: 2, base: 0.8, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.12 },
+      { label: 'final law · inside UI band · E5', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 3, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
+      { label: 'final law · E8', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 8, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 3, ribbonCount: 18, ribbonGroove: 0.22, ribbonJitter: 0.2, ribbonDrift: 90, ribbonDepth: 0.22 },
     ]
+    const legacyVariants: LookVariant[] = [
+      { label: 'perlin · E5 · sheen shipped', mode: 0, warp: 85, len: 2, amp: 0.5, cell: 30, emboss: 5, spec: [0.05, 0.35, 1], gloss: 16 },
+      { label: 'no warp · E5 · line only · spec', mode: 0, warp: 0, len: 2, amp: 0.5, cell: 0, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E5 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16 },
+      { label: 'sine 2.0 amp .5 · E5 · cells · spec', mode: 1, warp: 85, len: 2, amp: 0.5, cell: 30, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 2], gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E5 · line only · spec x4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 4], gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec x4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4], gloss: 16 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec x4 gloss 6', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4], gloss: 6 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · spec x6 gloss 4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 6], gloss: 4 },
+      { label: 'sine 3.5 amp .25 · E20 · line only · raking', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 4], gloss: 4, light: 'raking' },
+      { label: 'smooth brush · sine 3.5 amp .25 · E5 · line only', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16, source: 1 },
+      { label: 'smooth masked · sine 3.5 amp .25 · E5 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16, source: 2 },
+      { label: 'smooth masked + lane coupling · sine 3.5 amp .25 · E5 · line only · spec', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 5, spec: [0.02, 0.12, 2], gloss: 16, source: 2, arms: 3 },
+      { label: 'smooth masked · sine 3.5 amp .25 · E20 · spec x6 gloss 4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 6], gloss: 4, source: 2 },
+      { label: 'smooth masked + lane coupling · sine 3.5 amp .25 · E20 · spec x6 gloss 4', mode: 1, warp: 85, len: 3.5, amp: 0.25, cell: 0, emboss: 20, spec: [0.02, 0.12, 6], gloss: 4, source: 2, arms: 3 },
+    ]
+    const variants: LookVariant[] = QUERY.get('ribbon') === '1' ? ribbonVariants : legacyVariants
+    // The compile-time knobs (hairMix, reliefTap) are page-wide; keep their
+    // experiments in SEPARATE files so a sheet never mixes two builds.
+    const buildSuffix = (() => {
+      const parts: string[] = []
+      const h = QUERY.get('hairMix'); if (h !== null) parts.push(`hair ${h}`)
+      const t = QUERY.get('reliefTap'); if (t !== null) parts.push(`tap ${t}`)
+      if (QUERY.get('ribbonCrisp') === '1') parts.push('crisp')
+      return parts.length > 0 ? ` · ${parts.join(' · ')}` : ''
+    })()
     const s = SHEET
     const body = {
       x0: Math.round(s * 0.02), y0: Math.round(s * 0.28),
@@ -1230,19 +1911,595 @@ function runGate(): GateResult {
           emboss: v.emboss, load: 100, flow: 100, refill: 100,
           fiberWarp: v.warp, fiberLine: 70, fiberCell: v.cell, fiberValue: 0,
         }),
-        scene: readScene('wave'), light: lightFor(v.light ?? LIGHT_NAME), arms: 0, gain: 1, base: 1,
+        scene: readScene('wave'), light: lightFor(v.light ?? LIGHT_NAME), arms: v.arms ?? 0, gain: v.gain ?? 1, base: v.base ?? 1,
         warpMode: v.mode, waveLen: v.len, waveAmp: v.amp, waveSkew: 0,
         specLo: v.spec[0], specHi: v.spec[1], specGain: v.spec[2], specGloss: v.gloss,
+        reliefSource: v.source ?? 0,
+        reliefSmooth: v.smooth ?? 0, reliefBlurPx: v.blur ?? 4,
+        ribbonCount: v.ribbonCount, ribbonGroove: v.ribbonGroove, ribbonJitter: v.ribbonJitter,
+        ribbonDriftPx: v.ribbonDrift, ribbonDepth: v.ribbonDepth,
+        label: v.label + buildSuffix,
+      })
+      runs.push(out.report)
+      const tag = (v.label + buildSuffix).replace(/[^a-z0-9]+/gi, '-').replace(/-+$/g, '').toLowerCase()
+      pngs[tag] = panelPng([
+        { label: `${v.label}${buildSuffix} — body x2`, canvas: out.transparent, win: body, zoom: 2 },
+        { label: `${v.label}${buildSuffix} — close x3`, canvas: out.transparent, win: close, zoom: 3 },
+      ]).toDataURL('image/png')
+    }
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
+  }
+
+  if (GATE === 'tracks') {
+    // SPIKE 007 (2026-12-02): the artist's SINGLE-STROKE BRISTLE-TRACK model,
+    // judged on the reference's own surface (white paper, lit display) and at
+    // the reference's own scale: 923×421, one magenta stroke, body ≈134 px,
+    // ~31 tracks (≈4.3 px pitch), a ~136 px centerline wavelength.
+    //
+    // The law is compile-time (URL `tracks=1`); this gate is a compact sweep
+    // over its uniforms. Every run writes its SHADED white-paper sheet at 1:1
+    // (the exact surface `measure-reference.mjs` reads) plus a 1:1 ink-bbox
+    // crop, so the candidate can be measured with the reference's own tool.
+    const TW = SHEET
+    const TH = SHEET_H
+    const variantLight = LIGHT_NAME
+    extra.sheetWidth = TW
+    extra.sheetHeight = TH
+    interface TrackVariant {
+      label: string
+      count?: number
+      covWidth?: number
+      relWidth?: number
+      jitter?: number
+      widthVar?: number
+      wave?: number
+      waveLen?: number
+      landing?: number
+      dry?: number
+      dryLen?: number
+      coverGain?: number
+      reliefGain?: number
+      seed?: number
+      emboss?: number
+      spec?: readonly [number, number, number]
+      gloss?: number
+      light?: string
+      fibersOn?: boolean
+    }
+    const base: Required<Pick<TrackVariant, 'count' | 'covWidth' | 'relWidth' | 'jitter' | 'widthVar' | 'wave' | 'waveLen' | 'landing' | 'dry' | 'dryLen' | 'coverGain' | 'reliefGain' | 'seed'>> = {
+      count: TRACK_N, covWidth: TRACK_COV_W, relWidth: TRACK_REL_W,
+      jitter: TRACK_JITTER, widthVar: TRACK_WIDTH_VAR,
+      wave: TRACK_WAVE, waveLen: TRACK_WAVE_LEN,
+      landing: TRACK_LANDING, dry: TRACK_DRY, dryLen: TRACK_DRY_LEN,
+      coverGain: TRACK_COVER_GAIN, reliefGain: TRACK_RELIEF_GAIN,
+      seed: TRACK_SEED,
+    }
+    const sweep: TrackVariant[] = [
+      { label: 'base · 31 tracks · default light' },
+      { label: 'base · raking light', light: 'raking' },
+      { label: 'cov 0.62', covWidth: 0.62 },
+      { label: 'cov 0.80', covWidth: 0.80 },
+      { label: 'rel 0.46 · narrow crest', relWidth: 0.46 },
+      { label: 'rel 0.58 · broad crest', relWidth: 0.58 },
+      { label: 'dry .85 · 60 px', dry: 0.85, dryLen: 60 },
+      { label: 'emboss 8', emboss: 8 },
+      { label: 'calm sheen · spec 1.2 gloss 20', spec: [0.03, 0.2, 1.2], gloss: 20 },
+    ]
+    // The reference frame, measured by measure-reference.mjs.
+    extra.reference = {
+      source: 'reference/brush-emboss.png',
+      ridgesAcross: 31, ridgePitch: 4.3, inkWidthMedian: 6, gapWidthMedian: 1,
+      paperFraction: 0.073, lumaP5: 93, lumaP50: 144, lumaP95: 253,
+      centerlineSwingP10P90: 26.3, wavelengthPx: 136.2,
+    }
+    extra.whiteMetrics = []
+    for (const v of sweep) {
+      const t = {
+        ...base,
+        ...(v.count !== undefined ? { count: v.count } : {}),
+        ...(v.covWidth !== undefined ? { covWidth: v.covWidth } : {}),
+        ...(v.relWidth !== undefined ? { relWidth: v.relWidth } : {}),
+        ...(v.jitter !== undefined ? { jitter: v.jitter } : {}),
+        ...(v.widthVar !== undefined ? { widthVar: v.widthVar } : {}),
+        ...(v.wave !== undefined ? { wave: v.wave } : {}),
+        ...(v.waveLen !== undefined ? { waveLen: v.waveLen } : {}),
+        ...(v.landing !== undefined ? { landing: v.landing } : {}),
+        ...(v.dry !== undefined ? { dry: v.dry } : {}),
+        ...(v.dryLen !== undefined ? { dryLen: v.dryLen } : {}),
+        ...(v.coverGain !== undefined ? { coverGain: v.coverGain } : {}),
+        ...(v.reliefGain !== undefined ? { reliefGain: v.reliefGain } : {}),
+        ...(v.seed !== undefined ? { seed: v.seed } : {}),
+      }
+      const out = runOne({
+        flavor: 'candidate', sheet: TW, sheetH: TH, brush: BRUSH, sizePx: sizeDefault(),
+        params: params({
+          load: 100, flow: 100, refill: 100,
+          emboss: v.emboss ?? EMBOSS,
+          fiberLine: v.fibersOn ? LINE : 0,
+          fiberCell: v.fibersOn ? CELL : 0,
+          fiberValue: 0,
+        }),
+        scene: trackScene(TH),
+        light: lightFor(v.light ?? variantLight),
+        arms: 0, gain: 1, base: 1,
+        specLo: (v.spec ?? [0.02, 0.12, 2])[0],
+        specHi: (v.spec ?? [0.02, 0.12, 2])[1],
+        specGain: (v.spec ?? [0.02, 0.12, 2])[2],
+        specGloss: v.gloss ?? 16,
+        reliefSource: 0,
+        tracks: t,
+        tint: TRACK_TINT_HEX
+          ? { hex: TRACK_TINT_HEX, centre: TRACK_TINT_CENTRE, width: TRACK_TINT_WIDTH, strength: TRACK_TINT_STRENGTH }
+          : undefined,
         label: v.label,
       })
       runs.push(out.report)
       const tag = v.label.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/g, '').toLowerCase()
+      pngs[tag] = out.white.toDataURL('image/png')
+      if (out.report.bbox) {
+        pngs[`crop-${tag}`] = cropCanvas(out.white, out.report.bbox, 1).toDataURL('image/png')
+      }
+      // The reference's frame on the candidate's own white surface: luma
+      // percentiles, ridge count/pitch, strand widths and paper fraction,
+      // all from the shaded display the artist actually sees.
+      const wm = out.report.bbox ? whiteStats(out.white, out.report.bbox) : null
+      ;(extra.whiteMetrics as unknown[]).push({
+        label: v.label,
+        bbox: out.report.bbox,
+        // The scene's centerline spans 40 px peak-to-peak; the rest of the
+        // bbox height is the stroke's own body.
+        bodyEstimatePx: out.report.bbox
+          ? Math.max(0, out.report.bbox.y1 - out.report.bbox.y0 - 40)
+          : null,
+        strokeWidthPx: out.report.strokeWidthPx,
+        display: out.report.display,
+        relief: out.report.relief
+          ? { mean: out.report.relief.mean, acrossRangeNorm: out.report.relief.acrossRangeNorm, laneHalfLag: out.report.relief.laneHalfLag }
+          : null,
+        white: wm,
+      })
+    }
+    return {
+      gate: GATE, renderer: renderer('candidate'), sheet: TW, brush: BRUSH, light: variantLight,
+      runs, pngs, extra,
+    }
+  }
+
+  if (GATE === 'fibercal') {
+    // Calibrate the per-fiber footprint: one isolated stroke per canonical
+    // size on this sheet, FLAT centerline (waveAmp 0) so the ink bbox height
+    // is the footprint itself, not footprint + wave swing. Size is not linear:
+    // the engine floors at ~13 px and then grows ~2.2×Size.
+    // Sub-integer canonical sizes (added for the tapered-fiber pass): the
+    // reference's threads are ~6 px, and the accepted size-2 floor is 16 px
+    // on this sheet — if 0.25..0.75 drop below it, a true fine-fiber body is
+    // reachable without an undercoat.
+    const sizes = [0.25, 0.5, 0.75, 1, 1.5, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 48, 64, 80, 100, 120]
+    const widths: Array<{ size: number; width: number; bristles: number }> = []
+    for (const sz of sizes) {
+      const scene = fiberBrushScene({
+        k: 1, sheet: SHEET, spacingPx: 0, sizePx: sz,
+        sizeJitter: 0, pressure: FIB_PRESSURE, pressureJitter: 0,
+        wobbleAmpPx: 0, wobbleLenPx: 150, trim: 0,
+        loadBase: 100, loadJitter: 0, flowBase: 100, flowJitter: 0,
+        dryBase: 50, dryJitter: 0,
+        color: '#d6008f', colorJitter: 0, seed: 0x5a1c10, spacingJitter: 0,
+        waveAmp: 0, waveCycles: 0, wavePhase: 0,
+      })
+      const out = runOne({
+        flavor: 'candidate', sheet: SHEET, brush: BRUSH, sizePx: sz,
+        params: params({ load: 100, flow: 100, refill: 100, fiberWarp: 0, fiberLine: 0, fiberCell: 0 }),
+        scene, light, arms: 0, gain: 1, base: 1, label: `fiber size ${sz} · flat`,
+      })
+      runs.push(out.report)
+      widths.push({ size: sz, width: out.report.strokeWidthPx, bristles: out.report.bristleCount })
+    }
+    extra.widths = widths
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs, extra }
+  }
+
+  if (GATE === 'fiberbrush') {
+    // The artist's reframe (2026-12-02): the look is not an emboss texture on
+    // one stroke — it is REAL FIBER PAINT. K independent narrow brush passes
+    // follow one broad wave, each with its own footprint, load/flow/dry, ends,
+    // wobble and seed. Every ribbon is therefore its own coverage, pigment and
+    // relief deposit; the shipped emboss lights the composite. No fiber-lane
+    // relief coupling, no ribbon shader.
+    const sheetPx = SHEET
+    const sizeDefaultPx = sizeDefault()
+    const composite = (uniform: boolean): Entry[] => fiberBrushScene({
+      k: Math.round(FIB_K),
+      sheet: sheetPx,
+      spacingPx: FIB_SPACING,
+      sizePx: FIB_SIZE,
+      sizeJitter: uniform ? 0 : FIB_SIZE_JITTER,
+      pressure: FIB_PRESSURE,
+      pressureJitter: uniform ? 0 : FIB_PRESSURE_JITTER,
+      wobbleAmpPx: uniform ? 0 : FIB_WOBBLE_AMP,
+      wobbleLenPx: FIB_WOBBLE_LEN,
+      trim: uniform ? 0 : FIB_TRIM,
+      loadBase: FIB_LOAD,
+      loadJitter: uniform ? 0 : FIB_LOAD_JITTER,
+      flowBase: FIB_FLOW,
+      flowJitter: uniform ? 0 : FIB_FLOW_JITTER,
+      dryBase: FIB_DRY,
+      dryJitter: uniform ? 0 : FIB_DRY_JITTER,
+      color: '#d6008f',
+      colorJitter: uniform ? 0 : FIB_COLOR_JITTER,
+      seed: 0x5a1c20,
+      spacingJitter: uniform ? 0 : FIB_SPACING_JITTER,
+    })
+    interface FiberVariant {
+      label: string
+      kind: 'control' | 'composite'
+      uniform?: boolean
+      light?: string
+      spec: readonly [number, number, number, number]
+    }
+    const fiberVariants: FiberVariant[] = [
+      { label: 'control · one stroke · sine 3.5 line 70 E12 · probe sheen', kind: 'control', spec: [0.02, 0.12, 2, 16] },
+      { label: `composite · K${Math.round(FIB_K)} sp${FIB_SPACING} size${FIB_SIZE} · variation · shipped sheen`, kind: 'composite', spec: [0.05, 0.35, 1, 16] },
+      { label: `composite · K${Math.round(FIB_K)} sp${FIB_SPACING} size${FIB_SIZE} · variation · probe sheen`, kind: 'composite', spec: [0.02, 0.12, 2, 16] },
+      { label: `composite · K${Math.round(FIB_K)} sp${FIB_SPACING} size${FIB_SIZE} · variation · raking`, kind: 'composite', light: 'raking', spec: [0.02, 0.12, 2, 16] },
+      { label: `composite · K${Math.round(FIB_K)} sp${FIB_SPACING} size${FIB_SIZE} · uniform fibers`, kind: 'composite', uniform: true, spec: [0.02, 0.12, 2, 16] },
+    ]
+    const s = sheetPx
+    const bodyWin = {
+      x0: Math.round(s * 0.02), y0: Math.round(s * 0.28),
+      x1: Math.round(s * 0.98), y1: Math.round(s * 0.72),
+    }
+    const closeWin = {
+      x0: Math.round(s * 0.30), y0: Math.round(s * 0.36),
+      x1: Math.round(s * 0.62), y1: Math.round(s * 0.64),
+    }
+    const timings: Array<{ label: string; ms: number }> = []
+    for (const v of fiberVariants) {
+      const started = performance.now()
+      const common = {
+        flavor: 'candidate' as const, sheet: sheetPx, brush: BRUSH,
+        params: v.kind === 'control'
+          ? params({ emboss: EMBOSS, load: 100, flow: 100, refill: 100, fiberWarp: WARP, fiberLine: LINE, fiberCell: CELL, fiberValue: VALUE })
+          : params({ emboss: EMBOSS, load: 100, flow: 100, refill: 100, fiberWarp: WARP, fiberLine: 0, fiberCell: 0, fiberValue: 0 }),
+        scene: v.kind === 'control' ? waveScene() : composite(v.uniform === true),
+        light: lightFor(v.light ?? LIGHT_NAME),
+        arms: 0, gain: 1, base: 1,
+        warpMode: v.kind === 'control' ? 1 : 0,
+        waveLen: 3.5, waveAmp: 0.25, waveSkew: 0,
+        specLo: v.spec[0], specHi: v.spec[1], specGain: v.spec[2], specGloss: v.spec[3],
+        reliefSource: v.kind === 'control' ? 2 : 0,
+        sizePx: v.kind === 'control' ? sizeDefaultPx : FIB_SIZE,
+        label: v.label,
+      }
+      const out = runOne(common)
+      timings.push({ label: v.label, ms: Math.round(performance.now() - started) })
+      runs.push(out.report)
+      const tag = v.label.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/g, '').toLowerCase()
       pngs[tag] = panelPng([
-        { label: `${v.label} — body x2`, canvas: out.transparent, win: body, zoom: 2 },
-        { label: `${v.label} — close x3`, canvas: out.transparent, win: close, zoom: 3 },
+        { label: `${v.label} — body x2`, canvas: out.transparent, win: bodyWin, zoom: 2 },
+        { label: `${v.label} — close x3`, canvas: out.transparent, win: closeWin, zoom: 3 },
       ]).toDataURL('image/png')
     }
-    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs }
+    extra.fib = {
+      k: FIB_K, spacingPx: FIB_SPACING, sizePx: FIB_SIZE,
+      sizeJitter: FIB_SIZE_JITTER, pressure: FIB_PRESSURE, pressureJitter: FIB_PRESSURE_JITTER,
+      wobbleAmpPx: FIB_WOBBLE_AMP, wobbleLenPx: FIB_WOBBLE_LEN, trim: FIB_TRIM,
+      load: FIB_LOAD, loadJitter: FIB_LOAD_JITTER, flow: FIB_FLOW, flowJitter: FIB_FLOW_JITTER,
+      dry: FIB_DRY, dryJitter: FIB_DRY_JITTER, colorJitter: FIB_COLOR_JITTER,
+      spacingJitter: FIB_SPACING_JITTER, emboss: EMBOSS,
+    }
+    extra.timings = timings
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs, extra }
+  }
+
+  if (GATE === 'fibercohesion' || GATE === 'fibertry') {
+    // Pass 2 of real fiber paint (artist rejection 2026-12-02: "spaghettis";
+    // "all the same width and no cohesion"). Three levers, swept separately
+    // and then together:
+    //   1. percolated overlap — centers (1 − overlap) × adjacent mean widths;
+    //   2. varied widths — explicit sizes, broad at both edges of the band and
+    //      thin in the middle, so the body reads round rather than stripy;
+    //   3. a broad undercoat painted FIRST, so the body has no paper holes.
+    // The centerline wave is matched to the reference at 1:1 scale: reference
+    // blue spans ~14.6 px p10–p90, pink's wavelength is ~272 px. 0.015×512
+    // gives a 14.6 px p10–p90 swing; 1.8 cycles over the 481 px span gives a
+    // 267 px wavelength.
+    const sheetPx = SHEET
+    const VARIED = [12, 8, 6, 4, 3, 2, 1, 1, 1, 2, 3, 4, 6, 8, 10, 12] as const
+    const VARIED_EXT = [16, 10, 6, 4, 3, 2, 1, 1, 1, 2, 3, 4, 6, 8, 12, 16] as const
+    const BASE = { count: 2, sizePx: 24, spanPx: 40, pressure: 0.9, load: 100, flow: 100, dry: 40 } as const
+    const design = (over: Partial<FiberOptions>): Entry[] => fiberBrushScene({
+      k: FIB_K, sheet: sheetPx, spacingPx: 11, sizePx: 11,
+      sizeJitter: FIB_SIZE_JITTER,
+      pressure: FIB_PRESSURE, pressureJitter: FIB_PRESSURE_JITTER,
+      wobbleAmpPx: FIB_WOBBLE_AMP, wobbleLenPx: FIB_WOBBLE_LEN,
+      trim: FIB_TRIM,
+      loadBase: FIB_LOAD, loadJitter: FIB_LOAD_JITTER,
+      flowBase: FIB_FLOW, flowJitter: FIB_FLOW_JITTER,
+      dryBase: FIB_DRY, dryJitter: FIB_DRY_JITTER,
+      color: '#d6008f', colorJitter: FIB_COLOR_JITTER, seed: 0x5a1c20,
+      waveAmp: FIB_WAVE_AMP, waveCycles: FIB_WAVE_CYCLES, wavePhase: 0.6,
+      ...over,
+    })
+    const undercoat = (base: FiberOptions['base']): Entry[] => design({ k: 0, base, wobbleAmpPx: 0 })
+    const percolatedUniform = (overlap: number): Entry[] => design({
+      k: 22, sizePx: 2, sizeJitter: 0.12, spacingJitter: 0, overlap,
+    })
+    const varied = (overlap: number, lateralJitter = 0, overlapJitter = 0, sizes: readonly number[] = VARIED): Entry[] => design({
+      sizes, sizeJitter: 0, spacingJitter: 0, overlap, lateralJitter, overlapJitter,
+    })
+    const withBase = (scene: Entry[], base: FiberOptions['base'] = BASE): Entry[] => [...undercoat(base), ...scene]
+    const s = sheetPx
+    const bodyWin = {
+      x0: Math.round(s * 0.02), y0: Math.round(s * 0.28),
+      x1: Math.round(s * 0.98), y1: Math.round(s * 0.72),
+    }
+    const closeWin = {
+      x0: Math.round(s * 0.30), y0: Math.round(s * 0.34),
+      x1: Math.round(s * 0.62), y1: Math.round(s * 0.66),
+    }
+    const timings: Array<{ label: string; ms: number }> = []
+    const render = (label: string, scene: Entry[], lightName: string, tag: string): void => {
+      const started = performance.now()
+      const out = runOne({
+        flavor: 'candidate', sheet: sheetPx, brush: BRUSH, sizePx: FIB_SIZE,
+        params: params({ emboss: EMBOSS, load: 100, flow: 100, refill: 100, fiberWarp: 0, fiberLine: 0, fiberCell: 0, fiberValue: 0 }),
+        scene, light: lightFor(lightName), arms: 0, gain: 1, base: 1, label,
+      })
+      timings.push({ label, ms: Math.round(performance.now() - started) })
+      runs.push(out.report)
+      pngs[`${tag}-body`] = cropCanvas(out.transparent, bodyWin, 1).toDataURL('image/png')
+      pngs[`${tag}-close`] = cropCanvas(out.transparent, closeWin, 2).toDataURL('image/png')
+    }
+    if (GATE === 'fibertry') {
+      const base = FIB_BASE_COUNT > 0
+        ? { count: FIB_BASE_COUNT, sizePx: FIB_BASE_SIZE, spanPx: FIB_BASE_SPAN, pressure: 0.9, load: 100, flow: 100, dry: 40 }
+        : undefined
+      const label = [
+        'fibertry',
+        FIB_SIZES.length > 0 ? `sizes ${FIB_SIZES.join('/')}` : `K${Math.round(FIB_K)} · size ${FIB_SIZE}`,
+        FIB_OVERLAP !== undefined ? `overlap ${FIB_OVERLAP}` : 'spacing layout',
+        `wave ${FIB_WAVE_AMP}/${FIB_WAVE_CYCLES}`,
+        base ? `base ${base.count}×${base.sizePx}/${base.spanPx}` : 'no base',
+      ].join(' · ')
+      const fibers = design({
+        ...(FIB_SIZES.length > 0 ? { sizes: FIB_SIZES, sizeJitter: 0, spacingJitter: 0 } : {}),
+        ...(FIB_OVERLAP !== undefined ? { overlap: FIB_OVERLAP } : {}),
+        overlapJitter: FIB_OVERLAP_JITTER,
+        lateralJitter: FIB_LATERAL_JITTER,
+      })
+      // Do NOT pass `undefined` into withBase: its default parameter would
+      // silently re-enable the undercoat (found 2026-12-02: a "no base" run
+      // rendered the base because of this exact trap).
+      const scene = base ? withBase(fibers, base) : fibers
+      if (base) render(`${label} · base only`, undercoat(base), LIGHT_NAME, 'try-base')
+      render(label, scene, LIGHT_NAME, 'try')
+      extra.design = {
+        sizes: FIB_SIZES, overlap: FIB_OVERLAP, lateralJitter: FIB_LATERAL_JITTER,
+        waveAmp: FIB_WAVE_AMP, waveCycles: FIB_WAVE_CYCLES,
+        baseCount: FIB_BASE_COUNT, baseSize: FIB_BASE_SIZE, baseSpan: FIB_BASE_SPAN,
+        baseEntries: base ? 1 : 0, sceneEntries: scene.length,
+        sceneSizes: scene.map((e) => [e.sizePx ?? 0, e.points.length, e.mutationId]),
+        emboss: EMBOSS,
+      }
+      extra.timings = timings
+      return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs, extra }
+    }
+    const variants: Array<{ label: string; scene: Entry[]; light?: string }> = [
+      {
+        // The artist-rejected composite, reproduced with its exact measured
+        // parameters (results/fiberbrush.json `extra.fib`, size 2). Its 11 px
+        // footprint at 11 px spacing leaves paper valleys: the "spaghettis".
+        label: '0 rejected · K10 sp11 size2 · old jitters',
+        scene: design({
+          k: 10, spacingPx: 11, sizePx: 2, sizeJitter: 0.28, spacingJitter: 0.18,
+          pressure: 0.9, pressureJitter: 0.12, wobbleAmpPx: 2.2, wobbleLenPx: 150, trim: 0.1,
+          loadBase: 100, loadJitter: 12, flowBase: 100, flowJitter: 8,
+          dryBase: 50, dryJitter: 22, colorJitter: 0.05,
+          waveAmp: 0.045, waveCycles: 1.15, wavePhase: 0,
+        }),
+      },
+      { label: '1 overlap only · K22 uniform size2 · overlap .55', scene: percolatedUniform(0.55) },
+      { label: '2 varied only · 16 sizes · overlap .50', scene: varied(0.5) },
+      { label: '3 base only · 2×24 span40', scene: withBase([]) },
+      { label: '4 base + uniform · overlap .55', scene: withBase(percolatedUniform(0.55)) },
+      { label: '5 base + varied · overlap .50', scene: withBase(varied(0.5)) },
+      { label: '6 base + varied dense · overlap .62', scene: withBase(varied(0.62)) },
+      { label: '7 base + varied sparse · overlap .38', scene: withBase(varied(0.38)) },
+      { label: '8 base + varied · lateral jitter .15', scene: withBase(varied(0.5, 0.15)) },
+      { label: '9 base 3×24 span64 + varied · overlap .50', scene: withBase(varied(0.5), { count: 3, sizePx: 24, spanPx: 64, pressure: 0.9, load: 100, flow: 100, dry: 40 }) },
+      { label: '10 raking · base + varied · overlap .50', scene: withBase(varied(0.5)), light: 'raking' },
+      { label: '11 raking · base + varied dense · overlap .62', scene: withBase(varied(0.62)), light: 'raking' },
+      { label: '12 base + varied · overlap .55 · pair jitter .18', scene: withBase(varied(0.55, 0, 0.18)) },
+      { label: '13 raking · base + varied · overlap .55 · pair jitter .18', scene: withBase(varied(0.55, 0, 0.18)), light: 'raking' },
+      { label: '14 base 4×32 span24 + varied · overlap .55 · jitter .28', scene: withBase(varied(0.55, 0, 0.28), { count: 4, sizePx: 32, spanPx: 24, pressure: 0.9, load: 100, flow: 100, dry: 40 }) },
+      { label: '15 base 2×20 span40 + varied · overlap .55 · jitter .18', scene: withBase(varied(0.55, 0, 0.18), { count: 2, sizePx: 20, spanPx: 40, pressure: 0.9, load: 100, flow: 100, dry: 40 }) },
+      { label: '16 base + varied broad 16…16 · overlap .55 · jitter .18', scene: withBase(varied(0.55, 0, 0.18, VARIED_EXT)) },
+    ]
+    variants.forEach((v, i) => {
+      render(v.label, v.scene, v.light ?? LIGHT_NAME, `v${String(i).padStart(2, '0')}`)
+    })
+    extra.design = {
+      varied: VARIED, overlap: 0.5, base: BASE,
+      waveAmp: FIB_WAVE_AMP, waveCycles: FIB_WAVE_CYCLES, emboss: EMBOSS,
+      waveMapping: '1 sheet px = 1 reference px; 0.015×512 = 7.68 px amplitude (14.6 px p10–p90); 1.8 cycles / 481 px = 267 px wavelength',
+    }
+    extra.timings = timings
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs, extra }
+  }
+
+  if (GATE === 'fiberv04') {
+    // Artist 2026-12-02: `fibercohesion-v04-body.png` was the closest attempt.
+    // Keep that composite's fibres and apply the three requested changes:
+    //   1. space the fibres further apart;
+    //   2. remove the coloured undercoat behind them;
+    //   3. taper every fibre in and out at its own start and end.
+    const sheetPx = SHEET
+    const design = (over: Partial<FiberOptions>): Entry[] => fiberBrushScene({
+      k: 22, sheet: sheetPx, spacingPx: 11, sizePx: 2, sizeJitter: 0.12,
+      pressure: 0.9, pressureJitter: 0.12,
+      wobbleAmpPx: 2.2, wobbleLenPx: 150, trim: 0.10,
+      loadBase: 100, loadJitter: 12, flowBase: 100, flowJitter: 8,
+      dryBase: 50, dryJitter: 22, color: '#d6008f', colorJitter: 0.05,
+      seed: 0x5a1c20, spacingJitter: 0, overlap: 0.55,
+      waveAmp: 0.015, waveCycles: 1.8, wavePhase: 0.6,
+      ...over,
+    })
+    const taper = { taperFloor: 0.10, taperRamp: 0.16, taperRampJitter: 0.3 }
+    // The exact v04 control: same fibres, coloured undercoat still present.
+    const v04Control = fiberBrushScene({
+      k: 22, sheet: sheetPx, spacingPx: 11, sizePx: 2, sizeJitter: 0.12,
+      pressure: 0.9, pressureJitter: 0.12,
+      wobbleAmpPx: 2.2, wobbleLenPx: 150, trim: 0.10,
+      loadBase: 100, loadJitter: 12, flowBase: 100, flowJitter: 8,
+      dryBase: 50, dryJitter: 22, color: '#d6008f', colorJitter: 0.05,
+      seed: 0x5a1c20, spacingJitter: 0, overlap: 0.55,
+      waveAmp: 0.015, waveCycles: 1.8, wavePhase: 0.6,
+      base: { count: 2, sizePx: 24, spanPx: 40, pressure: 0.9, load: 100, flow: 100, dry: 40 },
+    })
+    const variants: Array<{ label: string; scene: Entry[]; light?: string }> = [
+      { label: '0 control · v04 exact · base + overlap .55', scene: v04Control },
+      { label: '1 no base · overlap .55 · taper', scene: design({ ...taper }) },
+      { label: '2 no base · overlap .45 · taper', scene: design({ ...taper, overlap: 0.45 }) },
+      { label: '3 no base · overlap .35 · taper', scene: design({ ...taper, overlap: 0.35 }) },
+      { label: '4 no base · overlap .25 · taper', scene: design({ ...taper, overlap: 0.25 }) },
+      { label: '5 no base · K18 · overlap .45 · taper', scene: design({ ...taper, k: 18, overlap: 0.45 }) },
+      { label: '6 raking · no base · overlap .45 · taper', scene: design({ ...taper, overlap: 0.45 }), light: 'raking' },
+    ]
+    const s = sheetPx
+    const bodyWin = {
+      x0: Math.round(s * 0.02), y0: Math.round(s * 0.22),
+      x1: Math.round(s * 0.98), y1: Math.round(s * 0.78),
+    }
+    const closeWin = {
+      x0: Math.round(s * 0.30), y0: Math.round(s * 0.32),
+      x1: Math.round(s * 0.62), y1: Math.round(s * 0.68),
+    }
+    const timings: Array<{ label: string; ms: number }> = []
+    variants.forEach((v, i) => {
+      const started = performance.now()
+      const out = runOne({
+        flavor: 'candidate', sheet: sheetPx, brush: BRUSH, sizePx: 2,
+        params: params({ emboss: EMBOSS, load: 100, flow: 100, refill: 100, fiberWarp: 0, fiberLine: 0, fiberCell: 0, fiberValue: 0 }),
+        scene: v.scene, light: lightFor(v.light ?? LIGHT_NAME), arms: 0, gain: 1, base: 1, label: v.label,
+      })
+      timings.push({ label: v.label, ms: Math.round(performance.now() - started) })
+      runs.push(out.report)
+      const tag = `f${String(i).padStart(2, '0')}`
+      // The artist judges the EMBOSS on the white display (the lit surface),
+      // not the bare film: the triangular thickness only exists in the relief.
+      pngs[`${tag}-body`] = cropCanvas(out.white, bodyWin, 1).toDataURL('image/png')
+      pngs[`${tag}-close`] = cropCanvas(out.white, closeWin, 2).toDataURL('image/png')
+      const b = out.report.bbox
+      if (b) {
+        const win = {
+          x0: Math.max(0, b.x0 - 2), y0: Math.max(0, b.y0 - 2),
+          x1: Math.min(s, b.x1 + 2), y1: Math.min(s, b.y1 + 2),
+        }
+        pngs[`${tag}-bbox`] = cropCanvas(out.white, win, 1).toDataURL('image/png')
+      }
+    })
+    extra.design = {
+      note: 'v04 fibres (K22 uniform size2) + more spacing + no undercoat + tip taper',
+      taper,
+      undercoat: 'only in the control',
+      emboss: EMBOSS,
+      timings,
+    }
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs, extra }
+  }
+
+  if (GATE === 'fibertaper') {
+    // Pass 3 (artist 2026-12-02): the composite must move from 19 ridges /
+    // 5.8 px pitch to the reference's 31 / 4.3 px, with every fiber tapering
+    // in and out (staggered) and NO undercoat — cohesion only from the fibers
+    // themselves overlapping. 1 sheet px = 1 reference px; the reference pink
+    // band is 134 px tall, so ~29 fibers at 4.3 px center pitch is the
+    // matched-scale target.
+    const sheetPx = SHEET
+    const tdesign = (over: Partial<FiberOptions>): Entry[] => fiberBrushScene({
+      k: 29, sheet: sheetPx, spacingPx: 0, sizePx: 2, sizeJitter: 0,
+      pressure: 0.9, pressureJitter: 0.18,
+      wobbleAmpPx: 2.0, wobbleLenPx: 160, trim: 0.18,
+      loadBase: 100, loadJitter: 10, flowBase: 100, flowJitter: 8,
+      dryBase: 40, dryJitter: 10,
+      color: '#d6008f', colorJitter: 0.06, seed: 0x5a1c20,
+      overlap: 0.73125,
+      waveAmp: 0.015, waveCycles: 1.8, wavePhase: 0.6,
+      taperFloor: 0.08, taperRamp: 0.12, taperRampJitter: 0.4,
+      ...over,
+    })
+    // The rejected best of pass 2, reproduced exactly (K22, overlap .55, old
+    // sine bell) so the contact sheet can show what changed.
+    const pass2 = fiberBrushScene({
+      k: 22, sheet: sheetPx, spacingPx: 11, sizePx: 2,
+      sizeJitter: 0.12, pressure: 0.9, pressureJitter: 0.12,
+      wobbleAmpPx: 2.2, wobbleLenPx: 150, trim: 0.10,
+      loadBase: 100, loadJitter: 12, flowBase: 100, flowJitter: 8,
+      dryBase: 50, dryJitter: 22, color: '#d6008f', colorJitter: 0.05,
+      seed: 0x5a1c20, spacingJitter: 0, overlap: 0.55,
+      waveAmp: 0.015, waveCycles: 1.8, wavePhase: 0.6,
+    })
+    // 29 fibers, mean width ~15.8 px, at overlap .727 -> ~4.3 px pitch.
+    const MIX29 = Array.from({ length: 29 }, (_, j) => [2, 2, 1, 3, 2, 1, 2, 3, 2, 1][j % 10]!)
+    interface TaperVariant {
+      label: string
+      scene: Entry[]
+      light?: string
+    }
+    const variants: TaperVariant[] = [
+      { label: '0 control · pass-2 best K22 sp7.2 · old bell', scene: pass2 },
+      { label: '1 K29 pitch4.3 · size2 · taper .08 trim .18', scene: tdesign({}) },
+      { label: '2 K29 pitch4.3 · mixed 1/2/3 · taper .08', scene: tdesign({ sizes: MIX29, overlap: 0.727 }) },
+      { label: '3 K31 pitch4.0 · size2 · taper .08', scene: tdesign({ k: 31, overlap: 0.75 }) },
+      { label: '4 K27 pitch4.6 · size2 · taper .08', scene: tdesign({ k: 27, overlap: 0.7125 }) },
+      { label: '5 K29 pitch4.3 · stagger trim .26 · ramp jitter .6', scene: tdesign({ trim: 0.26, taperRampJitter: 0.6 }) },
+      { label: '6 K29 pitch4.3 · short ramp .05', scene: tdesign({ taperRamp: 0.05 }) },
+      { label: '7 K29 pitch4.3 · NO taper (old bell control)', scene: tdesign({ taperFloor: undefined }) },
+      { label: '8 K29 pitch4.3 · pair overlap jitter .05', scene: tdesign({ overlapJitter: 0.05 }) },
+      { label: '9 raking · K29 pitch4.3 · size2 · taper .08', scene: tdesign({}), light: 'raking' },
+    ]
+    const s = sheetPx
+    const bodyWin = {
+      x0: Math.round(s * 0.02), y0: Math.round(s * 0.28),
+      x1: Math.round(s * 0.98), y1: Math.round(s * 0.72),
+    }
+    const closeWin = {
+      x0: Math.round(s * 0.30), y0: Math.round(s * 0.34),
+      x1: Math.round(s * 0.62), y1: Math.round(s * 0.66),
+    }
+    const timings: Array<{ label: string; ms: number }> = []
+    variants.forEach((v, i) => {
+      const started = performance.now()
+      const out = runOne({
+        flavor: 'candidate', sheet: sheetPx, brush: BRUSH, sizePx: 2,
+        params: params({ emboss: EMBOSS, load: 100, flow: 100, refill: 100, fiberWarp: 0, fiberLine: 0, fiberCell: 0, fiberValue: 0 }),
+        scene: v.scene, light: lightFor(v.light ?? LIGHT_NAME), arms: 0, gain: 1, base: 1, label: v.label,
+      })
+      timings.push({ label: v.label, ms: Math.round(performance.now() - started) })
+      runs.push(out.report)
+      const tag = `t${String(i).padStart(2, '0')}`
+      pngs[`${tag}-body`] = cropCanvas(out.transparent, bodyWin, 1).toDataURL('image/png')
+      pngs[`${tag}-close`] = cropCanvas(out.transparent, closeWin, 2).toDataURL('image/png')
+      const b = out.report.bbox
+      if (b) {
+        // The reference's own frame: the ink bbox at 1:1, 2 px of margin.
+        const win = {
+          x0: Math.max(0, b.x0 - 2), y0: Math.max(0, b.y0 - 2),
+          x1: Math.min(s, b.x1 + 2), y1: Math.min(s, b.y1 + 2),
+        }
+        pngs[`${tag}-bbox`] = cropCanvas(out.transparent, win, 1).toDataURL('image/png')
+      }
+    })
+    extra.design = {
+      target: 'reference pink: 31 ridges / 4.3 px pitch / 134 px band / paper 0.073 at 1:1',
+      taper: { floor: 0.08, ramp: 0.12, rampJitter: 0.4, trim: 0.18, stagger: 'per-fiber trim + ramp length' },
+      pitchMap: 'uniform size 2 = 16 px footprint; spacing = 16 × (1 − overlap); overlap .73125 = 4.3 px',
+      mix29: MIX29,
+      emboss: EMBOSS,
+      undercoat: 'none in every candidate',
+    }
+    extra.timings = timings
+    return { gate: GATE, renderer: renderer('candidate'), sheet: SHEET, brush: BRUSH, light: LIGHT_NAME, runs, pngs, extra }
   }
 
   if (GATE === 'relief') {

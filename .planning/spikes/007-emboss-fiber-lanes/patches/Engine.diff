@@ -1,8 +1,8 @@
 diff --git a/packages/efx-watercolor/src/playground/Engine.ts b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
-index 3978213e6..59e1cefee 100644
+index 3978213e6..c58fc88e4 100644
 --- a/packages/efx-watercolor/src/playground/Engine.ts
 +++ b/.planning/spikes/007-emboss-fiber-lanes/workbench/src/playground/Engine.ts
-@@ -773,6 +773,27 @@ export class WatercolorEngine {
+@@ -773,6 +773,34 @@ export class WatercolorEngine {
     * the determinism contract; a re-bake replays the same field.
     */
    private bristleDisplaceSeed: [number, number] = [0, 0];
@@ -19,6 +19,7 @@ index 3978213e6..59e1cefee 100644
 +  private probeWarpScale = 1;
 +  private probeReliefSmooth = 0;
 +  private probeReliefBlurPx = 4;
++  private probeReliefSource = 0;
 +  private probeWarpMode = 0;
 +  private probeWaveLen = 2;
 +  private probeWaveAmp = 0.35;
@@ -27,10 +28,16 @@ index 3978213e6..59e1cefee 100644
 +  private probeSpecHi = 0.35;
 +  private probeSpecGain = 1;
 +  private probeSpecGloss = 16;
++  /** SPIKE 007 probe only: the CLEAN RIBBON law (compile-time, URL `ribbon=1`). */
++  private probeRibbonCount = 0;
++  private probeRibbonGroove = 0.3;
++  private probeRibbonJitter = 0.2;
++  private probeRibbonDriftPx = 90;
++  private probeRibbonDepth = 0.22;
    /**
     * 261125-kvl (SPIKE 006, Spec 10) — the per-stroke stroke layer.
     *
-@@ -2220,6 +2241,49 @@ export class WatercolorEngine {
+@@ -2220,6 +2248,71 @@ export class WatercolorEngine {
    /** The current emboss light state (Phase 64). A copy: callers cannot mutate the engine. */
    getLight(): LightSettings { return { ...this.light }; }
  
@@ -61,6 +68,11 @@ index 3978213e6..59e1cefee 100644
 +    this.probeReliefBlurPx = clamp(blurPx, 0, 32);
 +  }
 +
++  /** SPIKE 007 probe only: 0 = thresholded coverage, 1 = smooth brush, 2 = smooth × paint mask. */
++  setProbeReliefSource(src: number) {
++    this.probeReliefSource = clamp(src, 0, 2);
++  }
++
 +  /** SPIKE 007 probe only: 0 = the shipped perlin fBm, 1 = a broad along-stroke sine. */
 +  setProbeWave(mode: number, lenHalfWidths: number, amp: number, skew: number) {
 +    this.probeWarpMode = mode | 0;
@@ -77,10 +89,27 @@ index 3978213e6..59e1cefee 100644
 +    this.probeSpecGloss = clamp(gloss, 1, 128);
 +  }
 +
++  /**
++   * SPIKE 007 probe only: the CLEAN RIBBON law (compiled only when the page URL
++   * carries `ribbon=1`, so a default build emits the shipped shader verbatim).
++   *   count    ribbons across the brush's full width
++   *   groove   0..0.9 — the groove's share of one ribbon period
++   *   jitter   phase drift amplitude, in ribbon periods
++   *   driftPx  along-stroke wavelength of that drift
++   *   depth    the groove's film-density loss (0 = flat, 1 = the groove vanishes)
++   */
++  setProbeRibbon(count: number, groove = 0.3, jitter = 0.2, driftPx = 90, depth = 0.22) {
++    this.probeRibbonCount = clamp(count, 0, 80);
++    this.probeRibbonGroove = clamp(groove, 0, 0.9);
++    this.probeRibbonJitter = clamp(jitter, 0, 1);
++    this.probeRibbonDriftPx = clamp(driftPx, 1, 1000);
++    this.probeRibbonDepth = clamp(depth, 0, 1);
++  }
++
    /**
     * 64-21: pin the sheet seed (null = roll one per sheet, the pre-64-21 law).
     * The paper grain is render state like the light, but unlike the light it is
-@@ -4407,11 +4471,24 @@ export class WatercolorEngine {
+@@ -4407,11 +4500,32 @@ export class WatercolorEngine {
      gl.uniform2f(p.u.uDisplaceCells!, BRISTLE_DISPLACE_CELLS_X, BRISTLE_DISPLACE_CELLS_Y);
      gl.uniform2f(p.u.uDisplaceSeed!, this.bristleDisplaceSeed[0], this.bristleDisplaceSeed[1]);
      gl.uniform2f(p.u.uDisplaceRim!, BRISTLE_DISPLACE_RIM_INNER, BRISTLE_DISPLACE_RIM_OUTER);
@@ -102,10 +131,18 @@ index 3978213e6..59e1cefee 100644
 +    if (p.u.uFiberReliefBase != null) gl.uniform1f(p.u.uFiberReliefBase, this.probeFiberReliefBase);
 +    if (p.u.uProbeReliefSmooth != null) gl.uniform1f(p.u.uProbeReliefSmooth, this.probeReliefSmooth);
 +    if (p.u.uProbeReliefBlurPx != null) gl.uniform1f(p.u.uProbeReliefBlurPx, this.probeReliefBlurPx);
++    if (p.u.uProbeReliefSource != null) gl.uniform1f(p.u.uProbeReliefSource, this.probeReliefSource);
++    // SPIKE 007 (PROBE ONLY): the CLEAN RIBBON law. Declared only when the
++    // page URL compiled `ribbon=1`; a default build has no location here.
++    if (p.u.uProbeRibbonCount != null) gl.uniform1f(p.u.uProbeRibbonCount, this.probeRibbonCount);
++    if (p.u.uProbeRibbonGroove != null) gl.uniform1f(p.u.uProbeRibbonGroove, this.probeRibbonGroove);
++    if (p.u.uProbeRibbonJitter != null) gl.uniform1f(p.u.uProbeRibbonJitter, this.probeRibbonJitter);
++    if (p.u.uProbeRibbonDriftPx != null) gl.uniform1f(p.u.uProbeRibbonDriftPx, this.probeRibbonDriftPx);
++    if (p.u.uProbeRibbonDepth != null) gl.uniform1f(p.u.uProbeRibbonDepth, this.probeRibbonDepth);
      gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
      gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
      // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so
-@@ -5137,6 +5214,10 @@ export class WatercolorEngine {
+@@ -5137,6 +5251,10 @@ export class WatercolorEngine {
      const lz = Math.sin(lightEl);
      const hLen = Math.hypot(lx, ly, lz + 1);
      gl.uniform3f(p.u.uSpecHalf, lx / hLen, ly / hLen, (lz + 1) / hLen);

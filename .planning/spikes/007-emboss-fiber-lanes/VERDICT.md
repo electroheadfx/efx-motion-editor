@@ -39,6 +39,12 @@ budget — it can thin a ridge to a groove, never raise a ridge above the shippe
 The emboss's 1-texel central difference therefore sees the same edge amplitude it always
 saw; the lane's only visible effect is a small overall attenuation.
 
+**Amendment (2026-12-02, §7a.7): this is a property of the SOURCE FIELD, not of the
+coupling.** The shipped relief source is the paper-thresholded coverage — a 1-texel binary
+mottle. On the gather's *smooth* pre-threshold brush ink the same line coupling becomes a
+real groove law (E20 lit energy 2.95 → 4.77, +62 %). The coupling failed because it was
+modulating noise; with the brush as the source, it works.
+
 A second, independent loss: **turning Fibers on already costs the emboss 20–34 %** of its
 visible energy even with the shipped law (texel energy 0.420 → 0.336, ×0.80; mean |shade|
 3.831/255 at fibers 0 → 2.515 at fibers 70, ×0.66). The lit term scales the film's

@@ -81,16 +81,13 @@ per-strand load, taper or merge, and no strand-level sheen; its density is the t
 white duty; its scale is the tip's magnification. No tip parameterisation changes that
 family. The fibre look is **INVALIDATED**.
 
-### Evidence kept (no new images generated)
+### Evidence kept
+
+The generated comparison sheets were removed in the 2026-12-03 cleanup. The retained
+evidence is the numbers above and the per-gate JSONs:
 
 | File | Contents |
 |---|---|
-| `results/compare-baseline-candidate-reference.jpg` | reference / dab baseline / candidate / candidate+emboss |
-| `results/q1-L-sweep.jpg` | L = 8 / 100 / 150 / 200 / 300 (warp 0) |
-| `results/warp-grid-along1.1.jpg`, `warp-grid-along2.8.jpg` | the 18-arm warp grid |
-| `results/size-default.jpg`, `size-raking.jpg` | the 24 / 64 / 256 / 1024 ladder, both lights |
-| `results/emboss-compare.jpg`, `emboss-relief-fields.jpg` | height arms and per-thread field |
-| `results/tip-authoritative.jpg` | the real tip, its threshold, its Studio twin |
 | `results/*.json` | every gate's numbers (duty, L sweep, sizes, identity, parity) |
 
 The L sweep (warp 0): baseline bead lag 47 / peak 0.865; every fibre arm no bead peak.

@@ -6,12 +6,25 @@
 //  Usage:
 //    node .planning/spikes/007-emboss-fiber-lanes/probe/run.mjs \
 //      --gate q1|ladder|arms|gain|identity|parity|scene|emboss|warp|curve|relief|look \
-//      [--sheet 1536] [--brush bristle-acrylic|bristle-impasto-hard] \
+//             |fibercal|fiberbrush|fibercohesion|fibertry|fibertaper|tracks \
+//      [--sheet 1536] [--sheetH 421] [--brush bristle-acrylic|bristle-impasto-hard] \
+//      [--tracks 1] [--trackN 31] [--trackCovWidth 0.85] [--trackRelWidth 0.38] \
+//      [--trackJitter 0.18] [--trackWidthVar 0.35] [--trackWave 0.35] [--trackWaveLen 8] \
+//      [--trackLanding 1] [--trackDry 0.7] [--trackDryLen 22] [--trackCoverGain 1.35] \
+//      [--trackReliefGain 1] [--trackSeed 0] [--trackTint '#e8c81e'] \
+//      [--trackTintCentre 0] [--trackTintWidth 1] [--trackTintStrength 1] \
 //      [--sizePx 256] [--light default|raking] \
 //      [--line 70] [--cell 30] [--value 0] [--warp 85] [--emboss 5] \
-//      [--warpScale 1] [--reliefSmooth 0] [--reliefBlur 4] \
+//      [--warpScale 1] [--reliefSmooth 0] [--reliefBlur 4] [--reliefSource 0|1|2] \
 //      [--warpMode 0|1] [--waveLen 2] [--waveAmp 0.5] [--waveSkew 0] \
 //      [--specLo 0.05] [--specHi 0.35] [--specGain 1] [--specGloss 16] \
+//      [--ribbon 1] [--ribbonCount 0] [--ribbonGroove 0.3] [--ribbonJitter 0.2] \
+//      [--ribbonDrift 90] [--ribbonDepth 0.22] [--ribbonCrisp 1] \
+//      [--hairMix 0.45] [--reliefTap 2] \
+//      [--fibK 10] [--fibSpacing 12] [--fibSize 11] [--fibSizes 12,8,6,4,2,1] \
+//      [--fibOverlap 0.5] [--fibOverlapJitter 0.15] [--fibLateralJitter 0.15] \
+//      [--fibBaseCount 2] [--fibBaseSize 24] [--fibBaseSpan 40] \
+//      [--fibWaveAmp 0.015] [--fibWaveCycles 1.8] \
 //      [--engine baseline|candidate] [--scene recreate|single|refscene|curve|wave]
 //
 //  Writes results/<gate>.json plus every pngs[name] as results/<gate>-<name>.png.
@@ -34,6 +47,7 @@ const flag = (name, fallback) => {
 
 const gate = flag('gate', 'q1')
 const sheet = Number(flag('sheet', '1536'))
+const sheetH = flag('sheetH', '')
 const brush = flag('brush', 'bristle-acrylic')
 const sizePx = flag('sizePx', '')
 const light = flag('light', 'default')
@@ -48,6 +62,7 @@ const scene = flag('scene', 'recreate')
 const warpScale = flag('warpScale', '1')
 const reliefSmooth = flag('reliefSmooth', '0')
 const reliefBlur = flag('reliefBlur', '4')
+const reliefSource = flag('reliefSource', '0')
 const warpMode = flag('warpMode', '0')
 const waveLen = flag('waveLen', '2')
 const waveAmp = flag('waveAmp', '0.5')
@@ -56,6 +71,68 @@ const specLo = flag('specLo', '0.05')
 const specHi = flag('specHi', '0.35')
 const specGain = flag('specGain', '1')
 const specGloss = flag('specGloss', '16')
+const ribbon = flag('ribbon', '')
+const ribbonCount = flag('ribbonCount', '0')
+const ribbonGroove = flag('ribbonGroove', '0.3')
+const ribbonJitter = flag('ribbonJitter', '0.2')
+const ribbonDrift = flag('ribbonDrift', '90')
+const ribbonDepth = flag('ribbonDepth', '0.22')
+const hairMix = flag('hairMix', '')
+const reliefTap = flag('reliefTap', '')
+const ribbonCrisp = flag('ribbonCrisp', '')
+// The single-stroke bristle-track build/gate (URL `tracks=1`).
+const tracks = flag('tracks', '')
+const trackN = flag('trackN', '31')
+const trackCovWidth = flag('trackCovWidth', '0.85')
+const trackRelWidth = flag('trackRelWidth', '0.38')
+const trackJitter = flag('trackJitter', '0.18')
+const trackWidthVar = flag('trackWidthVar', '0.35')
+const trackWave = flag('trackWave', '0.35')
+const trackWaveLen = flag('trackWaveLen', '8')
+const trackLanding = flag('trackLanding', '1')
+const trackDry = flag('trackDry', '0.7')
+const trackDryLen = flag('trackDryLen', '22')
+const trackCoverGain = flag('trackCoverGain', '1.35')
+const trackReliefGain = flag('trackReliefGain', '1')
+const trackSeed = flag('trackSeed', '0')
+const trackTint = flag('trackTint', '')
+const trackTintCentre = flag('trackTintCentre', '0')
+const trackTintWidth = flag('trackTintWidth', '1')
+const trackTintStrength = flag('trackTintStrength', '1')
+// SPIKE 007 probe only: a bristle-count override below the shipped 40 floor.
+const bristleCountOverride = flag('bristleCount', '')
+// SPIKE 007 probe only: a bristle radius multiplier (1 = shipped).
+const bristleRadius = flag('bristleRadius', '')
+// SPIKE 007 probe only: triangular, frayed fibre thickness (compile-time).
+const reliefTri = flag('reliefTri', '')
+// Real fiber paint — one independent brush per ribbon (gate fiberbrush/fibercal).
+const fibK = flag('fibK', '10')
+const fibSpacing = flag('fibSpacing', '12')
+const fibSize = flag('fibSize', '11')
+const fibSizeJitter = flag('fibSizeJitter', '0.28')
+const fibPressure = flag('fibPressure', '0.9')
+const fibPressureJitter = flag('fibPressureJitter', '0.12')
+const fibWobbleAmp = flag('fibWobbleAmp', '2.2')
+const fibWobbleLen = flag('fibWobbleLen', '150')
+const fibTrim = flag('fibTrim', '0.10')
+const fibLoad = flag('fibLoad', '100')
+const fibLoadJitter = flag('fibLoadJitter', '12')
+const fibFlow = flag('fibFlow', '100')
+const fibFlowJitter = flag('fibFlowJitter', '8')
+const fibDry = flag('fibDry', '50')
+const fibDryJitter = flag('fibDryJitter', '22')
+const fibColorJitter = flag('fibColorJitter', '0.05')
+const fibSpacingJitter = flag('fibSpacingJitter', '0.18')
+// Pass-2 knobs (fibercohesion / fibertry).
+const fibSizes = flag('fibSizes', '')
+const fibOverlap = flag('fibOverlap', '')
+const fibOverlapJitter = flag('fibOverlapJitter', '0')
+const fibLateralJitter = flag('fibLateralJitter', '0')
+const fibWaveAmp = flag('fibWaveAmp', '0.015')
+const fibWaveCycles = flag('fibWaveCycles', '1.8')
+const fibBaseCount = flag('fibBaseCount', '0')
+const fibBaseSize = flag('fibBaseSize', '24')
+const fibBaseSpan = flag('fibBaseSpan', '40')
 
 const resultPath = join(outDir, `${gate}.json`)
 
@@ -104,13 +181,42 @@ if (build.stderr.trim()) console.error(build.stderr.trim())
 const query =
   `gate=${encodeURIComponent(gate)}` +
   `&sheet=${sheet}` +
+  (sheetH !== '' ? `&sheetH=${encodeURIComponent(sheetH)}` : '') +
+  (tracks !== '' ? `&tracks=${encodeURIComponent(tracks)}` : '') +
+  `&trackN=${trackN}&trackCovWidth=${trackCovWidth}&trackRelWidth=${trackRelWidth}` +
+  `&trackJitter=${trackJitter}&trackWidthVar=${trackWidthVar}` +
+  `&trackWave=${trackWave}&trackWaveLen=${trackWaveLen}` +
+  `&trackLanding=${trackLanding}&trackDry=${trackDry}&trackDryLen=${trackDryLen}` +
+  `&trackCoverGain=${trackCoverGain}&trackReliefGain=${trackReliefGain}&trackSeed=${trackSeed}` +
+  (trackTint ? `&trackTint=${encodeURIComponent(trackTint)}` : '') +
+  `&trackTintCentre=${trackTintCentre}&trackTintWidth=${trackTintWidth}&trackTintStrength=${trackTintStrength}` +
+  (bristleCountOverride !== '' ? `&bristleCount=${encodeURIComponent(bristleCountOverride)}` : '') +
+  (bristleRadius !== '' ? `&bristleRadius=${encodeURIComponent(bristleRadius)}` : '') +
+  (reliefTri !== '' ? `&reliefTri=${encodeURIComponent(reliefTri)}` : '') +
   `&brush=${encodeURIComponent(brush)}` +
   (sizePx ? `&sizePx=${encodeURIComponent(sizePx)}` : '') +
   `&light=${encodeURIComponent(light)}` +
   `&line=${line}&cell=${cell}&value=${value}&warp=${warp}&emboss=${emboss}&body=${body}` +
-  `&warpScale=${warpScale}&reliefSmooth=${reliefSmooth}&reliefBlur=${reliefBlur}` +
+  `&warpScale=${warpScale}&reliefSmooth=${reliefSmooth}&reliefBlur=${reliefBlur}&reliefSource=${reliefSource}` +
   `&warpMode=${warpMode}&waveLen=${waveLen}&waveAmp=${waveAmp}&waveSkew=${waveSkew}` +
   `&specLo=${specLo}&specHi=${specHi}&specGain=${specGain}&specGloss=${specGloss}` +
+  (ribbon ? `&ribbon=${encodeURIComponent(ribbon)}` : '') +
+  `&ribbonCount=${ribbonCount}&ribbonGroove=${ribbonGroove}&ribbonJitter=${ribbonJitter}` +
+  `&ribbonDrift=${ribbonDrift}&ribbonDepth=${ribbonDepth}` +
+  (hairMix ? `&hairMix=${encodeURIComponent(hairMix)}` : '') +
+  (reliefTap ? `&reliefTap=${encodeURIComponent(reliefTap)}` : '') +
+  (ribbonCrisp ? `&ribbonCrisp=${encodeURIComponent(ribbonCrisp)}` : '') +
+  `&fibK=${fibK}&fibSpacing=${fibSpacing}&fibSize=${fibSize}` +
+  `&fibSizeJitter=${fibSizeJitter}&fibPressure=${fibPressure}&fibPressureJitter=${fibPressureJitter}` +
+  `&fibWobbleAmp=${fibWobbleAmp}&fibWobbleLen=${fibWobbleLen}&fibTrim=${fibTrim}` +
+  `&fibLoad=${fibLoad}&fibLoadJitter=${fibLoadJitter}&fibFlow=${fibFlow}&fibFlowJitter=${fibFlowJitter}` +
+  `&fibDry=${fibDry}&fibDryJitter=${fibDryJitter}&fibColorJitter=${fibColorJitter}` +
+  `&fibSpacingJitter=${fibSpacingJitter}` +
+  `&fibWaveAmp=${fibWaveAmp}&fibWaveCycles=${fibWaveCycles}` +
+  `&fibBaseCount=${fibBaseCount}&fibBaseSize=${fibBaseSize}&fibBaseSpan=${fibBaseSpan}` +
+  `&fibLateralJitter=${fibLateralJitter}&fibOverlapJitter=${fibOverlapJitter}` +
+  (fibSizes ? `&fibSizes=${encodeURIComponent(fibSizes)}` : '') +
+  (fibOverlap !== '' ? `&fibOverlap=${encodeURIComponent(fibOverlap)}` : '') +
   `&engine=${encodeURIComponent(engine)}` +
   `&scene=${encodeURIComponent(scene)}`
 
@@ -206,6 +312,11 @@ for (const r of result.runs) {
   }
   if (r.film) {
     console.log(`     film       : acrossHP ${f(r.film.acrossHighPass)}  alongHP ${f(r.film.alongHighPass)}  texelEnergy ${f(r.film.texelEnergy)}  signFlip ${f(r.film.signFlipRate, 3)}  paper ${f(r.film.paperFraction, 3)}  lane halfLag ${r.film.laneHalfLag} trough ${r.film.laneTroughLag}`)
+    console.log(`     ridges     : ${r.film.ridgesAcross} across  pitch ${r.film.ridgePitch} px  (core) · ${r.film.ridgesFull} across  pitch ${r.film.ridgePitchFull} px  (reference window)`)
+    if (r.film.strands) {
+      const st = r.film.strands
+      console.log(`     strands    : ink ${st.inkWidthMedian} px  valley ${st.gapWidthMedian} px  runs/column ${st.inkRunsMedian}  paper ${f(st.paperFraction, 3)}`)
+    }
   }
   console.log('')
 }
@@ -263,6 +374,15 @@ if (result.gate === 'parity') {
     console.log(`     relief mean  : layer/sheet ${f(meanRatio, 4)}  (the merge weights thickness by aEff = lateralWeight(edgeFade)·cover_L, exactly like the film)`)
     console.log(`     lane structure: acrossHP norm ${a.relief?.acrossHighPassNorm} vs ${b.relief?.acrossHighPassNorm} -> x${f(hpNormRatio, 4)}`)
     console.log(`     display shade: texelEnergy x${a.display && b.display ? f(b.display.texelEnergy / Math.max(a.display.texelEnergy, 1e-9), 4) : '?'}  mean|shade| x${a.display && b.display ? f(b.display.meanAbs / Math.max(a.display.meanAbs, 1e-9), 4) : '?'}`)
+  }
+  console.log('')
+}
+
+if (result.gate === 'fibercohesion' || result.gate === 'fibertry' || result.gate === 'fibertaper') {
+  console.log(`  REAL FIBER PAINT — ${result.gate === 'fibertaper' ? 'pass 3 (tapered fibers)' : 'pass 2'}`)
+  if (result.extra?.design) console.log('     design : ' + JSON.stringify(result.extra.design))
+  if (result.extra?.timings) {
+    for (const t of result.extra.timings) console.log(`     ${String(t.ms).padStart(5)} ms  ${t.label}`)
   }
   console.log('')
 }
