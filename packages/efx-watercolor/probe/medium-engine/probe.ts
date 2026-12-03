@@ -9400,8 +9400,11 @@ function highPass1d(values: readonly number[], radius: number): number[] {
 }
 
 /** quick 261203-h8x: the along-profile census of the painted stroke, one
- *  sample per document pixel. Declared semantics (the spike-008 instrument,
- *  whose r 0.865 @ lag 47 px the declared bars are anchored to):
+ *  sample per document pixel of the engine's darkness — `1 - min(r,g,b)/255`
+ *  on the TRANSPARENT export (the display alpha; see `bristleTipReport` for
+ *  why the pigment export is the wrong instrument). Declared semantics (the
+ *  spike-008 instrument, whose r 0.865 @ lag 47 px the declared bars are
+ *  anchored to):
  *  - an along sample is INKED at >= 50 % of the profile peak (the spike-008
  *    row-run metric); a run is a maximal inked stretch, in document px;
  *  - the autocorrelation is the normalised, mean-removed HIGH-PASSED along
@@ -9514,24 +9517,40 @@ function bristleTipReport(
   )
   const mix = carried !== null && brush.textureId === carried ? 1 : 0
   const profile = lineProfileSet(engine)
-  const stats = acrossBandStats(
-    profile['offsets'] as readonly number[],
-    (profile['across'] as { dark: readonly number[] }).dark,
-  )
-  // quick 261203-h8x: the along census — the exported pigment's band darkness
-  // along the stroke core (LINE_Y, the line profile's central x window), the
-  // painted dab spacing from the scene census, and the last gather half-width.
-  const pigment = engine.exportCanvas('pigment')
-  const dw = pigment.width
-  const dh = pigment.height
-  const pData = pigment.getContext('2d')!.getImageData(0, 0, dw, dh).data
+  const acrossDark = (profile['across'] as { dark: readonly number[] }).dark
+  const stats = acrossBandStats(profile['offsets'] as readonly number[], acrossDark)
+  // quick 261203-h8x (BAR-ACROSS, final): the across profile's painted duty —
+  // the INTEGRAL of the honest darkness profile over the sampled offsets (each
+  // offset is one document px, so the raw sum is the integral in px·darkness).
+  // Anchoring removes the per-dab re-randomisation that averaged the mask's
+  // u-columns, so the across profile legitimately changes; the bar refuses a
+  // lane collapse (tipBands > 0 AND duty > 0 at every ladder cell) and prints
+  // the anchored/shipped ratio, never bounding it (the shipped per-dab union
+  // is denser by design).
+  const acrossDuty = acrossDark.reduce((sum, value) => sum + value, 0)
+  // quick 261203-h8x: the along census — the stroke's DARKNESS along its core
+  // row (LINE_Y, the line profile's central x window), the painted dab spacing
+  // from the scene census, and the last gather half-width.
+  //
+  // The instrument is the engine's darkness law (the one `darkAlphaMean`
+  // reads): 1 - min(r,g,b)/255 on the TRANSPARENT export — the export's RGB is
+  // the pigment transmittance and paper stays white, so this equals the
+  // display alpha (Engine.ts 2026-11-21 law). The PIGMENT export must NOT be
+  // read here: its RGB is (0,0,0) on unpainted paper, so a `255 - mean(rgb)`
+  // census scores bare paper as ink 1.0 and the paper, not the stroke, becomes
+  // the profile peak (the first Task 3 attempt's Rule 1 defect). Declared
+  // semantics live with `tipAlongStats`.
+  const sheet = engine.exportCanvas('transparent')
+  const dw = sheet.width
+  const dh = sheet.height
+  const tData = sheet.getContext('2d')!.getImageData(0, 0, dw, dh).data
   const coreRow = dh - 1 - Math.round(LINE_Y * dh)
   const x0 = Math.round(LINE_PROFILE_X0 * dw)
   const x1 = Math.round(LINE_PROFILE_X1 * dw)
   const along: number[] = []
   for (let x = x0; x < x1; x += 1) {
     const i4 = (coreRow * dw + x) * 4
-    along.push((255 - (pData[i4]! + pData[i4 + 1]! + pData[i4 + 2]!) / 3) / 255)
+    along.push(1 - Math.min(tData[i4]!, tData[i4 + 1]!, tData[i4 + 2]!) / 255)
   }
   const spacingPx = tipDabSpacingPx(census.travelPx)
   const alongStats = tipAlongStats(along, spacingPx)
@@ -9545,6 +9564,7 @@ function bristleTipReport(
     tipMix: mix,
     tipBands: stats.bands,
     tipGapPx: round2(stats.gapPx),
+    tipAcrossDuty: round2(acrossDuty),
     tipNote: note,
     tipLawMode: readTipLaw(),
     tipStrokeAnchored: brush.tipStrokeAnchored === true,
@@ -10506,13 +10526,18 @@ function run(
     // the spacing and half-width must come from the painted stroke, never 0.
     const tipReport =
       scenario === 'bristle-tip'
-        ? bristleTipReport(
-            engine,
-            script,
-            tipCensus ?? (() => {
-              throw new Error('bristle-tip: the scene census never installed')
-            })(),
-          )
+        ? {
+            ...bristleTipReport(
+              engine,
+              script,
+              tipCensus ?? (() => {
+                throw new Error('bristle-tip: the scene census never installed')
+              })(),
+            ),
+            // quick 261203-h8x: the pigment surface rides the report so a bar
+            // failure can be diagnosed by eye, never by prose alone.
+            pngPigment: pigmentCanvas.toDataURL('image/png'),
+          }
         : {}
 
     // quick 261123-hr5: the signed-emboss smoothing relation's six readings

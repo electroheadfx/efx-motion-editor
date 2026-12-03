@@ -33,14 +33,15 @@
   "tipDabSpacingPx": 48.28,
   "tipHalfWidthPx": 98.92,
   "tipAlongRuns": {
-    "median": 512,
-    "max": 512
+    "median": 503,
+    "max": 503
   },
   "tipAutocorr": {
     "topPeakLagPx": 3,
-    "topPeakR": 0.2584,
-    "beadWindowPeakR": 0.0173
+    "topPeakR": 0.4683,
+    "beadWindowPeakR": 0.0327
   },
   "renderer": "WebKit WebGL",
-  "verdict": "MEDIUM-ENGINE CAPTURED"
+  "verdict": "MEDIUM-ENGINE CAPTURED",
+  "tipAcrossDuty": 111.68
 }
