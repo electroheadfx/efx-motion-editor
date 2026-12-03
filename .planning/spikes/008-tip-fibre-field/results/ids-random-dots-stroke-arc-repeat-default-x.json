@@ -1,0 +1,704 @@
+{
+  "gate": "ids",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "mode": {
+    "tipmode": "stroke",
+    "along": "arc",
+    "wrap": "repeat"
+  },
+  "runs": [
+    {
+      "label": "untextured__baseline",
+      "flavor": "baseline",
+      "textured": false,
+      "tip": null,
+      "seed": [
+        105.55886805057526,
+        127.70490854978561
+      ],
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "radiusMedian": 0.09,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "fbad84ea",
+        "white": "398265f4",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 416,
+        "x1": 829,
+        "y1": 608
+      },
+      "core": {
+        "x0": 83,
+        "x1": 764,
+        "y0": 454,
+        "y1": 570
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.4228,
+          "autocorrMeanAbove": 0.0415,
+          "columnCv": 0.0186,
+          "widthCv": 0.0003,
+          "widthPeakLag": null,
+          "widthPeak": 0.02,
+          "profileR": [
+            0.906,
+            0.685,
+            0.423,
+            0.165,
+            -0.063,
+            -0.249,
+            -0.392,
+            -0.494,
+            -0.548,
+            -0.552,
+            -0.502,
+            -0.403,
+            -0.267,
+            -0.118,
+            0.014,
+            0.109,
+            0.16,
+            0.176,
+            0.169,
+            0.146,
+            0.112,
+            0.074,
+            0.047,
+            0.036
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 1,
+          "gapRunMedian": 1,
+          "rowCoverMedian": 1,
+          "rowCoverP10": 1,
+          "ridgesAcross": 20,
+          "ridgePitch": 5.8,
+          "paperFraction": 0,
+          "coverGapFraction": 0.0018
+        },
+        "shade": {
+          "meanAbs": 5.8391,
+          "p95Abs": 15,
+          "maxAbs": 29,
+          "signFlipRate": 0.0961
+        }
+      }
+    },
+    {
+      "label": "watercolor__baseline",
+      "flavor": "baseline",
+      "textured": false,
+      "tip": null,
+      "seed": [
+        0,
+        0
+      ],
+      "dabs": {
+        "count": 0,
+        "spacingMedian": null,
+        "spacingP10": null,
+        "spacingP90": null,
+        "radiusMedian": null,
+        "totalPx": 0
+      },
+      "digests": {
+        "transparent": "f152b2d3",
+        "white": "e7a1cdde",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 0,
+      "bbox": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1024,
+        "y1": 1024
+      },
+      "core": {
+        "x0": 82,
+        "x1": 942,
+        "y0": 205,
+        "y1": 819
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.2626,
+          "autocorrMeanAbove": 0.0226,
+          "columnCv": 0.3511,
+          "widthCv": 0.4314,
+          "widthPeakLag": null,
+          "widthPeak": 0.1681,
+          "profileR": [
+            0.834,
+            0.531,
+            0.263,
+            0.081,
+            -0.049,
+            -0.148,
+            -0.228,
+            -0.288,
+            -0.331,
+            -0.36,
+            -0.352,
+            -0.316,
+            -0.236,
+            -0.149,
+            -0.048,
+            0.028,
+            0.086,
+            0.094,
+            0.072,
+            0.044,
+            0.034,
+            0.032,
+            0.028,
+            0.033
+          ]
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 93,
+          "ridgePitch": 6.6,
+          "paperFraction": 0.8084,
+          "coverGapFraction": 1
+        },
+        "shade": {
+          "meanAbs": 0.2889,
+          "p95Abs": 2,
+          "maxAbs": 15.667,
+          "signFlipRate": 0.0305
+        }
+      }
+    },
+    {
+      "label": "untextured__candidate",
+      "flavor": "candidate",
+      "textured": false,
+      "tip": {
+        "l": 8,
+        "scale": 1,
+        "warp": 0,
+        "warpCells": 2,
+        "warpAlong": 1,
+        "life": 0,
+        "lifeMin": 8,
+        "lifeSpan": 24,
+        "lifeCells": 10,
+        "filtStep": 0
+      },
+      "seed": [
+        105.55886805057526,
+        127.70490854978561
+      ],
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "radiusMedian": 0.09,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "fbad84ea",
+        "white": "398265f4",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 416,
+        "x1": 829,
+        "y1": 608
+      },
+      "core": {
+        "x0": 83,
+        "x1": 764,
+        "y0": 454,
+        "y1": 570
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.4228,
+          "autocorrMeanAbove": 0.0415,
+          "columnCv": 0.0186,
+          "widthCv": 0.0003,
+          "widthPeakLag": null,
+          "widthPeak": 0.02,
+          "profileR": [
+            0.906,
+            0.685,
+            0.423,
+            0.165,
+            -0.063,
+            -0.249,
+            -0.392,
+            -0.494,
+            -0.548,
+            -0.552,
+            -0.502,
+            -0.403,
+            -0.267,
+            -0.118,
+            0.014,
+            0.109,
+            0.16,
+            0.176,
+            0.169,
+            0.146,
+            0.112,
+            0.074,
+            0.047,
+            0.036
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 1,
+          "gapRunMedian": 1,
+          "rowCoverMedian": 1,
+          "rowCoverP10": 1,
+          "ridgesAcross": 20,
+          "ridgePitch": 5.8,
+          "paperFraction": 0,
+          "coverGapFraction": 0.0018
+        },
+        "shade": {
+          "meanAbs": 5.8391,
+          "p95Abs": 15,
+          "maxAbs": 29,
+          "signFlipRate": 0.0961
+        }
+      }
+    },
+    {
+      "label": "watercolor__candidate",
+      "flavor": "candidate",
+      "textured": false,
+      "tip": {
+        "l": 8,
+        "scale": 1,
+        "warp": 0,
+        "warpCells": 2,
+        "warpAlong": 1,
+        "life": 0,
+        "lifeMin": 8,
+        "lifeSpan": 24,
+        "lifeCells": 10,
+        "filtStep": 0
+      },
+      "seed": [
+        0,
+        0
+      ],
+      "dabs": {
+        "count": 0,
+        "spacingMedian": null,
+        "spacingP10": null,
+        "spacingP90": null,
+        "radiusMedian": null,
+        "totalPx": 0
+      },
+      "digests": {
+        "transparent": "f152b2d3",
+        "white": "e7a1cdde",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 0,
+      "bbox": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1024,
+        "y1": 1024
+      },
+      "core": {
+        "x0": 82,
+        "x1": 942,
+        "y0": 205,
+        "y1": 819
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.2626,
+          "autocorrMeanAbove": 0.0226,
+          "columnCv": 0.3511,
+          "widthCv": 0.4314,
+          "widthPeakLag": null,
+          "widthPeak": 0.1681,
+          "profileR": [
+            0.834,
+            0.531,
+            0.263,
+            0.081,
+            -0.049,
+            -0.148,
+            -0.228,
+            -0.288,
+            -0.331,
+            -0.36,
+            -0.352,
+            -0.316,
+            -0.236,
+            -0.149,
+            -0.048,
+            0.028,
+            0.086,
+            0.094,
+            0.072,
+            0.044,
+            0.034,
+            0.032,
+            0.028,
+            0.033
+          ]
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 93,
+          "ridgePitch": 6.6,
+          "paperFraction": 0.8084,
+          "coverGapFraction": 1
+        },
+        "shade": {
+          "meanAbs": 0.2889,
+          "p95Abs": 2,
+          "maxAbs": 15.667,
+          "signFlipRate": 0.0305
+        }
+      }
+    },
+    {
+      "label": "cand-a",
+      "flavor": "candidate",
+      "textured": true,
+      "tip": {
+        "l": 150,
+        "scale": 1,
+        "warp": 0.2,
+        "warpCells": 0.5,
+        "warpAlong": 1.1,
+        "life": 0,
+        "lifeMin": 8,
+        "lifeSpan": 24,
+        "lifeCells": 10,
+        "filtStep": 0
+      },
+      "seed": [
+        57.93151739239693,
+        69.21332567930222
+      ],
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "radiusMedian": 0.09,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "5f476d64",
+        "white": "46d359d7",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 473,
+        "x1": 821,
+        "y1": 582
+      },
+      "core": {
+        "x0": 82,
+        "x1": 757,
+        "y0": 495,
+        "y1": 560
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.1771,
+          "autocorrMeanAbove": 0.0189,
+          "columnCv": 0.3523,
+          "widthCv": 0.3393,
+          "widthPeakLag": 25,
+          "widthPeak": 0.1362,
+          "profileR": [
+            0.741,
+            0.415,
+            0.177,
+            0.016,
+            -0.085,
+            -0.176,
+            -0.229,
+            -0.289,
+            -0.315,
+            -0.328,
+            -0.31,
+            -0.261,
+            -0.183,
+            -0.086,
+            -0.025,
+            0.008,
+            0,
+            -0.005,
+            0.007,
+            0.047,
+            0.09,
+            0.085,
+            0.082,
+            0.057
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 12,
+          "gapRunMedian": 37,
+          "rowCoverMedian": 0.0889,
+          "rowCoverP10": 0.0193,
+          "ridgesAcross": 9,
+          "ridgePitch": 7.2,
+          "paperFraction": 0.8094,
+          "coverGapFraction": 0.8964
+        },
+        "shade": {
+          "meanAbs": 0.3987,
+          "p95Abs": 2.667,
+          "maxAbs": 26.333,
+          "signFlipRate": 0.0848
+        }
+      }
+    },
+    {
+      "label": "cand-a-repeat",
+      "flavor": "candidate",
+      "textured": true,
+      "tip": {
+        "l": 150,
+        "scale": 1,
+        "warp": 0.2,
+        "warpCells": 0.5,
+        "warpAlong": 1.1,
+        "life": 0,
+        "lifeMin": 8,
+        "lifeSpan": 24,
+        "lifeCells": 10,
+        "filtStep": 0
+      },
+      "seed": [
+        57.93151739239693,
+        69.21332567930222
+      ],
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "radiusMedian": 0.09,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "5f476d64",
+        "white": "46d359d7",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 473,
+        "x1": 821,
+        "y1": 582
+      },
+      "core": {
+        "x0": 82,
+        "x1": 757,
+        "y0": 495,
+        "y1": 560
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.1771,
+          "autocorrMeanAbove": 0.0189,
+          "columnCv": 0.3523,
+          "widthCv": 0.3393,
+          "widthPeakLag": 25,
+          "widthPeak": 0.1362,
+          "profileR": [
+            0.741,
+            0.415,
+            0.177,
+            0.016,
+            -0.085,
+            -0.176,
+            -0.229,
+            -0.289,
+            -0.315,
+            -0.328,
+            -0.31,
+            -0.261,
+            -0.183,
+            -0.086,
+            -0.025,
+            0.008,
+            0,
+            -0.005,
+            0.007,
+            0.047,
+            0.09,
+            0.085,
+            0.082,
+            0.057
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 12,
+          "gapRunMedian": 37,
+          "rowCoverMedian": 0.0889,
+          "rowCoverP10": 0.0193,
+          "ridgesAcross": 9,
+          "ridgePitch": 7.2,
+          "paperFraction": 0.8094,
+          "coverGapFraction": 0.8964
+        },
+        "shade": {
+          "meanAbs": 0.3987,
+          "p95Abs": 2.667,
+          "maxAbs": 26.333,
+          "signFlipRate": 0.0848
+        }
+      }
+    },
+    {
+      "label": "cand-b",
+      "flavor": "candidate",
+      "textured": true,
+      "tip": {
+        "l": 150,
+        "scale": 1,
+        "warp": 0.2,
+        "warpCells": 0.5,
+        "warpAlong": 1.1,
+        "life": 0,
+        "lifeMin": 8,
+        "lifeSpan": 24,
+        "lifeCells": 10,
+        "filtStep": 0
+      },
+      "seed": [
+        94.51172453165054,
+        55.58789649605751
+      ],
+      "dabs": {
+        "count": 7,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "radiusMedian": 0.09,
+        "totalPx": 281.2
+      },
+      "digests": {
+        "transparent": "706ae855",
+        "white": "81f7f2fa",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 247,
+        "y0": 455,
+        "x1": 683,
+        "y1": 577
+      },
+      "core": {
+        "x0": 282,
+        "x1": 648,
+        "y0": 479,
+        "y1": 553
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.5913,
+          "autocorrMeanAbove": 0.0592,
+          "columnCv": 0.1537,
+          "widthCv": 0.1309,
+          "widthPeakLag": null,
+          "widthPeak": 0.2219,
+          "profileR": [
+            0.912,
+            0.761,
+            0.591,
+            0.392,
+            0.194,
+            0.008,
+            -0.152,
+            -0.276,
+            -0.372,
+            -0.432,
+            -0.452,
+            -0.447,
+            -0.412,
+            -0.361,
+            -0.308,
+            -0.256,
+            -0.207,
+            -0.157,
+            -0.109,
+            -0.064,
+            -0.019,
+            0.021,
+            0.057,
+            0.087
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 15,
+          "gapRunMedian": 14,
+          "rowCoverMedian": 0.276,
+          "rowCoverP10": 0.0546,
+          "ridgesAcross": 11,
+          "ridgePitch": 6.7,
+          "paperFraction": 0.5773,
+          "coverGapFraction": 0.6958
+        },
+        "shade": {
+          "meanAbs": 2.1321,
+          "p95Abs": 10.333,
+          "maxAbs": 27.333,
+          "signFlipRate": 0.0933
+        }
+      }
+    }
+  ],
+  "extra": {}
+}

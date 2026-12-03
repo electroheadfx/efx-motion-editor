@@ -1,0 +1,182 @@
+{
+  "gate": "parity",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "mode": {
+    "tipmode": "stroke",
+    "along": "arc",
+    "wrap": "repeat"
+  },
+  "runs": [
+    {
+      "label": "sheet",
+      "flavor": "candidate",
+      "textured": true,
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "f091f827",
+        "white": "2fb896c7",
+        "relief": "3978d903"
+      },
+      "reliefPeak": 0.16089,
+      "reliefMean": 0.002513,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 424,
+        "x1": 826,
+        "y1": 603
+      },
+      "core": {
+        "x0": 83,
+        "x1": 761,
+        "y0": 460,
+        "y1": 567
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.6164,
+          "autocorrMeanAbove": 0.0359,
+          "columnCv": 0.3225,
+          "widthCv": 0.291,
+          "widthPeakLag": null,
+          "widthPeak": 0.3938,
+          "profileR": [
+            0.943,
+            0.8,
+            0.616,
+            0.419,
+            0.226,
+            0.048,
+            -0.108,
+            -0.235,
+            -0.327,
+            -0.382,
+            -0.403,
+            -0.399,
+            -0.378,
+            -0.349,
+            -0.314,
+            -0.277,
+            -0.24,
+            -0.206,
+            -0.172,
+            -0.138,
+            -0.104,
+            -0.07,
+            -0.041,
+            -0.016
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 17,
+          "gapRunMedian": 42,
+          "rowCoverMedian": 0.2448,
+          "rowCoverP10": 0.1106,
+          "ridgesAcross": 18,
+          "ridgePitch": 5.9,
+          "paperFraction": 0.6109,
+          "coverGapFraction": 0.7576
+        },
+        "shade": {
+          "meanAbs": 1.8331,
+          "p95Abs": 10.667,
+          "maxAbs": 33,
+          "signFlipRate": 0.0751
+        }
+      }
+    },
+    {
+      "label": "layer",
+      "flavor": "candidate",
+      "textured": true,
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "60253b59",
+        "white": "6231652c",
+        "relief": "2a7d551e"
+      },
+      "reliefPeak": 0.08038,
+      "reliefMean": 0.001188,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 424,
+        "x1": 826,
+        "y1": 603
+      },
+      "core": {
+        "x0": 83,
+        "x1": 761,
+        "y0": 460,
+        "y1": 567
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.5462,
+          "autocorrMeanAbove": 0.02,
+          "columnCv": 0.3346,
+          "widthCv": 0.3235,
+          "widthPeakLag": null,
+          "widthPeak": 0.2964,
+          "profileR": [
+            0.926,
+            0.752,
+            0.546,
+            0.344,
+            0.161,
+            0.001,
+            -0.139,
+            -0.257,
+            -0.346,
+            -0.398,
+            -0.412,
+            -0.393,
+            -0.353,
+            -0.303,
+            -0.252,
+            -0.206,
+            -0.166,
+            -0.13,
+            -0.093,
+            -0.053,
+            -0.014,
+            0.013,
+            0.026,
+            0.029
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 17,
+          "gapRunMedian": 42,
+          "rowCoverMedian": 0.2448,
+          "rowCoverP10": 0.1106,
+          "ridgesAcross": 18,
+          "ridgePitch": 5.9,
+          "paperFraction": 0.697,
+          "coverGapFraction": 0.7576
+        },
+        "shade": {
+          "meanAbs": 0.9118,
+          "p95Abs": 5.667,
+          "maxAbs": 20,
+          "signFlipRate": 0.0706
+        }
+      }
+    }
+  ],
+  "extra": {}
+}

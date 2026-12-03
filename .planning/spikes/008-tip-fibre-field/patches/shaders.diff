@@ -1,0 +1,255 @@
+diff --git a/packages/efx-watercolor/src/playground/shaders.ts b/.planning/spikes/008-tip-fibre-field/workbench/src/playground/shaders.ts
+index 16a8875cc..a2bcb2d54 100644
+--- a/packages/efx-watercolor/src/playground/shaders.ts
++++ b/.planning/spikes/008-tip-fibre-field/workbench/src/playground/shaders.ts
+@@ -14,6 +14,129 @@ precision highp float;
+ in vec2 vUv;
+ `;
+ 
++// ============================================================
++// SPIKE 008 PROBE ONLY — compile-time tip-space variants.
++//
++// The probe page's URL selects the variant ONCE at module load; every
++// program is compiled from the selected source, so the shared law carries no
++// runtime branch. `tipmode=dab` (the default) compiles the shipped
++// expressions verbatim: the candidate engine at tipmode=dab must be
++// byte-identical to the baseline engine.
++//
++//   tipmode=stroke   sample the tip's ALONG axis in STROKE space
++//   tipalong=arc     the pixel's true arc length (dab-invariant; default)
++//   tipalong=shipped  the shipped `uAlongPx + q.y·hw` expression (the
++//                    mirror of the arc length — kept as the control that
++//                    proves the invariance the law needs)
++//   tipwrap=clamp    clamp the sampling frame (default; CLAMP_TO_EDGE)
++//   tipwrap=repeat   fract the sampling frame (the tip tiles)
++// ============================================================
++const PROBE_QUERY = (() => {
++  try {
++    const loc = (globalThis as unknown as { location?: { search?: string } }).location
++    return new URLSearchParams(loc?.search ?? '')
++  } catch {
++    return new URLSearchParams('')
++  }
++})()
++const PROBE_TIP_MODE = PROBE_QUERY.get('tipmode') === 'stroke' ? 'stroke' : 'dab'
++const PROBE_TIP_ALONG = PROBE_QUERY.get('tipalong') === 'shipped' ? 'shipped' : 'arc'
++const PROBE_TIP_WRAP = PROBE_QUERY.get('tipwrap') === 'repeat' ? 'repeat' : 'clamp'
++// A 5-tap along-v MAX prefilter: the advected field inherits the tip's along
++// duty cycle, so a sparse stipple becomes dashed threads. Taking the maximum
++// over a short v window fills the sub-window gaps at sample cost only.
++const PROBE_TIP_FILT = PROBE_QUERY.get('tipfilt') === 'max' ? 'max' : 'off'
++
++// The sampling frame is compile-time per wrap mode. REPEAT tiles: it accepts
++// a per-stroke phase on both axes and introduces a seam every 2·L half-widths.
++// CLAMP cannot carry a phase (a phase > 0.5 pushes the whole stroke onto the
++// tip's edge and paints nothing — measured), so it maps the tip's own v range
++// onto the stroke from its start: one tip length = 2·L half-widths.
++const PROBE_TIP_FRAME = PROBE_TIP_WRAP === 'repeat'
++  ? `vec2 suv = vec2(across * 0.5 + 0.5 + seedOff.x, along * 0.5 + 0.5 + seedOff.y);
++  suv = fract(suv);`
++  : `vec2 suv = vec2(across * 0.5 + 0.5, along * 0.5);
++  suv = clamp(suv, 0.0, 1.0);`
++
++// The shipped tipMask, verbatim except for the `raw` out-parameter (the
++// un-thresholded tip, read only by the probe's relief-shaping arm).
++const PROBE_TIP_LAW_DAB = `
++float tipMask(vec2 uv, out float raw){
++  vec2 p = uv - uPoint;
++  p.x *= uSheetAspect;
++  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
++  q.y /= max(uTipAspect, 1e-3);
++  float a = uTipRotation;
++  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
++  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
++  float e1 = fract(e0 * 63.7264 + 0.37);
++  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
++  float t = texture(uTip, suv).r;
++  raw = t;
++  float th = uRough * 0.45;
++  return smoothstep(th, th + 0.5, t);
++}`
++
++// The fibre law: the tip's ALONG texture axis is the pixel's STROKE arc
++// length, compressed by uProbeTipL half-widths; the ACROSS axis stays in the
++// dab frame, so a tip column becomes a thread. uTipRotation has no meaning
++// here (the stroke direction defines the thread axis) and the per-dab jitter
++// is replaced by the per-stroke bristle-set seed, so overlapping dabs read
++// the same column.
++const PROBE_TIP_LAW_STROKE = `
++float tipMask(vec2 uv, out float raw){
++  vec2 p = uv - uPoint;
++  p.x *= uSheetAspect;
++  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
++  // q.x = across (radius units), q.y = -(p·tangent)/radius.
++  // The pixel's dab-INVARIANT arc length: q.y·uHalfWidthPx is (dab - pixel),
++  // so the shipped '+' mirrors it around the dab and re-times per dab.
++  float alongPx = ${PROBE_TIP_ALONG === 'shipped'
++    ? 'uAlongPx + q.y * uHalfWidthPx'
++    : 'uAlongPx - q.y * uHalfWidthPx'};
++  float hw = max(uHalfWidthPx, 1.0);
++  float across = q.x / max(uProbeTipScale, 1e-3);
++  if (uProbeTipWarp > 0.0) {
++    across += uProbeTipWarp * perlinFbm(vec2(
++      across * uProbeTipWarpCells,
++      (alongPx / hw) * uProbeTipWarpAlong) + uDisplaceSeed * 1.37);
++  }
++  float life = 1.0;
++  if (uProbeTipLife > 0.0) {
++    float n1 = noise1(across * uProbeTipLifeCells + uDisplaceSeed.x * 0.917);
++    float n2 = noise1(across * uProbeTipLifeCells + 43.7 + uDisplaceSeed.y * 0.731);
++    float cycle = hw * (uProbeTipLifeMin + uProbeTipLifeSpan * n2);
++    float phase = fract(alongPx / cycle + n1);
++    float win = smoothstep(0.0, 0.10, phase) * (1.0 - smoothstep(0.70, 0.95, phase));
++    life = mix(1.0, win, uProbeTipLife);
++  }
++  float along = (alongPx / hw) / max(uProbeTipL, 1e-3);
++  // The per-stroke seed is a bounded PHASE, never a raw offset. The ACROSS
++  // offset is small on purpose: the imported tip's content is an inscribed
++  // disc, so a full-width u shift samples the empty square corner (measured:
++  // paper 0.966 at every L under clamp), and a full u phase swings the
++  // stroke's density 0.13..0.30 between strokes. The ALONG offset is free
++  // (the tip repeats along the stroke).
++  vec2 seedOff = vec2(
++    (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10,
++    fract(uDisplaceSeed.y * 0.0773));
++  ${PROBE_TIP_FRAME}
++  float t;
++  if (uProbeTipFiltStep > 0.0) {
++    t = 0.0;
++    for (int k = -2; k <= 2; k++) {
++      t = max(t, texture(uTip, vec2(suv.x, suv.y + float(k) * uProbeTipFiltStep)).r);
++    }
++  } else {
++    t = texture(uTip, suv).r;
++  }
++  raw = t * life;
++  float th = uRough * 0.45;
++  return smoothstep(th, th + 0.5, t) * life;
++}`
++
++const PROBE_TIP_LAW = PROBE_TIP_MODE === 'stroke' ? PROBE_TIP_LAW_STROKE : PROBE_TIP_LAW_DAB
++
+ /** Circular stamp; MRT so one draw writes both pigment textures. */
+ export const splatFS = `${HEADER}
+ layout(location=0) out vec4 o0;
+@@ -1279,27 +1402,23 @@ uniform float uTipMix;
+ // trailing half. Its cap must fade BOTH halves; a running dab (0) keeps the
+ // leading-only cap so overlapping dabs never thin the stroke's core.
+ uniform float uEndCap;
+-
+-// The tip mask, sampled in the SAME rotated tip space footprintMask
+-// (FOOTPRINT_MASK) uses: the aspect squash, the recorded rotation, the
+-// per-dab jitter slice keyed on uPoint, and the long roughness ramp (a dry
+-// brush re-thresholds the tip). It is a MULTIPLIER on the gather's coverage
+-// — the tip says WHERE the dab lands, the gather says HOW MUCH — so the
+-// engine and a texture tip compose instead of one replacing the other.
+-float tipMask(vec2 uv){
+-  vec2 p = uv - uPoint;
+-  p.x *= uSheetAspect;
+-  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+-  q.y /= max(uTipAspect, 1e-3);
+-  float a = uTipRotation;
+-  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+-  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
+-  float e1 = fract(e0 * 63.7264 + 0.37);
+-  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
+-  float t = texture(uTip, suv).r;
+-  float th = uRough * 0.45;
+-  return smoothstep(th, th + 0.5, t);
+-}
++// SPIKE 008 probe only — numeric parameters of the fibre tip law. Declared in
++// BOTH compile-time variants so the gather binder is unconditional; inert at
++// tipmode=dab (the shipped law never reads them).
++uniform float uProbeTipL;          // along stretch, in half-widths
++uniform float uProbeTipScale;      // across zoom of the tip (1 = full width)
++uniform float uProbeTipWarp;       // per-thread across warp amplitude
++uniform float uProbeTipWarpCells;  // warp frequency across
++uniform float uProbeTipWarpAlong;  // warp frequency along
++uniform float uProbeTipLife;       // per-thread life gate, 0..1
++uniform float uProbeTipLifeMin;    // shortest life cycle, half-widths
++uniform float uProbeTipLifeSpan;   // cycle span added by the per-thread hash
++uniform float uProbeTipLifeCells;  // per-thread phase frequency across
++uniform float uProbeTipFiltStep;   // > 0: 5-tap along-v max prefilter half-step
++
++// The tip mask lives after the noise helpers (perlinFbm / noise1) below:
++// GLSL needs a declaration before the call site, and the fibre variant uses
++// both. See PROBE_TIP_LAW just above the Gathered struct.
+ 
+ // §3.4 / §3.3 — the gather's OWN wetness law: the carrier's pinned arithmetic
+ // shape, read off the pre-dab snapshot's COVER alpha (attachment 1's .a,
+@@ -1411,11 +1530,20 @@ float fiberLane(int nearest, float alongPx){
+   return (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+ }
+ 
++// The tip mask, sampled in the SAME rotated tip space footprintMask
++// (FOOTPRINT_MASK) uses: the aspect squash, the recorded rotation, the
++// per-dab jitter slice keyed on uPoint, and the long roughness ramp (a dry
++// brush re-thresholds the tip). It is a MULTIPLIER on the gather's coverage
++// — the tip says WHERE the dab lands, the gather says HOW MUCH — so the
++// engine and a texture tip compose instead of one replacing the other.
++${PROBE_TIP_LAW}
++
+ struct Gathered {
+   vec4 cA;                   // carried absorbance 0..3
+   vec3 cB;                   // carried absorbance 4..6
+   float alpha;               // carried layer alpha
+   float coverage;            // §4.4-thresholded body, 0..1
++  float brush;               // SPIKE 008 probe: the un-thresholded tip (relief shaping)
+   int nearest;               // the gathered centre bristle
+ };
+ 
+@@ -1425,6 +1553,7 @@ Gathered gatherBristle(vec2 uv){
+   g.cB = vec3(0.0);
+   g.alpha = 0.0;
+   g.coverage = 0.0;
++  g.brush = 0.0;
+   g.nearest = 0;
+   vec2 p = uv - uPoint;
+   p.x *= uSheetAspect;
+@@ -1712,7 +1841,7 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
+   }
+   // GAP-4: a texture tip bounds WHERE the dab lands (uTipMix = 0 keeps the
+   // untextured law byte-identical: the multiply is never executed).
+-  if (uTipMix > 0.0) g.coverage *= tipMask(uv);
++  if (uTipMix > 0.0) g.coverage *= tipMask(uv, g.brush);
+   return g;
+ }
+ `;
+@@ -1938,6 +2067,10 @@ void main(){
+ export const bristleReliefFS = `${HEADER}${BRISTLE_GATHER}
+ layout(location=0) out vec4 o0;
+ uniform float uAmount;       // the delivered per-dab thickness
++// SPIKE 008 probe only: 0 = the hard coverage, 1 = the un-thresholded
++// advected tip (smooth thread), 2 = the SHARPENED (triangular) thread profile
++// with 007's along fray — a crisp crest for the 1-texel emboss.
++uniform float uProbeReliefShape;
+ void main(){
+   // The deposit's own square cull — an early-out only: coverage can be 0
+   // inside it and is then written as a zero addition.
+@@ -1945,9 +2078,24 @@ void main(){
+   p.x *= uSheetAspect;
+   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
+-  float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
++  Gathered g = gatherBristle(vUv);
++  float a = clamp(g.coverage, 0.0, 1.0);
+   if (a <= 1e-3) discard;
+-  o0 = vec4(uAmount * a);
++  float shape = 1.0;
++  if (uProbeReliefShape > 0.5) {
++    float b = clamp(g.brush, 0.0, 1.0);
++    if (uProbeReliefShape > 1.5) {
++      // 007 reliefTri adaptation: a linear tent in the thread's own alpha is
++      // not recoverable from one tip sample, so the profile is sharpened
++      // (b^2 — a thin crest) and amplitude-frayed along the stroke.
++      float fray = 1.0 + 0.35 * (noise1(uAlongPx * 0.6 + uDisplaceSeed.x * 113.0) - 0.5);
++      b = clamp(b * fray, 0.0, 1.0);
++      shape = b * b;
++    } else {
++      shape = b;
++    }
++  }
++  o0 = vec4(uAmount * a * shape);
+ }`;
+ 
+ // ============================================================

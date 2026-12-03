@@ -152,6 +152,35 @@ reads as current code.
   *calls* it at the right lifecycle point (pointer vs scripted stroke end, bake replay).
   Write those as named gate rows in the findings — a "deferred" line with no rows is a
   silent gap.
+- **The asset bytes are the asset.** When the real tip/texture/paper file exists, load and
+  hash it; never substitute a derivation from a UI screenshot (docker contrast, selection
+  rings, black levels all contaminate it). Keep the derivation only as a *labelled
+  control*, and put the authoritative sha256 in the verdict (spike 008 rev 2: the
+  screenshot-derived 19 % mask was rejected for the real 9.6 % `tip-random-dots.mask`).
+- **Sweep a stretch parameter in the target regime, and do the mapping arithmetic first.**
+  Before choosing the sweep, derive the feature's size at each setting (spike 008:
+  tip rows map to `2·L·hw` px, so a dot of height `h` becomes `h·L·hw/256` px; L = 4…32
+  at hw 46 is 5–40 px — a dash regime that cannot answer "continuous threads"). Quote the
+  mapping in the README so the next person cannot repeat a dash sweep.
+- **Autocorrelation is necessary, not sufficient.** A fragmented field can also lack the
+  periodic peak (spike 008: the shipped `+` sign shows no bead lag at L = 150 yet its
+  lanes stay 5 px runs). Measure the feature's own length distribution as well — connected
+  components of the coverage channel on a **full-stroke** crop, because a mid-stroke crop
+  clips long threads and under-reports them.
+- **Guard list flags against the empty string; forward every flag; echo the config.** A
+  `&lValues=` present-but-empty parsed as `[0]` and painted a blank stroke (spike 008);
+  a `warpCells` flag the driver never forwarded silently ran the defaults and produced a
+  different digest for the "same" config. Parse comma lists with an empty→default
+  fallback, forward every flag the shader reads, and write the effective config into each
+  run's JSON so a mismatch is visible.
+- **Check the canonical size mapping before quoting a size ladder.** `sizeToEngineScale`
+  is flat 32…80 px (scale 1), so a "64 px" arm is byte-identical to 80 px by construction
+  (spike 008); the true small arm is 24 px (scale 0.75). A size ladder that does not state
+  the engine scale is not evidence of size behaviour.
+- **Verify half-widths with a dab tap when the law is expressed in half-widths.** The
+  radius argument of `bristleTravel` is in sheet units (0.09 on a 1024 sheet = hw 46 px);
+  recording it confirms the coordinate scale the shader actually sees, rather than the
+  brush panel's label.
 
 ## Tools & Libraries
 

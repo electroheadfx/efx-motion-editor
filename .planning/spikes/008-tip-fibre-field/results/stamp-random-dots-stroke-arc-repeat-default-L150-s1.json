@@ -1,0 +1,205 @@
+{
+  "gate": "stamp",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "mode": {
+    "tipmode": "stroke",
+    "along": "arc",
+    "wrap": "repeat"
+  },
+  "runs": [
+    {
+      "label": "round-tip-baseline",
+      "flavor": "baseline",
+      "textured": true,
+      "tip": null,
+      "seed": [
+        0,
+        0
+      ],
+      "dabs": {
+        "count": 0,
+        "spacingMedian": null,
+        "spacingP10": null,
+        "spacingP90": null,
+        "radiusMedian": null,
+        "totalPx": 0
+      },
+      "digests": {
+        "transparent": "025c346f",
+        "white": "ab3a5dcc",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 0,
+      "bbox": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1024,
+        "y1": 1024
+      },
+      "core": {
+        "x0": 82,
+        "x1": 942,
+        "y0": 205,
+        "y1": 819
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.2007,
+          "autocorrMeanAbove": 0.0177,
+          "columnCv": 0.3345,
+          "widthCv": 0.4487,
+          "widthPeakLag": null,
+          "widthPeak": 0.1336,
+          "profileR": [
+            0.817,
+            0.492,
+            0.201,
+            0.008,
+            -0.115,
+            -0.186,
+            -0.231,
+            -0.26,
+            -0.279,
+            -0.302,
+            -0.299,
+            -0.26,
+            -0.171,
+            -0.076,
+            0.017,
+            0.075,
+            0.11,
+            0.088,
+            0.027,
+            -0.044,
+            -0.081,
+            -0.075,
+            -0.047,
+            -0.009
+          ]
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 91,
+          "ridgePitch": 6.7,
+          "paperFraction": 0.8563,
+          "coverGapFraction": 1
+        },
+        "shade": {
+          "meanAbs": 0.2715,
+          "p95Abs": 1.667,
+          "maxAbs": 32.333,
+          "signFlipRate": 0.0152
+        }
+      }
+    },
+    {
+      "label": "round-tip-candidate",
+      "flavor": "candidate",
+      "textured": true,
+      "tip": {
+        "l": 8,
+        "scale": 1,
+        "warp": 0,
+        "warpCells": 2,
+        "warpAlong": 1,
+        "life": 0,
+        "lifeMin": 8,
+        "lifeSpan": 24,
+        "lifeCells": 10,
+        "filtStep": 0
+      },
+      "seed": [
+        0,
+        0
+      ],
+      "dabs": {
+        "count": 0,
+        "spacingMedian": null,
+        "spacingP10": null,
+        "spacingP90": null,
+        "radiusMedian": null,
+        "totalPx": 0
+      },
+      "digests": {
+        "transparent": "025c346f",
+        "white": "ab3a5dcc",
+        "relief": "545c9dc5"
+      },
+      "reliefPeak": 0,
+      "reliefMean": 0,
+      "bristleCount": 0,
+      "bbox": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1024,
+        "y1": 1024
+      },
+      "core": {
+        "x0": 82,
+        "x1": 942,
+        "y0": 205,
+        "y1": 819
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.2007,
+          "autocorrMeanAbove": 0.0177,
+          "columnCv": 0.3345,
+          "widthCv": 0.4487,
+          "widthPeakLag": null,
+          "widthPeak": 0.1336,
+          "profileR": [
+            0.817,
+            0.492,
+            0.201,
+            0.008,
+            -0.115,
+            -0.186,
+            -0.231,
+            -0.26,
+            -0.279,
+            -0.302,
+            -0.299,
+            -0.26,
+            -0.171,
+            -0.076,
+            0.017,
+            0.075,
+            0.11,
+            0.088,
+            0.027,
+            -0.044,
+            -0.081,
+            -0.075,
+            -0.047,
+            -0.009
+          ]
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 91,
+          "ridgePitch": 6.7,
+          "paperFraction": 0.8563,
+          "coverGapFraction": 1
+        },
+        "shade": {
+          "meanAbs": 0.2715,
+          "p95Abs": 1.667,
+          "maxAbs": 32.333,
+          "signFlipRate": 0.0152
+        }
+      }
+    }
+  ],
+  "extra": {}
+}

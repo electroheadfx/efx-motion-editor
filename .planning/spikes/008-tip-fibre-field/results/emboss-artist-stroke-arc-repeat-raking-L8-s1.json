@@ -1,0 +1,267 @@
+{
+  "gate": "emboss",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "mode": {
+    "tipmode": "stroke",
+    "along": "arc",
+    "wrap": "repeat"
+  },
+  "runs": [
+    {
+      "label": "baseline",
+      "flavor": "baseline",
+      "textured": true,
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "f3e15b23",
+        "white": "57bb1de5",
+        "relief": "d2a9c6a7"
+      },
+      "reliefPeak": 0.09991,
+      "reliefMean": 0.001871,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 68,
+        "y0": 416,
+        "x1": 804,
+        "y1": 594
+      },
+      "core": {
+        "x0": 127,
+        "x1": 745,
+        "y0": 452,
+        "y1": 558
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": 47,
+          "autocorrPeak": 0.9012,
+          "autocorrMeanAbove": 0.0812,
+          "columnCv": 0.223,
+          "widthCv": 0.1212,
+          "widthPeakLag": 47,
+          "widthPeak": 0.7544,
+          "profileR": [
+            0.756,
+            0.325,
+            -0.029,
+            -0.245,
+            -0.318,
+            -0.232,
+            -0.055,
+            0.096,
+            0.163,
+            0.153,
+            0.06,
+            -0.039,
+            -0.069,
+            -0.063,
+            -0.061,
+            -0.061,
+            -0.089,
+            -0.115,
+            -0.108,
+            -0.092,
+            -0.122,
+            -0.155,
+            -0.158,
+            -0.156
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 3,
+          "gapRunMedian": 2,
+          "rowCoverMedian": 0.5453,
+          "rowCoverP10": 0.4013,
+          "ridgesAcross": 19,
+          "ridgePitch": 5.6,
+          "paperFraction": 0.1838,
+          "coverGapFraction": 0.4511
+        },
+        "shade": {
+          "meanAbs": 3.7306,
+          "p95Abs": 12.667,
+          "maxAbs": 29.667,
+          "signFlipRate": 0.1494
+        }
+      }
+    },
+    {
+      "label": "shape0-raking",
+      "flavor": "candidate",
+      "textured": true,
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "11b10117",
+        "white": "81bc6bb9",
+        "relief": "3978d903"
+      },
+      "reliefPeak": 0.16089,
+      "reliefMean": 0.002513,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 424,
+        "x1": 826,
+        "y1": 603
+      },
+      "core": {
+        "x0": 83,
+        "x1": 761,
+        "y0": 460,
+        "y1": 567
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.6172,
+          "autocorrMeanAbove": 0.0361,
+          "columnCv": 0.3222,
+          "widthCv": 0.2908,
+          "widthPeakLag": null,
+          "widthPeak": 0.3947,
+          "profileR": [
+            0.943,
+            0.801,
+            0.617,
+            0.42,
+            0.228,
+            0.05,
+            -0.106,
+            -0.233,
+            -0.326,
+            -0.381,
+            -0.403,
+            -0.399,
+            -0.379,
+            -0.35,
+            -0.316,
+            -0.279,
+            -0.242,
+            -0.208,
+            -0.174,
+            -0.14,
+            -0.105,
+            -0.071,
+            -0.041,
+            -0.016
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 17,
+          "gapRunMedian": 42,
+          "rowCoverMedian": 0.2448,
+          "rowCoverP10": 0.1106,
+          "ridgesAcross": 18,
+          "ridgePitch": 5.9,
+          "paperFraction": 0.6109,
+          "coverGapFraction": 0.7576
+        },
+        "shade": {
+          "meanAbs": 1.9502,
+          "p95Abs": 11.333,
+          "maxAbs": 34,
+          "signFlipRate": 0.0735
+        }
+      }
+    },
+    {
+      "label": "shape1-raking",
+      "flavor": "candidate",
+      "textured": true,
+      "dabs": {
+        "count": 15,
+        "spacingMedian": 46.87,
+        "spacingP10": 46.87,
+        "spacingP90": 46.87,
+        "totalPx": 656.2
+      },
+      "digests": {
+        "transparent": "355761cc",
+        "white": "d913cad4",
+        "relief": "a73f376a"
+      },
+      "reliefPeak": 0.13818,
+      "reliefMean": 0.001724,
+      "bristleCount": 175,
+      "bbox": {
+        "x0": 18,
+        "y0": 424,
+        "x1": 826,
+        "y1": 603
+      },
+      "core": {
+        "x0": 83,
+        "x1": 761,
+        "y0": 460,
+        "y1": 567
+      },
+      "metrics": {
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.6168,
+          "autocorrMeanAbove": 0.036,
+          "columnCv": 0.3224,
+          "widthCv": 0.291,
+          "widthPeakLag": null,
+          "widthPeak": 0.3931,
+          "profileR": [
+            0.943,
+            0.801,
+            0.617,
+            0.42,
+            0.227,
+            0.05,
+            -0.106,
+            -0.234,
+            -0.326,
+            -0.381,
+            -0.403,
+            -0.398,
+            -0.377,
+            -0.347,
+            -0.313,
+            -0.276,
+            -0.24,
+            -0.205,
+            -0.173,
+            -0.14,
+            -0.106,
+            -0.074,
+            -0.044,
+            -0.019
+          ]
+        },
+        "strands": {
+          "inkRunMedian": 17,
+          "gapRunMedian": 42,
+          "rowCoverMedian": 0.2448,
+          "rowCoverP10": 0.1106,
+          "ridgesAcross": 18,
+          "ridgePitch": 5.9,
+          "paperFraction": 0.6109,
+          "coverGapFraction": 0.7576
+        },
+        "shade": {
+          "meanAbs": 1.8061,
+          "p95Abs": 10.333,
+          "maxAbs": 32.667,
+          "signFlipRate": 0.0737
+        }
+      }
+    }
+  ],
+  "extra": {}
+}
