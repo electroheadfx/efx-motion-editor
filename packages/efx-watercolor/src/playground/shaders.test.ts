@@ -9,7 +9,14 @@
 // ============================================================
 
 import { describe, expect, it } from 'vitest'
-import { displayFS, displayLayerFS, liftFS, stampFS } from './shaders'
+import {
+  BRISTLE_GATHER,
+  BRISTLE_GATHER_NEUTRAL,
+  displayFS,
+  displayLayerFS,
+  liftFS,
+  stampFS,
+} from './shaders'
 import * as shaderModule from './shaders'
 import { displayBasisGLSL } from './spectral'
 
@@ -47,6 +54,56 @@ describe('tip rotation uniform (quick 261116-inu / Task 10)', () => {
     // second mask branch again.
     expect(liftFS).not.toContain('uCover')
     expect(liftFS).not.toContain('smoothstep(0.35')
+  })
+})
+
+// ============================================================
+//  quick 261203-h8x — the stroke-anchored tip law (spike 008).
+//
+//  The textured BRISTLE tip gains a uniform branch: 0 keeps the shipped
+//  dab-space mask (every pre-change stroke), 1 rides the stroke-anchored
+//  along axis. The minus sign is load-bearing — `q.y·hw` is dab − arc, so
+//  the dab-invariant arc length is `uAlongPx − q.y·hw` (the fiber/smear
+//  laws in the SAME gather legitimately use the '+' form, 2·dab − arc; the
+//  sign pin below is scoped to the tip law it governs).
+// ============================================================
+describe('stroke-anchored tip law (quick 261203-h8x)', () => {
+  const start = BRISTLE_GATHER.indexOf('float tipMask(vec2 uv){')
+  const end = BRISTLE_GATHER.indexOf('float wetAt(vec2 uv){', start)
+  const tip = start >= 0 && end > start ? BRISTLE_GATHER.slice(start, end) : ''
+  const pin = (needle: string) =>
+    expect(tip.includes(needle), `missing tipMask text: ${needle}`).toBe(true)
+
+  it('declares the law uniform exactly once in each permutation', () => {
+    expect(tip.length, 'the tipMask slice must exist in BRISTLE_GATHER').toBeGreaterThan(0)
+    expect(BRISTLE_GATHER.split('uniform float uTipStrokeAnchored;').length - 1).toBe(1)
+    // The neutral gather shares the tip block (uTipMix precedent), so the
+    // one gather binder can set the uniform whichever permutation compiled.
+    expect(BRISTLE_GATHER_NEUTRAL.split('uniform float uTipStrokeAnchored;').length - 1).toBe(1)
+  })
+
+  it('keeps the shipped dab-space statements verbatim under the flag-off branch', () => {
+    pin('if (uTipStrokeAnchored < 0.5) {')
+    pin('q.y /= max(uTipAspect, 1e-3);')
+    pin('vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));')
+    pin('float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);')
+    pin('float e1 = fract(e0 * 63.7264 + 0.37);')
+    pin('vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);')
+    pin('float th = uRough * 0.45;')
+    pin('return smoothstep(th, th + 0.5, t);')
+  })
+
+  it('anchors the along axis on the arc length (minus) and a per-stroke phase', () => {
+    pin('float alongPx = uAlongPx - q.y * hw;')
+    pin('fract(uDisplaceSeed.y * 0.0773)')
+    pin('fract(uDisplaceSeed.x * 0.1131)')
+    // The forbidden form for the TIP law: q.y·hw added would read 2·dab − arc
+    // (the fiber laws' anchor), reversing with the stroke direction.
+    expect(tip.includes('uAlongPx +'), 'the tip law must subtract the across term').toBe(false)
+    // The anchored arm ignores the dab-frame uniforms entirely (recorded
+    // decision, UAT-confirmed): no aspect squash, rotation, jitter or the
+    // per-dab hash may ride it.
+    expect(tip.indexOf('uAlongPx - q.y * hw')).toBeGreaterThan(tip.indexOf('if (uTipStrokeAnchored < 0.5) {'))
   })
 })
 

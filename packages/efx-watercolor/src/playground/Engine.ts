@@ -4362,6 +4362,11 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uRough!, this.brush.roughness ?? 0);
     gl.uniform1f(p.u.uJitter!, this.brush.stampJitter ?? 0);
     gl.uniform1f(p.u.uTipMix!, this.brush.textureId != null ? 1 : 0);
+    // quick 261203-h8x: the textured-tip law's arm. 1 only on a stroke the
+    // record marked AND whose mask resolved (brushBridge drops the flag with
+    // the texture), so every existing stroke keeps the shipped dab-space law.
+    // Not part of `brushTipCacheKey`: the tip bytes never change.
+    gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);
     // 261119-pod (§3.3): the smear's three sources on the free units 5/6/7 —
     // the pre-dab snapshot's two attachments and the last-touch field. The
     // gather has ONE wetness law, so no A/B mode rides this program. `uSmear`

@@ -102,6 +102,14 @@ export interface AquarelleStrokePayload {
    * degrees.
    */
   textureRotation?: number
+  /**
+   * quick 261203-h8x: true only on a stroke whose textured BRISTLE tip rides
+   * the stroke-anchored along axis (spike 008's anti-step law) instead of the
+   * shipped dab-space mask. A rendering-INPUT marker: ABSENT means the shipped
+   * tip. Only meaningful with `textureId` — brushBridge drops it when no mask
+   * resolved, so it can never outlive its texture.
+   */
+  tipStrokeAnchored?: true
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -196,6 +204,12 @@ export interface AquarelleStroke {
   textureId?: string
   /** quick 261116-inu: projected-texture orientation, integer DEGREES. */
   textureRotation?: number
+  /**
+   * quick 261203-h8x: the textured-bristle tip rides the stroke-anchored
+   * along axis (absent = the shipped dab-space mask). Only meaningful with a
+   * `textureId` — a marked stroke always carries one.
+   */
+  tipStrokeAnchored?: true
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -297,6 +311,11 @@ export function toStudioStroke(
       // ONLY as `true`, so every pre-existing key position is unchanged and
       // a paint stroke keeps its exact pre-change key set.
       ...(s.smoothRelief === true ? { smoothRelief: true as const } : {}),
+      // quick 261203-h8x: the stroke-anchored tip marker follows the same
+      // law — written ONLY as `true`, so an unmarked stroke keeps its exact
+      // pre-change key set. The textureId projection above is unchanged: the
+      // marker rides beside its texture, never replaces it.
+      ...(s.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
       // quick 261130-rvr: the visibility marker follows the same law — LAST,
       // ONLY as `true`, so a visible stroke keeps the exact pre-change key
       // set and every earlier key position stays put.

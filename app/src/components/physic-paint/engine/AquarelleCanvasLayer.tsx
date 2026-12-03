@@ -26,6 +26,7 @@ import {
   buildBrushForStroke,
   DEFAULT_PAPER,
   engineToolForAquarelleTool,
+  isTexturedBristleResponse,
   maskGeneration,
   PAPERS,
   pigmentFromHex,
@@ -379,6 +380,14 @@ function applyLiveConfig(
         ? libraryRowFor(selection.textureId)?.textureRotation ?? 0
         : null,
     overrides: selection.toolOverrides,
+    // quick 261203-h8x: the stroke-anchored tip law for a textured bristle
+    // response (spike 008's anti-step). The predicate mirrors brushBridge's
+    // own resolution (registered mask + bristle preset), so the live tip
+    // previews exactly the law the record will replay.
+    tipStrokeAnchored: isTexturedBristleResponse(
+      selection.brushId,
+      selection.textureId ?? null,
+    ),
   }));
   // quick-261115-oh9: a pen's ERASER END lifts while the Brush tool — and its
   // textured brush — is bound. Bind the response's own untextured tip too, so
@@ -777,6 +786,15 @@ export function AquarelleCanvasLayer(props: {
               // lift-gated conditional spread as its texture.
               ...(recordedTool !== 'lift' && snap.textureRotation !== undefined
                 ? { textureRotation: snap.textureRotation }
+                : {}),
+              // quick 261203-h8x: the stroke-anchored tip marker, keyed on the
+              // SAME recorded texture the spread above stores — a lift never
+              // carries one, so the flag can never outlive its texture.
+              ...(isTexturedBristleResponse(
+                recordedBrushId,
+                recordedTool !== 'lift' ? snap.textureId : null,
+              )
+                ? { tipStrokeAnchored: true as const }
                 : {}),
               toolOverrides: { ...snap.toolOverrides },
               // Visible settle window (D-19, cap 600) — the SAME cap the live

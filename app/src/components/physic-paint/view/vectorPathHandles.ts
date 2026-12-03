@@ -47,6 +47,10 @@ import {
   type Vec2,
   type VectorAnchor,
 } from '@efxlab/efx-watercolor/payload';
+// quick 261203-h8x: the stroke-anchored tip marker's predicate (a pure
+// function — registered mask + bristle response). The vector commit records
+// the same marker the hand-painted literal does.
+import { isTexturedBristleResponse } from '@efxlab/efx-watercolor';
 import type { CanvasPoint } from './scriptStrokeEdition';
 
 // --- The shipped screen-pixel chrome -------------------------------------
@@ -1017,6 +1021,12 @@ export function buildVectorStroke(
     // quick-261115-oh9: the texture axis rides the same conditional-spread
     // law — an untextured path keeps its exact pre-texture key set.
     ...(source.textureId !== undefined ? { textureId: source.textureId } : {}),
+    // quick 261203-h8x: the stroke-anchored tip marker, present only when the
+    // path's own (response, texture) pair resolves to a textured bristle — so
+    // it can never outlive its texture.
+    ...(isTexturedBristleResponse(source.brushId, source.textureId)
+      ? { tipStrokeAnchored: true as const }
+      : {}),
     ...recordedCurveModeField(commit.curveMode),
     anchors: [...commit.anchors],
     // 62-UAT: provenance for the stroke list — a drawn path reads "Vector",

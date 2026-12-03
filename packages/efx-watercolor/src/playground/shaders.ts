@@ -1274,6 +1274,9 @@ uniform float uTipRotation;
 uniform float uRough;
 uniform float uJitter;
 uniform float uTipMix;
+// quick 261203-h8x: the textured-tip law's arm. 0 = the shipped dab-space tip
+// (the expressions below run verbatim); 1 = the stroke-anchored along axis.
+uniform float uTipStrokeAnchored;
 // 2026-11-20 (the artist's pen end block): 1 when this dab is a catch-up
 // impression — the pointer stopped, so no next dab follows to cover its
 // trailing half. Its cap must fade BOTH halves; a running dab (0) keeps the
@@ -1290,13 +1293,29 @@ float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
-  q.y /= max(uTipAspect, 1e-3);
-  float a = uTipRotation;
-  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
-  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
-  float e1 = fract(e0 * 63.7264 + 0.37);
-  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
-  float t = texture(uTip, suv).r;
+  if (uTipStrokeAnchored < 0.5) {
+    // The shipped dab-space law, byte-identical: the aspect squash, the
+    // recorded rotation, the per-dab jitter slice keyed on uPoint.
+    q.y /= max(uTipAspect, 1e-3);
+    float a = uTipRotation;
+    vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+    float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
+    float e1 = fract(e0 * 63.7264 + 0.37);
+    vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
+    float t = texture(uTip, suv).r;
+    float th = uRough * 0.45;
+    return smoothstep(th, th + 0.5, t);
+  }
+  // Stroke-anchored along axis: q.y·hw = dab − arc, so the dab-invariant arc
+  // length is uAlongPx − q.y·hw. (The shipped fiber laws use '+': 2·dab − arc.)
+  float hw = max(uHalfWidthPx, 1.0);
+  float alongPx = uAlongPx - q.y * hw;
+  // Per-stroke phase, not the per-dab hash. Across is bounded (inscribed disc);
+  // along is free.
+  vec2 suv = vec2(
+    q.x * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10,
+    alongPx / (2.0 * hw) + fract(uDisplaceSeed.y * 0.0773));
+  float t = texture(uTip, fract(suv)).r;
   float th = uRough * 0.45;
   return smoothstep(th, th + 0.5, t);
 }

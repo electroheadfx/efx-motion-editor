@@ -136,6 +136,10 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   // be `true` (absent means visible). Anything else refuses the event.
   const hidden = engine['hidden']
   if (hidden !== undefined && hidden !== true) return false
+  // quick 261203-h8x: the stroke-anchored tip marker is a render input;
+  // present must be `true` (absent means the shipped dab-space tip).
+  const tipStrokeAnchored = engine['tipStrokeAnchored']
+  if (tipStrokeAnchored !== undefined && tipStrokeAnchored !== true) return false
   // quick-261115-oh9: the texture axis. Absent is valid (no texture); a
   // present value must be a non-empty string. The Roto script schema runs
   // the same rule at its own boundary — a script can meet that guard

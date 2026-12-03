@@ -294,6 +294,48 @@ describe('visibility marker engine flag (quick 261130-rvr)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 4e. Stroke-anchored tip engine flag (quick 261203-h8x)
+//
+//  The textured-bristle tip law marker rides the opaque engine slot like
+//  `smoothRelief`/`hidden`: present ONLY as `true`, so an unmarked stroke
+//  keeps its exact pre-change key set. It is not re-derived here — the
+//  record producers own the predicate (textured bristle response only), and
+//  the projection's ONE job is to carry the marker through faithfully.
+// ---------------------------------------------------------------------------
+
+describe('stroke-anchored tip engine flag (quick 261203-h8x)', () => {
+  it('projects tipStrokeAnchored: true into the engine block beside its texture', () => {
+    const stroke = toStudioStroke(
+      makeRuntimeStroke({ textureId: 'probe/tip-ab', tipStrokeAnchored: true }),
+    )
+    expect(stroke.engine.tipStrokeAnchored).toBe(true)
+    expect(stroke.engine.textureId).toBe('probe/tip-ab')
+    // Written LAST (past every pre-change key and the texture pair), exactly
+    // like its marker neighbours.
+    expect(Object.keys(stroke.engine).at(-1)).toBe('tipStrokeAnchored')
+  })
+
+  it('keeps the pre-change key set when the flag is absent (no undefined residue)', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ textureId: 'probe/tip-ab' }))
+    expect('tipStrokeAnchored' in stroke.engine).toBe(false)
+    const plain = toStudioStroke(makeRuntimeStroke())
+    expect(Object.keys(plain.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS])
+  })
+
+  it('lands after smoothRelief and before hidden when the markers coexist', () => {
+    const stroke = toStudioStroke(
+      makeRuntimeStroke({ smoothRelief: true, hidden: true, tipStrokeAnchored: true }),
+    )
+    expect(Object.keys(stroke.engine)).toEqual([
+      ...PRE_VECTOR_ENGINE_KEYS,
+      'smoothRelief',
+      'tipStrokeAnchored',
+      'hidden',
+    ])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 5. Sparse width projection through the engine block and the wire (D-10)
 // ---------------------------------------------------------------------------
 

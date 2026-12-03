@@ -254,6 +254,13 @@ import { TIP_MASK_BYTES, TIP_MASK_EDGE } from '../../src/brushes/deriveMask'
 // 64-29: the echo reads the tip resolution through the SAME projection the
 // adapter hands the engine (buildBrushForStroke), not a re-derived guess.
 import { buildBrushForStroke } from '../../src/playground/brushBridge'
+// quick 261203-h8x: the sparse-dab operand rides the stroke's D-08 overrides
+// bag at its NEUTRAL record shape (only `tip` differs) — the exact payload
+// slot the app records.
+import {
+  NEUTRAL_TOOL_OVERRIDES,
+  type AquarelleToolOverrides,
+} from '../../src/brushes/tips'
 // bristle-end (2026-11-23): the live drive configures the engine exactly like
 // the adapter's own `configure()` — the same param mapping, colour resolution
 // and per-stroke seed derivation, so a live end and its re-bake are the same
@@ -831,6 +838,16 @@ interface ScriptEntry {
    *  relief-blur baseline needs a fully settled sheet so its pigment-identity
    *  bar compares like with like. Omitted runs no extra ticks. */
   readonly postFixSettle?: number
+  /** quick 261203-h8x: the stroke-anchored tip marker, projected through the
+   *  same `toStudioStroke` slot the app records. The brush bridge drops the
+   *  flag when no mask resolves, so an untextured stroke stays unchanged.
+   *  Omitted adds no key, exactly like `smoothRelief` above. */
+  readonly tipStrokeAnchored?: true
+  /** quick 261203-h8x: the stroke's D-08 multiplier bag (the same payload
+   *  slot the app records). The `--tip-mult` operand folds the sparse-dab
+   *  `tip` multiplier in at the bag's neutral shape. Omitted adds no key, so
+   *  every pre-existing script records its exact pre-change stroke. */
+  readonly toolOverrides?: AquarelleToolOverrides
 }
 
 /** The canonical bag as the app records it (0..100). A knob adds its key;
@@ -870,6 +887,13 @@ function makeStroke(entry: ScriptEntry): StudioStroke<AquarelleStrokePayload> {
     // the app records, so the probe exercises the shipped flag chain (adapter
     // → scriptBegin's 11th argument). Written only when the entry carries it.
     ...(entry.smoothRelief === true ? { smoothRelief: true as const } : {}),
+    // quick 261203-h8x: the stroke-anchored tip marker — the same conditional
+    // projection shape, so the probe exercises the payload chain the app uses.
+    ...(entry.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
+    // quick 261203-h8x: the D-08 multiplier bag — the SAME toStudioStroke slot
+    // the app records. Written only when the entry carries one, so every
+    // pre-existing stroke keeps its exact key set.
+    ...(entry.toolOverrides !== undefined ? { toolOverrides: entry.toolOverrides } : {}),
   })
 }
 
@@ -2104,13 +2128,15 @@ function readOver(): boolean {
  *  quick 261125-rtc: the ceiling widens 200 -> 400 for the artist's five-size
  *  sweep (50/100/150/200/300); 300 is the 16x sampling cell.
  *  quick 261126-n20: the ceiling widens 400 -> 800 for the artist's 600 and
- *  the 450 onset cell; 261125-rtc's 400 ceiling is superseded. */
+ *  the 450 onset cell; 261125-rtc's 400 ceiling is superseded.
+ *  quick 261203-h8x: the ceiling widens 800 -> 2048 for the textured-tip
+ *  law's 64/256/1024 size ladder (261126-n20's 800 ceiling is superseded). */
 function readStrokeSize(): number {
   const raw = new URLSearchParams(location.search).get('strokeSize')
   if (raw === null || raw === '') return STROKE_PARAMS['size']!
   const value = Number(raw)
-  if (!Number.isFinite(value) || value < 1 || value > 800) {
-    throw new Error(`invalid strokeSize "${raw}" (expected 1..800)`)
+  if (!Number.isFinite(value) || value < 1 || value > 2048) {
+    throw new Error(`invalid strokeSize "${raw}" (expected 1..2048)`)
   }
   return value
 }
@@ -8253,6 +8279,20 @@ interface EndCensusRecorder {
   endCapCalls: number
 }
 
+/** quick 261203-h8x: the bristle-tip scene's own census, installed before the
+ *  drive — the painted stroke's per-DAB travel (document px) and the last
+ *  gather half-width (document px), read through the same private engine
+ *  seams the spike-002/end probes use. `bristleTravel` runs ONCE per dab (the
+ *  spike-008 readout idiom — `stampScripted` is per input SAMPLE, a different
+ *  cadence), so its `travelPx` deltas are the real dab spacing. The spacing
+ *  and the tip period are therefore the PAINTED stroke's numbers, never
+ *  brush constants. */
+interface TipCensus {
+  /** Positive per-dab travel deltas (doc px), the final 64 kept. */
+  readonly travelPx: number[]
+  halfWidthPx: number | null
+}
+
 /** Drive one LIVE end path through the real engine, then settle and fix. The
  *  census recorder is owned by the caller and shared with the bake lane. */
 function driveBristleEnd(
@@ -9169,13 +9209,20 @@ function bristleEndScript(drive: EndDrive, body: number, strokeSize: number, set
 // tip cache (T-64-100). A refused registration is a loud throw, never a
 // silently untextured capture.
 const TIP_PROBE_ID = 'probe/tip-ab'
-/** Stripe geometry on the 512-px mask: 64-row period, half duty → eight
- *  dark bands across the full tip square. The period is deliberately coarse
- *  (the tip's q spans the whole texture across the dab); see the HEAD STATE
- *  block above: at HEAD no period resolves, and the comparator's band bar
- *  reports that rather than a digest-only difference. */
-const TIP_PROBE_PERIOD = 64
-const TIP_PROBE_DUTY = 32
+/** quick 261203-h8x: the probe mask re-staged to spike 008's tip CHARACTER —
+ *  sparse random dots (the authoritative `tip-random-dots.mask`: 450 dots,
+ *  9.56 % lit, no lattice). The 64-29 stripes measured their OWN 17-px along
+ *  period in this scene (the acrylic tip's aspect 0.7 magnifies 8 stripe
+ *  periods over the 2·hw footprint: measured top autocorr lag 17 px, exactly
+ *  0.25·hw·aspect) and thereby masked the dab cadence the spike-008 bars are
+ *  anchored to; the HEAD STATE block above already recorded that stripes
+ *  never resolved any band. A non-periodic dot field has NO intra-imprint
+ *  period, so with the shipped law's zero stamp jitter the ONLY along
+ *  periodicity the footprint union can carry is the dab cadence itself.
+ *  Deterministic: a fixed-seed mulberry32, no time, no Math.random. */
+const TIP_PROBE_DOTS = 450
+const TIP_PROBE_DOT_RADIUS = 4.2
+const TIP_PROBE_SEED = 0x8a0de
 /** A run must reach this fraction of the across profile's peak to count as a
  *  dark band. Half the peak is the same edge threshold the census's 50 %
  *  crossing uses, so "a band" means "a stretch the eye would read as paint". */
@@ -9184,13 +9231,39 @@ const TIP_BAND_FRACTION = 0.5
  *  and consumed by the single-entry scenario builder. */
 let TIP_TEXTURE: string | undefined
 
-/** The deterministic probe mask: horizontal stripes, rows only, no time or
- *  randomness anywhere. Exactly `TIP_MASK_BYTES` (512 × 512). */
+/** mulberry32 — the probe's deterministic PRNG idiom for generated content
+ *  (no time, no Math.random), so the mask bytes are identical every run. */
+function tipProbeRng(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** The deterministic probe mask: 450 seeded random dots on a 512 × 512 field,
+ *  the spike-008 tip's character. Exactly `TIP_MASK_BYTES` (512 × 512). */
 function probeTipMask(): Uint8Array {
   const mask = new Uint8Array(TIP_MASK_BYTES)
-  for (let row = 0; row < TIP_MASK_EDGE; row += 1) {
-    const value = row % TIP_PROBE_PERIOD < TIP_PROBE_DUTY ? 255 : 0
-    mask.fill(value, row * TIP_MASK_EDGE, (row + 1) * TIP_MASK_EDGE)
+  const rng = tipProbeRng(TIP_PROBE_SEED)
+  const r2 = TIP_PROBE_DOT_RADIUS * TIP_PROBE_DOT_RADIUS
+  for (let dot = 0; dot < TIP_PROBE_DOTS; dot += 1) {
+    const cx = rng() * TIP_MASK_EDGE
+    const cy = rng() * TIP_MASK_EDGE
+    const x0 = Math.max(0, Math.floor(cx - TIP_PROBE_DOT_RADIUS))
+    const x1 = Math.min(TIP_MASK_EDGE - 1, Math.ceil(cx + TIP_PROBE_DOT_RADIUS))
+    const y0 = Math.max(0, Math.floor(cy - TIP_PROBE_DOT_RADIUS))
+    const y1 = Math.min(TIP_MASK_EDGE - 1, Math.ceil(cy + TIP_PROBE_DOT_RADIUS))
+    for (let y = y0; y <= y1; y += 1) {
+      const dy = y + 0.5 - cy
+      for (let x = x0; x <= x1; x += 1) {
+        const dx = x + 0.5 - cx
+        if (dx * dx + dy * dy <= r2) mask[y * TIP_MASK_EDGE + x] = 255
+      }
+    }
   }
   return mask
 }
@@ -9208,20 +9281,38 @@ function registerProbeTip(): void {
 }
 
 /** 64-29: the single bristle line the A/B paints, at the artist's acrylic bag
- *  (Body 0, the canonical stroke size). The ONLY variable between captures is
- *  the requested texture id. The Pickup global rides the entry's own field so
- *  the bag echo records it — the acrylic record's value, never a new one. */
-function bristleTipScript(): readonly ScriptEntry[] {
-  const params = bristleLineParams(0, STROKE_PARAMS['size']!)
+ *  (Body 0). The ONLY variable between captures is the requested texture id.
+ *  The Pickup global rides the entry's own field so the bag echo records it —
+ *  the acrylic record's value, never a new one.
+ *
+ *  quick 261203-h8x: the line rides the RESOLVED brush (default
+ *  `bristle-round`, the artist's acrylic brush) and the `--stroke-size`
+ *  operand. 64-29 pinned `bristle-flat`, which 261124-iq9 retired; it silently
+ *  resolved to the watercolor `round`, so this scene photographed the classic
+ *  path and never the bristle gather the tip law lives in — the same defect
+ *  261125-rtc fixed for bristle-line/blend/end. */
+function bristleTipScript(brush: string | undefined, strokeSize: number): readonly ScriptEntry[] {
+  const params = bristleLineParams(0, strokeSize)
+  const brushEntry = brush === undefined ? {} : { brushId: brush }
+  // quick 261203-h8x: the sparse-dab operand — the D-08 bag at its neutral
+  // record shape with only `tip` changed. Omitted adds no key, so the shipped
+  // arm keeps the exact pre-change stroke shape.
+  const tipMult = readTipMult()
+  const overrideEntry =
+    tipMult === undefined
+      ? {}
+      : { toolOverrides: { ...NEUTRAL_TOOL_OVERRIDES, tip: tipMult } }
   return [
     {
       color: LINE_COLOR,
       points: straightLine(LINE_Y),
       mutationId: LINE_MUTATION_ID,
-      brushId: 'bristle-flat',
+      ...brushEntry,
       params,
       ...(params['pickup'] !== undefined ? { pickup: params['pickup'] } : {}),
       ...(TIP_TEXTURE === undefined ? {} : { textureId: TIP_TEXTURE }),
+      ...(readTipLaw() === 'anchored' ? { tipStrokeAnchored: true as const } : {}),
+      ...overrideEntry,
     },
   ]
 }
@@ -9233,6 +9324,28 @@ function readTipTexture(): string | undefined {
   const raw = new URLSearchParams(location.search).get('texture')
   if (raw === null || raw === '') return undefined
   return raw
+}
+
+/** quick 261203-h8x: the `--tip-law` operand. 'anchored' marks every
+ *  bristle-tip stroke with the stroke-anchored tip marker; 'shipped' records
+ *  nothing, so the flag-off scene keeps the exact pre-change stroke shape.
+ *  The marker is the payload slot the app records — never a private branch. */
+function readTipLaw(): 'shipped' | 'anchored' {
+  const raw = new URLSearchParams(location.search).get('tiplaw')
+  return raw === 'anchored' ? 'anchored' : 'shipped'
+}
+
+/** quick 261203-h8x: the `--tip-mult` operand. Absent means the shipped bag
+ *  (per-stroke tip multiplier 1). The value divides the dab spacing in
+ *  `buildBrushForStroke`, so 0.15 reproduces spike 008's ~47 px cadence. */
+function readTipMult(): number | undefined {
+  const raw = new URLSearchParams(location.search).get('tipMult')
+  if (raw === null || raw === '') return undefined
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`invalid tipMult "${raw}" (expected a positive number)`)
+  }
+  return value
 }
 
 /**
@@ -9270,6 +9383,111 @@ function acrossBandStats(
   return { bands: runs.length, gapPx: median(gaps) }
 }
 
+/** x minus its ~radius-px box mean — spike 008's `highPass1d` verbatim: the
+ *  bead signal is a small modulation of a smooth band, so the band must go
+ *  before the autocorrelation or the stroke's own caps and body swamp it. */
+function highPass1d(values: readonly number[], radius: number): number[] {
+  const n = values.length
+  const pre = new Array<number>(n + 1).fill(0)
+  for (let i = 0; i < n; i += 1) pre[i + 1] = pre[i]! + values[i]!
+  const out = new Array<number>(n)
+  for (let i = 0; i < n; i += 1) {
+    const a = Math.max(0, i - radius)
+    const b = Math.min(n, i + radius + 1)
+    out[i] = values[i]! - (pre[b]! - pre[a]!) / Math.max(1, b - a)
+  }
+  return out
+}
+
+/** quick 261203-h8x: the along-profile census of the painted stroke, one
+ *  sample per document pixel. Declared semantics (the spike-008 instrument,
+ *  whose r 0.865 @ lag 47 px the declared bars are anchored to):
+ *  - an along sample is INKED at >= 50 % of the profile peak (the spike-008
+ *    row-run metric); a run is a maximal inked stretch, in document px;
+ *  - the autocorrelation is the normalised, mean-removed HIGH-PASSED along
+ *    profile (the ~12-px box mean removed, spike 008's `highPass1d` radius),
+ *    over lags 3..N/2 — below lag 3 is the self-similarity of a smooth band,
+ *    never a motif period;
+ *  - the bead window is +/-25 % around the stroke's own painted dab spacing. */
+function tipAlongStats(
+  values: readonly number[],
+  spacingPx: number,
+): {
+  runsMedianPx: number
+  runsMaxPx: number
+  topPeakLagPx: number
+  topPeakR: number
+  beadWindowPeakR: number
+} {
+  let peak = 0
+  for (const value of values) peak = Math.max(peak, value)
+  const runs: number[] = []
+  if (peak > 0) {
+    const threshold = peak * 0.5
+    let run = 0
+    for (const value of values) {
+      if (value >= threshold) {
+        run += 1
+      } else {
+        if (run > 0) runs.push(run)
+        run = 0
+      }
+    }
+    if (run > 0) runs.push(run)
+  }
+  runs.sort((a, b) => a - b)
+  const runsMedianPx = runs.length === 0 ? 0 : runs[Math.floor((runs.length - 1) / 2)]!
+  const runsMaxPx = runs.length === 0 ? 0 : runs[runs.length - 1]!
+
+  // Spike 008's bead-period instrument: high-pass at 12 px, then the
+  // normalised mean-removed autocorrelation. The raw profile's smooth band
+  // otherwise parks the top peak at lag 2 (neighbouring-pixel smoothness),
+  // which the lens of the declared bars never means by "dab period".
+  const hp = highPass1d(values, 12)
+  const n = hp.length
+  const mean = n === 0 ? 0 : hp.reduce((sum, value) => sum + value, 0) / n
+  const deltas = hp.map((value) => value - mean)
+  let sxx = 0
+  for (const delta of deltas) sxx += delta * delta
+  const maxLag = Math.max(3, Math.floor(n / 2))
+  const ac = new Array<number>(maxLag + 1).fill(0)
+  let topPeakLagPx = 0
+  let topPeakR = 0
+  if (sxx > 0) {
+    for (let lag = 3; lag <= maxLag; lag += 1) {
+      let sxy = 0
+      for (let i = 0; i + lag < n; i += 1) sxy += deltas[i]! * deltas[i + lag]!
+      const r = sxy / sxx
+      ac[lag] = r
+      if (r > topPeakR) {
+        topPeakR = r
+        topPeakLagPx = lag
+      }
+    }
+  }
+  let beadWindowPeakR = 0
+  if (spacingPx > 0) {
+    const lo = Math.max(3, Math.ceil(spacingPx * 0.75))
+    const hi = Math.min(maxLag, Math.floor(spacingPx * 1.25))
+    for (let lag = lo; lag <= hi; lag += 1) beadWindowPeakR = Math.max(beadWindowPeakR, ac[lag]!)
+  }
+  return {
+    runsMedianPx,
+    runsMaxPx,
+    topPeakLagPx,
+    topPeakR,
+    beadWindowPeakR,
+  }
+}
+
+/** quick 261203-h8x: the painted stroke's dab spacing in document px — the
+ *  median positive `bristleTravel` delta (the spike-008 dab cadence). Taps
+ *  without a predecessor record 0 and are excluded. */
+function tipDabSpacingPx(travelPx: readonly number[]): number {
+  const steps = travelPx.filter((step) => step > 0)
+  return steps.length === 0 ? 0 : median(steps)
+}
+
 /**
  * 64-29: the A/B report. Every echo is read off the SAME stroke record the
  * engine received (`makeStroke(script[0])`), and `tipMix` is resolved through
@@ -9281,6 +9499,7 @@ function acrossBandStats(
 function bristleTipReport(
   engine: WatercolorEngine,
   script: readonly ScriptEntry[],
+  census: TipCensus,
 ): Record<string, unknown> {
   const entry = script[0]
   if (!entry) throw new Error('bristle-tip: the scenario has no script entry')
@@ -9289,7 +9508,9 @@ function bristleTipReport(
   const requested = TIP_TEXTURE ?? null
   const brush = buildBrushForStroke(
     stroke.engine.brushId,
-    carried === null ? null : { textureId: carried },
+    carried === null
+      ? null
+      : { textureId: carried, tipStrokeAnchored: stroke.engine.tipStrokeAnchored === true },
   )
   const mix = carried !== null && brush.textureId === carried ? 1 : 0
   const profile = lineProfileSet(engine)
@@ -9297,6 +9518,23 @@ function bristleTipReport(
     profile['offsets'] as readonly number[],
     (profile['across'] as { dark: readonly number[] }).dark,
   )
+  // quick 261203-h8x: the along census — the exported pigment's band darkness
+  // along the stroke core (LINE_Y, the line profile's central x window), the
+  // painted dab spacing from the scene census, and the last gather half-width.
+  const pigment = engine.exportCanvas('pigment')
+  const dw = pigment.width
+  const dh = pigment.height
+  const pData = pigment.getContext('2d')!.getImageData(0, 0, dw, dh).data
+  const coreRow = dh - 1 - Math.round(LINE_Y * dh)
+  const x0 = Math.round(LINE_PROFILE_X0 * dw)
+  const x1 = Math.round(LINE_PROFILE_X1 * dw)
+  const along: number[] = []
+  for (let x = x0; x < x1; x += 1) {
+    const i4 = (coreRow * dw + x) * 4
+    along.push((255 - (pData[i4]! + pData[i4 + 1]! + pData[i4 + 2]!) / 3) / 255)
+  }
+  const spacingPx = tipDabSpacingPx(census.travelPx)
+  const alongStats = tipAlongStats(along, spacingPx)
   const note =
     carried !== null && mix === 0
       ? `unknown texture "${carried}": the engine falls back to the response tip (tipMix 0)`
@@ -9308,6 +9546,20 @@ function bristleTipReport(
     tipBands: stats.bands,
     tipGapPx: round2(stats.gapPx),
     tipNote: note,
+    tipLawMode: readTipLaw(),
+    tipStrokeAnchored: brush.tipStrokeAnchored === true,
+    tipMult: readTipMult() ?? null,
+    tipDabSpacingPx: round2(spacingPx),
+    tipHalfWidthPx: census.halfWidthPx === null ? null : round2(census.halfWidthPx),
+    tipAlongRuns: {
+      median: round2(alongStats.runsMedianPx),
+      max: round2(alongStats.runsMaxPx),
+    },
+    tipAutocorr: {
+      topPeakLagPx: alongStats.topPeakLagPx,
+      topPeakR: round4(alongStats.topPeakR),
+      beadWindowPeakR: round4(alongStats.beadWindowPeakR),
+    },
   }
 }
 
@@ -9359,19 +9611,22 @@ function run(
 ): void {
   if (!COLD) throw new Error("paper preset 'cold' is not in PAPERS")
   // 64-16: the resolved brush — the operand when given, `chalk` as the
-  // textured-tip scenario's documented default, `bristle-flat` for 64-29's
+  // textured-tip scenario's documented default, `bristle-round` for 64-29's
   // texture-tip A/B, otherwise nothing. The report echoes THIS value, so a
   // run that passed `--brush` can never print null.
   // quick 261125-rtc: `bristle-line` and `bristle-end` resolve to
   // `bristle-round` — the artist's acrylic brush. `bristle-flat` was retired
   // by 261124-iq9 and silently resolved to the watercolor `round`, so those
   // two scenarios were photographing the classic path, never the bristle one.
+  // quick 261203-h8x: `bristle-tip` joins them for the SAME reason — the tip
+  // law lives in the bristle gather, and the retired default photographed the
+  // watercolor path (the scene is now the acrylic brush; `--brush` still wins).
   const resolvedBrush =
     brush ??
     (scenario === 'cover-textured'
       ? 'chalk'
       : scenario === 'bristle-tip'
-        ? 'bristle-flat'
+        ? 'bristle-round'
         : scenario === 'bristle-line' ||
             scenario === 'bristle-blend' ||
             scenario === 'bristle-end' ||
@@ -9429,7 +9684,7 @@ function run(
                                 EDGE_LAYER_PICKUP,
                               )
                             : scenario === 'bristle-tip'
-                            ? bristleTipScript()
+                            ? bristleTipScript(resolvedBrush, strokeSize)
                             : scenario === 'bristle-end'
                               ? bristleEndScript(endDrive ?? 'stop', body ?? 100, strokeSize, endSetup)
                               : scenario === 'emboss-smooth'
@@ -9594,6 +9849,63 @@ function run(
       if (endDrive !== undefined && endDrive !== 'bake') {
         driveBristleEnd(adapter, engine, endDrive, body ?? 100, strokeSize, endSetup, census)
       }
+    }
+    // quick 261203-h8x: the bristle-tip census — the painted stroke's dabs
+    // (stampScripted, document uv) and the last gather half-width
+    // (bindGather's `r * dh`, the uHalfWidthPx the anchored law reads).
+    // Installed BEFORE the drive and only for its scenario, so every other
+    // report and stroke stays untouched.
+    let tipCensus: TipCensus | undefined
+    if (scenario === 'bristle-tip') {
+      const census: TipCensus = { travelPx: [], halfWidthPx: null }
+      const censusEngine = engine as unknown as {
+        bristleTravel: (x: number, y: number, r: number) => {
+          travel: number
+          travelPx: number
+          alongPx: number
+        }
+        bindGather: (
+          this: { dh: number },
+          p: unknown,
+          x: number,
+          y: number,
+          r: number,
+          angle: number,
+          pr: number,
+          alongPx: number,
+          endCap?: boolean,
+        ) => void
+      }
+      const travelOriginal = censusEngine.bristleTravel
+      censusEngine.bristleTravel = function (
+        this: unknown,
+        x: number,
+        y: number,
+        r: number,
+      ) {
+        const t = travelOriginal.call(this, x, y, r)
+        if (t.travelPx > 0) {
+          census.travelPx.push(t.travelPx)
+          if (census.travelPx.length > 64) census.travelPx.shift()
+        }
+        return t
+      }
+      const bindOriginal = censusEngine.bindGather
+      censusEngine.bindGather = function (
+        this: { dh: number },
+        p: unknown,
+        x: number,
+        y: number,
+        r: number,
+        angle: number,
+        pr: number,
+        alongPx: number,
+        endCap?: boolean,
+      ) {
+        census.halfWidthPx = r * this.dh
+        return bindOriginal.call(this, p, x, y, r, angle, pr, alongPx, endCap)
+      }
+      tipCensus = census
     }
     // Spec 10: the edge-layer visit's own drive. Each stroke is fed to
     // EDGE_LAYER_PARTIAL, read while it is still OPEN (the layer, the sheet it
@@ -10190,7 +10502,18 @@ function run(
 
     // 64-29: the texture-tip A/B echoes, only for its scenario, so every other
     // report shape is unchanged (the bristle-line PNG block above stays inert).
-    const tipReport = scenario === 'bristle-tip' ? bristleTipReport(engine, script) : {}
+    // quick 261203-h8x: a tip capture with no census is a broken capture —
+    // the spacing and half-width must come from the painted stroke, never 0.
+    const tipReport =
+      scenario === 'bristle-tip'
+        ? bristleTipReport(
+            engine,
+            script,
+            tipCensus ?? (() => {
+              throw new Error('bristle-tip: the scene census never installed')
+            })(),
+          )
+        : {}
 
     // quick 261123-hr5: the signed-emboss smoothing relation's six readings
     // plus the smooth value the second entry carried, only for its scenario,

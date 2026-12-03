@@ -738,6 +738,33 @@ describe('wire validation of the vector fields (61-03 T-61-08)', () => {
     }
   })
 
+  it('round-trips the stroke-anchored tip marker and refuses a non-true value (261203-h8x)', () => {
+    const anchored = makeStrokeEvent({ textureId: 'probe/tip-ab', tipStrokeAnchored: true })
+    const parsed = parse(serialize(anchored)) as StudioStroke<AquarelleStrokePayload>
+    expect(parsed).not.toBeNull()
+    expect(parsed.engine.tipStrokeAnchored).toBe(true)
+    expect(parsed.engine.textureId).toBe('probe/tip-ab')
+    expect(parsed).toEqual(anchored)
+
+    const absent = makeStrokeEvent({ textureId: 'probe/tip-ab' })
+    const absentParsed = parse(serialize(absent)) as StudioStroke<AquarelleStrokePayload>
+    expect('tipStrokeAnchored' in absentParsed.engine).toBe(false)
+
+    // Present-must-be-true: every other present value refuses the event.
+    for (const bad of [false, 'true', 1, null]) {
+      const raw = {
+        ...absent,
+        engine: { ...absent.engine, tipStrokeAnchored: bad },
+      } as unknown as StudioStroke<AquarelleStrokePayload>
+      expect(() => parse(wrapStroke(raw))).not.toThrow()
+      expect(parse(wrapStroke(raw)), `value ${String(bad)}`).toBeNull()
+      expect(
+        classifyAquarellePayloadFailure(wrapStroke(raw)),
+        `value ${String(bad)}`,
+      ).toBe('malformed-engine-payload')
+    }
+  })
+
   it('parses to null when curveMode is not a member of the closed union (fail closed)', () => {
     const stroke = makeStrokeEvent()
     const raw = {

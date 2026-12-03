@@ -158,6 +158,14 @@ export interface Brush extends Omit<BrushPreset, 'tip'> {
    * rotation of the same (id, textureId)).
    */
   textureRotation?: number | null;
+  /**
+   * quick 261203-h8x: the stroke-anchored along axis for a TEXTURED tip
+   * (spike 008's anti-step law). Only meaningful when `textureId` is set —
+   * brushBridge drops the flag with the texture, so it can never outlive its
+   * mask. A shader uniform branch, so it is NOT part of `brushTipCacheKey`:
+   * the tip bytes never change.
+   */
+  tipStrokeAnchored?: boolean;
 }
 
 /**

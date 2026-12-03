@@ -28,7 +28,7 @@
 //  new law reads `textureId`, which such a stroke does not have.
 // ============================================================
 
-import { BRUSH_PRESETS, buildBrush, type Brush, type BrushPreset } from './brushes'
+import { BRUSH_PRESETS, buildBrush, isBristleResponse, type Brush, type BrushPreset } from './brushes'
 import { resolveMask } from '../brushes/maskRegistry'
 
 /**
@@ -77,6 +77,12 @@ export interface BrushStrokeOptions {
   overrides?: BrushMultiplierOverrides | null
   /** Tip-noise seed; the bake path must pass the same seed as the live path. */
   seed?: number
+  /**
+   * quick 261203-h8x: the stroke-anchored along axis (spike 008's anti-step
+   * law). Honoured ONLY when a texture mask supplied the tip — the flag can
+   * never outlive its texture (the textureId/textureRotation law).
+   */
+  tipStrokeAnchored?: boolean
 }
 
 function mult(v: number | undefined, fallback = 1): number {
@@ -97,6 +103,7 @@ function resolveStrokeBrush(
   textureId: string | null,
   seed: number,
   textureRotation: number | null = null,
+  tipStrokeAnchored = false,
 ): Brush {
   const base = presetFor(brushId)
   const mask = textureId ? resolveMask(textureId) : null
@@ -110,7 +117,28 @@ function resolveStrokeBrush(
     // on a textured tip. A textured rotationless stroke carries 0 degrees
     // (the library default); an untextured/unknown one carries null.
     textureRotation: mask ? textureRotation ?? 0 : null,
+    // quick 261203-h8x: the same law for the anchored-tip flag — it can
+    // never outlive its texture. An untextured stroke stays undefined, so
+    // its brush object and every shader input keep the exact pre-change
+    // shape.
+    tipStrokeAnchored: mask !== null && tipStrokeAnchored === true ? true : undefined,
   }
+}
+
+/**
+ * quick 261203-h8x: would this stroke's tip be a TEXTURED BRISTLE gather? The
+ * record-marking predicate for the stroke-anchored law: true only when the
+ * texture id is non-empty, its mask registered, and the response resolves to
+ * a bristle preset (the only path that reads `uTipStrokeAnchored`). Non-bristle
+ * responses and unknown/dropped masks never gain the marker.
+ */
+export function isTexturedBristleResponse(
+  brushId: string,
+  textureId: string | null | undefined,
+): boolean {
+  if (textureId === null || textureId === undefined || textureId === '') return false
+  if (resolveMask(textureId) === null) return false
+  return isBristleResponse(presetFor(brushId))
 }
 
 /**
@@ -125,6 +153,7 @@ export function buildBrushForStroke(brushId: string, options?: BrushStrokeOption
     options?.textureId ?? null,
     options?.seed ?? 7,
     options?.textureRotation ?? null,
+    options?.tipStrokeAnchored === true,
   )
   const overrides = options?.overrides
   if (!overrides) return base

@@ -158,13 +158,14 @@
 //                                     one straight bristle-flat stroke at the
 //                                     acrylic record (Body via --body, default
 //                                     0); three-field across profiles + PNGs
-//             [--stroke-size <1..800>]  bristle-line/bristle-blend/bristle-end only: the
-//                                     stroke's `size` key (omitted keeps
+//             [--stroke-size <1..2048>] bristle-line/bristle-blend/bristle-end/
+//                                     feather-noise/pickup-under/bristle-tip:
+//                                     the stroke's `size` key (omitted keeps
 //                                     STROKE_PARAMS' 12; 261125-rtc widened
 //                                     the band from 200 for the artist's
-//                                     300-size end sweep; 261126-n20 widens
-//                                     it to the artist's 600 and the 450
-//                                     onset cell, 1..800)
+//                                     300-size end sweep; 261126-n20 widened
+//                                     it to 800; quick 261203-h8x widens it
+//                                     to 2048 for the textured-tip ladder)
 //             [--band <16..400>]      bristle-line / bristle-end: the
 //                                     across-profile half-width in document px
 //                                     (default 140, the full brush — the
@@ -177,11 +178,25 @@
 //                                     low-load wet understory first; file the
 //                                     capture as `bristle-line-over`
 //             [--scenario bristle-tip]
-//                                     one bristle-flat line for the texture-tip
+//                                     one bristle-round line for the texture-tip
 //                                     A/B (`probe/tip-ab` is the probe's own
-//                                     deterministic mask)
+//                                     deterministic mask). quick 261203-h8x:
+//                                     the scene's report also carries the
+//                                     along census (tipDabSpacingPx,
+//                                     tipHalfWidthPx, tipAlongRuns,
+//                                     tipAutocorr)
 //             [--texture <mask id>]   bristle-tip only: the mask id the stroke
 //                                     carries; omitted is the plain leg
+//             [--tip-law shipped|anchored]
+//                                     bristle-tip only: the textured-tip law's
+//                                     arm (default shipped). 'anchored' marks
+//                                     the stroke with the stroke-anchored tip
+//                                     marker the app records
+//             [--tip-mult <x>]        bristle-tip only: the stroke's tip
+//                                     multiplier (D-08 `toolOverrides.tip`),
+//                                     the sparse-dab / open-chain operand.
+//                                     Omitted keeps the shipped bag; 0.15
+//                                     reproduces spike 008's ~47 px cadence
 //             [--scenario bristle-end]
 //                                     2026-11-23 / quick 261125-rtc: ONE end
 //                                     path on the artist's bristle-round bag
@@ -378,7 +393,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..800>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -575,13 +590,15 @@ if (brush !== undefined && (brush === '' || brush.startsWith('--'))) {
 // 200 ceiling refused.
 // quick 261126-n20: the band widens to 1..800 — the artist's 600 and the
 // 450 onset cell are real app sizes; 261125-rtc's 400 ceiling is superseded.
+// quick 261203-h8x: the band widens to 1..2048 — the textured-tip law's
+// 64/256/1024 size ladder; 261126-n20's 800 ceiling is superseded.
 const strokeSizeFlag = args.indexOf('--stroke-size')
 const strokeSizeRaw = strokeSizeFlag >= 0 ? args[strokeSizeFlag + 1] : undefined
 let strokeSize
 if (strokeSizeRaw !== undefined) {
   const value = Number(strokeSizeRaw)
-  if (!Number.isFinite(value) || value < 1 || value > 800) {
-    console.error(`invalid --stroke-size "${strokeSizeRaw}" (expected 1..800)`)
+  if (!Number.isFinite(value) || value < 1 || value > 2048) {
+    console.error(`invalid --stroke-size "${strokeSizeRaw}" (expected 1..2048)`)
     process.exit(1)
   }
   if (
@@ -591,9 +608,11 @@ if (strokeSizeRaw !== undefined) {
     // quick 261126-v8j (Spec 11): the feather-noise sweep's size axis.
     scenario !== 'feather-noise' &&
     // quick 261127-khp: the pickup-under scene's judged-stroke size axis.
-    scenario !== 'pickup-under'
+    scenario !== 'pickup-under' &&
+    // quick 261203-h8x: the textured-tip law's size ladder.
+    scenario !== 'bristle-tip'
   ) {
-    console.error('--stroke-size is only valid with --scenario bristle-line, bristle-end, bristle-blend, feather-noise or pickup-under')
+    console.error('--stroke-size is only valid with --scenario bristle-line, bristle-end, bristle-blend, feather-noise, pickup-under or bristle-tip')
     process.exit(1)
   }
   strokeSize = value
@@ -689,6 +708,45 @@ if (textureRaw !== undefined) {
     process.exit(1)
   }
   texture = textureRaw
+}
+
+// quick 261203-h8x: the textured-tip law's arm. 'shipped' (the default) keeps
+// the dab-frame sampling the pre-change baselines recorded; 'anchored' marks
+// the stroke with the stroke-anchored tip marker the app records. bristle-tip
+// only — any other scenario would paint a line this arm cannot judge.
+const tipLawFlag = args.indexOf('--tip-law')
+const tipLawRaw = tipLawFlag >= 0 ? args[tipLawFlag + 1] : undefined
+let tipLaw
+if (tipLawRaw !== undefined) {
+  if (tipLawRaw !== 'shipped' && tipLawRaw !== 'anchored') {
+    console.error(`invalid --tip-law "${tipLawRaw}" (expected shipped or anchored)`)
+    process.exit(1)
+  }
+  if (scenario !== 'bristle-tip') {
+    console.error('--tip-law is only valid with --scenario bristle-tip')
+    process.exit(1)
+  }
+  tipLaw = tipLawRaw
+}
+
+// quick 261203-h8x: the sparse-dab operand — the stroke's D-08 tip multiplier
+// (`toolOverrides.tip`, which DIVIDES the dab spacing in buildBrushForStroke).
+// Omitted keeps the shipped bag (per-stroke tip multiplier 1); 0.15 opens the
+// dab chain to spike 008's ~47 px cadence at size 80. bristle-tip only.
+const tipMultFlag = args.indexOf('--tip-mult')
+const tipMultRaw = tipMultFlag >= 0 ? args[tipMultFlag + 1] : undefined
+let tipMult
+if (tipMultRaw !== undefined) {
+  const value = Number(tipMultRaw)
+  if (!Number.isFinite(value) || value <= 0) {
+    console.error(`invalid --tip-mult "${tipMultRaw}" (expected a positive number)`)
+    process.exit(1)
+  }
+  if (scenario !== 'bristle-tip') {
+    console.error('--tip-mult is only valid with --scenario bristle-tip')
+    process.exit(1)
+  }
+  tipMult = value
 }
 
 // bristle-end (2026-11-23): which end path the capture drives. One stroke per
@@ -868,6 +926,13 @@ const pageQuery =
   (over === undefined ? '' : '&over=1') +
   (wetMode === undefined ? '' : `&wetMode=${wetMode}`) +
   (texture === undefined ? '' : `&texture=${encodeURIComponent(texture)}`) +
+  // quick 261203-h8x: the textured-tip law's arm rides the explicit
+  // enumeration (the --noise precedent) — parsed but not forwarded never
+  // reaches the page, and every anchored cell would render shipped.
+  (tipLaw === undefined ? '' : `&tiplaw=${tipLaw}`) +
+  // quick 261203-h8x: the sparse-dab operand rides the explicit enumeration
+  // (the --noise precedent) — parsed but not forwarded never reaches the page.
+  (tipMult === undefined ? '' : `&tipMult=${tipMult}`) +
   (drive === undefined ? '' : `&drive=${encodeURIComponent(drive)}`) +
   (dry === undefined ? '' : `&dry=${dry}`) +
   (feather === undefined ? '' : `&feather=${feather}`) +

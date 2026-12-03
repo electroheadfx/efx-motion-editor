@@ -70,6 +70,18 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     )
   })
 
+  it('binds the stroke-anchored tip flag in the bristle gather, from the stroke brush', () => {
+    // quick 261203-h8x: the tip law is a uniform branch, never a tip rebuild —
+    // the flag is bound ONCE (the gather) and never enters brushTipCacheKey
+    // (whose signature takes only `id` + `textureId`, so the exclusion is
+    // structural; the tip bytes never change with the law).
+    const bindings = ENGINE_SOURCE.split('uTipStrokeAnchored').length - 1
+    expect(bindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain(
+      'gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);',
+    )
+  })
+
   it('binds uTipRotation in drawStamp, lift and the bristle gather from the brush degrees', () => {
     const bindings = ENGINE_SOURCE.split('uTipRotation').length - 1
     // Post-UAT 2026-11-19 (GAP-4): the bristle gather now samples a texture

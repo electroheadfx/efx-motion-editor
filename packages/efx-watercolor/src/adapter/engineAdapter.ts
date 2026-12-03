@@ -435,6 +435,11 @@ export function createAquarelleEngineAdapter(
         // textureless or lift stroke carries no rotation; a textured stroke
         // with no recorded value stamps the 0-degree default.
         textureRotation: tool === 'lift' ? null : payload.textureRotation ?? null,
+        // quick 261203-h8x: the stroke-anchored tip law rides the same opaque
+        // slot. A lift never carries it (no texture tip); brushBridge drops it
+        // anyway when no mask resolved, so an untextured stroke replays the
+        // shipped dab-space tip exactly.
+        tipStrokeAnchored: payload.tipStrokeAnchored === true,
         overrides: payload.toolOverrides ?? stroke.toolOverrides,
       }),
     )
