@@ -1,0 +1,17 @@
+{
+  "name": "solid-bristle-study",
+  "private": true,
+  "type": "module",
+  "description": "Preact + WebGL2 study of a natural bristle brush",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.3",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.21"
+  }
+}

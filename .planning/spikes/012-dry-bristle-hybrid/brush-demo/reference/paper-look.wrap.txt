@@ -1,0 +1,159 @@
+ie*Le.dir[1]+re*Le.dir[2];for(let ge=0;ge<3;ge++)Y[ge]+=Le.rgb[ge]*Math.max(0,(gt+.45+Q[ge])/(1.45+Q[ge]))*(y+(1-y)*(Oe+(1-Oe)*te[ge])),q[ge]+=Le.rgb[ge]*Math.m
+ax(0,(Le.dir[2]+.45+Q[ge])/(1.45+Q[ge])),X[ge]+=Le.rgb[ge]*Le.flatAmount*(y+(1-y)*Oe);const at=Le.lum*Le.dir[2];$+=Oe*at,ve+=at}const Se=Math.max(d6(q[0],q[1],q
+[2]),1e-4);let xe=0;if(H){const Le=fe*d;let Oe=0;for(let gt=0;gt<U.length;gt+=4)Oe+=U[gt+3]*Mf((E(V+U[gt],J+U[gt+1])*d-Le)/U[gt+2]);xe=Oe/Math.max(j,1e-4)}const
+ be=Mf(p*(a.studioContrast*(1-d6(X[0],X[1],X[2])/Se)+a.contact*xe));if(oe<=0){be>0&&(s[ae]=s[ae+1]=s[ae+2]=0,s[ae+3]=be);continue}const Pe=[2*K*ue,2*K*B,2*K*K-1
+],de=H3(l,Pe,M,h),Re=.04+.96*(1-K)**5,Ze=Math.min(1,$/Math.max(1e-4,ve)),We=Math.hypot(ke,ee,we+1e-4),ut=ke/We,je=ee/We,mt=(we+1e-4)/We,he=Math.hypot(ut,je,mt+1
+),Ie=ut/he,rt=je/he,Qe=(mt+1)/he,_=(Math.max(0,ue*Ie+B*rt+K*Qe)**ne-Qe**ne)*.32*g*a.specGain*Ze,ze=1-Math.max(0,Math.min(.7,a.cavity*p*xe)),Ae=oe+(1-oe)*be;for(
+let Le=0;Le<3;Le++){const Oe=de[Le]*Re-S[Le]*.04,gt=(Oe+Math.max(0,Oe)*(k-1))*g*Ze*a.specGain,at=q[Le]>1e-4?Y[Le]/q[Le]:1,ge=Xoe((1+p*a.studioContrast*(at-1))*z
+e,W[Le],W[3],a.selfTint);s[ae+Le]=oe*Math.max(0,(s[ae+Le]*ge+(gt+_)*p)*m)/Ae}s[ae+3]=Ae}}const j3=(s,e)=>{const t=s.createShaderModule({code:e});return{layout:"
+auto",vertex:{module:t,entryPoint:"vs"},fragment:{module:t,entryPoint:"fs",targets:[{format:Fi}]}}},rP=new WeakMap;function mSe(s){const e=rP.get(s);if(e)return
+ e.pending;const t={pipes:null,pending:Promise.resolve(!1)};return t.pending=Promise.resolve().then(()=>Promise.all([s.createRenderPipelineAsync(j3(s,Woe)),s.cr
+eateRenderPipelineAsync(j3(s,Voe))])).then(([i,n])=>(t.pipes=[i,n],!0),()=>(rP.delete(s),!1)),rP.set(s,t),t.pending}class gSe{constructor(e){this.device=e,this.
+paperSampler=eH(e);const t=rP.get(e)?.pipes;this.pipe=t?.[0]??e.createRenderPipeline(j3(e,Woe)),this.maxPipe=t?.[1]??e.createRenderPipeline(j3(e,Voe)),this.envS
+ampler=e.createSampler({minFilter:"linear",magFilter:"linear",mipmapFilter:"linear",addressModeU:"repeat"})}pipe;maxPipe;envSampler;paperSampler;textures=new Ma
+p;dispose(){for(const e of this.textures.values())e.destroy();this.textures.clear()}environment(e,t){let i=this.textures.get(e);if(i)return i;const n=U2(e);retu
+rn i=this.device.createTexture({size:[e.w,e.h],format:Fi,mipLevelCount:n.levels.length,usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING}),n.levels
+.forEach((r,o)=>{const a=new Float16Array(r.w*r.h*4);for(let l=0;l<r.w*r.h;l++)a.set(r.rgb.slice(l*3,l*3+3),l*4),a[l*4+3]=1;this.device.queue.writeTexture({text
+ure:i,mipLevel:o},a,{bytesPerRow:r.w*8},[r.w,r.h])}),this.textures.size<16?this.textures.set(e,i):t.resources.push(i),i}render(e,t,i,n,r,o,a,l=null){const c=o.e
+nvironment??bS,h=U2(c),u=QU(o),d=(o.azimuth-135)*Math.PI/180,p=o.look===2,f=ma(),m=new Float32Array(96);m.set([o.depth*(p?f.heightScale:1),o.strength/100,o.shad
+ows===!1?0:V0(o),Iy(o)*(p?.4+1.2*f.shadowSoft:1),wS(o),o.gloss/100,d,2**(o.exposure??0),a.a,a.b,XU()*(p?f.shadowLift:1),_U(o.gloss),a.c,a.d,p?1:0,f.specGain,...
+h.flat,0,f.fill,f.shadowGain,f.studioLocal,f.studioContrast,p?f.contact:0,f.aoRadius,p?f.cavity:0,0,f.specTight,f.selfTint,f.sss,0]),u.forEach((x,k)=>m.set([...
+x.dir,x.spread,...x.rgb,0],32+k*8));const g=this.device.createBuffer({size:m.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});t.resources.push(
+g),this.device.queue.writeBuffer(g,0,m);let y=n;if(o.shadows!==!1)for(let x=0;x<2;x++){const k=this.device.createTexture({size:[Math.ceil(y.width/8),Math.ceil(y
+.height/8)],format:Fi,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});t.resources.push(k);const M=e.beginRenderPass({colorAttachments:
+[{view:k.createView(),loadOp:"clear",storeOp:"store"}]});M.setPipeline(this.maxPipe),M.setBindGroup(0,this.device.createBindGroup({layout:this.maxPipe.getBindGr
+oupLayout(0),entries:[{binding:0,resource:y.createView()}]})),M.draw(3),M.end(),y=k}const w=this.device.createBindGroup({layout:this.pipe.getBindGroupLayout(0),
+entries:[{binding:0,resource:{buffer:g}},{binding:1,resource:i.createView()},{binding:2,resource:n.createView()},{binding:4,resource:this.environment(c,t).creat
+eView()},{binding:5,resource:this.envSampler},{binding:6,resource:y.createView()},...tH(this.device,t,7,l,a,this.paperSampler)]}),v=e.beginRenderPass({colorAtta
+chments:[{view:r.createView(),loadOp:"clear",storeOp:"store"}]});v.setPipeline(this.pipe),v.setBindGroup(0,w),v.draw(3),v.end()}}function ySe(s,e,t,i,n,r,o=null
+){if(n.look===2){fSe(s,e,t,i,n,r,o);return}const a=U2(n.environment??bS),l=QU(n),c=(n.azimuth-135)*Math.PI/180,h=n.shadows===!1?0:V0(n),u=n.strength/100,d=2**(n
+.exposure??0),p=n.gloss/100,f=(1-p)*5,m=H3(a,[0,0,1],f,c),g=wS(n),y=XU(),w=Iy(n),v=_U(n.gloss),x=(C,T)=>{if(C<0||T<0||C>=t||T>=i)return 0;C=Math.max(0,Math.min(
+t-1,C-.5)),T=Math.max(0,Math.min(i-1,T-.5));const L=Math.floor(C),I=Math.floor(T),D=C-L,O=T-I;let z=0;for(let R=0;R<2;R++)for(let N=0;N<2;N++)z+=e[(Math.min(i-1
+,I+R)*t+Math.min(t-1,L+N))*4+3]*(N?D:1-D)*(R?O:1-O);return z},k=YT(o,r,x,n.depth),M=(C,T)=>x(C,T)*n.depth,S=Math.ceil(t/64),E=Math.ceil(i/64),A=new Float32Array
+(S*E);for(let C=0;C<i;C++)for(let T=0;T<t;T++){const L=Math.floor(C/64)*S+Math.floor(T/64);A[L]=Math.max(A[L],e[(C*t+T)*4+3])}const P=h*Math.max(Math.hypot(r.a,
+r.b),Math.hypot(r.c,r.d));for(let C=0;C<i;C++)for(let T=0;T<t;T++){const L=(C*t+T)*4;if(s[L+3]<=0)continue;const I=T+.5,D=C+.5,O=e[L+3];let z=O;if(h)for(let V=M
+ath.max(0,Math.floor((D-P)/64));V<=Math.min(E-1,Math.floor((D+P)/64));V++)for(let J=Math.max(0,Math.floor((I-P)/64));J<=Math.min(S-1,Math.floor((I+P)/64));J++)z
+=Math.max(z,A[V*S+J]);if(z<1e-5&&!(o?.enabled&&o.showTexture)){for(let V=0;V<3;V++)s[L+V]*=d;continue}const R=O>=1e-5||o?.enabled&&o.showTexture?k:M,N=(R(I+r.a,
+D+r.b)-R(I-r.a,D-r.b))*.5,F=(R(I+r.c,D+r.d)-R(I-r.c,D-r.d))*.5,H=1/Math.hypot(N,F,1),G=[-N*H,-F*H,H],U=[0,0,0],j=[0,0,0];let W=0,Y=0;const q=(R(I+2*r.a,D+2*r.b)
+-R(I-2*r.a,D-2*r.b))*.25,X=(R(I+2*r.c,D+2*r.d)-R(I-2*r.c,D-2*r.d))*.25,Q=N*.2+q*.8,te=F*.2+X*.8,ne=1/Math.hypot(Q,te,1),ce=[-Q*ne,-te*ne,ne];for(const V of l){i
+f(V.rgb.reduce((ue,B)=>ue+B,0)<1e-5)continue;let J=1;const fe=Math.hypot(V.dir[0],V.dir[1]);if(z>=1e-5&&h&&fe>=.001){const ue=(r.a*V.dir[0]+r.c*V.dir[1])/fe,B=(
+r.b*V.dir[0]+r.d*V.dir[1])/fe,K=V.dir[2]/fe,Z=Math.max(.02,V.spread*w/Math.max(.15,fe*fe));let ie=-1e3;const re=Math.max(24,Math.min(64,Math.ceil(h/4)));for(let
+ ee=0;ee<re;ee++){const we=.5+(h-.5)*(ee/(re-1))**1.2;ie=Math.max(ie,((x(I+ue*we,D+B*we)-O)*n.depth*y-.025)/we)}const pe=Math.max(0,Math.min(1,(K-ie+Z)/(2*Z))),
+ke=Math.max(0,Math.min(1,(K+Z)/(2*Z)));J=Math.min(1,pe*pe*(3-2*pe)/Math.max(1e-4,ke*ke*(3-2*ke)))}J=g===1?J**g:1-(1-J)*g;const le=Math.max(0,(ce[0]*V.dir[0]+ce[
+1]*V.dir[1]+ce[2]*V.dir[2]+.45)/1.45);for(let ue=0;ue<3;ue++)U[ue]+=V.rgb[ue]*le*(.3+.7*J),j[ue]+=V.rgb[ue]*Math.max(0,(V.dir[2]+.45)/1.45);const me=(V.rgb[0]*.
+2126+V.rgb[1]*.7152+V.rgb[2]*.0722)*V.dir[2];W+=J*me,Y+=me}const se=[2*G[2]*G[0],2*G[2]*G[1],2*G[2]*G[2]-1],ae=H3(a,se,f,c),oe=.04+.96*(1-G[2])**5;for(let V=0;V
+<3;V++){const J=ae[V]*oe-m[V]*.04,fe=(J+Math.max(0,J)*(v-1))*p*Math.min(1,W/Math.max(1e-4,Y)),le=j[V]>1e-4?U[V]/j[V]:1;s[L+V]=Math.max(0,(s[L+V]*(1+u*.45*(le-1)
+)+fe*u)*d)}}}const wSe=`
+${iH(4)}
+struct U { light:vec4f, material:vec4f, xstep:vec4f, ystep:vec4f, shadow:vec4f, look:vec4f, look2:vec4f };
+@group(0) @binding(0) var<uniform> u:U;
+@group(0) @binding(1) var color:texture_2d<f32>;
+@group(0) @binding(2) var height:texture_2d<f32>;
+@group(0) @binding(3) var linearSampler:sampler;
+@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i/2u)*4.-1.,f32(i%2u)*4.-1.,0.,1.);}
+fn h(p:vec2f)->f32{return textureSampleLevel(height,linearSampler,p/vec2f(textureDimensions(height)),0.).a;}
+fn surface(p:vec2f)->f32{let paint=h(p);return paint*u.light.w+paperHeight(p,paint);}
+// Look 2: explicit bilinear height, zero outside the rendered region (as Studio).
+fn hs(p:vec2f)->f32{
+ let size=vec2i(textureDimensions(height));if(any(p<vec2f(0))||any(p>=vec2f(size))){return 0.;}
+ let q=clamp(p-.5,vec2f(0),vec2f(size-1));let lo=vec2i(floor(q));let hi=min(lo+1,size-1);let f=fract(q);
+ return mix(mix(textureLoad(height,lo,0).a,textureLoad(height,vec2i(hi.x,lo.y),0).a,f.x),mix(textureLoad(height,vec2i(lo.x,hi.y),0).a,textureLoad(height,hi,0).a
+,f.x),f.y);
+}
+// Look 2 shadows. Soft occluder lookup: hardware filtered, zero outside the rendered region.
+fn hsoft(p:vec2f)->f32{let size=vec2f(textureDimensions(height));if(any(p<vec2f(0))||any(p>=size)){return 0.;}return textureSampleLevel(height,linearSampler,p/s
+ize,0.).a;}
+fn horizonAlong(p:vec2f,base:f32,dir:vec2f,range:f32,count:u32)->f32{
+ let step=u.xstep.xy*dir.x+u.ystep.xy*dir.y;var horizon=-1000.;
+ for(var i=0u;i<count;i++){let t=.5+(range-.5)*pow(f32(i)/f32(count-1u),1.2);horizon=max(horizon,((hsoft(p+step*t)-base)*u.light.w*u.xstep.z-.025)/t);}
+ return horizon;
+}
+// Soft cast shadow toward the directional light, in document pixels: five rays
+// across a light of angular size (Shadow softness), each with a slope cone, so
+// the penumbra widens with occluder height and distance instead of a hard bar.
+fn castVisibility(p:vec2f,base:f32)->f32{
+ let range=u.shadow.x;let lateral=length(u.light.xy);if(range<=0.||lateral<.001||u.shadow.z<=0.){return 1.;}
+ let dir=u.light.xy/lateral;let slope=u.light.z/lateral;let soft=u.ystep.z;
+ let cone=max(.02,u.shadow.y*(.35+1.3*soft));let flat=smoothstep(-cone,cone,slope);
+ let spread=.7*soft;let count=u32(clamp(ceil(range/6.),16.,40.));
+ var visible=0.;var total=0.;
+ for(var r=0;r<5;r++){
+  let k=f32(r)-2.;let w=exp(-k*k*.5);let a=k*.5*spread;
+  let d=vec2f(dir.x*cos(a)-dir.y*sin(a),dir.x*sin(a)+dir.y*cos(a));
+  let horizon=horizonAlong(p,base,d,range,count);
+  visible+=w*clamp(smoothstep(horizon-cone,horizon+cone,slope)/max(.0001,flat),0.,1.);total+=w;
+ }
+ visible/=total;
+ return clamp(1.-(1.-visible)*u.shadow.z*u.look.y,0.,1.);
+}
+// Contact and groove occlusion: how far nearby paint rises above this point
+// (display pixels), within 2 to 10 document pixels; neighbors toward the light
+// count most. Gives a soft dark foot at the stroke edge and soft grooves.
+fn occlusion(p:vec2f,center:f32)->f32{
+ let ld=u.light.xy/max(.001,length(u.light.xy));var sum=0.;var total=0.;
+ for(var k=0;k<8;k++){
+  let a=f32(k)*.785398;let d=vec2f(cos(a),sin(a));let bias=max(.05,.35+.65*dot(d,ld));let step=u.xstep.xy*d.x+u.ystep.xy*d.y;
+  for(var j=1;j<=3;j++){
+   let r=f32(j*j+1)*max(.25,u.material.w);let w=bias/f32(j);
+   sum+=w*clamp((hsoft(p+step*r)*u.light.w-center)/r,0.,1.);total+=w;
+  }
+ }
+ return sum/max(total,.0001);
+}
+// Look 2 color response (r7). The paint color normalized so its strongest channel
+// is 1, and how colorful it is (0 for gray, white or black paint).
+fn paintHue(c:vec3f)->vec4f{let m=max(c.r,max(c.g,c.b));if(m<=.0001){return vec4f(1.,1.,1.,0.);}let hue=c/m;return vec4f(hue,1.-min(hue.r,min(hue.g,hue.b)));}
+// Self-shadow tint: where paint shades itself, the channels the paint absorbs
+// fall off faster than its own color, so valleys go deeper and more saturated
+// in the paint color instead of toward gray or black. 0 = plain shading.
+fn tintShade(shade:vec3f,hue:vec4f,tint:f32)->vec3f{
+ let e=vec3f(1.)+tint*hue.w*3.*(1.-hue.xyz);
+ return select(shade,pow(max(shade,vec3f(0.)),e),shade<vec3f(1.));
+}
+fn fsLook(p:vec4f)->vec4f {
+ let c=textureLoad(color,vec2i(p.xy),0);let base=hs(p.xy);let v=castVisibility(p.xy,base);
+ let fill=u.look.x;let flatLight=fill+(1.-fill)*u.light.z;
+ var occ=0.;if(u.material.z>0.||u.look.w>0.){occ=occlusion(p.xy,base*u.light.w);}
+ // Paper or lower layers: the cast shadow plus a soft contact shadow at the foot of the paint.
+ let under=clamp(u.material.x*((1.-fill)*u.light.z*(1.-v)/flatLight+u.material.z*occ),0.,1.);
+ if(c.a<=0.){if(under<=0.){return c;}return vec4f(0.,0.,0.,under);}
+ if(base<.00001&&paper.shape.w<.5&&v>=1.&&occ<=0.){return c;}
+ let dx=(surface(p.xy+u.xstep.xy)-surface(p.xy-u.xstep.xy))*.5;
+ let dy=(surface(p.xy+u.ystep.xy)-surface(p.xy-u.ystep.xy))*.5;
+ let n=normalize(vec3f(-dx,-dy,1.));
+ // Translucency: light wraps around ridges and leaks into the paint's own
+ // shadows in the paint's color, most in thin paint. Flat paint is unchanged.
+ let hue=paintHue(c.rgb/max(c.a,.0001));let thin=exp(-base*u.light.w*.5);
+ let wrap=u.look2.z*hue.w*hue.xyz*(.35+.65*thin)*1.5;
+ let diffuse=max(vec3f(0.),(vec3f(dot(n,u.light.xyz))+wrap)/(vec3f(1.)+wrap));
+ let flatC=fill+(1.-fill)*max(vec3f(0.),(vec3f(u.light.z)+wrap)/(vec3f(1.)+wrap));
+ let leak=v+(1.-v)*u.look2.z*hue.w*hue.xyz*thin*.7;
+ var shade=vec3f(1.)+u.material.x*((fill+(1.-fill)*diffuse*leak)/flatC-vec3f(1.));
+ // Grooves between bristle ridges: soft ambient occlusion instead of crisp bars.
+ shade*=1.-clamp(u.look.w*u.material.x*occ,0.,.7);
+ shade=tintShade(shade,hue,u.look2.y);
+ // Wet gloss: Gloss highlight strength (look.z) and tightness (look2.x).
+ let halfway=normalize(u.light.xyz+vec3f(0,0,1));let exponent=(12.+u.material.y*.7)*u.look2.x;
+ let spec=pow(max(0.,dot(n,halfway)),exponent)-pow(halfway.z,exponent);
+ let shine=u.material.x*u.material.y/100.*.32*spec*u.look.z*v;
+ let lit=vec4f(max(vec3f(0.),c.rgb*shade+vec3f(shine*c.a)),c.a);
+ return vec4f(lit.rgb,lit.a+(1.-lit.a)*under);
+}
+@fragment fn fs(@builtin(position) p:vec4f)->@location(0) vec4f {
+ if(u.shadow.w>.5){return fsLook(p);}
+ let c=textureLoad(color,vec2i(p.xy),0);if(c.a<=0.||(h(p.xy)<.00001&&paper.shape.w<.5)){return c;}
+ let dx=(surface(p.xy+u.xstep.xy)-surface(p.xy-u.xstep.xy))*.5;
+ let dy=(surface(p.xy+u.ystep.xy)-surface(p.xy-u.ystep.xy))*.5;
+ let n=normalize(vec3f(-dx,-dy,1.));
+ let diffuse=max(0.,dot(n,u.light.xyz));let halfway=normalize(u.light.xyz+vec3f(0,0,1));
+ let exponent=12.+u.material.y*.7;
+ let spec=pow(max(0.,dot(n,halfway)),exponent)-pow(halfway.z,exponent);
+ let shade=1.+u.material.x*(diffuse-u.light.z);let shine=u.material.x*u.material.y/100.*.32*spec;
+ return vec4f(max(vec3f(0.),c.rgb*shade+vec3f(shine*c.a)),c.a);
+}`,Joe=s=>{const e=s.createShaderModule({code:wSe});return{layout:"auto",vertex:{module:e,entryPoint:"vs"},fragment:{module:e,entryPoint:"fs",targets:[{format:F
+i}]}}},jk=new WeakMap;function Zoe(s){const e=jk.get(s);if(e)return e.pending;const t={pipeline:null,pending:Promise.resolve(!1)};return t.pending=Promise.resol
+ve().then(()=>s.createRenderPipelineAsync(Joe(s))).then(i=>(t.pipeline=i,!0),()=>(jk.delete(s),!1)),jk.set(s,t),t.pending}function _oe(s){const e=jk.get(s);retu
+rn e&&!e.pipeline?e.pending:null}class lK{constructor(e){this.device=e,this.paperSampler=eH(e),this.pipe=jk.get(e)?.pipeline??e.createRenderPipeline(Joe(e)),thi
+s.sampler=e.createSampler({minFilter:"linear",magFilter:"linear"})}pipe;sampler;studio=null;paperSampler;dispose(){this.studio?.dispose(),this.studio=null}rende
+r(e,t,i,n,r,o,a,l=null,c=null){if(o.model==="studio"){this.studio??=new gSe(this.device),this.studio.render(e,t,i,n,r,o,a,l);return}const h=this.device.createBu
+ffer({size:112,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});t.resources.pus

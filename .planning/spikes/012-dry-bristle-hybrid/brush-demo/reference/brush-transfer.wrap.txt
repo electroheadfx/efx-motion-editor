@@ -1,0 +1,19 @@
+re_2d<f32>;
+@group(1) @binding(22) var<storage,read_write> naturalBudget:array<atomic<i32>,128>;
+fn naturalInitialLoad()->f32 {
+ let amount=.045*(1.-exp(-u.natural.y/.05))+.955*pow(u.natural.y,3.5);
+ return amount*6.64*select(select(1.15,1.4,abs(u.natural.x-3.)<.1),1.5,u.natural.x>3.5);
+}
+fn naturalTransferAt(y:f32)->vec4f {
+ // Explicit quantity-weighted interpolation needs no float32 filtering
+ // feature and cannot introduce the color of an empty neighboring strand.
+ let at=y*128.-.5;let row=i32(floor(at));
+ let a=textureLoad(naturalTransfer,vec2i(0,clamp(row,0,127)),0);
+ let b=textureLoad(naturalTransfer,vec2i(0,clamp(row+1,0,127)),0);
+ let amount=mix(a.a,b.a,fract(at));
+ return vec4f(mix(a.rgb*a.a,b.rgb*b.a,fract(at))/max(amount,.00000001),amount);
+}
+fn naturalBlendOn()->bool {if(u.naturalWork.w==0.){return false;}return true;}
+fn naturalBlendStain(b:f32,stain:f32,height:f32)->f32 {return stain*.02+b*${Kw(Pw.pick)}*(1.+${Kw(Pw.boost)}*smoothstep(0.,.02,height));}
+fn naturalBlendCover(b:f32,stain:f32,height:f32)->f32 {return stain*.25+b*${Kw(Pw.cover)}*(1.+${Kw(Pw.boost)}*smoothstep(0.,.02,height));}
+fn naturalBlendPressure(b:f32,pressure:f32)->f32 {return pow(clamp(pressure/.7

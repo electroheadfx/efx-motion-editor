@@ -1,0 +1,61 @@
+black grooves.
+ let relative=select(vec3f(1.),diffuse/max(flatDiffuse,vec3f(.0001)),flatDiffuse>vec3f(.0001));
+ let shade=vec3f(1.)+u.shape.y*.45*(relative-1.);
+ return vec4f(max(vec3f(0.),(c.rgb*shade+shine*c.a*u.shape.y)*u.material.w),c.a);
+}
+`,Voe=`
+@group(0) @binding(0) var source:texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i/2u)*4.-1.,f32(i%2u)*4.-1.,0.,1.);}
+@fragment fn fs(@builtin(position) p:vec4f)->@location(0) vec4f{
+ let origin=vec2i(p.xy)*8;var top=0.;let size=vec2i(textureDimensions(source));
+ for(var y=0;y<8;y++){for(var x=0;x<8;x++){let q=origin+vec2i(x,y);if(all(q<size)){top=max(top,textureLoad(source,q,0).a);}}}
+ return vec4f(top);
+}`,G3=(s,e,t)=>{const i=Math.max(0,Math.min(1,(t-s)/(e-s)));return i*i*(3-2*i)},Mf=s=>Math.max(0,Math.min(1,s)),d6=(s,e,t)=>s*.2126+e*.7152+t*.0722;function Koe
+(s,e,t,i){return(n,r)=>{if(n<0||r<0||n>=e||r>=t)return 0;n=Math.max(0,Math.min(e-1,n-.5)),r=Math.max(0,Math.min(t-1,r-.5));const o=Math.floor(n),a=Math.floor(r)
+,l=n-o,c=r-a,h=Math.min(e-1,o+1),u=a*e,d=Math.min(t-1,a+1)*e;return(s[(u+o)*4+3]*(1-l)+s[(u+h)*4+3]*l)*(1-c)+(s[(d+o)*4+3]*(1-l)+s[(d+h)*4+3]*l)*c}}function uSe
+(s,e,t,i){const n=r=>Math.ceil(r*256-.5)/256;return(r,o)=>{const a=Math.fround(Math.fround(Math.fround(r)/e)*e)-.5,l=Math.fround(Math.fround(Math.fround(o)/t)*t
+)-.5;let c=Math.floor(a),h=Math.floor(l),u=n(a-c),d=n(l-h);u>=1&&(c++,u=0),d>=1&&(h++,d=0);const p=Math.max(0,Math.min(e-1,c)),f=Math.max(0,Math.min(e-1,c+1)),m
+=Math.max(0,Math.min(t-1,h))*e,g=Math.max(0,Math.min(t-1,h+1))*e;return(s[(m+p)*4+3]*(1-u)+s[(m+f)*4+3]*u)*(1-d)+(s[(g+p)*4+3]*(1-u)+s[(g+f)*4+3]*u)*d}}function
+ dSe(s,e,t,i){const n=Math.ceil(e/64),r=Math.ceil(t/64),o=new Float32Array(n*r),a=new Float32Array(n*r),l=new Float32Array(n*r);for(let h=0;h<t;h++){const u=(h>
+>6)*n;for(let d=0;d<e;d++){const p=Math.abs(s[(h*e+d)*4+3]),f=u+(d>>6);p>o[f]&&(o[f]=p)}}const c=(h,u)=>[Math.max(0,Math.floor((h*64-i)/64)),Math.min(u-1,Math.f
+loor((h*64+64+i)/64))];for(let h=0;h<r;h++)for(let u=0;u<n;u++){const[d,p]=c(u,n);let f=0;for(let m=d;m<=p;m++)f=Math.max(f,o[h*n+m]);a[h*n+u]=f}for(let h=0;h<r
+;h++){const[u,d]=c(h,r);for(let p=0;p<n;p++){let f=0;for(let m=u;m<=d;m++)f=Math.max(f,a[m*n+p]);l[h*n+p]=f}}return{map:l,bw:n}}function Yoe(s,e,t,i,n){const r=
+i>=1e-4?1:Math.max(0,i)/1e-4,o=s*r,a=e*r,l=t*r,c=Math.max(o,a,l);if(c<=1e-4){n[0]=n[1]=n[2]=1,n[3]=0;return}n[0]=o/c,n[1]=a/c,n[2]=l/c,n[3]=1-Math.min(n[0],n[1]
+,n[2])}const Xoe=(s,e,t,i)=>s<1?Math.max(s,0)**(1+i*t*3*(1-e)):s;function pSe(s,e,t,i,n,r,o=null){const a=ma(),[l,c,h]=ZU(n),u=n.depth*a.heightScale,d=n.strengt
+h/100,p=a.fill,f=Koe(e,t,i),m=YT(o,r,uSe(e,t,i),u),g=Math.hypot(l,c),y=n.shadows!==!1?V0(n):0,w=wS(n),v=y>0&&g>=.001&&w>0,x=a.shadowSoft,k=Math.max(.02,a.classi
+cCone*Iy(n)/Iy({...n,softness:60})*(.35+1.3*x)),M=h/Math.max(g,1e-9),S=Math.max(1e-4,G3(-k,k,M)),E=Math.min(40,Math.max(16,Math.ceil(y/6))),A=u*a.shadowLift,P=F
+loat64Array.from({length:E},(te,ne)=>.5+(y-.5)*(ne/(E-1))**1.2),C=[];let T=0;if(v)for(let te=0;te<5;te++){const ne=te-2,ce=ne*.5*.7*x,se=l/g,ae=c/g,oe=se*Math.c
+os(ce)-ae*Math.sin(ce),V=se*Math.sin(ce)+ae*Math.cos(ce),J=Math.exp(-ne*ne*.5);C.push(J,r.a*oe+r.c*V,r.b*oe+r.d*V),T+=J}const L=a.contact>0||a.cavity>0,I=l/Math
+.max(.001,g),D=c/Math.max(.001,g),O=Math.max(.25,a.aoRadius),z=[];let R=0;if(L)for(let te=0;te<8;te++){const ne=te*.785398,ce=Math.cos(ne),se=Math.sin(ne),ae=Ma
+th.max(.05,.35+.65*(ce*I+se*D)),oe=r.a*ce+r.c*se,V=r.b*ce+r.d*se;for(let J=1;J<=3;J++){const fe=(J*J+1)*O;z.push(oe*fe,V*fe,fe,ae/J),R+=ae/J}}const{map:N,bw:F}=
+dSe(e,t,i,Math.max(v?y:0,L?10*O:0)*Math.hypot(r.a,r.b,r.c,r.d)+2),H=p+(1-p)*h,G=1/Math.hypot(l,c,h+1),U=l*G,j=c*G,W=(h+1)*G,Y=(12+n.gloss*.7)*a.specTight,q=W**Y
+,X=d*n.gloss/100*.32*a.specGain,Q=new Float64Array(4);for(let te=0;te<i;te++)for(let ne=0;ne<t;ne++){const ce=(te*t+ne)*4,se=N[(te>>6)*F+(ne>>6)];if(se===0)cont
+inue;const ae=s[ce+3],oe=e[ce+3],V=ne+.5,J=te+.5;let fe=1,le=0;if(se>0&&v){let ve=0;for(let Se=0;Se<C.length;Se+=3){const xe=C[Se+1],be=C[Se+2];let Pe=-1e3;for(
+let de=0;de<E;de++){const Re=P[de],Ze=((f(V+xe*Re,J+be*Re)-oe)*A-.025)/Re;if(Ze>Pe&&(Pe=Ze,Pe>=M+k))break}ve+=C[Se]*Mf(G3(Pe-k,Pe+k,M)/S)}fe=Mf(1-(1-ve/T)*w*a.s
+hadowGain)}if(se>0&&L){const ve=oe*u;let Se=0;for(let xe=0;xe<z.length;xe+=4)Se+=z[xe+3]*Mf((f(V+z[xe],J+z[xe+1])*u-ve)/z[xe+2]);le=Se/Math.max(R,1e-4)}const me
+=Mf(d*((1-p)*h*(1-fe)/H+a.contact*le));if(ae<=0){me>0&&(s[ce]=s[ce+1]=s[ce+2]=0,s[ce+3]=me);continue}if(oe<1e-5&&fe>=1&&le<=0)continue;const ue=(m(V+r.a,J+r.b)-
+m(V-r.a,J-r.b))*.5,B=(m(V+r.c,J+r.d)-m(V-r.c,J-r.d))*.5,K=1/Math.hypot(ue,B,1),Z=-ue*K,ie=-B*K,re=K;Yoe(s[ce],s[ce+1],s[ce+2],ae,Q);const pe=Math.exp(-oe*u*.5),
+ke=Z*l+ie*c+re*h,ee=1-Math.max(0,Math.min(.7,a.cavity*d*le)),we=X*(Math.max(0,Z*U+ie*j+re*W)**Y-q)*fe,$=ae+(1-ae)*me;for(let ve=0;ve<3;ve++){const Se=a.sss*Q[3]
+*Q[ve]*(.35+.65*pe)*1.5,xe=Math.max(0,(ke+Se)/(1+Se)),be=p+(1-p)*Math.max(0,(h+Se)/(1+Se)),Pe=fe+(1-fe)*a.sss*Q[3]*Q[ve]*pe*.7,de=Xoe((1+d*((p+(1-p)*xe*Pe)/be-1
+))*ee,Q[ve],Q[3],a.selfTint);s[ce+ve]=ae*Math.max(0,s[ce+ve]*de+we)/$}s[ce+3]=$}}function fSe(s,e,t,i,n,r,o=null){const a=ma(),l=U2(n.environment??bS),c=QU(n),h
+=(n.azimuth-135)*Math.PI/180,u=Tn(),d=n.depth*a.heightScale,p=n.strength/100,f=n.shadows===!1?0:V0(n),m=2**(n.exposure??0),g=n.gloss/100,y=a.fill,w=Iy(n)*(.4+1.
+2*a.shadowSoft),v=wS(n),x=d*XU()*a.shadowLift,k=_U(n.gloss),M=(1-g)*5/Math.max(.25,a.specTight),S=H3(l,[0,0,1],M,h),E=Koe(e,t,i),A=YT(o,r,E,d),P=(ce,se)=>E(ce,s
+e)*d,C=Math.ceil(t/64),T=Math.ceil(i/64),L=new Float32Array(C*T);for(let ce=0;ce<i;ce++)for(let se=0;se<t;se++){const ae=Math.floor(ce/64)*C+Math.floor(se/64);L
+[ae]=Math.max(L[ae],e[(ce*t+se)*4+3])}const I=f*Math.max(Math.hypot(r.a,r.b),Math.hypot(r.c,r.d)),D=Math.max(24,Math.min(64,Math.ceil(f/4))),O=Float64Array.from
+({length:D},(ce,se)=>.5+(f-.5)*(se/(D-1))**1.2),z=c.map(ce=>{const se=Math.hypot(ce.dir[0],ce.dir[1]),ae=Math.max(.02,ce.spread*w/Math.max(.15,se*se)),oe=ce.dir
+[2]/Math.max(se,1e-9);return{dir:ce.dir,rgb:ce.rgb,lum:d6(ce.rgb[0],ce.rgb[1],ce.rgb[2]),on:ce.rgb[0]+ce.rgb[1]+ce.rgb[2]>=1e-5,traced:f>0&&se>=.001,sx:(r.a*ce.
+dir[0]+r.c*ce.dir[1])/Math.max(se,1e-9),sy:(r.b*ce.dir[0]+r.d*ce.dir[1])/Math.max(se,1e-9),slope:oe,cone:ae,flat:Math.max(1e-4,G3(-ae,ae,oe)),flatAmount:Math.ma
+x(0,(ce.dir[2]+.45)/1.45)}});let R=0,N=0;for(const ce of z)R+=ce.dir[0]*ce.lum,N+=ce.dir[1]*ce.lum;const F=Math.max(.001,Math.hypot(R,N));R/=F,N/=F;const H=a.co
+ntact>0||a.cavity>0,G=Math.max(.25,a.aoRadius),U=[];let j=0;if(H)for(let ce=0;ce<8;ce++){const se=ce*.785398,ae=Math.cos(se),oe=Math.sin(se),V=Math.max(.05,.35+
+.65*(ae*R+oe*N)),J=r.a*ae+r.c*oe,fe=r.b*ae+r.d*oe;for(let le=1;le<=3;le++){const me=(le*le+1)*G;U.push(J*me,fe*me,me,V/le),j+=V/le}}const W=new Float64Array(4),
+Y=new Float64Array(3),q=new Float64Array(3),X=new Float64Array(3),Q=new Float64Array(3),te=new Float64Array(3),ne=(12+g*70)*a.specTight;for(let ce=0;ce<i;ce++)f
+or(let se=0;se<t;se++){const ae=(ce*t+se)*4,oe=s[ae+3],V=se+.5,J=ce+.5,fe=e[ae+3];let le=fe;if(f)for(let Le=Math.max(0,Math.floor((J-I)/64));Le<=Math.min(T-1,Ma
+th.floor((J+I)/64));Le++)for(let Oe=Math.max(0,Math.floor((V-I)/64));Oe<=Math.min(C-1,Math.floor((V+I)/64));Oe++)le=Math.max(le,L[Le*C+Oe]);if(le<1e-5&&!u){for(
+let Le=0;Le<3;Le++)s[ae+Le]*=m;continue}const me=fe>=1e-5||u?A:P;let ue=0,B=0,K=1,Z=0,ie=0,re=1;if(oe>0){const Le=(me(V+r.a,J+r.b)-me(V-r.a,J-r.b))*.5,Oe=(me(V+
+r.c,J+r.d)-me(V-r.c,J-r.d))*.5,gt=1/Math.hypot(Le,Oe,1);ue=-Le*gt,B=-Oe*gt,K=gt;const at=(me(V+2*r.a,J+2*r.b)-me(V-2*r.a,J-2*r.b))*.25,ge=(me(V+2*r.c,J+2*r.d)-m
+e(V-2*r.c,J-2*r.d))*.25,Fe=at+(Le-at)*a.studioLocal,Ye=ge+(Oe-ge)*a.studioLocal,ht=1/Math.hypot(Fe,Ye,1);Z=-Fe*ht,ie=-Ye*ht,re=ht}Yoe(s[ae],s[ae+1],s[ae+2],oe,W
+);const pe=Math.exp(-fe*d*.5);for(let Le=0;Le<3;Le++)Q[Le]=a.sss*W[3]*W[Le]*(.35+.65*pe)*1.5,te[Le]=a.sss*W[3]*W[Le]*pe*.7,Y[Le]=q[Le]=X[Le]=0;let ke=0,ee=0,we=
+0,$=0,ve=0;for(const Le of z){if(!Le.on)continue;ke+=Le.dir[0]*Le.lum,ee+=Le.dir[1]*Le.lum,we+=Le.dir[2]*Le.lum;let Oe=1;if(le>=1e-5&&Le.traced){let ge=-1e3;for
+(let Fe=0;Fe<D;Fe++){const Ye=O[Fe],ht=((E(V+Le.sx*Ye,J+Le.sy*Ye)-fe)*x-.025)/Ye;if(ht>ge&&(ge=ht,ge>=Le.slope+Le.cone))break}Oe=Mf(1-(1-Mf(G3(ge-Le.cone,ge+Le.
+cone,Le.slope)/Le.flat))*v*a.shadowGain)}const gt=Z*Le.dir[0]+ie*Le.dir[1]+re*Le.dir[2];for(let ge=0;ge<3;ge++)Y[ge]+=Le.rgb[ge]*Math.max(0,(gt+.45+Q[ge])/(1.45
++Q[ge]))*(y+(1-y)*(Oe+(1-Oe)*te[ge])),q[ge]+=Le.rgb[ge]*Math.max(0,(Le.dir[2]+.45+Q[ge])/(1.45+Q[ge]))

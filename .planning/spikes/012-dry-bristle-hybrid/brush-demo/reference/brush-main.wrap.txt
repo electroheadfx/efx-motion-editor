@@ -1,0 +1,118 @@
+ng afterward.
+ return h+exchange*.48*working*clamp(min(u.shape.z,u.shape.w),0.,1.);
+}
+@fragment fn fsNatural(@builtin(position) pos:vec4f)->NaturalOutput {
+ let pixel=vec2i(floor(pos.xy));let pre=textureLoad(previousTex,pixel,0);
+ let oldHeight=textureLoad(naturalBefore,pixel,0);let h=oldHeight.a;
+ var out:NaturalOutput;out.color=pre;out.height=oldHeight;
+ let doc=u.tile.xy+pos.xy;
+ if(any(doc<vec2f(0))||any(doc>=u.tile.zw)){return out;}
+ let p=doc-u.centers.xy;let q=vec2f(u.matrix.x*p.x+u.matrix.y*p.y,u.matrix.z*p.x+u.matrix.w*p.y);
+ let uv=q/u.shape.xy+.5;if(any(uv<vec2f(0))||any(uv>vec2f(1))){return out;}
+ var selection=textureLoad(selectionTex,min(pixel,vec2i(textureDimensions(selectionTex))-1),0).r;
+ if(u.reservoir.w>.5){selection*=pre.a;}
+ if(selection<=0.){return out;}
+ let transfer=naturalTransferAt(uv.y);
+ let rates=naturalRates(uv,h,pre.a);
+ let worked=naturalReworkedHeight(uv,doc,h,pre.a,selection);
+ let mobile=select(worked,min(worked,.95*transfer.a*rates.y/max(rates.x,.000001)),u.natural.x>3.5&&u.natural.y>0.&&rates.x>0.);
+ let removed=mobile*rates.x*selection;
+ let added=min(1.-worked+removed,transfer.a*rates.y*selection);
+ let nextHeight=naturalStoredHeight(worked-removed+added);
+ // Tile aprons overlap: account only for the central 512x512 native pixels.
+ if(all(pixel>=vec2i(4))&&all(pixel<vec2i(516))){
+  let cell=vec2u(doc);let bucket=(cell.x%16u)+(cell.y%8u)*16u;
+  atomicAdd(&naturalBudget[bucket],i32(round((h-nextHeight)*u.naturalBehavior.w)));
+ }
+ var color=transfer.rgb;
+ // Coverage depends on the deposited film, not the entire underlying column.
+ // Existing color enters through the pickup control in the reservoir; mixing
+ // it again by the old/new height ratio made clean paint look translucent.
+ // An oily film can be thin without becoming a transparent wash. This is
+ // optical coverage only; its transported quantity remains the same.
+ let opticalDepth=added*select(300.,750.,u.natural.x>3.5&&u.natural.y>0.);
+ // Preserve tiny dry-contact deposits where 1-exp(-x) loses float precision.
+ let optical=select(1.-exp(-opticalDepth),opticalDepth*(1.-.5*opticalDepth),opticalDepth<.001);
+ var cover=optical;var geometric=1.;
+ if(naturalLoadedRound()){
+  // A loaded contact covers the surface even when its deposited relief is
+  // thin. Only actual depletion may fade it. Manual opacity/flow, selection,
+  // mask holes and pixel-sized edge coverage still constrain the result.
+  let available=smoothstep(.0001,.02,transfer.a);
+  // r11: the film part (available) drives the color and the thin pigment mix; the tip's geometric edge
+  // (opaque contact anti-aliasing, selection, edge coverage) is applied afterwards as a plain alpha blend.
+  // With the thin mix off this equals the old cover = geometric * available exactly.
+  // r11 (Marc: with relief 0 round strokes are one flat color): Round film tint (u.naturalWork.y) also gives the
+  // round contact the flats' film-thickness cover, so load variation and thinning show as lighter tints. 0 = r10.
+  cover=mix(available,min(available,optical),clamp(u.naturalWork.y,0.,1.));geometric=naturalOpaqueContact(uv)*selection*clamp(min(u.shape.z,u.shape.w),0.,1.);
+ }
+ // Transport moves the mobile raised film, not the pigment already staining
+ // the support. A depleted strand used to erase albedo when its deposit fell
+ // below 1e-6, cutting pale/transparent seams through long returning strokes.
+ // Keep that underlying color even when the remaining relief reaches zero.
+ // Erasing is a separate explicit tool; thinning paint is not erasing canvas.
+ // r9 stain blending: in blend-only mode the brush color also smears over existing
+ // paint without height, so a flat stain is pushed and mixed instead of left behind.
+ if(naturalBlendOn()){
+  let plain=naturalBlendTransfer(uv.y);
+  if(pre.a>0.&&plain.a>0.){
+   if(transfer.a<=.00000001){color=plain.rgb;}
+   cover=max(cover,clamp(naturalBlendCover(abs(u.naturalWork.w),u.naturalPaper.w,h)*rates.x*selection*pre.a,0.,1.));
+  }
+ }
+ else if(u.naturalPaper.w>0.&&abs(u.naturalBehavior.x-2.)<.5&&pre.a>0.){cover=max(cover,clamp(u.naturalPaper.w*.25*rates.x*selection*pre.a,0.,1.));}
+ var deposited=vec4f(color*cover,cover)+pre*(1.-cover);
+ // Experiment r8 toggle (u.bristle2.z), Pigment mixing only: a thin film mixes
+ // as pigment with what shows through it instead of a plain alpha blend.
+ // r11: round tips mix too (Marc wants their light, colored thin edges), driven by the film part only; the tip's
+ // geometric edge then blends the result in as plain alpha, so the outline stays smooth (r10 excluded rounds).
+ if(u.bristle2.z>.5&&u.advanced.y>1.5&&cover>.0001&&cover<.9999){deposited=naturalThinPigment(color,cover,pre,deposited);}
+ if(geometric<1.){deposited=pre+(deposited-pre)*clamp(geometric,0.,1.);}
+ out.color=keepAlpha(deposited,pre);
+ out.height=vec4f(nextHeight);
+ return out;
+}
+// #850 turn fill (GpuSmudge.sweep), Option A. How each point of the tip moves from the real dab that painted last (A) to
+// the one that paints next (B), in document pixels: [0].xy the center's move D, [0].zw the change V across the tip's
+// length (uv.y), [1].xy the change W across its width (uv.x), [1].zw A's direction of travel; [2].x the center's travel
+// along that direction (what B's own deposit is sized for), [2].y the number of fill contacts between A and B, [2].z the
+// cap (NATURAL_TURN_FILL_CAP) and [2].w the straight pass's step (NATURAL_TURN_FILL_PASS) of the r9 cap below.
+@group(2) @binding(0) var<uniform> naturalSweepEnds:array<vec4f,3>;
+// One fill contact between two real dabs: u is A's, with this contact's center and matrix and no smear. A real dab
+// deposits for how far its center moved, but at the outer end of a turn the bristles sweep much further, so the bend
+// gets a few percent of an arm's paint (r7: 8% at 240 px). Each point of the fill deposits only that difference: the
+// point's own slide between A and B along A's direction of travel, less the center's, shared over the fill contacts
+// (r9: the slide along that axis only; a point ahead of the center also moves sideways by turn x its distance, far
+// above the center's half-pixel move, and r8 counted that as deposit on the arms' own flanks and in a band inside the
+// angle). Points that move backward (the inner side of the turn, which the arms already paint) get nothing. r9 cap: a
+// pixel is never raised above a share of what one straight pass of the carried paint leaves there, less what the canvas
+// already holds, so the corner's middle and the arms' flanks (main already full there) get nothing and the pale outer
+// bend gets the gap; the gap is shared over the pair's contacts, so one call cannot overshoot it. It deposits the paint
+// the brush carries (naturalTransfer: the strands as A settled them) the way fsNatural does, with no pickup, reworking
+// or budget, so the paint state stays the real dabs'. Outputs are blend sources: color over (premultiplied), thickness
+// added; every pixel that gets nothing is discarded.
+@fragment fn fsNaturalSweep(@builtin(position) pos:vec4f)->NaturalOutput {
+ var out:NaturalOutput;
+ let pixel=vec2i(floor(pos.xy));let doc=u.tile.xy+pos.xy;
+ if(any(doc<vec2f(0))||any(doc>=u.tile.zw)){discard;}
+ let p=doc-u.centers.xy;let q=vec2f(u.matrix.x*p.x+u.matrix.y*p.y,u.matrix.z*p.x+u.matrix.w*p.y);
+ let uv=q/u.shape.xy+.5;if(any(uv<vec2f(0))||any(uv>vec2f(1))){discard;}
+ let travel=naturalSweepEnds[0].xy+(uv.y-.5)*naturalSweepEnds[0].zw+(uv.x-.5)*naturalSweepEnds[1].xy;
+ let along=dot(travel,naturalSweepEnds[1].zw);
+ if(along<=0.){discard;}
+ let step=min(.5,max(0.,along-naturalSweepEnds[2].x)/(max(1.,naturalSweepEnds[2].y)*max(1.,u.shape.x)));
+ if(step<=0.){discard;}
+ let selection=textureLoad(selectionTex,min(pixel,vec2i(textureDimensions(selectionTex))-1),0).r;
+ if(selection<=0.){discard;}
+ let pre=textureLoad(previousTex,pixel,0);let h=textureLoad(naturalBefore,pixel,0).a;
+ let transfer=naturalTransferAt(uv.y);
+ let rates=naturalRatesStep(uv,h,pre.a,step);
+ let full=naturalSweepEnds[2].z*transfer.a*naturalRatesStep(uv,h,pre.a,naturalSweepEnds[2].w).y;
+ let room=max(0.,min(1.-h,full-h))/max(1.,naturalSweepEnds[2].y);
+ let added=min(room,transfer.a*rates.y*selection);
+ if(added<=0.){discard;}
+ let opticalDepth=added*select(300.,750.,u.natural.x>3.5&&u.natural.y>0.);
+ let optical=select(1.-exp(-opticalDepth),opticalDepth*(1.-.5*opticalDepth),opticalDepth<.001);
+ var cover=optical;var geometric=1.;
+ if(naturalLoadedRound()){
+  let available=smoothstep(.0001,.02,transfer.

@@ -4,18 +4,22 @@ idea: grain-engine
 name: grain-engine
 type: standard
 validates: "Given the forward arc→pixel grain sweep prototype at like-for-like stroke width (reference pink = 134 px inked), when the grain/hair model is evaluated on the studio's Cold Press sheet with the current parameter set, then the candidate reproduces the reference's strand signature (acAlong 0.882 / acAcross −0.127) and holds the artist's visual pick, and the port is costed"
-verdict: OPEN — RECORD ONLY (no new investigation)
+verdict: CLOSED (2026-12-05) — PARTIAL — the strand signature was reached (acAlong/across, accepted params, entry fan); the dry-bristle qualities handed to spike 012
 related: [007, 008, 009, 010]
 tags: [webgl2, acrylic, bristles, strands, grain, forward-sweep, stroke-space, relief, spike-011]
 ---
 
 # Spike 011 — Grain engine
 
-**Status: OPEN — RECORD ONLY (2026-12-04).** This spike records the successor
-to spike 010's stop condition. It does not start a new investigation: the
-prototype, the law, the measurements and the rejected roads are already in
-hand. No agent renders, no image generation, no CPU shader twin, no dev
-server.
+**Status: CLOSED — PARTIAL (2026-12-05).** The forward grain sweep reached the
+artist's reference **strand signature** — the acAlong/across gate at
+like-for-like width, the accepted parameter set and the entry fan — but the
+**dry-bristle qualities** were not reached by this law and are handed to
+**spike 012 (`dry-bristle-hybrid`)** as a new investigation. The accepted base
+is the **committed** prototype at `c4edbcce0` plus `grain-params-1337.json`
+and both checkpoints. The uncommitted ragged-silhouette edit in the working
+tree is an **untested experiment**, not part of the base; it was not evaluated
+and is not carried. No renders, no images, no engine/app changes, no push.
 
 ## What This Validates
 
@@ -46,7 +50,7 @@ That law is **not a result of spike 010**. It is handed to this spike.
 
 | file | what it is |
 |---|---|
-| `prototype.html` | the canonical standalone prototype (67,701 bytes, from `SPECS/bristle-strand-engine/` at 2026-12-04 17:38); self-contained, no dependency, no network, no server. Reference path fixed for this folder (`../009-bristle-strand-engine/reference/reference-pink.png`), absolute fallback and drag-and-drop kept |
+| `prototype.html` | the canonical standalone prototype — the accepted base is the committed blob at `c4edbcce0` (67,681 bytes, sha256 `0ad41e8f…`; the pre-commit SPECS copy was 67,701 bytes); self-contained, no dependency, no network, no server. Reference path fixed for this folder (`../009-bristle-strand-engine/reference/reference-pink.png`), absolute fallback and drag-and-drop kept |
 | `grain-params-1337.json` | a saved working parameter set (15:36 snapshot, seed 1337) — the artist iterates the prototype directly, so the page's live state may be newer |
 | `checkpoints/prototype-accepted-1648.html` | the accepted look before the paper |
 | `checkpoints/prototype-accepted-1655-paper.html` | the accepted look with the Cold Press paper |
@@ -72,9 +76,12 @@ Already recorded, not to be re-derived:
   tooth filter; the per-grain end arc; the per-grain independent undulation
   phase.
 
-## The current correction round (artist-driven)
+## The correction round at handoff (historical)
 
-The artist iterates `prototype.html` directly. The corrections on the table are:
+The artist iterated `prototype.html` directly during the spike. At closure the
+handoff verdict records the entry fan as reached; the remaining dry-bristle
+qualities are carried by spike 012's three axes. The corrections as they stood
+when the spike was opened:
 
 1. the **entry fan** — the reference's left end fans into separated hairs;
 2. the **ragged silhouette** — the prototype's mass is smoother and more
@@ -83,7 +90,9 @@ The artist iterates `prototype.html` directly. The corrections on the table are:
    0.02 vs 0.074).
 
 These are prototype corrections, not engine changes. No agent render is
-produced for them.
+produced for them. At closure the ragged-silhouette working-tree experiment
+(uncommitted, +368/−109 vs the committed blob) is explicitly **not** part of
+the accepted base and was not evaluated.
 
 ## Scope guards
 
@@ -133,12 +142,27 @@ must not be re-derived.
 
 ## Results
 
-No new results. The inherited prototype state is automated-ready: its metrics
-are computed with the in-page port of `probe/measure-band.mjs`, and the
-artist's visual pick is the gate. The latest recorded run reads acAcross −0.106
-against the reference's −0.127 (the per-dab candidate read +0.003); the
-fine-contrast `hp3Std` is deliberately below the reference's because matching
-it reintroduces the moiré (`GRAIN-ENGINE-PROOF.md` §5). These numbers are
-inherited evidence, not a 011 result.
+**Verdict (2026-12-05): CLOSED — PARTIAL.** The handoff verdict records that
+the forward grain sweep **reached the reference's strand signature** — the
+acAlong/across gate at like-for-like width (recorded prototype runs acAlong
+0.831–0.838 / acAcross −0.135…−0.106 vs the reference's 0.882 / −0.127; the
+per-dab candidate read +0.003), the accepted parameter set and the entry fan.
+The **dry-bristle qualities** did not arrive through this law and are handed to
+**spike 012 (`dry-bristle-hybrid`)** as a new investigation.
 
-No shipped change. No push.
+- **Accepted base, frozen:** the committed prototype at `c4edbcce0`
+  (`prototype.html`, 67,681 bytes, sha256 `0ad41e8f…`),
+  `grain-params-1337.json` (sha256 `d05647da…`), and both checkpoints
+  (`prototype-accepted-1648.html`, sha256 `403d807f…`;
+  `prototype-accepted-1655-paper.html`, sha256 `63bdeb39…`).
+- **Not part of the base:** the uncommitted ragged-silhouette edit in
+  `011-grain-engine/prototype.html` (working tree, +368/−109 vs the committed
+  blob) is an untested experiment — not evaluated, not copied into 012, and
+  not to be treated as accepted.
+- The working successor copy moves to `012-dry-bristle-hybrid/prototype.html`,
+  generated from the committed blob, not from the working tree. 011 keeps the
+  frozen record.
+- The inherited prototype's fine-contrast `hp3Std` stays deliberately below the
+  reference's: matching it reintroduces the moiré (`GRAIN-ENGINE-PROOF.md` §5).
+
+No renders, no images, no engine/app changes, no shipped change. No push.

@@ -1,0 +1,29 @@
+abel:"Normal"},{id:"darken",label:"Darken"},{id:"multiply",label:"Multiply"},{id:"color-burn",label:"Color Burn"},{id:"lighten",label:"Lighten"},{id:"screen",la
+bel:"Screen"},{id:"color-dodge",label:"Color Dodge"},{id:"overlay",label:"Overlay"},{id:"soft-light",label:"Soft Light"},{id:"hard-light",label:"Hard Light"},{i
+d:"difference",label:"Difference"},{id:"exclusion",label:"Exclusion"},{id:"hue",label:"Hue"},{id:"saturation",label:"Saturation"},{id:"color",label:"Color"},{id
+:"luminosity",label:"Luminosity"},{id:"linear-burn",label:"Linear Burn"},{id:"linear-dodge",label:"Linear Dodge"},{id:"darker-color",label:"Darker Color"},{id:"
+lighter-color",label:"Lighter Color"},{id:"vivid-light",label:"Vivid Light"},{id:"linear-light",label:"Linear Light"},{id:"pin-light",label:"Pin Light"},{id:"ha
+rd-mix",label:"Hard Mix"},{id:"subtract",label:"Subtract"},{id:"divide",label:"Divide"}];function Pr(t){return t==="normal"?"source-over":t}const Re=(t,e)=>(t%e
++e)%e;function Ia(t,e){const n=[],r=Math.floor(t.x/e.w),o=Math.ceil((t.x+t.w)/e.w)-1,a=Math.floor(t.y/e.h),A=Math.ceil((t.y+t.h)/e.h)-1;if((o-r+1)*(A-a+1)>4096)
+throw Error("Periodic effect region exceeds its bounded copy budget");for(let s=a;s<=A;s++)for(let i=r;i<=o;i++){const h=i*e.w,l=s*e.h,f=Pa({...t,x:t.x-h,y:t.y-
+l},e.w,e.h);f&&n.push({x:h,y:l,rect:f})}return n}const Er=t=>!1,Ir={heightScale:5,shadowLift:2.1,shadowSoft:.5,contact:1.5,aoRadius:1,fill:.55,shadowGain:1,spec
+Gain:4,cavity:.2,classicCone:.4,studioLocal:1,studioContrast:1,loadVar:.6,alongVar:.6,dryVar:.4,specTight:.8,selfTint:.3,sss:1.2,speedStretch:3,speedFast:2e3,th
+inPigment:1,blendKeep:97,stainBlend:.5,fillTooth:.5,roundFilm:.35};function Cn(){const t=globalThis.__naturalLook;return t?{...Ir,...t}:Ir}const Ha=()=>({en
+abled:!0,depth:24,azimuth:135,elevation:45,strength:70,gloss:30}),Ca=t=>Math.max(0,Math.min(1,((t.shadowReach??48)-4)/124)),Ge=t=>4+252*Ca(t)**2,Hr=t=>1,Ne=t=>{
+const e=Math.max(0,Math.min(1,(t.softness??60)/100));return e+7*e**3},Qa=t=>{const e=(t.model==="studio"||t.look===2)&&t.shadows!==!1?Ge(t):2;return t.look===2?
+Math.max(e,10*Math.max(.25,Cn().aoRadius)):e},Qn=t=>Math.max(0,Math.min(1,(t.shadowIntensity??100)/100));function Cr(t){const e=t.azimuth*Math.PI/180,n=t.elevat
+ion*Math.PI/180;return[Math.cos(e)*Math.cos(n),-Math.sin(e)*Math.cos(n),Math.sin(n)]}function Oa(t,e,n){const r=Cr(n),o=-t*n.depth,a=-e*n.depth,A=1/Math.hypot(o
+,a,1),s=Math.max(0,(o*r[0]+a*r[1]+r[2])*A),i=[r[0],r[1],r[2]+1],h=1/Math.hypot(...i),l=12+n.gloss*.7,f=Math.max(0,(o*i[0]+a*i[1]+i[2])*A*h)**l,u=(i[2]*h)**l;ret
+urn[1+n.strength/100*(s-r[2]),n.strength/100*n.gloss/100*.32*(f-u)]}const Ya=t=>{const e=Math.hypot(...t)||1;return t.map(n=>n/e)};function Qr(t){const e=Math.m
+ax(0,Math.min(1,(t-50)/50));return 1+7*e*e}const qe=(()=>{const n=[];for(let r=0;r<64;r++)for(let o=0;o<128;o++){const a=((o+.5)/128-.5)*2*Math.PI,A=(r+.5)/64*M
+ath.PI,s=Math.sin(a)*Math.sin(A),i=-Math.cos(A),h=Math.cos(a)*Math.sin(A),l=(d,p,g,b)=>h>0?Math.exp(-(((s/h-d)/g)**8)-((i/h-p)/b)**8):0,f=l(-.85,-.65,.32,.65)*6
+,u=l(.85,-.15,.25,.5)*2.2,c=l(0,-1.6,.9,.22)*3;n.push(.06+f+u*.9+c,.06+f*.97+u*.97+c,.06+f*.92+u+c)}return{name:"softbox studio",hdr:!0,w:128,h:64,rgb:n}})
+(),Or=new WeakMap;function On(t=qe){const e=Or.get(t);if(e)return e;const n=Array.from({length:8},()=>({dir:[0,0,0],rgb:[0,0,0],energy:0}));for(let i=0;i<t.h;i+
++)for(let h=0;h<t.w;h++){const l=(i+.5)/t.h*Math.PI,f=((h+.5)/t.w-.5)*2*Math.PI,u=[Math.sin(f)*Math.sin(l),-Math.cos(l),Math.cos(f)*Math.sin(l)];if(u[2]<=.02)co
+ntinue;const c=(Math.atan2(u[1],u[0])+2*Math.PI)%(2*Math.PI),d=n[Math.min(3,Math.floor(c/(Math.PI/2)))+(u[2]>.65?4:0)],p=(i*t.w+h)*3,g=Math.sin(l)*2*Math.PI*Mat
+h.PI/(t.w*t.h),b=(t.rgb[p]*.2126+t.rgb[p+1]*.7152+t.rgb[p+2]*.0722)*g;d.energy+=b;for(let w=0;w<3;w++)d.dir[w]+=u[w]*b,d.rgb[w]+=t.rgb[p+w]*g}const r=n.map(i=>(
+{dir:Ya(i.dir),rgb:i.rgb,spread:Math.sqrt(Math.max(4e-4,2*(1-Math.hypot(...i.dir)/Math.max(1e-9,i.energy))))})),o=[0,0,0];for(const i of r)for(let h=0;h<3;h++)o
+[h]+=i.rgb[h]*i.dir[2];const a=Math.max(.001,o[0]*.2126+o[1]*.7152+o[2]*.0722);for(const i of r)i.rgb=i.rgb.map(h=>h/a);for(let i=0;i<3;i++)o[i]/=a;const A=[{w:
+t.w,h:t.h,rgb:t.rgb.map(i=>Math.min(65504,i/a))}];for(;A.at(-1).w>1||A.at(-1).h>1;){const i=A.at(-1),h=Math.max(1,i.w>>1),l=Math.max(1,i.h>>1),f=[];for(let u=0;
+u<l;u++)for(let c=0;c<h;c++)for(let d=0;d<3;d++){let p=0;for(let g=0;g<2;g++)for(let b=0;b<2;b++)p+=i.rgb[(Math.min(i.h-1,u*2+g)*i.w+Math.min(i.w-1,c*2+b))*3+d]
+;f.push(p/4)}A.push(

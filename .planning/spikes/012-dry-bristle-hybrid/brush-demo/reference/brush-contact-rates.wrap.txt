@@ -1,0 +1,160 @@
+ntact(p);
+}
+fn naturalFirmPressure()->f32 {
+ let pressure=clamp(u.naturalMore.y,0.,1.);
+ // A large fresh load used to sit behind the same 20% pressure threshold,
+ // then rapidly fill the paper valleys. Start releasing that load earlier,
+ // with a gentler initial slope, instead of shortening the usable ramp.
+ // Low loads, empty blending and Round retain their existing response.
+ let heavy=select(smoothstep(.45,1.,u.natural.y),0.,u.naturalBehavior.y>.5);
+ if(heavy<=0.){return clamp((pressure-.2)/.8,0.,1.);}
+ let start=.2*(1.-heavy);
+ return pow(clamp((pressure-start)/(1.-start),0.,1.),1.+.65*heavy);
+}
+fn naturalReleaseRate()->f32 {
+ // A textured tip presses its load down when stationary. In sliding contact,
+ // Pickup & drag holds more of that load on the brush and releases a thin
+ // film over distance instead of printing a full wet stamp at every step.
+ // Firm pressure squeezes the carried load onto the support again: at full
+ // pressure the sampled tip reaches the pre-thin-film release rate. Body
+ // controls deposited quantity, not just how much old paint is picked up.
+ let sliding=u.paperSettings.w>.5;
+ var firm=select(0.,naturalFirmPressure(),u.natural.y>=.001);
+ if(naturalBlendOn()){firm=abs(u.naturalWork.w)*naturalFirmPressure();}
+ // Interpolate release multiplicatively. A linear ramp in paint quantity
+ // saturated optical coverage halfway through the useful pressure range.
+ let held=.04+.96*pow(1.-u.natural.w,3.);
+ let slide=select(1.,select(held,pow(held,1.-firm),firm>0.),sliding);
+ let compression=select(mix(1.,2.5,firm),1.,sliding);
+ return mix(.24,.04,u.naturalMore.w)*slide*mix(.2,1.,u.natural.z)*compression;
+}
+fn naturalRates(uv:vec2f,h:f32,coverage:f32)->vec2f {return naturalRatesStep(uv,h,coverage,max(0.,u.naturalMore.z));}
+// The rates for a given step (travel over the tip width): a real dab's own (naturalRates), or a #850 turn fill's share.
+fn naturalRatesStep(uv:vec2f,h:f32,coverage:f32,step:f32)->vec2f {
+ let footprint=naturalContact(uv);
+ let dry=naturalDryContact(uv,h,coverage);
+ // A bristle skimming a fiber can release a short film into its wake instead
+ // of printing the identical canvas mask at every dab. The same rates drive
+ // native pixels and the reservoir, so the trail spends carried material.
+ let contact=footprint*max(dry,naturalFiberDrag(uv,footprint))*clamp(min(u.shape.z,u.shape.w),0.,1.);
+ let viscosity=u.natural.z;
+ let family=select(select(1.6,5.,abs(u.natural.x-3.)<.1),2.6,u.natural.x>3.5);
+ var pressure=select(1.,pow(clamp(u.naturalMore.y/.7,0.,1.5),2.5),u.natural.y<.001);
+ if(naturalBlendOn()){pressure=naturalBlendPressure(abs(u.naturalWork.w),u.naturalMore.y);}
+ let scoop=1.-exp(-contact*step*u.natural.w*mix(9.,4.,viscosity)*family*pressure);
+ var release=(1.-exp(-contact*step*naturalReleaseRate()*pressure*naturalProfile(naturalCoord(uv).y,u.waterCoat.z+uv.x-.5)))*naturalBristleRelease(naturalCoord(u
+v).y,u.waterCoat.z+uv.x-.5);
+ if(naturalBlendOn()){release=naturalBlendRelease(release,abs(u.naturalWork.w),contact,step,pressure);}
+ // Paint mode keeps old pigment out of the carried color. Directional surface
+ // reshaping below can still move its relief without consuming that pigment.
+ return vec2f(select(clamp(scoop,0.,.9),0.,u.naturalBehavior.x>.5&&u.naturalBehavior.x<1.5),clamp(release,0.,.9));
+}
+struct NaturalReservoir { @location(0) carry:vec4f, @location(1) deposit:vec4f };
+struct NaturalSample { color:vec4f, height:f32, coverage:f32 };
+fn naturalDocumentPoint(uv:vec2f)->vec2f {
+ let q=(uv-.5)*u.shape.xy;let det=u.matrix.x*u.matrix.w-u.matrix.y*u.matrix.z;
+ return u.centers.xy+vec2f(u.matrix.w*q.x-u.matrix.y*q.y,-u.matrix.z*q.x+u.matrix.x*q.y)/det;
+}
+fn naturalGrainHash(cell:vec2f)->f32 {
+ // Integer avalanche avoids the diagonal correlations/precision loss of a
+ // sine hash over large document coordinates. Negative coordinates are valid.
+ var n=(bitcast<u32>(i32(cell.x))*0x9e3779b9u)^(bitcast<u32>(i32(cell.y))*0x85ebca6bu);
+ n=(n^(n>>16u))*0x7feb352du;n=(n^(n>>15u))*0x846ca68bu;n=n^(n>>16u);
+ return f32(n>>8u)/16777216.;
+}
+fn naturalTooth(p:vec2f)->f32 {
+ let cell=floor(p);let f=fract(p);let t=f*f*(3.-2.*f);
+ let a=naturalGrainHash(cell);
+ let b=naturalGrainHash(cell+vec2f(1.,0.));
+ let c=naturalGrainHash(cell+vec2f(0.,1.));
+ let d=naturalGrainHash(cell+vec2f(1.,1.));
+ return mix(mix(a,b,t.x),mix(c,d,t.x),t.y);
+}
+fn naturalDryContact(uv:vec2f,h:f32,coverage:f32)->f32 {
+ // Loaded round bristles land as a wet point. Pressure changes its area;
+ // paper tooth must not turn that solid point into a transparent dry wash.
+ // Empty blending contacts and every Flat brush keep the tooth model below.
+ if(naturalLoadedRound()){return 1.;}
+ // Contact is with the exposed surface, not a paper pattern projected through
+ // it. Opaque pigment can remain after a thin film loses mobile thickness,
+ // especially with Round contact. Coverage still buries the canvas then.
+ // Legacy opaque Background pixels represent the support itself, so they
+ // retain height-based burial. Neither route changes transferable quantity.
+ // Use the same surface in the reservoir and native deposition passes.
+ let buried=max(smoothstep(.002,.02,max(0.,h)),smoothstep(.05,.98,coverage)*u.paperContact.z);
+ if(buried>=1.){return 1.;}
+ // waterCoat.y is dry contact only in the natural pipeline. Other engines
+ // retain their original water-load meaning. Paper and brush dryness are
+ // separate contributions: a paper floor must not swallow the dry slider.
+ let dry=u.waterCoat.y;
+ // A pressed sampled tip can reach the support. Its moving contact skims the
+ // tooth instead; the initial imprint is resolved when movement starts.
+ let pressed=u.paperSettings.w<-.5;
+ let dryPress=smoothstep(.3,1.,dry);
+ let pressure=clamp(u.naturalMore.y,0.,1.);
+ let peakTouch=(1.-smoothstep(.15,1.,pressure))*select(0.,1.,u.paperContact.x>0.);
+ if(pressed&&dryPress<=0.&&peakTouch<=0.){return 1.;}
+ if(u.paperSettings.x>.5){
+  let dc=naturalDocumentPoint(uv);
+  let lod=max(0.,log2(f32(textureDimensions(paperTexture).x)/min(u.paperFrame.z,u.paperFrame.w)));
+  let tooth=textureSampleLevel(paperTexture,patternSampler,(dc+u.paperFrame.xy)/u.paperFrame.zw,lod).r;
+  let amount=clamp(u.paperSettings.y/.65*u.paperSettings.z/.8,0.,2.);
+  if(amount<=0.){return 1.;}
+  // A light brush catches paper peaks. Compression of a loaded brush reaches
+  // into the valleys; existing paint also fills them on subsequent passes.
+  // Keep the top fibers reachable even at maximum depth/contact.
+  // Anchor at the accepted 30% contact. Previously max(dry*...,paperFloor)
+  // made almost the entire slider identical, particularly with mouse input.
+  // Brush dryness raises the contact plane even on gently textured paper.
+  let threshold=clamp(amount*(.54-.20*pressure)+(dry-.3)*(.65-.25*pressure),0.,.78);
+  // A separate light-touch plane selects the highest fibers of an authored
+  // map. Pressure lowers it smoothly across the whole range; at full pressure
+  // the accepted contact/deposition is unchanged. Zero retains the old band.
+  let peaks=peakTouch*min(1.,amount);
+  let cutoff=max(threshold,clamp(u.paperContact.x,0.,1.));
+  let width=mix(.002,.20,clamp(u.paperContact.y,0.,1.));
+  let low=mix(threshold-.09,clamp(cutoff-width*.5,0.,.999),peaks);
+  let high=mix(threshold+.12,min(1.,cutoff+width*.5),peaks);
+  let contact=smoothstep(low,high,tooth+min(.65,max(0.,h)*12.));
+  let loadedContact=select(contact,mix(contact,1.,naturalFirmPressure()*.96*(1.-exp(-u.natural.y/.05))),u.natural.y>=.001);
+  return mix(max(select(loadedContact,mix(1.,loadedContact,max(dryPress,peaks)),pressed),naturalWorkedTooth()),1.,buried);
+ }
+ if(dry<=0.){return 1.;}
+ // Surface tooth stays in document space across dabs, rotations and tile
+ // boundaries. Firm pressure or a filled paint valley restores contact.
+ let dc=naturalDocumentPoint(uv);
+ let tooth=.72*naturalTooth(dc/3.2)+.28*naturalTooth(dc/11.3+vec2f(19.7,4.3));
+ let threshold=dry*(.86-.5*clamp(u.naturalMore.y,0.,1.));
+ let contact=smoothstep(threshold-.07,threshold+.10,tooth+min(.3,max(0.,h)*8.));
+ let loadedContact=select(contact,mix(contact,1.,naturalFirmPressure()*.96*(1.-exp(-u.natural.y/.05))),u.natural.y>=.001);
+ return mix(max(select(loadedContact,mix(1.,loadedContact,dryPress),pressed),naturalWorkedTooth()),1.,buried);
+}
+// r9 Work into canvas (u.naturalWork.x): a blend-only brush also reaches into the
+// canvas tooth, at a rate that grows with pressure. Paint it carries settles in the
+// pits, and once a pit holds paint its coverage buries the tooth, so repeated
+// blending fills the pits instead of leaving white dots. 0 = r8.
+fn naturalWorkedTooth()->f32 {
+ if(u.naturalWork.x<=0.||abs(u.naturalBehavior.x-2.)>=.5){return 0.;}
+ return clamp(u.naturalWork.x*(.25+.75*clamp(u.naturalMore.y,0.,1.)),0.,1.);
+}
+fn naturalSample(uv:vec2f)->NaturalSample {
+ let dc=naturalDocumentPoint(uv);
+ let canvasUV=(dc-u.pickup.xy)/u.pickup.zw;
+ // Mask native source taps before filtering, including fractional selection
+ // edges. Multiplying a filtered color by a filtered mask leaks outside color.
+ let samplePoint=canvasUV*vec2f(textureDimensions(naturalHeight))-.5;
+ let base=vec2i(floor(samplePoint));let part=fract(samplePoint);
+ var height=0.;var coverage=0.;var picked=vec4f(0.);
+ for(var iy=0;iy<2;iy++){for(var ix=0;ix<2;ix++){
+  let pixel=clamp(base+vec2i(ix,iy),vec2i(0),vec2i(textureDimensions(naturalHeight))-1);
+  let color=textureLoad(pickupTex,pixel,0);
+  let clip=textureLoad(naturalSelection,pixel,0).r*select(1.,color.a,u.reservoir.w>.5);
+  let bilinear=select(1.-part.x,part.x,ix==1)*select(1.-part.y,part.y,iy==1);
+  let weight=bilinear*clip;
+  // Selection limits material transfer, not the underlying surface coverage.
+  coverage+=color.a*bilinear;
+  height+=clamp(textureLoad(naturalHeight,pixel,0).a,0.,1.)*weight;picked+=color*weight;
+ }}
+ var sample:NaturalSample;sample.color=picked;sample.height=height;sample.coverage=coverage;return sample;
+}
+fn naturalFiberDrag

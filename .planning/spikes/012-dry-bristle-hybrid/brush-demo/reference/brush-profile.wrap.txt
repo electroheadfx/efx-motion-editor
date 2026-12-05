@@ -1,0 +1,115 @@
+elect(0.,1.,b.r>=0.);
+ return vec4f((a.rgb*near+b.rgb*far)/max(near+far,.000001),near+far);
+}
+fn naturalStoredHeight(value:f32)->f32 {
+ // A half-float height tile must never round a returned film upward into
+ // more transferable paint. That tiny surplus is picked up again on the
+ // next lap and can compound for thousands of contacts. Round toward zero
+ // at the material storage boundary; albedo/staining remains independent.
+ let bits=pack2x16float(vec2f(clamp(value,0.,1.),0.))&65535u;
+ let rounded=unpack2x16float(bits).x;
+ return unpack2x16float(select(bits,bits-1u,bits>0u&&rounded>value)).x;
+}
+fn naturalLoadedRound()->bool {return u.naturalBehavior.y>.5&&u.natural.y>0.;}
+fn naturalContactPixel()->vec2f {
+ let span=2.*vec2f(abs(u.matrix.x)+abs(u.matrix.y),abs(u.matrix.z)+abs(u.matrix.w))/max(vec2f(1.),u.shape.xy);
+ if(u.waterBrush.x>.5){return span;}
+ let knife=abs(u.natural.x-3.)<.1;
+ return span/vec2f(select(.3,.24,knife),select(1.,.01+.39*clamp(u.naturalMore.y,0.,1.),knife));
+}
+fn naturalRoundRadius()->f32 {
+ // Keep fine-to-wide travel close to linear; only the firmest end opens the
+ // corners of a square tip. sqrt(2)*p^.65 reached full width around 59%.
+ let pressure=clamp(u.naturalMore.y,0.,1.);
+ return pressure+.414214*pow(pressure,12.);
+}
+fn naturalRoundContact(p:vec2f)->f32 {
+ // Reveal existing bristles, never shrink/resample the entire tip. At full
+ // pressure the complete authored mask and the accepted flat result survive.
+ if(u.naturalBehavior.y<.5||u.naturalMore.y>=1.){return 1.;}
+ if(u.naturalMore.y<=0.){return 0.;}
+ let radius=naturalRoundRadius();
+ if(naturalLoadedRound()){
+  let edge=max(.0001,length(naturalContactPixel())*.5);
+  return 1.-smoothstep(radius-edge,radius+edge,length(p));
+ }
+ let edge=min(.06,max(.008,radius*.12));
+ return 1.-smoothstep(max(0.,radius-edge),radius,length(p));
+}
+fn naturalCoord(uv:vec2f)->vec2f {
+ let p=(uv-.5)*2.;let pressure=clamp(u.naturalMore.y,.01,1.);
+ let knife=abs(u.natural.x-3.)<.1;
+ let width=select(select(.62+.38*sqrt(pressure),1.,u.naturalBehavior.y>.5),.01+.39*pressure,knife);
+ return vec2f(p.x/select(.3,.24,knife),p.y/width);
+}
+fn naturalHash(n:f32)->f32 {return fract(sin(n*127.1+19.7)*43758.5453);}
+// Natural Paint look experiment: each bristle carries its own paint. u.bristle =
+// (stroke seed, start-load variation, variation along the stroke, dry-out spread).
+// All three amounts at 0 leave every factor exactly 1 (the accepted deposit).
+// Zero Bristle detail also disables per-strand load and release differences.
+// Positive detail keeps the existing speed-stretched variation unchanged.
+fn naturalBristleOn()->bool {return u.naturalMore.x>0.&&dot(u.bristle.yzw,vec3f(1.))>0.&&abs(u.natural.x-3.)>=.1;}
+fn naturalStrandCount()->f32 {return select(mix(16.,92.,u.naturalMore.x),mix(56.,92.,u.naturalMore.x),u.natural.x>3.5);}
+fn naturalStrandId(y:f32)->f32 {return floor((y*.5+.5)*naturalStrandCount());}
+// r7: smooth value noise in -1..1, so variation never jumps or punches holes.
+// Lattice values use an exact integer hash: a float sin hash can give a shared
+// corner two different values from neighboring cells (rounding), which drew a
+// vertical seam across every striation where the stroke crossed a cell edge.
+fn naturalLattice(ix:f32,iy:f32,salt:f32)->f32 {
+ var h=(bitcast<u32>(i32(ix))*1597334677u)^(bitcast<u32>(i32(iy))*3812015801u)^(u32(salt*97.)*2246822519u);
+ h=(h^(h>>16u))*2246822519u;h=(h^(h>>13u))*3266489917u;h=h^(h>>16u);
+ return f32(h>>8u)/16777216.;
+}
+fn naturalNoise1(x:f32,salt:f32)->f32 {let i=floor(x);let f=fract(x);let t=f*f*(3.-2.*f);return mix(naturalLattice(i,0.,salt),naturalLattice(i+1.,0.,salt),t)*2.
+-1.;}
+fn naturalNoise2(p:vec2f,salt:f32)->f32 {
+ let i=floor(p);let f=fract(p);let t=f*f*(3.-2.*f);
+ return mix(mix(naturalLattice(i.x,i.y,salt),naturalLattice(i.x+1.,i.y,salt),t.x),mix(naturalLattice(i.x,i.y+1.,salt),naturalLattice(i.x+1.,i.y+1.,salt),t.x),t.
+y)*2.-1.;
+}
+// Variation field for strand id at arc (brush widths along the stroke): a trend
+// shared by neighboring bristles (about 5 cells across the brush) that changes
+// slowly along the stroke, plus a smaller slow part of the bristle's own.
+fn naturalBristleField(id:f32,arc:f32,salt:f32)->f32 {
+ let across=(id+.5)/naturalStrandCount();let seed=u.bristle.x*.37+salt;
+ return .65*naturalNoise2(vec2f(across*5.,arc*.6),seed)+.35*naturalNoise1(arc*.8,id*3.71+seed+50.);
+}
+// r8: Marc preferred r6's bristle variation, so the r6 model is back (per-bristle
+// load, two waves along the stroke, per-bristle release speed). Floors only act
+// at strong settings (load and drift .4, release .35), so the r6 start values are
+// unchanged while near-1 settings no longer punch oval holes.
+// Paint loaded on this bristle at the stroke start (mean about 1).
+fn naturalBristleStart(y:f32)->f32 {
+ if(!naturalBristleOn()){return 1.;}
+ return max(.4,1.+u.bristle.y*.9*(2.*naturalHash(naturalStrandId(y)+u.bristle.x+3.1)-1.));
+}
+// Smooth drift along the stroke: two incommensurate waves per bristle. r8: the
+// waves run on a speed-stretched arc (u.bristle2 = stretched arc at this dab,
+// stretch factor), so fast strokes draw longer oscillations; stretch 1 is r6.
+fn naturalBristleDrift(id:f32,arc:f32)->f32 {
+ if(!naturalBristleOn()){return 1.;}
+ let a=u.bristle2.x+(arc-u.waterCoat.z)/max(1.,u.bristle2.y);
+ let s=id+u.bristle.x;let f1=.8+1.6*naturalHash(s+5.3);let f2=2.3+3.1*naturalHash(s+7.9);
+ let drift=.62*sin(a*f1+6.283*naturalHash(s+11.2))+.38*sin(a*f2+6.283*naturalHash(s+13.7));
+ return max(.4,1.+u.bristle.z*drift);
+}
+// r6 dry-out: no separate thinning factor (kept for the profile call).
+fn naturalBristleDry(id:f32,arc:f32)->f32 {return 1.;}
+// Release multiplier: the drift times a per-bristle release speed, so some
+// bristles give up their paint and run dry sooner (r6), never below .35.
+fn naturalBristleRelease(y:f32,arc:f32)->f32 {
+ if(!naturalBristleOn()){return 1.;}
+ let id=naturalStrandId(y);
+ return max(.35,naturalBristleDrift(id,arc)*(1.+u.bristle.w*2.5*pow(naturalHash(id+u.bristle.x+17.3),2.)));
+}
+// Experiment r8: what shows through a thin film is this layer's paint over the
+// document paper (u.naturalPaper.rgb). Mix the film into it as pigment by its
+// cover (the reservoir's mix), then choose the smallest layer alpha, at least the
+// plain one, whose color composites over the paper to exactly that mix. A plain
+// film of the same alpha cannot show a mix more saturated than the paper allows,
+// so alpha rises where needed. Exact over the paper; close over other layers.
+fn naturalThinPigment(color:vec3f,cover:f32,pre:vec4f,plain:vec4f)->vec4f {
+ let paper=clamp(u.naturalPaper.rgb,vec3f(0.),vec3f(1.));
+ let below=clamp(pre.rgb+paper*(1.-pre.a),vec3f(0.),vec3f(1.));
+ let mixed=clamp(wetMix(vec4f(below,1.),vec4f(color,1.),cover,u.advanced.y).rgb,vec3f(0.),vec3f(1.));
+ let need=select(vec3f(0.),vec3f(1.)-mixed/max(paper,vec3f(.0001)),paper>vec3f(

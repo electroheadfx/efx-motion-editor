@@ -1,0 +1,88 @@
+mix more saturated than the paper allows,
+// so alpha rises where needed. Exact over the paper; close over other layers.
+fn naturalThinPigment(color:vec3f,cover:f32,pre:vec4f,plain:vec4f)->vec4f {
+ let paper=clamp(u.naturalPaper.rgb,vec3f(0.),vec3f(1.));
+ let below=clamp(pre.rgb+paper*(1.-pre.a),vec3f(0.),vec3f(1.));
+ let mixed=clamp(wetMix(vec4f(below,1.),vec4f(color,1.),cover,u.advanced.y).rgb,vec3f(0.),vec3f(1.));
+ let need=select(vec3f(0.),vec3f(1.)-mixed/max(paper,vec3f(.0001)),paper>vec3f(.0001));
+ let a=clamp(max(plain.a,max(need.r,max(need.g,need.b))),0.,1.);
+ return vec4f(clamp(mixed-paper*(1.-a),vec3f(0.),vec3f(a)),a);
+}
+// r10: with the thin pigment mix on (Pigment mixing), pickup reads a partly covered pixel as it is seen over the
+// paper. Thin paint is stored un-composited, far more saturated than shown; picking that up fed back into every
+// blend pass and drifted thin purple toward blue and cyan (Marc 2026-10-08). Otherwise the stored color, as before.
+fn naturalSeenColor(c:vec4f)->vec3f {
+ if(u.bristle2.z>.5&&u.advanced.y>1.5&&c.a<.999){return clamp(c.rgb+clamp(u.naturalPaper.rgb,vec3f(0.),vec3f(1.))*(1.-c.a),vec3f(0.),vec3f(1.));}
+ return c.rgb/max(c.a,.000001);
+}
+fn naturalFiberOffset(y:f32)->f32 {
+ if(abs(u.natural.x-3.)<.1||u.natural.x>3.5){return 0.;}
+ let strand=floor((y*.5+.5)*mix(16.,92.,u.naturalMore.x));
+ return (naturalHash(strand+211.)-.5)*.55*u.naturalMore.x;
+}
+fn naturalProfile(y:f32,arc:f32)->f32 {
+ if(abs(u.natural.x-3.)<.1){return 2.8*pow(clamp((1.-y)*.5,0.,1.),.85)+.08;}
+ let count=select(mix(16.,92.,u.naturalMore.x),mix(56.,92.,u.naturalMore.x),u.natural.x>3.5);let strand=(y*.5+.5)*count;
+ let spread=select(.62+.38*sqrt(clamp(u.naturalMore.y,.01,1.)),1.,u.naturalBehavior.y>.5);
+ let pixelSpan=count*(abs(u.matrix.z)+abs(u.matrix.w))/max(1.,u.shape.y*spread);
+ let resolved=1.-smoothstep(.75,1.5,pixelSpan);
+ var ridge=0.;
+ for(var k=-1;k<=1;k++){
+  let id=floor(strand)+f32(k);let r=naturalHash(id);
+  // Evaluate along the actual surface point, not at the dab center. Overlapping
+  // contacts then see the same fiber phase instead of stamping diagonal waves.
+  let phase=arc*(.7+naturalHash(id+91.)*1.1);
+  let carried=naturalBristleDrift(id,arc);
+  let center=id+.2+.6*r+.13*sin(phase+id*2.13)+.12*sin(phase*.37+id*.9);let baseWidth=(.12+.3*naturalHash(id+43.))*clamp(.6+.4*carried,.4,1.6);
+  // Integrate subpixel fibers approximately over the destination pixel. The
+  // width/amplitude pair preserves their area and avoids sparkling ridges.
+  let width=sqrt(baseWidth*baseWidth+pixelSpan*pixelSpan/6.);
+  let wave=.9+.16*sin(phase*.7+id*1.77)+.06*sin(phase*1.9+id*4.3);
+  ridge+=exp(-pow((strand-center)/width,2.))*(baseWidth/width)*(.45+1.8*naturalHash(id+71.))*wave*carried;
+ }
+ let bristles=mix(1.,.12+ridge,u.naturalMore.x*resolved);
+ let filmDetail=pow(u.naturalMore.x,.65)*resolved;
+ // Thinness scales quantity; it need not erase the transverse fiber relief.
+ // Normalize the expected strand integral so detail does not change loading.
+ let film=.095*mix(1.,.12+ridge,filmDetail)/(1.-.298*filmDetail);
+ var profile=select(bristles,film,u.natural.x>3.5);
+ if(u.waterBrush.x<.5&&u.naturalBehavior.y<.5&&u.natural.x<2.5){
+  // A loaded flat brush leaves rounded shoulders, which build with repeated
+  // passes. Redistribute the carried film toward those shoulders rather than
+  // adding decorative height outside the material budget or tip footprint.
+  let shoulder=exp(-pow((abs(y)-.86)/.085,2.));
+  let body=3.*smoothstep(.45,1.,u.natural.y)*pow(clamp(u.naturalMore.y,0.,1.),1.5)*u.natural.z;
+  profile*=(1.+body*shoulder)/(1.+.15*body);
+ }
+ return profile;
+}
+fn naturalContact(uv:vec2f)->f32 {
+ if(u.waterBrush.x>.5){
+  let spread=select(.62+.38*sqrt(clamp(u.naturalMore.y,.01,1.)),1.,u.naturalBehavior.y>.5);
+  let tipUV=vec2f(uv.x,(uv.y-.5)/spread+.5);
+  if(any(tipUV<vec2f(0))||any(tipUV>vec2f(1))){return 0.;}
+  return textureSampleLevel(tipTex,linearSampler,u.nozzle.xy+tipUV*u.nozzle.zw,0.).a*naturalRoundContact((tipUV-.5)*2.);
+ }
+ let p=naturalCoord(uv);
+ // A smooth longitudinal footprint integrates without a repeated dab edge.
+ // Only the transverse profile carries the fine bristle structure.
+ let x=p.x-naturalFiberOffset(p.y);
+ let roundEnd=select(1.,max(.55,1.-.45*p.y*p.y),abs(u.natural.x-3.)<.1);
+ let end=clamp(1.-x*x/roundEnd,0.,1.);
+ return end*end*(1.-smoothstep(.94,1.,abs(p.y)))/sqrt(roundEnd)*naturalRoundContact(p);
+}
+fn naturalOpaqueContact(uv:vec2f)->f32 {
+ // Tip alpha is geometric coverage (including authored holes/edge AA), not
+ // the optical density of the deposited film. Keep the solid interior solid.
+ if(u.waterBrush.x>.5){return naturalContact(uv);}
+ let p=naturalCoord(uv);let x=p.x-naturalFiberOffset(p.y);
+ let radius=sqrt(select(1.,max(.55,1.-.45*p.y*p.y),abs(u.natural.x-3.)<.1));
+ let pixel=naturalContactPixel();
+ let along=1.-smoothstep(max(0.,radius-pixel.x),radius,abs(x));
+ let across=1.-smoothstep(max(0.,1.-pixel.y),1.,abs(p.y));
+ return along*across*naturalRoundContact(p);
+}
+fn naturalFirmPressure()->f32 {
+ let pressure=clamp(u.naturalMore.y,0.,1.);
+ // A large fresh load used to sit behind the same 20% pressure threshold,
+ // then rapidly fill the paper valle

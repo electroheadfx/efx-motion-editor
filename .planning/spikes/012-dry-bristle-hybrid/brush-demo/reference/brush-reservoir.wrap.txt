@@ -1,0 +1,132 @@
+in*sqrt(clamp(bridge,0.,1.))*clamp(strand,0.,1.5)*.28);
+}
+@fragment fn fsNaturalReservoir(@builtin(position) pos:vec4f)->NaturalReservoir {
+ // Integrate the same pickup/release used by native pixels across each
+ // strand. A peak pickup sample plus pressure-independent reservoir release
+ // used to feed more paint back into firm strokes than the brush gave up.
+ // The fixed longitudinal volume unit keeps pressure/contact changes from
+ // resizing (and therefore multiplying) paint already carried by a strand.
+ let volume=.25;
+ let centerUV=vec2f(.5,pos.y/128.);
+ let transverse=naturalCoord(centerUV).y;
+ var old=textureLoad(naturalCarry,vec2i(0,i32(pos.y)),0);
+ if(u.reservoir.x>.5){old=vec4f(u.ink.rgb,naturalInitialLoad()*naturalBristleStart(transverse));}
+ // Diameter/roundness dynamics change the footprint, not the physical amount
+ // already on the brush. Convert its density before exchanging with pixels.
+ // r9: u.bristle2.w is 1, except on the first dab of a blend-only stroke that
+ // carries the previous stroke's paint (dirty brush): there it is Blend keeps paint.
+ if(u.reservoir.x<.5){old.a*=u.naturalBehavior.z*u.bristle2.w;}
+ var lo=0.;var hi=1.;
+ if(u.naturalBehavior.y>.5&&u.naturalMore.y<1.){
+  let radius=naturalRoundRadius()+length(naturalContactPixel());
+  let y=select(transverse,(centerUV.y-.5)*2.,u.waterBrush.x>.5);
+  let reach=sqrt(max(0.,radius*radius-y*y))*select(select(.15,.12,abs(u.natural.x-3.)<.1),.5,u.waterBrush.x>.5);
+  lo=max(0.,.5-reach);hi=min(1.,.5+reach);
+ }
+ var acquired=0.;var release=0.;var picked=vec3f(0.);
+ // r9 stain blending (u.naturalPaper.w, blend-only mode): the brush also takes up
+ // color, not volume, from paint under it, so color still moves once height is gone.
+ var seen=vec4f(0.);
+ var stain=0.;var stained=vec3f(0.);let stainOn=u.naturalPaper.w>0.&&abs(u.naturalBehavior.x-2.)<.5;
+ for(var i=0;i<32;i++){
+  let at=vec2f(mix(lo,hi,(f32(i)+.5)/32.),centerUV.y);
+  let sample=naturalSample(at);let rates=naturalRates(at,sample.height,sample.coverage);
+  let mobile=select(sample.height,min(sample.height,.95*old.a*rates.y/max(rates.x,.000001)),u.natural.x>3.5&&u.natural.y>0.&&rates.x>0.);
+  let take=mobile*rates.x*(hi-lo)/(32.*volume);
+  acquired+=take;release+=rates.y*(hi-lo)/(32.*volume);
+  picked+=naturalSeenColor(sample.color)*take;
+  if(naturalBlendOn()){if(sample.color.a>0.){let s=naturalBlendStain(abs(u.naturalWork.w),u.naturalPaper.w,sample.height)*rates.x*sample.color.a*(hi-lo)/(32.*vo
+lume);stain+=s;stained+=naturalSeenColor(sample.color)*s;seen+=vec4f(naturalSeenColor(sample.color),1.)*sample.color.a;}}
+  else if(stainOn&&sample.color.a>0.){let s=u.naturalPaper.w*.02*rates.x*sample.color.a*(hi-lo)/(32.*volume);stain+=s;stained+=naturalSeenColor(sample.color)*s;
+}
+ }
+ let total=old.a+acquired;
+ var color=old.rgb;
+ var pickupColor=picked/max(acquired,.000001);
+ // Loaded procedural contacts read the incoming leading-edge color before
+ // painting over it. Quantity still comes from the actual removed film.
+ if(u.natural.y>=.001&&u.waterBrush.x<.5&&acquired>0.){
+  let extent=select(.15,.12*sqrt(max(.55,1.-.45*transverse*transverse)),abs(u.natural.x-3.)<.1);
+  let reach=select(1.,min(1.,sqrt(max(0.,naturalRoundRadius()*naturalRoundRadius()-transverse*transverse))),u.naturalBehavior.y>.5);
+  let pickup=naturalSample(centerUV+vec2f(naturalFiberOffset(transverse)*.15+.97*extent*reach,0.));
+  if(pickup.height>0.&&pickup.color.a>0.){pickupColor=naturalSeenColor(pickup.color);}
+ }
+ // Blend has no fresh-paint film: mix against the complete carried quantity,
+ // so a tiny newly picked sample cannot recolor a large existing load.
+ let activeFilm=.08+.25*u.natural.z;
+ if(naturalBlendOn()){
+  let under=seen.rgb/max(seen.a,.000001);
+  if(u.reservoir.x>.5||old.r<0.||(u.naturalWork.w<0.&&old.a<=0.)){color=select(vec3f(-1.),under,seen.a>0.);}
+  else if(u.naturalWork.w<0.&&seen.a>0.){color=naturalBlendStart(under,old.rgb,old.a,activeFilm);}
+  if(color.r<0.&&acquired>0.){color=pickupColor;}
+ }
+ if(acquired>0.){color=wetMix(vec4f(color,1.),vec4f(pickupColor,1.),select(u.waterCoat.w,1.,u.natural.y<.001)*acquired/max(select(min(old.a,activeFilm),old.a,u.
+natural.y<.001)+acquired,.000001),u.advanced.y).rgb;}
+ if(stain>0.){color=wetMix(vec4f(color,1.),vec4f(stained/stain,1.),stain/(max(old.a,activeFilm)+acquired+stain),u.advanced.y).rgb;}
+ let available=total/max(1.,release);
+ var result:NaturalReservoir;result.carry=vec4f(color,max(0.,total-available*release));result.deposit=vec4f(color,available);return result;
+}
+@fragment fn fsNaturalSettle(@builtin(position) pos:vec4f)->@location(0) vec4f {
+ // Strand quadrature controls the local distribution, but cannot perfectly
+ // integrate a rotating pixel grid. Settle its total against actual native
+ // height changes so tiny integration errors cannot grow on repeated laps.
+ var before=0.;var predicted=0.;var change=0.;var startSum=0.;
+ for(var y=0;y<128;y++){
+  startSum+=naturalBristleStart(naturalCoord(vec2f(.5,(f32(y)+.5)/128.)).y);
+  before+=textureLoad(naturalCarry,vec2i(0,y),0).a;
+  predicted+=textureLoad(naturalTransfer,vec2i(0,y),0).a;
+  change+=f32(atomicLoad(&naturalBudget[y]));
+ }
+ before=select(before*u.naturalBehavior.z*u.bristle2.w,naturalInitialLoad()*startSum,u.reservoir.x>.5);
+ let area=u.shape.x*u.shape.y/abs(u.matrix.x*u.matrix.w-u.matrix.y*u.matrix.z);
+ let quantity=max(0.,before+change*128./(area*.25*u.naturalBehavior.w));
+ let strand=textureLoad(naturalTransfer,vec2i(0,i32(pos.y)),0);
+ return vec4f(strand.rgb,select(quantity/128.,strand.a*quantity/max(predicted,.00000001),predicted>0.));
+}
+struct NaturalOutput { @location(0) color:vec4f, @location(1) height:vec4f };
+fn naturalReliefExchange(uv:vec2f,doc:vec2f,offset:vec2f,h:f32,coverage:f32,selection:f32,contact:f32)->f32 {
+ let otherDoc=doc+offset;
+ if(u.smear.w<.5&&(any(otherDoc<vec2f(0))||any(otherDoc>=u.tile.zw))){return 0.;}
+ let otherUV=uv+vec2f(dot(u.matrix.xy,offset),dot(u.matrix.zw,offset))/u.shape.xy;
+ if(any(otherUV<vec2f(0))||any(otherUV>vec2f(1))){return 0.;}
+ let at=vec2i(floor(otherDoc-u.pickup.xy));
+ if(any(at<vec2i(0))||any(at>=vec2i(textureDimensions(naturalHeight)))){return 0.;}
+ let otherHeight=textureLoad(naturalHeight,at,0).a;
+ if(otherHeight<=0.){return 0.;}
+ let otherCoverage=textureLoad(pickupTex,at,0).a;
+ let otherSelection=textureLoad(naturalSelection,at,0).r*select(1.,otherCoverage,u.reservoir.w>.5);
+ // Symmetric pair weights move existing relief between contacted pixels.
+ // Brush-mask holes, selection edges and exposed canvas interrupt the flow.
+ // Knife area compensation can raise contact above one; bound exchange
+ // without changing its symmetric endpoint weights.
+ let weight=min(selection,otherSelection)*min(coverage,otherCoverage)*clamp(min(contact,naturalContact(otherUV)),0.,1.);
+ return (otherHeight-h)*weight;
+}
+fn naturalReworkedHeight(uv:vec2f,doc:vec2f,h:f32,coverage:f32,selection:f32)->f32 {
+ let travel=length(u.smear.xy);
+ if(naturalBlendOn()){if(h<=0.||coverage<=0.||travel<.001||u.natural.w<=0.){return h;}}
+ else{if(h<=0.||coverage<=0.||travel<.001||u.natural.y<=0.||u.natural.w<=0.){return h;}}
+ // A loaded brush combs the mobile surface along its travel. Merely adding
+ // two height fields left both sets of ridges in place as a crosshatch.
+ // Work along the stroke so the new transverse bristle profile survives.
+ let reach=clamp(min(u.shape.x,u.shape.y)*.02,1.5,8.5);
+ let offset=u.smear.xy/travel*reach;
+ let base=floor(offset);let part=fract(offset);let contact=naturalContact(uv);
+ var exchange=0.;
+ for(var y=0;y<2;y++){for(var x=0;x<2;x++){
+  let weight=select(1.-part.x,part.x,x==1)*select(1.-part.y,part.y,y==1);
+  if(weight<=0.){continue;}
+  let delta=base+vec2f(f32(x),f32(y));
+  exchange+=weight*(naturalReliefExchange(uv,doc,delta,h,coverage,selection,contact)+naturalReliefExchange(uv,doc,-delta,h,coverage,selection,contact));
+ }}
+ let pressure=clamp(u.naturalMore.y,0.,1.);
+ var working=1.-exp(-u.naturalMore.z*u.natural.w*(12.+360.*pressure*pressure)*mix(1.,.65,u.natural.z));
+ if(naturalBlendOn()){working*=abs(u.naturalWork.w);}
+ // <= .48 per side keeps the update a convex, nonnegative redistribution.
+ // The existing native-pixel budget settles half-float rounding afterward.
+ return h+exchange*.48*working*clamp(min(u.shape.z,u.shape.w),0.,1.);
+}
+@fragment fn fsNatural(@builtin(position) pos:vec4f)->NaturalOutput {
+ let pixel=vec2i(floor(pos.xy));let pre=textureLoad(previousTex,pixel,0);
+ let oldHeight=textureLoad(naturalBefore,pixel,0);let h=oldHeight.a;
+ 
