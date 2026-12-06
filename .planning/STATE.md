@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-03T12:53:41.776Z"
-last_activity: 2026-12-02
+last_updated: "2026-12-06T08:46:39.661Z"
+last_activity: 2026-12-03
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: 808de6f80fae630b371940c7185b42baeaa3bda1
+state_head: 53bbddce093ce24cf7b15464e1c6a8dd11549a0c
 progress:
   total_phases: 2
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-03 — Quick task 261203-h8x done and UAT APPROVED: stroke-anchored textured-bristle tip shipped in the thread regime (L=150, tip-only stroke frame, analytic curvature); flag-off/watercolor identity exact; AQTL v6.
+Last activity: 2026-12-06 — Quick task 261206-bz1 complete (automated gates green, Studio UAT pending): Solid Bristle Q1 tip tracer — bristle-solid acrylic response + study landing bag through the shipped gather/tip; tip-law probe cell operands + bundled-mask plumbing; existing-brush identity byte-exact.
 
 
 ## Performance Metrics
@@ -765,6 +765,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261202-gwp | Fix flaky physicPaintBridge full-suite test: pre-warm mocked event module, fake-clock the 15 s bounded wait in the three brush-import round-trip tests, stub unregisterListener (test-only) | 2026-12-02 | 98a9be5d6 | [261202-gwp-fix-the-flaky-physicpaintbridge-full-sui](./quick/261202-gwp-fix-the-flaky-physicpaintbridge-full-sui/) |
 | 261202-m70 | Studio brush responses: Water top bar, session memory, saved user responses, six acrylic defaults — UAT approved | 2026-12-02 | f6b9447dc | [261202-m70-studio-brush-responses-water-top-bar-con](./quick/261202-m70-studio-brush-responses-water-top-bar-con/) |
 | 261203-h8x | Continuous tip motif for textured acrylic strokes | 2026-12-03 | 808de6f80 | [261203-h8x-continuous-tip-motif-for-textured-acryli](./quick/261203-h8x-continuous-tip-motif-for-textured-acryli/) |
+| 261206-bz1 | Solid Bristle Q1 (tip tracer): bristle-solid acrylic response + 16-key study landing bag through the shipped gather/tip; automated gates green; Studio UAT pending | 2026-12-06 | 53bbddce0 | [261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip](./quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/) |
 
 ## Roadmap Evolution
 
