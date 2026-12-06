@@ -12,6 +12,9 @@
   .sub { color:var(--dim); font-size:12px }
   .wrap { display:flex; flex-wrap:wrap; gap:20px; padding:16px }
   .col { flex:1 1 470px; min-width:390px }
+  /* the CONTROLS column scrolls on its own and stays pinned, so the visual
+     never leaves the screen while a slider is being adjusted */
+  .col.ctlcol { position:sticky; top:12px; align-self:flex-start; max-height:calc(100vh - 24px); overflow-y:auto; overscroll-behavior:contain; padding-right:6px; }
   h2 { font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); margin:0 0 8px; font-weight:600 }
   canvas { display:block; background:#fff; image-rendering:pixelated; border:1px solid var(--line); max-width:100%; }
   .pane { margin-bottom:14px }
@@ -23,7 +26,14 @@
   .ctl { display:grid; grid-template-columns: 150px 1fr 62px; gap:4px 8px; align-items:center; margin-bottom:5px }
   .ctl label { color:var(--dim) }
   .ctl output { text-align:right }
+  .sect { border:1px solid var(--line); border-radius:5px; margin-bottom:8px; background:#191c22 }
+  .sect > summary { cursor:pointer; padding:6px 9px; font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); font-weight:600; user-select:none }
+  .sect > summary:hover { color:var(--fg) }
+  .sect[open] > summary { color:var(--fg); border-bottom:1px solid var(--line) }
+  .sect > summary::marker { color:var(--accent) }
+  .sect > .ctl { padding:8px 9px 3px }
   input[type=range] { width:100%; accent-color:var(--accent) }
+  input[type=color] { width:100%; height:22px; padding:0; border:1px solid var(--line); background:#242833; border-radius:4px; cursor:pointer }
   button { background:#242833; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:5px 10px; cursor:pointer; font:inherit }
   button:hover { border-color:var(--accent) }
   .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center }
@@ -65,12 +75,15 @@
       </label>
     </div>
 
+    <h2>Height / relief — sheet + film + impasto</h2>
+    <div class="pane"><canvas id="heightcv" width="681" height="134"></canvas></div>
+
     <h2>Metrics — one definition, two inputs</h2>
     <table id="met"><thead><tr><th>metric</th><th>candidate</th><th>reference</th></tr></thead><tbody></tbody></table>
     <div class="note" id="metnote"></div>
   </div>
 
-  <div class="col">
+  <div class="col ctlcol">
     <h2>Controls</h2>
     <div id="ctl"></div>
     <div class="note" id="paramstate"></div>
@@ -199,78 +212,102 @@ function buildTooth(W, H, seed, radius) {
 
 /* ---------------------------------------------------------------- parameters */
 const P = {
-  seed: 1337,
+  seed: 18107,
   // --- THE GRAIN MODEL ---
-  grains: 16,          // the grains across the brush
-  hairPitch: 2.40,     // px — the mean hair spacing INSIDE a grain
-  grainWidth: 11.0,    // px — the mean grain width
-  grainSpread: 5.5,    // px — the heavy tail of the grain widths
-  channel: 0.60,       // px — the white channel between two grains
-  wRel: 0.62,          // px — a hair's relief ridge half-width
-  eRel: 2.0,           // relief profile exponent
-  wPaint: 2.80,        // px — a hair's paint footprint half-width (they overlap)
-  ePaint: 3.50,        // paint footprint falloff (a Gaussian-ish soft edge)
-  load: 1.60,          // starting load per hair
-  depletion: 0.30,     // k in exp(-k*s/S) — gentle: the reference's exit stays SATURATED
-  grainWander: 0.80,   // px — each grain undulates on its own
-  grainLen: 130,       // px — grain wander wavelength
-  hairWander: 0.35,    // px — a hair wobbles a little inside its grain
-  hairLen: 70,         // px
-  hairDrift: 0.85,     // px — the hairs' TANGENTIAL wander: their across
+  grains: 10,          // the grains across the brush
+  hairPitch: 1.95,     // px — the mean hair spacing INSIDE a grain
+  grainWidth: 9,    // px — the mean grain width
+  grainSpread: 3.75,    // px — the heavy tail of the grain widths
+  channel: 0.5,       // px — the white channel between two grains
+  wRel: 0.48,          // px — a hair's relief ridge half-width
+  eRel: 2.05,           // relief profile exponent
+  wPaint: 2.45,        // px — a hair's paint footprint half-width (they overlap)
+  ePaint: 2.05,        // paint footprint falloff (a Gaussian-ish soft edge)
+  load: 1.67,          // starting load per hair
+  depletion: 1.3,     // k in exp(-k*s/S) — how fast the load falls along the stroke
+  grainWander: 1.55,   // px — each grain undulates on its own
+  grainLen: 170,       // px — grain wander wavelength
+  grainWidthWander: 3, // px — each grain's BAND WIDTH breathes along the arc:
+                       // the silhouette breaks grain by grain (the reference's
+                       // edge is ragged, never a swept curve)
+  grainWidthLen: 155,   // px — the band-width modulation's wavelength
+  hairWander: 0.5,    // px — a hair wobbles a little inside its grain
+  hairLen: 85,         // px
+  hairDrift: 1.45,     // px — the hairs' TANGENTIAL wander: their across
                        // position drifts along the stroke, so the lanes are
                        // never perfectly parallel (as the reference shows)
-  hairDriftLen: 46,    // px — the wander's wavelength
-  hairWind: 0.70,       // px — THE WIND: each hair's own slow curve, so the
+  hairDriftLen: 94,    // px — the wander's wavelength
+  hairWind: 1,       // px — THE WIND: each hair's own slow curve, so the
                         // lanes are never exactly parallel (the reference's
                         // hairs move like hair in a draught)
   hairWindLen: 240,     // px — the wind's wavelength
-  epochStep: 8,        // px of arc between two profile epochs
-  exitTaper: 30,       // px — the length of the stroke's exit transition
+  epochStep: 5,        // px of arc between two profile epochs
+  exitTaper: 25,       // px — the length of the stroke's exit transition
   exitNarrow: 150,      // px — over how long the bundle NARROWS at the exit:
                        // the rim's hairs end progressively, so the stroke
                        // thins out instead of stopping dead
-  exitOpen: 0.30,      // px — how much the GRAINS separate as the stroke leaves
-  exitFray: 2.60,      // px — how much the hairs FRAY inside their band at the
+  exitOpen: 1.3,      // px — how much the GRAINS separate as the stroke leaves
+  exitFray: 2.1,      // px — how much the hairs FRAY inside their band at the
                        // exit: the band stays thick, its texture opens up
-  sharedWander: 0.50,  // px — the whole bundle meanders together
-  bundleDrift: 0.35,   // px — the bundle's slow drift
+  sharedWander: 0.8,  // px — the whole bundle meanders together
+  bundleDrift: 1.85,   // px — the bundle's slow drift
   wanderLen: 260,      // px
-  clumpiness: 0.45,    // 0 = a uniform bundle, 1 = heavy clumps with channels
-  toothDepth: 0.20,    // the paper tooth's depth on the colour
+  clumpiness: 0.25,    // 0 = a uniform bundle, 1 = heavy clumps with channels
+  toothDepth: 0.5,    // the paper tooth's depth on the colour
   toothRadius: 1,      // px — the tooth filter's radius (2 box passes)
-  waveAmp: 12,         // px — the stroke's own wave
-  waveLen: 300,        // px
-  startSpread: 26,     // px — frayed entry
-  startTaper: 30,      // px — the length of the entry transition
-  startNarrow: 150,    // px — how long the bundle NARROWS at the entry: the
+  waveAmp: 13,         // px — the stroke's own wave
+  waveLen: 270,        // px
+  startSpread: 30,     // px — frayed entry
+  startTaper: 215,      // px — the length of the entry transition
+  startNarrow: 40,    // px — how long the bundle NARROWS at the entry: the
                        // rim's hairs start later, so the stroke enters as a
                        // narrowing tip and widens into the body
-  startOpen: 0.30,     // px — how much the GRAINS separate as the stroke enters
-  startFray: 2.60,     // px — how much the hairs FRAY inside their band at the
+  startOpen: 6.7,     // px — how much the GRAINS separate as the stroke enters
+  startFray: 5.6,     // px — how much the hairs FRAY inside their band at the
                        // entry: the reference's left end fans out into traces
-  exitSpread: 55,      // px — frayed exit
-  dropout: 0.05,       // fraction of hairs that die mid-stroke
-  rimFade: 0.70,       // how much the edge grains fade (0 = no rim law)
-  filmGain: 1.10,      // paint thickness -> absorbance scale
-  paintSat: 0.75,      // the paint thickness that reaches the pigment's full strength
-  baseFilm: 0.25,      // the thin film the bundle leaves where its hairs are
-  openScale: 55,       // px — how fast the bundle opens and closes along the stroke
-  reliefGain: 0.80,    // relief z-scale for the emboss
-  shadeFloor: 0.70,    // the shading's floor — the reference keeps its chroma
-  shadeMax: 1.22,      // the shading's ceiling (no clipping, no hot line)
-  inkThreshold: 0.010,
-  az: 130.1,           // reference light (accepted G0)
-  el: 39.2,
-  specGain: 0.0,       // the reference has almost NO specular (accepted law: sheen removed)
-  specLo: 0.10,        // height gate, low
-  specHi: 0.60,        // height gate, high
-  gloss: 8,            // a DIFFUSE lobe, never a hot line
-  paper: 252,          // the paper white (the tint below wins)
-  tooth: 2.2,          // paper tooth amplitude, luma
-  paperKind: 0,        // the studio's paper: 0 cold, 1 hot, 2 rough, 3 khadi, 4 washi, 5 toned, 6 kraft
-  paperSeed: 7,        // the sheet's seed
-  paperBump: 1.00,     // how strongly the paper's relief is lit
-  grainDepth: 0.55,    // how much the paper's tooth decides the coverage: the
+  exitSpread: 38,      // px — frayed exit
+  dropout: 0.24,       // fraction of hairs that die mid-stroke
+  rimFade: 0.7,       // how much the edge grains fade (0 = no rim law)
+  rimThread: 0.85,     // the rim hairs' per-hair fringe depth (0 = a smooth rim)
+  rimThreadLen: 115,    // px — the rim hairs' fringe wavelength
+  filmGain: 1.52,      // paint thickness -> absorbance scale
+  paintSat: 0.85,      // the paint thickness that reaches the pigment's full strength
+  baseFilm: 0.33,      // the thin film the bundle leaves where its hairs are
+  openScale: 110,      // px — how fast the bundle opens and closes along the stroke
+  reliefGain: 0.54,    // relief z-scale for the emboss (the PAINT view's lighting)
+  hairRelief: 1,    // how much the ridge follows the hairs' relief lattice (0 = one ridge per grain)
+  strandRelief: 0.4,  // the hairs' OWN ridges as positive threads, added on top of
+                       // the ribbons: this is what keeps the isolated poils alive
+                       // (0 = only the ribbons, no strands)
+  chunkRelief: 0.75,   // how much of the ribbon survives under the poil grooves
+                       // (0 = the poils cut to zero; 1 = a solid ribbon)
+  chunkElev: 0.4,     // how much the RIBBONS' elevations differ: each grain sits
+                       // at its own level (0 = all at the same height)
+  chunkRoll: 0.15,     // how much each ribbon's height rolls along its length
+  chunkRollLen: 120,   // px — the ribbon's roll wavelength
+  heightAA: 0,         // the height view's anti-aliasing blur, [1,2,1] passes (0 = off)
+  shadeFloor: 0.67,    // the shading's floor — the reference keeps its chroma
+  shadeMax: 1.21,      // the shading's ceiling (no clipping, no hot line)
+  shadowDesat: 0.12,   // how much the SHADOWED paint loses its chroma: the emboss
+                       // shade is a monochrome multiplier, so a shadow keeps the
+                       // pigment's full saturation; this mixes it toward its luma
+                       // (0 = the pure multiplier; 1 = the darkest shadow is neutral)
+  pigment: '#d818a1',  // the pigment — the artist's colour (any hex; the reference pink is #cb178a)
+  inkThreshold: 0.013,
+  coverFeather: 0.06,  // paint units — the cover→emboss feather (paint view only)
+  az: 316,           // light azimuth (artist-tuned; the G0 reference light was 130.1)
+  el: 48.4,
+  specGain: 0.12,       // the sheen's gain (0 = the sheen is off)
+  specLo: 0.16,        // height gate, low
+  specHi: 0.49,        // height gate, high
+  gloss: 39,            // a DIFFUSE lobe, never a hot line
+  paper: 243,          // the paper white (the tint below wins)
+  tooth: 8.9,          // paper tooth amplitude, luma
+  paperKind: 1,        // the studio's paper: 0 cold, 1 hot, 2 rough, 3 khadi, 4 washi, 5 toned, 6 kraft
+  paperSeed: 1,        // the sheet's seed
+  paperBump: 0.7,     // how strongly the paper's relief is lit (and lifts the height view)
+  paperGrain: 0.9,    // the sheet's grain SIZE: scales the paper's structure (1 = the studio's sheet)
+  grainDepth: 0.6,    // how much the paper's tooth decides the coverage: the
                        // paint breaks into traces in the hollows — this is what
                        // ends the stroke in the paper's grain
   view: 'paint',
@@ -494,6 +531,17 @@ function centreAt(pts, s) {
   return { x, y, tx, ty };
 }
 
+/** The grain's BAND WIDTH at an arc: g.w plus a smooth per-grain noise
+    modulation. Per-grain independent WIDTH phases are safe because the grain
+    CENTRES do not move (grainCentre is untouched), so the channels cannot
+    cross. This is NOT the rejected per-grain independent CENTRE-undulation
+    road (that one makes the bands cross into a sunburst fan). */
+function grainWidthAt(g, s, p) {
+  const x = s / Math.max(1, p.grainWidthLen) + g.ph2 * 2.7;
+  const n = (vnoise(x) + 0.5 * vnoise(x * 2.1 + 7.3)) / 1.5;  // 2 octaves, 0..1
+  return Math.max(2, g.w + p.grainWidthWander * (n * 2 - 1));
+}
+
 /** The grain's across profile: the sum of its hairs' footprints, sampled on a
     0.25 px grid. The blue-noise hair positions live here — that is the fine
     "poils" structure, and it never moves with the dab. */
@@ -508,9 +556,19 @@ function buildGrainBand(g, p, s, S) {
   const step = 0.25;
   const rimT = g.rimT;                       // the grain's constant rim factor
   const sigma = (p.wPaint * (0.78 + 0.22 * (1 - rimT))) / Math.sqrt(p.ePaint);
-  const half = g.w / 2 + sigma * 2.4;
+  // the hair's own RELIEF footprint — narrow enough that each hair stands as a
+  // thread in the height field instead of being averaged into the paint band
+  const sigmaR = Math.max(0.35, p.wRel);
+  // the BAND WIDTH at this arc: the silhouette's grain-by-grain breathing
+  const width = grainWidthAt(g, s, p);
+  const wScale = width / g.w;
+  // the epoch grid is SHARED across the grain (sweepGrains interpolates the
+  // band arrays index-by-index), so half must not depend on s: the wander's
+  // amplitude margin is reserved in EVERY epoch, so wide epochs cannot clip.
+  const half = g.w / 2 + Math.abs(p.grainWidthWander) + sigma * 2.4;
   const n = Math.max(4, Math.ceil((half * 2) / step));
   const band = new Float32Array(n);
+  const bandR = new Float32Array(n);
   const fadeIn = Math.max(2, p.hairPitch * 3);
   for (const hr of g.hairs) {
     // the hair's own life: it enters, it leaves, it may die mid-stroke.
@@ -519,7 +577,13 @@ function buildGrainBand(g, p, s, S) {
     if (s < hr.s0 || s > hr.s1) continue;
     const entry = smoothstep(hr.s0, hr.s0 + fadeIn, s);
     const exit = 1 - smoothstep(Math.max(hr.s0 + 2, hr.s1 - p.exitTaper), hr.s1, s);
-    const w = entry * exit * hr.load;
+    // THE RIM'S FINE HAIRS: a smooth per-hair, per-arc fringe weight. The old
+    // whole-grain gate switched band-sized sections on and off; a hair-level
+    // factor can only break the edge into traces, never into clumps. rimT = 0
+    // (the body) is exactly 1; the phase is the hair's OWN (no new draw).
+    const fringeN = 2 * vnoise(s / Math.max(20, p.rimThreadLen) + hr.ph * 3.1) - 1;
+    const rimFringe = 1 - g.rimT * p.rimThread * (0.5 + 0.5 * fringeN);
+    const w = entry * exit * hr.load * rimFringe;
     if (w <= 1e-3) continue;
     // the hair's TANGENTIAL wander: its across position drifts along the arc,
     // so the lanes are never perfectly parallel (the reference never is)
@@ -536,14 +600,23 @@ function buildGrainBand(g, p, s, S) {
     // left end fans into traces before the body densifies.
     const eIn = 1 - smoothstep(0, p.startTaper * 2.4, s);
     const frayIn = eIn * p.startFray * (hr.off / Math.max(1, g.w * 0.5));
-    const off = hr.off + drift + wind + fray + frayIn;
+    // the modulation scales the hairs' ACROSS OFFSETS only: the band spreads
+    // and contracts, the hair footprints (sigma) never thicken.
+    const off = hr.off * wScale + drift + wind + fray + frayIn;
     for (let i = 0; i < n; i += 1) {
       const u = -half + i * step;
       const t = (u - off) / sigma;
       if (t > -2.2 && t < 2.2) band[i] += w * Math.exp(-t * t);
     }
+    // the SAME hair, at its RELIEF footprint: the threads ARE the hairs, so
+    // the height field carries their lattice instead of the averaged paint band
+    for (let i = 0; i < n; i += 1) {
+      const u = -half + i * step;
+      const tR = (u - off) / sigmaR;
+      if (tR > -2.6 && tR < 2.6) bandR[i] += w * Math.exp(-tR * tR);
+    }
   }
-  return { band, half, step, sigma };
+  return { band, bandR, half, step, sigma };
 }
 
 /** The grain's profile epochs along the arc, for the sweep to interpolate. */
@@ -551,15 +624,19 @@ function buildGrainEpochs(g, p, S) {
   const stepArc = Math.max(3, p.epochStep);
   const count = Math.max(2, Math.ceil(S / stepArc) + 1);
   const epochs = [];
-  let mx = 0;
+  let mx = 0, mxR = 0;
   for (let e = 0; e < count; e += 1) {
     const ep = buildGrainBand(g, p, e * stepArc, S);
     for (const v of ep.band) if (v > mx) mx = v;
+    for (const v of ep.bandR) if (v > mxR) mxR = v;
     epochs.push(ep);
   }
   // ONE normalisation for the whole grain: the profile's shape must not be
   // renormalised per epoch, or the hairs' tapering would be cancelled.
   if (mx > 0) for (const ep of epochs) for (let i = 0; i < ep.band.length; i += 1) ep.band[i] /= mx;
+  // the relief lattice is normalised by its OWN max: sigmaR is narrower than
+  // sigma, so the paint's max would leave the threads far below 1.
+  if (mxR > 0) for (const ep of epochs) for (let i = 0; i < ep.bandR.length; i += 1) ep.bandR[i] /= mxR;
   return { epochs, stepArc };
 }
 
@@ -567,9 +644,25 @@ function sweepGrains(p, pts, S, grains) {
   const W = CANVAS_W, H = CANVAS_H, n = W * H;
   const Paint = new Float32Array(n);
   const Relief = new Float32Array(n);
+  // THE RIBBON FIELDS: one per grain. The impasto is PACKED ribbons, so each
+  // grain's ridge must keep its own height against its neighbours; summing
+  // into one buffer welds 13 overlapping domes into a slab (the "thin lines,
+  // no shape" failure). The grain fields are blended by MAX after the sweep.
+  const grainRelief = grains.map(() => new Float32Array(n));
+  // THE STRANDS: each hair's OWN ridge, kept in its own field. hairRelief only
+  // GROOVES the ribbons, so a hair that stands outside its ribbon's dome (the
+  // channels, the frays, the rim) left no relief at all. This field is the
+  // hairs as positive threads, added on top of the ribbons after the blend.
+  const Strand = new Float32Array(n);
   const norm = 1 / (SIG_A * Math.sqrt(2 * Math.PI) / ARC_STEP);
   const bands = grains.map((g) => buildGrainEpochs(g, p, S));
-  const halfSpan = Math.max(1, grains.reduce((a, g) => Math.max(a, Math.abs(g.centre) + g.w / 2), 0));
+  // THE CHUNKS' ELEVATIONS: each grain is a mound at its OWN level, so the
+  // height reads as groups of bristles at different heights, not one slab.
+  // Deterministic from the grain's existing phase — no new RNG draw.
+  const elevs = grains.map((g) => 1 - p.chunkElev * (1 - vnoise(g.ph2 * 2.3 + 4.1)));
+  // the outer edge includes the width wander: the rim law must see the TRUE
+  // silhouette, wide epochs included.
+  const halfSpan = Math.max(1, grains.reduce((a, g) => Math.max(a, Math.abs(g.centre) + g.w / 2 + Math.abs(p.grainWidthWander)), 0));
   const fadeIn = Math.max(2, p.hairPitch * 3);
   const nSamples = Math.ceil(S / ARC_STEP);
   for (let k = 0; k <= nSamples; k += 1) {
@@ -584,6 +677,7 @@ function sweepGrains(p, pts, S, grains) {
       const e1 = Math.min(bd.epochs.length - 1, e0 + 1);
       const efr = ef - e0;
       const bA = bd.epochs[e0].band, bB = bd.epochs[e1].band;
+      const bRA = bd.epochs[e0].bandR, bRB = bd.epochs[e1].bandR;
       const prof = bd.epochs[e0];
       const gc = grainCentre(g, s, p, S);
       // the grain's life, rim and load at this arc
@@ -595,10 +689,13 @@ function sweepGrains(p, pts, S, grains) {
       // a short hair is a blob, and the reference's edge is made of long fine
       // traces, not of clumps.
       const rimFade = (1 - rimT * p.rimFade) * (1 - rimT * 0.45);
-      const drop = vnoise(s / 11 + g.ph2) * 0.6 + vnoise(s / 48 + g.ph2) * 0.4;
-      const rimGate = rimT <= 0 ? 1 : clamp((drop - rimT * 0.55) / 1.2, 0, 1);
-      const gLoad = p.load * Math.exp(-g.k * (s - g.s0) / S) * gTaper * rimFade * rimGate;
+      const gLoad = p.load * Math.exp(-g.k * (s - g.s0) / S) * gTaper * rimFade;
       if (gLoad <= 1e-4) continue;
+      // THE RIBBON'S ROLL: its height rises and falls ALONG its length — the
+      // reference's bands brighten and darken in patches, they are never a
+      // constant extrusion. Own phase (the grain's existing one), no new RNG.
+      const roll = 1 + p.chunkRoll * (2 * vnoise(s / Math.max(20, p.chunkRollLen) + g.ph2 * 1.7 + 11.3) - 1);
+      const width = grainWidthAt(g, s, p);
       const nx = -cp.ty, ny = cp.tx;
       const cx = cp.x + nx * gc, cy = cp.y + ny * gc;
       const R = prof.half + prof.sigma * 2.2, RA = SIG_A * 2.6;
@@ -626,13 +723,45 @@ function sweepGrains(p, pts, S, grains) {
           if (bi >= 0 && bi < bB.length) band += (bB[bi] - bA[bi]) * efr;
           if (bi + 1 >= 0 && bi + 1 < bB.length) band += (bB[bi + 1] - bA[bi + 1]) * efr;
           if (band <= 0) continue;
+          // the RELIEF lattice, interpolated exactly like the paint band: the
+          // SAME hairs at their narrow footprint (sigmaR), so each hair stands
+          // as a thread in the height field instead of the averaged paint band.
+          let bandR = 0;
+          if (bi >= 0 && bi < bRA.length) bandR += bRA[bi] * (1 - fr);
+          if (bi + 1 >= 0 && bi + 1 < bRA.length) bandR += bRA[bi + 1] * fr;
+          if (bi >= 0 && bi < bRB.length) bandR += (bRB[bi] - bRA[bi]) * efr;
+          if (bi + 1 >= 0 && bi + 1 < bRB.length) bandR += (bRB[bi + 1] - bRA[bi + 1]) * efr;
+          // THE RIBBON + THE POILS: the ribbon is the grain's own dome at its
+          // own elevation; the poil lattice grooves its SURFACE but leaves a
+          // FLOOR (chunkRelief), so the ribbon reads as a sculpted band with
+          // fine grooves — not a comb of detached threads.
+          const poil = clamp(bandR, 0, 1);
+          const ridgeMod = 1 - (1 - p.chunkRelief) * p.hairRelief * (1 - poil);
           Paint[idx] += gLoad * band * a * norm;
-          // the grain's own ridge — the thread standing in the paint
-          const gr = across / (g.w * 0.5);
-          if (gr > -1 && gr < 1) Relief[idx] += gLoad * Math.pow(1 - gr * gr, p.eRel) * a * norm;
+          // the hair's OWN ridge: a positive thread wherever this hair passes,
+          // on the ribbons and between them
+          Strand[idx] += gLoad * bandR * a * norm;
+          // the grain's own ridge — the ribbon standing in the paint; its
+          // width follows the MODULATED band width, not the nominal g.w
+          const gr = across / (width * 0.5);
+          if (gr > -1 && gr < 1) grainRelief[gi][idx] += gLoad * elevs[gi] * roll * Math.pow(1 - gr * gr, p.eRel) * ridgeMod * a * norm;
         }
       }
     }
+  }
+  // THE RIBBON BLEND: max, never sum — a pixel's impasto is the height of the
+  // tallest ribbon covering it. The crease between two ribbons is where the
+  // max switches, and each ribbon keeps its own elevation and roll.
+  for (let gi = 0; gi < grains.length; gi += 1) {
+    const gr = grainRelief[gi];
+    for (let i = 0; i < n; i += 1) if (gr[i] > Relief[i]) Relief[i] = gr[i];
+  }
+  // THE STRANDS ON TOP: the ribbons must not absorb the hairs. Inside a
+  // ribbon the strand field is the fine striation; where the ribbon is absent
+  // the same hairs stand ALONE as threads (channels, frays, rim) — the
+  // organic detail. A max'd ribbon field could not express them.
+  if (p.strandRelief > 0) {
+    for (let i = 0; i < n; i += 1) Relief[i] += p.strandRelief * Strand[i];
   }
   return { Paint, Relief, halfSpan };
 }
@@ -701,13 +830,13 @@ function warp2(x, y, freq, amount, salt) {
 }
 /* the paper is static: compute it once per (kind, seed) and reuse it */
 let PAPER_CACHE = null;
-function paperField(W, H, kind, seed) {
-  const key = kind + ':' + seed + ':' + W + 'x' + H;
+function paperField(W, H, kind, seed, grain) {
+  const key = kind + ':' + seed + ':' + W + 'x' + H + ':' + grain;
   if (PAPER_CACHE && PAPER_CACHE.key === key) return PAPER_CACHE;
   const h = new Float32Array(W * H), mo = new Float32Array(W * H), fl = new Float32Array(W * H);
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
-      const pp = paperAt(x, y, kind, seed);
+      const pp = paperAt(x, y, kind, seed, grain);
       h[y * W + x] = pp.height; mo[y * W + x] = pp.mottle; fl[y * W + x] = pp.fleck;
     }
   }
@@ -716,8 +845,10 @@ function paperField(W, H, kind, seed) {
 }
 
 /** The paper at a document pixel: height 0..1, mottle 0..1, fleck 0..1. */
-function paperAt(px, py, kind, seed) {
-  const s = 1 / PAPER_PX_PER_UNIT;
+function paperAt(px, py, kind, seed, grain) {
+  // a bigger grain samples a COARSER sheet: the structure (bumps, felt, mottle,
+  // inclusions) scales with the grain size
+  const s = 1 / (PAPER_PX_PER_UNIT * Math.max(0.1, grain || 1));
   const x = px * s, y = py * s;
   let h, mottle = 0.5, fleck = 0.5;
   if (kind === 0) {                       // cold press
@@ -767,7 +898,7 @@ function render(p) {
 
   // THE PAPER: the studio's sheet (procedural) is the background AND the
   // thing the paint breaks up in. It is static, so it is computed once.
-  const paper = paperField(W, H, p.paperKind, p.paperSeed);
+  const paper = paperField(W, H, p.paperKind, p.paperSeed, p.paperGrain);
   const preset = PAPER_PRESETS[Math.min(PAPER_PRESETS.length - 1, Math.round(p.paperKind))];
   const tint = [parseInt(preset.tint.slice(1, 3), 16), parseInt(preset.tint.slice(3, 5), 16), parseInt(preset.tint.slice(5, 7), 16)];
   const fleckCol = [parseInt(preset.fleck.slice(1, 3), 16), parseInt(preset.fleck.slice(3, 5), 16), parseInt(preset.fleck.slice(5, 7), 16)];
@@ -778,8 +909,10 @@ function render(p) {
   for (let i = 0; i < n; i += 1) Paint[i] *= gran[i];
 
   const A = new Float32Array(n * 3);
-  // the pigment: the reference's own magenta (#cb178a - luma 69, chroma 199, hue 322)
-  const crest = [0xcb, 0x17, 0x8a];
+  // the pigment: the artist's colour (default: the reference's own magenta
+  // #cb178a — luma 69, chroma 199, hue 322)
+  const pigHex = /^#[0-9a-f]{6}$/i.test(String(p.pigment)) ? String(p.pigment) : '#cb178a';
+  const crest = [parseInt(pigHex.slice(1, 3), 16), parseInt(pigHex.slice(3, 5), 16), parseInt(pigHex.slice(5, 7), 16)];
   const K = crest.map((c) => -Math.log(Math.max(1e-4, s2l(c) / s2l(p.paper))));
 
   // THE BASE FILM: a loaded brush always leaves a thin film where its hairs
@@ -840,6 +973,7 @@ function render(p) {
 
   // display: Beer-Lambert film over the paper, then the relief emboss
   const rgb = new Uint8Array(n * 3);
+  const rgbH = new Uint8Array(n * 3);   // the physical surface (height/relief view)
   const luma = new Float32Array(n);
   const shade = new Float32Array(n);
   const nxA = new Float32Array(n), nyA = new Float32Array(n), nzA = new Float32Array(n);
@@ -891,10 +1025,20 @@ function render(p) {
     let pr = tint[0] * paperShade[i], pg = tint[1] * paperShade[i], pb = tint[2] * paperShade[i];
     if (paper.fl[i] < 0.5) { pr = fleckCol[0]; pg = fleckCol[1]; pb = fleckCol[2]; }
     const Tv = Paint[i];
+    // THE PHYSICAL SURFACE — the height/relief view is GEOMETRY, not lighting:
+    //   sheet  = the paper's own relief (paperBump lifts it; its tooth adds its fine grain)
+    //   film   = the paint thickness; grainDepth thins it in the sheet's hollows
+    //   impasto= the relief field (the grain ridges + the sub-hair threads)
+    // reliefGain, az/el and the shading laws only colour the PAINT view.
+    const hSheet = 0.35 * (paper.h[i] - 0.5) * p.paperBump;
+    const hFine = 0.02 * toothPix[i];
+    const hFilm = 0.20 * Math.min(1, Paint[i] / Math.max(1e-3, p.paintSat))
+                * (1 - p.grainDepth * (1 - paper.h[i]));
+    const vH = l2s(clamp(0.45 + hSheet + hFine + hFilm + 0.50 * (Relief[i] / 1.4), 0, 1));
+    rgbH[i * 3] = vH; rgbH[i * 3 + 1] = vH; rgbH[i * 3 + 2] = vH;
     let r, g, b;
     if (p.view === 'height') {
-      const v = l2s(clamp(Relief[i] / 1.0, 0, 1));
-      r = g = b = v;
+      r = g = b = vH;
     } else if (p.view === 'ink') {
       const on = paintSmooth[i] > p.inkThreshold + p.grainDepth * (1 - paper.h[i]) * 0.9;
       r = g = b = on ? 0 : 255;
@@ -903,9 +1047,19 @@ function render(p) {
       const tr = Math.exp(-A[i * 3] * g0), tg = Math.exp(-A[i * 3 + 1] * g0), tb = Math.exp(-A[i * 3 + 2] * g0);
       const pl = s2l(paperGrey);
       // the coverage: the paint covers where the sheet is high enough
-      const cover = paintSmooth[i] > p.inkThreshold + p.grainDepth * (1 - paper.h[i]) * 0.9;
-      const sh = cover ? shade[i] : 1;
+      const thr = p.inkThreshold + p.grainDepth * (1 - paper.h[i]) * 0.9;
+      const cov = smoothstep(thr - p.coverFeather * 0.5, thr + p.coverFeather * 0.5, paintSmooth[i]);
+      const sh = 1 + (shade[i] - 1) * cov;
       let cr = pl * tr * sh, cg = pl * tg * sh, cb = pl * tb * sh;
+      // THE SHADOW'S COLOUR: the emboss shade multiplies R, G and B equally, so
+      // it cannot change the pigment's saturation — a deep shadow stays as
+      // vivid as the paint. shadowDesat mixes the shadowed colour toward its
+      // own luma, normalised by the shade floor.
+      if (p.shadowDesat > 0 && sh < 1) {
+        const mix = p.shadowDesat * (1 - sh) / Math.max(1e-3, 1 - p.shadeFloor);
+        const y = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+        cr += (y - cr) * mix; cg += (y - cg) * mix; cb += (y - cb) * mix;
+      }
       if (p.specGain > 0) {
         const gate = smoothstep(p.specLo, p.specHi, Relief[i]);
         const sp = Math.pow(Math.max(0, nxA[i] * hx + nyA[i] * hy + nzA[i] * hz), p.gloss) - specFloor;
@@ -917,7 +1071,32 @@ function render(p) {
     rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b;
     luma[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
-  return { width: W, height: H, rgb, paint: Paint, paintSmooth, relief: Relief, grains, S };
+  // THE HEIGHT VIEW'S ANTI-ALIASING: the poil threads are 1-2 px wide; a small
+  // separable [1,2,1] blur keeps them from aliasing against the pixel grid.
+  for (let pass = 0; pass < Math.round(p.heightAA); pass += 1) {
+    const tmp = new Float32Array(n);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const a = rgbH[(y * W + Math.max(0, x - 1)) * 3];
+        const b = rgbH[(y * W + x) * 3];
+        const c = rgbH[(y * W + Math.min(W - 1, x + 1)) * 3];
+        tmp[y * W + x] = (a + 2 * b + c) / 4;
+      }
+    }
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const a = tmp[Math.max(0, y - 1) * W + x];
+        const b = tmp[y * W + x];
+        const c = tmp[Math.min(H - 1, y + 1) * W + x];
+        const v = Math.round((a + 2 * b + c) / 4);
+        const i = (y * W + x) * 3;
+        rgbH[i] = v; rgbH[i + 1] = v; rgbH[i + 2] = v;
+      }
+    }
+  }
+  // the view dropdown's height mode shows the SAME (blurred) image as the canvas
+  if (p.view === 'height') rgb.set(rgbH);
+  return { width: W, height: H, rgb, rgbH, paint: Paint, paintSmooth, relief: Relief, grains, S };
 }
 
 /* ============================================================ metrics (port)
@@ -1103,6 +1282,7 @@ const CTRL = [
   ['wPaint', 'hair paint half-w', 0.3, 3, 0.05], ['ePaint', 'paint falloff', 0.4, 6, 0.05],
   ['load', 'load', 0.2, 2, 0.01], ['depletion', 'depletion k', 0, 3, 0.05],
   ['grainWander', 'grain wander px', 0, 8, 0.05], ['grainLen', 'grain wavelength px', 30, 400, 5],
+  ['grainWidthWander', 'grain width wander px', 0, 8, 0.1], ['grainWidthLen', 'grain width len px', 20, 400, 5],
   ['hairWander', 'hair wobble px', 0, 2, 0.05], ['hairLen', 'hair wobble len px', 10, 200, 5],
   ['hairDrift', 'hair drift px', 0, 3, 0.05], ['hairDriftLen', 'hair drift len px', 8, 200, 2],
   ['hairWind', 'hair wind px', 0, 3, 0.05], ['hairWindLen', 'hair wind len px', 60, 600, 10],
@@ -1110,57 +1290,126 @@ const CTRL = [
   ['exitNarrow', 'exit narrowing px', 0, 400, 5], ['exitOpen', 'exit opening px', 0, 12, 0.1],
   ['exitFray', 'exit fraying px', 0, 8, 0.1],
   ['sharedWander', 'bundle wander px', 0, 4, 0.05], ['bundleDrift', 'bundle drift px', 0, 3, 0.05],
+  ['wanderLen', 'bundle wander len px', 40, 600, 5],
   ['toothDepth', 'tooth depth', 0, 0.8, 0.01], ['toothRadius', 'tooth filter r', 1, 4, 1],
   ['waveAmp', 'wave amp px', 0, 30, 0.5], ['waveLen', 'wave length px', 120, 700, 10],
   ['startSpread', 'entry fray px', 0, 90, 1], ['exitSpread', 'exit fray px', 0, 160, 1],
   ['startTaper', 'entry taper px', 10, 300, 5], ['startNarrow', 'entry narrowing px', 0, 400, 5],
   ['startOpen', 'entry opening px', 0, 12, 0.1], ['startFray', 'entry fraying px', 0, 8, 0.1],
   ['dropout', 'dropout frac', 0, 0.5, 0.01], ['rimFade', 'rim fade', 0, 1, 0.05],
+  ['rimThread', 'rim fringe depth', 0, 1, 0.05], ['rimThreadLen', 'rim fringe len px', 20, 200, 5],
   ['filmGain', 'film gain', 0.3, 2.5, 0.01], ['paintSat', 'paint saturation', 0.3, 4, 0.05],
   ['shadeFloor', 'shade floor', 0, 1, 0.01], ['shadeMax', 'shade ceiling', 1, 1.6, 0.01],
+  ['shadowDesat', 'shadow desaturation', 0, 1, 0.01],
   ['baseFilm', 'base film', 0, 0.6, 0.01], ['openScale', 'bundle opening px', 10, 200, 5], ['reliefGain', 'relief gain', 0.05, 2, 0.01],
-  ['inkThreshold', 'ink threshold', 0.001, 0.2, 0.001], ['az', 'light az', 0, 360, 0.1],
+  ['hairRelief', 'sub-hair relief', 0, 1, 0.05],
+  ['strandRelief', 'strand relief', 0, 1, 0.05],
+  ['chunkRelief', 'chunk relief floor', 0, 1, 0.05], ['chunkElev', 'chunk elevation', 0, 1, 0.05],
+  ['chunkRoll', 'ribbon roll', 0, 1, 0.05], ['chunkRollLen', 'ribbon roll len px', 40, 300, 5],
+  ['heightAA', 'height view AA', 0, 2, 1],
+  ['inkThreshold', 'ink threshold', 0.001, 0.2, 0.001], ['coverFeather', 'coverage feather', 0, 0.4, 0.005], ['az', 'light az', 0, 360, 0.1],
   ['el', 'light el', 5, 85, 0.1], ['specGain', 'sheen gain', 0, 1.5, 0.01],
   ['specLo', 'sheen gate lo', 0, 1, 0.01], ['specHi', 'sheen gate hi', 0, 1.5, 0.01],
   ['gloss', 'sheen gloss', 2, 80, 1], ['paper', 'paper white', 230, 255, 1],
   ['tooth', 'paper tooth', 0, 10, 0.1],
   ['paperKind', 'paper kind (0-6)', 0, 6, 1], ['paperSeed', 'paper seed', 0, 999, 1],
+  ['paperGrain', 'paper grain size', 0.4, 3, 0.05],
   ['paperBump', 'paper relief', 0, 2, 0.05], ['grainDepth', 'grain depth', 0, 1.5, 0.05],
 ];
+/* The pigment is a COLOUR, not a slider: it is saved with the same params. */
+const COLORS = [['pigment', 'pigment colour']];
+function allParamKeys() { return CTRL.map((c) => c[0]).concat(COLORS.map((c) => c[0])); }
+/* The controls are grouped in collapsible sections. The FIRST THREE open by
+   default — the brush's structure, its motion and its film, the artist's
+   primary knobs; the rest start closed and open on a click. */
+const SECTIONS = [
+  { name: 'grains & channels', open: true, keys: ['seed', 'grains', 'hairPitch', 'grainWidth', 'grainSpread', 'channel', 'clumpiness'] },
+  { name: 'motion & silhouette', open: true, keys: ['grainWander', 'grainLen', 'grainWidthWander', 'grainWidthLen', 'hairWander', 'hairLen', 'hairDrift', 'hairDriftLen', 'hairWind', 'hairWindLen', 'sharedWander', 'bundleDrift', 'wanderLen'] },
+  { name: 'film & relief', open: true, colors: ['pigment'], keys: ['filmGain', 'paintSat', 'shadeFloor', 'shadeMax', 'shadowDesat', 'baseFilm', 'openScale', 'reliefGain', 'hairRelief', 'strandRelief', 'chunkRelief', 'chunkElev', 'chunkRoll', 'chunkRollLen', 'heightAA'] },
+  { name: 'hair profile & load', open: false, keys: ['wRel', 'eRel', 'wPaint', 'ePaint', 'load', 'depletion', 'epochStep'] },
+  { name: 'rim, entry & exit', open: false, keys: ['dropout', 'rimFade', 'rimThread', 'rimThreadLen', 'startSpread', 'startTaper', 'startNarrow', 'startOpen', 'startFray', 'exitSpread', 'exitTaper', 'exitNarrow', 'exitOpen', 'exitFray'] },
+  { name: 'paper & tooth', open: false, keys: ['paperKind', 'paperSeed', 'paperGrain', 'paperBump', 'grainDepth', 'paper', 'tooth', 'toothDepth', 'toothRadius'] },
+  { name: 'stroke path & ink', open: false, keys: ['waveAmp', 'waveLen', 'inkThreshold', 'coverFeather'] },
+  { name: 'light & sheen', open: false, keys: ['az', 'el', 'specGain', 'specLo', 'specHi', 'gloss'] },
+];
+/* A section's open/closed state survives a controls rebuild (load JSON, reset,
+   a new seed), so the panel does not jump while the artist works. */
+const SECT_STATE = {};
+
 function buildControls() {
   const host = $('#ctl');
   host.innerHTML = '';
-  CTRL.forEach(([key, label, min, max, step]) => {
-    const l = document.createElement('label'); l.textContent = label;
-    const i = document.createElement('input');
-    i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = P[key];
-    i.dataset.key = key;
-    const o = document.createElement('output'); o.textContent = P[key];
-    i.addEventListener('input', () => { P[key] = parseFloat(i.value); o.textContent = P[key]; schedule(); });
-    host.append(l, i, o);
-  });
+  const defs = new Map(CTRL.map((c) => [c[0], c]));
+  const used = new Set();
+  const colorDefs = new Map(COLORS);
+  const addSection = (name, dfltOpen, keys, colors) => {
+    const det = document.createElement('details');
+    det.className = 'sect';
+    det.open = SECT_STATE[name] !== undefined ? SECT_STATE[name] : dfltOpen;
+    det.addEventListener('toggle', () => { SECT_STATE[name] = det.open; });
+    const sum = document.createElement('summary');
+    sum.textContent = name;
+    const body = document.createElement('div');
+    body.className = 'ctl';
+    det.append(sum, body);
+    for (const key of (colors || [])) {
+      const def = colorDefs.get(key);
+      if (!def) continue;
+      const l = document.createElement('label'); l.textContent = def[1];
+      const i = document.createElement('input');
+      i.type = 'color'; i.dataset.key = key;
+      i.value = /^#[0-9a-f]{6}$/i.test(String(P[key])) ? P[key] : '#cb178a';
+      const o = document.createElement('output'); o.textContent = P[key];
+      i.addEventListener('input', () => { P[key] = i.value; o.textContent = i.value; schedule(); });
+      body.append(l, i, o);
+    }
+    for (const key of keys) {
+      const def = defs.get(key);
+      if (!def) continue;
+      used.add(key);
+      const [k, label, min, max, step] = def;
+      const l = document.createElement('label'); l.textContent = label;
+      const i = document.createElement('input');
+      i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = P[k];
+      i.dataset.key = k;
+      const o = document.createElement('output'); o.textContent = P[k];
+      i.addEventListener('input', () => { P[k] = parseFloat(i.value); o.textContent = P[k]; schedule(); });
+      body.append(l, i, o);
+    }
+    host.append(det);
+  };
+  for (const s of SECTIONS) addSection(s.name, s.open, s.keys, s.colors);
+  // safety: a CTRL row absent from every section still gets a slider
+  const rest = CTRL.filter(([k]) => !used.has(k)).map(([k]) => k);
+  if (rest.length) addSection('other', true, rest);
 }
 /** The sliders are the single source of truth: read them back before rendering. */
 function readControls() {
-  document.querySelectorAll('#ctl input[data-key]').forEach((i) => { P[i.dataset.key] = parseFloat(i.value); });
+  document.querySelectorAll('#ctl input[data-key]').forEach((i) => {
+    P[i.dataset.key] = i.type === 'color' ? i.value : parseFloat(i.value);
+  });
 }
 let timer = null;
 function schedule() { if (timer) clearTimeout(timer); timer = setTimeout(draw, 90); }
 
 /* --------------------------------------------------------------------- draw */
 let lastRender = null;
+function blit(id, rgb) {
+  const cv = $(id);
+  const ctx = cv.getContext('2d');
+  const imgData = ctx.createImageData(cv.width, cv.height);
+  const d = imgData.data;
+  for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+    d[j] = rgb[i]; d[j + 1] = rgb[i + 1]; d[j + 2] = rgb[i + 2]; d[j + 3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
 function draw() {
   readControls();
   const img = render(P);
   lastRender = img;
-  const cv = $('#candcv');
-  const ctx = cv.getContext('2d');
-  const id = ctx.createImageData(cv.width, cv.height);
-  const d = id.data;
-  for (let i = 0, j = 0; i < img.rgb.length; i += 3, j += 4) {
-    d[j] = img.rgb[i]; d[j + 1] = img.rgb[i + 1]; d[j + 2] = img.rgb[i + 2]; d[j + 3] = 255;
-  }
-  ctx.putImageData(id, 0, 0);
+  blit('#candcv', img.rgb);
+  blit('#heightcv', img.rgbH);
   updateMetrics(img);
 }
 
@@ -1254,14 +1503,19 @@ function loadReference() {
      • the URL hash (#p=...)   — shareable, no storage, survives a reload
      • localStorage           — the last saved set on this machine          */
 const PARAM_KEY = 'grain-engine-params';
+/* Every LOOK parameter must be in the CTRL/COLORS lists: those lists are what
+   the three serializers (JSON, URL hash, localStorage) save and restore. A P
+   key that is missing from them silently never leaves the file — that is how
+   wanderLen was lost. `view` is the one deliberate exception: it is the view
+   selector (paint/height/ink), not a look parameter, so it is not saved. */
 function paramsToJSON() {
   const o = {};
-  for (const [k] of CTRL) o[k] = P[k];
+  for (const k of allParamKeys()) o[k] = P[k];
   return JSON.stringify(o, null, 1);
 }
 function applyParams(obj) {
   if (!obj) return false;
-  for (const [k] of CTRL) if (obj[k] !== undefined) P[k] = obj[k];
+  for (const k of allParamKeys()) if (obj[k] !== undefined) P[k] = obj[k];
   buildControls();
   return true;
 }
@@ -1278,7 +1532,7 @@ function decodeParams(str) {
 function saveParams() {
   readControls();
   const obj = {};
-  for (const [k] of CTRL) obj[k] = P[k];
+  for (const k of allParamKeys()) obj[k] = P[k];
   try { localStorage.setItem(PARAM_KEY, JSON.stringify(obj)); } catch (e) { /* file:// may block storage */ }
   location.hash = 'p=' + encodeParams(obj);
   $('#paramstate').textContent = 'saved (' + new Date().toLocaleTimeString() + ') — in the URL hash and in localStorage';
@@ -1290,7 +1544,7 @@ function saveParams() {
 function paramsSnapshot() {
   readControls();
   const params = {};
-  for (const [k] of CTRL) params[k] = P[k];
+  for (const k of allParamKeys()) params[k] = P[k];
   return {
     kind: 'grain-engine-params',
     version: 1,
@@ -1312,7 +1566,7 @@ function exportParamsJSON() {
 function importParamsJSON(obj) {
   const params = (obj && obj.params) ? obj.params : obj;
   if (!params || typeof params !== 'object') return false;
-  const known = CTRL.filter(([k]) => params[k] !== undefined).map(([k]) => k);
+  const known = allParamKeys().filter((k) => params[k] !== undefined);
   if (!known.length) return false;
   for (const k of known) P[k] = params[k];
   buildControls();
@@ -1361,7 +1615,7 @@ $('#fileJson').addEventListener('change', (e) => {
 $('#btnCopy').addEventListener('click', () => {
   readControls();
   const obj = {};
-  for (const [k] of CTRL) obj[k] = P[k];
+  for (const k of allParamKeys()) obj[k] = P[k];
   const url = location.origin + location.pathname + '#p=' + encodeParams(obj);
   try { navigator.clipboard.writeText(url); $('#paramstate').textContent = 'the link is in the clipboard — it carries every parameter'; }
   catch (e) { $('#paramstate').textContent = url; }
@@ -1373,9 +1627,14 @@ $('#laws').textContent =
   '  • GRAINS: fine hairs aggregate into grains; a grain is a solid painted band, the white channel between two grains is where the bundle opens.\n' +
   '  • the hair positions inside a grain are RANDOM — a comb here is the moire.\n' +
   '  • each grain undulates on its own: the bundle merges and splits.\n' +
+  '  • the BAND WIDTH of each grain breathes along the arc (its own noise phase): the silhouette breaks grain by grain, the centres never move.\n' +
+  '  • the rim is FINE HAIRS: a smooth per-hair fringe (no gate, no clumps) breaks the edge into traces.\n' +
+  '  • the IMPASTO is PACKED RIBBONS, one field per grain blended by MAX (never summed — a sum welds the domes into a slab): each ribbon keeps its own elevation and its own roll along the arc, and the crease between two ribbons is where the max switches.\n' +
+  '  • the hairs\' lattice grooves each ribbon\'s SURFACE but leaves a floor (chunk relief), AND every hair carries its own positive ridge (strand relief) added on top of the ribbons: on the ribbon it is fine striation, and outside the ribbons (channels, frays, rim) the same hairs stand ALONE as threads — the ribbons never absorb them.\n' +
+  '  • the HEIGHT view is the physical surface: sheet (paper relief + tooth) + film (grain depth) + impasto (the threads); reliefGain and the light only shade the paint.\n' +
   '  • the PAPER TOOTH modulates the paint and the relief: the fine 1-2 px texture.\n' +
   '  • film = paper·exp(-paint·K) — Beer-Lambert; the relief is a separate field, so the valleys are shading, not thin film.\n' +
-  '  • the 5-tap emboss shades each thread (accepted light law: az 130.1 / el 39.2).\n' +
+  '  • the 5-tap emboss shades each thread with a MONOCHROME multiplier (the light is az/el): it cannot change saturation, so the shadow\'s chroma is its own control (shadow desaturation mixes the shadow toward its luma).\n' +
   '  • deterministic: one seed, no RNG from a stroke stream.';
 
 buildControls();
