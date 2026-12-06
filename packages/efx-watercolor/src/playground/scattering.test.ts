@@ -47,7 +47,7 @@ import {
   bodyCurve,
   scatteringDeposit,
 } from './scattering'
-import { displayFS } from './shaders'
+import { BRISTLE_GATHER, BRISTLE_GATHER_NEUTRAL, displayFS } from './shaders'
 import { COEFFS, LEVEL_COEFFS, coeffsToLinear, pigmentFromHex } from './spectral'
 import { BASIS, DISPLAY_BANDS } from './spectralData'
 
@@ -950,8 +950,12 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     // film for ~100 px of travel (measured ENCLOSED 7.54 % / 231 px; the
     // rejected along-only selector traded it for an 18-px band motif).
     expectContains(gather, 'float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;')
-    expectNotContains(gather, 'uPaper')
-    expectNotContains(gather, 'texture(uPaper')
+    // Solid Bristle Q2 (261206-dui): the SURFACE gather arm deliberately
+    // declares uPaper — paper.g is the response's tooth (pinned in
+    // surfaceLaw.test.ts) — so the sampler ban is scoped to the EMITTED
+    // neutral gathers: the shipped deposit law still has no paper tap.
+    expectNotContains(BRISTLE_GATHER, 'uPaper')
+    expectNotContains(BRISTLE_GATHER_NEUTRAL, 'uPaper')
   })
 
   it('binds §6 grain to the gather and keeps the brush grain on the footprint', () => {
