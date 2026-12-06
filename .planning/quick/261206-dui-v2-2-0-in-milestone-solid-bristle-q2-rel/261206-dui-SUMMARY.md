@@ -247,3 +247,44 @@ No dev server was run by the agent; nothing was pushed; no remote fetch was perf
 - `56542b961` test(261206-dui): scope the gather sampler ban to the neutral emissions
 
 `commits: 6` is measured — `git rev-list --count 62f1de398b3aa93aff52d34dc96f292e3f4e96fd..56542b9612ab4db5de5dcfdc430bf98574c8124f` — from the persisted plan-head ledger, `plan_head_before` 62f1de398b3aa93aff52d34dc96f292e3f4e96fd, `plan_head_after` 56542b9612ab4db5de5dcfdc430bf98574c8124f.
+
+## Studio UAT — FAILED (2026-12-06)
+
+The artist ran the live Studio UAT and rejected the shipped law. Findings:
+
+1. **Surface gating and amplitude.** The surface reads far too aggressive and ignores the
+   artist's controls: Emboss 1 changes nothing (the study constants are baked), and one
+   Solid Bristle stroke re-lights the whole sheet — an existing Medium stroke loses its
+   shipped relief and the canvas reads as two reliefs fighting. **D-1 (whole-sheet
+   re-light) is REJECTED live**, not accepted.
+2. **Default tip.** The procedural `bristleTip` renders a mottled, over-embossed stroke,
+   not the study's broken hair lanes. The default must produce the reference sweep.
+3. **Lanes/deposit.** Without a texture pick there are no lanes; with an existing texture
+   pick the lanes read as clean hard stripes, not dotted/broken deposits.
+
+Root-cause readings (code + study measurements):
+
+- The surface program is selected per DRAW by the sheet-sticky flag (`Engine.ts:5209`) and
+  its block also shades bare paper (`solidSurf(0, tooth)` ≠ 0), so the re-light is
+  document-wide by construction.
+- Emboss is inert because the study block maps the high-frequency gather relief through
+  `SOLID_FILM_SCALE 10.8 × 50` and clamps `shade` to [0.55, 1.45] — ±1 px slopes saturate
+  the clamp at every Emboss ≥ 1 (probe d1 p95 431 ulps) — and the study gains are baked.
+- The study's reference tip (measured for statistics only) is 474×910: ~7 lanes across,
+  ~16 dots per column along the stroke, dot length ~8 px, 12.4 % solid coverage. The
+  procedural tip is 14 straight continuous segments.
+- The bundled `wc/default-*` masks are continuous lanes; `roughness 0.4` turns them into
+  clean hard stripes; the gather's `broken` term does not split lanes at load 43 / dry 26.
+
+**Corrective options selected by the artist (2026-12-06, before implementation):**
+
+- **Gating:** per-pixel law marker (new R8 target written only by bristle-solid; the display
+  blends the shipped and study shadings per texel; mixed sheets keep each stroke's law).
+- **Amplitude:** the existing Emboss row drives the study surface (0 = none, 2 = the study
+  preset, 5 = strong); the clamp softens and the paper term follows the same gain.
+- **Default tip:** a generated, deterministic 512×512 mask from the study's clump statistics
+  (never the reference asset), bundled as `wc/default-bristle-solid`, default `textureId`
+  with `tipStrokeAnchored` (the frozen 261203-h8x stroke-space sampling).
+- **Lane character:** the mask carries the dots (measured duty/pitch/jitter + roughness carve).
+
+This quick remains OPEN / NOT DONE until the corrective quick passes its Studio UAT.

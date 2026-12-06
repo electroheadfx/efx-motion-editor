@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-06 - Completed quick task 261206-dui: Solid Bristle Q2 — relief map adaptation (study surface display + paper-tooth gather gate; existing brushes byte-identical; R16F held; cost within bar; Studio UAT pending).
+Last activity: 2026-12-06 - Quick task 261206-dui (Solid Bristle Q2) is OPEN — Studio UAT FAILED: whole-sheet re-light rejected, Emboss inert, default tip not the reference sweep, lanes read as hard stripes. Corrective path selected (per-pixel law marker, Emboss-driven amplitude, generated mask-backed default tip with the anchored law, dots in the mask); corrective quick not yet launched.
 
 
 ## Performance Metrics
