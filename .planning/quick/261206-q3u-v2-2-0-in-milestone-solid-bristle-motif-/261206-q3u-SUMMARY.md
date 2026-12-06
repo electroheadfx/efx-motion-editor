@@ -128,11 +128,11 @@ None — no stub patterns introduced.
 
 None — no new network endpoints, auth paths, file access, or schema changes. T-261206-q3u-01 (Solid-Bristle look regression) is mitigated by response-gated edits (`solidFilm`) plus source pins; no dependency installs occurred.
 
-## Studio UAT — PENDING (human_needed)
+## Studio UAT — APPROVED (2026-12-06)
 
 **Row:** Same vertical strokes painted at different speeds and pressures paint one consistent motif (plus: tip coverage unchanged from the approved 261206-gjh corrective v2).
 
-Recorded as pending — automated gates never mark the visual row done. Awaiting the artist's Studio UAT.
+Artist approved the Studio UAT on 2026-12-06.
 
 ## Self-Check: PASSED
 
