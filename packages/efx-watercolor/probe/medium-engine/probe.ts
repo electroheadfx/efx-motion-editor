@@ -6123,8 +6123,10 @@ function edgeRimForegroundPoints(): readonly AquarellePoint[] {
 /** The recipe's two entries, both from the canonical artist bag
  *  (`bristleLineParams`: the acrylic record + Dry/Feather/layer overrides)
  *  with Pigment (`load`) pinned to 100. The wash is the sheet-path stroke
- *  (edge 0); the foreground carries the scene's two layer operands. */
-function edgeRimScript(): readonly ScriptEntry[] {
+ *  (edge 0); the foreground carries the scene's two layer operands.
+ *  quick 261206-dui: the brush is the resolved brush operand — the default
+ *  keeps every existing invocation byte-identical. */
+function edgeRimScript(brushId: string = 'bristle-round'): readonly ScriptEntry[] {
   const wash = bristleLineParams(100, EDGE_RIM_WASH_SIZE, {
     dry: 0,
     feather: 100,
@@ -6146,14 +6148,14 @@ function edgeRimScript(): readonly ScriptEntry[] {
       color: EDGE_RIM_WASH_COLOR,
       points: edgeRimWashPoints(),
       mutationId: EDGE_RIM_WASH_MUTATION,
-      brushId: 'bristle-round',
+      brushId,
       params: wash,
     },
     {
       color: EDGE_RIM_FOREGROUND_COLOR,
       points: edgeRimForegroundPoints(),
       mutationId: EDGE_RIM_FOREGROUND_MUTATION,
-      brushId: 'bristle-round',
+      brushId,
       params: foreground,
     },
   ]
@@ -7380,6 +7382,130 @@ function reliefBandStats(
     mean: rows.length > 0 ? sum / rows.length : 0,
     peak,
     roughness: roughCount > 0 ? roughSum / roughCount : 0,
+  }
+}
+
+/** quick 261206-dui: the READINGS the Solid Bristle Q2 precision ruling needs,
+ *  read full-sheet from the engine's HALF_FLOAT_R relief target. `ulp` is the
+ *  half-float spacing at the median covered film (2^(floor(log2(medianFilm)) −
+ *  10)); the gradient statistics are expressed in that ulp. */
+interface SurfacePrecision {
+  coveredTexels: number
+  medianFilm: number
+  ulp: number
+  d1MedianUlps: number
+  d1P5Ulps: number
+  d1P95Ulps: number
+  d2MedianUlps: number
+  d2P5Ulps: number
+  d2P95Ulps: number
+  zeroFraction: number
+  reliefMean: number
+  reliefPeak: number
+  reliefRoughness: number
+  reliefCoverage: number
+}
+
+/**
+ * quick 261206-dui: FNV-1a over the FULL-SHEET relief target's half-float
+ * bytes — the raw relief identity. It moves only when a deposit writer moves,
+ * so equal digests prove the R16F bytes are identical. Read exactly like
+ * `reliefBandStats` reads its box (rows bottom-up, lane 0 per texel); the
+ * digest is additive and never enters compare.mjs's FIELDS.
+ */
+function digestReliefTarget(engine: WatercolorEngine, sheet: number): string {
+  const internals = engine as unknown as ReliefEngineInternals
+  const bytes = new Uint8Array(internals.g.readHalf(internals.relief.views[0]!, sheet, sheet, 1).buffer)
+  const hash = fnvBytes(0x811c9dc5, bytes, 0, bytes.length)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+/**
+ * quick 261206-dui: the Solid Bristle surface ruling's readings (RESEARCH D).
+ *
+ * Precision is measured on NORMALIZED central differences:
+ *   |d1| = |h(x + 1) − h(x − 1)| / 2   and   |d2| = |h(x + 2) − h(x − 2)| / 4
+ * — per-pixel gradients. The divisors are load-bearing: the 4-ulp PASS bar is
+ * calibrated against these values, and dropping them would double the
+ * measured d1 and halve the bar's strictness. `ulp` is the half-float
+ * mantissa spacing at the median covered film (10 explicit bits on a normal
+ * half). Emitted for bristle-tip captures of bristle-solid only.
+ */
+function surfacePrecisionReport(engine: WatercolorEngine, sheet: number): SurfacePrecision {
+  const internals = engine as unknown as ReliefEngineInternals
+  const rows = internals.g.readHalf(internals.relief.views[0]!, sheet, sheet, 1)
+  const values = new Float32Array(rows.length)
+  const film: number[] = []
+  let covered = 0
+  let sum = 0
+  let peak = 0
+  for (let i = 0; i < rows.length; i += 1) {
+    const value = fromHalf(rows[i]!)
+    values[i] = value
+    sum += value
+    if (value > peak) peak = value
+    if (value > 0) {
+      covered += 1
+      film.push(value)
+    }
+  }
+  const total = rows.length
+  film.sort((a, b) => a - b)
+  const medianFilm = covered > 0 ? film[Math.floor(film.length / 2)]! : 0
+  const ulp = medianFilm > 0 ? Math.pow(2, Math.floor(Math.log2(medianFilm)) - 10) : 0
+  // The central differences at every covered texel whose taps are in bounds.
+  const d1: number[] = []
+  const d2: number[] = []
+  for (let y = 0; y < sheet; y += 1) {
+    const row = y * sheet
+    for (let x = 0; x < sheet; x += 1) {
+      if (!(values[row + x]! > 0)) continue
+      if (x >= 1 && x < sheet - 1) {
+        d1.push(Math.abs(values[row + x + 1]! - values[row + x - 1]!) / 2)
+      }
+      if (x >= 2 && x < sheet - 2) {
+        d2.push(Math.abs(values[row + x + 2]! - values[row + x - 2]!) / 4)
+      }
+    }
+  }
+  const inUlps = (gradients: number[]): number[] => {
+    if (ulp <= 0) return gradients.map(() => 0)
+    return gradients.map((value) => value / ulp)
+  }
+  const percentile = (sorted: number[], p: number): number =>
+    sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * p)))]!
+  const d1Ulps = inUlps(d1).sort((a, b) => a - b)
+  const d2Ulps = inUlps(d2).sort((a, b) => a - b)
+  // The fine-detail statistic `reliefBandStats` shares: the mean |h − crossAvg|
+  // over the sheet interior (the SAME 5-tap cross the shader reads).
+  let roughSum = 0
+  let roughCount = 0
+  for (let y = 1; y < sheet - 1; y += 1) {
+    const row = y * sheet
+    for (let x = 1; x < sheet - 1; x += 1) {
+      const i = row + x
+      const h = values[i]!
+      const cross =
+        (h + values[i - 1]! + values[i + 1]! + values[i - sheet]! + values[i + sheet]!) / 5
+      roughSum += Math.abs(h - cross)
+      roughCount += 1
+    }
+  }
+  return {
+    coveredTexels: covered,
+    medianFilm,
+    ulp,
+    d1MedianUlps: percentile(d1Ulps, 0.5),
+    d1P5Ulps: percentile(d1Ulps, 0.05),
+    d1P95Ulps: percentile(d1Ulps, 0.95),
+    d2MedianUlps: percentile(d2Ulps, 0.5),
+    d2P5Ulps: percentile(d2Ulps, 0.05),
+    d2P95Ulps: percentile(d2Ulps, 0.95),
+    zeroFraction: total > 0 ? 1 - covered / total : 1,
+    reliefMean: total > 0 ? sum / total : 0,
+    reliefPeak: peak,
+    reliefRoughness: roughCount > 0 ? roughSum / roughCount : 0,
+    reliefCoverage: total > 0 ? covered / total : 0,
   }
 }
 
@@ -9760,7 +9886,7 @@ function run(
                                 : scenario === 'edge-layer'
                                   ? edgeLayerScript()
                                   : scenario === 'edge-rim'
-                                    ? edgeRimScript()
+                                    ? edgeRimScript(resolvedBrush)
                                     : scenario === 'feather-noise'
                                       ? featherNoiseScript(strokeSize)
                                       : scenario === 'pickup-under'
@@ -10591,6 +10717,14 @@ function run(
           }
         : {}
 
+    // quick 261206-dui: the Solid Bristle R16F precision ruling's readings —
+    // bristle-tip captures of bristle-solid only, so every other report shape
+    // is unchanged. Read full-sheet from the relief target (gl.ts readHalf).
+    const surfacePrecisionBlock =
+      scenario === 'bristle-tip' && resolvedBrush === 'bristle-solid'
+        ? { surfacePrecision: surfacePrecisionReport(engine, sheet) }
+        : {}
+
     // quick 261123-hr5: the signed-emboss smoothing relation's six readings
     // plus the smooth value the second entry carried, only for its scenario,
     // so every other report shape is unchanged.
@@ -10700,6 +10834,9 @@ function run(
       digestTransparent: transparent.digest,
       digestWhite: white.digest,
       digestPigment: pigment.digest,
+      // quick 261206-dui: the raw relief identity — FNV-1a over the full-sheet
+      // HALF_FLOAT_R relief bytes. Additive outside compare.mjs's FIELDS.
+      digestRelief: digestReliefTarget(engine, sheet),
       byteLength: paper.byteLength,
       opaqueExportMinAlpha: opaqueExport.minAlpha,
       opaqueExportMinAlphaSurface: opaqueExport.surface,
@@ -10715,6 +10852,7 @@ function run(
       ...featherNoiseReport,
       ...bristleEndReport,
       ...tipReport,
+      ...surfacePrecisionBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
       ...edgeBlurReport,

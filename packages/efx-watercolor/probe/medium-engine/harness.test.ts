@@ -2502,7 +2502,10 @@ describe('the edge-layer gate (Spec 10)', () => {
       // script drive (it has its own two-stroke drive with a merge wrapper).
       expectContains(PROBE, "raw !== 'edge-layer' && raw !== 'edge-rim'")
       expectContains(RUN, "scenarioRaw !== 'edge-layer' && scenarioRaw !== 'edge-rim'")
-      expectContains(PROBE, 'function edgeRimScript(): readonly ScriptEntry[] {')
+      expectContains(
+        PROBE,
+        "function edgeRimScript(brushId: string = 'bristle-round'): readonly ScriptEntry[] {",
+      )
       expectContains(PROBE, 'function edgeRimReport(')
       expectContains(PROBE, "function edgeRimBandRect(sheet: number, axis: 'lateral' | 'tip'): EdgeRect {")
       expectContains(PROBE, 'function edgeRimProfile(')
@@ -3756,5 +3759,92 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     expectContains(PROBE, "if (scenario === 'edge-blur') {")
     expectContains(PROBE, 'const baseMerge = mergeHost.mergeStrokeLayer.bind(engine)')
     expectContains(PROBE, '? edgeBlurSceneReport(')
+  })
+})
+
+// ============================================================
+//  quick 261206-dui: the Solid Bristle Q2 instruments.
+//
+//  digestRelief is the FNV-1a of the FULL-SHEET R16F relief target — the raw
+//  relief identity the q2pre/q2-final same-session compares read. It is
+//  additive and deliberately OUTSIDE compare.mjs's FIELDS, and it is
+//  compared only in `--other` mode when both captures carry it (a committed
+//  baseline that predates the field never fails on one-sided absence).
+//
+//  surfacePrecision is the R16F precision ruling's reading, emitted for
+//  bristle-tip captures of bristle-solid ONLY. The 4-ulp PASS bar is
+//  calibrated against the NORMALIZED central differences — the / 2 and / 4
+//  divisors are load-bearing.
+//
+//  edgeRimScript takes the resolved brush operand; the bristle-round default
+//  keeps every existing invocation byte-identical.
+// ============================================================
+
+describe('the Solid Bristle Q2 instruments (261206-dui)', () => {
+  it('digests the full-sheet relief target into digestRelief, outside FIELDS', () => {
+    expectContains(
+      PROBE,
+      'const bytes = new Uint8Array(internals.g.readHalf(internals.relief.views[0]!, sheet, sheet, 1).buffer)',
+    )
+    expectContains(PROBE, 'const hash = fnvBytes(0x811c9dc5, bytes, 0, bytes.length)')
+    expectContains(PROBE, "return (hash >>> 0).toString(16).padStart(8, '0')")
+    expectContains(PROBE, 'digestRelief: digestReliefTarget(engine, sheet),')
+    // Same-session mode only, and only when BOTH captures carry the string:
+    // one-sided absence is never a failure (committed baselines predate it).
+    expectContains(
+      COMPARE,
+      "mode === 'other' &&\n  typeof actual.digestRelief === 'string' &&\n  typeof refData.digestRelief === 'string'",
+    )
+    expectContains(COMPARE, 'if (actual.digestRelief !== refData.digestRelief) {')
+    expectContains(COMPARE, "'digestRelief'.padEnd(18)")
+  })
+
+  it('emits surfacePrecision for bristle-tip captures of bristle-solid only', () => {
+    expectContains(PROBE, "scenario === 'bristle-tip' && resolvedBrush === 'bristle-solid'")
+    expectContains(PROBE, '{ surfacePrecision: surfacePrecisionReport(engine, sheet) }')
+    expectContains(
+      PROBE,
+      'function surfacePrecisionReport(engine: WatercolorEngine, sheet: number): SurfacePrecision {',
+    )
+    for (const field of [
+      'coveredTexels',
+      'medianFilm',
+      'ulp',
+      'd1MedianUlps',
+      'd1P5Ulps',
+      'd1P95Ulps',
+      'd2MedianUlps',
+      'd2P5Ulps',
+      'd2P95Ulps',
+      'zeroFraction',
+      'reliefMean',
+      'reliefPeak',
+      'reliefRoughness',
+      'reliefCoverage',
+    ]) {
+      expectContains(PROBE, `${field}:`)
+    }
+  })
+
+  it('normalizes the gradient statistics exactly as the 4-ulp bar expects', () => {
+    // |d1| = |h(x + 1) − h(x − 1)| / 2 and |d2| = |h(x + 2) − h(x − 2)| / 4.
+    // The divisors are load-bearing — dropping them would double the measured
+    // d1 and halve the bar's strictness.
+    expectContains(PROBE, 'Math.abs(values[row + x + 1]! - values[row + x - 1]!) / 2')
+    expectContains(PROBE, 'Math.abs(values[row + x + 2]! - values[row + x - 2]!) / 4')
+    expectContains(
+      PROBE,
+      'const ulp = medianFilm > 0 ? Math.pow(2, Math.floor(Math.log2(medianFilm)) - 10) : 0',
+    )
+  })
+
+  it('parameterizes the edge-rim recipe with the resolved brush', () => {
+    expectContains(
+      PROBE,
+      "function edgeRimScript(brushId: string = 'bristle-round'): readonly ScriptEntry[] {",
+    )
+    expectContains(PROBE, '? edgeRimScript(resolvedBrush)')
+    expectContains(PROBE, 'brushId,\n      params: wash,')
+    expectContains(PROBE, 'brushId,\n      params: foreground,')
   })
 })

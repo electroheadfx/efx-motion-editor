@@ -3540,6 +3540,28 @@ if (mode === 'other' && EDGE_STUDIO_FIELDS.every((field) => field in actual && f
   }
 }
 
+// quick 261206-dui: the RAW relief identity. digestRelief (probe.ts
+// digestReliefTarget) is the FNV-1a of the full-sheet R16F relief target;
+// compared only in same-session mode when BOTH captures carry it, so a
+// committed baseline that predates the field never counts a one-sided
+// absence as a failure. Deliberately OUTSIDE FIELDS: the field is
+// same-session identity material, never a baseline gate, and no duration is
+// ever compared here (cost is recorded, not gated by the comparator).
+if (
+  mode === 'other' &&
+  typeof actual.digestRelief === 'string' &&
+  typeof refData.digestRelief === 'string'
+) {
+  if (actual.digestRelief !== refData.digestRelief) {
+    differing += 1
+    console.log(
+      `DIFFER    ${'digestRelief'.padEnd(18)} capture=${actual.digestRelief} reference=${refData.digestRelief}`,
+    )
+  } else {
+    console.log(`equal     ${'digestRelief'.padEnd(18)} ${actual.digestRelief}`)
+  }
+}
+
 // WR-01: the standing gate (capture vs its own baseline, or a same-session
 // pair) asserts the same self-contained outcome invariants in every mode.
 const regionFailures = coverRegionFailures(actual)
