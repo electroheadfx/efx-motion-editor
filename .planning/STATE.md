@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-06T13:24:02.104Z"
+last_updated: "2026-12-06T18:01:10.934Z"
 last_activity: 2026-12-06
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: ee37000198375617cb6c2c20b4001d59660bbd62
+state_head: 810d9afc16726f4c6f1148a21f13840d9124aed8
 progress:
   total_phases: 2
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-06 - Quick task 261206-gjh corrective v2 **UAT APPROVED**: Paper Light 125/75/1; Solid landing bag Pickup 100 / Feather noise 5 / Emboss 1; surface softened to the study page's HYBRID amplitude (relief 30, lift 0.5, cavity 0.035, gloss 0.03, clamp [0.66, 1.34], normals 0.9/1.35) with the film scale re-calibrated 2.2 -> 0.8; the artist's square bristle-01/02 masks packed 512² square (bristle-01 default, bristle-02 switchable); the 261203-h8x anchored frame restored inside the study sampler. Gates: package 1308 pass / 8 skipped; neutral-identity 12/12 at the pinned 130/38 light; isolation 78787eec all four; parity marker 764e11d1; Emboss film 646c0981 invariant with response 0 / 0.008573 / 0.018192 / 0.047576; tipLaw sweep PASS (behavior bead 0.0407, s1024 0.1440, ACROSS non-collapsed); determinism 12/12; cost 0.181 ms @1080² / 0.646 ms @2K; marker coverage 8,622 texels / 9,604 painted. The 22-file tree was committed as the approved checkpoint (no push). One defect carried OPEN, deferred to a dedicated quick: motif instability across strokes (per-stroke random sampling phase + pressure-scaled ink concentration).
+Last activity: 2026-12-06 - Completed quick task 261206-q3u: Solid Bristle motif stability — deterministic sampling phase + pressure-invariant ink; Studio UAT PENDING (same vertical strokes at different speeds/pressures paint one consistent motif). Previous: 261206-gjh corrective v2 **UAT APPROVED**: Paper Light 125/75/1; Solid landing bag Pickup 100 / Feather noise 5 / Emboss 1; surface softened to the study page's HYBRID amplitude (relief 30, lift 0.5, cavity 0.035, gloss 0.03, clamp [0.66, 1.34], normals 0.9/1.35) with the film scale re-calibrated 2.2 -> 0.8; the artist's square bristle-01/02 masks packed 512² square (bristle-01 default, bristle-02 switchable); the 261203-h8x anchored frame restored inside the study sampler. Gates: package 1308 pass / 8 skipped; neutral-identity 12/12 at the pinned 130/38 light; isolation 78787eec all four; parity marker 764e11d1; Emboss film 646c0981 invariant with response 0 / 0.008573 / 0.018192 / 0.047576; tipLaw sweep PASS (behavior bead 0.0407, s1024 0.1440, ACROSS non-collapsed); determinism 12/12; cost 0.181 ms @1080² / 0.646 ms @2K; marker coverage 8,622 texels / 9,604 painted. The 22-file tree was committed as the approved checkpoint (no push). One defect carried OPEN, deferred to a dedicated quick: motif instability across strokes (per-stroke random sampling phase + pressure-scaled ink concentration).
 
 
 ## Performance Metrics
@@ -768,6 +768,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261206-bz1 | Solid Bristle Q1 (tip tracer): bristle-solid acrylic response + 16-key study landing bag through the shipped gather/tip; UAT APPROVED 2026-12-06 (Q4 note: fiber dense at the stroke edge and exit transition) | 2026-12-06 | 53bbddce0 | [261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip](./quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/) |
 | 261206-dui | Solid Bristle Q2 — relief map adaptation: study surface display (film + buried paper tooth, 8-way occlusion) + brush-strict paper.g gather tooth gate; existing brushes byte-identical; Studio UAT FAILED 2026-12-06 (whole-sheet re-light, inert Emboss, tip/lane look) — superseded by corrective 261206-gjh | 2026-12-06 | 4ec394055 | [261206-dui-v2-2-0-in-milestone-solid-bristle-q2-rel](./quick/261206-dui-v2-2-0-in-milestone-solid-bristle-q2-rel/) |
 | 261206-gjh | Solid Bristle Q2b (corrective): per-pixel surface marker and Emboss-driven amplitude; **Studio UAT APPROVED 2026-12-06** — corrective v2: the artist's square bristle-01/02 tips, restored 261203 anchored sampling, study-page hybrid surface softness, Paper Light 125/75/1, landing bag Pickup 100 / Feather noise 5 / Emboss 1; committed as the approved checkpoint. **Open defect deferred to a dedicated quick:** motif instability across strokes (per-stroke random sampling phase + pressure-scaled ink concentration) | 2026-12-06 | ee3700019 | [261206-gjh-v2-2-0-in-milestone-solid-bristle-q2b-co](./quick/261206-gjh-v2-2-0-in-milestone-solid-bristle-q2b-co/) |
+| 261206-q3u | Solid Bristle motif stability: deterministic sampling phase + pressure-invariant ink/film; existing brushes byte-identical; Studio UAT PENDING (same vertical strokes at different speeds/pressures paint one consistent motif) | 2026-12-06 | 810d9afc1 | [261206-q3u-v2-2-0-in-milestone-solid-bristle-motif-](./quick/261206-q3u-v2-2-0-in-milestone-solid-bristle-motif-/) |
 
 ## Roadmap Evolution
 
