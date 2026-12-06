@@ -93,15 +93,25 @@
 // the across profile (probe.ts tipAcrossDuty).
 //
 // usage:
-//   node tipLaw.mjs --sweep <label>
+//   node tipLaw.mjs --sweep <label> [--brush <id>] [--texture <id>]
 //
-//   --sweep <label>  the capture family label printed in the header; the
-//                    gate names are FIXED (the behavior cell's four arms plus
-//                    tip-law-on-repeat, and tip-law-off-s<size> /
-//                    tip-law-on-s<size> per ladder rung) because
-//                    BAR-IDENTITY compares two of them against their
-//                    committed baselines and BAR-REPLAY compares two of
-//                    them against each other.
+//   --sweep <label>  the capture family label printed in the header. On the
+//                    DEFAULT cell the gate names are FIXED (the behavior
+//                    cell's four arms plus tip-law-on-repeat, and
+//                    tip-law-off-s<size> / tip-law-on-s<size> per ladder rung)
+//                    because BAR-IDENTITY compares two of them against their
+//                    committed baselines and BAR-REPLAY compares two of them
+//                    against each other.
+//   --brush <id>     (quick 261206-bz1) move every cell onto another response
+//                    (default bristle-round). Moving the cell derives the
+//                    gate names from `<label>-...`, so a moved run can never
+//                    overwrite a committed gate capture or read its baseline.
+//   --texture <id>   (quick 261206-bz1) move the textured cells onto another
+//                    mask id (default probe/tip-ab). A `wc/default-*` id
+//                    resolves through run.mjs's bundled-mask plumbing and
+//                    must prove tipMix 1 / tipNote null on every capture.
+//                    With --brush/--texture the label must not start with
+//                    "tip-law" (the guard below exits 2).
 //
 // The untouched-path gates (neutral-identity, watercolor-50) are separate
 // captures compared against their own committed baselines by the plan's
@@ -186,6 +196,21 @@ if (label === null) {
   process.exit(2)
 }
 
+// quick 261206-bz1: the cell operands. Absent flags reproduce the committed
+// bristle-round / probe/tip-ab behavior cell byte-identically (BAR-IDENTITY
+// still holds for every default run). A moved cell is a NEW measurement:
+// its gate names derive from the required --sweep label below, so it can
+// never overwrite the fixed committed names or read a foreign baseline.
+const brush = readFlag('--brush', CELL.brush)
+const texture = readFlag('--texture', CELL.texture)
+const nonDefaultCell = brush !== CELL.brush || texture !== CELL.texture
+if (nonDefaultCell && label.startsWith('tip-law')) {
+  console.error(
+    ` --sweep <label> must not start with "tip-law" when --brush/--texture move the cell (got "${label}")`,
+  )
+  process.exit(2)
+}
+
 const failures = []
 const fail = (message) => failures.push(message)
 const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
@@ -201,18 +226,25 @@ const ratioText = (anchored, shipped) => {
 const pad = (value, width) => String(value).padEnd(width)
 
 /** The behavior cell's four fixed arms; the repeat arm re-renders the
- *  anchored textured arm byte-for-byte (BAR-REPLAY). */
+ *  anchored textured arm byte-for-byte (BAR-REPLAY). quick 261206-bz1: a
+ *  moved cell (--brush/--texture) derives its names from the required
+ *  --sweep label as `<label>-<suffix>` — it can never collide with the
+ *  fixed committed gate names or any committed baseline. */
+const cellGate = (suffix) => (nonDefaultCell ? `${label}-${suffix}` : `tip-law-${suffix}`)
 const GATE = Object.freeze({
-  offTextured: 'tip-law-off-textured',
-  onTextured: 'tip-law-on-textured',
-  offPlain: 'tip-law-off-plain',
-  onPlain: 'tip-law-on-plain',
-  onRepeat: 'tip-law-on-repeat',
+  offTextured: cellGate('off-textured'),
+  onTextured: cellGate('on-textured'),
+  offPlain: cellGate('off-plain'),
+  onPlain: cellGate('on-plain'),
+  onRepeat: cellGate('on-repeat'),
 })
 
-/** Ladder gate names: tip-law-off-s<size> / tip-law-on-s<size>. */
+/** Ladder gate names: tip-law-off-s<size> / tip-law-on-s<size> on the
+ *  default cell; <label>-off|on-s<size> on a moved cell. */
 const ladderGate = (strokeSize, law) =>
-  `tip-law-${law === 'shipped' ? 'off' : 'on'}-s${strokeSize}`
+  nonDefaultCell
+    ? `${label}-${law === 'shipped' ? 'off' : 'on'}-s${strokeSize}`
+    : `tip-law-${law === 'shipped' ? 'off' : 'on'}-s${strokeSize}`
 
 /** The along-profile window of one capture, in document px. */
 const profileWindowPx = (report) => {
@@ -227,13 +259,13 @@ const renderCell = (gate, { law, textured, strokeSize, sheet }) => {
     RUN,
     '--gate', gate,
     '--scenario', CELL.scenario,
-    '--brush', CELL.brush,
+    '--brush', brush,
     '--stroke-size', String(strokeSize),
     '--size', String(sheet),
     '--tip-mult', String(CELL.tipMult),
     '--tip-law', law,
   ]
-  if (textured) runArgs.push('--texture', CELL.texture)
+  if (textured) runArgs.push('--texture', texture)
   const run = spawnSync(process.execPath, runArgs, { encoding: 'utf8' })
   if (run.status !== 0) {
     fail(`${gate}: run.mjs exited ${run.status}${run.stderr ? ` (${run.stderr.trim().split('\n').at(-1)})` : ''}`)
@@ -254,8 +286,8 @@ const renderCell = (gate, { law, textured, strokeSize, sheet }) => {
   if (report.scenario !== CELL.scenario) {
     fail(`${gate}: scenario echo ${JSON.stringify(report.scenario)} != ${JSON.stringify(CELL.scenario)}`)
   }
-  if (report.brush !== CELL.brush) {
-    fail(`${gate}: brush echo ${JSON.stringify(report.brush)} != ${JSON.stringify(CELL.brush)}`)
+  if (report.brush !== brush) {
+    fail(`${gate}: brush echo ${JSON.stringify(report.brush)} != ${JSON.stringify(brush)}`)
   }
   if (num(report.tipMult) !== CELL.tipMult) {
     fail(`${gate}: tipMult echo ${JSON.stringify(report.tipMult)} != ${CELL.tipMult} (the --tip-mult operand never reached the bag?)`)
@@ -267,8 +299,24 @@ const renderCell = (gate, { law, textured, strokeSize, sheet }) => {
     fail(`${gate}: tipLawMode echo ${JSON.stringify(report.tipLawMode)} != ${JSON.stringify(law)}`)
   }
   if (textured) {
-    if (report.tipTextureId !== CELL.texture) {
-      fail(`${gate}: tipTextureId echo ${JSON.stringify(report.tipTextureId)} != ${JSON.stringify(CELL.texture)}`)
+    if (report.tipTextureId !== texture) {
+      fail(`${gate}: tipTextureId echo ${JSON.stringify(report.tipTextureId)} != ${JSON.stringify(texture)}`)
+    }
+    // quick 261206-bz1: the report instrument proves the registry supplied
+    // the requested mask rather than the engine falling back — a capture
+    // that cannot be textured must fail here instead of photographing the
+    // procedural fallback and calling it the mask.
+    if (num(report.tipMix) !== 1) {
+      fail(
+        `${gate}: tipMix echo ${JSON.stringify(report.tipMix)} != 1 ` +
+          '(the requested mask bytes never reached the page?)',
+      )
+    }
+    if (report.tipNote !== null) {
+      fail(
+        `${gate}: tipNote ${JSON.stringify(report.tipNote)} — ` +
+          'the registry fell back instead of the requested mask',
+      )
     }
   } else if (report.tipTextureId !== null) {
     fail(`${gate}: untextured cell carries tipTextureId ${JSON.stringify(report.tipTextureId)}`)
@@ -318,13 +366,17 @@ const runCompare = (argsForCompare, what) => {
 
 console.log(`=== quick 261203-h8x stroke-anchored tip bar (${label}) ===`)
 console.log(
-  `behavior : ${CELL.scenario} / ${CELL.brush} / stroke-size ${CELL.strokeSize} / sheet ${CELL.sheet}` +
-    ` / texture ${CELL.texture} / tip-mult ${CELL.tipMult}`,
+  `behavior : ${CELL.scenario} / ${brush} / stroke-size ${CELL.strokeSize} / sheet ${CELL.sheet}` +
+    ` / texture ${texture} / tip-mult ${CELL.tipMult}`,
 )
 console.log(
   `ladder   : ${LADDER.map((rung) => `stroke-size ${rung.strokeSize} / sheet ${rung.sheet}`).join(' | ')}`,
 )
-console.log(`captures : ${CAPTURE_DIR}/{${Object.values(GATE).join(',')},tip-law-{off,on}-s<size>}.json`)
+console.log(
+  `captures : ${CAPTURE_DIR}/{${Object.values(GATE).join(',')},${
+    nonDefaultCell ? `${label}-{off,on}-s<size>` : 'tip-law-{off,on}-s<size>'
+  }}.json`,
+)
 console.log('')
 
 const behaviorArgs = { strokeSize: CELL.strokeSize, sheet: CELL.sheet }
@@ -376,8 +428,19 @@ console.log('')
 
 // --- BAR-SHIPPED-DEFECT -----------------------------------------------------
 
-const shipped = readShippedBaseline()
-if (shipped !== null) {
+// quick 261206-bz1: a moved cell has no committed baseline (the committed
+// `tip-law-off-textured` capture is the bristle-round cell). Its shipped arm
+// is the live off capture — the ladder's declared pattern — and the frozen
+// baseline arguments are n/a, PRINTED, never silently skipped.
+const shipped = nonDefaultCell ? offTextured : readShippedBaseline()
+if (nonDefaultCell) {
+  console.log(
+    'BAR-SHIPPED-DEFECT: n/a (non-default cell) — the shipped arm is the live off capture, not the committed bristle-round baseline',
+  )
+  if (shipped === null) {
+    fail('BAR-SHIPPED-DEFECT: the non-default cell has no live shipped arm (its off capture is missing)')
+  }
+} else if (shipped !== null) {
   const ac = shipped.tipAutocorr ?? {}
   const shippedR = num(ac.topPeakR)
   const shippedLag = num(ac.topPeakLagPx)
@@ -454,10 +517,19 @@ for (const cell of texturedCells) {
           'the dab bead survived the anchored law',
       )
     }
-    // The absolute ceiling is waived only on a LADDER cell whose shipped arm
-    // shows no measurable defect at all (declared rule, never fitted).
-    const weakLadderDefect = cell.isLadder && shippedTopR < LADDER_WEAK_DEFECT_MAX_R
-    if (!weakLadderDefect && !(anchoredBeadR <= BEAD_GONE_CEILING)) {
+    // The absolute ceiling is waived on a LADDER cell whose shipped arm
+    // shows no measurable defect at all, and (quick 261206-bz1) on a MOVED
+    // behavior cell whose LIVE shipped arm reads below the weak-defect r —
+    // declared rules, never fitted.
+    const weakShippedDefect =
+      shippedTopR < LADDER_WEAK_DEFECT_MAX_R && (cell.isLadder || nonDefaultCell)
+    if (weakShippedDefect) {
+      console.log(
+        `BAR-BEAD-GONE ${pad(id, 9)} waiver: shipped arm topPeakR ${fixed(shippedTopR, 4)} < ${LADDER_WEAK_DEFECT_MAX_R} ` +
+          `(${cell.shippedName}) — no measurable shipped bead, only the ${BEAD_GONE_SHARE} x share is required`,
+      )
+    }
+    if (!weakShippedDefect && !(anchoredBeadR <= BEAD_GONE_CEILING)) {
       fail(
         `${id}: ${cell.onGate} beadWindowPeakR ${fixed(anchoredBeadR, 4)} > ${BEAD_GONE_CEILING} — ` +
           'the anchored mark still repeats at the dab cadence',
@@ -586,9 +658,14 @@ if (onTextured !== null && onRepeat !== null) {
 // --- BAR-IDENTITY -----------------------------------------------------------
 
 // The two flag-off gates were re-rendered post-change above; each must equal
-// its committed pre-change baseline.
-runCompare([GATE.offTextured], `BAR-IDENTITY ${GATE.offTextured} vs its committed baseline`)
-runCompare([GATE.offPlain], `BAR-IDENTITY ${GATE.offPlain} vs its committed baseline`)
+// its committed pre-change baseline. quick 261206-bz1: a MOVED cell has no
+// committed baseline (the committed captures are the bristle-round cell), so
+// the committed-baseline compares run on default cells only; the marker-drop
+// compare below runs on both.
+if (!nonDefaultCell) {
+  runCompare([GATE.offTextured], `BAR-IDENTITY ${GATE.offTextured} vs its committed baseline`)
+  runCompare([GATE.offPlain], `BAR-IDENTITY ${GATE.offPlain} vs its committed baseline`)
+}
 // The anchored flag on an UNTEXTURED stroke is dropped (no mask resolved):
 // the render must be identical to the untextured shipped arm.
 if (offPlain !== null && onPlain !== null) {

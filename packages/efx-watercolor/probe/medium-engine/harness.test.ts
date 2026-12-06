@@ -603,7 +603,7 @@ describe('the textured-tip gate (64-16 task 1)', () => {
       // now echo `bristle-round` — the real acrylic response — while the
       // texture-tip A/B keeps its flat tip.
       expectContains(PROBE, "scenario === 'bristle-tip'")
-      expectContains(PROBE, "? 'bristle-flat'")
+      expectContains(PROBE, "? 'chalk'")
       // 261126-n20 task 3 adds `bristle-blend` to the same acrylic fallback;
       // the chain became multiline, so each membership is pinned on its own.
       expectContains(PROBE, "scenario === 'bristle-line' ||")
@@ -1822,7 +1822,8 @@ describe('the texture-tip A/B (64-29 task 3)', () => {
     it('builds the mask by index arithmetic at the exact byte length', () => {
       expectContains(PROBE, "const TIP_PROBE_ID = 'probe/tip-ab'")
       expectContains(PROBE, 'new Uint8Array(TIP_MASK_BYTES)')
-      expectContains(PROBE, 'mask.fill(value, row * TIP_MASK_EDGE, (row + 1) * TIP_MASK_EDGE)')
+      expectContains(PROBE, 'const TIP_PROBE_DOTS = 450')
+      expectContains(PROBE, 'mask[y * TIP_MASK_EDGE + x] = 255')
       expectContains(PROBE, 'function probeTipMask(): Uint8Array {')
     })
 
@@ -1840,6 +1841,66 @@ describe('the texture-tip A/B (64-29 task 3)', () => {
       expectContains(PROBE, 'readonly pickup?: number')
       expectContains(PROBE, "if (entry.pickup !== undefined) bag['pickup'] = entry.pickup")
       expectContains(PROBE, '...(entry.textureId !== undefined ? { textureId: entry.textureId } : {})')
+    })
+  })
+
+  describe('the cell operands and the bundled-mask arm (261206-bz1)', () => {
+    const TIPLAW = stripComments(readFileSync(resolve(HERE, 'tipLaw.mjs'), 'utf8'))
+
+    it('reads --brush/--texture with byte-identical defaults and a collision guard', () => {
+      expectContains(TIPLAW, "const brush = readFlag('--brush', CELL.brush)")
+      expectContains(TIPLAW, "const texture = readFlag('--texture', CELL.texture)")
+      expectContains(TIPLAW, 'const nonDefaultCell = brush !== CELL.brush || texture !== CELL.texture')
+      expectContains(TIPLAW, "if (nonDefaultCell && label.startsWith('tip-law'))")
+      expectContains(
+        TIPLAW,
+        '--sweep <label> must not start with "tip-law" when --brush/--texture move the cell',
+      )
+      expectContains(
+        TIPLAW,
+        'const cellGate = (suffix) => (nonDefaultCell ? `${label}-${suffix}` : `tip-law-${suffix}`)',
+      )
+      expectContains(TIPLAW, "'--brush', brush,")
+      expectContains(TIPLAW, "runArgs.push('--texture', texture)")
+    })
+
+    it('asserts tipMix 1 and tipNote null on every textured cell', () => {
+      expectContains(TIPLAW, 'if (num(report.tipMix) !== 1) {')
+      expectContains(TIPLAW, 'the requested mask bytes never reached the page')
+      expectContains(TIPLAW, 'if (report.tipNote !== null) {')
+    })
+
+    it('plumbs the bundled wc/ mask bytes through the page query', () => {
+      expectContains(RUN, "import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'")
+      expectContains(RUN, 'const BUNDLED_TIP_MASK_BYTES = 262144')
+      expectContains(RUN, "const BRUSH_TIPS_DIR = join(repoRoot, 'app', 'src', 'assets', 'brush-tips')")
+      expectContains(RUN, 'const readBundledTipMask = (maskId) => {')
+      expectContains(RUN, 'const bundledTipMask = readBundledTipMask(texture)')
+      expectContains(
+        RUN,
+        '`&tipMaskId=${encodeURIComponent(bundledTipMask.id)}&tipMaskB64=${encodeURIComponent(bundledTipMask.b64)}`',
+      )
+      // quick 261206-bz1: a bundled wc/ capture must resolve, not fall back —
+      // the scenario invariant knows the namespace the bytes register under.
+      expectContains(COMPARE, "const BUNDLED_TIP_PREFIX = 'wc/'")
+      expectContains(COMPARE, 'requested.startsWith(BUNDLED_TIP_PREFIX)')
+    })
+
+    it('decodes and registers the bundled mask before the first stroke', () => {
+      expectContains(
+        PROBE,
+        'function readBundledTipMask(): { readonly id: string; readonly mask: Uint8Array } | null {',
+      )
+      expectContains(PROBE, "const id = params.get('tipMaskId')")
+      expectContains(PROBE, "const b64 = params.get('tipMaskB64')")
+      expectContains(PROBE, 'atob(b64)')
+      expectContains(PROBE, 'if (mask.length !== TIP_MASK_BYTES) {')
+      expectContains(PROBE, 'function registerBundledProbeTip(): void {')
+      expectContains(PROBE, 'bristle-tip: registerMask refused the bundled mask')
+      expectContains(PROBE, '  registerBundledProbeTip()')
+      expect(PROBE.indexOf('  registerBundledProbeTip()')).toBeGreaterThan(
+        PROBE.indexOf("if (scenario === 'bristle-tip') registerProbeTip()"),
+      )
     })
   })
 
@@ -2476,7 +2537,7 @@ describe('the edge-layer gate (Spec 10)', () => {
       // enumeration (an operand not enumerated never reaches the page).
       expectContains(
         RUN,
-        '--stroke-size is only valid with --scenario bristle-line, bristle-end, bristle-blend, feather-noise or pickup-under',
+        '--stroke-size is only valid with --scenario bristle-line, bristle-end, bristle-blend, feather-noise, pickup-under or bristle-tip',
       )
       expectContains(RUN, "const noise = readEndPercent('--noise', ['feather-noise'])")
       expectContains(RUN, '`&noise=${noise}`')
@@ -2996,12 +3057,12 @@ describe('the terminal pre-gap detector (261126-n20 task 1)', () => {
 })
 
 describe('the widened --stroke-size ceiling (261126-n20 task 1)', () => {
-  it('accepts 1..800 in run.mjs and in probe.ts with the same expected text', () => {
-    expectContains(RUN, 'value < 1 || value > 800')
-    expectContains(RUN, 'invalid --stroke-size "${strokeSizeRaw}" (expected 1..800)')
-    expectContains(RUN, '[--stroke-size <1..800>]')
-    expectContains(PROBE, 'value < 1 || value > 800')
-    expectContains(PROBE, 'invalid strokeSize "${raw}" (expected 1..800)')
+  it('accepts 1..2048 in run.mjs and in probe.ts with the same expected text', () => {
+    expectContains(RUN, 'value < 1 || value > 2048')
+    expectContains(RUN, 'invalid --stroke-size "${strokeSizeRaw}" (expected 1..2048)')
+    expectContains(RUN, '[--stroke-size <1..2048>]')
+    expectContains(PROBE, 'value < 1 || value > 2048')
+    expectContains(PROBE, 'invalid strokeSize "${raw}" (expected 1..2048)')
     expectNotContains(RUN, 'expected 1..400')
     expectNotContains(PROBE, 'expected 1..400')
   })

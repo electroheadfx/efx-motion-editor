@@ -1286,9 +1286,16 @@ function bristleBlendFailures(data) {
 /**
  * 64-29: the mask the bristle-tip scenario registers itself (probe.ts).
  *  Any other requested id is a deliberate unknown: the capture must show the
- *  engine's own fallback, never a resolved tip.
+ *  engine's own fallback, never a resolved tip. quick 261206-bz1: the ONE
+ *  exception is the bundled production namespace — a `wc/` id ships the app's
+ *  own mask bytes through the page query (run.mjs), so the probe page DOES
+ *  register it and tipMix 1 is the required outcome there.
  */
 const PROBE_TIP_ID = 'probe/tip-ab'
+/** The app's bundled-mask namespace (app/src/assets/brush-tips/manifest.json):
+ *  run.mjs resolves these ids to real bytes and the page registers them, so a
+ *  `wc/` capture must resolve (tipMix 1), never fall back. */
+const BUNDLED_TIP_PREFIX = 'wc/'
 /** A masked capture must add at least this many dark bands over the plain
  *  reference. The stripes eight-band mask resolves to several bands across
  *  the dab; two is the floor that separates "the mask composed" from "the
@@ -1309,8 +1316,10 @@ const TIP_NUMBER_KEYS = ['tipMix', 'tipBands', 'tipGapPx']
  *    a plain capture echoing a texture id is proof the scenario wired one;
  *  - either leg: the carried id must equal the requested one; a request for
  *    the probe's own `probe/tip-ab` must resolve (tipMix 1) or the mask did
- *    not reach the brush; any id this probe never registers must fall back
- *    (tipMix 0) WITH its named note, so a silent fallback cannot pass;
+ *    not reach the brush; a bundled `wc/` id must equally resolve (its bytes
+ *    ride the page query — a tipMix 0 there is a plumbing failure); any id
+ *    this probe never registers must fall back (tipMix 0) WITH its named
+ *    note, so a silent fallback cannot pass;
  *  - A/B (only when the reference is the PLAIN bristle-tip capture and the
  *    actual is masked): the masked capture must show at least
  *    TIP_BANDS_MIN_GAIN more across-profile bands than the plain one.
@@ -1390,11 +1399,14 @@ function bristleTipFailures(data, reference) {
     )
     return failures
   }
-  if (requested === PROBE_TIP_ID) {
+  if (requested === PROBE_TIP_ID || requested.startsWith(BUNDLED_TIP_PREFIX)) {
     if (mix !== 1) {
       failures.push(
-        `the probe mask did not compose: tipMix ${mix} for the registered mask ` +
-          `"${PROBE_TIP_ID}" (the registry resolved it, the brush did not)`,
+        requested === PROBE_TIP_ID
+          ? `the probe mask did not compose: tipMix ${mix} for the registered mask ` +
+              `"${PROBE_TIP_ID}" (the registry resolved it, the brush did not)`
+          : `the bundled mask did not compose: tipMix ${mix} for "${requested}" ` +
+              '(the mask bytes never reached the page — run.mjs must forward them)',
       )
     }
   } else if (mix === 1) {

@@ -9348,6 +9348,54 @@ function readTipMult(): number | undefined {
   return value
 }
 
+/** quick 261206-bz1: the bundled-mask operand pair. run.mjs ships the app's
+ *  own bundled mask bytes (a `wc/` id from `app/src/assets/brush-tips/`)
+ *  through `tipMaskId` + `tipMaskB64`. Both absent means no bundled mask
+ *  travelled — the `probe/tip-ab` and untextured flows stay untouched. A
+ *  half-travelled pair, an id that disagrees with the requested texture, or
+ *  bytes that are not exactly `TIP_MASK_BYTES` are loud throws, so a capture
+ *  can never photograph the fallback and call it the bundled mask. */
+function readBundledTipMask(): { readonly id: string; readonly mask: Uint8Array } | null {
+  const params = new URLSearchParams(location.search)
+  const id = params.get('tipMaskId')
+  const b64 = params.get('tipMaskB64')
+  if (id === null && b64 === null) return null
+  if (id === null || b64 === null) {
+    throw new Error(
+      `bristle-tip: tipMaskId and tipMaskB64 must travel together (got ${id === null ? 'no id' : `"${id}"`}, ${b64 === null ? 'no bytes' : 'bytes'})`,
+    )
+  }
+  const texture = readTipTexture()
+  if (texture !== id) {
+    throw new Error(
+      `bristle-tip: bundled mask id "${id}" disagrees with the requested texture (${texture === undefined ? 'none' : `"${texture}"`})`,
+    )
+  }
+  const raw = atob(b64)
+  const mask = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i += 1) mask[i] = raw.charCodeAt(i)
+  if (mask.length !== TIP_MASK_BYTES) {
+    throw new Error(
+      `bristle-tip: bundled mask "${id}" decoded to ${mask.length} bytes (expected ${TIP_MASK_BYTES})`,
+    )
+  }
+  return { id, mask }
+}
+
+/** quick 261206-bz1: register the travelled bundled mask BEFORE the first
+ *  stroke. No bundle, no call — the `probe/tip-ab` path stays byte-identical.
+ *  The registry's boolean is the whole contract: false is a loud throw, never
+ *  a silently untextured capture. */
+function registerBundledProbeTip(): void {
+  const bundled = readBundledTipMask()
+  if (bundled === null) return
+  if (!registerMask(bundled.id, bundled.mask)) {
+    throw new Error(
+      `bristle-tip: registerMask refused the bundled mask "${bundled.id}" (expected ${TIP_MASK_BYTES} bytes)`,
+    )
+  }
+}
+
 /**
  * 64-29: the band metric over one across profile — the same stations the line
  * census uses (`lineProfileSet`'s offsets and `across.dark`). Runs of
@@ -9738,6 +9786,9 @@ function run(
   // registration throws out of run(), so a capture can never photograph the
   // fallback and call it the mask.
   if (scenario === 'bristle-tip') registerProbeTip()
+  // quick 261206-bz1: the bundled-mask arm rides the same pre-stroke window;
+  // no bundle travelled means no call, so the 64-29 path stays byte-identical.
+  registerBundledProbeTip()
 
   // The tap must see the adapter's engine and only the adapter's engine:
   // the canary above already constructed and destroyed its own.

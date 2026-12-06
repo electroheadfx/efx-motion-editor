@@ -379,7 +379,7 @@
 // ============================================================
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -710,6 +710,43 @@ if (textureRaw !== undefined) {
   texture = textureRaw
 }
 
+// quick 261206-bz1: the bundled production-mask operand. A `wc/default-*`
+// texture id is an APP asset (manifest at app/src/assets/brush-tips/), not a
+// probe asset — the probe page's registry only knows `probe/tip-ab`, so the
+// mask bytes must ride the page query. Resolve the id through the repo-local
+// manifest, read its .mask file, and return the id plus the bytes as base64.
+// Exactly BUNDLED_TIP_MASK_BYTES on both sides: an unknown id or a wrong
+// length is a loud exit, never a capture that photographs the fallback.
+const BUNDLED_TIP_MASK_BYTES = 262144
+const BRUSH_TIPS_DIR = join(repoRoot, 'app', 'src', 'assets', 'brush-tips')
+const readBundledTipMask = (maskId) => {
+  if (maskId === undefined || !maskId.startsWith('wc/')) return null
+  let manifest
+  try {
+    manifest = JSON.parse(readFileSync(join(BRUSH_TIPS_DIR, 'manifest.json'), 'utf8'))
+  } catch (error) {
+    console.error(`cannot read app/src/assets/brush-tips/manifest.json: ${error.message}`)
+    process.exit(2)
+  }
+  const tip = (manifest.tips ?? []).find((entry) => entry.id === maskId)
+  if (tip === undefined) {
+    console.error(`unknown mask id "${maskId}" (not in app/src/assets/brush-tips/manifest.json)`)
+    process.exit(2)
+  }
+  let bytes
+  try {
+    bytes = readFileSync(join(BRUSH_TIPS_DIR, tip.file))
+  } catch (error) {
+    console.error(`cannot read mask "${maskId}" (${tip.file}): ${error.message}`)
+    process.exit(2)
+  }
+  if (bytes.length !== BUNDLED_TIP_MASK_BYTES) {
+    console.error(`mask "${maskId}" is ${bytes.length} bytes (expected ${BUNDLED_TIP_MASK_BYTES})`)
+    process.exit(2)
+  }
+  return { id: maskId, b64: bytes.toString('base64') }
+}
+
 // quick 261203-h8x: the textured-tip law's arm. 'shipped' (the default) keeps
 // the dab-frame sampling the pre-change baselines recorded; 'anchored' marks
 // the stroke with the stroke-anchored tip marker the app records. bristle-tip
@@ -908,6 +945,10 @@ if (releaseRaw !== undefined) {
   release = value
 }
 
+// quick 261206-bz1: a `wc/default-*` texture resolves to the bundled mask
+// bytes before the query is built.
+const bundledTipMask = readBundledTipMask(texture)
+
 const pageQuery =
   `gate=${encodeURIComponent(gate)}` +
   (scenario === undefined ? '' : `&scenario=${scenario}`) +
@@ -926,6 +967,12 @@ const pageQuery =
   (over === undefined ? '' : '&over=1') +
   (wetMode === undefined ? '' : `&wetMode=${wetMode}`) +
   (texture === undefined ? '' : `&texture=${encodeURIComponent(texture)}`) +
+  // quick 261206-bz1: a bundled wc/default-* mask rides the page query as
+  // base64 bytes — the page decodes and registers them before the first
+  // stroke; probe/tip-ab and every other id stay on the probe registry.
+  (bundledTipMask === null
+    ? ''
+    : `&tipMaskId=${encodeURIComponent(bundledTipMask.id)}&tipMaskB64=${encodeURIComponent(bundledTipMask.b64)}`) +
   // quick 261203-h8x: the textured-tip law's arm rides the explicit
   // enumeration (the --noise precedent) — parsed but not forwarded never
   // reaches the page, and every anchored cell would render shipped.
