@@ -594,9 +594,24 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
 
   it('blends attachment 2 like the cover (ONE, ONE_MINUS_SRC_ALPHA), never MIN', () => {
     expectContains(ENGINE, 'blend.blend(2, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);')
-    // The no-blend fallback draws view 2 with the same union function.
+    // The lateral channel keeps its MIN; the law channel never takes it.
+    expectContains(ENGINE, 'blend.equation(1, gl.MIN);')
+  })
+
+  it('draws the law channel with the marker program in the no-blend fallback (WR-01)', () => {
+    // A view FBO exposes COLOR_ATTACHMENT0 only: drawing the MRT program
+    // would land its fragment output 0 (the body/opacity-weighted cover
+    // payload) in the law view. The fallback binds the SINGLE-output
+    // bristleMarker program — o0 = the raw gather alpha — for view 2.
     const fallback = sliceBetween(ENGINE, 'this.drawView(this.layerFilm!, 0, rect);', 'gl.disable(gl.BLEND);')
-    expectContains(fallback, 'this.drawView(this.layerFilm!, 2, rect);')
+    const bindAt = fallback.indexOf("const law = this.gatherProgram('bristleMarker');")
+    const gatherAt = fallback.indexOf('this.bindGather(law, x, y, r, angle, pr, alongPx, endCap);')
+    const drawAt = fallback.indexOf('this.drawView(this.layerFilm!, 2, rect);')
+    expect(bindAt, 'the fallback binds the marker program').toBeGreaterThanOrEqual(0)
+    expect(gatherAt, 'the marker program takes the same gather args').toBeGreaterThan(bindAt)
+    expect(drawAt, 'view 2 is drawn after the marker bind').toBeGreaterThan(gatherAt)
+    // The lateral (view 1) fallback draw is retired with the dead channel.
+    expectNotContains(fallback, 'this.drawView(this.layerFilm!, 1, rect);')
   })
 
   it('the fourth merge pass is the strokeLayerMarkerFS union, opacity-free', () => {

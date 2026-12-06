@@ -4908,14 +4908,24 @@ export class WatercolorEngine {
       g.draw(this.layerFilm!, rect);
       gl.blendEquation(gl.FUNC_ADD);
     } else {
-      // No per-draw-buffer blend anywhere: the same law as three draws into
-      // the single-attachment views (the other outputs are discarded).
+      // WR-01 (261206-gjh): no per-draw-buffer blend anywhere. A view FBO
+      // exposes only COLOR_ATTACHMENT0, so the MRT program would land its
+      // fragment output 0 (the body/opacity-weighted cover payload) in every
+      // view — including the law channel, putting uCoverTarget into the law.
+      // Draw the cover through its view, then bind the SINGLE-output
+      // bristleMarker program (o0 = the raw gather alpha) for attachment 2.
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.drawView(this.layerFilm!, 0, rect);
-      gl.blendEquation(gl.MIN);
-      this.drawView(this.layerFilm!, 1, rect);
+      const law = this.gatherProgram('bristleMarker');
+      law.bind();
+      this.bindGather(law, x, y, r, angle, pr, alongPx, endCap);
       gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.drawView(this.layerFilm!, 2, rect);
+      // Attachment 1 (the lateral MIN field) has had no consumer since the
+      // 2026-11-27 lateral retirement — `strokeLayerClearFS` resets it to 1
+      // and nothing reads it — so its fallback draw is dropped rather than
+      // kept alive for a dead channel.
     }
     gl.disable(gl.BLEND);
     this.layerRect = union(this.layerRect, rect);
