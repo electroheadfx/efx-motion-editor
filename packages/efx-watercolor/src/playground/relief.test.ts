@@ -379,12 +379,15 @@ describe('relief deposit (MED-14)', () => {
     expect(brush).toContain(
       'const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);',
     )
-    // Solid Bristle corrective (261206-gjh): the solid response deposits its
-    // film at a FIXED reference (the UI row 2) with the pressure factor
-    // divided back out; the live Emboss row scales only the display, so the
-    // row is applied exactly once. Every other brush keeps the generic law.
+    // Solid Bristle corrective (261206-gjh) / quick 261206-q3u: the solid
+    // response deposits its film at a FIXED reference (the UI row 2); since
+    // q3u the dab amount is itself pressure-free (the conc gate), so the
+    // reference is applied directly — no pressure division remains. The live
+    // Emboss row scales only the display, so the row is applied exactly once.
+    // Every other brush keeps the generic law.
     expect(brush).toContain('const reliefAmount = solidFilm')
-    expect(brush).toContain('? SOLID_EMBOSS_REFERENCE * (amount / (0.4 + 0.6 * pr)) * RELIEF_GAIN')
+    expect(brush).toContain('? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN')
+    expect(brush).not.toContain('(amount / (0.4 + 0.6 * pr))')
     expect(brush).toContain(': P.emboss * amount * RELIEF_GAIN * embossPress;')
     const seam = brush.indexOf("// spec 06: the cover pass draws here, before this dab's deposit")
     const inkAt = brush.indexOf('this.brushInk(')
