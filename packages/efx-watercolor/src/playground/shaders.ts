@@ -1224,13 +1224,16 @@ uniform float uTipAlphaHi;`
   // replaces tipMask on the SURFACE gather alone (the bristle-solid response),
   // so every other brush keeps the anchored / dab-space laws byte-identically.
   // The sampler keeps the SHIPPED 261203-h8x stroke-anchored frame verbatim —
-  // the stroke's own axis, the along-stretch that follows the brush size, the
-  // analytic curvature correction and the per-stroke phase — combined with the
-  // study's axis mapping (U runs along the travel, V across the stamp), LOD 0
-  // (the porous alpha must survive) and the study contact threshold. Every
-  // bundled and imported mask is a full 512² square, so U/V span the whole
-  // texture; the square repeats along the stroke through the along-stretch and
-  // successive overlapping stamps build the reference body.
+  // the stroke's own axis, the along-stretch that follows the brush size and
+  // the analytic curvature correction — combined with the study's axis
+  // mapping (U runs along the travel, V across the stamp), LOD 0 (the porous
+  // alpha must survive) and the study contact threshold. Every bundled and
+  // imported mask is a full 512² square, so U/V span the whole texture; the
+  // square repeats along the stroke through the along-stretch and successive
+  // overlapping stamps build the reference body. Since 261206-q3u the phase
+  // is structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size
+  // and direction paints one motif at any speed or pressure, and the stroke
+  // frame already anchors the sampler spatially.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
@@ -1251,11 +1254,16 @@ uniform float uTipAlphaHi;`
   float hw = max(uHalfWidthPx, 1.0);
   float alongPx = uAlongPx - qs.y * hw;
   float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);
-  // Study axis mapping: U runs along the travel, V across the stamp. The two
-  // phase offsets are the anchored law's per-stroke terms (never the per-dab
-  // hash), so a replayed stroke samples the same mask.
-  float u = along * 0.5 + 0.5 + fract(uDisplaceSeed.y * 0.0773);
-  float v = acrossX * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10;
+  // Study axis mapping: U runs along the travel, V across the stamp. No phase
+  // offset is drawn (261206-q3u): the old per-stroke seeded terms made every
+  // stroke sample a different part of the mask, so the same path / size /
+  // direction painted a different motif stroke to stroke. The phase is now
+  // structurally zero — one path / size / direction paints one motif at any
+  // speed or pressure, and the stroke frame above already anchors the
+  // sampler spatially. Only the MOTIF PHASE is frozen; the seeded Fibers
+  // displacement in the gather body is untouched.
+  float u = along * 0.5 + 0.5;
+  float v = acrossX * 0.5 + 0.5;
   if (v < 0.0 || v > 1.0) return 0.0;
   // LOD 0: the porous alpha must survive (no mip pre-averaging). The mask is
   // stored image-order top-down and uploaded row-flipped, so the image's TOP

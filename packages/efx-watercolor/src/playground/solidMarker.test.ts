@@ -902,9 +902,8 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     // BEFORE asserting the negative — the gather body legitimately keeps
     // uDisplaceSeed for the Fibers displacement, and the full-source pin
     // would misread it.
-    const tipEnd = 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);'
-    const tipBody = sliceBetween(surface, 'float tipMask(vec2 uv){', tipEnd)
-    expectContains(tipBody, tipEnd)
+    const tipBody = sliceBetween(surface, 'float tipMask(vec2 uv){', 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
+    expect(tipBody.length, 'the surface tipMask body slice must exist').toBeGreaterThan(0)
     expectNotContains(tipBody, 'uDisplaceSeed')
     // Every OTHER brush keeps the shipped sampler, byte for byte.
     expectContains(gatherFS(), 'float th = uRough * 0.45;')
