@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-06T08:46:39.661Z"
-last_activity: 2026-12-03
+last_updated: "2026-12-06T10:25:46.716Z"
+last_activity: 2026-12-06
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: 53bbddce093ce24cf7b15464e1c6a8dd11549a0c
+state_head: 4ec3940551288fc52a0b32642b0980173c3685a7
 progress:
   total_phases: 2
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-06 — Quick task 261206-bz1 DONE and UAT APPROVED: Solid Bristle Q1 tip tracer — bristle-solid acrylic response + study landing bag through the shipped gather/tip; tip-law probe cell operands + bundled-mask plumbing; existing-brush identity byte-exact. Q4 carry-over: fiber reads dense at the stroke edge and exit transition (no law change).
+Last activity: 2026-12-06 - Completed quick task 261206-dui: Solid Bristle Q2 — relief map adaptation (study surface display + paper-tooth gather gate; existing brushes byte-identical; R16F held; cost within bar; Studio UAT pending).
 
 
 ## Performance Metrics
@@ -766,6 +766,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261202-m70 | Studio brush responses: Water top bar, session memory, saved user responses, six acrylic defaults — UAT approved | 2026-12-02 | f6b9447dc | [261202-m70-studio-brush-responses-water-top-bar-con](./quick/261202-m70-studio-brush-responses-water-top-bar-con/) |
 | 261203-h8x | Continuous tip motif for textured acrylic strokes | 2026-12-03 | 808de6f80 | [261203-h8x-continuous-tip-motif-for-textured-acryli](./quick/261203-h8x-continuous-tip-motif-for-textured-acryli/) |
 | 261206-bz1 | Solid Bristle Q1 (tip tracer): bristle-solid acrylic response + 16-key study landing bag through the shipped gather/tip; UAT APPROVED 2026-12-06 (Q4 note: fiber dense at the stroke edge and exit transition) | 2026-12-06 | 53bbddce0 | [261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip](./quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/) |
+| 261206-dui | Solid Bristle Q2 — relief map adaptation: study surface display (film + buried paper tooth, 8-way occlusion) + brush-strict paper.g gather tooth gate; existing brushes byte-identical; UAT pending | 2026-12-06 | 4ec394055 | [261206-dui-v2-2-0-in-milestone-solid-bristle-q2-rel](./quick/261206-dui-v2-2-0-in-milestone-solid-bristle-q2-rel/) |
 
 ## Roadmap Evolution
 
