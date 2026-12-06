@@ -1,8 +1,8 @@
 ---
 phase: 261206-bz1
 verified: 2026-12-06T08:45:13Z
-status: human_needed
-score: 5/6 must-haves verified
+status: passed
+score: 6/6 must-haves verified
 covered_files:
   - .planning/quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/261206-bz1-PLAN.md
   - .planning/quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/261206-bz1-SUMMARY.md
@@ -19,7 +19,7 @@ covered_files:
   - packages/efx-watercolor/src/playground/brushes.test.ts
   - packages/efx-watercolor/src/playground/brushes.ts
   - packages/efx-watercolor/src/playground/dryMedia.test.ts
-covered_digest: "v4:sha256:e2becde1862d51b2ba26a57eb1301fa5219786688aceecb175c43032bb6e500b"
+covered_digest: "v4:sha256:bcb2eedf1a7881407e985bf1d7e5cf25fcac60a1e8bc8e7d7be24a70d230e5c7"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
@@ -35,8 +35,8 @@ human_verification:
 
 **Phase Goal:** Execute `SPECS/v2.2.0-medium-engine/GSD-QUICKS-SOLID-BRISTLE.md` §Q1: one selectable Solid Bristle response painting through the shipped per-bristle gather and the shipped 261203-h8x tip pipeline — tip law frozen (`tipStrokeAnchored` reused, never re-derived), existing brushes byte-identical, no reference tip asset, no new pass/target, no dev server, no push. Gates: identity digests, per-stroke determinism, BEAD-GONE / CONTINUITY / ACROSS non-collapse, Studio UAT.
 **Verified:** 2026-12-06T08:45:13Z (HEAD `53bbddce0`, range `49b45b9ad..53bbddce0` + uncommitted PLAN patch / SUMMARY)
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Status:** passed (human UAT rows APPROVED 2026-12-06)
+**Re-verification:** No — initial verification; UAT verdict recorded after the artist's live session
 
 ## Goal Achievement
 
@@ -49,9 +49,9 @@ human_verification:
 | 3 | With the new row unselected, every existing brush stays byte-identical: neutral-identity and watercolor-50 match committed baselines; the default tip-law sweep reproduces the pre-change captures and bar set digest-for-digest (frozen seam 2) | ✓ VERIFIED | `compare.mjs neutral-identity` PASS 12/12 (d2bd637a/291d4a11/6ba88334/13b8af1d); `compare.mjs watercolor-50` PASS 12/12 (2b4a86d7/7f56e401/bc74be59/432f3a3f); fresh verifier-rendered default cell (`bristle-round` + `probe/tip-ab`, shipped law) equals the committed `tip-law-off-textured` baseline 12/12; `q1-pre`/`q1-post` sweeps both exit 1 and their logs are byte-identical after the banner; 10/11 default captures compare 12/12 equal vs the copied pre-change captures, the 11th (`tip-law-on-s1024`) is 0 differing fields with the pre-existing `tipBands 0` invariant (identical reading in the pre-change artifact) |
 | 4 | The tip-law probe can drive any brush/texture cell without colliding with committed `tip-law-*` / `neutral-identity` / `watercolor-50` names, and a bundled `wc/default-*` mask provably reaches the page (tipTextureId echo, tipMix 1, tipNote null) | ✓ VERIFIED | `tipLaw.mjs`: `readFlag('--brush'/'--texture', …)`, `nonDefaultCell`, the `tip-law` label guard (exit 2), label-derived `cellGate`/`ladderGate`; `run.mjs` manifest-resolved base64 `tipMaskId`/`tipMaskB64`; `probe.ts` `readBundledTipMask` + `registerBundledProbeTip` after `registerProbeTip` (pins at `harness.test.ts:1847-1906`). Fresh verifier-run capture: `brush='bristle-solid'`, `tipTextureId='wc/default-wootha-050'`, `tipMix=1`, `tipNote=null`, `tipStrokeAnchored=true` (manifest `wootha-050.mask`, 262144 B) |
 | 5 | BEAD-GONE, CONTINUITY and ACROSS run on bristle-solid + probe/tip-ab and on bristle-solid + a bundled wc/default-* mask, each against a bristle-round control on the same texture; per-stroke determinism is byte-identical on repeat renders | ✓ VERIFIED | Captured sweeps present (`/tmp/medium-engine/q1-solid-tipab-*`, `q1-round-tipab-*`, `q1-solid-bundled-*`, `q1-round-bundled-*`); solid failing sets equal their controls (10/10 on tipab, 1/1 on bundled — subset holds); bundled behavior shows BEAD-GONE/CONTINUITY evidence (anchored bead 0.0327 vs shipped 0.7984; runs 503/503 vs 46/46); two fresh verifier renders of the anchored bundled cell compare 12/12 equal; all three recorded determinism compares re-run PASS |
-| 6 | The artist opens Studio, picks Solid Bristle and paints a stroke; this Studio UAT row remains pending until the artist signs it | ? UNCERTAIN — human | Automated selectability is verified (truth 1); the live pick-and-paint look judgment is explicitly pending in the SUMMARY (U1/U2). No dev server was run. Not FAILED — nothing is missing; it is the declared human gate |
+| 6 | The artist opens Studio, picks Solid Bristle and paints a stroke | ✓ VERIFIED — UAT APPROVED 2026-12-06 | Artist's live verdict: U1 PASS — selectable between Fiber soft and Pen 1B, the bag lands (size 120, load 43, dry 26, feather noise 86, grain 35, emboss 2, procedural tip); U2 PASS — a dry stroke paints through the gather with the artist's pigment, broken hair lanes and a dry edge present. Non-blocking Q4 observation recorded (fiber dense at the stroke edge and the exit transition; no law change) |
 
-**Score:** 5/6 truths verified (0 present, behavior-unverified).
+**Score:** 6/6 truths verified (the human UAT truth was approved 2026-12-06).
 
 ### Required Artifacts
 
@@ -151,21 +151,29 @@ No `TBD`/`FIXME`/`XXX` debt markers, no `TODO`/`HACK`/`PLACEHOLDER`, no disabled
 
 ### Human Verification Required
 
-#### 1. U1 — Select Solid Bristle in Studio
+#### 1. U1 — Select Solid Bristle in Studio — **PASS (2026-12-06)**
 
 **Test:** Open Studio, select the Brush tool, open the response dropdown/library, and pick **Solid Bristle** (acrylic group, between Fiber soft and Pen 1B).
 **Expected:** The row is selectable; the landing bag lands (size 120, load 43, dry 26, feather noise 86, grain 35, emboss 2, procedural tip); Pigment/Granulation show the mapped values.
 **Why human:** The live Studio pick path and landed control values are a user-flow check; the agent does not run the dev server.
+**Outcome:** Artist verdict PASS — selectable between Fiber soft and Pen 1B; the bag lands (size 120, load 43, dry 26, feather noise 86, grain 35, emboss 2, procedural tip).
 
-#### 2. U2 — Paint a dry stroke and judge the look
+#### 2. U2 — Paint a dry stroke and judge the look — **PASS (2026-12-06)**
 
 **Test:** Paint a dry stroke with an artist pigment using Solid Bristle.
 **Expected:** Broken hair lanes and a dry edge consistent with the spike-012 MAGENTA_BRISTLES study; the artist's selected pigment is used (no ported colour); no new clump law or pass.
 **Why human:** Visual judgment. The probe scene pins the tool bag, so the probe cannot distinguish the row's landing bag from its siblings — the artist's live session is the authority (per the SUMMARY and the project's no-done-before-UAT rule).
+**Outcome:** Artist verdict PASS — paints through the gather with the artist's pigment; broken hair lanes and a dry edge are present.
+
+### Non-blocking observation (recorded for Q4, no law change)
+
+- The fiber reads **dense at the stroke edge** and **at the exit transition** with the Q1
+  landing bag. Carried to the Q4 landing-defaults pass; no law, bar or baseline is changed
+  for it in Q1 (artist's ruling 2026-12-06).
 
 ### Gaps Summary
 
-None found. The Solid Bristle row and id are landed exactly as specified (study-derived 16-key bag, procedural tip, placed between Fiber soft and Pen 1B), the frozen 261203-h8x tip law and all frozen surfaces are untouched (only `brushes.ts` changed among non-test `src/` files), existing brushes are proven byte-identical (committed identity baselines, a fresh verifier default-cell render, and the digest-for-digest default sweep), the probe drives the new brush and the bundled `wc/default-wootha-050` mask with collision-safe names and proof the bytes reach the page, and the BEAD-GONE/CONTINUITY/ACROSS/determinism gates were measured on both targets against bristle-round controls. The only open item is the artist's Studio UAT (U1/U2), which the executor correctly left pending.
+None found. The Solid Bristle row and id are landed exactly as specified (study-derived 16-key bag, procedural tip, placed between Fiber soft and Pen 1B), the frozen 261203-h8x tip law and all frozen surfaces are untouched (only `brushes.ts` changed among non-test `src/` files), existing brushes are proven byte-identical (committed identity baselines, a fresh verifier default-cell render, and the digest-for-digest default sweep), the probe drives the new brush and the bundled `wc/default-wootha-050` mask with collision-safe names and proof the bytes reach the page, and the BEAD-GONE/CONTINUITY/ACROSS/determinism gates were measured on both targets against bristle-round controls. The artist's Studio UAT (U1/U2) **PASSED 2026-12-06**; the Q4 observation (fiber dense at the stroke edge and exit transition) is recorded with no law change.
 
 ---
 

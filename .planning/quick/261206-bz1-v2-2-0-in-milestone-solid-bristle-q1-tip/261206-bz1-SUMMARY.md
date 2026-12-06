@@ -291,14 +291,20 @@ None beyond the two deviations above.
 
 No edit to `shaders.ts`, `Engine.ts`, `brushBridge.ts` marker logic, `codec.ts`, or any AQTL/record surface; no new pass, render target, or reference tip asset; no dev server; no baseline refresh; no push. Existing brushes stayed byte-identical (neutral-identity + watercolor-50 + the default tip-law sweep prove it). `probe.bundle.js` is generated and gitignored — never committed or hand-edited.
 
-## Studio UAT — PENDING (artist's live session is the authority)
+## Studio UAT — APPROVED 2026-12-06
 
-| # | Step | Expected |
-|---|---|---|
-| U1 | Open Studio, pick **Solid Bristle** in the acrylic group (between Fiber soft and Pen 1B) | Row selectable; defaults land (size 120, load 43, dry 26, feather noise 86) |
-| U2 | Paint a dry stroke with an artist pigment | Broken hair lanes and a dry edge consistent with the spike-012 study; no new clump law or pass |
+| # | Step | Expected | Verdict |
+|---|---|---|---|
+| U1 | Open Studio, pick **Solid Bristle** in the acrylic group (between Fiber soft and Pen 1B) | Row selectable; defaults land (size 120, load 43, dry 26, feather noise 86) | **PASS** — selectable between Fiber soft and Pen 1B; the bag lands (size 120, load 43, dry 26, feather noise 86, grain 35, emboss 2, procedural tip) |
+| U2 | Paint a dry stroke with an artist pigment | Broken hair lanes and a dry edge consistent with the spike-012 study; no new clump law or pass | **PASS** — paints through the gather with the artist's pigment; broken hair lanes and a dry edge are present |
 
-These rows remain PENDING; no dev server was run by the agent.
+Artist verdict: **APPROVED 2026-12-06.** No dev server was run by the agent.
+
+### Non-blocking observation — carried to Q4 landing defaults (no law change)
+
+- The fiber reads **dense at the stroke edge** and **at the exit transition** with the Q1
+  landing bag. Recorded for the Q4 landing-defaults pass; **no law, bar or baseline is
+  changed for it** in Q1 (artist's ruling 2026-12-06).
 
 ## Task Commits
 
@@ -319,6 +325,6 @@ Task 3 is measurement/reporting; its artifact (this SUMMARY) and the STATE updat
 
 ## Next Phase Readiness
 
-- The Solid Bristle row is landed, pinned and paintable; the tip-law probe can measure any brush/mask cell without touching committed baselines.
+- The Solid Bristle row is landed, pinned, paintable and **UAT APPROVED (2026-12-06)**; the tip-law probe can measure any brush/mask cell without touching committed baselines.
 - The declared h8x sparse-mask state persists unchanged (10 failures) — no new law was added, per SPEC §Q1.
-- Awaiting the artist's Studio UAT rows (U1/U2) for the live look judgment; nothing else blocks.
+- Q2 (relief map adaptation) can build on the Q1 response row. Carry-over for Q4 landing defaults: the fiber reads dense at the stroke edge and at the exit transition (recorded, no law change).

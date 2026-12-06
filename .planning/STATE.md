@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
 Phase: 64
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-06 — Quick task 261206-bz1 complete (automated gates green, Studio UAT pending): Solid Bristle Q1 tip tracer — bristle-solid acrylic response + study landing bag through the shipped gather/tip; tip-law probe cell operands + bundled-mask plumbing; existing-brush identity byte-exact.
+Last activity: 2026-12-06 — Quick task 261206-bz1 DONE and UAT APPROVED: Solid Bristle Q1 tip tracer — bristle-solid acrylic response + study landing bag through the shipped gather/tip; tip-law probe cell operands + bundled-mask plumbing; existing-brush identity byte-exact. Q4 carry-over: fiber reads dense at the stroke edge and exit transition (no law change).
 
 
 ## Performance Metrics
@@ -765,7 +765,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261202-gwp | Fix flaky physicPaintBridge full-suite test: pre-warm mocked event module, fake-clock the 15 s bounded wait in the three brush-import round-trip tests, stub unregisterListener (test-only) | 2026-12-02 | 98a9be5d6 | [261202-gwp-fix-the-flaky-physicpaintbridge-full-sui](./quick/261202-gwp-fix-the-flaky-physicpaintbridge-full-sui/) |
 | 261202-m70 | Studio brush responses: Water top bar, session memory, saved user responses, six acrylic defaults — UAT approved | 2026-12-02 | f6b9447dc | [261202-m70-studio-brush-responses-water-top-bar-con](./quick/261202-m70-studio-brush-responses-water-top-bar-con/) |
 | 261203-h8x | Continuous tip motif for textured acrylic strokes | 2026-12-03 | 808de6f80 | [261203-h8x-continuous-tip-motif-for-textured-acryli](./quick/261203-h8x-continuous-tip-motif-for-textured-acryli/) |
-| 261206-bz1 | Solid Bristle Q1 (tip tracer): bristle-solid acrylic response + 16-key study landing bag through the shipped gather/tip; automated gates green; Studio UAT pending | 2026-12-06 | 53bbddce0 | [261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip](./quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/) |
+| 261206-bz1 | Solid Bristle Q1 (tip tracer): bristle-solid acrylic response + 16-key study landing bag through the shipped gather/tip; UAT APPROVED 2026-12-06 (Q4 note: fiber dense at the stroke edge and exit transition) | 2026-12-06 | 53bbddce0 | [261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip](./quick/261206-bz1-v2-2-0-in-milestone-solid-bristle-q1-tip/) |
 
 ## Roadmap Evolution
 
