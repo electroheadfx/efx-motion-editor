@@ -80,7 +80,8 @@ const OTHER_MEDIUM_KEYS = [
  * Solid Bristle — the seven response bags, exactly as the artist
  * specified them (display values; opacity inverts into `edgeFade`,
  * sizePx converts through the ONE px law). `textureId` null is the
- * procedural tip; a string binds that bundled Wootha tip.
+ * procedural tip; a string binds a bundled tip (the four Wootha picks
+ * and the generated Solid Bristle default).
  */
 interface ExpectedBag {
   sizePx: number;
@@ -228,7 +229,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
-    textureId: null,
+    textureId: 'wc/default-bristle-solid',
   },
 };
 

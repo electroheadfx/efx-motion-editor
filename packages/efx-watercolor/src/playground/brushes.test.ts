@@ -617,7 +617,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 2,
-      textureId: null,
+      textureId: 'wc/default-bristle-solid',
     },
   }
 
@@ -636,10 +636,13 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     }
   })
 
-  it('binds exactly the four bundled Wootha tips and clears the THREE procedural ones', () => {
+  it('binds exactly the FIVE bundled tips and clears the TWO procedural ones', () => {
     expect(defaultsOf(presetById('bristle-round'))!.textureId, 'Gouache Round is procedural').toBeNull()
     expect(defaultsOf(presetById('bristle-acrylic'))!.textureId, 'Acrylic brush is procedural').toBeNull()
-    expect(defaultsOf(presetById('bristle-solid'))!.textureId, 'Solid Bristle is procedural').toBeNull()
+    expect(
+      defaultsOf(presetById('bristle-solid'))!.textureId,
+      'Solid Bristle binds the generated bundled default tip',
+    ).toBe('wc/default-bristle-solid')
     expect(defaultsOf(presetById('bristle-impasto-soft'))!.textureId).toBe(
       'wc/default-wootha-charcoal-017',
     )

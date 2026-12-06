@@ -276,13 +276,13 @@ describe('deleteBrushTexture — one row and one file, never a project', () => {
     }
   });
 
-  // quick 261127-uxj: the bundled Wootha tips are app assets loaded at boot.
+  // quick 261127-uxj: the bundled tips are app assets loaded at boot.
   // `deleteBrushTexture` replaces the registry, so it must union them back in
-  // — deleting one USER texture must never blank the 22 defaults.
+  // — deleting one USER texture must never blank the 23 defaults.
   it('a user delete keeps the bundled app-asset masks registered', async () => {
     const bundledMask = new Uint8Array(TIP_MASK_BYTES).fill(5);
     const loaded = await loadBuiltinBrushTips(async () => bundledMask);
-    expect(loaded.loaded).toBe(22);
+    expect(loaded.loaded).toBe(23);
     expect(resolveMask('wc/default-wootha-002')).toBe(bundledMask);
 
     await loadBrushLibrary();

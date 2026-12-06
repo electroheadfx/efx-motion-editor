@@ -718,7 +718,10 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberCell: 0,
       fiberValue: 0,
       emboss: 2,
-      textureId: null,
+      // quick 261206-gjh (Q2b): the bundled, generated Solid Bristle default
+      // tip — reference-statistics lanes and dots, sampled by the frozen
+      // tipStrokeAnchored law. A user pick still overrides it normally.
+      textureId: 'wc/default-bristle-solid',
     },
     tip: bristleTip,
   }),

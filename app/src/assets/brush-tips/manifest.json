@@ -1,6 +1,11 @@
 {
   "tips": [
     {
+      "id": "wc/default-bristle-solid",
+      "name": "Solid Bristle",
+      "file": "bristle-solid.mask"
+    },
+    {
       "id": "wc/default-wootha-002",
       "name": "Wootha 002",
       "file": "wootha-002.mask"
