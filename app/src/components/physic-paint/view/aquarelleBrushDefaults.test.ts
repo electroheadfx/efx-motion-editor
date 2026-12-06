@@ -1,6 +1,7 @@
 // ============================================================
 //  quick 261124-tje — the per-response LANDING BAG seam.
-//  quick 261202-m70 — the six response bags and the texture axis.
+//  quick 261202-m70 — the six response bags and the texture axis;
+//  quick 261206-bz1 — the seven response bags (Solid Bristle joins).
 //
 //  Laws pinned here:
 //   1. Applying Gouache Round's bag (`bristle-round`) is ONE
@@ -10,9 +11,9 @@
 //      feather noise 5, feather falloff 50, fibers 4 / 35 / 5 / 10,
 //      emboss 1 — plus the procedural texture (null, clears);
 //      never lift, never feather, never an unnamed key.
-//   2. Every one of the six response bags lands its exact fifteen
+//   2. Every one of the seven response bags lands its exact fifteen
 //      values and its texture binding (`bristle-acrylic`, Impasto
-//      soft/hard, Chalk and Fiber soft included).
+//      soft/hard, Chalk, Fiber soft and Solid Bristle included).
 //   3. Applying Pen 1B's bag lands size from 10 px, grain 25,
 //      load 100, pickup 0, opacity 100 (stored edgeFade 0), dry 0,
 //      feather 100, feather noise 60, feather falloff 0, emboss 0,
@@ -75,7 +76,8 @@ const OTHER_MEDIUM_KEYS = [
 ] as const;
 
 /**
- * quick 261202-m70: the six response bags, exactly as the artist
+ * quick 261202-m70: the six response bags, plus quick 261206-bz1's
+ * Solid Bristle — the seven response bags, exactly as the artist
  * specified them (display values; opacity inverts into `edgeFade`,
  * sizePx converts through the ONE px law). `textureId` null is the
  * procedural tip; a string binds that bundled Wootha tip.
@@ -208,6 +210,26 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 0,
     textureId: 'wc/default-wootha-050',
   },
+  // quick 261206-bz1: the MAGENTA_BRISTLES study panel mapped onto the
+  // Studio controls; pigment is the bag's load (43), grain is granulation.
+  'bristle-solid': {
+    sizePx: 120,
+    opacity: 100,
+    grain: 35,
+    pigment: 43,
+    pickup: 50,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 26,
+    featherNoise: 86,
+    featherFalloff: 100,
+    fiberWarp: 50,
+    fiberLine: 0,
+    fiberCell: 0,
+    fiberValue: 0,
+    emboss: 2,
+    textureId: null,
+  },
 };
 
 const unregisters: Array<() => void> = [];
@@ -321,7 +343,7 @@ describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
   });
 });
 
-describe('the six response bags (quick 261202-m70)', () => {
+describe('the seven response bags (quick 261202-m70)', () => {
   for (const [id, bag] of Object.entries(SIX_BAGS)) {
     it(`${id} lands its exact fifteen values and its texture binding`, () => {
       aquarelleSelectedTextureId.value = 'wc/custom-preexisting';

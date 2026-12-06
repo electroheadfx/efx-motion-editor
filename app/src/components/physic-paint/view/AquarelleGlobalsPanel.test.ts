@@ -241,7 +241,8 @@ const GLOBAL_LABELS = [
 const TOOL_NAMES = ['Medium', 'Watercolor', 'Water', 'Pen', 'Eraser'] as const;
 const TOOL_IDS = ['brush', 'watercolor', 'water', 'pen', 'lift'] as const;
 /** The Medium tool's family, in shipped table order. quick 261202-m70: the
- *  acrylic group now holds the seven response presets, Gouache Round FIRST. */
+ *  acrylic group now holds the seven response presets, Gouache Round FIRST;
+ *  quick 261206-bz1 adds Solid Bristle before the Pen — eight presets. */
 const MEDIUM_RESPONSE_NAMES = [
   'Gouache Round',
   'Acrylic brush',
@@ -249,6 +250,7 @@ const MEDIUM_RESPONSE_NAMES = [
   'Impasto hard',
   'Chalk',
   'Fiber soft',
+  'Solid Bristle',
   'Pen 1B',
 ] as const;
 
@@ -1032,9 +1034,11 @@ describe('Brush response dropdown (2026-11-27)', () => {
     expect(items.map((item) => textContent(item).trim())).toEqual([...MEDIUM_RESPONSE_NAMES]);
     // No tip picked yet: the label and the checked item agree on the family's
     // first response (the same landing the engine would use).
-    // quick 261202-m70: seven acrylic responses, Gouache Round checked.
+    // quick 261202-m70: seven acrylic responses, Gouache Round checked;
+    // quick 261206-bz1: eight acrylic responses, the other seven unchecked.
     expect(items.map((item) => item.props?.['aria-checked'])).toEqual([
       true,
+      false,
       false,
       false,
       false,

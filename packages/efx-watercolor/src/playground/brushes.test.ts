@@ -87,6 +87,7 @@ const CLASSIFICATION: Record<string, MediumIdLike> = {
   'bristle-impasto-hard': 'acrylic',
   'bristle-chalk': 'acrylic',
   'bristle-fiber-soft': 'acrylic',
+  'bristle-solid': 'acrylic',
   pen: 'acrylic',
 }
 
@@ -106,8 +107,9 @@ const LEGACY_IDS = [
   'dagger',
 ]
 
-// The seven acrylic responses, in table order (quick 261202-m70 added the five
-// new defaults between Gouache Round and the Pen; Gouache Round stays FIRST).
+// The eight acrylic responses, in table order (quick 261202-m70 added the five
+// new defaults between Gouache Round and the Pen; quick 261206-bz1 adds Solid
+// Bristle before the Pen; Gouache Round stays FIRST).
 const NEW_IDS = [
   'bristle-round',
   'bristle-acrylic',
@@ -115,6 +117,7 @@ const NEW_IDS = [
   'bristle-impasto-hard',
   'bristle-chalk',
   'bristle-fiber-soft',
+  'bristle-solid',
   'pen',
 ]
 
@@ -159,9 +162,10 @@ const ACRYLIC_PHYSICS_OVERRIDES: Record<string, unknown> = {
   spacing: 0.14,
 }
 
-// The seven acrylic responses, restated verbatim. quick 261202-m70: Gouache
+// The eight acrylic responses, restated verbatim. quick 261202-m70: Gouache
 // Round keeps its id and stays FIRST; the five new defaults sit between it and
 // the Pen, all sharing the one physics record and the procedural bristle tip.
+// quick 261206-bz1: Solid Bristle lands between Fiber soft and the Pen.
 const NEW_PRESETS: Record<string, NewPresetSpec> = {
   'bristle-round': {
     name: 'Gouache Round',
@@ -190,6 +194,11 @@ const NEW_PRESETS: Record<string, NewPresetSpec> = {
   },
   'bristle-fiber-soft': {
     name: 'Fiber soft',
+    group: 'acrylic',
+    overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
+  },
+  'bristle-solid': {
+    name: 'Solid Bristle',
     group: 'acrylic',
     overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
   },
@@ -249,7 +258,7 @@ describe('brush preset classification', () => {
       seen.add(preset.id)
       expect(GROUPS).toContain(groupOf(preset))
     }
-    expect(seen.size).toBe(18)
+    expect(seen.size).toBe(19)
   })
 })
 
@@ -258,7 +267,7 @@ describe('brush preset table identity', () => {
     expect(BRUSH_PRESETS.slice(0, LEGACY_IDS.length).map((p) => p.id)).toEqual(LEGACY_IDS)
   })
 
-  it('appends the seven acrylic ids after the legacy table, each unique', () => {
+  it('appends the eight acrylic ids after the legacy table, each unique', () => {
     expect(BRUSH_PRESETS.slice(LEGACY_IDS.length).map((p) => p.id)).toEqual(NEW_IDS)
     expect(new Set(BRUSH_PRESETS.map((p) => p.id)).size).toBe(BRUSH_PRESETS.length)
   })
@@ -592,9 +601,27 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       emboss: 0,
       textureId: 'wc/default-wootha-050',
     },
+    'bristle-solid': {
+      sizePx: 120,
+      opacity: 100,
+      grain: 35,
+      load: 43,
+      pickup: 50,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 26,
+      featherNoise: 86,
+      featherFalloff: 100,
+      fiberWarp: 50,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 2,
+      textureId: null,
+    },
   }
 
-  it('pins the six acrylic bags: the artist’s exact 15 values and tip binding', () => {
+  it('pins the seven acrylic bags: the artist’s exact 15 values and tip binding', () => {
     for (const [id, bag] of Object.entries(SIX_BAGS)) {
       const actual = defaultsOf(presetById(id))
       expect(actual, `${id} carries a bag`).toBeDefined()
@@ -609,9 +636,10 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     }
   })
 
-  it('binds exactly the four bundled Wootha tips and clears the two procedural ones', () => {
+  it('binds exactly the four bundled Wootha tips and clears the THREE procedural ones', () => {
     expect(defaultsOf(presetById('bristle-round'))!.textureId, 'Gouache Round is procedural').toBeNull()
     expect(defaultsOf(presetById('bristle-acrylic'))!.textureId, 'Acrylic brush is procedural').toBeNull()
+    expect(defaultsOf(presetById('bristle-solid'))!.textureId, 'Solid Bristle is procedural').toBeNull()
     expect(defaultsOf(presetById('bristle-impasto-soft'))!.textureId).toBe(
       'wc/default-wootha-charcoal-017',
     )

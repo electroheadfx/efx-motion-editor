@@ -11,8 +11,9 @@
 //  quick 261124-iq9 retires all but the acrylic family, and the
 //  2026-11-27 ruling makes Pen 1B a derivative of Gouache Round sharing
 //  ACRYLIC_RESPONSE_PHYSICS (roughness 0.4). quick 261202-m70 adds the
-//  five new acrylic defaults on the same shared record, so the dry path
-//  now covers the SEVEN acrylic responses while the smooth-path law still
+//  five new acrylic defaults on the same shared record, and quick
+//  261206-bz1 adds Solid Bristle on that same record, so the dry path
+//  now covers the EIGHT acrylic responses while the smooth-path law still
 //  covers the eleven watercolour presets.
 // ============================================================
 
@@ -20,7 +21,7 @@ import { describe, expect, it } from 'vitest';
 import { BRUSH_PRESETS, buildBrush } from './brushes';
 import { stampFS } from './shaders';
 
-// The preset table's order, restated: the seven dry-bristle responses whose
+// The preset table's order, restated: the eight dry-bristle responses whose
 // roughness is above zero because every one spreads ACRYLIC_RESPONSE_PHYSICS.
 const DRY_IDS = [
   'bristle-round',
@@ -29,6 +30,7 @@ const DRY_IDS = [
   'bristle-impasto-hard',
   'bristle-chalk',
   'bristle-fiber-soft',
+  'bristle-solid',
   'pen',
 ];
 

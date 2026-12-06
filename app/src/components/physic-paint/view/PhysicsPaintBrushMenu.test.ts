@@ -45,8 +45,9 @@ describe('brushMenuPresets', () => {
 
     const brushIds = brushMenuPresets('brush', 'brush').map((preset) => preset.id);
     expect(brushIds).not.toContain('round');
-    // quick 261202-m70: the Medium (acrylic) group holds the six defaults in
-    // table order, Gouache Round FIRST, then the Pen.
+    // quick 261202-m70: the Medium (acrylic) group holds the seven defaults in
+    // table order, Gouache Round FIRST, then the Pen (quick 261206-bz1 adds
+    // Solid Bristle before the Pen).
     expect(brushIds).toEqual([
       'bristle-round',
       'bristle-acrylic',
@@ -54,6 +55,7 @@ describe('brushMenuPresets', () => {
       'bristle-impasto-hard',
       'bristle-chalk',
       'bristle-fiber-soft',
+      'bristle-solid',
       'pen',
     ]);
 
