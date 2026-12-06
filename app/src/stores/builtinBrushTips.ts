@@ -1,7 +1,7 @@
 /**
- * builtinBrushTips — the 23 bundled tips that SHIP with the app (quick
- * 261127-uxj): the 22 Wootha tips plus the generated Solid Bristle default
- * (quick 261206-gjh).
+ * builtinBrushTips — the 24 bundled tips that SHIP with the app (quick
+ * 261127-uxj): the 22 Wootha tips plus the two Solid Bristle crops
+ * (quick 261206-gjh's 2026-12-06 corrective).
  *
  * WHAT THIS OWNS
  *   The bundled default textures the Textures surfaces list between the

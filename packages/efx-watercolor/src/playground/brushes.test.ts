@@ -200,7 +200,8 @@ const NEW_PRESETS: Record<string, NewPresetSpec> = {
   'bristle-solid': {
     name: 'Solid Bristle',
     group: 'acrylic',
-    overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
+    // The corrective's pressure-invariant footprint (the study's fixed size).
+    overrides: { ...ACRYLIC_PHYSICS_OVERRIDES, pressureSize: 0 },
   },
   pen: {
     name: 'Pen 1B',
@@ -606,17 +607,17 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       opacity: 100,
       grain: 35,
       load: 43,
-      pickup: 50,
+      pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 26,
-      featherNoise: 86,
+      featherNoise: 5,
       featherFalloff: 100,
       fiberWarp: 50,
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
-      emboss: 2,
+      emboss: 1,
       textureId: 'wc/default-bristle-solid',
     },
   }

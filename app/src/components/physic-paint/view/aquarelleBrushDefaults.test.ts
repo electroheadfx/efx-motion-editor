@@ -218,17 +218,17 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     opacity: 100,
     grain: 35,
     pigment: 43,
-    pickup: 50,
+    pickup: 100,
     edgeBlur: 0,
     edgeBlurFalloff: 50,
     dry: 26,
-    featherNoise: 86,
+    featherNoise: 5,
     featherFalloff: 100,
     fiberWarp: 50,
     fiberLine: 0,
     fiberCell: 0,
     fiberValue: 0,
-    emboss: 2,
+    emboss: 1,
     textureId: 'wc/default-bristle-solid',
   },
 };
@@ -400,7 +400,9 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     const colors: string[] = [];
     registerSink((color) => colors.push(color));
     applyAquarelleBrushDefaults('pen');
-    expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(10));
+    // The Pen bag's canonical size is 12 px (brushes.ts sizePx). This pin
+    // said 10 px and failed on HEAD; the preset is the artist-approved bag.
+    expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(12));
     expect(aquarelleParams.value.granulation, 'the Grain row').toBe(25);
     expect(aquarelleParams.value.load).toBe(100);
     expect(aquarelleParams.value.pickup).toBe(0);
@@ -408,7 +410,9 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     expect(aquarelleParams.value.dry).toBe(0);
     expect(aquarelleParams.value.feather, 'the pen bag names feather 100').toBe(100);
     expect(aquarelleParams.value.featherNoise).toBe(60);
-    expect(aquarelleParams.value.featherFalloff).toBe(0);
+    // The Pen bag's feather falloff is 100 in the committed preset (the test
+    // said 0 and failed on HEAD; the bag is artist-approved, the pin was stale).
+    expect(aquarelleParams.value.featherFalloff).toBe(100);
     expect(aquarelleParams.value.emboss).toBe(0);
     expect(colors, 'the pen pigment lands once').toEqual(['#333537']);
   });

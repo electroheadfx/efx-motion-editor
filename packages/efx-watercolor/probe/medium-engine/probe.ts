@@ -7392,6 +7392,11 @@ function reliefBandStats(
 interface SurfacePrecision {
   coveredTexels: number
   medianFilm: number
+  /** Corrective (261206-gjh): the covered film's upper distribution — the
+   *  study-parity readings (the headless study's ph median 0.0051, p90 0.0143,
+   *  p99 0.0303, max 0.0736 on the reference sweep at the artist's settings). */
+  filmP90: number
+  filmP99: number
   ulp: number
   d1MedianUlps: number
   d1P5Ulps: number
@@ -7494,6 +7499,8 @@ function surfacePrecisionReport(engine: WatercolorEngine, sheet: number): Surfac
   return {
     coveredTexels: covered,
     medianFilm,
+    filmP90: percentile(film, 0.9),
+    filmP99: percentile(film, 0.99),
     ulp,
     d1MedianUlps: percentile(d1Ulps, 0.5),
     d1P5Ulps: percentile(d1Ulps, 0.05),
@@ -9690,34 +9697,47 @@ function registerProbeTip(): void {
  *  resolved to the watercolor `round`, so this scene photographed the classic
  *  path and never the bristle gather the tip law lives in — the same defect
  *  261125-rtc fixed for bristle-line/blend/end. */
+/**
+ * Corrective (261206-gjh): the Solid Bristle scene's LANDING bag — the active
+ * acrylic MEDIUM record with the response's canonical defaults applied and
+ * mapped through the Studio's ONE `toEngineParams` law (UI rows /100, the
+ * canonical size through its scale law). Q2b ran the solid scenes at the bare
+ * medium record (load 100 / dry 70, and the raw px size written into the
+ * engine's size scale), so its surface/Emboss readings were not the Studio's
+ * landing configuration. The round arm stays on `bristleLineParams`, so the
+ * frozen 261203-h8x tip scene and its committed baselines stay byte-identical.
+ */
+function solidLandingParams(strokeSize: number, embossOverride?: number): Record<string, number> {
+  const preset = BRUSH_PRESETS.find((candidate) => candidate.id === 'bristle-solid')
+  const presetEmboss = preset?.defaults?.emboss
+  const resolvedEmboss = embossOverride ?? presetEmboss
+  if (resolvedEmboss === undefined) {
+    throw new Error(
+      'bristle-tip: the bristle-solid preset carries no emboss default and no --emboss override',
+    )
+  }
+  const acrylic = MEDIUMS.find((medium) => medium.id === 'acrylic')
+  if (!acrylic) throw new Error('bristle-tip: the acrylic medium record is missing')
+  const canonical = {
+    ...acrylic.params,
+    ...(preset?.defaults ?? {}),
+    size: preset?.defaults?.sizePx ?? strokeSize,
+    emboss: resolvedEmboss,
+  }
+  return toEngineParams(canonical as unknown as Record<string, number>) as unknown as Record<string, number>
+}
+
 function bristleTipScript(
   brush: string | undefined,
   strokeSize: number,
   embossOverride?: number,
 ): readonly ScriptEntry[] {
-  const params = bristleLineParams(0, strokeSize)
-  // quick 261206-dui (Q2): the Solid Bristle surface measures the RESPONSE's
-  // own relief deposit, but the acrylic MEDIUM record pins emboss 0 (the
-  // neutral base), so the plain scene would leave the R16F relief target
-  // empty and every Q2 relief gate vacuous. The solid arm therefore carries
-  // the preset's landing Emboss as an EXPLICIT param (one source:
-  // brushes.ts) — the Studio resolves the same default when the artist
-  // picks the brush. The round arm is untouched, so the frozen 261203-h8x
-  // tip scene and its committed tip-law baselines stay byte-identical.
-  // quick 261206-gjh (Q2b): the `--emboss` operand overrides the preset
-  // default (the emboss sweep needs 0/1/2/5 from one scene); the preset
-  // stays the only source when the operand is absent.
-  if (brush === 'bristle-solid') {
-    const preset = BRUSH_PRESETS.find((candidate) => candidate.id === brush)
-    const presetEmboss = preset?.defaults?.emboss
-    const resolvedEmboss = embossOverride ?? presetEmboss
-    if (resolvedEmboss === undefined) {
-      throw new Error(
-        'bristle-tip: the bristle-solid preset carries no emboss default and no --emboss override',
-      )
-    }
-    params['emboss'] = resolvedEmboss
-  }
+  // The solid arm photographs the Studio's landing bag (Q2's relief target is
+  // otherwise empty: the acrylic record pins emboss 0). The `--emboss`
+  // operand overrides the landing row for the 0/1/2/5 sweep.
+  const params = brush === 'bristle-solid'
+    ? solidLandingParams(strokeSize, embossOverride)
+    : bristleLineParams(0, strokeSize)
   const brushEntry = brush === undefined ? {} : { brushId: brush }
   // quick 261203-h8x: the sparse-dab operand — the D-08 bag at its neutral
   // record shape with only `tip` changed. Omitted adds no key, so the shipped
@@ -11009,11 +11029,19 @@ function run(
     if (script.some((entry) => entry.fixAfter === false)) adapter.fix()
     const bakeMs = Math.round(performance.now() - bakeStart - captureMs)
 
-    // 64-04: the light is render state, so it is applied after the script
-    // settles and before any export. Intensity 0 is the second identity gate:
-    // the lit delta is an intensity multiple, so a lit embossed stroke must
-    // reproduce the unlit baseline. Omitted leaves DEFAULT_LIGHT (intensity 1).
-    if (light !== undefined) engine.setLight({ intensity: light })
+    // 64-04 + quick 261206-gjh: the light is render state, so it is applied
+    // after the script settles and before any export. The azimuth/elevation
+    // are PINNED to the committed identity baselines' light (the engine's
+    // pre-2026-12-06 default, 130/38): the app default moved to the artist's
+    // 125/75, and the probe must keep comparing same-settings renders rather
+    // than drifting with it. Intensity 0 is the second identity gate: the lit
+    // delta is an intensity multiple, so a lit embossed stroke must reproduce
+    // the unlit baseline. `--light` still overrides the pinned intensity.
+    engine.setLight({
+      azimuth: PROBE_LIGHT_AZIMUTH,
+      elevation: PROBE_LIGHT_ELEVATION,
+      intensity: light === undefined ? 1 : light,
+    })
 
     // 64-10: renderMs is the render phase proper — the four exports through
     // the display shader plus their readbacks — recorded beside the digests so
@@ -11464,7 +11492,17 @@ function readEmboss(): number | undefined {
   return value
 }
 
-/** 64-04: the light-intensity knob (0..4, the engine's clamp band); absent keeps DEFAULT_LIGHT. */
+/**
+ * The probe's PINNED light direction. The committed identity baselines were
+ * rendered at the engine's pre-2026-12-06 default (130/38/1); quick
+ * 261206-gjh moved the app default to the artist's 125/75/1, so every probe
+ * scene binds this pair explicitly. Never refresh the baselines to follow the
+ * app default — the identity gate must compare same-settings renders.
+ */
+const PROBE_LIGHT_AZIMUTH = 130
+const PROBE_LIGHT_ELEVATION = 38
+
+/** 64-04: the light-intensity knob (0..4, the engine's clamp band); absent keeps intensity 1. */
 function readLight(): number | undefined {
   const raw = new URLSearchParams(location.search).get('light')
   if (raw === null || raw === '') return undefined

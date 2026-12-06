@@ -3832,6 +3832,8 @@ describe('the Solid Bristle Q2 instruments (261206-dui)', () => {
     for (const field of [
       'coveredTexels',
       'medianFilm',
+      'filmP90',
+      'filmP99',
       'ulp',
       'd1MedianUlps',
       'd1P5Ulps',
@@ -3876,12 +3878,25 @@ describe('the Solid Bristle Q2 instruments (261206-dui)', () => {
     // landing Emboss the R16F relief target stays empty and every Q2 relief
     // gate is vacuous. Only the solid arm gains it — the round arm stays the
     // frozen 261203-h8x tip scene (and its committed tip-law baselines).
-    expectContains(PROBE, "if (brush === 'bristle-solid') {")
+    expectContains(PROBE, "const params = brush === 'bristle-solid'")
+    expectContains(PROBE, '? solidLandingParams(strokeSize, embossOverride)')
+    expectContains(PROBE, ': bristleLineParams(0, strokeSize)')
     // quick 261206-gjh (Q2b): the emboss is an OPERAND now — the sweep drives
     // 0/1/2/5 from one scene; the preset default is the resolved fallback.
     expectContains(PROBE, 'const presetEmboss = preset?.defaults?.emboss')
     expectContains(PROBE, 'const resolvedEmboss = embossOverride ?? presetEmboss')
-    expectContains(PROBE, "params['emboss'] = resolvedEmboss")
+    // Corrective (261206-gjh): the solid arm photographs the Studio's LANDING
+    // bag through the ONE toEngineParams mapping — the preset defaults over
+    // the acrylic medium record, UI rows /100 and the canonical size through
+    // its scale law. Q2b used the bare medium record with the raw px size.
+    expectContains(
+      PROBE,
+      'function solidLandingParams(strokeSize: number, embossOverride?: number): Record<string, number> {',
+    )
+    expectContains(PROBE, 'size: preset?.defaults?.sizePx ?? strokeSize,')
+    expectContains(PROBE, 'emboss: resolvedEmboss,')
+    expectContains(PROBE, 'return toEngineParams(canonical as unknown as Record<string, number>)')
+    expectContains(PROBE, '? solidLandingParams(strokeSize, embossOverride)')
     expectContains(
       PROBE,
       'bristle-tip: the bristle-solid preset carries no emboss default and no --emboss override',

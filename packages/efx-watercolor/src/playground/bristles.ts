@@ -252,37 +252,112 @@ export const BRISTLE_FILM_BLUR = 0.35;
  */
 export const BRISTLE_GRAIN = 1.2;
 
-// ------------------------- Solid Bristle Q2: the study surface (261206-dui) -------------------------
+// ------------------------- Solid Bristle corrective (261206-gjh, 2026-12-06) -------------------------
 //
-//  Spike 012's study couples the film to the paper tooth on ONE support: the
-//  deposit is gated by the tooth and the relief buries it. This quick ports
-//  that law to the Solid Bristle response only. ONE calibration-delivery
-//  rule: the DISPLAY constants (SOLID_FILM_SCALE, SOLID_PAPER_DEPTH) are
-//  compile-time — shaders.ts interpolates them into the generated surface
-//  sources, so no display program declares or uploads a calibration uniform —
-//  while the GATHER constants (SOLID_TOOTH_LO, SOLID_TOOTH_HI) are runtime
-//  uniforms of the surface gather.
+//  SPIKE 012 IS THE ARBITER. The Q2/Q2b surface and tip laws were rejected at
+//  Studio UAT because the calibration assumed the study's film SATURATES at
+//  1.0 and because the default tip was a synthetic lane stencil rather than
+//  the demo's sampled tip. The corrective ships the study's tip sampler and
+//  the study page's HYBRID surface amplitude (the artist's read at the study
+//  amplitude stayed aggressive; the hybrid preset is the page's own
+//  compromise between the timid 011 emboss and the aggressive study one).
+//
+//  THE STUDY'S FILM IS THIN. The headless study engine
+//  (`spike-012/study-src/engine.js`) run on the reference pinkSweep with the
+//  demo tip and the artist's exact panel values (size 120, load 0.43,
+//  dry 0.26, flow 0.86, paper 0.40 / scale 1.2, body grain 0.11) reads
+//  ph median 0.0051, p90 0.0143, p99 0.0303, max 0.0736; its surf at
+//  relief 0.35 reads median 0.46, p90 0.83, max 2.71 relief units with a
+//  mean gradient of 0.16 units/px. The per-dab `min(1−h, ·)` saturation
+//  never engages on one stroke, and for non-negative increments the additive
+//  accumulation plus a display `min(1, ·)` is the same recurrence — no
+//  saturating film deposit pass is required.
+//
+//  THE Q2 DISPLAY OVERSHOT ~15x. It mapped the engine's accumulated
+//  thickness through 10.8 × 50 = 540 units per thickness unit against the
+//  study's 35 (relief 0.35 × 100), putting every normal past the
+//  normalisation knee: Emboss 2→5 moved the measured response only
+//  10.59→10.99. The display now maps the film (SOLID_FILM_SCALE) through the
+//  study page's HYBRID amplitude and the artist's own normal softening.
+//
+//  EMBOSS IS APPLIED ONCE, IN THE DISPLAY. The solid film is deposited at a
+//  fixed reference (SOLID_EMBOSS_REFERENCE — the engine value at the UI's
+//  row 2); the live row drives only `uSolidGain`. Q2b scaled the stored
+//  thickness by the paint-time row AND the display scaled it again, making
+//  the surface ∝ emboss².
+//
+//  ONE calibration-delivery rule stays: the DISPLAY constants are
+//  compile-time (shaders.ts interpolates them into the generated surface
+//  sources, so no display program declares a calibration uniform); the
+//  GATHER constants are runtime uniforms.
 
 /**
  * The display mapping of the engine's R16F relief thickness into the study's
- * bounded film. Task 1 measured the landed Solid Bristle stroke's full-film
- * peak at 0.0926 (1080²) / 0.0917 (2K) with median 0.0746 / 0.0743; 10.8
- * maps that peak onto the study's saturated film 1.0, so the study's surf()
- * reads a full film in the stroke's body and thins at its rim.
+ * film — CALIBRATED, not assumed. With the artist's square tip (bristle-01),
+ * the anchored sampler and the 2026-12-06 landing bag (size 120, load 43,
+ * dry 26, Pickup 100, Feather noise 5), the headless probe (straight line,
+ * 1080²) reads the covered film median 0.006397 / p90 0.007744 / p99 0.008881
+ * / peak 0.009499. The study reference (spike-012 engine.js at the artist's
+ * panel values, pinkSweep) reads 0.0051 / 0.0143 / 0.0303 / 0.0736. The
+ * engine's film is denser and much flatter (no lift-dab/clump tail), so the
+ * scale matches the study's FILM TERM at the MEDIAN: 0.0051/0.006397 = 0.797
+ * -> 0.8. Every quantile above the median stays below the study's, which is
+ * the softer read the artist asked for; matching the tail would lift the whole
+ * mark. Q2b's 10.8 mapped a thickness peak to a nominal saturated film 1.0 the
+ * study never reaches.
  */
-export const SOLID_FILM_SCALE = 10.8;
-/** The study preset's paper depth (0.35) against the engine's paper.g tooth
- *  (RGBA8, 0..1): paperAt = paper.g × this × 6 × max(exp(−h·400), bodyGrain). */
-export const SOLID_PAPER_DEPTH = 0.35;
+export const SOLID_FILM_SCALE = 0.8;
+/** The surface amplitude. The artist's read at his settings still called the
+ *  study's aggressive preset too harsh, so the display uses the study page's
+ *  HYBRID amplitude preset (renderer.js SURFACE_PRESETS.hybrid): Relief height
+ *  0.30 × 100 shading units — the page's own compromise, half-way between the
+ *  timid 011 emboss (0.12) and the aggressive study one (0.50). The Emboss row
+ *  scales this amplitude ONCE, in the display. */
+export const SOLID_RELIEF_UNITS = 30;
+/** The artist's Paper grain (0.40): paperAt = tooth × this × 6 ×
+ *  max(exp(−h·400), SOLID_BODY_GRAIN). */
+export const SOLID_PAPER_DEPTH = 0.4;
+/** The artist's Body grain (0.11): the buried paper tooth's floor under film. */
+export const SOLID_BODY_GRAIN = 0.11;
+/** The hybrid preset's shade clamp (renderer.js shadeFloor / shadeMax). */
+export const SOLID_SHADE_MIN = 0.66;
+export const SOLID_SHADE_MAX = 1.34;
+/** The hybrid preset's shade lift (0.50; the study preset's 0.70 read harsh). */
+export const SOLID_SHADE_LIFT = 0.5;
+/** The hybrid preset's cavity (0.035; the shader doubles it, renderer.js). */
+export const SOLID_CAVITY = 0.035;
+/** The hybrid preset's gloss (0.03; the shader multiplies by 0.32, renderer.js). */
+export const SOLID_GLOSS = 0.03;
+/** The diffuse normal's steepness at 1 and 2 px, softened 25 % below the study
+ *  shader's 1.2 / 1.8. The artist asked for a softer read beyond what the
+ *  Emboss row can do; the heights, shade lift, cavity and gloss carry the rest
+ *  of the hybrid preset's amplitude. */
+export const SOLID_NORMAL_STEEP = 0.9;
+export const SOLID_NORMAL_STEEP_FAR = 1.35;
+/** The engine emboss value at the UI's row 2 (the study reference look). The
+ *  solid film deposits at this fixed reference; the live Emboss row scales
+ *  the surface in the display only, so the row is applied exactly once. */
+export const SOLID_EMBOSS_REFERENCE = 0.02;
 /** The paper.g gather band: the surface gather maps paper.g into the [0, 1]
- *  tooth the shipped threshold consumes. CALIBRATION (Task 3): the paper
- *  field's height channel composes to roughly 0.2..0.8 about a 0.5 mean, and
- *  the procedural tooth it replaces is a 0..1 value-noise mix with the same
- *  0.5 mean — mapping the central [0.25, 0.75] band onto the full tooth band
- *  keeps that mean (threshold at rest = the shipped 0.5) with a matching
- *  spread. The gather arm of the one rule: runtime uniforms. */
+ *  tooth the shipped threshold consumes. The paper field's height channel
+ *  composes to roughly 0.2..0.8 about a 0.5 mean, and the procedural tooth it
+ *  replaces is a 0..1 value-noise mix with the same 0.5 mean — mapping the
+ *  central [0.25, 0.75] band onto the full tooth band keeps that mean
+ *  (threshold at rest = the shipped 0.5) with a matching spread. The display
+ *  maps the same way, so the surface's buried tooth and the gather's gate read
+ *  one field. The gather arm of the one rule: runtime uniforms. */
 export const SOLID_TOOTH_LO = 0.25;
 export const SOLID_TOOTH_HI = 0.75;
+/** The bundled Solid Bristle default tip id (the artist's bristle-01 square
+ *  crop of the demo tip). Every bundled and imported mask is a full 512²
+ *  square, so the study sampler reads the whole U/V square — no used-U
+ *  fraction and no stamp aspect constant survive. */
+export const SOLID_TIP_TEXTURE_ID = 'wc/default-bristle-solid';
+/** The study's contact threshold (engine.js TIP_LO/TIP_HI): alpha is culled
+ *  at ≤ 0.004 and deposited through smoothstep(0.005, 0.22). The partial
+ *  clump rims survive; dense clumps deposit fully. */
+export const SOLID_TIP_ALPHA_LO = 0.005;
+export const SOLID_TIP_ALPHA_HI = 0.22;
 
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */
 export const BRISTLE_STREAK = 0.9;

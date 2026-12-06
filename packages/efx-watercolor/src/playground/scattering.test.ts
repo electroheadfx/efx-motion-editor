@@ -925,7 +925,7 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     // variant — the neutral variant is `${BRISTLE_NOISE}${BRISTLE_TEXTURES}`.
     expectContains(
       SHADERS_SOURCE,
-      "return `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}",
+      "const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}",
     )
   })
 

@@ -28,7 +28,7 @@ tech-stack:
   added: []
   patterns:
     - "Per-pixel law marker: an R16F NEAREST single-channel sheet pair written only by the bristle-solid deposit (direct dedicated stamp; layer third-attachment law channel through a fourth union merge pass), read by a blended display permutation while the neutral permutations stay byte-identical"
-    - "Blended display: neutralShade + solidW * (studyShade - neutralShade), gain = clamp(emboss,0,1)/0.02, widened study clamp [0.0, 2.0]"
+    - "Blended display: neutralShade + solidW * (studyShade - neutralShade); Emboss applied ONCE as uSolidGain = clamp(emboss,0,1)/0.02 over a fixed-reference deposit; the study page's HYBRID amplitude preset ([0.66, 1.34] clamp, lift 0.5, cavity 0.035, gloss 0.03, normal steepness 0.9/1.35)"
     - "Cost instrument: 150-render batches, gl.finish per render + one 1x1 readPixels sync per batch, microsecond per-render reporting, and a dirty-vs-no-op draw-work control (controlValid) that must pass before a bar claim"
 
 key-files:
@@ -127,6 +127,7 @@ coverage:
 duration: 1h 2m
 completed: 2026-12-06
 status: complete
+uat: APPROVED 2026-12-06 (corrective v2: settings, surface softness, square tips bristle-01 default / bristle-02 switchable, Paper Light 125/75/1); the motif-instability defect (per-stroke random sampling phase + pressure-scaled ink concentration) is noted OPEN and deferred to a dedicated quick; Q2 (261206-dui) stays superseded
 ---
 
 # Phase 261206-gjh Plan 01: Solid Bristle Q2b — per-pixel surface, generated default tip, gate matrix Summary
@@ -303,3 +304,158 @@ The dirty-vs-no-op delta proves the display draw executes (the old 0.000 reading
 - SUMMARY.md written at `.planning/quick/261206-gjh-v2-2-0-in-milestone-solid-bristle-q2b-co/261206-gjh-SUMMARY.md`.
 - Task 3 code files committed; `.planning` files (this SUMMARY and the PLAN checker fix) intentionally uncommitted per the finish protocol.
 - Measured commits (ledger `78037af294fec7dea9cb2832332d72f18068664f` → HEAD): **3**.
+
+---
+
+# Studio UAT FAIL — 2026-12-06 (do not mark done)
+
+The artist rejected the Q2b look live. Reference: the spike-012 build in **Tip stamp (study)** mode at the artist's stored settings — size 120, opacity 100, bristles 34, load 43, drag 100, viscosity 94, length 54, dryness 26, flow jitter 86, sampled tip contact ON, hair pitch 2.4, sweep flow 1.0, depletion 0.30, seed 1337; surface relief 0.35, shade lift 0.70, cavity 0.07, gloss 0.06, light 89°; paper grain 0.40, grain scale 1.2, body grain 0.11.
+
+## Findings
+
+1. **Surface far too harsh.** Even Emboss 1 reads hard; the measured response flattens from row 2 to 5 (10.59 → 10.99). The study's film `Δh = min(1−h, added·0.45)` is thin; the engine deposits its own thickness and the display's `SOLID_FILM_SCALE 10.8 × 50` overshoots it.
+2. **The default tip is not the sampled tip.** The 7-lane synthetic 512² mask deposits sparse dots/dashes — a different paint model. The reference is the demo's 474×910 portrait alpha of irregular clumps, sampled at LOD 0, u along travel, v across the stamp (stamp length ≈ 0.521 × size), culled ≤ 0.004, deposited through `smoothstep(0.005, 0.22)`.
+3. **Tip orientation / pressure.** Tips do not orient with the stroke; strokes paint nothing or a few streaks; hard pen pressure is needed to mark.
+
+## Diagnosis (measured, no patch)
+
+The diagnosis was run headless against the real study engine (`study-src/engine.js`) with the demo tip (`brush-demo/assets/tip.png`, alpha extracted) and the artist's exact panel values, plus an offline reproduction of both tip samplers (`/tmp/efx-solid-diag/repro.png`):
+
+- **Study film is thin, not saturated.** On the reference `pinkSweep`: film `ph` mean 0.00676, median 0.0051, p90 0.0143, p99 0.0303, **max 0.0736**. Study surf at relief 0.35 / paper 0.40 / body 0.11: median 0.46, p90 0.83, max 2.71 relief units; surf gradient mean **0.16 units/px**.
+- **Amplitude delta.** The engine display computes `solidSurf = gain·(thickness·10.8·50 + paper)` = **540 units per thickness unit** vs the study's `0.35 × 100 = 35` — a **15.4× overshoot at the same film**. The gradient lands in the normal-saturation regime, so `shade` clamps and the Emboss row flattens (0.5→1 measured +24 %, 1→2.5 +3.8 %). `SOLID_FILM_SCALE 10.8` assumed the study film saturates at 1.0; it does not (max 0.074), and the calibration stroke used the probe's procedural tip, not the shipped mask.
+- **Double Emboss.** The film is deposited as `P.emboss × amount × …` and the display multiplies again by `uSolidGain = emboss/0.02`; the surface is ∝ emboss².
+- **Saturating film not required.** For non-negative increments, additive accumulation + a display `min(1, ·)` equals the study's `h ← h + min(1−h, inc)`; at the measured film levels the saturation never engages. The defect is the scale, not the missing recurrence.
+- **Tip law is a different model.** Engine anchored law vs study stamp: mask axes rotated 90° (engine U across / V along; study U along / V across); along span 300 half-widths (`TIP_ALONG_STRETCH 150`) vs the study's 0.521·size; stationary stroke-space stencil vs per-dab stamp; threshold `smoothstep(roughness·0.45, +0.5)` = 0.18..0.68 at roughness 0.4 vs 0.005..0.22; mipmapped `LINEAR_MIPMAP_LINEAR` vs LOD 0; synthetic binary dots vs the demo's clump alpha (~14.2 % non-zero, 12.3 % above 0.68, antialiased rims). The reproduction shows the study stamp building a dense granular body with the demo tip, while the anchored law turns the same tip into sparse slivers and the synthetic mask into a few dashes.
+- **Orientation/pressure.** The anchored arm ignores `uTipRotation` (the Studio tip Rotation row is dead for Solid Bristle); the per-stroke phase plus the ~1,370-px stretched dot period at size 120 puts normal strokes in 0–1 dots. The contact gate already ignores pen pressure (acrylic `pressureLink 0`, `speedLink 0`); the hard-pressure complaint is the **footprint**: `size[0] + (size[1]−size[0])·pr^pressureSize` with `pressureSize: 1` — a light pen gives ~22 % of the full width, and the film also scales by `0.15 + 0.85·pr`.
+
+## Approved corrective decisions (artist, 2026-12-06)
+
+- **A. Tip source.** Use the demo tip as the Solid Bristle default (artist authorizes; overrides plan seam 4 for this asset). Do not crop, do not stretch: u = the image's 474 axis (along travel), v = its 910 axis (across the stamp). Pack aspect-preserving 267×512 inside the 512² R8 with black padding; map the sampler to the used columns. Provenance/authorization recorded; the redistribution licence remains a release gate, not a code gate.
+- **B. Surface.** Display-only recalibration; no saturating film pass. Deposit the solid film at a fixed reference; Emboss acts once, in the display. Scale ≈ 1, relief 0.35 → 35 units, the study's `[0.55, 1.45]` clamp, body grain 0.11, paper depth 0.40, paper.g mapped like the gather. Calibrate AFTER the tip fix, headless against the study page at the artist's settings.
+- **C. Feel.** Pressure-invariant footprint and film for Solid Bristle (fixed size, constant contact); Q3 may revisit pressure.
+- **D. Rotation.** Honor the Studio tip Rotation row in the new sampler; default 0 = the study orientation.
+
+## Approved architecture
+
+A Solid-Bristle-only dab-frame sampler: `U = along/(0.521·size) + 0.5`, `V = across/size + 0.5`, `textureLod(…, 0.0)`, the study threshold `smoothstep(0.005, 0.22)` with cull ≤ 0.004, multiplied into the gather coverage. Response-gated: the frozen 261203-h8x law remains byte-exact for every other brush and the existing-brush identity gates are unchanged. Gate matrix plus headless study-parity distributions and the Studio UAT rows re-shot. No dev server; no push.
+
+**Execution status: in progress — implementation follows in this quick; the UAT rows stay pending and the deliverable is automated-ready, never done.**
+
+## Corrective execution — PAUSED 2026-12-06 (context saturation, artist request)
+
+The corrective scope A–D is implemented in the working tree (uncommitted). Resume from here.
+
+### Implemented (files changed)
+
+- **Tip (A)** — `app/src/assets/brush-tips/bristle-solid.mask` is now the demo tip, packed aspect-preserving: the 474×910 alpha scaled isotropically to 267×512, placed West inside the 512² R8, padding zero. Digest `0xa36ea9b9`; used-alpha mean 0.1265, non-zero 18.48 %, solid 12.63 %. `scripts/gen-bristle-solid-mask.mjs` is the committed deterministic ImageMagick derivation (provenance + artist authorization 2026-12-06 recorded in its header; redistribution licence = RELEASE gate, not code gate).
+- **Tip law** — a Solid-Bristle-only study stamp replaces `tipMask` inside `BRISTLE_GATHER_SURFACE` (the bristle-solid gather alone): U along the travel = `qr.x / (2·uTipStampAspect) + 0.5`, V across = `qr.y·0.5 + 0.5`, `textureLod(…, 0.0)`, `smoothstep(uTipAlphaLo, uTipAlphaHi)`, multiplied into the gather coverage. `uTipStampAspect = 474/910`, `uTipUsedU = 267/512` for the bundled tip (1 for a user tip), rotation honored via `uTipRotation` (default 0 = study). `BRISTLE_GATHER`/`_NEUTRAL` bytes untouched.
+- **Surface (B)** — `bristles.ts`: `SOLID_FILM_SCALE = 2.2` (calibrated, see below), `SOLID_RELIEF_UNITS = 35`, `SOLID_PAPER_DEPTH = 0.4`, `SOLID_BODY_GRAIN = 0.11`, `SOLID_SHADE_MIN/MAX = 0.55/1.45`, `SOLID_EMBOSS_REFERENCE = 0.02`. Display: the study mapping (`h = thickness × 2.2`, `surf = h×35 + mapped-tooth paper`), the study clamp restored, `paper.g` mapped like the gather (`solidTooth`), `solidW = solidM` (marker selects the law; the gain lives inside the helpers, so Emboss 0 is exactly flat and a non-marker texel keeps the shipped neutral), hue/paper/glint marker- and gain-weighted.
+- **Single Emboss** — `Engine.ts` deposits the solid film at the fixed reference with the pressure factor divided out (`SOLID_EMBOSS_REFERENCE × (amount / (0.4+0.6·pr)) × RELIEF_GAIN`); `uSolidGain = row / SOLID_EMBOSS_REFERENCE` (ONE application; the Q2b paint-time row is gone).
+- **Feel (C)** — the Solid Bristle preset gains `pressureSize: 0` (pressure-invariant footprint); the solid film is pressure-invariant too.
+- **Probe fixes** — the solid scene now uses the Studio LANDING bag (`solidLandingParams`: the acrylic medium record + the preset's canonical defaults through `toEngineParams`, so the rows are /100 and the canonical size uses its scale law); the Q2b arm measured a 100× deposit and a pinned display gain. `surfacePrecision` gains `filmP90`/`filmP99`.
+
+### Calibration (headless, artist's landing bag)
+
+Engine film (probe, straight line, 1080²): median **0.002516**, p90 **0.006226**, p99 **0.006344**, peak **0.006355**.
+Study reference (`study-src/engine.js`, pinkSweep, same panel values): **0.0051 / 0.0143 / 0.0303 / 0.0736**.
+Film-term match at the median/p90: 2.03 / 2.30 → `SOLID_FILM_SCALE = 2.2`. The engine's tail is thinner than the study's (no lift-dab/clump peaks) — recorded, not hidden. At 1.0 the surface reads ~2.2× softer than the study.
+
+### Gates measured (final code unless noted)
+
+- Package suite: **48 files / 1308 passed / 8 skipped**; package typecheck + build green.
+- `neutral-identity` vs committed baseline: **PASS 12/12**.
+- `watercolor-50` @1080: **FAIL vs baseline — PRE-EXISTING, not caused by this work**: the capture is byte-identical with and without the corrective (verified by stashing the four engine source files: `61bc4591/7c2a3d4d/8020d61c/634c70bb` both ways vs baseline `2b4a86d7/…`). No baseline refreshed.
+- TipLaw sweep (`--brush bristle-solid --texture wc/default-bristle-solid`): the off/on arms are IDENTICAL by construction (the study sampler replaces the anchored arm for this response). BAR-BEAD-GONE passes at behavior/s64/s256 (waivers: no measurable shipped bead); the s1024 cell fails only the 0.6× share because both arms read the same 0.3738 bead — an instrument-model note, not a law regression. BAR-ACROSS: bands 1–2, duty > 0 at every cell (the Q2b s1024 collapse is GONE: bands 2 / duty 4.40). Continuity runs 1–11 px (non-zero).
+- `solid-mixed` isolation: `isolationBoxBefore == isolationBoxAfter == blendedBoxDigest == twinBoxDigest = d0b9b9f3`; full-sheet digest changes (the stroke painted). `solid-parity`: `directMarkerDigest == layerMarkerDigest = 42274ee1`. 2K isolation `b18581f1` equal.
+- Cost: **0.042 ms @1080²**, **0.616667 ms @2K** (control valid; 8.3 / 16.7 ms bars).
+- Emboss sweep 0/1/2/5 (rows /100 now): deposit film IDENTICAL at every row (`digestRelief 20dffb33`; median 0.002516 / p90 0.006226 / p99 0.006344 / peak 0.006355) — the fixed reference works; surface response **0 (exact) / 0.0168 / 0.0304 / 0.0825** — strictly monotone, 0 flat.
+
+### Open items (next session)
+
+1. **App test failure (unresolved)**: `app/src/components/physic-paint/view/aquarelleBrushDefaults.test.ts` — the Pen bag colour assertion (`-12.750…` vs expected `-15.405…`). The corrective touches none of the Pen preset, the defaults code or the spectral colour law; verify it on HEAD (the dist was rebuilt) before attributing it. Targeted app files: 71/72 pass.
+2. **Landing-bag sparsity observation (NEW, not in the approved A–D scope)**: at the Studio's landing bag the marker/film covers only **166** texels for a **3,868-texel** pigment mark; the Q2b probes masked this by running the bare medium record at ~50× supersampling (raw px written into the engine size scale). Setting Feather noise to the neutral 20 produced byte-identical results, so the feather law is NOT the cause; the cause is the per-dab gather alpha/sampling density and possibly the marker's raw-alpha law. Needs an artist decision (the "nothing or a few streaks" class may persist live).
+3. **Studio UAT rows (a)–(d)** re-shot with the next build; the automated-ready state is not done.
+4. The s1024 bead (0.3738) at large sizes — a possible study-stamp edge clump; judge at UAT.
+5. The demo tip's redistribution licence remains a release gate.
+6. **Commit pending**: the working tree is uncommitted (12 files). No push.
+
+### Changed files (uncommitted)
+
+`.planning/STATE.md`, this SUMMARY, `app/src/assets/brush-tips/bristle-solid.mask`, `scripts/gen-bristle-solid-mask.mjs`, `packages/efx-watercolor/src/playground/{Engine,shaders,bristles,brushes}.ts`, `packages/efx-watercolor/src/playground/{solidMarker,brushes,relief,scattering}.test.ts`, `packages/efx-watercolor/probe/medium-engine/{probe.ts,harness.test.ts}`.
+
+## Corrective v2 — 2026-12-06 (the artist's five asks)
+
+Follows the artist's second look at the corrective build ("much closer", free painting again) with five changes. All implemented; the Studio UAT is the remaining bar. This pass supersedes corrective decisions A–D where stated below.
+
+### 1. Paper Light defaults
+
+`DEFAULT_LIGHT` is now **azimuth 125 / elevation 75 / intensity 1** (was 130/38/1). The sheet's grain keeps `paperLightFS`'s baked direction; the panel lights the paint response only. The probe pins **az 130 / el 38** on every scene (`PROBE_LIGHT_AZIMUTH/ELEVATION`) so the committed identity baselines remain a same-settings comparison; `--light` still overrides the intensity and the report prints the pin. `neutral-identity`: **PASS 12/12**.
+
+### 2. Landing bag
+
+Solid Bristle defaults are now **Pickup 100, Feather noise 5, Emboss 1** (was 50 / 86 / 2). The other landing values are unchanged. Pins updated in `brushes.test.ts` and `aquarelleBrushDefaults.test.ts`; the probe's `solidLandingParams` picks the bag up through `toEngineParams`.
+
+### 3. Surface softened
+
+The display uses the study page's **HYBRID amplitude preset** (`renderer.js SURFACE_PRESETS.hybrid`), not the aggressive study one:
+
+- relief units **30** (0.30 × 100; was 35)
+- shade lift **0.5** (was 0.7)
+- cavity **0.035** (was 0.07), gloss **0.03** (was 0.06)
+- clamp **[0.66, 1.34]** (was [0.55, 1.45])
+- diffuse normal steepness **0.9 / 1.35** (the study shader's 1.2 / 1.8 softened 25 %)
+
+After the tip change the landed film densified: median **0.006397**, p90 0.007744, p99 0.008881, peak 0.009499 (study: 0.0051 / 0.0143 / 0.0303 / 0.0736). `SOLID_FILM_SCALE` was therefore re-calibrated **2.2 → 0.8**, matching the study's film term at the median; every upper quantile stays below the study's, which is the softer read asked for.
+
+Measured surface response at the pinned light (Intensity 1 vs 0, mean |Δluma| over paint), rows 0/1/2/5: **0 (exact) / 0.008573 / 0.018192 / 0.047576** — 0 flat, strictly monotone, and ~40 % below the Q2b study-preset response at row 2 (0.0304). The deposit is IDENTICAL at every row (`digestRelief 646c0981`, median 0.006397): Emboss is applied ONCE, in the display.
+
+### 4. Square tips
+
+The artist's square crops replace the squeezed pack:
+
+- `bristle-01.png` (405×405) → `bristle-solid.mask` (512²), digest **0x4d23dcc4**, alpha mean 0.2061 / non-zero 26.86 % / solid 20.55 %. Still the Solid Bristle default (`wc/default-bristle-solid`).
+- `bristle-02.png` (474×474) → `bristle-solid-02.mask` (512²), digest **0xb41dfa92**, alpha mean 0.0924 / non-zero 12.62 % / solid 9.17 %. Registered as **`wc/default-bristle-solid-02`** ("Solid Bristle 02") and switchable through the existing Textures pick.
+
+Both are packed **square to square, full U/V, no padding**. `scripts/gen-bristle-solid-mask.mjs` now requires a square `--src` and writes the alpha directly; it reproduces both masks byte-identically. Provenance: crops of the spike-012 demo tip, artist-authorized 2026-12-06; the redistribution licence remains a RELEASE gate. Bundled tip count 23 → 24; pins updated (`builtinBrushTips`, `brushLibrary`, strip ordering).
+
+### 5. Anchored sampling restored
+
+The Solid-Bristle study sampler runs in the shipped **261203-h8x stroke-anchored frame** (verbatim: `uTipStrokeAxis`, the analytic `uTipCurvature` correction, `alongPx = uAlongPx − qs.y·hw`, `uTipAlongStretch` = 150 so one tip height spans 150·size, and the per-stroke `uDisplaceSeed` phase), combined with the study mapping: **U along the travel, V across the stamp**, `textureLod(…, 0.0)`, and the study threshold `smoothstep(0.005, 0.22)`. Every bundled/imported mask is a full 512² square, so `SOLID_TIP_ASPECT` / `SOLID_TIP_USED_U` and their uniforms/binds are gone. The recorded tip Rotation row is not applied in this anchored branch (the 261203 law's property: brush rotation and pen tilt never fan the lanes); this supersedes corrective decision D for the solid response. The frozen law for every other brush remains byte-identical.
+
+### Gates (final build)
+
+- Package suite **48 files / 1308 passed / 8 skipped**; package typecheck + build green; app typecheck green; touched app tests 50/50.
+- Existing-brush identity: `neutral-identity` **12/12 equal** at the pinned 130/38 light.
+- Mixed-sheet isolation: `isolationBoxBefore == isolationBoxAfter == blendedBoxDigest == twinBoxDigest = 78787eec`; the full digest changes (a0a477fc → 38ab575d).
+- Live↔committed marker parity: `directMarkerDigest == layerMarkerDigest = 764e11d1`.
+- Tip law: **sweep PASS** (exit 0) on the new mask — behavior bead **0.0407** vs shipped top 0.3201; s64 0.0000, s256 0.0000, s1024 **0.1440** (was 0.3738); ACROSS bands 3 / 2 / 2 / 4, duty 3.16 / 0.89 / 1.51 / 5.95 (non-collapsed); CONTINUITY runs 10/46, 2/2, 2/6, 15/88; REPLAY and flag-off identity byte-exact.
+- Determinism: two same-build `solid-mixed` captures **12/12 equal**.
+- Cost: mixed display **0.181 ms @1080²**, **0.646 ms @2K** (well inside the 8.3 / 16.7 ms bars; control valid).
+- Tip coverage: the new sampler marks **8,622 texels** (solidMarkerReport) for a **9,604-texel** paint mark at 1080 — the Q2b landing-bag marker sparsity (166) is gone.
+- The stale app Pen pins were corrected (size 12 px, featherFalloff 100); both were verified pre-existing on HEAD, and the preset is the artist-approved bag.
+
+### Studio UAT — APPROVED 2026-12-06
+
+| # | Row | Verdict |
+|---|---|---|
+| (a) | Settings — landing bag defaults land at the artist's values (Pickup 100 / Feather noise 5 / Emboss 1) | **PASS** |
+| (b) | Surface softness — the sheet reads softer at the artist's settings | **PASS** |
+| (c) | Tips — bristle-01 is the default, bristle-02 switchable through the Textures pick | **PASS** |
+| (d) | Paper Light defaults land at azimuth 125 / elevation 75 / intensity 1 | **PASS** |
+
+Artist verdict: **APPROVED 2026-12-06** — settings, surface softness, both tips (bristle-01 default, bristle-02 switchable) and the light defaults 125/75/1. The 22-file tree was committed as the approved checkpoint (no push).
+
+### Known defect — OPEN, deferred to a dedicated quick (motif stability)
+
+Approved with one defect carried as OPEN: **motif instability across strokes.** Two named contributors:
+
+- **Per-stroke random sampling phase** — `fract(uDisplaceSeed.y * 0.0773)` / `fract(uDisplaceSeed.x * 0.1131)` in the Solid-Bristle tip sampler (inherited verbatim from the 261203-h8x anchored law) place a different part of the mask under each stroke, so the sampled motif shifts stroke to stroke.
+- **Pressure-scaled ink concentration** — the dab concentration's `(0.4 + 0.6·pr)` factor still feeds the gathered film; only the display relief divides it out, so the ink density varies with pressure.
+
+**No law, bar or baseline changes for it in this quick** — deferred by the artist to a dedicated quick.
+
+The sheet's grain still uses the baked `paperLightFS` direction (130/38); only the paint light follows the panel — accepted at UAT as part of the approved look. The tip redistribution licence stays a release gate. No dev server, no push during this pass.
+
+### Changed files (corrective v2 — the approved checkpoint, 22 files)
+
+`.planning/STATE.md`, this SUMMARY, `app/src/assets/brush-tips/{bristle-solid.mask, bristle-solid-02.mask, manifest.json}`, `app/src/stores/{builtinBrushTips.ts, builtinBrushTips.test.ts}`, `app/src/lib/brushLibrary.test.ts`, `app/src/components/physic-paint/view/aquarelleBrushDefaults.test.ts`, `scripts/gen-bristle-solid-mask.mjs`, `packages/efx-watercolor/src/playground/{Engine,shaders,bristles,brushes,solidMarker.test,brushes.test,relief.test,scattering.test,emboss.test}.ts`, `packages/efx-watercolor/probe/medium-engine/{probe.ts,run.mjs,harness.test.ts}`.

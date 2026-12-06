@@ -6,6 +6,11 @@
       "file": "bristle-solid.mask"
     },
     {
+      "id": "wc/default-bristle-solid-02",
+      "name": "Solid Bristle 02",
+      "file": "bristle-solid-02.mask"
+    },
+    {
       "id": "wc/default-wootha-002",
       "name": "Wootha 002",
       "file": "wootha-002.mask"

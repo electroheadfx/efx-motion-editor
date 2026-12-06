@@ -31,6 +31,9 @@ import {
   BRISTLE_STREAK_LENGTH,
   BRISTLE_STREAK_SHARE,
   BRISTLE_TAKEOFF_SHIFT,
+  SOLID_EMBOSS_REFERENCE,
+  SOLID_TIP_ALPHA_HI,
+  SOLID_TIP_ALPHA_LO,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   bristleContactPressure,
@@ -204,14 +207,13 @@ export const DEFAULT_PARAMS: Params = {
 export interface LightSettings { azimuth: number; elevation: number; intensity: number }
 
 /**
- * The shipped light reconstructs the unit vector `paperLightFS` lights the
- * paper with — normalize(vec3(-0.5, 0.6, 0.62)) — within a rounding tolerance,
- * at full intensity (D-09), so a heavy medium reads raised the moment it is
- * picked: elevation 38 lifts it, azimuth 130 puts it upper-left.
- * 2026-11-28 (artist UAT): the triple is rounded to whole degrees — the app
- * default reads 130/38/1, still within one degree of the paper's baked light.
+ * The paint light's default, chosen by the artist for the Solid Bristle
+ * corrective (2026-12-06): azimuth 125, elevation 75, full intensity — a high,
+ * soft upper-left light. This drives the PAINT's shading response only; the
+ * sheet's grain is lit by `paperLightFS`'s baked vector and does not follow
+ * the panel. The triple is rounded to whole degrees (2026-11-28 ruling).
  */
-export const DEFAULT_LIGHT: LightSettings = { azimuth: 130, elevation: 38, intensity: 1 };
+export const DEFAULT_LIGHT: LightSettings = { azimuth: 125, elevation: 75, intensity: 1 };
 
 export interface EngineCallbacks {
   /** The undo history changed: every step (oldest first) and how many of them are applied. */
@@ -3627,6 +3629,11 @@ export class WatercolorEngine {
         // responses take the shipping path with no extra draw, no extra
         // uniform bind and no extra RNG draw — the identity proof.
         const bristle = isBristleResponse(b);
+        // Solid Bristle corrective (261206-gjh): the solid response's film is
+        // deposited at a fixed reference and is pressure-invariant; Emboss is
+        // applied once, in the display. Q2b applied the paint-time row AND the
+        // display row (surface ∝ emboss²).
+        const solidFilm = b.id === 'bristle-solid';
         if (bristle && this.bristleStroke !== s) {
           this.bristleStroke = s;
           this.beginBristles(r);
@@ -3657,8 +3664,16 @@ export class WatercolorEngine {
         // default (the bit-identity law).
         // Post-UAT: pressure drives the emboss. The floor keeps a light touch
         // readable; full pressure reaches the delivered thickness.
+        //
+        // Solid Bristle corrective (261206-gjh): the solid film deposits at a
+        // FIXED reference (the engine emboss value at the UI row 2) and is
+        // pressure-invariant — the study has no pressure dynamics, so the pr
+        // factor is divided back out of the dab amount. The live Emboss row
+        // scales the surface exactly ONCE, in the display (`uSolidGain`).
         const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
-        const reliefAmount = P.emboss * amount * RELIEF_GAIN * embossPress;
+        const reliefAmount = solidFilm
+          ? SOLID_EMBOSS_REFERENCE * (amount / (0.4 + 0.6 * pr)) * RELIEF_GAIN
+          : P.emboss * amount * RELIEF_GAIN * embossPress;
         // Phase 64 (MED-19..MED-22, spec 06): Body is ORDER. Before a dab
         // deposits, it erodes the settled pigment and the thickness under its
         // own tip. The amount is D-14's one perceptual curve declared in
@@ -4612,6 +4627,13 @@ export class WatercolorEngine {
     gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));
     gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
     gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
+    // Solid Bristle corrective (261206-gjh): the study stamp's contact
+    // threshold. Every bundled and imported mask is a full 512² square, so the
+    // sampler reads the whole U/V square; no geometry uniform is needed. The
+    // surface gather is the only program that declares these; missing
+    // locations are null.
+    gl.uniform1f(p.u.uTipAlphaLo!, SOLID_TIP_ALPHA_LO);
+    gl.uniform1f(p.u.uTipAlphaHi!, SOLID_TIP_ALPHA_HI);
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
@@ -5433,13 +5455,15 @@ export class WatercolorEngine {
       this.edgeBlurUniforms(p);
     }
     if (solidPick) {
-      // Q2b: the surface amplitude follows the CURRENT /100 Emboss row of the
-      // active selection (applyLiveConfig pushes aquarelleParams, so the
-      // sheet-level Emboss row drives the look; the same row scaled the
-      // deposit). Gain 0 disables the study response exactly; a negative
-      // (signed erase-emboss) clamps to 0 — erase never paints a surface.
+      // Q2b/corrective: the surface amplitude follows the CURRENT /100 Emboss
+      // row of the active selection (applyLiveConfig pushes aquarelleParams,
+      // so the sheet-level Emboss row drives the look). This is the ONE
+      // Emboss application — the solid film is deposited at a fixed reference
+      // (SOLID_EMBOSS_REFERENCE), never at the paint-time row. Gain 0 disables
+      // the study response exactly; a negative (signed erase-emboss) clamps
+      // to 0 — erase never paints a surface.
       gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));
-      gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / 0.02);
+      gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.

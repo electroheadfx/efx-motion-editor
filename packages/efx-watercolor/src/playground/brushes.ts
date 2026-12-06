@@ -5,6 +5,7 @@
 
 import type { MediumId } from './mediums';
 import { DEFAULT_MEDIUM_ID } from './mediums';
+import { SOLID_TIP_TEXTURE_ID } from './bristles';
 
 export type Rotation =
   | 'follow'   // long axis follows the stroke direction (+ angle)
@@ -696,32 +697,42 @@ export const BRUSH_PRESETS: BrushPreset[] = [
   }),
   define({
     // quick 261206-bz1: the Solid Bristle Q1 tip tracer. The bag is the
-    // spike-012 MAGENTA_BRISTLES study panel mapped 1:1 (size 120, load 43,
-    // dry 26, flow-noise 86); no colour port — the response paints with the
-    // artist's selected pigment. It APPENDS before the Pen; bristle-round
+    // spike-012 MAGENTA_BRISTLES study panel mapped onto the Studio rows
+    // (size 120, load 43, dry 26; the 261206-gjh corrective set Pickup 100,
+    // Feather noise 5, Emboss 1); no colour port — the response paints with
+    // the artist's selected pigment. It APPENDS before the Pen; bristle-round
     // stays the acrylic group's first preset.
     id: 'bristle-solid', name: 'Solid Bristle', hint: 'Dry solid bristle: broken hair lanes, dry edge',
     ...ACRYLIC_RESPONSE_PHYSICS,
+    // Solid Bristle corrective (261206-gjh): the response is pressure-invariant
+    // like the study (fixed size, constant contact). Q2b's inherited
+    // pressureSize 1 shrank a light pen's footprint toward 22 % of the brush —
+    // the artist's "I have to press very hard" report. Q3 may revisit pressure.
+    pressureSize: 0,
     defaults: {
       sizePx: 120,
       opacity: 100,
       grain: 35,
       load: 43,
-      pickup: 50,
+      // quick 261206-gjh corrective (artist-approved 2026-12-06): full pickup,
+      // an almost-clean edge (Feather noise 5) and the low Emboss reference
+      // (row 1). The Q2b bag's 50 / 86 / 2 was tuned on the rejected surface.
+      pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 26,
-      featherNoise: 86,
+      featherNoise: 5,
       featherFalloff: 100,
       fiberWarp: 50,
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
-      emboss: 2,
-      // quick 261206-gjh (Q2b): the bundled, generated Solid Bristle default
-      // tip — reference-statistics lanes and dots, sampled by the frozen
-      // tipStrokeAnchored law. A user pick still overrides it normally.
-      textureId: 'wc/default-bristle-solid',
+      emboss: 1,
+      // quick 261206-gjh corrective: the artist's own square crop of the demo
+      // tip (bristle-01, full 512²), sampled by the stroke-anchored study
+      // sampler. A user pick still overrides it normally (bristle-02 is the
+      // second bundled Solid Bristle tip).
+      textureId: SOLID_TIP_TEXTURE_ID,
     },
     tip: bristleTip,
   }),

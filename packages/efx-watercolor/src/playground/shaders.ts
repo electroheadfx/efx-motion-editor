@@ -2,7 +2,25 @@ import { displayBasisGLSL } from './spectral';
 // Solid Bristle Q2 (261206-dui): the DISPLAY arm of the one calibration-
 // delivery rule — interpolated into the generated surface sources at
 // generation time, never declared or uploaded as a uniform.
-import { SOLID_FILM_SCALE, SOLID_PAPER_DEPTH } from './bristles';
+import {
+  SOLID_BODY_GRAIN,
+  SOLID_CAVITY,
+  SOLID_FILM_SCALE,
+  SOLID_GLOSS,
+  SOLID_NORMAL_STEEP,
+  SOLID_NORMAL_STEEP_FAR,
+  SOLID_PAPER_DEPTH,
+  SOLID_RELIEF_UNITS,
+  SOLID_SHADE_LIFT,
+  SOLID_SHADE_MAX,
+  SOLID_SHADE_MIN,
+  SOLID_TOOTH_HI,
+  SOLID_TOOTH_LO,
+} from './bristles';
+
+/** GLSL float literal for an interpolated constant: GLSL ES has no implicit
+ *  int -> float conversion, so a whole number must carry its `.0`. */
+const glslFloat = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value));
 
 // Texture layout
 //   velocity  RG16F  (sim grid)       water flow, in sim texels / second
@@ -1186,7 +1204,13 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     ? `
 uniform sampler2D uPaper;    // the sheet's tooth (paper.g, document channel)
 uniform float uSolidToothLo; // Solid Bristle Q2: paper.g -> tooth band low
-uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high`
+uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
+// Solid Bristle corrective (261206-gjh): the study stamp's contact threshold.
+// The bundled and imported masks are full 512² squares, so the sampler reads
+// the whole U/V square; alpha is culled <= 0.004 and deposited through
+// smoothstep(uTipAlphaLo, uTipAlphaHi).
+uniform float uTipAlphaLo;
+uniform float uTipAlphaHi;`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1196,7 +1220,50 @@ uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high`
 // Feather comment block) — the extended variant moves it below featherShift.
   const NEUTRAL_HEIGHT = `  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);
 `;
-  return `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}
+  // Solid Bristle corrective (261206-gjh): the spike-012 study's stamp law
+  // replaces tipMask on the SURFACE gather alone (the bristle-solid response),
+  // so every other brush keeps the anchored / dab-space laws byte-identically.
+  // The sampler keeps the SHIPPED 261203-h8x stroke-anchored frame verbatim —
+  // the stroke's own axis, the along-stretch that follows the brush size, the
+  // analytic curvature correction and the per-stroke phase — combined with the
+  // study's axis mapping (U runs along the travel, V across the stamp), LOD 0
+  // (the porous alpha must survive) and the study contact threshold. Every
+  // bundled and imported mask is a full 512² square, so U/V span the whole
+  // texture; the square repeats along the stroke through the along-stretch and
+  // successive overlapping stamps build the reference body.
+  const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
+  const STUDY_TIP_MASK = `float tipMask(vec2 uv){
+  vec2 p = uv - uPoint;
+  p.x *= uSheetAspect;
+  // The tip samples in the STROKE's own frame (uTipStrokeAxis), never the
+  // brush-rotated dab frame: a follow/fixed angle, pen tilt or angle jitter
+  // must not fan the lanes into a per-dab stencil.
+  vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
+  // Curvature correction: the dab-normal across over-reads the pixel's true
+  // across at its own arc by kappa*(along)^2/2; the term is proportional to
+  // the radius, so big brushes keep the same lanes.
+  float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;
+  // Stroke-anchored along axis: qs.y*hw = dab - arc, so the dab-invariant arc
+  // length is uAlongPx - qs.y*hw. One tip height spans 2*uTipAlongStretch
+  // half-widths (the 261203 thread regime; it follows the brush size through
+  // hw), so a square swatch repeats along the stroke instead of shrinking into
+  // a per-dab stencil.
+  float hw = max(uHalfWidthPx, 1.0);
+  float alongPx = uAlongPx - qs.y * hw;
+  float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);
+  // Study axis mapping: U runs along the travel, V across the stamp. The two
+  // phase offsets are the anchored law's per-stroke terms (never the per-dab
+  // hash), so a replayed stroke samples the same mask.
+  float u = along * 0.5 + 0.5 + fract(uDisplaceSeed.y * 0.0773);
+  float v = acrossX * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10;
+  if (v < 0.0 || v > 1.0) return 0.0;
+  // LOD 0: the porous alpha must survive (no mip pre-averaging). The mask is
+  // stored image-order top-down and uploaded row-flipped, so the image's TOP
+  // (the study's v = 0) sits at t = 1.
+  float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;
+  return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
+}`;
+  const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}
 uniform vec2 uPoint;
 uniform vec2 uAxis;          // across axis (unit, doc frame)
 uniform float uRadius;       // half-width in doc heights
@@ -1785,6 +1852,7 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
   return g;
 }
 `;
+  return surface ? source.replace(STUDY_TIP_MASK_PATTERN, STUDY_TIP_MASK) : source;
 }
 
 /** The law-bearing gather — the extended variant. */
@@ -2968,14 +3036,18 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // marker texel then renders the shipped neutral output exactly.
   const surfaceWeight = surface
     ? `
-  // Solid Bristle Q2b (261206-gjh): the per-texel surface weight — the sheet
-  // marker, unioned with the live layer's law channel on the layer arm with
-  // the SAME expression the fourth merge pass commits. solidW is exactly 0 at
-  // gain 0: Emboss 0 renders the shipped neutral output on every texel.
+  // Solid Bristle corrective (261206-gjh): the per-texel surface LAW weight —
+  // the sheet marker, unioned with the live layer's law channel on the layer
+  // arm with the SAME expression the fourth merge pass commits. solidW selects
+  // the study law for the marked texels at EVERY gain; the Emboss gain scales
+  // the study helpers inside, so Emboss 0 renders those texels FLAT (shade 1)
+  // and never the shipped neutral emboss of the film the deposit left. A texel
+  // with solidW 0 (any other brush's paint) keeps the shipped neutral output
+  // exactly.
   float solidM = ${layer
     ? '1.0 - (1.0 - texture(uMarker, uv).x) * (1.0 - uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0))'
     : 'texture(uMarker, uv).x'};
-  float solidW = uSolidGain > 0.0 ? solidM : 0.0;`
+  float solidW = solidM;`
     : '';
   // Solid Bristle Q2 (261206-dui): the DISPLAY arm of the study surface law
   // (spike 012, study-src/renderer.js:47-145), generated as the EMPTY STRING
@@ -2985,15 +3057,22 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // response — normals, groove occlusion AND the buried paper term.
   const surfaceHelpers = surface
     ? `
-// Solid Bristle Q2: the study's film -> surface pair (renderer.js paperAt/surf).
-// The engine's relief channel is a film absorbance (~0.09 at full film), so
-// SOLID_FILM_SCALE maps it onto the study's nominal film 1.0 before the study's
-// relief * 100 response; the paper tooth rides the buried support term.
-// Q2b: uSolidGain scales both helpers, so the Emboss row drives the amplitude.
-float solidPaint(float thickness){ return uSolidGain * thickness * ${SOLID_FILM_SCALE} * 50.0; }
+// Solid Bristle corrective (261206-gjh): the study's film -> surface pair
+// (spike-012 renderer.js paperAt/surf). The accumulated thickness is in the
+// study's THIN film units (the headless study's ph median 0.0051 / max
+// 0.0736 on the reference sweep), so SOLID_FILM_SCALE maps it onto the
+// study's film and the surface uses the study's own 0.35 relief (35 units);
+// Q2b's 10.8 x 50 mapping was a ~15x overshoot that saturated the normals.
+// The buried paper tooth uses the artist's Paper grain 0.40 and Body grain
+// 0.11, and paper.g is mapped exactly like the gather's gate
+// (SOLID_TOOTH_LO..HI), so the display's tooth and the deposit's threshold
+// read one field. uSolidGain is the ONE Emboss application: the film deposits
+// at a fixed reference, so the live row scales the whole surface once.
+float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
+float solidPaint(float thickness){ return uSolidGain * thickness * ${glslFloat(SOLID_FILM_SCALE)} * ${glslFloat(SOLID_RELIEF_UNITS)}; }
 float solidSurf(float thickness, float tooth){
-  float h = thickness * ${SOLID_FILM_SCALE};
-  return uSolidGain * (h * 50.0 + tooth * ${SOLID_PAPER_DEPTH} * 6.0 * max(exp(-h * 400.0), 0.35));
+  float h = thickness * ${glslFloat(SOLID_FILM_SCALE)};
+  return uSolidGain * (h * ${glslFloat(SOLID_RELIEF_UNITS)} + tooth * ${glslFloat(SOLID_PAPER_DEPTH)} * 6.0 * max(exp(-h * 400.0), ${glslFloat(SOLID_BODY_GRAIN)}));
 }`
     : '';
   // The relief block is the one insertion that is a SWAP, not an addition: the
@@ -3026,33 +3105,35 @@ float solidSurf(float thickness, float tooth){
   float shade = neutralShade;
   float occ = 0.0;
   vec3 nSurf = vec3(0.0, 0.0, 1.0);
-  // The study surface law (spike-012 renderer.js:47-145) replaces the neutral
-  // shade ONLY where the marker is set and the Emboss gain is above 0:
-  // film height coupled to the paper tooth, ±1/±2 px wide-mixed diffuse
-  // normals, 8-direction groove occlusion at radii 3/7 px, the study's
-  // directional shade and cavity. uFlat keeps its shipped meaning: a region
-  // pick (uFlat 1) skips the block and the sheet renders unshaded.
-  if (uFlat < 0.5 && solidW > 0.0 && uSolidGain > 0.0){
+  // The study page's surface law (spike-012 renderer.js:47-145) at its hybrid
+  // amplitude preset replaces the neutral shade wherever the marker is set —
+  // at EVERY gain. The gain lives in the
+  // helpers, so gain 0 yields a flat study shade (1.0), not the shipped emboss
+  // of the deposited film. uFlat keeps its shipped meaning: a region pick
+  // (uFlat 1) skips the block and the sheet renders unshaded.
+  if (uFlat < 0.5 && solidW > 0.0){
     vec3 L = normalize(vec3(
       cos(uLightElevation) * cos(uLightAzimuth),
       cos(uLightElevation) * sin(uLightAzimuth),
       sin(uLightElevation)));
-    float hL1 = solidSurf(${reliefAt('uv - vec2(uTexel.x, 0.0)')}, texture(uPaper, uv - vec2(uTexel.x, 0.0)).g);
-    float hR1 = solidSurf(${reliefAt('uv + vec2(uTexel.x, 0.0)')}, texture(uPaper, uv + vec2(uTexel.x, 0.0)).g);
-    float hD1 = solidSurf(${reliefAt('uv - vec2(0.0, uTexel.y)')}, texture(uPaper, uv - vec2(0.0, uTexel.y)).g);
-    float hU1 = solidSurf(${reliefAt('uv + vec2(0.0, uTexel.y)')}, texture(uPaper, uv + vec2(0.0, uTexel.y)).g);
-    float hL2 = solidSurf(${reliefAt('uv - vec2(2.0 * uTexel.x, 0.0)')}, texture(uPaper, uv - vec2(2.0 * uTexel.x, 0.0)).g);
-    float hR2 = solidSurf(${reliefAt('uv + vec2(2.0 * uTexel.x, 0.0)')}, texture(uPaper, uv + vec2(2.0 * uTexel.x, 0.0)).g);
-    float hD2 = solidSurf(${reliefAt('uv - vec2(0.0, 2.0 * uTexel.y)')}, texture(uPaper, uv - vec2(0.0, 2.0 * uTexel.y)).g);
-    float hU2 = solidSurf(${reliefAt('uv + vec2(0.0, 2.0 * uTexel.y)')}, texture(uPaper, uv + vec2(0.0, 2.0 * uTexel.y)).g);
+    float hL1 = solidSurf(${reliefAt('uv - vec2(uTexel.x, 0.0)')}, solidTooth(uv - vec2(uTexel.x, 0.0)));
+    float hR1 = solidSurf(${reliefAt('uv + vec2(uTexel.x, 0.0)')}, solidTooth(uv + vec2(uTexel.x, 0.0)));
+    float hD1 = solidSurf(${reliefAt('uv - vec2(0.0, uTexel.y)')}, solidTooth(uv - vec2(0.0, uTexel.y)));
+    float hU1 = solidSurf(${reliefAt('uv + vec2(0.0, uTexel.y)')}, solidTooth(uv + vec2(0.0, uTexel.y)));
+    float hL2 = solidSurf(${reliefAt('uv - vec2(2.0 * uTexel.x, 0.0)')}, solidTooth(uv - vec2(2.0 * uTexel.x, 0.0)));
+    float hR2 = solidSurf(${reliefAt('uv + vec2(2.0 * uTexel.x, 0.0)')}, solidTooth(uv + vec2(2.0 * uTexel.x, 0.0)));
+    float hD2 = solidSurf(${reliefAt('uv - vec2(0.0, 2.0 * uTexel.y)')}, solidTooth(uv - vec2(0.0, 2.0 * uTexel.y)));
+    float hU2 = solidSurf(${reliefAt('uv + vec2(0.0, 2.0 * uTexel.y)')}, solidTooth(uv + vec2(0.0, 2.0 * uTexel.y)));
     // s01 widens the diffuse normal so pixel grain does not punch dark holes
-    // while the several-pixel bristle ridges keep their full slope.
+    // while the several-pixel bristle ridges keep their full slope. The
+    // steepness is the study shader's 1.2 / 1.8 softened 25 % (the artist's
+    // softer read beyond what the Emboss row can do).
     float dx1 = (hL1 - hR1) * 0.5;
     float dy1 = (hD1 - hU1) * 0.5;
     float dx2 = (hL2 - hR2) * 0.25;
     float dy2 = (hD2 - hU2) * 0.25;
-    nSurf = normalize(vec3(dx1 * 1.2, dy1 * 1.2, 1.0));
-    vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * 1.8, mix(dy1, dy2, 0.8) * 1.8, 1.0));
+    nSurf = normalize(vec3(dx1 * ${glslFloat(SOLID_NORMAL_STEEP)}, dy1 * ${glslFloat(SOLID_NORMAL_STEEP)}, 1.0));
+    vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * ${glslFloat(SOLID_NORMAL_STEEP_FAR)}, mix(dy1, dy2, 0.8) * ${glslFloat(SOLID_NORMAL_STEEP_FAR)}, 1.0));
     // Groove / contact occlusion (s02 Look 2): how far nearby paint rises
     // above this point within 3 to 7 px, neighbours toward the light weighted
     // most — 8 directions, two radii, weight j = 1:0.5.
@@ -3072,15 +3153,17 @@ float solidSurf(float thickness, float tooth){
       }
     }
     // The sheet's LightSettings intensity scales the whole surface response:
-    // 0 renders unlit exactly as the shipped emboss does, 1 is the study
-    // preset. Q2b: the clamp band is WIDENED to [0.0, 2.0] — the Q2
-    // [0.55, 1.45] band saturated at every Emboss >= 1 because the baked
-    // gains already exceeded it; the widened band makes the row monotone.
+    // 0 renders unlit exactly as the shipped emboss does, 1 is the surface
+    // amplitude. The corrective uses the study page's HYBRID amplitude preset
+    // (renderer.js SURFACE_PRESETS.hybrid): shade lift, cavity and the
+    // [0.66, 1.34] clamp — the artist's read at the aggressive study preset
+    // (0.70 / 0.07 / [0.55, 1.45]) stayed too harsh. Q2b's [0.0, 2.0] widened
+    // clamp is gone: it only existed to hide the 10.8x amplitude.
     occ = gsum / max(gtotal, 1e-4);
     float diff = max(0.0, dot(nd, L));
-    float studyShade = 1.0 + 0.7 * (diff - L.z);
-    studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);
-    float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0);
+    float studyShade = 1.0 + ${glslFloat(SOLID_SHADE_LIFT)} * (diff - L.z);
+    studyShade *= 1.0 - clamp(${glslFloat(SOLID_CAVITY)} * 2.0 * occ, 0.0, 0.5);
+    float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${glslFloat(SOLID_SHADE_MIN)}, ${glslFloat(SOLID_SHADE_MAX)});
     shade = neutralShade + solidW * (studyShadeC - neutralShade);
   }`
     : `  // Phase 64 (MED-15): light the paint thickness field. One document texel of
@@ -3152,7 +3235,7 @@ float solidSurf(float thickness, float tooth){
   // or uFlat 1. WR-02: the delta MUST be uFlat-gated — at uFlat 1 the study
   // block never runs (shade stays neutral, occ 0), leaving a nonzero
   // solidW·gain·(0.035·paper.g − 0.024) drift on a flat read without it.
-  paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
+  paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * solidTooth(uv)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
@@ -3161,13 +3244,14 @@ float solidSurf(float thickness, float tooth){
   const glint = surface
     ? `
   // Solid Bristle Q2b (261206-gjh): the study's flat-paper-subtracted Blinn
-  // glint (renderer.js:136-144) — 33 shine, 0.06 gloss, on the one CPU-built
-  // uSpecHalf; additive over paint coverage only, gated off by uFlat, and
-  // marker- and gain-weighted so it is additive ZERO at solidW 0 or gain 0.
+  // glint (renderer.js:136-144) — 33 shine, the hybrid preset's 0.03 gloss,
+  // on the one CPU-built uSpecHalf; additive over paint coverage only, gated
+  // off by uFlat, and marker- and gain-weighted so it is additive ZERO at
+  // solidW 0 or gain 0.
   {
     float covT = ${coverRead};
     float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));
-    col += solidW * uSolidGain * uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
+    col += solidW * uSolidGain * uLightIntensity * specT * ${glslFloat(SOLID_GLOSS)} * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
   }`
     : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
