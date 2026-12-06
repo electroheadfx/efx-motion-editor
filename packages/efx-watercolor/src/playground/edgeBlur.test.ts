@@ -148,11 +148,12 @@ function functionBody(source: string, declaration: RegExp): string {
   throw new Error(`unbalanced braces after: ${declaration}`)
 }
 
-describe('the shared snippet: ONE edge-blur kernel, four consumers', () => {
-  it('defines STROKE_LAYER_BLUR exactly once and interpolates it exactly four times', () => {
+describe('the shared snippet: ONE edge-blur kernel, five consumers', () => {
+  it('defines STROKE_LAYER_BLUR exactly once and interpolates it exactly five times', () => {
     expect(countOccurrences(SHADERS, 'export const STROKE_LAYER_BLUR = ')).toBe(1)
-    // Three merge programs + the displaySource(true) prefix. No fifth site.
-    expect(countOccurrences(SHADERS, '${STROKE_LAYER_BLUR}')).toBe(4)
+    // Three merge programs + the displaySource(true) prefix + Q2b's fourth
+    // merge pass (the surface-law union). No sixth site.
+    expect(countOccurrences(SHADERS, '${STROKE_LAYER_BLUR}')).toBe(5)
   })
 
   it('the four consumers carry the same helpers; displaySource(false) carries none', () => {
@@ -455,8 +456,9 @@ describe('the engine: gate, uniforms, calibration, expanded commit rect', () => 
     expect(bind.includes('* EDGE_BLUR_REACH_MAX);')).toBe(false)
     expect(bind.includes('gl.uniform2f(p.u.uBlurSheet!, this.dw, this.dh);')).toBe(true)
     expect(ENGINE.includes('return clamp(this.params.edgeBlur, 0, 1) * EDGE_BLUR_RADIUS_MAX;')).toBe(true)
-    // ONE call per consumer: display + merge + cover + relief.
-    expect(countOccurrences(ENGINE, 'this.edgeBlurUniforms(')).toBe(4)
+    // ONE call per consumer: display + merge + cover + relief + Q2b's marker
+    // law pass (the spill is marked exactly as the live display shows it).
+    expect(countOccurrences(ENGINE, 'this.edgeBlurUniforms(')).toBe(5)
   })
 
   it('declares the D-06 reach ramp and the shipped radius', () => {

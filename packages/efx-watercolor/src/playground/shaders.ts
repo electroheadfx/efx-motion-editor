@@ -2004,6 +2004,30 @@ void main(){
   o0 = vec4(target, 0.0, 0.0, a);
 }`;
 
+// ============================================================
+//  Solid Bristle Q2b (261206-gjh) — THE PER-TEXEL SURFACE-LAW STAMP.
+//
+//  One draw per dab over the same frame as bristleCoverFS, writing the RAW
+//  gather alpha — before Body (`uCoverTarget`), before Opacity, before any
+//  lateral/edge film scale — as a per-dab union: dst = a + dst·(1 − a) with
+//  blend (ONE, ONE_MINUS_SRC_ALPHA). The marker marks the stroke's LAW
+//  FOOTPRINT, never its opacity: the smear's mix toward snapB and the cover's
+//  o0.a payload never enter this program. The display reads this channel as
+//  its per-texel surface weight, so a mixed sheet keeps each stroke's law.
+// ============================================================
+export const bristleMarkerFS = `${HEADER}${BRISTLE_GATHER}
+layout(location=0) out vec4 o0;
+void main(){
+  vec2 p = vUv - uPoint;
+  p.x *= uSheetAspect;
+  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+  if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
+  Gathered g = gatherBristle(vUv);
+  float a = clamp(g.coverage, 0.0, 1.0);
+  if (a <= 1e-3) discard;
+  o0 = vec4(g.alpha, 0.0, 0.0, g.alpha);
+}`;
+
 // Post-UAT (2026-11-21, the artist's emboss-vs-real-border report) — the
 // thickness deposit for a BRISTLE response. The gather's coverage is the ONLY
 // mask the emboss may light: reliefFS deposits the solid base footprint, whose
@@ -2245,13 +2269,15 @@ float layerAEff(vec2 uv){
 export const strokeLayerClearFS = `${HEADER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
+layout(location=2) out vec4 o2;
 void main(){
   o0 = vec4(0.0);
   o1 = vec4(1.0);
+  o2 = vec4(0.0);
 }`;
 
 /**
- * The layer's ONE coverage write per dab, in TWO attachments:
+ * The layer's ONE coverage write per dab, in THREE attachments:
  *   0: the shipped cover lerp's payload — `vec4(target, 0, 0, a)` blended
  *      (ONE, ONE_MINUS_SRC_ALPHA), byte-for-byte the law bristleCoverFS
  *      applies to the sheet;
@@ -2260,6 +2286,10 @@ void main(){
  *      `uLayerEdge` is BRISTLE_LAYER_EDGE (0.9 of the nominal footprint): the
  *      coordinate reaches 1 at the stroke's VISUAL edge, not at the old 0.66
  *      silhouette — measured at 2048, 0.66 saturated inside the deposit.
+ *   2: Q2b's surface-LAW channel — the RAW gather alpha `vec4(g.alpha, …)`
+ *      blended (ONE, ONE_MINUS_SRC_ALPHA), never `uCoverTarget·g.alpha`: the
+ *      opacity factor must not enter the law; the fourth merge pass converts
+ *      this channel into the sheet marker's union.
  *
  * A copy of bristleCoverFS's body — the gather and its guard included — that
  * recomputes the dab frame in main(): `struct Gathered` is never widened (it
@@ -2268,6 +2298,7 @@ void main(){
 export const bristleCoverLayerFS = `${HEADER}${BRISTLE_GATHER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
+layout(location=2) out vec4 o2;
 uniform float uCoverTarget;       // bristleBodyAlpha · carried alpha
 uniform float uLayerEdge;         // the lateral field's anchor (BRISTLE_LAYER_EDGE)
 void main(){
@@ -2303,6 +2334,9 @@ void main(){
   // The lateral field: the dab's across coordinate in VISUAL-EDGE units, so
   // u = 1 lands where the deposit's cover ends (uLayerEdge · uRadius).
   o1 = vec4(clamp(abs(q.x) / max(uLayerEdge, 1e-4), 0.0, 1.0));
+  // Q2b: the surface-law channel — the raw gather alpha, never the cover's
+  // Body-weighted target. The smear arm above never enters it.
+  o2 = vec4(g.alpha, 0.0, 0.0, g.alpha);
 }`;
 
 /**
@@ -2429,6 +2463,26 @@ void main(){
     return;
   }
   o0 = vec4(texture(uReliefS, uv).x + layerAEff(uv) * texture(uReliefL, uv).x);
+}`;
+
+/**
+ * Solid Bristle Q2b (261206-gjh) — the merge's FOURTH pass: the surface-LAW
+ * union `m_out = 1 − (1 − m_S)·(1 − clamp(slbCover(uLayerLaw), 0, 1))`.
+ * The law channel is layerFilm's attachment 2 (the raw gather alpha); NO
+ * uEdgeFade/lateralWeight is read — the opacity factor never enters the law.
+ * The same Edge-blur law (STROKE_LAYER_BLUR) applies, so a blur spill is
+ * marked exactly as the live display shows it (live = committed), and at
+ * Edge blur 0 the union collapses to the direct stamp's per-dab accumulation
+ * on the same dabs.
+ */
+export const strokeLayerMarkerFS = `${HEADER}
+layout(location=0) out vec4 o0;
+uniform sampler2D uMarkerS, uLayerLaw;
+uniform vec2 uOutSize;
+${STROKE_LAYER_BLUR}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uOutSize;
+  o0 = vec4(1.0 - (1.0 - texture(uMarkerS, uv).x) * (1.0 - clamp(slbCover(uLayerLaw, uv), 0.0, 1.0)));
 }`;
 
 // Paper, generated per document and whenever the paper is changed, in two passes.
@@ -2822,6 +2876,17 @@ uniform sampler2D uLayerCover;        // layerFilm attachment 0: cover_L
 uniform sampler2D uLayerRelief;       // the open stroke's thickness
 uniform float uEdgeFade;              // the global transparency amount`
     : '';
+  // Solid Bristle Q2b (261206-gjh): the blended surface permutation's ONLY
+  // declarations. displaySource(false) and displaySource(true) without
+  // `surface` must never declare them, so every shipped program keeps its
+  // exact bytes and uniform set.
+  const surfaceUniforms = surface
+    ? `
+uniform sampler2D uMarker;            // per-texel solid-surface law (texture unit 14)
+uniform float uSolidGain;             // Emboss / 0.02: 0 = no response, 1 = the study reference${layer ? `
+uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
+uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather alpha` : ''}`
+    : '';
   // The live layer block, inserted BEFORE the single display reconstruction.
   const layerMix = layer
     ? `
@@ -2896,24 +2961,39 @@ uniform float uEdgeFade;              // the global transparency amount`
   const coverRead = layer
     ? 'clamp(1.0 - (1.0 - texture(uCover, uv).x) * (1.0 - layerAeff), 0.0, 1.0)'
     : 'clamp(texture(uCover, uv).x, 0.0, 1.0)';
+  // Solid Bristle Q2b: the per-texel surface weight. Non-layer arm: the sheet
+  // marker. Layer arm: the SAME union the fourth merge pass commits,
+  // `1 − (1 − marker)·(1 − uSolidLive·law)`, so committing changes no pixel.
+  // solidW is 0 at gain 0 (Emboss 0 or a negative/signed erase-emboss): a
+  // marker texel then renders the shipped neutral output exactly.
+  const surfaceWeight = surface
+    ? `
+  // Solid Bristle Q2b (261206-gjh): the per-texel surface weight — the sheet
+  // marker, unioned with the live layer's law channel on the layer arm with
+  // the SAME expression the fourth merge pass commits. solidW is exactly 0 at
+  // gain 0: Emboss 0 renders the shipped neutral output on every texel.
+  float solidM = ${layer
+    ? '1.0 - (1.0 - texture(uMarker, uv).x) * (1.0 - uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0))'
+    : 'texture(uMarker, uv).x'};
+  float solidW = uSolidGain > 0.0 ? solidM : 0.0;`
+    : '';
   // Solid Bristle Q2 (261206-dui): the DISPLAY arm of the study surface law
   // (spike 012, study-src/renderer.js:47-145), generated as the EMPTY STRING
   // for every shipped variant so the neutral programs keep their exact bytes;
-  // the two surface exports below swap these fragments in. Nothing here
-  // declares a sampler or a uniform: the study reads the sheet's own paper
-  // tooth through uPaper.g and the shipped light/half-vector — no new unit,
-  // and NO calibration uniform (SOLID_FILM_SCALE / SOLID_PAPER_DEPTH are
-  // interpolated into these strings at generation time).
+  // the two surface exports below swap these fragments in. Q2b multiplies both
+  // helpers by uSolidGain, so the Emboss row scales the ENTIRE surface
+  // response — normals, groove occlusion AND the buried paper term.
   const surfaceHelpers = surface
     ? `
 // Solid Bristle Q2: the study's film -> surface pair (renderer.js paperAt/surf).
 // The engine's relief channel is a film absorbance (~0.09 at full film), so
 // SOLID_FILM_SCALE maps it onto the study's nominal film 1.0 before the study's
 // relief * 100 response; the paper tooth rides the buried support term.
-float solidPaint(float thickness){ return thickness * ${SOLID_FILM_SCALE} * 50.0; }
+// Q2b: uSolidGain scales both helpers, so the Emboss row drives the amplitude.
+float solidPaint(float thickness){ return uSolidGain * thickness * ${SOLID_FILM_SCALE} * 50.0; }
 float solidSurf(float thickness, float tooth){
   float h = thickness * ${SOLID_FILM_SCALE};
-  return h * 50.0 + tooth * ${SOLID_PAPER_DEPTH} * 6.0 * max(exp(-h * 400.0), 0.35);
+  return uSolidGain * (h * 50.0 + tooth * ${SOLID_PAPER_DEPTH} * 6.0 * max(exp(-h * 400.0), 0.35));
 }`
     : '';
   // The relief block is the one insertion that is a SWAP, not an addition: the
@@ -2921,16 +3001,38 @@ float solidSurf(float thickness, float tooth){
   // displayLayerFS stay byte-identical to the pre-change source.
   const embossBlock = surface
     ? `
-  // Solid Bristle Q2 (261206-dui): the spike-012 study surface law
-  // (study-src/renderer.js:47-145) — film height coupled to the paper tooth,
-  // ±1/±2 px wide-mixed diffuse normals, 8-direction groove occlusion at
-  // radii 3/7 px, then the study's directional shade, cavity and clamp band.
-  // uFlat keeps its shipped meaning: a region pick (uFlat 1) skips the block
-  // and the sheet renders unshaded.
-  float shade = 1.0;
+  // Solid Bristle Q2b (261206-gjh): the shipped neutral emboss FIRST, exactly
+  // as the neutral block computes it — the central-difference EMBOSS_GAIN
+  // diffuse plus the Blinn sheen, clamp [0.0, EMBOSS_SHADE_MAX]. A texel whose
+  // marker weight is 0 keeps this value verbatim.
+  float neutralShade = 1.0;
+  {
+    float c = ${reliefAt('uv')};
+    if (c > 0.0){
+      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
+      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
+      vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
+      vec3 L = normalize(vec3(
+        cos(uLightElevation) * cos(uLightAzimuth),
+        cos(uLightElevation) * sin(uLightAzimuth),
+        sin(uLightElevation)));
+      float litDelta = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN;
+      float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
+      float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
+        max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
+      neutralShade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
+    }
+  }
+  float shade = neutralShade;
   float occ = 0.0;
   vec3 nSurf = vec3(0.0, 0.0, 1.0);
-  if (uFlat < 0.5){
+  // The study surface law (spike-012 renderer.js:47-145) replaces the neutral
+  // shade ONLY where the marker is set and the Emboss gain is above 0:
+  // film height coupled to the paper tooth, ±1/±2 px wide-mixed diffuse
+  // normals, 8-direction groove occlusion at radii 3/7 px, the study's
+  // directional shade and cavity. uFlat keeps its shipped meaning: a region
+  // pick (uFlat 1) skips the block and the sheet renders unshaded.
+  if (uFlat < 0.5 && solidW > 0.0 && uSolidGain > 0.0){
     vec3 L = normalize(vec3(
       cos(uLightElevation) * cos(uLightAzimuth),
       cos(uLightElevation) * sin(uLightAzimuth),
@@ -2970,12 +3072,16 @@ float solidSurf(float thickness, float tooth){
       }
     }
     // The sheet's LightSettings intensity scales the whole surface response:
-    // 0 renders unlit exactly as the shipped emboss does, 1 is the study preset.
+    // 0 renders unlit exactly as the shipped emboss does, 1 is the study
+    // preset. Q2b: the clamp band is WIDENED to [0.0, 2.0] — the Q2
+    // [0.55, 1.45] band saturated at every Emboss >= 1 because the baked
+    // gains already exceeded it; the widened band makes the row monotone.
     occ = gsum / max(gtotal, 1e-4);
     float diff = max(0.0, dot(nd, L));
     float studyShade = 1.0 + 0.7 * (diff - L.z);
     studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);
-    shade = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.55, 1.45);
+    float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0);
+    shade = neutralShade + solidW * (studyShadeC - neutralShade);
   }`
     : `  // Phase 64 (MED-15): light the paint thickness field. One document texel of
   // central difference — the same law paperLightFS uses — so the gradient is
@@ -3023,23 +3129,26 @@ float solidSurf(float thickness, float tooth){
   // crests (shade >= 1) keep the shipped lit line untouched.
   const hueTint = surface
     ? `
-  // Solid Bristle Q2 (261206-dui): shaded paint deepens in its own hue
+  // Solid Bristle Q2b (261206-gjh): shaded paint deepens in its own hue
   // instead of going grey — the study's per-channel power (renderer.js:126-134),
-  // applied below shade 1 only.
-  if (shade < 1.0){
+  // below shade 1 only, and ONLY inside the blended guard: a texel outside the
+  // law footprint (solidW 0) or at gain 0 keeps the shipped \`lit\` verbatim.
+  if (uFlat < 0.5 && solidW > 0.0 && uSolidGain > 0.0 && shade < 1.0){
     vec3 hueT = tSrgb / max(max(tSrgb.r, max(tSrgb.g, tSrgb.b)), 1e-4);
     float chromaT = 1.0 - min(hueT.r, min(hueT.g, hueT.b));
-    lit = vec3(tMin) + (tSrgb - vec3(tMin)) * pow(vec3(shade), vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT));
+    vec3 hueLit = vec3(tMin) + (tSrgb - vec3(tMin)) * pow(vec3(shade), vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT));
+    lit = mix(lit, hueLit, solidW);
   }`
     : '';
   // Solid Bristle Q2: the study's paper tint and paper shade (renderer.js:139-141).
   // At uFlat 1 the paper keeps its shipped tint (the region-pick path).
   const paperTint = surface
     ? `
-  // Solid Bristle Q2 (261206-dui): the support keeps its own paper colour
+  // Solid Bristle Q2b (261206-gjh): the support keeps its own paper colour
   // (0.976 + 0.035 * tooth) touched by the paint's shade at its foot — the
-  // study's paperShade (renderer.js:139-141), gated off by uFlat.
-  paperCol *= mix(1.0, (0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity), 1.0 - uFlat);
+  // study's paperShade (renderer.js:139-141) — but ONLY as the marker- and
+  // gain-weighted delta on the shipped paper: exactly 1 at solidW 0 or gain 0.
+  paperCol *= 1.0 + solidW * uSolidGain * ((0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
@@ -3047,13 +3156,14 @@ float solidSurf(float thickness, float tooth){
   // coverage only.
   const glint = surface
     ? `
-  // Solid Bristle Q2 (261206-dui): the study's flat-paper-subtracted Blinn
+  // Solid Bristle Q2b (261206-gjh): the study's flat-paper-subtracted Blinn
   // glint (renderer.js:136-144) — 33 shine, 0.06 gloss, on the one CPU-built
-  // uSpecHalf; additive over paint coverage only and gated off by uFlat.
+  // uSpecHalf; additive over paint coverage only, gated off by uFlat, and
+  // marker- and gain-weighted so it is additive ZERO at solidW 0 or gain 0.
   {
     float covT = ${coverRead};
     float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));
-    col += uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
+    col += solidW * uSolidGain * uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
   }`
     : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
@@ -3080,7 +3190,7 @@ uniform vec4 uRefRect;    // its placement in document uv: xy origin, zw size
 uniform float uRefOpacity;
 uniform float uShadow;    // screen only: size of the sheet's shadow on the desk (canvas px), 0 for exports
 uniform float uDpr;
-uniform float uLightAzimuth, uLightElevation, uLightIntensity, uReliefBump; // Phase 64: radians, radians, 0..4, fixed bump${layerUniforms}
+uniform float uLightAzimuth, uLightElevation, uLightIntensity, uReliefBump; // Phase 64: radians, radians, 0..4, fixed bump${layerUniforms}${surfaceUniforms}
 // 261128-fm3: the Blinn half-vector H = normalize(L + V), V = (0,0,1) —
 // built ONCE per draw on the CPU (Engine.drawDisplay) and uploaded as this ONE
 // vec3; never normalized per fragment, and no new fetch, sampler or unit.
@@ -3175,6 +3285,7 @@ ${layerMix}
   vec3 rgb = vec3(0.0);
   float tr;
 ${displayBasisGLSL()}
+${surfaceWeight}
 
 ${embossBlock}
 
@@ -3295,17 +3406,21 @@ export const displayFS = displaySource(false);
 export const displayLayerFS = displaySource(true);
 
 /**
- * Solid Bristle Q2 (261206-dui): the spike-012 study surface, bound only while
- * the sheet's `surfaceLaw` is set (the first bristle-solid stroke). Declares
- * the SAME samplers and uniforms as displayFS — paper.g rides the existing
- * uPaper unit and the study constants are baked into the generated text, so
- * drawDisplay binds it exactly like the shipped program.
+ * Solid Bristle Q2b (261206-gjh): the blended surface, picked by
+ * Engine.drawDisplay whenever the sheet's per-texel marker is non-empty (or
+ * the live stroke is bristle-solid). Computes the shipped neutral shade
+ * verbatim, the gained study shade, and mixes them by the per-texel marker —
+ * so a mixed sheet keeps each stroke's law and a marker-empty sheet never
+ * selects this program. Declares uMarker (unit 14) and uSolidGain on top of
+ * displayFS's exact uniform set; every study-only term is marker- and
+ * gain-weighted.
  */
 export const displaySurfaceFS = displaySource(false, true);
 
 /**
- * The study surface over the live Edge layer — the same four-way pick in
- * Engine.drawDisplay: surfaceLaw × layerLive.
+ * The blended surface over the live Edge layer. The marker weight is the SAME
+ * law-channel union the fourth merge pass commits, so committing changes no
+ * pixel. Declares uMarker/uSolidGain plus uSolidLive and uLayerLaw (unit 15).
  */
 export const displaySurfaceLayerFS = displaySource(true, true);
 
@@ -3326,6 +3441,7 @@ export const bristleDepositExtendedFS = bristleDepositFS;
 export const bristleCoverExtendedFS = bristleCoverFS;
 export const bristleReliefExtendedFS = bristleReliefFS;
 export const bristleCoverLayerExtendedFS = bristleCoverLayerFS;
+export const bristleMarkerExtendedFS = bristleMarkerFS;
 
 export const bristleDepositNeutralFS = bristleDepositFS.replace(
   BRISTLE_GATHER,
@@ -3340,6 +3456,10 @@ export const bristleReliefNeutralFS = bristleReliefFS.replace(
   () => BRISTLE_GATHER_NEUTRAL,
 );
 export const bristleCoverLayerNeutralFS = bristleCoverLayerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_NEUTRAL,
+);
+export const bristleMarkerNeutralFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_NEUTRAL,
 );
@@ -3360,6 +3480,10 @@ export const bristleReliefSurfaceFS = bristleReliefFS.replace(
   () => BRISTLE_GATHER_SURFACE,
 );
 export const bristleCoverLayerSurfaceFS = bristleCoverLayerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE,
+);
+export const bristleMarkerSurfaceFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_SURFACE,
 );

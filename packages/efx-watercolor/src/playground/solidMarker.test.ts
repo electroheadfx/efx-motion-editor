@@ -1,0 +1,812 @@
+// ============================================================
+//  solidMarker.test.ts — Solid Bristle Q2b (261206-gjh): the per-texel
+//  surface-law marker (storage, history, both write paths, capture/restore)
+//  and the blended display the Emboss row drives. Replaces surfaceLaw.test.ts
+//  (the Q2 sheet-sticky re-light, rejected at Studio UAT).
+//
+//  The Q2 review's rulings, pinned as law here:
+//   1. Neutral purity: displayFS / displayLayerFS still carry the shipped
+//      emboss block, NONE of the study tokens and NONE of the marker
+//      declarations; the surface-only insertions are generated as empty
+//      strings, so every shipped program keeps its exact bytes.
+//   2. The blended surface carries the study law with the Emboss gain: the
+//      neutral shade computed FIRST and verbatim, the gained study shade
+//      mixed per texel by the marker (solidW), the clamp widened to [0.0, 2.0]
+//      so the row is monotone, and the hue/paper/glint terms marker- and
+//      gain-weighted (exactly zero outside the law footprint or at gain 0).
+//   3. ONE source: both surface variants come from displaySource(layer, true).
+//   4. Declarations: the surface programs declare uMarker (unit 14) and
+//      uSolidGain; the layer surface arm adds uSolidLive and uLayerLaw
+//      (unit 15). The neutral programs declare NONE of them.
+//   5. The marker sheet state: a NINTH LayerId ('marker' after 'lastTouch'),
+//      the SEVENTH history format (marker SIXTH), the SIXTH snapshotLayers
+//      view, the travel pair before cover and the docTargets pair between
+//      last-touch and cover; SHEET lifecycle (capture/restore/clear/reset/
+//      resize) carries or drops the bytes AND the markerContent flag;
+//      uploadWhole RE-DERIVES the flag from the uploaded bytes.
+//   6. Both write paths stamp the SAME raw gather alpha (body-, opacity- and
+//      smear-free): the direct path's dedicated bristleMarker stamp, and the
+//      layer path's third-attachment law channel through the merge's fourth
+//      pass (the strokeLayerMarkerFS union, no uEdgeFade/lateralWeight).
+//   7. The display pick is per DRAW by content (markerContent, or a live
+//      bristle-solid layer), builds the surface programs lazily, binds unit
+//      14 and uploads the Emboss gain; the boot asserts >= 16 texture units.
+//   8. The retired sheet-sticky boolean (`surfaceLaw`) appears nowhere in
+//      Engine.ts — not even in comments on the raw source.
+// ============================================================
+
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+// The namespace cast keeps a not-yet-exported symbol a clean per-test
+// assertion failure instead of a module-load error for the whole suite.
+import * as bristleModule from './bristles'
+import * as shadersModule from './shaders'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const RAW_ENGINE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
+const RAW_SHADERS = readFileSync(resolve(HERE, 'shaders.ts'), 'utf8')
+
+/** Remove block and line comments so prose can neither satisfy nor trip a pin. */
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, '')
+}
+
+const ENGINE = stripComments(RAW_ENGINE)
+const SHADERS = stripComments(RAW_SHADERS)
+
+const SHADERS_NS = shadersModule as unknown as {
+  displayFS?: string
+  displayLayerFS?: string
+  displaySurfaceFS?: string
+  displaySurfaceLayerFS?: string
+  BRISTLE_GATHER?: string
+  BRISTLE_GATHER_NEUTRAL?: string
+  BRISTLE_GATHER_SURFACE?: string
+  bristleDepositFS?: string
+  bristleCoverFS?: string
+  bristleReliefFS?: string
+  bristleCoverLayerFS?: string
+  bristleMarkerFS?: string
+  bristleDepositNeutralFS?: string
+  bristleCoverNeutralFS?: string
+  bristleReliefNeutralFS?: string
+  bristleCoverLayerNeutralFS?: string
+  bristleMarkerNeutralFS?: string
+  bristleDepositSurfaceFS?: string
+  bristleCoverSurfaceFS?: string
+  bristleReliefSurfaceFS?: string
+  bristleCoverLayerSurfaceFS?: string
+  bristleMarkerSurfaceFS?: string
+  strokeLayerMarkerFS?: string
+  strokeLayerClearFS?: string
+}
+const BRISTLES_NS = bristleModule as unknown as {
+  SOLID_TOOTH_LO?: number
+  SOLID_TOOTH_HI?: number
+  SOLID_FILM_SCALE?: number
+  SOLID_PAPER_DEPTH?: number
+}
+
+/** The shipped neutral display exports (present since 261125-kvl). */
+const displayFS = SHADERS_NS.displayFS ?? ''
+const displayLayerFS = SHADERS_NS.displayLayerFS ?? ''
+/** The surface variants, asserted exported inside each pin group. */
+const surfaceFS = () => {
+  const source = SHADERS_NS.displaySurfaceFS
+  expect(typeof source, 'displaySurfaceFS is exported').toBe('string')
+  return source ?? ''
+}
+const surfaceLayerFS = () => {
+  const source = SHADERS_NS.displaySurfaceLayerFS
+  expect(typeof source, 'displaySurfaceLayerFS is exported').toBe('string')
+  return source ?? ''
+}
+const markerFS = () => {
+  const source = SHADERS_NS.bristleMarkerFS
+  expect(typeof source, 'bristleMarkerFS is exported').toBe('string')
+  return source ?? ''
+}
+const markerMergeFS = () => {
+  const source = SHADERS_NS.strokeLayerMarkerFS
+  expect(typeof source, 'strokeLayerMarkerFS is exported').toBe('string')
+  return source ?? ''
+}
+
+/** Slice the source between two literal anchors; throws when absent. */
+function sliceBetween(source: string, startAnchor: string, endAnchor: string): string {
+  const start = source.indexOf(startAnchor)
+  expect(start, `anchor not found: ${startAnchor}`).toBeGreaterThanOrEqual(0)
+  const end = source.indexOf(endAnchor, start + startAnchor.length)
+  expect(end, `anchor not found after start: ${endAnchor}`).toBeGreaterThan(start)
+  return source.slice(start, end)
+}
+
+/** Every sampler2D name a shader source declares, sorted (grouped declarations split). */
+function samplerNames(source: string): string[] {
+  const names: string[] = []
+  const re = /uniform\s+sampler2D\s+([^;]+);/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(source)) !== null) {
+    for (const name of match[1]!.split(',')) names.push(name.trim())
+  }
+  return names.sort()
+}
+
+/** Every uniform name a shader source declares, sorted (grouped declarations split). */
+function uniformNames(source: string): string[] {
+  const names: string[] = []
+  const re = /uniform\s+(?:sampler2D|float|vec2|vec3|vec4|int)\s+([^;]+);/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(source)) !== null) {
+    for (const name of match[1]!.split(',')) names.push(name.trim())
+  }
+  return names.sort()
+}
+
+// Source pins report the missing LITERAL, never the whole source: a raw
+// `toContain` would dump the shader into the RED report and break its format.
+function expectContains(source: string, needle: string): void {
+  expect(source.includes(needle), `missing source text: ${needle}`).toBe(true)
+}
+
+function expectNotContains(source: string, needle: string): void {
+  expect(source.includes(needle), `unexpected source text: ${needle}`).toBe(false)
+}
+
+/** The shipped display law's marker lines, carried by all four variants. */
+function expectSharedSink(source: string): void {
+  expectContains(source, 'vec3 tSrgb = toSRGB(rgb);')
+  expectContains(source, 'float tMin = min(min(tSrgb.r, tSrgb.g), tSrgb.b);')
+  expectContains(source, 'vec3 lit = vec3(tMin) + (tSrgb - vec3(tMin)) * shade;')
+}
+
+// ---------------------------------------------------------------------------
+// 1. Neutral purity — the shipped display bytes are untouched
+// ---------------------------------------------------------------------------
+
+describe('the neutral display variants stay byte-identical (261206-gjh)', () => {
+  it('keeps the shipped emboss block in displayFS and displayLayerFS', () => {
+    for (const source of [displayFS, displayLayerFS]) {
+      expect(source.length, 'the neutral display export is present').toBeGreaterThan(0)
+      expectContains(source, 'float shade = 1.0;')
+      expectContains(source, 'const float EMBOSS_GAIN = 2.3;')
+      expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
+      expectContains(source, 'shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);')
+      expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));')
+      // The five shipped relief taps, unchanged.
+      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps').toBe(5)
+      // The shipped two normalize calls (the central-difference normal and
+      // the reconstructed light vector).
+      const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
+      expect((block.match(/normalize\(/g) ?? []).length, 'the shipped two normalizes').toBe(2)
+      expectSharedSink(source)
+    }
+  })
+
+  it('carries none of the study surface or marker tokens', () => {
+    for (const source of [displayFS, displayLayerFS]) {
+      for (const token of [
+        'solidSurf',
+        'solidPaint',
+        'solidM',
+        'solidW',
+        'neutralShade',
+        'nSurf',
+        'uSolid',
+        'uMarker',
+        'uLayerLaw',
+        'uSolidGain',
+        'uSolidLive',
+        'max(exp(-h * 400.0), 0.35)',
+        'clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0)',
+        'mix(dx1, dx2, 0.8)',
+        '0.976 + 0.035',
+        '0.07 * 2.0 * occ',
+        '0.06 * 0.32',
+      ]) {
+        expectNotContains(source, token)
+      }
+    }
+  })
+
+  it('generates the surface-only insertions as the empty string', () => {
+    // The generator's signature and the surface-only fragments, each with an
+    // empty neutral fallback (the neutral variant pays zero bytes).
+    expectContains(SHADERS, 'function displaySource(layer: boolean, surface = false): string {')
+    const generator = sliceBetween(SHADERS, 'function displaySource(', 'export const displayFS')
+    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint']) {
+      expect(new RegExp(`const ${name} = surface\\s*\\?`).test(generator), `${name} is surface-gated`).toBe(true)
+    }
+    // The emboss block is the surface branch's swap: the neutral fallback is
+    // the shipped text, the surface branch the blended study law.
+    expect(new RegExp('const embossBlock = surface\\s*\\?').test(generator), 'embossBlock is surface-gated').toBe(true)
+    // layerUniforms + layerMix + the seven surface-only string fragments.
+    expect((generator.match(/: '';/g) ?? []).length, 'eight surface-only fragments fall back to the empty string').toBe(8)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2. The blended surface content — gain-weighted study law over the neutral
+// ---------------------------------------------------------------------------
+
+describe('the surface display variants carry the blended study law (261206-gjh)', () => {
+  const tokens = [
+    // film -> the study's bounded film, gain-weighted: surf = gain·(film·50 +
+    // buried tooth)
+    'float solidPaint(float thickness){ return uSolidGain * thickness * ',
+    'return uSolidGain * (h * 50.0 + tooth * ',
+    'max(exp(-h * 400.0), 0.35)',
+    'float h = thickness * ',
+    // ±1/±2 px central differences, the wide diffuse mix and the study gains
+    'float dx1 = (hL1 - hR1) * 0.5;',
+    'float dx2 = (hL2 - hR2) * 0.25;',
+    'nSurf = normalize(vec3(dx1 * 1.2, dy1 * 1.2, 1.0));',
+    'vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * 1.8, mix(dy1, dy2, 0.8) * 1.8, 1.0));',
+    // 8-direction groove occlusion at radii 3/7 px, light-biased
+    'float bias = max(0.05, 0.35 + 0.65 * dot(d, ld));',
+    'float rr = j == 1 ? 3.0 : 7.0;',
+    'occ = gsum / max(gtotal, 1e-4);',
+    // the study's directional shade and cavity
+    'float studyShade = 1.0 + 0.7 * (diff - L.z);',
+    'studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);',
+    // Q2b: the WIDENED clamp ([0.0, 2.0] — monotone at every Emboss value)
+    // and the per-texel blend over the shipped neutral shade
+    'float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0);',
+    'shade = neutralShade + solidW * (studyShadeC - neutralShade);',
+    // the shipped neutral shade computed FIRST, its math verbatim
+    'float neutralShade = 1.0;',
+    'neutralShade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);',
+    // the per-texel weight, exact zero at gain 0
+    'float solidW = uSolidGain > 0.0 ? solidM : 0.0;',
+    // the marker- and gain-weighted hue self-shadow (per-channel power)
+    'lit = mix(lit, hueLit, solidW);',
+    'vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT)',
+    // the marker- and gain-weighted flat-paper-subtracted Blinn glint
+    'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
+    'col += solidW * uSolidGain * uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
+    // the marker- and gain-weighted paper tint / paper shade
+    'paperCol *= 1.0 + solidW * uSolidGain * ((0.976 + 0.035 * paper.g)',
+    '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
+    // the sheet's document light drives the study shade (no second light)
+    'cos(uLightElevation) * cos(uLightAzimuth),',
+  ]
+
+  it('emits every study token in both surface variants', () => {
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      for (const token of tokens) expectContains(variant, token)
+      // The blended guard: the study block only where the marker is set AND
+      // the gain is above 0; uFlat honesty (a region pick renders unshaded).
+      expectContains(variant, 'if (uFlat < 0.5 && solidW > 0.0 && uSolidGain > 0.0){')
+      expectContains(variant, '(1.0 - uFlat)')
+    }
+  })
+
+  it('bakes the display calibration into the generated text', () => {
+    const filmScale = BRISTLES_NS.SOLID_FILM_SCALE
+    const paperDepth = BRISTLES_NS.SOLID_PAPER_DEPTH
+    expect(typeof filmScale, 'SOLID_FILM_SCALE is exported').toBe('number')
+    expect(typeof paperDepth, 'SOLID_PAPER_DEPTH is exported').toBe('number')
+    expect(paperDepth, 'the study preset paper depth').toBe(0.35)
+    expect(filmScale! > 0, 'the film scale is positive').toBe(true)
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(variant, `float h = thickness * ${filmScale};`)
+      expectContains(variant, `tooth * ${paperDepth} * 6.0`)
+    }
+  })
+
+  it('computes the neutral shade first and keeps it verbatim at gain 0', () => {
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      // The neutral block sits INSIDE the variant, before the study guard:
+      // at uSolidGain 0 or solidW 0 the guarded block is skipped and shade is
+      // neutralShade exactly.
+      expectContains(variant, 'const float EMBOSS_GAIN = 2.3;')
+      expectContains(variant, 'neutralShade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);')
+      expectContains(variant, '\n  float shade = neutralShade;\n  float occ = 0.0;\n  vec3 nSurf = vec3(0.0, 0.0, 1.0);')
+      // The widened clamp is the monotonicity fix: the retired Q2 clamp form
+      // must not survive anywhere in the generated text (prose may still name
+      // the retired band).
+      expectNotContains(variant, 'clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.55, 1.45)')
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3. ONE source, two variants (and the same shared sink)
+// ---------------------------------------------------------------------------
+
+describe('the surface variants come from one generator (261206-gjh)', () => {
+  it('declares the two surface exports from displaySource(layer, true)', () => {
+    expectContains(SHADERS, 'export const displaySurfaceFS = displaySource(false, true);')
+    expectContains(SHADERS, 'export const displaySurfaceLayerFS = displaySource(true, true);')
+  })
+
+  it('both surface variants share the same study block and sink lines', () => {
+    // A contiguous stretch of the study block free of the per-variant relief
+    // taps: the normals and the study's shade/clamp/blend.
+    const shared = [
+      'float dx1 = (hL1 - hR1) * 0.5;\n    float dy1 = (hD1 - hU1) * 0.5;\n    float dx2 = (hL2 - hR2) * 0.25;\n    float dy2 = (hD2 - hU2) * 0.25;\n    nSurf = normalize(vec3(dx1 * 1.2, dy1 * 1.2, 1.0));\n    vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * 1.8, mix(dy1, dy2, 0.8) * 1.8, 1.0));',
+      'occ = gsum / max(gtotal, 1e-4);\n    float diff = max(0.0, dot(nd, L));\n    float studyShade = 1.0 + 0.7 * (diff - L.z);\n    studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);\n    float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0);\n    shade = neutralShade + solidW * (studyShadeC - neutralShade);',
+    ]
+    for (const chunk of shared) {
+      expectContains(surfaceFS(), chunk)
+      expectContains(surfaceLayerFS(), chunk)
+    }
+    expectSharedSink(surfaceFS())
+    expectSharedSink(surfaceLayerFS())
+  })
+
+  it('computes the layer weight as the SAME law-channel union the merge commits', () => {
+    // The non-layer arm reads the sheet marker; the layer arm unions it with
+    // the layer's law channel through the one clamp both the display and the
+    // fourth merge pass evaluate — committing changes no pixel.
+    expectContains(surfaceFS(), 'float solidM = texture(uMarker, uv).x;')
+    expectContains(
+      surfaceLayerFS(),
+      'float solidM = 1.0 - (1.0 - texture(uMarker, uv).x) * (1.0 - uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0));',
+    )
+    // No body/opacity factor enters the surface weight.
+    expectNotContains(surfaceLayerFS(), 'float solidM = 1.0 - (1.0 - texture(uMarker, uv).x) * (1.0 - uSolidLive * uEdgeFade')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4. Declarations — uMarker / uSolidGain (and uSolidLive / uLayerLaw)
+// ---------------------------------------------------------------------------
+
+describe('the surface display programs declare the marker uniforms (261206-gjh)', () => {
+  const SHIPPED_SAMPLERS = [
+    'uCover', 'uFixedA', 'uFixedB', 'uInkA', 'uInkB',
+    'uPaper', 'uRef', 'uRelief', 'uUnderlay', 'uWet',
+  ]
+
+  it('declares the shipped ten samplers plus uMarker (unit 14)', () => {
+    expect(samplerNames(surfaceFS())).toEqual([...SHIPPED_SAMPLERS, 'uMarker'].sort())
+    // The layer variant adds its four shipped layer samplers, uMarker and the
+    // law-channel read uLayerLaw (unit 15).
+    expect(samplerNames(surfaceLayerFS())).toEqual([
+      ...SHIPPED_SAMPLERS,
+      'uLayerA', 'uLayerB', 'uLayerCover', 'uLayerLaw', 'uLayerRelief',
+      'uMarker',
+    ].sort())
+  })
+
+  it('declares the shipped uniforms plus exactly the surface set', () => {
+    expect(uniformNames(surfaceFS())).toEqual([...uniformNames(displayFS), 'uMarker', 'uSolidGain'].sort())
+    // The layer arm adds uSolidLive and the law sampler too.
+    expect(uniformNames(surfaceLayerFS())).toEqual(
+      [...uniformNames(displayLayerFS), 'uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw'].sort(),
+    )
+    // Calibration delivery stays compile-time: no calibration uniform exists.
+    expectContains(SHADERS, "import { SOLID_FILM_SCALE, SOLID_PAPER_DEPTH } from './bristles'")
+  })
+
+  it('never declares the marker uniforms in the neutral display programs', () => {
+    for (const source of [displayFS, displayLayerFS]) {
+      for (const name of ['uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw']) {
+        expectNotContains(source, name)
+      }
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 5. The marker sheet state — allocation, history, lifecycle
+// ---------------------------------------------------------------------------
+
+describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () => {
+  it('grows the LayerId union to NINE members, marker after lastTouch', () => {
+    const literal = 'export type LayerId = \'inkA\' | \'inkB\' | \'fixedA\' | \'fixedB\' | \'wet\' | \'relief\' | \'cover\' | \'lastTouch\' | \'marker\';'
+    expectContains(ENGINE, literal)
+    const match = /export type LayerId = ([^;]+);/.exec(ENGINE)
+    expect(match, 'the LayerId union is declared').not.toBeNull()
+    const members = (match![1] ?? '').split('|').map((m) => m.trim())
+    expect(members.length, 'nine members').toBe(9)
+    expect(members[7]).toBe("'lastTouch'")
+    expect(members[8]).toBe("'marker'")
+  })
+
+  it('allocates a single-channel HALF_FLOAT_R NEAREST ping-pong pair', () => {
+    expect((ENGINE.match(/private marker!: DoubleTarget;/g) ?? []).length).toBe(1)
+    expectContains(ENGINE, 'this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.NEAREST);')
+  })
+
+  it('adds the marker as the SIXTH entry of the seven-entry pool-0 history list', () => {
+    // The ONE allocateHistory pool-0 literal: two pigment, water, thickness,
+    // last-touch, marker, cover — seven formats.
+    expectContains(
+      ENGINE,
+      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], documents: 2 }',
+    )
+    // snapshotLayers() must mirror it positionally: last-touch FIFTH, marker
+    // SIXTH, cover SEVENTH and last.
+    const snapshot = sliceBetween(ENGINE, 'private snapshotLayers() {', 'private drawSplat(')
+    expectContains(
+      snapshot,
+      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.marker.read.views[0], this.cover.read.views[0]];',
+    )
+    // travel()'s pool-0 map carries the marker pair BEFORE cover.
+    expectContains(
+      ENGINE,
+      '[this.lastTouch.read.views[0], this.lastTouch.write.views[0]], [this.marker.read.views[0], this.marker.write.views[0]], [this.cover.read.views[0], this.cover.write.views[0]]',
+    )
+    // docTargets puts the marker pair between last-touch and cover (coverage
+    // stays last for its committed wipe-order pin).
+    expectContains(
+      ENGINE,
+      'this.lastTouch.read, this.lastTouch.write,\n      this.marker.read, this.marker.write,\n      this.cover.read, this.cover.write];',
+    )
+  })
+
+  it('carries the marker bytes in captureWhole and restores both halves', () => {
+    const capture = sliceBetween(ENGINE, 'private captureWhole(): WholeDoc {', 'private uploadWhole(')
+    expectContains(capture, 'marker: read(this.marker.read.views[0], 1),')
+    const upload = sliceBetween(ENGINE, 'private uploadWhole(whole: WholeDoc) {', 'invalidateCarry(this.touchCarry);')
+    expectContains(upload, 'for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RED, whole.layers.marker);')
+  })
+
+  it('RE-DERIVES markerContent from the uploaded bytes (never trusts the record flag)', () => {
+    const upload = sliceBetween(ENGINE, 'private uploadWhole(whole: WholeDoc) {', 'invalidateCarry(this.touchCarry);')
+    const resetAt = upload.indexOf('this.markerContent = false;')
+    const earlyReturn = upload.indexOf('if (!r) return;')
+    expect(resetAt, 'the flag is cleared on entry').toBeGreaterThanOrEqual(0)
+    expect(earlyReturn, 'the blank-record early return exists').toBeGreaterThan(resetAt)
+    expectContains(upload, 'if (mk[i] !== 0) { this.markerContent = true; break; }')
+    expectContains(upload, 'const mk = whole.layers.marker;')
+  })
+
+  it('carries the flag on SheetSnapshot and restores it with the sheet', () => {
+    const iface = sliceBetween(ENGINE, 'export interface SheetSnapshot {', 'export interface DocState {')
+    expectContains(iface, 'markerContent: boolean;')
+    expectContains(ENGINE, 'markerContent: this.markerContent,')
+    expectContains(ENGINE, 'this.markerContent = s.markerContent;')
+  })
+
+  it('drops the flag in clear() and resetSheet() only', () => {
+    // Three false-assignments: uploadWhole's entry reset plus the two wipe
+    // seams; sets come from the two deposit write paths and the re-derive.
+    expect((ENGINE.match(/this\.markerContent = false;/g) ?? []).length).toBe(3)
+    expect((ENGINE.match(/this\.markerContent = true;/g) ?? []).length).toBe(3)
+    const clear = sliceBetween(ENGINE, '  clear() {', 'this.schedule();')
+    expectContains(clear, 'this.markerContent = false;')
+    const reset = sliceBetween(ENGINE, '  resetSheet() {', 'this.notifyHistory();')
+    expectContains(reset, 'this.markerContent = false;')
+  })
+
+  it('carries the marker pair through resizeDocument', () => {
+    expectContains(ENGINE, 'lastTouch: this.lastTouch.read, marker: this.marker.read };')
+    expectContains(ENGINE, 'copy(old.marker, [this.marker.read, this.marker.write]);')
+  })
+
+  it('declares the retire note: no beginBristles surface assignment remains', () => {
+    // The Q2 sticky assignment is retired: the marker picks the program now.
+    expectNotContains(ENGINE, 'surfaceLaw')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. The two write paths — the SAME raw gather alpha, body/opacity-free
+// ---------------------------------------------------------------------------
+
+describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
+  // The main body AFTER the gather call: the gather prefix necessarily
+  // declares/computes the smear inputs every consumer shares; the STAMP BODY
+  // must not read them for its output.
+  const markerBody = () => stripComments(markerFS().slice(markerFS().indexOf('Gathered g = gatherBristle(vUv);')))
+
+  it('the dedicated stamp program writes g.alpha, never the cover target', () => {
+    expectContains(markerFS(), 'layout(location=0) out vec4 o0;')
+    expectContains(markerFS(), 'Gathered g = gatherBristle(vUv);')
+    expectContains(markerFS(), 'float a = clamp(g.coverage, 0.0, 1.0);')
+    expectContains(markerFS(), 'if (a <= 1e-3) discard;')
+    expectContains(markerFS(), 'o0 = vec4(g.alpha, 0.0, 0.0, g.alpha);')
+    // Body (uCoverTarget), Opacity and the smear's snapshot never enter the
+    // stamp body — checked after the gather call on comment-stripped GLSL so
+    // the shared gather prefix and its prose cannot trip the pin.
+    expectNotContains(markerBody(), 'uCoverTarget')
+    expectNotContains(markerBody(), 'uSmear')
+    expectNotContains(markerBody(), 'snapB')
+  })
+
+  it('builds the four-variant marker family from the ONE text', () => {
+    expectContains(SHADERS, 'export const bristleMarkerExtendedFS = bristleMarkerFS;')
+    const gatherFS = SHADERS_NS.BRISTLE_GATHER
+    const gatherNeutralFS = SHADERS_NS.BRISTLE_GATHER_NEUTRAL
+    const gatherSurfaceFS = SHADERS_NS.BRISTLE_GATHER_SURFACE
+    expect(typeof gatherFS, 'BRISTLE_GATHER is exported').toBe('string')
+    expect(typeof gatherNeutralFS, 'BRISTLE_GATHER_NEUTRAL is exported').toBe('string')
+    expect(typeof gatherSurfaceFS, 'BRISTLE_GATHER_SURFACE is exported').toBe('string')
+    const neutral = SHADERS_NS.bristleMarkerNeutralFS
+    const surface = SHADERS_NS.bristleMarkerSurfaceFS
+    expect(typeof neutral, 'bristleMarkerNeutralFS is exported').toBe('string')
+    expect(typeof surface, 'bristleMarkerSurfaceFS is exported').toBe('string')
+    expect(neutral).toBe(markerFS().replace(gatherFS!, gatherNeutralFS!))
+    expect(surface).toBe(markerFS().replace(gatherFS!, gatherSurfaceFS!))
+  })
+
+  it('stamps into the marker target with the union blend in bristleInk', () => {
+    const stamp = sliceBetween(ENGINE, "const m = this.gatherProgram('bristleMarker');", 'this.markerContent = true;')
+    expectContains(stamp, 'm.bind();')
+    expectContains(stamp, 'this.bindGather(m, x, y, r, angle, pr, alongPx, endCap);')
+    // dst = g.alpha + dst·(1 − g.alpha): a per-dab union of the raw alpha.
+    expectContains(stamp, 'gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);')
+    expectContains(stamp, 'g.draw(this.marker.read, rect);')
+    expectNotContains(stamp, 'uCoverTarget')
+  })
+
+  it('selects the marker program through the brush-strict gather map', () => {
+    expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerSurfaceFS),')
+    expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerExtendedFS),')
+    // The union type carries the fifth consumer in all three declarations.
+    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(3)
+  })
+})
+
+describe('the layer path carries the law in a THIRD attachment (261206-gjh)', () => {
+  it('grows layerFilm to THREE attachments', () => {
+    expectContains(ENGINE, 'this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);')
+  })
+
+  it('strokeLayerClearFS resets the law channel with o2 = vec4(0.0)', () => {
+    expectContains(SHADERS, 'layout(location=2) out vec4 o2;')
+    expectContains(SHADERS, 'o2 = vec4(0.0);')
+  })
+
+  it('bristleCoverLayerFS writes the raw gather alpha into o2', () => {
+    expectContains(SHADERS, 'o2 = vec4(g.alpha, 0.0, 0.0, g.alpha);')
+  })
+
+  it('blends attachment 2 like the cover (ONE, ONE_MINUS_SRC_ALPHA), never MIN', () => {
+    expectContains(ENGINE, 'blend.blend(2, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);')
+    // The no-blend fallback draws view 2 with the same union function.
+    const fallback = sliceBetween(ENGINE, 'this.drawView(this.layerFilm!, 0, rect);', 'gl.disable(gl.BLEND);')
+    expectContains(fallback, 'this.drawView(this.layerFilm!, 2, rect);')
+  })
+
+  it('the fourth merge pass is the strokeLayerMarkerFS union, opacity-free', () => {
+    expectContains(ENGINE, 'this.programs.strokeLayerMarker = this.g.program(S.strokeLayerMarkerFS);')
+    const merge = sliceBetween(ENGINE, "const solidStroke = this.brush.id === 'bristle-solid';", 'this.markerContent = true;')
+    expectContains(merge, 'const k = this.programs.strokeLayerMarker;')
+    expectContains(merge, 'gl.uniform1i(k.u.uMarkerS!, g.bindTex(0, this.marker.read.tex[0]!));')
+    expectContains(merge, 'gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, this.layerFilm!.tex[2]!));')
+    expectContains(merge, 'this.edgeBlurUniforms(k);')
+    expectContains(merge, 'g.draw(this.marker.write, rect);')
+    // The opacity factor never enters the law: no uEdgeFade/lateralWeight bind.
+    expectNotContains(merge, 'bindLayerAlpha')
+    // The marker carries back to the read half beside the other copy-backs.
+    expectContains(ENGINE, 'if (solidStroke) g.blit(this.marker.write.views[0]!, rect.x0, rect.y0, this.marker.read.views[0]!, rect.x0, rect.y0, w, h);')
+  })
+
+  it('the merge shader is the union m_out = 1 − (1 − m_S)(1 − law), no fade', () => {
+    const code = stripComments(markerMergeFS())
+    expectContains(markerMergeFS(), 'uniform sampler2D uMarkerS, uLayerLaw;')
+    expectContains(
+      markerMergeFS(),
+      'o0 = vec4(1.0 - (1.0 - texture(uMarkerS, uv).x) * (1.0 - clamp(slbCover(uLayerLaw, uv), 0.0, 1.0)));',
+    )
+    // Checked on comment-stripped GLSL (the shared blur block's prose names
+    // lateralWeight; the code must not call it).
+    expectNotContains(code, 'uEdgeFade')
+    expectNotContains(code, 'lateralWeight')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 7. The display pick, the unit bindings and the boot assert
+// ---------------------------------------------------------------------------
+
+describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
+  it('declares the lazy pair beside the shipped programs', () => {
+    expectContains(ENGINE, "private surfacePrograms: Record<'surface' | 'surfaceLayer', Program> | null = null;")
+  })
+
+  it('picks by content per DRAW — markerContent, or a live bristle-solid layer', () => {
+    const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
+    expectContains(draw, 'const solidPick = this.markerContent || (layerLive && this.brush.id === \'bristle-solid\');')
+    expectContains(
+      draw,
+      'let p = layerLive ? this.programs.displayLayer : this.programs.display;\n    if (solidPick) {\n      this.surfacePrograms ??= {\n        surface: this.g.program(S.displaySurfaceFS),\n        surfaceLayer: this.g.program(S.displaySurfaceLayerFS),\n      };\n      p = layerLive ? this.surfacePrograms.surfaceLayer : this.surfacePrograms.surface;\n    }',
+    )
+    // Compiles on first use only, never at construction.
+    expect((ENGINE.match(/this\.surfacePrograms \?\?=/g) ?? []).length).toBe(1)
+    const constructed = sliceBetween(ENGINE, 'this.programs = {', '};')
+    expectNotContains(constructed, 'displaySurfaceFS')
+    expectNotContains(constructed, 'displaySurfaceLayerFS')
+  })
+
+  it('binds uMarker at unit 14 and uploads the Emboss/0.02 gain', () => {
+    const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
+    expectContains(draw, 'gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));')
+    expectContains(draw, 'gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / 0.02);')
+    // Units 14 and 15 are bound nowhere else in the engine.
+    expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(1)
+    expect((ENGINE.match(/bindTex\(15,/g) ?? []).length).toBe(1)
+  })
+
+  it('binds uSolidLive and uLayerLaw on the layer surface arm only', () => {
+    const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
+    expectContains(draw, "if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);")
+    expectContains(draw, 'if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, this.layerFilm!.tex[2]));')
+  })
+
+  it('asserts at least 16 texture image units at boot', () => {
+    expectContains(ENGINE, 'const maxUnits = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number;')
+    expectContains(ENGINE, 'if (maxUnits < 16) {')
+    expectContains(ENGINE, 'needs at least 16.')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 8. The calibration constants
+// ---------------------------------------------------------------------------
+
+describe('the Solid Bristle calibration constants (261206-gjh)', () => {
+  it('declares the four constants beside BRISTLE_GRAIN', () => {
+    const lo = BRISTLES_NS.SOLID_TOOTH_LO
+    const hi = BRISTLES_NS.SOLID_TOOTH_HI
+    expect(typeof lo, 'SOLID_TOOTH_LO is exported').toBe('number')
+    expect(typeof hi, 'SOLID_TOOTH_HI is exported').toBe('number')
+    expect(lo! > 0 && lo! < 1, 'the tooth band low is a paper.g value').toBe(true)
+    expect(hi! > lo!, 'the tooth band spans upward').toBe(true)
+    expect(hi! <= 1, 'the tooth band high is a paper.g value').toBe(true)
+    // One source: the constants live beside BRISTLE_GRAIN in bristles.ts.
+    const source = stripComments(readFileSync(resolve(HERE, 'bristles.ts'), 'utf8'))
+    const grainAt = source.indexOf('export const BRISTLE_GRAIN = 1.2;')
+    const solidAt = source.indexOf('export const SOLID_TOOTH_LO')
+    expect(grainAt, 'BRISTLE_GRAIN is declared').toBeGreaterThanOrEqual(0)
+    expect(solidAt, 'the solid constants sit beside BRISTLE_GRAIN').toBeGreaterThan(grainAt)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 9. The Solid Bristle gather (carried) — paper.g as the tooth
+// ---------------------------------------------------------------------------
+
+/** The shipped extended tooth line (the surface variant must replace it). */
+const SHIPPED_EXTENDED_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimClean);'
+/** The shipped neutral tooth line (never replaced). */
+const SHIPPED_NEUTRAL_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);'
+/** The ONE surface tooth line: paper.g mapped into the tooth band, rimClean kept. */
+const SOLID_GATHER_HEIGHT =
+  '  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);'
+
+const gatherFS = (): string => {
+  const source = SHADERS_NS.BRISTLE_GATHER
+  expect(typeof source, 'BRISTLE_GATHER is exported').toBe('string')
+  return source ?? ''
+}
+const gatherNeutralFS = (): string => {
+  const source = SHADERS_NS.BRISTLE_GATHER_NEUTRAL
+  expect(typeof source, 'BRISTLE_GATHER_NEUTRAL is exported').toBe('string')
+  return source ?? ''
+}
+const gatherSurfaceFS = (): string => {
+  const source = SHADERS_NS.BRISTLE_GATHER_SURFACE
+  expect(typeof source, 'BRISTLE_GATHER_SURFACE is exported').toBe('string')
+  return source ?? ''
+}
+
+describe('the gather tooth gate is a single-line permutation (261206-gjh)', () => {
+  it('declares the surface parameter and the surface gather export', () => {
+    expectContains(SHADERS, 'export function bristleGatherSource(extended: boolean, surface = false): string {')
+    expectContains(SHADERS, 'export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);')
+  })
+
+  it('keeps BRISTLE_GATHER and BRISTLE_GATHER_NEUTRAL byte-identical to today', () => {
+    // The extended gather keeps its shipped tooth line; the neutral its own.
+    expectContains(gatherFS(), SHIPPED_EXTENDED_HEIGHT)
+    expectContains(gatherNeutralFS(), SHIPPED_NEUTRAL_HEIGHT)
+    for (const source of [gatherFS(), gatherNeutralFS()]) {
+      expectNotContains(source, 'uSolidTooth')
+      expectNotContains(source, 'css / uSheet')
+      expectNotContains(source, 'uniform sampler2D uPaper;')
+    }
+  })
+
+  it('replaces ONLY the tooth operand in the surface gather', () => {
+    const surface = gatherSurfaceFS()
+    // The full surface line, exactly once; the shipped line gone.
+    expect((surface.match(/float height = mix\(/g) ?? []).length, 'one tooth line').toBe(1)
+    expectContains(surface, SOLID_GATHER_HEIGHT)
+    expectNotContains(surface, SHIPPED_EXTENDED_HEIGHT)
+    // The rimClean mix is preserved, so the feather-edge gesture stays live.
+    expectContains(surface, 'rimClean);')
+    // The surface-only declarations, exactly once each.
+    expectContains(surface, 'uniform sampler2D uPaper;')
+    expectContains(surface, 'uniform float uSolidToothLo;')
+    expectContains(surface, 'uniform float uSolidToothHi;')
+    // Everything else is the extended bytes: the rimClean definition, the stre
+    // bands, the cloud and the threshold consumer.
+    for (const line of [
+      'float rimClean = max(rimCalm, (1.0 - uFeatherEdgeClean) * smoothstep(0.45, 0.75, lateral));',
+      'float streaks = valueNoise(vec2(local.x / 11.0, local.y * 0.75)) * 0.65',
+      'float cloud = valueNoise(css * 0.12 + 41.0) * 0.45',
+      'float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;',
+    ]) {
+      expectContains(surface, line)
+      expectContains(gatherFS(), line)
+    }
+  })
+
+  it('builds the FIVE surface consumers from the SAME extended text', () => {
+    const pairs: Array<[string, string | undefined, string | undefined]> = [
+      ['deposit', SHADERS_NS.bristleDepositSurfaceFS, SHADERS_NS.bristleDepositFS],
+      ['cover', SHADERS_NS.bristleCoverSurfaceFS, SHADERS_NS.bristleCoverFS],
+      ['relief', SHADERS_NS.bristleReliefSurfaceFS, SHADERS_NS.bristleReliefFS],
+      ['coverLayer', SHADERS_NS.bristleCoverLayerSurfaceFS, SHADERS_NS.bristleCoverLayerFS],
+      ['marker', SHADERS_NS.bristleMarkerSurfaceFS, SHADERS_NS.bristleMarkerFS],
+    ]
+    const surface = gatherSurfaceFS()
+    for (const [name, surfaceConsumer, extended] of pairs) {
+      expect(typeof surfaceConsumer, `${name}: the surface consumer is exported`).toBe('string')
+      expect(typeof extended, `${name}: the extended consumer is exported`).toBe('string')
+      // ONE replace on the exported extended string — same template text.
+      expect(surfaceConsumer, `${name}: composed via one replace`).toBe(
+        (extended ?? '').replace(gatherFS(), surface),
+      )
+      expectContains(surfaceConsumer ?? '', SOLID_GATHER_HEIGHT)
+      expectNotContains(surfaceConsumer ?? '', SHIPPED_EXTENDED_HEIGHT)
+    }
+    // The neutral consumers and the extended aliases stay untouched.
+    const neutralPairs: Array<[string | undefined, string | undefined]> = [
+      [SHADERS_NS.bristleDepositNeutralFS, SHADERS_NS.bristleDepositFS],
+      [SHADERS_NS.bristleCoverNeutralFS, SHADERS_NS.bristleCoverFS],
+      [SHADERS_NS.bristleReliefNeutralFS, SHADERS_NS.bristleReliefFS],
+      [SHADERS_NS.bristleCoverLayerNeutralFS, SHADERS_NS.bristleCoverLayerFS],
+      [SHADERS_NS.bristleMarkerNeutralFS, SHADERS_NS.bristleMarkerFS],
+    ]
+    for (const [neutral, extended] of neutralPairs) {
+      expect(typeof neutral, 'the neutral consumer is exported').toBe('string')
+      expect(neutral).toBe((extended ?? '').replace(gatherFS(), gatherNeutralFS()))
+    }
+    expectContains(SHADERS, 'export const bristleDepositExtendedFS = bristleDepositFS;')
+    expectContains(SHADERS, 'export const bristleCoverExtendedFS = bristleCoverFS;')
+    expectContains(SHADERS, 'export const bristleReliefExtendedFS = bristleReliefFS;')
+    expectContains(SHADERS, 'export const bristleCoverLayerExtendedFS = bristleCoverLayerFS;')
+    expectContains(SHADERS, 'export const bristleMarkerExtendedFS = bristleMarkerFS;')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 10. The brush-strict gather selection and its bindings (carried)
+// ---------------------------------------------------------------------------
+
+describe('the gather binds the surface programs brush-strictly (261206-gjh)', () => {
+  const gatherProgram = sliceBetween(ENGINE, 'private gatherProgram(', 'private featherLawActive()')
+
+  it('declares the lazy surface pair beside the law pair', () => {
+    expect((ENGINE.match(/private gatherSurface: Record</g) ?? []).length).toBe(1)
+    expect((ENGINE.match(/this\.gatherSurface \?\?=/g) ?? []).length).toBe(1)
+  })
+
+  it('selects the surface consumers ONLY for the bristle-solid brush', () => {
+    // Brush-strict: the selection reads the brush, never the sheet marker.
+    expectContains(gatherProgram, "if (this.brush.id === 'bristle-solid') {")
+    expect(gatherProgram.includes('markerContent'), 'never the sheet marker flag').toBe(false)
+    expectContains(gatherProgram, 'this.gatherSurface ??= {')
+    for (const alias of [
+      'S.bristleDepositSurfaceFS',
+      'S.bristleCoverSurfaceFS',
+      'S.bristleReliefSurfaceFS',
+      'S.bristleCoverLayerSurfaceFS',
+      'S.bristleMarkerSurfaceFS',
+    ]) expectContains(gatherProgram, alias)
+    // Compiles before (and independently of) the feather-law branch.
+    expect(gatherProgram.indexOf("this.brush.id === 'bristle-solid'")).toBeLessThan(
+      gatherProgram.indexOf('if (!this.featherLawActive())'),
+    )
+  })
+
+  it('binds paper.g at unit 11 and the two calibration uniforms unconditionally', () => {
+    const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    expectContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);')
+    // One calibration-delivery rule: the gather arm is runtime, from bristles.ts.
+    expectContains(ENGINE, '  SOLID_TOOTH_LO,')
+    expectContains(ENGINE, '  SOLID_TOOTH_HI,')
+  })
+})

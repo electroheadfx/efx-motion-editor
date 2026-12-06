@@ -147,7 +147,7 @@ describe('last-touch format and sentinel (D-24)', () => {
 describe('the eight lifecycle sites (D-24)', () => {
   it('1/8 appends lastTouch to the LayerId union and widens WholeDoc.layers', () => {
     expect(ENGINE_SOURCE).toContain(
-      "export type LayerId = 'inkA' | 'inkB' | 'fixedA' | 'fixedB' | 'wet' | 'relief' | 'cover' | 'lastTouch';",
+      "export type LayerId = 'inkA' | 'inkB' | 'fixedA' | 'fixedB' | 'wet' | 'relief' | 'cover' | 'lastTouch' | 'marker';",
     )
     expect(ENGINE_SOURCE).toContain('layers: Record<LayerId, Uint16Array | Float32Array>')
   })
@@ -155,7 +155,7 @@ describe('the eight lifecycle sites (D-24)', () => {
   it('2/8 lists FLOAT_R as the fifth pool-0 format, before coverage', () => {
     const history = sliceBetween(ENGINE_SOURCE, 'private allocateHistory()', 'private docTargets()')
     expect(history).toContain(
-      'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R]',
+      'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R]',
     )
     // The pairing comment names the grow-together law.
     expect(history).toContain('Grow all three lists together')
@@ -164,7 +164,7 @@ describe('the eight lifecycle sites (D-24)', () => {
   it('3/8 returns the last-touch read half as snapshotLayers()\'s fifth entry', () => {
     const snap = sliceBetween(ENGINE_SOURCE, 'private snapshotLayers()', 'private drawSplat(')
     expect(snap).toContain(
-      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.cover.read.views[0]];',
+      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.marker.read.views[0], this.cover.read.views[0]];',
     )
   })
 

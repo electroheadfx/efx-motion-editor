@@ -154,9 +154,9 @@ describe('the sheet cache seam (2026-11-22)', () => {
     expectContains(capture, 'const whole = this.captureWhole();')
     // 261123-pee: the wet truth rides the sheet beside the layers, so an
     // adopted wet bake sheet reads wet to the Water gate and stays dryable.
-    // Solid Bristle Q2 (261206-dui): the display surface law rides the sheet
+    // Solid Bristle Q2b (261206-gjh): the per-texel marker flag rides the sheet
     // beside bristleContent, so an adopted bake sheet keeps the study surface.
-    expectContains(capture, 'return { whole, bristleContent: this.bristleContent, surfaceLaw: this.surfaceLaw, wetPeak: this.wetPeak, wetAgo: Number.isFinite(this.lastWet) ? (this.clock() - this.lastWet) / 1000 : Infinity };')
+    expectContains(capture, 'return { whole, bristleContent: this.bristleContent, markerContent: this.markerContent, wetPeak: this.wetPeak, wetAgo: Number.isFinite(this.lastWet) ? (this.clock() - this.lastWet) / 1000 : Infinity };')
     const restore = ENGINE_SOURCE.slice(
       ENGINE_SOURCE.indexOf('restoreSheet(s: SheetSnapshot): boolean {'),
       ENGINE_SOURCE.indexOf('/** Replace the painting with a saved one. History starts afresh. */'),
@@ -196,9 +196,9 @@ describe('the sheet cache seam (2026-11-22)', () => {
       ENGINE_SOURCE.indexOf('restoreSheet(s: SheetSnapshot): boolean {'),
     )
     expectContains(capture, 'const whole = this.captureWhole();')
-    // Solid Bristle Q2 (261206-dui): the display surface law rides the sheet
+    // Solid Bristle Q2b (261206-gjh): the per-texel marker flag rides the sheet
     // beside bristleContent, so an adopted bake sheet keeps the study surface.
-    expectContains(capture, 'return { whole, bristleContent: this.bristleContent, surfaceLaw: this.surfaceLaw, wetPeak: this.wetPeak, wetAgo: Number.isFinite(this.lastWet) ? (this.clock() - this.lastWet) / 1000 : Infinity };')
+    expectContains(capture, 'return { whole, bristleContent: this.bristleContent, markerContent: this.markerContent, wetPeak: this.wetPeak, wetAgo: Number.isFinite(this.lastWet) ? (this.clock() - this.lastWet) / 1000 : Infinity };')
     expect(
       capture.includes('Math.max(now - lastTouch'),
       'captureSheet is pass-through — the AGES law lives at one boundary',

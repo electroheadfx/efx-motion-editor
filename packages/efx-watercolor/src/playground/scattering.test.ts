@@ -446,8 +446,8 @@ describe('the composition of order and opacity (MED-36)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'fifteen target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28)',
-    ).toBe(15)
+      'sixteen target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
     expectContains(alloc, 'this.relief = g.target(')
     // 64-21: the fixed 1 × 256 bristle set — three RGBA16F reservoir
     // attachments (ping-pong) and the static shape texture, NEAREST.
@@ -466,13 +466,13 @@ describe('the composition of order and opacity (MED-36)', () => {
     const history = sliceBetween(ENGINE_SOURCE, 'private allocateHistory()', 'private docTargets()')
     expectContains(
       history,
-      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R], documents: 2 }',
+      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], documents: 2 }',
     )
     expectContains(history, '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], documents: 1 }')
     const snapshot = sliceBetween(ENGINE_SOURCE, 'private snapshotLayers()', 'private drawSplat(')
     expectContains(
       snapshot,
-      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.cover.read.views[0]];',
+      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.marker.read.views[0], this.cover.read.views[0]];',
     )
   })
 
@@ -746,8 +746,8 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'fifteen allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; the gather adds no target of its own',
-    ).toBe(15)
+      'sixteen allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; the gather adds no target of its own',
+    ).toBe(16)
   })
 })
 
@@ -781,15 +781,16 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     )
     expectContains(shipped, '${HEADER}${FOOTPRINT_MASK}')
     expectContains(shipped, 'float m = footprintMask();')
-    // The ONE gather snippet now has exactly four program consumers: the
+    // The ONE gather snippet now has exactly five program consumers: the
     // deposit, the coverage write, (post-UAT 2026-11-21) the thickness
-    // deposit, so the emboss follows the mark the paint actually made, and
+    // deposit, so the emboss follows the mark the paint actually made,
     // (261125-kvl) the stroke layer's two-attachment cover write, which
-    // recomputes its own dab frame rather than widening `Gathered`.
+    // recomputes its own dab frame rather than widening `Gathered`, and
+    // (Q2b 261206-gjh) the per-texel surface-law stamp of the raw alpha.
     expect(
       (SHADERS_SOURCE.match(/export const bristle\w+FS = `\$\{HEADER\}\$\{BRISTLE_GATHER\}/g) ?? []).length,
-      'four consumers: the deposit, the coverage write, the thickness deposit and the stroke layer cover',
-    ).toBe(4)
+      'five consumers: the deposit, the coverage write, the thickness deposit, the stroke layer cover and the surface marker',
+    ).toBe(5)
   })
 
   it('maps Body to a linear film opacity with a floor that keeps Body 0 painting', () => {
@@ -873,8 +874,8 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'fifteen allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target',
-    ).toBe(15)
+      'sixteen allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
   })
 })
 
@@ -952,7 +953,7 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     expectContains(gather, 'float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;')
     // Solid Bristle Q2 (261206-dui): the SURFACE gather arm deliberately
     // declares uPaper — paper.g is the response's tooth (pinned in
-    // surfaceLaw.test.ts) — so the sampler ban is scoped to the EMITTED
+    // solidMarker.test.ts) — so the sampler ban is scoped to the EMITTED
     // neutral gathers: the shipped deposit law still has no paper tap.
     expectNotContains(BRISTLE_GATHER, 'uPaper')
     expectNotContains(BRISTLE_GATHER_NEUTRAL, 'uPaper')
@@ -1059,8 +1060,8 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'fifteen allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target',
-    ).toBe(15)
+      'sixteen allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
   })
 })
 
@@ -1229,8 +1230,8 @@ describe('64-24 — the wetness gate and the touch refresh (D-24)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'fifteen allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target',
-    ).toBe(15)
+      'sixteen allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
   })
 })
 

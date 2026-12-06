@@ -308,23 +308,24 @@ describe('the cover pass in step() (64-14 task 1)', () => {
 
 describe('coverage rides the document lifecycle (64-14 task 2)', () => {
   it("adds 'cover' to LayerId after 'relief'", () => {
-    // 64-24 appends 'lastTouch' after 'cover'; the cover entry stays present.
+    // 64-24 appends 'lastTouch' after 'cover'; 261206-gjh appends 'marker'
+    // after 'lastTouch'; the cover entry stays present.
     expectContains(
       ENGINE,
-      "export type LayerId = 'inkA' | 'inkB' | 'fixedA' | 'fixedB' | 'wet' | 'relief' | 'cover' | 'lastTouch';",
+      "export type LayerId = 'inkA' | 'inkB' | 'fixedA' | 'fixedB' | 'wet' | 'relief' | 'cover' | 'lastTouch' | 'marker';",
     )
   })
 
-  it('gives pool 0 six formats with coverage last and the last-touch layer fifth', () => {
+  it('gives pool 0 seven formats with coverage last and the marker sixth', () => {
     const alloc = sliceBetween(ENGINE, 'private allocateHistory()', 'private docTargets()')
-    expectContains(alloc, 'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R]')
+    expectContains(alloc, 'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R]')
   })
 
-  it('returns six snapshotLayers() views with the cover read half last', () => {
+  it('returns seven snapshotLayers() views with the cover read half last', () => {
     const snap = sliceBetween(ENGINE, 'private snapshotLayers()', 'private drawSplat(')
     expectContains(
       snap,
-      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.cover.read.views[0]];',
+      'return [this.ink.read.views[0], this.ink.read.views[1], this.wet.read.views[0], this.relief.views[0], this.lastTouch.read.views[0], this.marker.read.views[0], this.cover.read.views[0]];',
     )
   })
 
@@ -332,7 +333,7 @@ describe('coverage rides the document lifecycle (64-14 task 2)', () => {
     const travel = sliceBetween(ENGINE, "private travel(dir: 'undo' | 'redo'", 'const res = dir ===')
     expectContains(
       travel,
-      '[[ink.read.views[0], ink.write.views[0]], [ink.read.views[1], ink.write.views[1]], [wet.read.views[0], wet.write.views[0]], [this.relief.views[0]], [this.lastTouch.read.views[0], this.lastTouch.write.views[0]], [this.cover.read.views[0], this.cover.write.views[0]]],',
+      '[[ink.read.views[0], ink.write.views[0]], [ink.read.views[1], ink.write.views[1]], [wet.read.views[0], wet.write.views[0]], [this.relief.views[0]], [this.lastTouch.read.views[0], this.lastTouch.write.views[0]], [this.marker.read.views[0], this.marker.write.views[0]], [this.cover.read.views[0], this.cover.write.views[0]]],',
     )
   })
 
@@ -345,7 +346,7 @@ describe('coverage rides the document lifecycle (64-14 task 2)', () => {
     )
   })
 
-  it('keeps the three positional lists the same length — six entries, last-touch fifth, cover last', () => {
+  it('keeps the three positional lists the same length — seven entries, last-touch fifth, marker sixth, cover last', () => {
     const alloc = sliceBetween(ENGINE, 'private allocateHistory()', 'private docTargets()')
     const formatsAt = firstIndexAfter(alloc, 'formats: [')
     const formats = countTopLevelEntries(alloc, formatsAt + 'formats: '.length)
@@ -359,9 +360,9 @@ describe('coverage rides the document lifecycle (64-14 task 2)', () => {
     const poolOpen = firstIndexAfter(travel, '[', layersAt + 'const layers = '.length + 1)
     const travelPool0 = countTopLevelEntries(travel, poolOpen)
 
-    expect(formats, 'allocateHistory pool-0 formats').toBe(6)
-    expect(snapshot, 'snapshotLayers() entries').toBe(6)
-    expect(travelPool0, "travel() pool-0 layer entries").toBe(6)
+    expect(formats, 'allocateHistory pool-0 formats').toBe(7)
+    expect(snapshot, 'snapshotLayers() entries').toBe(7)
+    expect(travelPool0, "travel() pool-0 layer entries").toBe(7)
     // One arithmetic gate instead of three hand-maintained numbers: a seventh
     // channel added to only some of the lists fails here.
     expect(formats).toBe(snapshot)
@@ -585,7 +586,7 @@ describe('the stroke layer opens at both stroke-creation sites (261125-kvl task 
     expectContains(ensure, 'if (this.layerAllocated && this.layerInk !== null && this.layerFilm !== null')
     expectContains(ensure, '&& this.layerRelief !== null && this.mergeRelief !== null) return;')
     expectContains(ensure, 'this.layerInk = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);')
-    expectContains(ensure, 'this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);')
+    expectContains(ensure, 'this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);')
     expectContains(ensure, 'this.layerRelief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')
     expectContains(ensure, 'this.mergeRelief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')
     expectContains(ensure, 'this.layerAllocated = true;')

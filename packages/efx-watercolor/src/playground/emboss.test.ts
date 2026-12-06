@@ -383,12 +383,15 @@ describe('engine light state (MED-15)', () => {
     expectContains(body, 'gl.uniform3f(p.u.uSpecHalf, lx / hLen, ly / hLen, (lz + 1) / hLen);')
     // No collision: ink 0-1, fixed 2-3, wet 4, paper 5, ref 6, relief 7,
     // coverage 8 (SPIKE 001 — an addition, never a replacement), underlay 9
-    // (2026-11-21 — live compositor only, unbound on exports), and the layer
+    // (2026-11-21 — live compositor only, unbound on exports), the layer
     // variant's four samplers 10-13 (261125-kvl; 2026-11-27 retired the
     // lateral-field sampler with the global transparency — bound only while
-    // a layer is open; exports structurally bind the shipped program).
+    // a layer is open; exports structurally bind the shipped program), and
+    // Q2b's surface marker 14 plus the layer law channel 15 (261206-gjh —
+    // bound only when the blended surface program is picked; the boot
+    // asserts at least 16 units).
     const binds = [...body.matchAll(/g\.bindTex\((\d+),/g)].map((match) => Number(match[1]))
-    expect(binds).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+    expect(binds).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
     // Degrees become radians once, at this boundary.
     expect(body.match(/Math\.PI\) \/ 180/g) ?? []).toHaveLength(2)
     // The bump is a fixed document-space scale, never a zoom-dependent value.
