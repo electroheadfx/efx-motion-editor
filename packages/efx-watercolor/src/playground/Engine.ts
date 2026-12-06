@@ -31,6 +31,8 @@ import {
   BRISTLE_STREAK_LENGTH,
   BRISTLE_STREAK_SHARE,
   BRISTLE_TAKEOFF_SHIFT,
+  SOLID_TOOTH_HI,
+  SOLID_TOOTH_LO,
   bristleContactPressure,
   bristleCount,
   bristleSampleScale,
@@ -671,6 +673,16 @@ export class WatercolorEngine {
    * bytes; moving one compiles these once and binds them from then on.
    */
   private gatherLaw: Record<
+    'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
+    Program
+  > | null = null;
+  /**
+   * Solid Bristle Q2 (261206-dui): the gather programs whose tooth operand
+   * reads the sheet's paper.g. Compiled on first use and selected BRUSH-STRICT
+   * (`brush.id === 'bristle-solid'`, never the sheet flag), so every other
+   * brush keeps the shipped neutral/extended gather bytes.
+   */
+  private gatherSurface: Record<
     'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
     Program
   > | null = null;
@@ -4343,6 +4355,19 @@ export class WatercolorEngine {
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
   ): Program {
+    // Solid Bristle Q2 (261206-dui): BRUSH-strict — the surface gather is
+    // selected by the active brush, never by the sheet's surfaceLaw, so a
+    // mixed sheet never changes another brush's deposit bytes. Lazily
+    // compiled once, mirroring gatherLaw.
+    if (this.brush.id === 'bristle-solid') {
+      this.gatherSurface ??= {
+        bristleDeposit: this.g.program(S.bristleDepositSurfaceFS),
+        bristleCover: this.g.program(S.bristleCoverSurfaceFS),
+        bristleRelief: this.g.program(S.bristleReliefSurfaceFS),
+        bristleCoverLayer: this.g.program(S.bristleCoverLayerSurfaceFS),
+      };
+      return this.gatherSurface[which];
+    }
     if (!this.featherLawActive()) return this.programs[which]!;
     this.gatherLaw ??= {
       bristleDeposit: this.g.program(S.bristleDepositExtendedFS),
@@ -4476,6 +4501,13 @@ export class WatercolorEngine {
     // per-dab `fixed <- fixed * (1 - a)`. The default bind keeps every gather
     // consumer's sampler set complete.
     gl.uniform1i(p.u.uPrevCover!, g.bindTex(10, this.smearCanvas.tex[0]!));
+    // Solid Bristle Q2 (261206-dui): the surface gather's paper tooth on the
+    // free unit 11, and its two calibrations from bristles.ts. Bound
+    // unconditionally like every other gather uniform — the neutral/extended
+    // programs do not declare them (missing locations are null).
+    gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));
+    gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
+    gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);

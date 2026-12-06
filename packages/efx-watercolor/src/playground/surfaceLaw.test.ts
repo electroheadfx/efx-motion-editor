@@ -64,6 +64,21 @@ const SHADERS_NS = shadersModule as unknown as {
   displayLayerFS?: string
   displaySurfaceFS?: string
   displaySurfaceLayerFS?: string
+  BRISTLE_GATHER?: string
+  BRISTLE_GATHER_NEUTRAL?: string
+  BRISTLE_GATHER_SURFACE?: string
+  bristleDepositFS?: string
+  bristleCoverFS?: string
+  bristleReliefFS?: string
+  bristleCoverLayerFS?: string
+  bristleDepositNeutralFS?: string
+  bristleCoverNeutralFS?: string
+  bristleReliefNeutralFS?: string
+  bristleCoverLayerNeutralFS?: string
+  bristleDepositSurfaceFS?: string
+  bristleCoverSurfaceFS?: string
+  bristleReliefSurfaceFS?: string
+  bristleCoverLayerSurfaceFS?: string
 }
 const BRISTLES_NS = bristleModule as unknown as {
   SOLID_TOOTH_LO?: number
@@ -385,5 +400,151 @@ describe('the Solid Bristle calibration constants (261206-dui)', () => {
     const solidAt = source.indexOf('export const SOLID_TOOTH_LO')
     expect(grainAt, 'BRISTLE_GRAIN is declared').toBeGreaterThanOrEqual(0)
     expect(solidAt, 'the solid constants sit beside BRISTLE_GRAIN').toBeGreaterThan(grainAt)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 8. The Solid Bristle gather (261206-dui) — paper.g as the tooth
+// ---------------------------------------------------------------------------
+
+/** The shipped extended tooth line (the surface variant must replace it). */
+const SHIPPED_EXTENDED_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimClean);'
+/** The shipped neutral tooth line (never replaced). */
+const SHIPPED_NEUTRAL_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);'
+/** The ONE surface tooth line: paper.g mapped into the tooth band, rimClean kept. */
+const SOLID_GATHER_HEIGHT =
+  '  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);'
+
+const gatherFS = (): string => {
+  const source = SHADERS_NS.BRISTLE_GATHER
+  expect(typeof source, 'BRISTLE_GATHER is exported').toBe('string')
+  return source ?? ''
+}
+const gatherNeutralFS = (): string => {
+  const source = SHADERS_NS.BRISTLE_GATHER_NEUTRAL
+  expect(typeof source, 'BRISTLE_GATHER_NEUTRAL is exported').toBe('string')
+  return source ?? ''
+}
+const gatherSurfaceFS = (): string => {
+  const source = SHADERS_NS.BRISTLE_GATHER_SURFACE
+  expect(typeof source, 'BRISTLE_GATHER_SURFACE is exported').toBe('string')
+  return source ?? ''
+}
+
+describe('the gather tooth gate is a single-line permutation (261206-dui)', () => {
+  it('declares the surface parameter and the surface gather export', () => {
+    expectContains(SHADERS, 'export function bristleGatherSource(extended: boolean, surface = false): string {')
+    expectContains(SHADERS, 'export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);')
+  })
+
+  it('keeps BRISTLE_GATHER and BRISTLE_GATHER_NEUTRAL byte-identical to today', () => {
+    // The extended gather keeps its shipped tooth line; the neutral its own.
+    expectContains(gatherFS(), SHIPPED_EXTENDED_HEIGHT)
+    expectContains(gatherNeutralFS(), SHIPPED_NEUTRAL_HEIGHT)
+    for (const source of [gatherFS(), gatherNeutralFS()]) {
+      expectNotContains(source, 'uSolidTooth')
+      expectNotContains(source, 'css / uSheet')
+      expectNotContains(source, 'uniform sampler2D uPaper;')
+    }
+  })
+
+  it('replaces ONLY the tooth operand in the surface gather', () => {
+    const surface = gatherSurfaceFS()
+    // The full surface line, exactly once; the shipped line gone.
+    expect((surface.match(/float height = mix\(/g) ?? []).length, 'one tooth line').toBe(1)
+    expectContains(surface, SOLID_GATHER_HEIGHT)
+    expectNotContains(surface, SHIPPED_EXTENDED_HEIGHT)
+    // The rimClean mix is preserved, so the feather-edge gesture stays live.
+    expectContains(surface, 'rimClean);')
+    // The surface-only declarations, exactly once each.
+    expectContains(surface, 'uniform sampler2D uPaper;')
+    expectContains(surface, 'uniform float uSolidToothLo;')
+    expectContains(surface, 'uniform float uSolidToothHi;')
+    // Everything else is the extended bytes: the rimClean definition, the stre
+    // bands, the cloud and the threshold consumer.
+    for (const line of [
+      'float rimClean = max(rimCalm, (1.0 - uFeatherEdgeClean) * smoothstep(0.45, 0.75, lateral));',
+      'float streaks = valueNoise(vec2(local.x / 11.0, local.y * 0.75)) * 0.65',
+      'float cloud = valueNoise(css * 0.12 + 41.0) * 0.45',
+      'float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;',
+    ]) {
+      expectContains(surface, line)
+      expectContains(gatherFS(), line)
+    }
+  })
+
+  it('builds the four surface consumers from the SAME extended text', () => {
+    const pairs: Array<[string, string | undefined, string | undefined]> = [
+      ['deposit', SHADERS_NS.bristleDepositSurfaceFS, SHADERS_NS.bristleDepositFS],
+      ['cover', SHADERS_NS.bristleCoverSurfaceFS, SHADERS_NS.bristleCoverFS],
+      ['relief', SHADERS_NS.bristleReliefSurfaceFS, SHADERS_NS.bristleReliefFS],
+      ['coverLayer', SHADERS_NS.bristleCoverLayerSurfaceFS, SHADERS_NS.bristleCoverLayerFS],
+    ]
+    const surface = gatherSurfaceFS()
+    for (const [name, surfaceConsumer, extended] of pairs) {
+      expect(typeof surfaceConsumer, `${name}: the surface consumer is exported`).toBe('string')
+      expect(typeof extended, `${name}: the extended consumer is exported`).toBe('string')
+      // ONE replace on the exported extended string — same template text.
+      expect(surfaceConsumer, `${name}: composed via one replace`).toBe(
+        (extended ?? '').replace(gatherFS(), surface),
+      )
+      expectContains(surfaceConsumer ?? '', SOLID_GATHER_HEIGHT)
+      expectNotContains(surfaceConsumer ?? '', SHIPPED_EXTENDED_HEIGHT)
+    }
+    // The neutral consumers and the extended aliases stay untouched.
+    const neutralPairs: Array<[string | undefined, string | undefined]> = [
+      [SHADERS_NS.bristleDepositNeutralFS, SHADERS_NS.bristleDepositFS],
+      [SHADERS_NS.bristleCoverNeutralFS, SHADERS_NS.bristleCoverFS],
+      [SHADERS_NS.bristleReliefNeutralFS, SHADERS_NS.bristleReliefFS],
+      [SHADERS_NS.bristleCoverLayerNeutralFS, SHADERS_NS.bristleCoverLayerFS],
+    ]
+    for (const [neutral, extended] of neutralPairs) {
+      expect(typeof neutral, 'the neutral consumer is exported').toBe('string')
+      expect(neutral).toBe((extended ?? '').replace(gatherFS(), gatherNeutralFS()))
+    }
+    expectContains(SHADERS, 'export const bristleDepositExtendedFS = bristleDepositFS;')
+    expectContains(SHADERS, 'export const bristleCoverExtendedFS = bristleCoverFS;')
+    expectContains(SHADERS, 'export const bristleReliefExtendedFS = bristleReliefFS;')
+    expectContains(SHADERS, 'export const bristleCoverLayerExtendedFS = bristleCoverLayerFS;')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 9. The brush-strict gather selection and its bindings (261206-dui)
+// ---------------------------------------------------------------------------
+
+describe('the gather binds the surface programs brush-strictly (261206-dui)', () => {
+  const gatherProgram = sliceBetween(ENGINE, 'private gatherProgram(', 'private featherLawActive()')
+
+  it('declares the lazy surface pair beside the law pair', () => {
+    expect((ENGINE.match(/private gatherSurface: Record</g) ?? []).length).toBe(1)
+    expect((ENGINE.match(/this\.gatherSurface \?\?=/g) ?? []).length).toBe(1)
+  })
+
+  it('selects the surface consumers ONLY for the bristle-solid brush', () => {
+    // Brush-strict: the selection reads the brush, never the sheet flag.
+    expectContains(gatherProgram, "if (this.brush.id === 'bristle-solid') {")
+    expect(gatherProgram.includes('this.surfaceLaw'), 'never the sheet flag').toBe(false)
+    expectContains(gatherProgram, 'this.gatherSurface ??= {')
+    for (const alias of [
+      'S.bristleDepositSurfaceFS',
+      'S.bristleCoverSurfaceFS',
+      'S.bristleReliefSurfaceFS',
+      'S.bristleCoverLayerSurfaceFS',
+    ]) expectContains(gatherProgram, alias)
+    // Compiles before (and independently of) the feather-law branch.
+    expect(gatherProgram.indexOf("this.brush.id === 'bristle-solid'")).toBeLessThan(
+      gatherProgram.indexOf('if (!this.featherLawActive())'),
+    )
+  })
+
+  it('binds paper.g at unit 11 and the two calibration uniforms unconditionally', () => {
+    const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    expectContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);')
+    // One calibration-delivery rule: the gather arm is runtime, from bristles.ts.
+    expectContains(ENGINE, '  SOLID_TOOTH_LO,')
+    expectContains(ENGINE, '  SOLID_TOOTH_HI,')
   })
 })

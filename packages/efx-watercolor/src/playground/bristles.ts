@@ -275,8 +275,12 @@ export const SOLID_FILM_SCALE = 10.8;
  *  (RGBA8, 0..1): paperAt = paper.g × this × 6 × max(exp(−h·400), bodyGrain). */
 export const SOLID_PAPER_DEPTH = 0.35;
 /** The paper.g gather band: the surface gather maps paper.g into the [0, 1]
- *  tooth the shipped threshold consumes. Calibrated against the document's
- *  paper channel in Task 3 (the gather arm of the one rule: runtime uniforms). */
+ *  tooth the shipped threshold consumes. CALIBRATION (Task 3): the paper
+ *  field's height channel composes to roughly 0.2..0.8 about a 0.5 mean, and
+ *  the procedural tooth it replaces is a 0..1 value-noise mix with the same
+ *  0.5 mean — mapping the central [0.25, 0.75] band onto the full tooth band
+ *  keeps that mean (threshold at rest = the shipped 0.5) with a matching
+ *  spread. The gather arm of the one rule: runtime uniforms. */
 export const SOLID_TOOTH_LO = 0.25;
 export const SOLID_TOOTH_HI = 0.75;
 

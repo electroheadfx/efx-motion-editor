@@ -1052,7 +1052,7 @@ float cloudMix(vec2 css){
 //  The rest of the program is the same text in both variants, so they can
 //  never drift.
 // ============================================================
-export function bristleGatherSource(extended: boolean): string {
+export function bristleGatherSource(extended: boolean, surface = false): string {
   // The law fragments live INSIDE the generator — one source, two variants.
 // Spec 11 — the law's uniforms, declared ONLY by the extended variant.
   const FEATHER_LAW_UNIFORMS = `// Spec 11 (feather noise): the artist's two knobs. The falloff reuses the
@@ -1172,6 +1172,26 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     featherShift = max(featherShift, shippedShift);
   }
 `;
+  // Solid Bristle Q2 (261206-dui): the GATHER arm of the one calibration-
+  // delivery rule — the gather constants are RUNTIME uniforms (the display
+  // constants stay interpolated into the generated display text). The tooth
+  // operand reads the sheet's REAL paper.g through uPaper and maps it into
+  // the procedural tooth band with the two uniforms; the rimClean mix is
+  // PRESERVED, so the feather-edge clean gesture stays live for bristle-solid.
+  // ONLY the tooth operand changes — the streak/cloud bands, the rimClean
+  // definition and the threshold consumer are the extended bytes verbatim.
+  const SOLID_HEIGHT = `  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);`;
+  // The surface-only declarations (emitted as the empty string otherwise).
+  const SOLID_GATHER_UNIFORMS = surface
+    ? `
+uniform sampler2D uPaper;    // the sheet's tooth (paper.g, document channel)
+uniform float uSolidToothLo; // Solid Bristle Q2: paper.g -> tooth band low
+uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high`
+    : '';
+  // The extended body with the tooth operand swapped on the surface arm only.
+  const featherBody = surface
+    ? FEATHER_LAW_BODY.replace('  float height = mix(grainHeight(css, uAxis), 0.5, rimClean);', SOLID_HEIGHT)
+    : FEATHER_LAW_BODY;
   // The neutral gather's height statement, at its PRE position (before the
 // Feather comment block) — the extended variant moves it below featherShift.
   const NEUTRAL_HEIGHT = `  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);
@@ -1181,7 +1201,7 @@ uniform vec2 uPoint;
 uniform vec2 uAxis;          // across axis (unit, doc frame)
 uniform float uRadius;       // half-width in doc heights
 uniform float uSheetAspect;  // document width / height
-uniform vec2 uSheet;         // document size in texels
+uniform vec2 uSheet;         // document size in texels${SOLID_GATHER_UNIFORMS}
 uniform float uPressure;
 uniform float uGrain;        // §4.4 §6 paint.grain (BRISTLE_GRAIN 1.2), not Brush.grain
 uniform float uSoftness;     // the reference's band (0.09), never Feather-driven
@@ -1583,7 +1603,7 @@ ${extended ? '' : NEUTRAL_HEIGHT}  // 2026-11-22 (UAT row 3): the feather opens 
   // period. F0 is untouched (uFeather scales the shift to zero).
   float featherStart = uFeatherEdge * (1.0 - mix(uFeatherMin, uFeatherReach, uFeather));
   float featherShift = uFeather * uFeatherShift * smoothstep(featherStart, uFeatherEdge, lateral);
-${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;
+${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;
   // 2026-11-23 (the acrylic end-block debug): the stroke's TAKEOFF. A stroke
   // ends on its last RUNNING dab's leading half — every earlier dab's leading
   // rect is repainted by the dabs ahead, so the frontier that survives is
@@ -1771,6 +1791,13 @@ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) -
 export const BRISTLE_GATHER = bristleGatherSource(true);
 /** The NEUTRAL gather — literally the pre-change source, byte-for-byte. */
 export const BRISTLE_GATHER_NEUTRAL = bristleGatherSource(false);
+/**
+ * Solid Bristle Q2 (261206-dui): the extended gather with ONLY its tooth
+ * operand swapped for the sheet's paper.g (mapped into the procedural tooth
+ * band by the two runtime uniforms). Bound while the active brush is
+ * bristle-solid; every other brush keeps BRISTLE_GATHER / _NEUTRAL.
+ */
+export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);
 
 // 64-22 — the ink deposit. The gathered coefficients are the carried
 // values ALREADY in the engine's coefficient space, and the gather's
@@ -3313,4 +3340,24 @@ export const bristleReliefNeutralFS = bristleReliefFS.replace(
 export const bristleCoverLayerNeutralFS = bristleCoverLayerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_NEUTRAL,
+);
+
+// Solid Bristle Q2 (261206-dui): the four surface consumers, derived EXACTLY
+// like the neutral ones — one replace of the gather substring on the SAME
+// extended consumer strings, so the surrounding program text can never drift.
+export const bristleDepositSurfaceFS = bristleDepositFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE,
+);
+export const bristleCoverSurfaceFS = bristleCoverFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE,
+);
+export const bristleReliefSurfaceFS = bristleReliefFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE,
+);
+export const bristleCoverLayerSurfaceFS = bristleCoverLayerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE,
 );
