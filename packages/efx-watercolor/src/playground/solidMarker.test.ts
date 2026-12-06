@@ -479,11 +479,19 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
     expectContains(upload, 'const mk = whole.layers.marker;')
   })
 
-  it('carries the flag on SheetSnapshot and restores it with the sheet', () => {
+  it('carries the flag on SheetSnapshot; restoreSheet keeps the re-derived value (IN-01)', () => {
     const iface = sliceBetween(ENGINE, 'export interface SheetSnapshot {', 'export interface DocState {')
     expectContains(iface, 'markerContent: boolean;')
+    // captureSheet fills the record field...
     expectContains(ENGINE, 'markerContent: this.markerContent,')
-    expectContains(ENGINE, 'this.markerContent = s.markerContent;')
+    // ...but the restore law is "never trusts the record flag": uploadWhole's
+    // byte re-derivation stands, and restoreSheet must not overwrite it with
+    // the record's value (a persisted record could otherwise resurrect a
+    // stale flag).
+    const restore = sliceBetween(ENGINE, 'restoreSheet(s: SheetSnapshot): boolean {', 'restore(s: DocumentSnapshot)')
+    expectContains(restore, 'this.uploadWhole(whole);')
+    expectNotContains(restore, 'markerContent = s.markerContent')
+    expectNotContains(ENGINE, 'this.markerContent = s.markerContent;')
   })
 
   it('drops the flag in clear() and resetSheet() only', () => {

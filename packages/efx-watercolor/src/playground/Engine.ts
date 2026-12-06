@@ -1787,7 +1787,12 @@ export class WatercolorEngine {
     this.resetSheet();
     this.uploadWhole(whole);
     this.bristleContent = s.bristleContent;
-    this.markerContent = s.markerContent;
+    // IN-01 (261206-gjh): `markerContent` is NOT restored from the record —
+    // uploadWhole re-derives it from the uploaded bytes, the one truth undo,
+    // resize, DocumentSnapshot restore and applyWhole share. The SheetSnapshot
+    // field stays as a record field (a host may read the captured state);
+    // overwriting the re-derivation here would resurrect a stale flag the day
+    // records are persisted.
     // 261123-pee: restore the wet truth beside the layers — an adopted wet
     // bake sheet must read wet to the gate AND be dryable (a Dry is a real
     // step only when `painted` names the mobile pigment).
