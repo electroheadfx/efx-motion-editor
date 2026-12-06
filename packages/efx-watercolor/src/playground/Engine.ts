@@ -471,6 +471,15 @@ function scriptPressure(p: number): number {
 interface StepMeta {
   wetAgo: number; wetPeak: number; active: Rect | null; painted: Rect | null;
   doc: DocState;
+  /**
+   * FIX 2c / Q2b (261206-gjh): the sheet-sticky content flags as they were
+   * BEFORE the step. Undo/redo restores them beside the tiles, so undoing a
+   * Clear brings back the bristle edge law AND the solid-surface program
+   * together with the marker bytes (a flag left stale would render restored
+   * bristle-solid paint through the neutral display program).
+   */
+  bristleContent: boolean;
+  markerContent: boolean;
   /** Boundary (resize) steps: the whole sheet as it was, and where its paper sat. */
   whole?: WholeDoc; paperOrigin?: [number, number];
 }
@@ -2945,6 +2954,16 @@ export class WatercolorEngine {
       this.everPainted = union(this.everPainted, res.rect);
     }
     this.applyDocState(meta.doc);
+    // CR-01 (261206-gjh): the sheet-sticky content flags ride the step like
+    // the wet truth. `clear()` records its step BEFORE wiping, so undoing a
+    // Clear restores the marker tiles AND `markerContent` here — drawDisplay's
+    // solidPick then selects the blended surface program again instead of
+    // silently rendering the restored bristle-solid paint through the neutral
+    // one. `bristleContent` (edge darken / film blur) is the same class of
+    // flag. Assigned AFTER applyWhole/applyDocState so a boundary step's
+    // upload re-derivation is also set to the captured before-state.
+    this.bristleContent = meta.bristleContent;
+    this.markerContent = meta.markerContent;
     this.callbacks.onDocumentChange?.(this.docState());
     if (notify) this.notifyHistory();
     this.schedule();
@@ -2960,6 +2979,7 @@ export class WatercolorEngine {
     return {
       wetAgo: this.clock() - this.lastWet, wetPeak: this.wetPeak,
       active: this.active ? { ...this.active } : null, painted: this.painted ? { ...this.painted } : null,
+      bristleContent: this.bristleContent, markerContent: this.markerContent,
       doc: this.docState(),
     };
   }

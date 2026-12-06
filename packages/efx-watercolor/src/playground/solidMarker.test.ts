@@ -33,6 +33,13 @@
 //      14 and uploads the Emboss gain; the boot asserts >= 16 texture units.
 //   8. The retired sheet-sticky boolean (`surfaceLaw`) appears nowhere in
 //      Engine.ts — not even in comments on the raw source.
+//   9. Undo/redo restores the sheet-sticky content flags: StepMeta carries
+//      bristleContent + markerContent, and travel() assigns both AFTER
+//      applyWhole/applyDocState. Flow: paint a solid stroke, Clear (records
+//      the step BEFORE wiping, then drops bytes + flag), Undo — the marker
+//      tiles are restored AND markerContent is true, so drawDisplay's
+//      solidPick selects the blended surface program again; Redo restores
+//      the Clear state (bytes zeroed, flag false).
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -479,6 +486,32 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
   it('carries the marker pair through resizeDocument', () => {
     expectContains(ENGINE, 'lastTouch: this.lastTouch.read, marker: this.marker.read };')
     expectContains(ENGINE, 'copy(old.marker, [this.marker.read, this.marker.write]);')
+  })
+
+  it('carries both content flags in StepMeta and restores them after a history move (CR-01)', () => {
+    // The undo-after-Clear flow this pins: paint a solid stroke (marker bytes
+    // nonzero, markerContent true), Clear (records the step BEFORE wiping,
+    // then drops the bytes and the flag), Undo — the history move restores
+    // the marker tiles AND the captured flag, so drawDisplay's solidPick
+    // selects the blended surface program again instead of rendering the
+    // restored paint through the neutral one; Redo restores the Clear state
+    // (bytes zeroed, flag false).
+    const iface = sliceBetween(ENGINE, 'interface StepMeta {', 'const STROKE_LABEL')
+    expectContains(iface, 'bristleContent: boolean;')
+    expectContains(iface, 'markerContent: boolean;')
+    const meta = sliceBetween(ENGINE, 'private currentMeta(): StepMeta {', 'doc: this.docState(),')
+    expectContains(meta, 'bristleContent: this.bristleContent, markerContent: this.markerContent,')
+    const travel = sliceBetween(ENGINE, 'private travel(dir:', 'private notifyHistory()')
+    const applyWholeAt = travel.indexOf('this.applyWhole(meta.whole')
+    const applyDocAt = travel.indexOf('this.applyDocState(meta.doc);')
+    const bristleAt = travel.indexOf('this.bristleContent = meta.bristleContent;')
+    const markerAt = travel.indexOf('this.markerContent = meta.markerContent;')
+    expect(applyWholeAt, 'travel applies the boundary whole').toBeGreaterThanOrEqual(0)
+    expect(applyDocAt, 'travel applies the doc state').toBeGreaterThan(applyWholeAt)
+    // Restored AFTER applyWhole/applyDocState: a boundary step's upload
+    // re-derivation is then set to the captured before-state.
+    expect(bristleAt, 'travel restores bristleContent').toBeGreaterThan(applyDocAt)
+    expect(markerAt, 'travel restores markerContent').toBeGreaterThan(applyDocAt)
   })
 
   it('declares the retire note: no beginBristles surface assignment remains', () => {
