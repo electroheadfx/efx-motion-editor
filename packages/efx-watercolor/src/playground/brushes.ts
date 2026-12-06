@@ -319,7 +319,8 @@ function bristleTip(n: number, N: Noise): Float32Array {
  * per-bristle engine".
  *
  * quick 261202-m70: an EXPLICIT id list over the seven acrylic responses —
- * Gouache Round, the five new defaults and the Pen. Never a group predicate:
+ * Gouache Round, the five new defaults and the Pen; quick 261206-bz1 adds the
+ * Solid Bristle response (eight). Never a group predicate:
  * an unknown `bristle-` prefix must not sneak into the per-bristle engine.
  * A response runs the engine whatever tip it carries (quick 261124-iq9
  * retires the flat sibling; its answer is now false and the retired id
@@ -345,6 +346,7 @@ const BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([
   'bristle-impasto-hard',
   'bristle-chalk',
   'bristle-fiber-soft',
+  'bristle-solid',
   'pen',
 ]);
 
@@ -689,6 +691,34 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 20,
       emboss: 0,
       textureId: 'wc/default-wootha-050',
+    },
+    tip: bristleTip,
+  }),
+  define({
+    // quick 261206-bz1: the Solid Bristle Q1 tip tracer. The bag is the
+    // spike-012 MAGENTA_BRISTLES study panel mapped 1:1 (size 120, load 43,
+    // dry 26, flow-noise 86); no colour port — the response paints with the
+    // artist's selected pigment. It APPENDS before the Pen; bristle-round
+    // stays the acrylic group's first preset.
+    id: 'bristle-solid', name: 'Solid Bristle', hint: 'Dry solid bristle: broken hair lanes, dry edge',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    defaults: {
+      sizePx: 120,
+      opacity: 100,
+      grain: 35,
+      load: 43,
+      pickup: 50,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 26,
+      featherNoise: 86,
+      featherFalloff: 100,
+      fiberWarp: 50,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 2,
+      textureId: null,
     },
     tip: bristleTip,
   }),
