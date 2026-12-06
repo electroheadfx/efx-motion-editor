@@ -1459,11 +1459,15 @@ export class WatercolorEngine {
       gl.uniform2f(k.u.uOutSize!, this.dw, this.dh);
       this.edgeBlurUniforms(k);
       g.draw(this.marker.write, rect);
-      this.markerContent = true;
     }
     // Copy back — the rect only; outside it the halves already agree.
     const w = rect.x1 - rect.x0, h = rect.y1 - rect.y0;
     if (w <= 0 || h <= 0) return;
+    // IN-02 (261206-gjh): set the flag only AFTER the empty-rect return — a
+    // merge that wrote nothing (zero-width scissor above) must not flip it.
+    // The invariant is "the marker texture may be nonzero", never "a solid
+    // merge happened".
+    if (solidStroke) this.markerContent = true;
     for (let i = 0; i < 2; i++) {
       g.blit(this.ink.write.views[i]!, rect.x0, rect.y0, this.ink.read.views[i]!, rect.x0, rect.y0, w, h);
     }
