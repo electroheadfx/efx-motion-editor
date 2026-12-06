@@ -270,6 +270,10 @@ export interface WholeDoc { w: number; h: number; rect: Rect | null; layers: Rec
 export interface SheetSnapshot {
   whole: WholeDoc;
   bristleContent: boolean;
+  /** Solid Bristle Q2 (261206-dui): the sheet's display surface law — set by
+   *  the first bristle-solid stroke and carried with the sheet so an adopted
+   *  bake sheet keeps the study surface (mirrors `bristleContent`). */
+  surfaceLaw: boolean;
   /** 261123-pee: the wet truth rides the sheet so an adopted wet bake sheet
    *  reads wet to the Water gate and stays dryable. Peak standing water (0 on
    *  a dry sheet) and the water AGE (`wetAgo`) — seconds before the capture,
@@ -670,6 +674,12 @@ export class WatercolorEngine {
     'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
     Program
   > | null = null;
+  /**
+   * Solid Bristle Q2 (261206-dui): the two study surface display programs,
+   * compiled on first use inside drawDisplay and never at construction — a
+   * session that never paints a bristle-solid stroke runs the shipped bytes.
+   */
+  private surfacePrograms: Record<'surface' | 'surfaceLayer', Program> | null = null;
   private canvasSize: [number, number] = [1, 1];
   private dpr = 1;
   private view = { x: 0, y: 0, w: 1, h: 1 };   // document placement in canvas px
@@ -782,6 +792,13 @@ export class WatercolorEngine {
    * the per-pixel alternative needs a new target channel.
    */
   private bristleContent = false;
+  /**
+   * Solid Bristle Q2 (261206-dui): the sheet-sticky display surface law. Set
+   * by the FIRST bristle-solid stroke (never by any other brush) and carried
+   * on the sheet like `bristleContent`; while set, drawDisplay binds the
+   * study surface variants (displaySurfaceFS / displaySurfaceLayerFS).
+   */
+  private surfaceLaw = false;
   private bristlePrev: { x: number; y: number; along: number } | null = null;
   /**
    * 261126-rov: the per-stroke displacement seed. Derived from the recorded
@@ -1664,7 +1681,7 @@ export class WatercolorEngine {
    */
   captureSheet(): SheetSnapshot {
     const whole = this.captureWhole();
-    return { whole, bristleContent: this.bristleContent, wetPeak: this.wetPeak, wetAgo: Number.isFinite(this.lastWet) ? (this.clock() - this.lastWet) / 1000 : Infinity };
+    return { whole, bristleContent: this.bristleContent, surfaceLaw: this.surfaceLaw, wetPeak: this.wetPeak, wetAgo: Number.isFinite(this.lastWet) ? (this.clock() - this.lastWet) / 1000 : Infinity };
   }
 
   /**
@@ -1682,6 +1699,7 @@ export class WatercolorEngine {
     this.resetSheet();
     this.uploadWhole(whole);
     this.bristleContent = s.bristleContent;
+    this.surfaceLaw = s.surfaceLaw;
     // 261123-pee: restore the wet truth beside the layers — an adopted wet
     // bake sheet must read wet to the gate AND be dryable (a Dry is a real
     // step only when `painted` names the mobile pigment).
@@ -2716,6 +2734,7 @@ export class WatercolorEngine {
     this.clearLastTouch();
     // FIX 2c: a wiped sheet no longer carries bristle content.
     this.bristleContent = false;
+    this.surfaceLaw = false;
     this.resetPaintState();
     this.notifyHistory();
     this.schedule();
@@ -2744,6 +2763,7 @@ export class WatercolorEngine {
     this.clearLastTouch();
     // FIX 2c: a wiped sheet no longer carries bristle content.
     this.bristleContent = false;
+    this.surfaceLaw = false;
     this.resetPaintState();
     this.notifyHistory();
   }
@@ -4089,6 +4109,9 @@ export class WatercolorEngine {
     // FIX 2c: the sheet now carries bristle content — the display's
     // edge-darkening crispener steps aside (see drawDisplay).
     this.bristleContent = true;
+    // Solid Bristle Q2 (261206-dui): the study surface rides the same
+    // sheet-sticky seam — set by the first Solid Bristle dab only.
+    if (this.brush.id === 'bristle-solid') this.surfaceLaw = true;
     // §4.1 half-width in document texels (the radius is in doc heights), floor 1.
     const halfWidthPx = Math.max(1, radiusValue * this.dh);
     const count = bristleCount(halfWidthPx);
@@ -5150,7 +5173,14 @@ export class WatercolorEngine {
     // export structurally binds the shipped program and never the layer.
     const layerLive = target === null && this.layerOpen && this.layerInk !== null
       && this.layerFilm !== null && this.layerRelief !== null;
-    const p = layerLive ? this.programs.displayLayer : this.programs.display;
+    let p = layerLive ? this.programs.displayLayer : this.programs.display;
+    if (this.surfaceLaw) {
+      this.surfacePrograms ??= {
+        surface: this.g.program(S.displaySurfaceFS),
+        surfaceLayer: this.g.program(S.displaySurfaceLayerFS),
+      };
+      p = layerLive ? this.surfacePrograms.surfaceLayer : this.surfacePrograms.surface;
+    }
     p.bind();
     gl.uniform1i(p.u.uInkA, g.bindTex(0, this.ink.read.tex[0]));
     gl.uniform1i(p.u.uInkB, g.bindTex(1, this.ink.read.tex[1]));

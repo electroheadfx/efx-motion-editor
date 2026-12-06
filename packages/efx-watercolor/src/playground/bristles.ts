@@ -251,6 +251,35 @@ export const BRISTLE_FILM_BLUR = 0.35;
  * footprint mask's dry re-threshold): see the header's §4.4 collision note.
  */
 export const BRISTLE_GRAIN = 1.2;
+
+// ------------------------- Solid Bristle Q2: the study surface (261206-dui) -------------------------
+//
+//  Spike 012's study couples the film to the paper tooth on ONE support: the
+//  deposit is gated by the tooth and the relief buries it. This quick ports
+//  that law to the Solid Bristle response only. ONE calibration-delivery
+//  rule: the DISPLAY constants (SOLID_FILM_SCALE, SOLID_PAPER_DEPTH) are
+//  compile-time — shaders.ts interpolates them into the generated surface
+//  sources, so no display program declares or uploads a calibration uniform —
+//  while the GATHER constants (SOLID_TOOTH_LO, SOLID_TOOTH_HI) are runtime
+//  uniforms of the surface gather.
+
+/**
+ * The display mapping of the engine's R16F relief thickness into the study's
+ * bounded film. Task 1 measured the landed Solid Bristle stroke's full-film
+ * peak at 0.0926 (1080²) / 0.0917 (2K) with median 0.0746 / 0.0743; 10.8
+ * maps that peak onto the study's saturated film 1.0, so the study's surf()
+ * reads a full film in the stroke's body and thins at its rim.
+ */
+export const SOLID_FILM_SCALE = 10.8;
+/** The study preset's paper depth (0.35) against the engine's paper.g tooth
+ *  (RGBA8, 0..1): paperAt = paper.g × this × 6 × max(exp(−h·400), bodyGrain). */
+export const SOLID_PAPER_DEPTH = 0.35;
+/** The paper.g gather band: the surface gather maps paper.g into the [0, 1]
+ *  tooth the shipped threshold consumes. Calibrated against the document's
+ *  paper channel in Task 3 (the gather arm of the one rule: runtime uniforms). */
+export const SOLID_TOOTH_LO = 0.25;
+export const SOLID_TOOTH_HI = 0.75;
+
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */
 export const BRISTLE_STREAK = 0.9;
 /** §4.3 `paint.streakLength` — the dash wavelength along the stroke, in CSS px (18). */

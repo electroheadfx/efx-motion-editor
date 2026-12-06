@@ -1,4 +1,8 @@
 import { displayBasisGLSL } from './spectral';
+// Solid Bristle Q2 (261206-dui): the DISPLAY arm of the one calibration-
+// delivery rule — interpolated into the generated surface sources at
+// generation time, never declared or uploaded as a uniform.
+import { SOLID_FILM_SCALE, SOLID_PAPER_DEPTH } from './bristles';
 
 // Texture layout
 //   velocity  RG16F  (sim grid)       water flow, in sim texels / second
@@ -2782,7 +2786,7 @@ void main(){
  * commits. The layer text is injected as empty strings into the shipped
  * variant, so the two can never drift structurally.
  */
-function displaySource(layer: boolean): string {
+function displaySource(layer: boolean, surface = false): string {
   // The layer-only samplers/uniforms. Column-aligned to the shared block.
   const layerUniforms = layer
     ? `
@@ -2865,6 +2869,164 @@ uniform float uEdgeFade;              // the global transparency amount`
   const coverRead = layer
     ? 'clamp(1.0 - (1.0 - texture(uCover, uv).x) * (1.0 - layerAeff), 0.0, 1.0)'
     : 'clamp(texture(uCover, uv).x, 0.0, 1.0)';
+  // Solid Bristle Q2 (261206-dui): the DISPLAY arm of the study surface law
+  // (spike 012, study-src/renderer.js:47-145), generated as the EMPTY STRING
+  // for every shipped variant so the neutral programs keep their exact bytes;
+  // the two surface exports below swap these fragments in. Nothing here
+  // declares a sampler or a uniform: the study reads the sheet's own paper
+  // tooth through uPaper.g and the shipped light/half-vector — no new unit,
+  // and NO calibration uniform (SOLID_FILM_SCALE / SOLID_PAPER_DEPTH are
+  // interpolated into these strings at generation time).
+  const surfaceHelpers = surface
+    ? `
+// Solid Bristle Q2: the study's film -> surface pair (renderer.js paperAt/surf).
+// The engine's relief channel is a film absorbance (~0.09 at full film), so
+// SOLID_FILM_SCALE maps it onto the study's nominal film 1.0 before the study's
+// relief * 100 response; the paper tooth rides the buried support term.
+float solidPaint(float thickness){ return thickness * ${SOLID_FILM_SCALE} * 50.0; }
+float solidSurf(float thickness, float tooth){
+  float h = thickness * ${SOLID_FILM_SCALE};
+  return h * 50.0 + tooth * ${SOLID_PAPER_DEPTH} * 6.0 * max(exp(-h * 400.0), 0.35);
+}`
+    : '';
+  // The relief block is the one insertion that is a SWAP, not an addition: the
+  // neutral arm is the shipped emboss text, verbatim, so displayFS and
+  // displayLayerFS stay byte-identical to the pre-change source.
+  const embossBlock = surface
+    ? `
+  // Solid Bristle Q2 (261206-dui): the spike-012 study surface law
+  // (study-src/renderer.js:47-145) — film height coupled to the paper tooth,
+  // ±1/±2 px wide-mixed diffuse normals, 8-direction groove occlusion at
+  // radii 3/7 px, then the study's directional shade, cavity and clamp band.
+  // uFlat keeps its shipped meaning: a region pick (uFlat 1) skips the block
+  // and the sheet renders unshaded.
+  float shade = 1.0;
+  float occ = 0.0;
+  vec3 nSurf = vec3(0.0, 0.0, 1.0);
+  if (uFlat < 0.5){
+    vec3 L = normalize(vec3(
+      cos(uLightElevation) * cos(uLightAzimuth),
+      cos(uLightElevation) * sin(uLightAzimuth),
+      sin(uLightElevation)));
+    float hL1 = solidSurf(${reliefAt('uv - vec2(uTexel.x, 0.0)')}, texture(uPaper, uv - vec2(uTexel.x, 0.0)).g);
+    float hR1 = solidSurf(${reliefAt('uv + vec2(uTexel.x, 0.0)')}, texture(uPaper, uv + vec2(uTexel.x, 0.0)).g);
+    float hD1 = solidSurf(${reliefAt('uv - vec2(0.0, uTexel.y)')}, texture(uPaper, uv - vec2(0.0, uTexel.y)).g);
+    float hU1 = solidSurf(${reliefAt('uv + vec2(0.0, uTexel.y)')}, texture(uPaper, uv + vec2(0.0, uTexel.y)).g);
+    float hL2 = solidSurf(${reliefAt('uv - vec2(2.0 * uTexel.x, 0.0)')}, texture(uPaper, uv - vec2(2.0 * uTexel.x, 0.0)).g);
+    float hR2 = solidSurf(${reliefAt('uv + vec2(2.0 * uTexel.x, 0.0)')}, texture(uPaper, uv + vec2(2.0 * uTexel.x, 0.0)).g);
+    float hD2 = solidSurf(${reliefAt('uv - vec2(0.0, 2.0 * uTexel.y)')}, texture(uPaper, uv - vec2(0.0, 2.0 * uTexel.y)).g);
+    float hU2 = solidSurf(${reliefAt('uv + vec2(0.0, 2.0 * uTexel.y)')}, texture(uPaper, uv + vec2(0.0, 2.0 * uTexel.y)).g);
+    // s01 widens the diffuse normal so pixel grain does not punch dark holes
+    // while the several-pixel bristle ridges keep their full slope.
+    float dx1 = (hL1 - hR1) * 0.5;
+    float dy1 = (hD1 - hU1) * 0.5;
+    float dx2 = (hL2 - hR2) * 0.25;
+    float dy2 = (hD2 - hU2) * 0.25;
+    nSurf = normalize(vec3(dx1 * 1.2, dy1 * 1.2, 1.0));
+    vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * 1.8, mix(dy1, dy2, 0.8) * 1.8, 1.0));
+    // Groove / contact occlusion (s02 Look 2): how far nearby paint rises
+    // above this point within 3 to 7 px, neighbours toward the light weighted
+    // most — 8 directions, two radii, weight j = 1:0.5.
+    float center = solidPaint(${reliefAt('uv')});
+    vec2 ld = normalize(vec2(L.x, L.y) + vec2(1e-5));
+    float gsum = 0.0;
+    float gtotal = 0.0;
+    for (int k = 0; k < 8; k++){
+      float ang = float(k) * 0.785398;
+      vec2 d = vec2(cos(ang), sin(ang));
+      float bias = max(0.05, 0.35 + 0.65 * dot(d, ld));
+      for (int j = 1; j <= 2; j++){
+        float rr = j == 1 ? 3.0 : 7.0;
+        float w = bias / float(j);
+        gsum += w * clamp((solidPaint(${reliefAt('uv + d * (rr * uTexel)')}) - center) / rr, 0.0, 1.0);
+        gtotal += w;
+      }
+    }
+    occ = gsum / max(gtotal, 1e-4);
+    float diff = max(0.0, dot(nd, L));
+    shade = 1.0 + 0.7 * (diff - L.z);
+    shade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);
+    shade = clamp(shade, 0.55, 1.45);
+  }`
+    : `  // Phase 64 (MED-15): light the paint thickness field. One document texel of
+  // central difference — the same law paperLightFS uses — so the gradient is
+  // fixed in document space and cannot crawl under zoom or pan. A texel with
+  // no thickness casts no shade. A flat field tilts the normal to (0, 0, 1),
+  // where dot(n, L) - L.z is exactly 0 at any intensity: the emboss is a
+  // gradient term, never a flat multiply.
+  float shade = 1.0;
+  {
+    float c = ${reliefAt('uv')};
+    if (c > 0.0){
+      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
+      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
+      vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
+      vec3 L = normalize(vec3(
+        cos(uLightElevation) * cos(uLightAzimuth),
+        cos(uLightElevation) * sin(uLightAzimuth),
+        sin(uLightElevation)));
+      float litDelta = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN;
+      // 261128-fm3: a view-fixed Blinn sheen on the SAME emboss block. H is the
+      // one CPU-built half-vector and the five relief taps above are reused, so
+      // the term costs one smoothstep, two pows and a few mults — no new fetch.
+      // Identity is EXACT: a flat field gives n = (0,0,1), so dot(n, uSpecHalf)
+      // is uSpecHalf.z bit-exactly and both pow operands are one evaluation
+      // whose difference is 0 — the same zero-gradient subtraction litDelta
+      // performs with dot(n, L) - L.z. The intensity and bump multiply (never
+      // offset), the shared (1.0 - uFlat) gate applies to the sum, and a texel
+      // with zero thickness never enters this block.
+      // The subtraction is AFTER the exponent deliberately: the literal
+      // max(dot(n, H) - H.z, 0.0) cannot carry a 16th-power gloss (a crest
+      // delta of at most ~0.2 raised to 16 is ~1e-12 and the sheen would never
+      // render). pow(H.z, g) is NOT precomputed on the CPU: GPU and CPU pow can
+      // differ by one ulp and would break the exact flat-field zero.
+      // Accepted: folded into the ONE shade, the sheen LIFTS pigment /
+      // transmittance and cannot exceed the fond in the multiply compositor; a
+      // true additive white glint is out of scope. The alpha is never scaled.
+      float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
+      float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
+        max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
+      shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
+    }
+  }`;
+  // Solid Bristle Q2: the study's self-shadow tint (renderer.js:126-134), in
+  // the engine's transmittance space — a shaded paint deepens in its OWN hue;
+  // crests (shade >= 1) keep the shipped lit line untouched.
+  const hueTint = surface
+    ? `
+  // Solid Bristle Q2 (261206-dui): shaded paint deepens in its own hue
+  // instead of going grey — the study's per-channel power (renderer.js:126-134),
+  // applied below shade 1 only.
+  if (shade < 1.0){
+    vec3 hueT = tSrgb / max(max(tSrgb.r, max(tSrgb.g, tSrgb.b)), 1e-4);
+    float chromaT = 1.0 - min(hueT.r, min(hueT.g, hueT.b));
+    lit = vec3(tMin) + (tSrgb - vec3(tMin)) * pow(vec3(shade), vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT));
+  }`
+    : '';
+  // Solid Bristle Q2: the study's paper tint and paper shade (renderer.js:139-141).
+  // At uFlat 1 the paper keeps its shipped tint (the region-pick path).
+  const paperTint = surface
+    ? `
+  // Solid Bristle Q2 (261206-dui): the support keeps its own paper colour
+  // (0.976 + 0.035 * tooth) touched by the paint's shade at its foot — the
+  // study's paperShade (renderer.js:139-141), gated off by uFlat.
+  paperCol *= mix(1.0, (0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ), 1.0 - uFlat);
+`
+    : '';
+  // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
+  // (renderer.js:136-144) on the SHIPPED half-vector, additive over paint
+  // coverage only.
+  const glint = surface
+    ? `
+  // Solid Bristle Q2 (261206-dui): the study's flat-paper-subtracted Blinn
+  // glint (renderer.js:136-144) — 33 shine, 0.06 gloss, on the one CPU-built
+  // uSpecHalf; additive over paint coverage only and gated off by uFlat.
+  {
+    float covT = clamp(texture(uCover, uv).x, 0.0, 1.0);
+    float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));
+    col += specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
+  }`
+    : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
 ${LATERAL_WEIGHT}` : ''}
 out vec4 o;
@@ -2939,7 +3101,7 @@ vec3 desk(vec2 p){
   vec3 lin = pow(uDesk, vec3(2.2)) * (1.0 - 0.45 * contact) * (1.0 - 0.32 * ambient);
   return toSRGB(lin);
 }
-
+${surfaceHelpers}
 void main(){
   vec2 uv = (gl_FragCoord.xy - uView.xy) / uView.zw;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0){
@@ -2985,47 +3147,7 @@ ${layerMix}
   float tr;
 ${displayBasisGLSL()}
 
-  // Phase 64 (MED-15): light the paint thickness field. One document texel of
-  // central difference — the same law paperLightFS uses — so the gradient is
-  // fixed in document space and cannot crawl under zoom or pan. A texel with
-  // no thickness casts no shade. A flat field tilts the normal to (0, 0, 1),
-  // where dot(n, L) - L.z is exactly 0 at any intensity: the emboss is a
-  // gradient term, never a flat multiply.
-  float shade = 1.0;
-  {
-    float c = ${reliefAt('uv')};
-    if (c > 0.0){
-      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
-      vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
-      vec3 L = normalize(vec3(
-        cos(uLightElevation) * cos(uLightAzimuth),
-        cos(uLightElevation) * sin(uLightAzimuth),
-        sin(uLightElevation)));
-      float litDelta = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN;
-      // 261128-fm3: a view-fixed Blinn sheen on the SAME emboss block. H is the
-      // one CPU-built half-vector and the five relief taps above are reused, so
-      // the term costs one smoothstep, two pows and a few mults — no new fetch.
-      // Identity is EXACT: a flat field gives n = (0,0,1), so dot(n, uSpecHalf)
-      // is uSpecHalf.z bit-exactly and both pow operands are one evaluation
-      // whose difference is 0 — the same zero-gradient subtraction litDelta
-      // performs with dot(n, L) - L.z. The intensity and bump multiply (never
-      // offset), the shared (1.0 - uFlat) gate applies to the sum, and a texel
-      // with zero thickness never enters this block.
-      // The subtraction is AFTER the exponent deliberately: the literal
-      // max(dot(n, H) - H.z, 0.0) cannot carry a 16th-power gloss (a crest
-      // delta of at most ~0.2 raised to 16 is ~1e-12 and the sheen would never
-      // render). pow(H.z, g) is NOT precomputed on the CPU: GPU and CPU pow can
-      // differ by one ulp and would break the exact flat-field zero.
-      // Accepted: folded into the ONE shade, the sheen LIFTS pigment /
-      // transmittance and cannot exceed the fond in the multiply compositor; a
-      // true additive white glint is out of scope. The alpha is never scaled.
-      float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
-      float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
-        max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
-      shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
-    }
-  }
+${embossBlock}
 
   // Phase 64: ONE shading law for every mode. The live compositor layer
   // (mode 4) shades in PIGMENT space — the pigment colour scales, the alpha
@@ -3038,7 +3160,7 @@ ${displayBasisGLSL()}
   vec3 tSrgb = toSRGB(rgb);
   float tMin = min(min(tSrgb.r, tSrgb.g), tSrgb.b);
   vec3 lit = vec3(tMin) + (tSrgb - vec3(tMin)) * shade;
-
+${hueTint}
   if (uMode == 4){
     // PIGMENT ALPHA (compositor display, 2026-10-26 round 2). The same
     // transmittance as mode 2, re-expressed as straight-alpha pigment so the
@@ -3100,7 +3222,7 @@ ${displayBasisGLSL()}
 
   // Paper: the sheet's tint, lit relief, fibre mottling and flecks (linear light).
   vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);
-  // On screen, a reference image shows through the paper, under the paint.
+${paperTint}  // On screen, a reference image shows through the paper, under the paint.
   if (uMode == 0 && uRefOpacity > 0.0){
     vec2 ruv = (uv - uRefRect.xy) / uRefRect.zw;
     if (ruv.x >= 0.0 && ruv.y >= 0.0 && ruv.x <= 1.0 && ruv.y <= 1.0){
@@ -3113,7 +3235,7 @@ ${displayBasisGLSL()}
   // transmittance exactly, so a relief-free sheet stays byte-identical.
   vec3 litLinear = shade == 1.0 ? rgb : fromSRGB(lit);
   vec3 col = litLinear * paperCol;
-
+${glint}
   // Wet paper reads darker and slightly cool.
   float ws = uMode == 3 ? 0.0 : smoothstep(0.02, 0.7, texture(uWet, uv).x) * (1.0 - uFlat);
   col *= vec3(1.0) - ws * vec3(0.12, 0.11, 0.08);
@@ -3142,6 +3264,21 @@ export const displayFS = displaySource(false);
  * bound by an export.
  */
 export const displayLayerFS = displaySource(true);
+
+/**
+ * Solid Bristle Q2 (261206-dui): the spike-012 study surface, bound only while
+ * the sheet's `surfaceLaw` is set (the first bristle-solid stroke). Declares
+ * the SAME samplers and uniforms as displayFS — paper.g rides the existing
+ * uPaper unit and the study constants are baked into the generated text, so
+ * drawDisplay binds it exactly like the shipped program.
+ */
+export const displaySurfaceFS = displaySource(false, true);
+
+/**
+ * The study surface over the live Edge layer — the same four-way pick in
+ * Engine.drawDisplay: surfaceLaw × layerLive.
+ */
+export const displaySurfaceLayerFS = displaySource(true, true);
 
 // ============================================================
 //  Spec 11 — the NEUTRAL gather consumers (the identity gate).

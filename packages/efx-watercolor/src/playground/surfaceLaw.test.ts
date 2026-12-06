@@ -322,7 +322,7 @@ describe('the sheet-sticky surfaceLaw flag (261206-dui)', () => {
   it('captures and restores it with the sheet (an adopted bake sheet keeps the law)', () => {
     const capture = sliceBetween(ENGINE, 'captureSheet(): SheetSnapshot {', 'restoreSheet(s: SheetSnapshot): boolean {')
     expectContains(capture, 'surfaceLaw: this.surfaceLaw,')
-    const restore = sliceBetween(ENGINE, 'restoreSheet(s: SheetSnapshot): boolean {', '/** Replace the painting with a saved one. History starts afresh. */')
+    const restore = sliceBetween(ENGINE, 'restoreSheet(s: SheetSnapshot): boolean {', 'restore(s: DocumentSnapshot) {')
     expectContains(restore, 'this.surfaceLaw = s.surfaceLaw;')
   })
 
