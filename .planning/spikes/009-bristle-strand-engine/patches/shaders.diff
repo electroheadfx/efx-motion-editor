@@ -1,0 +1,397 @@
+--- packages/efx-watercolor/src/playground/shaders.ts	2026-12-03 14:29:05
++++ .planning/spikes/009-bristle-strand-engine/workbench/src/playground/shaders.ts	2026-12-03 16:27:35
+@@ -1048,7 +1048,121 @@
+ //  The rest of the program is the same text in both variants, so they can
+ //  never drift.
+ // ============================================================
+-export function bristleGatherSource(extended: boolean): string {
++export function bristleGatherSource(extended: boolean, probe = false): string {
++  // Spike 009 probe: emitted ONLY into the probe programs. The shipped
++  // neutral/extended sources below are byte-identical to the pre-change text
++  // (probe = false), so every existing stroke, and the neutral identity gate,
++  // still compile the shipped expressions verbatim.
++  const PROBE_STRAND_UNIFORMS = `// Spike 009 probe — the per-clump strand field. A clump is a contiguous
++// group of the SAME carrier rows the gather reads; its identity is the clump
++// index, its along coordinate is the pixel's dab-invariant arc length, its
++// density is uProbeStrandCount across the brush, and its cross-section is
++// uProbeStrandFill of the clump pitch. Emitted only into probe programs.
++uniform float uProbeStrandOn;
++uniform float uProbeStrandCount;
++uniform float uProbeStrandFill;
++uniform float uProbeStrandWander;
++uniform float uProbeStrandWanderLen;
++uniform float uProbeStrandStart;
++uniform float uProbeStrandRamp;
++uniform float uProbeStrandSeed;
++uniform float uProbeStrandSolid;
++// 009b: within-clump hair lane (depth 0..1, pitch share of the clump pitch),
++// the profile rim start (0.92 shipped), the valley floor between clumps
++// (0 = open paper), and the end-stagger amplitude.
++uniform float uProbeStrandHair;
++uniform float uProbeStrandHairPitch;
++uniform float uProbeStrandEdge;
++uniform float uProbeStrandValley;
++uniform float uProbeStrandEnd;
++`;
++  const PROBE_STRAND_FUNCS = `// Spike 009 probe — the strand field. ONE clump = a contiguous group of the
++// existing bristle lattice (identity is the clump's centre carrier row, so
++// load, pickup and pigment ride the SAME reservoirs the shipped gather
++// consumes; no new state and no new RNG). The along coordinate is the
++// pixel's dab-invariant arc length in half-widths (spike 008's minus form):
++//   s = (uAlongPx - q.y * uHalfWidthPx) / uHalfWidthPx
++// The across profile is a smooth bump of half-width fill*pitch; the union of
++// the three nearest clumps leaves paper valleys and MERGES where neighbouring
++// centres converge. Each clump has its own along wander (two seeded sines), a
++// staggered start ramp, and its carrier load.
++float strandHash(float c, float k){
++  // hash21 truncates to integer cells: a 0..1 seed must be scaled into the
++  // cell (0.37 and 0.73 otherwise truncate to the same value). 256 steps is
++  // the recorded seed's own resolution; the field is exact on re-bake.
++  return hash21(vec2(c, floor(uProbeStrandSeed * 256.0 + k)));
++}
++float strandPitch(){
++  return 2.0 / max(uProbeStrandCount, 1.0);
++}
++float strandCentre(float c, float s){
++  float pitch = strandPitch();
++  float base = -1.0 + (c + 0.5) * pitch;
++  float jitter = (strandHash(c, 11.0) - 0.5) * pitch * 0.24;
++  float p1 = strandHash(c, 31.0);
++  float p2 = strandHash(c, 47.0);
++  float L = max(uProbeStrandWanderLen, 0.5);
++  float w = 0.62 * sin(6.2831853 * (s / L + p1))
++          + 0.38 * sin(6.2831853 * (s / (L * 0.57) + p2));
++  return base + jitter + uProbeStrandWander * w;
++}
++float strandProfile(float across, float c, float s){
++  float pitch = strandPitch();
++  float halfW = max(0.5 * pitch * uProbeStrandFill * (0.95 + 0.10 * strandHash(c, 59.0)), 1e-4);
++  float u = abs((across - strandCentre(c, s)) / halfW);
++  // 009b: the rim start is a control. The reference valleys are ~2 px on a
++  // 15 px ink run (a near-solid body); 0.92 leaves a wide feather, 0.95-0.97
++  // closes it while keeping a soft edge.
++  return 1.0 - smoothstep(clamp(uProbeStrandEdge, 0.5, 0.999), 1.0, u);
++}
++// 009b — the within-clump HAIR lane. A real clump is a bundle: the reference
++// ribbons carry fine longitudinal striations inside a continuous deposit.
++// The lane rides the clump centre, so it merges and splits with it; the slow
++// along drift keeps it from reading as a printed grid. It is a FILM/HEIGHT
++// modulation, never a cover factor (the 2026-11-28 transparency bug).
++float strandHair(float across, float c, float s){
++  if (uProbeStrandHair <= 0.001) return 1.0;
++  float pitch = strandPitch();
++  float hp = max(pitch * uProbeStrandHairPitch, 1e-4);
++  float phase = strandHash(c, 131.0);
++  float u = (across - strandCentre(c, s)) / hp + phase + s * 0.017;
++  float v = 0.5 + 0.5 * sin(6.2831853 * u);
++  float lane = smoothstep(0.55, 0.95, v);
++  return 1.0 - uProbeStrandHair * lane;
++}
++float strandBody(float across, float s, float n){
++  float pitch = strandPitch();
++  int c0 = int(floor((across + 1.0) / pitch));
++  float body = 0.0;
++  float presence = 0.0;
++  float loadMax = 0.0;
++  for (int o = -1; o <= 1; o++){
++    int c = c0 + o;
++    if (c < 0 || c >= int(uProbeStrandCount + 0.5)) continue;
++    float cf = float(c);
++    float prof = strandProfile(across, cf, s);
++    // The fibre's own tip: a staggered start with its own ramp length.
++    float start = strandHash(cf, 73.0) * uProbeStrandStart;
++    float ramp = max(uProbeStrandRamp * (0.6 + 0.8 * strandHash(cf, 89.0)), 1e-3);
++    float s0 = smoothstep(start, start + ramp, s);
++    // Per-strand load: the carrier row at the clump's centre. Pickup and
++    // value jitter are already inside that reservoir.
++    int idx = int(clamp(floor((cf + 0.5) * n / max(uProbeStrandCount, 1.0)), 0.0, n - 1.0));
++    float load = bristleTex(uState, idx).x;
++    float l = clamp(load * 1.5, 0.0, 1.0);
++    presence = max(presence, s0);
++    loadMax = max(loadMax, l);
++    body = max(body, prof * s0 * l);
++  }
++  // 009b — the VALLEY FLOOR. The 007 reference is a mostly solid deposit:
++  // mid-body paper 0.010 with 1-3 px bright lines, not open valleys. The
++  // floor keeps the body continuous between clumps; the clump identity then
++  // lives in the HEIGHT (relief/sheen) and the hair lanes, and the floor is
++  // gated by the clumps' own staggered starts/load so the tips stay real.
++  return max(body, uProbeStrandValley * presence * loadMax);
++}
++`;
++
+   // The law fragments live INSIDE the generator — one source, two variants.
+ // Spec 11 — the law's uniforms, declared ONLY by the extended variant.
+   const FEATHER_LAW_UNIFORMS = `// Spec 11 (feather noise): the artist's two knobs. The falloff reuses the
+@@ -1296,6 +1410,7 @@
+ // trailing half. Its cap must fade BOTH halves; a running dab (0) keeps the
+ // leading-only cap so overlapping dabs never thin the stroke's core.
+ uniform float uEndCap;
++${probe ? PROBE_STRAND_UNIFORMS : ''}
+ 
+ // The tip mask, sampled in the SAME rotated tip space footprintMask
+ // (FOOTPRINT_MASK) uses: the aspect squash, the recorded rotation, the
+@@ -1456,12 +1571,13 @@
+   return (1.0 - uFiberLine * (1.0 - hLine)) * (1.0 - uFiberCell * (1.0 - hCell));
+ }
+ 
++${probe ? PROBE_STRAND_FUNCS : ''}
+ struct Gathered {
+   vec4 cA;                   // carried absorbance 0..3
+   vec3 cB;                   // carried absorbance 4..6
+   float alpha;               // carried layer alpha
+   float coverage;            // §4.4-thresholded body, 0..1
+-  int nearest;               // the gathered centre bristle
++${probe ? '  float strandH;             // spike 009 probe: the smooth strand height\n  float strandHairF;         // spike 009b probe: the within-clump hair lane\n' : ''}  int nearest;               // the gathered centre bristle
+ };
+ 
+ Gathered gatherBristle(vec2 uv){
+@@ -1470,7 +1586,7 @@
+   g.cB = vec3(0.0);
+   g.alpha = 0.0;
+   g.coverage = 0.0;
+-  g.nearest = 0;
++${probe ? '  g.strandH = 0.0;\n  g.strandHairF = 1.0;\n' : ''}  g.nearest = 0;
+   vec2 p = uv - uPoint;
+   p.x *= uSheetAspect;
+   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+@@ -1536,8 +1652,25 @@
+     g.cB += ink * pb.rgb;
+     g.alpha += ink * pb.a;
+   }
+-  if (inkSum <= 1e-4) return g;
+-  g.cA /= inkSum;
++${probe ? `  if (inkSum <= 1e-4) {
++    // The strand arm reads its colour from the clump's own carrier row: a
++    // clump is wider than one bristle, so its smooth profile can cover a
++    // pixel the five fine bristle profiles miss. The reservoir is the SAME
++    // one the carrier updates — identity, load, pickup and pigment included.
++    float pitch = strandPitch();
++    int c = int(clamp(floor((across + 1.0) / pitch), 0.0, uProbeStrandCount - 1.0));
++    int idx = int(clamp(floor((float(c) + 0.5) * float(count) / max(uProbeStrandCount, 1.0)), 0.0, float(count - 1)));
++    vec4 pa = bristleTex(uPaintA, idx);
++    vec4 pb = bristleTex(uPaintB, idx);
++    g.cA = pa;
++    g.cB = pb.rgb;
++    g.alpha = pb.a;
++    g.nearest = idx;
++    inkSum = 1.0;
++    profileSum = 1.0;
++  }
++` : `  if (inkSum <= 1e-4) return g;
++`}  g.cA /= inkSum;
+   g.cB /= inkSum;
+   g.alpha /= inkSum;
+ 
+@@ -1554,7 +1687,25 @@
+   float presence = min(profileSum / 0.5, 1.0);
+   float local = inkSum / max(profileSum, 0.5);
+   float body = mix(wide / 5.0 * presence, local, uHairs);
+-
++${probe ? `  if (uProbeStrandOn > 0.5) {
++    // The strand field replaces the contiguous body: the union of the clump
++    // profiles IS the mark's silhouette, so the valleys between clumps are
++    // open paper and two converging clumps merge into one wider ribbon.
++    float hwS = max(uHalfWidthPx, 1.0);
++    float sArc = (uAlongPx - q.y * hwS) / hwS;
++    body = strandBody(across, sArc, float(count));
++    if (uProbeStrandHair > 0.001) {
++      float pitchH = strandPitch();
++      int cH = int(clamp(floor((across + 1.0) / pitchH), 0.0, uProbeStrandCount - 1.0));
++      g.strandHairF = strandHair(across, float(cH), sArc);
++      // A hair is a thinner film of the SAME paint: the FILM takes it, the
++      // cover never does (the 2026-11-28 transparency rule).
++      float film = mix(1.0, g.strandHairF, 0.35);
++      g.cA *= film;
++      g.cB *= film;
++    }
++  }
++` : ''}
+   // §4.4 / §5.5: the paper threshold, biased at the rim. uGrain is §6's
+   // BRISTLE_GRAIN (1.2) — the paper-tooth scale, never Brush.grain.
+   float lateral = abs(across);
+@@ -1580,7 +1731,7 @@
+   float featherStart = uFeatherEdge * (1.0 - mix(uFeatherMin, uFeatherReach, uFeather));
+   float featherShift = uFeather * uFeatherShift * smoothstep(featherStart, uFeatherEdge, lateral);
+ ${extended ? FEATHER_LAW_BODY : ''}  float threshold = uGrain * (1.0 - height) - 0.25 + featherShift;
+-  // 2026-11-23 (the acrylic end-block debug): the stroke's TAKEOFF. A stroke
++${probe ? '  // Probe: a fibre deposit is solid paint, not a paper-tooth wash. Solid 1\n  // lowers the threshold so the ribbon interior prints; the profile ramp and\n  // the softness band still shape the rim.\n  threshold *= (1.0 - 0.55 * uProbeStrandSolid);\n' : ''}  // 2026-11-23 (the acrylic end-block debug): the stroke's TAKEOFF. A stroke
+   // ends on its last RUNNING dab's leading half — every earlier dab's leading
+   // rect is repainted by the dabs ahead, so the frontier that survives is
+   // exactly the band no later dab covers. The along cap below fades DEPTH,
+@@ -1603,7 +1754,17 @@
+   // a full-pressure body (1.0·0.97) against the paper's -0.25 floor, so the
+   // last half width is specks and paper on every path, never a wall.
+   float takeoff = smoothstep(0.45, 1.05, -q.y);
+-  threshold += takeoff * (0.3 + 0.7 * uPressure) * uTakeoffShift;
++${probe ? `  // Spike 009 probe: per-clump END stagger. Each fibre's takeoff frontier
++  // sits at its own leading position, so the stroke's exposed end dissolves
++  // into staggered ribbon tips instead of one hard cap. Running dabs repaint
++  // their frontier; only the last exposed band keeps the stagger.
++  {
++    float pitchE = strandPitch();
++    int cE = int(clamp(floor((across + 1.0) / pitchE), 0.0, uProbeStrandCount - 1.0));
++    float off = (strandHash(float(cE), 103.0) - 0.5) * uProbeStrandEnd;
++    takeoff = smoothstep(0.45 + off, 1.05 + off, -q.y);
++  }
++` : ''}  threshold += takeoff * (0.3 + 0.7 * uPressure) * uTakeoffShift;
+   float dryEdge = mix(1.0, uDryEdge, smoothstep(0.3, 1.05, lateral));
+   // Studio Feather (artist's rulings 2026-11-19, revised 2026-11-20, then the
+   // 2026-11-20 white-seam ruling and the 2026-11-22 pale-line rows): Feather
+@@ -1715,7 +1876,16 @@
+   // left where a pressure release ended a sweep — no later dab ever repaints
+   // it, so it survives as a lighter stripe under the next stroke. The START
+   // cap keeps the shipped film fade (its zone IS repainted by the dabs ahead).
+-  float filmFade = mix(featherFade, 1.0, uEndCap);
++${probe ? `  // Spike 009 probe: the smooth strand height (pre-threshold) is the relief
++  // source. The thresholded coverage is a near-binary field; lighting it only
++  // re-mints the 1-texel mottle spike 007 measured. The height carries the
++  // clump's cross-section so the display can read a real ribbon slope.
++  // 009b: the hair lane also shapes the HEIGHT (the relief sheen reads the
++  // bundle's own striation, not a smooth cylinder).
++  g.strandH = (uProbeStrandOn > 0.5)
++    ? body * mix(1.0, g.strandHairF, 0.45) * (0.3 + 0.7 * uPressure) * dryEdge * alongFade * trailSupport
++    : 0.0;
++` : ''}  float filmFade = mix(featherFade, 1.0, uEndCap);
+   g.coverage = inked * featherFade;
+   g.cA *= filmFade;
+   g.cB *= filmFade;
+@@ -1767,6 +1937,8 @@
+ export const BRISTLE_GATHER = bristleGatherSource(true);
+ /** The NEUTRAL gather — literally the pre-change source, byte-for-byte. */
+ export const BRISTLE_GATHER_NEUTRAL = bristleGatherSource(false);
++/** Spike 009 probe: the neutral gather with the strand field. */
++export const BRISTLE_GATHER_PROBE = bristleGatherSource(false, true);
+ 
+ // 64-22 — the ink deposit. The gathered coefficients are the carried
+ // values ALREADY in the engine's coefficient space, and the gather's
+@@ -1980,7 +2152,7 @@
+ // dark/white seam that ignored the real silhouette. Here thickness is written
+ // with the very weight the ink deposit moved by, so the lit ramp ends exactly
+ // on the edge the artist sees. A third gather consumer (D-29's delivery law).
+-export const bristleReliefFS = `${HEADER}${BRISTLE_GATHER}
++const bristleReliefBody = (G: string, probe: boolean) => `${HEADER}${G}
+ layout(location=0) out vec4 o0;
+ uniform float uAmount;       // the delivered per-dab thickness
+ void main(){
+@@ -1990,10 +2162,17 @@
+   p.x *= uSheetAspect;
+   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
+-  float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
++  ${probe ? `Gathered g = gatherBristle(vUv);
++  float a = clamp(g.coverage, 0.0, 1.0);
++  float h = clamp(g.strandH, 0.0, 1.0);
++  if (a <= 1e-3 && h <= 1e-3) discard;
++  o0 = vec4(uAmount * h);` : `float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
+   if (a <= 1e-3) discard;
+-  o0 = vec4(uAmount * a);
++  o0 = vec4(uAmount * a);`}
+ }`;
++export const bristleReliefFS = bristleReliefBody(BRISTLE_GATHER, false);
++/** Spike 009 probe: the relief on the smooth strand height. */
++export const bristleReliefProbeFS = bristleReliefBody(BRISTLE_GATHER_PROBE, true);
+ 
+ // ============================================================
+ //  64-24 (D-24) — THE TOUCH STAMP.
+@@ -2782,7 +2961,7 @@
+  * commits. The layer text is injected as empty strings into the shipped
+  * variant, so the two can never drift structurally.
+  */
+-function displaySource(layer: boolean): string {
++function displaySource(layer: boolean, probe = false): string {
+   // The layer-only samplers/uniforms. Column-aligned to the shared block.
+   const layerUniforms = layer
+     ? `
+@@ -2894,7 +3073,18 @@
+ // built ONCE per draw on the CPU (Engine.drawDisplay) and uploaded as this ONE
+ // vec3; never normalized per fragment, and no new fetch, sampler or unit.
+ uniform vec3 uSpecHalf;
+-const float EMBOSS_GAIN = 2.3;
++${probe ? `// Spike 009 probe — the strand illumination bake-off (tap + spec gate).
++uniform float uProbeStrandOn;
++uniform float uProbeReliefTap;
++uniform float uProbeSpecLo;
++uniform float uProbeSpecHi;
++uniform float uProbeSpecGain;
++// 009d: the ADDITIVE white glint. A multiplicative shade can never exceed
++// EMBOSS_SHADE_MAX (1.5) and so tops out around 50/255 on a dark blue; the
++// reference's crest is 252. The glint adds light AFTER the pigment multiply.
++uniform float uProbeSpecAdd;
++uniform float uProbeSpecGloss;
++` : ''}const float EMBOSS_GAIN = 2.3;
+ const float EMBOSS_SHADE_MAX = 1.5;
+ // 261128-fm3: the sheen's CALIBRATION START values (the artist's live UAT may
+ // retune them; the law does not change). Per-medium gloss (a matte watercolor
+@@ -2992,11 +3182,11 @@
+   // where dot(n, L) - L.z is exactly 0 at any intensity: the emboss is a
+   // gradient term, never a flat multiply.
+   float shade = 1.0;
+-  {
++${probe ? '  vec3 glintRGB = vec3(0.0);\n' : ''}  {
+     float c = ${reliefAt('uv')};
+     if (c > 0.0){
+-      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
+-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
++${probe ? '      float tap = max(uProbeReliefTap, 1.0);\n' : ''}      float l = ${reliefAt(probe ? 'uv - vec2(uTexel.x * tap, 0.0)' : 'uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt(probe ? 'uv + vec2(uTexel.x * tap, 0.0)' : 'uv + vec2(uTexel.x, 0.0)')};
++      float b = ${reliefAt(probe ? 'uv - vec2(0.0, uTexel.y * tap)' : 'uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt(probe ? 'uv + vec2(0.0, uTexel.y * tap)' : 'uv + vec2(0.0, uTexel.y)')};
+       vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
+       vec3 L = normalize(vec3(
+         cos(uLightElevation) * cos(uLightAzimuth),
+@@ -3020,11 +3210,19 @@
+       // Accepted: folded into the ONE shade, the sheen LIFTS pigment /
+       // transmittance and cannot exceed the fond in the multiply compositor; a
+       // true additive white glint is out of scope. The alpha is never scaled.
+-      float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
+-      float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
++${probe ? '      float specLo = uProbeSpecLo;\n      float specHi = uProbeSpecHi;\n      float specGain = uProbeSpecGain;\n' : ''}      float specGate = smoothstep(${probe ? 'specLo, specHi' : 'EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI'}, c);
++      float specDelta = uLightIntensity * uReliefBump * specGate * ${probe ? 'specGain' : 'EMBOSS_SPEC_GAIN'} *
+         max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
+       shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
+-    }
++${probe ? `      // 009d: the same crest shape as an ADDITIVE term. The depth gate keeps
++      // thin films from sparkling; the gloss exponent is its own uniform so a
++      // broad reference crest (6-8) and a tight glint (16+) can be compared.
++      {
++        float gloss = max(uProbeSpecGloss, 1.0);
++        float addDelta = max(pow(max(dot(n, uSpecHalf), 0.0), gloss) - pow(uSpecHalf.z, gloss), 0.0);
++        glintRGB = vec3(uProbeSpecAdd * uLightIntensity * uReliefBump * specGate * addDelta * (1.0 - uFlat));
++      }
++` : ''}    }
+   }
+ 
+   // Phase 64: ONE shading law for every mode. The live compositor layer
+@@ -3038,7 +3236,12 @@
+   vec3 tSrgb = toSRGB(rgb);
+   float tMin = min(min(tSrgb.r, tSrgb.g), tSrgb.b);
+   vec3 lit = vec3(tMin) + (tSrgb - vec3(tMin)) * shade;
+-
++${probe ? `  // 009d: the glint is additive LIGHT on the rendered transmittance. On the
++  // sheet (mode 2) it brightens the transmitted term; on paper/white (mode 0/
++  // 3) the crest can reach white. Mode 4 (live pigment alpha) keeps its
++  // multiplicative shade — a shipped law would need its own glint there.
++  lit = min(lit + glintRGB, vec3(1.0));
++` : ''}
+   if (uMode == 4){
+     // PIGMENT ALPHA (compositor display, 2026-10-26 round 2). The same
+     // transmittance as mode 2, re-expressed as straight-alpha pigment so the
+@@ -3111,7 +3314,9 @@
+   }
+   // Back to linear for the paper multiply. shade == 1 keeps the legacy linear
+   // transmittance exactly, so a relief-free sheet stays byte-identical.
+-  vec3 litLinear = shade == 1.0 ? rgb : fromSRGB(lit);
++  vec3 litLinear = ${probe
++    ? '(shade == 1.0 && all(equal(glintRGB, vec3(0.0)))) ? rgb : fromSRGB(lit)'
++    : 'shade == 1.0 ? rgb : fromSRGB(lit)'};
+   vec3 col = litLinear * paperCol;
+ 
+   // Wet paper reads darker and slightly cool.
+@@ -3134,6 +3339,8 @@
+  * layer-only insertions above all emit the empty string.
+  */
+ export const displayFS = displaySource(false);
++/** Spike 009 probe: the shipped display with the strand tap + sheen controls. */
++export const displayProbeFS = displaySource(false, true);
+ 
+ /**
+  * The LIVE compositor while an Edge stroke's layer is open (bound by

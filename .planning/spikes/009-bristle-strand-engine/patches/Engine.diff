@@ -1,0 +1,158 @@
+--- packages/efx-watercolor/src/playground/Engine.ts	2026-12-03 14:47:11
++++ .planning/spikes/009-bristle-strand-engine/workbench/src/playground/Engine.ts	2026-12-03 16:27:29
+@@ -576,6 +576,39 @@
+   equation(buf: number, mode: number): void;
+ }
+ 
++/**
++ * Spike 009 probe (workbench only) — the strand-field controls. `on` 0 makes
++ * every new uniform inert (the shipped gather/display expressions run
++ * verbatim). Not recorded state and not a shipped law: the spike's patch.
++ */
++export interface ProbeStrand {
++  on: number;
++  count: number;
++  fill: number;
++  wander: number;
++  wanderLen: number;
++  start: number;
++  ramp: number;
++  seed: number;
++  solid: number;
++  /** 009b: within-clump hair lane depth (0 = smooth clump) and pitch share. */
++  hair: number;
++  hairPitch: number;
++  /** 009b: the profile rim smoothstep start (0.92 shipped; 0.95 sharper). */
++  edge: number;
++  /** 009b: valley floor between clumps (0 = open paper; 0.55 = solid body). */
++  valley: number;
++  /** 009b: per-clump end-stagger amplitude (±0.5 × end around the frontier). */
++  end: number;
++  reliefTap: number;
++  specLo: number;
++  specHi: number;
++  specGain: number;
++  /** 009d: additive white glint gain and its gloss exponent. */
++  specAdd: number;
++  specGloss: number;
++}
++
+ export class WatercolorEngine {
+   params: Params = { ...DEFAULT_PARAMS };
+   tool: Tool = 'brush';
+@@ -670,6 +703,17 @@
+     'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
+     Program
+   > | null = null;
++  /**
++   * Spike 009 probe: the probe gather/display variants, compiled on the first
++   * strand stroke and never on a shipped path. The probe programs are the
++   * shipped neutral text with the probe gather spliced in, so the shipped
++   * programs above stay byte-identical.
++   */
++  private probeGather: Record<
++    'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
++    Program
++  > | null = null;
++  private probeDisplay: Program | null = null;
+   private canvasSize: [number, number] = [1, 1];
+   private dpr = 1;
+   private view = { x: 0, y: 0, w: 1, h: 1 };   // document placement in canvas px
+@@ -790,6 +834,23 @@
+    */
+   private bristleDisplaceSeed: [number, number] = [0, 0];
+   /**
++   * Spike 009 probe (workbench only) — the strand-field controls. Set by the
++   * probe before a stroke; every shader branch is inert at `on = 0`, and no
++   * value is recorded (this is the spike's patch, not a shipped law).
++   */
++  private probeStrand: ProbeStrand = {
++    on: 0, count: 13, fill: 0.8, wander: 0.18, wanderLen: 8,
++    start: 0.6, ramp: 0.5, seed: 0.37, solid: 1,
++    hair: 0, hairPitch: 0.35, edge: 0.92, valley: 0, end: 0.6,
++    reliefTap: 2, specLo: 0.02, specHi: 0.12, specGain: 2,
++    specAdd: 0, specGloss: 16,
++  };
++
++  /** Spike 009 probe: set the strand controls (all inert at on = 0). */
++  setProbeStrand(o: Partial<ProbeStrand>): void {
++    this.probeStrand = { ...this.probeStrand, ...o };
++  }
++  /**
+    * 261125-kvl (SPIKE 006, Spec 10) — the per-stroke stroke layer.
+    *
+    * Edge transparency is a LAYER, not a dab law: while the flag is on and the
+@@ -4320,6 +4381,19 @@
+   private gatherProgram(
+     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer',
+   ): Program {
++    // Spike 009 probe: the strand field's programs. The probe variant is the
++    // shipped neutral fragment with the probe gather spliced in; the shipped
++    // programs are never selected while the probe flag is on. (009a keeps the
++    // feather law off, so the neutral body is the correct host text.)
++    if (this.probeStrand.on > 0.5) {
++      this.probeGather ??= {
++        bristleDeposit: this.g.program(S.bristleDepositFS.replace(S.BRISTLE_GATHER, S.BRISTLE_GATHER_PROBE)),
++        bristleCover: this.g.program(S.bristleCoverFS.replace(S.BRISTLE_GATHER, S.BRISTLE_GATHER_PROBE)),
++        bristleRelief: this.g.program(S.bristleReliefProbeFS),
++        bristleCoverLayer: this.g.program(S.bristleCoverLayerFS.replace(S.BRISTLE_GATHER, S.BRISTLE_GATHER_PROBE)),
++      };
++      return this.probeGather[which];
++    }
+     if (!this.featherLawActive()) return this.programs[which]!;
+     this.gatherLaw ??= {
+       bristleDeposit: this.g.program(S.bristleDepositExtendedFS),
+@@ -4484,6 +4558,22 @@
+     gl.uniform1f(p.u.uFiberLine!, this.params.fiberLine);
+     gl.uniform1f(p.u.uFiberCell!, this.params.fiberCell);
+     gl.uniform1f(p.u.uFiberValue!, this.params.fiberValue);
++    // Spike 009 probe: the strand field's controls. Inert at uProbeStrandOn=0.
++    const ps = this.probeStrand;
++    gl.uniform1f(p.u.uProbeStrandOn!, ps.on);
++    gl.uniform1f(p.u.uProbeStrandCount!, ps.count);
++    gl.uniform1f(p.u.uProbeStrandFill!, ps.fill);
++    gl.uniform1f(p.u.uProbeStrandWander!, ps.wander);
++    gl.uniform1f(p.u.uProbeStrandWanderLen!, ps.wanderLen);
++    gl.uniform1f(p.u.uProbeStrandStart!, ps.start);
++    gl.uniform1f(p.u.uProbeStrandRamp!, ps.ramp);
++    gl.uniform1f(p.u.uProbeStrandSeed!, ps.seed);
++    gl.uniform1f(p.u.uProbeStrandSolid!, ps.solid);
++    gl.uniform1f(p.u.uProbeStrandHair!, ps.hair);
++    gl.uniform1f(p.u.uProbeStrandHairPitch!, ps.hairPitch);
++    gl.uniform1f(p.u.uProbeStrandEdge!, ps.edge);
++    gl.uniform1f(p.u.uProbeStrandValley!, ps.valley);
++    gl.uniform1f(p.u.uProbeStrandEnd!, ps.end);
+     gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
+     gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
+     // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so
+@@ -5150,7 +5240,12 @@
+     // export structurally binds the shipped program and never the layer.
+     const layerLive = target === null && this.layerOpen && this.layerInk !== null
+       && this.layerFilm !== null && this.layerRelief !== null;
+-    const p = layerLive ? this.programs.displayLayer : this.programs.display;
++    // Spike 009 probe: the strand display variant (tap + sheen controls). Off
++    // or on a live stroke layer, the shipped display program is selected.
++    const probeDisplay = this.probeStrand.on > 0.5 && !layerLive;
++    const p = layerLive ? this.programs.displayLayer
++      : probeDisplay ? (this.probeDisplay ??= this.g.program(S.displayProbeFS))
++      : this.programs.display;
+     p.bind();
+     gl.uniform1i(p.u.uInkA, g.bindTex(0, this.ink.read.tex[0]));
+     gl.uniform1i(p.u.uInkB, g.bindTex(1, this.ink.read.tex[1]));
+@@ -5209,6 +5304,16 @@
+     const lz = Math.sin(lightEl);
+     const hLen = Math.hypot(lx, ly, lz + 1);
+     gl.uniform3f(p.u.uSpecHalf, lx / hLen, ly / hLen, (lz + 1) / hLen);
++    // Spike 009 probe: the strand display controls. Inert at uProbeStrandOn=0
++    // (tap 1 and the shipped spec constants).
++    const psD = this.probeStrand;
++    gl.uniform1f(p.u.uProbeStrandOn, psD.on);
++    gl.uniform1f(p.u.uProbeReliefTap, psD.reliefTap);
++    gl.uniform1f(p.u.uProbeSpecLo, psD.specLo);
++    gl.uniform1f(p.u.uProbeSpecHi, psD.specHi);
++    gl.uniform1f(p.u.uProbeSpecGain, psD.specGain);
++    gl.uniform1f(p.u.uProbeSpecAdd, psD.specAdd);
++    gl.uniform1f(p.u.uProbeSpecGloss, psD.specGloss);
+     const r = this.refRect;
+     gl.uniform4f(p.u.uRefRect, r.x, r.y, r.w, r.h);
+     // the shadow grows with the sheet on screen, within a range that always reads as paper on a desk

@@ -1,0 +1,193 @@
+{
+  "gate": "parity",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "sheet": 512,
+  "runs": [
+    {
+      "label": "candidate · strand · sheet path",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "453a0ab8",
+        "white": "42fc89cd",
+        "relief": "40a876d3",
+        "cover": "3561657f"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 1,
+          "y0": 131,
+          "x1": 442,
+          "y1": 258
+        },
+        "core": {
+          "x0": 36,
+          "x1": 407,
+          "y0": 156,
+          "y1": 233
+        },
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.4865,
+          "columnCv": 0.2776
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 6,
+          "ridgePitch": 12.83,
+          "paperFraction": 0.156
+        },
+        "taper": {
+          "bodyWidth": 117.33,
+          "startWidth": 9.75,
+          "endWidth": 33.38,
+          "startRatio": 0.083,
+          "endRatio": 0.284
+        },
+        "merge": {
+          "ribbonCountMedian": 6,
+          "ribbonCountMin": 3,
+          "ribbonCountMax": 18,
+          "belowMedianFraction": 0.294
+        },
+        "sheen": {
+          "lumaP5": 56,
+          "lumaP50": 74,
+          "lumaP95": 255,
+          "lumaMax": 255,
+          "shadeMean": 3.667,
+          "shadeP95": 20,
+          "shadeP999": 39.33,
+          "shadeMax": 49
+        },
+        "relief": {
+          "peak": 0.2286,
+          "allMax": 0.2286,
+          "allSum": 4922.8
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.02947656039533944,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170842075193749
+        }
+      },
+      "cost": {
+        "draws": 1825,
+        "texels": 78301054,
+        "targets": 4,
+        "targetBytes": 4194304
+      },
+      "elapsedMs": 126,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.02947656039533944,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170842075193749
+      }
+    },
+    {
+      "label": "candidate · strand · stroke layer (edgeFade .001)",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "33dd4624",
+        "white": "835ccc11",
+        "relief": "5e84214e",
+        "cover": "7cc612b6"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 1,
+          "y0": 131,
+          "x1": 442,
+          "y1": 258
+        },
+        "core": {
+          "x0": 36,
+          "x1": 407,
+          "y0": 156,
+          "y1": 233
+        },
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.4917,
+          "columnCv": 0.281
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 6,
+          "ridgePitch": 12.83,
+          "paperFraction": 0.161
+        },
+        "taper": {
+          "bodyWidth": 117.12,
+          "startWidth": 7.13,
+          "endWidth": 30.13,
+          "startRatio": 0.061,
+          "endRatio": 0.257
+        },
+        "merge": {
+          "ribbonCountMedian": 6,
+          "ribbonCountMin": 3,
+          "ribbonCountMax": 17,
+          "belowMedianFraction": 0.302
+        },
+        "sheen": {
+          "lumaP5": 62,
+          "lumaP50": 81,
+          "lumaP95": 255,
+          "lumaMax": 255,
+          "shadeMean": 3.667,
+          "shadeP95": 20.67,
+          "shadeP999": 40,
+          "shadeMax": 49.67
+        },
+        "relief": {
+          "peak": 0.2114,
+          "allMax": 0.2114,
+          "allSum": 4511.7
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.02947656039533944,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170842075193749
+        }
+      },
+      "cost": {
+        "draws": 1681,
+        "texels": 72708046,
+        "targets": 9,
+        "targetBytes": 14680064
+      },
+      "elapsedMs": 103.7,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.02947656039533944,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170842075193749
+      }
+    }
+  ],
+  "parity": {
+    "equalDigests": false,
+    "scaleDark": 0.9657,
+    "whiteNormMax": 59.73,
+    "whiteNormP95": 3.62,
+    "whiteOver2": 3266,
+    "whiteTexels": 43369,
+    "reliefScale": 0.9245,
+    "reliefNormMax": 14.482,
+    "reliefNormP95": 1.935,
+    "reliefNormP999": 12.249
+  }
+}

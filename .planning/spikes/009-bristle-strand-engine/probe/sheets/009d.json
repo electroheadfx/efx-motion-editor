@@ -1,0 +1,71 @@
+{
+  "title": "Spike 009d — additive strand sheen",
+  "lede": "The 009b geometry (solid body, clump height valleys, hair lanes) lit three ways at the same tap: the shipped multiplicative sheen (control), a probe-only ADDITIVE white glint, and the additive glint on top of the shipped sheen. The reference's near-white crest lines (luma 252) are the target; the 009a multiplicative shade tops out near 50/255 on a dark blue. The glint is probe-only and applies to display modes 2/3 (sheet/white); the live pigment-alpha mode 4 keeps the multiplicative shade. Ridge counts are window/illumination-sensitive (see the 009b sheet).",
+  "out": "results/side-by-side-009d.html",
+  "rows": [
+    {
+      "name": "Blue — illumination bake-off",
+      "cards": [
+        {
+          "label": "Reference · 007 crop",
+          "img": "reference/reference-blue.png",
+          "note": "artist reference, 684×161",
+          "metrics": { "strands": { "ridgesAcross": 13, "ridgePitch": 12.4, "paperFraction": 0.023, "paperMidBody": 0.010 }, "sheen": { "lumaP5": 31, "lumaP50": 69, "lumaP95": 252, "shadeP95": "—", "shadeMax": "—" }, "relief": { "peak": "—" }, "taper": { "startRatio": "—", "endRatio": "—" } }
+        },
+        {
+          "label": "009d control · shipped multiplicative sheen",
+          "img": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-t1-g8-z2-candidate-white.png",
+          "json": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-t1-g8-z2.json",
+          "arm": "candidate",
+          "note": "tap 1, gain 2, additive 0 — the 009b geometry under the shipped law"
+        },
+        {
+          "label": "009d A · additive glint only",
+          "img": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-t1-sg0-a4-g8-z2-candidate-white.png",
+          "json": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-t1-sg0-a4-g8-z2.json",
+          "arm": "candidate",
+          "note": "additive 4, gloss 8, multiplicative gain 0 — the isolated glint"
+        },
+        {
+          "label": "009d B · additive + shipped sheen",
+          "img": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-t1-a4-g8-z2-candidate-white.png",
+          "json": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-t1-a4-g8-z2.json",
+          "arm": "candidate",
+          "note": "additive 4, gloss 8 + multiplicative gain 2"
+        }
+      ]
+    },
+    {
+      "name": "Pink — illumination bake-off",
+      "cards": [
+        {
+          "label": "Reference · 007 crop",
+          "img": "reference/reference-pink.png",
+          "note": "artist reference, 681×134",
+          "metrics": { "strands": { "ridgesAcross": 31, "ridgePitch": 4.3, "paperFraction": 0.058, "paperMidBody": 0.008 }, "sheen": { "lumaP5": 93, "lumaP50": 144, "lumaP95": 253, "shadeP95": "—", "shadeMax": "—" }, "relief": { "peak": "—" }, "taper": { "startRatio": "—", "endRatio": "—" } }
+        },
+        {
+          "label": "009d control · shipped multiplicative sheen",
+          "img": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-t1-g8-z2-candidate-white.png",
+          "json": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-t1-g8-z2.json",
+          "arm": "candidate",
+          "note": "tap 1, gain 2, additive 0"
+        },
+        {
+          "label": "009d A · additive glint only",
+          "img": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-t1-sg0-a4-g8-z2-candidate-white.png",
+          "json": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-t1-sg0-a4-g8-z2.json",
+          "arm": "candidate",
+          "note": "additive 4, gloss 8, multiplicative gain 0"
+        },
+        {
+          "label": "009d B · additive + shipped sheen",
+          "img": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-t1-a8-g8-z2-candidate-white.png",
+          "json": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-t1-a8-g8-z2.json",
+          "arm": "candidate",
+          "note": "additive 8 (the lighter pigment needs a higher exposure), gloss 8 + multiplicative gain 2"
+        }
+      ]
+    }
+  ]
+}

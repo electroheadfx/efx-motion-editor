@@ -1,0 +1,120 @@
+--- a/workbench/src/playground/Engine.ts
++++ b/workbench/src/playground/Engine.ts
+@@ -709,35 +709,6 @@
+ const STROKE_CENTER_MAX = 4096;
+ /** The reservoir recording's fixed height (rows). Bounds the arc it can cover. */
+ const STROKE_ARC_HIST_MAX = 512;
+-/**
+- * SPIKE 010 — the brush-relative depletion distance, in BRUSH HALF-WIDTHS.
+- *
+- * The shipped carrier law measures its empty distance in SHEET HEIGHTS
+- * (`/ Math.min(this.dw, this.dh)`), so the run-out is pinned to the DOCUMENT:
+- * a wider brush on the same sheet still empties after the same document
+- * distance and therefore covers a smaller fraction of its own arc, and the
+- * painted fraction of a stroke changes with the sheet. The stroke-space
+- * carrier measures its arc in brush half-widths, so the empty distance is
+- * re-expressed in that SAME unit — the brush empties after a fixed number of
+- * its own half-widths — and the load profile along the stroke becomes
+- * invariant under BOTH sheet and brush scaling.
+- *
+- * This is the LENGTH UNIT only: the Dry and Load response curves
+- * (`dryDistance`, `loadFactor`) and the carrier fragment's own law
+- * (`uDepletion * shape.z * uTravelPx * touch * (0.35 + 0.65 * uPressure)`) are
+- * untouched, so the per-strand staggering that `loadRate` already carries —
+- * the rim dries first — is preserved. `shape.z` still supplies the spread.
+- *
+- * Value: at the calibration (Dry 50 / Load 50) the nominal distance this
+- * multiplies is `1.156`; the carrier's own per-strand factors (loadRate ~
+- * 2.1, touch x pressure ~ 0.95) then halve it, so `18` nominal half-widths
+- * puts the MEAN run-out at ~9.4 half-widths and the per-strand dropout window
+- * at ~4.4..9.0 half-widths. The accepted scene's arc is 7.09 half-widths, so
+- * the strands drop out staggered along the last third of the stroke while the
+- * slowest ones still mark the paper at the arc end: a depletion TAIL, and no
+- * hard run-out before the stroke ends.
+- */
+-const STROKE_SPACE_EMPTY_HALF_WIDTHS = 15;
+ 
+ export class WatercolorEngine {
+   params: Params = { ...DEFAULT_PARAMS };
+@@ -1170,28 +1141,6 @@
+       let sum = 0;
+       for (let i = 0; i < this.bristleCount; i += 1) sum += fromHalf(raw[(i * STROKE_ARC_HIST_MAX + r) * 4]!);
+       out.push(sum / Math.max(1, this.bristleCount));
+-    }
+-    return out;
+-  }
+-  /**
+-   * SPIKE 010 (probe-only) — the SAME recording read per bristle instead of
+-   * averaged: `out[r][i]` is bristle `i`'s load at arc `r * arcStepPx`. No new
+-   * storage — it is a second read of the texture `readProbeArcLoads` averages.
+-   * The depletion gate is a per-strand TAIL (staggered dropout), which the mean
+-   * alone cannot show.
+-   */
+-  readProbeArcLoadsByBristle(): number[][] {
+-    const hist = this.probeArcHist;
+-    const rows = this.probeArcHistRow + 1;
+-    if (!hist || rows <= 0) return [];
+-    const raw = this.g.readHalf(hist.views[2]!, STROKE_ARC_HIST_MAX, BRISTLE_CAP, 4);
+-    const out: number[][] = [];
+-    for (let r = 0; r < rows; r += 1) {
+-      const row: number[] = [];
+-      for (let i = 0; i < this.bristleCount; i += 1) {
+-        row.push(fromHalf(raw[(i * STROKE_ARC_HIST_MAX + r) * 4]!));
+-      }
+-      out.push(row);
+     }
+     return out;
+   }
+@@ -4873,20 +4822,7 @@
+     // 3.0-sheet-height tank still emptied over a long stroke / a low Load, so
+     // Dry 0 binds ZERO depletion, not a very long one. Every Dry > 0 keeps
+     // the untouched curve above.
+-    //
+-    // SPIKE 010 — BRUSH-RELATIVE depletion, flag-gated and inert at `on = 0`.
+-    // The expression below is the SHIPPED one, character for character, on the
+-    // flag-off path (a re-associated quotient would move the last ulp and
+-    // break the neutral byte-identity gate). The stroke-space branch only
+-    // changes the LENGTH UNIT of the empty distance — sheet heights become
+-    // brush half-widths — so the run-out stops scaling with the sheet and
+-    // starts scaling with the brush. See STROKE_SPACE_EMPTY_HALF_WIDTHS.
+-    const depletion = dryRate <= 0
+-      ? 0
+-      : this.probeStrokeSpace.on > 0.5
+-        ? 1 / (dryDistance * loadFactor * STROKE_SPACE_EMPTY_HALF_WIDTHS
+-          * Math.max(1, this.probeBristleHalfWidthPx))
+-        : (1 / (dryDistance * loadFactor)) / Math.min(this.dw, this.dh);
++    const depletion = dryRate <= 0 ? 0 : (1 / (dryDistance * loadFactor)) / Math.min(this.dw, this.dh);
+     gl.uniform1f(p.u.uDepletion!, depletion);
+     const c = this.pigment.coeffs;
+     gl.uniform4f(p.u.uPigmentA!, c[0]!, c[1]!, c[2]!, c[3]!);
+--- a/probe/probe.ts
++++ b/probe/probe.ts
+@@ -1291,28 +1291,6 @@
+   try {
+     const loads = (engine as unknown as { readProbeArcLoads?: () => number[] }).readProbeArcLoads?.()
+     if (loads && strokeSpace) strokeSpace.arcLoadMean = loads
+-  } catch {
+-    /* probe-only diagnostic */
+-  }
+-  // SPIKE 010 (probe-only) — the SAME recording per bristle, so the depletion
+-  // gate can be read as a per-strand TAIL (staggered dropout) and not only as
+-  // a mean. No new storage: a second read of the texture the mean averages.
+-  try {
+-    const byBristle = (engine as unknown as {
+-      readProbeArcLoadsByBristle?: () => number[][]
+-    }).readProbeArcLoadsByBristle?.()
+-    if (byBristle && byBristle.length && strokeSpace) {
+-      strokeSpace.arcLoadMin = byBristle.map(r => Math.min(...r))
+-      strokeSpace.arcLoadMax = byBristle.map(r => Math.max(...r))
+-      // The arc at which each strand's load first reaches zero — the staggered
+-      // dropout points, in document px. -1 = the strand never empties.
+-      const step = strokeSpace.arcStepPx ?? 8
+-      strokeSpace.arcDropoutPx = byBristle[0]!.map((_, i) => {
+-        const r = byBristle.findIndex(row => row[i]! <= 0)
+-        return r < 0 ? -1 : r * step
+-      })
+-      strokeSpace.arcLoadByBristle = byBristle
+-    }
+   } catch {
+     /* probe-only diagnostic */
+   }

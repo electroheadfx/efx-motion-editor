@@ -1,0 +1,72 @@
+{
+  "title": "Spike 009a — bristle-strand engine: representation bake-off",
+  "lede": "Same 007 reference strokes, same engine, same seeds. Orange frame = the artist's reference crop. Baseline = shipped Fibers trellis. Candidate = the per-clump strand field (Fibers off). Tip control = spike 008's stroke-advection field. Every arm card prints its effective config and passed its control signature; the sheet refuses to build otherwise.",
+  "out": "results/side-by-side.html",
+  "correction": "Correction (2026-12-03): the first contact sheet showed the tip control in the 008 workbench's default tipmode=dab (the shipped dab-space tip) because the 008 tip law is selected at MODULE LOAD from the page URL and the 009 runner had not forwarded tipmode=stroke. The crops below are the true stroke-advection control; every card now carries its effective config, and make-sheet.mjs aborts on a signature mismatch.",
+  "rows": [
+    {
+      "name": "Blue — the 007 reference recreation",
+      "cards": [
+        {
+          "label": "Reference · 007 crop",
+          "img": "reference/reference-blue.png",
+          "note": "artist reference, 684×161",
+          "metrics": { "strands": { "ridgesAcross": 13, "ridgePitch": 12.4, "paperFraction": 0.027 }, "sheen": { "lumaP5": 31, "lumaP50": 69, "lumaP95": 252, "shadeP95": "—", "shadeMax": "—" }, "relief": { "peak": "—" }, "taper": { "startRatio": "—", "endRatio": "—" } }
+        },
+        {
+          "label": "Baseline · shipped Fibers lanes",
+          "img": "results/refscene-baseline-blue-d0-l100-baseline-white.png",
+          "json": "results/refscene-baseline-blue-d0-l100.json",
+          "arm": "baseline",
+          "note": "the shipped lane law, 1× crop"
+        },
+        {
+          "label": "Candidate (b) · strand field",
+          "img": "results/refscene-candidate-blue-d0-l100-z2-candidate-white.png",
+          "json": "results/refscene-candidate-blue-d0-l100-z2.json",
+          "arm": "candidate",
+          "note": "per-clump field, Fibers off, 2× crop"
+        },
+        {
+          "label": "Tip control · 008 stroke advection",
+          "img": "results/refscene-tip-blue-d0-l100-z2-tip-white.png",
+          "json": "results/refscene-tip-blue-d0-l100-z2.json",
+          "arm": "tip",
+          "note": "the invalidated 008 field, module-load tipmode=stroke, 2× crop"
+        }
+      ]
+    },
+    {
+      "name": "Pink — the 007 fine-stroke recreation",
+      "cards": [
+        {
+          "label": "Reference · 007 crop",
+          "img": "reference/reference-pink.png",
+          "note": "artist reference, 681×134",
+          "metrics": { "strands": { "ridgesAcross": 31, "ridgePitch": 4.3, "paperFraction": 0.073 }, "sheen": { "lumaP5": 93, "lumaP50": 144, "lumaP95": 253, "shadeP95": "—", "shadeMax": "—" }, "relief": { "peak": "—" }, "taper": { "startRatio": "—", "endRatio": "—" } }
+        },
+        {
+          "label": "Baseline · shipped Fibers lanes",
+          "img": "results/refscene-baseline-pink-d0-l100-baseline-white.png",
+          "json": "results/refscene-baseline-pink-d0-l100.json",
+          "arm": "baseline",
+          "note": "the shipped lane law, 1× crop"
+        },
+        {
+          "label": "Candidate (b) · strand field",
+          "img": "results/refscene-candidate-pink-d0-l100-z2-candidate-white.png",
+          "json": "results/refscene-candidate-pink-d0-l100-z2.json",
+          "arm": "candidate",
+          "note": "31 clumps, Fibers off, 2× crop"
+        },
+        {
+          "label": "Tip control · 008 stroke advection",
+          "img": "results/refscene-tip-pink-d0-l100-z2-tip-white.png",
+          "json": "results/refscene-tip-pink-d0-l100-z2.json",
+          "arm": "tip",
+          "note": "the invalidated 008 field, module-load tipmode=stroke, 2× crop"
+        }
+      ]
+    }
+  ]
+}

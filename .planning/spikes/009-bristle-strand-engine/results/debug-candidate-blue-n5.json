@@ -1,0 +1,193 @@
+{
+  "gate": "debug",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "sheet": 512,
+  "runs": [
+    {
+      "label": "candidate · debug uniforms",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "98a3e0aa",
+        "white": "6a1a949c",
+        "relief": "7367a201",
+        "cover": "bd58a420"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 1,
+          "y0": 138,
+          "x1": 428,
+          "y1": 250
+        },
+        "core": {
+          "x0": 35,
+          "x1": 394,
+          "y0": 160,
+          "y1": 228
+        },
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.4467,
+          "columnCv": 0.2183
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 6,
+          "ridgePitch": 11.33,
+          "paperFraction": 0.319
+        },
+        "taper": {
+          "bodyWidth": 48.22,
+          "startWidth": 5.33,
+          "endWidth": 46.08,
+          "startRatio": 0.111,
+          "endRatio": 0.956
+        },
+        "merge": {
+          "ribbonCountMedian": 6,
+          "ribbonCountMin": 2,
+          "ribbonCountMax": 16,
+          "belowMedianFraction": 0.485
+        },
+        "sheen": {
+          "lumaP5": 57,
+          "lumaP50": 85,
+          "lumaP95": 255,
+          "lumaMax": 255,
+          "shadeMean": 2,
+          "shadeP95": 19.33,
+          "shadeP999": 40.67,
+          "shadeMax": 49
+        },
+        "relief": {
+          "peak": 0.2286,
+          "allMax": 0.2286,
+          "allSum": 3465.9
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.02947656039533944,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170842075193749
+        }
+      },
+      "cost": {
+        "draws": 1825,
+        "texels": 78301054,
+        "targets": 4,
+        "targetBytes": 4194304
+      },
+      "elapsedMs": 129.8,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.02947656039533944,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170842075193749
+      },
+      "probeUniforms": [
+        "uMode",
+        "uCount",
+        "uPoint",
+        "uAxis",
+        "uRadius",
+        "uSheetAspect",
+        "uSheet",
+        "uPressure",
+        "uGrain",
+        "uSoftness",
+        "uFeather",
+        "uFeatherReach",
+        "uFeatherEdge",
+        "uFeatherCap",
+        "uFeatherMin",
+        "uFeatherShift",
+        "uTakeoffShift",
+        "uCapGain",
+        "uDrySpeed",
+        "uDryCapFloor",
+        "uDryCapFull",
+        "uAlongPx",
+        "uStrokeDistPx",
+        "uHalfWidthPx",
+        "uStreak",
+        "uStreakLen",
+        "uStreakShare",
+        "uRimContact",
+        "uHairs",
+        "uDryEdge",
+        "uLanding",
+        "uNow",
+        "uWetSeconds",
+        "uSmear",
+        "uSmearPeriodPx",
+        "uSmearCap",
+        "uSmearSmooth",
+        "uSmearSmoothBig",
+        "uCapBlurBig",
+        "uDisplaceAmp",
+        "uDisplaceCells",
+        "uDisplaceSeed",
+        "uDisplaceRim",
+        "uFiberLine",
+        "uFiberCell",
+        "uFiberValue",
+        "uLevelA",
+        "uLevelB",
+        "uBodyFloor",
+        "uPigmentA",
+        "uPigmentB",
+        "uTipAspect",
+        "uTipRotation",
+        "uRough",
+        "uJitter",
+        "uTipMix",
+        "uTipStrokeAnchored",
+        "uTipAlongStretch",
+        "uTipStrokeAxis",
+        "uTipCurvature",
+        "uEndCap",
+        "uProbeStrandOn",
+        "uProbeStrandCount",
+        "uProbeStrandFill",
+        "uProbeStrandWander",
+        "uProbeStrandWanderLen",
+        "uProbeStrandStart",
+        "uProbeStrandRamp",
+        "uProbeStrandSeed",
+        "uProbeStrandSolid",
+        "uScatter",
+        "uPaintA",
+        "uPaintB",
+        "uState",
+        "uShape",
+        "uSnapA",
+        "uSnapB",
+        "uPrevA",
+        "uPrevB",
+        "uPrevCover",
+        "uTimes",
+        "uTip"
+      ],
+      "probeStrand": {
+        "on": 1,
+        "count": 5,
+        "fill": 0.55,
+        "wander": 0,
+        "wanderLen": 8,
+        "start": 0.6,
+        "ramp": 0.5,
+        "seed": 0.37,
+        "solid": 1,
+        "reliefTap": 2,
+        "specLo": 0.02,
+        "specHi": 0.12,
+        "specGain": 2
+      }
+    }
+  ]
+}

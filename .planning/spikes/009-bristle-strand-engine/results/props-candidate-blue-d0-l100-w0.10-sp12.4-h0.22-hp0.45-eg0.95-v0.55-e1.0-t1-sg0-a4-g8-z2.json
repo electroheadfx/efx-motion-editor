@@ -1,0 +1,345 @@
+{
+  "gate": "props",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "sheet": 512,
+  "runs": [
+    {
+      "label": "candidate · blue · strand on",
+      "flavor": "candidate",
+      "config": {
+        "flavor": "candidate",
+        "sheet": 512,
+        "sizePx": 168,
+        "brush": "bristle-acrylic",
+        "light": {
+          "azimuth": 130,
+          "elevation": 38,
+          "intensity": 1
+        },
+        "params": {
+          "water": 50,
+          "load": 100,
+          "flow": 50,
+          "bleed": 50,
+          "dry": 0,
+          "edge": 50,
+          "granulation": 50,
+          "lift": 22,
+          "viscosity": 0,
+          "body": 85,
+          "emboss": 5,
+          "feather": 0,
+          "pickup": 100,
+          "refill": 60,
+          "wetSeconds": 7,
+          "edgeFade": 0,
+          "edgeFalloff": 50,
+          "edgeBlur": 0,
+          "edgeBlurFalloff": 50,
+          "featherNoise": 20,
+          "featherFalloff": 50,
+          "fiberWarp": 0,
+          "fiberLine": 0,
+          "fiberCell": 0,
+          "fiberValue": 0
+        },
+        "scene": [
+          {
+            "color": "#16227a",
+            "mutationId": 6032385,
+            "textured": false,
+            "sizePx": 168,
+            "strand": {
+              "on": 1,
+              "count": 14,
+              "fill": 0.8,
+              "wander": 0.1,
+              "wanderLen": 6,
+              "start": 0.6,
+              "ramp": 0.5,
+              "seed": 0.37,
+              "solid": 1,
+              "hair": 0.22,
+              "hairPitch": 0.45,
+              "edge": 0.95,
+              "valley": 0.55,
+              "end": 1,
+              "reliefTap": 1,
+              "specLo": 0.02,
+              "specHi": 0.12,
+              "specGain": 0,
+              "specAdd": 4,
+              "specGloss": 8
+            }
+          }
+        ],
+        "strandPitchPx": 12.4,
+        "moduleLoad": {
+          "requested": {
+            "tipmode": "stroke",
+            "tipalong": "arc",
+            "tipwrap": "repeat",
+            "tipfilt": "off"
+          },
+          "effective": {
+            "tipmode": "stroke",
+            "tipalong": "arc",
+            "tipwrap": "repeat",
+            "tipfilt": "off"
+          },
+          "tipL": 150
+        }
+      },
+      "digests": {
+        "transparent": "ec5eefb3",
+        "white": "b38edfce",
+        "relief": "c4dcd165",
+        "cover": "f4663d55"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 1,
+          "y0": 131,
+          "x1": 442,
+          "y1": 258
+        },
+        "core": {
+          "x0": 36,
+          "x1": 407,
+          "y0": 156,
+          "y1": 233
+        },
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.622,
+          "columnCv": 0.2383
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 5,
+          "ridgePitch": 15.4,
+          "acrossPitch": 21,
+          "acrossPeak": 0.2151,
+          "paperFraction": 0.064,
+          "paperMidBody": 0.004
+        },
+        "taper": {
+          "bodyWidth": 126.75,
+          "startWidth": 9.63,
+          "endWidth": 55.25,
+          "startRatio": 0.076,
+          "endRatio": 0.436
+        },
+        "merge": {
+          "ribbonCountMedian": 5,
+          "ribbonCountMin": 1,
+          "ribbonCountMax": 18,
+          "belowMedianFraction": 0.288
+        },
+        "sheen": {
+          "lumaP5": 59,
+          "lumaP50": 75,
+          "lumaP95": 252,
+          "lumaMax": 255,
+          "shadeMean": 6.667,
+          "shadeP95": 113.33,
+          "shadeP999": 188,
+          "shadeMax": 190.33
+        },
+        "relief": {
+          "peak": 0.2286,
+          "allMax": 0.2286,
+          "allSum": 5252.9
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.02947656039533944,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170842075193749
+        }
+      },
+      "cost": {
+        "draws": 1825,
+        "texels": 78301054,
+        "targets": 4,
+        "targetBytes": 4194304
+      },
+      "dabs": 149,
+      "elapsedMs": 130.9,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.02947656039533944,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170842075193749
+      },
+      "signature": {
+        "arm": "candidate",
+        "checks": [
+          {
+            "name": "strand on",
+            "ok": true,
+            "detail": "on=1"
+          },
+          {
+            "name": "strand field present (paper < 0.35)",
+            "ok": true,
+            "detail": "paper=0.064"
+          }
+        ],
+        "passed": true
+      }
+    }
+  ],
+  "params": {
+    "water": 50,
+    "load": 100,
+    "flow": 50,
+    "bleed": 50,
+    "dry": 0,
+    "edge": 50,
+    "granulation": 50,
+    "lift": 22,
+    "viscosity": 0,
+    "body": 85,
+    "emboss": 5,
+    "feather": 0,
+    "pickup": 100,
+    "refill": 60,
+    "wetSeconds": 7,
+    "edgeFade": 0,
+    "edgeFalloff": 50,
+    "edgeBlur": 0,
+    "edgeBlurFalloff": 50,
+    "featherNoise": 20,
+    "featherFalloff": 50,
+    "fiberWarp": 0,
+    "fiberLine": 0,
+    "fiberCell": 0,
+    "fiberValue": 0
+  },
+  "config": {
+    "gate": "props",
+    "flavor": "candidate",
+    "scene": "blue",
+    "sheet": 512,
+    "sizePx": 168,
+    "brush": "bristle-acrylic",
+    "light": "default",
+    "params": {
+      "water": 50,
+      "load": 100,
+      "flow": 50,
+      "bleed": 50,
+      "dry": 0,
+      "edge": 50,
+      "granulation": 50,
+      "lift": 22,
+      "viscosity": 0,
+      "body": 85,
+      "emboss": 5,
+      "feather": 0,
+      "pickup": 100,
+      "refill": 60,
+      "wetSeconds": 7,
+      "edgeFade": 0,
+      "edgeFalloff": 50,
+      "edgeBlur": 0,
+      "edgeBlurFalloff": 50,
+      "featherNoise": 20,
+      "featherFalloff": 50,
+      "fiberWarp": 0,
+      "fiberLine": 0,
+      "fiberCell": 0,
+      "fiberValue": 0
+    },
+    "zoom": 2,
+    "crop": null,
+    "strandDefaults": {
+      "on": 1,
+      "count": 13,
+      "fill": 0.8,
+      "wander": 0.1,
+      "wanderLen": 6,
+      "start": 0.6,
+      "ramp": 0.5,
+      "seed": 0.37,
+      "solid": 1,
+      "hair": 0.22,
+      "hairPitch": 0.45,
+      "edge": 0.95,
+      "valley": 0.55,
+      "end": 1,
+      "reliefTap": 1,
+      "specLo": 0.02,
+      "specHi": 0.12,
+      "specGain": 0,
+      "specAdd": 4,
+      "specGloss": 8
+    },
+    "strandPitchPx": 12.4,
+    "moduleLoad": {
+      "requested": {
+        "tipmode": "stroke",
+        "tipalong": "arc",
+        "tipwrap": "repeat",
+        "tipfilt": "off"
+      },
+      "effective": {
+        "tipmode": "stroke",
+        "tipalong": "arc",
+        "tipwrap": "repeat",
+        "tipfilt": "off"
+      },
+      "tipL": 150
+    },
+    "requested": {
+      "gate": "props",
+      "flavor": "candidate",
+      "scene": "blue",
+      "sheet": "512",
+      "sizePx": "168",
+      "light": "default",
+      "body": "85",
+      "emboss": "5",
+      "pickup": "100",
+      "dry": "0",
+      "load": "100",
+      "warp": "0",
+      "line": "0",
+      "cell": "0",
+      "strand": "1",
+      "strandCount": "13",
+      "strandFill": "0.8",
+      "strandWander": "0.10",
+      "strandWanderLen": "6",
+      "strandStart": "0.6",
+      "strandRamp": "0.5",
+      "strandSeed": "0.37",
+      "solid": "1",
+      "edgeFade": "0",
+      "strandPitchPx": "12.4",
+      "strandHair": "0.22",
+      "strandHairPitch": "0.45",
+      "strandEdge": "0.95",
+      "strandValley": "0.55",
+      "strandEnd": "1.0",
+      "tap": "1",
+      "specLo": "0.02",
+      "specHi": "0.12",
+      "specGain": "0",
+      "specAdd": "4",
+      "specGloss": "8",
+      "tipmode": "stroke",
+      "tipalong": "arc",
+      "tipwrap": "repeat",
+      "tipfilt": "off",
+      "zoom": "2",
+      "crop": ""
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "title": "Spike 009b — density, structured hairs and taper",
+  "lede": "The 007 blue/pink scenes with the 009a control beside the 009b law: a density spawn law (clump count = size / pitch), a valley floor that keeps the body continuous (the reference's mid-body paper is 0.010, its ribbon separation is shading, not open paper), a stronger per-clump end stagger, and a within-clump hair lane that modulates FILM and HEIGHT only — never the cover. Illumination is held at the 009a multiplicative sheen; the crest lines that reveal the ribbons are the 009d round. Ridge counts are window- and illumination-sensitive: the reference blue's core count is 4 @ 24 px vs its full-crop 13 @ 12.4 px; pink is 19 @ 4.26 px (core) vs 31 @ 4.3 (full crop). The candidate/resolved numbers use the engine's core window.",
+  "out": "results/side-by-side-009b.html",
+  "rows": [
+    {
+      "name": "Blue — density + taper + hairs",
+      "cards": [
+        {
+          "label": "Reference · 007 crop",
+          "img": "reference/reference-blue.png",
+          "note": "artist reference, 684×161",
+          "metrics": { "strands": { "ridgesAcross": 13, "ridgePitch": 12.4, "paperFraction": 0.023, "paperMidBody": 0.010 }, "sheen": { "lumaP5": 31, "lumaP50": 69, "lumaP95": 252, "shadeP95": "—", "shadeMax": "—" }, "relief": { "peak": "—" }, "taper": { "startRatio": "—", "endRatio": "—" } }
+        },
+        {
+          "label": "009a candidate · open-valley strand field",
+          "img": "results/refscene-candidate-blue-d0-l100-z2-candidate-white.png",
+          "json": "results/refscene-candidate-blue-d0-l100-z2.json",
+          "arm": "candidate",
+          "note": "the reviewed 009a snapshot (13 clumps, fill 0.86, open paper valleys), 2× crop"
+        },
+        {
+          "label": "009b geometry · density + taper (no hairs)",
+          "img": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-eg0.95-v0.55-e1.0-z2-candidate-white.png",
+          "json": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-eg0.95-v0.55-e1.0-z2.json",
+          "arm": "candidate",
+          "note": "pitch law 12.4 px → 14 clumps, valley 0.55, end 1.0, 2× crop"
+        },
+        {
+          "label": "009b full · + structured hairs",
+          "img": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-z2-candidate-white.png",
+          "json": "results/props-candidate-blue-d0-l100-w0.10-sp12.4-h0.22-hp0.45-eg0.95-v0.55-e1.0-z2.json",
+          "arm": "candidate",
+          "note": "hair 0.22 at 0.45 clump-pitch, film + height only, 2× crop"
+        }
+      ]
+    },
+    {
+      "name": "Pink — fine-stroke density + taper + hairs",
+      "cards": [
+        {
+          "label": "Reference · 007 crop",
+          "img": "reference/reference-pink.png",
+          "note": "artist reference, 681×134",
+          "metrics": { "strands": { "ridgesAcross": 31, "ridgePitch": 4.3, "paperFraction": 0.058, "paperMidBody": 0.008 }, "sheen": { "lumaP5": 93, "lumaP50": 144, "lumaP95": 253, "shadeP95": "—", "shadeMax": "—" }, "relief": { "peak": "—" }, "taper": { "startRatio": "—", "endRatio": "—" } }
+        },
+        {
+          "label": "009a candidate · 31 clumps",
+          "img": "results/refscene-candidate-pink-d0-l100-z2-candidate-white.png",
+          "json": "results/refscene-candidate-pink-d0-l100-z2.json",
+          "arm": "candidate",
+          "note": "the reviewed 009a snapshot (fill 0.86, open valleys), 2× crop"
+        },
+        {
+          "label": "009b geometry · density + taper (no hairs)",
+          "img": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-eg0.95-v0.5-e1.0-z2-candidate-white.png",
+          "json": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-eg0.95-v0.5-e1.0-z2.json",
+          "arm": "candidate",
+          "note": "pitch law 4.3 px → 39 clumps, valley 0.5, end 1.0, 2× crop"
+        },
+        {
+          "label": "009b full · + structured hairs",
+          "img": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-z2-candidate-white.png",
+          "json": "results/props-candidate-pink-d0-l100-w0.10-sp4.3-h0.22-hp0.5-eg0.95-v0.5-e1.0-z2.json",
+          "arm": "candidate",
+          "note": "hair 0.22 at 0.5 clump-pitch, film + height only, 2× crop"
+        }
+      ]
+    }
+  ]
+}

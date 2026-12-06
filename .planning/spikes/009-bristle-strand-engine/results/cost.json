@@ -1,0 +1,198 @@
+{
+  "gate": "cost",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "runs": [
+    {
+      "label": "cost 256² · baseline · 0",
+      "flavor": "baseline",
+      "digests": {
+        "transparent": "3d6770e9",
+        "white": "1ad41dd6",
+        "relief": "38b68a65",
+        "cover": "1a7f0a88"
+      },
+      "elapsedMs": 87.7,
+      "cost": {
+        "draws": 1825,
+        "texels": 38950172,
+        "targets": 4,
+        "targetBytes": 1048576
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 65,
+        "x1": 210,
+        "y1": 129
+      },
+      "texelsUnderBbox": 13440
+    },
+    {
+      "label": "cost 256² · candidate · 1",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "7000aa66",
+        "white": "09030c23",
+        "relief": "7f7123c2",
+        "cover": "be0161c1"
+      },
+      "elapsedMs": 121.2,
+      "cost": {
+        "draws": 1825,
+        "texels": 38950172,
+        "targets": 4,
+        "targetBytes": 1048576
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 65,
+        "x1": 213,
+        "y1": 129
+      },
+      "texelsUnderBbox": 13632
+    },
+    {
+      "label": "cost 256² · candidate · 2",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "7000aa66",
+        "white": "09030c23",
+        "relief": "7f7123c2",
+        "cover": "be0161c1"
+      },
+      "elapsedMs": 111.6,
+      "cost": {
+        "draws": 1825,
+        "texels": 38950172,
+        "targets": 4,
+        "targetBytes": 1048576
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 65,
+        "x1": 213,
+        "y1": 129
+      },
+      "texelsUnderBbox": 13632
+    },
+    {
+      "label": "cost 256² · baseline · 3",
+      "flavor": "baseline",
+      "digests": {
+        "transparent": "3d6770e9",
+        "white": "1ad41dd6",
+        "relief": "38b68a65",
+        "cover": "1a7f0a88"
+      },
+      "elapsedMs": 79.1,
+      "cost": {
+        "draws": 1825,
+        "texels": 38950172,
+        "targets": 4,
+        "targetBytes": 1048576
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 65,
+        "x1": 210,
+        "y1": 129
+      },
+      "texelsUnderBbox": 13440
+    },
+    {
+      "label": "cost 1024² · baseline · 0",
+      "flavor": "baseline",
+      "digests": {
+        "transparent": "10064edf",
+        "white": "86f3e7f8",
+        "relief": "327b628d",
+        "cover": "33a452b7"
+      },
+      "elapsedMs": 89.9,
+      "cost": {
+        "draws": 1825,
+        "texels": 233789774,
+        "targets": 4,
+        "targetBytes": 16777216
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 262,
+        "x1": 856,
+        "y1": 516
+      },
+      "texelsUnderBbox": 217424
+    },
+    {
+      "label": "cost 1024² · candidate · 1",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "6624dbbc",
+        "white": "dcfdf264",
+        "relief": "7a72f7ed",
+        "cover": "bb46e74e"
+      },
+      "elapsedMs": 117.4,
+      "cost": {
+        "draws": 1825,
+        "texels": 233789774,
+        "targets": 4,
+        "targetBytes": 16777216
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 262,
+        "x1": 859,
+        "y1": 516
+      },
+      "texelsUnderBbox": 218186
+    },
+    {
+      "label": "cost 1024² · candidate · 2",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "6624dbbc",
+        "white": "dcfdf264",
+        "relief": "7a72f7ed",
+        "cover": "bb46e74e"
+      },
+      "elapsedMs": 119.5,
+      "cost": {
+        "draws": 1825,
+        "texels": 233789774,
+        "targets": 4,
+        "targetBytes": 16777216
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 262,
+        "x1": 859,
+        "y1": 516
+      },
+      "texelsUnderBbox": 218186
+    },
+    {
+      "label": "cost 1024² · baseline · 3",
+      "flavor": "baseline",
+      "digests": {
+        "transparent": "10064edf",
+        "white": "86f3e7f8",
+        "relief": "327b628d",
+        "cover": "33a452b7"
+      },
+      "elapsedMs": 87.4,
+      "cost": {
+        "draws": 1825,
+        "texels": 233789774,
+        "targets": 4,
+        "targetBytes": 16777216
+      },
+      "bbox": {
+        "x0": 0,
+        "y0": 262,
+        "x1": 856,
+        "y1": 516
+      },
+      "texelsUnderBbox": 217424
+    }
+  ]
+}

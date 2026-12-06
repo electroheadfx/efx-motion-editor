@@ -1,0 +1,94 @@
+{
+  "gate": "refscene",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "sheet": 512,
+  "runs": [
+    {
+      "label": "candidate · strand field",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "0a93d444",
+        "white": "d366a460",
+        "relief": "c697be12",
+        "cover": "b8c520d1"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 1,
+          "y0": 131,
+          "x1": 428,
+          "y1": 258
+        },
+        "core": {
+          "x0": 35,
+          "x1": 394,
+          "y0": 156,
+          "y1": 233
+        },
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.5014,
+          "columnCv": 0.2352
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 5,
+          "ridgePitch": 15.4,
+          "paperFraction": 0.13
+        },
+        "taper": {
+          "bodyWidth": 72.09,
+          "startWidth": 4.58,
+          "endWidth": 73.08,
+          "startRatio": 0.064,
+          "endRatio": 1.014
+        },
+        "merge": {
+          "ribbonCountMedian": 5,
+          "ribbonCountMin": 3,
+          "ribbonCountMax": 19,
+          "belowMedianFraction": 0.123
+        },
+        "sheen": {
+          "lumaP5": 56,
+          "lumaP50": 72,
+          "lumaP95": 255,
+          "lumaMax": 255,
+          "shadeMean": 4,
+          "shadeP95": 20,
+          "shadeP999": 40,
+          "shadeMax": 50.33
+        },
+        "relief": {
+          "peak": 0.2286,
+          "allMax": 0.2286,
+          "allSum": 5157.3
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.02947656039533944,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170842075193749
+        }
+      },
+      "cost": {
+        "draws": 0,
+        "texels": 0,
+        "targets": 0,
+        "targetBytes": 0
+      },
+      "elapsedMs": 844.9,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.02947656039533944,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170842075193749
+      }
+    }
+  ]
+}

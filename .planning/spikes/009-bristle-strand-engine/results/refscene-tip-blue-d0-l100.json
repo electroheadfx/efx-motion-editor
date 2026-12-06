@@ -1,0 +1,89 @@
+{
+  "gate": "refscene",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "sheet": 512,
+  "runs": [
+    {
+      "label": "tip · 008 advection control",
+      "flavor": "tip",
+      "digests": {
+        "transparent": "d931a808",
+        "white": "b39bac14",
+        "relief": "e9ad9bd9",
+        "cover": "7f347b9d"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 6,
+          "y0": 133,
+          "x1": 412,
+          "y1": 256
+        },
+        "core": {
+          "x0": 38,
+          "x1": 380,
+          "y0": 158,
+          "y1": 231
+        },
+        "bead": {
+          "autocorrPeakLag": 4,
+          "autocorrPeak": 0.3762,
+          "columnCv": 0.0612
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 1,
+          "ridgePitch": 73,
+          "paperFraction": 0.003
+        },
+        "taper": {
+          "bodyWidth": 121.72,
+          "startWidth": 20.88,
+          "endWidth": 29.19,
+          "startRatio": 0.172,
+          "endRatio": 0.24
+        },
+        "merge": {
+          "ribbonCountMedian": 1,
+          "ribbonCountMin": 0,
+          "ribbonCountMax": 11,
+          "belowMedianFraction": 0.497
+        },
+        "sheen": {
+          "lumaP5": 63,
+          "lumaP50": 73,
+          "lumaP95": 96,
+          "lumaMax": 255,
+          "shadeMean": 4,
+          "shadeP95": 13,
+          "shadeP999": 27,
+          "shadeMax": 30.67
+        },
+        "relief": {
+          "peak": 0.0938,
+          "allMax": 0.0938,
+          "allSum": 1070.8
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.02947656039533944,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170842075193749
+        }
+      },
+      "cost": null,
+      "elapsedMs": 73.7,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.02947656039533944,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170842075193749
+      }
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "gate": "props",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "sheet": 512,
+  "runs": [
+    {
+      "label": "candidate · blue · strand on",
+      "flavor": "candidate",
+      "digests": {
+        "transparent": "d3624bee",
+        "white": "b3b36a60",
+        "relief": "a8292013",
+        "cover": "d6ea1184"
+      },
+      "metrics": {
+        "bbox": {
+          "x0": 1,
+          "y0": 131,
+          "x1": 408,
+          "y1": 257
+        },
+        "core": {
+          "x0": 34,
+          "x1": 375,
+          "y0": 156,
+          "y1": 232
+        },
+        "bead": {
+          "autocorrPeakLag": null,
+          "autocorrPeak": 0.4888,
+          "columnCv": 0.3758
+        },
+        "strands": {
+          "inkRunMedian": null,
+          "gapRunMedian": null,
+          "rowCoverMedian": 0,
+          "rowCoverP10": 0,
+          "ridgesAcross": 7,
+          "ridgePitch": 10.86,
+          "paperFraction": 0.235
+        },
+        "taper": {
+          "bodyWidth": 109.96,
+          "startWidth": 9.13,
+          "endWidth": 3.13,
+          "startRatio": 0.083,
+          "endRatio": 0.028
+        },
+        "merge": {
+          "ribbonCountMedian": 7,
+          "ribbonCountMin": 4,
+          "ribbonCountMax": 18,
+          "belowMedianFraction": 0.346
+        },
+        "sheen": {
+          "lumaP5": 55,
+          "lumaP50": 75,
+          "lumaP95": 255,
+          "lumaMax": 255,
+          "shadeMean": 2.333,
+          "shadeP95": 13.33,
+          "shadeP999": 29.67,
+          "shadeMax": 34.67
+        },
+        "relief": {
+          "peak": 0.0454,
+          "allMax": 0.0454,
+          "allSum": 506.3
+        },
+        "bristles": {
+          "count": 116,
+          "loadMean": 0.029476034230199354,
+          "loadMin": 0,
+          "loadMax": 0.04461669921875,
+          "loadCv": 0.5170859814502518
+        }
+      },
+      "cost": {
+        "draws": 1825,
+        "texels": 78301054,
+        "targets": 4,
+        "targetBytes": 4194304
+      },
+      "elapsedMs": 129.4,
+      "bristles": {
+        "count": 116,
+        "loadMean": 0.029476034230199354,
+        "loadMin": 0,
+        "loadMax": 0.04461669921875,
+        "loadCv": 0.5170859814502518
+      }
+    }
+  ],
+  "params": {
+    "water": 50,
+    "load": 50,
+    "flow": 50,
+    "bleed": 50,
+    "dry": 50,
+    "edge": 50,
+    "granulation": 50,
+    "lift": 22,
+    "viscosity": 0,
+    "body": 85,
+    "emboss": 5,
+    "feather": 0,
+    "pickup": 100,
+    "refill": 60,
+    "wetSeconds": 7,
+    "edgeFade": 0,
+    "edgeFalloff": 50,
+    "edgeBlur": 0,
+    "edgeBlurFalloff": 50,
+    "featherNoise": 20,
+    "featherFalloff": 50,
+    "fiberWarp": 0,
+    "fiberLine": 0,
+    "fiberCell": 0,
+    "fiberValue": 0
+  }
+}
