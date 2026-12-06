@@ -275,8 +275,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // the marker- and gain-weighted flat-paper-subtracted Blinn glint
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
     'col += solidW * uSolidGain * uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
-    // the marker- and gain-weighted paper tint / paper shade
-    'paperCol *= 1.0 + solidW * uSolidGain * ((0.976 + 0.035 * paper.g)',
+    // the marker- and gain-weighted paper tint / paper shade, uFlat-gated
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * paper.g)',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
@@ -317,6 +317,20 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       // must not survive anywhere in the generated text (prose may still name
       // the retired band).
       expectNotContains(variant, 'clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.55, 1.45)')
+    }
+  })
+
+  it('gates the paper-tint delta by uFlat — a flat read is exactly the neutral paper (WR-02)', () => {
+    // At uFlat 1 the study block never runs (shade stays 1, occ 0), so an
+    // ungated delta left solidW·uSolidGain·(0.035·paper.g − 0.024) on the
+    // paper — readFlat() on a marker sheet changed the colour of flat areas.
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(
+        variant,
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * paper.g)',
+      )
+      // The ungated form must not survive anywhere in the generated text.
+      expectNotContains(variant, 'paperCol *= 1.0 + solidW * uSolidGain')
     }
   })
 })

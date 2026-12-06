@@ -3141,14 +3141,18 @@ float solidSurf(float thickness, float tooth){
   }`
     : '';
   // Solid Bristle Q2: the study's paper tint and paper shade (renderer.js:139-141).
-  // At uFlat 1 the paper keeps its shipped tint (the region-pick path).
+  // At uFlat 1 the paper keeps its shipped tint (the region-pick path) — the
+  // (1.0 - uFlat) factor below is what makes that sentence true.
   const paperTint = surface
     ? `
   // Solid Bristle Q2b (261206-gjh): the support keeps its own paper colour
   // (0.976 + 0.035 * tooth) touched by the paint's shade at its foot — the
   // study's paperShade (renderer.js:139-141) — but ONLY as the marker- and
-  // gain-weighted delta on the shipped paper: exactly 1 at solidW 0 or gain 0.
-  paperCol *= 1.0 + solidW * uSolidGain * ((0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
+  // gain-weighted delta on the shipped paper: exactly 1 at solidW 0, gain 0
+  // or uFlat 1. WR-02: the delta MUST be uFlat-gated — at uFlat 1 the study
+  // block never runs (shade stays neutral, occ 0), leaving a nonzero
+  // solidW·gain·(0.035·paper.g − 0.024) drift on a flat read without it.
+  paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
