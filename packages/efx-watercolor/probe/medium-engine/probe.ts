@@ -9419,6 +9419,22 @@ function registerProbeTip(): void {
  *  261125-rtc fixed for bristle-line/blend/end. */
 function bristleTipScript(brush: string | undefined, strokeSize: number): readonly ScriptEntry[] {
   const params = bristleLineParams(0, strokeSize)
+  // quick 261206-dui (Q2): the Solid Bristle surface measures the RESPONSE's
+  // own relief deposit, but the acrylic MEDIUM record pins emboss 0 (the
+  // neutral base), so the plain scene would leave the R16F relief target
+  // empty and every Q2 relief gate vacuous. The solid arm therefore carries
+  // the preset's landing Emboss as an EXPLICIT param (one source:
+  // brushes.ts) — the Studio resolves the same default when the artist
+  // picks the brush. The round arm is untouched, so the frozen 261203-h8x
+  // tip scene and its committed tip-law baselines stay byte-identical.
+  if (brush === 'bristle-solid') {
+    const preset = BRUSH_PRESETS.find((candidate) => candidate.id === brush)
+    const emboss = preset?.defaults?.emboss
+    if (emboss === undefined) {
+      throw new Error('bristle-tip: the bristle-solid preset carries no emboss default')
+    }
+    params['emboss'] = emboss
+  }
   const brushEntry = brush === undefined ? {} : { brushId: brush }
   // quick 261203-h8x: the sparse-dab operand — the D-08 bag at its neutral
   // record shape with only `tip` changed. Omitted adds no key, so the shipped

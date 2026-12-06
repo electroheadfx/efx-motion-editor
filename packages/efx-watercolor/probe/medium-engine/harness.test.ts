@@ -3847,4 +3847,15 @@ describe('the Solid Bristle Q2 instruments (261206-dui)', () => {
     expectContains(PROBE, 'brushId,\n      params: wash,')
     expectContains(PROBE, 'brushId,\n      params: foreground,')
   })
+
+  it('carries the Solid Bristle emboss in the tip scene (the response relief deposit)', () => {
+    // The acrylic MEDIUM record pins emboss 0; without the response's own
+    // landing Emboss the R16F relief target stays empty and every Q2 relief
+    // gate is vacuous. Only the solid arm gains it — the round arm stays the
+    // frozen 261203-h8x tip scene (and its committed tip-law baselines).
+    expectContains(PROBE, "if (brush === 'bristle-solid') {")
+    expectContains(PROBE, 'const emboss = preset?.defaults?.emboss')
+    expectContains(PROBE, "params['emboss'] = emboss")
+    expectContains(PROBE, 'bristle-tip: the bristle-solid preset carries no emboss default')
+  })
 })
