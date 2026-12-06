@@ -746,8 +746,10 @@ export class WatercolorEngine {
   // 64-24 (D-24): the per-texel last-touch time — SECONDS on the virtual clock,
   // one EXACT-float channel, document-sized, ping-pong (the touch pass writes
   // the write half, then swaps). Engine-internal state: rebuilt from the stroke
-  // script on replay, never persisted. The delivery law (D-29) admits this pair
-  // as the medium engine's ONLY document-sized addition.
+  // script on replay, never persisted. The delivery law (D-29) admitted this
+  // pair as the medium engine's only document-sized addition; Q2b's marker
+  // pair below is the second (a half-float law channel of the same sheet-state
+  // class).
   private lastTouch!: DoubleTarget;
   /**
    * Solid Bristle Q2b (261206-gjh): the per-texel solid-surface law marker —
@@ -1234,7 +1236,9 @@ export class WatercolorEngine {
 
   /**
    * Open the stroke layer for `s` (stroke start). Clears the layer: ink and
-   * relief to zero, and the film to (cover 0, lateral 1) — `clearTarget`
+   * relief to zero, and the film to (cover 0, lateral 1, law 0) — the reset
+   * law of `strokeLayerClearFS` (Q2b's law channel zeroed so a stale surface
+   * from the previous stroke can never leak into the display). `clearTarget`
    * cannot be reused on the film, because a lateral field of zero would read
    * every texel as "core" before the first dab covers it.
    */
