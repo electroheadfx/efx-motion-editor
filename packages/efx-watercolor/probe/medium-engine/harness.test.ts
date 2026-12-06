@@ -1704,8 +1704,10 @@ describe('the edge census separates irregular from aliased from graded (64-29 ta
 //  Laws pinned here (64-29 task 3): the texture-tip A/B.
 //
 //  32. `bristle-tip` is a scenario in BOTH closed lists, one bristle line per
-//      capture. `--texture <id>` is a bristle-tip-only operand; probe.ts reads
-//      it and every capture registers the deterministic `probe/tip-ab` mask
+//      capture. `--texture <id>` is valid on bristle-tip and (quick
+//      261206-gjh) the two solid scenes that paint the same line through the
+//      bundled tip; probe.ts reads it and every capture registers the
+//      deterministic `probe/tip-ab` mask
 //      (exactly TIP_MASK_BYTES, index arithmetic only) through the shipped
 //      `registerMask` BEFORE the first stroke; a refused registration throws.
 //  33. `ScriptEntry` gains optional `textureId` (projected through the existing
@@ -1811,10 +1813,20 @@ describe('the texture-tip A/B (64-29 task 3)', () => {
       expectContains(PROBE, 'or "bristle-tip")')
     })
 
-    it('parses --texture as a bristle-tip-only operand', () => {
+    it('parses --texture as a bristle-line operand (bristle-tip + the solid scenes)', () => {
       expectContains(RUN, "const textureFlag = args.indexOf('--texture')")
       expectContains(RUN, 'invalid --texture "${textureRaw}" (expected a non-empty mask id)')
-      expectContains(RUN, '--texture is only valid with --scenario bristle-tip')
+      // quick 261206-gjh (Q2b): the solid scenes paint the SAME bristle line
+      // through the bundled default tip, so the gate widened to them — the
+      // unknown-id / non-empty refusals are untouched.
+      expectContains(
+        RUN,
+        "scenario !== 'bristle-tip' && scenario !== 'solid-mixed' && scenario !== 'solid-parity'",
+      )
+      expectContains(
+        RUN,
+        '--texture is only valid with --scenario bristle-tip, solid-mixed or solid-parity',
+      )
       expectContains(RUN, '`&texture=${encodeURIComponent(texture)}`')
       expectContains(PROBE, 'function readTipTexture(): string | undefined {')
     })
@@ -2325,7 +2337,10 @@ describe('the edge-layer gate (Spec 10)', () => {
   }
 
   /** The Studio rows a real edge-layer capture carries (probe.ts
-   *  `edgeStudioRows`). 2048² at 40 B/px = 160 MiB exactly. */
+   *  `edgeStudioRows`). quick 261206-gjh (Q2b): the layer film grew its law
+   *  channel — [cover_L, MIN lateral, law] — so the accounting is 2048² at
+   *  42 B/px = 168 MiB exactly (16 ink-read + 16 ink-write + 6 film +
+   *  2 relief + 2 merge relief). */
   function edgeStudioFixture(layer: boolean): Record<string, unknown> {
     return {
       edgeMemoryDim: [2048, 2048],
@@ -2333,16 +2348,16 @@ describe('the edge-layer gate (Spec 10)', () => {
       edgeMemoryTargets: {
         layerInkRead: layer ? 2048 * 2048 * 16 : 0,
         layerInkWrite: layer ? 2048 * 2048 * 16 : 0,
-        layerFilm: layer ? 2048 * 2048 * 4 : 0,
+        layerFilm: layer ? 2048 * 2048 * 6 : 0,
         layerRelief: layer ? 2048 * 2048 * 2 : 0,
         mergeRelief: layer ? 2048 * 2048 * 2 : 0,
       },
-      edgeMemoryLayerBytes: layer ? 2048 * 2048 * 40 : 0,
-      edgeMemoryPerTexel: layer ? 40 : 0,
-      edgeMemoryMiB: layer ? 160 : 0,
+      edgeMemoryLayerBytes: layer ? 2048 * 2048 * 42 : 0,
+      edgeMemoryPerTexel: layer ? 42 : 0,
+      edgeMemoryMiB: layer ? 168 : 0,
       edgeMemoryClampDim: [2049, 2049],
-      edgeMemoryClampedMiB: layer ? 160 : 0,
-      edgeMemory4KRawMiB: layer ? 640 : 0,
+      edgeMemoryClampedMiB: layer ? 168 : 0,
+      edgeMemory4KRawMiB: layer ? 672 : 0,
       edgeG1DrawsBefore: 0,
       edgeG1DrawsAtCallback: layer ? 1 : 0,
       edgeG1MergeDraws: layer ? 1 : 0,
@@ -3509,9 +3524,12 @@ describe('the along-coherence detector (261126-rov task 1)', () => {
 // ============================================================
 //  quick 261128-r9p: the edge-blur scene's registration.
 //
-//  The scenario is APPENDED LAST in both closed chains so every earlier
-//  adjacency pin survives as a prefix, and the message names it AFTER the
-//  already-pinned `"edge-rim", "pickup-under" or "bristle-tip"` clause. Its
+//  The scenario was APPENDED LAST in both closed chains when it landed, so
+//  every earlier adjacency pin survives as a prefix; quick 261206-gjh's three
+//  solid scenes now extend the tail beyond it (their own registration pins
+//  live further down), and edge-blur's placement survives as a prefix. The
+//  message names it AFTER the already-pinned
+//  `"edge-rim", "pickup-under" or "bristle-tip"` clause. Its
 //  four operands are refused off the scene with their own messages and ride
 //  the explicit pageQuery enumeration — parsed but not forwarded never
 //  reaches the page. The scene constants carry the measured calibration:
@@ -3528,10 +3546,15 @@ describe('the along-coherence detector (261126-rov task 1)', () => {
 // ============================================================
 
 describe('the edge-blur scene registration (261128-r9p)', () => {
-  it('appends the scenario LAST and keeps every existing prefix pin intact', () => {
-    // Both closed chains: edge-blur follows relief-blur, the previous tail.
-    expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur')")
-    expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur')")
+  it('keeps the r9p chain placement pins intact (the solid tail now follows)', () => {
+    // Both closed chains: the r9p adjacency edge-blur-after-relief-blur
+    // survives as a prefix; quick 261206-gjh's three solid scenes extend the
+    // tail beyond it, and the tail pin names them (deliberate update, never
+    // relaxed).
+    expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
+    expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3854,8 +3877,198 @@ describe('the Solid Bristle Q2 instruments (261206-dui)', () => {
     // gate is vacuous. Only the solid arm gains it — the round arm stays the
     // frozen 261203-h8x tip scene (and its committed tip-law baselines).
     expectContains(PROBE, "if (brush === 'bristle-solid') {")
-    expectContains(PROBE, 'const emboss = preset?.defaults?.emboss')
-    expectContains(PROBE, "params['emboss'] = emboss")
-    expectContains(PROBE, 'bristle-tip: the bristle-solid preset carries no emboss default')
+    // quick 261206-gjh (Q2b): the emboss is an OPERAND now — the sweep drives
+    // 0/1/2/5 from one scene; the preset default is the resolved fallback.
+    expectContains(PROBE, 'const presetEmboss = preset?.defaults?.emboss')
+    expectContains(PROBE, 'const resolvedEmboss = embossOverride ?? presetEmboss')
+    expectContains(PROBE, "params['emboss'] = resolvedEmboss")
+    expectContains(
+      PROBE,
+      'bristle-tip: the bristle-solid preset carries no emboss default and no --emboss override',
+    )
+    // The bristle-tip branch passes the operand as the third argument.
+    expectContains(PROBE, '? bristleTipScript(resolvedBrush, strokeSize, emboss)')
+  })
+})
+
+// ============================================================
+//  quick 261206-gjh (Q2b): the three Solid Bristle gate scenes.
+//
+//  `solid-mixed` paints the shipped round/watercolor pair, then a solid
+//  stroke in a DISJOINT region (the isolation + cost reading); `solid-twin`
+//  paints only the pair (the neutral-program reference box); `solid-parity`
+//  runs three fresh-sheet phases — the live-vs-committed screen pair and the
+//  two scoped marker digests. Every Q2b report field is ADDITIVE and outside
+//  compare.mjs's FIELDS (committed baselines keep comparing clean); the
+//  durations are printed evidence, never a comparison.
+//
+//  The solid scenes read the default framebuffer, so they attach a styled
+//  off-screen canvas (a detached canvas collapses fitCanvas to 2x2). The
+//  shared stroke loop and the visible-alpha check both skip them by name;
+//  the compare.mjs bristle predicate carries the identical clause set.
+// ============================================================
+
+describe('the solid scenes registration (261206-gjh Q2b)', () => {
+  it('registers the three scenes after edge-blur and enumerates them in the usage', () => {
+    expectContains(PROBE, "scenario === 'solid-mixed' || scenario === 'solid-twin'")
+    expectContains(PROBE, "if (scenario === 'solid-parity') {")
+    expectContains(
+      RUN,
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity]',
+    )
+    // The shared stroke loop is a no-op for the scenes that drive themselves.
+    expectContains(
+      PROBE,
+      "if (scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity') return",
+    )
+    // The visible-alpha film-blur exclusion applies clause for clause, and the
+    // compare.mjs bristle predicate mirrors it.
+    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity']) {
+      expectContains(PROBE, `scenario === '${name}'`)
+      expectContains(COMPARE, `data.scenario === '${name}'`)
+    }
+    // A detached canvas collapses fitCanvas to 2x2 — the solid scenes attach
+    // a styled off-screen one and remove it on the way out.
+    expectContains(PROBE, "solidCanvas.style.left = '-100000px'")
+    expectContains(PROBE, '...(solidCanvas === null ? {} : { canvas: solidCanvas })')
+    expectContains(PROBE, 'solidCanvas?.remove()')
+  })
+
+  it('pins the Q2b instruments: marker digest, region digest, screen digest, cost', () => {
+    // digestMarker: FNV over the HALF_FLOAT_R marker read, optionally SCOPED
+    // to the stroke rect (the parity twins).
+    expectContains(PROBE, 'function digestMarker(')
+    expectContains(
+      PROBE,
+      'internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 1, rect)',
+    )
+    expectContains(PROBE, 'function solidMarkerStats(')
+    // regionDigest: a doc-uv box of an exported canvas, rows top-first.
+    expectContains(
+      PROBE,
+      'function regionDigest(canvas: HTMLCanvasElement, box: BandBox, sheet: number): string {',
+    )
+    // solidSurfaceReport: the dual-light export delta over the paint mask.
+    expectContains(PROBE, 'function solidSurfaceReport(')
+    expectContains(PROBE, 'light.setLight({ intensity: 1 })')
+    expectContains(PROBE, 'light.setLight({ intensity: 0 })')
+    expectContains(PROBE, 'if (paintData[i + 3]! < 8) continue')
+    // digestScreen: force a target-null render and read the default
+    // framebuffer in the SAME task — exports can never show the live layer.
+    expectContains(PROBE, 'function digestScreen(engine: WatercolorEngine): string {')
+    expectContains(PROBE, 'internals.dirtyAll = true')
+    expectContains(PROBE, 'gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)')
+    // costReport: a large-batch, GPU-synced median over >= 3 forced renders,
+    // with a dirty-vs-no-op draw-work control (the 261206-gjh orchestrator
+    // ruling — a 10-render batch read a vacuous 0.000 ms and proved nothing).
+    expectContains(PROBE, 'function costReport(')
+    expectContains(PROBE, 'renders = 5,')
+    expectContains(PROBE, 'batch = 150,')
+    expectContains(PROBE, 'gl.finish()')
+    expectContains(
+      PROBE,
+      'gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPixel)',
+    )
+    expectContains(PROBE, 'const timeBatch = (work: boolean): number => {')
+    expectContains(PROBE, 'controlSamplesMs.push(Math.round(timeBatch(false) * 1e6) / 1e6)')
+    expectContains(PROBE, 'samplesUs: samplesMs.map((value) => Math.round(value * 1000)),')
+    expectContains(PROBE, 'controlValid: medianMs > controlMedianMs,')
+  })
+
+  it('pins the scenes: the disjoint pair box, the stroke script and the parity phases', () => {
+    expectContains(PROBE, 'const SOLID_PAIR_BOX: BandBox = { x0: 0.05, y0: 0.57, x1: 0.95, y1: 0.95 }')
+    expectContains(PROBE, 'const SOLID_PAIR_ROUND_Y = 0.86')
+    expectContains(PROBE, 'const SOLID_PAIR_BRISTLE_Y = 0.66')
+    expectContains(PROBE, 'function solidPairScript(): readonly ScriptEntry[] {')
+    expectContains(
+      PROBE,
+      'function solidStrokeScript(strokeSize: number, edgeFade: number): readonly ScriptEntry[] {',
+    )
+    expectContains(PROBE, 'const SOLID_STROKE_PAD = 0.1')
+    // Mixed: both digests around the pair box plus the marker readings.
+    expectContains(PROBE, 'const isolationBoxBefore = regionDigest(before, SOLID_PAIR_BOX, sheet)')
+    expectContains(PROBE, 'isolationBoxAfter: regionDigest(after, SOLID_PAIR_BOX, sheet)')
+    // fix() only STARTS the Dry settle; the drain steps it to sleep before any
+    // pair-box capture, so before/after compare DRY sheets, not two drying
+    // instants (bounded: a stuck awake state fails the gate, never hangs).
+    expectContains(PROBE, 'let settleDrain = 0')
+    expectContains(PROBE, 'while (adapter.isAwake() && settleDrain < 1200) {')
+    // applyStroke re-runs configure() with its own display bag; both drives
+    // pin the solid stroke's bag BEFORE the capture so one display law governs
+    // every export.
+    expectContains(
+      PROBE,
+      'engine.setParams(toEngineParams(solidStrokeScript(strokeSize, 0)[0]!.params))',
+    )
+    // The m=0 proof: the SAME pair sheet exported under the blended program
+    // with the pick forced, then restored — blendedBoxDigest ===
+    // isolationBoxBefore iff the surface permutation is neutral at weight 0.
+    expectContains(
+      PROBE,
+      "const blendedBoxDigest = regionDigest(engine.exportCanvas('transparent'), SOLID_PAIR_BOX, sheet)",
+    )
+    expectContains(PROBE, 'markerContentSlot.markerContent = true')
+    expectContains(PROBE, 'markerContentSlot.markerContent = false')
+    expectContains(PROBE, 'digestMarker: digestMarker(engine, sheet),')
+    expectContains(PROBE, 'solidMarkerReport: solidMarkerStats(engine, sheet),')
+    // Twin: the SAME pair box from the fresh neutral-program sheet.
+    expectContains(
+      PROBE,
+      "twinBoxDigest: regionDigest(engine.exportCanvas('transparent'), SOLID_PAIR_BOX, sheet),",
+    )
+    // Parity: phase A opens a layer (renderPartialStrokes), closes it with the
+    // ENDING processed alone (processInput — a tick would advance the sim
+    // between the two captures) and digests both frames plus their byte-delta
+    // census; a shipped-brush control runs the same pair; B is edgeFade 0
+    // (direct), C is edgeFade 45 (layer), each digesting the marker over the
+    // stroke rect.
+    expectContains(PROBE, 'function screenPixels(engine: WatercolorEngine): Uint8Array {')
+    expectContains(PROBE, 'function digestScreenPixels(pixels: Uint8Array): string {')
+    expectContains(PROBE, 'function screenPairDiff(a: Uint8Array, b: Uint8Array): {')
+    expectContains(
+      PROBE,
+      '(engine as unknown as { processInput: (dt: number) => void }).processInput(1 / 60)',
+    )
+    expectContains(PROBE, 'const screenPairDiffValue = screenPairDiff(livePixels, committedPixels)')
+    expectContains(PROBE, "const controlBase = bristleTipScript('bristle-round', strokeSize)[0]!")
+    expectContains(PROBE, 'const controlLiveScreenDigest = digestScreenPixels(controlLivePixels)')
+    expectContains(PROBE, 'const controlCommittedScreenDigest = digestScreenPixels(controlCommittedPixels)')
+    expectContains(PROBE, 'screenPairDiff: screenPairDiffValue,')
+    expectContains(PROBE, 'controlScreenPairDiff: controlScreenPairDiffValue,')
+    expectContains(PROBE, 'const liveStroke = makeStroke(solidStrokeScript(strokeSize, 45)[0]!)')
+    expectContains(PROBE, "adapter.applyStroke(makeStroke(solidStrokeScript(strokeSize, 0)[0]!))")
+    expectContains(PROBE, 'const layerStroke = makeStroke(solidStrokeScript(strokeSize, 45)[0]!)')
+    expectContains(PROBE, 'const directMarkerDigest = digestMarker(engine, sheet, solidStrokeRect(sheet))')
+    expectContains(PROBE, 'const layerMarkerDigest = digestMarker(engine, sheet, solidStrokeRect(sheet))')
+    for (const field of [
+      'liveScreenDigest',
+      'committedScreenDigest',
+      'directMarkerDigest',
+      'layerMarkerDigest',
+    ]) {
+      expectContains(PROBE, `${field},`)
+    }
+  })
+
+  it('emits every Q2b block additively and reads the cost medians by scenario', () => {
+    expectContains(
+      PROBE,
+      "(scenario === 'bristle-tip' && resolvedBrush === 'bristle-solid') || scenario === 'solid-mixed'",
+    )
+    expectContains(
+      PROBE,
+      '{ solidSurfaceReport: solidSurfaceReport(engine, engine.getLight().intensity) }',
+    )
+    expectContains(PROBE, '{ costReport: { ...report, mixedMedianMs: report.medianMs } }')
+    expectContains(PROBE, '{ costReport: { ...report, pairOnlyMedianMs: report.medianMs } }')
+    for (const spread of [
+      '...solidSurfaceBlock,',
+      '...solidMixedReport,',
+      '...solidTwinReport,',
+      '...solidParityReport,',
+      '...solidCostBlock,',
+    ]) {
+      expectContains(PROBE, spread)
+    }
   })
 })

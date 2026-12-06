@@ -7509,6 +7509,279 @@ function surfacePrecisionReport(engine: WatercolorEngine, sheet: number): Surfac
   }
 }
 
+// ---------------------------------------------------------------------------
+// quick 261206-gjh (Q2b): the Solid Bristle gate instruments. Every emitted
+// field is ADDITIVE and lives outside compare.mjs's FIELDS, so committed
+// baselines keep comparing clean; durations are printed evidence only.
+// ---------------------------------------------------------------------------
+
+/** The ninth document target (the surface law). Read-only, like the relief
+ *  internals above — R16F NEAREST; the read half is authoritative. */
+interface MarkerEngineInternals {
+  g: LineEngineInternals['g']
+  marker: { read: { views: WebGLFramebuffer[] } }
+}
+
+/**
+ * FNV-1a over the HALF_FLOAT_R marker target — the committed-law weight per
+ * texel (the digestReliefTarget pattern). When `rect` is present the half
+ * read is SCOPED to that stroke rect (doc texels, y-up), so the parity twins
+ * digest only the dabs they painted, never the sheet's other pixels.
+ */
+function digestMarker(
+  engine: WatercolorEngine,
+  sheet: number,
+  rect?: { x0: number; y0: number; x1: number; y1: number },
+): string {
+  const internals = engine as unknown as MarkerEngineInternals
+  const rows = internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 1, rect)
+  const bytes = new Uint8Array(rows.buffer)
+  const hash = fnvBytes(0x811c9dc5, bytes, 0, bytes.length)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+/** The marker's full-sheet reading — how much surface the stroke carries
+ *  (painted texels plus the mean and peak law weight over them). */
+function solidMarkerStats(
+  engine: WatercolorEngine,
+  sheet: number,
+): { paintedTexels: number; mean: number; peak: number } {
+  const internals = engine as unknown as MarkerEngineInternals
+  const rows = internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 1)
+  let painted = 0
+  let sum = 0
+  let peak = 0
+  for (let i = 0; i < rows.length; i += 1) {
+    const value = fromHalf(rows[i]!)
+    if (value > 0) {
+      painted += 1
+      sum += value
+      if (value > peak) peak = value
+    }
+  }
+  return {
+    paintedTexels: painted,
+    mean: painted > 0 ? round6(sum / painted) : 0,
+    peak: round4(peak),
+  }
+}
+
+/** FNV-1a over a doc-uv box of an EXPORTED canvas (rows top-first, so the y
+ *  span flips exactly like `bandPigment`). The isolation twin's reading. */
+function regionDigest(canvas: HTMLCanvasElement, box: BandBox, sheet: number): string {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('region digest: exported canvas has no 2D context')
+  const x0 = Math.max(0, Math.min(sheet - 1, Math.floor(box.x0 * sheet)))
+  const x1 = Math.max(x0 + 1, Math.min(sheet, Math.ceil(box.x1 * sheet)))
+  const y0 = Math.max(0, Math.min(sheet - 1, Math.floor((1 - box.y1) * sheet)))
+  const y1 = Math.max(y0 + 1, Math.min(sheet, Math.ceil((1 - box.y0) * sheet)))
+  return hashPixels(ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data)
+}
+
+/**
+ * The surface amplitude reading: the export's own response to the light
+ * intensity. The deposit is light-independent and the harness deterministic,
+ * so two exports of ONE session at intensity 1 and 0 differ by the study
+ * term alone — mean/max/p95 |Δluma| over the texels carrying paint (the
+ * pigment export's alpha is the darkness alone, a paint mask that never
+ * scores bare paper). The mean is the sweep reading and is EXACTLY 0 at
+ * Emboss 0 (the study block is gain-gated, so the light term vanishes).
+ */
+function solidSurfaceReport(
+  engine: WatercolorEngine,
+  restoreIntensity: number,
+): {
+  meanAbsDelta: number
+  maxAbsDelta: number
+  p95AbsDelta: number
+  paintedTexels: number
+  litDigest: string
+  darkDigest: string
+} {
+  const light = engine as unknown as { setLight: (next: { intensity: number }) => void }
+  light.setLight({ intensity: 1 })
+  const lit = engine.exportCanvas('transparent')
+  light.setLight({ intensity: 0 })
+  const dark = engine.exportCanvas('transparent')
+  const pigment = engine.exportCanvas('pigment')
+  light.setLight({ intensity: restoreIntensity })
+  const litData = lit.getContext('2d')!.getImageData(0, 0, lit.width, lit.height).data
+  const darkData = dark.getContext('2d')!.getImageData(0, 0, dark.width, dark.height).data
+  const paintData = pigment.getContext('2d')!.getImageData(0, 0, pigment.width, pigment.height).data
+  const luma = (data: Uint8ClampedArray, i: number): number =>
+    0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!
+  const deltas: number[] = []
+  let sum = 0
+  let peak = 0
+  for (let i = 0; i < litData.length; i += 4) {
+    if (paintData[i + 3]! < 8) continue
+    const delta = Math.abs(luma(litData, i) - luma(darkData, i))
+    deltas.push(delta)
+    sum += delta
+    if (delta > peak) peak = delta
+  }
+  deltas.sort((a, b) => a - b)
+  return {
+    meanAbsDelta: deltas.length > 0 ? round6(sum / deltas.length) : 0,
+    maxAbsDelta: round4(peak),
+    p95AbsDelta:
+      deltas.length > 0
+        ? round4(deltas[Math.min(deltas.length - 1, Math.floor(deltas.length * 0.95))]!)
+        : 0,
+    paintedTexels: deltas.length,
+    litDigest: hashPixels(litData),
+    darkDigest: hashPixels(darkData),
+  }
+}
+
+/** The on-screen display state: `render()` draws `target: null`, so the
+ *  default framebuffer is the only surface that shows the LIVE layer — every
+ *  export structurally binds the shipped program and can never. */
+interface ScreenEngineInternals {
+  g: LineEngineInternals['g']
+  gl: WebGL2RenderingContext
+  dirtyAll: boolean
+  render: () => void
+}
+
+/**
+ * The corrected G5 instrument: force one full display render (target null)
+ * and read the default framebuffer in the SAME task. A one-way digest of
+ * what the artist's screen shows at this instant. Returns the pixels so a
+ * pair of screens can also be DIFFED term by term, never just hashed.
+ */
+function screenPixels(engine: WatercolorEngine): Uint8Array {
+  const internals = engine as unknown as ScreenEngineInternals
+  internals.dirtyAll = true
+  internals.render()
+  const gl = internals.gl
+  const w = gl.drawingBufferWidth
+  const h = gl.drawingBufferHeight
+  const pixels = new Uint8Array(w * h * 4)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  return pixels
+}
+
+function digestScreenPixels(pixels: Uint8Array): string {
+  const hash = fnvBytes(0x811c9dc5, pixels, 0, pixels.length)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+function digestScreen(engine: WatercolorEngine): string {
+  return digestScreenPixels(screenPixels(engine))
+}
+
+/** Per-byte delta census between two same-view screen captures — the live↔
+ *  committed pair's magnitude, so a digest mismatch is a measurable number
+ *  (count, max, p95), never a bare "different". */
+function screenPairDiff(a: Uint8Array, b: Uint8Array): {
+  differingBytes: number
+  maxAbsDelta: number
+  p95AbsDelta: number
+} {
+  const deltas: number[] = []
+  for (let i = 0; i < a.length; i += 1) {
+    const d = Math.abs(a[i]! - b[i]!)
+    if (d !== 0) deltas.push(d)
+  }
+  deltas.sort((x, y) => x - y)
+  return {
+    differingBytes: deltas.length,
+    maxAbsDelta: deltas.length > 0 ? deltas[deltas.length - 1]! : 0,
+    p95AbsDelta:
+      deltas.length > 0
+        ? deltas[Math.min(deltas.length - 1, Math.floor(deltas.length * 0.95))]!
+        : 0,
+  }
+}
+
+/**
+ * The cost instrument: the median of `renders` samples, each timing a BATCH
+ * of forced full display renders on the scenario's own sheet. Reworked under
+ * the 261206-gjh orchestrator ruling after the 10-render samples read a
+ * vacuous 0.000 ms at 1080² and 2K (implausible for a full display draw):
+ *
+ *  - each render forces `dirtyAll` and is followed by `gl.finish`, and the
+ *    batch ends with a 1×1 `readPixels` round-trip on the default framebuffer
+ *    so the sample is a COMPLETED frame (a deferred command submission can
+ *    never stand in for GPU work);
+ *  - the batch is large so the aggregate clearly exceeds `performance.now()`'s
+ *    coarsened resolution; the per-render value is reported at microsecond
+ *    precision (ms to 6 decimals AND integer µs) — never rounded to the
+ *    0.001 ms that made the old instrument read 0;
+ *  - a draw-work control times the same batch with `dirtyAll = false`
+ *    (`render()` early-returns): the dirty batch MUST be measurably slower.
+ *    If it is not, the display draw is being skipped and the timing is
+ *    invalid — `controlValid` carries the verdict and the mixed/twin cost
+ *    blocks only assert within-bar when it is true. Evidence only — never a
+ *    compare field.
+ */
+function costReport(
+  engine: WatercolorEngine,
+  renders = 5,
+  batch = 150,
+): {
+  renders: number
+  batch: number
+  samplesMs: number[]
+  samplesUs: number[]
+  medianMs: number
+  controlSamplesMs: number[]
+  controlMedianMs: number
+  workDeltaMs: number
+  controlValid: boolean
+} {
+  const internals = engine as unknown as ScreenEngineInternals
+  const gl = internals.gl
+  const syncPixel = new Uint8Array(4)
+  const sync = () => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPixel)
+    gl.finish()
+  }
+  // Warm-up: allocate the per-draw state and drain it before any clock.
+  internals.dirtyAll = true
+  internals.render()
+  sync()
+  const timeBatch = (work: boolean): number => {
+    const start = performance.now()
+    for (let j = 0; j < batch; j += 1) {
+      internals.dirtyAll = work
+      internals.render()
+      gl.finish()
+    }
+    // One round-trip after the batch forces every queued draw to complete,
+    // so the batched total is real GPU work even if `finish` is a flush.
+    sync()
+    return (performance.now() - start) / batch
+  }
+  const samplesMs: number[] = []
+  const controlSamplesMs: number[] = []
+  for (let i = 0; i < renders; i += 1) {
+    const dirty = timeBatch(true)
+    samplesMs.push(Math.round(dirty * 1e6) / 1e6)
+    controlSamplesMs.push(Math.round(timeBatch(false) * 1e6) / 1e6)
+  }
+  const median = (values: number[]): number => {
+    const sorted = [...values].sort((a, b) => a - b)
+    return sorted[Math.floor(sorted.length / 2)]!
+  }
+  const medianMs = median(samplesMs)
+  const controlMedianMs = median(controlSamplesMs)
+  return {
+    renders,
+    batch,
+    samplesMs,
+    samplesUs: samplesMs.map((value) => Math.round(value * 1000)),
+    medianMs,
+    controlSamplesMs,
+    controlMedianMs,
+    workDeltaMs: Math.round((medianMs - controlMedianMs) * 1e6) / 1e6,
+    controlValid: medianMs > controlMedianMs,
+  }
+}
+
 /**
  * quick 261128-pfd: the PIGMENT itself over a doc-uv box — the ink + fixed
  * absorbance fields' mean, read straight from the engine's half-float
@@ -9417,7 +9690,11 @@ function registerProbeTip(): void {
  *  resolved to the watercolor `round`, so this scene photographed the classic
  *  path and never the bristle gather the tip law lives in — the same defect
  *  261125-rtc fixed for bristle-line/blend/end. */
-function bristleTipScript(brush: string | undefined, strokeSize: number): readonly ScriptEntry[] {
+function bristleTipScript(
+  brush: string | undefined,
+  strokeSize: number,
+  embossOverride?: number,
+): readonly ScriptEntry[] {
   const params = bristleLineParams(0, strokeSize)
   // quick 261206-dui (Q2): the Solid Bristle surface measures the RESPONSE's
   // own relief deposit, but the acrylic MEDIUM record pins emboss 0 (the
@@ -9427,13 +9704,19 @@ function bristleTipScript(brush: string | undefined, strokeSize: number): readon
   // brushes.ts) — the Studio resolves the same default when the artist
   // picks the brush. The round arm is untouched, so the frozen 261203-h8x
   // tip scene and its committed tip-law baselines stay byte-identical.
+  // quick 261206-gjh (Q2b): the `--emboss` operand overrides the preset
+  // default (the emboss sweep needs 0/1/2/5 from one scene); the preset
+  // stays the only source when the operand is absent.
   if (brush === 'bristle-solid') {
     const preset = BRUSH_PRESETS.find((candidate) => candidate.id === brush)
-    const emboss = preset?.defaults?.emboss
-    if (emboss === undefined) {
-      throw new Error('bristle-tip: the bristle-solid preset carries no emboss default')
+    const presetEmboss = preset?.defaults?.emboss
+    const resolvedEmboss = embossOverride ?? presetEmboss
+    if (resolvedEmboss === undefined) {
+      throw new Error(
+        'bristle-tip: the bristle-solid preset carries no emboss default and no --emboss override',
+      )
     }
-    params['emboss'] = emboss
+    params['emboss'] = resolvedEmboss
   }
   const brushEntry = brush === undefined ? {} : { brushId: brush }
   // quick 261203-h8x: the sparse-dab operand — the D-08 bag at its neutral
@@ -9457,6 +9740,62 @@ function bristleTipScript(brush: string | undefined, strokeSize: number): readon
       ...overrideEntry,
     },
   ]
+}
+
+// ---------------------------------------------------------------------------
+// quick 261206-gjh (Q2b): the Solid Bristle gates' scenes.
+// ---------------------------------------------------------------------------
+
+/** The mixed/twin isolation geometry: the shipped round/watercolor pair in
+ *  the upper band (the bristle-round stroke below the round one), leaving the
+ *  LINE_Y band free for the solid stroke — the two regions are disjoint. */
+const SOLID_PAIR_BOX: BandBox = { x0: 0.05, y0: 0.57, x1: 0.95, y1: 0.95 }
+const SOLID_PAIR_ROUND_Y = 0.86
+const SOLID_PAIR_BRISTLE_Y = 0.66
+
+/** The pair solid-mixed and solid-twin paint identically: the two shipped
+ *  defaults on the neutral bag, same geometry, same mutation seeds. The twin
+ *  keeps the shipped neutral display program for its whole life; the mixed
+ *  sheet re-renders the same box under the blended program after the solid
+ *  stroke — its box digest is the m = 0 proof. */
+function solidPairScript(): readonly ScriptEntry[] {
+  return [
+    {
+      color: STROKE_COLOR,
+      points: straightLine(SOLID_PAIR_ROUND_Y),
+      mutationId: MUTATION_ID,
+      brushId: 'round',
+    },
+    {
+      color: LINE_COLOR,
+      points: straightLine(SOLID_PAIR_BRISTLE_Y),
+      mutationId: LINE_MUTATION_ID,
+      brushId: 'bristle-round',
+    },
+  ]
+}
+
+/** ONE Solid Bristle stroke on the tip scene's own geometry (straightLine at
+ *  LINE_Y), built through the frozen tip scene's entry so the texture,
+ *  anchor and D-08 bag chain are the app's. Only `edgeFade` differs per twin:
+ *  0 keeps the direct sheet path, > 0 opens the layer through
+ *  layerStrokeActive's edgeFade arm (Edge blur stays 0 → slbCover identity). */
+function solidStrokeScript(strokeSize: number, edgeFade: number): readonly ScriptEntry[] {
+  const base = bristleTipScript('bristle-solid', strokeSize)[0]!
+  const params = { ...(base.params as Record<string, number>), edgeFade }
+  return [{ ...base, params }]
+}
+
+/** The scoped digest rect around the solid stroke's dabs (doc texels,
+ *  y-up) — the parity twins digest only these texels. */
+const SOLID_STROKE_PAD = 0.1
+function solidStrokeRect(sheet: number): { x0: number; y0: number; x1: number; y1: number } {
+  return {
+    x0: Math.max(0, Math.floor((LINE_X0 - SOLID_STROKE_PAD) * sheet)),
+    y0: Math.max(0, Math.floor((LINE_Y - SOLID_STROKE_PAD) * sheet)),
+    x1: Math.min(sheet, Math.ceil((LINE_X1 + SOLID_STROKE_PAD) * sheet)),
+    y1: Math.min(sheet, Math.ceil((LINE_Y + SOLID_STROKE_PAD) * sheet)),
+  }
 }
 
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
@@ -9894,7 +10233,7 @@ function run(
                                 EDGE_LAYER_PICKUP,
                               )
                             : scenario === 'bristle-tip'
-                            ? bristleTipScript(resolvedBrush, strokeSize)
+                            ? bristleTipScript(resolvedBrush, strokeSize, emboss)
                             : scenario === 'bristle-end'
                               ? bristleEndScript(endDrive ?? 'stop', body ?? 100, strokeSize, endSetup)
                               : scenario === 'emboss-smooth'
@@ -9935,12 +10274,30 @@ function run(
   // The tap must see the adapter's engine and only the adapter's engine:
   // the canary above already constructed and destroyed its own.
   capturedEngine = null
+  // quick 261206-gjh (Q2b): the solid scenes read the ON-SCREEN display and
+  // the engine's fitCanvas measures the canvas' CSS box at construction — a
+  // detached canvas collapses the drawing buffer to 2×2. Attach a styled
+  // canvas off-screen for the solid scenes only (headless dpr 1), so every
+  // existing scenario's construction stays byte-identical.
+  const solidScene =
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity'
+  let solidCanvas: HTMLCanvasElement | null = null
+  if (solidScene) {
+    solidCanvas = document.createElement('canvas')
+    solidCanvas.style.width = `${sheet}px`
+    solidCanvas.style.height = `${sheet}px`
+    solidCanvas.style.position = 'fixed'
+    solidCanvas.style.left = '-100000px'
+    solidCanvas.style.top = '0'
+    document.body.appendChild(solidCanvas)
+  }
   const adapter = withSeededMathRandom(PAPER_SEED, () =>
     createAquarelleEngineAdapter({
       width: sheet,
       height: sheet,
       paperPreset: COLD,
       paperStrength: PAPER_STRENGTH,
+      ...(solidCanvas === null ? {} : { canvas: solidCanvas }),
     }),
   )
 
@@ -10387,6 +10744,171 @@ function run(
         underEntry += 1
       }
     }
+    // quick 261206-gjh (Q2b): the Solid Bristle gates' own drives.
+    // solid-mixed: the shipped round/watercolor pair (box-captured while
+    // dry), then ONE solid stroke in the DISJOINT LINE_Y band; solid-twin:
+    // the pair alone on a sheet that keeps the neutral display program for
+    // its whole life. Both drive the pair through the shared loop's exact
+    // cadence (applyStroke, settle 0..SETTLE_TICKS, one fix), so the box
+    // digests compare like with like.
+    let solidMixedCapture: {
+      isolationBoxBefore: string
+      blendedBoxDigest: string
+      digestFullBefore: string
+      isolationBoxAfter: string
+      digestFullAfter: string
+      digestMarker: string
+      solidMarkerReport: { paintedTexels: number; mean: number; peak: number }
+    } | null = null
+    let solidTwinCapture: { twinBoxDigest: string } | null = null
+    let solidParityCapture: {
+      liveScreenDigest: string
+      committedScreenDigest: string
+      screenPairDiff: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
+      controlLiveScreenDigest: string
+      controlCommittedScreenDigest: string
+      controlScreenPairDiff: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
+      directMarkerDigest: string
+      layerMarkerDigest: string
+    } | null = null
+    if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
+      pinStrokeStart(engine)
+      for (const entry of solidPairScript()) {
+        adapter.applyStroke(makeStroke(entry))
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+      }
+      // fix() only STARTS the Dry settle (fixTimer); the settle bake runs on
+      // later ticks over the painted pool. Drain it to sleep BEFORE any
+      // pair-box capture — otherwise the before capture is a mid-dry instant
+      // and the solid stroke's own clock steps keep baking the pair, so the
+      // box digests would compare two drying instants, never the stroke's
+      // isolation. Bounded so a stuck awake state fails the gate, not hangs.
+      let settleDrain = 0
+      while (adapter.isAwake() && settleDrain < 1200) {
+        adapter.stepTick(0)
+        settleDrain += 1
+      }
+      // Pin the ACTIVE display bag to the solid stroke's own configure BEFORE
+      // the pair-box capture. applyStroke re-runs configure() (setParams), and
+      // its bag (the acrylic MEDIUM record) differs from the pair's canonical
+      // bag — the display's granulation term would otherwise re-render the
+      // whole export under a different law and the box digests would compare
+      // display configurations, never pixels. The mixed applyStroke below
+      // reconfigures to the SAME bag, so before/after share one display law;
+      // the twin runs it too, so its box digest is the same configuration.
+      engine.setParams(toEngineParams(solidStrokeScript(strokeSize, 0)[0]!.params))
+      const pairCaptureStart = performance.now()
+      if (scenario === 'solid-twin') {
+        solidTwinCapture = {
+          twinBoxDigest: regionDigest(engine.exportCanvas('transparent'), SOLID_PAIR_BOX, sheet),
+        }
+        captureMs += performance.now() - pairCaptureStart
+      } else {
+        const before = engine.exportCanvas('transparent')
+        const isolationBoxBefore = regionDigest(before, SOLID_PAIR_BOX, sheet)
+        const digestFullBefore = digestCanvas(before).digest
+        // The m=0 proof, independent of the solid paint: export the SAME pair
+        // sheet under the blended program with NO marker (the pick forced),
+        // then restore the flag. blendedBoxDigest === isolationBoxBefore iff
+        // the surface permutation is the neutral output at marker weight 0.
+        const markerContentSlot = engine as unknown as { markerContent: boolean }
+        markerContentSlot.markerContent = true
+        const blendedBoxDigest = regionDigest(engine.exportCanvas('transparent'), SOLID_PAIR_BOX, sheet)
+        markerContentSlot.markerContent = false
+        captureMs += performance.now() - pairCaptureStart
+        adapter.applyStroke(makeStroke(solidStrokeScript(strokeSize, 0)[0]!))
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        const afterStart = performance.now()
+        const after = engine.exportCanvas('transparent')
+        solidMixedCapture = {
+          isolationBoxBefore,
+          blendedBoxDigest,
+          digestFullBefore,
+          isolationBoxAfter: regionDigest(after, SOLID_PAIR_BOX, sheet),
+          digestFullAfter: digestCanvas(after).digest,
+          digestMarker: digestMarker(engine, sheet),
+          solidMarkerReport: solidMarkerStats(engine, sheet),
+        }
+        captureMs += performance.now() - afterStart
+      }
+    }
+    // solid-parity: THREE phases, each on a FRESH sheet (adapter.resetSheet
+    // + pinStrokeStart between them so no prior pixels stack and the replay
+    // is identical). (A) the solid stroke through an OPEN layer — the live
+    // frame, then the stroke-end commit, both read from the ON-SCREEN
+    // framebuffer. (B) the direct twin (edgeFade 0). (C) the layer twin
+    // (edgeFade 45), each digesting the marker target over the SAME stroke
+    // rect: the raw-gather-alpha law, body/opacity-free and smear-free.
+    if (scenario === 'solid-parity') {
+      pinStrokeStart(engine)
+      const liveStroke = makeStroke(solidStrokeScript(strokeSize, 45)[0]!)
+      adapter.renderPartialStrokes([{ stroke: liveStroke, pointCount: Number.MAX_SAFE_INTEGER }])
+      let parityStart = performance.now()
+      const livePixels = screenPixels(engine)
+      const liveScreenDigest = digestScreenPixels(livePixels)
+      captureMs += performance.now() - parityStart
+      // Close the stroke: process the ENDING alone (end-cap + the ONE layer
+      // merge) with NO fluid step. A tick would also advance the sim between
+      // the two captures, so the pair would compare two fluid instants, never
+      // the commit's on-screen parity. `processInput` is the same private seam
+      // the tick runs first; the screen render below is the tick's own tail.
+      ;(engine as unknown as { processInput: (dt: number) => void }).processInput(1 / 60)
+      parityStart = performance.now()
+      const committedPixels = screenPixels(engine)
+      const committedScreenDigest = digestScreenPixels(committedPixels)
+      const screenPairDiffValue = screenPairDiff(livePixels, committedPixels)
+      captureMs += performance.now() - parityStart
+      // CONTROL (diagnostic): the SAME layer twin with the SHIPPED
+      // bristle-round brush — the neutral displayLayerFS vs its committed
+      // displayFS. Measures whether byte-exact live↔committed screen parity
+      // is a shipped law or a Q2b surface-program defect.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      const controlBase = bristleTipScript('bristle-round', strokeSize)[0]!
+      const controlStroke = makeStroke({
+        ...controlBase,
+        params: { ...(controlBase.params as Record<string, number>), edgeFade: 45 },
+      })
+      adapter.renderPartialStrokes([{ stroke: controlStroke, pointCount: Number.MAX_SAFE_INTEGER }])
+      const controlLivePixels = screenPixels(engine)
+      const controlLiveScreenDigest = digestScreenPixels(controlLivePixels)
+      ;(engine as unknown as { processInput: (dt: number) => void }).processInput(1 / 60)
+      const controlCommittedPixels = screenPixels(engine)
+      const controlCommittedScreenDigest = digestScreenPixels(controlCommittedPixels)
+      const controlScreenPairDiffValue = screenPairDiff(controlLivePixels, controlCommittedPixels)
+      // B: the direct twin.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      adapter.applyStroke(makeStroke(solidStrokeScript(strokeSize, 0)[0]!))
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      parityStart = performance.now()
+      const directMarkerDigest = digestMarker(engine, sheet, solidStrokeRect(sheet))
+      captureMs += performance.now() - parityStart
+      // C: the layer twin.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      const layerStroke = makeStroke(solidStrokeScript(strokeSize, 45)[0]!)
+      adapter.renderPartialStrokes([{ stroke: layerStroke, pointCount: Number.MAX_SAFE_INTEGER }])
+      adapter.stepTick(0)
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      parityStart = performance.now()
+      const layerMarkerDigest = digestMarker(engine, sheet, solidStrokeRect(sheet))
+      captureMs += performance.now() - parityStart
+      solidParityCapture = {
+        liveScreenDigest,
+        committedScreenDigest,
+        screenPairDiff: screenPairDiffValue,
+        controlLiveScreenDigest,
+        controlCommittedScreenDigest,
+        controlScreenPairDiff: controlScreenPairDiffValue,
+        directMarkerDigest,
+        layerMarkerDigest,
+      }
+    }
     script.forEach((entry, index) => {
       // Spec 10: the edge-layer visit drives its own split strokes above (the
       // only way to read a layer before the stroke-end merge clears it), so
@@ -10398,6 +10920,11 @@ function run(
       if (scenario === 'edge-layer' || scenario === 'edge-rim' || scenario === 'pickup-under') return
       // quick 261128-r9p: the edge-blur visit drives its own one stroke above.
       if (scenario === 'edge-blur') return
+      // quick 261206-gjh (Q2b): the solid scenes drive their own strokes above
+      // (mixed/twin the pair plus the solid stroke, parity the three
+      // fresh-sheet phases), so the shared loop is a no-op here — never a
+      // second drive.
+      if (scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -10530,8 +11057,14 @@ function run(
       // quick 261127-khp: the pickup-under scene paints the same bristle
       // line (`bristleContent`), so the film-blur exclusion applies.
       // quick 261128-r9p: the edge-blur band is the same bristle line.
+      // quick 261206-gjh (Q2b): the solid scenes paint the same bristle
+      // gather (solid-mixed adds a solid stroke; parity is solid-only), so
+      // the film-blur exclusion applies there too.
       scenario === 'pickup-under' ||
-      scenario === 'edge-blur'
+      scenario === 'edge-blur' ||
+      scenario === 'solid-mixed' ||
+      scenario === 'solid-twin' ||
+      scenario === 'solid-parity'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -10833,6 +11366,33 @@ function run(
           }
         : {}
 
+    // quick 261206-gjh (Q2b): the Solid Bristle gates' readings, only for
+    // their scenarios. solidSurfaceReport is the light-swap surface response
+    // (the emboss sweep reads it from the bristle-tip solid capture; the
+    // mixed scene reports it at the preset's landing Emboss); the cost block
+    // is the forced-render median on the scenario's own sheet. The light is
+    // restored before the cost renders, so the timing photographs the sheet's
+    // own configuration. Both blocks are additive and outside FIELDS.
+    const solidSurfaceBlock =
+      (scenario === 'bristle-tip' && resolvedBrush === 'bristle-solid') || scenario === 'solid-mixed'
+        ? { solidSurfaceReport: solidSurfaceReport(engine, engine.getLight().intensity) }
+        : {}
+    const solidCostBlock =
+      scenario === 'solid-mixed' || scenario === 'solid-twin'
+        ? (() => {
+            const report = costReport(engine)
+            return scenario === 'solid-mixed'
+              ? { costReport: { ...report, mixedMedianMs: report.medianMs } }
+              : { costReport: { ...report, pairOnlyMedianMs: report.medianMs } }
+          })()
+        : {}
+    const solidMixedReport =
+      scenario === 'solid-mixed' && solidMixedCapture !== null ? solidMixedCapture : {}
+    const solidTwinReport =
+      scenario === 'solid-twin' && solidTwinCapture !== null ? solidTwinCapture : {}
+    const solidParityReport =
+      scenario === 'solid-parity' && solidParityCapture !== null ? solidParityCapture : {}
+
     writeResult({
       gate,
       scenario,
@@ -10869,6 +11429,11 @@ function run(
       ...bristleEndReport,
       ...tipReport,
       ...surfacePrecisionBlock,
+      ...solidSurfaceBlock,
+      ...solidMixedReport,
+      ...solidTwinReport,
+      ...solidParityReport,
+      ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
       ...edgeBlurReport,
@@ -10880,6 +11445,9 @@ function run(
     })
   } finally {
     adapter.dispose()
+    // quick 261206-gjh (Q2b): the solid scenes' off-screen attachment leaves
+    // with its run — a leaked fixed canvas would stack across captures.
+    solidCanvas?.remove()
   }
 }
 
@@ -10958,12 +11526,13 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity') {
     throw new Error(
-      // The name is appended AFTER the pinned `"pickup-under" or "bristle-tip"`
-      // clause so that pin survives verbatim (the khp placement rule, taken to
-      // its end-of-list form).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
+      // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
+      // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
+      // "bristle-tip"` clause, so every existing message pin survives
+      // verbatim (the r9p placement rule).
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

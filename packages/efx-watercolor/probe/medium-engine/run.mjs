@@ -185,8 +185,9 @@
 //                                     along census (tipDabSpacingPx,
 //                                     tipHalfWidthPx, tipAlongRuns,
 //                                     tipAutocorr)
-//             [--texture <mask id>]   bristle-tip only: the mask id the stroke
-//                                     carries; omitted is the plain leg
+//             [--texture <mask id>]   bristle-tip / solid-mixed / solid-parity
+//                                     only: the mask id the stroke carries;
+//                                     omitted is the plain leg
 //             [--tip-law shipped|anchored]
 //                                     bristle-tip only: the textured-tip law's
 //                                     arm (default shipped). 'anchored' marks
@@ -393,7 +394,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -464,10 +465,12 @@ if (scenarioRaw !== undefined) {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix, and the message keeps the `"pickup-under" or "bristle-tip"`
-  // clause verbatim (the khp placement rule, end-of-list form).
-  if (scenarioRaw !== 'cover' && scenarioRaw !== 'cover-over-wet' && scenarioRaw !== 'watercolor-50' && scenarioRaw !== 'white-over-blue' && scenarioRaw !== 'cover-advect' && scenarioRaw !== 'cover-lift' && scenarioRaw !== 'cover-textured' && scenarioRaw !== 'red-over-blue-50' && scenarioRaw !== 'bristle-edge' && scenarioRaw !== 'bristle-wet' && scenarioRaw !== 'bristle-line' && scenarioRaw !== 'bristle-blend' && scenarioRaw !== 'bristle-tip' && scenarioRaw !== 'bristle-end' && scenarioRaw !== 'emboss-smooth' && scenarioRaw !== 'edge-layer' && scenarioRaw !== 'edge-rim' && scenarioRaw !== 'feather-noise' && scenarioRaw !== 'pickup-under' && scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur') {
+  // clause verbatim (the khp placement rule, end-of-list form). quick
+  // 261206-gjh (Q2b): the three solid scenes are appended after it the same
+  // way, and the message names them BEFORE the pinned tail clause.
+  if (scenarioRaw !== 'cover' && scenarioRaw !== 'cover-over-wet' && scenarioRaw !== 'watercolor-50' && scenarioRaw !== 'white-over-blue' && scenarioRaw !== 'cover-advect' && scenarioRaw !== 'cover-lift' && scenarioRaw !== 'cover-textured' && scenarioRaw !== 'red-over-blue-50' && scenarioRaw !== 'bristle-edge' && scenarioRaw !== 'bristle-wet' && scenarioRaw !== 'bristle-line' && scenarioRaw !== 'bristle-blend' && scenarioRaw !== 'bristle-tip' && scenarioRaw !== 'bristle-end' && scenarioRaw !== 'emboss-smooth' && scenarioRaw !== 'edge-layer' && scenarioRaw !== 'edge-rim' && scenarioRaw !== 'feather-noise' && scenarioRaw !== 'pickup-under' && scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity') {
     console.error(
-      `invalid --scenario "${scenarioRaw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid --scenario "${scenarioRaw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
     process.exit(1)
   }
@@ -693,8 +696,10 @@ if (wetModeRaw !== undefined) {
 
 // 64-29: the texture-tip A/B's masked leg. The id rides the one bristle line
 // as `brush.textureId`; the probe registers its own deterministic mask under
-// `probe/tip-ab`, so the flag is a selector, never a file path. bristle-tip
-// only — any other scenario would paint a line this gate cannot judge.
+// `probe/tip-ab`, so the flag is a selector, never a file path. quick
+// 261206-gjh (Q2b): the solid scenes paint the same bristle line through the
+// bundled default tip, so the flag is valid on them too — any other scenario
+// would paint a line this gate cannot judge.
 const textureFlag = args.indexOf('--texture')
 const textureRaw = textureFlag >= 0 ? args[textureFlag + 1] : undefined
 let texture
@@ -703,8 +708,8 @@ if (textureRaw !== undefined) {
     console.error(`invalid --texture "${textureRaw}" (expected a non-empty mask id)`)
     process.exit(1)
   }
-  if (scenario !== 'bristle-tip') {
-    console.error('--texture is only valid with --scenario bristle-tip')
+  if (scenario !== 'bristle-tip' && scenario !== 'solid-mixed' && scenario !== 'solid-parity') {
+    console.error('--texture is only valid with --scenario bristle-tip, solid-mixed or solid-parity')
     process.exit(1)
   }
   texture = textureRaw

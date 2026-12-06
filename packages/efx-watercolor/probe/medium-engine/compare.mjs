@@ -288,10 +288,15 @@ function alphaLawFailures(data) {
   // by construction.
   // quick 261127-khp adds `pickup-under` and quick 261128-r9p `edge-blur` —
   // both paint the same bristle-round line the film-blur exclusion exists for.
+  // quick 261206-gjh (Q2b) adds the three solid scenes — the same bristle
+  // gather (solid-mixed adds a solid stroke; parity is solid-only), so the
+  // probe's skip predicate and this clause stay identical clause for clause.
   const bristle =
     String(data.scenario).startsWith('bristle-') || data.scenario === 'edge-layer' ||
     data.scenario === 'edge-rim' || data.scenario === 'feather-noise' ||
-    data.scenario === 'pickup-under' || data.scenario === 'edge-blur'
+    data.scenario === 'pickup-under' || data.scenario === 'edge-blur' ||
+    data.scenario === 'solid-mixed' || data.scenario === 'solid-twin' ||
+    data.scenario === 'solid-parity'
   if (bristle) {
     if (typeof data.visibleAlphaSkip !== 'string' || data.visibleAlphaSkip.length === 0) {
       failures.push(
