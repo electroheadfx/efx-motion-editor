@@ -227,18 +227,19 @@ describe('the surface display variants carry the study law (261206-dui)', () => 
     'float bias = max(0.05, 0.35 + 0.65 * dot(d, ld));',
     'float rr = j == 1 ? 3.0 : 7.0;',
     'occ = gsum / max(gtotal, 1e-4);',
-    // the study's directional shade, cavity and clamp band
-    'shade = 1.0 + 0.7 * (diff - L.z);',
-    'shade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);',
-    'shade = clamp(shade, 0.55, 1.45);',
+    // the study's directional shade, cavity and clamp band; LightSettings
+    // intensity scales the whole response (0 = unlit, 1 = the study preset)
+    'float studyShade = 1.0 + 0.7 * (diff - L.z);',
+    'studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);',
+    'shade = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.55, 1.45);',
     // the hue-tinted self-shadow (per-channel power below shade 1)
     'vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT)',
     // the flat-paper-subtracted Blinn glint: 33 shine, 0.06 gloss, 0.32
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
-    'specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94)',
+    'uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94)',
     // the study's paper tint and paper shade
     '(0.976 + 0.035 * paper.g)',
-    '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ',
+    '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
   ]
@@ -281,7 +282,7 @@ describe('the surface variants come from one generator (261206-dui)', () => {
     // taps: the normals and the study's shade/clamp.
     const shared = [
       'float dx1 = (hL1 - hR1) * 0.5;\n    float dy1 = (hD1 - hU1) * 0.5;\n    float dx2 = (hL2 - hR2) * 0.25;\n    float dy2 = (hD2 - hU2) * 0.25;\n    nSurf = normalize(vec3(dx1 * 1.2, dy1 * 1.2, 1.0));\n    vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * 1.8, mix(dy1, dy2, 0.8) * 1.8, 1.0));',
-      'occ = gsum / max(gtotal, 1e-4);\n    float diff = max(0.0, dot(nd, L));\n    shade = 1.0 + 0.7 * (diff - L.z);\n    shade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);\n    shade = clamp(shade, 0.55, 1.45);',
+      'occ = gsum / max(gtotal, 1e-4);\n    float diff = max(0.0, dot(nd, L));\n    float studyShade = 1.0 + 0.7 * (diff - L.z);\n    studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);\n    shade = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.55, 1.45);',
     ]
     for (const chunk of shared) {
       expectContains(surfaceFS(), chunk)

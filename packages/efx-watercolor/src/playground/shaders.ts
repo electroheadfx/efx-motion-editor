@@ -2969,11 +2969,13 @@ float solidSurf(float thickness, float tooth){
         gtotal += w;
       }
     }
+    // The sheet's LightSettings intensity scales the whole surface response:
+    // 0 renders unlit exactly as the shipped emboss does, 1 is the study preset.
     occ = gsum / max(gtotal, 1e-4);
     float diff = max(0.0, dot(nd, L));
-    shade = 1.0 + 0.7 * (diff - L.z);
-    shade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);
-    shade = clamp(shade, 0.55, 1.45);
+    float studyShade = 1.0 + 0.7 * (diff - L.z);
+    studyShade *= 1.0 - clamp(0.07 * 2.0 * occ, 0.0, 0.5);
+    shade = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.55, 1.45);
   }`
     : `  // Phase 64 (MED-15): light the paint thickness field. One document texel of
   // central difference — the same law paperLightFS uses — so the gradient is
@@ -3037,7 +3039,7 @@ float solidSurf(float thickness, float tooth){
   // Solid Bristle Q2 (261206-dui): the support keeps its own paper colour
   // (0.976 + 0.035 * tooth) touched by the paint's shade at its foot — the
   // study's paperShade (renderer.js:139-141), gated off by uFlat.
-  paperCol *= mix(1.0, (0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ), 1.0 - uFlat);
+  paperCol *= mix(1.0, (0.976 + 0.035 * paper.g) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity), 1.0 - uFlat);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
@@ -3049,9 +3051,9 @@ float solidSurf(float thickness, float tooth){
   // glint (renderer.js:136-144) — 33 shine, 0.06 gloss, on the one CPU-built
   // uSpecHalf; additive over paint coverage only and gated off by uFlat.
   {
-    float covT = clamp(texture(uCover, uv).x, 0.0, 1.0);
+    float covT = ${coverRead};
     float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));
-    col += specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
+    col += uLightIntensity * specT * 0.06 * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
   }`
     : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
