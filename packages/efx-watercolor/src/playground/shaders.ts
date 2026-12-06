@@ -1232,8 +1232,8 @@ uniform float uTipAlphaHi;`
   // square repeats along the stroke through the along-stretch and successive
   // overlapping stamps build the reference body. Since 261206-q3u the phase
   // is structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size
-  // and direction paints one motif at any speed or pressure, and the stroke
-  // frame already anchors the sampler spatially.
+  // and direction paints one motif at any hand pace or pressure, and the
+  // stroke frame already anchors the sampler spatially.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
@@ -1259,7 +1259,7 @@ uniform float uTipAlphaHi;`
   // stroke sample a different part of the mask, so the same path / size /
   // direction painted a different motif stroke to stroke. The phase is now
   // structurally zero — one path / size / direction paints one motif at any
-  // speed or pressure, and the stroke frame above already anchors the
+  // hand pace or pressure, and the stroke frame above already anchors the
   // sampler spatially. Only the MOTIF PHASE is frozen; the seeded Fibers
   // displacement in the gather body is untouched.
   float u = along * 0.5 + 0.5;

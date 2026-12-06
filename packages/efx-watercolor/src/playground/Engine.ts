@@ -3645,7 +3645,11 @@ export class WatercolorEngine {
         // 261027-gh9f: pressure reaches density much harder than before. At the
         // old 0.6..1.0 band the overlapping dabs saturated the deposit and a
         // light pen looked identical to a hard one.
-        const conc = 0.15 * Math.exp(P.load * 2.8) * reservoir * (0.4 + 0.6 * pr) * b.load;
+        // Quick 261206-q3u: Solid Bristle has no pressure dynamics (the study
+        // paints one motif), so its concentration is gated to the constant 1 —
+        // one stroke at any recorded pressure deposits the same per-dab ink.
+        // Every other brush keeps the shipped expression byte-identically.
+        const conc = 0.15 * Math.exp(P.load * 2.8) * reservoir * (solidFilm ? 1 : 0.4 + 0.6 * pr) * b.load;
         // spacing / profile integral -> ~conc in the stroke, normalised for sparse tips
         const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);
         // The supersampling factor divides the per-dab ink: more, smaller
@@ -3667,12 +3671,15 @@ export class WatercolorEngine {
         //
         // Solid Bristle corrective (261206-gjh): the solid film deposits at a
         // FIXED reference (the engine emboss value at the UI row 2) and is
-        // pressure-invariant — the study has no pressure dynamics, so the pr
-        // factor is divided back out of the dab amount. The live Emboss row
-        // scales the surface exactly ONCE, in the display (`uSolidGain`).
+        // pressure-invariant — the study has no pressure dynamics. Since
+        // 261206-q3u the dab amount is itself pressure-free (the conc gate),
+        // so the reference is applied directly; the removed factor is exactly
+        // the one the old arm divided out, so the film value is preserved
+        // algebraically. The live Emboss row scales the surface exactly ONCE,
+        // in the display (`uSolidGain`).
         const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
         const reliefAmount = solidFilm
-          ? SOLID_EMBOSS_REFERENCE * (amount / (0.4 + 0.6 * pr)) * RELIEF_GAIN
+          ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
           : P.emboss * amount * RELIEF_GAIN * embossPress;
         // Phase 64 (MED-19..MED-22, spec 06): Body is ORDER. Before a dab
         // deposits, it erodes the settled pigment and the thickness under its

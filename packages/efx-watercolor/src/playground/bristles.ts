@@ -336,7 +336,9 @@ export const SOLID_NORMAL_STEEP = 0.9;
 export const SOLID_NORMAL_STEEP_FAR = 1.35;
 /** The engine emboss value at the UI's row 2 (the study reference look). The
  *  solid film deposits at this fixed reference; the live Emboss row scales
- *  the surface in the display only, so the row is applied exactly once. */
+ *  the surface in the display only, so the row is applied exactly once.
+ *  Since 261206-q3u the dab amount is pressure-free (the solid conc gate),
+ *  so this reference is applied directly — no pressure division remains. */
 export const SOLID_EMBOSS_REFERENCE = 0.02;
 /** The paper.g gather band: the surface gather maps paper.g into the [0, 1]
  *  tooth the shipped threshold consumes. The paper field's height channel
