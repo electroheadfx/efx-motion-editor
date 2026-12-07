@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-07T12:20:16.983Z"
+last_updated: "2026-12-07T16:01:08.931Z"
 last_activity: 2026-12-07
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: 6c34ec2a1d053a286d17f3042f5581ad54b95999
+state_head: e83f9b8b0fbd7d09b1ee30b6e941d033067e48ff
 progress:
   total_phases: 2
   completed_phases: 2
@@ -772,6 +772,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 110 | Studio: Light settings get their own tab after Brush; light default intensity 2; Memory tab moves to a floating sheet opened from the tool rail (lucide MemoryStick, re-click/X close) | 2026-12-07 | beedefe83 | — |
 | 261207-h1u | Drag any right sidebar tab to detach its content into a floating sheet; closing restores the tab in place (UAT approved) | 2026-12-07 | 1e240fc6a | [261207-h1u-i-d-like-when-i-drag-on-any-right-sideba](./quick/261207-h1u-i-d-like-when-i-drag-on-any-right-sideba/) |
 | 261207-hnq | v2.2.0 in-milestone: tool-aware Settings modal with a Medium (Solid Bristle) tuning panel | 2026-12-07 | 6c34ec2a1 | [261207-hnq-v2-2-0-in-milestone-tool-aware-settings-](./quick/261207-hnq-v2-2-0-in-milestone-tool-aware-settings-/) |
+| 113 | Rotate Solid Bristle tips 90° cw; add Solid Bristle 03 (bristle-03 crop), script --rotate; bundled tips now 25 | 2026-12-07 | e83f9b8b0 | — |
 
 ## Roadmap Evolution
 
