@@ -102,7 +102,9 @@ describe('Physics Paint SCRIPTS panel contract', () => {
     expect(rightPanel.match(/role="tab"/g)).toHaveLength(8);
     expect(rightPanel.match(/role="tablist"/g)).toHaveLength(3);
     expect(rightPanel).toContain("setOptionsTab('scripts'); void scripts.library.enterScripts()");
-    expect(rightPanel).toContain("optionsTab === 'scripts'");
+    // quick 261207-h1u: the content branch masks a detached tab via
+    // effectiveOptionsTab — the stored selection itself is never rewritten.
+    expect(rightPanel).toContain("effectiveOptionsTab === 'scripts'");
   });
 
   it('renders Actions as the FIRST tab of its group while preserving the default-open scripts state key', () => {
