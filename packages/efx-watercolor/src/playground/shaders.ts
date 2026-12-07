@@ -1207,9 +1207,9 @@ uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // smoothstep(uTipAlphaLo, uTipAlphaHi).
 uniform float uTipAlphaLo;
 uniform float uTipAlphaHi;
-// 2026-12-07: the canvas texture scale — one whole tip chip every this many
-// document texels on the Solid Bristle response.
-uniform float uTipTilePx;`
+// 2026-12-07: how many whole tip chips span the brush width on the Solid
+// Bristle response's canvas texture (3 = one chip per third of the brush).
+uniform float uTipChipsAcross;`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1221,12 +1221,13 @@ uniform float uTipTilePx;`
 `;
   // 2026-12-07 (the artist's rulings, final): tipMask on the SURFACE gather
   // alone (the bristle-solid response) samples the WHOLE tip as a canvas
-  // texture — one chip every uTipTilePx of the DOCUMENT, upright (the upload
-  // is row-flipped, so the image's TOP sits at t = 1 and 1 - fract(y) keeps
-  // it on top of the screen). The texture is fixed to the canvas, not to the
-  // dab: overlapping dabs sample the SAME coordinates where they overlap, so
-  // the mark has no dab-aligned repeat; a bigger brush covers more chips
-  // instead of magnifying one. Neither the 'follow' response angle nor the
+  // texture — one chip per uTipChipsAcross-th of the brush width, upright
+  // (the upload is row-flipped, so the image's TOP sits at t = 1 and
+  // 1 - fract(y) keeps it on top of the screen). The chip SCALES with the
+  // brush (bigger brush, bigger sample) and the lattice is fixed to the
+  // canvas, not to the dab: overlapping dabs sample the SAME coordinates, so
+  // the mark has no dab-aligned repeat while the repeat count across the
+  // footprint stays constant. Neither the 'follow' response angle nor the
   // stroke direction may turn the chip; only the recorded uTipRotation turns
   // the lattice, in document space. The stroke-anchored ribbon this replaces
   // sampled a narrow column of the chip stretched along the travel, so the
@@ -1234,9 +1235,13 @@ uniform float uTipTilePx;`
   // other brush keeps the anchored / dab-space laws byte-identically.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
-  // One whole chip every uTipTilePx of the canvas: the tip is a texture of
-  // the document, upright and unlocked from the brush and the dab.
-  vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);
+  // The chip spans one uTipChipsAcross-th of the brush diameter, in document
+  // texels (uRadius is in doc heights, uSheet.y the doc height in texels): the
+  // texture SCALES with the brush, upright and anchored to the canvas, so
+  // overlapping dabs sample the same coordinates (no dab-aligned repeat) and
+  // the repeat count across the footprint stays constant.
+  float tilePx = max(2.0 * uRadius * uSheet.y / max(uTipChipsAcross, 1.0), 1.0);
+  vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / tilePx;
   float a = uTipRotation;
   vec2 rq = vec2(anchor.x * cos(a) - anchor.y * sin(a), anchor.x * sin(a) + anchor.y * cos(a));
   float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;

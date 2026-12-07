@@ -104,12 +104,13 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipCurvature!, this.tipCurvature);')
   })
 
-  it('binds the surface tip canvas-texture scale (2026-12-07)', () => {
-    // One whole chip per SOLID_TIP_TILE_PX of the document; a constant, not a
-    // per-stroke value, so it can never diverge between live and replay.
-    const tileBindings = ENGINE_SOURCE.split('uTipTilePx').length - 1
-    expect(tileBindings, 'the ONE gather binding').toBe(1)
-    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipTilePx!, SOLID_TIP_TILE_PX);')
+  it('binds the surface tip canvas-texture density (2026-12-07)', () => {
+    // One whole chip per SOLID_TIP_CHIPS_ACROSS-th of the brush diameter; a
+    // constant, not a per-stroke value, so it can never diverge between live
+    // and replay.
+    const chipBindings = ENGINE_SOURCE.split('uTipChipsAcross').length - 1
+    expect(chipBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipChipsAcross!, SOLID_TIP_CHIPS_ACROSS);')
   })
 
   it('binds uTipRotation in drawStamp, lift and the bristle gather from the brush degrees', () => {

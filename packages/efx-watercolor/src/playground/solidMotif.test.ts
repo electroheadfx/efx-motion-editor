@@ -138,11 +138,14 @@ describe('the surface sampler stamps the whole tip upright in the document frame
 
   it('samples the whole chip as a canvas texture — no dab anchor, no stroke frame, no seed', () => {
     const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
-    // One whole chip every uTipTilePx of the document, upright: the image's
-    // top row (t = 1 after the row-flipped upload) stays on top of the screen.
-    expectContains(surface, 'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);')
+    // The chip spans one uTipChipsAcross-th of the brush diameter (it SCALES
+    // with the brush), and the lattice is fixed to the document, upright: the
+    // image's top row (t = 1 after the row-flipped upload) stays on top of
+    // the screen.
+    expectContains(surface, 'float tilePx = max(2.0 * uRadius * uSheet.y / max(uTipChipsAcross, 1.0), 1.0);')
+    expectContains(surface, 'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / tilePx;')
     expectContains(surface, 'float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;')
-    // The texture is fixed to the CANVAS: neither the dab (uPoint), the
+    // The lattice is fixed to the CANVAS: neither the dab (uPoint), the
     // stroke direction nor its curvature may enter the sampling.
     expectNotContains(surface, 'uPoint')
     expectNotContains(surface, 'uTipStrokeAxis')

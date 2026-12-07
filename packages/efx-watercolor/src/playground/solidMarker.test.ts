@@ -921,13 +921,14 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     // brush covers more chips. One contact law: the Medium panel's tip-alpha
     // pair; the recorded uTipRotation turns the lattice in document space.
     for (const token of [
-      'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);',
+      'float tilePx = max(2.0 * uRadius * uSheet.y / max(uTipChipsAcross, 1.0), 1.0);',
+      'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / tilePx;',
       'vec2 rq = vec2(anchor.x * cos(a) - anchor.y * sin(a), anchor.x * sin(a) + anchor.y * cos(a));',
       'float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
-      'uniform float uTipTilePx;',
+      'uniform float uTipChipsAcross;',
     ]) expectContains(surface, token)
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
