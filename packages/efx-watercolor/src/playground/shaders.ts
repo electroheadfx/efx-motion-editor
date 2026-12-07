@@ -1216,13 +1216,12 @@ uniform float uTipAlphaHi;`
 // Feather comment block) — the extended variant moves it below featherShift.
   const NEUTRAL_HEIGHT = `  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);
 `;
-  // 2026-12-07 (the artist's ruling): tipMask on the SURFACE gather alone (the
-  // bristle-solid response) stamps the WHOLE tip image per dab — centred on
-  // the dab, in the DOCUMENT frame. The mask's own axes are the screen's:
-  // x runs left-right, height top to bottom (the upload is row-flipped, so
-  // the image's TOP sits at t = 1 and -p.y gives the upright v). Neither the
-  // 'follow' response angle nor the stroke direction may turn the chip; only
-  // the recorded uTipRotation does, around the dab centre. Successive
+  // 2026-12-07 (the artist's rulings): tipMask on the SURFACE gather alone (the
+  // bristle-solid response) stamps the WHOLE tip image per dab — resampled to
+  // the brush size, centred on the dab, and oriented in the BRUSH's own frame:
+  // `uAxis` is the dab's across axis, which follows the stroke direction in
+  // the 'follow' rotation mode, so the chip turns with the brush. Only the
+  // recorded uTipRotation adds on top, around the dab centre. Successive
   // overlapping dabs repeat the chip along the stroke — the continuous flow.
   // The stroke-anchored ribbon this replaces sampled a narrow column of the
   // chip stretched along the travel, so the paint neither matched the chip's
@@ -1232,10 +1231,9 @@ uniform float uTipAlphaHi;`
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
-  // Upright document frame: q.y positive is UP the screen, so uv.y = 1 lands
-  // the image's top row at the top of the dab. No stroke frame and no
-  // curvature: the chip is an image at the brush position, not a ribbon.
-  vec2 q = vec2(p.x, -p.y) / uRadius;
+  // Brush-direction frame: q.x runs across the dab's uAxis, q.y along the
+  // stroke; the 'follow' rotation turns the whole chip with the travel.
+  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
   q.y /= max(uTipAspect, 1e-3);
   float a = uTipRotation;
   vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
