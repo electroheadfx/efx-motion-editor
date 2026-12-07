@@ -48,6 +48,10 @@ const harness = vi.hoisted(() => ({
 
 vi.mock('@efxlab/efx-watercolor', () => ({
   DEFAULT_MEDIUM_ID: 'watercolor',
+  // quick 261207-hnq: the record module also initialises the Solid Bristle
+  // tuning bag from these two package-root exports at import time.
+  DEFAULT_SOLID_TUNING: {},
+  SOLID_TUNING_BANDS: {},
   // The record module reads these at import time (the fresh-session medium
   // record + the default tip's family); this suite only orchestrates the bake.
   BRUSH_PRESETS: [],

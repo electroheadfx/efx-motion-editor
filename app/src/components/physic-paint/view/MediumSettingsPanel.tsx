@@ -2,10 +2,14 @@
 //  MediumSettingsPanel — the Brush (Medium) tool's Settings content
 //  (quick 261207-hnq, D-1/D-2).
 //
-//  The Solid Bristle's baked tuning constants as LIVE values. Task 1
-//  ships the thinnest vertical slice — one Film scale row wired
-//  end-to-end — and the full ten-row, three-section layout lands with
-//  task 3.
+//  The Solid Bristle's baked tuning constants as LIVE values: ten
+//  rows in three sections mirroring the scope groups —
+//    Surface law    Film scale, Relief height, Shade lift, Cavity,
+//                   Gloss (the seven uSolid* display uniforms, minus
+//                   the two paper terms below)
+//    Study sampler  Along stretch, Tip alpha low, Tip alpha high
+//                   (the gather's sampler uniforms)
+//    Paper terms    Paper depth, Body grain (the buried tooth pair)
 //
 //  Each row reads aquarelleSolidTuning (session memory, D-5) and
 //  commits through setAquarelleSolidTuning — clamped to
@@ -27,12 +31,44 @@ import {
   setAquarelleSolidTuning,
 } from './aquarelleRecordState';
 
-function TuningRow(props: { field: keyof SolidTuning; label: string }) {
+const ROW_LABELS: Record<keyof SolidTuning, string> = {
+  filmScale: 'Film scale',
+  reliefUnits: 'Relief height',
+  shadeLift: 'Shade lift',
+  cavity: 'Cavity',
+  gloss: 'Gloss',
+  alongStretch: 'Along stretch',
+  alphaLo: 'Tip alpha low',
+  alphaHi: 'Tip alpha high',
+  paperDepth: 'Paper depth',
+  bodyGrain: 'Body grain',
+};
+
+const SECTIONS: ReadonlyArray<{
+  title: string;
+  fields: ReadonlyArray<keyof SolidTuning>;
+}> = [
+  {
+    title: 'Surface law',
+    fields: ['filmScale', 'reliefUnits', 'shadeLift', 'cavity', 'gloss'],
+  },
+  {
+    title: 'Study sampler',
+    fields: ['alongStretch', 'alphaLo', 'alphaHi'],
+  },
+  {
+    title: 'Paper terms',
+    fields: ['paperDepth', 'bodyGrain'],
+  },
+];
+
+function TuningRow(props: { field: keyof SolidTuning }) {
   const band = SOLID_TUNING_BANDS[props.field];
+  const label = ROW_LABELS[props.field];
   return (
     <div class="physics-paint-option-row" data-testid={`solid-tuning-${props.field}`}>
       <SliderStepper studioBar
-        label={props.label}
+        label={label}
         value={aquarelleSolidTuning.value[props.field]}
         onChange={(value) => {
           setAquarelleSolidTuning({ [props.field]: value } as Partial<SolidTuning>);
@@ -41,7 +77,7 @@ function TuningRow(props: { field: keyof SolidTuning; label: string }) {
         min={band.min}
         max={band.max}
         precision={band.precision}
-        ariaLabel={props.label}
+        ariaLabel={label}
       />
     </div>
   );
@@ -50,8 +86,14 @@ function TuningRow(props: { field: keyof SolidTuning; label: string }) {
 export function MediumSettingsPanel() {
   return (
     <div class="physics-paint-option-group" data-testid="medium-settings-panel">
-      <RuleSectionHeader text="Surface law" />
-      <TuningRow field="filmScale" label="Film scale" />
+      {SECTIONS.map((section) => (
+        <div key={section.title}>
+          <RuleSectionHeader text={section.title} />
+          {section.fields.map((field) => (
+            <TuningRow key={field} field={field} />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
