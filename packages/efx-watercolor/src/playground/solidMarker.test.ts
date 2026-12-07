@@ -246,12 +246,12 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
 
 describe('the surface display variants carry the blended study law (261206-gjh)', () => {
   const tokens = [
-    // film -> the study's THIN film, gain-weighted: surf = gain·(film·30 +
-    // buried tooth @ Paper grain 0.40 / Body grain 0.11)
-    'float solidPaint(float thickness){ return uSolidGain * thickness * ',
-    `return uSolidGain * (h * ${glsl(BRISTLES_NS.SOLID_RELIEF_UNITS!)} + tooth * ${glsl(BRISTLES_NS.SOLID_PAPER_DEPTH!)} * 6.0 * max(exp(-h * 400.0), ${glsl(BRISTLES_NS.SOLID_BODY_GRAIN!)}));`,
+    // film -> the study's THIN film, gain-weighted, delivered as surface
+    // uniforms (quick 261207-hnq): the defaults are the exported constants.
+    'float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }',
+    'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));',
     'float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ',
-    'float h = thickness * ',
+    'float h = thickness * uSolidFilmScale;',
     // ±1/±2 px central differences, the wide diffuse mix and the study gains
     'float dx1 = (hL1 - hR1) * 0.5;',
     'float dx2 = (hL2 - hR2) * 0.25;',
@@ -262,8 +262,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'float rr = j == 1 ? 3.0 : 7.0;',
     'occ = gsum / max(gtotal, 1e-4);',
     // the hybrid preset's directional shade and cavity
-    `float studyShade = 1.0 + ${glsl(BRISTLES_NS.SOLID_SHADE_LIFT!)} * (diff - L.z);`,
-    `studyShade *= 1.0 - clamp(${glsl(BRISTLES_NS.SOLID_CAVITY!)} * 2.0 * occ, 0.0, 0.5);`,
+    'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);',
+    'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);',
     // The hybrid preset's OWN clamp [0.66, 1.34] and the per-texel blend over
     // the neutral shade
     `float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${glsl(BRISTLES_NS.SOLID_SHADE_MIN!)}, ${glsl(BRISTLES_NS.SOLID_SHADE_MAX!)});`,
@@ -279,7 +279,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT)',
     // the marker- and gain-weighted flat-paper-subtracted Blinn glint
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
-    `col += solidW * uSolidGain * uLightIntensity * specT * ${glsl(BRISTLES_NS.SOLID_GLOSS!)} * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);`,
+    'col += solidW * uSolidGain * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
     // the marker- and gain-weighted paper tint / paper shade, uFlat-gated;
     // the tooth is the SAME mapped paper.g the gather and the buried relief use
     'paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * solidTooth(uv))',
@@ -299,7 +299,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     }
   })
 
-  it('bakes the display calibration into the generated text', () => {
+  it('ships the display calibration as uniforms defaulting to the exported constants (261207-hnq)', () => {
     const filmScale = BRISTLES_NS.SOLID_FILM_SCALE
     const paperDepth = BRISTLES_NS.SOLID_PAPER_DEPTH
     const reliefUnits = BRISTLES_NS.SOLID_RELIEF_UNITS
@@ -341,17 +341,39 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     expect(filmScale, 'the study median film term').toBe(0.8)
     expect(filmScale! > 0, 'the film scale is positive').toBe(true)
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
-      expectContains(variant, `float h = thickness * ${glsl(filmScale!)};`)
+      // Since quick 261207-hnq the calibration is delivered as SURFACE
+      // uniforms bound per draw from the engine's tuning bag; the exported
+      // constants above are their shipped defaults (DEFAULT_SOLID_TUNING).
+      // Every consumer reads the uniform — the compile-time interpolation is
+      // gone from the generated text.
+      expectContains(variant, 'float h = thickness * uSolidFilmScale;')
       expectContains(
         variant,
-        `h * ${glsl(reliefUnits!)} + tooth * ${glsl(paperDepth!)} * 6.0 * max(exp(-h * 400.0), ${glsl(bodyGrain!)})`,
+        'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));',
       )
+      expectContains(variant, 'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);')
+      expectContains(variant, 'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);')
+      expectContains(variant, 'specT * uSolidGloss * 0.32')
+      // The custom-tooth band, the shade band and the softened normal
+      // steepness stay compile-time interpolations (no UI exposes them).
       expectContains(variant, `clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${glsl(shadeMin!)}, ${glsl(shadeMax!)})`)
-      expectContains(variant, `1.0 + ${glsl(shadeLift!)} * (diff - L.z)`)
-      expectContains(variant, `clamp(${glsl(cavity!)} * 2.0 * occ, 0.0, 0.5)`)
-      expectContains(variant, `specT * ${glsl(gloss!)} * 0.32`)
       expectContains(variant, `dx1 * ${glsl(steep!)}`)
       expectContains(variant, `mix(dx1, dx2, 0.8) * ${glsl(steepFar!)}`)
+      // The surface program declares each calibration uniform exactly once.
+      for (const name of [
+        'uSolidFilmScale',
+        'uSolidReliefUnits',
+        'uSolidPaperDepth',
+        'uSolidBodyGrain',
+        'uSolidShadeLift',
+        'uSolidCavity',
+        'uSolidGloss',
+      ]) {
+        expect(
+          (variant.match(new RegExp(`uniform float ${name};`, 'g')) ?? []).length,
+          `${name} is declared once`,
+        ).toBe(1)
+      }
     }
   })
 
@@ -405,13 +427,11 @@ describe('the surface variants come from one generator (261206-gjh)', () => {
     // taps: the normals and the hybrid preset's shade/clamp/blend.
     const steep = glsl(BRISTLES_NS.SOLID_NORMAL_STEEP!)
     const steepFar = glsl(BRISTLES_NS.SOLID_NORMAL_STEEP_FAR!)
-    const lift = glsl(BRISTLES_NS.SOLID_SHADE_LIFT!)
-    const cavity = glsl(BRISTLES_NS.SOLID_CAVITY!)
     const shadeMin = glsl(BRISTLES_NS.SOLID_SHADE_MIN!)
     const shadeMax = glsl(BRISTLES_NS.SOLID_SHADE_MAX!)
     const shared = [
       `float dx1 = (hL1 - hR1) * 0.5;\n    float dy1 = (hD1 - hU1) * 0.5;\n    float dx2 = (hL2 - hR2) * 0.25;\n    float dy2 = (hD2 - hU2) * 0.25;\n    nSurf = normalize(vec3(dx1 * ${steep}, dy1 * ${steep}, 1.0));\n    vec3 nd = normalize(vec3(mix(dx1, dx2, 0.8) * ${steepFar}, mix(dy1, dy2, 0.8) * ${steepFar}, 1.0));`,
-      `occ = gsum / max(gtotal, 1e-4);\n    float diff = max(0.0, dot(nd, L));\n    float studyShade = 1.0 + ${lift} * (diff - L.z);\n    studyShade *= 1.0 - clamp(${cavity} * 2.0 * occ, 0.0, 0.5);\n    float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${shadeMin}, ${shadeMax});\n    shade = neutralShade + solidW * (studyShadeC - neutralShade);`,
+      `occ = gsum / max(gtotal, 1e-4);\n    float diff = max(0.0, dot(nd, L));\n    float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);\n    studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);\n    float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${shadeMin}, ${shadeMax});\n    shade = neutralShade + solidW * (studyShadeC - neutralShade);`,
     ]
     for (const chunk of shared) {
       expectContains(surfaceFS(), chunk)
@@ -457,31 +477,48 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
   })
 
   it('declares the shipped uniforms plus exactly the surface set', () => {
-    expect(uniformNames(surfaceFS())).toEqual([...uniformNames(displayFS), 'uMarker', 'uSolidGain'].sort())
+    // quick 261207-hnq: the seven calibration uniforms join the surface set.
+    const CALIBRATION_UNIFORMS = [
+      'uSolidFilmScale',
+      'uSolidReliefUnits',
+      'uSolidPaperDepth',
+      'uSolidBodyGrain',
+      'uSolidShadeLift',
+      'uSolidCavity',
+      'uSolidGloss',
+    ]
+    expect(uniformNames(surfaceFS())).toEqual(
+      [...uniformNames(displayFS), 'uMarker', 'uSolidGain', ...CALIBRATION_UNIFORMS].sort(),
+    )
     // The layer arm adds uSolidLive and the law sampler too.
     expect(uniformNames(surfaceLayerFS())).toEqual(
-      [...uniformNames(displayLayerFS), 'uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw'].sort(),
+      [...uniformNames(displayLayerFS), 'uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw', ...CALIBRATION_UNIFORMS].sort(),
     )
-    // Calibration delivery stays compile-time: no calibration uniform exists.
-    // The corrective imports the display constants it interpolates — the film
-    // scale, the hybrid relief units, paper depth, body grain, the shade band,
-    // the shade lift / cavity / gloss and the softened normal steepness.
+    // The corrective imports only the values the generated text still
+    // interpolates — the custom-tooth band, the shade band and the softened
+    // normal steepness. The seven calibration values ship as uniforms
+    // (defaults in DEFAULT_SOLID_TUNING) and must not reach the shader text
+    // through the import block.
     for (const name of [
-      'SOLID_BODY_GRAIN',
-      'SOLID_CAVITY',
-      'SOLID_FILM_SCALE',
-      'SOLID_GLOSS',
       'SOLID_NORMAL_STEEP',
       'SOLID_NORMAL_STEEP_FAR',
-      'SOLID_PAPER_DEPTH',
-      'SOLID_RELIEF_UNITS',
-      'SOLID_SHADE_LIFT',
       'SOLID_SHADE_MAX',
       'SOLID_SHADE_MIN',
       'SOLID_TOOTH_HI',
       'SOLID_TOOTH_LO',
     ]) {
       expectContains(SHADERS, name)
+    }
+    for (const name of [
+      'SOLID_BODY_GRAIN',
+      'SOLID_CAVITY',
+      'SOLID_FILM_SCALE',
+      'SOLID_GLOSS',
+      'SOLID_PAPER_DEPTH',
+      'SOLID_RELIEF_UNITS',
+      'SOLID_SHADE_LIFT',
+    ]) {
+      expectNotContains(SHADERS, name)
     }
     expectContains(SHADERS, "} from './bristles';")
   })
@@ -1000,17 +1037,22 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     expectContains(ENGINE, '  SOLID_TOOTH_HI,')
   })
 
-  it('binds the study stamp threshold (261206-gjh corrective)', () => {
+  it('binds the study stamp threshold from the engine tuning bag (261207-hnq)', () => {
     const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
     // Every bundled/imported mask is a full 512² square: no geometry uniform.
-    expectContains(bind, 'gl.uniform1f(p.u.uTipAlphaLo!, SOLID_TIP_ALPHA_LO);')
-    expectContains(bind, 'gl.uniform1f(p.u.uTipAlphaHi!, SOLID_TIP_ALPHA_HI);')
+    // quick 261207-hnq: the alpha pair rides the engine's tuning bag; the
+    // high value stays guarded above the low so the cutoff can never invert.
+    expectContains(bind, 'gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);')
+    expectContains(
+      bind,
+      'gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));',
+    )
     expectNotContains(bind, 'uTipUsedU')
     expectNotContains(bind, 'uTipStampAspect')
-    for (const name of ['SOLID_TIP_ALPHA_HI', 'SOLID_TIP_ALPHA_LO']) {
-      expectContains(ENGINE, `  ${name},`)
-    }
-    expectNotContains(ENGINE, '  SOLID_TIP_ASPECT,')
-    expectNotContains(ENGINE, '  SOLID_TIP_USED_U,')
+    // The compile-time imports are gone: the values live in the tuning bag.
+    expectNotContains(ENGINE, 'SOLID_TIP_ALPHA_HI')
+    expectNotContains(ENGINE, 'SOLID_TIP_ALPHA_LO')
+    expectNotContains(ENGINE, 'SOLID_TIP_ASPECT,')
+    expectNotContains(ENGINE, 'SOLID_TIP_USED_U,')
   })
 })

@@ -1,17 +1,13 @@
 import { displayBasisGLSL } from './spectral';
-// Solid Bristle Q2 (261206-dui): the DISPLAY arm of the one calibration-
-// delivery rule — interpolated into the generated surface sources at
-// generation time, never declared or uploaded as a uniform.
+// Solid Bristle Q2 (261206-dui) / live tuning (quick 261207-hnq): the DISPLAY
+// arm of the one calibration-delivery rule. Since quick 261207-hnq the seven
+// tuning values ship as SURFACE-program uniforms (defaults in
+// DEFAULT_SOLID_TUNING), so only the constants that stay compile-time are
+// imported here: the study's shade clamp, the softened normal steepness and
+// the gather-aligned tooth band.
 import {
-  SOLID_BODY_GRAIN,
-  SOLID_CAVITY,
-  SOLID_FILM_SCALE,
-  SOLID_GLOSS,
   SOLID_NORMAL_STEEP,
   SOLID_NORMAL_STEEP_FAR,
-  SOLID_PAPER_DEPTH,
-  SOLID_RELIEF_UNITS,
-  SOLID_SHADE_LIFT,
   SOLID_SHADE_MAX,
   SOLID_SHADE_MIN,
   SOLID_TOOTH_HI,
@@ -2960,7 +2956,16 @@ uniform float uEdgeFade;              // the global transparency amount`
     ? `
 uniform sampler2D uMarker;            // per-texel solid-surface law (texture unit 14)
 uniform float uSolidGain;             // Emboss / 0.02: 0 = no response, 1 = the study reference
-uniform float uSolidFilmScale;        // tuning row: the film -> study-film scale (default 0.8)${layer ? `
+// quick 261207-hnq: the Medium panel's seven surface tuning values (defaults
+// in DEFAULT_SOLID_TUNING). SURFACE programs only — the neutral display
+// permutations and every gather declare none of them.
+uniform float uSolidFilmScale;        // the film -> study-film scale (default 0.8)
+uniform float uSolidReliefUnits;      // the surface amplitude (default 30)
+uniform float uSolidPaperDepth;       // buried paper tooth (default 0.4)
+uniform float uSolidBodyGrain;        // buried tooth floor (default 0.11)
+uniform float uSolidShadeLift;        // directional shade lift (default 0.5)
+uniform float uSolidCavity;           // groove occlusion (default 0.035)
+uniform float uSolidGloss;            // Blinn glint (default 0.03)${layer ? `
 uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
 uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather alpha` : ''}`
     : '';
@@ -3069,19 +3074,23 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // Solid Bristle corrective (261206-gjh): the study's film -> surface pair
 // (spike-012 renderer.js paperAt/surf). The accumulated thickness is in the
 // study's THIN film units (the headless study's ph median 0.0051 / max
-// 0.0736 on the reference sweep), so SOLID_FILM_SCALE maps it onto the
-// study's film and the surface uses the study's own 0.35 relief (35 units);
+// 0.0736 on the reference sweep), so uSolidFilmScale (default 0.8) maps it
+// onto the study's film and the surface uses the study's own 0.35 relief;
 // Q2b's 10.8 x 50 mapping was a ~15x overshoot that saturated the normals.
-// The buried paper tooth uses the artist's Paper grain 0.40 and Body grain
-// 0.11, and paper.g is mapped exactly like the gather's gate
-// (SOLID_TOOTH_LO..HI), so the display's tooth and the deposit's threshold
-// read one field. uSolidGain is the ONE Emboss application: the film deposits
-// at a fixed reference, so the live row scales the whole surface once.
+// Since quick 261207-hnq the calibration ships as SURFACE uniforms — film
+// scale, relief units, paper depth, body grain, shade lift, cavity and gloss
+// — bound per draw from the engine's tuning bag, so the Medium panel tunes
+// the look live with no shader recompile; the defaults are the shipped
+// constants (DEFAULT_SOLID_TUNING). paper.g is mapped exactly like the
+// gather's gate (SOLID_TOOTH_LO..HI), so the display's tooth and the
+// deposit's threshold read one field. uSolidGain is the ONE Emboss
+// application: the film deposits at a fixed reference, so the live row
+// scales the whole surface once.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
-float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * ${glslFloat(SOLID_RELIEF_UNITS)}; }
+float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }
 float solidSurf(float thickness, float tooth){
   float h = thickness * uSolidFilmScale;
-  return uSolidGain * (h * ${glslFloat(SOLID_RELIEF_UNITS)} + tooth * ${glslFloat(SOLID_PAPER_DEPTH)} * 6.0 * max(exp(-h * 400.0), ${glslFloat(SOLID_BODY_GRAIN)}));
+  return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));
 }`
     : '';
   // The relief block is the one insertion that is a SWAP, not an addition: the
@@ -3170,8 +3179,8 @@ float solidSurf(float thickness, float tooth){
     // clamp is gone: it only existed to hide the 10.8x amplitude.
     occ = gsum / max(gtotal, 1e-4);
     float diff = max(0.0, dot(nd, L));
-    float studyShade = 1.0 + ${glslFloat(SOLID_SHADE_LIFT)} * (diff - L.z);
-    studyShade *= 1.0 - clamp(${glslFloat(SOLID_CAVITY)} * 2.0 * occ, 0.0, 0.5);
+    float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);
+    studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);
     float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${glslFloat(SOLID_SHADE_MIN)}, ${glslFloat(SOLID_SHADE_MAX)});
     shade = neutralShade + solidW * (studyShadeC - neutralShade);
   }`
@@ -3260,7 +3269,7 @@ float solidSurf(float thickness, float tooth){
   {
     float covT = ${coverRead};
     float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));
-    col += solidW * uSolidGain * uLightIntensity * specT * ${glslFloat(SOLID_GLOSS)} * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
+    col += solidW * uSolidGain * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
   }`
     : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}

@@ -33,8 +33,6 @@ import {
   BRISTLE_TAKEOFF_SHIFT,
   DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
-  SOLID_TIP_ALPHA_HI,
-  SOLID_TIP_ALPHA_LO,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
@@ -403,14 +401,12 @@ const RELIEF_SMOOTH_DEADBAND = 1e-4;
  */
 const BRISTLE_BODY_ALPHA_FLOOR = 0.5;
 
-/**
- * quick 261203-h8x follow-up (spike 008's thread regime): the tip's along
- * stretch. One tip height spans 2·L·half-widths. L=1 is the handoff's
- * dash/projector regime (the tip repeats every 2·hw); L≈100–300 gives the
- * smooth threads the workbench measured (its default 150). Fixed constant:
- * the artist's quick forbids a new UI; a different L is a one-line change.
- */
-const TIP_ALONG_STRETCH = 150;
+// quick 261203-h8x follow-up (spike 008's thread regime): the tip's along
+// stretch. One tip height spans 2·L·half-widths. L=1 is the handoff's
+// dash/projector regime (the tip repeats every 2·hw); L≈100–300 gives the
+// smooth threads the workbench measured. quick 261207-hnq: the value now
+// lives in the engine's tuning bag (DEFAULT_SOLID_TUNING.alongStretch, still
+// 150 unless the Medium panel moves it).
 
 // 61-04: `w` is the per-sample width factor (VEC-03). It rides the queued
 // sample — never a mutable engine field — so a sample can only ever be
@@ -4634,7 +4630,7 @@ export class WatercolorEngine {
     // the texture), so every existing stroke keeps the shipped dab-space law.
     // Not part of `brushTipCacheKey`: the tip bytes never change.
     gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);
-    gl.uniform1f(p.u.uTipAlongStretch!, TIP_ALONG_STRETCH);
+    gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);
     // The anchored tip samples in the STROKE frame, not the brush-rotated dab
     // frame: a follow/fixed angle, pen tilt or angle jitter rotates `uAxis` per
     // dab, which sheared the tip's lanes into a fan on curves. The footprint,
@@ -4672,8 +4668,10 @@ export class WatercolorEngine {
     // sampler reads the whole U/V square; no geometry uniform is needed. The
     // surface gather is the only program that declares these; missing
     // locations are null.
-    gl.uniform1f(p.u.uTipAlphaLo!, SOLID_TIP_ALPHA_LO);
-    gl.uniform1f(p.u.uTipAlphaHi!, SOLID_TIP_ALPHA_HI);
+    // quick 261207-hnq: the alpha pair now rides the engine's tuning bag; the
+    // high value stays guarded above the low so the cutoff can never invert.
+    gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);
+    gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
@@ -5504,9 +5502,15 @@ export class WatercolorEngine {
       // to 0 — erase never paints a surface.
       gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));
       gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE);
-      // quick 261207-hnq: the Medium panel's tuning bag — the surface law's
-      // live values (film scale today; the full ten-row set in task 2).
+      // quick 261207-hnq: the Medium panel's tuning bag drives the surface
+      // law's live calibration — one bind per row, no shader recompile.
       gl.uniform1f(p.u.uSolidFilmScale!, this.solidTuning.filmScale);
+      gl.uniform1f(p.u.uSolidReliefUnits!, this.solidTuning.reliefUnits);
+      gl.uniform1f(p.u.uSolidShadeLift!, this.solidTuning.shadeLift);
+      gl.uniform1f(p.u.uSolidCavity!, this.solidTuning.cavity);
+      gl.uniform1f(p.u.uSolidGloss!, this.solidTuning.gloss);
+      gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
+      gl.uniform1f(p.u.uSolidBodyGrain!, this.solidTuning.bodyGrain);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.

@@ -80,12 +80,15 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     expect(ENGINE_SOURCE).toContain(
       'gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);',
     )
-    // The thread regime's along stretch is bound beside it; the same
-    // structural exclusion from brushTipCacheKey applies (constant, no UI).
+    // The thread regime's along stretch is bound beside it from the engine's
+    // tuning bag (quick 261207-hnq moved the value out of a local constant's
+    // literal — DEFAULT_SOLID_TUNING.alongStretch seeds it, the Medium panel
+    // may move it); the same structural exclusion from brushTipCacheKey
+    // applies (the value never enters the cache key).
     const stretchBindings = ENGINE_SOURCE.split('uTipAlongStretch').length - 1
     expect(stretchBindings, 'the ONE gather binding').toBe(1)
     expect(ENGINE_SOURCE).toContain(
-      'gl.uniform1f(p.u.uTipAlongStretch!, TIP_ALONG_STRETCH);',
+      'gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);',
     )
     // The tip's frame is the stroke's own direction, independent of the dab
     // angle; the footprint/emboss keep uAxis.

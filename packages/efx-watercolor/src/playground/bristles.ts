@@ -286,10 +286,13 @@ export const BRISTLE_GRAIN = 1.2;
 //  thickness by the paint-time row AND the display scaled it again, making
 //  the surface ∝ emboss².
 //
-//  ONE calibration-delivery rule stays: the DISPLAY constants are
-//  compile-time (shaders.ts interpolates them into the generated surface
-//  sources, so no display program declares a calibration uniform); the
-//  GATHER constants are runtime uniforms.
+//  THE ONE calibration-delivery rule (quick 261207-hnq): the DISPLAY
+//  calibration ships as SURFACE-program uniforms whose defaults are the
+//  exported constants below (DEFAULT_SOLID_TUNING), bound per draw from the
+//  engine's tuning bag — the Medium panel tunes the look live with no shader
+//  recompile, and the neutral display permutations still declare none of
+//  them. The GATHER constants are runtime uniforms as before; the three
+//  sampler values (along stretch, tip alpha low/high) join the bag.
 
 /**
  * The display mapping of the engine's R16F relief thickness into the study's
