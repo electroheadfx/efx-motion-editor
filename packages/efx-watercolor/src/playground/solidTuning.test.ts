@@ -442,3 +442,35 @@ describe('Engine.setSolidTuning (quick 261207-hnq D-6)', () => {
     ).toBe(true)
   })
 })
+
+// ---------------------------------------------------------------------------
+// 4. Session memory (quick 261207-hnq D-5): the app tuning signal survives
+//    brush and tool crossings — no switch path writes it, and the shared
+//    defaults bag stays recoverable for the later bake (D-7).
+// ---------------------------------------------------------------------------
+
+describe('session memory (quick 261207-hnq D-5)', () => {
+  it('a tuned value survives watercolor ↔ brush crossings and a tip pick', async () => {
+    // The app record seam is node-safe (the app's whole suite runs in node);
+    // import it across the workspace so the real switch paths execute.
+    const app = await import(
+      '../../../../app/src/components/physic-paint/view/aquarelleRecordState'
+    )
+    app.aquarelleActiveTool.value = 'brush'
+    app.setAquarelleSolidTuning({ filmScale: 1.4, reliefUnits: 42 })
+    const tuned = app.aquarelleSolidTuning.value
+    expect(tuned.filmScale).toBe(1.4)
+    expect(tuned.reliefUnits).toBe(42)
+    // Crossing to Watercolor (a tool press IS a medium apply) and back.
+    app.selectAquarellePaintTool('watercolor')
+    app.selectAquarellePaintTool('brush')
+    expect(app.aquarelleSolidTuning.value, 'the switch paths never write the bag').toBe(tuned)
+    expect(app.aquarelleSolidTuning.value.filmScale).toBe(1.4)
+    expect(app.aquarelleSolidTuning.value.reliefUnits).toBe(42)
+    // A tip crossing is an equally harmless path.
+    app.selectAquarelleTip('round')
+    expect(app.aquarelleSolidTuning.value).toBe(tuned)
+    // The shared defaults bag is untouched — the later-bake recovery source.
+    expect(BRISTLES.DEFAULT_SOLID_TUNING).toEqual(SHIPPED_DEFAULTS)
+  })
+})

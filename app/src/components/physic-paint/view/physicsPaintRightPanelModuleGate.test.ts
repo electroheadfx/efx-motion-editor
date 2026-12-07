@@ -109,6 +109,37 @@ function expectMountsBehindWatercolorGate(region: string, component: string): vo
   }
 }
 
+/**
+ * A mount of `component` must sit behind the `aquarelleActiveTool.value ===
+ * '<tool>'` branch, with that test being the nearest tool test before it
+ * (never another member's arm), and never fall into that branch's ternary
+ * else (or sit past a different member's else marker).
+ */
+function expectMountsBehindToolGate(region: string, component: string, tool: string): void {
+  const mountRe = new RegExp(`<${component}\\b`, 'g');
+  const mounts = [...region.matchAll(mountRe)];
+  expect(mounts.length, `${component} mount must appear exactly once`).toBe(1);
+  const mountAt = mounts[0]!.index ?? 0;
+  const before = region.slice(0, mountAt);
+  const gate = `aquarelleActiveTool.value === '${tool}'`;
+  const gateAt = before.lastIndexOf(gate);
+  expect(gateAt, `${component} mount must sit behind the ${tool} tool branch`).toBeGreaterThan(-1);
+  const nearestToolTest = before.lastIndexOf('aquarelleActiveTool.value');
+  expect(
+    nearestToolTest,
+    `nearest tool test before ${component} must be the ${tool} branch`,
+  ).toBe(gateAt);
+  const between = region.slice(gateAt, mountAt);
+  const elseAt = between.indexOf(') : (');
+  if (elseAt !== -1) {
+    const afterElse = between.slice(elseAt);
+    expect(
+      afterElse.indexOf(gate),
+      `${component} mount falls in the else arm of the ${tool} branch`,
+    ).toBeGreaterThan(-1);
+  }
+}
+
 describe('single-engine right panel (261027-klx)', () => {
   it('Brush tab body keeps its watercolor gate and its catalog behind it', () => {
     // 261029-hy2: the Brush tab is the Settings entry point + the catalog.
@@ -150,6 +181,29 @@ describe('single-engine right panel (261027-klx)', () => {
     const gateAt = body.indexOf("activeModule.value === 'watercolor'");
     expect(gateAt, 'Settings tab keeps its watercolor gate').toBeGreaterThan(-1);
     expectMountsBehindWatercolorGate(body, 'BrushResponsePanel');
+  });
+
+  it('quick 261207-hnq: the sheet body branches on aquarelleActiveTool inside the kept gate', () => {
+    const body = stripComments(settingsTabSource);
+    // D-1: activeModule is a single-member union, so the TOOL signal is the
+    // real branch. Both panels mount behind their own tool arm.
+    expect(body).toContain("aquarelleActiveTool.value === 'watercolor'");
+    expect(body).toContain("aquarelleActiveTool.value === 'brush'");
+    expectMountsBehindToolGate(body, 'BrushResponsePanel', 'watercolor');
+    expectMountsBehindToolGate(body, 'MediumSettingsPanel', 'brush');
+    // None of the other members mounts anything: no branch exists for them
+    // and the function falls through to null.
+    for (const tool of ['water', 'pen', 'lift']) {
+      expect(body, `no ${tool} branch`).not.toContain(
+        `aquarelleActiveTool.value === '${tool}'`,
+      );
+    }
+    expect(body, 'the fallthrough renders nothing').toContain('return null;');
+    // The outer module gate still precedes every inner tool branch (the
+    // nearest-activeModule anchor above stays the watercolor branch).
+    expect(body.indexOf("activeModule.value === 'watercolor'")).toBeLessThan(
+      body.indexOf("aquarelleActiveTool.value === 'watercolor'"),
+    );
   });
 
   it('Paint tab mounts WatercolorModuleSection directly — no module branch left', () => {

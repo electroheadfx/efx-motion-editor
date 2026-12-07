@@ -27,6 +27,7 @@ import {
 } from './aquarelleRecordState';
 import { MediumSettingsPanel } from './MediumSettingsPanel';
 import { RightPanelSettingsTab } from './RightPanelSettingsTab';
+import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
 
 vi.mock('preact/hooks', async (importOriginal) => {
@@ -99,6 +100,8 @@ function* walk(node: unknown): Generator<TestVNode> {
 }
 
 const STOP_AT_SLIDER = new Set<unknown>([SliderStepper]);
+/** Task 3: keep section headers as vnodes too, so their `text` stays readable. */
+const STOP_AT_SLIDER_AND_HEADER = new Set<unknown>([SliderStepper, RuleSectionHeader]);
 
 function renderTab(): unknown {
   return materialize(RightPanelSettingsTab(), STOP_AT_SLIDER);
@@ -213,5 +216,108 @@ describe('MediumSettingsPanel container', () => {
   it('renders the medium-settings-panel container', () => {
     const nodes = nodesOf(materialize(MediumSettingsPanel(), STOP_AT_SLIDER));
     expect(nodes.some((n) => n.props?.['data-testid'] === 'medium-settings-panel')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task 3 — the full ten-row layout: three RuleSectionHeader sections, one
+// row per scope value, every row band-driven and commit-safe.
+// ---------------------------------------------------------------------------
+
+/** The ten scope rows, in panel order (D-3). */
+const TUNING_ORDER = [
+  'filmScale',
+  'reliefUnits',
+  'shadeLift',
+  'cavity',
+  'gloss',
+  'alongStretch',
+  'alphaLo',
+  'alphaHi',
+  'paperDepth',
+  'bodyGrain',
+] as const
+
+const ROW_LABELS: Record<(typeof TUNING_ORDER)[number], string> = {
+  filmScale: 'Film scale',
+  reliefUnits: 'Relief height',
+  shadeLift: 'Shade lift',
+  cavity: 'Cavity',
+  gloss: 'Gloss',
+  alongStretch: 'Along stretch',
+  alphaLo: 'Tip alpha low',
+  alphaHi: 'Tip alpha high',
+  paperDepth: 'Paper depth',
+  bodyGrain: 'Body grain',
+}
+
+function renderLayout(): unknown {
+  aquarelleActiveTool.value = 'brush';
+  return materialize(RightPanelSettingsTab(), STOP_AT_SLIDER_AND_HEADER);
+}
+
+/** Section headers and tuning rows in walk order — the layout skeleton. */
+function layoutMarkers(tree: unknown): string[] {
+  const markers: string[] = [];
+  for (const node of walk(tree)) {
+    if (node.type === RuleSectionHeader) markers.push(`section:${String(node.props.text)}`);
+    const id = node.props?.['data-testid'];
+    if (typeof id === 'string' && id.startsWith('solid-tuning-')) markers.push(id);
+  }
+  return markers;
+}
+
+describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
+  it('renders ten rows in three sections — Surface law, Study sampler, Paper terms', () => {
+    expect(layoutMarkers(renderLayout())).toEqual([
+      'section:Surface law',
+      'solid-tuning-filmScale',
+      'solid-tuning-reliefUnits',
+      'solid-tuning-shadeLift',
+      'solid-tuning-cavity',
+      'solid-tuning-gloss',
+      'section:Study sampler',
+      'solid-tuning-alongStretch',
+      'solid-tuning-alphaLo',
+      'solid-tuning-alphaHi',
+      'section:Paper terms',
+      'solid-tuning-paperDepth',
+      'solid-tuning-bodyGrain',
+    ]);
+  });
+
+  it('every row carries its label and the SOLID_TUNING_BANDS min/max/step/precision', () => {
+    const tree = renderLayout();
+    for (const key of TUNING_ORDER) {
+      const row = [...walk(tree)].find(
+        (n) => n.props?.['data-testid'] === `solid-tuning-${key}`,
+      );
+      expect(row, `${key} row`).toBeTruthy();
+      const slider = [...walk(row)].find((n) => n.type === SliderStepper);
+      expect(slider, `${key} wraps one SliderStepper`).toBeTruthy();
+      const b = band(key);
+      expect(slider!.props.label, `${key} label`).toBe(ROW_LABELS[key]);
+      expect(slider!.props.min, `${key} min`).toBe(b?.min);
+      expect(slider!.props.max, `${key} max`).toBe(b?.max);
+      expect(slider!.props.step, `${key} step`).toBe(b?.step);
+      expect(slider!.props.precision, `${key} precision`).toBe(b?.precision);
+    }
+  });
+
+  it('every row commits its clamped value; a same-value commit keeps the signal identity', () => {
+    const tree = renderLayout();
+    for (const key of TUNING_ORDER) {
+      const row = [...walk(tree)].find(
+        (n) => n.props?.['data-testid'] === `solid-tuning-${key}`,
+      );
+      const slider = [...walk(row)].find((n) => n.type === SliderStepper);
+      const onChange = slider!.props.onChange as (value: number) => void;
+      const b = band(key)!;
+      onChange(b.max + 1000);
+      expect(aquarelleSolidTuning.value[key], `${key} clamps to its band max`).toBe(b.max);
+      const before = aquarelleSolidTuning.value;
+      onChange(b.max + 1000);
+      expect(aquarelleSolidTuning.value, `${key} same-value commit is a no-op`).toBe(before);
+    }
   });
 });
