@@ -26,14 +26,8 @@
 //   3. The dab line is untouched — the pressure-free law lives at conc, so
 //      the spacing / one-device-pixel compensation stays bit-identical.
 //   4. The surface study sampler is deterministic (no seed term) and gated to
-//      the Solid Bristle crops (uTipStudyRibbon; 2026-12-07). Every other
-//      tip tiles ALONG the stroke (quick 261207-pan): the dab frame keeps
-//      the chip's profile ACROSS the brush width (turning with the stroke
-//      direction through the dab's uAxis and the recorded uTipRotation),
-//      while the along phase is the pixel's own cumulative travel arc
-//      (uAlongPx - qs.y*hw, the study branch's construction — never the dab
-//      offset or a per-dab hash), repeating every SOLID_TIP_SAMPLE_PX = 40
-//      document texels, upright (1 - y), read at LOD 0. The non-surface
+//      the Solid Bristle crops (uTipStudyRibbon; 2026-12-07); every other
+//      tip takes the shipped dab-space footprint law. The non-surface
 //      samplers keep their seeded phase and the Fibers displacement keeps
 //      uDisplaceSeed.
 //   5. BRUSH_PRESETS' bristle-solid pins pressureSize 0, speedThin 0,
@@ -168,47 +162,15 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     expectContains(surface, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
   })
 
-  it('tiles every other tip along the stroke on the surface gather (261207-pan)', () => {
-    // Past the gated study return: the non-study arm samples the chip ALONG
-    // the pixel's own cumulative travel arc (the study branch's construction,
-    // never the dab offset or a per-dab hash), while the ACROSS read keeps
-    // the shipped dab frame — the chip's profile spans the brush width,
-    // turning with the stroke direction — and the recorded rotation reaches
-    // only that across read (tq.x), never the tiled phase.
-    const tip = tipMaskBody(BRISTLE_GATHER_SURFACE, 'return smoothstep(th, th + 0.5, t2);')
-    // The shipped dab-frame statements stay verbatim.
-    expectContains(tip, 'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;')
-    expectContains(tip, 'q.y /= max(uTipAspect, 1e-3);')
-    expectContains(tip, 'float a = uTipRotation;')
-    expectContains(tip, 'vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));')
-    // The tiled phase: the study branch's stroke-frame arc, dab-invariant.
-    expectContains(
-      tip,
-      'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;',
-    )
-    expectContains(tip, 'float hw = max(uHalfWidthPx, 1.0);')
-    expectContains(tip, 'float arcPx = uAlongPx - qs.y * hw;')
-    // The exact sample: mask X = the dab-frame across (rotation folded in),
-    // mask Y = the upright-flipped travel phase repeating every
-    // SOLID_TIP_SAMPLE_PX document texels; the LOD-0 read avoids a mip seam
-    // at every fract wrap.
-    expectContains(
-      tip,
-      'vec2 suv = vec2(clamp(tq.x * 0.5 + 0.5, 0.0, 1.0), 1.0 - fract(arcPx / max(uTipSamplePx, 1.0)));',
-    )
-    expectContains(tip, 'float t2 = textureLod(uTip, suv, 0.0).r;')
-    expectContains(tip, 'float th = uRough * 0.45;')
-    expectContains(tip, 'return smoothstep(th, th + 0.5, t2);')
-    // The surface-only declaration beside the tip-alpha pair.
-    expectContains(BRISTLE_GATHER_SURFACE, 'uniform float uTipSamplePx;')
-    // The per-dab dab-stamp is GONE from the surface arm: the e0/e1 hash
-    // keyed on uPoint, the jitter slice, the plain (non-LOD) texture read.
-    expectNotContains(tip, 'float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);')
-    expectNotContains(tip, 'float e1 = fract(e0 * 63.7264 + 0.37);')
-    expectNotContains(tip, 'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);')
-    expectNotContains(tip, 'texture(uTip, suv)')
-    expectNotContains(tip, 'uJitter')
-    expectNotContains(tip, 'uDisplaceSeed')
+  it('gives every other tip the shipped dab-space footprint law', () => {
+    const surface = BRISTLE_GATHER_SURFACE
+    // Past the gated study return: the byte-identical shipped footprint law,
+    // so a Wootha chip paints its whole profile across the brush, turning
+    // with the stroke direction (the dab's own uAxis frame).
+    expectContains(surface, 'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;')
+    expectContains(surface, 'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);')
+    expectContains(surface, 'float th = uRough * 0.45;')
+    expectContains(surface, 'return smoothstep(th, th + 0.5, t2);')
   })
 
   it('keeps the seeded phase byte-for-byte in every non-surface sampler', () => {

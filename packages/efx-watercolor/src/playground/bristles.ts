@@ -363,12 +363,6 @@ export const SOLID_TIP_TEXTURE_ID = 'wc/default-bristle-solid';
  *  clump rims survive; dense clumps deposit fully. */
 export const SOLID_TIP_ALPHA_LO = 0.005;
 export const SOLID_TIP_ALPHA_HI = 0.22;
-/** quick 261207-pan: the non-study surface tip's along repeat in DOCUMENT
- *  texels — the chip's full height repeats every N texels of the pixel's own
- *  cumulative travel arc, so a vertical stroke repeats the chip rows down the
- *  stroke with no blank gaps between copies and a bigger brush spans more
- *  repeats automatically. A fixed law constant: no tuning row, no UI. */
-export const SOLID_TIP_SAMPLE_PX = 40;
 
 // ------------------------- Solid Bristle live tuning (quick 261207-hnq) -------------------------
 /**
