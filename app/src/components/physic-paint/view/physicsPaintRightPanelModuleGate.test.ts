@@ -5,7 +5,8 @@
 //  @efxlab/efx-watercolor is the only paint engine, so the right
 //  panel no longer branches on `activeModule`: the Paint tool tab
 //  mounts WatercolorModuleSection directly, the top pane is the
-//  fixed Color + Brush + Settings + Paper + Memory row, and the
+//  fixed Color + Brush + Light + Paper row (2026-12-07: Light is
+//  its own tab; Memory moved to the floating sheet), and the
 //  Brush module section / Brush-mode arm are gone. Every top-pane
 //  tab component keeps its watercolor gate as an always-true
 //  single-arm guard. 261028-k03c D2: the Brush tab is MOUNTED again
@@ -39,6 +40,14 @@ const settingsTabSource = readFileSync(
 );
 const paperTabSource = readFileSync(
   resolve(root, 'src/components/physic-paint/view/RightPanelPaperTab.tsx'),
+  'utf8',
+);
+const lightTabSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/RightPanelLightTab.tsx'),
+  'utf8',
+);
+const memoryModalSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/PhysicsPaintMemoryModal.tsx'),
   'utf8',
 );
 const toolRailSource = readFileSync(
@@ -213,8 +222,8 @@ describe('single-engine right panel (261027-klx)', () => {
     // both the panel arm and the tab component stay ungated (I-07 document fond).
     const paperTabStart = panelSource.indexOf("effectiveTopPaneTab === 'paper'");
     expect(paperTabStart, 'paper-tab branch must exist').toBeGreaterThan(-1);
-    const paperTabEnd = panelSource.indexOf("effectiveTopPaneTab === 'memory'", paperTabStart);
-    expect(paperTabEnd, 'paper-tab branch ends before the memory arm').toBeGreaterThan(paperTabStart);
+    const paperTabEnd = panelSource.indexOf('physics-paint-single-tab-panel', paperTabStart);
+    expect(paperTabEnd, 'paper-tab branch ends before the color fallback').toBeGreaterThan(paperTabStart);
     const paperTab = stripComments(panelSource.slice(paperTabStart, paperTabEnd));
 
     expect(paperTab, 'paper arm mounts the paper tab component').toMatch(/<RightPanelPaperTab\b/);
@@ -223,22 +232,29 @@ describe('single-engine right panel (261027-klx)', () => {
     const paperTabBody = stripComments(paperTabSource);
     expect(paperTabBody, 'RightPanelPaperTab mounts PaperPicker').toMatch(/<PaperPicker\b/);
     expect(paperTabBody, 'RightPanelPaperTab stays ungated').not.toMatch(/activeModule/);
+    // 2026-12-07: the light rows left the paper tab for their own Light tab.
+    expect(paperTabBody, 'the paper tab no longer carries the light rows').not.toMatch(
+      /data-testid="right-panel-light-group"/,
+    );
   });
 
-  it('top-pane tab row is fixed to Color + Brush + Paper + Memory', () => {
+  it('top-pane tab row is fixed to Color + Brush + Light + Paper', () => {
     // 261018-cy1 + I-11 / D retired Actions; 261027-klx removed the
     // mode-derived variant entirely. 261028-k03c D2 reinstated the Brush tab
-    // (261027-gh9g had retired it). quick-261023-ors: 'memory' is LAST.
-    // 261029-hy2: the Settings tab is retired into the floating sheet.
+    // (261027-gh9g had retired it). 261029-hy2: the Settings tab is retired
+    // into the floating sheet. 2026-12-07 (artist's ruling): Light is its own
+    // tab after Brush; Paper sheds the light rows and its label; the Memory
+    // tab left the panel for the floating Memory sheet.
     expect(panelSource, 'top-pane tab list').toContain(
-      "['color', 'brush', 'paper', 'memory']",
+      "['color', 'brush', 'light', 'paper']",
     );
     expect(panelSource, 'no brush-mode tab list').not.toContain("['color', 'paper', 'memory']");
+    expect(panelSource, 'the memory tab id is gone').not.toContain("'memory'");
     expect(panelSource, 'no actions id in the tab list').not.toMatch(
       /\[\s*'color',\s*'actions'/,
     );
     expect(panelSource, 'topPaneTab union carries the live tabs').toContain(
-      "useState<'color' | 'brush' | 'paper' | 'memory'>",
+      "useState<'color' | 'brush' | 'light' | 'paper'>",
     );
     expect(panelSource, 'no mode-derived settings gate').not.toContain('isWatercolorModule');
     expect(panelSource, 'no stale brush-mode fallback').not.toContain(
@@ -248,27 +264,50 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(panelSource, 'Color label stays').toContain("color: 'Color'");
     expect(panelSource, 'Brush label is back').toContain("brush: 'Brush'");
     expect(panelSource, 'the settings tab id is gone').not.toContain("settings: 'Settings'");
-    // 64-09 (D-06): the Paper tab is now `Paper/Light` (2026-11-27 artist's
-    // ruling) — the label pin is REPOINTED, never deleted; the tab id and
-    // order stay untouched.
-    expect(panelSource, 'Paper/Light label').toContain("paper: 'Paper/Light'");
-    expect(panelSource, 'Memory label').toContain("memory: 'Memory'");
+    expect(panelSource, 'Light label').toContain("light: 'Light'");
+    // 64-09 (D-06) made the tab `Paper/Light`; 2026-12-07 the light rows left,
+    // so the label is `Paper` again.
+    expect(panelSource, 'Paper label').toContain("paper: 'Paper'");
     // Top-pane Actions routing is gone (the bottom-pane scripts tab keeps its label).
     expect(panelSource, 'no RightPanelActionsTab mount').not.toMatch(/<RightPanelActionsTab\b/);
   });
 
-  it('quick-261023-ors: the Memory tab branch sits after Paper and before the Color fallback', () => {
+  it('2026-12-07: the Light tab branch sits after Brush and before Paper', () => {
+    const brushAt = panelSource.indexOf("effectiveTopPaneTab === 'brush'");
+    const lightAt = panelSource.indexOf("effectiveTopPaneTab === 'light'");
     const paperAt = panelSource.indexOf("effectiveTopPaneTab === 'paper'");
-    const memoryAt = panelSource.indexOf("effectiveTopPaneTab === 'memory'");
-    const colorFallbackAt = panelSource.indexOf('physics-paint-single-tab-panel', memoryAt);
-    expect(paperAt, 'paper arm exists').toBeGreaterThan(-1);
-    expect(memoryAt, 'memory arm exists').toBeGreaterThan(paperAt);
-    expect(colorFallbackAt, 'color fallback follows the memory arm').toBeGreaterThan(memoryAt);
-    // The memory arm is never module-gated.
-    const memoryArm = panelSource.slice(memoryAt, colorFallbackAt);
-    expect(memoryArm).toMatch(/<RightPanelMemoryTab\b/);
-    expect(memoryArm).not.toMatch(/activeModule/);
-    // An absent memorySection renders an empty body (no crash, no figures).
-    expect(memoryArm).toContain('memorySection ? (');
+    expect(brushAt, 'brush arm exists').toBeGreaterThan(-1);
+    expect(lightAt, 'light arm exists after brush').toBeGreaterThan(brushAt);
+    expect(paperAt, 'paper arm follows the light arm').toBeGreaterThan(lightAt);
+    // The light arm mounts the extracted tab and stays ungated.
+    const lightArm = panelSource.slice(lightAt, paperAt);
+    expect(lightArm).toMatch(/<RightPanelLightTab\b/);
+    expect(lightArm).not.toMatch(/activeModule/);
+    const lightTabBody = stripComments(lightTabSource);
+    expect(lightTabBody, 'RightPanelLightTab mounts the three rows').toContain(
+      'data-testid="right-panel-light-group"',
+    );
+    expect(lightTabBody.match(/<SliderStepper\b/g) ?? [], 'exactly the three light rows').toHaveLength(3);
+  });
+
+  it('2026-12-07: the Memory sheet is the panel tab’s ONLY replacement, opened from the rail', () => {
+    // The sheet renders the unchanged content component.
+    expect(memoryModalSource).toMatch(/<RightPanelMemoryTab\b/);
+    expect(panelSource, 'the panel no longer mounts the memory tab').not.toMatch(
+      /<RightPanelMemoryTab\b/,
+    );
+    // The ONE entry point: a lucide icon at the bottom of the tool rail.
+    expect(toolRailSource, 'the rail owns the memory button').toContain(
+      'data-testid="aquarelle-memory-toggle"',
+    );
+    expect(toolRailSource, 'the icon is lucide MemoryStick').toContain('MemoryStick');
+    // Re-clicking toggles the sheet closed; the X closes it too. Opening raises
+    // the sheet (the Textures-trigger precedent) so Escape is live immediately.
+    expect(toolRailSource).toContain('const next = !aquarelleMemoryModalOpen.peek();');
+    expect(toolRailSource).toContain('bringSheetToFront(SHEET_ID_MEMORY);');
+    expect(memoryModalSource, 'the X close path').toContain('setAquarelleMemoryModalOpen(false)');
+    expect(stripComments(memoryModalSource), 'the sheet is never module-gated').not.toMatch(
+      /activeModule/,
+    );
   });
 });

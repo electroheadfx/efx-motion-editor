@@ -3,11 +3,13 @@ import type { ComponentChildren, VNode } from 'preact';
 import { signal } from '@preact/signals';
 import type { AquarellePoint, AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { createPhysicsPaintPaneResizeDrag, PhysicsPaintRightPanel, type PhysicsPaintRightPanelProps } from './PhysicsPaintRightPanel';
+import { RightPanelMemoryTab } from './RightPanelMemoryTab';
 import { SliderStepper } from '../../shared/SliderStepper';
 import type { PhysicsPaintAudioController } from './physicsPaintAudioController';
 import { physicPaintVersion } from '../../../stores/physicPaintStore';
 import { activeModule } from '../../shared/activeModule';
 import type { ScriptMemorySnapshot } from '../performance/scriptMemorySnapshot';
+import type { StudioScriptMemorySection } from '../performance/studioScriptMemoryGauge';
 import { aquarellePaintCanonicalFromPx, recordAquarelleStroke } from './aquarelleRecordState';
 import {
   setAquarelleSelectMode,
@@ -872,7 +874,7 @@ const SAMPLE_MEMORY_SNAPSHOT: ScriptMemorySnapshot = {
   },
 };
 
-function memorySectionFixture(frame = 5) {
+function memorySectionFixture(frame = 5): StudioScriptMemorySection {
   return {
     ports: {
       read: () => SAMPLE_MEMORY_SNAPSHOT,
@@ -899,7 +901,11 @@ function topPaneTabLabels(tree: AnyVNode): string[] {
     .map((node) => textContent(node));
 }
 
-describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
+// 2026-12-07: the Memory tab left the panel for the floating Memory sheet
+// (opened from the tool rail). The content component is unchanged, so the
+// behaviour laws below render it directly; the sheet's own mount is pinned in
+// physicsPaintMemoryModal.test.ts.
+describe('Physics Paint Memory gauge (quick-261023-ors)', () => {
   const previousModule = activeModule.value;
 
   beforeEach(() => {
@@ -913,27 +919,20 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
     activeModule.value = previousModule;
   });
 
-  it('is the LAST top-pane tab in watercolor mode (after Color/Brush/Paper)', () => {
+  it('top-pane tabs are Color + Brush + Light + Paper', () => {
     activeModule.value = 'watercolor';
     const tree = renderPanel(baseProps());
-    // 261028-k03c D2: the Brush tab is back (261027-gh9g had retired it);
-    // Memory still closes the row (quick-261023-ors).
+    // 261028-k03c D2: the Brush tab is back (261027-gh9g had retired it).
     // 261029-hy2: the Settings tab is retired — its content lives in the
     // floating Settings sheet opened from the Brush tab.
-    // 64-09 (D-06): the Paper tab's label is repointed to `Paper/Light`
-    // (2026-11-27 artist's ruling); the id, the tab order and the panel
-    // aria-label stay untouched.
-    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper/Light', 'Memory']);
+    // 2026-12-07: Light is its own tab after Brush; Paper sheds the light
+    // rows and its label; the Memory tab moved to the floating sheet.
+    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Light', 'Paper']);
   });
 
-  it('renders the gauge only on the Memory tab: contextual scripts, the selected frame, then frame caches', () => {
+  it('renders contextual scripts, the selected frame, then frame caches', () => {
     activeModule.value = 'watercolor';
-    const props = baseProps({ memorySection: memorySectionFixture(9) });
-    const before = renderPanel(props);
-    expect(textContent(before)).not.toContain('Frame caches');
-
-    clickToolTab(before, 'physics-paint-tab-top-memory');
-    const tree = renderPanel(props);
+    const tree = renderMemoryTab(memorySectionFixture(9));
     // The leaf's mount effect writes the snapshot signal AFTER its first
     // render; the harness has no re-render cycle, so walk once to mount it and
     // read the tree again (the real Preact runtime re-renders on the write).
@@ -958,7 +957,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
 
   it('shows the watercolor figure for the selected frame', () => {
     activeModule.value = 'watercolor';
-    const tree = renderMemoryTab(baseProps({ memorySection: memorySectionFixture(5) }));
+    const tree = renderMemoryTab(memorySectionFixture(5));
     const text = textContent(tree);
     expect(text).toMatch(/Scripts total\s*·\s*Watercolor\s*:/);
     // One script store: no Brush-module figure can appear in the gauge body.
@@ -967,63 +966,58 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
     expect(text).toContain('Watercolor 2 strokes');
   });
 
-  it('renders an empty Memory body (no throw, no figures) when the section is absent', () => {
-    activeModule.value = 'watercolor';
-    const first = renderPanel(baseProps());
-    clickToolTab(first, 'physics-paint-tab-top-memory');
-    let tree!: AnyVNode;
-    expect(() => { tree = renderPanel(baseProps()); }).not.toThrow();
-    expect(childrenOf(tree).some((node) => hasClass(node, 'physics-paint-memory-tab'))).toBe(false);
-    expect(textContent(tree)).not.toContain('Scripts total');
-  });
-
   it('re-renders an unavailable line (no figures) when the read returns null', () => {
     activeModule.value = 'watercolor';
     const section = memorySectionFixture();
-    const props = baseProps({
-      memorySection: { ...section, ports: { ...section.ports, read: () => null } },
+    const tree = renderMemoryTab({
+      ...section,
+      ports: { ...section.ports, read: () => null },
     });
-    const first = renderPanel(props);
-    clickToolTab(first, 'physics-paint-tab-top-memory');
-    const tree = renderPanel(props);
 
     expect(textContent(tree)).toContain('Script memory is unavailable in this session.');
     expect(textContent(tree)).not.toContain('Scripts total');
   });
 
   // quick-261023-ors Task 2: availability gating + the two inline confirmations.
-  function renderMemoryTab(props: PhysicsPaintRightPanelProps): AnyVNode {
-    const first = renderPanel(props);
-    clickToolTab(first, 'physics-paint-tab-top-memory');
-    const tree = renderPanel(props);
-    // The leaf's mount effect writes the snapshot signal after its first
-    // render; one expansion mounts it, and the lookups below re-expand and
-    // read the written signal (the harness has no scheduler of its own).
-    textContent(tree);
-    return tree;
+  // 2026-12-07: the content renders directly — its per-component hook frame
+  // keeps the snapshot/confirm signals alive across re-renders.
+  function renderMemoryTab(section: StudioScriptMemorySection): AnyVNode {
+    const component = RightPanelMemoryTab as unknown as (
+      props: Record<string, any>,
+    ) => unknown;
+    const props = {
+      ports: section.ports,
+      frame: section.frame,
+      railContext: section.railContext,
+    };
+    // The leaf's mount effect writes the snapshot signal AFTER its first
+    // render; render once to mount, then again (same per-component frame) to
+    // read the written signal — the harness has no scheduler of its own.
+    callComponent(component, props);
+    return callComponent(component, props) as AnyVNode;
   }
 
   it('shows the per-key purge only for a selected frame that has a script', () => {
     activeModule.value = 'watercolor';
     // The fixture scripts both frame 5 and frame 9.
-    const onScripted = renderMemoryTab(baseProps({ memorySection: memorySectionFixture(9) }));
+    const onScripted = renderMemoryTab(memorySectionFixture(9));
     expect(findByClass(onScripted, 'physics-paint-memory-purge-frame')).toBeDefined();
 
-    const onBlank = renderMemoryTab(baseProps({ memorySection: memorySectionFixture(42) }));
+    const onBlank = renderMemoryTab(memorySectionFixture(42));
     expect(
       childrenOf(onBlank).some((node) => hasClass(node as AnyVNode, 'physics-paint-memory-purge-frame')),
     ).toBe(false);
     // Clear-all still has script strokes on the rail, so it is offered.
     expect(findByClass(onBlank, 'physics-paint-memory-clear-rail')).toBeDefined();
 
-    const onWatercolor = renderMemoryTab(baseProps({ memorySection: memorySectionFixture(5) }));
+    const onWatercolor = renderMemoryTab(memorySectionFixture(5));
     expect(findByClass(onWatercolor, 'physics-paint-memory-purge-frame')).toBeDefined();
   });
 
   it('shows each action only when it has something to purge', () => {
     activeModule.value = 'watercolor';
     const section = memorySectionFixture(9);
-    const withScript = renderMemoryTab(baseProps({ memorySection: section }));
+    const withScript = renderMemoryTab(section);
     expect(findByClass(withScript, 'physics-paint-memory-purge-frame')).toBeDefined();
     expect(findByClass(withScript, 'physics-paint-memory-clear-rail')).toBeDefined();
     expect(textContent(withScript)).toMatch(/Purge script on frame\s+9/);
@@ -1034,7 +1028,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
     expect(layout.indexOf('Purging keeps')).toBeLessThan(layout.indexOf('Frame caches'));
 
     // No script on the selected frame: the frame action is absent, not grayed.
-    const blank = renderMemoryTab(baseProps({ memorySection: memorySectionFixture(42) }));
+    const blank = renderMemoryTab(memorySectionFixture(42));
     expect(
       childrenOf(blank).some((node) => hasClass(node as AnyVNode, 'physics-paint-memory-purge-frame')),
     ).toBe(false);
@@ -1042,9 +1036,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
 
     // Without a track context the actions still render; only the clear-all
     // label falls back, and the per-frame action is unaffected.
-    const withoutRail = renderMemoryTab(baseProps({
-      memorySection: { ...section, railContext: signal(null) },
-    }));
+    const withoutRail = renderMemoryTab({ ...section, railContext: signal(null) });
     expect(findByClass(withoutRail, 'physics-paint-memory-purge-frame')).toBeDefined();
     expect(findByClass(withoutRail, 'physics-paint-memory-clear-rail')).toBeDefined();
     expect(textContent(withoutRail)).toMatch(/Clear all scripts on\s+this rail/);
@@ -1058,7 +1050,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
       railSelected: true,
       keyRail: { frames: [5, 9], startFrame: 5, endFrame: 9 },
     };
-    const tree = renderMemoryTab(baseProps({ memorySection: withScripts }));
+    const tree = renderMemoryTab(withScripts);
     expect(findByClass(tree, 'physics-paint-memory-purge-rail')).toBeDefined();
     expect(textContent(tree)).toMatch(/Purge scripts on rail frames\s+5-9/);
     // A selected rail hides the single-frame action.
@@ -1073,7 +1065,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
       railSelected: true,
       keyRail: { frames: [42], startFrame: 42, endFrame: 42 },
     };
-    const emptyTree = renderMemoryTab(baseProps({ memorySection: emptyRail }));
+    const emptyTree = renderMemoryTab(emptyRail);
     expect(
       childrenOf(emptyTree).some((node) => hasClass(node as AnyVNode, 'physics-paint-memory-purge-rail')),
     ).toBe(false);
@@ -1082,7 +1074,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
     // and the frame action also stays hidden while that rail is selected.
     const loopRail = memorySectionFixture(9);
     loopRail.railContext.value = { trackName: 'Paint 1', railSelected: true, keyRail: null };
-    const loopTree = renderMemoryTab(baseProps({ memorySection: loopRail }));
+    const loopTree = renderMemoryTab(loopRail);
     expect(
       childrenOf(loopTree).some((node) => hasClass(node as AnyVNode, 'physics-paint-memory-purge-rail')),
     ).toBe(false);
@@ -1099,13 +1091,13 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
       railSelected: true,
       keyRail: { frames: [9], startFrame: 9, endFrame: 9 },
     };
-    const selectedTree = renderMemoryTab(baseProps({ memorySection: section }));
+    const selectedTree = renderMemoryTab(section);
     expect(
       childrenOf(selectedTree).some((node) => hasClass(node as AnyVNode, 'physics-paint-memory-purge-frame')),
     ).toBe(false);
 
     section.railContext.value = { trackName: 'Paint 1', railSelected: false, keyRail: null };
-    const deselectedTree = renderMemoryTab(baseProps({ memorySection: section }));
+    const deselectedTree = renderMemoryTab(section);
     expect(findByClass(deselectedTree, 'physics-paint-memory-purge-frame')).toBeDefined();
   });
 
@@ -1117,18 +1109,17 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
       railSelected: true,
       keyRail: { frames: [5, 9], startFrame: 5, endFrame: 9 },
     };
-    const props = baseProps({ memorySection: section });
-    let tree = renderMemoryTab(props);
+    let tree = renderMemoryTab(section);
 
     (findByClass(tree, 'physics-paint-memory-purge-rail').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(textContent(tree)).toMatch(/Purge scripts on rail frames\s+5-9\s*\?/);
     (findByClass(tree, 'physics-paint-memory-confirm-cancel').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(section.ports.purgeRail).not.toHaveBeenCalled();
 
     (findByClass(tree, 'physics-paint-memory-purge-rail').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     (findByClass(tree, 'physics-paint-memory-confirm-ok').props.onClick as () => void)();
     expect(section.ports.purgeRail).toHaveBeenCalledTimes(1);
     expect(section.ports.purgeRail).toHaveBeenCalledWith([5, 9]);
@@ -1145,10 +1136,7 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
       },
     };
     const section = memorySectionFixture(5);
-    const props = baseProps({
-      memorySection: { ...section, ports: { ...section.ports, read: () => empty } },
-    });
-    const tree = renderMemoryTab(props);
+    const tree = renderMemoryTab({ ...section, ports: { ...section.ports, read: () => empty } });
     // Nothing to purge: no action buttons at all.
     expect(
       childrenOf(tree).some((node) => hasClass(node as AnyVNode, 'physics-paint-memory-clear-rail')),
@@ -1161,17 +1149,16 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
   it('confirms the per-key purge, and Cancel changes nothing', () => {
     activeModule.value = 'watercolor';
     const section = memorySectionFixture(9);
-    const props = baseProps({ memorySection: section });
-    let tree = renderMemoryTab(props);
+    let tree = renderMemoryTab(section);
 
     (findByClass(tree, 'physics-paint-memory-purge-frame').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(textContent(tree)).toMatch(/Purge the script of Frame\s+9\s*\?/);
     expect(textContent(tree)).toContain('The painted pixels stay');
 
     // Cancel restores the two buttons and touches neither store.
     (findByClass(tree, 'physics-paint-memory-confirm-cancel').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(textContent(tree)).not.toMatch(/Purge the script of Frame\s+9\s*\?/);
     expect(section.ports.purgeFrame).not.toHaveBeenCalled();
     expect(section.ports.clearRail).not.toHaveBeenCalled();
@@ -1179,9 +1166,9 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
     // Confirm: the port is called with the displayed frame and the gauge is
     // re-read immediately.
     (findByClass(tree, 'physics-paint-memory-purge-frame').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     (findByClass(tree, 'physics-paint-memory-confirm-ok').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(section.ports.purgeFrame).toHaveBeenCalledTimes(1);
     expect(section.ports.purgeFrame).toHaveBeenCalledWith(9);
     expect(textContent(tree)).not.toMatch(/Purge the script of Frame\s+9\s*\?/);
@@ -1190,23 +1177,22 @@ describe('Physics Paint right panel Memory tab (quick-261023-ors)', () => {
   it('confirms clear-all with the active-rail wording, and Cancel changes nothing', () => {
     activeModule.value = 'watercolor';
     const section = memorySectionFixture(5);
-    const props = baseProps({ memorySection: section });
-    let tree = renderMemoryTab(props);
+    let tree = renderMemoryTab(section);
 
     (findByClass(tree, 'physics-paint-memory-clear-rail').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(textContent(tree)).toContain('Clear every script on the active rail');
     expect(textContent(tree)).toContain('Every key of this rail loses its script');
 
     (findByClass(tree, 'physics-paint-memory-confirm-cancel').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(textContent(tree)).not.toContain('Clear every script on the active rail');
     expect(section.ports.clearRail).not.toHaveBeenCalled();
 
     (findByClass(tree, 'physics-paint-memory-clear-rail').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     (findByClass(tree, 'physics-paint-memory-confirm-ok').props.onClick as () => void)();
-    tree = renderPanel(props);
+    tree = renderMemoryTab(section);
     expect(section.ports.clearRail).toHaveBeenCalledTimes(1);
     expect(textContent(tree)).not.toContain('Clear every script on the active rail');
   });

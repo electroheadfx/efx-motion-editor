@@ -7879,9 +7879,10 @@ export function PhysicsPaintStudio() {
     purgeRail: (frames: readonly number[]) => purgeMemoryRailScripts(frames),
     clearRail: () => clearMemoryRailScripts(),
   });
-  // Second stable ref: the panel prop object never changes identity, so the
-  // right-panel memo keeps returning the cached props (signal reads bypass it
-  // inside RightPanelMemoryTab).
+  // Second stable ref: the Memory sheet's bundle never changes identity, so
+  // the Studio view memo keeps returning the cached props (signal reads
+  // bypass it inside RightPanelMemoryTab). 2026-12-07: the tab moved to the
+  // floating Memory sheet opened from the tool rail.
   const memorySectionRef = useRef({
     ports: memorySectionPortsRef.current,
     frame: memoryFrame,
@@ -7976,7 +7977,7 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleActiveColorChanged, undo, redo, clearActiveSource, memorySectionRef], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleActiveColorChanged, undo, redo, clearActiveSource], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
@@ -8017,9 +8018,6 @@ export function PhysicsPaintStudio() {
     // child-render time, never here). efxPaintVersion is already a memo dep,
     // so a document edit re-runs the factory and the rows refresh.
     audioSectionPorts: launchContext?.layerId ? audioSectionPortsRef.current : undefined,
-    // quick-261023-ors: the Memory tab ports — identity-stable ref; the tab
-    // reads the live stores on its own debounce/cache interval.
-    memorySection: memorySectionRef.current,
     // 49-06 (UAT round 2): the Studio-owned tool tab signal — the right panel
     // reads it (38-11 signal-bypasses-memo) so a Paint track selection returns
     // to Track option and a Bg rail selection opens the Background option tab.
@@ -13000,6 +12998,10 @@ export function PhysicsPaintStudio() {
       title: AUDIO_IMPORT_CTA,
     },
     audioModal,
+    // 2026-12-07: the floating Memory sheet's bundle (the retired Memory tab) —
+    // identity-stable ref; the sheet reads the live stores on its own
+    // debounce/cache interval while open.
+    memoryModal: { section: memorySectionRef.current },
   });
   const soleOccurrenceDeleteDialog = soleOccurrenceDeleteTarget === null
     ? null

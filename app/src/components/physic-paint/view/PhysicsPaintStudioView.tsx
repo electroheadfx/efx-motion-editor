@@ -14,6 +14,7 @@ import { PhysicsPaintBrushModal } from './PhysicsPaintBrushModal';
 import { PhysicsPaintTextureMenu } from './PhysicsPaintTextureMenu';
 import { PhysicsPaintTextureModal } from './PhysicsPaintTextureModal';
 import { PhysicsPaintSettingsModal } from './PhysicsPaintSettingsModal';
+import { PhysicsPaintMemoryModal } from './PhysicsPaintMemoryModal';
 import { PhysicsPaintShortcutsModal } from './PhysicsPaintShortcutsModal';
 import { PhysicsPaintRailMotionModal } from './PhysicsPaintRailMotionModal';
 import type { RailMotionDialogBundle } from './physicsPaintKeyRailPresentation';
@@ -501,6 +502,10 @@ export interface PhysicsPaintStudioViewProps {
   /** quick 261024-p5q: the selection-gated Stroke Settings dialog bundle for
    *  the ACTIVE module (Brush Move / Water color Select). Absent -> closed. */
   strokeSettingsDialog?: StrokeSettingsDialogBundle | null;
+  /** 2026-12-07: the floating Memory sheet's bundle — the identity-stable
+   *  script-memory ports opened from the bottom of the tool rail. The sheet
+   *  self-hides on its signal; an absent section renders an empty body. */
+  memoryModal?: ComponentProps<typeof PhysicsPaintMemoryModal> | null;
   /** 261107-qgj: the floating Motion modal's bundle signal. Passed by
    *  reference — the modal is its only reader, so frame ticks never re-render
    *  this view. */
@@ -529,7 +534,7 @@ export interface PhysicsPaintStudioViewProps {
 
 export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
   recordPhysicsPaintPerformanceCounter('render.studioView');
-  const { layout, topBar, operationInFlight, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
+  const { layout, topBar, operationInFlight, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
   // 260923-fhn (Quick 4): while either gallery picker is open, every parent
   // modal steps aside — the picker overlay is absolute z-20 inside the canvas
   // region, the parents are fixed z-70/72, and stacked they fight for space.
@@ -641,6 +646,10 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               tab's content) shares the same canvas-region seat and picker
               step-aside. */}
           {!pickerOpen ? <PhysicsPaintSettingsModal /> : null}
+          {/* 2026-12-07: the floating Memory sheet (the retired right-panel
+              Memory tab) — same canvas-region seat and picker step-aside as
+              the Settings sheet; it self-hides on its signal. */}
+          {!pickerOpen ? <PhysicsPaintMemoryModal section={memoryModal?.section} /> : null}
           {/* 261107-qgj: the floating Motion modal — the fourth sheet of the
               shared stack, riding the same canvas-region seat and picker
               step-aside. It self-hides on its signal; no `.value` read here. */}

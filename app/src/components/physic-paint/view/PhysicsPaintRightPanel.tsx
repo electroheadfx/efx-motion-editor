@@ -19,10 +19,9 @@ import { commitAquarelleSelectionParam } from './aquarellePaintControls';
 import { WatercolorModuleSection } from './WatercolorModuleSection';
 import { RightPanelColorTab } from './RightPanelColorTab';
 import { RightPanelBrushTab } from './RightPanelBrushTab';
+import { RightPanelLightTab } from './RightPanelLightTab';
 import { RightPanelPaperTab } from './RightPanelPaperTab';
-import { RightPanelMemoryTab } from './RightPanelMemoryTab';
 import { RightPanelTrackTab } from './RightPanelTrackTab';
-import type { StudioScriptMemorySection } from '../performance/studioScriptMemoryGauge';
 import { RightPanelOnionTab, RightPanelMotionTab } from './RightPanelOnionMotionTabs';
 import type { StudioBackgroundMode } from '../engine/physicsPaintStudioSettings';
 import type { LightSettings } from '@efxlab/efx-watercolor';
@@ -100,22 +99,16 @@ export interface PhysicsPaintRightPanelProps {
   onGrainScaleChange?: (scale: number) => void;
   /**
    * 64-09 (MED-17 / D-06): the paint-layer document's emboss light and its ONE
-   * change handler, beside the paper/grain pair — the same per-document record
-   * the paper rides (D-08). Optional so every existing caller keeps compiling;
-   * an absent light renders the package default in the Paper/Light tab.
+   * change handler — the same per-document record the paper rides (D-08).
+   * Optional so every existing caller keeps compiling; an absent light renders
+   * the package default in the Light tab (2026-12-07: its own tab after
+   * Brush).
    */
   light?: LightSettings;
   onLightChange?: (patch: Partial<LightSettings>) => void;
   /** 64-18 (CR-02): the release boundary of a light gesture — one call per
    *  gesture, so the Studio records exactly one coalesced ledger entry. */
   onLightCommit?: (patch: Partial<LightSettings>) => void;
-  /**
-   * quick-261023-ors: the LAST top-pane tab — the read-only script-memory gauge
-   * plus the confirmed purge actions. Identity-stable ref from the Studio (the
-   * backgroundClipSectionPortsRef precedent): the ports read live stores and
-   * the frame signal carries the current app frame for the row marker.
-   */
-  memorySection?: StudioScriptMemorySection;
 }
 
 /** Minimum sidebar section share (%) — every section keeps at least this much
@@ -131,7 +124,7 @@ const DEFAULT_BRUSH_SPLIT = (361.25 / DEFAULT_SHARE_SUM) * 100;
 const DEFAULT_TOOL_SPLIT = (213 / DEFAULT_SHARE_SUM) * 100;
 
 const TOP_PANE_TAB_LABELS: Readonly<
-  Record<'color' | 'brush' | 'paper' | 'memory', string>
+  Record<'color' | 'brush' | 'light' | 'paper', string>
 > = Object.freeze({
   color: 'Color',
   // 261028-k03c D2: the Brush tab is back (261027-gh9g had retired it) — the
@@ -139,12 +132,13 @@ const TOP_PANE_TAB_LABELS: Readonly<
   // 261029-hy2: the Settings TAB is retired — its content moved into the
   // floating Settings sheet opened from the top of this tab.
   brush: 'Brush',
-  // 64-09 (D-06): the Paper tab becomes `Paper/Light` (2026-11-27 artist's
-  // ruling — the ampersand read too wide) — the three light rows live below
-  // the paper-grain pair. The tab id and order stay untouched.
-  paper: 'Paper/Light',
-  // quick-261023-ors: the LAST tab — read-only script-memory gauge + purge.
-  memory: 'Memory',
+  // 2026-12-07 (artist's ruling): the three emboss-light rows move out of the
+  // Paper tab into their OWN Light tab, placed right after Brush.
+  light: 'Light',
+  // 64-09 (D-06): the Paper tab carried the light rows as `Paper/Light`;
+  // 2026-12-07 the light rows left for their own tab, so the label is `Paper`
+  // again.
+  paper: 'Paper',
 });
 
 export function createPhysicsPaintPaneResizeDrag(options: {
@@ -219,7 +213,6 @@ export function PhysicsPaintRightPanel({
   light,
   onLightChange,
   onLightCommit,
-  memorySection,
 }: PhysicsPaintRightPanelProps) {
   recordPhysicsPaintPerformanceCounter('render.rightPanelImpl');
   // 49-06 (S5): the selected Bg clip id drives the Background-tab exclusivity.
@@ -231,15 +224,16 @@ export function PhysicsPaintRightPanel({
   // D2: the Brush tab is BACK after the 261027-gh9g retirement. Engine-1
   // removal leaves Water color as the only module, so there is no mode-derived
   // variant left.
-  // quick-261023-ors: 'memory' is LAST.
-  const topPaneTabs = ['color', 'brush', 'paper', 'memory'] as ReadonlyArray<
-    'color' | 'brush' | 'paper' | 'memory'
+  // 2026-12-07: Light is its own tab, right after Brush; the Memory tab left
+  // the panel for the floating Memory sheet opened from the tool rail.
+  const topPaneTabs = ['color', 'brush', 'light', 'paper'] as ReadonlyArray<
+    'color' | 'brush' | 'light' | 'paper'
   >;
   // A stale tab id can never be selected: the union only holds live tabs, and
   // the tab is component-local state (never persisted) — no migration needed.
   const [topPaneTab, setTopPaneTab] =
-    useState<'color' | 'brush' | 'paper' | 'memory'>('color');
-  const effectiveTopPaneTab: 'color' | 'brush' | 'paper' | 'memory' = topPaneTab;
+    useState<'color' | 'brush' | 'light' | 'paper'>('color');
+  const effectiveTopPaneTab: 'color' | 'brush' | 'light' | 'paper' = topPaneTab;
   // Scripts is the FIRST tab of its group and default-open (36.15-11, UAT
   // Gap G-4).
   const [optionsTab, setOptionsTab] = useState<'scripts' | 'onion' | 'motion'>('scripts');
@@ -350,6 +344,17 @@ export function PhysicsPaintRightPanel({
             <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat physics-paint-options-tab-panel-brush" role="tabpanel" aria-label="Brush">
               <RightPanelBrushTab />
             </div>
+          ) : effectiveTopPaneTab === 'light' ? (
+            // 2026-12-07 (artist's ruling): the three emboss-light rows get
+            // their OWN tab, right after Brush.
+            <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat" role="tabpanel" aria-label="Light">
+              <RightPanelLightTab
+                light={light}
+                onLightChange={onLightChange}
+                onLightCommit={onLightCommit}
+                disabled={engineControlsDisabled}
+              />
+            </div>
           ) : effectiveTopPaneTab === 'paper' ? (
             <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat" role="tabpanel" aria-label="Paper">
               <RightPanelPaperTab
@@ -361,24 +366,8 @@ export function PhysicsPaintRightPanel({
                 onBackgroundChange={onBackgroundChange}
                 onGrainStrengthChange={onGrainStrengthChange}
                 onGrainScaleChange={onGrainScaleChange}
-                light={light}
-                onLightChange={onLightChange}
-                onLightCommit={onLightCommit}
                 disabled={engineControlsDisabled}
               />
-            </div>
-          ) : effectiveTopPaneTab === 'memory' ? (
-            // quick-261023-ors: the LAST top-pane tab — the read-only gauge and
-            // the confirmed purge actions. Works in BOTH modes; an absent
-            // memorySection renders an empty body (no crash, no figures).
-            <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat" role="tabpanel" aria-label="Memory">
-              {memorySection ? (
-                <RightPanelMemoryTab
-                  ports={memorySection.ports}
-                  frame={memorySection.frame}
-                  railContext={memorySection.railContext}
-                />
-              ) : null}
             </div>
           ) : (
           <div class="physics-paint-options-tab-panel physics-paint-single-tab-panel">

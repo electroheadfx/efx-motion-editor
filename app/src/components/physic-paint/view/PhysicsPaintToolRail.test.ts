@@ -43,6 +43,7 @@ vi.mock('lucide-preact', () => {
     Droplet: Icon,
     Droplets: Icon,
     Eraser: Icon,
+    MemoryStick: Icon,
     Paintbrush: Icon,
     Pen: Icon,
     PenTool: Icon,

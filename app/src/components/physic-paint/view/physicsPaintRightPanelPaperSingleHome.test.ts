@@ -27,6 +27,10 @@ const paperTabSource = readFileSync(
   resolve(root, 'src/components/physic-paint/view/RightPanelPaperTab.tsx'),
   'utf8',
 );
+const lightTabSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/RightPanelLightTab.tsx'),
+  'utf8',
+);
 const pickerSource = readFileSync(
   resolve(root, 'src/components/physic-paint/view/PaperPicker.tsx'),
   'utf8',
@@ -204,44 +208,49 @@ describe('261017-vcn I-04 remainder paper-tab single home', () => {
   });
 });
 
-// Phase 64 (64-09 / MED-17 / D-06) — the Paper/Light tab. Source-scan pins
-// over the files this suite already reads (the node vitest env never mounts
-// the panel): three controlled rows BELOW the grain pair, fed by the document
-// light, writing through the one Studio handler and never touching the store.
-describe('64-09 Paper/Light tab', () => {
-  it('renders the three light rows below the paper picker, in one Light group', () => {
-    const body = stripComments(paperTabSource);
-    const pickerAt = body.indexOf('<PaperPicker');
+// Phase 64 (64-09 / MED-17 / D-06) — the light tab. Source-scan pins over the
+// files this suite already reads (the node vitest env never mounts the panel):
+// three controlled rows in the Light tab (2026-12-07: their own tab, after
+// Brush), fed by the document light, writing through the one Studio handler
+// and never touching the store.
+describe('64-09 / 2026-12-07 Light tab', () => {
+  it('renders the three light rows in one Light group, and the Paper tab keeps none', () => {
+    const body = stripComments(lightTabSource);
     const groupAt = body.indexOf('data-testid="right-panel-light-group"');
-    expect(pickerAt, 'the paper picker mount must stay').toBeGreaterThan(-1);
-    expect(groupAt, 'the Light option group must exist').toBeGreaterThan(pickerAt);
+    expect(groupAt, 'the Light option group must exist').toBeGreaterThan(-1);
     // One option group labelled Light (D-06) — no second panel, no sheet.
     expect(body, 'the group carries the Light label').toContain('>Light</span>');
     for (const label of ['Azimuth', 'Elevation', 'Intensity']) {
-      expect(
-        body.indexOf(`label="${label}"`),
-        `${label} row must sit below the paper picker`,
-      ).toBeGreaterThan(groupAt);
+      expect(body.indexOf(`label="${label}"`), `${label} row must sit in its group`).toBeGreaterThan(
+        groupAt,
+      );
     }
     expect(body.match(/<SliderStepper\b/g) ?? [], 'exactly the three light rows').toHaveLength(3);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
+    // 2026-12-07: the rows left the Paper tab — paper is the picker alone.
+    const paperBody = stripComments(paperTabSource);
+    expect(paperBody, 'the paper tab keeps the picker').toMatch(/<PaperPicker\b/);
+    expect(paperBody, 'the paper tab carries no light rows').not.toContain('<SliderStepper');
+    expect(paperBody, 'the paper tab carries no light group').not.toContain(
+      'right-panel-light-group',
+    );
   });
 
   it('reads the document light with the package default — never a retyped triple', () => {
-    const body = stripComments(paperTabSource);
-    expect(paperTabSource, 'the default comes from the package').toContain(
+    const body = stripComments(lightTabSource);
+    expect(lightTabSource, 'the default comes from the package').toContain(
       "import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';",
     );
     expect(body, 'the row value falls back to the package default').toContain(
       'props.light ?? DEFAULT_LIGHT',
     );
     // The triple is never retyped in the app (D-09).
-    expect(paperTabSource, 'azimuth default is never retyped').not.toContain('129.8');
-    expect(paperTabSource, 'elevation default is never retyped').not.toContain('38.45');
+    expect(lightTabSource, 'azimuth default is never retyped').not.toContain('129.8');
+    expect(lightTabSource, 'elevation default is never retyped').not.toContain('38.45');
   });
 
   it('emits one-field patches and never writes the document from the view', () => {
-    const body = stripComments(paperTabSource);
+    const body = stripComments(lightTabSource);
     for (const field of ['azimuth', 'elevation', 'intensity']) {
       expect(body, `${field} emits its own one-field patch`).toContain(`{ ${field}: value }`);
     }
@@ -261,14 +270,14 @@ describe('64-09 Paper/Light tab', () => {
     expect(body, 'the panel declares the change port').toContain(
       'onLightChange?: (patch: Partial<LightSettings>) => void;',
     );
-    const mountAt = body.indexOf('<RightPanelPaperTab');
+    const mountAt = body.indexOf('<RightPanelLightTab');
     expect(mountAt, 'the single tab mount must stay').toBeGreaterThan(-1);
     const mountEnd = body.indexOf('/>', mountAt);
     expect(mountEnd).toBeGreaterThan(mountAt);
     const mount = body.slice(mountAt, mountEnd);
     expect(mount, 'the tab mount carries the document light').toContain('light={light}');
     expect(mount, 'the tab mount carries the one handler').toContain('onLightChange={onLightChange}');
-    expect(body.match(/<RightPanelPaperTab\b/g) ?? [], 'one tab mount only').toHaveLength(1);
+    expect(body.match(/<RightPanelLightTab\b/g) ?? [], 'one tab mount only').toHaveLength(1);
   });
 
   // 64-18 (CR-02): the release boundary. Every row emits `onCommit` beside
@@ -276,7 +285,7 @@ describe('64-09 Paper/Light tab', () => {
   // argument) — never the render-time `value` prop, which a keyboard/AT step
   // or typed Enter/blur would leave stale and the light would revert.
   it('64-18: every light row emits onCommit with the same one-field patch', () => {
-    const body = stripComments(paperTabSource);
+    const body = stripComments(lightTabSource);
     for (const field of ['azimuth', 'elevation', 'intensity']) {
       expect(body, `${field} row emits its own commit patch`).toContain(
         `onCommit={(next) => props.onLightCommit?.({ ${field}: next })}`,
@@ -298,7 +307,7 @@ describe('64-09 Paper/Light tab', () => {
     expect(body, 'the panel declares the commit port').toContain(
       'onLightCommit?: (patch: Partial<LightSettings>) => void;',
     );
-    const mountAt = body.indexOf('<RightPanelPaperTab');
+    const mountAt = body.indexOf('<RightPanelLightTab');
     expect(mountAt, 'the single tab mount must stay').toBeGreaterThan(-1);
     const mountEnd = body.indexOf('/>', mountAt);
     expect(mountEnd).toBeGreaterThan(mountAt);
@@ -307,6 +316,6 @@ describe('64-09 Paper/Light tab', () => {
     expect(mount, 'the change port stays beside it').toContain('onLightChange={onLightChange}');
     // Both stay optional so every existing prop literal still compiles.
     expect(body).toContain('light?: LightSettings;');
-    expect(body.match(/<RightPanelPaperTab\b/g) ?? [], 'one tab mount only').toHaveLength(1);
+    expect(body.match(/<RightPanelLightTab\b/g) ?? [], 'one tab mount only').toHaveLength(1);
   });
 });

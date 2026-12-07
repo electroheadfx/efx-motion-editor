@@ -253,11 +253,12 @@ describe('quick 261116-gcn Textures sheet', () => {
     ).toBeTypeOf('function');
     (tree.props?.onPointerDownCapture as () => void)();
     tree = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
-    expect((tree.props?.style as Record<string, unknown>).zIndex).toBe(54);
+    // 2026-12-07: six sheets (Memory appended) — a capture raise reaches 55.
+    expect((tree.props?.style as Record<string, unknown>).zIndex).toBe(55);
     // Raising the brush catalog again pushes textures back one level.
     bringSheetToFront(SHEET_ID_BRUSHES);
     tree = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
-    expect((tree.props?.style as Record<string, unknown>).zIndex).toBe(53);
+    expect((tree.props?.style as Record<string, unknown>).zIndex).toBe(54);
   });
 
   it('seats the shared brush Size control with the live value and a pass-through handler', () => {

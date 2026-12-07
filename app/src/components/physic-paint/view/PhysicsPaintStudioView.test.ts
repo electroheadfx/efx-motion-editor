@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { signal } from '@preact/signals';
 import { PhysicsPaintStudioView, type PhysicsPaintStudioViewProps } from './PhysicsPaintStudioView';
 import { PhysicsPaintSettingsModal } from './PhysicsPaintSettingsModal';
+import { PhysicsPaintMemoryModal } from './PhysicsPaintMemoryModal';
 import { PhysicsPaintRailMotionModal } from './PhysicsPaintRailMotionModal';
 import { PhysicsPaintTextureMenu } from './PhysicsPaintTextureMenu';
 import { PhysicsPaintTextureModal } from './PhysicsPaintTextureModal';
@@ -136,6 +137,8 @@ function expectNoParentModals(tree: unknown): void {
   expect(countOfType(tree, MemoizedPhysicsPaintPlayScriptDialog)).toBe(0);
   expect(countOfType(tree, PhysicsPaintScriptPickerDialog)).toBe(0);
   expect(countOfType(tree, PhysicsPaintSettingsModal)).toBe(0);
+  // 2026-12-07: the floating Memory sheet rides the same step-aside gate.
+  expect(countOfType(tree, PhysicsPaintMemoryModal)).toBe(0);
   expect(countOfType(tree, PhysicsPaintRailMotionModal)).toBe(0);
   // quick 261116-gcn: both new Textures surfaces ride the same step-aside.
   expect(countOfType(tree, PhysicsPaintTextureMenu)).toBe(0);
@@ -147,6 +150,7 @@ function expectAllParentModals(tree: unknown): void {
   expect(countOfType(tree, MemoizedPhysicsPaintPlayScriptDialog)).toBe(1);
   expect(countOfType(tree, PhysicsPaintScriptPickerDialog)).toBe(1);
   expect(countOfType(tree, PhysicsPaintSettingsModal)).toBe(1);
+  expect(countOfType(tree, PhysicsPaintMemoryModal)).toBe(1);
   expect(countOfType(tree, PhysicsPaintRailMotionModal)).toBe(1);
   expect(countOfType(tree, PhysicsPaintTextureMenu)).toBe(1);
   expect(countOfType(tree, PhysicsPaintTextureModal)).toBe(1);

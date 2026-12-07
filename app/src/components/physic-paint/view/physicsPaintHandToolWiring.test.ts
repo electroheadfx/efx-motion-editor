@@ -36,7 +36,8 @@ describe('Hand removed from the Studio tool rail (261107-sg3)', () => {
       // Hand icon. quick-261112: Wind + RefreshCcwDot left with Dry/re-render.
       // 2026-11-27: Watercolor wears the assembled WatercolorToolIcon
       // (brush + droplet); Water wears the double Droplets.
-      "import { Droplets, Eraser, Paintbrush, Pen, PenTool, Pipette, Scan, VectorSquare } from 'lucide-preact';",
+      // 2026-12-07: MemoryStick joins for the Memory sheet's rail entry point.
+      "import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Scan, VectorSquare } from 'lucide-preact';",
     );
     expect(rail).toContain("import { memo } from 'preact/compat';");
     // Only the hand session used hooks — both imports leave with it.

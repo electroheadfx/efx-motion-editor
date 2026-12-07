@@ -208,12 +208,13 @@ export interface LightSettings { azimuth: number; elevation: number; intensity: 
 
 /**
  * The paint light's default, chosen by the artist for the Solid Bristle
- * corrective (2026-12-06): azimuth 125, elevation 75, full intensity — a high,
- * soft upper-left light. This drives the PAINT's shading response only; the
- * sheet's grain is lit by `paperLightFS`'s baked vector and does not follow
- * the panel. The triple is rounded to whole degrees (2026-11-28 ruling).
+ * corrective (2026-12-06): azimuth 125, elevation 75 — a high, soft
+ * upper-left light. Intensity 2 (2026-12-07 artist's ruling) reads the emboss
+ * more strongly out of the box. This drives the PAINT's shading response only;
+ * the sheet's grain is lit by `paperLightFS`'s baked vector and does not
+ * follow the panel. The triple is rounded to whole degrees (2026-11-28 ruling).
  */
-export const DEFAULT_LIGHT: LightSettings = { azimuth: 125, elevation: 75, intensity: 1 };
+export const DEFAULT_LIGHT: LightSettings = { azimuth: 125, elevation: 75, intensity: 2 };
 
 export interface EngineCallbacks {
   /** The undo history changed: every step (oldest first) and how many of them are applied. */

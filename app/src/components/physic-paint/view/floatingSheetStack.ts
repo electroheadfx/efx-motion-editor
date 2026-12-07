@@ -1,12 +1,12 @@
 // ============================================================
 //  261029-hy2 — the shared floating-sheet stack.
 //
-//  Five Studio sheets overlap inside the canvas region: the
+//  Six Studio sheets overlap inside the canvas region: the
 //  Move-edit (Stroke settings) sheet, the brush catalog, the
-//  Settings sheet, the 261107-qgj Motion modal and (quick
-//  261116-gcn) the Textures sheet. They share ONE bottom-to-top
-//  order so pressing anywhere inside a sheet brings it to the
-//  front.
+//  Settings sheet, the 261107-qgj Motion modal, (quick
+//  261116-gcn) the Textures sheet and (2026-12-07) the Memory
+//  sheet. They share ONE bottom-to-top order so pressing
+//  anywhere inside a sheet brings it to the front.
 //
 //  This module is UI layering only — never confuse it with
 //  stackOrder (the paint-layer ordering law).
@@ -19,7 +19,8 @@ export type FloatingSheetId =
   | 'brushes'
   | 'settings'
   | 'rail-motion'
-  | 'textures';
+  | 'textures'
+  | 'memory';
 
 /**
  * Per-sheet ids: a sheet imports ITS id and never spells the string inline,
@@ -36,6 +37,12 @@ export const SHEET_ID_RAIL_MOTION: FloatingSheetId = 'rail-motion';
  * settings would shift both cascades.
  */
 export const SHEET_ID_TEXTURES: FloatingSheetId = 'textures';
+/**
+ * 2026-12-07: the Memory sheet (the retired right-panel Memory tab) is
+ * APPENDED LAST for the same reason as textures — the five shipped seats keep
+ * their absolute z-indexes and insets untouched.
+ */
+export const SHEET_ID_MEMORY: FloatingSheetId = 'memory';
 
 const INITIAL_ORDER: readonly FloatingSheetId[] = [
   SHEET_ID_STROKE_SETTINGS,
@@ -43,6 +50,7 @@ const INITIAL_ORDER: readonly FloatingSheetId[] = [
   SHEET_ID_SETTINGS,
   SHEET_ID_RAIL_MOTION,
   SHEET_ID_TEXTURES,
+  SHEET_ID_MEMORY,
 ];
 
 /** Bottom-to-top. Components read it through sheetZIndex only (narrow read). */

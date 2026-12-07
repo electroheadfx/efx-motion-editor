@@ -389,8 +389,8 @@ describe('261027-gh9g floating brush catalog', () => {
     ).toBeTypeOf('function');
     bringSheetToFront(SHEET_ID_BRUSHES);
     const after = PhysicsPaintBrushModal() as TestVNode;
-    // 261116-gcn: five sheets, so a raise from the bottom reaches 54.
-    expect((after.props?.style as Record<string, unknown>)?.zIndex).toBe(54);
+    // 2026-12-07: six sheets (Memory appended), so a raise reaches 55.
+    expect((after.props?.style as Record<string, unknown>)?.zIndex).toBe(55);
   });
 });
 
@@ -411,8 +411,8 @@ describe('261029-hy2 CR-01 raise-on-open', () => {
   it('opens Settings then Brushes: the newly opened Brushes sheet is on top', () => {
     click(openingFromBrushTab());
     expect(aquarelleSettingsModalOpen.value).toBe(true);
-    // 261116-gcn: the five-sheet order makes the top level 54.
-    expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(54);
+    // 2026-12-07: the six-sheet order makes the top level 55.
+    expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(55);
 
     setAquarelleBrushMenuOpen(true);
     const menu = PhysicsPaintBrushMenu() as TestVNode;
@@ -425,7 +425,7 @@ describe('261029-hy2 CR-01 raise-on-open', () => {
 
     const brushStyle = (PhysicsPaintBrushModal() as TestVNode).props?.style as Record<string, unknown>;
     const settingsStyle = (PhysicsPaintSettingsModal() as TestVNode).props?.style as Record<string, unknown>;
-    expect(brushStyle?.zIndex, 'the newly opened catalog takes the top level').toBe(54);
+    expect(brushStyle?.zIndex, 'the newly opened catalog takes the top level').toBe(55);
     expect(
       settingsStyle?.zIndex as number,
       'the covered Settings sheet drops one level',
@@ -441,7 +441,7 @@ describe('261029-hy2 CR-01 raise-on-open', () => {
     // The setter's compare-then-write early-returns on an already-open sheet;
     // the raise happens regardless, so the button is never dead.
     expect(aquarelleSettingsModalOpen.value).toBe(true);
-    // 261116-gcn: raising Settings from the five-sheet order reaches 54.
-    expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(54);
+    // 2026-12-07: raising Settings from the six-sheet order reaches 55.
+    expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(55);
   });
 });

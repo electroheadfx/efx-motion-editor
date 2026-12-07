@@ -592,6 +592,13 @@ export const aquarelleBrushModalOpen = signal(false);
  * never persisted.
  */
 export const aquarelleSettingsModalOpen = signal(false);
+/**
+ * 2026-12-07: the floating Memory sheet (the retired right-panel Memory tab),
+ * opened from the icon at the bottom of the tool rail. Re-clicking that icon
+ * toggles it closed; the sheet's own X and Escape close it too. Studio UI
+ * state only — never persisted.
+ */
+export const aquarelleMemoryModalOpen = signal(false);
 
 /**
  * 261027-k6j — the top-bar "Script" session switch. On (default) = the
@@ -672,6 +679,12 @@ export function setAquarelleTextureModalOpen(open: boolean): void {
 export function setAquarelleSettingsModalOpen(open: boolean): void {
   if (aquarelleSettingsModalOpen.value === open) return;
   aquarelleSettingsModalOpen.value = open;
+}
+
+/** Compare-then-write (efx-preact-reactivity rule 3). */
+export function setAquarelleMemoryModalOpen(open: boolean): void {
+  if (aquarelleMemoryModalOpen.value === open) return;
+  aquarelleMemoryModalOpen.value = open;
 }
 
 /** Compare-then-write (efx-preact-reactivity rule 3). */

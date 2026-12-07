@@ -1,13 +1,18 @@
 import { memo } from 'preact/compat';
 import type { ReadonlySignal } from '@preact/signals';
-import { Droplets, Eraser, Paintbrush, Pen, PenTool, Pipette, Scan, VectorSquare } from 'lucide-preact';
+import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Scan, VectorSquare } from 'lucide-preact';
 import { WatercolorToolIcon } from './WatercolorToolIcon';
 import type { ComponentChildren } from 'preact';
 import moveToolIcon from '../../../assets/physics-paint-ui/icons/move-tool.svg';
 import clearCanvasIcon from '../../../assets/physics-paint-ui/icons/clear-canvas-pencil.svg';
 import { ForegroundBackgroundSwatch } from '../../sidebar/ForegroundBackgroundSwatch';
 import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPaintPerformanceTrace';
-import { aquarelleActiveTool, selectAquarellePaintTool } from './aquarelleRecordState';
+import {
+  aquarelleActiveTool,
+  aquarelleMemoryModalOpen,
+  selectAquarellePaintTool,
+  setAquarelleMemoryModalOpen,
+} from './aquarelleRecordState';
 import { aquarelleHasWetPaint } from './aquarelleWetPaintGate';
 import {
   aquarelleSelectMode,
@@ -17,6 +22,7 @@ import {
 import { aquarellePickerActive, toggleAquarellePickerLatched } from './aquarelleColorPicker';
 import { exitRailMotionEditing, railMotionSelectedChannel } from './railMotionEditingMode';
 import { exitPathEdit, exitVectorPen, toggleVectorPen, vectorPenActive } from './vectorPathSession';
+import { SHEET_ID_MEMORY, bringSheetToFront } from './floatingSheetStack';
 import { wireframeMode, wireframeSettleInFlight } from './scriptStrokeEdition';
 import type { AquarelleTool } from '@efxlab/efx-watercolor/payload';
 
@@ -117,6 +123,9 @@ export function WatercolorRail({
   // it lit while on, and every rail control goes dark for the OFF re-bake
   // window (E6 loading; the Studio's settle owns the actual suppression).
   const wireframeActive = wireframeMode.value;
+  // 2026-12-07: the Memory sheet's open latch — the bottom button lights while
+  // it is up (a narrow leaf subscription; the modal owns its own state).
+  const memoryOpen = aquarelleMemoryModalOpen.value;
   const railDisabled = disabled || wireframeSettleInFlight.value;
   const clearItem = PHYSICS_PAINT_TOOL_RAIL_ITEMS.find((item) => item.id === 'clear-frame')!;
   return (
@@ -268,6 +277,31 @@ export function WatercolorRail({
       </button>
       <div style={{ marginTop: '8px' }}>
         <ForegroundBackgroundSwatch onActiveColorChanged={onActiveColorChanged} />
+      </div>
+      {/* 2026-12-07: the Memory sheet's ONE entry point — pinned to the bottom
+          of the rail. Re-clicking toggles it closed (the artist's ruling);
+          the sheet's own X and Escape close it too. The gauge is read-only;
+          the purge actions stay disabled with the rest of the rail's actions
+          while the Studio locks controls. */}
+      <div style={{ marginTop: 'auto' }}>
+        <button
+          type="button"
+          class={`physics-paint-icon-button${memoryOpen ? ' active' : ''}`}
+          data-testid="aquarelle-memory-toggle"
+          disabled={railDisabled}
+          title="Memory — script-memory gauge and purge"
+          aria-label="Memory"
+          aria-pressed={memoryOpen}
+          onClick={() => {
+            const next = !aquarelleMemoryModalOpen.peek();
+            // The open is the Textures-trigger precedent: raise the sheet so
+            // its front-only Escape gate is live before the first press inside.
+            if (next) bringSheetToFront(SHEET_ID_MEMORY);
+            setAquarelleMemoryModalOpen(next);
+          }}
+        >
+          <MemoryStick size={18} />
+        </button>
       </div>
     </nav>
   );

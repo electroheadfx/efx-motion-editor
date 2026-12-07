@@ -45,7 +45,7 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(visibility).toContain("{ key: 'load', label: 'Pigment'");
   });
 
-  it('renders the top pane with the fixed Color/Brush/Paper/Memory tabs and the Tool pane behind Paint/Track/Audio tabs, keeping the lower Scripts/Onion/Motion tab group', () => {
+  it('renders the top pane with the fixed Color/Brush/Light/Paper tabs and the Tool pane behind Paint/Track/Audio tabs, keeping the lower Scripts/Onion/Motion tab group', () => {
     // 261018-cy1 + I-11 / D: the retired top-pane Actions entry is gone.
     // 261028-k03c D2: the Brush tab is BACK in the right sidebar (261027-gh9g
     // had retired it for the top-bar picker + floating modal). 261027-klx:
@@ -53,9 +53,10 @@ describe('native-approved Physics Paint right sidebar', () => {
     // is FIXED — no mode-derived subset.
     expect(rightPanel).toContain('aria-label="Top pane panels"');
     expect(rightPanel).toContain('physics-paint-tab-top-');
-    // quick-261023-ors: the Memory tab joins the union as the LAST entry.
+    // 2026-12-07: Light joins the union after Brush; the Memory tab left the
+    // panel for the floating Memory sheet opened from the tool rail.
     // 261029-hy2: the Settings tab is retired into the floating sheet.
-    expect(rightPanel).toContain("'color' | 'brush' | 'paper' | 'memory'");
+    expect(rightPanel).toContain("'color' | 'brush' | 'light' | 'paper'");
     expect(rightPanel).not.toContain("'color' | 'actions' | 'brush' | 'paper'");
     expect(rightPanel).not.toContain("'color' | 'brush' | 'settings'");
     expect(rightPanel).not.toContain("'color', 'paper', 'memory'");
@@ -86,15 +87,14 @@ describe('native-approved Physics Paint right sidebar', () => {
     // Two tablists remain: the tool pane's tabs (Paint/Track/Audio + the
     // conditional Background option) + the lower group's three.
     expect(rightPanel.match(/role="tablist"/g)).toHaveLength(3);
-    // The top-pane tabs render from ONE literal inside the mode-derived map, so
-    // the Memory tab (quick-261023-ors) adds a rendered button but no source
-    // occurrence: 8 stays the literal count (top-map 1 + tool 3 + conditional
-    // Background 1 + lower 3).
+    // The top-pane tabs render from ONE literal inside the map, so the fixed
+    // four add rendered buttons but no source occurrence: 8 stays the literal
+    // count (top-map 1 + tool 3 + conditional Background 1 + lower 3).
     expect(rightPanel.match(/role="tab"/g)).toHaveLength(8);
     // 261027-klx: with Water color the only module, the retired Brush-mode
     // subset ('color', 'paper') does not exist; ONE fixed list remains.
     expect(rightPanel).not.toContain("'color', 'paper', 'memory'");
-    expect(rightPanel).toContain("'color', 'brush', 'paper', 'memory'");
+    expect(rightPanel).toContain("'color', 'brush', 'light', 'paper'");
 
     for (const label of ['Scripts', 'Onion', 'Motion']) {
       expect(rightPanel).toMatch(new RegExp(`>\\s*${label}\\s*<`));
