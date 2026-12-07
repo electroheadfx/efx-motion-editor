@@ -25,9 +25,11 @@
 //      `P.emboss * amount * RELIEF_GAIN * embossPress` verbatim.
 //   3. The dab line is untouched — the pressure-free law lives at conc, so
 //      the spacing / one-device-pixel compensation stays bit-identical.
-//   4. The surface sampler phase is deterministic (no seed term in the
-//      tipMask body); the non-surface samplers keep their seeded phase and
-//      the Fibers displacement keeps uDisplaceSeed.
+//   4. The surface sampler stamps the WHOLE tip per dab, upright in the
+//      document frame (2026-12-07): the tipMask body reads no stroke frame,
+//      no curvature, no along-stretch and no seed; the non-surface samplers
+//      keep their seeded phase and the Fibers displacement keeps
+//      uDisplaceSeed.
 //   5. BRUSH_PRESETS' bristle-solid pins pressureSize 0, speedThin 0,
 //      pressureLink 0 and speedLink 0 — the footprint and contact gate
 //      already ignore pressure/speed; the conc gate completes the
@@ -130,29 +132,32 @@ describe('solid ink concentration is pressure-invariant (261206-q3u)', () => {
 // 4. shaders.ts: the deterministic surface phase, seeded non-surface arms
 // ---------------------------------------------------------------------------
 
-describe('the surface sampler phase is a pure function of the stroke frame (261206-q3u)', () => {
+describe('the surface sampler stamps the whole tip upright in the document frame (2026-12-07)', () => {
   const SURFACE_END = 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);'
   const SEEDED_END = 'float wetAt(vec2 uv){'
 
-  it('drops the seeded phase from the surface tipMask body only', () => {
+  it('stamps the whole chip at the dab — no stroke frame, no curvature, no seed', () => {
     const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
-    expectContains(surface, 'float u = along * 0.5 + 0.5;')
-    expectContains(surface, 'float v = acrossX * 0.5 + 0.5;')
-    // Same path / size / direction ⇒ same mask on every stroke, replay and
-    // hand speed / pressure. Slice before the negative: the gather body
-    // legitimately keeps uDisplaceSeed for the Fibers displacement.
+    // Upright document frame: q.y positive is UP the screen, so the image's
+    // top row lands at the top of the dab.
+    expectContains(surface, 'vec2 q = vec2(p.x, -p.y) / uRadius;')
+    expectContains(
+      surface,
+      'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);',
+    )
+    expectContains(surface, 'float t = texture(uTip, suv).r;')
+    // The chip is an image at the brush position: neither the stroke
+    // direction nor its curvature may enter the sampling.
+    expectNotContains(surface, 'uTipStrokeAxis')
+    expectNotContains(surface, 'uTipCurvature')
+    expectNotContains(surface, 'uTipAlongStretch')
     expectNotContains(surface, 'uDisplaceSeed')
   })
 
-  it('keeps the stroke frame, the LOD-0 read and the study threshold verbatim', () => {
+  it('keeps the recorded rotation law and the one contact threshold', () => {
     const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
-    expectContains(
-      surface,
-      'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;',
-    )
-    expectContains(surface, 'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;')
-    expectContains(surface, 'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);')
-    expectContains(surface, 'float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;')
+    // Only the recorded integer rotation turns the chip, around the dab centre.
+    expectContains(surface, 'vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));')
     expectContains(surface, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
   })
 
@@ -161,8 +166,8 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
       const body = tipMaskBody(gather, SEEDED_END)
       expectContains(body, 'along * 0.5 + 0.5 + fract(uDisplaceSeed.y * 0.0773)')
       expectContains(body, 'acrossX * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10')
-      // The frozen surface lines never leak into the other arms.
-      expectNotContains(body, 'float u = along * 0.5 + 0.5;')
+      // The surface stamp never leaks into the other arms.
+      expectNotContains(body, 'vec2 q = vec2(p.x, -p.y) / uRadius;')
     }
   })
 

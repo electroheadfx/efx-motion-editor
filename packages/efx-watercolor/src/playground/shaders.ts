@@ -1216,55 +1216,35 @@ uniform float uTipAlphaHi;`
 // Feather comment block) — the extended variant moves it below featherShift.
   const NEUTRAL_HEIGHT = `  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);
 `;
-  // Solid Bristle corrective (261206-gjh): the spike-012 study's stamp law
-  // replaces tipMask on the SURFACE gather alone (the bristle-solid response),
-  // so every other brush keeps the anchored / dab-space laws byte-identically.
-  // The sampler keeps the SHIPPED 261203-h8x stroke-anchored frame verbatim —
-  // the stroke's own axis, the along-stretch that follows the brush size and
-  // the analytic curvature correction — combined with the study's axis
-  // mapping (U runs along the travel, V across the stamp), LOD 0 (the porous
-  // alpha must survive) and the study contact threshold. Every bundled and
-  // imported mask is a full 512² square, so U/V span the whole texture; the
-  // square repeats along the stroke through the along-stretch and successive
-  // overlapping stamps build the reference body. Since 261206-q3u the phase
-  // is structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size
-  // and direction paints one motif at any hand pace or pressure, and the
-  // stroke frame already anchors the sampler spatially.
+  // 2026-12-07 (the artist's ruling): tipMask on the SURFACE gather alone (the
+  // bristle-solid response) stamps the WHOLE tip image per dab — centred on
+  // the dab, in the DOCUMENT frame. The mask's own axes are the screen's:
+  // x runs left-right, height top to bottom (the upload is row-flipped, so
+  // the image's TOP sits at t = 1 and -p.y gives the upright v). Neither the
+  // 'follow' response angle nor the stroke direction may turn the chip; only
+  // the recorded uTipRotation does, around the dab centre. Successive
+  // overlapping dabs repeat the chip along the stroke — the continuous flow.
+  // The stroke-anchored ribbon this replaces sampled a narrow column of the
+  // chip stretched along the travel, so the paint neither matched the chip's
+  // orientation nor its position. Every other brush keeps the anchored /
+  // dab-space laws byte-identically.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
-  // The tip samples in the STROKE's own frame (uTipStrokeAxis), never the
-  // brush-rotated dab frame: a follow/fixed angle, pen tilt or angle jitter
-  // must not fan the lanes into a per-dab stencil.
-  vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
-  // Curvature correction: the dab-normal across over-reads the pixel's true
-  // across at its own arc by kappa*(along)^2/2; the term is proportional to
-  // the radius, so big brushes keep the same lanes.
-  float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;
-  // Stroke-anchored along axis: qs.y*hw = dab - arc, so the dab-invariant arc
-  // length is uAlongPx - qs.y*hw. One tip height spans 2*uTipAlongStretch
-  // half-widths (the 261203 thread regime; it follows the brush size through
-  // hw), so a square swatch repeats along the stroke instead of shrinking into
-  // a per-dab stencil.
-  float hw = max(uHalfWidthPx, 1.0);
-  float alongPx = uAlongPx - qs.y * hw;
-  float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);
-  // Study axis mapping: U runs along the travel, V across the stamp. No phase
-  // offset is drawn (261206-q3u): the old per-stroke seeded terms made every
-  // stroke sample a different part of the mask, so the same path / size /
-  // direction painted a different motif stroke to stroke. The phase is now
-  // structurally zero — one path / size / direction paints one motif at any
-  // hand pace or pressure, and the stroke frame above already anchors the
-  // sampler spatially. Only the MOTIF PHASE is frozen; the seeded Fibers
-  // displacement in the gather body is untouched.
-  float u = along * 0.5 + 0.5;
-  float v = acrossX * 0.5 + 0.5;
-  if (v < 0.0 || v > 1.0) return 0.0;
-  // LOD 0: the porous alpha must survive (no mip pre-averaging). The mask is
-  // stored image-order top-down and uploaded row-flipped, so the image's TOP
-  // (the study's v = 0) sits at t = 1.
-  float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;
+  // Upright document frame: q.y positive is UP the screen, so uv.y = 1 lands
+  // the image's top row at the top of the dab. No stroke frame and no
+  // curvature: the chip is an image at the brush position, not a ribbon.
+  vec2 q = vec2(p.x, -p.y) / uRadius;
+  q.y /= max(uTipAspect, 1e-3);
+  float a = uTipRotation;
+  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  // The shipped dab law's per-dab slice (inert at the default stampJitter 0).
+  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
+  float e1 = fract(e0 * 63.7264 + 0.37);
+  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
+  float t = texture(uTip, suv).r;
+  // The response's one contact law (the Medium panel's tip-alpha pair).
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
 }`;
   const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}

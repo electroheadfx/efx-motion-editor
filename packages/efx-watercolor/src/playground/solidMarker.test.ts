@@ -913,21 +913,15 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, 'uniform sampler2D uPaper;')
     expectContains(surface, 'uniform float uSolidToothLo;')
     expectContains(surface, 'uniform float uSolidToothHi;')
-    // The corrective sampler (261206-gjh): the SHIPPED 261203 stroke-anchored
-    // frame (stroke axis, curvature, along-stretch) combined with the study's
-    // axis mapping (U along the travel, V across the stamp), LOD 0 and the
-    // study's smoothstep(0.005, 0.22). The square masks are full U/V, so no
-    // used-U fraction or stamp aspect survives. Since 261206-q3u the phase is
-    // structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size and
-    // direction samples one motif at any speed or pressure, and the stroke
-    // frame already anchors the sampler spatially.
+    // 2026-12-07 (the artist's ruling): the surface sampler stamps the WHOLE
+    // tip per dab in the DOCUMENT frame — upright (the mask's height runs top
+    // to bottom), centred on the dab, never turned by the 'follow' response
+    // angle or the stroke direction; only the recorded uTipRotation turns the
+    // chip. One contact law: the Medium panel's tip-alpha pair.
     for (const token of [
-      'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;',
-      'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;',
-      'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);',
-      'float u = along * 0.5 + 0.5;',
-      'float v = acrossX * 0.5 + 0.5;',
-      'float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;',
+      'vec2 q = vec2(p.x, -p.y) / uRadius;',
+      'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);',
+      'float t = texture(uTip, suv).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
@@ -935,12 +929,16 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
     expectNotContains(surface, 'float th = uRough * 0.45;')
-    // 261206-q3u: the surface tipMask body is phase-free. Slice the body
-    // BEFORE asserting the negative — the gather body legitimately keeps
-    // uDisplaceSeed for the Fibers displacement, and the full-source pin
-    // would misread it.
+    // The chip is an image at the brush position, not a ribbon: the surface
+    // tipMask body reads no stroke frame, no curvature, no along-stretch and
+    // no seed. Slice the body BEFORE asserting the negatives — the gather
+    // body legitimately keeps uDisplaceSeed for the Fibers displacement, and
+    // the uniforms stay declared for the non-surface arms.
     const tipBody = sliceBetween(surface, 'float tipMask(vec2 uv){', 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
     expect(tipBody.length, 'the surface tipMask body slice must exist').toBeGreaterThan(0)
+    expectNotContains(tipBody, 'uTipStrokeAxis')
+    expectNotContains(tipBody, 'uTipCurvature')
+    expectNotContains(tipBody, 'uTipAlongStretch')
     expectNotContains(tipBody, 'uDisplaceSeed')
     // Every OTHER brush keeps the shipped sampler, byte for byte.
     expectContains(gatherFS(), 'float th = uRough * 0.45;')
