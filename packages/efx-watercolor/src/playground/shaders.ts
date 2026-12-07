@@ -1221,15 +1221,18 @@ uniform float uTipAlphaHi;`
   // so every other brush keeps the anchored / dab-space laws byte-identically.
   // The sampler keeps the SHIPPED 261203-h8x stroke-anchored frame verbatim —
   // the stroke's own axis, the along-stretch that follows the brush size and
-  // the analytic curvature correction — combined with the study's axis
-  // mapping (U runs along the travel, V across the stamp), LOD 0 (the porous
-  // alpha must survive) and the study contact threshold. Every bundled and
-  // imported mask is a full 512² square, so U/V span the whole texture; the
-  // square repeats along the stroke through the along-stretch and successive
-  // overlapping stamps build the reference body. Since 261206-q3u the phase
-  // is structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size
-  // and direction paints one motif at any hand pace or pressure, and the
-  // stroke frame already anchors the sampler spatially.
+  // the analytic curvature correction — combined with LOD 0 (the porous alpha
+  // must survive) and the study contact threshold. 2026-12-07 (the artist's
+  // orientation ruling): the texel mapping is now UPRIGHT in the stroke —
+  // V (across the stamp) drives the mask's X axis and the along arc drives
+  // its Y axis, so the chip reads left-right / top-to-bottom as drawn instead
+  // of rotated 90°; the soft continuous along sampling is unchanged. Every
+  // bundled and imported mask is a full 512² square, so U/V span the whole
+  // texture; the square repeats along the stroke through the along-stretch
+  // and successive overlapping samples build the reference body. Since
+  // 261206-q3u the phase is structurally ZERO (no per-stroke uDisplaceSeed
+  // draw): one path, size and direction paints one motif at any hand pace or
+  // pressure, and the stroke frame already anchors the sampler spatially.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
@@ -1250,21 +1253,19 @@ uniform float uTipAlphaHi;`
   float hw = max(uHalfWidthPx, 1.0);
   float alongPx = uAlongPx - qs.y * hw;
   float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);
-  // Study axis mapping: U runs along the travel, V across the stamp. No phase
-  // offset is drawn (261206-q3u): the old per-stroke seeded terms made every
-  // stroke sample a different part of the mask, so the same path / size /
-  // direction painted a different motif stroke to stroke. The phase is now
-  // structurally zero — one path / size / direction paints one motif at any
-  // hand pace or pressure, and the stroke frame above already anchors the
-  // sampler spatially. Only the MOTIF PHASE is frozen; the seeded Fibers
-  // displacement in the gather body is untouched.
+  // Upright axis mapping (2026-12-07): across drives the mask's X, the arc
+  // drives its Y — the chip keeps the orientation it has in the chip strip.
+  // No phase offset is drawn (261206-q3u): one path / size / direction paints
+  // one motif at any hand pace or pressure, and the stroke frame above
+  // already anchors the sampler spatially.
   float u = along * 0.5 + 0.5;
   float v = acrossX * 0.5 + 0.5;
   if (v < 0.0 || v > 1.0) return 0.0;
   // LOD 0: the porous alpha must survive (no mip pre-averaging). The mask is
   // stored image-order top-down and uploaded row-flipped, so the image's TOP
-  // (the study's v = 0) sits at t = 1.
-  float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;
+  // sits at t = 1: the along arc walks the image top-to-bottom and V walks
+  // its left-to-right.
+  float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
 }`;
   const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}

@@ -152,7 +152,10 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     )
     expectContains(surface, 'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;')
     expectContains(surface, 'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);')
-    expectContains(surface, 'float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;')
+    // 2026-12-07: the texel mapping is UPRIGHT — V drives the mask's X, the
+    // along arc drives its Y — so the chip keeps the orientation it shows in
+    // the strip instead of being sampled rotated 90°.
+    expectContains(surface, 'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;')
     expectContains(surface, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
   })
 

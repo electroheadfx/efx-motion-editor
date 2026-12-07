@@ -914,20 +914,20 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, 'uniform float uSolidToothLo;')
     expectContains(surface, 'uniform float uSolidToothHi;')
     // The corrective sampler (261206-gjh): the SHIPPED 261203 stroke-anchored
-    // frame (stroke axis, curvature, along-stretch) combined with the study's
-    // axis mapping (U along the travel, V across the stamp), LOD 0 and the
-    // study's smoothstep(0.005, 0.22). The square masks are full U/V, so no
-    // used-U fraction or stamp aspect survives. Since 261206-q3u the phase is
+    // frame (stroke axis, curvature, along-stretch), LOD 0 and the study's
+    // smoothstep(0.005, 0.22). The square masks are full U/V, so no used-U
+    // fraction or stamp aspect survives. Since 261206-q3u the phase is
     // structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size and
     // direction samples one motif at any speed or pressure, and the stroke
-    // frame already anchors the sampler spatially.
+    // frame already anchors the sampler spatially. 2026-12-07: the texel
+    // mapping is UPRIGHT — V drives the mask's X, the along arc drives its Y.
     for (const token of [
       'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;',
       'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;',
       'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);',
       'float u = along * 0.5 + 0.5;',
       'float v = acrossX * 0.5 + 0.5;',
-      'float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;',
+      'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
