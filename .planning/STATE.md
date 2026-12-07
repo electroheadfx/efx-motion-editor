@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-07T16:01:08.931Z"
+last_updated: "2026-12-07T17:11:43.725Z"
 last_activity: 2026-12-07
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: e83f9b8b0fbd7d09b1ee30b6e941d033067e48ff
+state_head: ea51fa5033f8938c0ac4e020daed42b18a7226d3
 progress:
   total_phases: 2
   completed_phases: 2
@@ -773,6 +773,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261207-h1u | Drag any right sidebar tab to detach its content into a floating sheet; closing restores the tab in place (UAT approved) | 2026-12-07 | 1e240fc6a | [261207-h1u-i-d-like-when-i-drag-on-any-right-sideba](./quick/261207-h1u-i-d-like-when-i-drag-on-any-right-sideba/) |
 | 261207-hnq | v2.2.0 in-milestone: tool-aware Settings modal with a Medium (Solid Bristle) tuning panel | 2026-12-07 | 6c34ec2a1 | [261207-hnq-v2-2-0-in-milestone-tool-aware-settings-](./quick/261207-hnq-v2-2-0-in-milestone-tool-aware-settings-/) |
 | 113 | Rotate Solid Bristle tips 90° cw; add Solid Bristle 03 (bristle-03 crop), script --rotate; bundled tips now 25 | 2026-12-07 | e83f9b8b0 | — |
+| 114 | Solid Bristle tip sampling: study crops keep the stroke-anchored sampler; Wootha/imported tips get the shipped dab footprint (whole profile, follows stroke); sampler experiments reverted; head ea51fa503 | 2026-12-07 | ea51fa503 | — |
 
 ## Roadmap Evolution
 
