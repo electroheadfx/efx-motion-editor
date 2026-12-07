@@ -124,7 +124,7 @@ const DEFAULT_BRUSH_SPLIT = (361.25 / DEFAULT_SHARE_SUM) * 100;
 const DEFAULT_TOOL_SPLIT = (213 / DEFAULT_SHARE_SUM) * 100;
 
 const TOP_PANE_TAB_LABELS: Readonly<
-  Record<'color' | 'brush' | 'light' | 'paper', string>
+  Record<'color' | 'brush' | 'paper' | 'light', string>
 > = Object.freeze({
   color: 'Color',
   // 261028-k03c D2: the Brush tab is back (261027-gh9g had retired it) — the
@@ -132,13 +132,13 @@ const TOP_PANE_TAB_LABELS: Readonly<
   // 261029-hy2: the Settings TAB is retired — its content moved into the
   // floating Settings sheet opened from the top of this tab.
   brush: 'Brush',
-  // 2026-12-07 (artist's ruling): the three emboss-light rows move out of the
-  // Paper tab into their OWN Light tab, placed right after Brush.
-  light: 'Light',
   // 64-09 (D-06): the Paper tab carried the light rows as `Paper/Light`;
   // 2026-12-07 the light rows left for their own tab, so the label is `Paper`
   // again.
   paper: 'Paper',
+  // 2026-12-07 (artist's ruling, round 2): the three emboss-light rows move
+  // out of the Paper tab into their OWN Light tab, placed right after Paper.
+  light: 'Light',
 });
 
 export function createPhysicsPaintPaneResizeDrag(options: {
@@ -224,16 +224,16 @@ export function PhysicsPaintRightPanel({
   // D2: the Brush tab is BACK after the 261027-gh9g retirement. Engine-1
   // removal leaves Water color as the only module, so there is no mode-derived
   // variant left.
-  // 2026-12-07: Light is its own tab, right after Brush; the Memory tab left
+  // 2026-12-07: Light is its own tab, right after Paper; the Memory tab left
   // the panel for the floating Memory sheet opened from the tool rail.
-  const topPaneTabs = ['color', 'brush', 'light', 'paper'] as ReadonlyArray<
-    'color' | 'brush' | 'light' | 'paper'
+  const topPaneTabs = ['color', 'brush', 'paper', 'light'] as ReadonlyArray<
+    'color' | 'brush' | 'paper' | 'light'
   >;
   // A stale tab id can never be selected: the union only holds live tabs, and
   // the tab is component-local state (never persisted) — no migration needed.
   const [topPaneTab, setTopPaneTab] =
-    useState<'color' | 'brush' | 'light' | 'paper'>('color');
-  const effectiveTopPaneTab: 'color' | 'brush' | 'light' | 'paper' = topPaneTab;
+    useState<'color' | 'brush' | 'paper' | 'light'>('color');
+  const effectiveTopPaneTab: 'color' | 'brush' | 'paper' | 'light' = topPaneTab;
   // Scripts is the FIRST tab of its group and default-open (36.15-11, UAT
   // Gap G-4).
   const [optionsTab, setOptionsTab] = useState<'scripts' | 'onion' | 'motion'>('scripts');
@@ -344,17 +344,6 @@ export function PhysicsPaintRightPanel({
             <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat physics-paint-options-tab-panel-brush" role="tabpanel" aria-label="Brush">
               <RightPanelBrushTab />
             </div>
-          ) : effectiveTopPaneTab === 'light' ? (
-            // 2026-12-07 (artist's ruling): the three emboss-light rows get
-            // their OWN tab, right after Brush.
-            <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat" role="tabpanel" aria-label="Light">
-              <RightPanelLightTab
-                light={light}
-                onLightChange={onLightChange}
-                onLightCommit={onLightCommit}
-                disabled={engineControlsDisabled}
-              />
-            </div>
           ) : effectiveTopPaneTab === 'paper' ? (
             <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat" role="tabpanel" aria-label="Paper">
               <RightPanelPaperTab
@@ -366,6 +355,17 @@ export function PhysicsPaintRightPanel({
                 onBackgroundChange={onBackgroundChange}
                 onGrainStrengthChange={onGrainStrengthChange}
                 onGrainScaleChange={onGrainScaleChange}
+                disabled={engineControlsDisabled}
+              />
+            </div>
+          ) : effectiveTopPaneTab === 'light' ? (
+            // 2026-12-07 (artist's ruling, round 2): the three emboss-light
+            // rows get their OWN tab, right after Paper.
+            <div class="physics-paint-options-tab-panel physics-paint-options-tab-panel-flat" role="tabpanel" aria-label="Light">
+              <RightPanelLightTab
+                light={light}
+                onLightChange={onLightChange}
+                onLightCommit={onLightCommit}
                 disabled={engineControlsDisabled}
               />
             </div>

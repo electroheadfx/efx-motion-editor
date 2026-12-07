@@ -919,15 +919,15 @@ describe('Physics Paint Memory gauge (quick-261023-ors)', () => {
     activeModule.value = previousModule;
   });
 
-  it('top-pane tabs are Color + Brush + Light + Paper', () => {
+  it('top-pane tabs are Color + Brush + Paper + Light', () => {
     activeModule.value = 'watercolor';
     const tree = renderPanel(baseProps());
     // 261028-k03c D2: the Brush tab is back (261027-gh9g had retired it).
     // 261029-hy2: the Settings tab is retired — its content lives in the
     // floating Settings sheet opened from the Brush tab.
-    // 2026-12-07: Light is its own tab after Brush; Paper sheds the light
+    // 2026-12-07: Light is its own tab after Paper; Paper sheds the light
     // rows and its label; the Memory tab moved to the floating sheet.
-    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Light', 'Paper']);
+    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper', 'Light']);
   });
 
   it('renders contextual scripts, the selected frame, then frame caches', () => {

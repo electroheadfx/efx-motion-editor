@@ -50,18 +50,20 @@ const memoryModalDragOffset = signal<DragOffset | null>(null);
 const memoryModalResizeHeight = signal<number | null>(null);
 
 const SURFACE_INSET_PX = 12;
-/** The sheets cascade their seats (12/28/44/60/76); memory is APPENDED last. */
-const SURFACE_TOP_INSET_PX = 92;
 
 const SURFACE_STYLE: CSSProperties = {
   position: 'absolute',
-  top: `${SURFACE_TOP_INSET_PX}px`,
-  right: `${SURFACE_INSET_PX}px`,
+  // 2026-12-07 (artist's ruling): the Memory sheet opens at the BOTTOM-LEFT of
+  // the canvas region, not the top-right seat the other sheets cascade
+  // (12/28/44/60/76). Its bottom edge is pinned, so its resize grip rides the
+  // TOP edge — the natural seam for a bottom-anchored surface.
+  bottom: `${SURFACE_INSET_PX}px`,
+  left: `${SURFACE_INSET_PX}px`,
   width: '372px',
   maxWidth: 'calc(100vw - 24px)',
   // A definite height is required: the SidebarScrollArea scroller is
   // absolutely positioned, so an auto-height surface collapses its track.
-  height: `min(560px, calc(100% - ${SURFACE_TOP_INSET_PX + SURFACE_INSET_PX}px))`,
+  height: `min(560px, calc(100% - ${SURFACE_INSET_PX * 2}px))`,
   display: 'flex',
   flexDirection: 'column',
   overflow: 'hidden',
@@ -169,11 +171,12 @@ export function PhysicsPaintMemoryModal({ section }: { section?: StudioScriptMem
     if (event.button !== 0) return;
     const rect = surfaceRef.current?.getBoundingClientRect?.();
     if (!rect) return;
-    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : rect.top + rect.height;
     resizeStartRef.current = {
       pointerY: event.clientY,
       height: rect.height,
-      max: Math.max(240, viewportHeight - rect.top - SURFACE_INSET_PX),
+      // The bottom edge is pinned at SURFACE_INSET_PX; the sheet may grow until
+      // its top edge reaches the same inset from the window top.
+      max: Math.max(240, rect.bottom - SURFACE_INSET_PX * 2),
     };
     event.currentTarget?.setPointerCapture?.(event.pointerId);
     event.preventDefault();
@@ -182,7 +185,11 @@ export function PhysicsPaintMemoryModal({ section }: { section?: StudioScriptMem
   const onResizePointerMove = (event: TargetedPointerEvent<HTMLDivElement>) => {
     const start = resizeStartRef.current;
     if (!start) return;
-    const next = Math.min(start.max, Math.max(240, start.height + (event.clientY - start.pointerY)));
+    // Top-edge grip on a bottom-anchored sheet: dragging UP grows the sheet.
+    const next = Math.min(
+      start.max,
+      Math.max(240, start.height + (start.pointerY - event.clientY)),
+    );
     memoryModalResizeHeight.value = next;
   };
 
@@ -210,6 +217,18 @@ export function PhysicsPaintMemoryModal({ section }: { section?: StudioScriptMem
         transform: `translate(${applied?.dxPx ?? 0}px, ${applied?.dyPx ?? 0}px)`,
       }}
     >
+      <div
+        data-testid="physics-memory-modal-resize"
+        aria-hidden="true"
+        style={RESIZE_HANDLE_STYLE}
+        onPointerDown={onResizePointerDown}
+        onPointerMove={onResizePointerMove}
+        onPointerUp={endResize}
+        onPointerCancel={endResize}
+      >
+        <span style={RESIZE_GRIP_STYLE} />
+      </div>
+
       <div
         class="physics-paint-photo-reference-header"
         data-testid="physics-memory-modal-header"
@@ -252,18 +271,6 @@ export function PhysicsPaintMemoryModal({ section }: { section?: StudioScriptMem
           ) : null}
         </div>
       </SidebarScrollArea>
-
-      <div
-        data-testid="physics-memory-modal-resize"
-        aria-hidden="true"
-        style={RESIZE_HANDLE_STYLE}
-        onPointerDown={onResizePointerDown}
-        onPointerMove={onResizePointerMove}
-        onPointerUp={endResize}
-        onPointerCancel={endResize}
-      >
-        <span style={RESIZE_GRIP_STYLE} />
-      </div>
     </div>
   );
 }

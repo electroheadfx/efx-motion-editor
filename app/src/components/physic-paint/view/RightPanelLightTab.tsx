@@ -2,7 +2,7 @@
 //  RightPanelLightTab — the Light tab content (2026-12-07
 //  artist's ruling: the three emboss-light rows leave the
 //  Paper/Light tab for their OWN Light tab, placed after
-//  Brush).
+//  Paper).
 //
 //  The values ARE the paint-layer document's light — resolved
 //  by the Studio and written through its one handler — never

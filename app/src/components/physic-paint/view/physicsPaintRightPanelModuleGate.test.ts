@@ -5,7 +5,7 @@
 //  @efxlab/efx-watercolor is the only paint engine, so the right
 //  panel no longer branches on `activeModule`: the Paint tool tab
 //  mounts WatercolorModuleSection directly, the top pane is the
-//  fixed Color + Brush + Light + Paper row (2026-12-07: Light is
+//  fixed Color + Brush + Paper + Light row (2026-12-07: Light is
 //  its own tab; Memory moved to the floating sheet), and the
 //  Brush module section / Brush-mode arm are gone. Every top-pane
 //  tab component keeps its watercolor gate as an always-true
@@ -222,8 +222,8 @@ describe('single-engine right panel (261027-klx)', () => {
     // both the panel arm and the tab component stay ungated (I-07 document fond).
     const paperTabStart = panelSource.indexOf("effectiveTopPaneTab === 'paper'");
     expect(paperTabStart, 'paper-tab branch must exist').toBeGreaterThan(-1);
-    const paperTabEnd = panelSource.indexOf('physics-paint-single-tab-panel', paperTabStart);
-    expect(paperTabEnd, 'paper-tab branch ends before the color fallback').toBeGreaterThan(paperTabStart);
+    const paperTabEnd = panelSource.indexOf("effectiveTopPaneTab === 'light'", paperTabStart);
+    expect(paperTabEnd, 'paper-tab branch ends before the light arm').toBeGreaterThan(paperTabStart);
     const paperTab = stripComments(panelSource.slice(paperTabStart, paperTabEnd));
 
     expect(paperTab, 'paper arm mounts the paper tab component').toMatch(/<RightPanelPaperTab\b/);
@@ -238,15 +238,15 @@ describe('single-engine right panel (261027-klx)', () => {
     );
   });
 
-  it('top-pane tab row is fixed to Color + Brush + Light + Paper', () => {
+  it('top-pane tab row is fixed to Color + Brush + Paper + Light', () => {
     // 261018-cy1 + I-11 / D retired Actions; 261027-klx removed the
     // mode-derived variant entirely. 261028-k03c D2 reinstated the Brush tab
     // (261027-gh9g had retired it). 261029-hy2: the Settings tab is retired
     // into the floating sheet. 2026-12-07 (artist's ruling): Light is its own
-    // tab after Brush; Paper sheds the light rows and its label; the Memory
+    // tab after Paper; Paper sheds the light rows and its label; the Memory
     // tab left the panel for the floating Memory sheet.
     expect(panelSource, 'top-pane tab list').toContain(
-      "['color', 'brush', 'light', 'paper']",
+      "['color', 'brush', 'paper', 'light']",
     );
     expect(panelSource, 'no brush-mode tab list').not.toContain("['color', 'paper', 'memory']");
     expect(panelSource, 'the memory tab id is gone').not.toContain("'memory'");
@@ -254,7 +254,7 @@ describe('single-engine right panel (261027-klx)', () => {
       /\[\s*'color',\s*'actions'/,
     );
     expect(panelSource, 'topPaneTab union carries the live tabs').toContain(
-      "useState<'color' | 'brush' | 'light' | 'paper'>",
+      "useState<'color' | 'brush' | 'paper' | 'light'>",
     );
     expect(panelSource, 'no mode-derived settings gate').not.toContain('isWatercolorModule');
     expect(panelSource, 'no stale brush-mode fallback').not.toContain(
@@ -272,15 +272,15 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(panelSource, 'no RightPanelActionsTab mount').not.toMatch(/<RightPanelActionsTab\b/);
   });
 
-  it('2026-12-07: the Light tab branch sits after Brush and before Paper', () => {
-    const brushAt = panelSource.indexOf("effectiveTopPaneTab === 'brush'");
-    const lightAt = panelSource.indexOf("effectiveTopPaneTab === 'light'");
+  it('2026-12-07: the Light tab branch sits after Paper and before the Color fallback', () => {
     const paperAt = panelSource.indexOf("effectiveTopPaneTab === 'paper'");
-    expect(brushAt, 'brush arm exists').toBeGreaterThan(-1);
-    expect(lightAt, 'light arm exists after brush').toBeGreaterThan(brushAt);
-    expect(paperAt, 'paper arm follows the light arm').toBeGreaterThan(lightAt);
+    const lightAt = panelSource.indexOf("effectiveTopPaneTab === 'light'");
+    const colorFallbackAt = panelSource.indexOf('physics-paint-single-tab-panel', lightAt);
+    expect(paperAt, 'paper arm exists').toBeGreaterThan(-1);
+    expect(lightAt, 'light arm exists after paper').toBeGreaterThan(paperAt);
+    expect(colorFallbackAt, 'color fallback follows the light arm').toBeGreaterThan(lightAt);
     // The light arm mounts the extracted tab and stays ungated.
-    const lightArm = panelSource.slice(lightAt, paperAt);
+    const lightArm = panelSource.slice(lightAt, colorFallbackAt);
     expect(lightArm).toMatch(/<RightPanelLightTab\b/);
     expect(lightArm).not.toMatch(/activeModule/);
     const lightTabBody = stripComments(lightTabSource);

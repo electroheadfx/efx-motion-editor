@@ -45,7 +45,7 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(visibility).toContain("{ key: 'load', label: 'Pigment'");
   });
 
-  it('renders the top pane with the fixed Color/Brush/Light/Paper tabs and the Tool pane behind Paint/Track/Audio tabs, keeping the lower Scripts/Onion/Motion tab group', () => {
+  it('renders the top pane with the fixed Color/Brush/Paper/Light tabs and the Tool pane behind Paint/Track/Audio tabs, keeping the lower Scripts/Onion/Motion tab group', () => {
     // 261018-cy1 + I-11 / D: the retired top-pane Actions entry is gone.
     // 261028-k03c D2: the Brush tab is BACK in the right sidebar (261027-gh9g
     // had retired it for the top-bar picker + floating modal). 261027-klx:
@@ -53,10 +53,10 @@ describe('native-approved Physics Paint right sidebar', () => {
     // is FIXED — no mode-derived subset.
     expect(rightPanel).toContain('aria-label="Top pane panels"');
     expect(rightPanel).toContain('physics-paint-tab-top-');
-    // 2026-12-07: Light joins the union after Brush; the Memory tab left the
+    // 2026-12-07: Light joins the union after Paper; the Memory tab left the
     // panel for the floating Memory sheet opened from the tool rail.
     // 261029-hy2: the Settings tab is retired into the floating sheet.
-    expect(rightPanel).toContain("'color' | 'brush' | 'light' | 'paper'");
+    expect(rightPanel).toContain("'color' | 'brush' | 'paper' | 'light'");
     expect(rightPanel).not.toContain("'color' | 'actions' | 'brush' | 'paper'");
     expect(rightPanel).not.toContain("'color' | 'brush' | 'settings'");
     expect(rightPanel).not.toContain("'color', 'paper', 'memory'");
@@ -94,7 +94,7 @@ describe('native-approved Physics Paint right sidebar', () => {
     // 261027-klx: with Water color the only module, the retired Brush-mode
     // subset ('color', 'paper') does not exist; ONE fixed list remains.
     expect(rightPanel).not.toContain("'color', 'paper', 'memory'");
-    expect(rightPanel).toContain("'color', 'brush', 'light', 'paper'");
+    expect(rightPanel).toContain("'color', 'brush', 'paper', 'light'");
 
     for (const label of ['Scripts', 'Onion', 'Motion']) {
       expect(rightPanel).toMatch(new RegExp(`>\\s*${label}\\s*<`));
