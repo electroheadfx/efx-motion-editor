@@ -270,6 +270,15 @@ export function PhysicsPaintRightPanel({
   // Scripts is the FIRST tab of its group and default-open (36.15-11, UAT
   // Gap G-4).
   const [optionsTab, setOptionsTab] = useState<'scripts' | 'onion' | 'motion'>('scripts');
+  // quick 261207-h1u (D-h1u-04): same masking law as the other two rows — the
+  // detached nav tab's button leaves the row, the row falls back to its first
+  // remaining tab, and the STORED optionsTab is never rewritten (clicks keep
+  // writing it below).
+  const navRowTabs = ['scripts', 'onion', 'motion'] as const;
+  const detachedNavTab = detachedTab !== null && detachedTab.group === 'nav' ? detachedTab.tab : null;
+  const visibleNavRowTabs = navRowTabs.filter((tab) => tab !== detachedNavTab);
+  const effectiveOptionsTab: 'scripts' | 'onion' | 'motion' =
+    detachedNavTab !== null && detachedNavTab === optionsTab ? visibleNavRowTabs[0] : optionsTab;
   // 47 UAT: the tool pane's Paint/Track tabs are MANUAL ONLY — tool changes
   // and paint activity never move the tab (an earlier auto-select fought a
   // periodic paint-revision event and reverted the user's choice ~1s later).
@@ -278,9 +287,23 @@ export function PhysicsPaintRightPanel({
   // Background option tab. A selected Bg clip FORCES the Background tab; the
   // Paint/Track tabs stay manual otherwise.
   const toolTab = toolTabSignal?.value ?? 'paint';
+  // quick 261207-h1u (D-h1u-04/D-h1u-05): the detached tab is masked out of
+  // its row and the row falls back to its first remaining tab; the stored
+  // selection is never rewritten. While the conditional Background option tab
+  // is detached its button hides (D-h1u-05: it returns at close only while a
+  // Bg clip is still selected — that tab's own conditional law).
+  const toolRowTabs = ['paint', 'track', 'audio'] as const;
+  const detachedToolTab = detachedTab !== null && detachedTab.group === 'tool' ? detachedTab.tab : null;
+  const visibleToolRowTabs = toolRowTabs.filter((tab) => tab !== detachedToolTab);
+  const detachedBackgroundTab = detachedToolTab === 'background';
   // A selected Bg clip FORCES the Background tab; a stale 'background' tab with
   // no selection (e.g. the clip was deleted) falls back to Track option.
-  const effectiveToolTab = selectedBackgroundClipId ? 'background' : (toolTab === 'background' ? 'track' : toolTab);
+  const toolTabBase = toolTab === 'background' ? 'track' : toolTab;
+  const effectiveToolTab = selectedBackgroundClipId
+    ? (detachedBackgroundTab ? visibleToolRowTabs[0] : 'background')
+    : (detachedToolTab !== null && detachedToolTab === toolTabBase
+      ? visibleToolRowTabs[0]
+      : toolTabBase);
   const setToolTab = (tab: 'paint' | 'track' | 'background' | 'audio') => {
     if (toolTabSignal) toolTabSignal.value = tab;
   };
@@ -493,47 +516,62 @@ export function PhysicsPaintRightPanel({
 
         <div class="physics-paint-right-pane physics-paint-right-pane-tools">
           <div class="physics-paint-options-tabs physics-paint-options-tabs-tool" role="tablist" aria-label="Physics Paint tool option panels">
+          {/* quick 261207-h1u: a detached tab's button leaves its row (the row
+              computes its fallback above); drag-detach uses the same spread as
+              the top row. */}
+          {detachedToolTab !== 'paint' ? (
           <button
             type="button"
             class={`physics-paint-options-tab physics-paint-tab-paint-option${effectiveToolTab === 'paint' ? ' active' : ''}`}
             role="tab"
             aria-selected={effectiveToolTab === 'paint'}
             onClick={() => selectToolTab('paint')}
+            {...tabDetachHandlers('tool', 'paint')}
           >
             Paint
           </button>
+          ) : null}
+          {detachedToolTab !== 'track' ? (
           <button
             type="button"
             class={`physics-paint-options-tab physics-paint-tab-track-option${effectiveToolTab === 'track' ? ' active' : ''}`}
             role="tab"
             aria-selected={effectiveToolTab === 'track'}
             onClick={() => selectToolTab('track')}
+            {...tabDetachHandlers('tool', 'track')}
           >
             Track
           </button>
+          ) : null}
           {/* 261008-ryq: the Audio tab lists every placed clip (the list moved
               out of the Document sound modal). Manual like Paint/Track — it
               clears a selected Bg clip on click. */}
+          {detachedToolTab !== 'audio' ? (
           <button
             type="button"
             class={`physics-paint-options-tab physics-paint-tab-audio-option${effectiveToolTab === 'audio' ? ' active' : ''}`}
             role="tab"
             aria-selected={effectiveToolTab === 'audio'}
             onClick={() => selectToolTab('audio')}
+            {...tabDetachHandlers('tool', 'audio')}
           >
             Audio
           </button>
+          ) : null}
           {/* 49-06 (UAT round 2): the Background option tab is a THIRD tab shown
               only while a Bg clip is selected — it never replaces Track option.
               A selected clip forces it active; selecting a Paint track (or
-              clicking Paint/Track) clears the selection and returns to Track. */}
-          {selectedBackgroundClipId ? (
+              clicking Paint/Track) clears the selection and returns to Track.
+              quick 261207-h1u D-h1u-05: while detached the button hides; it
+              returns at close only if a Bg clip is still selected. */}
+          {selectedBackgroundClipId && !detachedBackgroundTab ? (
             <button
               type="button"
               class="physics-paint-options-tab physics-paint-tab-background-option active"
               role="tab"
               aria-selected
               onClick={() => setToolTab('background')}
+              {...tabDetachHandlers('tool', 'background')}
             >
               Background option
             </button>
@@ -617,45 +655,54 @@ export function PhysicsPaintRightPanel({
 
         <div class="physics-paint-right-pane physics-paint-right-pane-secondary">
           <div class="physics-paint-options-tabs physics-paint-options-tabs-navigation" role="tablist" aria-label="Physics Paint option panels">
+          {detachedNavTab !== 'scripts' ? (
           <button
             type="button"
-            class={`physics-paint-options-tab physics-paint-tab-scripts ${optionsTab === 'scripts' ? 'active' : ''}`}
+            class={`physics-paint-options-tab physics-paint-tab-scripts ${effectiveOptionsTab === 'scripts' ? 'active' : ''}`}
             role="tab"
-            aria-selected={optionsTab === 'scripts'}
+            aria-selected={effectiveOptionsTab === 'scripts'}
             onClick={() => { setOptionsTab('scripts'); void scripts.library.enterScripts(); }}
+            {...tabDetachHandlers('nav', 'scripts')}
           >Scripts</button>
+          ) : null}
+          {detachedNavTab !== 'onion' ? (
           <button
             type="button"
-            class={`physics-paint-options-tab physics-paint-tab-onion ${optionsTab === 'onion' ? 'active' : ''}`}
+            class={`physics-paint-options-tab physics-paint-tab-onion ${effectiveOptionsTab === 'onion' ? 'active' : ''}`}
             role="tab"
-            aria-selected={optionsTab === 'onion'}
+            aria-selected={effectiveOptionsTab === 'onion'}
             onClick={() => setOptionsTab('onion')}
+            {...tabDetachHandlers('nav', 'onion')}
           >
             Onion
           </button>
+          ) : null}
+          {detachedNavTab !== 'motion' ? (
           <button
             type="button"
-            class={`physics-paint-options-tab physics-paint-tab-motion ${optionsTab === 'motion' ? 'active' : ''}`}
+            class={`physics-paint-options-tab physics-paint-tab-motion ${effectiveOptionsTab === 'motion' ? 'active' : ''}`}
             role="tab"
-            aria-selected={optionsTab === 'motion'}
+            aria-selected={effectiveOptionsTab === 'motion'}
             onClick={() => setOptionsTab('motion')}
+            {...tabDetachHandlers('nav', 'motion')}
           >
             Motion
           </button>
+          ) : null}
       </div>
-          {optionsTab === 'scripts' ? (
+          {effectiveOptionsTab === 'scripts' ? (
             <PhysicsPaintScriptsPanel {...scripts} />
           ) : (
           <SidebarScrollArea class="physics-paint-right-pane-scroll-area" interactive>
             <div class="physics-paint-right-pane-content">
       <section class="physics-paint-right-section physics-paint-options-tabs-section">
-        {optionsTab === 'onion' ? (
+        {effectiveOptionsTab === 'onion' ? (
           <RightPanelOnionTab
             onion={onion}
             onionDisabled={onionDisabled}
             onOnionChange={onOnionChange}
           />
-        ) : optionsTab === 'motion' ? (
+        ) : effectiveOptionsTab === 'motion' ? (
           <RightPanelMotionTab
             playWiggle={playWiggle}
             onPlayWiggleChange={onPlayWiggleChange}

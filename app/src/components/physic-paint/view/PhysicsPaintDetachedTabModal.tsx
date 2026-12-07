@@ -40,8 +40,24 @@ import {
   type DetachedRightPanelTab,
   type RightPanelTabId,
 } from './rightPanelTabDetach';
-import { aquarelleParams } from './aquarelleRecordState';
+import {
+  aquarellePaintCanonicalFromPx,
+  aquarellePaintSizePx,
+  aquarelleParams,
+} from './aquarelleRecordState';
+import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../engine/aquarelleBrushSize';
+import { commitAquarelleSelectionParam } from './aquarellePaintControls';
+import { WatercolorModuleSection } from './WatercolorModuleSection';
+import { SliderStepper } from '../../shared/SliderStepper';
 import { RightPanelColorTab } from './RightPanelColorTab';
+import { RightPanelBrushTab } from './RightPanelBrushTab';
+import { RightPanelPaperTab } from './RightPanelPaperTab';
+import { RightPanelLightTab } from './RightPanelLightTab';
+import { RightPanelTrackTab } from './RightPanelTrackTab';
+import { RightPanelOnionTab, RightPanelMotionTab } from './RightPanelOnionMotionTabs';
+import { PhysicsPaintAudioListSection } from './PhysicsPaintAudioListSection';
+import { PhysicsPaintBackgroundClipSection } from './PhysicsPaintBackgroundClipSection';
+import { PhysicsPaintScriptsPanel } from './PhysicsPaintScriptsPanel';
 import type { PhysicsPaintRightPanelProps } from './PhysicsPaintRightPanel';
 
 interface DragOffset {
@@ -287,38 +303,153 @@ export function PhysicsPaintDetachedTabModal({ panel }: { panel: PhysicsPaintRig
         </button>
       </div>
 
-      <SidebarScrollArea class="physics-paint-brush-modal-scroll" interactive>
-        <div style={CONTENT_STYLE}>
-          {detachedTabContent(detached, panel)}
+      {/* Scripts owns its INTERNAL scrolling (like the sidebar mount, see
+          PhysicsPaintRightPanel.tsx) — it rides a flex-1 min-height-0
+          container instead of the shared scroll-area wrapper. Every other
+          tab body keeps the wrapper. */}
+      {detached.group === 'nav' && detached.tab === 'scripts' ? (
+        <div style={{ flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <PhysicsPaintScriptsPanel {...panel.scripts} />
         </div>
-      </SidebarScrollArea>
+      ) : (
+        <SidebarScrollArea class="physics-paint-brush-modal-scroll" interactive>
+          <div style={CONTENT_STYLE}>
+            {detachedTabContent(detached, panel)}
+          </div>
+        </SidebarScrollArea>
+      )}
     </div>
   );
 }
 
 /**
  * Content routing. The sidebar panel mounts these SAME components in-tree
- * (source-pinned), so this switch is a deliberate duplication: the panel must
- * not depend on the sheet and the content components stay unchanged.
- *
- * Task 1 (tracer) routes only the top/color path end-to-end; Task 2 completes
- * every group/tab branch.
+ * (source-pinned — see PhysicsPaintRightPanel.tsx), so this switch is a
+ * deliberate duplication: the panel must not depend on the sheet and the
+ * content components themselves stay unchanged (only their seat moves).
  */
 function detachedTabContent(
   detached: DetachedRightPanelTab,
   panel: PhysicsPaintRightPanelProps,
 ) {
-  if (detached.group === 'top' && detached.tab === 'color') {
+  if (detached.group === 'top') {
+    if (detached.tab === 'color') {
+      return (
+        <RightPanelColorTab
+          color={panel.color}
+          opacity={aquarelleParams.value.load}
+          disabled={panel.engineControlsDisabled}
+          onColorChange={panel.onColorChange}
+          onColorCommit={panel.onColorCommit}
+        />
+      );
+    }
+    if (detached.tab === 'brush') return <RightPanelBrushTab />;
+    if (detached.tab === 'paper') {
+      return (
+        <RightPanelPaperTab
+          paperId={panel.paperId}
+          background={panel.background}
+          grainStrength={panel.grainStrength}
+          grainScale={panel.grainScale}
+          onPaperIdChange={panel.onPaperIdChange}
+          onBackgroundChange={panel.onBackgroundChange}
+          onGrainStrengthChange={panel.onGrainStrengthChange}
+          onGrainScaleChange={panel.onGrainScaleChange}
+          disabled={panel.engineControlsDisabled}
+        />
+      );
+    }
+    if (detached.tab === 'light') {
+      return (
+        <RightPanelLightTab
+          light={panel.light}
+          onLightChange={panel.onLightChange}
+          onLightCommit={panel.onLightCommit}
+          disabled={panel.engineControlsDisabled}
+        />
+      );
+    }
+    return null;
+  }
+  if (detached.group === 'tool') {
+    if (detached.tab === 'paint') {
+      return (
+        <WatercolorModuleSection>
+          <div
+            class="paint-tab-size-opacity"
+            data-paint-tab-size-opacity
+            style={{ display: 'flex', flexDirection: 'column', gap: '11px', paddingBottom: '8px' }}
+          >
+            {/* quick 261116-inu / Task 8: the SAME px mapping as the top bar
+                and the sidebar paint tab — one handler, one law, no second
+                size state. */}
+            <SliderStepper
+              studioBar
+              id="detached-tab-brush-size"
+              label="Brush size"
+              value={aquarellePaintSizePx()}
+              step={1}
+              min={PAINT_SIZE_MIN_PX}
+              max={PAINT_SIZE_MAX_PX}
+              ariaLabel="Brush size"
+              onChange={(value) => panel.onBrushSizeChange(aquarellePaintCanonicalFromPx(value))}
+              onCommit={(value) => {
+                void commitAquarelleSelectionParam('size', aquarellePaintCanonicalFromPx(value));
+              }}
+            />
+          </div>
+        </WatercolorModuleSection>
+      );
+    }
+    if (detached.tab === 'track') {
+      return (
+        <RightPanelTrackTab
+          trackName={panel.trackName}
+          trackOpacity={panel.trackOpacity}
+          trackBlendMode={panel.trackBlendMode}
+          onTrackOpacityChange={panel.onTrackOpacityChange}
+          onTrackBlendChange={panel.onTrackBlendChange}
+        />
+      );
+    }
+    if (detached.tab === 'audio') {
+      return panel.audioSectionPorts
+        ? <PhysicsPaintAudioListSection ports={panel.audioSectionPorts} />
+        : null;
+    }
+    if (detached.tab === 'background') {
+      // Keyed by clip id so a selection change remounts the section with
+      // fresh draft state — the sidebar arm's exact law.
+      return panel.backgroundClipSection
+        ? (
+          <PhysicsPaintBackgroundClipSection
+            key={panel.backgroundClipSection.selectedBackgroundClipId.value}
+            {...panel.backgroundClipSection}
+          />
+        )
+        : null;
+    }
+    return null;
+  }
+  if (detached.tab === 'onion') {
     return (
-      <RightPanelColorTab
-        color={panel.color}
-        opacity={aquarelleParams.value.load}
-        disabled={panel.engineControlsDisabled}
-        onColorChange={panel.onColorChange}
-        onColorCommit={panel.onColorCommit}
+      <RightPanelOnionTab
+        onion={panel.onion}
+        onionDisabled={panel.onionDisabled}
+        onOnionChange={panel.onOnionChange}
       />
     );
   }
-  // Task 2 marker: every other descriptor renders null content for now.
+  if (detached.tab === 'motion') {
+    return (
+      <RightPanelMotionTab
+        playWiggle={panel.playWiggle}
+        onPlayWiggleChange={panel.onPlayWiggleChange}
+      />
+    );
+  }
+  // nav/scripts renders outside the scroll-area wrapper; anything else is a
+  // descriptor the union cannot produce.
   return null;
 }
