@@ -913,29 +913,33 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, 'uniform sampler2D uPaper;')
     expectContains(surface, 'uniform float uSolidToothLo;')
     expectContains(surface, 'uniform float uSolidToothHi;')
-    // 2026-12-07 (the artist's ruling): the surface sampler stamps the WHOLE
-    // tip per dab in the DOCUMENT frame — upright (the mask's height runs top
-    // to bottom), centred on the dab, never turned by the 'follow' response
-    // angle or the stroke direction; only the recorded uTipRotation turns the
-    // chip. One contact law: the Medium panel's tip-alpha pair.
+    // 2026-12-07 (the artist's rulings, final): the surface sampler reads the
+    // WHOLE tip as a canvas texture — one chip every uTipTilePx of the
+    // DOCUMENT, upright (the mask's height runs top to bottom), never turned
+    // by the 'follow' response angle or the stroke direction. Overlapping
+    // dabs sample the same coordinates (no dab-aligned repeat) and a bigger
+    // brush covers more chips. One contact law: the Medium panel's tip-alpha
+    // pair; the recorded uTipRotation turns the lattice in document space.
     for (const token of [
-      'vec2 q = vec2(p.x, -p.y) / uRadius;',
-      'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);',
-      'float t = texture(uTip, suv).r;',
+      'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);',
+      'vec2 rq = vec2(anchor.x * cos(a) - anchor.y * sin(a), anchor.x * sin(a) + anchor.y * cos(a));',
+      'float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
+      'uniform float uTipTilePx;',
     ]) expectContains(surface, token)
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
     expectNotContains(surface, 'float th = uRough * 0.45;')
-    // The chip is an image at the brush position, not a ribbon: the surface
-    // tipMask body reads no stroke frame, no curvature, no along-stretch and
-    // no seed. Slice the body BEFORE asserting the negatives — the gather
-    // body legitimately keeps uDisplaceSeed for the Fibers displacement, and
-    // the uniforms stay declared for the non-surface arms.
+    // The tip is a texture of the DOCUMENT: the surface tipMask body reads no
+    // dab position, no stroke frame, no curvature, no along-stretch and no
+    // seed. Slice the body BEFORE asserting the negatives — the gather body
+    // legitimately keeps uDisplaceSeed for the Fibers displacement, and the
+    // uniforms stay declared for the non-surface arms.
     const tipBody = sliceBetween(surface, 'float tipMask(vec2 uv){', 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
     expect(tipBody.length, 'the surface tipMask body slice must exist').toBeGreaterThan(0)
+    expectNotContains(tipBody, 'uPoint')
     expectNotContains(tipBody, 'uTipStrokeAxis')
     expectNotContains(tipBody, 'uTipCurvature')
     expectNotContains(tipBody, 'uTipAlongStretch')

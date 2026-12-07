@@ -363,6 +363,11 @@ export const SOLID_TIP_TEXTURE_ID = 'wc/default-bristle-solid';
  *  clump rims survive; dense clumps deposit fully. */
 export const SOLID_TIP_ALPHA_LO = 0.005;
 export const SOLID_TIP_ALPHA_HI = 0.22;
+/** 2026-12-07: the Solid Bristle surface tip is a canvas texture — one whole
+ *  chip every this many document texels, upright and fixed to the document.
+ *  40 px puts about three chips across the response's default 120 px brush,
+ *  and a bigger brush covers more chips instead of magnifying one. */
+export const SOLID_TIP_TILE_PX = 40;
 
 // ------------------------- Solid Bristle live tuning (quick 261207-hnq) -------------------------
 /**

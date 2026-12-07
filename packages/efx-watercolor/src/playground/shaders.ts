@@ -1206,7 +1206,10 @@ uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // the whole U/V square; alpha is culled <= 0.004 and deposited through
 // smoothstep(uTipAlphaLo, uTipAlphaHi).
 uniform float uTipAlphaLo;
-uniform float uTipAlphaHi;`
+uniform float uTipAlphaHi;
+// 2026-12-07: the canvas texture scale — one whole tip chip every this many
+// document texels on the Solid Bristle response.
+uniform float uTipTilePx;`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1216,34 +1219,27 @@ uniform float uTipAlphaHi;`
 // Feather comment block) — the extended variant moves it below featherShift.
   const NEUTRAL_HEIGHT = `  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);
 `;
-  // 2026-12-07 (the artist's ruling): tipMask on the SURFACE gather alone (the
-  // bristle-solid response) stamps the WHOLE tip image per dab — centred on
-  // the dab, in the DOCUMENT frame. The mask's own axes are the screen's:
-  // x runs left-right, height top to bottom (the upload is row-flipped, so
-  // the image's TOP sits at t = 1 and -p.y gives the upright v). Neither the
-  // 'follow' response angle nor the stroke direction may turn the chip; only
-  // the recorded uTipRotation does, around the dab centre. Successive
-  // overlapping dabs repeat the chip along the stroke — the continuous flow.
-  // The stroke-anchored ribbon this replaces sampled a narrow column of the
-  // chip stretched along the travel, so the paint neither matched the chip's
-  // orientation nor its position. Every other brush keeps the anchored /
-  // dab-space laws byte-identically.
+  // 2026-12-07 (the artist's rulings, final): tipMask on the SURFACE gather
+  // alone (the bristle-solid response) samples the WHOLE tip as a canvas
+  // texture — one chip every uTipTilePx of the DOCUMENT, upright (the upload
+  // is row-flipped, so the image's TOP sits at t = 1 and 1 - fract(y) keeps
+  // it on top of the screen). The texture is fixed to the canvas, not to the
+  // dab: overlapping dabs sample the SAME coordinates where they overlap, so
+  // the mark has no dab-aligned repeat; a bigger brush covers more chips
+  // instead of magnifying one. Neither the 'follow' response angle nor the
+  // stroke direction may turn the chip; only the recorded uTipRotation turns
+  // the lattice, in document space. The stroke-anchored ribbon this replaces
+  // sampled a narrow column of the chip stretched along the travel, so the
+  // paint neither matched the chip's orientation nor its position. Every
+  // other brush keeps the anchored / dab-space laws byte-identically.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
-  vec2 p = uv - uPoint;
-  p.x *= uSheetAspect;
-  // Upright document frame: q.y positive is UP the screen, so uv.y = 1 lands
-  // the image's top row at the top of the dab. No stroke frame and no
-  // curvature: the chip is an image at the brush position, not a ribbon.
-  vec2 q = vec2(p.x, -p.y) / uRadius;
-  q.y /= max(uTipAspect, 1e-3);
+  // One whole chip every uTipTilePx of the canvas: the tip is a texture of
+  // the document, upright and unlocked from the brush and the dab.
+  vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);
   float a = uTipRotation;
-  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
-  // The shipped dab law's per-dab slice (inert at the default stampJitter 0).
-  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
-  float e1 = fract(e0 * 63.7264 + 0.37);
-  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
-  float t = texture(uTip, suv).r;
+  vec2 rq = vec2(anchor.x * cos(a) - anchor.y * sin(a), anchor.x * sin(a) + anchor.y * cos(a));
+  float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;
   // The response's one contact law (the Medium panel's tip-alpha pair).
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
 }`;
