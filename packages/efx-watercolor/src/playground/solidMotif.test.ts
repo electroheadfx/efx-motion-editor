@@ -177,42 +177,6 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
 })
 
 // ---------------------------------------------------------------------------
-// 4b. 2026-12-07: the non-study tip is a document-anchored tiled texture
-// ---------------------------------------------------------------------------
-
-describe('the surface sampler keeps the ribbon for the family crops only (2026-12-07)', () => {
-  it('gates the ribbon arm behind uTipStudyRibbon', () => {
-    const surface = BRISTLE_GATHER_SURFACE
-    expectContains(surface, 'if (uTipStudyRibbon > 0.5) {')
-    // The ribbon's stroke frame lives INSIDE the gate.
-    const gate = surface.indexOf('if (uTipStudyRibbon > 0.5) {')
-    const ribbon = surface.indexOf('vec2 qs = vec2(dot(p, uTipStrokeAxis)')
-    expect(ribbon, 'the ribbon arm is gated').toBeGreaterThan(gate)
-  })
-
-  it('samples every other tip upright and document-anchored, one chip per uTipTilePx', () => {
-    // End anchor: the whole function (the last return closes tipMask itself).
-    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);\n}')
-    expectContains(surface, 'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);')
-    // Upright: the image's top sits at t = 1 (the row-flipped upload), so the
-    // mask height runs top to bottom in the document and the 'follow' response
-    // angle never rotates it with the stroke.
-    expectContains(surface, 'float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;')
-    // One contact law for both arms.
-    expectContains(surface, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
-  })
-
-  it('declares the selector and the tile scale on the surface permutation only', () => {
-    expectContains(BRISTLE_GATHER_SURFACE, 'uniform float uTipStudyRibbon;')
-    expectContains(BRISTLE_GATHER_SURFACE, 'uniform float uTipTilePx;')
-    for (const gather of [BRISTLE_GATHER, BRISTLE_GATHER_NEUTRAL]) {
-      expectNotContains(gather, 'uTipStudyRibbon')
-      expectNotContains(gather, 'uTipTilePx')
-    }
-  })
-})
-
-// ---------------------------------------------------------------------------
 // 5. The response context the conc gate completes
 // ---------------------------------------------------------------------------
 

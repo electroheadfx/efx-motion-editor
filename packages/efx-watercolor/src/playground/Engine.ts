@@ -1,4 +1,4 @@
-import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, tipRowsForUpload, type Brush } from './brushes';
+import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, tipRowsForUpload, type Brush } from './brushes';
 import {
   BRISTLE_BIG_FROM_PX,
   BRISTLE_BIG_TO_PX,
@@ -33,7 +33,6 @@ import {
   BRISTLE_TAKEOFF_SHIFT,
   DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
-  SOLID_TIP_TILE_PX,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
@@ -4673,13 +4672,6 @@ export class WatercolorEngine {
     // high value stays guarded above the low so the cutoff can never invert.
     gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);
     gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));
-    // 2026-12-07: the surface tip's sampler selector. 1 = the Solid Bristle
-    // family's stroke-anchored ribbon (its calibrated study crops); 0 = every
-    // other bound tip, sampled as the artist's document-anchored tiled
-    // texture (upright, never rotating with the stroke). The neutral and
-    // extended programs do not declare either uniform (locations are null).
-    gl.uniform1f(p.u.uTipStudyRibbon!, this.brush.id === 'bristle-solid' && isStudyTipTexture(this.brush.textureId) ? 1 : 0);
-    gl.uniform1f(p.u.uTipTilePx!, SOLID_TIP_TILE_PX);
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);

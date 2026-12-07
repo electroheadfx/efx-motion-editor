@@ -1206,14 +1206,7 @@ uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // the whole U/V square; alpha is culled <= 0.004 and deposited through
 // smoothstep(uTipAlphaLo, uTipAlphaHi).
 uniform float uTipAlphaLo;
-uniform float uTipAlphaHi;
-// 2026-12-07: 1 only for the Solid Bristle family's own study-derived crops
-// (isStudyTipTexture) — they keep the stroke-anchored ribbon sampler. Every
-// other bound tip (a Wootha footprint, a machine-library import) samples as
-// the artist's document-anchored texture instead: whole chips tiled over the
-// canvas, upright (mask height top to bottom), never rotating with the stroke.
-uniform float uTipStudyRibbon;
-uniform float uTipTilePx; // one whole chip every this many document texels`
+uniform float uTipAlphaHi;`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1241,11 +1234,9 @@ uniform float uTipTilePx; // one whole chip every this many document texels`
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
-  if (uTipStudyRibbon > 0.5) {
-  // The Solid Bristle family's own crops: the tip samples in the STROKE's own
-  // frame (uTipStrokeAxis), never the brush-rotated dab frame: a follow/fixed
-  // angle, pen tilt or angle jitter must not fan the lanes into a per-dab
-  // stencil.
+  // The tip samples in the STROKE's own frame (uTipStrokeAxis), never the
+  // brush-rotated dab frame: a follow/fixed angle, pen tilt or angle jitter
+  // must not fan the lanes into a per-dab stencil.
   vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
   // Curvature correction: the dab-normal across over-reads the pixel's true
   // across at its own arc by kappa*(along)^2/2; the term is proportional to
@@ -1274,19 +1265,6 @@ uniform float uTipTilePx; // one whole chip every this many document texels`
   // stored image-order top-down and uploaded row-flipped, so the image's TOP
   // (the study's v = 0) sits at t = 1.
   float t = textureLod(uTip, vec2(fract(u), 1.0 - v), 0.0).r;
-  return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
-  }
-  // Every other bound tip (a Wootha footprint, a machine-library import) is
-  // the artist's document-anchored texture (2026-12-07): one whole chip per
-  // uTipTilePx of the canvas, upright (the mask's height runs top to bottom)
-  // and fixed to the document — the 'follow' response angle must never rotate
-  // it with the stroke. The tiling means a bigger brush covers more chips
-  // instead of magnifying one square. uTipRotation still turns the lattice in
-  // document space (the Textures stepper); zero is the identity.
-  vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);
-  float a = uTipRotation;
-  vec2 rq = vec2(anchor.x * cos(a) - anchor.y * sin(a), anchor.x * sin(a) + anchor.y * cos(a));
-  float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
 }`;
   const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}
