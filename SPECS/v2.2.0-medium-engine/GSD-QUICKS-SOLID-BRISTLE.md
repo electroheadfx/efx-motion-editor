@@ -1,6 +1,8 @@
 # Solid Bristle — production quicks (v2.2.0, in-milestone)
 
-**Status:** plan, not started. **Date:** 2026-12-05.
+**Status:** Q1 done (261206-bz1); Q2 delivered through its corrective chain
+(261206-dui superseded → 261206-gjh → motif 261206-q3u); Q3 folded into Q4
+(2026-12-07). **Date:** 2026-12-05, revised 2026-12-07.
 **Milestone:** v2.2.0 — Brush Tips & Medium Engine. These are in-milestone quicks
 (`/gsd-quick --full`); do not archive the milestone before they pass.
 
@@ -62,9 +64,10 @@ folder's `better-acrylic.md`.
 
 ## Sequence
 
-**Q1 → Q2 → Q3 → Q4.** Q2 depends on Q1's response row; Q3 on Q1 + Q2; Q4 after
-the look is stable. Each quick ends with a Studio state the artist paints; the
-Studio UAT is the gate.
+**Q1 → Q2 (corrective chain) → Q4 (Q3 folded in).** Q2 proper was UAT-failed and
+delivered through its corrective quicks (Q2b, then the motif-stability quick);
+Q3's remainder moved into Q4. Each quick ends with a Studio state the artist
+paints; the Studio UAT is the gate.
 
 ---
 
@@ -116,6 +119,12 @@ ACROSS non-collapse, Studio UAT.
 
 ## Q2 — Relief map adaptation (`--full`)
 
+> **Delivered by the corrective chain (2026-12-06/07).** Q2 proper was UAT-failed
+> and superseded; Q2b (261206-gjh) + the motif-stability quick (261206-q3u) shipped
+> the per-pixel surface isolation, the Emboss-driven amplitude, the artist's
+> bundled tips and the deterministic, pressure-invariant sampling. Read this
+> section as history for the corrective quicks.
+
 **Goal.** The Solid Bristle response renders the study's relief system — a
 float film-height map coupled to the paper tooth plus the rich surface pass —
 gated to the response. Existing brushes keep the shipped relief bytes.
@@ -161,67 +170,80 @@ determinism, packaged cost at 1080²/2K, Studio UAT.
 
 ---
 
-## Q3 — Persistence & parity (`--full`)
+## Q3 — folded into Q4 (2026-12-07)
 
-**Goal.** The Solid Bristle response survives record/replay, pickup, pressure,
-and live↔committed parity.
-
-**Scope.**
-- The stroke record: response id + the existing tip fields (AQTL v6) + any Q2
-  relief fields; replay re-derives from the record.
-- `pressureLink`: per-row value, default 0; the row is exposed and the artist's
-  UAT decides whether pen pressure enters the bristle contact.
-- Pickup: verify the gather's pickup/smear hue on the new response.
-- Live↔committed parity for the Q2 relief/paper laws on the layer merge.
-
-**Gates.** Same seed → byte-identical replay; live↔committed parity; pickup hue
-stable; flag-off identity digests; determinism.
-**Frozen.** The 261203-h8x tip sampling; existing brushes.
-**Non-goals.** Cost, UI sliders.
-
-**Launch.**
-```text
-/gsd-quick --full
-v2.2.0 in-milestone — Solid Bristle Q3 (persistence & parity).
-Read SPECS/v2.2.0-medium-engine/GSD-QUICKS-SOLID-BRISTLE.md §Q3 and execute it.
-
-Frozen: the 261203-h8x tip sampling; existing brushes byte-identical.
-Gates: replay byte-identical, live↔committed parity, pickup hue, identity
-digests, determinism.
-```
+> Q3's remaining scope was too small for its own cycle. The AQTL v6
+> record/replay gate, the pickup-hue check and the `pressureLink` decision moved
+> into Q4 (finish). The marker/film persistence (sheet snapshot, undo,
+> capture/restore), determinism and live↔committed parity by construction are
+> already delivered by the Q2 corrective chain.
 
 ---
 
-## Q4 — Finish (light)
+## Q4 — Finish (light, trimmed 2026-12-07)
 
-**Goal.** Ship-ready: packaged cost, UI landing, UAT rows, docs.
+**Goal.** Ship-ready: packaged cost, final Studio UAT, docs.
 
-**Scope.** Packaged cost at 1080² and 2K (report the delta); the library landing
-defaults and the existing texture pick; the study's slider mapping; UAT rows;
-docs.
+**Already delivered — do not redo:** the library landing defaults (Emboss 1 /
+Pickup 100 / Feather noise 5), tips 01/02 (01 default, 02 switchable through the
+existing pick), the light defaults 125/75/1 and the surface calibration.
+**Deliberate non-goal:** the study's full slider panel (bristles, drag,
+viscosity, length, flow jitter, depletion, hair pitch, sweep flow). The
+response exposes the existing Studio controls only.
 
-**Gates.** Packaged cost measured and within the engine budget; the artist's
-final Studio UAT; docs updated.
+**Scope.**
+- **Record/replay (AQTL v6, from Q3).** A recorded Solid Bristle stroke replays
+  byte-identically after a record round-trip: the deterministic sampling phase,
+  the bundled tip `textureId` / `tipStrokeAnchored`, and the surface/marker
+  state (the marker rebuilds from the replayed dabs; the surface is
+  sheet-level). Confirm no new record fields are needed beyond AQTL v6 — add
+  one only if the replay gate proves it.
+- **Pickup hue (from Q3).** Verify the gather's pickup/smear hue on the new
+  response at Pickup 100 in the final UAT.
+- **`pressureLink` (from Q3).** Expose the row (default 0 = pressure-invariant,
+  like the study) and take the artist's decision.
+- **Packaged cost.** Measure the built .app at 1080² and 2K (bakeMs/renderMs
+  deltas plus the surface display draw) and report the delta against the
+  shipped engine; must stay within the engine budget.
+- **Final Studio UAT.** The artist's closing pass — tips 01/02, the defaults,
+  light 125/75/1, mixed sheets, undo/redo, pickup.
+- **Docs.** The brush/response entry, the study-derived laws and calibration
+  notes, release notes.
+
+**Gates.** Same seed → byte-identical replay after a record round-trip; pickup
+hue stable; `pressureLink` behaves as decided; packaged cost measured and
+within the engine budget; the artist's final Studio UAT; docs updated.
 **Frozen.** Tip law; identity digests.
 
 **Launch.**
 ```text
 /gsd-quick
-v2.2.0 in-milestone — Solid Bristle Q4 (finish).
+v2.2.0 in-milestone — Solid Bristle Q4 (finish; Q3 folded in).
 Read SPECS/v2.2.0-medium-engine/GSD-QUICKS-SOLID-BRISTLE.md §Q4 and execute it.
-Packaged cost, UI landing, UAT rows, docs. No tip or relief law changes.
+Packaged cost at 1080²/2K on the built app; AQTL v6 record/replay
+byte-identical (deterministic phase, tip textureId, marker rebuild); pickup hue
+at Pickup 100; the pressureLink decision (default 0 = pressure-invariant);
+final Studio UAT; docs. The landing defaults, tips 01/02 and the texture pick
+are already delivered — do not redo; the study's full slider panel is out of
+scope.
+No tip or relief law changes. No dev server; no push.
 ```
 
 ---
 
-## Open rulings
+## Rulings
 
-- **`pressureLink`**: per-row, default 0 (acrylic behaviour unchanged); the
-  artist's UAT decides whether pen pressure enters the bristle contact.
-- **Tip default**: procedural `bristleTip`; textured via `textureId` +
-  `tipStrokeAnchored`. A new mask-backed bristle tip generated from the study's
-  clump statistics is a later option — never the reference tip asset.
-- **Relief precision**: R16F vs R32F decided in Q2 by measurement.
+- **`pressureLink`**: per-row, default 0 (pressure-invariant, like the study);
+  Q3 exposes the row and the artist's UAT decides whether pen pressure enters
+  the bristle contact.
+- **Tip default** (resolved 2026-12-06): the artist's own square crops of the
+  demo tip, bundled as `wc/default-bristle-solid` (bristle-01, default) and
+  bristle-02 (switchable). The artist authorized the asset; the redistribution
+  licence remains a release gate.
+- **Relief precision** (resolved in Q2): R16F held (d1 median 39 / 27.5 ulps
+  against a bar of 4); no R32F target.
+- **Study slider panel** (decided 2026-12-07): out of scope for v2.2.0 — the
+  response exposes the existing Studio controls only.
 
 ## Spike handoff
 
