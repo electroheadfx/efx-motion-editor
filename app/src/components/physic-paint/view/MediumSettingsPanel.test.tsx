@@ -1,0 +1,217 @@
+/**
+ * quick 261207-hnq — the tool-aware Settings sheet + the Medium (Solid Bristle)
+ * tuning panel.
+ *
+ * Task 1 pins the thinnest vertical slice (RED first):
+ *   D-1  the sheet branches on aquarelleActiveTool INSIDE the kept activeModule
+ *        guard — 'watercolor' keeps the unchanged BrushResponsePanel,
+ *        'brush' mounts the Medium panel as data-module="medium", and
+ *        water / pen / lift render neither.
+ *   D-5  the Film scale row reads aquarelleSolidTuning and commits through
+ *        setAquarelleSolidTuning (clamped, compare-then-write — a same-value
+ *        commit never reassigns the signal).
+ *
+ * Assertion style: scalar predicates so TAP diagnostics stay one-line.
+ * Render tests materialize the vnode tree (no DOM environment) and STOP at
+ * SliderStepper so the row's own props stay inspectable.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as enginePkg from '@efxlab/efx-watercolor';
+import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
+import {
+  aquarelleActiveTool,
+  aquarelleSelectedTipId,
+  aquarelleSolidTuning,
+  aquarelleToolOverrides,
+  setAquarelleSolidTuning,
+} from './aquarelleRecordState';
+import { MediumSettingsPanel } from './MediumSettingsPanel';
+import { RightPanelSettingsTab } from './RightPanelSettingsTab';
+import { SliderStepper } from '../../shared/SliderStepper';
+
+vi.mock('preact/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('preact/hooks')>();
+  return {
+    ...actual,
+    useRef: (initial: unknown) => ({ current: initial }),
+    useEffect: () => {},
+    useState: (initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, () => {}],
+    useCallback: (fn: unknown) => fn,
+    useMemo: (fn: () => unknown) => fn(),
+  };
+});
+
+/** The namespace cast tolerates a not-yet-built dist during the RED phase. */
+const ENGINE_NS = enginePkg as unknown as {
+  DEFAULT_SOLID_TUNING?: Record<string, number>;
+  SOLID_TUNING_BANDS?: Record<string, { min: number; max: number; step: number; precision: number }>;
+};
+
+const defaults = (): Record<string, number> => ENGINE_NS.DEFAULT_SOLID_TUNING ?? {};
+const band = (key: string) => ENGINE_NS.SOLID_TUNING_BANDS?.[key];
+
+interface TestVNode {
+  type: unknown;
+  props: Record<string, unknown> & { children?: unknown };
+}
+
+function childrenOf(node: TestVNode): unknown[] {
+  const children = node.props?.children;
+  if (children === null || children === undefined || typeof children === 'boolean') return [];
+  return Array.isArray(children) ? children : [children];
+}
+
+/**
+ * Materialize the tree, executing function components — except the types in
+ * `stop`, which stay as vnodes so a test can inspect (or drive) their props.
+ */
+function materialize(node: unknown, stop: Set<unknown>): unknown {
+  if (node === null || node === undefined || typeof node === 'boolean') return node;
+  if (Array.isArray(node)) return node.map((child) => materialize(child, stop));
+  if (typeof node !== 'object') return node;
+  const vnode = node as TestVNode;
+  if (typeof vnode.type === 'function' && !stop.has(vnode.type)) {
+    try {
+      return materialize((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props), stop);
+    } catch {
+      return vnode;
+    }
+  }
+  return {
+    ...vnode,
+    props: {
+      ...vnode.props,
+      children: childrenOf(vnode).map((child) => materialize(child, stop)),
+    },
+  } as TestVNode;
+}
+
+function* walk(node: unknown): Generator<TestVNode> {
+  if (node === null || node === undefined || typeof node === 'boolean') return;
+  if (Array.isArray(node)) {
+    for (const child of node) yield* walk(child);
+    return;
+  }
+  if (typeof node !== 'object') return;
+  const vnode = node as TestVNode;
+  yield vnode;
+  for (const child of childrenOf(vnode)) yield* walk(child);
+}
+
+const STOP_AT_SLIDER = new Set<unknown>([SliderStepper]);
+
+function renderTab(): unknown {
+  return materialize(RightPanelSettingsTab(), STOP_AT_SLIDER);
+}
+
+function nodesOf(tree: unknown): TestVNode[] {
+  return tree === null ? [] : [...walk(tree)];
+}
+
+function findSlider(tree: unknown, label: string): TestVNode | undefined {
+  for (const node of walk(tree)) {
+    if (node.type === SliderStepper && node.props.label === label) return node;
+  }
+  return undefined;
+}
+
+beforeEach(() => {
+  aquarelleActiveTool.value = 'brush';
+  aquarelleSelectedTipId.value = null;
+  aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES };
+  setAquarelleSolidTuning({ ...defaults() });
+});
+
+describe('the tool-aware Settings sheet (quick 261207-hnq D-1)', () => {
+  it('with the brush tool active, mounts the Medium panel in the sheet body', () => {
+    aquarelleActiveTool.value = 'brush';
+    const nodes = nodesOf(renderTab());
+    const wrappers = nodes.filter((n) => n.props?.['data-testid'] === 'right-panel-settings-tab');
+    expect(wrappers.length, 'exactly one sheet body').toBe(1);
+    expect(wrappers[0]!.props['data-module'], 'the sheet body reports the medium module').toBe('medium');
+    expect(
+      nodes.some((n) => n.props?.['data-testid'] === 'medium-settings-panel'),
+      'the Medium panel mounts',
+    ).toBe(true);
+  });
+
+  it('with the watercolor tool active, keeps the unchanged BrushResponsePanel', () => {
+    aquarelleActiveTool.value = 'watercolor';
+    const nodes = nodesOf(renderTab());
+    const wrapper = nodes.find((n) => n.props?.['data-testid'] === 'right-panel-settings-tab');
+    expect(wrapper?.props['data-module'], 'the watercolor branch keeps its module').toBe('watercolor');
+    expect(
+      nodes.some((n) => n.props?.['data-testid'] === 'brush-response-panel'),
+      'BrushResponsePanel still mounts',
+    ).toBe(true);
+    expect(
+      nodes.some((n) => n.props?.['data-testid'] === 'medium-settings-panel'),
+      'the Medium panel stays out of the watercolor branch',
+    ).toBe(false);
+  });
+
+  it('renders neither panel for the water, pen and lift tools', () => {
+    for (const tool of ['water', 'pen', 'lift'] as const) {
+      aquarelleActiveTool.value = tool;
+      const nodes = nodesOf(renderTab());
+      expect(
+        nodes.some((n) => n.props?.['data-testid'] === 'right-panel-settings-tab'),
+        `no sheet body for ${tool}`,
+      ).toBe(false);
+      expect(
+        nodes.some((n) => n.props?.['data-testid'] === 'medium-settings-panel'),
+        `no Medium panel for ${tool}`,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('the Medium panel Film scale row — the task-1 tracer (D-2)', () => {
+  function filmScaleSlider(): TestVNode {
+    aquarelleActiveTool.value = 'brush';
+    const tree = renderTab();
+    const rows = [...walk(tree)].filter((n) => n.props?.['data-testid'] === 'solid-tuning-filmScale');
+    expect(rows.length, 'exactly one Film scale row').toBe(1);
+    const slider = findSlider(rows[0], 'Film scale');
+    expect(slider, 'the row wraps one SliderStepper').toBeTruthy();
+    return slider!;
+  }
+
+  it('renders the row with the band table and the signal value', () => {
+    const slider = filmScaleSlider();
+    expect(slider.props.label).toBe('Film scale');
+    expect(slider.props.value, 'the row reads aquarelleSolidTuning').toBe(defaults().filmScale);
+    expect(slider.props.min, 'min from SOLID_TUNING_BANDS').toBe(band('filmScale')?.min);
+    expect(slider.props.max, 'max from SOLID_TUNING_BANDS').toBe(band('filmScale')?.max);
+    expect(slider.props.step, 'step from SOLID_TUNING_BANDS').toBe(band('filmScale')?.step);
+    expect(slider.props.precision, 'precision from SOLID_TUNING_BANDS').toBe(band('filmScale')?.precision);
+  });
+
+  it('committing through the row onChange writes the clamped value into aquarelleSolidTuning', () => {
+    const slider = filmScaleSlider();
+    const onChange = slider.props.onChange as (value: number) => void;
+    onChange(1.4);
+    expect(aquarelleSolidTuning.value.filmScale).toBe(1.4);
+    // The app setter clamps to the band, so the row cannot push an out-of-band value.
+    onChange(99);
+    expect(aquarelleSolidTuning.value.filmScale).toBe(band('filmScale')?.max);
+    // The next render reads the committed value back.
+    expect(filmScaleSlider().props.value).toBe(band('filmScale')?.max);
+  });
+
+  it('a same-value commit leaves the signal object identity unchanged', () => {
+    const slider = filmScaleSlider();
+    const before = aquarelleSolidTuning.value;
+    (slider.props.onChange as (value: number) => void)(defaults().filmScale);
+    expect(aquarelleSolidTuning.value, 'a no-op never reassigns the signal').toBe(before);
+  });
+});
+
+// Keep the direct panel mount honest: the component exists and renders its
+// container even when driven outside the tab.
+describe('MediumSettingsPanel container', () => {
+  it('renders the medium-settings-panel container', () => {
+    const nodes = nodesOf(materialize(MediumSettingsPanel(), STOP_AT_SLIDER));
+    expect(nodes.some((n) => n.props?.['data-testid'] === 'medium-settings-panel')).toBe(true);
+  });
+});
