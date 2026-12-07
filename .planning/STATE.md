@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-06T18:01:10.934Z"
+last_updated: "2026-12-07T11:05:03.987Z"
 last_activity: 2026-12-06
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: 810d9afc16726f4c6f1148a21f13840d9124aed8
+state_head: beedefe83c18f3e0d6bf474b55a0f62c7d74d959
 progress:
   total_phases: 2
   completed_phases: 2
@@ -769,6 +769,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261206-dui | Solid Bristle Q2 — relief map adaptation: study surface display (film + buried paper tooth, 8-way occlusion) + brush-strict paper.g gather tooth gate; existing brushes byte-identical; Studio UAT FAILED 2026-12-06 (whole-sheet re-light, inert Emboss, tip/lane look) — superseded by corrective 261206-gjh | 2026-12-06 | 4ec394055 | [261206-dui-v2-2-0-in-milestone-solid-bristle-q2-rel](./quick/261206-dui-v2-2-0-in-milestone-solid-bristle-q2-rel/) |
 | 261206-gjh | Solid Bristle Q2b (corrective): per-pixel surface marker and Emboss-driven amplitude; **Studio UAT APPROVED 2026-12-06** — corrective v2: the artist's square bristle-01/02 tips, restored 261203 anchored sampling, study-page hybrid surface softness, Paper Light 125/75/1, landing bag Pickup 100 / Feather noise 5 / Emboss 1; committed as the approved checkpoint. **Open defect deferred to a dedicated quick:** motif instability across strokes (per-stroke random sampling phase + pressure-scaled ink concentration) | 2026-12-06 | ee3700019 | [261206-gjh-v2-2-0-in-milestone-solid-bristle-q2b-co](./quick/261206-gjh-v2-2-0-in-milestone-solid-bristle-q2b-co/) |
 | 261206-q3u | Solid Bristle motif stability: deterministic sampling phase + pressure-invariant ink/film; existing brushes byte-identical; Studio UAT APPROVED 2026-12-06 (same vertical strokes at different speeds/pressures paint one consistent motif) | 2026-12-06 | 810d9afc1 | [261206-q3u-v2-2-0-in-milestone-solid-bristle-motif-](./quick/261206-q3u-v2-2-0-in-milestone-solid-bristle-motif-/) |
+| 110 | Studio: Light settings get their own tab after Brush; light default intensity 2; Memory tab moves to a floating sheet opened from the tool rail (lucide MemoryStick, re-click/X close) | 2026-12-07 | beedefe83 | — |
 
 ## Roadmap Evolution
 
