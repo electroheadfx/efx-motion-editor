@@ -363,6 +363,12 @@ export const SOLID_TIP_TEXTURE_ID = 'wc/default-bristle-solid';
  *  clump rims survive; dense clumps deposit fully. */
 export const SOLID_TIP_ALPHA_LO = 0.005;
 export const SOLID_TIP_ALPHA_HI = 0.22;
+/** 2026-12-07: on the Solid Bristle response, a non-study tip (Wootha, a
+ *  machine-library import) is the artist's document-anchored texture — one
+ *  whole chip every this many document texels, tiled. 120 px is the response's
+ *  default footprint, so the default brush shows exactly one whole chip and a
+ *  bigger brush covers more chips instead of magnifying one square. */
+export const SOLID_TIP_TILE_PX = 120;
 
 // ------------------------- Solid Bristle live tuning (quick 261207-hnq) -------------------------
 /**

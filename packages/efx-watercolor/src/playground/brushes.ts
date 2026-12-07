@@ -355,6 +355,25 @@ export function isBristleResponse(b: { id: string; textureId?: string | null }):
   return BRISTLE_RESPONSE_IDS.has(b.id);
 }
 
+/**
+ * The Solid Bristle family's own study-derived crops (quick 261206-gjh, plus
+ * the 2026-12-07 third): the response's surface sampler is a stroke-anchored
+ * ribbon calibrated for exactly these masks. Every other bound tip — a Wootha
+ * footprint, a machine-library import — samples as the artist's document-
+ * anchored tiled texture instead, so a picked chip paints its whole upright
+ * surface (and never rotates with the stroke). Explicit ids, never a prefix
+ * predicate.
+ */
+const STUDY_TIP_TEXTURE_IDS: ReadonlySet<string> = new Set([
+  SOLID_TIP_TEXTURE_ID,
+  'wc/default-bristle-solid-02',
+  'wc/default-bristle-solid-03',
+]);
+
+export function isStudyTipTexture(textureId: string | null | undefined): boolean {
+  return textureId != null && STUDY_TIP_TEXTURE_IDS.has(textureId);
+}
+
 /* --------------------------------------------------------------- presets */
 
 const BASE: Omit<BrushPreset, 'id' | 'name' | 'hint' | 'tip'> = {

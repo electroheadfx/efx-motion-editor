@@ -104,6 +104,20 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipCurvature!, this.tipCurvature);')
   })
 
+  it('binds the surface sampler selector and the document-anchored tile scale (2026-12-07)', () => {
+    // 1 = the Solid Bristle family's ribbon (its calibrated crops); 0 = every
+    // other bound tip, the document-anchored tiled texture. Bound once, in
+    // the gather, from the active brush — never part of brushTipCacheKey.
+    const selectorBindings = ENGINE_SOURCE.split('uTipStudyRibbon').length - 1
+    expect(selectorBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain(
+      "gl.uniform1f(p.u.uTipStudyRibbon!, this.brush.id === 'bristle-solid' && isStudyTipTexture(this.brush.textureId) ? 1 : 0);",
+    )
+    const tileBindings = ENGINE_SOURCE.split('uTipTilePx').length - 1
+    expect(tileBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipTilePx!, SOLID_TIP_TILE_PX);')
+  })
+
   it('binds uTipRotation in drawStamp, lift and the bristle gather from the brush degrees', () => {
     const bindings = ENGINE_SOURCE.split('uTipRotation').length - 1
     // Post-UAT 2026-11-19 (GAP-4): the bristle gather now samples a texture
