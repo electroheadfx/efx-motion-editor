@@ -33,7 +33,7 @@ import {
   BRISTLE_TAKEOFF_SHIFT,
   DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
-  SOLID_TIP_CHIPS_ACROSS,
+  SOLID_TIP_TILE_PX,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
@@ -4673,11 +4673,10 @@ export class WatercolorEngine {
     // high value stays guarded above the low so the cutoff can never invert.
     gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);
     gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));
-    // 2026-12-07: the surface tip's canvas texture scale (whole chips across
-    // the brush width; the shader derives the doc-space chip from the dab
-    // radius, so the sample scales with the brush). The neutral and extended
-    // programs do not declare it (location is null).
-    gl.uniform1f(p.u.uTipChipsAcross!, SOLID_TIP_CHIPS_ACROSS);
+    // 2026-12-07: the surface tip's canvas texture scale (one whole chip per
+    // this many document texels). The neutral and extended programs do not
+    // declare it (location is null).
+    gl.uniform1f(p.u.uTipTilePx!, SOLID_TIP_TILE_PX);
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
