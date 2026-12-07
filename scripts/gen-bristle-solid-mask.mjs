@@ -13,12 +13,16 @@
  * The artist's own square cuts of the spike-012 brush-demo tip:
  *   bristle-01.png (405×405) -> app/src/assets/brush-tips/bristle-solid.mask
  *   bristle-02.png (474×474) -> app/src/assets/brush-tips/bristle-solid-02.mask
+ *   bristle-03.png (500×500) -> app/src/assets/brush-tips/bristle-solid-03.mask
  * The artist explicitly authorized using the demo tip, and these crops of it,
  * as the Solid Bristle default on 2026-12-06; that authorization overrides the
- * Q2b plan seam 4 for these assets. The source PNGs are not in the repo (they
- * are the artist's files): this script requires the crop at `--src`, and the
- * committed mask is the artifact of record. The asset's redistribution licence
- * remains a RELEASE gate, not a code gate.
+ * Q2b plan seam 4 for these assets. On 2026-12-07 the artist ruled the tips
+ * rotated 90° clockwise (streaks vertical, matching bristle-03's own
+ * orientation): `--rotate 90` for bristle-01/02, `--rotate 0` for bristle-03.
+ * The source PNGs are not in the repo (they are the artist's files): this
+ * script requires the crop at `--src`, and the committed mask is the artifact
+ * of record. The asset's redistribution licence remains a RELEASE gate, not a
+ * code gate.
  *
  * WHAT IT WRITES
  * Exactly TIP_MASK_BYTES (262,144 = 512×512×1, raw 8-bit R8) in IMAGE ORDER
@@ -45,12 +49,14 @@
  * absolute paths in the output — the same tool version always writes
  * byte-identical bytes.
  *
- * Usage: node scripts/gen-bristle-solid-mask.mjs --src <square png> --out <path> [--magick <bin>]
+ * Usage: node scripts/gen-bristle-solid-mask.mjs --src <square png> --out <path> [--rotate <deg>] [--magick <bin>]
  * Example:
- *   node scripts/gen-bristle-solid-mask.mjs --src ~/Desktop/bristle-01.png \
+ *   node scripts/gen-bristle-solid-mask.mjs --src ~/Desktop/bristle-01.png --rotate 90 \
  *     --out app/src/assets/brush-tips/bristle-solid.mask
- *   node scripts/gen-bristle-solid-mask.mjs --src ~/Desktop/bristle-02.png \
+ *   node scripts/gen-bristle-solid-mask.mjs --src ~/Desktop/bristle-02.png --rotate 90 \
  *     --out app/src/assets/brush-tips/bristle-solid-02.mask
+ *   node scripts/gen-bristle-solid-mask.mjs --src ~/Desktop/bristle-03.png \
+ *     --out app/src/assets/brush-tips/bristle-solid-03.mask
  * Prints the source and mask geometry, the alpha statistics and an FNV-1a
  * digest.
  */
@@ -72,10 +78,11 @@ class UsageError extends Error {}
 const USAGE = [
   'gen-bristle-solid-mask — derive a bundled Solid Bristle tip mask.',
   '',
-  'Usage: node scripts/gen-bristle-solid-mask.mjs --src <square png> --out <path> [--magick <bin>]',
+  'Usage: node scripts/gen-bristle-solid-mask.mjs --src <square png> --out <path> [--rotate <deg>] [--magick <bin>]',
   '',
-  '  --src     a SQUARE crop of the spike-012 demo tip (405x405 / 474x474)',
+  '  --src     a SQUARE crop of the spike-012 demo tip (405x405 / 474x474 / 500x500)',
   '  --out     the mask file to write (262,144 bytes, 512x512 R8)',
+  '  --rotate  clockwise rotation in degrees before extraction (0 / 90 / 180 / 270; default 0)',
   `  --magick  the ImageMagick binary (default: ${DEFAULT_MAGICK})`,
   '  --help    this text',
 ].join('\n');
@@ -94,8 +101,10 @@ function fnv1aBytes(bytes) {
   return h >>> 0;
 }
 
+const ROTATIONS = new Set([0, 90, 180, 270]);
+
 function parseArgs(argv) {
-  const args = { src: undefined, out: undefined, magick: DEFAULT_MAGICK };
+  const args = { src: undefined, out: undefined, magick: DEFAULT_MAGICK, rotate: 0 };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = () => {
@@ -110,7 +119,13 @@ function parseArgs(argv) {
     } else if (arg === '--src') args.src = next();
     else if (arg === '--out') args.out = next();
     else if (arg === '--magick') args.magick = next();
-    else throw new UsageError(`unknown argument: ${arg}\n${USAGE}`);
+    else if (arg === '--rotate') {
+      const degrees = Number(next());
+      if (!ROTATIONS.has(degrees)) {
+        throw new UsageError(`--rotate must be one of 0 / 90 / 180 / 270 (got ${degrees})`);
+      }
+      args.rotate = degrees;
+    } else throw new UsageError(`unknown argument: ${arg}\n${USAGE}`);
   }
   if (args.src === undefined) throw new UsageError(`--src is required\n${USAGE}`);
   if (args.out === undefined) throw new UsageError(`--out is required\n${USAGE}`);
@@ -128,10 +143,12 @@ function imageSize(magick, src) {
 }
 
 /**
- * The source alpha, scaled square-to-square to the mask edge. Returns the mask
- * bytes plus the source geometry for the report.
+ * The source alpha, scaled square-to-square to the mask edge, optionally
+ * rotated clockwise (90° multiples keep the square exact — a pure texel
+ * permutation, never a resample). Returns the mask bytes plus the source
+ * geometry for the report.
  */
-function buildMask(magick, src) {
+function buildMask(magick, src, rotate = 0) {
   const { width, height } = imageSize(magick, src);
   if (width !== height) {
     throw new Error(
@@ -155,6 +172,7 @@ function buildMask(magick, src) {
     [
       src,
       '-resize', `${TIP_MASK_EDGE}x${TIP_MASK_EDGE}`,
+      ...(rotate !== 0 ? ['-rotate', `${rotate}`] : []),
       '-alpha', 'extract',
       '-depth', '8',
       'gray:-',
@@ -191,7 +209,7 @@ function main() {
   if (!existsSync(src)) {
     fail(`source not found: ${args.src}\n  (the artist's crops live outside the repo; pass --src <png>)`);
   }
-  const { mask, source } = buildMask(args.magick, src);
+  const { mask, source } = buildMask(args.magick, src, args.rotate);
   if (mask.length !== TIP_MASK_BYTES) {
     throw new Error(`wrote ${mask.length} bytes, expected ${TIP_MASK_BYTES}`);
   }
@@ -204,7 +222,7 @@ function main() {
 
   console.log(`gen-bristle-solid-mask: wrote ${args.out}`);
   console.log(`  bytes: ${mask.length} (${TIP_MASK_EDGE}x${TIP_MASK_EDGE} R8, square, full U/V)`);
-  console.log(`  source: ${args.src} (${source.width}x${source.height}) -> ${TIP_MASK_EDGE}x${TIP_MASK_EDGE}`);
+  console.log(`  source: ${args.src} (${source.width}x${source.height}) -> ${TIP_MASK_EDGE}x${TIP_MASK_EDGE}${args.rotate !== 0 ? `, rotated ${args.rotate}° cw` : ''}`);
   console.log(`  alpha: mean ${stats.mean.toFixed(4)}, non-zero ${(stats.nonZero * 100).toFixed(2)} %, solid ${(stats.solid * 100).toFixed(2)} %`);
   console.log(`  digest: 0x${digest.toString(16).padStart(8, '0')}`);
 }

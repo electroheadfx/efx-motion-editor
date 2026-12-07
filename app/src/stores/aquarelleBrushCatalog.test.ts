@@ -263,7 +263,7 @@ describe('aquarelleBrushCatalog — bundled app assets survive a payload (quick 
     const loaded = await builtin.loadBuiltinBrushTips(
       async () => new Uint8Array(TIP_MASK_BYTES).fill(3),
     );
-    expect(loaded.loaded).toBe(23);
+    expect(loaded.loaded).toBe(25);
     const loadedBundled = watercolor.resolveMask('wc/default-wootha-002');
     expect(loadedBundled === null, 'the bundled mask registered at boot').toBe(false);
 

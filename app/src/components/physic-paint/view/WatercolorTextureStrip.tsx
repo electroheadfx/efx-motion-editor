@@ -9,7 +9,7 @@
 //  top-bar popover (compact).
 //
 //  Order: Default (no texture — the response's own procedural tip),
-//  then the 22 bundled Wootha tips, then the machine library's rows in
+//  then the 25 bundled tips, then the machine library's rows in
 //  catalog order. The row is split into two labelled sections: "Built-in"
 //  (the Default chip + the bundled tips) and "Your tips" (the machine
 //  library's imports, omitted while that library is empty).
@@ -60,7 +60,7 @@ export interface TextureEntry {
 }
 
 /**
- * THE ordering law (exported so the tests pin it): Default first, then the 22
+ * THE ordering law (exported so the tests pin it): Default first, then the 25
  * bundled app assets in manifest order, then the machine library's rows in
  * catalog order. A library row can be unavailable (its stored file is missing
  * or undecodable on this machine); the Default chip never is, and a bundled
