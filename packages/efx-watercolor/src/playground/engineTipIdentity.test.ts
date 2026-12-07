@@ -104,6 +104,17 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipCurvature!, this.tipCurvature);')
   })
 
+  it('scopes the study sampler to the Solid Bristle crops (2026-12-07)', () => {
+    // 1 = the family's stroke-anchored study crops; 0 = the shipped
+    // dab-space footprint law for every other bound tip. One gather bind,
+    // from the active brush.
+    const selectorBindings = ENGINE_SOURCE.split('uTipStudyRibbon').length - 1
+    expect(selectorBindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain(
+      "gl.uniform1f(p.u.uTipStudyRibbon!, this.brush.id === 'bristle-solid' && isStudyTipTexture(this.brush.textureId) ? 1 : 0);",
+    )
+  })
+
   it('binds uTipRotation in drawStamp, lift and the bristle gather from the brush degrees', () => {
     const bindings = ENGINE_SOURCE.split('uTipRotation').length - 1
     // Post-UAT 2026-11-19 (GAP-4): the bristle gather now samples a texture

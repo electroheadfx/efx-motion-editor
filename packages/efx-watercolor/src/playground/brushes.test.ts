@@ -18,7 +18,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import * as brushesModule from './brushes'
-import { BRUSH_PRESETS, CUSTOM_BASE, TIP_SIZE, buildBrush, isBristleResponse } from './brushes'
+import { BRUSH_PRESETS, CUSTOM_BASE, TIP_SIZE, buildBrush, isBristleResponse, isStudyTipTexture } from './brushes'
 import type { BrushPreset } from './brushes'
 
 type MediumIdLike = 'watercolor' | 'acrylic'
@@ -378,6 +378,23 @@ describe('the bristle response predicate (64-21, D-27 revised post-UAT)', () => 
     // The explicit list is a MEMBERSHIP test, never a group predicate: an
     // unknown `bristle-` prefix must not sneak into the engine path.
     expect(isBristleResponse({ id: 'bristle-unknown' })).toBe(false)
+  })
+})
+
+describe('the study tip texture gate (2026-12-07)', () => {
+  it('accepts exactly the Solid Bristle family crops', () => {
+    expect(isStudyTipTexture('wc/default-bristle-solid')).toBe(true)
+    expect(isStudyTipTexture('wc/default-bristle-solid-02')).toBe(true)
+    expect(isStudyTipTexture('wc/default-bristle-solid-03')).toBe(true)
+  })
+
+  it('refuses every other mask source — they take the dab-space footprint law', () => {
+    expect(isStudyTipTexture('wc/default-wootha-002')).toBe(false)
+    expect(isStudyTipTexture('wc/default-wootha-charcoal-023')).toBe(false)
+    expect(isStudyTipTexture('wc/custom-0123456789abcdef')).toBe(false)
+    expect(isStudyTipTexture(null)).toBe(false)
+    expect(isStudyTipTexture(undefined)).toBe(false)
+    expect(isStudyTipTexture('')).toBe(false)
   })
 })
 

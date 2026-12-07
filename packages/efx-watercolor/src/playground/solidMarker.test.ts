@@ -913,15 +913,15 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, 'uniform sampler2D uPaper;')
     expectContains(surface, 'uniform float uSolidToothLo;')
     expectContains(surface, 'uniform float uSolidToothHi;')
-    // The corrective sampler (261206-gjh): the SHIPPED 261203 stroke-anchored
-    // frame (stroke axis, curvature, along-stretch), LOD 0 and the study's
-    // smoothstep(0.005, 0.22). The square masks are full U/V, so no used-U
-    // fraction or stamp aspect survives. Since 261206-q3u the phase is
-    // structurally ZERO (no per-stroke uDisplaceSeed draw): one path, size and
-    // direction samples one motif at any speed or pressure, and the stroke
-    // frame already anchors the sampler spatially. 2026-12-07: the texel
-    // mapping is UPRIGHT — V drives the mask's X, the along arc drives its Y.
+    // The corrective sampler (261206-gjh), scoped by 2026-12-07 to the Solid
+    // Bristle family's own crops (uTipStudyRibbon): the SHIPPED 261203
+    // stroke-anchored frame (stroke axis, curvature, along-stretch), LOD 0
+    // and the study's smoothstep(0.005, 0.22), with the UPRIGHT texel mapping
+    // (V drives the mask's X, the along arc its Y). Every other bound tip
+    // falls through to the SHIPPED dab-space footprint law, byte-identical to
+    // the other brushes'.
     for (const token of [
+      'if (uTipStudyRibbon > 0.5) {',
       'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;',
       'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;',
       'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);',
@@ -929,14 +929,17 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
       'float v = acrossX * 0.5 + 0.5;',
       'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
+      'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;',
+      'float th = uRough * 0.45;',
+      'return smoothstep(th, th + 0.5, t2);',
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
+      'uniform float uTipStudyRibbon;',
     ]) expectContains(surface, token)
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
-    expectNotContains(surface, 'float th = uRough * 0.45;')
-    // 261206-q3u: the surface tipMask body is phase-free. Slice the body
-    // BEFORE asserting the negative — the gather body legitimately keeps
+    // 261206-q3u: the study branch is phase-free. Slice the branch BEFORE
+    // asserting the negative — the gather body legitimately keeps
     // uDisplaceSeed for the Fibers displacement, and the full-source pin
     // would misread it.
     const tipBody = sliceBetween(surface, 'float tipMask(vec2 uv){', 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')

@@ -1,4 +1,4 @@
-import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, tipRowsForUpload, type Brush } from './brushes';
+import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, tipRowsForUpload, type Brush } from './brushes';
 import {
   BRISTLE_BIG_FROM_PX,
   BRISTLE_BIG_TO_PX,
@@ -4672,6 +4672,12 @@ export class WatercolorEngine {
     // high value stays guarded above the low so the cutoff can never invert.
     gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);
     gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));
+    // 2026-12-07: the surface tip's sampler selector. 1 = the Solid Bristle
+    // family's stroke-anchored study crops; 0 = every other bound tip, the
+    // shipped dab-space footprint law (whole chip over the brush, turning
+    // with the stroke direction). The neutral and extended programs do not
+    // declare it (location is null).
+    gl.uniform1f(p.u.uTipStudyRibbon!, this.brush.id === 'bristle-solid' && isStudyTipTexture(this.brush.textureId) ? 1 : 0);
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);

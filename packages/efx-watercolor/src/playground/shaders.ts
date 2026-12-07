@@ -1206,7 +1206,13 @@ uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // the whole U/V square; alpha is culled <= 0.004 and deposited through
 // smoothstep(uTipAlphaLo, uTipAlphaHi).
 uniform float uTipAlphaLo;
-uniform float uTipAlphaHi;`
+uniform float uTipAlphaHi;
+// 2026-12-07: 1 only for the Solid Bristle family's own study-derived crops
+// (isStudyTipTexture) — they keep the stroke-anchored sampling. Every other
+// bound tip (a Wootha footprint, a machine-library import) takes the shipped
+// dab-space footprint law: the whole chip over the brush, turning with the
+// stroke direction, exactly like every other textured brush.
+uniform float uTipStudyRibbon;`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1219,27 +1225,28 @@ uniform float uTipAlphaHi;`
   // Solid Bristle corrective (261206-gjh): the spike-012 study's stamp law
   // replaces tipMask on the SURFACE gather alone (the bristle-solid response),
   // so every other brush keeps the anchored / dab-space laws byte-identically.
-  // The sampler keeps the SHIPPED 261203-h8x stroke-anchored frame verbatim —
-  // the stroke's own axis, the along-stretch that follows the brush size and
-  // the analytic curvature correction — combined with LOD 0 (the porous alpha
-  // must survive) and the study contact threshold. 2026-12-07 (the artist's
-  // orientation ruling): the texel mapping is now UPRIGHT in the stroke —
-  // V (across the stamp) drives the mask's X axis and the along arc drives
-  // its Y axis, so the chip reads left-right / top-to-bottom as drawn instead
-  // of rotated 90°; the soft continuous along sampling is unchanged. Every
-  // bundled and imported mask is a full 512² square, so U/V span the whole
-  // texture; the square repeats along the stroke through the along-stretch
-  // and successive overlapping samples build the reference body. Since
-  // 261206-q3u the phase is structurally ZERO (no per-stroke uDisplaceSeed
-  // draw): one path, size and direction paints one motif at any hand pace or
-  // pressure, and the stroke frame already anchors the sampler spatially.
+  // 2026-12-07 (the artist's rulings, final): the study sampler is scoped to
+  // the Solid Bristle family's own crops (uTipStudyRibbon, bound from
+  // isStudyTipTexture) — they keep the SHIPPED 261203-h8x stroke-anchored
+  // frame (stroke axis, the along-stretch that follows the brush size, the
+  // analytic curvature correction), LOD 0, the upright texel mapping (V
+  // drives the mask's X, the along arc its Y) and the study contact
+  // threshold. Every OTHER bound tip — a Wootha footprint, a machine-library
+  // import — takes the SHIPPED dab-space footprint law byte-identically: the
+  // whole chip over the dab, oriented by the dab's uAxis (the 'follow'
+  // rotation turns it with the stroke direction) and re-thresholded by the
+  // brush's roughness like every textured brush. That is what makes a picked
+  // Wootha chip paint its whole profile across the brush instead of a
+  // stretched slice of it.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
-  // The tip samples in the STROKE's own frame (uTipStrokeAxis), never the
-  // brush-rotated dab frame: a follow/fixed angle, pen tilt or angle jitter
-  // must not fan the lanes into a per-dab stencil.
+  if (uTipStudyRibbon > 0.5) {
+  // The Solid Bristle family crops sample in the STROKE's own frame
+  // (uTipStrokeAxis), never the brush-rotated dab frame: a follow/fixed
+  // angle, pen tilt or angle jitter must not fan the lanes into a per-dab
+  // stencil.
   vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
   // Curvature correction: the dab-normal across over-reads the pixel's true
   // across at its own arc by kappa*(along)^2/2; the term is proportional to
@@ -1267,6 +1274,19 @@ uniform float uTipAlphaHi;`
   // its left-to-right.
   float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
+  }
+  // Every other tip: the shipped dab-space footprint law, byte-identical to
+  // the other brushes' — the whole chip over the dab in the dab's own frame.
+  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+  q.y /= max(uTipAspect, 1e-3);
+  float a = uTipRotation;
+  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
+  float e1 = fract(e0 * 63.7264 + 0.37);
+  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
+  float t2 = texture(uTip, suv).r;
+  float th = uRough * 0.45;
+  return smoothstep(th, th + 0.5, t2);
 }`;
   const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}
 uniform vec2 uPoint;
