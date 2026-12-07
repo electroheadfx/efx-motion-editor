@@ -8,7 +8,7 @@ import {
 
 /**
  * 261130-gto: the canvas action stack — Re-render (Shift+R), Undo | Redo and
- * Flash-dry (F) as ONE vertical floating group at the canvas TOP-LEFT,
+ * Flash-dry (F) as ONE vertical floating group at the canvas BOTTOM-LEFT,
  * wearing the zoom pill's glass chrome and hover-reveal
  * (physicsPaintStudio.css `.physics-paint-canvas-action-stack`).
  *

@@ -1437,13 +1437,13 @@ button.destructive {
 }
 
 /* 261130-gto: the canvas action stack — Re-render / Undo | Redo / Flash-dry
-   as ONE vertical floating group at the canvas TOP-LEFT, wearing the zoom
+   as ONE vertical floating group at the canvas BOTTOM-LEFT, wearing the zoom
    pill's glass chrome (same recipe, same hover reveal: the host is the whole
    canvas region, so reaching for a button keeps the stack up). Above the
    sheet (auto), below the gallery picker (20) and the floating sheets (70+). */
 .physics-paint-canvas-action-stack {
   position: absolute;
-  top: 16px;
+  bottom: 16px;
   left: 16px;
   z-index: 10;
   display: inline-flex;

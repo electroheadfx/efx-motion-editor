@@ -188,11 +188,11 @@ describe('261130-gto canvas action stack', () => {
     expect(stackBody).not.toMatch(/\.value\s*=(?!=)/);
   });
 
-  it('pins the glass stack CSS: absolute top-left, column, hover reveal', () => {
+  it('pins the glass stack CSS: absolute bottom-left, column, hover reveal', () => {
     const styles = css();
     const stack = getCssRuleBlock(styles, '.physics-paint-canvas-action-stack {');
     expect(stack, 'absolute canvas seat').toContain('position: absolute');
-    expect(stack).toContain('top: 16px');
+    expect(stack).toContain('bottom: 16px');
     expect(stack).toContain('left: 16px');
     expect(stack).toContain('z-index: 10');
     expect(stack).toContain('display: inline-flex');
