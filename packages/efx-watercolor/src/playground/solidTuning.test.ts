@@ -237,6 +237,141 @@ describe('surface-only tuning uniforms (quick 261207-hnq D-2)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 2b. Task 2 — all ten values delivered: six more surface uniforms and the
+// three sampler binds (D-2/D-4). The display calibration constants become
+// runtime surface uniforms; the clamp/steepness constants stay interpolated.
+// ---------------------------------------------------------------------------
+
+/** The seven display tuning uniforms, in the surface programs only. */
+const SURFACE_TUNING_UNIFORMS = [
+  'uSolidFilmScale',
+  'uSolidReliefUnits',
+  'uSolidShadeLift',
+  'uSolidCavity',
+  'uSolidGloss',
+  'uSolidPaperDepth',
+  'uSolidBodyGrain',
+] as const
+
+describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', () => {
+  it('the surface variants declare every display tuning uniform', () => {
+    for (const source of surfaceSources()) {
+      for (const name of SURFACE_TUNING_UNIFORMS) {
+        expect(source.includes(`uniform float ${name};`), `${name} is declared`).toBe(true)
+      }
+    }
+  })
+
+  it('the helpers consume the uniforms where the constants were interpolated', () => {
+    for (const source of surfaceSources()) {
+      // solidPaint: gain × film scale × relief units — all uniforms.
+      expect(
+        source.includes('float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }'),
+        'solidPaint reads the relief-units uniform',
+      ).toBe(true)
+      // solidSurf: h = film scale; the buried tooth uses Paper depth / Body grain.
+      expect(
+        source.includes('return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));'),
+        'solidSurf reads relief units, paper depth and body grain',
+      ).toBe(true)
+      // The hybrid preset's directional shade pair.
+      expect(
+        source.includes('float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);'),
+        'studyShade reads the shade-lift uniform',
+      ).toBe(true)
+      expect(
+        source.includes('studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);'),
+        'studyShade reads the cavity uniform',
+      ).toBe(true)
+      // The glint reads the gloss uniform.
+      expect(
+        source.includes('col += solidW * uSolidGain * uLightIntensity * specT * uSolidGloss * 0.32 * covT'),
+        'the glint reads the gloss uniform',
+      ).toBe(true)
+    }
+  })
+
+  it('the hybrid clamp and normal steepness stay compile-time (untouched)', () => {
+    // Only the seven tuning keys moved to uniforms; the study's OWN shade
+    // clamp and the softened normal steepness remain interpolated text.
+    for (const source of surfaceSources()) {
+      expect(
+        source.includes('float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.66, 1.34);'),
+        'the [0.66, 1.34] clamp stays compile-time',
+      ).toBe(true)
+      expect(source.includes('dx1 * 0.9'), 'the softened normal stays compile-time').toBe(true)
+      expect(source.includes('mix(dx1, dx2, 0.8) * 1.35'), 'the wide normal stays compile-time').toBe(true)
+    }
+  })
+
+  it('the seven display tuning uniforms appear ONLY in the surface programs', () => {
+    // Neutral display permutations: byte-identical, no tuning token.
+    for (const source of neutralSources()) {
+      for (const name of SURFACE_TUNING_UNIFORMS) {
+        expect(source.includes(name), `neutral display must not carry ${name}`).toBe(false)
+      }
+    }
+    // Advisory-scoped neutrality: no gather ever declares a display tuning
+    // uniform (uTipAlongStretch stays declared in every gather; the alpha
+    // pair only in the surface gather — task-2 sampler uniforms).
+    for (const source of [
+      SHADERS.BRISTLE_GATHER ?? '',
+      SHADERS.BRISTLE_GATHER_NEUTRAL ?? '',
+      SHADERS.BRISTLE_GATHER_SURFACE ?? '',
+    ]) {
+      for (const name of SURFACE_TUNING_UNIFORMS) {
+        expect(source.includes(name), `gather must not carry ${name}`).toBe(false)
+      }
+    }
+  })
+
+  it('the surface gather declares the three sampler tuning uniforms', () => {
+    const surfaceGather = SHADERS.BRISTLE_GATHER_SURFACE ?? ''
+    expect(surfaceGather.includes('uniform float uTipAlongStretch;'), 'along stretch').toBe(true)
+    expect(surfaceGather.includes('uniform float uTipAlphaLo;'), 'alpha low').toBe(true)
+    expect(surfaceGather.includes('uniform float uTipAlphaHi;'), 'alpha high').toBe(true)
+  })
+
+  it('Engine binds all seven surface tuning uniforms from the bag', () => {
+    for (const [uniform, key] of [
+      ['uSolidFilmScale', 'filmScale'],
+      ['uSolidReliefUnits', 'reliefUnits'],
+      ['uSolidShadeLift', 'shadeLift'],
+      ['uSolidCavity', 'cavity'],
+      ['uSolidGloss', 'gloss'],
+      ['uSolidPaperDepth', 'paperDepth'],
+      ['uSolidBodyGrain', 'bodyGrain'],
+    ] as const) {
+      expect(
+        ENGINE.includes(`gl.uniform1f(p.u.${uniform}!, this.solidTuning.${key});`),
+        `${uniform} bound from this.solidTuning.${key}`,
+      ).toBe(true)
+    }
+  })
+
+  it('bindGather drives the sampler uniforms from the bag, alphaHi guarded', () => {
+    expect(
+      ENGINE.includes('gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);'),
+      'along stretch from the bag',
+    ).toBe(true)
+    expect(
+      ENGINE.includes('gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);'),
+      'alphaLo from the bag',
+    ).toBe(true)
+    // The GLSL smoothstep edges must stay ordered even mid-drag.
+    expect(
+      ENGINE.includes('Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3)'),
+      'alphaHi guarded to alphaLo + 1e-3',
+    ).toBe(true)
+    // The former engine-local constant is gone (its default lives in the bag).
+    expect(ENGINE.includes('TIP_ALONG_STRETCH'), 'no local along-stretch constant').toBe(false)
+    // The alpha calibration constants left the engine — the bag is the source.
+    expect(ENGINE.includes('SOLID_TIP_ALPHA_HI'), 'no alphaHi constant reference').toBe(false)
+    expect(ENGINE.includes('SOLID_TIP_ALPHA_LO'), 'no alphaLo constant reference').toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 3. The engine tuning bag — clamp, compare-then-write, redraw on change only
 // ---------------------------------------------------------------------------
 
