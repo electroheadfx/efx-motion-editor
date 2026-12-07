@@ -918,8 +918,12 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     // stroke-anchored frame (stroke axis, curvature, along-stretch), LOD 0
     // and the study's smoothstep(0.005, 0.22), with the UPRIGHT texel mapping
     // (V drives the mask's X, the along arc its Y). Every other bound tip
-    // falls through to the SHIPPED dab-space footprint law, byte-identical to
-    // the other brushes'.
+    // tiles ALONG the stroke (quick 261207-pan) in the SAME upright row
+    // convention: the dab frame keeps the profile ACROSS the brush width
+    // (turning with the stroke through uAxis and the recorded uTipRotation),
+    // the along phase is the pixel's own cumulative travel arc repeating
+    // every SOLID_TIP_SAMPLE_PX = 40 document texels, sampled at LOD 0 —
+    // never the per-dab dab stamp.
     for (const token of [
       'if (uTipStudyRibbon > 0.5) {',
       'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;',
@@ -930,11 +934,15 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
       'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
       'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;',
+      'float arcPx = uAlongPx - qs.y * hw;',
+      'vec2 suv = vec2(clamp(tq.x * 0.5 + 0.5, 0.0, 1.0), 1.0 - fract(arcPx / max(uTipSamplePx, 1.0)));',
+      'float t2 = textureLod(uTip, suv, 0.0).r;',
       'float th = uRough * 0.45;',
       'return smoothstep(th, th + 0.5, t2);',
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
       'uniform float uTipStudyRibbon;',
+      'uniform float uTipSamplePx;',
     ]) expectContains(surface, token)
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
@@ -1057,5 +1065,14 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     expectNotContains(ENGINE, 'SOLID_TIP_ALPHA_LO')
     expectNotContains(ENGINE, 'SOLID_TIP_ASPECT,')
     expectNotContains(ENGINE, 'SOLID_TIP_USED_U,')
+  })
+
+  it('binds the tiled non-study along repeat from the compile-time constant (261207-pan)', () => {
+    const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    // The phase is a fixed law (no tuning row, no UI): bound unconditionally
+    // beside the tip-alpha pair from bristles.ts. The neutral and extended
+    // programs do not declare it (missing locations are null).
+    expectContains(bind, 'gl.uniform1f(p.u.uTipSamplePx!, SOLID_TIP_SAMPLE_PX);')
+    expectContains(ENGINE, '  SOLID_TIP_SAMPLE_PX,')
   })
 })

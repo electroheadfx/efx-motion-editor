@@ -115,6 +115,17 @@ describe('tip sampling quality and the rotation bind (quick 261116-inu / Task 10
     )
   })
 
+  it('binds the tiled non-study along repeat exactly once (261207-pan)', () => {
+    // quick 261207-pan: the surface gather divides the pixel's travel arc by
+    // the compile-time repeat (bristles.ts SOLID_TIP_SAMPLE_PX) — ONE gather
+    // binding beside the tip-alpha pair, never the tuning bag. ENGINE_SOURCE
+    // is the RAW text, so the Engine comment near the bind must not repeat
+    // the token (the uTipStudyRibbon precedent).
+    const bindings = ENGINE_SOURCE.split('uTipSamplePx').length - 1
+    expect(bindings, 'the ONE gather binding').toBe(1)
+    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uTipSamplePx!, SOLID_TIP_SAMPLE_PX);')
+  })
+
   it('binds uTipRotation in drawStamp, lift and the bristle gather from the brush degrees', () => {
     const bindings = ENGINE_SOURCE.split('uTipRotation').length - 1
     // Post-UAT 2026-11-19 (GAP-4): the bristle gather now samples a texture

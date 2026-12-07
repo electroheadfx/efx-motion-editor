@@ -33,6 +33,7 @@ import {
   BRISTLE_TAKEOFF_SHIFT,
   DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
+  SOLID_TIP_SAMPLE_PX,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
@@ -4672,6 +4673,11 @@ export class WatercolorEngine {
     // high value stays guarded above the low so the cutoff can never invert.
     gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);
     gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));
+    // quick 261207-pan: the non-study surface arm's along repeat — a fixed
+    // law constant from bristles.ts (document texels per chip height), never
+    // a tuning row. Declared by the surface programs alone; missing
+    // locations are null.
+    gl.uniform1f(p.u.uTipSamplePx!, SOLID_TIP_SAMPLE_PX);
     // 2026-12-07: the surface tip's sampler selector. 1 = the Solid Bristle
     // family's stroke-anchored study crops; 0 = every other bound tip, the
     // shipped dab-space footprint law (whole chip over the brush, turning

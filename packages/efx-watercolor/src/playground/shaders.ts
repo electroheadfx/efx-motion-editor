@@ -1207,11 +1207,15 @@ uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // smoothstep(uTipAlphaLo, uTipAlphaHi).
 uniform float uTipAlphaLo;
 uniform float uTipAlphaHi;
+// quick 261207-pan: the tiled along repeat, in document texels — the
+// non-study tip's full height repeats every N texels of the pixel's own
+// cumulative travel arc (the study sampler's upright row phase).
+uniform float uTipSamplePx;
 // 2026-12-07: 1 only for the Solid Bristle family's own study-derived crops
 // (isStudyTipTexture) — they keep the stroke-anchored sampling. Every other
-// bound tip (a Wootha footprint, a machine-library import) takes the shipped
-// dab-space footprint law: the whole chip over the brush, turning with the
-// stroke direction, exactly like every other textured brush.
+// bound tip (a Wootha footprint, a machine-library import) tiles the chip
+// ALONG the stroke (261207-pan): the dab frame keeps the profile across the
+// brush width, the travel-arc phase repeats it down the stroke.
 uniform float uTipStudyRibbon;`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
@@ -1232,12 +1236,13 @@ uniform float uTipStudyRibbon;`
   // analytic curvature correction), LOD 0, the upright texel mapping (V
   // drives the mask's X, the along arc its Y) and the study contact
   // threshold. Every OTHER bound tip — a Wootha footprint, a machine-library
-  // import — takes the SHIPPED dab-space footprint law byte-identically: the
-  // whole chip over the dab, oriented by the dab's uAxis (the 'follow'
-  // rotation turns it with the stroke direction) and re-thresholded by the
-  // brush's roughness like every textured brush. That is what makes a picked
-  // Wootha chip paint its whole profile across the brush instead of a
-  // stretched slice of it.
+  // import — tiles the chip ALONG the stroke (quick 261207-pan): the dab
+  // frame keeps the whole profile ACROSS the brush width (oriented by the
+  // dab's uAxis, so the 'follow' rotation turns it with the stroke direction,
+  // and the recorded rotation folds into the same across read), while the
+  // along phase is the pixel's own cumulative travel arc repeating every
+  // uTipSamplePx document texels — never the once-per-dab stamp whose rows
+  // repeated with blank gaps between copies.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
@@ -1275,16 +1280,27 @@ uniform float uTipStudyRibbon;`
   float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
   }
-  // Every other tip: the shipped dab-space footprint law, byte-identical to
-  // the other brushes' — the whole chip over the dab in the dab's own frame.
+  // Every other tip (quick 261207-pan): the chip tiles ALONG the stroke,
+  // never once per dab. Mask X is the shipped dab frame's across (tq.x) —
+  // the profile spans the brush width, and the follow rotation turns it with
+  // the stroke direction; the recorded rotation stays on this across read
+  // only. Mask Y is the pixel's own cumulative travel arc (the study arm's
+  // construction: qs.y*hw is the dab offset, uAlongPx - qs.y*hw the
+  // dab-invariant arc), repeating every uTipSamplePx document texels and
+  // sampled upright (image top at t = 1, the study arm's convention). The
+  // phase never reads the dab offset, a per-dab hash or the stamp's jitter
+  // slice, so overlapping dabs land on the same phase — no step or seam at
+  // dab boundaries. LOD 0 is mandatory: an implicit-derivative mip pick at
+  // the fract wrap would print a seam line at every repeat.
   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
   q.y /= max(uTipAspect, 1e-3);
   float a = uTipRotation;
   vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
-  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
-  float e1 = fract(e0 * 63.7264 + 0.37);
-  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
-  float t2 = texture(uTip, suv).r;
+  vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
+  float hw = max(uHalfWidthPx, 1.0);
+  float arcPx = uAlongPx - qs.y * hw;
+  vec2 suv = vec2(clamp(tq.x * 0.5 + 0.5, 0.0, 1.0), 1.0 - fract(arcPx / max(uTipSamplePx, 1.0)));
+  float t2 = textureLod(uTip, suv, 0.0).r;
   float th = uRough * 0.45;
   return smoothstep(th, th + 0.5, t2);
 }`;
