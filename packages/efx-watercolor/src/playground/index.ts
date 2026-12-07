@@ -22,6 +22,10 @@ export {
   brushSections,
 } from './brushes'
 export type { Brush, BrushPreset, BrushGroupSection, Rotation } from './brushes'
+// quick 261207-hnq: the Solid Bristle tuning bag, its shipped defaults and the
+// ONE band table — the app's Medium panel imports these from the package root.
+export { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from './bristles'
+export type { SolidTuning, SolidTuningBand } from './bristles'
 export { PAPERS, DEFAULT_PAPER } from './papers'
 export type { PaperPreset } from './papers'
 export { StrokeWriter, penSpeed } from './StrokeWriter'

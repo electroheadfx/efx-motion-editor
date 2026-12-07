@@ -2959,7 +2959,8 @@ uniform float uEdgeFade;              // the global transparency amount`
   const surfaceUniforms = surface
     ? `
 uniform sampler2D uMarker;            // per-texel solid-surface law (texture unit 14)
-uniform float uSolidGain;             // Emboss / 0.02: 0 = no response, 1 = the study reference${layer ? `
+uniform float uSolidGain;             // Emboss / 0.02: 0 = no response, 1 = the study reference
+uniform float uSolidFilmScale;        // tuning row: the film -> study-film scale (default 0.8)${layer ? `
 uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
 uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather alpha` : ''}`
     : '';
@@ -3077,9 +3078,9 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // read one field. uSolidGain is the ONE Emboss application: the film deposits
 // at a fixed reference, so the live row scales the whole surface once.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
-float solidPaint(float thickness){ return uSolidGain * thickness * ${glslFloat(SOLID_FILM_SCALE)} * ${glslFloat(SOLID_RELIEF_UNITS)}; }
+float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * ${glslFloat(SOLID_RELIEF_UNITS)}; }
 float solidSurf(float thickness, float tooth){
-  float h = thickness * ${glslFloat(SOLID_FILM_SCALE)};
+  float h = thickness * uSolidFilmScale;
   return uSolidGain * (h * ${glslFloat(SOLID_RELIEF_UNITS)} + tooth * ${glslFloat(SOLID_PAPER_DEPTH)} * 6.0 * max(exp(-h * 400.0), ${glslFloat(SOLID_BODY_GRAIN)}));
 }`
     : '';

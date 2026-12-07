@@ -51,6 +51,7 @@ import {
   aquarelleBrushForActiveTool,
   aquarelleParams,
   aquarelleSelectedTipId,
+  aquarelleSolidTuning,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
   snapshotAquarelleRecord,
@@ -359,6 +360,11 @@ function applyLiveConfig(
   engine.setParams(
     toEngineParams({ ...aquarelleParams.value, size: aquarelleActiveCanonicalSize() }),
   );
+  // quick 261207-hnq (D-6): the Medium panel's Solid Bristle tuning, fed every
+  // rAF tick like the params above. `setSolidTuning` is compare-then-write and
+  // redraws only on a real change, so an unchanged bag costs ten numeric
+  // comparisons per frame and nothing else.
+  engine.setSolidTuning(aquarelleSolidTuning.value);
   // 261121-mtu: the payload union is five members, the engine's is four. The
   // explicit mapping (watercolor → brush) is the ONLY path a payload tool
   // takes into the engine — never a cast, so 'watercolor' can never reach a

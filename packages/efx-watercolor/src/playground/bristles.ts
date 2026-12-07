@@ -361,6 +361,67 @@ export const SOLID_TIP_TEXTURE_ID = 'wc/default-bristle-solid';
 export const SOLID_TIP_ALPHA_LO = 0.005;
 export const SOLID_TIP_ALPHA_HI = 0.22;
 
+// ------------------------- Solid Bristle live tuning (quick 261207-hnq) -------------------------
+/**
+ * The Solid Bristle tuning bag (quick 261207-hnq): the ten values the Medium
+ * panel exposes, keyed exactly as the surface programs and the gather bind
+ * them. The defaults ARE the shipped calibration constants above — a session
+ * that never touches the panel renders the shipped look, and the defaults
+ * stay the recoverable bag for a later bake (this quick is live-only).
+ */
+export interface SolidTuning {
+  filmScale: number;
+  reliefUnits: number;
+  shadeLift: number;
+  cavity: number;
+  gloss: number;
+  paperDepth: number;
+  bodyGrain: number;
+  alongStretch: number;
+  alphaLo: number;
+  alphaHi: number;
+}
+/** The stroke-anchored tip's along-stretch (the former engine-local
+ *  TIP_ALONG_STRETCH): the sampler's lane length in tip-space units. */
+export const SOLID_ALONG_STRETCH = 150;
+/** The shipped defaults — one key per tuning row, each the calibration
+ *  constant above. Frozen: callers copy before mutating (the engine bag and
+ *  the app signal both start from a spread copy). */
+export const DEFAULT_SOLID_TUNING: SolidTuning = Object.freeze({
+  filmScale: SOLID_FILM_SCALE,
+  reliefUnits: SOLID_RELIEF_UNITS,
+  shadeLift: SOLID_SHADE_LIFT,
+  cavity: SOLID_CAVITY,
+  gloss: SOLID_GLOSS,
+  paperDepth: SOLID_PAPER_DEPTH,
+  bodyGrain: SOLID_BODY_GRAIN,
+  alongStretch: SOLID_ALONG_STRETCH,
+  alphaLo: SOLID_TIP_ALPHA_LO,
+  alphaHi: SOLID_TIP_ALPHA_HI,
+});
+export interface SolidTuningBand {
+  min: number;
+  max: number;
+  step: number;
+  precision: number;
+}
+/** The ONE band table (D-4): the panel sliders and BOTH clamp sites (app
+ *  setter, engine setter) read min/max/step/precision here. The tip-alpha
+ *  bands never overlap (low ≤ 0.04 < 0.05 ≤ high), so the gather's
+ *  smoothstep(lo, hi) edges stay ordered no matter what the panel commits. */
+export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
+  filmScale: { min: 0.2, max: 2, step: 0.01, precision: 2 },
+  reliefUnits: { min: 5, max: 60, step: 1, precision: 0 },
+  shadeLift: { min: 0, max: 1.2, step: 0.01, precision: 2 },
+  cavity: { min: 0, max: 0.15, step: 0.005, precision: 3 },
+  gloss: { min: 0, max: 0.15, step: 0.005, precision: 3 },
+  paperDepth: { min: 0, max: 1, step: 0.01, precision: 2 },
+  bodyGrain: { min: 0, max: 0.5, step: 0.01, precision: 2 },
+  alongStretch: { min: 20, max: 400, step: 5, precision: 0 },
+  alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
+  alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
+};
+
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */
 export const BRISTLE_STREAK = 0.9;
 /** §4.3 `paint.streakLength` — the dash wavelength along the stroke, in CSS px (18). */

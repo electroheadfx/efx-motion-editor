@@ -44,12 +44,15 @@ import {
 import {
   BRUSH_PRESETS,
   DEFAULT_MEDIUM_ID,
+  DEFAULT_SOLID_TUNING,
+  SOLID_TUNING_BANDS,
   brushGroupOf,
   isTexturedBristleResponse,
   mediumById,
   resolveMask,
   type MediumId,
   type MediumParamKey,
+  type SolidTuning,
 } from '@efxlab/efx-watercolor';
 import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
 import { libraryRowFor, resolveCatalogTip } from '../../../stores/aquarelleBrushCatalog';
@@ -291,6 +294,38 @@ export const aquarelleSelectedTextureId = signal<string | null>(null);
  * Compare-then-write, like every other selection signal.
  */
 export const aquarelleSelectedMediumId = signal<MediumId | null>(INITIAL_MEDIUM_ID);
+
+/**
+ * quick 261207-hnq (D-5): the Solid Bristle tuning — session memory exactly
+ * like the watercolor multipliers. Initialised from a COPY of
+ * DEFAULT_SOLID_TUNING; no brush or tool switch (selectAquarelleTip /
+ * selectAquarellePaintTool / the response restore) ever writes it, so a tuned
+ * value survives crossings, and the shared defaults bag stays recoverable for
+ * a later bake (this quick is live-only, D-7).
+ */
+export const aquarelleSolidTuning = signal<SolidTuning>({ ...DEFAULT_SOLID_TUNING });
+
+/**
+ * quick 261207-hnq (D-4/T-01): the ONE app-side tuning setter. Every provided
+ * key is finite-guarded and clamped to SOLID_TUNING_BANDS, and the signal is
+ * reassigned only when a value actually changed (compare-then-write, lazy
+ * copy — an unchanged commit never wakes subscribers or allocates).
+ */
+export function setAquarelleSolidTuning(partial: Partial<SolidTuning>): void {
+  const current = aquarelleSolidTuning.peek();
+  let resolved: SolidTuning | null = null;
+  for (const key of Object.keys(SOLID_TUNING_BANDS) as (keyof SolidTuning)[]) {
+    const proposal = partial[key];
+    if (proposal === undefined || !Number.isFinite(proposal)) continue;
+    const band = SOLID_TUNING_BANDS[key];
+    const clamped = Math.max(band.min, Math.min(band.max, proposal));
+    if (clamped === current[key]) continue;
+    if (resolved === null) resolved = { ...current };
+    resolved[key] = clamped;
+  }
+  if (resolved === null) return;
+  aquarelleSolidTuning.value = resolved;
+}
 
 /**
  * Phase 64 (D-04): apply a whole medium record to the live bag in ONE spread

@@ -31,11 +31,14 @@ import {
   BRISTLE_STREAK_LENGTH,
   BRISTLE_STREAK_SHARE,
   BRISTLE_TAKEOFF_SHIFT,
+  DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
   SOLID_TIP_ALPHA_HI,
   SOLID_TIP_ALPHA_LO,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
+  SOLID_TUNING_BANDS,
+  type SolidTuning,
   bristleContactPressure,
   bristleCount,
   bristleSampleScale,
@@ -661,6 +664,9 @@ export class WatercolorEngine {
   private paperOrigin: [number, number] = [0, 0];   // where the sheet sits in the paper's field (texels)
   // Phase 64: the emboss light, in degrees (converted at drawDisplay). Render-only.
   private light: LightSettings = { ...DEFAULT_LIGHT };
+  // quick 261207-hnq: the Solid Bristle tuning bag — render-only, spread-copied
+  // from the shared defaults so a session's tuning can never mutate them.
+  private solidTuning: SolidTuning = { ...DEFAULT_SOLID_TUNING };
   // reference image: shown under the paint on screen only, never exported
   private ref: { tex: WebGLTexture; aspect: number; src: HTMLCanvasElement } | null = null;
   private refRect: RefRect = { x: 0, y: 0, w: 1, h: 1 };
@@ -2357,6 +2363,32 @@ export class WatercolorEngine {
 
   /** The current emboss light state (Phase 64). A copy: callers cannot mutate the engine. */
   getLight(): LightSettings { return { ...this.light }; }
+
+  /**
+   * quick 261207-hnq (D-6): the Solid Bristle tuning bag. Render-only, like
+   * the light: every provided key is finite-guarded and clamped to
+   * SOLID_TUNING_BANDS, a field the caller omits is left alone, an unchanged
+   * proposal writes nothing, and redraw() (dirtyAll + schedule) fires only
+   * when a value actually changed — the per-frame caller proposing the same
+   * bag is free (T-261207-hnq-02). Params, the pigment and the thickness
+   * field are never touched, and the shared defaults are never mutated.
+   */
+  setSolidTuning(next: Partial<SolidTuning>) {
+    // Compare-then-write with a LAZY copy: the no-op path allocates nothing.
+    let resolved: SolidTuning | null = null;
+    for (const key of Object.keys(SOLID_TUNING_BANDS) as (keyof SolidTuning)[]) {
+      const proposal = next[key];
+      if (proposal === undefined || !Number.isFinite(proposal)) continue;
+      const band = SOLID_TUNING_BANDS[key];
+      const clamped = clamp(proposal, band.min, band.max);
+      if (clamped === this.solidTuning[key]) continue;
+      if (resolved === null) resolved = { ...this.solidTuning };
+      resolved[key] = clamped;
+    }
+    if (resolved === null) return;
+    this.solidTuning = resolved;
+    this.redraw();
+  }
 
   /**
    * 64-21: pin the sheet seed (null = roll one per sheet, the pre-64-21 law).
@@ -5472,6 +5504,9 @@ export class WatercolorEngine {
       // to 0 — erase never paints a surface.
       gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));
       gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE);
+      // quick 261207-hnq: the Medium panel's tuning bag — the surface law's
+      // live values (film scale today; the full ten-row set in task 2).
+      gl.uniform1f(p.u.uSolidFilmScale!, this.solidTuning.filmScale);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.
