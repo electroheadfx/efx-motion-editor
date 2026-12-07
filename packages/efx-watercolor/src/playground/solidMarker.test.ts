@@ -913,13 +913,13 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, 'uniform sampler2D uPaper;')
     expectContains(surface, 'uniform float uSolidToothLo;')
     expectContains(surface, 'uniform float uSolidToothHi;')
-    // 2026-12-07 (the artist's rulings): the surface sampler stamps the WHOLE
-    // tip per dab — resampled to the brush size and oriented in the BRUSH's
-    // own frame (`uAxis`, which follows the stroke direction in the 'follow'
-    // rotation mode); only the recorded uTipRotation adds on top. One contact
-    // law: the Medium panel's tip-alpha pair.
+    // 2026-12-07 (the artist's ruling): the surface sampler stamps the WHOLE
+    // tip per dab in the DOCUMENT frame — upright (the mask's height runs top
+    // to bottom), centred on the dab, never turned by the 'follow' response
+    // angle or the stroke direction; only the recorded uTipRotation turns the
+    // chip. One contact law: the Medium panel's tip-alpha pair.
     for (const token of [
-      'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;',
+      'vec2 q = vec2(p.x, -p.y) / uRadius;',
       'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);',
       'float t = texture(uTip, suv).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
@@ -929,12 +929,11 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
     expectNotContains(surface, 'float th = uRough * 0.45;')
-    // The chip is stamped at the brush position, not a ribbon: the surface
-    // tipMask body reads no stroke-anchored frame, no curvature, no
-    // along-stretch and no seed. Slice the body BEFORE asserting the
-    // negatives — the gather body legitimately keeps uDisplaceSeed for the
-    // Fibers displacement, and the uniforms stay declared for the non-surface
-    // arms.
+    // The chip is an image at the brush position, not a ribbon: the surface
+    // tipMask body reads no stroke frame, no curvature, no along-stretch and
+    // no seed. Slice the body BEFORE asserting the negatives — the gather
+    // body legitimately keeps uDisplaceSeed for the Fibers displacement, and
+    // the uniforms stay declared for the non-surface arms.
     const tipBody = sliceBetween(surface, 'float tipMask(vec2 uv){', 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
     expect(tipBody.length, 'the surface tipMask body slice must exist').toBeGreaterThan(0)
     expectNotContains(tipBody, 'uTipStrokeAxis')

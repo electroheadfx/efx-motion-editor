@@ -25,11 +25,11 @@
 //      `P.emboss * amount * RELIEF_GAIN * embossPress` verbatim.
 //   3. The dab line is untouched — the pressure-free law lives at conc, so
 //      the spacing / one-device-pixel compensation stays bit-identical.
-//   4. The surface sampler stamps the WHOLE tip per dab, resampled to the
-//      brush size and oriented in the brush-direction frame (uAxis; 2026-12-07):
-//      the tipMask body reads no stroke-anchored ribbon, no curvature, no
-//      along-stretch and no seed; the non-surface samplers keep their seeded
-//      phase and the Fibers displacement keeps uDisplaceSeed.
+//   4. The surface sampler stamps the WHOLE tip per dab, upright in the
+//      document frame (2026-12-07): the tipMask body reads no stroke frame,
+//      no curvature, no along-stretch and no seed; the non-surface samplers
+//      keep their seeded phase and the Fibers displacement keeps
+//      uDisplaceSeed.
 //   5. BRUSH_PRESETS' bristle-solid pins pressureSize 0, speedThin 0,
 //      pressureLink 0 and speedLink 0 — the footprint and contact gate
 //      already ignore pressure/speed; the conc gate completes the
@@ -132,25 +132,22 @@ describe('solid ink concentration is pressure-invariant (261206-q3u)', () => {
 // 4. shaders.ts: the deterministic surface phase, seeded non-surface arms
 // ---------------------------------------------------------------------------
 
-describe('the surface sampler stamps the whole chip in the brush-direction frame (2026-12-07)', () => {
+describe('the surface sampler stamps the whole tip upright in the document frame (2026-12-07)', () => {
   const SURFACE_END = 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);'
   const SEEDED_END = 'float wetAt(vec2 uv){'
 
-  it('stamps the whole chip at the dab — brush frame, no stroke-anchored ribbon, no seed', () => {
+  it('stamps the whole chip at the dab — no stroke frame, no curvature, no seed', () => {
     const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
-    // The dab's own uAxis frame: in the 'follow' rotation mode the chip turns
-    // with the stroke direction (the artist's ruling); the chip is resampled
-    // to the brush size.
-    expectContains(
-      surface,
-      'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;',
-    )
+    // Upright document frame: q.y positive is UP the screen, so the image's
+    // top row lands at the top of the dab.
+    expectContains(surface, 'vec2 q = vec2(p.x, -p.y) / uRadius;')
     expectContains(
       surface,
       'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);',
     )
     expectContains(surface, 'float t = texture(uTip, suv).r;')
-    // The removed ribbon's stroke-anchored sampling stays gone.
+    // The chip is an image at the brush position: neither the stroke
+    // direction nor its curvature may enter the sampling.
     expectNotContains(surface, 'uTipStrokeAxis')
     expectNotContains(surface, 'uTipCurvature')
     expectNotContains(surface, 'uTipAlongStretch')
@@ -169,9 +166,8 @@ describe('the surface sampler stamps the whole chip in the brush-direction frame
       const body = tipMaskBody(gather, SEEDED_END)
       expectContains(body, 'along * 0.5 + 0.5 + fract(uDisplaceSeed.y * 0.0773)')
       expectContains(body, 'acrossX * 0.5 + 0.5 + (fract(uDisplaceSeed.x * 0.1131) - 0.5) * 0.10')
-      // The surface contact law never leaks into the other arms (the dab
-      // FRAME is deliberately the same shipped uAxis mapping).
-      expectNotContains(body, 'smoothstep(uTipAlphaLo, uTipAlphaHi, t)')
+      // The surface stamp never leaks into the other arms.
+      expectNotContains(body, 'vec2 q = vec2(p.x, -p.y) / uRadius;')
     }
   })
 
