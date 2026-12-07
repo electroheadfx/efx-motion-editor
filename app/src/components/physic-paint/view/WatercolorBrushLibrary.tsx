@@ -12,10 +12,11 @@
 //     project import.
 //   · the TEXTURE — an optional mask that replaces the footprint and
 //     nothing else. The Tips brush section that CLOSES the library
-//     holds that axis: the WatercolorTextureStrip row (Default first —
-//     the response's own tip — then the project imports, each chip
-//     painting the engine's real grayscale mask) plus the import
-//     control, below the response sections (2026-11-27 artist's ruling).
+//     holds that axis, below the response sections (2026-11-27
+//     artist's ruling): the import control leads (2026-12-07), then
+//     the WatercolorTextureStrip row (Default first — the response's
+//     own tip — then the project imports, each chip painting the
+//     engine's real grayscale mask).
 //
 //  The texture row also owns the import controls: one import button
 //  plus a hidden PNG/JPEG file input. An import selects on arrival:
@@ -312,7 +313,15 @@ function BrushSection(props: {
  * 2-column track set (the CSS contract the card rules were written against)
  * while the texture row and the section span both columns.
  */
-export function WatercolorBrushLibrary() {
+export function WatercolorBrushLibrary(props: {
+  /**
+   * 2026-12-07: the sidebar Brush tab passes its Settings entry point as
+   * children — it rides between the response grid and the User responses
+   * section. The floating brush modal passes nothing; the entry point
+   * belongs to the tab.
+   */
+  children?: ComponentChildren;
+} = {}) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
   // per render, and no signal is written from this body.
   const selectedTipId = aquarelleSelectedTipId.value;
@@ -347,6 +356,14 @@ export function WatercolorBrushLibrary() {
           ))}
         </BrushSection>
       ))}
+      {props.children ? (
+        <div
+          data-testid="watercolor-brush-library-settings"
+          style={{ gridColumn: '1 / -1' }}
+        >
+          {props.children}
+        </div>
+      ) : null}
       {/* quick 261202-m70: the active tool's saved user responses sit between
           the response grid and the Tips brush section. */}
       <AquarelleUserResponsesSection />
@@ -382,8 +399,8 @@ export function WatercolorBrushLibrary() {
             gap: '6px',
           }}
         >
-          <WatercolorTextureStrip />
           <WatercolorTextureImport />
+          <WatercolorTextureStrip />
         </div>
       </section>
     </div>

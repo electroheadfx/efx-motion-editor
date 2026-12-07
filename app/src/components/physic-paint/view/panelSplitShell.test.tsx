@@ -323,17 +323,35 @@ describe('panel split shell — Brush-tab watercolor arm', () => {
     // The component file stays on disk (I-01 home; not deleted by I-10).
     expect(() => readFileSync(resolve(__dirname, 'BrushesDocker.tsx'), 'utf8')).not.toThrow();
 
-    // Order: the catalog (ending in its Import tip row) leads; the Settings
-    // button is the LAST child.
+    // 2026-12-07: the catalog leads; the Settings entry point rides inside it
+    // as `settingsEntry`, between the response grid and the User responses
+    // section — never at the bottom of the tab body.
     const wrapperAt = brushTabSource.indexOf('physics-paint-brush-tab-body');
     const libraryAt = brushTabSource.indexOf('<WatercolorBrushLibrary');
     const settingsButtonAt = brushTabSource.indexOf('data-testid="brush-tab-open-settings"');
     expect(wrapperAt, 'the tab body wrapper exists').toBeGreaterThan(-1);
     expect(libraryAt, 'the catalog mounts').toBeGreaterThan(wrapperAt);
-    expect(settingsButtonAt, 'the Settings button follows the catalog').toBeGreaterThan(libraryAt);
+    expect(settingsButtonAt, 'the Settings button rides inside the catalog mount').toBeGreaterThan(
+      libraryAt,
+    );
     expect(brushTabSource, 'the button opens the Settings sheet').toContain(
       'setAquarelleSettingsModalOpen(true)',
     );
+
+    const librarySource = readFileSync(
+      resolve(__dirname, 'WatercolorBrushLibrary.tsx'),
+      'utf8',
+    );
+    const slotAt = librarySource.indexOf('data-testid="watercolor-brush-library-settings"');
+    const userSectionAt = librarySource.indexOf('<AquarelleUserResponsesSection');
+    expect(slotAt, 'the Settings slot renders').toBeGreaterThan(-1);
+    expect(userSectionAt, 'the User responses section still mounts').toBeGreaterThan(-1);
+    expect(slotAt, 'Settings sits above the User responses section').toBeLessThan(userSectionAt);
+    const importAt = librarySource.indexOf('<WatercolorTextureImport');
+    const stripAt = librarySource.indexOf('<WatercolorTextureStrip');
+    expect(importAt, 'the Import tip control mounts').toBeGreaterThan(-1);
+    expect(stripAt, 'the texture strip mounts').toBeGreaterThan(-1);
+    expect(importAt, 'Import tip leads its Tips brush section').toBeLessThan(stripAt);
 
     const settingsTabSource = readFileSync(
       resolve(__dirname, 'RightPanelSettingsTab.tsx'),
