@@ -23,6 +23,13 @@ import { RightPanelLightTab } from './RightPanelLightTab';
 import { RightPanelPaperTab } from './RightPanelPaperTab';
 import { RightPanelTrackTab } from './RightPanelTrackTab';
 import { RightPanelOnionTab, RightPanelMotionTab } from './RightPanelOnionMotionTabs';
+import {
+  detachRightPanelTab,
+  detachedRightPanelTab,
+  exceedsTabDetachThreshold,
+  type RightPanelTabGroup,
+  type RightPanelTabId,
+} from './rightPanelTabDetach';
 import type { StudioBackgroundMode } from '../engine/physicsPaintStudioSettings';
 import type { LightSettings } from '@efxlab/efx-watercolor';
 
@@ -122,6 +129,20 @@ const MIN_PANE_SPLIT = 15;
 const DEFAULT_SHARE_SUM = 361.25 + 213 + 272;
 const DEFAULT_BRUSH_SPLIT = (361.25 / DEFAULT_SHARE_SUM) * 100;
 const DEFAULT_TOOL_SPLIT = (213 / DEFAULT_SHARE_SUM) * 100;
+
+/**
+ * quick 261207-h1u — the in-flight drag on a tab button. A press records its
+ * origin; moving past TAB_DETACH_THRESHOLD_PX detaches that tab's content into
+ * the floating sheet and the button leaves its row. Below the threshold the
+ * press stays a plain click (we never preventDefault pointerdown).
+ */
+interface TabDetachDragState {
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly group: RightPanelTabGroup;
+  readonly tab: RightPanelTabId;
+}
 
 const TOP_PANE_TAB_LABELS: Readonly<
   Record<'color' | 'brush' | 'paper' | 'light', string>
@@ -229,11 +250,23 @@ export function PhysicsPaintRightPanel({
   const topPaneTabs = ['color', 'brush', 'paper', 'light'] as ReadonlyArray<
     'color' | 'brush' | 'paper' | 'light'
   >;
+  // quick 261207-h1u (D-h1u-04): the detached tab is MASKED out of its row
+  // and the row falls back to its first remaining tab; the STORED selection
+  // below is never rewritten by detach, so closing the sheet re-activates the
+  // restored tab. 38-11 signal-bypasses-memo: this render-body read
+  // subscribes the memoized panel to detach bumps (rare, gesture-driven).
+  const detachedTab = detachedRightPanelTab.value;
+  const visibleTopPaneTabs = topPaneTabs.filter(
+    (tab) => detachedTab === null || detachedTab.group !== 'top' || detachedTab.tab !== tab,
+  );
   // A stale tab id can never be selected: the union only holds live tabs, and
   // the tab is component-local state (never persisted) — no migration needed.
   const [topPaneTab, setTopPaneTab] =
     useState<'color' | 'brush' | 'paper' | 'light'>('color');
-  const effectiveTopPaneTab: 'color' | 'brush' | 'paper' | 'light' = topPaneTab;
+  const effectiveTopPaneTab: 'color' | 'brush' | 'paper' | 'light' =
+    detachedTab !== null && detachedTab.group === 'top' && detachedTab.tab === topPaneTab
+      ? visibleTopPaneTabs[0]
+      : topPaneTab;
   // Scripts is the FIRST tab of its group and default-open (36.15-11, UAT
   // Gap G-4).
   const [optionsTab, setOptionsTab] = useState<'scripts' | 'onion' | 'motion'>('scripts');
@@ -266,6 +299,55 @@ export function PhysicsPaintRightPanel({
   const [toolSplit, setToolSplit] = useState(DEFAULT_TOOL_SPLIT);
   const paneLayoutRef = useRef<HTMLDivElement>(null);
   const activePaneResizeCleanupRef = useRef<(() => void) | null>(null);
+  // quick 261207-h1u: the in-flight tab-button drag. Event handlers only —
+  // the detach store write happens on the move past the threshold (rule 6).
+  const tabDetachDragRef = useRef<TabDetachDragState | null>(null);
+  // A detach drag suppresses the click the browser synthesizes on release, so
+  // dragging an INACTIVE tab never moves the stored selection (D-h1u-04).
+  const suppressTabDetachClickRef = useRef(false);
+
+  const beginTabDetachDrag = (event: PointerEvent, group: RightPanelTabGroup, tab: RightPanelTabId) => {
+    if (event.button !== 0) return;
+    suppressTabDetachClickRef.current = false;
+    tabDetachDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      group,
+      tab,
+    };
+    // No preventDefault: the below-threshold press must still fire the click
+    // that switches tabs (D-h1u-01). Capture keeps move/up on this button.
+    (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  };
+
+  const moveTabDetachDrag = (event: PointerEvent) => {
+    const drag = tabDetachDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!exceedsTabDetachThreshold(event.clientX - drag.startX, event.clientY - drag.startY)) return;
+    suppressTabDetachClickRef.current = true;
+    tabDetachDragRef.current = null;
+    detachRightPanelTab({ group: drag.group, tab: drag.tab });
+  };
+
+  const endTabDetachDrag = () => {
+    tabDetachDragRef.current = null;
+  };
+
+  /** The four pointer props every tab button spreads (plus the one-shot click
+   *  suppressor that keeps a detach drag from also switching the tab). */
+  const tabDetachHandlers = (group: RightPanelTabGroup, tab: RightPanelTabId) => ({
+    onPointerDown: (event: PointerEvent) => beginTabDetachDrag(event, group, tab),
+    onPointerMove: moveTabDetachDrag,
+    onPointerUp: endTabDetachDrag,
+    onPointerCancel: endTabDetachDrag,
+    onClickCapture: (event: MouseEvent) => {
+      if (!suppressTabDetachClickRef.current) return;
+      suppressTabDetachClickRef.current = false;
+      event.stopPropagation();
+      event.preventDefault();
+    },
+  });
 
   // Scripts is default-open: run the same project scripts folder scan that
   // clicking the Scripts tab performs (36.15-11, UAT Gap G-4).
@@ -321,7 +403,7 @@ export function PhysicsPaintRightPanel({
       >
         <div class="physics-paint-right-pane physics-paint-right-pane-primary">
           <div class="physics-paint-options-tabs physics-paint-options-tabs-top" role="tablist" aria-label="Top pane panels">
-            {topPaneTabs.map((tab) => (
+            {visibleTopPaneTabs.map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -329,6 +411,7 @@ export function PhysicsPaintRightPanel({
                 role="tab"
                 aria-selected={effectiveTopPaneTab === tab}
                 onClick={() => setTopPaneTab(tab)}
+                {...tabDetachHandlers('top', tab)}
               >
                 {TOP_PANE_TAB_LABELS[tab]}
               </button>

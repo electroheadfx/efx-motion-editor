@@ -15,6 +15,7 @@ import { PhysicsPaintTextureMenu } from './PhysicsPaintTextureMenu';
 import { PhysicsPaintTextureModal } from './PhysicsPaintTextureModal';
 import { PhysicsPaintSettingsModal } from './PhysicsPaintSettingsModal';
 import { PhysicsPaintMemoryModal } from './PhysicsPaintMemoryModal';
+import { PhysicsPaintDetachedTabModal } from './PhysicsPaintDetachedTabModal';
 import { PhysicsPaintShortcutsModal } from './PhysicsPaintShortcutsModal';
 import { PhysicsPaintRailMotionModal } from './PhysicsPaintRailMotionModal';
 import type { RailMotionDialogBundle } from './physicsPaintKeyRailPresentation';
@@ -650,6 +651,10 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               Memory tab) — same canvas-region seat and picker step-aside as
               the Settings sheet; it self-hides on its signal. */}
           {!pickerOpen ? <PhysicsPaintMemoryModal section={memoryModal?.section} /> : null}
+          {/* quick 261207-h1u: the detached right-panel-tab sheet — the sheet
+              family's seventh seat. It rides the same canvas-region seat and
+              picker step-aside; it self-hides on the detach store signal. */}
+          {!pickerOpen ? <PhysicsPaintDetachedTabModal panel={rightPanel} /> : null}
           {/* 261107-qgj: the floating Motion modal — the fourth sheet of the
               shared stack, riding the same canvas-region seat and picker
               step-aside. It self-hides on its signal; no `.value` read here. */}
