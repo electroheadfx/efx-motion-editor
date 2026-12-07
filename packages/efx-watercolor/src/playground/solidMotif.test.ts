@@ -136,15 +136,18 @@ describe('the surface sampler stamps the whole tip upright in the document frame
   const SURFACE_END = 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);'
   const SEEDED_END = 'float wetAt(vec2 uv){'
 
-  it('samples the whole chip as a canvas texture — no dab anchor, no stroke frame, no seed', () => {
+  it('stamps the whole chip at the dab — no stroke frame, no curvature, no seed', () => {
     const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
-    // One whole chip every uTipTilePx of the document, upright: the image's
-    // top row (t = 1 after the row-flipped upload) stays on top of the screen.
-    expectContains(surface, 'vec2 anchor = vec2(uv.x * uSheet.x, uv.y * uSheet.y) / max(uTipTilePx, 1e-3);')
-    expectContains(surface, 'float t = texture(uTip, vec2(fract(rq.x), 1.0 - fract(rq.y))).r;')
-    // The texture is fixed to the CANVAS: neither the dab (uPoint), the
-    // stroke direction nor its curvature may enter the sampling.
-    expectNotContains(surface, 'uPoint')
+    // Upright document frame: q.y positive is UP the screen, so the image's
+    // top row lands at the top of the dab.
+    expectContains(surface, 'vec2 q = vec2(p.x, -p.y) / uRadius;')
+    expectContains(
+      surface,
+      'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);',
+    )
+    expectContains(surface, 'float t = texture(uTip, suv).r;')
+    // The chip is an image at the brush position: neither the stroke
+    // direction nor its curvature may enter the sampling.
     expectNotContains(surface, 'uTipStrokeAxis')
     expectNotContains(surface, 'uTipCurvature')
     expectNotContains(surface, 'uTipAlongStretch')
@@ -153,8 +156,8 @@ describe('the surface sampler stamps the whole tip upright in the document frame
 
   it('keeps the recorded rotation law and the one contact threshold', () => {
     const surface = tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
-    // Only the recorded integer rotation turns the lattice, in document space.
-    expectContains(surface, 'vec2 rq = vec2(anchor.x * cos(a) - anchor.y * sin(a), anchor.x * sin(a) + anchor.y * cos(a));')
+    // Only the recorded integer rotation turns the chip, around the dab centre.
+    expectContains(surface, 'vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));')
     expectContains(surface, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
   })
 
