@@ -126,9 +126,9 @@ None — every routing arm renders the real component; no TODO/FIXME/placeholder
 
 None beyond the plan's threat model; no new network, auth, file-access, or schema surface.
 
-## User UAT (pending — user-side, live)
+## User UAT (APPROVED 2026-12-07 — user-side, live)
 
-Not yet validated live; automated gates never mark this done:
+Validated live by the user on 2026-12-07 — approved across all four checks:
 1. Drag Color / Brush / Paper / Light — each leaves the top row, floats in the sheet, restores on X and on Escape (front-only with another sheet open).
 2. Drag Paint / Track / Audio and a selected Background option tab — Background hides while detached and returns at close only while a Bg clip is still selected.
 3. Drag Scripts / Onion / Motion — Scripts floats as its whole panel; Onion/Motion route correctly.
@@ -139,4 +139,4 @@ Not yet validated live; automated gates never mark this done:
 - [x] Created files exist: `rightPanelTabDetach.ts`, `rightPanelTabDetach.test.ts`, `PhysicsPaintDetachedTabModal.tsx`
 - [x] Commits are ancestors of HEAD: 77e772f13, d8028e92a, 1e240fc6a
 - [x] Scoped gates green (7 files / 94 tests), typecheck clean, source pins intact
-- [x] UAT recorded as pending (never marked done)
+- [x] UAT APPROVED live 2026-12-07 (user)
