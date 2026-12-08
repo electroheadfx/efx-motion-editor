@@ -383,10 +383,43 @@ export interface SolidTuning {
   alongStretch: number;
   alphaLo: number;
   alphaHi: number;
+  /** 2026-12-08: the non-study tip's along-stroke REPETITION multiplier
+   *  (0..200, default 0 — the artist's definition of Sampling: raise it and
+   *  the chip repeats more often down the stroke, ~4x faster at 200). The
+   *  chip itself is never stretched or phase-shifted per dab. */
+  tipSample: number;
+  /** 2026-12-08: the non-study tip's MOTION blur (0..500; 0 = off) — seven
+   *  MAX-combined taps along the cumulative stroke ARC, so the smear follows
+   *  any curve and streaks the stamp instead of fading it. */
+  tipMotionBlur: number;
 }
 /** The stroke-anchored tip's along-stretch (the former engine-local
  *  TIP_ALONG_STRETCH): the sampler's lane length in tip-space units. */
 export const SOLID_ALONG_STRETCH = 150;
+/** The non-study tip sampler's shipped state: Sampling 0 (one chip per
+ *  diameter; raising it multiplies the chip's along-stroke repetition),
+ *  Motion blur 0. The Render tab's rows adjust both live. */
+export const SOLID_TIP_SAMPLE = 0;
+export const SOLID_TIP_MOTION_BLUR = 0;
+/** The Sampling row's internal ceiling (2026-12-08, the artist's order: the
+ *  trace only turns continuous at very high repetition). The panel slider
+ *  rides a 0..100 exponential curve onto 0..this. */
+export const SOLID_TIP_SAMPLE_MAX = 5000;
+export const SOLID_TIP_SAMPLE_UI_MAX = 100;
+/** The panel's 0..100 slider → the internal repetition value: pure
+ *  exponential (~1 at the first step, SOLID_TIP_SAMPLE_MAX at the top,
+ *  exactly 0 at 0 = the shipped cadence). */
+export function solidTipSampleFromUi(ui: number): number {
+  if (!Number.isFinite(ui) || ui <= 0) return 0;
+  const clamped = Math.min(ui, SOLID_TIP_SAMPLE_UI_MAX);
+  return Math.round(Math.exp((clamped / SOLID_TIP_SAMPLE_UI_MAX) * Math.log(SOLID_TIP_SAMPLE_MAX)));
+}
+/** The inverse: an internal value → the slider position (0..100, rounded). */
+export function solidTipSampleToUi(internal: number): number {
+  if (!Number.isFinite(internal) || internal <= 1) return 0;
+  const clamped = Math.min(internal, SOLID_TIP_SAMPLE_MAX);
+  return Math.round((Math.log(clamped) / Math.log(SOLID_TIP_SAMPLE_MAX)) * SOLID_TIP_SAMPLE_UI_MAX);
+}
 /** The shipped defaults — one key per tuning row, each the calibration
  *  constant above. Frozen: callers copy before mutating (the engine bag and
  *  the app signal both start from a spread copy). */
@@ -401,6 +434,8 @@ export const DEFAULT_SOLID_TUNING: SolidTuning = Object.freeze({
   alongStretch: SOLID_ALONG_STRETCH,
   alphaLo: SOLID_TIP_ALPHA_LO,
   alphaHi: SOLID_TIP_ALPHA_HI,
+  tipSample: SOLID_TIP_SAMPLE,
+  tipMotionBlur: SOLID_TIP_MOTION_BLUR,
 });
 export interface SolidTuningBand {
   min: number;
@@ -423,6 +458,14 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   alongStretch: { min: 20, max: 400, step: 5, precision: 0 },
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
+  // The sampler rows sit AT their minimum by default (0 = shipped).
+  // 2026-12-08 (artist): Sampling multiplies the chip's along repetition and
+  // its panel slider is 0..100 exponential onto this 0..5000 band — the
+  // trace turns continuous only at the top. The normal Blur row is retired;
+  // Motion blur reaches 500 (its seven max taps streak the stamp, no
+  // average, no fade).
+  tipSample: { min: 0, max: SOLID_TIP_SAMPLE_MAX, step: 1, precision: 0 },
+  tipMotionBlur: { min: 0, max: 500, step: 1, precision: 0 },
 };
 
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */

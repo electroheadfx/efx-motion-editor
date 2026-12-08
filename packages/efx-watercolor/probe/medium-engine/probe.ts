@@ -1973,6 +1973,29 @@ function straightLine(y: number): readonly AquarellePoint[] {
   ]
 }
 
+/** 2026-12-08 (the curve UAT): the same span bent into a circular arc, so a
+ *  sampler can be photographed on a curved stroke. Bend 0 returns the straight
+ *  three-point line byte-identically; 100 is a half circle whose ends stay on
+ *  the line's own endpoints. 65 points give the tracer a smooth curve. */
+function curvedLine(y: number, bend: number): readonly AquarellePoint[] {
+  if (bend <= 0) return straightLine(y)
+  const k = bend / 100
+  const span = LINE_X1 - LINE_X0
+  const cx = (LINE_X0 + LINE_X1) / 2
+  const r = span / 2
+  const pts: AquarellePoint[] = []
+  const n = 64
+  for (let i = 0; i <= n; i += 1) {
+    const t = i / n
+    const sx = LINE_X0 + span * t
+    const th = Math.PI * (1 - t)
+    const ax = cx + r * Math.cos(th)
+    const ay = y - r * 0.9 * Math.sin(th)
+    pts.push({ x: sx + (ax - sx) * k, y: y + (ay - y) * k, p: 0.75, tx: 0, ty: 0, tw: 0 })
+  }
+  return pts
+}
+
 /** The understory's ONE sweep: two points (one spread tick over the profile
  *  window), both endpoints outside the 0.25..0.75 profile window, stamped at
  *  the lightest touch so the mobile film stays faint. */
@@ -9750,7 +9773,7 @@ function bristleTipScript(
   return [
     {
       color: LINE_COLOR,
-      points: straightLine(LINE_Y),
+      points: curvedLine(LINE_Y, readCurve()),
       mutationId: LINE_MUTATION_ID,
       ...brushEntry,
       params,
@@ -9836,6 +9859,20 @@ function readTipLaw(): 'shipped' | 'anchored' {
   return raw === 'anchored' ? 'anchored' : 'shipped'
 }
 
+/** 2026-12-08 (the curve UAT): `--curve <0..100>` bends the bristle-tip
+ *  scene's stroke into a circular arc. Absent / 0 keeps the exact straight
+ *  three-point line; 100 is a half circle whose ends stay on the line's own
+ *  endpoints. bristle-tip only; rides the page query as `curve`. */
+function readCurve(): number {
+  const raw = new URLSearchParams(location.search).get('curve')
+  if (raw === null || raw === '') return 0
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value > 100) {
+    throw new Error(`invalid curve "${raw}" (expected 0..100)`)
+  }
+  return value
+}
+
 /** quick 261203-h8x: the `--tip-mult` operand. Absent means the shipped bag
  *  (per-stroke tip multiplier 1). The value divides the dab spacing in
  *  `buildBrushForStroke`, so 0.15 reproduces spike 008's ~47 px cadence. */
@@ -9847,6 +9884,33 @@ function readTipMult(): number | undefined {
     throw new Error(`invalid tipMult "${raw}" (expected a positive number)`)
   }
   return value
+}
+
+/** 2026-12-07 (the Render tab's live sampler rows): `--tip-sample` /
+ *  `--tip-motion-blur`. Absent means the engine's shipped defaults (0), so
+ *  every existing capture keeps its exact bytes; a present operand must be
+ *  finite and inside its tuning band or the capture refuses to paint
+ *  (2026-12-08: the normal Blur row is retired; Sampling multiplies the
+ *  chip's along-stroke repetition and keeps 200; Motion blur reaches 500).
+ *  bristle-tip only. */
+function readTipTuning(): {
+  readonly tipSample?: number
+  readonly tipMotionBlur?: number
+} {
+  const params = new URLSearchParams(location.search)
+  const read = (name: string, max: number): number | undefined => {
+    const raw = params.get(name)
+    if (raw === null || raw === '') return undefined
+    const value = Number(raw)
+    if (!Number.isFinite(value) || value < 0 || value > max) {
+      throw new Error(`invalid ${name} "${raw}" (expected 0..${max})`)
+    }
+    return value
+  }
+  return {
+    tipSample: read('tipSample', 5000),
+    tipMotionBlur: read('tipMotionBlur', 500),
+  }
 }
 
 /** quick 261206-bz1: the bundled-mask operand pair. run.mjs ships the app's
@@ -10118,6 +10182,9 @@ function bristleTipReport(
     tipLawMode: readTipLaw(),
     tipStrokeAnchored: brush.tipStrokeAnchored === true,
     tipMult: readTipMult() ?? null,
+    // 2026-12-07: echo the three live sampler operands, so a capture can
+    // never claim a tuning it did not travel with.
+    tipTuning: readTipTuning(),
     tipDabSpacingPx: round2(spacingPx),
     tipHalfWidthPx: census.halfWidthPx === null ? null : round2(census.halfWidthPx),
     tipAlongRuns: {
@@ -10927,6 +10994,14 @@ function run(
         controlScreenPairDiff: controlScreenPairDiffValue,
         directMarkerDigest,
         layerMarkerDigest,
+      }
+    }
+    // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
+    // the gather binds them. Absent operands write nothing (shipped look).
+    if (scenario === 'bristle-tip') {
+      const tuning = readTipTuning()
+      if (tuning.tipSample !== undefined || tuning.tipMotionBlur !== undefined) {
+        engine.setSolidTuning(tuning)
       }
     }
     script.forEach((entry, index) => {

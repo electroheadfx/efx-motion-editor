@@ -27,7 +27,13 @@
 //      the spacing / one-device-pixel compensation stays bit-identical.
 //   4. The surface study sampler is deterministic (no seed term) and gated to
 //      the Solid Bristle crops (uTipStudyRibbon; 2026-12-07); every other
-//      tip takes the shipped dab-space footprint law. The non-surface
+//      tip samples in the same local stroke frame on the cumulative arc
+//      (2026-12-08, the curve fix) with the two LIVE sampler rows
+//      (uTipSample = along-repeat multiplier, default 0 — the artist's
+//      definition: Sampling multiplies the chip's repetition, never a
+//      stretch; uTipMotionBlur = arc smear, default 0; the normal Blur row
+//      is retired) and the UPRIGHT mapping (chip X across, Y along the arc,
+//      the recorded uTipRotation applied through tipTap). The non-surface
 //      samplers keep their seeded phase and the Fibers displacement keeps
 //      uDisplaceSeed.
 //   5. BRUSH_PRESETS' bristle-solid pins pressureSize 0, speedThin 0,
@@ -162,13 +168,42 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     expectContains(surface, 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);')
   })
 
-  it('gives every other tip the shipped dab-space footprint law', () => {
+  it('gives every other tip the ARC-anchored stroke-frame law with the two live sampler rows', () => {
     const surface = BRISTLE_GATHER_SURFACE
-    // Past the gated study return: the byte-identical shipped footprint law,
-    // so a Wootha chip paints its whole profile across the brush, turning
-    // with the stroke direction (the dab's own uAxis frame).
-    expectContains(surface, 'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;')
-    expectContains(surface, 'vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);')
+    // 2026-12-08 (the curve fix): past the gated study return every non-study
+    // tip samples in the SAME local stroke frame on the cumulative arc — the
+    // dab-frame sampler juts across the width on curves. Sampling multiplies
+    // the chip's along-stroke repetition (the artist's definition; 0 = the
+    // one-diameter cadence, 5000 internal = continuous paint); Motion blur
+    // is seven MAX taps along the arc in half-widths. The recorded
+    // uTipRotation applies inside tipTap (a constant per stroke never fans
+    // the lanes).
+    expectContains(surface, 'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;')
+    expectContains(surface, 'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;')
+    expectContains(surface, 'float alongPx = uAlongPx - qs.y * hw;')
+    // Sampling multiplies the along-stroke REPETITION (never a stretch): the
+    // one-chip-per-diameter cadence at 0, up to 76x faster at the 5000
+    // internal ceiling (the panel's 0..100 slider is exponential).
+    expectContains(surface, 'float repeatGain = 1.0 + clamp(uTipSample, 0.0, 5000.0) * 0.015;')
+    expectContains(surface, 'float u = (alongPx / hw) * repeatGain * 0.5 + 0.5;')
+    // The arc smear's PHYSICAL dose stays blur*0.005 half-widths whatever the
+    // sampling gain, so dU scales with it.
+    expectContains(surface, 'float dU = uTipMotionBlur * 0.0025 * repeatGain;')
+    // Orientation (UAT 2026-12-08, the artist's text tip): the chip keeps its
+    // strip orientation — X maps ACROSS the stroke, Y along the arc — through
+    // the one upright tipTap read; the pre-UAT along-X mapping is gone.
+    expectContains(surface, 'float tipTap(float across01, float along01, vec2 jitter){')
+    expectContains(surface, 'vec2 tq = vec2(across01 - 0.5, 0.5 - along01);')
+    // The recorded uTipRotation still applies, in that same tip space; a
+    // constant per stroke never fans the lanes.
+    expectContains(surface, 'tq = vec2(tq.x * cos(a) - tq.y * sin(a), tq.x * sin(a) + tq.y * cos(a));')
+    expectContains(surface, 'float t = tipTap(v, fract(u), sj);')
+    // The motion taps shift the ARC (u +- dU), never a dab-frame chord.
+    expectContains(surface, 'tipTap(v, fract(u + dU), sj)')
+    expectContains(surface, 'tipTap(v, fract(u - dU), sj)')
+    expectNotContains(surface, 'vec2(fract(u), v)')
+    expectContains(surface, 'step(1e-4, uTipMotionBlur));')
+    expectNotContains(surface, 'uTipBlur')
     expectContains(surface, 'float th = uRough * 0.45;')
     expectContains(surface, 'return smoothstep(th, th + 0.5, t2);')
   })

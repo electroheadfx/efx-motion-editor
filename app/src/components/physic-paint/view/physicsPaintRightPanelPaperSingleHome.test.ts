@@ -218,15 +218,28 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     const body = stripComments(lightTabSource);
     const groupAt = body.indexOf('data-testid="right-panel-light-group"');
     expect(groupAt, 'the Light option group must exist').toBeGreaterThan(-1);
-    // One option group labelled Light (D-06) — no second panel, no sheet.
-    expect(body, 'the group carries the Light label').toContain('>Light</span>');
-    for (const label of ['Azimuth', 'Elevation', 'Intensity']) {
+    // One option group labelled Render (2026-12-07: renamed from Light; the
+    // artist's two tip-sampler rows join the three light rows there).
+    expect(body, 'the group carries the Render label').toContain('>Render</span>');
+    for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Sampling', 'Motion blur']) {
       expect(body.indexOf(`label="${label}"`), `${label} row must sit in its group`).toBeGreaterThan(
         groupAt,
       );
     }
-    expect(body.match(/<SliderStepper\b/g) ?? [], 'exactly the three light rows').toHaveLength(3);
+    expect(
+      body.match(/<SliderStepper\b/g) ?? [],
+      'the three light rows + the two sampler rows',
+    ).toHaveLength(5);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
+    // 2026-12-07 (UAT): the two sampler rows sit in their own Brush & tip
+    // section — the Brush tab's RuleSectionHeader idiom — before Sampling.
+    expect(body, 'the sampler rows get their own section header').toContain(
+      '<RuleSectionHeader text="Brush & tip" />',
+    );
+    expect(
+      body.indexOf('Brush & tip'),
+      'the section header precedes the Sampling row',
+    ).toBeLessThan(body.indexOf('label="Sampling"'));
     // 2026-12-07: the rows left the Paper tab — paper is the picker alone.
     const paperBody = stripComments(paperTabSource);
     expect(paperBody, 'the paper tab keeps the picker').toMatch(/<PaperPicker\b/);
@@ -239,7 +252,10 @@ describe('64-09 / 2026-12-07 Light tab', () => {
   it('reads the document light with the package default — never a retyped triple', () => {
     const body = stripComments(lightTabSource);
     expect(lightTabSource, 'the default comes from the package').toContain(
-      "import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';",
+      "DEFAULT_LIGHT",
+    );
+    expect(lightTabSource, 'the default comes from the package').toContain(
+      "from '@efxlab/efx-watercolor'",
     );
     expect(body, 'the row value falls back to the package default').toContain(
       'props.light ?? DEFAULT_LIGHT',
@@ -294,8 +310,10 @@ describe('64-09 / 2026-12-07 Light tab', () => {
         `onChange={(value) => props.onLightChange?.({ ${field}: value })}`,
       );
     }
-    expect(body.match(/onCommit=\{/g) ?? [], 'exactly the three rows commit').toHaveLength(3);
-    expect(body.match(/onChange=\{/g) ?? [], 'exactly the three rows change').toHaveLength(3);
+    expect(body.match(/onCommit=\{/g) ?? [], 'exactly the three light rows commit').toHaveLength(3);
+    // 2026-12-07: the tip-sampler rows add per-move change handlers
+    // (2026-12-08: the normal Blur row is retired, so five decide).
+    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the two sampler rows change').toHaveLength(5);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
     // One-field patches only: the commit never rebuilds the triple.

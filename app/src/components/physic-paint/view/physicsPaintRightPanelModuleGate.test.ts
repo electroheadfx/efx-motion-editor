@@ -318,7 +318,7 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(panelSource, 'Color label stays').toContain("color: 'Color'");
     expect(panelSource, 'Brush label is back').toContain("brush: 'Brush'");
     expect(panelSource, 'the settings tab id is gone').not.toContain("settings: 'Settings'");
-    expect(panelSource, 'Light label').toContain("light: 'Light'");
+    expect(panelSource, 'Render label (2026-12-07: renamed from Light)').toContain("light: 'Render'");
     // 64-09 (D-06) made the tab `Paper/Light`; 2026-12-07 the light rows left,
     // so the label is `Paper` again.
     expect(panelSource, 'Paper label').toContain("paper: 'Paper'");
@@ -341,7 +341,10 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(lightTabBody, 'RightPanelLightTab mounts the three rows').toContain(
       'data-testid="right-panel-light-group"',
     );
-    expect(lightTabBody.match(/<SliderStepper\b/g) ?? [], 'exactly the three light rows').toHaveLength(3);
+    expect(
+      lightTabBody.match(/<SliderStepper\b/g) ?? [],
+      'the three light rows + the two tip-sampler rows',
+    ).toHaveLength(5);
   });
 
   it('2026-12-07: the Memory sheet is the panel tab’s ONLY replacement, opened from the rail', () => {

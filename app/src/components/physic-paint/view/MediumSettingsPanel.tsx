@@ -42,6 +42,11 @@ const ROW_LABELS: Record<keyof SolidTuning, string> = {
   alphaHi: 'Tip alpha high',
   paperDepth: 'Paper depth',
   bodyGrain: 'Body grain',
+  // 2026-12-07: the tip-sampler rows live in the Render (former Light) tab,
+  // not this panel — labeled here for the Record completeness only.
+  // 2026-12-08: the normal Blur row is retired on the artist's order.
+  tipSample: 'Sampling',
+  tipMotionBlur: 'Motion blur',
 };
 
 const SECTIONS: ReadonlyArray<{

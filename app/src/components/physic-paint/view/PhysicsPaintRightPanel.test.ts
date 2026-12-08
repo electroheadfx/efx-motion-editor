@@ -925,9 +925,10 @@ describe('Physics Paint Memory gauge (quick-261023-ors)', () => {
     // 261028-k03c D2: the Brush tab is back (261027-gh9g had retired it).
     // 261029-hy2: the Settings tab is retired — its content lives in the
     // floating Settings sheet opened from the Brush tab.
-    // 2026-12-07: Light is its own tab after Paper; Paper sheds the light
-    // rows and its label; the Memory tab moved to the floating sheet.
-    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper', 'Light']);
+    // 2026-12-07: Light is its own tab after Paper (renamed Render in round 3);
+    // Paper sheds the light rows and its label; the Memory tab moved to the
+    // floating sheet.
+    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper', 'Render']);
   });
 
   it('renders contextual scripts, the selected frame, then frame caches', () => {

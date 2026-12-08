@@ -129,7 +129,7 @@ const TAB_LABELS: Readonly<Record<RightPanelTabId, string>> = Object.freeze({
   color: 'Color',
   brush: 'Brush',
   paper: 'Paper',
-  light: 'Light',
+  light: 'Render',
   paint: 'Paint',
   track: 'Track',
   audio: 'Audio',

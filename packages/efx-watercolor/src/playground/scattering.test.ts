@@ -844,11 +844,16 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     expectContains(ENGINE_SOURCE, 'gl.uniform1f(p.u.uTipMix!, this.brush.textureId != null ? 1 : 0);')
     expectContains(ENGINE_SOURCE, 'gl.uniform1i(p.u.uTip!, g.bindTex(4, this.tipTexture(this.brush)));')
     // 2026-11-20 (the artist's ruling): the texture-space directional blur
-    // was the wrong tool and is REMOVED — the tip mask is one raw sample,
-    // exactly as before, so the high-end paint is untouched. The large-brush
-    // stepping is addressed on the sampling side (motion-vector supersampling),
-    // never by blurring the texture.
-    expectNotContains(SHADERS_SOURCE, 'uTipBlur')
+    // was the wrong tool for big-brush stepping and is REMOVED — the shared
+    // tip mask is one raw sample, exactly as before, so the high-end paint is
+    // untouched. The large-brush stepping is addressed on the sampling side
+    // (motion-vector supersampling), never by blurring the texture.
+    // 2026-12-07 (artist's ruling, round 3): the Solid Bristle SURFACE arm
+    // gained sampler rows (Sampling / Motion blur; both default 0) for its
+    // non-study tips. The shared/non-surface gathers stay one raw sample —
+    // scope the negative to them, not the file.
+    expectNotContains(BRISTLE_GATHER, 'uTipBlur')
+    expectNotContains(BRISTLE_GATHER_NEUTRAL, 'uTipBlur')
     expectContains(SHADERS_SOURCE, 'return smoothstep(th, th + 0.5, t);')
   })
 

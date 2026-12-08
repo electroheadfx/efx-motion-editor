@@ -41,6 +41,8 @@ interface SolidTuningShape {
   alongStretch: number
   alphaLo: number
   alphaHi: number
+  tipSample: number
+  tipMotionBlur: number
 }
 
 interface SolidTuningBand {
@@ -63,6 +65,10 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_BODY_GRAIN?: number
   SOLID_TIP_ALPHA_LO?: number
   SOLID_TIP_ALPHA_HI?: number
+  SOLID_TIP_SAMPLE_MAX?: number
+  SOLID_TIP_SAMPLE_UI_MAX?: number
+  solidTipSampleFromUi?: (ui: number) => number
+  solidTipSampleToUi?: (internal: number) => number
 }
 
 const SHADERS = shadersModule as unknown as {
@@ -75,7 +81,9 @@ const SHADERS = shadersModule as unknown as {
   BRISTLE_GATHER_SURFACE?: string
 }
 
-/** The ten tuning keys of the quick's scope (D-3), sorted. */
+/** The tuning keys: the quick's ten scope keys (D-3) plus the artist's two
+ *  Render-tab sampler rows (2026-12-07; 2026-12-08 the normal Blur row is
+ *  retired), sorted. */
 const TUNING_KEYS = [
   'alphaHi',
   'alphaLo',
@@ -87,6 +95,8 @@ const TUNING_KEYS = [
   'paperDepth',
   'reliefUnits',
   'shadeLift',
+  'tipMotionBlur',
+  'tipSample',
 ] as const
 
 /** The shipped look, written out — the defaults must reproduce it exactly. */
@@ -101,6 +111,8 @@ const SHIPPED_DEFAULTS: SolidTuningShape = {
   alongStretch: 150,
   alphaLo: 0.005,
   alphaHi: 0.22,
+  tipSample: 0,
+  tipMotionBlur: 0,
 }
 
 /** The exact band table (D-4): one source for the panel and both clamp sites. */
@@ -115,6 +127,14 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   alongStretch: { min: 20, max: 400, step: 5, precision: 0 },
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
+  // 2026-12-07: the Render-tab sampler rows live inside min <= default < max.
+  // 2026-12-08: Sampling (the chip's along-stroke repetition multiplier —
+  // the artist's definition; the stretch law smeared the motif and was
+  // replaced) defaults 0 and reaches 5000 internally (the panel slider is
+  // 0..100 exponential); the normal Blur row is retired; Motion blur
+  // defaults 0 and reaches 500.
+  tipSample: { min: 0, max: 5000, step: 1, precision: 0 },
+  tipMotionBlur: { min: 0, max: 500, step: 1, precision: 0 },
 }
 
 /** Comment-free Engine source for the structural pins. */
@@ -134,7 +154,7 @@ const neutralSources = (): string[] => [SHADERS.displayFS ?? '', SHADERS.display
 // ---------------------------------------------------------------------------
 
 describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
-  it('DEFAULT_SOLID_TUNING exposes exactly the ten scope keys with the shipped values', () => {
+  it('DEFAULT_SOLID_TUNING exposes exactly the twelve keys with the shipped values', () => {
     const defaults = BRISTLES.DEFAULT_SOLID_TUNING ?? ({} as SolidTuningShape)
     expect(Object.keys(defaults).sort()).toEqual([...TUNING_KEYS].sort())
     expect(defaults).toEqual(SHIPPED_DEFAULTS)
@@ -156,14 +176,16 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
     expect(defaults.alphaHi).toBe(BRISTLES.SOLID_TIP_ALPHA_HI)
   })
 
-  it('SOLID_TUNING_BANDS covers the same ten keys, min < default < max, alpha bands disjoint', () => {
+  it('SOLID_TUNING_BANDS covers the same keys, min <= default < max, alpha bands disjoint', () => {
     const bands = BRISTLES.SOLID_TUNING_BANDS ?? ({} as Record<keyof SolidTuningShape, SolidTuningBand>)
     const defaults = BRISTLES.DEFAULT_SOLID_TUNING ?? ({} as SolidTuningShape)
     expect(Object.keys(bands).sort()).toEqual([...TUNING_KEYS].sort())
     for (const key of TUNING_KEYS) {
       const band = bands[key]
       expect(band, `band for ${key}`).toBeTruthy()
-      expect(band.min, `${key} min < default`).toBeLessThan(defaults[key])
+      // The two Render-tab sampler rows sit AT their minimum by default
+      // (0 = shipped); every other row sits strictly inside its band.
+      expect(band.min, `${key} min <= default`).toBeLessThanOrEqual(defaults[key])
       expect(defaults[key], `${key} default < max`).toBeLessThan(band.max)
       expect(band.step, `${key} step is positive`).toBeGreaterThan(0)
       expect(Number.isInteger(band.precision), `${key} precision is an integer`).toBe(true)
@@ -472,5 +494,34 @@ describe('session memory (quick 261207-hnq D-5)', () => {
     expect(app.aquarelleSolidTuning.value).toBe(tuned)
     // The shared defaults bag is untouched — the later-bake recovery source.
     expect(BRISTLES.DEFAULT_SOLID_TUNING).toEqual(SHIPPED_DEFAULTS)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 5. The Sampling row's exponential panel curve (2026-12-08, the artist's
+//    order): the slider is 0..100 and multiplies the chip's along-stroke
+//    repetition internally, up to SOLID_TIP_SAMPLE_MAX (5000) — the trace
+//    only turns continuous at the top.
+// ---------------------------------------------------------------------------
+
+describe('Sampling slider curve (2026-12-08)', () => {
+  it('maps 0..100 exponentially onto the internal 0..5000 band', () => {
+    const fromUi = BRISTLES.solidTipSampleFromUi!
+    const toUi = BRISTLES.solidTipSampleToUi!
+    expect(fromUi(0)).toBe(0)
+    expect(fromUi(BRISTLES.SOLID_TIP_SAMPLE_UI_MAX!)).toBe(BRISTLES.SOLID_TIP_SAMPLE_MAX)
+    expect(toUi(0)).toBe(0)
+    expect(toUi(BRISTLES.SOLID_TIP_SAMPLE_MAX!)).toBe(BRISTLES.SOLID_TIP_SAMPLE_UI_MAX)
+    // Exponential: halfway up the slider is far below half the ceiling.
+    const mid = fromUi(BRISTLES.SOLID_TIP_SAMPLE_UI_MAX! / 2)
+    expect(mid).toBeGreaterThan(0)
+    expect(mid).toBeLessThan(BRISTLES.SOLID_TIP_SAMPLE_MAX! / 10)
+    // Monotonic across the whole travel.
+    let prev = 0
+    for (let ui = 0; ui <= BRISTLES.SOLID_TIP_SAMPLE_UI_MAX!; ui += 1) {
+      const value = fromUi(ui)
+      expect(value).toBeGreaterThanOrEqual(prev)
+      prev = value
+    }
   })
 })

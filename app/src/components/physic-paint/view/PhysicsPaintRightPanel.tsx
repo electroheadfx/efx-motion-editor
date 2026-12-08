@@ -157,9 +157,9 @@ const TOP_PANE_TAB_LABELS: Readonly<
   // 2026-12-07 the light rows left for their own tab, so the label is `Paper`
   // again.
   paper: 'Paper',
-  // 2026-12-07 (artist's ruling, round 2): the three emboss-light rows move
-  // out of the Paper tab into their OWN Light tab, placed right after Paper.
-  light: 'Light',
+  // 2026-12-07 (artist's ruling, round 3): the light rows' own tab, renamed
+  // Render — it now carries the tip-sampler rows beside the emboss light.
+  light: 'Render',
 });
 
 export function createPhysicsPaintPaneResizeDrag(options: {

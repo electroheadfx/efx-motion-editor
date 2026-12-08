@@ -1209,10 +1209,15 @@ uniform float uTipAlphaLo;
 uniform float uTipAlphaHi;
 // 2026-12-07: 1 only for the Solid Bristle family's own study-derived crops
 // (isStudyTipTexture) — they keep the stroke-anchored sampling. Every other
-// bound tip (a Wootha footprint, a machine-library import) takes the shipped
-// dab-space footprint law: the whole chip over the brush, turning with the
-// stroke direction, exactly like every other textured brush.
-uniform float uTipStudyRibbon;`
+// bound tip samples in the SAME local stroke frame on the cumulative arc
+// (2026-12-08, the curve fix): a dab-frame sampler juts across the width on
+// curves instead of continuing the tip's streaks. Sampling multiplies the
+// along-stroke REPETITION of the chip (the artist's definition, UAT
+// 2026-12-08); Motion blur is the arc smear (default 0). The normal Blur row
+// is retired on the artist's order.
+uniform float uTipStudyRibbon;
+uniform float uTipSample;     // Sampling row, 0..5000: along-repeat multiplier (0 = one chip per diameter; the panel's 0..100 slider is exponential)
+uniform float uTipMotionBlur; // Motion blur row, 0..500: arc smear, half-widths x 5`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1239,7 +1244,17 @@ uniform float uTipStudyRibbon;`
   // Wootha chip paint its whole profile across the brush instead of a
   // stretched slice of it.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
-  const STUDY_TIP_MASK = `float tipMask(vec2 uv){
+  const STUDY_TIP_MASK = `// 2026-12-08 (UAT): one upright texel read for every non-study tip — the
+// chip keeps its strip orientation (x = across the stroke, y = the arc) and
+// the recorded uTipRotation rotates the read in that same tip space, so a
+// rotated library entry keeps the orientation it shows in the strip.
+float tipTap(float across01, float along01, vec2 jitter){
+  vec2 tq = vec2(across01 - 0.5, 0.5 - along01);
+  float a = uTipRotation;
+  tq = vec2(tq.x * cos(a) - tq.y * sin(a), tq.x * sin(a) + tq.y * cos(a));
+  return textureLod(uTip, clamp(tq + 0.5 + jitter, 0.0, 1.0), 0.0).r;
+}
+float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
   if (uTipStudyRibbon > 0.5) {
@@ -1275,16 +1290,56 @@ uniform float uTipStudyRibbon;`
   float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;
   return smoothstep(uTipAlphaLo, uTipAlphaHi, t);
   }
-  // Every other tip: the shipped dab-space footprint law, byte-identical to
-  // the other brushes' — the whole chip over the dab in the dab's own frame.
-  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
-  q.y /= max(uTipAspect, 1e-3);
-  float a = uTipRotation;
-  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  // Every other tip samples in the LOCAL STROKE frame on the cumulative ARC
+  // (2026-12-08, the curve fix — the Solid Bristle crops' construction). The
+  // dab's own along axis rotates per dab, so a dab-frame smear juts across
+  // the width on curves instead of continuing the tip's streaks (UAT); the
+  // arc coordinate uAlongPx - qs.y*hw is dab-invariant and follows any curve,
+  // and the curvature term corrects the across. Both rows default 0 = the
+  // shipped one-chip-per-diameter cadence:
+  //   Sampling multiplies the along-stroke REPETITION of the chip (the
+  //   artist's definition, UAT 2026-12-08): 0 keeps that cadence, and the
+  //   range runs to 5000 (the panel's 0..100 slider is exponential) where
+  //   the repetitions merge into continuous paint. The chip is never
+  //   stretched (the stretch smeared the motif into streaks) nor
+  //   phase-shifted per dab.
+  //   Motion blur is seven MAX taps along the ARC (the centre, then thirds up
+  //   to the full vector), measured in half-widths so the dose is
+  //   brush-size-relative: 100 smears half a half-width, 500 two and a half.
+  //   The vector follows the curve, never the dab chord.
+  // Orientation (2026-12-08, UAT with the artist's text tip): the chip keeps
+  // its STRIP orientation — texcoord x = the across (the mask's X spans the
+  // brush width), texcoord y = the arc (the chip's rows repeat along the
+  // stroke). The dab frame is dropped (no fan on curves) but the recorded
+  // uTipRotation still applies through tipTap, so a rotated entry keeps its
+  // orientation. Every tap reads through tipTap; the motion taps shift the
+  // ARC coordinate only.
+  vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;
+  float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;
+  float hw = max(uHalfWidthPx, 1.0);
+  float alongPx = uAlongPx - qs.y * hw;
+  float repeatGain = 1.0 + clamp(uTipSample, 0.0, 5000.0) * 0.015;
+  float u = (alongPx / hw) * repeatGain * 0.5 + 0.5;
+  float v = acrossX * 0.5 + 0.5;
+  if (v < 0.0 || v > 1.0) return 0.0;
   float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
   float e1 = fract(e0 * 63.7264 + 0.37);
-  vec2 suv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
-  float t2 = texture(uTip, suv).r;
+  vec2 sj = (vec2(e0, e1) - 0.5) * uJitter;
+  // The arc smear dose stays blur*0.005 half-widths whatever the sampling
+  // gain: u advances repeatGain*0.5 per half-width, so dU scales with it.
+  float dU = uTipMotionBlur * 0.0025 * repeatGain;
+  float t = tipTap(v, fract(u), sj);
+  float t2 = mix(
+    t,
+    max(max(
+      tipTap(v, fract(u + dU), sj),
+      tipTap(v, fract(u - dU), sj)),
+      max(t, max(
+        tipTap(v, fract(u + dU * 0.6667), sj),
+        max(tipTap(v, fract(u - dU * 0.6667), sj),
+          max(tipTap(v, fract(u + dU * 0.3333), sj),
+            tipTap(v, fract(u - dU * 0.3333), sj)))))),
+    step(1e-4, uTipMotionBlur));
   float th = uRough * 0.45;
   return smoothstep(th, th + 0.5, t2);
 }`;

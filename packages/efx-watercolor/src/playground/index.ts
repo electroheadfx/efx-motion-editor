@@ -25,6 +25,14 @@ export type { Brush, BrushPreset, BrushGroupSection, Rotation } from './brushes'
 // quick 261207-hnq: the Solid Bristle tuning bag, its shipped defaults and the
 // ONE band table — the app's Medium panel imports these from the package root.
 export { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from './bristles'
+// 2026-12-08: the Sampling row's 0..100 exponential panel curve (internal
+// 0..SOLID_TIP_SAMPLE_MAX).
+export {
+  SOLID_TIP_SAMPLE_MAX,
+  SOLID_TIP_SAMPLE_UI_MAX,
+  solidTipSampleFromUi,
+  solidTipSampleToUi,
+} from './bristles'
 export type { SolidTuning, SolidTuningBand } from './bristles'
 export { PAPERS, DEFAULT_PAPER } from './papers'
 export type { PaperPreset } from './papers'
