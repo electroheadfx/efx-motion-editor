@@ -1304,10 +1304,11 @@ float tipMask(vec2 uv){
   // the shipped one-chip-per-diameter raw look:
   //   Blur PRE-FILTERS the chip itself (tipTap's mip bias on the uploaded
   //   chain) — a soft stamp, never a smear of the applied paint.
-  //   Sampling multiplies the along-stroke REPETITION of the chip (the
-  //   artist's definition, UAT 2026-12-08): 0 keeps that cadence, and the
-  //   range runs to 5000 (the panel's 0..100 slider is exponential) where
-  //   the repetitions merge into continuous paint. The chip is never
+  //   Sampling unions shifted FULL-SIZE reads along the ARC (S1, the
+  //   artist's pick 2026-12-08 — the motion row's MAX mechanism at a phase
+  //   dose): 0 keeps the shipped one-chip cadence, and the range runs to
+  //   5000 (the panel's 0..5000 slider is linear) where the taps span one
+  //   full chip cycle and merge into continuous paint. The chip is never
   //   stretched (the stretch smeared the motif into streaks) nor
   //   phase-shifted per dab.
   //   Motion blur is seven MAX taps along the ARC (the centre, then thirds up
@@ -1325,16 +1326,15 @@ float tipMask(vec2 uv){
   float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;
   float hw = max(uHalfWidthPx, 1.0);
   float alongPx = uAlongPx - qs.y * hw;
-  float repeatGain = 1.0 + clamp(uTipSample, 0.0, 5000.0) * 0.015;
-  float u = (alongPx / hw) * repeatGain * 0.5 + 0.5;
+  float u = (alongPx / hw) * 0.5 + 0.5;
   float v = acrossX * 0.5 + 0.5;
   if (v < 0.0 || v > 1.0) return 0.0;
   float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
   float e1 = fract(e0 * 63.7264 + 0.37);
   vec2 sj = (vec2(e0, e1) - 0.5) * uJitter;
-  // The arc smear dose stays blur*0.005 half-widths whatever the sampling
-  // gain: u advances repeatGain*0.5 per half-width, so dU scales with it.
-  float dU = uTipMotionBlur * 0.0025 * repeatGain;
+  // The arc smear dose stays blur*0.005 half-widths at every Sampling value:
+  // u advances 0.5 per half-width, so dU is the physical smear.
+  float dU = uTipMotionBlur * 0.0025;
   float t = tipTap(v, fract(u), sj);
   float t2 = mix(
     t,
@@ -1347,6 +1347,17 @@ float tipMask(vec2 uv){
           max(tipTap(v, fract(u + dU * 0.3333), sj),
             tipTap(v, fract(u - dU * 0.3333), sj)))))),
     step(1e-4, uTipMotionBlur));
+  // Sampling (S1): densify along the ARC with shifted full-size taps — the
+  // motion row's MAX mechanism at a phase dose; the chip is never stretched.
+  // 0 = the shipped one-chip cadence; 5000 unions a full chip cycle.
+  float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;
+  float sMax = max(tipTap(v, fract(u + sDose * 0.1667), sj),
+    max(tipTap(v, fract(u + sDose * 0.3333), sj),
+      max(tipTap(v, fract(u + sDose * 0.5), sj),
+        max(tipTap(v, fract(u + sDose * 0.6667), sj),
+          max(tipTap(v, fract(u + sDose * 0.8333), sj),
+            tipTap(v, fract(u + sDose), sj))))));
+  t2 = mix(t2, max(t2, sMax), step(1e-4, uTipSample));
   float th = uRough * 0.45;
   return smoothstep(th, th + 0.5, t2);
 }`;
