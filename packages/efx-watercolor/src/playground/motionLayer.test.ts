@@ -141,7 +141,8 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
     expect(countOccurrences(SHADERS, 'for (int i = 0; i < 17; i++){')).toBe(2)
     expect(countOccurrences(SHADERS, 'float q = float(i) * 0.125 - 1.0;')).toBe(2)
     expect(countOccurrences(SHADERS, 'float w = 1.0 - abs(q);')).toBe(2)
-    expect(countOccurrences(SHADERS, 'sum += w * ')).toBe(2)
+    // The 4-space indent keeps this off the emboss pass's `gsum += w * `.
+    expect(countOccurrences(SHADERS, '\n    sum += w * ')).toBe(2)
     expect(countOccurrences(SHADERS, 'wsum += w;')).toBe(2)
     expect(countOccurrences(SHADERS, 'float wsum = 0.0;')).toBe(2)
     // The border law: out-of-sheet taps DROP and the divisor is the
