@@ -21,7 +21,11 @@
 //   2. Exactly four consumers reference the snippet: the three
 //      merge programs (merge / cover / relief) and the LIVE
 //      displaySource(true); displaySource(false) — the export and
-//      bake path — carries none of it.
+//      bake path — carries none of it. The SIBLING snippet
+//      STROKE_LAYER_MOTION (quick 261208-ize: defined once, two
+//      mirror consumers, 9 directional taps) leaves these five
+//      consumers' source untouched — it reuses the same mask and
+//      pair literals under its own mlb* helper names.
 //   3. The kernel is the 261128-pfd pair-symmetric masked gather:
 //      16 ring taps at r/2 and r in eight directions, w = 1/16,
 //      pair_j = min(m(uv), m(tap_j)) — the D-06 mask-CONFINED pair
@@ -206,11 +210,13 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     // D-06 (quick 261129-fxe): the pair weight is the mask-CONFINED min —
     // symmetric, mass-conserving, and exactly zero wherever EITHER side of the
     // pair is zero, so a zero-mask interior never exchanges with the band.
-    expect(countOccurrences(SHADERS, 'return min(mC, mT);')).toBe(1)
+    // The motion snippet's mlbPair reuses the literal (261208-ize).
+    expect(countOccurrences(SHADERS, 'return min(mC, mT);')).toBe(2)
     // The retired mean pair must not survive under any spelling.
     expect(countOccurrences(SHADERS, '0.5 * (mC + mT)')).toBe(0)
     // The raw product: cover × channel, multiplied BEFORE the pair weight.
-    expect(countOccurrences(SHADERS, 'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')).toBe(1)
+    // mlbProduct reuses the raw-product literal (261208-ize).
+    expect(countOccurrences(SHADERS, 'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')).toBe(2)
     // Both gathers carry the 16 ring taps (r/2 and r, eight directions).
     expect(countOccurrences(SHADERS, 'for (int i = 0; i < 16; i++){')).toBe(2)
     expect(countOccurrences(SHADERS, 'float a = float(i % 8) * 0.7853981633974483;')).toBe(2)
@@ -220,13 +226,15 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
 
   it('derives the rim mask from the raw cover and drops out-of-sheet taps', () => {
     // m(p) = clamp(2·(1 − coverMean9(p)), 0, 1): centre + 8 directions.
-    expect(countOccurrences(SHADERS, 'float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);')).toBe(1)
+    // The motion snippet's mlbMask/mlbField/mlbProduct reuse the same
+    // literals under their own names (261208-ize).
+    expect(countOccurrences(SHADERS, 'float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);')).toBe(2)
     expect(countOccurrences(SHADERS, 'vec2 step0 = uBlurReach / max(uBlurSheet, vec2(1.0));')).toBe(1)
-    expect(countOccurrences(SHADERS, 'return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);')).toBe(1)
+    expect(countOccurrences(SHADERS, 'return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);')).toBe(2)
     // Mask taps outside the sheet read cover 0 (skipped, never clamped)…
-    expect(countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')).toBe(1)
+    expect(countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')).toBe(2)
     // …and channel taps outside the sheet are DROPPED (term 0).
-    expect(countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')).toBe(2)
+    expect(countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')).toBe(4)
   })
 
   it('is neutral by branch: uBlurOn 0 returns the raw sample everywhere', () => {
@@ -437,7 +445,11 @@ describe('the rejected forms are fail-if-returned (r9p + fxe regressions)', () =
 describe('the engine: gate, uniforms, calibration, expanded commit rect', () => {
   it('opens the layer on edgeFade OR edgeBlur with the guards intact', () => {
     const gate = sliceBetween(ENGINE, 'private layerStrokeActive(s: Stroke): boolean {', 'private ensureLayer()')
-    expect(gate.includes('return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)')).toBe(true)
+    expect(
+      gate.includes(
+        "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && s.tool === 'brush' && isBristleResponse(this.brush);",
+      ),
+    ).toBe(true)
     expect(gate.includes("&& s.tool === 'brush' && isBristleResponse(this.brush);")).toBe(true)
     // The old single-amount form must not survive.
     expect(gate.includes('this.params.edgeFade > 0 && s.tool')).toBe(false)
@@ -445,7 +457,11 @@ describe('the engine: gate, uniforms, calibration, expanded commit rect', () => 
 
   it('binds the four blur uniforms and is called by the display and the three merges', () => {
     const bind = sliceBetween(ENGINE, 'private edgeBlurUniforms(p: Program) {', 'private layerBlend(')
-    expect(bind.includes('gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 ? 1 : 0);')).toBe(true)
+    // The Edge law is suppressed while a motion stroke is live (261208-ize):
+    // the motion mirror already carries the directional blur of the film.
+    expect(
+      bind.includes('gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 && !this.motionLayerActive() ? 1 : 0);'),
+    ).toBe(true)
     expect(bind.includes('gl.uniform1f(p.u.uBlurRadius!, this.layerBlurRadius());')).toBe(true)
     // D-06: the reach is the 4..16 ramp — never falloff × 40.
     expect(
@@ -488,7 +504,11 @@ describe('the engine: gate, uniforms, calibration, expanded commit rect', () => 
 
   it('grows the commit rect by the ceil\'d radius plus one, saved with wake false', () => {
     const body = sliceBetween(ENGINE, 'private commitLayer(s: Stroke) {', 'private bindLayerAlpha(')
-    expect(body.includes('const grow = Math.ceil(this.layerBlurRadius()) + 1;')).toBe(true)
+    // The rect grows by the LARGER of the Edge radius and the motion reach
+    // (261208-ize: the directional blur's taps must be in the undo snapshot).
+    expect(
+      body.includes('const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;'),
+    ).toBe(true)
     expect(body.includes('x0: Math.max(0, rect.x0 - grow),')).toBe(true)
     expect(body.includes('y0: Math.max(0, rect.y0 - grow),')).toBe(true)
     expect(body.includes('x1: Math.min(this.dw, rect.x1 + grow),')).toBe(true)

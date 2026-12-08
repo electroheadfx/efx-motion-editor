@@ -572,9 +572,11 @@ describe('the stroke layer opens at both stroke-creation sites (261125-kvl task 
     // stroke layer — it diffuses the existing thickness and deposits nothing.
     // quick 261128-r9p: the Edge-blur amount alone also opens the layer, so
     // the shipped gate is the OR form (the pair 0/0 still opens nothing).
+    // quick 261208-ize: a live motion stroke opens the layer too — the
+    // directional blur lives in that layer's film, never in the sheet.
     expectContains(
       predicate,
-      'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)\n      && s.tool === \'brush\' && isBristleResponse(this.brush);',
+      'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && s.tool === \'brush\' && isBristleResponse(this.brush);',
     )
     // Read live, never captured at open: a mid-stroke amount change moves the
     // display and the merge together.
@@ -622,7 +624,9 @@ describe('the stroke end commits the layer exactly once (261125-kvl task 5)', ()
     // ceil'd blur radius plus one, clamped to the sheet), and the spill tiles
     // are saved for undo BEFORE the merge with wake false — one undo still
     // restores the sheet including the spill, and the fluid sim stays asleep.
-    expectContains(body, 'const grow = Math.ceil(this.layerBlurRadius()) + 1;')
+    // quick 261208-ize: the rect also covers the motion reach — the larger
+    // of the Edge radius and the directional blur's reach.
+    expectContains(body, 'const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;')
     expectContains(body, 'x0: Math.max(0, rect.x0 - grow),')
     expectContains(body, 'x1: Math.min(this.dw, rect.x1 + grow),')
     expect(body.indexOf('this.touch(expanded, false);')).toBeGreaterThan(
@@ -676,8 +680,17 @@ describe('every abandon path discards the layer (261125-kvl task 5)', () => {
       expect(at, clear).toBeLessThan(close)
     }
     // The bookkeeping resets run unconditionally, after the guard — a second
-    // call finds layerOpen false and only re-nulls.
-    for (const reset of ['this.layerOpen = false;', 'this.layerStroke = null;', 'this.layerRect = null;']) {
+    // call finds layerOpen false and only re-nulls. quick 261208-ize: the
+    // motion mirror's stroke binding and reach reset with it, so a reused
+    // engine never blurs a fresh stroke through a stale mirror.
+    for (const reset of [
+      'this.layerOpen = false;',
+      'this.layerStroke = null;',
+      'this.layerRect = null;',
+      'this.motionMirrorStroke = null;',
+      'this.motionMirrorFresh = false;',
+      'this.mlbStrokeRadius = 0;',
+    ]) {
       expect(body.indexOf(reset), reset).toBeGreaterThan(close)
     }
     // Exactly the two ink halves are asserted non-null, both inside the guard —
@@ -750,6 +763,16 @@ describe('every recreate path forgets the layer first (261125-kvl task 5)', () =
       'this.layerStroke = null;',
       'this.layerRect = null;',
       'this.layerAllocated = false;',
+      // quick 261208-ize: the motion mirror's targets and bookkeeping go too.
+      'this.layerDir = null;',
+      'this.motionInk = null;',
+      'this.motionFilm = null;',
+      'this.motionMirrorStroke = null;',
+      'this.motionMirrorDirty = null;',
+      'this.motionMirrorFull = false;',
+      'this.motionMirrorFresh = false;',
+      'this.motionMirrorReach = -1;',
+      'this.mlbStrokeRadius = 0;',
     ]) {
       expectContains(body, reset)
     }

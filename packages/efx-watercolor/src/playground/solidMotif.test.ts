@@ -175,7 +175,8 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     // dab-frame sampler juts across the width on curves. Sampling multiplies
     // the chip's along-stroke repetition (the artist's definition; 0 = the
     // one-diameter cadence, 5000 internal = continuous paint); Motion blur
-    // is seven MAX taps along the arc in half-widths. The recorded
+    // is a real directional blur of the stroke layer's film in the engine
+    // (STROKE_LAYER_MOTION); the mask carries no motion arm. The recorded
     // uTipRotation applies inside tipTap (a constant per stroke never fans
     // the lanes).
     expectContains(surface, 'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;')
@@ -187,9 +188,9 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     // stays constant — the texture-Y frequency is never multiplied. 0 = the
     // shipped one-chip-per-diameter cadence.
     expectContains(surface, 'float u = (alongPx / hw) * 0.5 + 0.5;')
-    // The arc smear's PHYSICAL dose stays blur*0.005 half-widths at every
-    // Sampling value; it no longer scales with a sampling gain.
-    expectContains(surface, 'float dU = uTipMotionBlur * 0.0025;')
+    // The motion blur left the mask entirely (2026-12-08, round 3): the
+    // engine's stroke layer carries the real directional blur.
+    expectContains(surface, 'float t2 = t;')
     // S1 (union-7): six shifted MAX taps + the base over up to one chip
     // cycle at the 5000 internal ceiling, mix-gated to the shipped bytes at 0.
     expectContains(surface, 'float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;')
@@ -206,11 +207,9 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     // constant per stroke never fans the lanes.
     expectContains(surface, 'tq = vec2(tq.x * cos(a) - tq.y * sin(a), tq.x * sin(a) + tq.y * cos(a));')
     expectContains(surface, 'float t = tipTap(v, fract(u), sj);')
-    // The motion taps shift the ARC (u +- dU), never a dab-frame chord.
-    expectContains(surface, 'tipTap(v, fract(u + dU), sj)')
-    expectContains(surface, 'tipTap(v, fract(u - dU), sj)')
     expectNotContains(surface, 'vec2(fract(u), v)')
-    expectContains(surface, 'step(1e-4, uTipMotionBlur));')
+    // The retired seven-tap MAX chain may never return [HEAD=1 EXPECT==0].
+    expectNotContains(surface, 'max(max(\n      tipTap')
     // Blur (2026-12-08, re-added): a PRE-FILTER of the mask — one mip-LOD
     // bias inside tipTap, so the chip stamps softer before any sampling; 0
     // keeps the raw LOD-0 read.
