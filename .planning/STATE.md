@@ -774,6 +774,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261207-hnq | v2.2.0 in-milestone: tool-aware Settings modal with a Medium (Solid Bristle) tuning panel | 2026-12-07 | 6c34ec2a1 | [261207-hnq-v2-2-0-in-milestone-tool-aware-settings-](./quick/261207-hnq-v2-2-0-in-milestone-tool-aware-settings-/) |
 | 113 | Rotate Solid Bristle tips 90° cw; add Solid Bristle 03 (bristle-03 crop), script --rotate; bundled tips now 25 | 2026-12-07 | e83f9b8b0 | — |
 | 114 | Solid Bristle tip sampling: study crops keep the stroke-anchored sampler; Wootha/imported tips get the shipped dab footprint (whole profile, follows stroke); sampler experiments reverted; head ea51fa503 | 2026-12-07 | ea51fa503 | — |
+| 115 | Solid Bristle tip sampler v2: non-study tips sample in the stroke's own frame on the cumulative arc with the strip orientation (chip X across, Y along, recorded tip rotation applied); live Sampling repetition (0..5000 internal) and Motion blur (0..1000) rows in Render > Brush & tip, plus the re-added tip pre-blur (mip-LOD mask filter); study crops untouched; **Studio UAT APPROVED 2026-12-08** (continuous repetition on the text tip, straight + curved strokes). Follow-up law revisions queued as a new quick: linear sliders, "Tip blur" label, squash-free sampling, true directional motion blur | 2026-12-08 | a9411e034 + 1f86a96cb | — |
 
 ## Roadmap Evolution
 
