@@ -394,7 +394,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--tip-blur <0..1000>] [--tip-sample <0..5000>] [--tip-motion-blur <0..1000>] [--curve <0..100>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--tip-blur <0..1000>] [--tip-sample <0..5000>] [--tip-motion-blur <0..1000>] [--curve <0..100>] [--angle <0..359>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -836,6 +836,31 @@ if (curveRaw !== undefined) {
   curve = value
 }
 
+// 261208-ize: --angle rotates the bristle-tip scene's straight span about the
+// sheet centre (0.5, 0.5), so the sampler can be photographed at 45 and 90
+// degrees. Absent keeps every existing capture byte-identically; a nonzero
+// angle and a nonzero --curve are mutually exclusive (one line shape only).
+// bristle-tip only.
+const angleFlag = args.indexOf('--angle')
+const angleRaw = angleFlag >= 0 ? args[angleFlag + 1] : undefined
+let angle
+if (angleRaw !== undefined) {
+  const value = Number(angleRaw)
+  if (!Number.isFinite(value) || value < 0 || value > 359) {
+    console.error(`invalid --angle "${angleRaw}" (expected 0..359)`)
+    process.exit(1)
+  }
+  if (scenario !== 'bristle-tip') {
+    console.error('--angle is only valid with --scenario bristle-tip')
+    process.exit(1)
+  }
+  if (curve !== undefined && curve > 0 && value > 0) {
+    console.error('--angle and --curve are mutually exclusive on bristle-tip')
+    process.exit(1)
+  }
+  angle = value
+}
+
 // bristle-end (2026-11-23): which end path the capture drives. One stroke per
 // capture; the value is a closed list so an unknown drive can never fall back
 // to a capture that judges something else. bristle-end only.
@@ -1036,6 +1061,9 @@ const pageQuery =
   (tipSample === undefined ? '' : `&tipSample=${tipSample}`) +
   (tipMotionBlur === undefined ? '' : `&tipMotionBlur=${tipMotionBlur}`) +
   (curve === undefined ? '' : `&curve=${curve}`) +
+  // 261208-ize: the angle operand rides the same explicit enumeration — parsed
+  // but not forwarded would photograph the straight span on every cell.
+  (angle === undefined ? '' : `&angle=${angle}`) +
   (drive === undefined ? '' : `&drive=${encodeURIComponent(drive)}`) +
   (dry === undefined ? '' : `&dry=${dry}`) +
   (feather === undefined ? '' : `&feather=${feather}`) +

@@ -1996,6 +1996,22 @@ function curvedLine(y: number, bend: number): readonly AquarellePoint[] {
   return pts
 }
 
+/** 261208-ize: the straight span rotated about the sheet centre, so the
+ *  sampler can be photographed at 45 and 90 degrees. Angle 0 returns the
+ *  straight three-point line byte-identically; the 0.35 half-span keeps every
+ *  rotated point inside the sheet (0.15..0.85 at any angle). */
+function angledLine(y: number, angleDeg: number): readonly AquarellePoint[] {
+  if (angleDeg === 0) return straightLine(y)
+  const a = (angleDeg * Math.PI) / 180
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  return straightLine(y).map((point) => ({
+    ...point,
+    x: 0.5 + (point.x - 0.5) * cos - (point.y - 0.5) * sin,
+    y: 0.5 + (point.x - 0.5) * sin + (point.y - 0.5) * cos,
+  }))
+}
+
 /** The understory's ONE sweep: two points (one spread tick over the profile
  *  window), both endpoints outside the 0.25..0.75 profile window, stamped at
  *  the lightest touch so the mobile film stays faint. */
@@ -9773,7 +9789,7 @@ function bristleTipScript(
   return [
     {
       color: LINE_COLOR,
-      points: curvedLine(LINE_Y, readCurve()),
+      points: tipLinePoints(),
       mutationId: LINE_MUTATION_ID,
       ...brushEntry,
       params,
@@ -9871,6 +9887,32 @@ function readCurve(): number {
     throw new Error(`invalid curve "${raw}" (expected 0..100)`)
   }
   return value
+}
+
+/** 261208-ize: `--angle <0..359>` rotates the bristle-tip scene's straight
+ *  span about the sheet centre. Absent / '' reads 0 (the exact straight
+ *  line); a present value must be finite and 0..359 or the capture refuses
+ *  to paint. bristle-tip only; rides the page query as `angle`. */
+function readAngle(): number {
+  const raw = new URLSearchParams(location.search).get('angle')
+  if (raw === null || raw === '') return 0
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value > 359) {
+    throw new Error(`invalid angle "${raw}" (expected 0..359)`)
+  }
+  return value
+}
+
+/** 261208-ize: the bristle-tip scene's ONE line-shape decision — a curved
+ *  stroke when --curve is nonzero, else the straight span at --angle (0 =
+ *  the shipped line). The two operands are mutually exclusive. */
+function tipLinePoints(): readonly AquarellePoint[] {
+  const curve = readCurve()
+  const angle = readAngle()
+  if (curve > 0 && angle > 0) {
+    throw new Error('bristle-tip: curve and angle are mutually exclusive')
+  }
+  return curve > 0 ? curvedLine(LINE_Y, curve) : angledLine(LINE_Y, angle)
 }
 
 /** quick 261203-h8x: the `--tip-mult` operand. Absent means the shipped bag
