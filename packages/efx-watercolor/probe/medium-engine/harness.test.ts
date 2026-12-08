@@ -4087,3 +4087,27 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     }
   })
 })
+
+describe('the --angle operand (261208-ize task 1)', () => {
+  // The probe had no angle geometry: --curve was the only line-shape operand.
+  // The mandatory 45-degree Motion-blur cell needs a straight span rotated
+  // about the sheet centre. With the operand absent every existing capture
+  // must stay byte-identical (readAngle 0 -> angledLine returns straightLine).
+  it('parses, validates and forwards --angle in run.mjs', () => {
+    expectContains(RUN, '[--angle <0..359>]')
+    expectContains(RUN, "const angleFlag = args.indexOf('--angle')")
+    expectContains(RUN, 'invalid --angle "${angleRaw}" (expected 0..359)')
+    expectContains(RUN, "'--angle is only valid with --scenario bristle-tip'")
+    expectContains(RUN, "'--angle and --curve are mutually exclusive on bristle-tip'")
+    expectContains(RUN, '&angle=${angle}')
+  })
+
+  it('reads the angle in probe.ts and builds the rotated straight span', () => {
+    expectContains(PROBE, 'function angledLine(y: number, angleDeg: number): readonly AquarellePoint[]')
+    expectContains(PROBE, 'if (angleDeg === 0) return straightLine(y)')
+    expectContains(PROBE, "get('angle')")
+    expectContains(PROBE, 'curve > 0 ? curvedLine(LINE_Y, curve) : angledLine(LINE_Y, angle)')
+    expectContains(PROBE, 'bristle-tip: curve and angle are mutually exclusive')
+    expectContains(PROBE, 'points: tipLinePoints(),')
+  })
+})
