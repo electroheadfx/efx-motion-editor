@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Phase 64 complete — all phases complete
-last_updated: "2026-12-08T15:33:57.886Z"
+last_updated: "2026-12-08T16:17:27.503Z"
 last_activity: 2026-12-08
 last_activity_desc: Studio view-prefs — Draft drives Preview stroke (Preview = Draft) and the cache eye (eye = !Draft), plus a filtered select-all on the Stroke settings List tab; both UAT approved
-state_head: 6473cf6960923fe5d208d67b61779b462f4bb61e
+state_head: e9c246420ea35e23226740475bf8c719e05c42ee
 progress:
   total_phases: 2
   completed_phases: 2
@@ -778,6 +778,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261208-h8g | Rename Blur row to Tip blur; Tip blur/Sampling/Motion blur sliders go linear over their bands (0..1000 / 0..5000 / 0..1000), exponential helpers retired (UAT approved) | 2026-12-08 | 16c17aca1 | [261208-h8g-rename-blur-row-to-tip-blur-and-switch-t](./quick/261208-h8g-rename-blur-row-to-tip-blur-and-switch-t/) |
 | 261208-hyo | Replace Sampling: along-arc multi-tap union (S1 union-7), no vertical squash, Sampling 0 byte-identical (UAT approved) | 2026-12-08 | f3271a8c0 | [261208-hyo-in-milestone-quick-milestone-v2-2-0-soli](./quick/261208-hyo-in-milestone-quick-milestone-v2-2-0-soli/) |
 | 261208-ize | Make Motion blur a real directional vector blur (Solid Bristle) | 2026-12-08 | 6473cf696 | [261208-ize-make-motion-blur-a-real-directional-blur](./quick/261208-ize-make-motion-blur-a-real-directional-blur/) |
+| 119 | Replace Solid Bristle 03 tip mask with the artist's new bristle crop (gen-bristle-solid-mask, rotate 0) | 2026-12-08 | e9c246420 | — |
 
 ## Roadmap Evolution
 
