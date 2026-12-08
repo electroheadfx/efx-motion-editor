@@ -26,10 +26,17 @@
 //      cover-derived rim mask and mask-confined min pair, the raw
 //      product blurred BEFORE the pair weight (D-05). uMlbOn 0 is the
 //      neutral branch in all three helpers.
+//   2b. THE NO-FADE UNION (the artist's standing law, 2026-12-08:
+//      "never fades the trace to nothing"): the mirror is the
+//      component-wise union of the raw and blurred film — cover
+//      max(raw, blurred), every product max(raw product, blurred
+//      product) before the /cover divide — so the committed film can
+//      never be lighter than the raw layer at any texel; the blur only
+//      EXTENDS the mark, it never dilutes it.
 //   3. Three programs: the dir write (RG16F per-texel travel vector),
-//      the film mirror (blurred cover / normalised relief / blurred
-//      law), the ink mirror (blurred products normalised by the
-//      blurred cover).
+//      the film mirror (unioned cover / normalised relief / unioned
+//      law), the ink mirror (unioned products normalised by the
+//      unioned cover).
 //   4. The engine: the motion gate (Solid Bristle only, row > 0), the
 //      reach in document texels (dose × SOLID_MOTION_REACH_RADII × the
 //      first-dab radius through dh), the lifecycle fields, the
@@ -147,21 +154,51 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
 
   it('the mirror programs: film normalise, ink normalise, one dir write', () => {
     for (const token of [
-      'float coverB = mlbField(uCoverR, uCoverR, uv);',
-      'o0 = vec4(coverB, 0.0, 0.0, 0.0);',
-      'o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);',
-      'o2 = vec4(mlbField(uLawR, uCoverR, uv), 0.0, 0.0, 0.0);',
+      'float rawCover = clamp(texture(uCoverR, uv).x, 0.0, 1.0);',
+      'float coverU = clamp(max(rawCover, mlbField(uCoverR, uCoverR, uv)), 0.0, 1.0);',
+      'o0 = vec4(coverU, 0.0, 0.0, 0.0);',
+      'o1 = vec4(max(rawCover * texture(uReliefR, uv).x, mlbProduct(uReliefR, uCoverR, uv).x) * inv, 0.0, 0.0, 0.0);',
+      'o2 = vec4(max(texture(uLawR, uv).x, mlbField(uLawR, uCoverR, uv)), 0.0, 0.0, 0.0);',
     ]) {
       expect(strokeLayerMotionFilmFS.includes(token), `film mirror lacks ${token}`).toBe(true)
     }
     for (const token of [
       'uniform sampler2D uCoverB;',
-      'o0 = mlbProduct(uInkAR, uCoverR, uv) * inv;',
-      'o1 = mlbProduct(uInkBR, uCoverR, uv) * inv;',
+      'float rawCover = clamp(texture(uCoverR, uv).x, 0.0, 1.0);',
+      'o0 = max(rawCover * texture(uInkAR, uv), mlbProduct(uInkAR, uCoverR, uv)) * inv;',
+      'o1 = max(rawCover * texture(uInkBR, uv), mlbProduct(uInkBR, uCoverR, uv)) * inv;',
     ]) {
       expect(strokeLayerMotionInkFS.includes(token), `ink mirror lacks ${token}`).toBe(true)
     }
     expect(strokeLayerDirFS.includes('o0 = vec4(uDirVec, 0.0, 0.0);')).toBe(true)
+  })
+
+  it('the no-fade union: the mirror can never be lighter than the raw film', () => {
+    // Cover = max(raw, blurred), clamped 0..1 — the committed cover never
+    // drops below the raw layer's own cover at any texel.
+    expect(
+      strokeLayerMotionFilmFS.includes(
+        'float coverU = clamp(max(rawCover, mlbField(uCoverR, uCoverR, uv)), 0.0, 1.0);',
+      ),
+    ).toBe(true)
+    // The product union happens BEFORE the normalising divide: the stored
+    // ink is max(a0·channel0, blur(a0·channel0)) / coverU, component-wise
+    // and per attachment (the relief product shares the same max).
+    expect(
+      strokeLayerMotionInkFS.includes(
+        'max(rawCover * texture(uInkAR, uv), mlbProduct(uInkAR, uCoverR, uv)) * inv',
+      ),
+    ).toBe(true)
+    expect(
+      strokeLayerMotionFilmFS.includes(
+        'max(rawCover * texture(uReliefR, uv).x, mlbProduct(uReliefR, uCoverR, uv).x) * inv',
+      ),
+    ).toBe(true)
+    // The law channel is a raw field: the same max(raw, blurred) union.
+    expect(strokeLayerMotionFilmFS.includes('max(texture(uLawR, uv).x, mlbField(uLawR, uCoverR, uv))')).toBe(true)
+    // The retired raw-only composition may never return [HEAD=1 EXPECT==0]:
+    // the mirror stores the union now, not the plain blurred cover.
+    expect(countOccurrences(SHADERS, 'float coverB = mlbField(')).toBe(0)
   })
 })
 
