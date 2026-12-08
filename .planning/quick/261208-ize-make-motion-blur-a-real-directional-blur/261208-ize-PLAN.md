@@ -10,74 +10,70 @@ files_modified:
   - packages/efx-watercolor/src/playground/bristles.ts
   - packages/efx-watercolor/src/playground/solidMotif.test.ts
   - packages/efx-watercolor/src/playground/solidMarker.test.ts
-  - packages/efx-watercolor/src/playground/scattering.test.ts
-  - packages/efx-watercolor/src/playground/coverage.test.ts
+  - packages/efx-watercolor/src/playground/edgeBlur.test.ts
+  - packages/efx-watercolor/src/playground/coverageLifecycle.test.ts
+  - packages/efx-watercolor/src/playground/relief.test.ts
+  - packages/efx-watercolor/src/playground/motionLayer.test.ts
   - .planning/quick/261208-ize-make-motion-blur-a-real-directional-blur/261208-ize-SUMMARY.md
 autonomous: false
 requirements: [261208-ize]
 estimate:
-  tokens: 55000
-  raw_tokens: 110000
+  tokens: 200000
+  raw_tokens: 100000
   tasks: 3
-  confidence: high
+  confidence: low
 must_haves:
   truths:
-    - "Motion blur is a REAL DIRECTIONAL VECTOR BLUR at deposit: every Solid Bristle dab is stamped as a dense sweep of full-weight impressions of the APPLIED mark — the same gather (tip mask, pickup, carrier), the same carried paint — spread along the stroke's own per-dab travel vector (tipStrokeAngle). The lerp union of the impressions is one continuous streaked smear of the deposited ink (a video/camera-shutter exposure), never a tip-mask resample and never a small set of displaced field reads; the offset-0 impression is always present and the union only ever adds, so the mark can never fade at high values."
-    - "The sweep follows curves: each dab's impressions lie on that dab's local tangent and reuse the same aspect-corrected stroke frame that anchors the tip (tipStrokeAngle / uTipStrokeAxis), so straight, 45°, 90° and curved strokes all smear along their travel."
-    - "Motion blur 0 is byte-identical: motionBlurDose() is exactly 0 (the row's 0 or any non-bristle-solid brush), so the widened rects collapse to the shipped 1.6 and 2 extents, the snapshot guard is the Pickup-only guard, n = 1, the single impression sits at offset 0 and the tipMask chain removal returns t2 = t exactly — proven by the pre/post sha256 gates (11) and the harness m0/w0 equalities."
-    - "The artist judges rendered contact sheets (shipped reference + V1 shutter + V2 trail + V3 tent, seven cells each) at a blocking-human checkpoint BEFORE the live law is written; the picked kernel is implemented verbatim and the final captures reproduce the picked candidate's pigment bytes. The rejected families (round 1: D1/D2/D3 mask taps; round 2: E1/E2/E3 displaced wet-cover resamples) are dead and are not re-proposed."
-    - "Density calibration comes FIRST: the impression count follows one rule (odd, >= 3 while motion > 0, step target <= 2 document texels until the cap binds), and a rendered ladder (caps 17 / 25 / 33) proves no repeated glyph lattice before the artist is shown any sheet; the calibrated cap is recorded and pinned."
-    - "The study branch, tipTap, the S1 Sampling arm, the uniform declarations and every other brush stay byte-identical; the retired seven-tap MAX chain cannot return (negative pin); the widened per-stamp coverRect protection and the pickup-or-motion snapshot guard are pinned; the Studio visual UAT stays PENDING (human_needed) in the SUMMARY — never claimed as passed."
+    - "Motion blur on a Solid Bristle stroke renders as a REAL DIRECTIONAL BLUR of the painted stroke image: the open stroke layer's film and cover are convolved along the stored per-texel travel direction (9 symmetric triangle-weighted taps, mask-confined pair, centre-anchored delta) before the live display and the stroke-end commit read them — a video/camera-shutter vector blur of the paint, never a tip-mask resample and never a union of displaced impressions."
+    - "The direction is the stroke's own motion field: every dab writes its LOCAL travel tangent (tipStrokeAngle, the per-dab tangent eachDab already maintains for the tip frame) into an RG16F direction target over the dab rect grown by the blur reach, so straight strokes blur along the drag, 90-degree and 45-degree strokes along those drags, and curved strokes follow the bend dab by dab."
+    - "Motion blur 0 is byte-identical: the layer gate, the mirror lifecycle, every binding and both expanded rects take their shipped values by arithmetic; the tipMask seven-tap chain is gone with t2 = t equal in value to the retired mix; the 8 pre/post sha256 identity gates pass."
+    - "Live = committed: the live display and the stroke-end merge bind the SAME refreshed mirror targets, so what the artist sees while painting is exactly what commits, and the bake replays the same law through the same layer machinery."
+    - "Edge-blur strokes and every other brush are unchanged: the merge and display shader sources are untouched (the Edge snippet text is byte-identical), edgeBlurUniforms binds the shipped value at motion 0, and a motion stroke supersedes Edge blur while it is live (documented carve-out)."
+    - "The bundled study crops stay byte-identical at Motion blur 0 and change BY DESIGN at 1000 (difference gates, the artist's 2026-12-08 all-tips ruling); the artist accepts the rendered four-direction sheet at a blocking checkpoint BEFORE the Studio UAT, which stays PENDING (human_needed) in the SUMMARY."
   artifacts:
+    - packages/efx-watercolor/src/playground/motionLayer.test.ts
     - packages/efx-watercolor/src/playground/shaders.ts
     - packages/efx-watercolor/src/playground/Engine.ts
     - packages/efx-watercolor/src/playground/bristles.ts
-    - packages/efx-watercolor/src/playground/solidMotif.test.ts
-    - packages/efx-watercolor/src/playground/solidMarker.test.ts
-    - packages/efx-watercolor/src/playground/scattering.test.ts
-    - packages/efx-watercolor/src/playground/coverage.test.ts
   key_links:
     - from: packages/efx-watercolor/src/playground/Engine.ts
+      to: packages/efx-watercolor/src/playground/shaders.ts
+      via: "bristleLayerInk's per-dab direction write fills layerDir; the mirror programs' mlbField/mlbProduct read it to blur the raw layer film along the stored vector"
+    - from: packages/efx-watercolor/src/playground/Engine.ts
       to: packages/efx-watercolor/src/playground/Engine.ts
-      via: "bindGather is re-bound per impression with the shifted dab centre — the SAME gather permutation the deposit, cover and marker draws run, so the sweep can never drift from the shipped deposit law"
+      via: "refreshMotionMirror rebuilds motionInk/motionFilm once per dirty frame and once at commit; drawDisplay and mergeStrokeLayer bind the same mirror targets, so live = committed by construction"
     - from: packages/efx-watercolor/src/playground/bristles.ts
       to: packages/efx-watercolor/src/playground/Engine.ts
-      via: "SOLID_MOTION_REACH_RADII / SOLID_MOTION_STEP_PX / SOLID_MOTION_MAX_IMPRESSIONS consumed by motionBlurDose() and the bristleInk sweep; the calibrated values are pinned"
-    - from: packages/efx-watercolor/src/playground/Engine.ts
-      to: packages/efx-watercolor/src/playground/coverage.test.ts
-      via: "the per-stamp coverRect protection widens by the sweep reach (2 + dose * reach) so the fixed pool's undo tiles cover every impression; the existing exact-string pin is rewritten"
+      via: "SOLID_MOTION_REACH_RADII feeds mlbReachTexels, which sets the kernel step, the direction-write growth and the commit grow together"
     - from: packages/efx-watercolor/src/playground/shaders.ts
       to: packages/efx-watercolor/src/playground/solidMotif.test.ts
-      via: "the seven-tap chain removal pinned as t2 = t plus the old-chain multiline negative; S1/tipTap/study pins untouched"
-    - from: packages/efx-watercolor/probe/medium-engine/run.mjs
-      to: app/src/assets/brush-tips/manifest.json
-      via: "a TEMPORARY wc/default-tmp-text-tip entry resolves the artist's extracted 512² alpha; reverted before any commit"
+      via: "the seven-tap chain removal pinned as float t2 = t plus the old-chain multiline negative; the S1 arm, tipTap and every study pin stay byte-identical"
 ---
 
 <objective>
-Replace the Solid Bristle Motion blur law — for the THIRD and final planning round — with a TRUE VECTOR BLUR at deposit. The artist's governing verdicts (verbatim, 2026-12-08):
+Replace the Solid Bristle Motion blur law — FOURTH planning round, after three rejected proposals — with what the artist has been asking for since round 2: a REAL DIRECTIONAL BLUR of the painted stroke image. The artist's governing verdicts (verbatim, 2026-12-08):
 
-Round 1 (mask-tap candidates): "None reads as a real directional smear. All three only re-sample the tip mask ... instead of smearing the deposited ink. Re-candidate with the blur applied to the APPLIED coverage along the travel direction (a travel-direction accumulation of the deposit that keeps the centre read — no fade), not to mask taps."
+Round 1 (tip-mask taps): "only re-sample the tip mask ... instead of smearing the deposited ink."
+Round 2 (displaced wet-cover reads): "just you trying to do a sampling AGAIN ... do you know vector blur (called in video motion blur)?"
+Round 3 (exposure-sweep unions): "why you dont apply just a blur ?" — "so 3 times you lied me to say me that you understood I want motion blur ?"
 
-Round 2 (displaced wet-cover resamples): "All I SEE HAVE NOT Directionnal blur at ALL ... do you know vector blur (called in video motion blur)?"
+The orchestrator has told the artist the next delivery is a REAL blur of the painted stroke image. This plan delivers exactly that, and nothing else: ONE blur law, with the Motion row as the only knob. No tap/union/resample law of a mask or coverage field, no candidate picking among sampling variants.
 
-Engineering translation: a vector blur is the INTEGRATION OF THE PAINTED MARK ALONG ITS MOTION VECTOR — the camera-shutter exposure integral. This plan realises it at the only place the engine can integrate an applied mark correctly: DEPOSIT. Each bristle dab is stamped as N dense, FULL-WEIGHT impressions of the complete applied mark (the same gather the shipped dab runs: tip mask, pickup, carrier — the carried paint), displaced along the dab's OWN travel vector (the per-dab tangent the tip frame already uses, so the smear follows curves). The shipped lerp union of the impressions is one continuous streaked smear; the offset-0 impression is always present, and the union only ever adds coverage, so the centre can never fade. Row 0 is N = 1 at offset 0 — the shipped single impression, byte-identical. No tip-mask arm remains: the seven-tap MAX chain is deleted outright.
+THE MECHANISM. While a Solid Bristle stroke with Motion blur > 0 is live, the engine opens the existing stroke layer (the one the Edge/Opacity system already uses) and maintains a per-stroke BLUR MIRROR: two dedicated passes convolve the layer's raw film — cover, ink pair, thickness, surface law — along the per-texel TRAVEL DIRECTION stored by each dab. The kernel is the Edge-blur law's own shape (same cover-derived rim mask, same mask-confined min pair, same centre-anchored delta form, same blurred-product commitment), with 9 symmetric taps weighted (1 − |q|) at q = i/4 − 1 along ±dir: the camera-shutter exposure integral of the paint. The centre texel always keeps full weight, so the mark can never fade. The live display and the stroke-end commit then bind the MIRROR textures instead of the raw layer textures — with uBlurOn forced 0, the shipped neutral coefficient mix against the blurred film IS the film law — so what the artist sees while painting is exactly what commits, and the bake replays the same law. The Motion row (0..1000) scales the reach only: 0 is byte-identical (no layer by motion, no dirs, no mirror, shipped bindings).
 
-Prerequisite (committed, do NOT redo): the harness `--angle` operand landed as 0f7fd96c0 (test) and 382ee3032 (feat); HEAD is 382ee3032. The round-2 cells stay at /tmp/medium-engine/ize-{ref,e1,e2,e3}-*; they are NOT re-rendered. The temp manifest entry and mask from earlier rounds were reverted and never committed.
+DOCUMENTED DEVIATION from the orchestrator's point-validated design — placement, not law. The validated design called for the mlb helpers INLINE in the display and merge shaders, sampling a direction texture at "texture unit 16". Verification found that impossible: Engine.ts:954-957 enforces MAX_TEXTURE_IMAGE_UNITS >= 16, and the live solid layer display already binds EVERY unit 0-15 (0-9 the sheet, 10-13 the layer, 14 the marker, 15 the layer law) — unit 16 does not exist (GLES3 minimum is 16 units, indices 0-15; Apple GPUs expose exactly the minimum). The law is therefore implemented as a PRE-BLUR MIRROR in two dedicated programs (which have free units), and the display/merge shader SOURCES stay byte-identical: they only change WHICH textures they bind while a motion stroke is live. The kernel, the direction field, the reach formula, the mask-confined pair and the centre-anchored form are exactly the validated law; live = committed now holds by construction (both consumers read the same mirror), and the Edge law's shader text is untouched — a strictly smaller blast radius than the inline design.
 
-Process (the RULE): Task 1 renders a fresh shipped-law reference, calibrates the impression density, and renders THREE sweep-kernel candidates through the real engine (headless Chrome — never the app server) with the Engine sweep applied TEMPORARILY; Task 2 is a blocking-human checkpoint where the artist picks V1 / V2 / V3 (or none); Task 3 writes the pins RED-first, implements the picked kernel + the Engine sweep + the shader chain removal, proves the byte identities, and rebuilds the local package dist for the Studio UAT.
+Prerequisite (committed, do NOT redo): the harness `--angle` operand landed as 0f7fd96c0 (test) and 382ee3032 (feat). The .planning plan-doc commit 5953f34d7 touched only this PLAN.md. The temp manifest entry and mask from earlier rounds were reverted and never committed.
 
-Deviation note: Task 1 carries type="auto", not "tracer" — the mandated experiment-first structure (candidates -> artist checkpoint -> live law) makes the candidate render the lead slice; the production slice is Task 3 after the pick.
-
-Guardrails (hard): the shader edit is ONLY the removal of the motion chain inside the non-study branch of the surface tipMask (replaced by `float t2 = t;`); the Engine edit is the motionBlurDose() helper, the bristleInk sweep loop, the widened rect/guard/snapshot and the widened per-stamp coverRect protection; the study branch, tipTap, the upright mapping, the S1 Sampling arm, the tail smoothstep, the uniform names/types/values and every other brush stay byte-identical; `vitest run` only, never watch; no app server launch; no git push; the temporary mask + manifest entry are never committed and NO test suite runs while they exist.
+Guardrails (hard): the shader edits are (a) the additive STROKE_LAYER_MOTION snippet + three new program exports, (b) the SUBTRACTIVE seven-tap chain removal inside the non-study tipMask branch (replaced by `float t2 = t;`), (c) comment-only rewrites; the merge/display program SOURCES keep their exact bytes. The Engine edits are the motion gate/helpers, the mirror lifecycle and the binding ternaries; the edgeBlurUniforms uBlurOn value is identical at motion 0. `vitest run` only, never watch; no app server; no git push; the temporary mask + manifest entry are never committed and NO test suite runs while they exist; the artist acceptance checkpoint runs BEFORE any Studio UAT and the Studio UAT stays PENDING (human_needed).
 
 Source audit:
-- GOAL (quick 261208-ize): a real directional vector blur of the deposited ink along travel, following curves, never fading at high values; Motion blur 0 byte-identical; Solid Bristle only — COVERED by tasks 1-3.
-- REQ (261208-ize): candidates on straight, curved AND 45° strokes before any live law; artist blocking checkpoint; guardrails (branch-only shader edit, study crops + other-brush identities, dist rebuild, vitest run only); Studio UAT rows PENDING — COVERED by tasks 1-3 and the verification block.
-- RESEARCH: no RESEARCH.md; ground truth verified at HEAD 382ee3032: shaders.ts tipMask non-study branch (1335-1362: the dU seven-tap chain + the S1 arm), Engine bristleInk (4763-4835: the four sheet draws + marker), eachDab (3897-3933: tipStrokeAngle), bindGather (4549-4688), the snapshot guard (4772), bristleSnapshot (4845), bristleTouch (4872), the coverRect protection (3769-3775), solidTuning band (bristles.ts 450-470), the harness operands (run.mjs --tip-motion-blur / --angle / --curve). No open items.
-- CONTEXT: the planning guardrails (vector-blur family; applied-mark sweep; density before sheets; temp manifest revert; motion-0 identity; study crops + other-brush identity; pins rewrite; dist rebuild; UAT pending) — every item maps to a task or verify step.
+- GOAL (quick 261208-ize): a real directional blur of the painted stroke image along travel, following curves, never fading; Motion blur 0 byte-identical; Solid Bristle only — COVERED by tasks 1-3.
+- REQ (261208-ize): implement + pins RED-first, render the harness matrix (m0 byte-identical; m1000 directional at straight/90/45/curved + Wootha), blocking artist acceptance with the four-direction sheet, then identity + difference gates, full suite/check/build, SUMMARY with UAT PENDING — COVERED by tasks 1-3.
+- RESEARCH: no RESEARCH.md; ground truth verified at HEAD dev (382ee3032): shaders.ts tipMask non-study branch (1335-1349 chain + 1350-1360 S1 arm), STROKE_LAYER_BLUR (2352-2412), merge/cover/relief/marker programs (2541-2652), displaySource layerMix (3087-3125); Engine.ts maxUnits (954-957), docTargets/layerTargets (1171-1199), layer lifecycle (1212-1395), mergeStrokeLayer (1415-1511), eachDab tipStrokeAngle (3897-3933), bindGather uTipMotionBlur/uTipStrokeAxis (4641/4646), bristleInk (4763-4835), bristleLayerInk (4933-5019), drawDisplay (5408-5534), program registry (~1018-1027); bristles.ts (390-470); the exact pins in solidMotif/solidMarker/edgeBlur/coverageLifecycle/relief tests. No open items.
+- CONTEXT: the user rules (real blur only; vitest run only; no server; no push; temp entry never committed; checkpoint before UAT; UAT PENDING; motion-0 identity; every other brush/crop identical at 0; Edge strokes unchanged) — every item maps to a task or a verify gate.
 
-Output: four contact sheets at /tmp/medium-engine/ize-{ref,v1,v2,v3}-contact.png plus the density calibration sheet, the artist's recorded pick, the picked kernel live at deposit with rewritten pins, byte-identity proofs over 11 gates, a rebuilt dist, and a SUMMARY recording the pick, the calibrated density, the timings, the gates and the PENDING Studio UAT rows.
+Output: the live motion mirror blur with rewritten pins (RED-first), the four-direction acceptance contact sheet, the 8 identity + 3 study-m1000 difference gates, green suite/check/build for the Studio UAT dist, and a SUMMARY with the law description, reach formula, timings, carve-outs and PENDING UAT.
 </objective>
 
 <execution_context>
@@ -93,184 +89,194 @@ Output: four contact sheets at /tmp/medium-engine/ize-{ref,v1,v2,v3}-contact.png
 @packages/efx-watercolor/src/playground/bristles.ts
 @packages/efx-watercolor/src/playground/solidMotif.test.ts
 @packages/efx-watercolor/src/playground/solidMarker.test.ts
-@packages/efx-watercolor/src/playground/scattering.test.ts
-@packages/efx-watercolor/src/playground/coverage.test.ts
+@packages/efx-watercolor/src/playground/edgeBlur.test.ts
+@packages/efx-watercolor/src/playground/coverageLifecycle.test.ts
+@packages/efx-watercolor/src/playground/relief.test.ts
 @packages/efx-watercolor/probe/medium-engine/run.mjs
 @packages/efx-watercolor/probe/medium-engine/probe.ts
 
-Load Skill("efx-studio-paint") before touching the deposit or its comments (the ONE deposit law: a dab REPLACES pigment by `a = gather.coverage` — `ink <- ink(1-a) + carried*a` on ink, the same weight on `fixed`, `cover <- cover(1-a) + bodyAlpha*a`). The sweep's union of N impressions is exactly the stroke's own multi-dab union law applied inside one dab. Load Skill("spike-findings-efx-motion-editor") before running the harness (references/measurement-harness.md: the real engine in headless Chrome, never a CPU re-implementation, never the dev server).
+Load Skill("efx-studio-paint") before touching the layer or its comments: the stroke layer is the transient per-stroke film (ink pair RGBA16F, layerFilm [cover, lateral-dead, law], layerRelief, mergeRelief), opened by layerStrokeActive, shown live by displayLayerFS as the SAME coefficient mix the stroke-end merge commits, committed once inside the stroke's undo transaction. The motion law rides that machinery untouched — it only changes what the live display and the merge READ while a motion stroke is live. Load Skill("spike-findings-efx-motion-editor") before running the harness (references/measurement-harness.md: the real engine in headless Chrome, never a CPU re-implementation, never the dev server; byte-identical neutrality control before believing any delta).
 
-Why this is a vector blur and not the rejected families: the probe scene paints ONE dab at a time; a camera's motion blur is the scene averaged over the shutter — i.e. the mark smeared along its velocity. Displaced reads of the TIP MASK (round 1) change the mask's density, not the ink; displaced reads of the WET COVER field (round 2) produce discrete ghost copies of a structured field (the blocky glyph lattice). Stamping the COMPLETE APPLIED MARK at dense sub-pixel-step displacements along the travel vector (this plan) integrates the paint itself: below the tip's feature scale the impressions merge into one continuous streak; the sweep per dab uses that dab's local tangent, so it follows curves; and because the union of the shipped lerp only ever ADDS coverage, no value fades.
+Where the law lives: the blur is GPU work in two new dedicated programs (strokeLayerMotionFilmFS pass B, strokeLayerMotionInkFS pass A) fed by the snippet STROKE_LAYER_MOTION; the direction field is written per dab by a third trivial program (strokeLayerDirFS). The Engine owns the lifecycle (ensure/begin/refresh) and the binding switch. The tipMask edit is purely subtractive: the old dU/seven-tap MAX block becomes `float t = tipTap(v, fract(u), sj); float t2 = t;`, keeping the S1 arm (it already starts from t2), the tail, the study branch and the uniform declarations byte-identical. `uTipMotionBlur` stays declared and bound (the gather's binding table is untouched); no gather arm reads it after this plan.
 
-Where the law lives: the sweep is a DEPOSIT law in `Engine.bristleInk` (the sheet arm — the layer early-return precedes it). The shader edit is purely subtractive: the old dU/seven-tap MAX block is replaced by `float t = tipTap(v, fract(u), sj); float t2 = t;`, keeping the S1 arm (it already starts from `t2`), the tail, the study branch and the uniform declarations byte-identical. `uTipMotionBlur` stays declared and bound (names/types/values untouched); no gather arm reads it after this plan.
+Determinism and replay: every dir value derives from tipStrokeAngle, a pure function of the dab script; the mirror is recomputed from the raw layer by deterministic GPU passes. The re-bake replays the stroke script through scriptBegin/scriptDab/scriptEnd, which opens and commits the SAME layer through the same code, so the replay renders what first paint rendered.
 
-Frame math (aspect-corrected, doc heights): `tipStrokeAngle` is the stroke's per-dab direction in aspect-corrected document space (set by `eachDab` from s.dx/s.dy, or the analytic tangent). A step of s doc-height units along travel therefore lands at `ox = (cos(angle) * s) / aspect` in uv.x (aspect = dw/dh — the same `p.x *= uSheetAspect` correction the gather applies) and `oy = sin(angle) * s` in uv.y. Each impression re-binds `bindGather` with `(x + ox, y + oy)` and draws scissored to its own 1.6 stampRect.
+The live = committed proof (normalised-convolution algebra), for every consumer:
+- Edge law (uBlurOn > 0): aEff = weight·slbCover(raw) and contribution = weight·slbProduct(raw) = weight·K⊛(a0·c0).
+- Motion binding (uBlurOn 0, mirror bound): slbCover returns the raw mirror cover = coverB = K⊛(a0); slbProduct returns coverB·(K⊛(a0·c0)/coverB) = K⊛(a0·c0); the shipped neutral mix/e laws then compute film_S·(1 − weight·coverB) + weight·K⊛(a0·c0) on BOTH sides (the merge's passes and the display's layer block, the relief path relief_S + weight·K⊛(a0·relief), the marker path's union on K⊛(a0·law), and the cover pass's union at weight·coverB). The live display and the commit therefore evaluate ONE blur over ONE film, by construction. The Edge law itself never runs with these bindings (motion forces uBlurOn 0), and the Edge law's bytes at Edge blur > 0 / motion 0 are unchanged because its uniform value and its bound textures are unchanged.
 
 Scope notes (documented, not defects):
-- The sweep is the SHEET arm's law. While the stroke layer is open (Opacity < 100 or Edge blur > 0) `bristleInk` returns into `bristleLayerInk` with a single impression — Motion blur is inert there (the prior chain densified the layer's mask; the vector blur does not). The Studio UAT runs at the shipped defaults (Opacity 100 = stored edgeFade 0 = the sheet path).
-- The emboss/thickness pass (`bristleReliefPass`) is additive and stays ONCE at the dab's true position: the smear extensions carry paint, not impasto.
-- `bristleTouch` stays once per dab on its 1.6 rect (the wetness reference): the smear extension does not read as freshly wet to later pickups.
-- The carried pigment, Body alpha and scatter are identical for every impression (the sweep deposits the SAME paint, only displaced) — the reference's canvas-average semantics stay out (a true per-impression weight would require a new uniform inside the shared gather fragment; union placement density is the weighting mechanism instead — see V3).
+- A motion stroke runs on the LAYER path (the gate opens the layer for it). The layer's deposit law equals the sheet law per dab (Skill("efx-studio-paint")'s one law), and the layer's pickup arm rides the ink, so colour pickup composes with the blur.
+- The thickness (relief) blurs WITH the film — the impasto smears along the stroke, which is the physically consistent read of a planar blur.
+- Motion supersedes Edge blur while both are > 0 (edgeBlurUniforms forces uBlurOn 0 under the motion arm, and the mirror is the blur). Motion 0 or any non-motion stroke binds the Edge law exactly as shipped.
+- The mirror is transient (~26 B/px: RG16F dir + 2xRGBA16F ink + 3xR16F film), allocated lazily on the first motion dab and reused across strokes; it is cleared once per stroke and refreshed incrementally (a dirty union of each dab rect grown by 2x reach), plus one final refresh at the commit — never a full-sheet pass per frame.
 </context>
 
-<sweep_law>
-<!-- The EXACT Engine + shader edits. Applied VERBATIM by the executor: temporarily per candidate in Task 1, finally in Task 3 for the picked kernel. -->
+<motion_blur_law>
+<!-- The EXACT edits, applied VERBATIM by the executor in Task 1 after the RED pins. -->
 
-<engine_helpers>
-<!-- (a) In Engine.ts, insert this private helper immediately BEFORE bristleInk's doc comment (before `private bristleInk(` — the doc block starting "bristleInk — the reference's ONE lerp" stays attached to bristleInk): -->
+<shader_snippet>
+<!-- In shaders.ts, insert immediately AFTER the closing backtick of STROKE_LAYER_BLUR (line 2412, `}`;`), BEFORE the STROKE_LAYER_ALPHA doc comment: -->
 
 ```ts
-  /**
-   * 261208-ize: the live Motion blur row's normalized dose (0..1). Only the
-   * Solid Bristle bag owns the row; every other brush reads exactly 0, so
-   * every rect, guard and loop keyed on it is the shipped one to the byte.
-   */
-  private motionBlurDose(): number {
-    return this.brush.id === 'bristle-solid' ? clamp(this.solidTuning.tipMotionBlur, 0, 1000) * 0.001 : 0;
+/**
+ * quick 261208-ize — THE MOTION LAYER BLUR: a REAL directional blur of the
+ * stroke layer's film along the stored per-texel travel direction.
+ *
+ * Sibling of STROKE_LAYER_BLUR and deliberately built from the same law: the
+ * SAME cover-derived rim mask (D-03 mean9), the SAME mask-confined min pair
+ * (D-06), the SAME centre-anchored delta form, the SAME product-before-pair
+ * commitment (D-05: one blurred product per channel, never the product of two
+ * blurred fields). What differs is the TAP SET: 9 symmetric taps along ±dir at
+ * quarter steps (q = i/4 − 1 in [-1, 1]) with triangle weights (1 − |q|) —
+ * the camera-shutter exposure integral; the weights sum to 4 (fixed divisor
+ * 4; out-of-sheet channel taps DROPPED, never renormalised), so every output
+ * is a convex mix and the centre texel never fades.
+ *
+ * NEUTRAL BY BRANCH: uMlbOn is 0 unless a Solid Bristle motion stroke is
+ * live; every helper then returns its raw sample. The merge and display
+ * programs never declare these uniforms — the Edge law's text stays
+ * byte-identical. Only the motion mirror programs interpolate this snippet.
+ */
+export const STROKE_LAYER_MOTION = `
+uniform float uMlbOn;       // 1 while a Solid Bristle motion stroke is live
+uniform float uMlbReach;    // the row's reach in document texels, each way
+uniform vec2 uMlbSheet;     // the sheet size, document texels
+uniform sampler2D uMlbDir;  // RG16F: the per-texel travel unit vector
+
+float mlbMask(sampler2D coverTex, vec2 uv){
+  if (uMlbOn <= 0.0) return 0.0;
+  float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);
+  vec2 step0 = uMlbReach / max(uMlbSheet, vec2(1.0));
+  for (int i = 0; i < 8; i++){
+    float a = float(i) * 0.7853981633974483;               // π/4
+    vec2 tap = uv + vec2(cos(a), sin(a)) * step0;
+    if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){
+      m += clamp(texture(coverTex, tap).x, 0.0, 1.0);
+    }
   }
+  return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);
+}
+
+// D-06: the mask-CONFINED pair — min, never the mean (the mean would drag a
+// zero-mask core at half weight; min exchanges exactly nothing).
+float mlbPair(float mC, float mT){
+  return min(mC, mT);
+}
+
+// The blurred raw field along ±dir: centre-anchored delta over 9 symmetric
+// triangle-weighted taps. A zero direction vector degrades to the identity.
+float mlbField(sampler2D fieldTex, sampler2D coverTex, vec2 uv){
+  float v = texture(fieldTex, uv).x;
+  if (uMlbOn <= 0.0) return v;
+  vec2 dv = texture(uMlbDir, uv).xy;
+  vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);
+  vec2 step1 = dir * (uMlbReach / max(uMlbSheet, vec2(1.0)));
+  float mC = mlbMask(coverTex, uv);
+  float sum = 0.0;
+  for (int i = 0; i < 9; i++){
+    float q = float(i) * 0.25 - 1.0;
+    vec2 tap = uv + step1 * q;
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    sum += (1.0 - abs(q)) * mlbPair(mC, mlbMask(coverTex, tap)) * (texture(fieldTex, tap).x - v);
+  }
+  return v + sum * 0.25;
+}
+
+// D-05: the ONE committed-channel gather — the raw cover multiplies the raw
+// channel BEFORE the pair weight: blur(a0·channel0), never blur(a0)·blur(c0).
+vec4 mlbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){
+  vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);
+  if (uMlbOn <= 0.0) return v;
+  vec2 dv = texture(uMlbDir, uv).xy;
+  vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);
+  vec2 step1 = dir * (uMlbReach / max(uMlbSheet, vec2(1.0)));
+  float mC = mlbMask(coverTex, uv);
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 9; i++){
+    float q = float(i) * 0.25 - 1.0;
+    vec2 tap = uv + step1 * q;
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    sum += (1.0 - abs(q)) * mlbPair(mC, mlbMask(coverTex, tap)) * (texture(coverTex, tap).x * texture(channelTex, tap) - v);
+  }
+  return v + sum * 0.25;
+}`;
 ```
+</shader_snippet>
 
-<!-- (b) In Engine.ts bristleInk, replace this exact shipped span:
-
-    const rect = this.stampRect(x, y, r, this.dw, this.dh, 1.6);
-    this.touch(rect);
-    // 261119-pod (§3.3): copy the PRE-DAB canvas once, AFTER the rect
-    // bookkeeping and BEFORE the first deposit draw, only at Pickup > 0 —
-    // Pickup 0 skips the draw entirely and the weight is zero besides.
-    if (this.params.pickup > 0) this.bristleSnapshot(rect);
-
-with: -->
+<shader_programs>
+<!-- In shaders.ts, insert immediately AFTER the strokeLayerClearFS export (its closing `}`;` at ~2443), BEFORE the bristleCoverLayerFS doc comment. Use `${HEADER}` exactly as strokeLayerClearFS does. Then register all three programs in the Engine beside the other strokeLayer* entries (see engine_wiring G). -->
 
 ```ts
-    // 261208-ize: Motion blur is a VECTOR BLUR at deposit — the applied dab
-    // is swept along the stroke's own travel vector as dense full-weight
-    // impressions (see the sweep below), so the ONE pre-dab snapshot, the
-    // undo tiles and the dirty region must cover the swept area: the rect
-    // widens by the sweep reach and the snapshot is taken at Pickup > 0 OR
-    // a live Motion blur. Motion 0 keeps the shipped 1.6 extent and the
-    // Pickup-only guard exactly (the byte-identity gates).
-    const mw = this.motionBlurDose();
-    const rect = this.stampRect(x, y, r, this.dw, this.dh, 1.6 + mw * SOLID_MOTION_REACH_RADII);
-    this.touch(rect);
-    // 261119-pod (§3.3): copy the PRE-DAB canvas once, AFTER the rect
-    // bookkeeping and BEFORE the first deposit draw — at Pickup > 0, and at
-    // Motion blur > 0 so every impression's pickup reference is pre-sweep.
-    if (this.params.pickup > 0 || mw > 0) this.bristleSnapshot(rect);
+/**
+ * quick 261208-ize — the DIRECTION WRITE: one tiny pass stamps a dab's local
+ * travel tangent (tipStrokeAngle — the per-dab field eachDab maintains; NEVER
+ * the brush angle the gather rotates by) into the RG16F direction target over
+ * the dab rect grown by the blur reach.
+ */
+export const strokeLayerDirFS = `${HEADER}
+uniform vec2 uDirVec;      // the dab's travel tangent, aspect-corrected doc frame
+layout(location=0) out vec4 o0;
+void main(){
+  o0 = vec4(uDirVec, 0.0, 0.0);
+}`;
+
+/**
+ * quick 261208-ize — MOTION MIRROR PASS B (runs FIRST): the directional blur
+ * of the raw layer FILM. o0 is the raw-field blurred cover (the ONE weight);
+ * the relief is stored NORMALISED by that cover (product / cover, guarded);
+ * the law channel is a raw-field blur, exactly the value the Edge law's
+ * slbCover(layerLaw) would return. The merge and the display then bind these
+ * textures in place of the raw layer, with uBlurOn forced 0 — the shipped
+ * neutral mix against the blurred film IS the film law (see the plan's
+ * algebra), so live = committed by construction.
+ */
+export const strokeLayerMotionFilmFS = `${HEADER}
+uniform vec2 uOutSize;
+uniform sampler2D uCoverR;   // raw layer cover (layerFilm attachment 0)
+uniform sampler2D uReliefR;  // raw layer thickness (layerRelief)
+uniform sampler2D uLawR;     // raw layer surface law (layerFilm attachment 2)
+layout(location=0) out vec4 o0;   // coverB
+layout(location=1) out vec4 o1;   // reliefB / coverB
+layout(location=2) out vec4 o2;   // lawB
+${STROKE_LAYER_MOTION}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uOutSize;
+  float coverB = mlbField(uCoverR, uCoverR, uv);
+  float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
+  o0 = vec4(coverB, 0.0, 0.0, 0.0);
+  o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);
+  o2 = vec4(mlbField(uLawR, uCoverR, uv), 0.0, 0.0, 0.0);
+}`;
+
+/**
+ * quick 261208-ize — MOTION MIRROR PASS A: the ink pair's directional blur,
+ * normalised by pass B's blurred cover so the shipped neutral mix
+ * (mix(film_S, layerA, weight·coverB)) reconstructs weight·blur(a0·channel0).
+ * Runs AFTER pass B; reads the CURRENT raw layer ink (the read halves are the
+ * authoritative deposit state inside a stroke).
+ */
+export const strokeLayerMotionInkFS = `${HEADER}
+uniform vec2 uOutSize;
+uniform sampler2D uCoverR;   // raw layer cover (the product + mask operand)
+uniform sampler2D uCoverB;   // pass B's blurred cover (the divisor)
+uniform sampler2D uInkAR;    // raw layer ink, A half
+uniform sampler2D uInkBR;    // raw layer ink, B half
+layout(location=0) out vec4 o0;   // blur(a0·inkA) / coverB
+layout(location=1) out vec4 o1;   // blur(a0·inkB) / coverB
+${STROKE_LAYER_MOTION}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uOutSize;
+  float coverB = texture(uCoverB, uv).x;
+  float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
+  o0 = mlbProduct(uInkAR, uCoverR, uv) * inv;
+  o1 = mlbProduct(uInkBR, uCoverR, uv) * inv;
+}`;
 ```
-
-<!-- (c) Still in bristleInk, replace the whole sheet-arm deposit block — from `    const d = this.gatherProgram('bristleDeposit');` through the marker block's closing `    }` (just before the method's final `  }`) — with this sweep loop. The layer early-return and every line before it are untouched. `<KERNEL>` is exactly ONE of the three candidate lines from <kernels>. -->
-
-```ts
-    // 261208-ize: the VECTOR BLUR sweep — N dense, full-weight impressions of
-    // the APPLIED dab displaced along the stroke's own travel vector (the
-    // camera-shutter exposure integral of the paint). The shipped lerp union
-    // of the impressions is one continuous streak; the offset-0 impression is
-    // always present and the union only adds, so the centre never fades.
-    // Motion 0 is N = 1 at offset 0: the shipped single impression, byte for
-    // byte. The direction is this dab's local tangent (tipStrokeAngle), so
-    // the smear follows curves per dab, never the stroke chord.
-    const span = mw * SOLID_MOTION_REACH_RADII * r;                 // doc heights
-    let n = 1;
-    if (mw > 0) {
-      // Density: one impression per SOLID_MOTION_STEP_PX of span, capped;
-      // odd so the centre impression sits at offset 0 exactly.
-      n = Math.min(
-        SOLID_MOTION_MAX_IMPRESSIONS,
-        Math.max(3, Math.ceil((span * this.dh) / SOLID_MOTION_STEP_PX) + 1),
-      );
-      if (n % 2 === 0) n = Math.min(n + 1, SOLID_MOTION_MAX_IMPRESSIONS);
-    }
-    const aspect = this.dw / this.dh;
-    const tx = Math.cos(this.tipStrokeAngle);
-    const ty = Math.sin(this.tipStrokeAngle);
-    for (let i = 0; i < n; i++) {
-      // <KERNEL> — the offset s (doc heights) along the travel vector.
-      const ox = (tx * s) / aspect;
-      const oy = ty * s;
-      const dr = this.stampRect(x + ox, y + oy, r, this.dw, this.dh, 1.6);
-      const d = this.gatherProgram('bristleDeposit');
-      d.bind();
-      this.bindGather(d, x + ox, y + oy, r, angle, pr, alongPx, endCap);
-      gl.uniform1f(d.u.uScatter!, scatter);
-      gl.enable(gl.BLEND);
-      gl.blendEquation(gl.FUNC_ADD);
-      // 1) ink *= (1 - a) — the lerp's first half.
-      gl.uniform1i(d.u.uMode!, 1);
-      gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-      g.draw(this.ink.read, dr);
-      // 1b) the SAME attenuation on the settled pool (ink + fixed).
-      g.draw(this.fixed, dr);
-      // 2) + carried * a — the lerp's carried half.
-      gl.uniform1i(d.u.uMode!, 0);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      g.draw(this.ink.read, dr);
-      gl.disable(gl.BLEND);
-      // 3) cover <- cover*(1 - a) + bodyAlpha*g.alpha*a on the same weight.
-      const c = this.gatherProgram('bristleCover');
-      c.bind();
-      this.bindGather(c, x + ox, y + oy, r, angle, pr, alongPx, endCap);
-      gl.uniform1f(c.u.uCoverTarget!, bodyAlpha);
-      gl.enable(gl.BLEND);
-      gl.blendEquation(gl.FUNC_ADD);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      g.draw(this.cover.read, dr);
-      gl.disable(gl.BLEND);
-      // Solid Bristle Q2b (261206-gjh): the per-texel surface marker unions
-      // the RAW gather alpha along the same sweep, so the surface law follows
-      // the smear it belongs to.
-      if (this.brush.id === 'bristle-solid') {
-        const m = this.gatherProgram('bristleMarker');
-        m.bind();
-        this.bindGather(m, x + ox, y + oy, r, angle, pr, alongPx, endCap);
-        gl.enable(gl.BLEND);
-        gl.blendEquation(gl.FUNC_ADD);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        g.draw(this.marker.read, dr);
-        gl.disable(gl.BLEND);
-        this.markerContent = true;
-      }
-    }
-```
-
-<!-- (d) In the stamp function's per-stamp protection block (~3769), replace exactly
-
-          const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, 2);
-
-     with: -->
-
-```ts
-          const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, 2 + this.motionBlurDose() * SOLID_MOTION_REACH_RADII);
-```
-
-<!-- (e) Add to the './bristles' import list in Engine.ts: SOLID_MOTION_MAX_IMPRESSIONS, SOLID_MOTION_REACH_RADII, SOLID_MOTION_STEP_PX. -->
-</engine_helpers>
-
-<engine_constants>
-<!-- In bristles.ts, insert immediately after `export const SOLID_TIP_MOTION_BLUR_MAX = 1000;` (~line 421): -->
-
-```ts
-/** 261208-ize: Motion blur — the VECTOR BLUR at deposit (round 3, the
- *  artist's definition: "vector blur, called in video motion blur"). The
- *  applied dab is swept along the stroke's own travel vector in N dense
- *  full-weight impressions — the camera-shutter exposure integral of the
- *  paint — so the mark reads as ONE continuous streak that follows curves
- *  and never fades (the offset-0 impression is always in the sweep and the
- *  union only adds). Row 0..1000 maps linearly to a reach of up to
- *  SOLID_MOTION_REACH_RADII radii per dab. Not a mask resample. */
-export const SOLID_MOTION_REACH_RADII = 1.5;
-/** The sweep's density bound: one impression per this many document texels
- *  of span (until SOLID_MOTION_MAX_IMPRESSIONS binds — the calibration
- *  ladder in the plan fixes the cap so no glyph lattice can show). */
-export const SOLID_MOTION_STEP_PX = 2;
-/** The impression cap per dab (odd on purpose: the centre impression sits at
- *  offset 0 exactly). 25 = the calibrated default of the 2026-12-08 ladder;
- *  raise only if the rendered ladder shows stepped repetition. */
-export const SOLID_MOTION_MAX_IMPRESSIONS = 25;
-```
-</engine_constants>
+</shader_programs>
 
 <shader_removal>
-<!-- In shaders.ts STUDY_TIP_MASK, replace this exact span (the non-study branch, ~1335-1349):
+<!-- In shaders.ts STUDY_TIP_MASK's non-study branch, replace this exact span (lines 1335-1349, verbatim at HEAD):
 
   // The arc smear dose stays blur*0.005 half-widths at every Sampling value:
   // u advances 0.5 per half-width, so dU is the physical smear.
@@ -291,107 +297,470 @@ export const SOLID_MOTION_MAX_IMPRESSIONS = 25;
 with: -->
 
 ```
-  // Motion blur moved to DEPOSIT (2026-12-08, round 3 — the vector blur): the
-  // Engine sweeps the APPLIED dab along the stroke's travel vector in dense
-  // impressions (bristleInk), so the tip mask carries NO motion arm. The
-  // retired chain only re-read the mask at shifted arc coordinates — density,
-  // never a smear of the paint.
+  // Motion blur moved to the ENGINE's stroke layer (2026-12-08, round 3 — the
+  // real directional blur): the layer film is convolved along the per-dab
+  // travel direction (STROKE_LAYER_MOTION), so the tip mask carries NO motion
+  // arm. The retired chain only re-read the mask at shifted arc coordinates —
+  // density, never a smear of the paint.
   float t = tipTap(v, fract(u), sj);
   float t2 = t;
 ```
 
-<!-- The S1 arm below (~1350-1360, `float sDose` ... `t2 = mix(t2, max(t2, sMax), step(1e-4, uTipSample));`) and the tail `float th = uRough * 0.45; return smoothstep(th, th + 0.5, t2);` are BYTE-IDENTICAL. -->
+<!-- The S1 arm below (`float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;` ... `t2 = mix(t2, max(t2, sMax), step(1e-4, uTipSample));`) and the tail `float th = uRough * 0.45; return smoothstep(th, th + 0.5, t2);` are BYTE-IDENTICAL. -->
 </shader_removal>
 
-<identity_arithmetic>
-At Motion blur 0 (the row's 0, or ANY non-bristle-solid brush at any value): motionBlurDose() = clamp(0, 0, 1000) * 0.001 = 0 (the ternary's else arm is the literal 0 for every other brush) — `1.6 + 0 * 1.5 = 1.6` and `2 + 0 * 1.5 = 2` exactly (IEEE), the snapshot guard reduces to `pickup > 0`, span = 0, n = 1, and the loop's single pass computes s = 0 (the kernel's `n > 1` ternary), ox = 0/aspect = 0, oy = 0, dr = the shipped 1.6 stampRect, bindGather(x + 0, y + 0, ...) — the shipped GL call sequence with identical uniforms and rects. The shader: `t2 = t` replaces `mix(t, chain, step(1e-4, 0))` whose value was t exactly (finite chain at 0); the S1 arm and tail are untouched. Both identities are ALSO proven empirically (harness m0/w0 byte equalities in Task 1; the 11 pre/post sha gates in Task 3).
-</identity_arithmetic>
-</sweep_law>
+<engine_wiring>
+<!-- Every Engine.ts edit, verbatim. Line anchors are at HEAD dev (382ee3032). -->
 
-<kernels>
-<!-- The three candidates differ ONLY in the <KERNEL> line(s). All share: full-weight impressions (the gather's own alpha — no per-impression weight, which the shared gather fragment cannot express without a new uniform), the offset-0 impression always present, reach = mw * 1.5 radii, the calibrated odd impression count. Applied VERBATIM. -->
-
-Candidate V1 — "shutter" (symmetric exposure; the canonical camera-shutter vector blur):
+<A_fields>
+<!-- After the layer field declarations (~865-874, after `private layerRect: Rect | null = null;`): -->
 
 ```ts
-      const s = n > 1 ? (i / (n - 1) - 0.5) * span : 0;
+  /** 261208-ize: the motion mirror — the directional blur of this stroke's
+   *  layer film. layerDir is the RG16F per-texel travel vector; motionInk is
+   *  the normalised blurred ink pair; motionFilm is [coverB, reliefB/coverB,
+   *  lawB]. Allocated lazily on the first motion dab, zeroed once per stroke,
+   *  disposed with the document through layerTargets(). */
+  private layerDir: Target | null = null;
+  private motionInk: DoubleTarget | null = null;
+  private motionFilm: Target | null = null;
+  private motionMirrorStroke: Stroke | null = null;
+  private motionMirrorDirty: Rect | null = null;
+  private motionMirrorFull = false;
+  private motionMirrorFresh = false;
+  private motionMirrorReach = -1;
+  private mlbStrokeRadius = 0;
 ```
-The mark is swept symmetrically ±span/2 about its true position: the stroke blurs fore and aft, both ends feather symmetrically, the interior texture stre
-aks along travel. The most literal reading of a video vector blur.
+</A_fields>
 
-Candidate V2 — "trail" (one-sided directional smear behind the travel):
+<B_programs>
+<!-- In the program registry beside the other strokeLayer* entries (~1018-1027), following the same pattern: -->
 
 ```ts
-      const s = n > 1 ? -(i / (n - 1)) * span : 0;
+      this.programs.strokeLayerDir = this.g.program(S.strokeLayerDirFS);
+      this.programs.strokeLayerMotionInk = this.g.program(S.strokeLayerMotionInkFS);
+      this.programs.strokeLayerMotionFilm = this.g.program(S.strokeLayerMotionFilmFS);
 ```
-The impression at 0 is the true mark; the sweep extends BACKWARD along −travel only: the leading edge stays the crisp mark, the tail drags — an unmistakable one-way comet/smear.
+</B_programs>
 
-Candidate V3 — "tent" (density-weighted exposure; dense at the centre, sparse at both ends):
+<C_helpers>
+<!-- Insert these five methods BETWEEN layerTargets() (its closing `}` before `private layerStrokeActive(`) and layerStrokeActive(). Order matters: motionLayerActive must precede the layerStrokeActive slice used by the pins. -->
 
 ```ts
-      const q = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
-      const s = span * 0.5 * q * Math.abs(q);
-```
-Offsets follow the inverse CDF of a triangular density over ±span/2 (dense near offset 0, sparse at the extremes): the union builds strongest at the mark and tapers in impression density toward both ends — a classic weighted shutter. NOTE (state in the SUMMARY): the engine's lerp union cannot scale a single impression's deposit weight without a new uniform inside the shared gather fragment, so the weighting is realised as offset DENSITY, not fractional per-impression alpha.
+  /** 261208-ize: the Motion blur row's live arm — Solid Bristle only, and 0 is
+   *  off (no layer by motion, no mirror, no dirs: the bytes are the shipped
+   *  ones). Read LIVE, never captured at open, so the row moves the display
+   *  and the commit together. */
+  private motionLayerActive(): boolean {
+    return this.brush.id === 'bristle-solid' && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;
+  }
 
-Pins (after the pick; replace <PICKED> with the winner's line(s) above, verbatim, as an ENGINE_SOURCE pin in scattering.test.ts):
-- V1 pin: 'const s = n > 1 ? (i / (n - 1) - 0.5) * span : 0;'
-- V2 pin: 'const s = n > 1 ? -(i / (n - 1)) * span : 0;'
-- V3 pins: 'const q = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;' and 'const s = span * 0.5 * q * Math.abs(q);'
-</kernels>
+  /** 261208-ize: the Motion row's reach in document texels each way —
+   *  dose(0..1) · SOLID_MOTION_REACH_RADII · the stroke radius captured at the
+   *  first dab (doc heights -> texels through dh). Exactly 0 when the motion
+   *  arm is off, so every rect and bind stays the shipped one. */
+  private mlbReachTexels(): number {
+    if (!this.motionLayerActive() || this.mlbStrokeRadius <= 0) return 0;
+    return (clamp(this.solidTuning.tipMotionBlur, 0, 1000) / 1000) * SOLID_MOTION_REACH_RADII * this.mlbStrokeRadius * this.dh;
+  }
+
+  /** 261208-ize: allocate the motion mirror on demand (it survives strokes;
+   *  forgetLayer() nulls, createDocument disposes through docTargets). The
+   *  direction is NEAREST — texel-exact travel vectors, never interpolated
+   *  across a tangent discontinuity. */
+  private ensureMotionMirror() {
+    if (this.layerDir !== null && this.motionInk !== null && this.motionFilm !== null) return;
+    const { gl, g } = this;
+    this.layerDir = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
+    this.motionInk = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
+    this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);
+  }
+
+  /** 261208-ize: per-stroke mirror preparation. The targets are zeroed ONCE
+   *  per stroke — the refresh below only rewrites the stroke's own footprint,
+   *  so any texel it has not touched must read cover 0 (a stale mirror would
+   *  ghost the previous stroke through the consumers' cover gate). A mid-
+   *  stroke Motion 0->>0 start needs the same zeroing, hence the stroke guard
+   *  rather than an openLayer-only call site. */
+  private beginMotionMirror() {
+    this.ensureMotionMirror();
+    if (this.motionMirrorStroke === this.layerStroke) return;
+    this.motionMirrorStroke = this.layerStroke;
+    const { g } = this;
+    g.clearTarget(this.layerDir!);
+    g.clearTarget(this.motionInk!.read);
+    g.clearTarget(this.motionInk!.write);
+    g.clearTarget(this.motionFilm!);
+    this.motionMirrorDirty = null;
+    this.motionMirrorFull = true;
+    this.motionMirrorFresh = false;
+    this.motionMirrorReach = -1;
+  }
+
+  /** 261208-ize: rebuild the motion mirror — the directional blur of the raw
+   *  layer film, in the Edge law's confined-pair centre-anchored form, along
+   *  the stored per-texel travel vector. Called by the live display before its
+   *  binds and by the commit before its passes; a clean mirror (fresh at the
+   *  same reach) is reused, so the cost is at most one refresh per dirty
+   *  display frame plus one at the commit. Pass B (film) runs first; pass A
+   *  (ink) divides by pass B's blurred cover. */
+  private refreshMotionMirror() {
+    if (!this.motionLayerActive() || this.layerStroke === null || this.layerRect === null) return;
+    this.beginMotionMirror();
+    const reach = this.mlbReachTexels();
+    if (this.motionMirrorFresh && this.motionMirrorReach === reach) return;
+    const { gl, g } = this;
+    let region: Rect;
+    if (this.motionMirrorFull || this.motionMirrorReach !== reach || this.motionMirrorDirty === null) {
+      // The full read footprint: the layer rect grown by the reach (the raw
+      // layer is cover 0 everywhere else, so outside this region the mirror
+      // value is the begin() zero and every consumer gates it out).
+      const grow = Math.ceil(reach) + 1;
+      region = {
+        x0: Math.max(0, this.layerRect.x0 - grow),
+        y0: Math.max(0, this.layerRect.y0 - grow),
+        x1: Math.min(this.dw, this.layerRect.x1 + grow),
+        y1: Math.min(this.dh, this.layerRect.y1 + grow),
+      };
+    } else {
+      region = this.motionMirrorDirty;
+    }
+    // Pass B: the film mirror — blurred cover, normalised relief, blurred law.
+    const f = this.programs.strokeLayerMotionFilm;
+    f.bind();
+    gl.disable(gl.BLEND);
+    gl.uniform1f(f.u.uMlbOn!, 1);
+    gl.uniform1f(f.u.uMlbReach!, reach);
+    gl.uniform2f(f.u.uMlbSheet!, this.dw, this.dh);
+    gl.uniform1i(f.u.uMlbDir!, g.bindTex(0, this.layerDir!.tex[0]!));
+    gl.uniform1i(f.u.uCoverR!, g.bindTex(1, this.layerFilm!.tex[0]!));
+    gl.uniform1i(f.u.uReliefR!, g.bindTex(2, this.layerRelief!.tex[0]!));
+    gl.uniform1i(f.u.uLawR!, g.bindTex(3, this.layerFilm!.tex[2]!));
+    gl.uniform2f(f.u.uOutSize!, this.dw, this.dh);
+    g.draw(this.motionFilm!, region);
+    // Pass A: the ink pair, normalised by pass B's blurred cover.
+    const a = this.programs.strokeLayerMotionInk;
+    a.bind();
+    gl.disable(gl.BLEND);
+    gl.uniform1f(a.u.uMlbOn!, 1);
+    gl.uniform1f(a.u.uMlbReach!, reach);
+    gl.uniform2f(a.u.uMlbSheet!, this.dw, this.dh);
+    gl.uniform1i(a.u.uMlbDir!, g.bindTex(0, this.layerDir!.tex[0]!));
+    gl.uniform1i(a.u.uCoverR!, g.bindTex(1, this.layerFilm!.tex[0]!));
+    gl.uniform1i(a.u.uCoverB!, g.bindTex(2, this.motionFilm!.tex[0]!));
+    gl.uniform1i(a.u.uInkAR!, g.bindTex(3, this.layerInk!.read.tex[0]!));
+    gl.uniform1i(a.u.uInkBR!, g.bindTex(4, this.layerInk!.read.tex[1]!));
+    gl.uniform2f(a.u.uOutSize!, this.dw, this.dh);
+    g.draw(this.motionInk!.read, region);
+    this.motionMirrorFresh = true;
+    this.motionMirrorFull = false;
+    this.motionMirrorDirty = null;
+    this.motionMirrorReach = reach;
+  }
+```
+</C_helpers>
+
+<D_gate>
+<!-- layerStrokeActive (~1212-1220): the return gains the motion arm. -->
+
+```ts
+    return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())
+      && s.tool === 'brush' && isBristleResponse(this.brush);
+```
+</D_gate>
+
+<E_lifecycle>
+<!-- openLayer (~1250-1265): AFTER the existing clears/field sets, before the method returns, add the per-stroke motion resets:
+
+    this.motionMirrorStroke = null;
+    this.motionMirrorFresh = false;
+    this.mlbStrokeRadius = 0;
+
+("the first motion dab's beginMotionMirror clears the targets" — no open-time clear needed.)
+
+discardLayer (~1273-1285): with the unconditional bookkeeping resets AFTER the `if (this.layerOpen) { ... }` guard (where layerOpen/layerStroke/layerRect are reset), add the same three lines:
+    this.motionMirrorStroke = null;
+    this.motionMirrorFresh = false;
+    this.mlbStrokeRadius = 0;
+
+forgetLayer (~1288-1298): with the other nulls, add:
+    this.layerDir = null;
+    this.motionInk = null;
+    this.motionFilm = null;
+    this.motionMirrorStroke = null;
+    this.motionMirrorDirty = null;
+    this.motionMirrorFull = false;
+    this.motionMirrorFresh = false;
+    this.motionMirrorReach = -1;
+    this.mlbStrokeRadius = 0;
+(forgetLayer still never disposes — disposal rides docTargets/disposeTargets.)
+
+commitLayer (~1305-1331): replace the grow line exactly:
+    const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;
+(at motion 0 and for every Edge stroke, max(layerBlurRadius, 0) = layerBlurRadius — the shipped grow.)
+
+layerTargets (~1196-1199): keep the pinned guard line and the five entries VERBATIM, then append the mirror entries:
+
+```ts
+  private layerTargets(): Target[] {
+    if (this.layerInk === null || this.layerFilm === null || this.layerRelief === null || this.mergeRelief === null) return [];
+    const targets: Target[] = [this.layerInk.read, this.layerInk.write, this.layerFilm, this.layerRelief, this.mergeRelief];
+    // 261208-ize: the motion mirror rides the document accounting too (only
+    // allocated for a motion stroke; never a null in the list).
+    if (this.motionInk !== null) targets.push(this.motionInk.read, this.motionInk.write);
+    if (this.motionFilm !== null) targets.push(this.motionFilm);
+    if (this.layerDir !== null) targets.push(this.layerDir);
+    return targets;
+  }
+```
+
+edgeBlurUniforms (~1356-1365): replace the uBlurOn bind exactly:
+    gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 && !this.motionLayerActive() ? 1 : 0);
+(a motion stroke supersedes Edge blur while it is live; motion 0 and every non-motion stroke bind the shipped value.) The other three binds and the call sites are unchanged.
+-->
+</E_lifecycle>
+
+<F_merge_bindings>
+<!-- mergeStrokeLayer (~1415-1511). At the top, after `this.mergeDraws++;`: -->
+
+```ts
+    // 261208-ize: a motion stroke's commit reads the SAME mirror the live
+    // display shows — refresh it (incremental; a clean mirror is reused)
+    // before the passes bind it. Live = committed by construction.
+    const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
+    if (motion) this.refreshMotionMirror();
+```
+
+<!-- Pass 1 binds become: -->
+```ts
+    gl.uniform1i(m.u.uLayerA!, g.bindTex(4, motion ? this.motionInk!.read.tex[0]! : this.layerInk!.read.tex[0]!));
+    gl.uniform1i(m.u.uLayerB!, g.bindTex(5, motion ? this.motionInk!.read.tex[1]! : this.layerInk!.read.tex[1]!));
+    gl.uniform1i(m.u.uCoverL!, g.bindTex(6, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
+```
+<!-- Pass 2 cover bind: -->
+```ts
+    gl.uniform1i(c.u.uCoverL!, g.bindTex(1, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
+```
+<!-- Pass 3 binds: -->
+```ts
+    gl.uniform1i(r.u.uReliefL!, g.bindTex(1, motion ? this.motionFilm!.tex[1]! : this.layerRelief!.tex[0]!));
+    gl.uniform1i(r.u.uCoverL!, g.bindTex(2, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
+```
+<!-- Pass 4 law bind: -->
+```ts
+      gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, motion ? this.motionFilm!.tex[2]! : this.layerFilm!.tex[2]!));
+```
+<!-- Everything else in mergeStrokeLayer (blend states, edgeBlurUniforms calls, the copy-back blits, the last-touch stamp) is unchanged. Out-of-mirror texels read the begin() zero: coverB 0 -> aEff 0 -> the endpoint copies the sheet; relief weight 0; law union no-op. -->
+</F_merge_bindings>
+
+<G_display_bindings>
+<!-- drawDisplay (~5408-5534). After the solidPick const, before the program pick: -->
+
+```ts
+    // 261208-ize: a live Solid Bristle motion stroke binds its blur MIRROR
+    // instead of the raw layer — the SAME targets the merge commits. The
+    // refresh is incremental; a clean mirror is reused.
+    const motion = layerLive && this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
+    if (motion) this.refreshMotionMirror();
+```
+
+<!-- The layerLive bind block (10-13) becomes: -->
+```ts
+      gl.uniform1i(p.u.uLayerA, g.bindTex(10, motion ? this.motionInk!.read.tex[0] : this.layerInk!.read.tex[0]));
+      gl.uniform1i(p.u.uLayerB, g.bindTex(11, motion ? this.motionInk!.read.tex[1] : this.layerInk!.read.tex[1]));
+      gl.uniform1i(p.u.uLayerCover, g.bindTex(12, motion ? this.motionFilm!.tex[0] : this.layerFilm!.tex[0]));
+      gl.uniform1i(p.u.uLayerRelief, g.bindTex(13, motion ? this.motionFilm!.tex[1] : this.layerRelief!.tex[0]));
+```
+<!-- The uSolidLive/uLayerLaw lines (5528/5531); the law bind becomes: -->
+```ts
+      if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));
+```
+<!-- Everything else in drawDisplay is unchanged (the display/merge shader SOURCES never change; with uBlurOn 0 the shipped neutral layer block reads the mirror: slbCover(uLayerCover) returns coverB, slbProduct returns the blurred product, the blurInk correction is 0 by construction, and the relief/marker arms evaluate the blurred law — the algebra in <context>). -->
+</G_display_bindings>
+
+<H_dir_write>
+<!-- bristleLayerInk (~4933-5019): insert at the method's END, AFTER the final `this.layerRect = union(this.layerRect, rect);` line, using the method's dab `rect` local: -->
+
+```ts
+    // 261208-ize: the per-texel travel-direction field. Every texel the blur
+    // can reach from this dab must carry this dab's LOCAL TANGENT — the same
+    // tipStrokeAngle eachDab maintains for the tip frame, NEVER the brush
+    // angle the gather rotates by — so the write rect grows by the blur
+    // reach. The raw film change also invalidates the mirror over reach +
+    // reach around the dab rect (a later refresh rewrites that union only).
+    if (this.motionLayerActive()) {
+      this.beginMotionMirror();
+      if (this.mlbStrokeRadius <= 0) this.mlbStrokeRadius = r;
+      const reach = this.mlbReachTexels();
+      const grow = Math.ceil(reach) + 1;
+      const dirRect = {
+        x0: Math.max(0, rect.x0 - grow),
+        y0: Math.max(0, rect.y0 - grow),
+        x1: Math.min(this.dw, rect.x1 + grow),
+        y1: Math.min(this.dh, rect.y1 + grow),
+      };
+      const q = this.programs.strokeLayerDir;
+      q.bind();
+      gl.disable(gl.BLEND);
+      gl.uniform2f(q.u.uDirVec!, Math.cos(this.tipStrokeAngle), Math.sin(this.tipStrokeAngle));
+      g.draw(this.layerDir!, dirRect);
+      const spill = grow + Math.ceil(reach);
+      const dirty = {
+        x0: Math.max(0, rect.x0 - spill),
+        y0: Math.max(0, rect.y0 - spill),
+        x1: Math.min(this.dw, rect.x1 + spill),
+        y1: Math.min(this.dh, rect.y1 + spill),
+      };
+      this.motionMirrorDirty = this.motionMirrorDirty === null ? dirty : union(this.motionMirrorDirty, dirty);
+      this.motionMirrorFresh = false;
+    }
+```
+</H_dir_write>
+
+<I_imports_comments>
+<!-- Engine.ts: add SOLID_MOTION_REACH_RADII to the './bristles' import list. Comment-only rewrites: the bindGather comment near the uTipMotionBlur bind (~4634-4637, "Motion blur stays the arc smear") -> one sentence: the row now scales the stroke layer's directional blur reach; the gather binds it for the panel but no gather arm reads it. bristles.ts: the tipMotionBlur doc (~399-403, "seven MAX-combined taps along the cumulative stroke ARC...") and the SOLID_TUNING_BANDS comment (~461-466, "Motion blur runs seven MAX taps and reaches 1000 (no average, no fade)") -> the real directional layer-blur description (names/types/values untouched). shaders.ts: the sampler-rows bullet (~1314-1317, "Motion blur is seven MAX taps along the ARC...") and the SOLID_GATHER_UNIFORMS uTipMotionBlur declaration comment (~1214-1222) -> deposit-time engine blur; the declaration and its binding stay. solidMotif.test.ts (~176-180) and solidMarker.test.ts (~921-927) motion prose -> the directional layer blur. -->
+</I_imports_comments>
+</engine_wiring>
+
+<bristles_constants>
+<!-- In bristles.ts, insert immediately after `export const SOLID_TIP_MOTION_BLUR_MAX = 1000;` (line 421): -->
+
+```ts
+/** 261208-ize: Motion blur — the REAL directional blur of the painted stroke
+ *  image (the artist's definition: "vector blur, called in video motion
+ *  blur"). While a Solid Bristle stroke with the row > 0 is live, the engine
+ *  convolves the stroke layer's film along the per-texel travel direction;
+ *  the row 0..1000 maps linearly to a reach of up to this many stroke radii
+ *  each way (0 = off, byte-identical). Not a mask resample, not a union of
+ *  impressions — a blur of the paint. */
+export const SOLID_MOTION_REACH_RADII = 1.5;
+```
+</bristles_constants>
+</motion_blur_law>
+
+<motion0_identity>
+At Motion blur 0 — the row's 0, or ANY non-bristle-solid brush at any value — the shipped bytes are reproduced EXACTLY, by construction at every edit site:
+
+1. `motionLayerActive()` = `brush.id === 'bristle-solid' && clamp(tipMotionBlur, 0, 1000) > 0` = false. The gate's new disjunct contributes false: `(edgeFade > 0 || edgeBlur > 0 || false)` = the shipped OR, so no layer is opened by motion and every non-solid brush's gate value is the shipped one.
+2. `mlbReachTexels()` = 0 (the motion arm is off): `commitLayer`'s grow = `Math.ceil(Math.max(layerBlurRadius(), 0)) + 1` = the shipped `Math.ceil(layerBlurRadius()) + 1`; `refreshMotionMirror()` early-returns; the dir-write block is skipped (no allocation, no dir draws, no dirty marks).
+3. `edgeBlurUniforms` binds `this.params.edgeBlur > 0 && !false ? 1 : 0` = the shipped expression's value for every stroke without a motion arm — Edge strokes keep uBlurOn exactly as before (and any stroke with the row > 0 on a non-solid brush too).
+4. All binding ternaries reduce to their else arms: merge pass 1/2/3/4 bind `this.layerInk!.read.tex[...]`, `this.layerFilm!.tex[...]`, `this.layerRelief!.tex[0]!`; the display binds units 10-13/15 to the raw layer exactly as at HEAD. The merge/display shader SOURCES are untouched, so their programs are byte-identical.
+5. The tipMask: the retired line evaluated `t2 = mix(t, chain, step(1e-4, uTipMotionBlur))`; at uTipMotionBlur = 0 the gate is `step(1e-4, 0) = 0`, and GLSL mix(x, y, 0) returns x EXACTLY (the chain is finite, so y·0 contributes exactly 0). The replacement `float t2 = t;` is the same value — the S1 arm below (which starts from t2) and the tail smoothstep are byte-identical.
+
+Both the arithmetic above and the empirical proof are required: the 8 pre/post sha256 identity gates (text tip at 0 in four geometries, the three study crops at 0, the bristle-round + Wootha pair at 1000) plus the full suite.
+</motion0_identity>
 
 <pins>
-<!-- Exact pin rewrites. Written RED-first in Task 3 (tests commit first, source second). All other pins in these files stay byte-identical. -->
+<!-- Exact pin rewrites. Written RED-first in Task 1 (tests commit first, source second). All other pins in these files stay byte-identical. Baselines are recorded as [HEAD=<n> EXPECT<op><n>]. -->
 
-solidMotif.test.ts (the test at ~171-222, 'gives every other tip the ARC-anchored stroke-frame law ...'):
-- DELETE these expectContains needles: 'float dU = uTipMotionBlur * 0.0025;' / 'tipTap(v, fract(u + dU), sj)' / 'tipTap(v, fract(u - dU), sj)' / 'step(1e-4, uTipMotionBlur));'
-- ADD: expectContains(surface, 'float t2 = t;')
-- ADD negative (baseline [HEAD=1 EXPECT==0], verified): expectNotContains(surface, 'max(max(\n      tipTap')
-- KEEP every S1/sampling pin ('float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;', the six shifted tap pins, the Sampling mix gate), every tipTap pin, 'float t = tipTap(v, fract(u), sj);', both existing negatives and every study-branch pin; update the motion prose to the deposit-time vector blur.
+<solid_motif>
+solidMotif.test.ts (the test at ~171-222, 'gives every other tip the ARC-anchored stroke-frame law...'):
+- Prose ~176-180: replace "Motion blur is seven MAX taps along the arc in half-widths." with "Motion blur is a real directional blur of the stroke layer's film in the engine (STROKE_LAYER_MOTION); the mask carries no motion arm."
+- REPLACE lines ~190-192 (the comment + `expectContains(surface, 'float dU = uTipMotionBlur * 0.0025;')`) with:
+    expectContains(surface, 'float t2 = t;')
+- DELETE lines ~209-211 (the comment "The motion taps shift the ARC (u +- dU)..." and the two expectContains: `'tipTap(v, fract(u + dU), sj)'`, `'tipTap(v, fract(u - dU), sj)'`).
+- KEEP line ~212 `expectNotContains(surface, 'vec2(fract(u), v)')`.
+- REPLACE line ~213 (`expectContains(surface, 'step(1e-4, uTipMotionBlur));')`) with the retired-chain negative:
+    // The retired seven-tap MAX chain may never return [HEAD=1 EXPECT==0].
+    expectNotContains(surface, 'max(max(\n      tipTap')
+- KEEP every other pin byte-identical: the S1 block (`'float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;'`, `'tipTap(v, fract(u + sDose * 0.1667), sj)'`, `'t2 = mix(t2, max(t2, sMax), step(1e-4, uTipSample));'`), every tipTap/rotation/Blur/study pin, `'float t = tipTap(v, fract(u), sj);'`, `expectNotContains(surface, 'repeatGain')`, and the tail pins `'float th = uRough * 0.45;'` / `'return smoothstep(th, th + 0.5, t2);'`.
+</solid_motif>
 
+<solid_marker>
 solidMarker.test.ts (the surface token loop ~932-967):
-- DELETE these tokens from the loop: 'float dU = uTipMotionBlur * 0.0025;' / 'tipTap(v, fract(u + dU), sj)' / 'tipTap(v, fract(u - dU), sj)' / 'step(1e-4, uTipMotionBlur));'
+- Prose ~921-927: replace "Motion blur runs seven MAX taps along the arc in half-widths." with "Motion blur is a real directional blur of the stroke layer's film in the engine; the mask carries no motion arm."
+- DELETE these tokens from the loop: 'float dU = uTipMotionBlur * 0.0025;' (~943), 'tipTap(v, fract(u + dU), sj)' (~956), 'tipTap(v, fract(u - dU), sj)' (~957), 'step(1e-4, uTipMotionBlur));' (~958).
 - ADD token: 'float t2 = t;'
-- ADD negative (same multiline token as above, baseline [HEAD=1 EXPECT==0]).
-- KEEP 'uniform float uTipMotionBlur;' (the declaration stays), every S1/tipTap/study token, both existing negatives; update the motion prose (~924-927).
+- ADD after the loop: `// The retired seven-tap MAX chain may never return [HEAD=1 EXPECT==0].` + `expectNotContains(surface, 'max(max(\n      tipTap')`
+- KEEP 'uniform float uTipMotionBlur;' (~966 — the declaration stays), every S1/tipTap/study/Blur token, `expectNotContains(surface, 'vec2(fract(u), v)')` and `expectNotContains(surface, 'repeatGain')`.
+</solid_marker>
 
-scattering.test.ts:
-- Replace the snapshot test (~1690) — rename it to 'takes the snapshot after touch(rect), before the first sweep impression, at Pickup > 0 or a live Motion blur' and rewrite:
-  touchAt = ink.indexOf('this.touch(rect);')
-  snapAt = ink.indexOf('if (this.params.pickup > 0 || mw > 0) this.bristleSnapshot(rect);')
-  depositAt = ink.indexOf('g.draw(this.ink.read, dr);')
-  keep the touchAt < snapAt < depositAt ordering and the bristleSnapshot slice pins (unchanged).
-- ADD (ENGINE_SOURCE / ink slice):
-  "return this.brush.id === 'bristle-solid' ? clamp(this.solidTuning.tipMotionBlur, 0, 1000) * 0.001 : 0;"
-  'const mw = this.motionBlurDose();'
-  'this.stampRect(x, y, r, this.dw, this.dh, 1.6 + mw * SOLID_MOTION_REACH_RADII);'
-  'const span = mw * SOLID_MOTION_REACH_RADII * r;'
-  'const tx = Math.cos(this.tipStrokeAngle);'
-  'const ty = Math.sin(this.tipStrokeAngle);'
-  'for (let i = 0; i < n; i++) {'
-  'const ox = (tx * s) / aspect;'
-  'const oy = ty * s;'
-  'const dr = this.stampRect(x + ox, y + oy, r, this.dw, this.dh, 1.6);'
-  'this.bindGather(d, x + ox, y + oy, r, angle, pr, alongPx, endCap);'
-  'this.bindGather(c, x + ox, y + oy, r, angle, pr, alongPx, endCap);'
-  'this.bindGather(m, x + ox, y + oy, r, angle, pr, alongPx, endCap);'
-  plus the PICKED kernel pin from <kernels>.
-- ADD the calibrated constants pin (import the three names from './bristles'): SOLID_MOTION_REACH_RADII === 1.5, SOLID_MOTION_STEP_PX === 2, SOLID_MOTION_MAX_IMPRESSIONS === <calibrated n from Task 1> (odd).
+<edge_blur>
+edgeBlur.test.ts — the shared-literal count pins now cover BOTH kernels (the motion snippet duplicates the mask/pair/product law inside its own template). Update, with a one-line comment on each:
+- Line ~209 `countOccurrences(SHADERS, 'return min(mC, mT);')`: 1 -> 2 (slbPair + mlbPair).
+- Line ~213 `countOccurrences(SHADERS, 'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')`: 1 -> 2 (slbProduct + mlbProduct).
+- Line ~223 `countOccurrences(SHADERS, 'float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);')`: 1 -> 2 (slbMask + mlbMask).
+- Line ~225 `countOccurrences(SHADERS, 'return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);')`: 1 -> 2.
+- Line ~227 `countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')`: 1 -> 2.
+- Line ~229 `countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')`: 2 -> 4 (slbCover + slbProduct + mlbField + mlbProduct).
+- Lines ~153/156/215/216/217/218/233-239 are UNCHANGED (`${STROKE_LAYER_BLUR}` stays 5; the 16-ring/`i % 8`/uBlurOn pins stay; uBlurReach/uBlurSheet stay 1).
+- Engine pins:
+  - Line ~440 gate: -> `expect(gate.includes('return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())')).toBe(true)`
+  - Line ~448 uBlurOn bind: -> `expect(bind.includes('gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 && !this.motionLayerActive() ? 1 : 0);')).toBe(true)`
+  - Line ~461 `countOccurrences(ENGINE, 'this.edgeBlurUniforms(')` stays 5 (no new call sites).
+  - Line ~491 grow: -> `expect(body.includes('const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;')).toBe(true)`
+- Header law list (~11-66): extend law 2's prose with one line — a SIBLING snippet STROKE_LAYER_MOTION (defined once, two mirror-program consumers) reuses the same masked law with 9 directional taps; the Edge snippet's five consumers are unchanged.
+</edge_blur>
 
-coverage.test.ts (~218, the per-stamp protections test):
-- Replace the exact-string pin with: 'const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, 2 + this.motionBlurDose() * SOLID_MOTION_REACH_RADII);'
-- The rest of the block (touch(coverRect) before protectHistory(1, ...), before eachDab, no .protect in the callback) is unchanged.
+<coverage_lifecycle>
+coverageLifecycle.test.ts:
+- Lines ~575-578 gate: replace the expectContains string with
+    'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && s.tool === \'brush\' && isBristleResponse(this.brush);'
+- Line ~625 grow: replace 'const grow = Math.ceil(this.layerBlurRadius()) + 1;' with 'const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;'
+- Lines ~734-740 layerTargets: KEEP both pins (the five entries + the exact guard line); they now live in `const targets: Target[] = [...]` exactly as before.
+- Lines ~742-759 forgetLayer reset list: ADD 'this.layerDir = null;', 'this.motionInk = null;', 'this.motionFilm = null;', 'this.motionMirrorStroke = null;', 'this.motionMirrorDirty = null;', 'this.motionMirrorFull = false;', 'this.motionMirrorFresh = false;', 'this.motionMirrorReach = -1;', 'this.mlbStrokeRadius = 0;'. KEEP the deleteTexture/disposeTarget negatives.
+- The discard pins (~658-687) are UNCHANGED (the `this.layerInk!` count stays 2; the discard motion resets are plain field assignments after the guard): extend the unconditional-reset loop (~680) with 'this.motionMirrorStroke = null;', 'this.motionMirrorFresh = false;', 'this.mlbStrokeRadius = 0;'.
+</coverage_lifecycle>
 
-Comment-only rewrites (same edits, Task 3; no code change):
-- shaders.ts ~1314-1317 (the 'Motion blur is seven MAX taps along the ARC ...' bullet) -> the vector-blur-at-deposit description.
-- shaders.ts ~1214-1218 (SOLID_GATHER_UNIFORMS comment, 'Motion blur is the arc smear.') and the uTipMotionBlur declaration comment ~1222 -> deposit-time sweep; declaration kept for the gather's binding table.
-- Engine.ts bindGather comment ~4634-4637 ('Motion blur stays the arc smear') -> the deposit-time sweep sentence only.
-- bristles.ts tipMotionBlur doc ~399-402 and the SOLID_TUNING_BANDS comment ~465-466 -> the vector-blur description (names/types/values untouched).
-- solidMotif.test.ts (~176-180) and solidMarker.test.ts (~924-927) motion prose -> the vector-blur description.
+<relief>
+relief.test.ts (~771-777, 'never opens the edge layer for a smoothing stroke'): replace the expect string with the new gate (same two-line string as coverageLifecycle above). Everything else is unchanged.
+</relief>
+
+<motion_layer>
+motionLayer.test.ts — NEW file, the edgeBlur.test.ts harness pattern (stripComments / sliceBetween / countOccurrences; read ENGINE.ts and shaders.ts and bristles.ts from source):
+
+Imports: describe/expect/it from vitest; readFileSync/dirname/resolve/fileURLToPath; from './shaders': strokeLayerCoverFS, strokeLayerDirFS, strokeLayerMarkerFS, strokeLayerMergeFS, strokeLayerMotionFilmFS, strokeLayerMotionInkFS, strokeLayerReliefFS, displayLayerFS; from './bristles': SOLID_MOTION_REACH_RADII, SOLID_TIP_MOTION_BLUR_MAX. Copy stripComments/countOccurrences/sliceBetween verbatim from edgeBlur.test.ts; strip ENGINE and SHADERS immediately.
+
+1) 'defines STROKE_LAYER_MOTION exactly once and interpolates it exactly twice':
+   - countOccurrences(SHADERS, 'export const STROKE_LAYER_MOTION = ') === 1
+   - countOccurrences(SHADERS, '${STROKE_LAYER_MOTION}') === 2
+   - for [strokeLayerMotionFilmFS, strokeLayerMotionInkFS]: includes each of 'float mlbMask(sampler2D coverTex, vec2 uv)', 'float mlbPair(float mC, float mT)', 'float mlbField(sampler2D fieldTex, sampler2D coverTex, vec2 uv)', 'vec4 mlbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)'.
+   - displayLayerFS.includes('mlb') === false; strokeLayerMergeFS.includes('mlb') === false (the consumers' SOURCE never changes).
+
+2) 'the kernel: symmetric triangle-weighted taps along the stored direction':
+   - countOccurrences(SHADERS, 'for (int i = 0; i < 9; i++){') === 2
+   - countOccurrences(SHADERS, 'float q = float(i) * 0.25 - 1.0;') === 2
+   - countOccurrences(SHADERS, '(1.0 - abs(q))') === 2
+   - countOccurrences(SHADERS, 'sum * 0.25') === 2
+   - countOccurrences(SHADERS, 'vec2 tap = uv + step1 * q;') === 2
+   - countOccurrences(SHADERS, 'vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);') === 2
+   - 'uniform float uMlbOn;' === 1; 'uniform float uMlbReach;' === 1; 'uniform vec2 uMlbSheet;' === 1; 'uniform sampler2D uMlbDir;' === 1
+   - countOccurrences(SHADERS, 'if (uMlbOn <= 0.0)') === 3 (mask + both gathers return raw)
+   - The retired mean pair may not return in either kernel: countOccurrences(SHADERS, '0.5 * (mC + mT)') === 0.
+
+3) 'the mirror programs: film normalise, ink normalise, one dir write':
+   - strokeLayerMotionFilmFS includes 'float coverB = mlbField(uCoverR, uCoverR, uv);', 'o0 = vec4(coverB, 0.0, 0.0, 0.0);', 'o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);', 'o2 = vec4(mlbField(uLawR, uCoverR, uv), 0.0, 0.0, 0.0);'
+   - strokeLayerMotionInkFS includes 'uniform sampler2D uCoverB;', 'o0 = mlbProduct(uInkAR, uCoverR, uv) * inv;', 'o1 = mlbProduct(uInkBR, uCoverR, uv) * inv;'
+   - strokeLayerDirFS includes 'o0 = vec4(uDirVec, 0.0, 0.0);'
+
+4) 'the engine: gate, reach, lifecycle and the shared mirror':
+   - gate = sliceBetween(ENGINE, 'private layerStrokeActive(s: Stroke): boolean {', 'private ensureLayer()'); gate.includes the new two-line return (same string as coverageLifecycle) and "&& s.tool === 'brush' && isBristleResponse(this.brush);".
+   - active = sliceBetween(ENGINE, 'private motionLayerActive()', 'private mlbReachTexels()'); contains "return this.brush.id === 'bristle-solid' && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;".
+   - reach = sliceBetween(ENGINE, 'private mlbReachTexels()', 'private ensureMotionMirror()'); contains 'if (!this.motionLayerActive() || this.mlbStrokeRadius <= 0) return 0;' and 'return (clamp(this.solidTuning.tipMotionBlur, 0, 1000) / 1000) * SOLID_MOTION_REACH_RADII * this.mlbStrokeRadius * this.dh;'.
+   - ENGINE contains each field declaration: 'private layerDir: Target | null = null;', 'private motionInk: DoubleTarget | null = null;', 'private motionFilm: Target | null = null;', 'private motionMirrorStroke: Stroke | null = null;', 'private motionMirrorDirty: Rect | null = null;', 'private motionMirrorFull = false;', 'private motionMirrorFresh = false;', 'private motionMirrorReach = -1;', 'private mlbStrokeRadius = 0;'.
+   - ensure = sliceBetween(ENGINE, 'private ensureMotionMirror()', 'private beginMotionMirror()'); contains 'this.layerDir = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);', 'this.motionInk = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);', 'this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);'.
+   - begin = sliceBetween(ENGINE, 'private beginMotionMirror()', 'private refreshMotionMirror()'); contains 'if (this.motionMirrorStroke === this.layerStroke) return;', 'g.clearTarget(this.layerDir!);', 'g.clearTarget(this.motionInk!.read);', 'g.clearTarget(this.motionInk!.write);', 'g.clearTarget(this.motionFilm!);', 'this.motionMirrorFull = true;'.
+   - refresh = sliceBetween(ENGINE, 'private refreshMotionMirror()', 'private layerStrokeActive('); contains 'if (this.motionMirrorFresh && this.motionMirrorReach === reach) return;', 'this.motionMirrorFull || this.motionMirrorReach !== reach || this.motionMirrorDirty === null', 'gl.uniform1f(f.u.uMlbOn!, 1);', 'g.draw(this.motionFilm!, region);', 'g.draw(this.motionInk!.read, region);', 'this.motionMirrorFresh = true;'.
+   - countOccurrences(ENGINE, 'this.motionLayerActive()') === 7; countOccurrences(ENGINE, 'this.refreshMotionMirror()') === 2; countOccurrences(ENGINE, 'this.beginMotionMirror()') === 2.
+
+5) 'the commit and the live display bind ONE mirror (live = committed)':
+   - ENGINE contains 'const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;' and 'const motion = layerLive && this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;' (exactly once each).
+   - merge binds: contains each of the six ternary bind strings from <F_merge_bindings>; countOccurrences(ENGINE, 'motion ? this.motionInk!.read.tex') === 4; /* 2 merge binds + 2 display binds */ countOccurrences(ENGINE, 'motion ? this.motionFilm!.tex[0]!') === 3; the tex[1]! and tex[2]! ternaries once each.
+   - display binds: contains 'g.bindTex(10, motion ? this.motionInk!.read.tex[0] : this.layerInk!.read.tex[0])', the unit-11/12/13 ternaries, and 'g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2])'.
+   - commit: contains 'const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;'.
+   - edgeBlurUniforms: contains 'gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 && !this.motionLayerActive() ? 1 : 0);'.
+   - dir write: contains 'gl.uniform2f(q.u.uDirVec!, Math.cos(this.tipStrokeAngle), Math.sin(this.tipStrokeAngle));', 'if (this.mlbStrokeRadius <= 0) this.mlbStrokeRadius = r;', 'this.motionMirrorDirty === null ? dirty : union(this.motionMirrorDirty, dirty)'.
+
+6) 'the row is the only knob: constants and the retired prose':
+   - SOLID_MOTION_REACH_RADII === 1.5 (and > 0).
+   - SOLID_TIP_MOTION_BLUR_MAX === 1000.
+   - countOccurrences(BRISTLES_SOURCE, 'seven MAX') === 0 [HEAD=1 EXPECT==0].
+   - countOccurrences(SHADERS_SOURCE (comments stripped), 'max(max(\n      tipTap') === 0 [HEAD=1 EXPECT==0] — the chain is gone from the shader, not just unpinned.
+</motion_layer>
 </pins>
 
 <render_matrix>
-<!-- Exact harness commands. cwd = repository root. The bristle-tip scenario exports ONLY <gate>-pigment.png (+ <gate>.json) — there is no -transparent artifact (the 261208-hyo deviation, learned). The committed --angle operand and the round-2 cells /tmp/medium-engine/ize-{ref,e1,e2,e3}-* stay as-is; the rejected families are NOT re-rendered. -->
+<!-- Exact harness commands. cwd = repository root. The bristle-tip scenario exports ONLY <gate>-pigment.png (+ <gate>.json) — there is no -transparent artifact (the 261208-hyo deviation, learned). The committed --angle operand (0f7fd96c0 test / 382ee3032 feat) stays as-is. The harness rebuilds its bundle from src on each run, so post-edit captures always reflect the working tree. -->
 
 Artist's text tip extraction (TEMPORARY, never committed):
 ```
@@ -400,174 +769,154 @@ test "$(stat -f%z app/src/assets/brush-tips/tmp-text-tip.mask)" = "262144"
 ```
 Then TEMPORARILY append to the tips array of app/src/assets/brush-tips/manifest.json (Edit tool, valid JSON): {"id":"wc/default-tmp-text-tip","name":"TMP Text Tip","file":"tmp-text-tip.mask"}
 
-Render helper + matrices:
+Render helper + capture sets:
 ```
 render() {
   node packages/efx-watercolor/probe/medium-engine/run.mjs --gate "$1" --scenario bristle-tip --brush bristle-solid \
     --stroke-size 256 --size 1024 --texture "$2" --tip-motion-blur "$3" "${@:4}"
 }
-matrix() {
+identity() {
   local p="$1"
-  render "ize-$p-m0"     wc/default-tmp-text-tip 0
-  render "ize-$p-h1000"  wc/default-tmp-text-tip 1000
-  render "ize-$p-v1000"  wc/default-tmp-text-tip 1000 --angle 90
-  render "ize-$p-d1000"  wc/default-tmp-text-tip 1000 --angle 45
-  render "ize-$p-c1000"  wc/default-tmp-text-tip 1000 --curve 100
-  render "ize-$p-w0"     wc/default-wootha-002    0
-  render "ize-$p-w1000"  wc/default-wootha-002    1000
+  render "ize-$p-t0s"    wc/default-tmp-text-tip 0
+  render "ize-$p-t0v"    wc/default-tmp-text-tip 0 --angle 90
+  render "ize-$p-t0d"    wc/default-tmp-text-tip 0 --angle 45
+  render "ize-$p-t0c"    wc/default-tmp-text-tip 0 --curve 100
+  render "ize-$p-study1" wc/default-bristle-solid    0
+  render "ize-$p-study2" wc/default-bristle-solid-02 0
+  render "ize-$p-study3" wc/default-bristle-solid-03 0
+  node packages/efx-watercolor/probe/medium-engine/run.mjs --gate "ize-$p-round" --scenario bristle-tip \
+    --brush bristle-round --stroke-size 256 --size 1024 --texture wc/default-wootha-002 --tip-motion-blur 1000
 }
-matrix ref            # shipped law, BEFORE any temporary candidate edit
-# per candidate: apply <sweep_law> (helpers + constants + shader removal) with
-# that candidate's <KERNEL>, then matrix v1 / v2 / v3, then
-#   git checkout -- packages/efx-watercolor/src/playground/shaders.ts \
-#     packages/efx-watercolor/src/playground/Engine.ts packages/efx-watercolor/src/playground/bristles.ts
+live() {
+  local p="$1"
+  render "ize-$p-live1" wc/default-bristle-solid    1000
+  render "ize-$p-live2" wc/default-bristle-solid-02 1000
+  render "ize-$p-live3" wc/default-bristle-solid-03 1000
+}
+evidence() {
+  render ize-final-m0    wc/default-tmp-text-tip 0
+  render ize-final-h1000 wc/default-tmp-text-tip 1000
+  render ize-final-v1000 wc/default-tmp-text-tip 1000 --angle 90
+  render ize-final-d1000 wc/default-tmp-text-tip 1000 --angle 45
+  render ize-final-c1000 wc/default-tmp-text-tip 1000 --curve 100
+  render ize-final-w0    wc/default-wootha-002    0
+  render ize-final-w1000 wc/default-wootha-002    1000
+}
 ```
 
-Density calibration (BEFORE any candidate sheet; on the V1 candidate state, straight 1000 cell only):
-```
-for cap in 17 25 33; do
-  # temporarily set SOLID_MOTION_MAX_IMPRESSIONS = $cap in bristles.ts, then:
-  render "ize-cal-$cap" wc/default-tmp-text-tip 1000
-  magick /tmp/medium-engine/ize-cal-$cap-pigment.png -crop 700x420+162+302 +repage -resize 200% /tmp/medium-engine/ize-cal-$cap-crop.png
-done
-magick montage -label '%t' /tmp/medium-engine/ize-cal-17-crop.png /tmp/medium-engine/ize-cal-25-crop.png /tmp/medium-engine/ize-cal-33-crop.png \
-  -tile 3x1 -geometry +4+4 -background '#ffffff' -alpha remove /tmp/medium-engine/ize-cal-contact.png
-```
-Pick the SMALLEST cap whose 200% crop shows no repeated glyph copies / stepped beats along the streak (one continuous smear only). Record the calibrated cap; every subsequent matrix uses it. If even 33 repeats, STOP: keep the crops, return CHECKPOINT REACHED with the evidence — do not show defect sheets and do not raise the cap silently.
-
-Contact sheet per prefix (white-flattened so the paint reads on paper):
-```
-magick montage -label '%t' \
-  /tmp/medium-engine/ize-v1-m0-pigment.png /tmp/medium-engine/ize-v1-h1000-pigment.png \
-  /tmp/medium-engine/ize-v1-v1000-pigment.png /tmp/medium-engine/ize-v1-d1000-pigment.png \
-  /tmp/medium-engine/ize-v1-c1000-pigment.png /tmp/medium-engine/ize-v1-w0-pigment.png \
-  /tmp/medium-engine/ize-v1-w1000-pigment.png \
-  -tile 4x2 -geometry +4+4 -background '#ffffff' -alpha remove /tmp/medium-engine/ize-v1-contact.png
-```
-(repeat for ref / v2 / v3; if the label font is unavailable, montage without -label — the per-cell mapping is spelled out at the checkpoint.)
-
-Candidate identity gates (Task 1): for each candidate X in v1 v2 v3:
-- cmp -s /tmp/medium-engine/ize-ref-m0-pigment.png /tmp/medium-engine/ize-$X-m0-pigment.png
-- cmp -s /tmp/medium-engine/ize-ref-w0-pigment.png /tmp/medium-engine/ize-$X-w0-pigment.png
-- ! cmp -s /tmp/medium-engine/ize-ref-h1000-pigment.png /tmp/medium-engine/ize-$X-h1000-pigment.png
-- ! cmp -s /tmp/medium-engine/ize-ref-v1000-pigment.png /tmp/medium-engine/ize-$X-v1000-pigment.png
-- ! cmp -s /tmp/medium-engine/ize-ref-d1000-pigment.png /tmp/medium-engine/ize-$X-d1000-pigment.png
-- ! cmp -s /tmp/medium-engine/ize-ref-c1000-pigment.png /tmp/medium-engine/ize-$X-c1000-pigment.png
-(The m0/w0 equalities double as the motion-0 render identity of the candidate shader removal + Engine edit. "Visibly smears" is the artist's call at the checkpoint; the byte gates only prove the law is live at every direction.)
-
-Task 3 identity captures (same render helper; pre BEFORE any source edit — the same hygiene order as 261208-hyo: pre captures with the temp entry, revert it, RED/GREEN suites on the clean tree, recreate the temp entry for post/final, revert before the full suite/check/build):
-- Text tip at Motion blur 0: ize-pre-t0s (straight), ize-pre-t0v (--angle 90), ize-pre-t0d (--angle 45), ize-pre-t0c (--curve 100).
-- Study crops (straight): ize-pre-study{1,2,3}-m0 and -m1000 with --texture wc/default-bristle-solid / wc/default-bristle-solid-02 / wc/default-bristle-solid-03.
-- Another brush: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate ize-pre-round --scenario bristle-tip --brush bristle-round --stroke-size 256 --size 1024 --texture wc/default-wootha-002 --tip-motion-blur 1000` (motion 1000 must be a no-op for a non-bristle-solid brush).
-- 11 gates total; the same set repeats after the edit as ize-post-*.
+Identity gates (byte-identical, sha256 diff empty over the 8 sets):
 ```
 shasum -a 256 /tmp/medium-engine/ize-pre-*.png  | sed 's/ize-pre-/ize-X-/'  | sort > /tmp/medium-engine/ize-pre.sha
 shasum -a 256 /tmp/medium-engine/ize-post-*.png | sed 's/ize-post-/ize-X-/' | sort > /tmp/medium-engine/ize-post.sha
 diff /tmp/medium-engine/ize-pre.sha /tmp/medium-engine/ize-post.sha
 ```
-Final-law evidence (not identity-gated; must equal the picked candidate's cells): ize-final-{h1000,v1000,d1000,c1000,w1000} with the same geometry operands as the matrix cells, then
-`for k in h1000 v1000 d1000 c1000 w1000; do cmp -s /tmp/medium-engine/ize-final-$k-pigment.png /tmp/medium-engine/ize-<pick>-$k-pigment.png || exit 1; done`
-(<pick> = v1, v2 or v3, resolved from the checkpoint record; record the digestPigment pairs in the SUMMARY).
+Law-live difference gates (the artist's 2026-12-08 all-tips ruling — motion 1000 on the study crops changes BY DESIGN):
+```
+for k in live1 live2 live3; do ! cmp -s /tmp/medium-engine/ize-pre-$k-pigment.png /tmp/medium-engine/ize-post-$k-pigment.png || exit 1; done
+```
+
+Evidence (Task 1; Task 3 re-renders the same set as ize-final2-* and byte-compares for determinism):
+- ize-final-{m0,h1000,v1000,d1000,c1000,w0,w1000} at the same geometry operands.
+- Four-direction acceptance sheet (7 cells, 4x2):
+```
+magick montage -label '%t' \
+  /tmp/medium-engine/ize-final-m0-pigment.png /tmp/medium-engine/ize-final-h1000-pigment.png \
+  /tmp/medium-engine/ize-final-v1000-pigment.png /tmp/medium-engine/ize-final-d1000-pigment.png \
+  /tmp/medium-engine/ize-final-c1000-pigment.png /tmp/medium-engine/ize-final-w0-pigment.png \
+  /tmp/medium-engine/ize-final-w1000-pigment.png \
+  -tile 4x2 -geometry +4+4 -background '#ffffff' -alpha remove /tmp/medium-engine/ize-motion-contact.png
+```
+- 200% direction crops (the smear read):
+```
+for k in h1000 v1000; do
+  magick /tmp/medium-engine/ize-final-$k-pigment.png -crop 700x420+162+302 +repage -resize 200% /tmp/medium-engine/ize-final-$k-crop.png
+done
+magick montage -label '%t' /tmp/medium-engine/ize-final-h1000-crop.png /tmp/medium-engine/ize-final-v1000-crop.png \
+  -tile 2x1 -geometry +4+4 -background '#ffffff' -alpha remove /tmp/medium-engine/ize-motion-crops.png
+```
+(if the label font is unavailable, montage without -label — the per-cell mapping is spelled out at the checkpoint.)
+
+Determinism (Task 3): re-render the evidence set as ize-final2-* and
+`for k in m0 h1000 v1000 d1000 c1000 w0 w1000; do cmp -s /tmp/medium-engine/ize-final-$k-pigment.png /tmp/medium-engine/ize-final2-$k-pigment.png || exit 1; done`
+Record the capture wall times run.mjs prints for final-{m0,h1000,v1000,d1000,c1000,w1000} in the SUMMARY.
 </render_matrix>
 
 <tasks>
 
-<task type="auto">
-  <name>Task 1: Render the shipped reference, calibrate the sweep density, and render the three vector-blur candidates to contact sheets</name>
-  <files>packages/efx-watercolor/src/playground/shaders.ts, packages/efx-watercolor/src/playground/Engine.ts, packages/efx-watercolor/src/playground/bristles.ts, app/src/assets/brush-tips/manifest.json, app/src/assets/brush-tips/tmp-text-tip.mask</files>
-  <precondition>ImageMagick is on PATH as magick (true at HEAD: /opt/homebrew/bin/magick), headless Chrome is available through the probe driver (probe.bundle.js present), no app server is running, and HEAD is 382ee3032 (the committed --angle operand — do NOT redo it).</precondition>
-  <action>
-Follow <render_matrix> in this exact order.
-1. Extract the artist's text tip alpha to a 512² R8 mask (exactly 262144 bytes) and TEMPORARILY add the wc/default-tmp-text-tip manifest entry. With the tree untouched, render the shipped reference matrix (prefix ref) — its 1000 cells show the old seven-tap mask densification the artist is replacing.
-2. Apply the <sweep_law> edits (Engine helper + prologue + coverRect widening + bristles constants + the exact shader removal) with the V1 <KERNEL> (temporary; constants imported into Engine.ts).
-3. Density calibration per <render_matrix>: caps 17 / 25 / 33 on the straight 1000 cell, 200% crops, montage. Choose the smallest cap with no repeated glyph copies; record it and keep it for every matrix. If even 33 repeats, return CHECKPOINT REACHED with the crops (do not proceed to sheets).
-4. Render V1's matrix at the calibrated cap; restore the three touched files; apply V2 (same base, V2 kernel) and render; restore; apply V3 and render; restore. Record the capture wall times the harness prints for ref-h1000 and each candidate's h1000 (one line per candidate).
-5. Build the four contact sheets and run the candidate identity gates per <render_matrix> (each candidate's m0 and w0 byte-identical to the reference; h1000/v1000/d1000/c1000 all different).
-6. Run NO test suite while the temporary manifest entry exists. Revert the temporary entry (`git checkout -- app/src/assets/brush-tips/manifest.json`), delete app/src/assets/brush-tips/tmp-text-tip.mask, and confirm `git status --porcelain -- app/src/assets/brush-tips packages/efx-watercolor/src/playground/shaders.ts packages/efx-watercolor/src/playground/Engine.ts packages/efx-watercolor/src/playground/bristles.ts` is empty. Never stage or commit the temporary entry, mask or candidate edits. Record the calibrated cap, the gate -> candidate mapping and the timings for the checkpoint.
-  </action>
-  <verify>
-    <automated>for f in ref v1 v2 v3; do for c in m0 h1000 v1000 d1000 c1000 w0 w1000; do test -f /tmp/medium-engine/ize-$f-$c-pigment.png || exit 1; done; done && for f in ref v1 v2 v3; do test -f /tmp/medium-engine/ize-$f-contact.png || exit 1; done && test -f /tmp/medium-engine/ize-cal-contact.png && for c in 17 25 33; do test -f /tmp/medium-engine/ize-cal-$c-pigment.png && test -f /tmp/medium-engine/ize-cal-$c-crop.png || exit 1; done && for x in v1 v2 v3; do cmp -s /tmp/medium-engine/ize-ref-m0-pigment.png /tmp/medium-engine/ize-$x-m0-pigment.png && cmp -s /tmp/medium-engine/ize-ref-w0-pigment.png /tmp/medium-engine/ize-$x-w0-pigment.png && ! cmp -s /tmp/medium-engine/ize-ref-h1000-pigment.png /tmp/medium-engine/ize-$x-h1000-pigment.png && ! cmp -s /tmp/medium-engine/ize-ref-v1000-pigment.png /tmp/medium-engine/ize-$x-v1000-pigment.png && ! cmp -s /tmp/medium-engine/ize-ref-d1000-pigment.png /tmp/medium-engine/ize-$x-d1000-pigment.png && ! cmp -s /tmp/medium-engine/ize-ref-c1000-pigment.png /tmp/medium-engine/ize-$x-c1000-pigment.png || exit 1; done && test ! -e app/src/assets/brush-tips/tmp-text-tip.mask && test -z "$(git status --porcelain -- app/src/assets/brush-tips packages/efx-watercolor/src/playground/shaders.ts packages/efx-watercolor/src/playground/Engine.ts packages/efx-watercolor/src/playground/bristles.ts)"</automated>
-    HEAD baseline: the shipped harness renders; every candidate's Motion-blur-0 output equals the reference bytes (also proving the motion-0 identity of the temporary Engine sweep and shader removal); every candidate's high-value output differs at all four directions; the calibration ladder exists and its chosen cap is recorded.
-  </verify>
-  <done>Four contact sheets exist at /tmp/medium-engine/ize-{ref,v1,v2,v3}-contact.png plus the calibration sheet; the calibrated impression cap is recorded; each candidate's motion-0 renders are byte-identical to the shipped reference and its h1000/v1000/d1000/c1000 renders differ; the capture timings and the gate -> candidate mapping are recorded; the temporary manifest entry, mask and all candidate shader/Engine/bristles edits are gone and uncommitted.</done>
-</task>
-
-<task type="checkpoint:decision" gate="blocking-human">
-  <name>Artist picks the vector-blur sweep kernel from the rendered candidates</name>
-  <files>/tmp/medium-engine/ize-ref-contact.png, /tmp/medium-engine/ize-v1-contact.png, /tmp/medium-engine/ize-v2-contact.png, /tmp/medium-engine/ize-v3-contact.png, /tmp/medium-engine/ize-cal-contact.png</files>
-  <decision>Which deposition-time vector-blur sweep should replace the seven-tap mask densification as the Motion blur law?</decision>
-  <context>
-THE MECHANISM CHANGED: Motion blur is now a real VECTOR BLUR — the painted mark itself is integrated along its motion vector, exactly like video/camera-shutter motion blur. At every dab the engine stamps the complete applied mark (the same tip, the same carried paint, the same pickup) as a dense sweep of full-weight impressions along that dab's travel direction; the impressions are so close that they merge into ONE continuous streaked smear of the deposit — not a mask resample (round 1's failure) and not a handful of displaced field reads (round 2's blocky lattice). The sweep uses each dab's own local tangent, so the smear follows curves. The undilated centre impression is always in the sweep and the union only adds paint, so the mark can NEVER fade at high values. The impression density was calibrated before these sheets (see /tmp/medium-engine/ize-cal-contact.png, 200% crops: the chosen cap shows no repeated glyph copies).
-
-Each contact sheet has seven cells: top row = text tip Motion blur 0 straight, 1000 straight, 1000 at --angle 90, 1000 at --angle 45; bottom row = text tip 1000 curved (--curve 100), Wootha 002 0 straight, Wootha 002 1000 straight. The first sheet is the SHIPPED law (the old densification). Every motion-0 cell on every sheet is byte-identical to the shipped one.
-
-WHAT TO LOOK FOR:
-- One continuous smear of the APPLIED paint along the travel direction on the 1000 cells — straight, 45°, 90° and curved: no repeated glyph copies, no stepped lattice, no density banding.
-- The direction must READ: at --angle 90 the streak must lie vertical, at 45° diagonal, and on the curved cell it must follow the bend dab by dab.
-- No fade: the mark's centre stays as strong as at 0; the smear only extends it.
-- The Wootha 1000 cells (organic chip) must show the same dragged, streaked texture.
-
-Absolute paths:
-- shipped reference: /tmp/medium-engine/ize-ref-contact.png
-- candidate V1 (shutter): /tmp/medium-engine/ize-v1-contact.png
-- candidate V2 (trail): /tmp/medium-engine/ize-v2-contact.png
-- candidate V3 (tent): /tmp/medium-engine/ize-v3-contact.png
-
-One line per candidate:
-- V1 shutter — the mark swept symmetrically ±reach/2 about its true position: a camera-shutter blur, both ends feather symmetrically; the most literal vector-blur read.
-- V2 trail — the true mark plus a one-sided trail behind the travel: leading edge crisp, tail drags; the most directional comet/smear read.
-- V3 tent — symmetric sweep with the impressions DENSEST at the centre and sparse at the ends (a weighted shutter realised as offset density): strongest centre, tapered ends.
-
-All three scale continuously with the row (reach = row * 1.5 radii at 1000) and 0 is byte-identical. At the shipped defaults the law runs on the sheet path (Opacity 100); the layer path (Opacity < 100 / Edge blur > 0) deposits once per dab by design. The rejected families (round 1 mask taps; round 2 displaced wet-cover reads) are dead; do not offer them.
-
-The live law is NOT written before this pick. If none of the three reads right, reply "none" with the visual reason instead of picking — the quick returns for re-candidating.
-  </context>
-  <options>
-    <option id="V1">
-      <name>V1 — shutter (symmetric exposure sweep)</name>
-      <pros>Unmistakably a vector blur: the applied mark is integrated both fore and aft, so every stroke-end and every curve envelope shows the same symmetric streak; the texture drags along travel.</pros>
-      <cons>The leading edge blurs too — the stroke's front loses its crispness at high values.</cons>
-    </option>
-    <option id="V2">
-      <name>V2 — trail (one-sided sweep behind the travel)</name>
-      <pros>Maximally directional: the leading edge keeps the true mark and the tail drags behind — the classic comet smear; the direction read is the strongest of the three.</pros>
-      <cons>One-sided by construction — the blur leans backward; if a symmetric exposure is the wanted look, this overdoes the direction.</cons>
-    </option>
-    <option id="V3">
-      <name>V3 — tent (density-weighted symmetric sweep)</name>
-      <pros>Weighted like a photographic shutter: the centre accumulates most, the ends taper; the most "exposure-like" falloff of the streak's intensity in the geometry.</pros>
-      <cons>With the union composite the taper shows mainly at the streak's extremes; the tail tips can read sparser than V1's even spread.</cons>
-    </option>
-  </options>
-  <verify>
-    <automated>test -f /tmp/medium-engine/ize-ref-contact.png && test -f /tmp/medium-engine/ize-v1-contact.png && test -f /tmp/medium-engine/ize-v2-contact.png && test -f /tmp/medium-engine/ize-v3-contact.png && test -f /tmp/medium-engine/ize-cal-contact.png</automated>
-  </verify>
-  <done>The artist's pick (V1, V2 or V3 — or "none" with a reason) and the calibrated impression cap are recorded with the contact-sheet paths; the executor STOPS here and resumes task 3 only with the recorded pick.</done>
-  <resume-signal>Select: V1, V2 or V3 — or reply none with the reason</resume-signal>
-</task>
-
 <task type="auto" tdd="true">
-  <name>Task 3: Implement the artist-picked vector-blur sweep and the shader chain removal, rewrite the pins, prove the identities, rebuild dist</name>
-  <files>packages/efx-watercolor/src/playground/shaders.ts, packages/efx-watercolor/src/playground/Engine.ts, packages/efx-watercolor/src/playground/bristles.ts, packages/efx-watercolor/src/playground/solidMotif.test.ts, packages/efx-watercolor/src/playground/solidMarker.test.ts, packages/efx-watercolor/src/playground/scattering.test.ts, packages/efx-watercolor/src/playground/coverage.test.ts, app/src/assets/brush-tips/manifest.json, app/src/assets/brush-tips/tmp-text-tip.mask, .planning/quick/261208-ize-make-motion-blur-a-real-directional-blur/261208-ize-SUMMARY.md</files>
-  <precondition>The artist's pick from checkpoint C1 was recorded (V1, V2 or V3) together with the calibrated impression cap from Task 1. If the pick is "none" or absent, halt and return CHECKPOINT REACHED — do not choose a law or a density on the artist's behalf.</precondition>
-  <reversibility rating="reversible">One helper, one loop body, one guard/rect widening, three constants and one shader-span removal; Motion blur 0 is gated back to the shipped bytes, the S1 arm, the study branch and every other brush are untouched, so a revert (or a later law) is a one-commit operation.</reversibility>
+  <name>Task 1: Implement the motion layer directional blur — pins RED-first, source GREEN, evidence matrix rendered</name>
+  <files>packages/efx-watercolor/src/playground/shaders.ts, packages/efx-watercolor/src/playground/Engine.ts, packages/efx-watercolor/src/playground/bristles.ts, packages/efx-watercolor/src/playground/solidMotif.test.ts, packages/efx-watercolor/src/playground/solidMarker.test.ts, packages/efx-watercolor/src/playground/edgeBlur.test.ts, packages/efx-watercolor/src/playground/coverageLifecycle.test.ts, packages/efx-watercolor/src/playground/relief.test.ts, packages/efx-watercolor/src/playground/motionLayer.test.ts, app/src/assets/brush-tips/manifest.json, app/src/assets/brush-tips/tmp-text-tip.mask</files>
+  <precondition>The harness --angle operand is committed (382ee3032), ImageMagick is on PATH as magick, headless Chrome is available through the probe driver (probe.bundle.js present), and no app server is running. The artist's text-tip webp exists at the path in <render_matrix>.</precondition>
   <behavior>
     Write the pins FIRST and watch them fail (RED), then implement (GREEN). Per <pins>:
-    - solidMotif.test.ts and solidMarker.test.ts: delete the four old motion needles/tokens (dU, both shifted tap reads, the motion mix gate), add 'float t2 = t;', add the old-chain multiline negative (baseline [HEAD=1 EXPECT==0]); keep every S1/sampling/tipTap/study pin, 'float t = tipTap(v, fract(u), sj);' and both existing negatives byte-identical; update the motion prose.
-    - scattering.test.ts: rewrite the snapshot test (new name, 'if (this.params.pickup > 0 || mw > 0) this.bristleSnapshot(rect);', 'g.draw(this.ink.read, dr);', the touch < snap < deposit ordering) and add the motionBlurDose / rect / span / travel / loop / kernel pins plus the calibrated constants pins.
-    - coverage.test.ts: replace the exact coverRect pin with the widened form.
-    - RED proof: the three files fail on the new tokens against the shipped source (missing text / the old-chain negative finding the shipped chain).
-    Then implement per <sweep_law>: motionBlurDose + the bristleInk prologue and sweep loop with the PICKED kernel verbatim, the widened coverRect protection, the three SOLID_MOTION_* constants (calibrated cap) and the exact shader-span removal. Update the comments listed in <pins> (comment-only).
+    - motionLayer.test.ts (new): the snippet/program/kernel/engine/binding/constant pins of <motion_layer> — every one fails against the shipped source.
+    - solidMotif.test.ts / solidMarker.test.ts: delete the four retired motion needles/tokens (dU, both shifted tap reads, the motion mix gate), add 'float t2 = t;', add the old-chain multiline negative [HEAD=1 EXPECT==0]; keep every S1/tipTap/study token, 'float t = tipTap(v, fract(u), sj);' and both existing negatives byte-identical; update the motion prose.
+    - edgeBlur.test.ts: the six shared-literal count updates, the gate/uBlurOn/grow engine pins, the header law-list prose.
+    - coverageLifecycle.test.ts / relief.test.ts: the gate string, the grow string, the forgetLayer/discard additions, the layerTargets note.
+    RED proof: the focused command below fails on the new pins against the shipped source (missing t2/strings; the negative FINDING the shipped chain).
+    Then implement per <motion_blur_law>: the STROKE_LAYER_MOTION snippet + three program exports + the tipMask removal; the Engine fields/registry/helpers/lifecycle/bindings/dir write; the bristles constant; the comment-only rewrites.
   </behavior>
   <action>
-Implement the ARTIST-PICKED kernel (V1 / V2 / V3 from checkpoint C1) verbatim from <sweep_law> and <kernels>. Do NOT touch the study branch, tipTap, the upright mapping, the jitter block, the S1 Sampling arm, the tail smoothstep, the uniform declarations or any other brush/code.
-Provenance, pre/post captures, ordering constraints and the revert of the temporary manifest entry are defined in <render_matrix>: recreate the temporary mask + manifest entry first and capture the ize-pre-* identity gates (11) BEFORE any source edit; revert the temporary entry; run the focused suites to record the RED failure and commit the tests only as test(261208-ize-01); implement the shader + Engine + bristles edits and commit as feat(261208-ize-01); recreate the temporary entry, capture ize-post-* (same 11 gates) and ize-final-* (the five evidence gates), and verify the final pigment bytes equal the picked candidate's matrix cells. Revert the temporary entry and mask before running any suite or build. Finally run the full package suite, `pnpm --dir packages/efx-watercolor run check` and `pnpm --dir packages/efx-watercolor run build` so the artist's Studio UAT (a fresh app build resolving the package dist) runs the new law. Write the SUMMARY at the plan's output path recording the pick, the calibrated cap, the gates, the digest pairs, the capture timings and the Studio UAT rows as PENDING (human_needed) — never passed. Never stage the temporary entry, mask or /tmp captures; never push; never start the app server; `vitest run` only, never watch.
+    Follow <motion_blur_law> and <pins> verbatim. Do NOT touch the study branch of the tipMask, the S1 arm, the tail smoothstep, the uniform declarations, the merge/display shader source text, or any other brush.
+    Order (the 261208-hyo hygiene — the temp entry and the suite never coexist):
+    1. Extract the artist's text tip alpha to a 512² R8 mask (exactly 262144 bytes) and TEMPORARILY add the wc/default-tmp-text-tip manifest entry.
+    2. Capture the PRE identity set (8) and the study-m1000 live pairs (3) with the SHIPPED code: identity pre; live pre.
+    3. Revert the temporary entry (`git checkout -- app/src/assets/brush-tips/manifest.json`), delete the mask, confirm `git status --porcelain -- app/src/assets/brush-tips` is empty.
+    4. Write the pin rewrites + the new motionLayer.test.ts; run the focused suites and RECORD the RED output; commit the tests only: test(261208-ize-01): pin the motion layer directional blur (RED).
+    5. Implement the source edits; run the focused suites GREEN; commit: feat(261208-ize-01): a real directional blur of the stroke layer film.
+    6. Recreate the temporary entry; capture the POST identity set (8), the study-m1000 live pairs (3 post) and the evidence set (ize-final-*); build the acceptance sheet + 200% crops; run the sha identity gates and the study difference gates; record the capture timings. Revert the temporary entry and mask; confirm git status clean for the tips dir.
+    Never run a test suite while the temporary entry exists; never stage or commit the temporary entry, mask or /tmp captures; never push; never start the app server; vitest run only, never watch.
   </action>
   <verify>
-    <automated>pnpm --dir packages/efx-watercolor exec vitest run src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts src/playground/scattering.test.ts src/playground/coverage.test.ts src/playground/solidTuning.test.ts && pnpm --dir packages/efx-watercolor exec vitest run && pnpm --dir packages/efx-watercolor run check && pnpm --dir packages/efx-watercolor run build && shasum -a 256 /tmp/medium-engine/ize-pre-*.png | sed 's/ize-pre-/ize-X-/' | sort > /tmp/medium-engine/ize-pre.sha && shasum -a 256 /tmp/medium-engine/ize-post-*.png | sed 's/ize-post-/ize-X-/' | sort > /tmp/medium-engine/ize-post.sha && diff /tmp/medium-engine/ize-pre.sha /tmp/medium-engine/ize-post.sha && test -z "$(perl -0777 -ne 'print "HIT" if /max\(max\(\n      tipTap/' packages/efx-watercolor/src/playground/shaders.ts)" && test "$(grep -v '^//' packages/efx-watercolor/src/playground/shaders.ts | grep -v '^ *//' | grep -c 'step(1e-4, uTipMotionBlur')" = "0" && test ! -e app/src/assets/brush-tips/tmp-text-tip.mask && test -z "$(git status --porcelain -- app/src/assets/brush-tips)"</automated>
-    HEAD baseline: the old-chain multiline token count is 1 at HEAD, expectation 0; the motion mix-gate count is 1 at HEAD, expectation 0. The pinned suites are green before this task's edits and RED on the new tokens after the test commit. The sha diff must be empty over the 11 pre/post PNG sets (text tip at Motion blur 0 straight / 90° / 45° / curved, three study crops at 0 and 1000, and the bristle-round + Wootha capture at 1000). Final-law gates compare ize-final-{h1000,v1000,d1000,c1000,w1000} byte-for-byte with ize-<pick>-*.
+    <automated>cd /Users/lmarques/Dev/efx-motion-editor && pnpm --dir packages/efx-watercolor exec vitest run src/playground/motionLayer.test.ts src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts src/playground/edgeBlur.test.ts src/playground/coverageLifecycle.test.ts src/playground/relief.test.ts src/playground/solidMarker.test.ts && shasum -a 256 /tmp/medium-engine/ize-pre-*.png | sed 's/ize-pre-/ize-X-/' | sort > /tmp/medium-engine/ize-pre.sha && shasum -a 256 /tmp/medium-engine/ize-post-*.png | sed 's/ize-post-/ize-X-/' | sort > /tmp/medium-engine/ize-post.sha && diff /tmp/medium-engine/ize-pre.sha /tmp/medium-engine/ize-post.sha && for k in live1 live2 live3; do ! cmp -s /tmp/medium-engine/ize-pre-$k-pigment.png /tmp/medium-engine/ize-post-$k-pigment.png || exit 1; done && test -f /tmp/medium-engine/ize-motion-contact.png && test -f /tmp/medium-engine/ize-motion-crops.png && test ! -e app/src/assets/brush-tips/tmp-text-tip.mask && test -z "$(git status --porcelain -- app/src/assets/brush-tips)"</automated>
+    HEAD baseline: the old-chain multiline token count is 1 at HEAD, expectation 0 [HEAD=1 EXPECT==0]; the motion mix-gate count is 1 [HEAD=1 EXPECT==0]; 'seven MAX' prose count is 1 in bristles.ts [HEAD=1 EXPECT==0]. The focused suites are RED on the new pins before the source edit (recorded) and GREEN after. The sha diff must be EMPTY over the 8 pre/post identity PNGs (text tip at Motion 0 straight/90/45/curved, three study crops at Motion 0, the bristle-round + Wootha capture at 1000); the three study-m1000 pairs must EACH DIFFER (the law is live on all tips by the artist's 2026-12-08 ruling).
   </verify>
-  <done>The picked kernel is live at deposit only; the shader's seven-tap chain is gone (t2 = t, negative pin); both gather test files pin t2 and the negative with the S1/tipTap/study pins untouched; scattering.test.ts pins motionBlurDose, the pickup-or-motion snapshot guard, the widened rects, the sweep loop and the calibrated constants; coverage.test.ts pins the widened coverRect protection; the focused suites, the full package suite, check and build are green; the pre/post sha256 diff is empty over the 11 identity gates; the final capture bytes equal the picked candidate's matrix cells; the temporary mask/manifest entry are gone and uncommitted; the SUMMARY records the pick, the calibrated cap, the gates, the digests, the timings and the PENDING Studio UAT rows.</done>
+  <done>The motion law is live: a Solid Bristle stroke at Motion > 0 opens the layer and the display/merge read the freshly misrepresented-free mirror (direction field per dab, 9-tap triangle-weighted symmetric exposure, reach = dose x 1.5 x first-dab radius); the tipMask chain is gone (t2 = t, negative pin); motionLayer.test.ts pins the snippet, programs, kernel, lifecycle and shared bindings; the six existing suites are green with their pins rewritten; the pre/post sha diff is empty and the three study-m1000 pairs differ; the acceptance sheet and 200% direction crops exist; the temp mask/entry are gone and uncommitted; every git-visible capture is outside the repo.</done>
+</task>
+
+<task type="checkpoint:human-verify" gate="blocking">
+  <name>Artist acceptance: the four-direction directional-blur sheet (BEFORE Studio UAT)</name>
+  <files>/tmp/medium-engine/ize-motion-contact.png, /tmp/medium-engine/ize-motion-crops.png</files>
+  <what-built>
+    Motion blur on a Solid Bristle stroke is now a REAL BLUR of the painted stroke image — not a sampling law. While a stroke with the Motion row > 0 is live, the engine keeps the stroke in its normal transient layer and computes a DIRECTIONAL BLUR of that layer's film, convolved along the stroke's OWN TRAVEL DIRECTION (each dab writes its local tangent, so curves follow the bend). The blur is the camera-shutter form: 9 symmetric taps along the direction with triangle weights (the centre keeps full weight, so the mark NEVER fades), confined to the stroke's rim the same way the shipped Edge blur is, and the live display and the committed sheet read the SAME blurred film — what you see is what commits. The Motion row (0..1000) scales HOW FAR the paint is smeared (up to 1.5 stroke radii each way at 1000); 0 is byte-identical to the shipped build.
+
+    The sheet: top row = text tip Motion 0 (the reference), Motion 1000 straight, 1000 at --angle 90 (vertical stroke), 1000 at --angle 45; bottom row = text tip 1000 curved (--curve 100), Wootha 002 at 0, Wootha 002 at 1000. /tmp/medium-engine/ize-motion-crops.png shows the straight and vertical 1000 cells at 200% for the smear read.
+  </what-built>
+  <how-to-verify>
+    Open both PNGs. Judge:
+    - The 1000 cells read as ONE continuous directional smear of the painted mark along the stroke's travel — straight blurs along the drag, the --angle 90 cell vertically, the --angle 45 cell diagonally, the curved cell along the bend, dab by dab. No repeated glyph copies, no density banding, no lace pattern.
+    - No fade: the centre of the mark is as strong as at 0; the blur only extends it. The direction must be the STROKE's motion, not the brush's orientation.
+    - The Wootha 1000 cell shows the same dragged texture on its organic chip.
+    - The Motion-0 cell is the shipped look.
+    ACCEPT -> proceed to the final gates, the suite/check/build and the PENDING Studio UAT.
+    ADJUST -> a PARAMETER change only (the reach constant SOLID_MOTION_REACH_RADII, or the tap weighting/tap count inside the same one-kernel law): state which and why; the executor edits the parameter, re-renders the sheet and re-presents THIS checkpoint.
+    REJECT with a visual reason -> stop and report; the mechanism is the validated real-blur law and the next round must keep it. Never re-offer mask taps, wet-cover resamples or exposure-sweep unions; never pick among sampling variants.
+    Carry-outs to confirm you accept (or flag now): a motion stroke runs on the stroke layer, so it supersedes Edge blur while live and blurs the impasto WITH the paint; the row is read live, so dragging it mid-stroke re-blurs what is already painted on a stroke that opened with the layer (the open/closed decision is fixed at stroke start).
+  </how-to-verify>
+  <resume-signal>ACCEPT / ADJUST (parameter + reason) / REJECT (visual reason)</resume-signal>
+  <verify>
+    <automated>test -f /tmp/medium-engine/ize-motion-contact.png && test -f /tmp/medium-engine/ize-motion-crops.png && test -f /tmp/medium-engine/ize-final-h1000-pigment.png && test -f /tmp/medium-engine/ize-final-v1000-pigment.png && test -f /tmp/medium-engine/ize-final-d1000-pigment.png && test -f /tmp/medium-engine/ize-final-c1000-pigment.png && test -f /tmp/medium-engine/ize-final-w1000-pigment.png</automated>
+  </verify>
+  <done>The artist's decision (ACCEPT / ADJUST with the exact parameter / REJECT with the visual reason) is recorded with the sheet paths in the SUMMARY draft; on ADJUST the parameters are applied and the sheet re-rendered before resuming; the executor STOPS here until the decision is recorded.</done>
+</task>
+
+<task type="auto">
+  <name>Task 3: Final gates — identity + difference, determinism, full suite/check/build, SUMMARY with PENDING UAT</name>
+  <files>packages/efx-watercolor/src/playground/motionLayer.test.ts, packages/efx-watercolor/src/playground/solidMotif.test.ts, packages/efx-watercolor/src/playground/solidMarker.test.ts, packages/efx-watercolor/src/playground/edgeBlur.test.ts, packages/efx-watercolor/src/playground/coverageLifecycle.test.ts, packages/efx-watercolor/src/playground/relief.test.ts, app/src/assets/brush-tips/manifest.json, app/src/assets/brush-tips/tmp-text-tip.mask, .planning/quick/261208-ize-make-motion-blur-a-real-directional-blur/261208-ize-SUMMARY.md</files>
+  <precondition>The artist's ACCEPT decision (or the recorded ADJUST followed by ACCEPT) from checkpoint C1 is on record. If the decision is REJECT or absent, halt — do not finalize a rejected law.</precondition>
+  <reversibility rating="reversible">All source changes are additive besides one subtractive tipMask span; Motion 0 gates every path back to the shipped bytes; a revert is a one-commit operation.</reversibility>
+  <action>
+    Finalize the law exactly as accepted:
+    1. Recreate the temporary mask + manifest entry; re-run the identity set as ize-post-* (overwrite), the study-m1000 pairs (live post), the evidence set as ize-final-* and a SECOND render of the same set as ize-final2-*; run the sha identity gates (pre vs post EMPTY diff over the 8), the three study difference gates (each pair DIFFERS), and the determinism gate (final vs final2 byte-identical for all 7 cells); rebuild the acceptance sheet + crops from the accepted captures; record the printed capture wall times.
+    2. Revert the temporary entry and mask; confirm `git status --porcelain -- app/src/assets/brush-tips` is empty. Run NO suite while the entry exists.
+    3. Run the full package suite (vitest run only, never watch), `pnpm --dir packages/efx-watercolor run check`, and `pnpm --dir packages/efx-watercolor run build` so the artist's Studio UAT (a fresh app build resolving the package dist) runs the new law.
+    4. Write .planning/quick/261208-ize-make-motion-blur-a-real-directional-blur/261208-ize-SUMMARY.md: the law description (the mirror directional blur, one kernel, the row as the only knob), the reach formula (dose/1000 x SOLID_MOTION_REACH_RADII x first-dab radius, doc texels each way), the pinned constants, the acceptance record + sheet paths, the identity/difference/determinism gate results with digests, the capture timings, the known-and-intended carve-outs (layer path; motion supersedes Edge while live; impasto blurs with the film; live row changes re-blur; the mirror's ~26 B/px transient and incremental refresh), and the Studio UAT rows marked PENDING (human_needed) — never passed.
+    Never push; never stage the temp entry, mask or /tmp captures.
+  </action>
+  <verify>
+    <automated>cd /Users/lmarques/Dev/efx-motion-editor && shasum -a 256 /tmp/medium-engine/ize-pre-*.png | sed 's/ize-pre-/ize-X-/' | sort > /tmp/medium-engine/ize-pre.sha && shasum -a 256 /tmp/medium-engine/ize-post-*.png | sed 's/ize-post-/ize-X-/' | sort > /tmp/medium-engine/ize-post.sha && diff /tmp/medium-engine/ize-pre.sha /tmp/medium-engine/ize-post.sha && for k in live1 live2 live3; do ! cmp -s /tmp/medium-engine/ize-pre-$k-pigment.png /tmp/medium-engine/ize-post-$k-pigment.png || exit 1; done && for k in m0 h1000 v1000 d1000 c1000 w0 w1000; do cmp -s /tmp/medium-engine/ize-final-$k-pigment.png /tmp/medium-engine/ize-final2-$k-pigment.png || exit 1; done && test ! -e app/src/assets/brush-tips/tmp-text-tip.mask && test -z "$(git status --porcelain -- app/src/assets/brush-tips)" && pnpm --dir packages/efx-watercolor exec vitest run && pnpm --dir packages/efx-watercolor run check && pnpm --dir packages/efx-watercolor run build && test -f .planning/quick/261208-ize-make-motion-blur-a-real-directional-blur/261208-ize-SUMMARY.md && grep -q 'human_needed' .planning/quick/261208-ize-make-motion-blur-a-real-directional-blur/261208-ize-SUMMARY.md
+  </verify>
+  <done>The 8 identity gates diff empty (pre vs post), the 3 study-m1000 pairs differ, the 7 evidence cells re-render byte-identically (determinism), the full package suite / check / build are green on the clean tree, the temp mask/entry are gone and uncommitted, and the SUMMARY records the law, the reach formula, the timings, the carve-outs and the Studio UAT as PENDING (human_needed).</done>
 </task>
 
 </tasks>
@@ -577,22 +926,21 @@ Provenance, pre/post captures, ordering constraints and the revert of the tempor
 
 | Boundary | Description |
 |----------|-------------|
-| tuning signal -> deposit loop | uTipMotionBlur flows from the panel/app into shader state (band-clamped 0..1000); the Engine now reads the same bag value per dab via motionBlurDose() |
-| snapshot texture -> gather | every sweep impression reads uSnapA/uSnapB/uTimes inside the surface tipMask — stale or out-of-rect reads would paint from wrong state; the snapshot is taken once pre-sweep over the widened rect |
-| Engine rects -> deposit draws | the widened stampRect/touch/coverRect extend the undo tiles, dirty region and fixed-pool protection at motion > 0 |
-| deposit loop -> GPU | N impressions re-run the four deposit draws + marker per dab — the only cost and state surface added |
+| tuning signal -> motion arm | uTipMotionBlur flows from the panel/app into the engine bag (band-clamped 0..1000); motionLayerActive reads it LIVE per bind and per dab |
+| layer film -> mirror -> consumers | the mirror is derived state; a stale or wrongly bound mirror would show/commit the wrong pixels (ghosting, double blur or the wrong stroke's film) |
+| undo -> spill | the commit grows the merge rect by the motion reach and touch(expanded, false) saves the spill before the merge |
 | repository -> harness | a TEMPORARY manifest entry + R8 mask let the harness read the artist's private tip; must never reach a commit |
-| shader source -> rendered pixels | one subtractive branch edit (chain removal) plus the deposit sweep change what every Solid Bristle Motion-blur stroke looks like |
+| mirror cost -> frame time | two 9-tap passes over a dirty union region per dirty display frame, plus once at commit; the direction write is one trivial quad per dab |
 
 ## STRIDE Threat Register
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation Plan |
-|-----------|----------|-----------|----------|-------------|-----------------|
-| T-261208-ize-01 | Tampering | Engine.bristleInk sweep loop + motionBlurDose | low | mitigate | The dose is brush-gated to bristle-solid and clamped [0,1]; n is bounded (<= SOLID_MOTION_MAX_IMPRESSIONS, odd, 1 at motion 0); every impression draws scissored to its own 1.6 stampRect inside the snapshot/touch rects; the same gather permutation runs for deposit, cover and marker; no new uniform, sampler or texture unit; the chosen law is pinned and the pre/post render identities cover motion 0. |
-| T-261208-ize-02 | Denial of service | N x deposit draws on the solid surface brush | low | accept | n <= 25 (calibrated) x 5 draws per dab, only while the artist raises a row that defaults to 0; the layer arm still deposits once; harness capture timings are recorded and the Studio UAT rows include the live-feel check. |
-| T-261208-ize-03 | Repudiation | temporary wc/default-tmp-text-tip manifest entry + tmp-text-tip.mask | medium | mitigate | Task 1 and task 3 revert with `git checkout -- app/src/assets/brush-tips/manifest.json`, delete the mask, gate `git status --porcelain` empty, never stage the items, and run no test suite while the entry exists. |
-| T-261208-ize-04 | Tampering | widened stampRect/touch + coverRect protection | low | mitigate | Only bristle-solid with dose > 0 widens; motion 0 keeps 1.6 and 2 exactly (pinned strings + the 11 render-identity gates); the widened areas are covered by touch/protectHistory so undo stays total over the swept paint. |
-| T-261208-ize-SC | Tampering | package installs | low | accept | No package is installed; the quick edits existing workspace-package source and renders through the committed harness. |
+|-----------|-----------|-----------|----------|-------------|-----------------|
+| T-261208-ize-01 | Tampering | Engine mirror lifecycle + binding ternaries | medium | mitigate | The mirror is zeroed once per stroke (beginMotionMirror) and refreshed from the RAW layer over an incremental dirty union before every consumer; merge and display bind the SAME targets (pinned strings); motionLayer.test.ts pins every lifecycle/binding literal; the 8 identity + 3 difference gates and the determinism re-render bound the behaviour empirically |
+| T-261208-ize-02 | Denial of service | mirror refresh cost on a live stroke | medium | accept | The kernel is bounded (9 taps; two passes) and runs over the dirty union of dab rects grown by 2x reach — at most once per dirty display frame plus once at the commit; the direction write is one quad per dab; a clean mirror is reused; the harness prints capture wall times recorded in the SUMMARY and the Studio UAT includes the live-feel check |
+| T-261208-ize-03 | Repudiation | temporary wc/default-tmp-text-tip manifest entry + tmp-text-tip.mask | medium | mitigate | Tasks 1 and 3 revert with `git checkout -- app/src/assets/brush-tips/manifest.json`, delete the mask, gate `git status --porcelain` empty, never stage the items, and run no test suite while the entry exists |
+| T-261208-ize-04 | Tampering | edgeBlurUniforms suppression / Edge-law regression | low | mitigate | The merge/display shader SOURCES are untouched (byte-identical Edge text); uBlurOn binds the shipped value at motion 0 and for every non-motion stroke (pinned string); the Edge pins are rewritten only where the shared literals legitimately count the sibling snippet; coverageLifecycle/relief/edgeBlur gate pins rewritten RED-first |
+| T-261208-ize-SC | Tampering | package installs | low | accept | No package is installed; the quick edits existing workspace-package source and renders through the committed harness |
 
 Security posture: ASVS L1 review, block on high — no high threat exists. ai-integration, assumption-delta and schema-gate hooks: not applicable (no external API, no pluralization change, no ORM schema).
 </threat_model>
@@ -600,30 +948,30 @@ Security posture: ASVS L1 review, block on high — no high threat exists. ai-in
 <verification>
 Run from the repository root.
 
-1. `pnpm --dir packages/efx-watercolor exec vitest run src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts src/playground/scattering.test.ts src/playground/coverage.test.ts src/playground/solidTuning.test.ts`
+1. `pnpm --dir packages/efx-watercolor exec vitest run src/playground/motionLayer.test.ts src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts src/playground/edgeBlur.test.ts src/playground/coverageLifecycle.test.ts src/playground/relief.test.ts`
 2. `pnpm --dir packages/efx-watercolor exec vitest run` (full engine suite — `vitest run` only, never watch)
 3. `pnpm --dir packages/efx-watercolor run check`
 4. `pnpm --dir packages/efx-watercolor run build` (local dist for the Studio UAT; dist is not committed)
 
-Task 1 gates: four contact sheets + the calibration sheet exist; every candidate's m0 and w0 pigment PNGs are byte-identical to the reference's; every candidate's h1000/v1000/d1000/c1000 differs; the calibrated impression cap is recorded.
+Identity gates (byte-identical, sha256 diff EMPTY over the 8): text tip at Motion 0 straight / 90 / 45 / curved; wc/default-bristle-solid, -02, -03 at Motion 0 ONLY (straight); bristle-round + Wootha 002 at 1000. Law-live difference gates: the three study crops at Motion 1000, each pre/post pair must DIFFER (the artist's 2026-12-08 all-tips ruling). Determinism: the 7 evidence cells re-render byte-identically (final vs final2).
 
-Identity gates (byte-identical, sha256 diff empty): text tip at Motion blur 0 straight / 90° / 45° / curved; wc/default-bristle-solid, -02, -03 at Motion blur 0 and 1000 (straight); bristle-round + Wootha 002 at 1000. Final-law evidence: the motion-1000 captures reproduce the picked candidate's matrix cells byte-for-byte.
+Grep gates: the retired chain's multiline token count is 0 (HEAD baseline 1); the retired motion mix-gate count is 0 (HEAD baseline 1); 'seven MAX' prose in bristles.ts is 0 (HEAD baseline 1).
 
-Grep gates: the retired chain's multiline token count is 0 (HEAD baseline 1); the retired motion mix-gate count is 0 (HEAD baseline 1).
+Artifact gates: STROKE_LAYER_MOTION defined exactly once, interpolated exactly twice; the display/merge program sources contain no mlb identifiers; motionLayer.test.ts pins the snippet, the three programs, the lifecycle and the shared bindings; the acceptance sheet and crops exist.
 
 Studio UAT (human_needed — recorded PENDING in the SUMMARY, never claimed here):
-- Motion blur reads as ONE continuous directional vector-blur smear of the deposited paint along the stroke's travel at any direction (horizontal, vertical, 45°, curved) — no repeated glyph copies, no density banding, no fade-out at high values; 0 unchanged from the shipped build.
-- Judge with the artist's text tip and Wootha on straight, 45°, vertical and curved strokes at a high Motion blur value, then at 0 against the shipped build. Known and intended at the defaults: the law runs on the sheet path (Opacity 100 / Edge blur 0); the layer path deposits once per dab; the smear extensions carry paint but not emboss thickness.
+- Motion blur reads as ONE continuous directional blur of the painted mark along the stroke's travel at any direction (horizontal, vertical, 45 degrees, curved) — no repeated glyph copies, no density banding, no fade-out at high values; 0 unchanged from the shipped build.
+- Judge with the artist's text tip and Wootha on straight, 45-degree, vertical and curved strokes at a high Motion blur value, then at 0 against the shipped build. Known and intended: the law runs on the stroke layer (motion supersedes Edge blur while live; the impasto blurs with the film; a live row change re-blurs the painted stroke).
 </verification>
 
 <success_criteria>
-- Motion blur is a TRUE VECTOR BLUR: dense full-weight impressions of the applied mark swept per dab along the stroke's own travel vector, unioned by the shipped lerp into one continuous streak that follows curves and never fades; the rejected mask-tap and displaced-cover families are not re-proposed.
-- Density is calibrated from a rendered ladder (no repeated glyph copies) BEFORE the artist sees any sheet; the calibrated cap is recorded and pinned.
-- Four contact sheets exist and the artist's pick is recorded at the blocking-human checkpoint before any live law is written.
-- The picked kernel is live at deposit; the seven-tap MAX chain is gone (negative pin); Motion blur 0 is byte-identical (arithmetic shown + 11 sha gates green).
-- The snapshot guard (pickup-or-motion), the widened rects and the widened per-stamp coverRect protection are live and pinned; the study branch, tipTap, the S1 Sampling arm, the uniform declarations and every other brush are byte-identical.
-- The focused suites, full package suite, check and build are green; the local dist is rebuilt for the Studio UAT.
-- The SUMMARY records the pick, the calibrated cap, the gates, the digest pairs, the timings and the Studio UAT rows as PENDING (human_needed).
+- Motion blur is a REAL DIRECTIONAL BLUR of the painted stroke image: the stroke layer's film is convolved along the per-texel travel direction (9 symmetric triangle-weighted taps, mask-confined, centre-anchored) — one law, the row as the only knob; the rejected sampling families and the exposure-sweep unions are dead and not re-proposed.
+- The direction field is per-dab local tangent (tipStrokeAngle) written over each dab rect grown by the reach, so straight, 45-degree, 90-degree and curved strokes blur along their own travel.
+- Live = committed by construction: display and merge bind the same refreshed mirror; the bake replays the same law.
+- Motion blur 0 is byte-identical (arithmetic shown + 8 identity gates + the full suite); the tipMask chain is gone (negative pin); the S1/tipTap/study pins and both existing negatives are untouched.
+- Edge-blur strokes and every other brush are unchanged; the merge/display shader sources keep their exact bytes; a motion stroke's Edge suppression is a pinned, documented carve-out.
+- The study crops stay byte-identical at Motion 0 and differ at 1000 (difference gates); the artist ACCEPTS the four-direction sheet at the blocking checkpoint before any Studio UAT.
+- The full package suite, check and build are green on the clean tree; the temp mask/entry are gone and uncommitted; the SUMMARY records the law, the reach formula, the timings, the carve-outs and the Studio UAT rows as PENDING (human_needed).
 </success_criteria>
 
 <output>
