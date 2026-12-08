@@ -221,7 +221,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     // One option group labelled Render (2026-12-07: renamed from Light; the
     // artist's two tip-sampler rows join the three light rows there).
     expect(body, 'the group carries the Render label').toContain('>Render</span>');
-    for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Blur', 'Sampling', 'Motion blur']) {
+    for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Tip blur', 'Sampling', 'Motion blur']) {
       expect(body.indexOf(`label="${label}"`), `${label} row must sit in its group`).toBeGreaterThan(
         groupAt,
       );
@@ -247,6 +247,32 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(paperBody, 'the paper tab carries no light group').not.toContain(
       'right-panel-light-group',
     );
+  });
+
+  // 261208-h8g (the artist's order): the former Blur row is renamed Tip blur
+  // and maps the internal value DIRECTLY — no 0..100 exponential panel curve —
+  // with its bounds read from the one band table both setters already clamp to.
+  it('261208-h8g: the Tip blur row maps linearly over SOLID_TUNING_BANDS', () => {
+    const body = stripComments(lightTabSource);
+    // Scalar predicates keep TAP diagnostics one-line (project idiom).
+    expect(body.indexOf('label="Tip blur"'), 'the row is renamed Tip blur').toBeGreaterThan(-1);
+    expect(body.indexOf('ariaLabel="Tip blur"'), 'the aria label follows').toBeGreaterThan(-1);
+    expect(
+      body.indexOf('value={aquarelleSolidTuning.value.tipBlur}'),
+      'the row reads the internal value',
+    ).toBeGreaterThan(-1);
+    expect(
+      body.indexOf('onChange={(value) => setAquarelleSolidTuning({ tipBlur: value })}'),
+      'the row commits the raw value',
+    ).toBeGreaterThan(-1);
+    for (const prop of ['step', 'min', 'max', 'precision']) {
+      expect(
+        body.indexOf(`${prop}={SOLID_TUNING_BANDS.tipBlur.${prop}}`),
+        `the ${prop} comes from the band table`,
+      ).toBeGreaterThan(-1);
+    }
+    const tipBlurCalls = body.match(/solidTipBlurFromUi\(|solidTipBlurToUi\(/g) ?? [];
+    expect(tipBlurCalls.length, 'no exponential tipBlur call survives').toBe(0);
   });
 
   it('reads the document light with the package default — never a retyped triple', () => {
