@@ -23,9 +23,11 @@
 //      displaySource(true); displaySource(false) — the export and
 //      bake path — carries none of it. The SIBLING snippet
 //      STROKE_LAYER_MOTION (quick 261208-ize: defined once, two
-//      mirror consumers, 9 directional taps) leaves these five
-//      consumers' source untouched — it reuses the same mask and
-//      pair literals under its own mlb* helper names.
+//      mirror consumers) leaves these five consumers' source
+//      untouched. Round 4 (the pure directional convolution) carries
+//      NO shared literal with this snippet: its kernels are 17
+//      triangle-weighted taps with a Σw_used border normalisation —
+//      no rim mask, no min pair, no blurred-product delta form.
 //   3. The kernel is the 261128-pfd pair-symmetric masked gather:
 //      16 ring taps at r/2 and r in eight directions, w = 1/16,
 //      pair_j = min(m(uv), m(tap_j)) — the D-06 mask-CONFINED pair
@@ -210,8 +212,9 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     // D-06 (quick 261129-fxe): the pair weight is the mask-CONFINED min —
     // symmetric, mass-conserving, and exactly zero wherever EITHER side of the
     // pair is zero, so a zero-mask interior never exchanges with the band.
-    // The motion snippet's mlbPair reuses the literal (261208-ize).
-    expect(countOccurrences(SHADERS, 'return min(mC, mT);')).toBe(2)
+    // Round 4 (261208-ize): the motion snippet no longer carries a pair — the
+    // literal is the Edge law's alone.
+    expect(countOccurrences(SHADERS, 'return min(mC, mT);')).toBe(1)
     // The retired mean pair must not survive under any spelling.
     expect(countOccurrences(SHADERS, '0.5 * (mC + mT)')).toBe(0)
     // The raw product: cover × channel, multiplied BEFORE the pair weight.
@@ -226,13 +229,14 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
 
   it('derives the rim mask from the raw cover and drops out-of-sheet taps', () => {
     // m(p) = clamp(2·(1 − coverMean9(p)), 0, 1): centre + 8 directions.
-    // The motion snippet's mlbMask/mlbField/mlbProduct reuse the same
-    // literals under their own names (261208-ize).
-    expect(countOccurrences(SHADERS, 'float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);')).toBe(2)
+    // Round 4 (261208-ize): the motion snippet carries no rim mask — the
+    // mask literals are the Edge law's alone. Out-of-sheet CHANNEL taps are
+    // still dropped in both laws' gathers (2 Edge + 2 motion).
+    expect(countOccurrences(SHADERS, 'float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);')).toBe(1)
     expect(countOccurrences(SHADERS, 'vec2 step0 = uBlurReach / max(uBlurSheet, vec2(1.0));')).toBe(1)
-    expect(countOccurrences(SHADERS, 'return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);')).toBe(2)
+    expect(countOccurrences(SHADERS, 'return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);')).toBe(1)
     // Mask taps outside the sheet read cover 0 (skipped, never clamped)…
-    expect(countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')).toBe(2)
+    expect(countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')).toBe(1)
     // …and channel taps outside the sheet are DROPPED (term 0).
     expect(countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')).toBe(4)
   })

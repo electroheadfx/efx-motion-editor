@@ -1,10 +1,16 @@
 // ============================================================
-//  motionLayer.test.ts — quick 261208-ize: THE REAL DIRECTIONAL BLUR.
+//  motionLayer.test.ts — quick 261208-ize: THE REAL DIRECTIONAL BLUR
+//  (round 4 correction: THE PURE CONVOLUTION).
 //
 //  The artist's definition (round 2 verdict, verbatim): "do you know
 //  vector blur (called in video motion blur)?" — a blur of the PAINT,
-//  never a resample of a mask or coverage field. This quick delivers
-//  exactly one law:
+//  never a resample of a mask or coverage field. Round 4 (2026-12-08):
+//  a directional blur must REPLACE the film with its directional
+//  convolution — each glyph's ink integrates into a continuous streak
+//  and the source structure disappears into it (the artist's Photoshop
+//  reference). The round-3 union max(raw, blurred) and the round-2
+//  mask-confined min pair are DEAD: both preserved the source structure
+//  and blocked the ink from spreading.
 //
 //    While a Solid Bristle stroke with the Motion row > 0 is live, the
 //    engine keeps the stroke in its transient stroke layer (the
@@ -20,23 +26,16 @@
 //   1. ONE snippet STROKE_LAYER_MOTION (defined once, interpolated by
 //      the two mirror programs only); the merge/display shader SOURCES
 //      carry no mlb identifier.
-//   2. The kernel: 9 symmetric taps along ±dir at quarter steps with
-//      triangle weights (1 − |q|), q = i/4 − 1, fixed divisor 4 (a
-//      convex mix; the centre never fades), the Edge law's own
-//      cover-derived rim mask and mask-confined min pair, the raw
-//      product blurred BEFORE the pair weight (D-05). uMlbOn 0 is the
-//      neutral branch in all three helpers.
-//   2b. THE NO-FADE UNION (the artist's standing law, 2026-12-08:
-//      "never fades the trace to nothing"): the mirror is the
-//      component-wise union of the raw and blurred film — cover
-//      max(raw, blurred), every product max(raw product, blurred
-//      product) before the /cover divide — so the committed film can
-//      never be lighter than the raw layer at any texel; the blur only
-//      EXTENDS the mark, it never dilutes it.
+//   2. The kernel: 17 symmetric taps at q = i/8 − 1 in [-1, 1] with
+//      triangle weights (1 − |q|) along the stored per-texel travel
+//      vector, sampled as a PURE weighted average — cover and
+//      (cover·channel) at uv + q·reach·dirUV; out-of-sheet taps drop
+//      and the divisor is the weights actually used (Σw_used), so the
+//      film's mass is conserved at the borders. No max(raw, …) union,
+//      no mask-confined min pair, no centre-anchored delta form.
 //   3. Three programs: the dir write (RG16F per-texel travel vector),
-//      the film mirror (unioned cover / normalised relief / unioned
-//      law), the ink mirror (unioned products normalised by the
-//      unioned cover).
+//      the film mirror (blurred cover / normalised relief / normalised
+//      law), the ink mirror (normalised blurred products).
 //   4. The engine: the motion gate (Solid Bristle only, row > 0), the
 //      reach in document texels (dose × SOLID_MOTION_REACH_RADII × the
 //      first-dab radius through dh), the lifecycle fields, the
@@ -113,13 +112,16 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
       ['strokeLayerMotionInkFS', strokeLayerMotionInkFS],
     ] as const) {
       for (const helper of [
-        'float mlbMask(sampler2D coverTex, vec2 uv)',
-        'float mlbPair(float mC, float mT)',
-        'float mlbField(sampler2D fieldTex, sampler2D coverTex, vec2 uv)',
+        'float mlbField(sampler2D fieldTex, vec2 uv)',
         'vec4 mlbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)',
       ]) {
         expect(src.includes(helper), `${name} lacks ${helper}`).toBe(true)
       }
+      // Round 4: the union's confining helpers are DEAD — neither program
+      // may carry a rim mask or a pair weight (they preserved the source
+      // glyph structure and blocked the ink from spreading).
+      expect(src.includes('mlbMask'), `${name} must not carry mlbMask`).toBe(false)
+      expect(src.includes('mlbPair'), `${name} must not carry mlbPair`).toBe(false)
     }
     // The consumers' SOURCE never changes: no mlb identifier reaches the
     // merge or the live display. They only change WHICH textures they bind.
@@ -135,70 +137,69 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
     }
   })
 
-  it('the kernel: symmetric triangle-weighted taps along the stored direction', () => {
-    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 9; i++){')).toBe(2)
-    expect(countOccurrences(SHADERS, 'float q = float(i) * 0.25 - 1.0;')).toBe(2)
-    expect(countOccurrences(SHADERS, '(1.0 - abs(q))')).toBe(2)
-    expect(countOccurrences(SHADERS, 'sum * 0.25')).toBe(2)
+  it('the kernel: 17 triangle-weighted taps, a pure normalised average', () => {
+    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 17; i++){')).toBe(2)
+    expect(countOccurrences(SHADERS, 'float q = float(i) * 0.125 - 1.0;')).toBe(2)
+    expect(countOccurrences(SHADERS, 'float w = 1.0 - abs(q);')).toBe(2)
+    expect(countOccurrences(SHADERS, 'sum += w * ')).toBe(2)
+    expect(countOccurrences(SHADERS, 'wsum += w;')).toBe(2)
+    expect(countOccurrences(SHADERS, 'float wsum = 0.0;')).toBe(2)
+    // The border law: out-of-sheet taps DROP and the divisor is the
+    // weights actually used (Σw_used) — the film's mass is conserved.
+    expect(countOccurrences(SHADERS, 'return wsum > 1e-6 ? sum / wsum : v;')).toBe(2)
     expect(countOccurrences(SHADERS, 'vec2 tap = uv + step1 * q;')).toBe(2)
     expect(countOccurrences(SHADERS, 'vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);')).toBe(2)
     expect(countOccurrences(SHADERS, 'uniform float uMlbOn;')).toBe(1)
     expect(countOccurrences(SHADERS, 'uniform float uMlbReach;')).toBe(1)
     expect(countOccurrences(SHADERS, 'uniform vec2 uMlbSheet;')).toBe(1)
     expect(countOccurrences(SHADERS, 'uniform sampler2D uMlbDir;')).toBe(1)
-    // Neutral by branch: the mask and both gathers return their raw sample.
-    expect(countOccurrences(SHADERS, 'if (uMlbOn <= 0.0)')).toBe(3)
-    // The retired mean pair may not return in either kernel.
+    // Neutral by branch: both gathers return their raw sample.
+    expect(countOccurrences(SHADERS, 'if (uMlbOn <= 0.0)')).toBe(2)
+    // The retired forms may never return in either kernel [EXPECT==0]:
+    // the mean pair, the mask-confined min pair, the rim mask, and the
+    // centre-anchored delta form of the round-3 composition.
     expect(countOccurrences(SHADERS, '0.5 * (mC + mT)')).toBe(0)
+    expect(countOccurrences(SHADERS, 'mlbPair')).toBe(0)
+    expect(countOccurrences(SHADERS, 'mlbMask')).toBe(0)
+    expect(countOccurrences(SHADERS, '(texture(fieldTex, tap).x - v)')).toBe(0)
   })
 
-  it('the mirror programs: film normalise, ink normalise, one dir write', () => {
+  it('the mirror programs: pure blur, products normalised by the blurred cover', () => {
     for (const token of [
-      'float rawCover = clamp(texture(uCoverR, uv).x, 0.0, 1.0);',
-      'float coverU = clamp(max(rawCover, mlbField(uCoverR, uCoverR, uv)), 0.0, 1.0);',
-      'o0 = vec4(coverU, 0.0, 0.0, 0.0);',
-      'o1 = vec4(max(rawCover * texture(uReliefR, uv).x, mlbProduct(uReliefR, uCoverR, uv).x) * inv, 0.0, 0.0, 0.0);',
-      'o2 = vec4(max(texture(uLawR, uv).x, mlbField(uLawR, uCoverR, uv)), 0.0, 0.0, 0.0);',
+      'float coverB = mlbField(uCoverR, uv);',
+      'float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;',
+      'o0 = vec4(coverB, 0.0, 0.0, 0.0);',
+      'o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);',
+      'o2 = vec4(mlbProduct(uLawR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);',
     ]) {
       expect(strokeLayerMotionFilmFS.includes(token), `film mirror lacks ${token}`).toBe(true)
     }
     for (const token of [
       'uniform sampler2D uCoverB;',
-      'float rawCover = clamp(texture(uCoverR, uv).x, 0.0, 1.0);',
-      'o0 = max(rawCover * texture(uInkAR, uv), mlbProduct(uInkAR, uCoverR, uv)) * inv;',
-      'o1 = max(rawCover * texture(uInkBR, uv), mlbProduct(uInkBR, uCoverR, uv)) * inv;',
+      'float coverB = texture(uCoverB, uv).x;',
+      'o0 = mlbProduct(uInkAR, uCoverR, uv) * inv;',
+      'o1 = mlbProduct(uInkBR, uCoverR, uv) * inv;',
     ]) {
       expect(strokeLayerMotionInkFS.includes(token), `ink mirror lacks ${token}`).toBe(true)
     }
     expect(strokeLayerDirFS.includes('o0 = vec4(uDirVec, 0.0, 0.0);')).toBe(true)
   })
 
-  it('the no-fade union: the mirror can never be lighter than the raw film', () => {
-    // Cover = max(raw, blurred), clamped 0..1 — the committed cover never
-    // drops below the raw layer's own cover at any texel.
-    expect(
-      strokeLayerMotionFilmFS.includes(
-        'float coverU = clamp(max(rawCover, mlbField(uCoverR, uCoverR, uv)), 0.0, 1.0);',
-      ),
-    ).toBe(true)
-    // The product union happens BEFORE the normalising divide: the stored
-    // ink is max(a0·channel0, blur(a0·channel0)) / coverU, component-wise
-    // and per attachment (the relief product shares the same max).
-    expect(
-      strokeLayerMotionInkFS.includes(
-        'max(rawCover * texture(uInkAR, uv), mlbProduct(uInkAR, uCoverR, uv)) * inv',
-      ),
-    ).toBe(true)
-    expect(
-      strokeLayerMotionFilmFS.includes(
-        'max(rawCover * texture(uReliefR, uv).x, mlbProduct(uReliefR, uCoverR, uv).x) * inv',
-      ),
-    ).toBe(true)
-    // The law channel is a raw field: the same max(raw, blurred) union.
-    expect(strokeLayerMotionFilmFS.includes('max(texture(uLawR, uv).x, mlbField(uLawR, uCoverR, uv))')).toBe(true)
-    // The retired raw-only composition may never return [HEAD=1 EXPECT==0]:
-    // the mirror stores the union now, not the plain blurred cover.
-    expect(countOccurrences(SHADERS, 'float coverB = mlbField(')).toBe(0)
+  it('the convolution REPLACES the film: no union, no mask pair, no delta form', () => {
+    // [HEAD=1 EXPECT==0] — the round-3 union was cover = max(raw, blurred)
+    // with every product max'd BEFORE the divide: the mirror could never be
+    // lighter than the raw film, which preserved the source glyph structure
+    // and blocked the ink from spreading. The cover is now a plain weighted
+    // average.
+    expect(countOccurrences(SHADERS, 'max(rawCover')).toBe(0)
+    expect(countOccurrences(SHADERS, 'coverU')).toBe(0)
+    // The law channel is the product treatment, never a raw-field union.
+    expect(countOccurrences(SHADERS, 'max(texture(uLawR')).toBe(0)
+    // Neither mirror program carries ANY max() of a raw sample — the only
+    // max( in the snippet is the sheet-size guard (max(uMlbSheet, …)).
+    expect(strokeLayerMotionFilmFS.includes('max(rawCover')).toBe(false)
+    expect(strokeLayerMotionInkFS.includes('max(rawCover')).toBe(false)
+    expect(strokeLayerMotionFilmFS.includes('max(texture(uLawR')).toBe(false)
   })
 })
 
