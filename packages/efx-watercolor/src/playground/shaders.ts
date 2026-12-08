@@ -2417,6 +2417,16 @@ vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){
  * 4; out-of-sheet channel taps DROPPED, never renormalised), so every output
  * is a convex mix and the centre texel never fades.
  *
+ * THE NO-FADE UNION (the artist's standing law, 2026-12-08: "never fades the
+ * trace to nothing"): the mirror composition is the component-wise UNION of
+ * the raw and blurred film — cover max(raw, blurred), every product
+ * max(raw product, blurred product) BEFORE the normalising divide — so the
+ * committed film can never be lighter than the raw layer at any texel. The
+ * triangle kernel alone is a convex mix: on a thin, porous stroke it averaged
+ * the cover down at every glyph and the high-reach mark washed out pale. The
+ * union keeps each texel's own pigment weight and only ADDS the smear; the
+ * README of the law is in the mirror programs below.
+ *
  * NEUTRAL BY BRANCH: uMlbOn is 0 unless a Solid Bristle motion stroke is
  * live; every helper then returns its raw sample. The merge and display
  * programs never declare these uniforms — the Edge law's text stays
@@ -2532,54 +2542,65 @@ void main(){
 
 /**
  * quick 261208-ize — MOTION MIRROR PASS B (runs FIRST): the directional blur
- * of the raw layer FILM. o0 is the raw-field blurred cover (the ONE weight);
- * the relief is stored NORMALISED by that cover (product / cover, guarded);
- * the law channel is a raw-field blur, exactly the value the Edge law's
- * slbCover(layerLaw) would return. The merge and the display then bind these
- * textures in place of the raw layer, with uBlurOn forced 0 — the shipped
- * neutral mix against the blurred film IS the film law (see the plan's
- * algebra), so live = committed by construction.
+ * of the raw layer FILM, stored as the NO-FADE UNION. o0 is
+ * max(raw cover, blurred cover) (the ONE weight); the relief is stored
+ * NORMALISED by that unioned cover (max(raw product, blurred product) /
+ * coverU, guarded); the law channel is max(raw law, blurred law), the same
+ * union on a raw field. The triangle kernel is convex, so on its own it
+ * averages a thin stroke's cover down at every texel and the high-reach mark
+ * washes out pale; the union keeps each texel's raw pigment weight and only
+ * ADDS the smear. The merge and the display then bind these textures in
+ * place of the raw layer, with uBlurOn forced 0 — the shipped neutral mix
+ * against the unioned film reconstructs weight·max(raw, blur) exactly, so
+ * live = committed by construction.
  */
 export const strokeLayerMotionFilmFS = `${HEADER}
 uniform vec2 uOutSize;
 uniform sampler2D uCoverR;   // raw layer cover (layerFilm attachment 0)
 uniform sampler2D uReliefR;  // raw layer thickness (layerRelief)
 uniform sampler2D uLawR;     // raw layer surface law (layerFilm attachment 2)
-layout(location=0) out vec4 o0;   // coverB
-layout(location=1) out vec4 o1;   // reliefB / coverB
-layout(location=2) out vec4 o2;   // lawB
+layout(location=0) out vec4 o0;   // coverU
+layout(location=1) out vec4 o1;   // reliefU / coverU
+layout(location=2) out vec4 o2;   // lawU
 ${STROKE_LAYER_MOTION}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
-  float coverB = mlbField(uCoverR, uCoverR, uv);
-  float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
-  o0 = vec4(coverB, 0.0, 0.0, 0.0);
-  o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);
-  o2 = vec4(mlbField(uLawR, uCoverR, uv), 0.0, 0.0, 0.0);
+  // THE NO-FADE UNION: the committed film can never be lighter than the raw
+  // layer at any texel. The cover is max(raw, blurred) and every product is
+  // max(raw product, blurred product) BEFORE the normalising divide, so the
+  // blur only EXTENDS the mark — it never dilutes the paint it passes over.
+  float rawCover = clamp(texture(uCoverR, uv).x, 0.0, 1.0);
+  float coverU = clamp(max(rawCover, mlbField(uCoverR, uCoverR, uv)), 0.0, 1.0);
+  float inv = coverU > 1e-4 ? 1.0 / coverU : 0.0;
+  o0 = vec4(coverU, 0.0, 0.0, 0.0);
+  o1 = vec4(max(rawCover * texture(uReliefR, uv).x, mlbProduct(uReliefR, uCoverR, uv).x) * inv, 0.0, 0.0, 0.0);
+  o2 = vec4(max(texture(uLawR, uv).x, mlbField(uLawR, uCoverR, uv)), 0.0, 0.0, 0.0);
 }`;
 
 /**
- * quick 261208-ize — MOTION MIRROR PASS A: the ink pair's directional blur,
- * normalised by pass B's blurred cover so the shipped neutral mix
- * (mix(film_S, layerA, weight·coverB)) reconstructs weight·blur(a0·channel0).
+ * quick 261208-ize — MOTION MIRROR PASS A: the ink pair's no-fade union,
+ * max(raw product, blurred product) per coefficient and per half, normalised
+ * by pass B's unioned cover so the shipped neutral mix
+ * (mix(film_S, layerA, weight·coverU)) reconstructs weight·max(raw, blur).
  * Runs AFTER pass B; reads the CURRENT raw layer ink (the read halves are the
  * authoritative deposit state inside a stroke).
  */
 export const strokeLayerMotionInkFS = `${HEADER}
 uniform vec2 uOutSize;
 uniform sampler2D uCoverR;   // raw layer cover (the product + mask operand)
-uniform sampler2D uCoverB;   // pass B's blurred cover (the divisor)
+uniform sampler2D uCoverB;   // pass B's unioned cover (the divisor)
 uniform sampler2D uInkAR;    // raw layer ink, A half
 uniform sampler2D uInkBR;    // raw layer ink, B half
-layout(location=0) out vec4 o0;   // blur(a0·inkA) / coverB
-layout(location=1) out vec4 o1;   // blur(a0·inkB) / coverB
+layout(location=0) out vec4 o0;   // max(a0·inkA, blur(a0·inkA)) / coverU
+layout(location=1) out vec4 o1;   // max(a0·inkB, blur(a0·inkB)) / coverU
 ${STROKE_LAYER_MOTION}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
-  float coverB = texture(uCoverB, uv).x;
-  float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
-  o0 = mlbProduct(uInkAR, uCoverR, uv) * inv;
-  o1 = mlbProduct(uInkBR, uCoverR, uv) * inv;
+  float coverU = texture(uCoverB, uv).x;
+  float inv = coverU > 1e-4 ? 1.0 / coverU : 0.0;
+  float rawCover = clamp(texture(uCoverR, uv).x, 0.0, 1.0);
+  o0 = max(rawCover * texture(uInkAR, uv), mlbProduct(uInkAR, uCoverR, uv)) * inv;
+  o1 = max(rawCover * texture(uInkBR, uv), mlbProduct(uInkBR, uCoverR, uv)) * inv;
 }`;
 
 /**
