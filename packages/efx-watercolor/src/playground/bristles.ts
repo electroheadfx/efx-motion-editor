@@ -386,18 +386,20 @@ export interface SolidTuning {
   /** 2026-12-08: the tip's PRE-BLUR (0..1000, default 0 — the artist's
    *  order: Blur is not a smear, it filters the MASK itself (a mip-LOD bias
    *  on the uploaded full mip chain, capped at LOD 7.2) before any sampling, so the whole chip
-   *  stamps softer). The panel slider is 0..100 exponential onto this band. */
+   *  stamps softer). The panel slider runs 0..1000 linearly over this band
+   *  (SOLID_TUNING_BANDS). */
   tipBlur: number;
   /** 2026-12-08: the non-study tip's along-stroke REPETITION multiplier
    *  (0..5000, default 0 — the artist's definition of Sampling: raise it and
    *  the chip repeats more often down the stroke; the trace turns continuous
    *  at the top). The chip itself is never stretched or phase-shifted per
-   *  dab. The panel slider is 0..100 exponential onto this band. */
+   *  dab. The panel slider runs 0..5000 linearly over this band
+   *  (SOLID_TUNING_BANDS). */
   tipSample: number;
   /** 2026-12-08: the non-study tip's MOTION blur (0..1000; 0 = off) — seven
    *  MAX-combined taps along the cumulative stroke ARC, so the smear follows
    *  any curve and streaks the stamp instead of fading it. The panel slider
-   *  is 0..100 exponential onto this band. */
+   *  runs 0..1000 linearly over this band (SOLID_TUNING_BANDS). */
   tipMotionBlur: number;
 }
 /** The stroke-anchored tip's along-stretch (the former engine-local
@@ -412,43 +414,11 @@ export const SOLID_TIP_SAMPLE = 0;
 export const SOLID_TIP_MOTION_BLUR = 0;
 /** The sampler rows' internal ceilings (2026-12-08, the artist's order: the
  *  trace only turns continuous at very high repetition; Blur pre-filters
- *  the mask up to a 2x2 mip). Each panel slider rides a 0..100 exponential
- *  curve onto 0..its max. */
+ *  the mask up to a 2x2 mip). Each panel slider rides 0..its max linearly,
+ *  step 1, precision 0 (SOLID_TUNING_BANDS). */
 export const SOLID_TIP_BLUR_MAX = 1000;
 export const SOLID_TIP_SAMPLE_MAX = 5000;
 export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
-export const SOLID_TIP_BLUR_UI_MAX = 100;
-export const SOLID_TIP_SAMPLE_UI_MAX = 100;
-export const SOLID_TIP_MOTION_BLUR_UI_MAX = 100;
-/** The panel slider → the internal value: pure exponential (~1 at the first
- *  step, `max` at the top, exactly 0 at 0 = the shipped off state). */
-function tipSliderFromUi(ui: number, max: number, uiMax: number): number {
-  if (!Number.isFinite(ui) || ui <= 0) return 0;
-  return Math.round(Math.exp((Math.min(ui, uiMax) / uiMax) * Math.log(max)));
-}
-/** The inverse: an internal value → the slider position (rounded). */
-function tipSliderToUi(internal: number, max: number, uiMax: number): number {
-  if (!Number.isFinite(internal) || internal <= 1) return 0;
-  return Math.round((Math.log(Math.min(internal, max)) / Math.log(max)) * uiMax);
-}
-export function solidTipBlurFromUi(ui: number): number {
-  return tipSliderFromUi(ui, SOLID_TIP_BLUR_MAX, SOLID_TIP_BLUR_UI_MAX);
-}
-export function solidTipBlurToUi(internal: number): number {
-  return tipSliderToUi(internal, SOLID_TIP_BLUR_MAX, SOLID_TIP_BLUR_UI_MAX);
-}
-export function solidTipSampleFromUi(ui: number): number {
-  return tipSliderFromUi(ui, SOLID_TIP_SAMPLE_MAX, SOLID_TIP_SAMPLE_UI_MAX);
-}
-export function solidTipSampleToUi(internal: number): number {
-  return tipSliderToUi(internal, SOLID_TIP_SAMPLE_MAX, SOLID_TIP_SAMPLE_UI_MAX);
-}
-export function solidTipMotionBlurFromUi(ui: number): number {
-  return tipSliderFromUi(ui, SOLID_TIP_MOTION_BLUR_MAX, SOLID_TIP_MOTION_BLUR_UI_MAX);
-}
-export function solidTipMotionBlurToUi(internal: number): number {
-  return tipSliderToUi(internal, SOLID_TIP_MOTION_BLUR_MAX, SOLID_TIP_MOTION_BLUR_UI_MAX);
-}
 /** The shipped defaults — one key per tuning row, each the calibration
  *  constant above. Frozen: callers copy before mutating (the engine bag and
  *  the app signal both start from a spread copy). */
@@ -489,11 +459,11 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
   // The sampler rows sit AT their minimum by default (0 = shipped).
-  // 2026-12-08 (artist): all three panel sliders are 0..100 exponential onto
-  // these internal bands. Blur PRE-FILTERS the mask (mip LOD, 1000 caps at the
-  // ~3px mip — the stamp stays visible); Sampling multiplies the chip's along repetition (the trace
-  // turns continuous only at the top); Motion blur runs seven MAX taps and
-  // reaches 1000 (no average, no fade).
+  // 2026-12-08 (artist): all three panel sliders ride these internal bands
+  // linearly. Tip blur PRE-FILTERS the mask (mip LOD, 1000 caps at the ~3px
+  // mip — the stamp stays visible); Sampling multiplies the chip's along
+  // repetition (the trace turns continuous only at the top); Motion blur runs
+  // seven MAX taps and reaches 1000 (no average, no fade).
   tipBlur: { min: 0, max: SOLID_TIP_BLUR_MAX, step: 1, precision: 0 },
   tipSample: { min: 0, max: SOLID_TIP_SAMPLE_MAX, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: SOLID_TIP_MOTION_BLUR_MAX, step: 1, precision: 0 },
