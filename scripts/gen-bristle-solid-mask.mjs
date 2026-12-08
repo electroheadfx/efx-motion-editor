@@ -14,6 +14,8 @@
  *   bristle-01.png (405×405) -> app/src/assets/brush-tips/bristle-solid.mask
  *   bristle-02.png (474×474) -> app/src/assets/brush-tips/bristle-solid-02.mask
  *   bristle-03.png (500×500) -> app/src/assets/brush-tips/bristle-solid-03.mask
+ *     (replaced 2026-12-08 by the artist's bristle.png, 1024×1024, vertical
+ *      streaks, `--rotate 0`)
  * The artist explicitly authorized using the demo tip, and these crops of it,
  * as the Solid Bristle default on 2026-12-06; that authorization overrides the
  * Q2b plan seam 4 for these assets. On 2026-12-07 the artist ruled the tips
