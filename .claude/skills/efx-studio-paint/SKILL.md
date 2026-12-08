@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: Studio paint engine (Physic Paint / watercolor + acrylic bristle media). The shipped compositing laws — pigment replacement with coverage, the Body cliff, the per-stroke stroke layer behind ONE global Opacity (stored `edgeFade`, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the coefficient-space merge and live/committed parity, the Edge blur spatial band (4..16 reach, mask-confined min pair, product-gather commit, live = committed), the feather-noise threshold law (0 clean / 20 base / 40–100 three-scale breakup; the neutral/extended shader permutation) and the Noise panel pair (the legacy Feather row is hidden), the Fibers section (run-lattice warp plus the drawn line/cells/value lanes, 70/30 row bands, the Reset contract), the diffuse emboss with its view-fixed Blinn sheen and the paper-matched light default (130/38/1, whole degrees), live-over-committed parity, KEY = CACHE (a key opens on its committed image and strokes are never replayed), the sheet cache and re-render adoption, the capture merge, per-stroke seeds, first-paint pickup parity, cache cost — plus the seams, files, verification gates and debugging discipline for any change to what the artist sees. Load before touching the aquarelle engine, its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, or any medium record.
+description: Studio paint engine (Physic Paint / watercolor + acrylic bristle media). The shipped compositing laws — pigment replacement with coverage, the Body cliff, the per-stroke stroke layer behind ONE global Opacity (stored `edgeFade`, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the coefficient-space merge and live/committed parity, the Edge blur spatial band (4..16 reach, mask-confined min pair, product-gather commit, live = committed), the feather-noise threshold law (0 clean / 20 base / 40–100 three-scale breakup; the neutral/extended shader permutation) and the Noise panel pair (the legacy Feather row is hidden), the Fibers section (run-lattice warp plus the drawn line/cells/value lanes, 70/30 row bands, the Reset contract), the diffuse emboss with its view-fixed Blinn sheen and the artist's paint light default (125/75/2, whole degrees; the sheet grain keeps its baked 130/38 paper light), the Solid Bristle (Medium) response — the study surface law with per-pixel marker isolation and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored study/non-study tip samplers (deterministic, pressure-invariant, live repetition/motion-blur/pre-blur rows) and the live SolidTuning panel — live-over-committed parity, KEY = CACHE (a key opens on its committed image and strokes are never replayed), the sheet cache and re-render adoption, the capture merge, per-stroke seeds, first-paint pickup parity, cache cost — plus the seams, files, verification gates and debugging discipline for any change to what the artist sees. Load before touching the aquarelle engine, its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, or any medium record.
 ---
 
 <context>
@@ -58,9 +58,10 @@ Consequences, and they are not negotiable:
 <edge-law>
 ## Global Opacity, Edge blur and Noise (bristle only; Edge blur shipped 2026-11-29)
 
-Bristle responses — **Gouache Round** and **Pen 1B** (one shared physics
-record and the same bristle tip; only the landing bag differs) — gain two
-panel sections. **Paint & reservoir**: Pigment, Pickup, **Opacity**
+Bristle responses — every id in `BRISTLE_RESPONSE_IDS` (the Medium group:
+Gouache Round, the five m70 defaults, Pen 1B and Solid Bristle; one shared
+`ACRYLIC_RESPONSE_PHYSICS`, only the id/name/hint, landing bag and tip
+differ) — gain two panel sections. **Paint & reservoir**: Pigment, Pickup, **Opacity**
 (`edgeFade`, 0..100, default 100). **Noise**: **Feather noise**
 (`featherNoise`, 0..100, default 20) and **Feather falloff** (`featherFalloff`,
 0..100, default 50). The legacy **Feather** amplitude row is HIDDEN in every
@@ -355,11 +356,13 @@ Opacity-100 contrast scaled by the opacity (lane¹, not the old lane²).
 (`azimuth` 0..360 wrapped, `elevation` 0..90, `intensity` 0..4), render-only:
 never in a stroke payload or a params snapshot. `Engine.drawDisplay` converts
 once to radians and builds the Blinn half-vector. The ONE default is the
-package's `DEFAULT_LIGHT = { azimuth: 130, elevation: 38, intensity: 1 }`
-(2026-11-28, whole degrees) — the rounded reconstruction of the light
-`paperLightFS` bakes into the paper, `normalize(-0.5, 0.6, 0.62)` (129.8° /
-38.45°), so impasto shadows fall the same way as the sheet's grain. The Studio
-never retypes the triple; an absent document light resolves to `DEFAULT_LIGHT`.
+package's `DEFAULT_LIGHT = { azimuth: 125, elevation: 75, intensity: 2 }` (the
+artist's paint light, 2026-12-07/08, whole degrees). It no longer reconstructs
+the light `paperLightFS` bakes into the paper, `normalize(-0.5, 0.6, 0.62)`
+(≈ 129.8° / 38.45°): the sheet grain keeps its own baked paper light and only
+the PAINT light follows the panel — do not "align" them without a probe and an
+artist decision. The Studio never retypes the triple; an absent document light
+resolves to `DEFAULT_LIGHT`.
 
 **Thickness = the emboss map.** A document R16F `relief` field, deposited
 additively per dab by `reliefFS` (watercolor: the same tip mask, dry
@@ -405,6 +408,70 @@ may retune; light intensity scales the diffuse AND the sheen together, so
 reduce the sheen alone only through the spec constants. UAT approved live
 2026-11-28 ("excellent résultat").
 </emboss-law>
+
+<solid-bristle-law>
+## Solid Bristle — the Medium response (shipped 2026-12-07/08)
+
+`bristle-solid` is the Medium group's eighth response: `BRUSH_PRESETS` group
+`acrylic` between `bristle-fiber-soft` and `pen`, id in
+`BRISTLE_RESPONSE_IDS`, sharing `ACRYLIC_RESPONSE_PHYSICS`. Landing bag: size
+120 px, grain 35, load 43, pickup 100, dry 26, feather noise 5 / falloff 100,
+fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
+`wc/default-bristle-solid`. The response is PRESSURE-INVARIANT like the study
+(`pressureSize` 0; the ink concentration and film are pressure-free) — do not
+add a pressure term without an artist decision.
+
+**Bundled study tips.** `wc/default-bristle-solid` (the artist's bristle-01
+crop, the default), `-02` and `-03` are 512² R8 masks derived deterministically
+from the artist's square crops of the spike-012 demo tip (the committed
+derivation reproduces them byte-identically). Provenance: artist-authorized
+crops; the redistribution licence is a release gate. Every bundled/imported
+mask is a full 512² square — the study sampler reads the whole U/V square: no
+used-U fraction, no stamp-aspect constant.
+
+**The tip sampler (Solid-Bristle only, `STUDY_TIP_MASK`).** The study crops
+(`uTipStudyRibbon`) sample in the STROKE's frame (`uTipStrokeAxis`), never the
+brush-rotated dab frame: the dab-invariant arc `uAlongPx - qs.y*hw`, analytic
+curvature (`uTipCurvature`), one tip height per `2*uTipAlongStretch`
+half-widths (size-relative). U runs along the arc, V across; LOD 0 (mips would
+average the porous alpha away), threshold smoothstep(0.005, 0.22) with cull
+≤ 0.004, multiplied into the gather coverage. NO phase offset and NO per-dab
+hash: one path / size / direction paints ONE motif at any speed or pressure.
+Non-study tips on this response sample on the same cumulative arc with the
+chip's strip orientation (x across, y along) and the recorded `uTipRotation`,
+plus three live Render-tab rows: Blur PRE-FILTERS the chip (a mip bias before
+the stamp, never a smear of applied paint), Sampling multiplies the
+along-stroke repetition (0..100 exponential → 0..5000 internal), Motion blur
+is seven MAX taps along the arc. The chip is never stretched and never
+phase-shifted per dab. Every other brush keeps its exact sampler programs.
+
+**The surface law (Solid-Bristle only, `displaySurfaceFS` /
+`displaySurfaceLayerFS`).** A document R16F marker (NEAREST, 7th pool-0 layer,
+written by solid dabs only from the raw gather alpha, smear-free; carried by
+the sheet snapshot, undo, capture/restore and clear/reset/resize) isolates the
+law PER PIXEL: the display computes the shipped shade and the study shade and
+blends by the marker, so a Medium stroke beside a Solid Bristle stroke keeps
+its shipped relief. The study term: the engine thickness mapped at
+`SOLID_FILM_SCALE`, the buried paper tooth from `paper.g` (ONE tooth drives
+the deposit gate AND the lit relief; the `SOLID_TOOTH_LO/HI` band keeps the
+shipped threshold's mean and spread), the hybrid preset amplitudes (relief,
+shade lift, cavity, gloss, soft diffuse normals — the `SOLID_*` constants),
+paper depth and body grain. The **Emboss row is the ONE amplitude control**:
+0 returns the shipped shade exactly, ascending rows scale the study delta; the
+deposit uses a fixed reference (`SOLID_EMBOSS_REFERENCE`), so Emboss is never
+applied twice. A flat / intensity-0 / zero-thickness texel stays exactly
+shipped.
+
+**Live tuning (quick 261207-hnq).** `SolidTuning` (13 values) is session
+memory (`aquarelleSolidTuning`): the floating Settings sheet's Medium panel
+exposes Film scale / Relief height / Shade lift / Cavity / Gloss, Along
+stretch / Tip alpha low / high, Paper depth / Body grain; the Render tab
+exposes Blur / Sampling / Motion blur. `AquarelleCanvasLayer` feeds the bag to
+`Engine.setSolidTuning` every tick; the setter compare-gates the repaint.
+Defaults are the shipped calibration; the panel is a tuning surface intended to
+be removed once the values are baked — it carries NO record fields, and the
+watercolor panel stays watercolor-only.
+</solid-bristle-law>
 
 <parity-rules>
 ## Live / committed parity (shipped 2026-11-21)
@@ -531,6 +598,9 @@ paint paths to "make the test pass".
 | Dab/deposit laws, coverage, exports | `packages/efx-watercolor/src/playground/Engine.ts`, `shaders.ts` |
 | Display modes 2/4, underlay branch | `shaders.ts` (`displayFS`), `Engine.drawDisplay`/`render` |
 | Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts` |
+| Solid Bristle response / sampler / surface | `brushes.ts` (`bristle-solid`, `SOLID_TIP_TEXTURE_ID`, `BRISTLE_RESPONSE_IDS`, the `SOLID_*` constants, `SolidTuning`/`DEFAULT_SOLID_TUNING`/`SOLID_TUNING_BANDS`), `shaders.ts` (`STUDY_TIP_MASK`, `tipTap`, `displaySurfaceFS`/`displaySurfaceLayerFS`, the study block), `Engine.ts` (`surfaceLaw`, the marker target, `setSolidTuning`, the `drawDisplay` surface binds), `surfaceLaw.test.ts`, `solidTuning.test.ts`, `solidMotif.test.ts`, `solidMarker.test.ts` |
+| Bundled study tips | `app/src/assets/brush-tips/bristle-solid{,-02,-03}.mask` + `manifest.json`, the committed derivation script, `builtinBrushTips.test.ts` |
+| Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows), `RightPanelLightTab.tsx` (Blur / Sampling / Motion blur), `aquarelleRecordState.ts` (`aquarelleSolidTuning`/`setAquarelleSolidTuning`, session memory — NO record fields) |
 | Replay/bake (the arbiter) | `packages/efx-watercolor/src/bake/aquarelleBake.ts`, `adapter/engineAdapter.ts` |
 | Sheet cache (capture/restore, KEY = CACHE) | `playground/Engine.ts` (`captureSheet`/`restoreSheet`, last-touch ages), `AquarelleCanvasLayer.tsx` (`rememberSheet`/`takeSheet`/`restoreCachedSheet`, script signature) |
 | Re-render adoption (bake sheet → live) | `bakeAquarelleEventsToFrame` (`onSheet`), `adapter.captureSheet`, `AquarelleCanvasLayer.adoptSheet`, `PhysicsPaintStudio.tsx` (`aquarelleAdoptSheetRef`) |
@@ -663,6 +733,16 @@ Known caveats:
   Live rows approved 2026-11-28: the four rows render in their own Fibers
   section; Fiber warp 0 straightens the lattice; each fiber arm reads on bare
   paper; Reset restores 100/0/0/0 in one undo entry
+- Solid Bristle laws: `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/surfaceLaw.test.ts src/playground/solidTuning.test.ts
+  src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts` plus
+  `node packages/efx-watercolor/probe/medium-engine/tipLaw.mjs` on both
+  sampler paths — mixed-sheet isolation, marker coverage tracks the paint
+  mark, Emboss 0 exactly flat and monotone above, the 261203-h8x bars, one
+  motif per path/size/direction (no phase, pressure-free), determinism. Live
+  rows approved 2026-12-07/08: the study read, the bundled tips, the Medium
+  panel rows repaint live (tuning is session-only, defaults remain the
+  recoverable bag)
 - probe scene(s) for the touched surface through the real engine
 - live UAT row naming the exact surface (live / committed / re-render)
 
