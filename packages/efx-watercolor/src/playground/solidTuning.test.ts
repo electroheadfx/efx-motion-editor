@@ -69,15 +69,6 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_TIP_BLUR_MAX?: number
   SOLID_TIP_SAMPLE_MAX?: number
   SOLID_TIP_MOTION_BLUR_MAX?: number
-  SOLID_TIP_BLUR_UI_MAX?: number
-  SOLID_TIP_SAMPLE_UI_MAX?: number
-  SOLID_TIP_MOTION_BLUR_UI_MAX?: number
-  solidTipBlurFromUi?: (ui: number) => number
-  solidTipBlurToUi?: (internal: number) => number
-  solidTipSampleFromUi?: (ui: number) => number
-  solidTipSampleToUi?: (internal: number) => number
-  solidTipMotionBlurFromUi?: (ui: number) => number
-  solidTipMotionBlurToUi?: (internal: number) => number
 }
 
 const SHADERS = shadersModule as unknown as {
@@ -139,10 +130,10 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
   // 2026-12-07: the Render-tab sampler rows live inside min <= default < max.
-  // 2026-12-08: all three panel sliders are 0..100 exponential onto these
-  // bands. Blur pre-filters the mask (default 0, reaches 1000 = the LOD 7.2
-  // ceiling); Sampling multiplies the along repetition (default 0, reaches
-  // 5000); Motion blur defaults 0 and reaches 1000.
+  // 2026-12-08 (the artist's order): all three panel sliders run LINEARLY over
+  // these bands. Tip blur pre-filters the mask (default 0, reaches 1000 = the
+  // LOD 7.2 ceiling); Sampling multiplies the along repetition (default 0,
+  // reaches 5000); Motion blur defaults 0 and reaches 1000.
   tipBlur: { min: 0, max: 1000, step: 1, precision: 0 },
   tipSample: { min: 0, max: 5000, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: 1000, step: 1, precision: 0 },
@@ -194,7 +185,7 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
     for (const key of TUNING_KEYS) {
       const band = bands[key]
       expect(band, `band for ${key}`).toBeTruthy()
-      // The two Render-tab sampler rows sit AT their minimum by default
+      // The three Render-tab sampler rows sit AT their minimum by default
       // (0 = shipped); every other row sits strictly inside its band.
       expect(band.min, `${key} min <= default`).toBeLessThanOrEqual(defaults[key])
       expect(defaults[key], `${key} default < max`).toBeLessThan(band.max)
@@ -509,55 +500,61 @@ describe('session memory (quick 261207-hnq D-5)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 5. The three sampler rows' exponential panel curves (2026-12-08, the
-//    artist's order): each slider is 0..100 and drives an internal band —
-//    Blur pre-filters the mask (1000 = the 2x2 mip), Sampling multiplies the
-//    along-stroke repetition (5000, continuous at the top) and Motion blur
-//    reaches 1000.
+// 5. The three sampler rows (2026-12-08, the artist's order): each panel
+//    slider runs LINEARLY over its internal band from SOLID_TUNING_BANDS —
+//    Tip blur pre-filters the mask (1000 = the 2x2 mip), Sampling multiplies
+//    the along-stroke repetition (5000, continuous at the top) and Motion
+//    blur reaches 1000. The retired 0..100 exponential helpers, their UI_MAX
+//    constants and their package-root exports never come back.
 // ---------------------------------------------------------------------------
 
-describe('sampler slider curves (2026-12-08)', () => {
-  it("maps 0..100 exponentially onto each row's internal band", () => {
-    const rows = [
-      {
-        fromUi: BRISTLES.solidTipBlurFromUi!,
-        toUi: BRISTLES.solidTipBlurToUi!,
-        uiMax: BRISTLES.SOLID_TIP_BLUR_UI_MAX!,
-        max: BRISTLES.SOLID_TIP_BLUR_MAX!,
-      },
-      {
-        fromUi: BRISTLES.solidTipSampleFromUi!,
-        toUi: BRISTLES.solidTipSampleToUi!,
-        uiMax: BRISTLES.SOLID_TIP_SAMPLE_UI_MAX!,
-        max: BRISTLES.SOLID_TIP_SAMPLE_MAX!,
-      },
-      {
-        fromUi: BRISTLES.solidTipMotionBlurFromUi!,
-        toUi: BRISTLES.solidTipMotionBlurToUi!,
-        uiMax: BRISTLES.SOLID_TIP_MOTION_BLUR_UI_MAX!,
-        max: BRISTLES.SOLID_TIP_MOTION_BLUR_MAX!,
-      },
-    ]
-    for (const row of rows) {
-      expect(row.fromUi(0)).toBe(0)
-      expect(row.fromUi(row.uiMax)).toBe(row.max)
-      expect(row.toUi(0)).toBe(0)
-      expect(row.toUi(row.max)).toBe(row.uiMax)
-      // Exponential: halfway up the slider is far below half the ceiling.
-      const mid = row.fromUi(row.uiMax / 2)
-      expect(mid).toBeGreaterThan(0)
-      expect(mid).toBeLessThan(row.max / 10)
-      // Monotonic across the whole travel.
-      let prev = 0
-      for (let ui = 0; ui <= row.uiMax; ui += 1) {
-        const value = row.fromUi(ui)
-        expect(value).toBeGreaterThanOrEqual(prev)
-        prev = value
-      }
-    }
-    // The artist's named ceilings (2026-12-08).
+/** The retired exponential surface: helper names and UI_MAX constants. The
+ *  absence pin looks them up by key, so it never spells a call. */
+const RETIRED_TIP_SLIDER_NAMES = [
+  'solidTipBlurFromUi',
+  'solidTipBlurToUi',
+  'solidTipSampleFromUi',
+  'solidTipSampleToUi',
+  'solidTipMotionBlurFromUi',
+  'solidTipMotionBlurToUi',
+  'SOLID_TIP_BLUR_UI_MAX',
+  'SOLID_TIP_SAMPLE_UI_MAX',
+  'SOLID_TIP_MOTION_BLUR_UI_MAX',
+] as const
+
+describe('linear sampler rows (2026-12-08)', () => {
+  it("pins the artist's ceilings and each row's linear band", () => {
+    // The artist's named ceilings (2026-12-08) ARE the linear band tops.
     expect(BRISTLES.SOLID_TIP_BLUR_MAX).toBe(1000)
     expect(BRISTLES.SOLID_TIP_SAMPLE_MAX).toBe(5000)
     expect(BRISTLES.SOLID_TIP_MOTION_BLUR_MAX).toBe(1000)
+    const bands = BRISTLES.SOLID_TUNING_BANDS ?? ({} as Record<keyof SolidTuningShape, SolidTuningBand>)
+    expect(bands.tipBlur).toEqual({
+      min: 0,
+      max: BRISTLES.SOLID_TIP_BLUR_MAX,
+      step: 1,
+      precision: 0,
+    })
+    expect(bands.tipSample).toEqual({
+      min: 0,
+      max: BRISTLES.SOLID_TIP_SAMPLE_MAX,
+      step: 1,
+      precision: 0,
+    })
+    expect(bands.tipMotionBlur).toEqual({
+      min: 0,
+      max: BRISTLES.SOLID_TIP_MOTION_BLUR_MAX,
+      step: 1,
+      precision: 0,
+    })
+  })
+
+  it('retires the exponential helpers and UI_MAX constants from module and root', async () => {
+    const bristles = bristleModule as unknown as Record<string, unknown>
+    const root = (await import('../index')) as unknown as Record<string, unknown>
+    for (const name of RETIRED_TIP_SLIDER_NAMES) {
+      expect(bristles[name], `${name} must leave bristles.ts`).toBeUndefined()
+      expect(root[name], `${name} must leave the package root`).toBeUndefined()
+    }
   })
 })
