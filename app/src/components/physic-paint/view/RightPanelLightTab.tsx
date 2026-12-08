@@ -91,7 +91,7 @@ export function RightPanelLightTab(props: {
             LINEARLY over their internal bands from SOLID_TUNING_BANDS (the one
             band table the setters clamp to): Tip blur PRE-FILTERS the tip mask
             (0..1000, the artist's definition — a soft stamp, not a smear),
-            Sampling multiplies the tip's along-stroke repetition (0..5000),
+            Sampling multiplies the tip's along-stroke repetition (0..10000, saturating at 5000),
             Motion blur is the arc smear (0..1000). All default 0; session
             memory through the ONE solid-tuning signal, like the Medium panel. */}
         <div data-testid="right-panel-brush-tip-section">

@@ -281,7 +281,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(helperCalls.length, 'no exponential helper call survives').toBe(0);
     // The band table is the rows' one source of bounds — the artist's ceilings.
     expect(SOLID_TUNING_BANDS.tipBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
-    expect(SOLID_TUNING_BANDS.tipSample).toEqual({ min: 0, max: 5000, step: 1, precision: 0 });
+    expect(SOLID_TUNING_BANDS.tipSample).toEqual({ min: 0, max: 10000, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipMotionBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
   });
 

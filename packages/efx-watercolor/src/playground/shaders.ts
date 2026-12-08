@@ -1219,7 +1219,7 @@ uniform float uTipAlphaHi;
 // sliders are 0..100 exponential.
 uniform float uTipStudyRibbon;
 uniform float uTipBlur;       // Blur row, 0..1000 internal: tip pre-blur mip bias (1000 caps at LOD 7.2, where the stamp stays visible)
-uniform float uTipSample;     // Sampling row, 0..5000: along-repeat multiplier (0 = one chip per diameter; the panel's 0..100 slider is exponential)
+uniform float uTipSample;     // Sampling row, panel 0..10000: along-repeat multiplier, clamped to 5000 here (one chip cycle; 0 = one chip per diameter)
 uniform float uTipMotionBlur; // Motion blur row, 0..1000: scales the stroke layer's directional blur reach (bound for the panel; no gather arm)`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
@@ -1308,8 +1308,8 @@ float tipMask(vec2 uv){
   //   Sampling unions shifted FULL-SIZE reads along the ARC (S1, the
   //   artist's pick 2026-12-08 — the motion row's MAX mechanism at a phase
   //   dose): 0 keeps the shipped one-chip cadence, and the range runs to
-  //   5000 (the panel's 0..5000 slider is linear) where the taps span one
-  //   full chip cycle and merge into continuous paint. The chip is never
+  //   5000 where the taps span one full chip cycle and merge into continuous
+  //   paint (the panel band is 0..10000; values above 5000 saturate here). The chip is never
   //   stretched (the stretch smeared the motif into streaks) nor
   //   phase-shifted per dab.
   //   Motion blur left the mask entirely (2026-12-08, round 3): the engine's

@@ -133,9 +133,10 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   // 2026-12-08 (the artist's order): all three panel sliders run LINEARLY over
   // these bands. Tip blur pre-filters the mask (default 0, reaches 1000 = the
   // LOD 7.2 ceiling); Sampling multiplies the along repetition (default 0,
-  // reaches 5000); Motion blur defaults 0 and reaches 1000.
+  // reaches 10000, saturating at the shader's 5000 clamp); Motion blur
+  // defaults 0 and reaches 1000.
   tipBlur: { min: 0, max: 1000, step: 1, precision: 0 },
-  tipSample: { min: 0, max: 5000, step: 1, precision: 0 },
+  tipSample: { min: 0, max: 10000, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: 1000, step: 1, precision: 0 },
 }
 
@@ -526,7 +527,7 @@ describe('linear sampler rows (2026-12-08)', () => {
   it("pins the artist's ceilings and each row's linear band", () => {
     // The artist's named ceilings (2026-12-08) ARE the linear band tops.
     expect(BRISTLES.SOLID_TIP_BLUR_MAX).toBe(1000)
-    expect(BRISTLES.SOLID_TIP_SAMPLE_MAX).toBe(5000)
+    expect(BRISTLES.SOLID_TIP_SAMPLE_MAX).toBe(10000)
     expect(BRISTLES.SOLID_TIP_MOTION_BLUR_MAX).toBe(1000)
     const bands = BRISTLES.SOLID_TUNING_BANDS ?? ({} as Record<keyof SolidTuningShape, SolidTuningBand>)
     expect(bands.tipBlur).toEqual({

@@ -390,10 +390,12 @@ export interface SolidTuning {
    *  (SOLID_TUNING_BANDS). */
   tipBlur: number;
   /** 2026-12-08: the non-study tip's along-stroke REPETITION multiplier
-   *  (0..5000, default 0 — the artist's definition of Sampling: raise it and
-   *  the chip repeats more often down the stroke; the trace turns continuous
-   *  at the top). The chip itself is never stretched or phase-shifted per
-   *  dab. The panel slider runs 0..5000 linearly over this band
+   *  (panel band 0..10000, default 0 — the artist's definition of Sampling:
+   *  raise it and the chip repeats more often down the stroke; the trace
+   *  turns continuous at 5000, where the shader's one-chip-cycle clamp
+   *  saturates, so the band's top half is a smooth saturated range, never a
+   *  coarser union). The chip itself is never stretched or phase-shifted per
+   *  dab. The panel slider runs 0..10000 linearly over this band
    *  (SOLID_TUNING_BANDS). */
   tipSample: number;
   /** 2026-12-08, round 4 (the artist's definition): MOTION blur (0..1000;
@@ -421,7 +423,7 @@ export const SOLID_TIP_MOTION_BLUR = 0;
  *  the mask up to a 2x2 mip). Each panel slider rides 0..its max linearly,
  *  step 1, precision 0 (SOLID_TUNING_BANDS). */
 export const SOLID_TIP_BLUR_MAX = 1000;
-export const SOLID_TIP_SAMPLE_MAX = 5000;
+export const SOLID_TIP_SAMPLE_MAX = 10000;
 export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
 /** 261208-ize: Motion blur — the REAL directional blur of the painted stroke
  *  image (the artist's definition: "vector blur, called in video motion
