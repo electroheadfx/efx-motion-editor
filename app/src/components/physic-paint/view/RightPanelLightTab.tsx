@@ -10,16 +10,7 @@
 //  (D-09: `DEFAULT_LIGHT` comes from the package).
 // ============================================================
 
-import {
-  DEFAULT_LIGHT,
-  SOLID_TIP_MOTION_BLUR_UI_MAX,
-  SOLID_TIP_SAMPLE_UI_MAX,
-  SOLID_TUNING_BANDS,
-  solidTipMotionBlurFromUi,
-  solidTipMotionBlurToUi,
-  solidTipSampleFromUi,
-  solidTipSampleToUi,
-} from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
 import type { LightSettings } from '@efxlab/efx-watercolor';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
@@ -94,14 +85,15 @@ export function RightPanelLightTab(props: {
             disabled={props.disabled}
           />
         </div>
-        {/* 2026-12-07 (UAT), 2026-12-08: the artist's tip-sampler rows in
-            their OWN titled section — the Brush tab's rule-and-label idiom
-            (RuleSectionHeader). All three sliders are 0..100 exponential onto
-            their internal bands: Blur PRE-FILTERS the tip mask (the artist's
-            definition — a soft stamp, not a smear), Sampling multiplies the
-            tip's along-stroke repetition, Motion blur is the arc smear. All
-            default 0; session memory through the ONE solid-tuning signal,
-            like the Medium panel. */}
+        {/* 2026-12-07 (UAT), 2026-12-08 (the artist's order): the three
+            tip-sampler rows in their OWN titled section — the Brush tab's
+            rule-and-label idiom (RuleSectionHeader). All three sliders run
+            LINEARLY over their internal bands from SOLID_TUNING_BANDS (the one
+            band table the setters clamp to): Tip blur PRE-FILTERS the tip mask
+            (0..1000, the artist's definition — a soft stamp, not a smear),
+            Sampling multiplies the tip's along-stroke repetition (0..5000),
+            Motion blur is the arc smear (0..1000). All default 0; session
+            memory through the ONE solid-tuning signal, like the Medium panel. */}
         <div data-testid="right-panel-brush-tip-section">
           <RuleSectionHeader text="Brush & tip" />
           <div class="physics-paint-option-row">
@@ -120,12 +112,12 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Sampling"
-              value={solidTipSampleToUi(aquarelleSolidTuning.value.tipSample)}
-              onChange={(value) => setAquarelleSolidTuning({ tipSample: solidTipSampleFromUi(value) })}
-              step={1}
-              min={0}
-              max={SOLID_TIP_SAMPLE_UI_MAX}
-              precision={0}
+              value={aquarelleSolidTuning.value.tipSample}
+              onChange={(value) => setAquarelleSolidTuning({ tipSample: value })}
+              step={SOLID_TUNING_BANDS.tipSample.step}
+              min={SOLID_TUNING_BANDS.tipSample.min}
+              max={SOLID_TUNING_BANDS.tipSample.max}
+              precision={SOLID_TUNING_BANDS.tipSample.precision}
               ariaLabel="Sampling"
               disabled={props.disabled}
             />
@@ -133,12 +125,12 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Motion blur"
-              value={solidTipMotionBlurToUi(aquarelleSolidTuning.value.tipMotionBlur)}
-              onChange={(value) => setAquarelleSolidTuning({ tipMotionBlur: solidTipMotionBlurFromUi(value) })}
-              step={1}
-              min={0}
-              max={SOLID_TIP_MOTION_BLUR_UI_MAX}
-              precision={0}
+              value={aquarelleSolidTuning.value.tipMotionBlur}
+              onChange={(value) => setAquarelleSolidTuning({ tipMotionBlur: value })}
+              step={SOLID_TUNING_BANDS.tipMotionBlur.step}
+              min={SOLID_TUNING_BANDS.tipMotionBlur.min}
+              max={SOLID_TUNING_BANDS.tipMotionBlur.max}
+              precision={SOLID_TUNING_BANDS.tipMotionBlur.precision}
               ariaLabel="Motion blur"
               disabled={props.disabled}
             />

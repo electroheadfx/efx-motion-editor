@@ -439,10 +439,11 @@ average the porous alpha away), threshold smoothstep(0.005, 0.22) with cull
 hash: one path / size / direction paints ONE motif at any speed or pressure.
 Non-study tips on this response sample on the same cumulative arc with the
 chip's strip orientation (x across, y along) and the recorded `uTipRotation`,
-plus three live Render-tab rows: Blur PRE-FILTERS the chip (a mip bias before
-the stamp, never a smear of applied paint), Sampling multiplies the
-along-stroke repetition (0..100 exponential → 0..5000 internal), Motion blur
-is seven MAX taps along the arc. The chip is never stretched and never
+plus three live Render-tab rows: Tip blur PRE-FILTERS the chip (a mip bias
+before the stamp, never a smear of applied paint; 0..1000 linear over
+SOLID_TUNING_BANDS), Sampling multiplies the along-stroke repetition
+(0..5000 linear over SOLID_TUNING_BANDS), Motion blur is seven MAX taps along
+the arc (0..1000 linear over SOLID_TUNING_BANDS). The chip is never stretched and never
 phase-shifted per dab. Every other brush keeps its exact sampler programs.
 
 **The surface law (Solid-Bristle only, `displaySurfaceFS` /
@@ -466,7 +467,7 @@ shipped.
 memory (`aquarelleSolidTuning`): the floating Settings sheet's Medium panel
 exposes Film scale / Relief height / Shade lift / Cavity / Gloss, Along
 stretch / Tip alpha low / high, Paper depth / Body grain; the Render tab
-exposes Blur / Sampling / Motion blur. `AquarelleCanvasLayer` feeds the bag to
+exposes Tip blur / Sampling / Motion blur (linear over SOLID_TUNING_BANDS). `AquarelleCanvasLayer` feeds the bag to
 `Engine.setSolidTuning` every tick; the setter compare-gates the repaint.
 Defaults are the shipped calibration; the panel is a tuning surface intended to
 be removed once the values are baked — it carries NO record fields, and the
