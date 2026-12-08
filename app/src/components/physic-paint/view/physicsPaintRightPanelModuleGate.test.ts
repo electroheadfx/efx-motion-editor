@@ -343,8 +343,8 @@ describe('single-engine right panel (261027-klx)', () => {
     );
     expect(
       lightTabBody.match(/<SliderStepper\b/g) ?? [],
-      'the three light rows + the two tip-sampler rows',
-    ).toHaveLength(5);
+      'the three light rows + the three tip-sampler rows',
+    ).toHaveLength(6);
   });
 
   it('2026-12-07: the Memory sheet is the panel tab’s ONLY replacement, opened from the rail', () => {

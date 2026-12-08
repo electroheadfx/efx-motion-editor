@@ -12,8 +12,13 @@
 
 import {
   DEFAULT_LIGHT,
-  SOLID_TUNING_BANDS,
+  SOLID_TIP_BLUR_UI_MAX,
+  SOLID_TIP_MOTION_BLUR_UI_MAX,
   SOLID_TIP_SAMPLE_UI_MAX,
+  solidTipBlurFromUi,
+  solidTipBlurToUi,
+  solidTipMotionBlurFromUi,
+  solidTipMotionBlurToUi,
   solidTipSampleFromUi,
   solidTipSampleToUi,
 } from '@efxlab/efx-watercolor';
@@ -93,13 +98,27 @@ export function RightPanelLightTab(props: {
         </div>
         {/* 2026-12-07 (UAT), 2026-12-08: the artist's tip-sampler rows in
             their OWN titled section — the Brush tab's rule-and-label idiom
-            (RuleSectionHeader). Live tuning of the non-study tip sampling
-            (Sampling multiplies the tip's along-stroke repetition, default 0;
-            Motion blur default 0); session memory through the ONE solid-tuning
-            signal, like the Medium panel. The normal Blur row is retired on
-            the artist's order — Motion blur is the stronger smear. */}
+            (RuleSectionHeader). All three sliders are 0..100 exponential onto
+            their internal bands: Blur PRE-FILTERS the tip mask (the artist's
+            definition — a soft stamp, not a smear), Sampling multiplies the
+            tip's along-stroke repetition, Motion blur is the arc smear. All
+            default 0; session memory through the ONE solid-tuning signal,
+            like the Medium panel. */}
         <div data-testid="right-panel-brush-tip-section">
           <RuleSectionHeader text="Brush & tip" />
+          <div class="physics-paint-option-row">
+             <SliderStepper studioBar
+              label="Blur"
+              value={solidTipBlurToUi(aquarelleSolidTuning.value.tipBlur)}
+              onChange={(value) => setAquarelleSolidTuning({ tipBlur: solidTipBlurFromUi(value) })}
+              step={1}
+              min={0}
+              max={SOLID_TIP_BLUR_UI_MAX}
+              precision={0}
+              ariaLabel="Blur"
+              disabled={props.disabled}
+            />
+          </div>
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Sampling"
@@ -116,12 +135,12 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Motion blur"
-              value={aquarelleSolidTuning.value.tipMotionBlur}
-              onChange={(value) => setAquarelleSolidTuning({ tipMotionBlur: value })}
-              step={SOLID_TUNING_BANDS.tipMotionBlur.step}
-              min={SOLID_TUNING_BANDS.tipMotionBlur.min}
-              max={SOLID_TUNING_BANDS.tipMotionBlur.max}
-              precision={SOLID_TUNING_BANDS.tipMotionBlur.precision}
+              value={solidTipMotionBlurToUi(aquarelleSolidTuning.value.tipMotionBlur)}
+              onChange={(value) => setAquarelleSolidTuning({ tipMotionBlur: solidTipMotionBlurFromUi(value) })}
+              step={1}
+              min={0}
+              max={SOLID_TIP_MOTION_BLUR_UI_MAX}
+              precision={0}
               ariaLabel="Motion blur"
               disabled={props.disabled}
             />

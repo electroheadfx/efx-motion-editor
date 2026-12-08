@@ -1211,13 +1211,15 @@ uniform float uTipAlphaHi;
 // (isStudyTipTexture) — they keep the stroke-anchored sampling. Every other
 // bound tip samples in the SAME local stroke frame on the cumulative arc
 // (2026-12-08, the curve fix): a dab-frame sampler juts across the width on
-// curves instead of continuing the tip's streaks. Sampling multiplies the
-// along-stroke REPETITION of the chip (the artist's definition, UAT
-// 2026-12-08); Motion blur is the arc smear (default 0). The normal Blur row
-// is retired on the artist's order.
+// curves instead of continuing the tip's streaks. Blur PRE-FILTERS the mask
+// (a mip-LOD bias on the uploaded chain — not a smear of the applied paint);
+// Sampling multiplies the along-stroke REPETITION of the chip (the artist's
+// definition, UAT 2026-12-08); Motion blur is the arc smear. All three
+// default 0 and their panel sliders are 0..100 exponential.
 uniform float uTipStudyRibbon;
+uniform float uTipBlur;       // Blur row, 0..1000 internal: tip pre-blur mip bias (1000 caps at LOD 7.2, where the stamp stays visible)
 uniform float uTipSample;     // Sampling row, 0..5000: along-repeat multiplier (0 = one chip per diameter; the panel's 0..100 slider is exponential)
-uniform float uTipMotionBlur; // Motion blur row, 0..500: arc smear, half-widths x 5`
+uniform float uTipMotionBlur; // Motion blur row, 0..1000: arc smear, half-widths x 5`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1247,12 +1249,15 @@ uniform float uTipMotionBlur; // Motion blur row, 0..500: arc smear, half-widths
   const STUDY_TIP_MASK = `// 2026-12-08 (UAT): one upright texel read for every non-study tip — the
 // chip keeps its strip orientation (x = across the stroke, y = the arc) and
 // the recorded uTipRotation rotates the read in that same tip space, so a
-// rotated library entry keeps the orientation it shows in the strip.
+// rotated library entry keeps the orientation it shows in the strip. Blur
+// biases the mask's mip LOD, so it filters the chip BEFORE it stamps; 0 is
+// the raw LOD-0 read.
 float tipTap(float across01, float along01, vec2 jitter){
   vec2 tq = vec2(across01 - 0.5, 0.5 - along01);
   float a = uTipRotation;
   tq = vec2(tq.x * cos(a) - tq.y * sin(a), tq.x * sin(a) + tq.y * cos(a));
-  return textureLod(uTip, clamp(tq + 0.5 + jitter, 0.0, 1.0), 0.0).r;
+  float lod = clamp(uTipBlur, 0.0, 1000.0) * 0.0072;
+  return textureLod(uTip, clamp(tq + 0.5 + jitter, 0.0, 1.0), lod).r;
 }
 float tipMask(vec2 uv){
   vec2 p = uv - uPoint;
@@ -1295,8 +1300,10 @@ float tipMask(vec2 uv){
   // dab's own along axis rotates per dab, so a dab-frame smear juts across
   // the width on curves instead of continuing the tip's streaks (UAT); the
   // arc coordinate uAlongPx - qs.y*hw is dab-invariant and follows any curve,
-  // and the curvature term corrects the across. Both rows default 0 = the
-  // shipped one-chip-per-diameter cadence:
+  // and the curvature term corrects the across. All three rows default 0 =
+  // the shipped one-chip-per-diameter raw look:
+  //   Blur PRE-FILTERS the chip itself (tipTap's mip bias on the uploaded
+  //   chain) — a soft stamp, never a smear of the applied paint.
   //   Sampling multiplies the along-stroke REPETITION of the chip (the
   //   artist's definition, UAT 2026-12-08): 0 keeps that cadence, and the
   //   range runs to 5000 (the panel's 0..100 slider is exponential) where
@@ -1305,7 +1312,7 @@ float tipMask(vec2 uv){
   //   phase-shifted per dab.
   //   Motion blur is seven MAX taps along the ARC (the centre, then thirds up
   //   to the full vector), measured in half-widths so the dose is
-  //   brush-size-relative: 100 smears half a half-width, 500 two and a half.
+  //   brush-size-relative: 100 smears half a half-width, 1000 five.
   //   The vector follows the curve, never the dab chord.
   // Orientation (2026-12-08, UAT with the artist's text tip): the chip keeps
   // its STRIP orientation — texcoord x = the across (the mask's X spans the

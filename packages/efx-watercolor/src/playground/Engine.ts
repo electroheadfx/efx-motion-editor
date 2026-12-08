@@ -4631,11 +4631,12 @@ export class WatercolorEngine {
     // Not part of `brushTipCacheKey`: the tip bytes never change.
     gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);
     gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);
-    // 2026-12-07: the Render tab's live sampler rows. 2026-12-08: Sampling
-    // multiplies the chip's along-stroke repetition (never a stretch) and
-    // Motion blur stays the arc smear; both default to 0. The normal Blur row
-    // is retired on the artist's order. Declared by the surface programs
-    // alone.
+    // 2026-12-07: the Render tab's live sampler rows. 2026-12-08: Blur
+    // PRE-FILTERS the tip mask (mip LOD bias — the artist's definition, not a
+    // smear), Sampling multiplies the chip's along-stroke repetition (never a
+    // stretch) and Motion blur stays the arc smear; all default to 0.
+    // Declared by the surface programs alone.
+    gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);
     gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);
     gl.uniform1f(p.u.uTipMotionBlur!, this.solidTuning.tipMotionBlur);
     // The anchored tip samples in the STROKE frame, not the brush-rotated dab

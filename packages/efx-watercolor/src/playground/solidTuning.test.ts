@@ -41,6 +41,7 @@ interface SolidTuningShape {
   alongStretch: number
   alphaLo: number
   alphaHi: number
+  tipBlur: number
   tipSample: number
   tipMotionBlur: number
 }
@@ -65,10 +66,18 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_BODY_GRAIN?: number
   SOLID_TIP_ALPHA_LO?: number
   SOLID_TIP_ALPHA_HI?: number
+  SOLID_TIP_BLUR_MAX?: number
   SOLID_TIP_SAMPLE_MAX?: number
+  SOLID_TIP_MOTION_BLUR_MAX?: number
+  SOLID_TIP_BLUR_UI_MAX?: number
   SOLID_TIP_SAMPLE_UI_MAX?: number
+  SOLID_TIP_MOTION_BLUR_UI_MAX?: number
+  solidTipBlurFromUi?: (ui: number) => number
+  solidTipBlurToUi?: (internal: number) => number
   solidTipSampleFromUi?: (ui: number) => number
   solidTipSampleToUi?: (internal: number) => number
+  solidTipMotionBlurFromUi?: (ui: number) => number
+  solidTipMotionBlurToUi?: (internal: number) => number
 }
 
 const SHADERS = shadersModule as unknown as {
@@ -81,9 +90,9 @@ const SHADERS = shadersModule as unknown as {
   BRISTLE_GATHER_SURFACE?: string
 }
 
-/** The tuning keys: the quick's ten scope keys (D-3) plus the artist's two
- *  Render-tab sampler rows (2026-12-07; 2026-12-08 the normal Blur row is
- *  retired), sorted. */
+/** The tuning keys: the quick's ten scope keys (D-3) plus the artist's three
+ *  Render-tab sampler rows (2026-12-07; 2026-12-08 Blur is back as the tip
+ *  PRE-FILTER), sorted. */
 const TUNING_KEYS = [
   'alphaHi',
   'alphaLo',
@@ -95,6 +104,7 @@ const TUNING_KEYS = [
   'paperDepth',
   'reliefUnits',
   'shadeLift',
+  'tipBlur',
   'tipMotionBlur',
   'tipSample',
 ] as const
@@ -111,6 +121,7 @@ const SHIPPED_DEFAULTS: SolidTuningShape = {
   alongStretch: 150,
   alphaLo: 0.005,
   alphaHi: 0.22,
+  tipBlur: 0,
   tipSample: 0,
   tipMotionBlur: 0,
 }
@@ -128,13 +139,13 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
   // 2026-12-07: the Render-tab sampler rows live inside min <= default < max.
-  // 2026-12-08: Sampling (the chip's along-stroke repetition multiplier —
-  // the artist's definition; the stretch law smeared the motif and was
-  // replaced) defaults 0 and reaches 5000 internally (the panel slider is
-  // 0..100 exponential); the normal Blur row is retired; Motion blur
-  // defaults 0 and reaches 500.
+  // 2026-12-08: all three panel sliders are 0..100 exponential onto these
+  // bands. Blur pre-filters the mask (default 0, reaches 1000 = the LOD 7.2
+  // ceiling); Sampling multiplies the along repetition (default 0, reaches
+  // 5000); Motion blur defaults 0 and reaches 1000.
+  tipBlur: { min: 0, max: 1000, step: 1, precision: 0 },
   tipSample: { min: 0, max: 5000, step: 1, precision: 0 },
-  tipMotionBlur: { min: 0, max: 500, step: 1, precision: 0 },
+  tipMotionBlur: { min: 0, max: 1000, step: 1, precision: 0 },
 }
 
 /** Comment-free Engine source for the structural pins. */
@@ -498,30 +509,55 @@ describe('session memory (quick 261207-hnq D-5)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 5. The Sampling row's exponential panel curve (2026-12-08, the artist's
-//    order): the slider is 0..100 and multiplies the chip's along-stroke
-//    repetition internally, up to SOLID_TIP_SAMPLE_MAX (5000) — the trace
-//    only turns continuous at the top.
+// 5. The three sampler rows' exponential panel curves (2026-12-08, the
+//    artist's order): each slider is 0..100 and drives an internal band —
+//    Blur pre-filters the mask (1000 = the 2x2 mip), Sampling multiplies the
+//    along-stroke repetition (5000, continuous at the top) and Motion blur
+//    reaches 1000.
 // ---------------------------------------------------------------------------
 
-describe('Sampling slider curve (2026-12-08)', () => {
-  it('maps 0..100 exponentially onto the internal 0..5000 band', () => {
-    const fromUi = BRISTLES.solidTipSampleFromUi!
-    const toUi = BRISTLES.solidTipSampleToUi!
-    expect(fromUi(0)).toBe(0)
-    expect(fromUi(BRISTLES.SOLID_TIP_SAMPLE_UI_MAX!)).toBe(BRISTLES.SOLID_TIP_SAMPLE_MAX)
-    expect(toUi(0)).toBe(0)
-    expect(toUi(BRISTLES.SOLID_TIP_SAMPLE_MAX!)).toBe(BRISTLES.SOLID_TIP_SAMPLE_UI_MAX)
-    // Exponential: halfway up the slider is far below half the ceiling.
-    const mid = fromUi(BRISTLES.SOLID_TIP_SAMPLE_UI_MAX! / 2)
-    expect(mid).toBeGreaterThan(0)
-    expect(mid).toBeLessThan(BRISTLES.SOLID_TIP_SAMPLE_MAX! / 10)
-    // Monotonic across the whole travel.
-    let prev = 0
-    for (let ui = 0; ui <= BRISTLES.SOLID_TIP_SAMPLE_UI_MAX!; ui += 1) {
-      const value = fromUi(ui)
-      expect(value).toBeGreaterThanOrEqual(prev)
-      prev = value
+describe('sampler slider curves (2026-12-08)', () => {
+  it("maps 0..100 exponentially onto each row's internal band", () => {
+    const rows = [
+      {
+        fromUi: BRISTLES.solidTipBlurFromUi!,
+        toUi: BRISTLES.solidTipBlurToUi!,
+        uiMax: BRISTLES.SOLID_TIP_BLUR_UI_MAX!,
+        max: BRISTLES.SOLID_TIP_BLUR_MAX!,
+      },
+      {
+        fromUi: BRISTLES.solidTipSampleFromUi!,
+        toUi: BRISTLES.solidTipSampleToUi!,
+        uiMax: BRISTLES.SOLID_TIP_SAMPLE_UI_MAX!,
+        max: BRISTLES.SOLID_TIP_SAMPLE_MAX!,
+      },
+      {
+        fromUi: BRISTLES.solidTipMotionBlurFromUi!,
+        toUi: BRISTLES.solidTipMotionBlurToUi!,
+        uiMax: BRISTLES.SOLID_TIP_MOTION_BLUR_UI_MAX!,
+        max: BRISTLES.SOLID_TIP_MOTION_BLUR_MAX!,
+      },
+    ]
+    for (const row of rows) {
+      expect(row.fromUi(0)).toBe(0)
+      expect(row.fromUi(row.uiMax)).toBe(row.max)
+      expect(row.toUi(0)).toBe(0)
+      expect(row.toUi(row.max)).toBe(row.uiMax)
+      // Exponential: halfway up the slider is far below half the ceiling.
+      const mid = row.fromUi(row.uiMax / 2)
+      expect(mid).toBeGreaterThan(0)
+      expect(mid).toBeLessThan(row.max / 10)
+      // Monotonic across the whole travel.
+      let prev = 0
+      for (let ui = 0; ui <= row.uiMax; ui += 1) {
+        const value = row.fromUi(ui)
+        expect(value).toBeGreaterThanOrEqual(prev)
+        prev = value
+      }
     }
+    // The artist's named ceilings (2026-12-08).
+    expect(BRISTLES.SOLID_TIP_BLUR_MAX).toBe(1000)
+    expect(BRISTLES.SOLID_TIP_SAMPLE_MAX).toBe(5000)
+    expect(BRISTLES.SOLID_TIP_MOTION_BLUR_MAX).toBe(1000)
   })
 })

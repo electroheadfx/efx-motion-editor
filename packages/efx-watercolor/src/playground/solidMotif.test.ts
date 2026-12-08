@@ -203,7 +203,12 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     expectContains(surface, 'tipTap(v, fract(u - dU), sj)')
     expectNotContains(surface, 'vec2(fract(u), v)')
     expectContains(surface, 'step(1e-4, uTipMotionBlur));')
-    expectNotContains(surface, 'uTipBlur')
+    // Blur (2026-12-08, re-added): a PRE-FILTER of the mask — one mip-LOD
+    // bias inside tipTap, so the chip stamps softer before any sampling; 0
+    // keeps the raw LOD-0 read.
+    expectContains(surface, 'uniform float uTipBlur;')
+    expectContains(surface, 'float lod = clamp(uTipBlur, 0.0, 1000.0) * 0.0072;')
+    expectContains(surface, 'return textureLod(uTip, clamp(tq + 0.5 + jitter, 0.0, 1.0), lod).r;')
     expectContains(surface, 'float th = uRough * 0.45;')
     expectContains(surface, 'return smoothstep(th, th + 0.5, t2);')
   })

@@ -44,7 +44,9 @@ const ROW_LABELS: Record<keyof SolidTuning, string> = {
   bodyGrain: 'Body grain',
   // 2026-12-07: the tip-sampler rows live in the Render (former Light) tab,
   // not this panel — labeled here for the Record completeness only.
-  // 2026-12-08: the normal Blur row is retired on the artist's order.
+  // 2026-12-08: Blur is back with its PRE-FILTER definition (the mask is
+  // softened before it stamps).
+  tipBlur: 'Blur',
   tipSample: 'Sampling',
   tipMotionBlur: 'Motion blur',
 };

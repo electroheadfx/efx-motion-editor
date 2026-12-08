@@ -9886,14 +9886,15 @@ function readTipMult(): number | undefined {
   return value
 }
 
-/** 2026-12-07 (the Render tab's live sampler rows): `--tip-sample` /
- *  `--tip-motion-blur`. Absent means the engine's shipped defaults (0), so
- *  every existing capture keeps its exact bytes; a present operand must be
- *  finite and inside its tuning band or the capture refuses to paint
- *  (2026-12-08: the normal Blur row is retired; Sampling multiplies the
- *  chip's along-stroke repetition and keeps 200; Motion blur reaches 500).
- *  bristle-tip only. */
+/** 2026-12-07 (the Render tab's live sampler rows): `--tip-blur` /
+ *  `--tip-sample` / `--tip-motion-blur`. Absent means the engine's shipped
+ *  defaults (0), so every existing capture keeps its exact bytes; a present
+ *  operand must be finite and inside its tuning band or the capture refuses
+ *  to paint (2026-12-08: Blur pre-filters the tip mask (0..1000), Sampling
+ *  multiplies the chip's along-stroke repetition (0..5000), Motion blur
+ *  reaches 1000). bristle-tip only. */
 function readTipTuning(): {
+  readonly tipBlur?: number
   readonly tipSample?: number
   readonly tipMotionBlur?: number
 } {
@@ -9908,8 +9909,9 @@ function readTipTuning(): {
     return value
   }
   return {
+    tipBlur: read('tipBlur', 1000),
     tipSample: read('tipSample', 5000),
-    tipMotionBlur: read('tipMotionBlur', 500),
+    tipMotionBlur: read('tipMotionBlur', 1000),
   }
 }
 
@@ -11000,7 +11002,7 @@ function run(
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
       const tuning = readTipTuning()
-      if (tuning.tipSample !== undefined || tuning.tipMotionBlur !== undefined) {
+      if (tuning.tipBlur !== undefined || tuning.tipSample !== undefined || tuning.tipMotionBlur !== undefined) {
         engine.setSolidTuning(tuning)
       }
     }

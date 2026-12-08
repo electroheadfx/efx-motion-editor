@@ -221,15 +221,15 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     // One option group labelled Render (2026-12-07: renamed from Light; the
     // artist's two tip-sampler rows join the three light rows there).
     expect(body, 'the group carries the Render label').toContain('>Render</span>');
-    for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Sampling', 'Motion blur']) {
+    for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Blur', 'Sampling', 'Motion blur']) {
       expect(body.indexOf(`label="${label}"`), `${label} row must sit in its group`).toBeGreaterThan(
         groupAt,
       );
     }
     expect(
       body.match(/<SliderStepper\b/g) ?? [],
-      'the three light rows + the two sampler rows',
-    ).toHaveLength(5);
+      'the three light rows + the three sampler rows',
+    ).toHaveLength(6);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
     // 2026-12-07 (UAT): the two sampler rows sit in their own Brush & tip
     // section — the Brush tab's RuleSectionHeader idiom — before Sampling.
@@ -312,8 +312,8 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     }
     expect(body.match(/onCommit=\{/g) ?? [], 'exactly the three light rows commit').toHaveLength(3);
     // 2026-12-07: the tip-sampler rows add per-move change handlers
-    // (2026-12-08: the normal Blur row is retired, so five decide).
-    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the two sampler rows change').toHaveLength(5);
+    // (2026-12-08: Blur is back as the tip PRE-FILTER, so six decide).
+    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the three sampler rows change').toHaveLength(6);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
     // One-field patches only: the commit never rebuilds the triple.

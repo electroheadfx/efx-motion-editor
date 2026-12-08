@@ -954,13 +954,16 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
       'uniform float uTipAlphaLo;',
       'uniform float uTipAlphaHi',
       'uniform float uTipStudyRibbon;',
+      'uniform float uTipBlur;',
       'uniform float uTipSample;',
       'uniform float uTipMotionBlur;',
     ]) expectContains(surface, token)
     // The along-X mapping (the pre-UAT candidate) may not return.
     expectNotContains(surface, 'vec2(fract(u), v)')
-    // 2026-12-08: the normal Blur row is retired — no uniform, no tokens.
-    expectNotContains(surface, 'uTipBlur')
+    // 2026-12-08: Blur is back as the tip PRE-FILTER (a mip-LOD bias inside
+    // tipTap), not the retired smear row.
+    expectContains(surface, 'uniform float uTipBlur;')
+    expectContains(surface, 'float lod = clamp(uTipBlur, 0.0, 1000.0) * 0.0072;')
     expectNotContains(surface, 'uTipUsedU')
     expectNotContains(surface, 'uTipStampAspect')
     // 261206-q3u: the study branch is phase-free. Slice the branch BEFORE
@@ -1075,6 +1078,11 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
       bind,
       'gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));',
     )
+    // 2026-12-08: the three sampler rows ride the same bag; Blur is the
+    // tipTap mip bias.
+    expectContains(bind, 'gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);')
+    expectContains(bind, 'gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);')
+    expectContains(bind, 'gl.uniform1f(p.u.uTipMotionBlur!, this.solidTuning.tipMotionBlur);')
     expectNotContains(bind, 'uTipUsedU')
     expectNotContains(bind, 'uTipStampAspect')
     // The compile-time imports are gone: the values live in the tuning bag.

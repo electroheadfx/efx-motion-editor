@@ -394,7 +394,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--tip-sample <0..5000>] [--tip-motion-blur <0..500>] [--curve <0..100>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--tip-blur <0..1000>] [--tip-sample <0..5000>] [--tip-motion-blur <0..1000>] [--curve <0..100>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -791,13 +791,13 @@ if (tipMultRaw !== undefined) {
   tipMult = value
 }
 
-// 2026-12-07 (the Render tab's live sampler rows): --tip-sample /
-// --tip-motion-blur drive the Solid Bristle tuning bag before the paint, so a
-// capture pair can prove the rows move real pixels. Absent keeps the engine
-// defaults (0 = the shipped look). bristle-tip only. 2026-12-08: the normal
-// Blur row is retired on the artist's order; Sampling keeps its 200 reach
-// (the window spans the chip's whole height ~167) and Motion blur reaches 500
-// (seven max taps streak the stamp instead of fading it).
+// 2026-12-07 (the Render tab's live sampler rows): --tip-blur,
+// --tip-sample and --tip-motion-blur drive the Solid Bristle tuning bag
+// before the paint, so a capture pair can prove the rows move real pixels.
+// Absent keeps the engine defaults (0 = the shipped look). bristle-tip only.
+// 2026-12-08: Blur PRE-FILTERS the mask (0..1000), Sampling multiplies the
+// along repetition (0..5000), Motion blur reaches 1000 (seven max taps
+// streak the stamp instead of fading it).
 function readTipTuningOperand(name, max) {
   const flag = args.indexOf(`--${name}`)
   const raw = flag >= 0 ? args[flag + 1] : undefined
@@ -813,8 +813,9 @@ function readTipTuningOperand(name, max) {
   }
   return value
 }
+const tipBlur = readTipTuningOperand('tip-blur', 1000)
 const tipSample = readTipTuningOperand('tip-sample', 5000)
-const tipMotionBlur = readTipTuningOperand('tip-motion-blur', 500)
+const tipMotionBlur = readTipTuningOperand('tip-motion-blur', 1000)
 
 // 2026-12-08 (the curve UAT): --curve bends the bristle-tip scene's stroke
 // into a circular arc, so the sampler can be photographed on a curve. Absent
@@ -1029,8 +1030,9 @@ const pageQuery =
   // quick 261203-h8x: the sparse-dab operand rides the explicit enumeration
   // (the --noise precedent) — parsed but not forwarded never reaches the page.
   (tipMult === undefined ? '' : `&tipMult=${tipMult}`) +
-  // 2026-12-07: the two Render-tab sampler operands ride the same explicit
+  // 2026-12-07: the Render-tab sampler operands ride the same explicit
   // enumeration — parsed but not forwarded would photograph the defaults.
+  (tipBlur === undefined ? '' : `&tipBlur=${tipBlur}`) +
   (tipSample === undefined ? '' : `&tipSample=${tipSample}`) +
   (tipMotionBlur === undefined ? '' : `&tipMotionBlur=${tipMotionBlur}`) +
   (curve === undefined ? '' : `&curve=${curve}`) +
