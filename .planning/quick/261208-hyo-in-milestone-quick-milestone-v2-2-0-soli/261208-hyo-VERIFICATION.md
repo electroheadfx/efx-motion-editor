@@ -1,7 +1,7 @@
 ---
 phase: 261208-hyo
 verified: 2026-12-08T12:28:28Z
-status: human_needed
+status: passed
 score: 6/6 must-haves verified
 covered_files:
   - .planning/quick/261208-hyo-in-milestone-quick-milestone-v2-2-0-soli/261208-hyo-PLAN.md
@@ -28,7 +28,7 @@ human_verification:
 
 **Phase Goal:** Replace the Solid Bristle Sampling law: densify the tip along the stroke WITHOUT the vertical squash, using the Motion blur row's along-arc multi-tap mechanism (shifted mask taps, stamp size constant) instead of scaling the texture-Y frequency; Sampling 0 stays byte-identical.
 **Verified:** 2026-12-08T12:28:28Z
-**Status:** human_needed
+**Status:** passed — human UAT approved by the artist (2026-12-08)
 **Re-verification:** No — initial verification
 
 ## Goal Achievement
@@ -100,7 +100,7 @@ No conventional `scripts/*/tests/probe-*.sh` probes are declared or applicable f
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ---------- | ----------- | ------ | -------- |
 | 261208-hyo (law, pins, identity, build) | `261208-hyo-PLAN.md` frontmatter | Replace the frequency-scaling Sampling law with along-arc shifted taps; Sampling 0 byte-identical; study crops untouched; pins rewritten | ✓ SATISFIED | S1 live in the non-study branch; 57/57 pins + 1345/1353 full suite + check + build green; 8/8 identity gates empty diff; temp artifacts reverted |
-| 261208-hyo (Studio UAT rows) | `261208-hyo-SUMMARY.md` | Text tip + Wootha, vertical/horizontal/curved: high Sampling densifies with no vertical squash; 0 unchanged; motion parity | ? NEEDS HUMAN | Artist-side live Studio UAT — see Human Verification Required |
+| 261208-hyo (Studio UAT rows) | `261208-hyo-SUMMARY.md` | Text tip + Wootha, vertical/horizontal/curved: high Sampling densifies with no vertical squash; 0 unchanged; motion parity | ✓ SATISFIED (code + artist UAT 2026-12-08) | Artist-side live Studio UAT approved 2026-12-08 — see Human Verification Required |
 
 ### Test Quality Audit
 
@@ -126,6 +126,8 @@ No conventional `scripts/*/tests/probe-*.sh` probes are declared or applicable f
 
 ## Human Verification Required
 
+**Approved by the artist (Studio UAT): 2026-12-08** — all three checks below passed.
+
 ### 1. Studio visual UAT — high Sampling look (text tip + Wootha)
 
 **Test:** In Studio with a fresh app build (the local package dist was rebuilt 2026-12-08 13:25), paint with Solid Bristle using the artist's text tip and Wootha 002: vertical, horizontal and curved strokes at high Sampling (toward 5000), plus mid values.
@@ -146,7 +148,7 @@ No conventional `scripts/*/tests/probe-*.sh` probes are declared or applicable f
 
 ## Gaps Summary
 
-**No gaps found.** All automated must-haves are verified: the S1 union-7 law is live verbatim in the non-study branch of the surface tipMask, the frequency gain is fully retired (0 raw occurrences), Sampling 0 and the three study crops are byte-identical pre/post via the real-engine harness, the pins are RED-proven and GREEN, the full package suite/typecheck/build are green, and the temporary harness artifacts were fully reverted. The only remaining gate is the artist-side Studio visual UAT (3 items above) — this phase is awaiting human verification, not fixes.
+**No gaps found.** All automated must-haves are verified: the S1 union-7 law is live verbatim in the non-study branch of the surface tipMask, the frequency gain is fully retired (0 raw occurrences), Sampling 0 and the three study crops are byte-identical pre/post via the real-engine harness, the pins are RED-proven and GREEN, the full package suite/typecheck/build are green, and the temporary harness artifacts were fully reverted. The artist-side Studio visual UAT (3 items above) was approved by the artist on 2026-12-08; status is therefore `passed`, not human_needed.
 
 ---
 
