@@ -1274,13 +1274,13 @@ export class WatercolorEngine {
     this.motionMirrorReach = -1;
   }
 
-  /** 261208-ize: rebuild the motion mirror — the directional blur of the raw
-   *  layer film, in the Edge law's confined-pair centre-anchored form, along
-   *  the stored per-texel travel vector. Called by the live display before its
-   *  binds and by the commit before its passes; a clean mirror (fresh at the
-   *  same reach) is reused, so the cost is at most one refresh per dirty
-   *  display frame plus one at the commit. Pass B (film) runs first; pass A
-   *  (ink) divides by pass B's blurred cover. */
+  /** 261208-ize: rebuild the motion mirror — the PURE directional convolution
+   *  (17 triangle-weighted taps, Σw_used renormalised at the borders) of the
+   *  raw layer film along the stored per-texel travel vector. Called by the
+   *  live display before its binds and by the commit before its passes; a
+   *  clean mirror (fresh at the same reach) is reused, so the cost is at most
+   *  one refresh per dirty display frame plus one at the commit. Pass B (film)
+   *  runs first; pass A (ink) divides by pass B's blurred cover. */
   private refreshMotionMirror() {
     if (!this.motionLayerActive() || this.layerStroke === null || this.layerRect === null) return;
     this.beginMotionMirror();

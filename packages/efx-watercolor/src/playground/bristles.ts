@@ -396,13 +396,14 @@ export interface SolidTuning {
    *  dab. The panel slider runs 0..5000 linearly over this band
    *  (SOLID_TUNING_BANDS). */
   tipSample: number;
-  /** 2026-12-08, round 3 (the artist's definition): MOTION blur (0..1000;
+  /** 2026-12-08, round 4 (the artist's definition): MOTION blur (0..1000;
    *  0 = off) — the REAL directional blur of the painted stroke image. While
-   *  a Solid Bristle stroke with this row > 0 is live, the engine convolves
-   *  the stroke layer's film along the per-texel travel direction (9
-   *  symmetric triangle-weighted taps, STROKE_LAYER_MOTION); the row scales
-   *  the reach only. The panel slider runs 0..1000 linearly over this band
-   *  (SOLID_TUNING_BANDS). */
+   *  a Solid Bristle stroke with this row > 0 is live, the engine REPLACES
+   *  the stroke layer's film with its directional convolution along the
+   *  per-texel travel direction (17 symmetric triangle-weighted taps,
+   *  Σw_used renormalised at the borders, STROKE_LAYER_MOTION); the row
+   *  scales the reach only. The panel slider runs 0..1000 linearly over this
+   *  band (SOLID_TUNING_BANDS). */
   tipMotionBlur: number;
 }
 /** The stroke-anchored tip's along-stretch (the former engine-local
@@ -475,7 +476,8 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   // mip — the stamp stays visible); Sampling multiplies the chip's along
   // repetition (the trace turns continuous only at the top); Motion blur is
   // the engine's real directional blur of the stroke layer film and reaches
-  // 1000 (SOLID_MOTION_REACH_RADII at the top — no average, no fade).
+  // 1000 (SOLID_MOTION_REACH_RADII at the top — a pure normalised
+  // convolution; the row scales reach, never the kernel's average).
   tipBlur: { min: 0, max: SOLID_TIP_BLUR_MAX, step: 1, precision: 0 },
   tipSample: { min: 0, max: SOLID_TIP_SAMPLE_MAX, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: SOLID_TIP_MOTION_BLUR_MAX, step: 1, precision: 0 },
