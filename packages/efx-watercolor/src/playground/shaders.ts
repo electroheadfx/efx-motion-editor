@@ -1214,12 +1214,13 @@ uniform float uTipAlphaHi;
 // curves instead of continuing the tip's streaks. Blur PRE-FILTERS the mask
 // (a mip-LOD bias on the uploaded chain — not a smear of the applied paint);
 // Sampling multiplies the along-stroke REPETITION of the chip (the artist's
-// definition, UAT 2026-12-08); Motion blur is the arc smear. All three
-// default 0 and their panel sliders are 0..100 exponential.
+// definition, UAT 2026-12-08); Motion blur is the engine's directional layer
+// blur (deposit-time, not a gather arm). All three default 0 and their panel
+// sliders are 0..100 exponential.
 uniform float uTipStudyRibbon;
 uniform float uTipBlur;       // Blur row, 0..1000 internal: tip pre-blur mip bias (1000 caps at LOD 7.2, where the stamp stays visible)
 uniform float uTipSample;     // Sampling row, 0..5000: along-repeat multiplier (0 = one chip per diameter; the panel's 0..100 slider is exponential)
-uniform float uTipMotionBlur; // Motion blur row, 0..1000: arc smear, half-widths x 5`
+uniform float uTipMotionBlur; // Motion blur row, 0..1000: scales the stroke layer's directional blur reach (bound for the panel; no gather arm)`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface
@@ -1311,10 +1312,9 @@ float tipMask(vec2 uv){
   //   full chip cycle and merge into continuous paint. The chip is never
   //   stretched (the stretch smeared the motif into streaks) nor
   //   phase-shifted per dab.
-  //   Motion blur is seven MAX taps along the ARC (the centre, then thirds up
-  //   to the full vector), measured in half-widths so the dose is
-  //   brush-size-relative: 100 smears half a half-width, 1000 five.
-  //   The vector follows the curve, never the dab chord.
+  //   Motion blur left the mask entirely (2026-12-08, round 3): the engine's
+  //   stroke layer convolves the PAINT along each dab's travel direction
+  //   (STROKE_LAYER_MOTION); no gather arm reads uTipMotionBlur.
   // Orientation (2026-12-08, UAT with the artist's text tip): the chip keeps
   // its STRIP orientation — texcoord x = the across (the mask's X spans the
   // brush width), texcoord y = the arc (the chip's rows repeat along the
@@ -1332,21 +1332,13 @@ float tipMask(vec2 uv){
   float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
   float e1 = fract(e0 * 63.7264 + 0.37);
   vec2 sj = (vec2(e0, e1) - 0.5) * uJitter;
-  // The arc smear dose stays blur*0.005 half-widths at every Sampling value:
-  // u advances 0.5 per half-width, so dU is the physical smear.
-  float dU = uTipMotionBlur * 0.0025;
+  // Motion blur moved to the ENGINE's stroke layer (2026-12-08, round 3 — the
+  // real directional blur): the layer film is convolved along the per-dab
+  // travel direction (STROKE_LAYER_MOTION), so the tip mask carries NO motion
+  // arm. The retired chain only re-read the mask at shifted arc coordinates —
+  // density, never a smear of the paint.
   float t = tipTap(v, fract(u), sj);
-  float t2 = mix(
-    t,
-    max(max(
-      tipTap(v, fract(u + dU), sj),
-      tipTap(v, fract(u - dU), sj)),
-      max(t, max(
-        tipTap(v, fract(u + dU * 0.6667), sj),
-        max(tipTap(v, fract(u - dU * 0.6667), sj),
-          max(tipTap(v, fract(u + dU * 0.3333), sj),
-            tipTap(v, fract(u - dU * 0.3333), sj)))))),
-    step(1e-4, uTipMotionBlur));
+  float t2 = t;
   // Sampling (S1): densify along the ARC with shifted full-size taps — the
   // motion row's MAX mechanism at a phase dose; the chip is never stretched.
   // 0 = the shipped one-chip cadence; 5000 unions a full chip cycle.
@@ -2412,6 +2404,89 @@ vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){
 }`;
 
 /**
+ * quick 261208-ize — THE MOTION LAYER BLUR: a REAL directional blur of the
+ * stroke layer's film along the stored per-texel travel direction.
+ *
+ * Sibling of STROKE_LAYER_BLUR and deliberately built from the same law: the
+ * SAME cover-derived rim mask (D-03 mean9), the SAME mask-confined min pair
+ * (D-06), the SAME centre-anchored delta form, the SAME product-before-pair
+ * commitment (D-05: one blurred product per channel, never the product of two
+ * blurred fields). What differs is the TAP SET: 9 symmetric taps along ±dir at
+ * quarter steps (q = i/4 − 1 in [-1, 1]) with triangle weights (1 − |q|) —
+ * the camera-shutter exposure integral; the weights sum to 4 (fixed divisor
+ * 4; out-of-sheet channel taps DROPPED, never renormalised), so every output
+ * is a convex mix and the centre texel never fades.
+ *
+ * NEUTRAL BY BRANCH: uMlbOn is 0 unless a Solid Bristle motion stroke is
+ * live; every helper then returns its raw sample. The merge and display
+ * programs never declare these uniforms — the Edge law's text stays
+ * byte-identical. Only the motion mirror programs interpolate this snippet.
+ */
+export const STROKE_LAYER_MOTION = `
+uniform float uMlbOn;       // 1 while a Solid Bristle motion stroke is live
+uniform float uMlbReach;    // the row's reach in document texels, each way
+uniform vec2 uMlbSheet;     // the sheet size, document texels
+uniform sampler2D uMlbDir;  // RG16F: the per-texel travel unit vector
+
+float mlbMask(sampler2D coverTex, vec2 uv){
+  if (uMlbOn <= 0.0) return 0.0;
+  float m = clamp(texture(coverTex, uv).x, 0.0, 1.0);
+  vec2 step0 = uMlbReach / max(uMlbSheet, vec2(1.0));
+  for (int i = 0; i < 8; i++){
+    float a = float(i) * 0.7853981633974483;               // π/4
+    vec2 tap = uv + vec2(cos(a), sin(a)) * step0;
+    if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){
+      m += clamp(texture(coverTex, tap).x, 0.0, 1.0);
+    }
+  }
+  return clamp(2.0 * (1.0 - m / 9.0), 0.0, 1.0);
+}
+
+// D-06: the mask-CONFINED pair — min, never the mean (the mean would drag a
+// zero-mask core at half weight; min exchanges exactly nothing).
+float mlbPair(float mC, float mT){
+  return min(mC, mT);
+}
+
+// The blurred raw field along ±dir: centre-anchored delta over 9 symmetric
+// triangle-weighted taps. A zero direction vector degrades to the identity.
+float mlbField(sampler2D fieldTex, sampler2D coverTex, vec2 uv){
+  float v = texture(fieldTex, uv).x;
+  if (uMlbOn <= 0.0) return v;
+  vec2 dv = texture(uMlbDir, uv).xy;
+  vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);
+  vec2 step1 = dir * (uMlbReach / max(uMlbSheet, vec2(1.0)));
+  float mC = mlbMask(coverTex, uv);
+  float sum = 0.0;
+  for (int i = 0; i < 9; i++){
+    float q = float(i) * 0.25 - 1.0;
+    vec2 tap = uv + step1 * q;
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    sum += (1.0 - abs(q)) * mlbPair(mC, mlbMask(coverTex, tap)) * (texture(fieldTex, tap).x - v);
+  }
+  return v + sum * 0.25;
+}
+
+// D-05: the ONE committed-channel gather — the raw cover multiplies the raw
+// channel BEFORE the pair weight: blur(a0·channel0), never blur(a0)·blur(c0).
+vec4 mlbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){
+  vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);
+  if (uMlbOn <= 0.0) return v;
+  vec2 dv = texture(uMlbDir, uv).xy;
+  vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);
+  vec2 step1 = dir * (uMlbReach / max(uMlbSheet, vec2(1.0)));
+  float mC = mlbMask(coverTex, uv);
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 9; i++){
+    float q = float(i) * 0.25 - 1.0;
+    vec2 tap = uv + step1 * q;
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    sum += (1.0 - abs(q)) * mlbPair(mC, mlbMask(coverTex, tap)) * (texture(coverTex, tap).x * texture(channelTex, tap) - v);
+  }
+  return v + sum * 0.25;
+}`;
+
+/**
  * The layer alpha law — ONE snippet shared verbatim by the merge and the two
  * union passes, so the three can never disagree. `uCoverL` is layerFilm's
  * cover attachment; `uEdgeFade` is the global transparency amount (0
@@ -2440,6 +2515,71 @@ void main(){
   o0 = vec4(0.0);
   o1 = vec4(1.0);
   o2 = vec4(0.0);
+}`;
+
+/**
+ * quick 261208-ize — the DIRECTION WRITE: one tiny pass stamps a dab's local
+ * travel tangent (tipStrokeAngle — the per-dab field eachDab maintains; NEVER
+ * the brush angle the gather rotates by) into the RG16F direction target over
+ * the dab rect grown by the blur reach.
+ */
+export const strokeLayerDirFS = `${HEADER}
+uniform vec2 uDirVec;      // the dab's travel tangent, aspect-corrected doc frame
+layout(location=0) out vec4 o0;
+void main(){
+  o0 = vec4(uDirVec, 0.0, 0.0);
+}`;
+
+/**
+ * quick 261208-ize — MOTION MIRROR PASS B (runs FIRST): the directional blur
+ * of the raw layer FILM. o0 is the raw-field blurred cover (the ONE weight);
+ * the relief is stored NORMALISED by that cover (product / cover, guarded);
+ * the law channel is a raw-field blur, exactly the value the Edge law's
+ * slbCover(layerLaw) would return. The merge and the display then bind these
+ * textures in place of the raw layer, with uBlurOn forced 0 — the shipped
+ * neutral mix against the blurred film IS the film law (see the plan's
+ * algebra), so live = committed by construction.
+ */
+export const strokeLayerMotionFilmFS = `${HEADER}
+uniform vec2 uOutSize;
+uniform sampler2D uCoverR;   // raw layer cover (layerFilm attachment 0)
+uniform sampler2D uReliefR;  // raw layer thickness (layerRelief)
+uniform sampler2D uLawR;     // raw layer surface law (layerFilm attachment 2)
+layout(location=0) out vec4 o0;   // coverB
+layout(location=1) out vec4 o1;   // reliefB / coverB
+layout(location=2) out vec4 o2;   // lawB
+${STROKE_LAYER_MOTION}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uOutSize;
+  float coverB = mlbField(uCoverR, uCoverR, uv);
+  float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
+  o0 = vec4(coverB, 0.0, 0.0, 0.0);
+  o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);
+  o2 = vec4(mlbField(uLawR, uCoverR, uv), 0.0, 0.0, 0.0);
+}`;
+
+/**
+ * quick 261208-ize — MOTION MIRROR PASS A: the ink pair's directional blur,
+ * normalised by pass B's blurred cover so the shipped neutral mix
+ * (mix(film_S, layerA, weight·coverB)) reconstructs weight·blur(a0·channel0).
+ * Runs AFTER pass B; reads the CURRENT raw layer ink (the read halves are the
+ * authoritative deposit state inside a stroke).
+ */
+export const strokeLayerMotionInkFS = `${HEADER}
+uniform vec2 uOutSize;
+uniform sampler2D uCoverR;   // raw layer cover (the product + mask operand)
+uniform sampler2D uCoverB;   // pass B's blurred cover (the divisor)
+uniform sampler2D uInkAR;    // raw layer ink, A half
+uniform sampler2D uInkBR;    // raw layer ink, B half
+layout(location=0) out vec4 o0;   // blur(a0·inkA) / coverB
+layout(location=1) out vec4 o1;   // blur(a0·inkB) / coverB
+${STROKE_LAYER_MOTION}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uOutSize;
+  float coverB = texture(uCoverB, uv).x;
+  float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
+  o0 = mlbProduct(uInkAR, uCoverR, uv) * inv;
+  o1 = mlbProduct(uInkBR, uCoverR, uv) * inv;
 }`;
 
 /**

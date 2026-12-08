@@ -33,6 +33,7 @@ import {
   BRISTLE_TAKEOFF_SHIFT,
   DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
+  SOLID_MOTION_REACH_RADII,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
@@ -872,6 +873,20 @@ export class WatercolorEngine {
   private layerStroke: Stroke | null = null;
   /** Document rect the open layer has dabs in — the merge and clear bounds. */
   private layerRect: Rect | null = null;
+  /** 261208-ize: the motion mirror — the directional blur of this stroke's
+   *  layer film. layerDir is the RG16F per-texel travel vector; motionInk is
+   *  the normalised blurred ink pair; motionFilm is [coverB, reliefB/coverB,
+   *  lawB]. Allocated lazily on the first motion dab, zeroed once per stroke,
+   *  disposed with the document through layerTargets(). */
+  private layerDir: Target | null = null;
+  private motionInk: DoubleTarget | null = null;
+  private motionFilm: Target | null = null;
+  private motionMirrorStroke: Stroke | null = null;
+  private motionMirrorDirty: Rect | null = null;
+  private motionMirrorFull = false;
+  private motionMirrorFresh = false;
+  private motionMirrorReach = -1;
+  private mlbStrokeRadius = 0;
   private layerAllocated = false;
   /** Merges drawn since construction (probe counter; one per layer stroke). */
   private mergeDraws = 0;
@@ -1021,6 +1036,11 @@ export class WatercolorEngine {
     this.programs.strokeLayerCover = this.g.program(S.strokeLayerCoverFS);
     this.programs.strokeLayerRelief = this.g.program(S.strokeLayerReliefFS);
     this.programs.strokeLayerMarker = this.g.program(S.strokeLayerMarkerFS);
+    // 261208-ize: the motion mirror — the dir write plus the two blur passes
+    // (film first, ink second). Same rule: outside the pinned literal.
+    this.programs.strokeLayerDir = this.g.program(S.strokeLayerDirFS);
+    this.programs.strokeLayerMotionInk = this.g.program(S.strokeLayerMotionInkFS);
+    this.programs.strokeLayerMotionFilm = this.g.program(S.strokeLayerMotionFilmFS);
     // The LIVE compositor variant, same rule (twenty-three stays). Bound by
     // drawDisplay only while a stroke's layer is open; every export binds the
     // shipped `display` program.
@@ -1195,7 +1215,124 @@ export class WatercolorEngine {
   /** The lazy stroke-layer targets, or nothing while unallocated. */
   private layerTargets(): Target[] {
     if (this.layerInk === null || this.layerFilm === null || this.layerRelief === null || this.mergeRelief === null) return [];
-    return [this.layerInk.read, this.layerInk.write, this.layerFilm, this.layerRelief, this.mergeRelief];
+    const targets: Target[] = [this.layerInk.read, this.layerInk.write, this.layerFilm, this.layerRelief, this.mergeRelief];
+    // 261208-ize: the motion mirror rides the document accounting too (only
+    // allocated for a motion stroke; never a null in the list).
+    if (this.motionInk !== null) targets.push(this.motionInk.read, this.motionInk.write);
+    if (this.motionFilm !== null) targets.push(this.motionFilm);
+    if (this.layerDir !== null) targets.push(this.layerDir);
+    return targets;
+  }
+
+  /** 261208-ize: the Motion blur row's live arm — Solid Bristle only, and 0 is
+   *  off (no layer by motion, no mirror, no dirs: the bytes are the shipped
+   *  ones). Read LIVE, never captured at open, so the row moves the display
+   *  and the commit together. */
+  private motionLayerActive(): boolean {
+    return this.brush.id === 'bristle-solid' && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;
+  }
+
+  /** 261208-ize: the Motion row's reach in document texels each way —
+   *  dose(0..1) · SOLID_MOTION_REACH_RADII · the stroke radius captured at the
+   *  first dab (doc heights -> texels through dh). Exactly 0 when the motion
+   *  arm is off, so every rect and bind stays the shipped one. */
+  private mlbReachTexels(): number {
+    if (!this.motionLayerActive() || this.mlbStrokeRadius <= 0) return 0;
+    return (clamp(this.solidTuning.tipMotionBlur, 0, 1000) / 1000) * SOLID_MOTION_REACH_RADII * this.mlbStrokeRadius * this.dh;
+  }
+
+  /** 261208-ize: allocate the motion mirror on demand (it survives strokes;
+   *  forgetLayer() nulls, createDocument disposes through docTargets). The
+   *  direction is NEAREST — texel-exact travel vectors, never interpolated
+   *  across a tangent discontinuity. */
+  private ensureMotionMirror() {
+    if (this.layerDir !== null && this.motionInk !== null && this.motionFilm !== null) return;
+    const { gl, g } = this;
+    this.layerDir = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
+    this.motionInk = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
+    this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);
+  }
+
+  /** 261208-ize: per-stroke mirror preparation. The targets are zeroed ONCE
+   *  per stroke — the refresh below only rewrites the stroke's own footprint,
+   *  so any texel it has not touched must read cover 0 (a stale mirror would
+   *  ghost the previous stroke through the consumers' cover gate). A mid-
+   *  stroke Motion 0->>0 start needs the same zeroing, hence the stroke guard
+   *  rather than an openLayer-only call site. */
+  private beginMotionMirror() {
+    this.ensureMotionMirror();
+    if (this.motionMirrorStroke === this.layerStroke) return;
+    this.motionMirrorStroke = this.layerStroke;
+    const { g } = this;
+    g.clearTarget(this.layerDir!);
+    g.clearTarget(this.motionInk!.read);
+    g.clearTarget(this.motionInk!.write);
+    g.clearTarget(this.motionFilm!);
+    this.motionMirrorDirty = null;
+    this.motionMirrorFull = true;
+    this.motionMirrorFresh = false;
+    this.motionMirrorReach = -1;
+  }
+
+  /** 261208-ize: rebuild the motion mirror — the directional blur of the raw
+   *  layer film, in the Edge law's confined-pair centre-anchored form, along
+   *  the stored per-texel travel vector. Called by the live display before its
+   *  binds and by the commit before its passes; a clean mirror (fresh at the
+   *  same reach) is reused, so the cost is at most one refresh per dirty
+   *  display frame plus one at the commit. Pass B (film) runs first; pass A
+   *  (ink) divides by pass B's blurred cover. */
+  private refreshMotionMirror() {
+    if (!this.motionLayerActive() || this.layerStroke === null || this.layerRect === null) return;
+    this.beginMotionMirror();
+    const reach = this.mlbReachTexels();
+    if (this.motionMirrorFresh && this.motionMirrorReach === reach) return;
+    const { gl, g } = this;
+    let region: Rect;
+    if (this.motionMirrorFull || this.motionMirrorReach !== reach || this.motionMirrorDirty === null) {
+      // The full read footprint: the layer rect grown by the reach (the raw
+      // layer is cover 0 everywhere else, so outside this region the mirror
+      // value is the begin() zero and every consumer gates it out).
+      const grow = Math.ceil(reach) + 1;
+      region = {
+        x0: Math.max(0, this.layerRect.x0 - grow),
+        y0: Math.max(0, this.layerRect.y0 - grow),
+        x1: Math.min(this.dw, this.layerRect.x1 + grow),
+        y1: Math.min(this.dh, this.layerRect.y1 + grow),
+      };
+    } else {
+      region = this.motionMirrorDirty;
+    }
+    // Pass B: the film mirror — blurred cover, normalised relief, blurred law.
+    const f = this.programs.strokeLayerMotionFilm;
+    f.bind();
+    gl.disable(gl.BLEND);
+    gl.uniform1f(f.u.uMlbOn!, 1);
+    gl.uniform1f(f.u.uMlbReach!, reach);
+    gl.uniform2f(f.u.uMlbSheet!, this.dw, this.dh);
+    gl.uniform1i(f.u.uMlbDir!, g.bindTex(0, this.layerDir!.tex[0]!));
+    gl.uniform1i(f.u.uCoverR!, g.bindTex(1, this.layerFilm!.tex[0]!));
+    gl.uniform1i(f.u.uReliefR!, g.bindTex(2, this.layerRelief!.tex[0]!));
+    gl.uniform1i(f.u.uLawR!, g.bindTex(3, this.layerFilm!.tex[2]!));
+    gl.uniform2f(f.u.uOutSize!, this.dw, this.dh);
+    g.draw(this.motionFilm!, region);
+    // Pass A: the ink pair, normalised by pass B's blurred cover.
+    const a = this.programs.strokeLayerMotionInk;
+    a.bind();
+    gl.disable(gl.BLEND);
+    gl.uniform1f(a.u.uMlbOn!, 1);
+    gl.uniform1f(a.u.uMlbReach!, reach);
+    gl.uniform2f(a.u.uMlbSheet!, this.dw, this.dh);
+    gl.uniform1i(a.u.uMlbDir!, g.bindTex(0, this.layerDir!.tex[0]!));
+    gl.uniform1i(a.u.uCoverR!, g.bindTex(1, this.layerFilm!.tex[0]!));
+    gl.uniform1i(a.u.uCoverB!, g.bindTex(2, this.motionFilm!.tex[0]!));
+    gl.uniform1i(a.u.uInkAR!, g.bindTex(3, this.layerInk!.read.tex[0]!));
+    gl.uniform1i(a.u.uInkBR!, g.bindTex(4, this.layerInk!.read.tex[1]!));
+    gl.uniform2f(a.u.uOutSize!, this.dw, this.dh);
+    g.draw(this.motionInk!.read, region);
+    this.motionMirrorFresh = true;
+    this.motionMirrorFull = false;
+    this.motionMirrorDirty = null;
+    this.motionMirrorReach = reach;
   }
 
   /* ------------------------------------------- 261125-kvl: the stroke layer */
@@ -1215,7 +1352,9 @@ export class WatercolorEngine {
     // quick 261128-r9p: the Edge-blur amount alone also opens the layer (the
     // filter lives inside the layer reads), so the OR is the shipped gate;
     // the pair 0/0 still opens nothing.
-    return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0)
+    // quick 261208-ize: a live Solid Bristle motion stroke opens the layer too
+    // — the directional blur lives in this layer's film, never in the sheet.
+    return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())
       && s.tool === 'brush' && isBristleResponse(this.brush);
   }
 
@@ -1262,6 +1401,11 @@ export class WatercolorEngine {
     this.layerOpen = true;
     this.layerStroke = s;
     this.layerRect = null;
+    // 261208-ize: the first motion dab's beginMotionMirror clears the mirror
+    // targets — no open-time clear needed, only the per-stroke resets.
+    this.motionMirrorStroke = null;
+    this.motionMirrorFresh = false;
+    this.mlbStrokeRadius = 0;
   }
 
   /**
@@ -1282,6 +1426,11 @@ export class WatercolorEngine {
     this.layerOpen = false;
     this.layerStroke = null;
     this.layerRect = null;
+    // 261208-ize: the motion mirror's stroke binding and reach reset with the
+    // layer — a reused engine never blurs a fresh stroke through a stale mirror.
+    this.motionMirrorStroke = null;
+    this.motionMirrorFresh = false;
+    this.mlbStrokeRadius = 0;
   }
 
   /** Drop every reference to the layer targets (their disposal is the caller's). */
@@ -1290,6 +1439,15 @@ export class WatercolorEngine {
     this.layerFilm = null;
     this.layerRelief = null;
     this.mergeRelief = null;
+    this.layerDir = null;
+    this.motionInk = null;
+    this.motionFilm = null;
+    this.motionMirrorStroke = null;
+    this.motionMirrorDirty = null;
+    this.motionMirrorFull = false;
+    this.motionMirrorFresh = false;
+    this.motionMirrorReach = -1;
+    this.mlbStrokeRadius = 0;
     invalidateCarry(this.layerInkCarry);
     this.layerOpen = false;
     this.layerStroke = null;
@@ -1317,7 +1475,10 @@ export class WatercolorEngine {
       // moves the fluid sim, so one undo still restores the sheet including
       // its spill. Outside the raw footprint aEff is 0 and the merge copies
       // the sheet verbatim, so the extra ring is a verified no-op.
-      const grow = Math.ceil(this.layerBlurRadius()) + 1;
+      // 261208-ize: the motion blur reaches further — grow by the larger of
+      // the Edge radius and the motion reach (max(layerBlurRadius, 0) is the
+      // shipped grow at motion 0 and for every Edge stroke).
+      const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;
       const expanded = {
         x0: Math.max(0, rect.x0 - grow),
         y0: Math.max(0, rect.y0 - grow),
@@ -1355,7 +1516,10 @@ export class WatercolorEngine {
    *  instead of a whole-brush blur. */
   private edgeBlurUniforms(p: Program) {
     const { gl } = this;
-    gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 ? 1 : 0);
+    // 261208-ize: a motion stroke supersedes Edge blur while it is live (the
+    // mirror IS the blur); motion 0 and every non-motion stroke bind the
+    // shipped value.
+    gl.uniform1f(p.u.uBlurOn!, this.params.edgeBlur > 0 && !this.motionLayerActive() ? 1 : 0);
     gl.uniform1f(p.u.uBlurRadius!, this.layerBlurRadius());
     gl.uniform1f(
       p.u.uBlurReach!,
@@ -1415,6 +1579,11 @@ export class WatercolorEngine {
   private mergeStrokeLayer(rect: Rect) {
     const { gl, g } = this;
     this.mergeDraws++;
+    // 261208-ize: a motion stroke's commit reads the SAME mirror the live
+    // display shows — refresh it (incremental; a clean mirror is reused)
+    // before the passes bind it. Live = committed by construction.
+    const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
+    if (motion) this.refreshMotionMirror();
     // Pass 1: ONE component-wise coefficient lerp,
     // `film = mix(sheet film, layer film, aEff)`, written back in storage
     // form (`ink = film − fixed`). No band target, no fit, no k division.
@@ -1425,9 +1594,9 @@ export class WatercolorEngine {
     gl.uniform1i(m.u.uInkB!, g.bindTex(1, this.ink.read.tex[1]!));
     gl.uniform1i(m.u.uFixedA!, g.bindTex(2, this.fixed.tex[0]!));
     gl.uniform1i(m.u.uFixedB!, g.bindTex(3, this.fixed.tex[1]!));
-    gl.uniform1i(m.u.uLayerA!, g.bindTex(4, this.layerInk!.read.tex[0]!));
-    gl.uniform1i(m.u.uLayerB!, g.bindTex(5, this.layerInk!.read.tex[1]!));
-    gl.uniform1i(m.u.uCoverL!, g.bindTex(6, this.layerFilm!.tex[0]!));
+    gl.uniform1i(m.u.uLayerA!, g.bindTex(4, motion ? this.motionInk!.read.tex[0]! : this.layerInk!.read.tex[0]!));
+    gl.uniform1i(m.u.uLayerB!, g.bindTex(5, motion ? this.motionInk!.read.tex[1]! : this.layerInk!.read.tex[1]!));
+    gl.uniform1i(m.u.uCoverL!, g.bindTex(6, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
     gl.uniform2f(m.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(m);
     this.edgeBlurUniforms(m);
@@ -1437,7 +1606,7 @@ export class WatercolorEngine {
     c.bind();
     gl.disable(gl.BLEND);
     gl.uniform1i(c.u.uCoverS!, g.bindTex(0, this.cover.read.tex[0]!));
-    gl.uniform1i(c.u.uCoverL!, g.bindTex(1, this.layerFilm!.tex[0]!));
+    gl.uniform1i(c.u.uCoverL!, g.bindTex(1, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
     gl.uniform2f(c.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(c);
     this.edgeBlurUniforms(c);
@@ -1447,8 +1616,8 @@ export class WatercolorEngine {
     r.bind();
     gl.disable(gl.BLEND);
     gl.uniform1i(r.u.uReliefS!, g.bindTex(0, this.relief.tex[0]!));
-    gl.uniform1i(r.u.uReliefL!, g.bindTex(1, this.layerRelief!.tex[0]!));
-    gl.uniform1i(r.u.uCoverL!, g.bindTex(2, this.layerFilm!.tex[0]!));
+    gl.uniform1i(r.u.uReliefL!, g.bindTex(1, motion ? this.motionFilm!.tex[1]! : this.layerRelief!.tex[0]!));
+    gl.uniform1i(r.u.uCoverL!, g.bindTex(2, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
     gl.uniform2f(r.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(r);
     this.edgeBlurUniforms(r);
@@ -1464,7 +1633,7 @@ export class WatercolorEngine {
       k.bind();
       gl.disable(gl.BLEND);
       gl.uniform1i(k.u.uMarkerS!, g.bindTex(0, this.marker.read.tex[0]!));
-      gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, this.layerFilm!.tex[2]!));
+      gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, motion ? this.motionFilm!.tex[2]! : this.layerFilm!.tex[2]!));
       gl.uniform2f(k.u.uOutSize!, this.dw, this.dh);
       this.edgeBlurUniforms(k);
       g.draw(this.marker.write, rect);
@@ -4633,8 +4802,10 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);
     // 2026-12-07: the Render tab's live sampler rows. 2026-12-08: Blur
     // PRE-FILTERS the tip mask (mip LOD bias — the artist's definition, not a
-    // smear), Sampling multiplies the chip's along-stroke repetition (never a
-    // stretch) and Motion blur stays the arc smear; all default to 0.
+    // smear) and Sampling multiplies the chip's along-stroke repetition (never
+    // a stretch); both default to 0. quick 261208-ize: Motion blur no longer
+    // reaches the gather — the row scales the stroke layer's directional blur
+    // reach in the engine; the bind stays for the panel record only.
     // Declared by the surface programs alone.
     gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);
     gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);
@@ -5016,6 +5187,38 @@ export class WatercolorEngine {
     }
     gl.disable(gl.BLEND);
     this.layerRect = union(this.layerRect, rect);
+    // 261208-ize: the per-texel travel-direction field. Every texel the blur
+    // can reach from this dab must carry this dab's LOCAL TANGENT — the same
+    // tipStrokeAngle eachDab maintains for the tip frame, NEVER the brush
+    // angle the gather rotates by — so the write rect grows by the blur
+    // reach. The raw film change also invalidates the mirror over reach +
+    // reach around the dab rect (a later refresh rewrites that union only).
+    if (this.motionLayerActive()) {
+      this.beginMotionMirror();
+      if (this.mlbStrokeRadius <= 0) this.mlbStrokeRadius = r;
+      const reach = this.mlbReachTexels();
+      const grow = Math.ceil(reach) + 1;
+      const dirRect = {
+        x0: Math.max(0, rect.x0 - grow),
+        y0: Math.max(0, rect.y0 - grow),
+        x1: Math.min(this.dw, rect.x1 + grow),
+        y1: Math.min(this.dh, rect.y1 + grow),
+      };
+      const q = this.programs.strokeLayerDir;
+      q.bind();
+      gl.disable(gl.BLEND);
+      gl.uniform2f(q.u.uDirVec!, Math.cos(this.tipStrokeAngle), Math.sin(this.tipStrokeAngle));
+      g.draw(this.layerDir!, dirRect);
+      const spill = grow + Math.ceil(reach);
+      const dirty = {
+        x0: Math.max(0, rect.x0 - spill),
+        y0: Math.max(0, rect.y0 - spill),
+        x1: Math.min(this.dw, rect.x1 + spill),
+        y1: Math.min(this.dh, rect.y1 + spill),
+      };
+      this.motionMirrorDirty = this.motionMirrorDirty === null ? dirty : union(this.motionMirrorDirty, dirty);
+      this.motionMirrorFresh = false;
+    }
   }
 
   /**
@@ -5419,6 +5622,11 @@ export class WatercolorEngine {
     // which texels read the surface. A marker-empty sheet keeps the shipped
     // neutral program by construction.
     const solidPick = this.markerContent || (layerLive && this.brush.id === 'bristle-solid');
+    // 261208-ize: a live Solid Bristle motion stroke binds its blur MIRROR
+    // instead of the raw layer — the SAME targets the merge commits. The
+    // refresh is incremental; a clean mirror is reused.
+    const motion = layerLive && this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
+    if (motion) this.refreshMotionMirror();
     let p = layerLive ? this.programs.displayLayer : this.programs.display;
     if (solidPick) {
       this.surfacePrograms ??= {
@@ -5497,10 +5705,10 @@ export class WatercolorEngine {
       // reaches a display program, and the merge binds it through
       // bindLayerAlpha at the same value, so the display and the commit read
       // ONE law (the shader's shared lateralWeight).
-      gl.uniform1i(p.u.uLayerA, g.bindTex(10, this.layerInk!.read.tex[0]));
-      gl.uniform1i(p.u.uLayerB, g.bindTex(11, this.layerInk!.read.tex[1]));
-      gl.uniform1i(p.u.uLayerCover, g.bindTex(12, this.layerFilm!.tex[0]));
-      gl.uniform1i(p.u.uLayerRelief, g.bindTex(13, this.layerRelief!.tex[0]));
+      gl.uniform1i(p.u.uLayerA, g.bindTex(10, motion ? this.motionInk!.read.tex[0] : this.layerInk!.read.tex[0]));
+      gl.uniform1i(p.u.uLayerB, g.bindTex(11, motion ? this.motionInk!.read.tex[1] : this.layerInk!.read.tex[1]));
+      gl.uniform1i(p.u.uLayerCover, g.bindTex(12, motion ? this.motionFilm!.tex[0] : this.layerFilm!.tex[0]));
+      gl.uniform1i(p.u.uLayerRelief, g.bindTex(13, motion ? this.motionFilm!.tex[1] : this.layerRelief!.tex[0]));
       this.bindLayerAlpha(p);
       // quick 261128-r9p: the same Edge-blur uniforms the three merge passes
       // bind, so the live surface and the commit evaluate ONE filter law.
@@ -5528,7 +5736,7 @@ export class WatercolorEngine {
       if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.
-      if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, this.layerFilm!.tex[2]));
+      if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));
     }
     g.draw(target, scissor, this.canvasSize);
   }

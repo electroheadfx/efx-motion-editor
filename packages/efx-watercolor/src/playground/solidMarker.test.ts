@@ -759,7 +759,9 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     const merge = sliceBetween(ENGINE, "const solidStroke = this.brush.id === 'bristle-solid';", 'this.markerContent = true;')
     expectContains(merge, 'const k = this.programs.strokeLayerMarker;')
     expectContains(merge, 'gl.uniform1i(k.u.uMarkerS!, g.bindTex(0, this.marker.read.tex[0]!));')
-    expectContains(merge, 'gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, this.layerFilm!.tex[2]!));')
+    // 261208-ize: the law bind reads the motion mirror while a motion stroke
+    // is live (the merge reads the SAME mirror the display shows).
+    expectContains(merge, 'gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, motion ? this.motionFilm!.tex[2]! : this.layerFilm!.tex[2]!));')
     expectContains(merge, 'this.edgeBlurUniforms(k);')
     expectContains(merge, 'g.draw(this.marker.write, rect);')
     // The opacity factor never enters the law: no uEdgeFade/lateralWeight bind.
@@ -820,7 +822,9 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
   it('binds uSolidLive and uLayerLaw on the layer surface arm only', () => {
     const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
     expectContains(draw, "if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);")
-    expectContains(draw, 'if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, this.layerFilm!.tex[2]));')
+    // 261208-ize: unit 15 reads the motion mirror while a motion stroke is
+    // live — the exact target the commit's pass 4 binds.
+    expectContains(draw, 'if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));')
   })
 
   it('asserts at least 16 texture image units at boot', () => {

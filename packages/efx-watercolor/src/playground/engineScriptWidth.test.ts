@@ -44,6 +44,7 @@ interface SampleInternals {
 
 interface EngineInternals {
   params: { size: number }
+  brush: { id: string }
   stroke: StrokeInternals | null
   queue: SampleInternals[]
   scriptScale: number
@@ -81,6 +82,10 @@ interface EngineInternals {
 function makeEngine(): EngineInternals {
   const engine = Object.create(WatercolorEngine.prototype) as unknown as EngineInternals
   engine.params = { size: 0.72 }
+  // quick 261208-ize: the layer gate now evaluates motionLayerActive(), which
+  // reads the brush id — seed it (a non-solid id keeps the motion arm off, so
+  // the shipped OR short-circuits exactly as before).
+  engine.brush = { id: 'round' }
   engine.stroke = null
   engine.queue = []
   engine.scriptScale = 1

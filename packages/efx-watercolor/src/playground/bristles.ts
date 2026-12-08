@@ -396,10 +396,13 @@ export interface SolidTuning {
    *  dab. The panel slider runs 0..5000 linearly over this band
    *  (SOLID_TUNING_BANDS). */
   tipSample: number;
-  /** 2026-12-08: the non-study tip's MOTION blur (0..1000; 0 = off) — seven
-   *  MAX-combined taps along the cumulative stroke ARC, so the smear follows
-   *  any curve and streaks the stamp instead of fading it. The panel slider
-   *  runs 0..1000 linearly over this band (SOLID_TUNING_BANDS). */
+  /** 2026-12-08, round 3 (the artist's definition): MOTION blur (0..1000;
+   *  0 = off) — the REAL directional blur of the painted stroke image. While
+   *  a Solid Bristle stroke with this row > 0 is live, the engine convolves
+   *  the stroke layer's film along the per-texel travel direction (9
+   *  symmetric triangle-weighted taps, STROKE_LAYER_MOTION); the row scales
+   *  the reach only. The panel slider runs 0..1000 linearly over this band
+   *  (SOLID_TUNING_BANDS). */
   tipMotionBlur: number;
 }
 /** The stroke-anchored tip's along-stretch (the former engine-local
@@ -419,6 +422,14 @@ export const SOLID_TIP_MOTION_BLUR = 0;
 export const SOLID_TIP_BLUR_MAX = 1000;
 export const SOLID_TIP_SAMPLE_MAX = 5000;
 export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
+/** 261208-ize: Motion blur — the REAL directional blur of the painted stroke
+ *  image (the artist's definition: "vector blur, called in video motion
+ *  blur"). While a Solid Bristle stroke with the row > 0 is live, the engine
+ *  convolves the stroke layer's film along the per-texel travel direction;
+ *  the row 0..1000 maps linearly to a reach of up to this many stroke radii
+ *  each way (0 = off, byte-identical). Not a mask resample, not a union of
+ *  impressions — a blur of the paint. */
+export const SOLID_MOTION_REACH_RADII = 1.5;
 /** The shipped defaults — one key per tuning row, each the calibration
  *  constant above. Frozen: callers copy before mutating (the engine bag and
  *  the app signal both start from a spread copy). */
@@ -462,8 +473,9 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   // 2026-12-08 (artist): all three panel sliders ride these internal bands
   // linearly. Tip blur PRE-FILTERS the mask (mip LOD, 1000 caps at the ~3px
   // mip — the stamp stays visible); Sampling multiplies the chip's along
-  // repetition (the trace turns continuous only at the top); Motion blur runs
-  // seven MAX taps and reaches 1000 (no average, no fade).
+  // repetition (the trace turns continuous only at the top); Motion blur is
+  // the engine's real directional blur of the stroke layer film and reaches
+  // 1000 (SOLID_MOTION_REACH_RADII at the top — no average, no fade).
   tipBlur: { min: 0, max: SOLID_TIP_BLUR_MAX, step: 1, precision: 0 },
   tipSample: { min: 0, max: SOLID_TIP_SAMPLE_MAX, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: SOLID_TIP_MOTION_BLUR_MAX, step: 1, precision: 0 },
