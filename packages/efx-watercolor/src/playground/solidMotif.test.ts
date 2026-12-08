@@ -181,14 +181,22 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
     expectContains(surface, 'vec2 qs = vec2(dot(p, uTipStrokeAxis), dot(p, vec2(-uTipStrokeAxis.y, uTipStrokeAxis.x))) / uRadius;')
     expectContains(surface, 'float acrossX = qs.x - 0.5 * uTipCurvature * qs.y * qs.y * uRadius;')
     expectContains(surface, 'float alongPx = uAlongPx - qs.y * hw;')
-    // Sampling multiplies the along-stroke REPETITION (never a stretch): the
-    // one-chip-per-diameter cadence at 0, up to 76x faster at the 5000
-    // internal ceiling (the panel's 0..100 slider is exponential).
-    expectContains(surface, 'float repeatGain = 1.0 + clamp(uTipSample, 0.0, 5000.0) * 0.015;')
-    expectContains(surface, 'float u = (alongPx / hw) * repeatGain * 0.5 + 0.5;')
-    // The arc smear's PHYSICAL dose stays blur*0.005 half-widths whatever the
-    // sampling gain, so dU scales with it.
-    expectContains(surface, 'float dU = uTipMotionBlur * 0.0025 * repeatGain;')
+    // Sampling unions shifted FULL-SIZE reads along the arc (2026-12-08, the
+    // artist's S1 pick): the motion row's MAX mechanism at a phase dose, so
+    // high Sampling densifies into continuous paint while the stamp size
+    // stays constant — the texture-Y frequency is never multiplied. 0 = the
+    // shipped one-chip-per-diameter cadence.
+    expectContains(surface, 'float u = (alongPx / hw) * 0.5 + 0.5;')
+    // The arc smear's PHYSICAL dose stays blur*0.005 half-widths at every
+    // Sampling value; it no longer scales with a sampling gain.
+    expectContains(surface, 'float dU = uTipMotionBlur * 0.0025;')
+    // S1 (union-7): six shifted MAX taps + the base over up to one chip
+    // cycle at the 5000 internal ceiling, mix-gated to the shipped bytes at 0.
+    expectContains(surface, 'float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;')
+    expectContains(surface, 'tipTap(v, fract(u + sDose * 0.1667), sj)')
+    expectContains(surface, 't2 = mix(t2, max(t2, sMax), step(1e-4, uTipSample));')
+    // The retired frequency scaling may never return to the surface gather.
+    expectNotContains(surface, 'repeatGain')
     // Orientation (UAT 2026-12-08, the artist's text tip): the chip keeps its
     // strip orientation — X maps ACROSS the stroke, Y along the arc — through
     // the one upright tipTap read; the pre-UAT along-X mapping is gone.

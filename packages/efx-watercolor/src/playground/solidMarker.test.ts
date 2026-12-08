@@ -920,9 +920,11 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     // (V drives the mask's X, the along arc its Y). Every other bound tip
     // falls through to the ARC-anchored stroke-frame law (2026-12-08, the
     // curve fix) with the SAME upright mapping through tipTap and the live
-    // sampler rows (both default 0): Sampling multiplies the chip's
-    // along-stroke repetition (never a stretch — the artist's definition),
-    // Motion blur runs seven MAX taps along the arc in half-widths. The recorded uTipRotation applies inside tipTap (the
+    // sampler rows (both default 0): Sampling unions shifted FULL-SIZE reads
+    // along the arc (the artist's S1 pick — the motion row's MAX mechanism at
+    // a phase dose; stamp size constant, never a stretch; 0 = the shipped
+    // one-chip cadence), Motion blur runs seven MAX taps along the arc in
+    // half-widths. The recorded uTipRotation applies inside tipTap (the
     // stroke frame itself never fans the lanes); the normal Blur row is
     // retired. UAT 2026-12-08 (the artist's text tip): the chip's X must run
     // ACROSS the stroke, its Y along the arc — the first arc candidate's
@@ -937,9 +939,14 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
       'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;',
       'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);',
       'float alongPx = uAlongPx - qs.y * hw;',
-      'float repeatGain = 1.0 + clamp(uTipSample, 0.0, 5000.0) * 0.015;',
-      'float u = (alongPx / hw) * repeatGain * 0.5 + 0.5;',
-      'float dU = uTipMotionBlur * 0.0025 * repeatGain;',
+      'float u = (alongPx / hw) * 0.5 + 0.5;',
+      'float dU = uTipMotionBlur * 0.0025;',
+      // S1 (union-7, the artist's 2026-12-08 pick): six shifted MAX taps +
+      // the base over up to one chip cycle, mix-gated to the shipped bytes at
+      // Sampling 0; the texture-Y frequency is never multiplied.
+      'float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;',
+      'tipTap(v, fract(u + sDose * 0.1667), sj)',
+      't2 = mix(t2, max(t2, sMax), step(1e-4, uTipSample));',
       // Orientation (UAT 2026-12-08): chip X across, Y along — through the
       // one upright tipTap read (recorded rotation applied in tip space).
       'float tipTap(float across01, float along01, vec2 jitter){',
@@ -960,6 +967,8 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     ]) expectContains(surface, token)
     // The along-X mapping (the pre-UAT candidate) may not return.
     expectNotContains(surface, 'vec2(fract(u), v)')
+    // The retired frequency scaling may never return to the surface gather.
+    expectNotContains(surface, 'repeatGain')
     // 2026-12-08: Blur is back as the tip PRE-FILTER (a mip-LOD bias inside
     // tipTap), not the retired smear row.
     expectContains(surface, 'uniform float uTipBlur;')
