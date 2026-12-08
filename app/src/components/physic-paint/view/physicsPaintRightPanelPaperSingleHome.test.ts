@@ -17,6 +17,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
 
 const root = resolve(__dirname, '../../../..');
 const panelSource = readFileSync(
@@ -219,7 +220,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     const groupAt = body.indexOf('data-testid="right-panel-light-group"');
     expect(groupAt, 'the Light option group must exist').toBeGreaterThan(-1);
     // One option group labelled Render (2026-12-07: renamed from Light; the
-    // artist's two tip-sampler rows join the three light rows there).
+    // artist's three tip-sampler rows join the three light rows there).
     expect(body, 'the group carries the Render label').toContain('>Render</span>');
     for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Tip blur', 'Sampling', 'Motion blur']) {
       expect(body.indexOf(`label="${label}"`), `${label} row must sit in its group`).toBeGreaterThan(
@@ -231,7 +232,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
       'the three light rows + the three sampler rows',
     ).toHaveLength(6);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
-    // 2026-12-07 (UAT): the two sampler rows sit in their own Brush & tip
+    // 2026-12-07 (UAT): the three sampler rows sit in their own Brush & tip
     // section — the Brush tab's RuleSectionHeader idiom — before Sampling.
     expect(body, 'the sampler rows get their own section header').toContain(
       '<RuleSectionHeader text="Brush & tip" />',
@@ -249,30 +250,39 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     );
   });
 
-  // 261208-h8g (the artist's order): the former Blur row is renamed Tip blur
-  // and maps the internal value DIRECTLY — no 0..100 exponential panel curve —
-  // with its bounds read from the one band table both setters already clamp to.
-  it('261208-h8g: the Tip blur row maps linearly over SOLID_TUNING_BANDS', () => {
+  // 261208-h8g (the artist's order): all three tip-sampler rows map their
+  // internal values DIRECTLY — no 0..100 exponential panel curve — with bounds
+  // read from the ONE band table both setters already clamp to. The first row
+  // is renamed Tip blur (never confused with the Edge blur / smear rows).
+  it('261208-h8g: the three tip rows map linearly over SOLID_TUNING_BANDS', () => {
     const body = stripComments(lightTabSource);
     // Scalar predicates keep TAP diagnostics one-line (project idiom).
-    expect(body.indexOf('label="Tip blur"'), 'the row is renamed Tip blur').toBeGreaterThan(-1);
-    expect(body.indexOf('ariaLabel="Tip blur"'), 'the aria label follows').toBeGreaterThan(-1);
-    expect(
-      body.indexOf('value={aquarelleSolidTuning.value.tipBlur}'),
-      'the row reads the internal value',
-    ).toBeGreaterThan(-1);
-    expect(
-      body.indexOf('onChange={(value) => setAquarelleSolidTuning({ tipBlur: value })}'),
-      'the row commits the raw value',
-    ).toBeGreaterThan(-1);
-    for (const prop of ['step', 'min', 'max', 'precision']) {
+    for (const key of ['tipBlur', 'tipSample', 'tipMotionBlur'] as const) {
       expect(
-        body.indexOf(`${prop}={SOLID_TUNING_BANDS.tipBlur.${prop}}`),
-        `the ${prop} comes from the band table`,
+        body.indexOf(`value={aquarelleSolidTuning.value.${key}}`),
+        `${key} reads the internal value`,
       ).toBeGreaterThan(-1);
+      expect(
+        body.indexOf(`onChange={(value) => setAquarelleSolidTuning({ ${key}: value })}`),
+        `${key} commits the raw value`,
+      ).toBeGreaterThan(-1);
+      for (const prop of ['step', 'min', 'max', 'precision'] as const) {
+        expect(
+          body.indexOf(`${prop}={SOLID_TUNING_BANDS.${key}.${prop}}`),
+          `${key} ${prop} comes from the band table`,
+        ).toBeGreaterThan(-1);
+      }
     }
-    const tipBlurCalls = body.match(/solidTipBlurFromUi\(|solidTipBlurToUi\(/g) ?? [];
-    expect(tipBlurCalls.length, 'no exponential tipBlur call survives').toBe(0);
+    for (const label of ['Tip blur', 'Sampling', 'Motion blur']) {
+      expect(body.indexOf(`label="${label}"`), `${label} label`).toBeGreaterThan(-1);
+      expect(body.indexOf(`ariaLabel="${label}"`), `${label} aria label`).toBeGreaterThan(-1);
+    }
+    const helperCalls = body.match(/solidTip\w*(?:FromUi|ToUi)\(/g) ?? [];
+    expect(helperCalls.length, 'no exponential helper call survives').toBe(0);
+    // The band table is the rows' one source of bounds — the artist's ceilings.
+    expect(SOLID_TUNING_BANDS.tipBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
+    expect(SOLID_TUNING_BANDS.tipSample).toEqual({ min: 0, max: 5000, step: 1, precision: 0 });
+    expect(SOLID_TUNING_BANDS.tipMotionBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
   });
 
   it('reads the document light with the package default — never a retyped triple', () => {
@@ -337,8 +347,8 @@ describe('64-09 / 2026-12-07 Light tab', () => {
       );
     }
     expect(body.match(/onCommit=\{/g) ?? [], 'exactly the three light rows commit').toHaveLength(3);
-    // 2026-12-07: the tip-sampler rows add per-move change handlers
-    // (2026-12-08: Blur is back as the tip PRE-FILTER, so six decide).
+    // 2026-12-07: the three tip-sampler rows add per-move change handlers
+    // (2026-12-08: Tip blur is back as the tip PRE-FILTER, so six decide).
     expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the three sampler rows change').toHaveLength(6);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
