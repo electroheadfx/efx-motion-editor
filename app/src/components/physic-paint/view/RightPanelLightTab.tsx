@@ -12,11 +12,9 @@
 
 import {
   DEFAULT_LIGHT,
-  SOLID_TIP_BLUR_UI_MAX,
   SOLID_TIP_MOTION_BLUR_UI_MAX,
   SOLID_TIP_SAMPLE_UI_MAX,
-  solidTipBlurFromUi,
-  solidTipBlurToUi,
+  SOLID_TUNING_BANDS,
   solidTipMotionBlurFromUi,
   solidTipMotionBlurToUi,
   solidTipSampleFromUi,
@@ -108,14 +106,14 @@ export function RightPanelLightTab(props: {
           <RuleSectionHeader text="Brush & tip" />
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
-              label="Blur"
-              value={solidTipBlurToUi(aquarelleSolidTuning.value.tipBlur)}
-              onChange={(value) => setAquarelleSolidTuning({ tipBlur: solidTipBlurFromUi(value) })}
-              step={1}
-              min={0}
-              max={SOLID_TIP_BLUR_UI_MAX}
-              precision={0}
-              ariaLabel="Blur"
+              label="Tip blur"
+              value={aquarelleSolidTuning.value.tipBlur}
+              onChange={(value) => setAquarelleSolidTuning({ tipBlur: value })}
+              step={SOLID_TUNING_BANDS.tipBlur.step}
+              min={SOLID_TUNING_BANDS.tipBlur.min}
+              max={SOLID_TUNING_BANDS.tipBlur.max}
+              precision={SOLID_TUNING_BANDS.tipBlur.precision}
+              ariaLabel="Tip blur"
               disabled={props.disabled}
             />
           </div>
