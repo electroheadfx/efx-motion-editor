@@ -1,7 +1,7 @@
 ---
 phase: 261208-h8g
 verified: 2026-12-08T11:49:13Z
-status: human_needed
+status: passed
 score: 6/6 must-haves verified
 covered_files: [".claude/skills/efx-studio-paint/SKILL.md", ".planning/quick/261208-h8g-rename-blur-row-to-tip-blur-and-switch-t/261208-h8g-PLAN.md", ".planning/quick/261208-h8g-rename-blur-row-to-tip-blur-and-switch-t/261208-h8g-SUMMARY.md", "app/src/components/physic-paint/view/RightPanelLightTab.tsx", "app/src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts", "packages/efx-watercolor/src/playground/bristles.ts", "packages/efx-watercolor/src/playground/index.ts", "packages/efx-watercolor/src/playground/solidTuning.test.ts"]
 covered_digest: "v4:sha256:0c51ed70c1eddd25235a483c18544c5a89a222855fb54865c9fd032ec0b511f9"
@@ -23,7 +23,7 @@ human_verification:
 
 **Phase Goal:** In-milestone quick — milestone v2.2.0 (Solid Bristle / Medium engine): rename the Render > Brush & tip "Blur" row to "Tip blur", and switch all three rows (Tip blur, Sampling, Motion blur) to LINEAR sliders over their current internal bands — Tip blur 0..1000, Sampling 0..5000, Motion blur 0..1000 — defaults 0; retire the now-unused exponential mapping and its pins.
 **Verified:** 2026-12-08T11:49:13Z
-**Status:** human_needed
+**Status:** passed — human UAT approved by the artist (2026-12-08)
 **Re-verification:** No — initial verification
 
 ## Goal Achievement
@@ -92,7 +92,7 @@ No truth was behavior-dependent in the state-transition/cancellation sense; the 
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ---------- | ----------- | ------ | -------- |
-| 261208-h8g | 261208-h8g-PLAN | Rename the Blur row to Tip blur; three linear sliders over their bands; retire the exponential mapping + pins | ✓ SATISFIED (code); UAT pending human | Truths 1-6; Studio UAT carried as human verification |
+| 261208-h8g | 261208-h8g-PLAN | Rename the Blur row to Tip blur; three linear sliders over their bands; retire the exponential mapping + pins | ✓ SATISFIED (code + artist UAT 2026-12-08) | Truths 1-6; Studio UAT carried as human verification |
 
 ### Anti-Patterns Found
 
@@ -105,6 +105,8 @@ No truth was behavior-dependent in the state-transition/cancellation sense; the 
 Pre-existing full-app-suite red (deferred, independently corroborated): the 3 runnable files named in `deferred-items.md` fail at HEAD with exactly the documented signatures (4 failures: 1 AQTL codec fixture, 2 AQTL controller WR-12, 1 Pen bag size 10→12) — none is in this quick's changed set, and the provenance commits (`236a5583e`, `b528e6f5db`) are ancestors of the quick base `045acbc49`. `physicPaintBridge.test.ts` passes in isolation (191 pass / 1 skip), corroborating the documented load-only timeout. These failures do not touch any h8g must-have.
 
 ### Human Verification Required
+
+**Approved by the artist (Studio UAT): 2026-12-08** — all three checks below passed.
 
 ### 1. The three sliders run linearly over their full bands
 
@@ -126,7 +128,7 @@ Pre-existing full-app-suite red (deferred, independently corroborated): the 3 ru
 
 ### Gaps Summary
 
-No blocking gaps. All six plan must-haves are verified against the codebase: the three Render rows are renamed/direct-mapped to the shared band table, the exponential mapping and its exports are fully retired (grep gates 0, absence pin green, fresh dist), the pins follow the change with counts 6/6/3 intact, and session memory is untouched. The only outstanding items are the three Studio UAT rows the plan explicitly requires as user-side checks; status is therefore `human_needed`, not `passed`. The pre-existing app-suite red documented in `deferred-items.md` was independently corroborated as unchanged by this quick and does not affect any must-have.
+No blocking gaps. All six plan must-haves are verified against the codebase: the three Render rows are renamed/direct-mapped to the shared band table, the exponential mapping and its exports are fully retired (grep gates 0, absence pin green, fresh dist), the pins follow the change with counts 6/6/3 intact, and session memory is untouched. The three Studio UAT rows the plan explicitly requires as user-side checks were approved by the artist on 2026-12-08; status is therefore `passed`. The pre-existing app-suite red documented in `deferred-items.md` was independently corroborated as unchanged by this quick and does not affect any must-have.
 
 ---
 
