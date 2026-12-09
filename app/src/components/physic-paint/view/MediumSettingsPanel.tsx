@@ -49,6 +49,9 @@ const ROW_LABELS: Record<keyof SolidTuning, string> = {
   // 261209-ndg: Pressure size lives in the Render tab too — labeled for the
   // Record completeness only.
   pressureSize: 'Pressure size',
+  // 261209-rlo: the independent Pressure sampling row lives in the Render
+  // tab too — labeled for the Record completeness only.
+  tipSamplePressure: 'Pressure sampling',
   tipBlur: 'Blur',
   tipSample: 'Sampling',
   tipMotionBlur: 'Motion blur',
