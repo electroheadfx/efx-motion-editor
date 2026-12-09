@@ -70,6 +70,9 @@ import { WET_THRESHOLD, isSheetWet } from './wetState';
 // Phase 64 (D-14): the ONE perceptual Body curve, shared by the cover pass
 // here and the scattering deposit — never a second inline curve.
 import { bodyCurve, scatteringDeposit } from './scattering';
+// quick 261209-q4m: the ONE stable stroke-heading law — the trace's anchored
+// tip frame and the Studio cursor ring share it (preview = render).
+import { advanceTravelHeading, TIP_CURVATURE_MAX_RADII, tipHeadingMinTravel, type TravelHeadingState } from './tipHeading';
 
 export type Tool = 'brush' | 'water' | 'pen' | 'lift';
 
@@ -453,6 +456,11 @@ interface Stroke {
   // a late modifier change cannot switch a painting stroke into a smoothing one
   // (or back). Replayed strokes carry it from the recorded script.
   smoothRelief: boolean;
+  // quick 261209-q4m: the stable heading state — the held tip angle and the
+  // accumulated net-chord window (see tipHeading.ts). Sample geometry only,
+  // so the live stroke, the bake replay and a re-render agree.
+  tipHeading: TravelHeadingState;
+  tipStableCurvature: number;
 }
 
 /** 61-04 / T-61-11: bound a scripted width factor and default a bad one. */
@@ -675,11 +683,7 @@ export class WatercolorEngine {
   private lastAngle = 0;                            // tip angle shown by the hover cursor
   private tipStrokeAngle = 0;                       // the stroke's own direction (rad), for the anchored tip frame
   private tipCurvature = 0;                         // the stroke's turning rate (1/doc heights), tip-only
-  private tipPrevDirAngle = Number.NaN;             // previous dab's stroke direction (rad)
-  private tipPrevTravelled = Number.NaN;            // previous dab's arc (doc heights)
-  private tipFrameExact = false;                    // the trace supplies the analytic tangent/curvature for this stamp
-  private tipExactAngle = 0;                        // analytic stroke tangent (rad)
-  private tipExactCurvature = 0;                    // analytic turning rate (1/doc heights)
+  private tipFrameExact = false;                    // the trace supplied the stable frame for this stamp
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -2340,6 +2344,8 @@ export class WatercolorEngine {
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
       smoothRelief,
+      tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
+      tipStableCurvature: 0,
     };
     // 261125-kvl: the per-stroke layer decision, at stroke start.
     this.openLayer(this.stroke);
@@ -3350,6 +3356,8 @@ export class WatercolorEngine {
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
         smoothRelief,
+        tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
+        tipStableCurvature: 0,
       };
       // 261125-kvl: the per-stroke layer decision, at stroke start.
       this.openLayer(this.stroke);
@@ -3716,6 +3724,21 @@ export class WatercolorEngine {
   }
 
   /**
+   * quick 261209-q4m: the stroke's stable heading state, created on demand so
+   * a hand-built stroke (tests, a legacy replay literal) can never dereference
+   * undefined — one source, the tip frame and the cursor ring share the law.
+   */
+  private stableTipHeading(s: Stroke): TravelHeadingState {
+    let heading = s.tipHeading;
+    if (!heading) {
+      heading = { angle: Number.NaN, accX: 0, accY: 0 };
+      s.tipHeading = heading;
+    }
+    if (!Number.isFinite(s.tipStableCurvature)) s.tipStableCurvature = 0;
+    return heading;
+  }
+
+  /**
    * Lay dabs along the quadratic from the stroke's end (s.x, s.y) through control (qx, qy)
    * to (ex, ey), every `spacing` of arc length so deposits don't depend on event rate.
    * Pressure ramps from s.pr to `pr`; direction follows the curve's tangent.
@@ -3728,20 +3751,57 @@ export class WatercolorEngine {
     const x0 = s.x, y0 = s.y, pr0 = s.pr;
     const approx = Math.hypot((qx - x0) * aspect, qy - y0) + Math.hypot((ex - qx) * aspect, ey - qy);
     if (approx < 1e-7) return;
+    // quick 261209-q4m: the stable heading law (tipHeading.ts). A segment that
+    // travelled less than the minimum window is MICRO: it feeds its NET
+    // displacement into the accumulator ONCE, and its stamps hold the last
+    // stable angle and curvature — in-place tremor adds path but no chord, so
+    // the frame cannot fan. A trusted segment (travelled >= the window) keeps
+    // the analytic per-stamp frame, so fast and accelerated strokes are
+    // unchanged; its tangent norm is floored at half the window and its
+    // curvature clamped, so no segment can spike the turning rate.
+    const heading = this.stableTipHeading(s);
+    const rGate = this.radius(s.tool, Math.max(pr0, pr), s.speed, this.widthFactorAt(s, 1));
+    const minTravel = tipHeadingMinTravel(rGate, this.dh);
+    const curvatureLimit = TIP_CURVATURE_MAX_RADII / rGate;
+    const trusted = minTravel > 0 && approx >= minTravel;
+    if (!trusted) {
+      const previousAngle = heading.angle;
+      const chord = advanceTravelHeading(heading, (ex - x0) * aspect, ey - y0, minTravel);
+      if (chord > 0) {
+        let turned = 0;
+        if (Number.isFinite(previousAngle)) {
+          turned = heading.angle - previousAngle;
+          turned = Math.atan2(Math.sin(turned), Math.cos(turned));
+        }
+        s.tipStableCurvature = clamp(turned / chord, -curvatureLimit, curvatureLimit);
+      }
+    }
     // quick 261203-h8x: the exact tip frame for this segment's stamps — the
     // quadratic's analytic tangent and signed curvature (aspect-corrected
     // space). No extra draws: it replaces the lagging finite difference on
     // accelerated curves and keeps the big-brush edge lanes in step.
-    const setExactTipFrame = (u: number) => {
-      const ox = qx - x0, oy = qy - y0;
-      const ix = ex - qx, iy = ey - qy;
-      const dxu = 2 * (1 - u) * ox + 2 * u * ix;
-      const dyu = 2 * (1 - u) * oy + 2 * u * iy;
-      const X = dxu * aspect, Y = dyu;
-      const d2x = 2 * (ix - ox) * aspect, d2y = 2 * (iy - oy);
-      const denom = Math.pow(X * X + Y * Y, 1.5);
-      this.tipExactAngle = Math.atan2(Y, X);
-      this.tipExactCurvature = denom > 1e-12 ? (X * d2y - Y * d2x) / denom : 0;
+    const setTipFrame = (u: number) => {
+      if (trusted) {
+        const ox = qx - x0, oy = qy - y0;
+        const ix = ex - qx, iy = ey - qy;
+        const dxu = 2 * (1 - u) * ox + 2 * u * ix;
+        const dyu = 2 * (1 - u) * oy + 2 * u * iy;
+        const X = dxu * aspect, Y = dyu;
+        const d2x = 2 * (ix - ox) * aspect, d2y = 2 * (iy - oy);
+        const denom = Math.max(Math.pow(X * X + Y * Y, 1.5), Math.pow(minTravel / 2, 3));
+        heading.angle = Math.atan2(Y, X);
+        const kappa = denom > 1e-12 ? (X * d2y - Y * d2x) / denom : 0;
+        s.tipStableCurvature = clamp(kappa, -curvatureLimit, curvatureLimit);
+        heading.accX = 0;
+        heading.accY = 0;
+      } else if (!Number.isFinite(heading.angle)) {
+        // The window has not spoken yet: adopt the stroke's smoothed
+        // direction (the pre-window frame) rather than an undefined angle.
+        heading.angle = Math.atan2(s.dy, s.dx);
+        s.tipStableCurvature = 0;
+      }
+      this.tipStrokeAngle = heading.angle;
+      this.tipCurvature = s.tipStableCurvature;
       this.tipFrameExact = true;
     };
     // 61-04: the width factor ramps from the previous sample's factor to this
@@ -3804,7 +3864,7 @@ export class WatercolorEngine {
           // distance at all: end this segment's loop. The negated-positive
           // form also rejects NaN.
           if (!(spacing > 0)) break;
-          setExactTipFrame((i - 1) / n);
+          setTipFrame((i - 1) / n);
           this.stampScripted(s, px, py, p, vx, vy, 1, 0, this.widthFactorAt(s, (i - 1) / n), (i - 1) / n, amountScale);
           this.tipFrameExact = false;
           s.carry = 0;
@@ -3814,7 +3874,7 @@ export class WatercolorEngine {
         s.carry = 0;
         const t = pos / len;
         const fraction = (i - 1 + t) / n;
-        setExactTipFrame(fraction);
+        setTipFrame(fraction);
         this.stampScripted(s, px + (cx - px) * t, py + (cy - py) * t, p, vx, vy, 1, 0, this.widthFactorAt(s, fraction), fraction, amountScale);
         this.tipFrameExact = false;
       }
@@ -4111,29 +4171,22 @@ export class WatercolorEngine {
   private eachDab(s: Stroke, x: number, y: number, r: number, fn: (x: number, y: number, r: number, angle: number) => void) {
     const b = this.brush;
     const aspect = this.dw / this.dh;
-    // quick 261203-h8x follow-up: the anchored tip's frame is the STROKE'S OWN
-    // direction — the brush-rotated dab angle (follow/fixed angle, pen tilt,
-    // jitter) only shapes the footprint/emboss, never the tip lanes. The
-    // direction's turning rate feeds the across correction; its per-dab
-    // across error grows with the brush radius, so big brushes need it most.
-    const dirLen = Math.hypot(s.dx, s.dy);
-    if (dirLen > 1e-6) {
-      const dir = Math.atan2(s.dy, s.dx);
-      this.tipStrokeAngle = dir;
-      const dA = s.travelled - this.tipPrevTravelled;
-      if (dA > 1e-6 && Number.isFinite(this.tipPrevDirAngle)) {
-        let da = dir - this.tipPrevDirAngle;
-        da = Math.atan2(Math.sin(da), Math.cos(da));
-        this.tipCurvature = da / dA;
+    // quick 261209-q4m: the anchored tip's frame is the stroke's stable
+    // heading window (tipHeading.ts) — the brush-rotated dab angle
+    // (follow/fixed angle, pen tilt, jitter) only shapes the footprint and
+    // emboss, never the tip lanes. Outside the trace (the stroke's start dab
+    // and the dwell stamps) the frame holds the last stable angle and
+    // curvature, adopting the smoothed direction only while the window has no
+    // finite angle yet; the trace's own stamps carry the frame it just
+    // computed (the flag).
+    if (!this.tipFrameExact) {
+      const heading = this.stableTipHeading(s);
+      if (!Number.isFinite(heading.angle)) {
+        heading.angle = Math.atan2(s.dy, s.dx);
+        s.tipStableCurvature = 0;
       }
-      this.tipPrevDirAngle = dir;
-      this.tipPrevTravelled = s.travelled;
-    }
-    // The trace knows the exact quadratic, so its stamps carry the analytic
-    // tangent/curvature — finer than any finite difference at no GPU cost.
-    if (this.tipFrameExact) {
-      this.tipStrokeAngle = this.tipExactAngle;
-      this.tipCurvature = this.tipExactCurvature;
+      this.tipStrokeAngle = heading.angle;
+      this.tipCurvature = s.tipStableCurvature;
     }
     for (let i = 0; i < b.dabs; i++) {
       let dx = x, dy = y, dr = r;

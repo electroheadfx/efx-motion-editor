@@ -35,6 +35,11 @@ export {
   SOLID_TIP_SAMPLE_MAX,
 } from './bristles'
 export type { SolidTuning, SolidTuningBand } from './bristles'
+// quick 261209-q4m: the ONE stable stroke-heading law — the engine's anchored
+// tip frame and the Studio cursor ring import the SAME module (preview =
+// render), so the hold window and the curvature clamp have one authority.
+export { advanceTravelHeading, tipHeadingMinTravel, TIP_HEADING_MIN_PX, TIP_HEADING_MIN_FRAC, TIP_CURVATURE_MAX_RADII } from './tipHeading'
+export type { TravelHeadingState } from './tipHeading'
 export { PAPERS, DEFAULT_PAPER } from './papers'
 export type { PaperPreset } from './papers'
 export { StrokeWriter, penSpeed } from './StrokeWriter'
