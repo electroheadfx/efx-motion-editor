@@ -12,18 +12,27 @@
 //  copy, so ring and stamp cannot drift; it reads REAL pen pressure
 //  only (a mouse adds nothing).
 //
+//  quick 261209-q4m: the cursor's heading law lives here too — the
+//  hover ring holds its direction on the SAME accumulated net-chord
+//  window the stroke tip rides (advanceCursorHeading below, over the
+//  package's one heading module), so a slow hand previews exactly
+//  what the stroke will paint.
+//
 //  Preact-free, DOM-free: pure math plus a single-entry brush
 //  cache so a pointer move never rebuilds a procedural tip.
 // ============================================================
 
 import {
+  advanceTravelHeading,
   buildBrushForStroke,
   maskGeneration,
   solidPressureRadius,
+  tipHeadingMinTravel,
   toEngineParams,
   type AquarelleTool,
   type AquarelleToolOverrides,
   type Brush,
+  type TravelHeadingState,
 } from '@efxlab/efx-watercolor';
 
 /** The engine's footprint, in document heights. */
@@ -206,6 +215,30 @@ export function aquarelleFootprintFor(input: AquarelleFootprintInput): Aquarelle
     angle,
     rounded: brush.aspect < ROUNDED_ASPECT,
   };
+}
+
+/**
+ * quick 261209-q4m: the cursor's stable heading — the SAME sample-geometry
+ * window the stroke's tip frame rides (tipHeading.ts), so a slow hand that
+ * spins the raw per-move direction holds the ring instead (preview = render).
+ * The screen delta converts to the document frame (y up) and the gate is the
+ * stamped footprint's own: the passed `radiusDoc` is the radius the ring
+ * previews at, and `layerHeightPx` the working height the stroke's px scale
+ * uses. Returns the new held angle when the window updated, null while it
+ * holds; a non-finite move or a layer without height updates nothing.
+ */
+export function advanceCursorHeading(
+  state: TravelHeadingState,
+  dxPx: number,
+  dyPx: number,
+  layerHeightPx: number,
+  radiusDoc: number,
+): number | null {
+  if (!Number.isFinite(dxPx) || !Number.isFinite(dyPx)) return null;
+  if (!Number.isFinite(layerHeightPx) || layerHeightPx <= 0) return null;
+  const minTravel = tipHeadingMinTravel(radiusDoc, layerHeightPx);
+  const chord = advanceTravelHeading(state, dxPx / layerHeightPx, -dyPx / layerHeightPx, minTravel);
+  return chord > 0 ? state.angle : null;
 }
 
 /**

@@ -16,11 +16,14 @@ import {
   registerMask,
   resetMaskRegistry,
   TIP_MASK_BYTES,
+  tipHeadingMinTravel,
   toEngineParams,
   type AquarelleTool,
   type AquarelleToolOverrides,
+  type TravelHeadingState,
 } from '@efxlab/efx-watercolor';
 import {
+  advanceCursorHeading,
   aquarelleFootprintFor,
   cursorPreviewPressure,
   footprintCssSize,
@@ -473,5 +476,71 @@ describe('261209-ndg Solid Bristle dynamic size (cursor mirror)', () => {
         `amount ${amount} sizePressure ${sizePressure}`,
       ).toBeCloseTo(base + law('bristle-solid', amount, sizePressure, H), 10);
     }
+  });
+});
+
+// quick 261209-q4m — the cursor's stable heading: the ring holds its direction
+// on the SAME accumulated net-chord window the stroke tip rides (`tipHeading.ts`
+// in the package), so a slow tremor previews exactly what the stroke paints.
+// The gate is the package's own formula at the footprint's radius and the
+// working height — never retyped constants.
+describe('261209-q4m cursor heading window (preview = render)', () => {
+  const H = 1080;
+  const RADIUS = 0.13; // the gate's fraction arm owns the window: 0.013 doc
+  const GATE = tipHeadingMinTravel(RADIUS, H);
+
+  const fresh = (angle = Number.NaN): TravelHeadingState => ({ angle, accX: 0, accY: 0 });
+  const px = (doc: number): number => doc * H;
+
+  it('holds under a tremor that nets below the window', () => {
+    const state = fresh(0.4);
+    for (let n = 0; n < 6; n += 1) {
+      // forward 1.6 px + alternating ±1.3 px perpendicular — 8.9 px net < 14.7
+      expect(
+        advanceCursorHeading(state, 1.6, n % 2 === 0 ? 1.3 : -1.3, H, RADIUS),
+        `sample ${n}`,
+      ).toBeNull();
+    }
+    expect(state.angle).toBe(0.4);
+  });
+
+  it('a non-finite move or a layer without height updates nothing', () => {
+    const state = fresh(0.2);
+    expect(advanceCursorHeading(state, Number.NaN, 3, H, RADIUS)).toBeNull();
+    expect(advanceCursorHeading(state, 3, Number.POSITIVE_INFINITY, H, RADIUS)).toBeNull();
+    expect(advanceCursorHeading(state, 3, 3, 0, RADIUS)).toBeNull();
+    expect(advanceCursorHeading(state, 3, 3, Number.NaN, RADIUS)).toBeNull();
+    expect(state.angle).toBe(0.2);
+    expect(state.accX).toBe(0);
+    expect(state.accY).toBe(0);
+  });
+
+  it('maps the screen delta into the y-up document frame', () => {
+    const right = fresh();
+    expect(advanceCursorHeading(right, 100, 0, 100, RADIUS)).toBe(0);
+    // Screen-down is document-down: a negative angle.
+    const down = fresh();
+    expect(advanceCursorHeading(down, 0, 100, 100, RADIUS)).toBeCloseTo(-Math.PI / 2, 12);
+    const downRight = fresh();
+    expect(advanceCursorHeading(downRight, 100, 100, 100, RADIUS)).toBeCloseTo(-Math.PI / 4, 12);
+  });
+
+  it('resets the window after an update — the very next small move holds', () => {
+    const state = fresh();
+    expect(advanceCursorHeading(state, px(1), 0, H, RADIUS)).toBe(0);
+    expect(state.accX).toBe(0);
+    expect(state.accY).toBe(0);
+    expect(advanceCursorHeading(state, px(0.005), 0, H, RADIUS)).toBeNull();
+  });
+
+  it('the gate is exactly the package\'s tipHeadingMinTravel at this footprint', () => {
+    expect(GATE).toBeCloseTo(0.1 * RADIUS, 12);
+    const under = fresh();
+    expect(advanceCursorHeading(under, px(GATE - 1e-6), 0, H, RADIUS)).toBeNull();
+    // The accumulated window crosses on the next sliver: a full step.
+    expect(advanceCursorHeading(under, px(2e-6), 0, H, RADIUS)).toBe(0);
+    // One move over the window updates in a single step.
+    const over = fresh();
+    expect(advanceCursorHeading(over, px(GATE * 1.01), 0, H, RADIUS)).toBe(0);
   });
 });

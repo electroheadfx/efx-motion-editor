@@ -42,6 +42,7 @@ import type {
   AquarelleStroke,
   AquarelleTool,
   LightSettings,
+  TravelHeadingState,
   VectorAnchor,
 } from '@efxlab/efx-watercolor';
 import {
@@ -70,6 +71,7 @@ import { AquarelleStrokeOverlay } from './AquarelleStrokeOverlay';
 import { VectorPathOverlay } from './VectorPathOverlay';
 import { createAquarelleEnginePort, type AquarelleEnginePort } from './aquarelleEnginePort';
 import {
+  advanceCursorHeading,
   aquarelleFootprintFor,
   cursorPreviewPressure,
   cursorSizePressure,
@@ -126,6 +128,16 @@ let lastPointerTiltY = 0;
 let lastPointerType = 'mouse';
 let lastPointerButtons = 0;
 let lastPointerPressure = 0;
+/**
+ * quick 261209-q4m: the ring's stable heading state — the SAME accumulated
+ * net-chord window the stroke tip rides (`advanceCursorHeading`, over the
+ * package's ONE heading module). A slow hand holds the ring's direction
+ * instead of spinning it, so the hover preview equals the stroke (preview =
+ * render). The gate reads the radius the ring is DRAWING at, stored from the
+ * cursor component's own footprint.
+ */
+const cursorHeading: TravelHeadingState = { angle: Number.NaN, accX: 0, accY: 0 };
+let cursorHeadingRadiusDoc = 0;
 
 /**
  * Opaque-sheet law (2026-10-26): MODE.transparent is OPAQUE white where the
@@ -205,6 +217,10 @@ export function AquarelleBrushCursor(): JSX.Element | null {
     tiltX: lastPointerTiltX,
     tiltY: lastPointerTiltY,
   });
+  // quick 261209-q4m: the heading window's gate reads the radius the ring is
+  // DRAWING at (this footprint's own). Plain module variable, compare-then-
+  // write — no signal bump, so the ring's render cannot feed itself.
+  if (cursorHeadingRadiusDoc !== footprint.radiusDoc) cursorHeadingRadiusDoc = footprint.radiusDoc;
   const { width, height } = footprintCssSize(footprint, cursorLayerHeight);
   const longAxis = Math.max(width, height);
 
@@ -1455,6 +1471,11 @@ export function AquarelleCanvasLayer(props: {
         // 261030-cnq: seed the pointer from the ENTER event too, so the ring /
         // picker visor appears on the first frame over the sheet instead of
         // waiting for the first pointermove.
+        // quick 261209-q4m: a fresh hover starts a fresh heading window (the
+        // previous hover's travel must not pre-gate this one).
+        cursorHeading.angle = Number.NaN;
+        cursorHeading.accX = 0;
+        cursorHeading.accY = 0;
         cursorX.value = event.clientX - rect.left;
         cursorY.value = event.clientY - rect.top;
         if (!cursorVisible.value) cursorVisible.value = true;
@@ -1471,13 +1492,23 @@ export function AquarelleCanvasLayer(props: {
         const x = event.clientX - rect.left;
         const y = event.clientY - rect.top;
         // Follow-rotation needs a direction: track it from consecutive samples
-        // in the DOCUMENT frame (y up), like Engine's stroke.dx/dy.
+        // in the DOCUMENT frame (y up), like Engine's stroke.dx/dy. quick
+        // 261209-q4m: on a slow hand the raw per-move direction spins, so the
+        // angle comes from the SAME stable heading window the stroke tip rides
+        // — it holds below the minimum travel and takes a full step to the
+        // accumulated net chord, exactly like the painted frame.
         if (lastPointerX !== null && lastPointerY !== null) {
           const dx = x - lastPointerX;
           const dy = y - lastPointerY;
           if (Math.hypot(dx, dy) >= 0.5) {
-            const moveAngle = Math.atan2(-dy, dx);
-            if (moveAngle !== lastPointerMoveAngle) {
+            const moveAngle = advanceCursorHeading(
+              cursorHeading,
+              dx,
+              dy,
+              cursorLayerHeight,
+              cursorHeadingRadiusDoc,
+            );
+            if (moveAngle !== null && moveAngle !== lastPointerMoveAngle) {
               lastPointerMoveAngle = moveAngle;
               footprintInputsChanged = true;
             }
@@ -1514,6 +1545,10 @@ export function AquarelleCanvasLayer(props: {
         cursorVisible.value = false;
         lastPointerX = null;
         lastPointerY = null;
+        // quick 261209-q4m: drop the hover's heading window with its samples.
+        cursorHeading.angle = Number.NaN;
+        cursorHeading.accX = 0;
+        cursorHeading.accY = 0;
       }}
     >
       <canvas
