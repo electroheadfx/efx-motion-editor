@@ -1094,9 +1094,13 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
       'gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));',
     )
     // 2026-12-08: the three sampler rows ride the same bag; Blur is the
-    // tipTap mip bias.
+    // tipTap mip bias. quick 261209-qxd: Sampling composes the per-dab
+    // pen-pressure law — base = the Sampling row, growth = the Pressure size
+    // row, t = the stroke's real per-dab sizePr — bristle-solid only,
+    // exactly base at pressure 0 (a mouse) and at Pressure size 0.
     expectContains(bind, 'gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);')
-    expectContains(bind, 'gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);')
+    expectContains(bind, 'solidTipSampleEffective(')
+    expectContains(bind, 'this.stroke?.sizePr ?? 0')
     expectContains(bind, 'gl.uniform1f(p.u.uTipMotionBlur!, this.solidTuning.tipMotionBlur);')
     expectNotContains(bind, 'uTipUsedU')
     expectNotContains(bind, 'uTipStampAspect')
