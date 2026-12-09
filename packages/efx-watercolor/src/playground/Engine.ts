@@ -1,4 +1,4 @@
-import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, tipRowsForUpload, type Brush } from './brushes';
+import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, isSurfaceBristleResponse, tipRowsForUpload, type Brush } from './brushes';
 import {
   BRISTLE_BIG_FROM_PX,
   BRISTLE_BIG_TO_PX,
@@ -695,10 +695,10 @@ export class WatercolorEngine {
   /**
    * Solid Bristle Q2 (261206-dui) + quick 261209-fze: the gather programs
    * whose tooth operand reads the sheet's paper.g. Compiled on first use and
-   * selected FAMILY-STRICT (`isBristleResponse(this.brush)`, never the sheet
-   * flag), so every non-bristle caller keeps the shipped neutral/extended
-   * gather bytes. Q2b adds the marker stamp so the law is written by the
-   * SAME gather permutation the deposit ran.
+   * selected SURFACE-STRICT (`isSurfaceBristleResponse(this.brush)`, never
+   * the sheet flag), so every non-surface caller (Pen 1B included) keeps the
+   * shipped neutral/extended gather bytes. Q2b adds the marker stamp so the
+   * law is written by the SAME gather permutation the deposit ran.
    */
   private gatherSurface: Record<
     'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
@@ -707,8 +707,8 @@ export class WatercolorEngine {
   /**
    * Solid Bristle Q2 (261206-dui) + quick 261209-fze: the two study surface
    * display programs, compiled on first use inside drawDisplay and never at
-   * construction — a session that never paints a bristle response runs the
-   * shipped bytes.
+   * construction — a session that never paints a surface bristle response
+   * runs the shipped bytes.
    */
   private surfacePrograms: Record<'surface' | 'surfaceLayer', Program> | null = null;
   private canvasSize: [number, number] = [1, 1];
@@ -764,9 +764,9 @@ export class WatercolorEngine {
    * surface-law marker — one half-float channel on the document grid, a
    * ping-pong pair following the relief/lastTouch sheet-state pattern
    * (HALF_FLOAT_R, NEAREST: the display reads one texel per texel and the
-   * law never interpolates). Written by every bristle deposit (the direct
-   * stamp, or the layer merge's union pass), so a non-bristle brush never
-   * touches its bytes.
+   * law never interpolates). Written by every surface bristle deposit (the
+   * direct stamp, or the layer merge's union pass), so Pen 1B and every
+   * non-bristle brush never touch its bytes.
    */
   private marker!: DoubleTarget;
   /**
@@ -837,11 +837,11 @@ export class WatercolorEngine {
   private bristleContent = false;
   /**
    * Solid Bristle Q2b (261206-gjh) + quick 261209-fze: whether the sheet's
-   * per-texel surface marker holds any nonzero texel. Set by every bristle
-   * deposit (never by a non-bristle brush), carried on the sheet like
-   * `bristleContent`, and re-derived from the uploaded bytes on restore;
-   * while set, drawDisplay binds the blended surface variants, whose
-   * per-texel weight is the marker itself (the whole-sheet re-light of
+   * per-texel surface marker holds any nonzero texel. Set by every surface
+   * bristle deposit (never by Pen 1B or any non-bristle brush), carried on
+   * the sheet like `bristleContent`, and re-derived from the uploaded bytes
+   * on restore; while set, drawDisplay binds the blended surface variants,
+   * whose per-texel weight is the marker itself (the whole-sheet re-light of
    * 261206-dui is retired).
    */
   private markerContent = false;
@@ -1229,11 +1229,12 @@ export class WatercolorEngine {
   }
 
   /** 261208-ize + quick 261209-fze: the Motion blur row's live arm for every
-   *  bristle response; 0 is off (no layer by motion, no mirror, no dirs: the
-   *  bytes are the shipped ones). Read LIVE, never captured at open, so the
-   *  row moves the display and the commit together. */
+   *  SURFACE bristle response (BRISTLE_RESPONSE_IDS minus Pen 1B — artist
+   *  decision 2026-12-09); 0 is off (no layer by motion, no mirror, no dirs:
+   *  the bytes are the shipped ones). Read LIVE, never captured at open, so
+   *  the row moves the display and the commit together. */
   private motionLayerActive(): boolean {
-    return isBristleResponse(this.brush) && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;
+    return isSurfaceBristleResponse(this.brush) && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;
   }
 
   /** 261208-ize: the Motion row's reach in document texels each way —
@@ -1628,11 +1629,11 @@ export class WatercolorEngine {
     g.draw(this.mergeRelief!, rect);
     // Pass 4 (Q2b + quick 261209-fze): the surface-LAW union into the sheet
     // marker, `m_out = 1 − (1 − m_S)(1 − law)` — the same union the direct
-    // stamp accumulates per dab, now for EVERY bristle layer merge. NO
-    // bindLayerAlpha and no lateralWeight: the opacity factor never enters
-    // the law. The Edge-blur uniforms are bound so a blur spill is marked
-    // exactly as the live display shows it.
-    const surfaceStroke = isBristleResponse(this.brush);
+    // stamp accumulates per dab, now for every SURFACE bristle layer merge
+    // (Pen 1B excepted). NO bindLayerAlpha and no lateralWeight: the opacity
+    // factor never enters the law. The Edge-blur uniforms are bound so a
+    // blur spill is marked exactly as the live display shows it.
+    const surfaceStroke = isSurfaceBristleResponse(this.brush);
     if (surfaceStroke) {
       const k = this.programs.strokeLayerMarker;
       k.bind();
@@ -4681,14 +4682,17 @@ export class WatercolorEngine {
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
     // Solid Bristle Q2 (261206-dui) + quick 261209-fze: the selection stays
-    // BRUSH-strict (never the sheet marker), now FAMILY-strict — every
-    // bristle response runs the surface permutation, so a mixed sheet never
-    // changes a non-bristle caller's deposit bytes. Lazily compiled once,
-    // mirroring gatherLaw. Q2b: the marker stamp rides this same selection,
-    // so the law is written by the SAME gather permutation the deposit ran.
-    // The feather-law fallback below is retained for non-bristle callers and
-    // for the permutation source pins; no bristle response reaches it.
-    if (isBristleResponse(this.brush)) {
+    // BRUSH-strict (never the sheet marker), now SURFACE-strict — every
+    // surface bristle response runs the surface permutation. Pen 1B answers
+    // false (artist decision 2026-12-09: fine-edge identity, measured +40 %
+    // bake it does not need) and keeps its pre-share carrier path, so a
+    // mixed sheet never changes a non-surface caller's deposit bytes. Lazily
+    // compiled once, mirroring gatherLaw. Q2b: the marker stamp rides this
+    // same selection, so the law is written by the SAME gather permutation
+    // the deposit ran. The feather-law fallback below is retained for
+    // non-surface callers (Pen 1B included) and for the permutation source
+    // pins; no surface bristle response reaches it.
+    if (isSurfaceBristleResponse(this.brush)) {
       this.gatherSurface ??= {
         bristleDeposit: this.g.program(S.bristleDepositSurfaceFS),
         bristleCover: this.g.program(S.bristleCoverSurfaceFS),
@@ -4999,10 +5003,11 @@ export class WatercolorEngine {
     // Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the per-texel
     // surface law — a dedicated stamp of the RAW gather alpha (never
     // uCoverTarget·g.alpha), unioned into the sheet marker per dab:
-    // dst = a + dst·(1 − a). Every bristle deposit stamps the surface law
-    // with the SAME gather permutation it deposited through, so the law can
-    // never drift from the deposit.
-    if (isBristleResponse(this.brush)) {
+    // dst = a + dst·(1 − a). Every SURFACE bristle deposit stamps the surface
+    // law (Pen 1B deposits never touch the marker) with the SAME gather
+    // permutation it deposited through, so the law can never drift from the
+    // deposit.
+    if (isSurfaceBristleResponse(this.brush)) {
       const m = this.gatherProgram('bristleMarker');
       m.bind();
       this.bindGather(m, x, y, r, angle, pr, alongPx, endCap);
@@ -5627,12 +5632,13 @@ export class WatercolorEngine {
     const layerLive = target === null && this.layerOpen && this.layerInk !== null
       && this.layerFilm !== null && this.layerRelief !== null;
     // Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the blended surface
-    // permutation is picked per DRAW by content for every bristle stroke —
-    // the sheet's per-texel marker, or the live bristle layer before its
-    // merge — and its per-texel weight decides which texels read the
-    // surface. A marker-empty non-bristle sheet keeps the shipped neutral
-    // program by construction.
-    const solidPick = this.markerContent || (layerLive && isBristleResponse(this.brush));
+    // permutation is picked per DRAW by content for every surface bristle
+    // stroke (Pen 1B keeps the neutral pick — a pen stroke never sets the
+    // marker) — the sheet's per-texel marker, or the live bristle layer
+    // before its merge — and its per-texel weight decides which texels read
+    // the surface. A marker-empty non-bristle sheet keeps the shipped
+    // neutral program by construction.
+    const solidPick = this.markerContent || (layerLive && isSurfaceBristleResponse(this.brush));
     // 261208-ize: a live bristle motion stroke binds its blur MIRROR
     // instead of the raw layer — the SAME targets the merge commits. The
     // refresh is incremental; a clean mirror is reused.
@@ -5744,7 +5750,7 @@ export class WatercolorEngine {
       gl.uniform1f(p.u.uSolidGloss!, this.solidTuning.gloss);
       gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
       gl.uniform1f(p.u.uSolidBodyGrain!, this.solidTuning.bodyGrain);
-      if (layerLive) gl.uniform1f(p.u.uSolidLive, isBristleResponse(this.brush) ? 1 : 0);
+      if (layerLive) gl.uniform1f(p.u.uSolidLive, isSurfaceBristleResponse(this.brush) ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.
       if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));

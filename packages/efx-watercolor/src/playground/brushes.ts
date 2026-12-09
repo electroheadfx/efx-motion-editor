@@ -356,6 +356,21 @@ export function isBristleResponse(b: { id: string; textureId?: string | null }):
 }
 
 /**
+ * quick 261209-hck: the shared SURFACE routing set — BRISTLE_RESPONSE_IDS
+ * minus `pen`. Artist decision 2026-12-09: Pen 1B's fine-edge identity does
+ * not need the surface features, and the shared routing measured +40 % bake
+ * on it (159 → 222 ms). Pen stays a bristle response below (carrier,
+ * physics, relief, edge layer); only the six surface gates use this set.
+ */
+const SURFACE_BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set(
+  [...BRISTLE_RESPONSE_IDS].filter((id) => id !== 'pen'),
+);
+
+export function isSurfaceBristleResponse(b: { id: string; textureId?: string | null }): boolean {
+  return SURFACE_BRISTLE_RESPONSE_IDS.has(b.id);
+}
+
+/**
  * The Solid Bristle family's own study-derived crops (quick 261206-gjh, plus
  * the 2026-12-07 third): the response's surface sampler is the stroke-
  * anchored study law calibrated for exactly these masks. Every other bound
