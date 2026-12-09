@@ -9,6 +9,7 @@
 // ============================================================
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as efxPackage from '@efxlab/efx-watercolor';
 import {
   buildBrushForStroke,
   NEUTRAL_TOOL_OVERRIDES,
@@ -62,10 +63,14 @@ function brushOf(id: string, overrides: AquarelleToolOverrides = NEUTRAL_TOOL_OV
   return buildBrushForStroke(id, { textureId: null, overrides });
 }
 
+/** The 261209-ndg extra: typed here so the RED pins compile before the input
+ *  field lands (the intersection stays valid once it is part of the input). */
+type FootprintExtra = Partial<AquarelleFootprintInput> & { pressureSize?: number };
+
 function fp(
   tool: AquarelleTool,
   tipId: string | null,
-  extra: Partial<AquarelleFootprintInput> = {},
+  extra: FootprintExtra = {},
 ): AquarelleFootprint {
   return aquarelleFootprintFor({
     tool,
@@ -361,5 +366,99 @@ describe('pixel-true size law (quick 261116-inu / Task 8)', () => {
     }
     // Back on Brush, the same selector returns the paint canonical.
     expect(aquarelleActiveCanonicalSize()).toBe(aquarelleParams.value.size);
+  });
+});
+
+// quick 261209-ndg — the Solid Bristle pen-pressure taper, mirrored by the
+// cursor ring. The engine multiplies `solidPressureFactor` LAST into
+// `brushRadius`; the ring must be the same area the stroke will cover, so the
+// footprint law reads the same package helper (ONE law, two consumers). The
+// accessor is namespace + typed so the RED pins compile before the helper
+// reaches index.ts; after GREEN it must resolve to the real function (first
+// pin), and the one-law pin compares against that exact export.
+describe('261209-ndg Solid Bristle pressure taper (cursor mirror)', () => {
+  type PressureLaw = (brushId: string, amount: number, pressure: number) => number;
+  const packageSolidPressureFactor = (): PressureLaw | undefined =>
+    (efxPackage as unknown as Record<string, unknown>).solidPressureFactor as
+      | PressureLaw
+      | undefined;
+
+  it('the package exports the ONE pressure-factor law', () => {
+    expect(typeof packageSolidPressureFactor(), 'solidPressureFactor is exported from the package').toBe(
+      'function',
+    );
+  });
+
+  it('v = 0 (default and explicit) leaves the shipped footprint byte-identical', () => {
+    const shipped = fp('brush', 'bristle-solid').radiusDoc;
+    expect(fp('brush', 'bristle-solid', { pressureSize: 0 }).radiusDoc).toBe(shipped);
+    for (const pressure of [0, 0.4, 1]) {
+      expect(
+        fp('brush', 'bristle-solid', { pressureSize: 0, pressure }).radiusDoc,
+        `pressure ${pressure}`,
+      ).toBe(fp('brush', 'bristle-solid', { pressure }).radiusDoc);
+    }
+  });
+
+  it('tapers linearly: 50 keeps 70 % at 0.4, the exact base at 1; 100 keeps 40 % at 0.4', () => {
+    const shipped04 = fp('brush', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
+    expect(fp('brush', 'bristle-solid', { pressureSize: 50, pressure: 0.4 }).radiusDoc).toBeCloseTo(
+      shipped04 * 0.7,
+      10,
+    );
+    expect(fp('brush', 'bristle-solid', { pressureSize: 50, pressure: 1 }).radiusDoc).toBe(
+      fp('brush', 'bristle-solid', { pressure: 1 }).radiusDoc,
+    );
+    const shipped04At100 = fp('brush', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
+    expect(
+      fp('brush', 'bristle-solid', { pressureSize: 100, pressure: 0.4 }).radiusDoc,
+    ).toBeCloseTo(shipped04At100 * 0.4, 10);
+    expect(fp('brush', 'bristle-solid', { pressureSize: 100, pressure: 0 }).radiusDoc).toBe(0);
+  });
+
+  it('is inert for every other response id — their own exponent owns the taper', () => {
+    for (const id of ['round', 'bristle-round']) {
+      const shipped = fp('brush', id, { pressure: 0.4 }).radiusDoc;
+      expect(
+        fp('brush', id, { pressureSize: 100, pressure: 0.4 }).radiusDoc,
+        `${id} is untouched`,
+      ).toBe(shipped);
+    }
+    // Pen and lift have no brush law at all.
+    expect(fp('pen', null, { pressureSize: 100, pressure: 0.4 }).radiusDoc).toBe(
+      fp('pen', null, { pressure: 0.4 }).radiusDoc,
+    );
+    expect(fp('lift', 'bristle-solid', { pressureSize: 100, pressure: 0.4 }).radiusDoc).toBe(
+      fp('lift', 'bristle-solid', { pressure: 0.4 }).radiusDoc,
+    );
+  });
+
+  it('water composes the factor BEFORE the shipped × 1.3', () => {
+    const water04 = fp('water', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
+    expect(fp('water', 'bristle-solid', { pressureSize: 50, pressure: 0.4 }).radiusDoc).toBeCloseTo(
+      water04 * 0.7,
+      10,
+    );
+    expect(fp('water', 'bristle-solid', { pressureSize: 50, pressure: 1 }).radiusDoc).toBe(
+      fp('water', 'bristle-solid', { pressure: 1 }).radiusDoc,
+    );
+  });
+
+  it('one law: the ring equals the shipped footprint times the package factor', () => {
+    const law = packageSolidPressureFactor();
+    expect(typeof law, 'the helper is the package export').toBe('function');
+    if (!law) return;
+    for (const [amount, pressure] of [
+      [50, 0.4],
+      [100, 0.4],
+      [50, 1],
+      [100, 0],
+    ] as const) {
+      const shipped = fp('brush', 'bristle-solid', { pressure }).radiusDoc;
+      expect(
+        fp('brush', 'bristle-solid', { pressureSize: amount, pressure }).radiusDoc,
+        `amount ${amount} pressure ${pressure}`,
+      ).toBeCloseTo(shipped * law('bristle-solid', amount, pressure), 10);
+    }
   });
 });
