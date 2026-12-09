@@ -6,7 +6,10 @@
 //  (the live stamps), `collectLiftDabs`/`buildLiftCoverage` (the
 //  punch) and `AquarelleBrushCursor` (this module's caller). The
 //  numbers below mirror the engine so the outline drawn before a
-//  stroke is exactly the area the stroke will cover.
+//  stroke is exactly the area the stroke will cover. 261209-ndg:
+//  the Solid Bristle Pressure size taper is the SAME package export
+//  the engine multiplies last (`solidPressureFactor`) — never a
+//  retyped copy, so ring and stamp cannot drift.
 //
 //  Preact-free, DOM-free: pure math plus a single-entry brush
 //  cache so a pointer move never rebuilds a procedural tip.
@@ -15,6 +18,7 @@
 import {
   buildBrushForStroke,
   maskGeneration,
+  solidPressureFactor,
   toEngineParams,
   type AquarelleTool,
   type AquarelleToolOverrides,
@@ -48,6 +52,13 @@ export interface AquarelleFootprintInput {
    */
   size: number;
   pressure: number;
+  /**
+   * The Solid Bristle Pressure size row (Render tab, 261209-ndg), 0..100.
+   * Absent reads as 0 — the shipped footprint. The ONE
+   * `solidPressureFactor` law applies it (exactly 1 for every other
+   * response id), matching the engine's last multiplication.
+   */
+  pressureSize?: number;
   /** Cursor movement direction in the document frame (y up), radians. */
   moveAngle: number;
   /** Live pointer tilt, degrees (PointerEvent.tiltX / tiltY). */
@@ -169,7 +180,11 @@ export function aquarelleFootprintFor(input: AquarelleFootprintInput): Aquarelle
       rounded: brush.aspect < ROUNDED_ASPECT,
     };
   }
-  const radius = brushRadius(brush, input.pressure, sizeMult);
+  // 261209-ndg: the Solid Bristle Pressure size taper multiplies LAST, exactly
+  // like Engine.brushRadius — the factor is 1 for every other response id.
+  const radius =
+    brushRadius(brush, input.pressure, sizeMult) *
+    solidPressureFactor(brush.id, input.pressureSize ?? 0, input.pressure);
   return {
     // Engine.radius('water'): brush · 1.3 · (1 + min(0, 2.5)·0.12).
     radiusDoc: input.tool === 'water' ? radius * 1.3 : radius,

@@ -417,9 +417,17 @@ reduce the sheen alone only through the spec constants. UAT approved live
 `BRISTLE_RESPONSE_IDS`, sharing `ACRYLIC_RESPONSE_PHYSICS`. Landing bag: size
 120 px, grain 35, load 43, pickup 100, dry 26, feather noise 5 / falloff 100,
 fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
-`wc/default-bristle-solid`. The response is PRESSURE-INVARIANT like the study
-(`pressureSize` 0; the ink concentration and film are pressure-free) — do not
-add a pressure term without an artist decision.
+`wc/default-bristle-solid`. The preset stays PRESSURE-INVARIANT like the study
+(`pressureSize` 0; the ink concentration and film are pressure-free). The
+artist's 2026-12-09 decision (quick 261209-ndg) adds an OPTIONAL footprint
+taper on top: the Render tab's **Pressure size** row (0..100 %, default 0 =
+the shipped bytes) scales the Solid Bristle footprint by ONE law —
+`solidPressureFactor(brushId, amount, pressure) = 1 − (amount/100)·(1 −
+clamp01(pressure))` — exactly 1 at 0 and for every other response id, so full
+pressure always paints the Size-set base and no preset exponent re-enters.
+The engine multiplies it LAST into `brushRadius`; the app cursor ring reads
+the SAME package export (`aquarelleFootprintFor`). Never add another pressure
+term to the concentration or the film without an artist decision.
 
 **THE SHARED ENGINE RULE (quicks 261209-fze + 261209-hck, artist UAT
 2026-12-09).** All SEVEN surface bristle responses — `BRISTLE_RESPONSE_IDS`
@@ -493,12 +501,14 @@ every other surface response uses its own Emboss row, and no response applies
 Emboss twice. A flat / intensity-0 / zero-thickness texel stays exactly
 shipped.
 
-**Live tuning (quick 261207-hnq).** `SolidTuning` (13 values) is session
+**Live tuning (quick 261207-hnq).** `SolidTuning` (14 values) is session
 memory (`aquarelleSolidTuning`): the floating Settings sheet's Medium panel
 exposes Film scale / Relief height / Shade lift / Cavity / Gloss, Along
 stretch / Tip alpha low / high, Paper depth / Body grain; the Render tab
-exposes Tip blur / Sampling / Motion blur (linear over SOLID_TUNING_BANDS;
-live on every surface response — Pen 1B keeps its pre-share path). `AquarelleCanvasLayer` feeds the bag to
+exposes Pressure size first, then the three sampler rows (linear over
+SOLID_TUNING_BANDS; live on every surface response, the first row scaling the
+Solid Bristle footprint only — Pen 1B keeps its pre-share path).
+`AquarelleCanvasLayer` feeds the bag to
 `Engine.setSolidTuning` every tick; the setter compare-gates the repaint.
 Defaults are the shipped calibration; the panel is a tuning surface intended to
 be removed once the values are baked — it carries NO record fields, and the

@@ -193,6 +193,8 @@ export function AquarelleBrushCursor(): JSX.Element | null {
     toolOverrides: selection.toolOverrides,
     size: aquarelleActiveCanonicalSize(),
     pressure: cursorPreviewPressure(lastPointerType, lastPointerButtons, lastPointerPressure),
+    // 261209-ndg: the ring mirrors the engine's Solid Bristle pressure taper.
+    pressureSize: aquarelleSolidTuning.value.pressureSize,
     moveAngle: lastPointerMoveAngle,
     tiltX: lastPointerTiltX,
     tiltY: lastPointerTiltY,
