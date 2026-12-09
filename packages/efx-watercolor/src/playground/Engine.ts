@@ -693,20 +693,22 @@ export class WatercolorEngine {
     Program
   > | null = null;
   /**
-   * Solid Bristle Q2 (261206-dui): the gather programs whose tooth operand
-   * reads the sheet's paper.g. Compiled on first use and selected BRUSH-STRICT
-   * (`brush.id === 'bristle-solid'`, never the sheet flag), so every other
-   * brush keeps the shipped neutral/extended gather bytes. Q2b adds the marker
-   * stamp so the law is written by the SAME gather permutation the deposit ran.
+   * Solid Bristle Q2 (261206-dui) + quick 261209-fze: the gather programs
+   * whose tooth operand reads the sheet's paper.g. Compiled on first use and
+   * selected FAMILY-STRICT (`isBristleResponse(this.brush)`, never the sheet
+   * flag), so every non-bristle caller keeps the shipped neutral/extended
+   * gather bytes. Q2b adds the marker stamp so the law is written by the
+   * SAME gather permutation the deposit ran.
    */
   private gatherSurface: Record<
     'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
     Program
   > | null = null;
   /**
-   * Solid Bristle Q2 (261206-dui): the two study surface display programs,
-   * compiled on first use inside drawDisplay and never at construction — a
-   * session that never paints a bristle-solid stroke runs the shipped bytes.
+   * Solid Bristle Q2 (261206-dui) + quick 261209-fze: the two study surface
+   * display programs, compiled on first use inside drawDisplay and never at
+   * construction — a session that never paints a bristle response runs the
+   * shipped bytes.
    */
   private surfacePrograms: Record<'surface' | 'surfaceLayer', Program> | null = null;
   private canvasSize: [number, number] = [1, 1];
@@ -758,12 +760,13 @@ export class WatercolorEngine {
   // class).
   private lastTouch!: DoubleTarget;
   /**
-   * Solid Bristle Q2b (261206-gjh): the per-texel solid-surface law marker —
-   * one half-float channel on the document grid, a ping-pong pair following
-   * the relief/lastTouch sheet-state pattern (HALF_FLOAT_R, NEAREST: the
-   * display reads one texel per texel and the law never interpolates). Written
-   * ONLY by the bristle-solid deposit (the direct stamp, or the layer merge's
-   * union pass), so every other brush never touches its bytes.
+   * Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the per-texel
+   * surface-law marker — one half-float channel on the document grid, a
+   * ping-pong pair following the relief/lastTouch sheet-state pattern
+   * (HALF_FLOAT_R, NEAREST: the display reads one texel per texel and the
+   * law never interpolates). Written by every bristle deposit (the direct
+   * stamp, or the layer merge's union pass), so a non-bristle brush never
+   * touches its bytes.
    */
   private marker!: DoubleTarget;
   /**
@@ -833,12 +836,13 @@ export class WatercolorEngine {
    */
   private bristleContent = false;
   /**
-   * Solid Bristle Q2b (261206-gjh): whether the sheet's per-texel surface
-   * marker holds any nonzero texel. Set by the bristle-solid deposit (never by
-   * any other brush), carried on the sheet like `bristleContent`, and
-   * re-derived from the uploaded bytes on restore; while set, drawDisplay
-   * binds the blended surface variants, whose per-texel weight is the marker
-   * itself (the whole-sheet re-light of 261206-dui is retired).
+   * Solid Bristle Q2b (261206-gjh) + quick 261209-fze: whether the sheet's
+   * per-texel surface marker holds any nonzero texel. Set by every bristle
+   * deposit (never by a non-bristle brush), carried on the sheet like
+   * `bristleContent`, and re-derived from the uploaded bytes on restore;
+   * while set, drawDisplay binds the blended surface variants, whose
+   * per-texel weight is the marker itself (the whole-sheet re-light of
+   * 261206-dui is retired).
    */
   private markerContent = false;
   private bristlePrev: { x: number; y: number; along: number } | null = null;
@@ -1126,7 +1130,7 @@ export class WatercolorEngine {
     // Solid Bristle Q2b (261206-gjh): the per-texel surface-law marker — one
     // R16F channel on the document grid, a NEAREST pair (the display reads one
     // texel per texel; the law never interpolates). The pair exists on every
-    // sheet as engine state; only the bristle-solid deposit writes its bytes.
+    // sheet as engine state; only a bristle deposit writes its bytes.
     this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.NEAREST);
     // 64-21 (SPIKE 002): the bristle reservoirs are a FIXED 1 × 256 set,
     // independent of the sheet — no document-sized allocation (the delivery
@@ -1224,12 +1228,12 @@ export class WatercolorEngine {
     return targets;
   }
 
-  /** 261208-ize: the Motion blur row's live arm — Solid Bristle only, and 0 is
-   *  off (no layer by motion, no mirror, no dirs: the bytes are the shipped
-   *  ones). Read LIVE, never captured at open, so the row moves the display
-   *  and the commit together. */
+  /** 261208-ize + quick 261209-fze: the Motion blur row's live arm for every
+   *  bristle response; 0 is off (no layer by motion, no mirror, no dirs: the
+   *  bytes are the shipped ones). Read LIVE, never captured at open, so the
+   *  row moves the display and the commit together. */
   private motionLayerActive(): boolean {
-    return this.brush.id === 'bristle-solid' && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;
+    return isBristleResponse(this.brush) && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;
   }
 
   /** 261208-ize: the Motion row's reach in document texels each way —
@@ -1622,13 +1626,14 @@ export class WatercolorEngine {
     this.bindLayerAlpha(r);
     this.edgeBlurUniforms(r);
     g.draw(this.mergeRelief!, rect);
-    // Pass 4 (Q2b): the surface-LAW union into the sheet marker,
-    // `m_out = 1 − (1 − m_S)(1 − law)` — the same union the direct stamp
-    // accumulates per dab. NO bindLayerAlpha and no lateralWeight: the
-    // opacity factor never enters the law. The Edge-blur uniforms are bound so
-    // a blur spill is marked exactly as the live display shows it.
-    const solidStroke = this.brush.id === 'bristle-solid';
-    if (solidStroke) {
+    // Pass 4 (Q2b + quick 261209-fze): the surface-LAW union into the sheet
+    // marker, `m_out = 1 − (1 − m_S)(1 − law)` — the same union the direct
+    // stamp accumulates per dab, now for EVERY bristle layer merge. NO
+    // bindLayerAlpha and no lateralWeight: the opacity factor never enters
+    // the law. The Edge-blur uniforms are bound so a blur spill is marked
+    // exactly as the live display shows it.
+    const surfaceStroke = isBristleResponse(this.brush);
+    if (surfaceStroke) {
       const k = this.programs.strokeLayerMarker;
       k.bind();
       gl.disable(gl.BLEND);
@@ -1645,13 +1650,13 @@ export class WatercolorEngine {
     // merge that wrote nothing (zero-width scissor above) must not flip it.
     // The invariant is "the marker texture may be nonzero", never "a solid
     // merge happened".
-    if (solidStroke) this.markerContent = true;
+    if (surfaceStroke) this.markerContent = true;
     for (let i = 0; i < 2; i++) {
       g.blit(this.ink.write.views[i]!, rect.x0, rect.y0, this.ink.read.views[i]!, rect.x0, rect.y0, w, h);
     }
     g.blit(this.cover.write.views[0]!, rect.x0, rect.y0, this.cover.read.views[0]!, rect.x0, rect.y0, w, h);
     g.blit(this.mergeRelief!.views[0]!, rect.x0, rect.y0, this.relief.views[0]!, rect.x0, rect.y0, w, h);
-    if (solidStroke) g.blit(this.marker.write.views[0]!, rect.x0, rect.y0, this.marker.read.views[0]!, rect.x0, rect.y0, w, h);
+    if (surfaceStroke) g.blit(this.marker.write.views[0]!, rect.x0, rect.y0, this.marker.read.views[0]!, rect.x0, rect.y0, w, h);
     // 261125-kvl (WR-01): a just-merged stroke is STILL WET. The dabs now
     // stamp last-touch like the sheet path (261126), but those stamps sit
     // under the SHEET's cover — where the layer paints over bare paper the
@@ -3171,7 +3176,7 @@ export class WatercolorEngine {
     // the wet truth. `clear()` records its step BEFORE wiping, so undoing a
     // Clear restores the marker tiles AND `markerContent` here — drawDisplay's
     // solidPick then selects the blended surface program again instead of
-    // silently rendering the restored bristle-solid paint through the neutral
+    // silently rendering the restored bristle paint through the neutral
     // one. `bristleContent` (edge darken / film blur) is the same class of
     // flag. Assigned AFTER applyWhole/applyDocState so a boundary step's
     // upload re-derivation is also set to the captured before-state.
@@ -4441,8 +4446,8 @@ export class WatercolorEngine {
     const { gl, g } = this;
     // FIX 2c: the sheet now carries bristle content — the display's
     // edge-darkening crispener steps aside (see drawDisplay). Q2b: no
-    // surface flag is set here — the per-texel marker written by the
-    // bristle-solid deposit (and re-derived on restore) picks the program.
+    // surface flag is set here — the per-texel marker written by every
+    // bristle deposit (and re-derived on restore) picks the program.
     this.bristleContent = true;
     // §4.1 half-width in document texels (the radius is in doc heights), floor 1.
     const halfWidthPx = Math.max(1, radiusValue * this.dh);
@@ -4675,13 +4680,15 @@ export class WatercolorEngine {
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
-    // Solid Bristle Q2 (261206-dui): BRUSH-strict — the surface gather is
-    // selected by the active brush, never by the sheet's marker content, so a
-    // mixed sheet never changes another brush's deposit bytes. Lazily
-    // compiled once, mirroring gatherLaw. Q2b: the marker stamp rides this
-    // same selection, so the law is written by the SAME gather permutation the
-    // deposit ran.
-    if (this.brush.id === 'bristle-solid') {
+    // Solid Bristle Q2 (261206-dui) + quick 261209-fze: the selection stays
+    // BRUSH-strict (never the sheet marker), now FAMILY-strict — every
+    // bristle response runs the surface permutation, so a mixed sheet never
+    // changes a non-bristle caller's deposit bytes. Lazily compiled once,
+    // mirroring gatherLaw. Q2b: the marker stamp rides this same selection,
+    // so the law is written by the SAME gather permutation the deposit ran.
+    // The feather-law fallback below is retained for non-bristle callers and
+    // for the permutation source pins; no bristle response reaches it.
+    if (isBristleResponse(this.brush)) {
       this.gatherSurface ??= {
         bristleDeposit: this.g.program(S.bristleDepositSurfaceFS),
         bristleCover: this.g.program(S.bristleCoverSurfaceFS),
@@ -4851,12 +4858,13 @@ export class WatercolorEngine {
     // high value stays guarded above the low so the cutoff can never invert.
     gl.uniform1f(p.u.uTipAlphaLo!, this.solidTuning.alphaLo);
     gl.uniform1f(p.u.uTipAlphaHi!, Math.max(this.solidTuning.alphaHi, this.solidTuning.alphaLo + 1e-3));
-    // 2026-12-07: the surface tip's sampler selector. 1 = the Solid Bristle
-    // family's stroke-anchored study crops; 0 = every other bound tip, the
-    // shipped dab-space footprint law (whole chip over the brush, turning
-    // with the stroke direction). The neutral and extended programs do not
-    // declare it (location is null).
-    gl.uniform1f(p.u.uTipStudyRibbon!, this.brush.id === 'bristle-solid' && isStudyTipTexture(this.brush.textureId) ? 1 : 0);
+    // 2026-12-07 + quick 261209-fze: the surface tip's sampler selector.
+    // 1 = the Solid Bristle family's stroke-anchored study crops (keyed by
+    // the TEXTURE alone — the arm stays exclusive to the family's own
+    // crops); 0 = the shared non-study stroke-anchored arc sampler every
+    // other bound tip takes, with the live tip rows applied. The neutral
+    // and extended programs do not declare it (location is null).
+    gl.uniform1f(p.u.uTipStudyRibbon!, isStudyTipTexture(this.brush.textureId) ? 1 : 0);
     gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
@@ -4988,11 +4996,13 @@ export class WatercolorEngine {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     g.draw(this.cover.read, rect);
     gl.disable(gl.BLEND);
-    // Solid Bristle Q2b (261206-gjh): the per-texel surface law — a dedicated
-    // stamp of the RAW gather alpha (never uCoverTarget·g.alpha), unioned into
-    // the sheet marker per dab: dst = a + dst·(1 − a). The SAME gather
-    // permutation the deposit ran, so the law can never drift from the deposit.
-    if (this.brush.id === 'bristle-solid') {
+    // Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the per-texel
+    // surface law — a dedicated stamp of the RAW gather alpha (never
+    // uCoverTarget·g.alpha), unioned into the sheet marker per dab:
+    // dst = a + dst·(1 − a). Every bristle deposit stamps the surface law
+    // with the SAME gather permutation it deposited through, so the law can
+    // never drift from the deposit.
+    if (isBristleResponse(this.brush)) {
       const m = this.gatherProgram('bristleMarker');
       m.bind();
       this.bindGather(m, x, y, r, angle, pr, alongPx, endCap);
@@ -5616,13 +5626,14 @@ export class WatercolorEngine {
     // export structurally binds the shipped program and never the layer.
     const layerLive = target === null && this.layerOpen && this.layerInk !== null
       && this.layerFilm !== null && this.layerRelief !== null;
-    // Solid Bristle Q2b (261206-gjh): the blended surface permutation is picked
-    // per DRAW by content — the sheet's per-texel marker, or the live
-    // bristle-solid layer before its merge — and its per-texel weight decides
-    // which texels read the surface. A marker-empty sheet keeps the shipped
-    // neutral program by construction.
-    const solidPick = this.markerContent || (layerLive && this.brush.id === 'bristle-solid');
-    // 261208-ize: a live Solid Bristle motion stroke binds its blur MIRROR
+    // Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the blended surface
+    // permutation is picked per DRAW by content for every bristle stroke —
+    // the sheet's per-texel marker, or the live bristle layer before its
+    // merge — and its per-texel weight decides which texels read the
+    // surface. A marker-empty non-bristle sheet keeps the shipped neutral
+    // program by construction.
+    const solidPick = this.markerContent || (layerLive && isBristleResponse(this.brush));
+    // 261208-ize: a live bristle motion stroke binds its blur MIRROR
     // instead of the raw layer — the SAME targets the merge commits. The
     // refresh is incremental; a clean mirror is reused.
     const motion = layerLive && this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
@@ -5733,7 +5744,7 @@ export class WatercolorEngine {
       gl.uniform1f(p.u.uSolidGloss!, this.solidTuning.gloss);
       gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
       gl.uniform1f(p.u.uSolidBodyGrain!, this.solidTuning.bodyGrain);
-      if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);
+      if (layerLive) gl.uniform1f(p.u.uSolidLive, isBristleResponse(this.brush) ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.
       if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));
