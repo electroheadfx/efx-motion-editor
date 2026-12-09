@@ -416,6 +416,15 @@ export interface SolidTuning {
    *  Engine.brushRadius; every other response id adds 0, so no preset
    *  exponent is double-counted. */
   pressureSize: number;
+  /** quick 261209-rlo (the artist's decision): the INDEPENDENT per-dab
+   *  pen-pressure sampling amplitude — the Render tab's "Pressure sampling"
+   *  row (band 0..5000, default 500, sampling units). Consumed by
+   *  solidTipSampleEffective: samplingEff = clamp(tipSample +
+   *  tipSamplePressure · pressure², 0, SOLID_TIP_SAMPLE_MAX). 0 disables the
+   *  addition (byte-identical base sampling at every pressure); a
+   *  pressure-less pointer (mouse/trackpad) adds nothing. Supersedes the
+   *  qxd Pressure-size coupling: that row is size-only again. */
+  tipSamplePressure: number;
 }
 /** The stroke-anchored tip's along-stretch (the former engine-local
  *  TIP_ALONG_STRETCH): the sampler's lane length in tip-space units. */
@@ -434,6 +443,19 @@ export const SOLID_TIP_MOTION_BLUR = 0;
 export const SOLID_TIP_BLUR_MAX = 1000;
 export const SOLID_TIP_SAMPLE_MAX = 10000;
 export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
+/** quick 261209-rlo (the artist's decision): the Render tab's INDEPENDENT
+ *  "Pressure sampling" row default — the per-dab pen-pressure SAMPLING
+ *  amplitude in sampling units (the Sampling row is the base). At full pen
+ *  pressure it adds exactly this much: Sampling 1000 + default 500 → 1500
+ *  effective (the 800–1500 good-sampling band, dose 0.3). Row 0 disables the
+ *  addition (byte-identical base sampling at every pressure) and a
+ *  pressure-less pointer (mouse/trackpad) adds nothing. Pressure size stays
+ *  size-only. */
+export const SOLID_TIP_SAMPLE_PRESSURE = 500;
+/** The row's band ceiling (SOLID_TUNING_BANDS): 5000 sampling units of growth
+ *  at full pen pressure. The law re-guards the growth to this band; the
+ *  final clamp stays SOLID_TIP_SAMPLE_MAX. */
+export const SOLID_TIP_SAMPLE_PRESSURE_MAX = 5000;
 /** 261208-ize: Motion blur — the REAL directional blur of the painted stroke
  *  image (the artist's definition: "vector blur, called in video motion
  *  blur"). While a Solid Bristle stroke with the row > 0 is live, the engine
@@ -472,6 +494,7 @@ export const DEFAULT_SOLID_TUNING: SolidTuning = Object.freeze({
   tipSample: SOLID_TIP_SAMPLE,
   tipMotionBlur: SOLID_TIP_MOTION_BLUR,
   pressureSize: SOLID_PRESSURE_SIZE,
+  tipSamplePressure: SOLID_TIP_SAMPLE_PRESSURE,
 });
 export interface SolidTuningBand {
   min: number;
@@ -510,6 +533,12 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   // 0..500, step 1. 0 disables it (the shipped byte-identical footprint);
   // a mouse (no pen pressure) always paints the Size-set base.
   pressureSize: { min: 0, max: SOLID_PRESSURE_SIZE_MAX, step: 1, precision: 0 },
+  // quick 261209-rlo (the artist's decision): the INDEPENDENT Pressure
+  // sampling row — per-dab sampling amplitude in sampling units, linear
+  // 0..5000, step 1. 0 returns the Sampling base byte-identically at every
+  // pressure; a mouse (no pen pressure) always paints the base. Pressure size
+  // is size-only again (the qxd coupling is superseded).
+  tipSamplePressure: { min: 0, max: SOLID_TIP_SAMPLE_PRESSURE_MAX, step: 1, precision: 0 },
 };
 
 /**
@@ -550,25 +579,29 @@ export function solidPressureRadius(
 }
 
 /**
- * quick 261209-qxd (the artist's decision): the ONE Solid Bristle
- * pen-pressure SAMPLING law — the per-dab value Engine.bindGather feeds to
- * the sampler's `uTipSample` uniform. The Render tab's Sampling row is the
- * BASE and the Pressure size row is the amplitude, in sampling units:
+ * quick 261209-rlo (the artist's decision, revising quick 261209-qxd): the
+ * ONE Solid Bristle pen-pressure SAMPLING law — the per-dab value
+ * Engine.bindGather feeds to the sampler's `uTipSample` uniform. The Render
+ * tab's Sampling row is the BASE and the INDEPENDENT Pressure sampling row is
+ * the amplitude, in sampling units:
  *
- *   samplingEff = clamp(base + pressureSize · clamp01(pressure)²,
+ *   samplingEff = clamp(base + samplePressure · clamp01(pressure)²,
  *                       0, SOLID_TIP_SAMPLE_MAX)
  *
  * The t² rise keeps light pressure near the base and climbs on strong
- * pressure (0.5 adds 25 % of the row). The gate keeps it Solid-Bristle-only:
- * every other response id returns EXACTLY the base, so the six other surface
- * responses keep their shipped sampling under pen pressure. Byte-identity
- * where it matters: pressure 0 (a mouse/trackpad has no pen pressure),
- * Pressure size 0 and every other id all return the finite-guarded base
- * unchanged — no arithmetic. The band ceilings are re-applied here as a final
- * guard (base to 0..SOLID_TIP_SAMPLE_MAX, growth to 0..SOLID_PRESSURE_SIZE_MAX)
- * and non-finite inputs read as 0 (base, growth or pressure), so a bad value
- * can never poison the uniform. The engine feeds the RECORDED stroke's
- * `sizePr` (real pen pressure, set only from the raw sample `p` at the two
+ * pressure (0.5 adds 25 % of the row, 0.25 adds 6.25 %); at full pressure
+ * Sampling 1000 + the default 500 → 1500 effective (the artist's calibration
+ * point). The gate keeps it Solid-Bristle-only: every other response id
+ * returns EXACTLY the base, so the six other surface responses keep their
+ * shipped sampling under pen pressure. Byte-identity where it matters:
+ * pressure 0 (a mouse/trackpad has no pen pressure), Pressure sampling 0 and
+ * every other id all return the finite-guarded base unchanged — no
+ * arithmetic. Pressure size is size-only again (its own dynamic-size law is
+ * untouched). The band ceilings are re-applied here as a final guard (base to
+ * 0..SOLID_TIP_SAMPLE_MAX, growth to 0..SOLID_TIP_SAMPLE_PRESSURE_MAX) and
+ * non-finite inputs read as 0 (base, growth or pressure), so a bad value can
+ * never poison the uniform. The engine feeds the RECORDED stroke's `sizePr`
+ * (real pen pressure, set only from the raw sample `p` at the two
  * processInput sites — the dynamic-size law's own source), so the same stroke
  * script binds the same per-dab number live and on the bake replay:
  * deterministic, no new state, no record field.
@@ -576,13 +609,13 @@ export function solidPressureRadius(
 export function solidTipSampleEffective(
   brushId: string,
   base: number,
-  pressureSize: number,
+  samplePressure: number,
   pressure: number,
 ): number {
   const b = Number.isFinite(base) ? clamp(base, 0, SOLID_TIP_SAMPLE_MAX) : 0;
   if (brushId !== 'bristle-solid') return b;
-  const growth = Number.isFinite(pressureSize)
-    ? clamp(pressureSize, 0, SOLID_PRESSURE_SIZE_MAX)
+  const growth = Number.isFinite(samplePressure)
+    ? clamp(samplePressure, 0, SOLID_TIP_SAMPLE_PRESSURE_MAX)
     : 0;
   const p = clamp01(Number.isFinite(pressure) ? pressure : 0);
   if (growth === 0 || p === 0) return b;

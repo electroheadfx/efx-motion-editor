@@ -25,13 +25,17 @@
 //      it LAST from the REAL pen sample pressure (never the simulated
 //      mouse/finger pressure); the preset exponent, the conc gate and every
 //      other response stay untouched (byte-identical at 0 / with a mouse).
-//   5. The 261209-qxd pen-pressure Sampling law: solidTipSampleEffective is
-//      gated to 'bristle-solid' and composes clamp(base + pressureSize · t²,
-//      0, SOLID_TIP_SAMPLE_MAX) from the SAME real per-dab pen pressure the
+//   5. The 261209-rlo pen-pressure Sampling law (quick 261209-rlo, revising
+//      the 261209-qxd law): solidTipSampleEffective is gated to
+//      'bristle-solid' and composes clamp(base + samplePressure · t², 0,
+//      SOLID_TIP_SAMPLE_MAX) from the SAME real per-dab pen pressure the
 //      dynamic-size law reads (stroke.sizePr) — exactly base at pressure 0
-//      (a mouse), at Pressure size 0 and for every other response id; the
-//      engine's uTipSample bind is its ONE consumer; the shader clamp and
-//      the S1 union law stay untouched.
+//      (a mouse), at Pressure sampling 0 and for every other response id.
+//      The amplitude is the INDEPENDENT Render-tab Pressure sampling row
+//      (0..5000, default 500, sampling units); Pressure size is size-only
+//      again (the dynamic-size law above keeps its own row). The engine's
+//      uTipSample bind is the law's ONE consumer; the shader clamp and the
+//      S1 union law stay untouched.
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -62,6 +66,7 @@ interface SolidTuningShape {
   tipSample: number
   tipMotionBlur: number
   pressureSize: number
+  tipSamplePressure: number
 }
 
 interface SolidTuningBand {
@@ -86,6 +91,8 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_TIP_ALPHA_HI?: number
   SOLID_TIP_BLUR_MAX?: number
   SOLID_TIP_SAMPLE_MAX?: number
+  SOLID_TIP_SAMPLE_PRESSURE?: number
+  SOLID_TIP_SAMPLE_PRESSURE_MAX?: number
   SOLID_TIP_MOTION_BLUR_MAX?: number
   SOLID_PRESSURE_SIZE?: number
   SOLID_PRESSURE_SIZE_MAX?: number
@@ -98,7 +105,7 @@ const BRISTLES = bristleModule as unknown as {
   solidTipSampleEffective?: (
     brushId: string,
     base: number,
-    pressureSize: number,
+    samplePressure: number,
     pressure: number,
   ) => number
 }
@@ -115,7 +122,8 @@ const SHADERS = shadersModule as unknown as {
 
 /** The tuning keys: the quick's ten scope keys (D-3), the artist's three
  *  Render-tab sampler rows (2026-12-07; 2026-12-08 Blur is back as the tip
- *  PRE-FILTER) and the 261209-ndg Pressure size row — fourteen keys, sorted. */
+ *  PRE-FILTER), the 261209-ndg Pressure size row and the 261209-rlo Pressure
+ *  sampling row — fifteen keys, sorted. */
 const TUNING_KEYS = [
   'alphaHi',
   'alphaLo',
@@ -131,6 +139,7 @@ const TUNING_KEYS = [
   'tipBlur',
   'tipMotionBlur',
   'tipSample',
+  'tipSamplePressure',
 ] as const
 
 /** The shipped look, written out — the defaults must reproduce it exactly. */
@@ -150,6 +159,10 @@ const SHIPPED_DEFAULTS: SolidTuningShape = {
   tipMotionBlur: 0,
   // 261209-ndg dynamic size: 200 px of extra diameter at full pen pressure.
   pressureSize: 200,
+  // quick 261209-rlo (the artist's default): 500 sampling units of growth at
+  // full pen pressure — Sampling 1000 + 500 → 1500 effective (the artist's
+  // calibration point); row 0 returns the base byte-identically.
+  tipSamplePressure: 500,
 }
 
 /** The exact band table (D-4): one source for the panel and both clamp sites. */
@@ -176,6 +189,10 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   // 261209-ndg (dynamic size): the artist's Pressure size row — extra
   // footprint DIAMETER in px at full pen pressure; default 200, ceiling 500.
   pressureSize: { min: 0, max: 500, step: 1, precision: 0 },
+  // quick 261209-rlo: the INDEPENDENT Pressure sampling row — per-dab
+  // sampling amplitude in sampling units; default 500, ceiling 5000, row 0
+  // byte-identical to the base sampling at any pressure.
+  tipSamplePressure: { min: 0, max: 5000, step: 1, precision: 0 },
 }
 
 /** Comment-free Engine source for the structural pins. */
@@ -195,7 +212,7 @@ const neutralSources = (): string[] => [SHADERS.displayFS ?? '', SHADERS.display
 // ---------------------------------------------------------------------------
 
 describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
-  it('DEFAULT_SOLID_TUNING exposes exactly the fourteen keys with the shipped values', () => {
+  it('DEFAULT_SOLID_TUNING exposes exactly the fifteen keys with the shipped values', () => {
     const defaults = BRISTLES.DEFAULT_SOLID_TUNING ?? ({} as SolidTuningShape)
     expect(Object.keys(defaults).sort()).toEqual([...TUNING_KEYS].sort())
     expect(defaults).toEqual(SHIPPED_DEFAULTS)
@@ -216,6 +233,9 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
     expect(defaults.alphaLo).toBe(BRISTLES.SOLID_TIP_ALPHA_LO)
     expect(defaults.alphaHi).toBe(BRISTLES.SOLID_TIP_ALPHA_HI)
     expect(defaults.pressureSize, 'the Pressure size default').toBe(BRISTLES.SOLID_PRESSURE_SIZE)
+    expect(defaults.tipSamplePressure, 'the Pressure sampling default').toBe(
+      BRISTLES.SOLID_TIP_SAMPLE_PRESSURE,
+    )
   })
 
   it('SOLID_TUNING_BANDS covers the same keys, min <= default < max, alpha bands disjoint', () => {
@@ -423,15 +443,17 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 1c. The pen-pressure Sampling law (quick 261209-qxd): ONE exported pure law
-//     composing clamp(base + pressureSize · t², 0, SOLID_TIP_SAMPLE_MAX) from
-//     the SAME real per-dab pen pressure the dynamic-size law reads
-//     (stroke.sizePr). Exactly base at pressure 0 (mouse), at Pressure size 0
-//     and for every other response id; Engine.bindGather's uTipSample bind is
-//     its ONE consumer; the shader clamp and the S1 union law stay untouched.
+// 1c. The pen-pressure Sampling law (quick 261209-rlo, revising 261209-qxd):
+//     ONE exported pure law composing clamp(base + samplePressure · t², 0,
+//     SOLID_TIP_SAMPLE_MAX) from the SAME real per-dab pen pressure the
+//     dynamic-size law reads (stroke.sizePr). The amplitude is the INDEPENDENT
+//     Pressure sampling row (0..5000, default 500, sampling units); exactly
+//     base at pressure 0 (mouse), at Pressure sampling 0 and for every other
+//     response id. Engine.bindGather's uTipSample bind is the law's ONE
+//     consumer; the shader clamp and the S1 union law stay untouched.
 // ---------------------------------------------------------------------------
 
-describe('the pen-pressure Sampling law (quick 261209-qxd)', () => {
+describe('the pen-pressure Sampling law (quick 261209-rlo)', () => {
   const law = () => {
     const f = BRISTLES.solidTipSampleEffective
     expect(typeof f, 'solidTipSampleEffective is exported from bristles.ts').toBe('function')
@@ -440,24 +462,26 @@ describe('the pen-pressure Sampling law (quick 261209-qxd)', () => {
 
   it('pressure 0 returns EXACTLY base — a mouse paints the Sampling row value', () => {
     const f = law()
-    // Byte-identity: toBe, never closeTo.
-    expect(f('bristle-solid', 1000, 200, 0)).toBe(1000)
+    // Byte-identity: toBe, never closeTo, at any Pressure sampling value.
     expect(f('bristle-solid', 1000, 500, 0)).toBe(1000)
+    expect(f('bristle-solid', 1000, 5000, 0)).toBe(1000)
   })
 
-  it('Pressure size 0 is byte-identical base sampling at every pressure', () => {
+  it('Pressure sampling 0 is byte-identical base sampling at every pressure', () => {
     const f = law()
     for (const pressure of [0, 0.4, 1]) {
       expect(f('bristle-solid', 1000, 0, pressure)).toBe(1000)
     }
   })
 
-  it('at full pressure the added sampling equals the Pressure size value', () => {
+  it('at full pressure the added sampling equals the Pressure sampling value', () => {
     const f = law()
+    // The artist's calibration point: Sampling 1000 + default 500 → 1500
+    // effective (the 800–1500 good-sampling band, dose 0.3).
     expect(f('bristle-solid', 1000, 500, 1)).toBe(1500)
     expect(f('bristle-solid', 1000, 200, 1)).toBe(1200)
-    // The shipped rows: Sampling default 0 + Pressure size default 200.
-    expect(f('bristle-solid', 0, 200, 1)).toBe(200)
+    // The shipped rows: Sampling default 0 + Pressure sampling default 500.
+    expect(f('bristle-solid', 0, 500, 1)).toBe(500)
   })
 
   it('the t² rise keeps light pressure near base and climbs on strong pressure', () => {
@@ -479,31 +503,31 @@ describe('the pen-pressure Sampling law (quick 261209-qxd)', () => {
       'bristle-fiber-soft',
       'pen',
     ]) {
-      expect(f(id, 1000, 500, 1), `${id} keeps exactly base sampling`).toBe(1000)
+      expect(f(id, 1000, 5000, 1), `${id} keeps exactly base sampling`).toBe(1000)
     }
   })
 
-  it('clamps to the tipSample ceiling and the pressureSize band', () => {
+  it('clamps to the tipSample ceiling and the Pressure sampling band', () => {
     const f = law()
     expect(f('bristle-solid', 9900, 500, 1)).toBe(10000)
-    expect(f('bristle-solid', 10000, 500, 1)).toBe(10000)
+    expect(f('bristle-solid', 10000, 5000, 1)).toBe(10000)
     // A negative base reads 0 (the base part; growth still applies).
     expect(f('bristle-solid', -5, 500, 0)).toBe(0)
-    // 600 reads as the 500 ceiling; −5 reads as 0 growth.
-    expect(f('bristle-solid', 1000, 600, 1)).toBe(1500)
+    // 6000 reads as the 5000 growth ceiling; −5 reads as 0 growth.
+    expect(f('bristle-solid', 1000, 6000, 1)).toBe(6000)
     expect(f('bristle-solid', 1000, -5, 1)).toBe(1000)
   })
 
   it('guards non-finite inputs — a NaN can never reach the uniform', () => {
     const f = law()
     // A non-finite base reads 0 (visible at pressure 0: nothing is added).
-    expect(f('bristle-solid', Number.NaN, 200, 0)).toBe(0)
-    // A non-finite pressureSize or pressure reads as the base (mouse semantics).
+    expect(f('bristle-solid', Number.NaN, 500, 0)).toBe(0)
+    // A non-finite samplePressure or pressure reads as the base (mouse semantics).
     expect(f('bristle-solid', 1000, Number.NaN, 1)).toBe(1000)
-    expect(f('bristle-solid', 1000, 200, Number.NaN)).toBe(1000)
+    expect(f('bristle-solid', 1000, 500, Number.NaN)).toBe(1000)
     for (const value of [
       f('bristle-solid', Number.NaN, Number.NaN, Number.NaN),
-      f('bristle-solid', Number.POSITIVE_INFINITY, 200, 1),
+      f('bristle-solid', Number.POSITIVE_INFINITY, 500, 1),
       f('bristle-solid', 1000, Number.POSITIVE_INFINITY, 1),
     ]) {
       expect(Number.isNaN(value), 'non-finite inputs never yield NaN').toBe(false)
@@ -512,11 +536,22 @@ describe('the pen-pressure Sampling law (quick 261209-qxd)', () => {
 
   it('is deterministic: two identical calls return exactly equal values', () => {
     const f = law()
-    expect(f('bristle-solid', 1000, 200, 0.73)).toBe(f('bristle-solid', 1000, 200, 0.73))
+    expect(f('bristle-solid', 1000, 500, 0.73)).toBe(f('bristle-solid', 1000, 500, 0.73))
   })
 
-  it('pins the bind: ONE consumer, the tuning bag + the real per-dab sizePr', () => {
+  it('pins the bind: ONE consumer, the new row + the real per-dab sizePr', () => {
     expect(ENGINE.includes('solidTipSampleEffective('), 'bindGather binds the ONE law').toBe(true)
+    // The bind's amplitude is the INDEPENDENT Pressure sampling row.
+    expect(
+      ENGINE.includes('this.solidTuning.tipSamplePressure'),
+      'the bind reads the Pressure sampling bag field',
+    ).toBe(true)
+    expect(
+      ENGINE.includes(
+        'solidTipSampleEffective(this.brush.id, this.solidTuning.tipSample, this.solidTuning.pressureSize',
+      ),
+      'the size-row bag field no longer feeds the sampling law',
+    ).toBe(false)
     // The sampling bind reads the same real per-dab pen pressure as dynamic size.
     expect(
       (ENGINE.match(/this\.stroke\?\.sizePr \?\? 0/g) ?? []).length,
