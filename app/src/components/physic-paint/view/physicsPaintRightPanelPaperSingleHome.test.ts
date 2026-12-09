@@ -222,19 +222,28 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     // One option group labelled Render (2026-12-07: renamed from Light; the
     // artist's three tip-sampler rows join the three light rows there).
     expect(body, 'the group carries the Render label').toContain('>Render</span>');
-    for (const label of ['Azimuth', 'Elevation', 'Intensity', 'Tip blur', 'Sampling', 'Motion blur']) {
+    for (const label of [
+      'Azimuth',
+      'Elevation',
+      'Intensity',
+      'Pressure size',
+      'Tip blur',
+      'Sampling',
+      'Motion blur',
+    ]) {
       expect(body.indexOf(`label="${label}"`), `${label} row must sit in its group`).toBeGreaterThan(
         groupAt,
       );
     }
     expect(
       body.match(/<SliderStepper\b/g) ?? [],
-      'the three light rows + the three sampler rows',
-    ).toHaveLength(6);
+      'the three light rows + the four Brush & tip rows',
+    ).toHaveLength(7);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
-    // 2026-12-07 (UAT): the three sampler rows sit in their own Brush & tip
-    // section — the Brush tab's RuleSectionHeader idiom — before Sampling.
-    expect(body, 'the sampler rows get their own section header').toContain(
+    // 2026-12-07 (UAT): the tip rows sit in their own Brush & tip section —
+    // the Brush tab's RuleSectionHeader idiom — before Sampling (261209-ndg:
+    // four rows now, Pressure size first).
+    expect(body, 'the tip rows get their own section header').toContain(
       '<RuleSectionHeader text="Brush & tip" />',
     );
     expect(
@@ -254,10 +263,12 @@ describe('64-09 / 2026-12-07 Light tab', () => {
   // internal values DIRECTLY — no 0..100 exponential panel curve — with bounds
   // read from the ONE band table both setters already clamp to. The first row
   // is renamed Tip blur (never confused with the Edge blur / smear rows).
-  it('261208-h8g: the three tip rows map linearly over SOLID_TUNING_BANDS', () => {
+  // 261209-ndg: the Solid Bristle Pressure size row joins them — FIRST in the
+  // section — with the same linear idiom over its own 0..100 % band.
+  it('261208-h8g / 261209-ndg: the Brush & tip rows map linearly over SOLID_TUNING_BANDS', () => {
     const body = stripComments(lightTabSource);
     // Scalar predicates keep TAP diagnostics one-line (project idiom).
-    for (const key of ['tipBlur', 'tipSample', 'tipMotionBlur'] as const) {
+    for (const key of ['pressureSize', 'tipBlur', 'tipSample', 'tipMotionBlur'] as const) {
       expect(
         body.indexOf(`value={aquarelleSolidTuning.value.${key}}`),
         `${key} reads the internal value`,
@@ -273,16 +284,30 @@ describe('64-09 / 2026-12-07 Light tab', () => {
         ).toBeGreaterThan(-1);
       }
     }
-    for (const label of ['Tip blur', 'Sampling', 'Motion blur']) {
+    for (const label of ['Pressure size', 'Tip blur', 'Sampling', 'Motion blur']) {
       expect(body.indexOf(`label="${label}"`), `${label} label`).toBeGreaterThan(-1);
       expect(body.indexOf(`ariaLabel="${label}"`), `${label} aria label`).toBeGreaterThan(-1);
     }
     const helperCalls = body.match(/solidTip\w*(?:FromUi|ToUi)\(/g) ?? [];
     expect(helperCalls.length, 'no exponential helper call survives').toBe(0);
     // The band table is the rows' one source of bounds — the artist's ceilings.
+    // 261209-ndg: Pressure size is a plain 0..100 % row (step 1, integer).
+    expect(SOLID_TUNING_BANDS.pressureSize).toEqual({ min: 0, max: 100, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipSample).toEqual({ min: 0, max: 10000, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipMotionBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
+  });
+
+  it('261209-ndg: Pressure size is the FIRST row of the Brush & tip section', () => {
+    const body = stripComments(lightTabSource);
+    const sectionAt = body.indexOf('data-testid="right-panel-brush-tip-section"');
+    const pressureAt = body.indexOf('label="Pressure size"');
+    const tipBlurAt = body.indexOf('label="Tip blur"');
+    expect(sectionAt, 'the Brush & tip section exists').toBeGreaterThan(-1);
+    expect(pressureAt, 'the Pressure size row sits inside the section').toBeGreaterThan(sectionAt);
+    expect(tipBlurAt, 'Tip blur follows').toBeGreaterThan(pressureAt);
+    // The section header itself stays FIRST (the row mounts under it).
+    expect(body.indexOf('text="Brush & tip"')).toBeLessThan(pressureAt);
   });
 
   it('reads the document light with the package default — never a retyped triple', () => {
@@ -347,9 +372,10 @@ describe('64-09 / 2026-12-07 Light tab', () => {
       );
     }
     expect(body.match(/onCommit=\{/g) ?? [], 'exactly the three light rows commit').toHaveLength(3);
-    // 2026-12-07: the three tip-sampler rows add per-move change handlers
-    // (2026-12-08: Tip blur is back as the tip PRE-FILTER, so six decide).
-    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the three sampler rows change').toHaveLength(6);
+    // 2026-12-07: the tip-sampler rows add per-move change handlers
+    // (2026-12-08: Tip blur is back as the tip PRE-FILTER; 261209-ndg:
+    // Pressure size joins them, so the light rows + the four Brush & tip rows decide).
+    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the four Brush & tip rows change').toHaveLength(7);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
     // One-field patches only: the commit never rebuilds the triple.
