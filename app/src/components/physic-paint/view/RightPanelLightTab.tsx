@@ -85,17 +85,34 @@ export function RightPanelLightTab(props: {
             disabled={props.disabled}
           />
         </div>
-        {/* 2026-12-07 (UAT), 2026-12-08 (the artist's order): the three
-            tip-sampler rows in their OWN titled section — the Brush tab's
-            rule-and-label idiom (RuleSectionHeader). All three sliders run
-            LINEARLY over their internal bands from SOLID_TUNING_BANDS (the one
-            band table the setters clamp to): Tip blur PRE-FILTERS the tip mask
-            (0..1000, the artist's definition — a soft stamp, not a smear),
-            Sampling multiplies the tip's along-stroke repetition (0..10000, saturating at 5000),
+        {/* 2026-12-07 (UAT), 2026-12-08 (the artist's order), 261209-ndg
+            (the artist's 2026-12-09 decision): the four Brush & tip rows in
+            their OWN titled section — the Brush tab's rule-and-label idiom
+            (RuleSectionHeader). All four sliders run LINEARLY over their
+            internal bands from SOLID_TUNING_BANDS (the one band table the
+            setters clamp to). Pressure size FIRST: the Solid-Bristle-only
+            footprint taper (0..100 %, 0 = shipped — full pressure always
+            paints the Size-set base; every other response is unaffected).
+            Tip blur PRE-FILTERS the tip mask (0..1000, the artist's
+            definition — a soft stamp, not a smear); Sampling multiplies the
+            tip's along-stroke repetition (0..10000, saturating at 5000);
             Motion blur is the arc smear (0..1000). All default 0; session
             memory through the ONE solid-tuning signal, like the Medium panel. */}
         <div data-testid="right-panel-brush-tip-section">
           <RuleSectionHeader text="Brush & tip" />
+          <div class="physics-paint-option-row">
+             <SliderStepper studioBar
+              label="Pressure size"
+              value={aquarelleSolidTuning.value.pressureSize}
+              onChange={(value) => setAquarelleSolidTuning({ pressureSize: value })}
+              step={SOLID_TUNING_BANDS.pressureSize.step}
+              min={SOLID_TUNING_BANDS.pressureSize.min}
+              max={SOLID_TUNING_BANDS.pressureSize.max}
+              precision={SOLID_TUNING_BANDS.pressureSize.precision}
+              ariaLabel="Pressure size"
+              disabled={props.disabled}
+            />
+          </div>
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Tip blur"
