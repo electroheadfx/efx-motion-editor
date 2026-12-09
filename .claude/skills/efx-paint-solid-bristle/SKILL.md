@@ -90,6 +90,20 @@ SOLID_TUNING_BANDS), Sampling multiplies the along-stroke repetition
 the arc (0..1000 linear over SOLID_TUNING_BANDS). The chip is never stretched and never
 phase-shifted per dab. Every non-surface brush keeps its exact sampler programs.
 
+**Stable stroke heading (quick 261209-q4m).** The per-stamp tip frame rides
+ONE exported stable stroke heading law (`tipHeading.ts`): the stroke-anchored
+heading holds its angle and curvature while the travelled distance stays
+below the minimum (2 px at the working height, or 0.1 × the footprint
+radius, whichever is larger); micro-segments feed an accumulated-net-chord
+window that never moves on in-place tremor, and crossing the window takes
+the window's own direction. Trusted segments keep the per-stamp analytic
+frame, so fast/accelerated strokes are unchanged; the curvature is floored
+and clamped so micro-segments cannot spike it. The law is stroke-anchored
+and deterministic (same feed, same frames). The hover preview ring reads the
+SAME exported law through `aquarelleFootprint` (`advanceCursorHeading`) —
+preview = render — while Pen 1B and every non-surface brush keep their
+shipped paths.
+
 **The surface law (surface responses, `displaySurfaceFS` /
 `displaySurfaceLayerFS`).** A document R16F marker (NEAREST, 7th pool-0 layer,
 written by every surface-response deposit from the raw gather alpha,
@@ -134,7 +148,8 @@ carries NO record fields, and the watercolor panel stays watercolor-only.
 
 - Solid Bristle laws: `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/surfaceLaw.test.ts src/playground/solidTuning.test.ts
-  src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts` plus
+  src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts
+  src/playground/tipHeading.test.ts src/playground/engineTipHeading.test.ts` plus
   `node packages/efx-watercolor/probe/medium-engine/tipLaw.mjs` on both
   sampler paths — mixed-sheet isolation, marker coverage tracks the paint
   mark, Emboss 0 exactly flat and monotone above, the 261203-h8x bars, one
