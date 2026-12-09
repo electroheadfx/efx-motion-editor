@@ -24,9 +24,9 @@ export {
 export type { Brush, BrushPreset, BrushGroupSection, Rotation } from './brushes'
 // quick 261207-hnq: the Solid Bristle tuning bag, its shipped defaults and the
 // ONE band table — the app's Medium panel imports these from the package root.
-// 261209-ndg: the ONE Solid Bristle pressure-size factor — shared by the
+// 261209-ndg: the ONE Solid Bristle dynamic-size law — shared by the
 // engine's brushRadius and the app's cursor footprint.
-export { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS, solidPressureFactor } from './bristles'
+export { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS, solidPressureRadius } from './bristles'
 // 2026-12-08: the sampler rows' internal ceilings — each panel slider rides
 // 0..its *MAX linearly (SOLID_TUNING_BANDS carries the full row bands).
 export {

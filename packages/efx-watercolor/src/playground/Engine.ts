@@ -47,7 +47,7 @@ import {
   gatherSoftness,
   LAST_TOUCH_DRY_SECONDS,
   makeBristles,
-  solidPressureFactor,
+  solidPressureRadius,
 } from './bristles';
 import { f32ToF16, fromHalf } from './half';
 // 64-26 (CR-03): the ping-pong carry law and its state machine, proven on the
@@ -431,6 +431,7 @@ interface Stroke {
   t: number;                 // time of last sample (ms)
   speed: number;              // doc heights / second
   simPressure: number;        // pressure stand-in for mice and fingers
+  sizePr: number;             // REAL pen pressure for the dynamic-size row (0 = no pen: mouse/touch)
   carry: number;              // distance travelled since the last stamp (doc heights)
   travelled: number;
   moved: boolean;             // received movement this frame
@@ -732,6 +733,8 @@ export class WatercolorEngine {
 
   // document state
   private dw = 1; private dh = 1;
+  /** 261209-ndg: the host's working height in px (0 = fall back to `dh`). */
+  private workingHeight = 0;
   private velocity!: DoubleTarget;
   private pressure!: DoubleTarget;
   private divergence!: Target;
@@ -2332,7 +2335,7 @@ export class WatercolorEngine {
     this.strokeBasePigment = this.pigment;
     this.stroke = {
       pointerId: SCRIPT_POINTER, pointerType: 'pen', tool, started: false, ending: false,
-      x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, carry: 0, travelled: 0, moved: false,
+      x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, sizePr: 0, carry: 0, travelled: 0, moved: false,
       dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
@@ -2560,6 +2563,19 @@ export class WatercolorEngine {
     if (resolved === null) return;
     this.solidTuning = resolved;
     this.redraw();
+  }
+
+  /**
+   * 261209-ndg (dynamic size): the working height in px — the SAME H the
+   * host's px size controls display (`aquarellePaintSizePx`), used to convert
+   * the Pressure size row's px into document heights. The host feeds it (the
+   * live layer every tick; the bake adapter from its own document height), so
+   * live and re-render grow by the same amount. Non-finite or non-positive
+   * input is ignored; 0 (unset) falls back to the document height `dh`.
+   */
+  setWorkingHeight(px: number) {
+    if (!Number.isFinite(px) || px <= 0) return;
+    this.workingHeight = px;
   }
 
   /**
@@ -3329,7 +3345,7 @@ export class WatercolorEngine {
       const smoothRelief = e.metaKey && tool === 'brush';
       this.stroke = {
         pointerId: e.pointerId, pointerType: e.pointerType, tool, started: false, ending: false,
-        x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, carry: 0, travelled: 0, moved: false,
+        x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, carry: 0, travelled: 0, moved: false,
         dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
@@ -3543,16 +3559,23 @@ export class WatercolorEngine {
     const b = this.brush;
     const t = Math.pow(clamp(pr, 0, 1), b.pressureSize);
     // preset sizes describe the full footprint; 0.8 keeps a hard-pressed stroke on a desktop screen sane
-    // 261209-ndg: the Solid Bristle Pressure size taper multiplies LAST — the
-    // expression above is the full-pressure base and the factor is exactly 1
-    // for every other response id (their own pressureSize exponent owns their
-    // taper), so no response double-counts.
+    // 261209-ndg (artist's dynamic-size decision): the Solid Bristle
+    // footprint GROWS with real pen pressure — an absolute px addition on top
+    // of the Size-set base (10 px base + 200 → 210 px at full pressure). The
+    // addition is 0 for every other response id (their own pressureSize
+    // exponent owns the taper) and 0 for a pressure-less pointer, so a mouse
+    // paints exactly the base. The px scale is the host-fed working height —
+    // the same H the px size controls use (fallback: the document height).
     return (
       (b.size[0] + (b.size[1] - b.size[0]) * t) *
       clamp(1 - speed * b.speedThin, 0.4, 1) *
       this.sizeMult(widthFactor) *
-      0.8 *
-      solidPressureFactor(b.id, this.solidTuning.pressureSize, pr)
+      0.8
+    ) + solidPressureRadius(
+      b.id,
+      this.solidTuning.pressureSize,
+      this.stroke?.sizePr ?? 0,
+      this.workingHeight > 0 ? this.workingHeight : this.dh,
     );
   }
 
@@ -3590,6 +3613,9 @@ export class WatercolorEngine {
         s.started = true;
         s.x = s.cx = q.x; s.y = s.cy = q.y; s.t = q.t;
         s.pr = this.pressureOf(s, q.p);
+        // 261209-ndg dynamic size: only a REAL pen pressure grows the
+        // footprint — the simulated mouse/finger pressure never does.
+        s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
         // 61-04: a stroke starts at its own sample's width — there is no
         // preceding segment to ramp from. 261111-wd6 mirrors the pair for
         // the pigment, so the first dab carries its own vertex colour.
@@ -3624,6 +3650,8 @@ export class WatercolorEngine {
       const target = clamp(1.05 - s.speed * SIM_PRESSURE_SLOPE, SIM_PRESSURE_FLOOR, 1);
       s.simPressure += (target - s.simPressure) * (1 - Math.exp(-sdt * 6));
       const pr = this.pressureOf(s, q.p);
+      // 261209-ndg dynamic size: the row rides REAL pen pressure only.
+      s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
       const vx = (nx - s.cx) / sdt, vy = (ny - s.cy) / sdt;
       if (s.pointerId === SCRIPT_POINTER) {
         // scripted glyphs keep their corners

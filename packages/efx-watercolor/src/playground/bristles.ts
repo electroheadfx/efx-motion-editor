@@ -407,13 +407,14 @@ export interface SolidTuning {
    *  scales the reach only. The panel slider runs 0..1000 linearly over this
    *  band (SOLID_TUNING_BANDS). */
   tipMotionBlur: number;
-  /** 2026-12-09 (artist decision, quick 261209-ndg): the Solid-Bristle-only
-   *  footprint taper — the percentage of the full-pressure radius the
-   *  footprint loses as pen pressure falls to 0 (band 0..100, default 0 =
-   *  shipped byte-identical). Applied by solidPressureFactor inside
-   *  Engine.brushRadius; full pressure always paints the Size-set base and
-   *  the factor is exactly 1 for every other response id, so it never stacks
-   *  on their own BrushPreset.pressureSize exponents. */
+  /** 2026-12-09 (artist decision, second design): the Solid-Bristle-only
+   *  DYNAMIC SIZE row — the px of extra footprint DIAMETER gained at full pen
+   *  pressure (band 0..500, default 200; 0 = shipped byte-identical). At
+   *  full pressure a 10 px base paints 210 px with the default 200; a
+   *  pressure-less pointer (mouse/trackpad) adds nothing and paints exactly
+   *  the Size-set base. Applied by solidPressureRadius inside
+   *  Engine.brushRadius; every other response id adds 0, so no preset
+   *  exponent is double-counted. */
   pressureSize: number;
 }
 /** The stroke-anchored tip's along-stretch (the former engine-local
@@ -441,17 +442,18 @@ export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
  *  each way (0 = off, byte-identical). Not a mask resample, not a union of
  *  impressions — a blur of the paint. */
 export const SOLID_MOTION_REACH_RADII = 1.5;
-/** 2026-12-09 (artist decision, quick 261209-ndg): the Render tab's
- *  "Pressure size" row — the percentage of the full-pressure footprint the
- *  Solid Bristle radius may lose as pen pressure falls to 0. 0 is the shipped
- *  byte-identical footprint (the preset's own exponent stays 0); the artist's
- *  request was pressure MANAGEMENT from the base value, so the full-pressure
- *  footprint is always the Size-set base and the taper stays linear below it. */
-export const SOLID_PRESSURE_SIZE = 0;
-/** The row's ceiling (SOLID_TUNING_BANDS): at 100 the factor reaches 0 at zero
- *  pressure — safe because the engine's existing dab floors (trace's fine
- *  spacing / dab count, beginBristles' 1-texel half-width) absorb r → 0. */
-export const SOLID_PRESSURE_SIZE_MAX = 100;
+/** 2026-12-09 (artist decision, second design): the Render tab's
+ *  "Pressure size" row — DYNAMIC SIZE. At full pen pressure the Solid Bristle
+ *  footprint grows by up to this many px of DIAMETER on top of the Size-set
+ *  base (10 px base + 200 → 210 px at full pressure); with no pen pressure
+ *  (mouse/trackpad) the footprint stays exactly the base. The preset itself
+ *  stays pressure-invariant (its exponent stays 0); this row is the artist's
+ *  controlled pressure response. 0 is the shipped byte-identical footprint. */
+export const SOLID_PRESSURE_SIZE = 200;
+/** The row's ceiling (SOLID_TUNING_BANDS): 500 px of extra diameter at full
+ *  pressure. The addition only ever GROWS the footprint, so no dab-floor
+ *  hazard exists at any setting. */
+export const SOLID_PRESSURE_SIZE_MAX = 500;
 /** The shipped defaults — one key per tuning row, each the calibration
  *  constant above. Frozen: callers copy before mutating (the engine bag and
  *  the app signal both start from a spread copy). */
@@ -503,35 +505,48 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   tipBlur: { min: 0, max: SOLID_TIP_BLUR_MAX, step: 1, precision: 0 },
   tipSample: { min: 0, max: SOLID_TIP_SAMPLE_MAX, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: SOLID_TIP_MOTION_BLUR_MAX, step: 1, precision: 0 },
-  // 2026-12-09 (quick 261209-ndg): the Render tab's Pressure size row — a
-  // percent of the full-pressure radius, linear 0..100, step 1. 0 (the
-  // minimum) is the shipped byte-identical footprint.
+  // 2026-12-09 (artist decision, second design): the Render tab's Pressure
+  // size row — extra footprint DIAMETER in px at full pen pressure, linear
+  // 0..500, step 1. 0 disables it (the shipped byte-identical footprint);
+  // a mouse (no pen pressure) always paints the Size-set base.
   pressureSize: { min: 0, max: SOLID_PRESSURE_SIZE_MAX, step: 1, precision: 0 },
 };
 
 /**
- * 2026-12-09 (quick 261209-ndg, the artist's decision): the ONE Solid Bristle
- * pressure-size factor — the fraction of the full-pressure footprint that
- * survives at `pressure`. The engine footprint (Engine.brushRadius) and the
- * app cursor ring (aquarelleFootprintFor) both import THIS function, so the
- * two can never drift (D-2).
+ * 2026-12-09 (the artist's decision, second design): the ONE Solid Bristle
+ * DYNAMIC-SIZE law — the footprint radius addition (document heights) that
+ * grows the brush with REAL pen pressure. The engine footprint
+ * (Engine.brushRadius) and the app cursor ring (aquarelleFootprintFor) both
+ * import THIS function, so the two can never drift.
  *
- *   factor = 1 − (amount/100) · (1 − clamp01(pressure))
+ *   extraRadius = (amount / 2) · clamp01(pressure) / docHeight
  *
- * Full pressure (pressure 1) always paints the Size-set base (factor 1);
- * zero pressure loses `amount` percent. The gate keeps it Solid-Bristle-only:
- * every other response id returns exactly 1, so the six other surface
- * responses keep their own BrushPreset.pressureSize exponents and never
- * double-count. amount 0 returns exactly 1 (the shipped byte-identical
- * default); a non-finite amount reads 0 and a non-finite/out-of-band pressure
- * clamps (T-261209-ndg-01) — the setters clamp the amount to 0..100 first.
+ * `amount` is the Render tab's Pressure size value in the SAME px the size
+ * controls display (the diameter at the working height): at full pressure the
+ * painted diameter grows by exactly `amount` px (10 px base + 200 → 210 px),
+ * linearly with pressure; pressure 0 (a mouse/trackpad has no pen pressure)
+ * adds nothing, so the mark stays exactly the Size-set base. The gate keeps
+ * it Solid-Bristle-only: every other response id returns exactly 0, so the
+ * six other surface responses keep their own BrushPreset.pressureSize
+ * exponents and never double-count. A non-finite amount or pressure and a
+ * missing height read as 0 (the shipped footprint); the setters clamp the
+ * amount to 0..SOLID_PRESSURE_SIZE_MAX first.
  */
-export function solidPressureFactor(brushId: string, amount: number, pressure: number): number {
-  if (brushId !== 'bristle-solid') return 1;
-  const v = clamp01(Number.isFinite(amount) ? amount / 100 : 0);
-  if (v === 0) return 1;
+export function solidPressureRadius(
+  brushId: string,
+  amount: number,
+  pressure: number,
+  docHeight: number,
+): number {
+  if (brushId !== 'bristle-solid') return 0;
+  const growth = Number.isFinite(amount)
+    ? Math.min(Math.max(amount, 0), SOLID_PRESSURE_SIZE_MAX)
+    : 0;
+  if (growth === 0) return 0;
   const p = clamp01(Number.isFinite(pressure) ? pressure : 0);
-  return 1 - v * (1 - p);
+  const h = Number.isFinite(docHeight) && docHeight > 0 ? docHeight : 0;
+  if (p === 0 || h === 0) return 0;
+  return (growth * p) / (2 * h);
 }
 
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */

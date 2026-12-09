@@ -86,19 +86,25 @@ export function RightPanelLightTab(props: {
           />
         </div>
         {/* 2026-12-07 (UAT), 2026-12-08 (the artist's order), 261209-ndg
-            (the artist's 2026-12-09 decision): the four Brush & tip rows in
-            their OWN titled section — the Brush tab's rule-and-label idiom
-            (RuleSectionHeader). All four sliders run LINEARLY over their
-            internal bands from SOLID_TUNING_BANDS (the one band table the
-            setters clamp to). Pressure size FIRST: the Solid-Bristle-only
-            footprint taper (0..100 %, 0 = shipped — full pressure always
-            paints the Size-set base; every other response is unaffected).
-            Tip blur PRE-FILTERS the tip mask (0..1000, the artist's
-            definition — a soft stamp, not a smear); Sampling multiplies the
-            tip's along-stroke repetition (0..10000, saturating at 5000);
-            Motion blur is the arc smear (0..1000). All default 0; session
-            memory through the ONE solid-tuning signal, like the Medium panel. */}
-        <div data-testid="right-panel-brush-tip-section">
+            (the artist's 2026-12-09 decision, second design): the four
+            Brush & tip rows in their OWN titled section — the Brush tab's
+            rule-and-label idiom (RuleSectionHeader). All four sliders run
+            LINEARLY over their internal bands from SOLID_TUNING_BANDS (the
+            one band table the setters clamp to). Pressure size FIRST: the
+            Solid-Bristle-only DYNAMIC SIZE (0..500 px, default 200) — at
+            full pen pressure the footprint diameter grows by the row's px
+            on top of the Size-set base (10 px base + 200 → 210 px); a mouse
+            (no pen pressure) stays exactly the base; every other response
+            is unaffected. Tip blur PRE-FILTERS the tip mask (0..1000, the
+            artist's definition — a soft stamp, not a smear); Sampling
+            multiplies the tip's along-stroke repetition (0..10000,
+            saturating at 5000); Motion blur is the arc smear (0..1000, the
+            three sampler rows default 0) — session memory through the ONE
+            solid-tuning signal, like the Medium panel. 2026-12-09
+            (follow-up, the artist's request): the section is a
+            module-section column so the rows breathe with the same 15px
+            rhythm as the Render rows above. */}
+        <div class="physics-paint-module-section" data-testid="right-panel-brush-tip-section">
           <RuleSectionHeader text="Brush & tip" />
           <div class="physics-paint-option-row">
              <SliderStepper studioBar

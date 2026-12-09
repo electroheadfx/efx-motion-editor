@@ -860,6 +860,8 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
       record('constructor')
     }
     setManual(): void { record('setManual') }
+    /** 261209-ndg: the dynamic-size px scale — not under test here. */
+    setWorkingHeight(): void {}
     setClock(fn: () => number): void {
       record('setClock')
       installedClock = fn

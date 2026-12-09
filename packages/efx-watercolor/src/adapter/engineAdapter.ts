@@ -330,6 +330,9 @@ export function createAquarelleEngineAdapter(
   } else if (canvas) {
     try {
       engine = new WatercolorEngine(canvas, null, {}, width > 0 && height > 0 ? [width, height] : null)
+      // 261209-ndg: the dynamic-size px scale — the re-render divides by the
+      // SAME working height the live layer feeds, so live = committed.
+      if (height > 0) engine.setWorkingHeight(height)
       engine.setManual(true)
     } catch {
       // No WebGL2 / float targets — fail closed at applyStroke, never crash the host.

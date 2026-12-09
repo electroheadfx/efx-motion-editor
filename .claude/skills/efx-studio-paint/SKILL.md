@@ -419,15 +419,23 @@ reduce the sheen alone only through the spec constants. UAT approved live
 fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
 `wc/default-bristle-solid`. The preset stays PRESSURE-INVARIANT like the study
 (`pressureSize` 0; the ink concentration and film are pressure-free). The
-artist's 2026-12-09 decision (quick 261209-ndg) adds an OPTIONAL footprint
-taper on top: the Render tab's **Pressure size** row (0..100 %, default 0 =
-the shipped bytes) scales the Solid Bristle footprint by ONE law —
-`solidPressureFactor(brushId, amount, pressure) = 1 − (amount/100)·(1 −
-clamp01(pressure))` — exactly 1 at 0 and for every other response id, so full
-pressure always paints the Size-set base and no preset exponent re-enters.
-The engine multiplies it LAST into `brushRadius`; the app cursor ring reads
-the SAME package export (`aquarelleFootprintFor`). Never add another pressure
-term to the concentration or the film without an artist decision.
+artist's 2026-12-09 decision (quick 261209-ndg, second design) adds a REAL
+dynamic size on top: the Render tab's **Pressure size** row (0..500 px,
+default 200) GROWS the Solid Bristle footprint with real pen pressure —
+`solidPressureRadius(brushId, amount, pressure, docHeight) = (amount/2) ·
+clamp01(pressure) / docHeight` — so at full pressure the painted diameter is
+the Size-set base + `amount` px (10 px base + 200 → 210 px), linearly below
+it; a mouse/trackpad (no pen pressure) adds exactly 0 and paints the base.
+Every other response id adds 0, and the preset exponent stays 0. The engine
+adds it LAST into `brushRadius` from the sample's REAL pressure (never the
+simulated speed pressure); the app cursor ring reads the SAME package export
+(`aquarelleFootprintFor`). The px scale is the host-fed working height
+(`Engine.setWorkingHeight` — the live layer feeds `aquarelleWorkingHeight`,
+the bake adapter feeds its document height, so live = committed). The
+downward taper and the saturated 0..100/0..400 variants were rejected live —
+low pressure must never paint below the Size-set base. Artist UAT APPROVED
+2026-12-09. Never add another pressure term to the concentration or the film
+without an artist decision.
 
 **THE SHARED ENGINE RULE (quicks 261209-fze + 261209-hck, artist UAT
 2026-12-09).** All SEVEN surface bristle responses — `BRISTLE_RESPONSE_IDS`

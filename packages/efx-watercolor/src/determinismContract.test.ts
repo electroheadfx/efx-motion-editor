@@ -77,6 +77,8 @@ const replayEngine = vi.hoisted(() => {
     }
 
     setManual(): void {}
+    /** 261209-ndg: the dynamic-size px scale — not under test here. */
+    setWorkingHeight(): void {}
     setClock(): void {}
     setRandom(): void {}
     setPaper(): void {}

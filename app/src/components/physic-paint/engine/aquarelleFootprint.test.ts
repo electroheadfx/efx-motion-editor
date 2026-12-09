@@ -369,96 +369,109 @@ describe('pixel-true size law (quick 261116-inu / Task 8)', () => {
   });
 });
 
-// quick 261209-ndg — the Solid Bristle pen-pressure taper, mirrored by the
-// cursor ring. The engine multiplies `solidPressureFactor` LAST into
-// `brushRadius`; the ring must be the same area the stroke will cover, so the
-// footprint law reads the same package helper (ONE law, two consumers). The
-// accessor is namespace + typed so the RED pins compile before the helper
-// reaches index.ts; after GREEN it must resolve to the real function (first
-// pin), and the one-law pin compares against that exact export.
-describe('261209-ndg Solid Bristle pressure taper (cursor mirror)', () => {
-  type PressureLaw = (brushId: string, amount: number, pressure: number) => number;
-  const packageSolidPressureFactor = (): PressureLaw | undefined =>
-    (efxPackage as unknown as Record<string, unknown>).solidPressureFactor as
+// quick 261209-ndg (dynamic-size design) — the Solid Bristle footprint GROWS
+// with REAL pen pressure, mirrored by the cursor ring. The engine adds
+// `solidPressureRadius` to `brushRadius`; the ring must be the same area the
+// stroke will cover, so the footprint law reads the same package helper (ONE
+// law, two consumers). A pressure-less pointer (sizePressure 0, the mouse)
+// adds nothing — exactly the Size-set base.
+describe('261209-ndg Solid Bristle dynamic size (cursor mirror)', () => {
+  type PressureLaw = (
+    brushId: string,
+    amount: number,
+    pressure: number,
+    docHeight: number,
+  ) => number;
+  const packageSolidPressureRadius = (): PressureLaw | undefined =>
+    (efxPackage as unknown as Record<string, unknown>).solidPressureRadius as
       | PressureLaw
       | undefined;
+  const H = 1080;
 
-  it('the package exports the ONE pressure-factor law', () => {
-    expect(typeof packageSolidPressureFactor(), 'solidPressureFactor is exported from the package').toBe(
-      'function',
-    );
+  it('the package exports the ONE dynamic-size law', () => {
+    expect(
+      typeof packageSolidPressureRadius(),
+      'solidPressureRadius is exported from the package',
+    ).toBe('function');
   });
 
-  it('v = 0 (default and explicit) leaves the shipped footprint byte-identical', () => {
+  it('a mouse (no size pressure) and v = 0 leave the shipped footprint byte-identical', () => {
     const shipped = fp('brush', 'bristle-solid').radiusDoc;
-    expect(fp('brush', 'bristle-solid', { pressureSize: 0 }).radiusDoc).toBe(shipped);
+    expect(
+      fp('brush', 'bristle-solid', { pressureSize: 0, sizePressure: 1, docHeight: H }).radiusDoc,
+    ).toBe(shipped);
     for (const pressure of [0, 0.4, 1]) {
       expect(
-        fp('brush', 'bristle-solid', { pressureSize: 0, pressure }).radiusDoc,
-        `pressure ${pressure}`,
+        fp('brush', 'bristle-solid', {
+          pressureSize: 200,
+          sizePressure: 0,
+          docHeight: H,
+          pressure,
+        }).radiusDoc,
+        `no pen pressure at ${pressure}`,
       ).toBe(fp('brush', 'bristle-solid', { pressure }).radiusDoc);
     }
+    // The row alone (no size pressure feeding it) never grows the ring.
+    expect(fp('brush', 'bristle-solid', { pressureSize: 200, docHeight: H }).radiusDoc).toBe(
+      shipped,
+    );
   });
 
-  it('tapers linearly: 50 keeps 70 % at 0.4, the exact base at 1; 100 keeps 40 % at 0.4', () => {
+  it('grows the diameter by the row px at full pressure, linearly below it', () => {
     const shipped04 = fp('brush', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
-    expect(fp('brush', 'bristle-solid', { pressureSize: 50, pressure: 0.4 }).radiusDoc).toBeCloseTo(
-      shipped04 * 0.7,
-      10,
-    );
-    expect(fp('brush', 'bristle-solid', { pressureSize: 50, pressure: 1 }).radiusDoc).toBe(
-      fp('brush', 'bristle-solid', { pressure: 1 }).radiusDoc,
-    );
-    const shipped04At100 = fp('brush', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
     expect(
-      fp('brush', 'bristle-solid', { pressureSize: 100, pressure: 0.4 }).radiusDoc,
-    ).toBeCloseTo(shipped04At100 * 0.4, 10);
-    expect(fp('brush', 'bristle-solid', { pressureSize: 100, pressure: 0 }).radiusDoc).toBe(0);
+      fp('brush', 'bristle-solid', { pressureSize: 200, sizePressure: 0.4, docHeight: H })
+        .radiusDoc,
+    ).toBeCloseTo(shipped04 + 80 / (2 * H), 10);
+    // 10 px base + 200 → 210 px at full pressure: +200 px of diameter.
+    const shipped1 = fp('brush', 'bristle-solid', { pressure: 1 }).radiusDoc;
+    expect(
+      fp('brush', 'bristle-solid', { pressureSize: 200, sizePressure: 1, docHeight: H }).radiusDoc,
+    ).toBeCloseTo(shipped1 + 200 / (2 * H), 10);
   });
 
   it('is inert for every other response id — their own exponent owns the taper', () => {
     for (const id of ['round', 'bristle-round']) {
       const shipped = fp('brush', id, { pressure: 0.4 }).radiusDoc;
       expect(
-        fp('brush', id, { pressureSize: 100, pressure: 0.4 }).radiusDoc,
+        fp('brush', id, { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
         `${id} is untouched`,
       ).toBe(shipped);
     }
     // Pen and lift have no brush law at all.
-    expect(fp('pen', null, { pressureSize: 100, pressure: 0.4 }).radiusDoc).toBe(
-      fp('pen', null, { pressure: 0.4 }).radiusDoc,
-    );
-    expect(fp('lift', 'bristle-solid', { pressureSize: 100, pressure: 0.4 }).radiusDoc).toBe(
-      fp('lift', 'bristle-solid', { pressure: 0.4 }).radiusDoc,
-    );
+    expect(
+      fp('pen', null, { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
+    ).toBe(fp('pen', null, { pressure: 0.4 }).radiusDoc);
+    expect(
+      fp('lift', 'bristle-solid', { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
+    ).toBe(fp('lift', 'bristle-solid', { pressure: 0.4 }).radiusDoc);
   });
 
-  it('water composes the factor BEFORE the shipped × 1.3', () => {
-    const water04 = fp('water', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
-    expect(fp('water', 'bristle-solid', { pressureSize: 50, pressure: 0.4 }).radiusDoc).toBeCloseTo(
-      water04 * 0.7,
-      10,
-    );
-    expect(fp('water', 'bristle-solid', { pressureSize: 50, pressure: 1 }).radiusDoc).toBe(
-      fp('water', 'bristle-solid', { pressure: 1 }).radiusDoc,
-    );
+  it('water composes the growth BEFORE the shipped × 1.3', () => {
+    const brush04 = fp('brush', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
+    expect(
+      fp('water', 'bristle-solid', { pressureSize: 200, sizePressure: 0.4, docHeight: H })
+        .radiusDoc,
+    ).toBeCloseTo((brush04 + 80 / (2 * H)) * 1.3, 10);
   });
 
-  it('one law: the ring equals the shipped footprint times the package factor', () => {
-    const law = packageSolidPressureFactor();
+  it('one law: the ring equals the base footprint plus the package growth', () => {
+    const law = packageSolidPressureRadius();
     expect(typeof law, 'the helper is the package export').toBe('function');
     if (!law) return;
-    for (const [amount, pressure] of [
-      [50, 0.4],
-      [100, 0.4],
-      [50, 1],
-      [100, 0],
+    const base = fp('brush', 'bristle-solid', { pressure: 0.4 }).radiusDoc;
+    for (const [amount, sizePressure] of [
+      [200, 0],
+      [200, 0.4],
+      [200, 1],
+      [500, 0.75],
+      [0, 1],
     ] as const) {
-      const shipped = fp('brush', 'bristle-solid', { pressure }).radiusDoc;
       expect(
-        fp('brush', 'bristle-solid', { pressureSize: amount, pressure }).radiusDoc,
-        `amount ${amount} pressure ${pressure}`,
-      ).toBeCloseTo(shipped * law('bristle-solid', amount, pressure), 10);
+        fp('brush', 'bristle-solid', { pressureSize: amount, sizePressure, docHeight: H })
+          .radiusDoc,
+        `amount ${amount} sizePressure ${sizePressure}`,
+      ).toBeCloseTo(base + law('bristle-solid', amount, sizePressure, H), 10);
     }
   });
 });

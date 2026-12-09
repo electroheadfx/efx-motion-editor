@@ -264,7 +264,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
   // read from the ONE band table both setters already clamp to. The first row
   // is renamed Tip blur (never confused with the Edge blur / smear rows).
   // 261209-ndg: the Solid Bristle Pressure size row joins them — FIRST in the
-  // section — with the same linear idiom over its own 0..100 % band.
+  // section — with the same linear idiom over its own 0..500 px band.
   it('261208-h8g / 261209-ndg: the Brush & tip rows map linearly over SOLID_TUNING_BANDS', () => {
     const body = stripComments(lightTabSource);
     // Scalar predicates keep TAP diagnostics one-line (project idiom).
@@ -291,8 +291,9 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     const helperCalls = body.match(/solidTip\w*(?:FromUi|ToUi)\(/g) ?? [];
     expect(helperCalls.length, 'no exponential helper call survives').toBe(0);
     // The band table is the rows' one source of bounds — the artist's ceilings.
-    // 261209-ndg: Pressure size is a plain 0..100 % row (step 1, integer).
-    expect(SOLID_TUNING_BANDS.pressureSize).toEqual({ min: 0, max: 100, step: 1, precision: 0 });
+    // 261209-ndg (dynamic size): Pressure size is a plain 0..500 px row
+    // (step 1, integer), default 200.
+    expect(SOLID_TUNING_BANDS.pressureSize).toEqual({ min: 0, max: 500, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipSample).toEqual({ min: 0, max: 10000, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipMotionBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });

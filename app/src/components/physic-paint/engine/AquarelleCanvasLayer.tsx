@@ -52,6 +52,7 @@ import {
   aquarelleParams,
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
+  aquarelleWorkingHeight,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
   snapshotAquarelleRecord,
@@ -71,6 +72,7 @@ import { createAquarelleEnginePort, type AquarelleEnginePort } from './aquarelle
 import {
   aquarelleFootprintFor,
   cursorPreviewPressure,
+  cursorSizePressure,
   footprintCssSize,
 } from './aquarelleFootprint';
 import { aquarelleSheetSignature, hasCacheableScript } from './aquarelleSheetSignature';
@@ -193,8 +195,12 @@ export function AquarelleBrushCursor(): JSX.Element | null {
     toolOverrides: selection.toolOverrides,
     size: aquarelleActiveCanonicalSize(),
     pressure: cursorPreviewPressure(lastPointerType, lastPointerButtons, lastPointerPressure),
-    // 261209-ndg: the ring mirrors the engine's Solid Bristle pressure taper.
+    // 261209-ndg dynamic size: the ring mirrors the engine's additive law —
+    // real pen pressure only (a mouse stays the Size-set base), at the SAME
+    // working height the engine divides by (`dh / dpr`).
     pressureSize: aquarelleSolidTuning.value.pressureSize,
+    sizePressure: cursorSizePressure(lastPointerType, lastPointerButtons, lastPointerPressure),
+    docHeight: aquarelleWorkingHeight.value,
     moveAngle: lastPointerMoveAngle,
     tiltX: lastPointerTiltX,
     tiltY: lastPointerTiltY,
@@ -367,6 +373,10 @@ function applyLiveConfig(
   // redraws only on a real change, so an unchanged bag costs ten numeric
   // comparisons per frame and nothing else.
   engine.setSolidTuning(aquarelleSolidTuning.value);
+  // 261209-ndg dynamic size: the px scale the engine divides by — the SAME
+  // working height the px size controls display, so the live growth and a
+  // re-render agree (the bake adapter feeds its own document height).
+  engine.setWorkingHeight(aquarelleWorkingHeight.value);
   // 261121-mtu: the payload union is five members, the engine's is four. The
   // explicit mapping (watercolor → brush) is the ONLY path a payload tool
   // takes into the engine — never a cast, so 'watercolor' can never reach a

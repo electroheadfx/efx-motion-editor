@@ -7,9 +7,10 @@
 //  punch) and `AquarelleBrushCursor` (this module's caller). The
 //  numbers below mirror the engine so the outline drawn before a
 //  stroke is exactly the area the stroke will cover. 261209-ndg:
-//  the Solid Bristle Pressure size taper is the SAME package export
-//  the engine multiplies last (`solidPressureFactor`) — never a
-//  retyped copy, so ring and stamp cannot drift.
+//  the Solid Bristle dynamic-size addition is the SAME package export
+//  the engine adds last (`solidPressureRadius`) — never a retyped
+//  copy, so ring and stamp cannot drift; it reads REAL pen pressure
+//  only (a mouse adds nothing).
 //
 //  Preact-free, DOM-free: pure math plus a single-entry brush
 //  cache so a pointer move never rebuilds a procedural tip.
@@ -18,7 +19,7 @@
 import {
   buildBrushForStroke,
   maskGeneration,
-  solidPressureFactor,
+  solidPressureRadius,
   toEngineParams,
   type AquarelleTool,
   type AquarelleToolOverrides,
@@ -53,12 +54,18 @@ export interface AquarelleFootprintInput {
   size: number;
   pressure: number;
   /**
-   * The Solid Bristle Pressure size row (Render tab, 261209-ndg), 0..100.
-   * Absent reads as 0 — the shipped footprint. The ONE
-   * `solidPressureFactor` law applies it (exactly 1 for every other
-   * response id), matching the engine's last multiplication.
+   * The Solid Bristle Pressure size row (Render tab, 261209-ndg), 0..500:
+   * extra footprint DIAMETER in px at full pen pressure. Absent reads as 0 —
+   * the shipped footprint. The ONE `solidPressureRadius` law applies it
+   * (exactly 0 for every other response id), matching the engine.
    */
   pressureSize?: number;
+  /** Real pen pressure for the dynamic-size law — 0 (mouse/trackpad) adds
+   *  nothing. Never the simulated/speed pressure of the preset exponent. */
+  sizePressure?: number;
+  /** The working height in CSS px (aquarelleWorkingHeight) — the SAME H the
+   *  engine divides by (`dh / dpr`) and the size controls display in. */
+  docHeight?: number;
   /** Cursor movement direction in the document frame (y up), radians. */
   moveAngle: number;
   /** Live pointer tilt, degrees (PointerEvent.tiltX / tiltY). */
@@ -180,11 +187,18 @@ export function aquarelleFootprintFor(input: AquarelleFootprintInput): Aquarelle
       rounded: brush.aspect < ROUNDED_ASPECT,
     };
   }
-  // 261209-ndg: the Solid Bristle Pressure size taper multiplies LAST, exactly
-  // like Engine.brushRadius — the factor is 1 for every other response id.
+  // 261209-ndg (the artist's dynamic-size decision): the Solid Bristle
+  // footprint GROWS with real pen pressure — the additive px law, exactly
+  // like Engine.brushRadius; every other response id adds 0, and a
+  // pressure-less pointer (mouse/trackpad) adds 0, so the ring stays the base.
   const radius =
-    brushRadius(brush, input.pressure, sizeMult) *
-    solidPressureFactor(brush.id, input.pressureSize ?? 0, input.pressure);
+    brushRadius(brush, input.pressure, sizeMult) +
+    solidPressureRadius(
+      brush.id,
+      input.pressureSize ?? 0,
+      input.sizePressure ?? 0,
+      input.docHeight ?? 0,
+    );
   return {
     // Engine.radius('water'): brush · 1.3 · (1 + min(0, 2.5)·0.12).
     radiusDoc: input.tool === 'water' ? radius * 1.3 : radius,
@@ -207,6 +221,22 @@ export function cursorPreviewPressure(
     return Math.min(1, pressure);
   }
   return HOVER_PRESSURE;
+}
+
+/**
+ * The REAL pen pressure the dynamic-size law reads (261209-ndg): the live
+ * pressure while the pen is pressed, otherwise 0 — a mouse/trackpad has no
+ * pen pressure, so the ring stays exactly the Size-set base.
+ */
+export function cursorSizePressure(
+  pointerType: string,
+  buttons: number,
+  pressure: number,
+): number {
+  if (pointerType === 'pen' && buttons > 0 && Number.isFinite(pressure) && pressure > 0) {
+    return Math.min(1, pressure);
+  }
+  return 0;
 }
 
 /**
