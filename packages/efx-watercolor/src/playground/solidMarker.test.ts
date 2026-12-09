@@ -25,11 +25,12 @@
 //      resize) carries or drops the bytes AND the markerContent flag;
 //      uploadWhole RE-DERIVES the flag from the uploaded bytes.
 //   6. Both write paths stamp the SAME raw gather alpha (body-, opacity- and
-//      smear-free): the direct path's dedicated bristleMarker stamp, and the
-//      layer path's third-attachment law channel through the merge's fourth
-//      pass (the strokeLayerMarkerFS union, no uEdgeFade/lateralWeight).
+//      smear-free) for EVERY bristle response (quick 261209-fze): the direct
+//      path's dedicated bristleMarker stamp, and the layer path's
+//      third-attachment law channel through the merge's fourth pass (the
+//      strokeLayerMarkerFS union, no uEdgeFade/lateralWeight).
 //   7. The display pick is per DRAW by content (markerContent, or a live
-//      bristle-solid layer), builds the surface programs lazily, binds unit
+//      bristle layer), builds the surface programs lazily, binds unit
 //      14 and uploads the Emboss gain; the boot asserts >= 16 texture units.
 //   8. The retired sheet-sticky boolean (`surfaceLaw`) appears nowhere in
 //      Engine.ts — not even in comments on the raw source.
@@ -754,9 +755,9 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     expectNotContains(fallback, 'this.drawView(this.layerFilm!, 1, rect);')
   })
 
-  it('the fourth merge pass is the strokeLayerMarkerFS union, opacity-free', () => {
+  it('the fourth merge pass is the shared strokeLayerMarkerFS union, opacity-free', () => {
     expectContains(ENGINE, 'this.programs.strokeLayerMarker = this.g.program(S.strokeLayerMarkerFS);')
-    const merge = sliceBetween(ENGINE, "const solidStroke = this.brush.id === 'bristle-solid';", 'this.markerContent = true;')
+    const merge = sliceBetween(ENGINE, 'const surfaceStroke = isBristleResponse(this.brush);', 'this.markerContent = true;')
     expectContains(merge, 'const k = this.programs.strokeLayerMarker;')
     expectContains(merge, 'gl.uniform1i(k.u.uMarkerS!, g.bindTex(0, this.marker.read.tex[0]!));')
     // 261208-ize: the law bind reads the motion mirror while a motion stroke
@@ -767,7 +768,7 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     // The opacity factor never enters the law: no uEdgeFade/lateralWeight bind.
     expectNotContains(merge, 'bindLayerAlpha')
     // The marker carries back to the read half beside the other copy-backs.
-    expectContains(ENGINE, 'if (solidStroke) g.blit(this.marker.write.views[0]!, rect.x0, rect.y0, this.marker.read.views[0]!, rect.x0, rect.y0, w, h);')
+    expectContains(ENGINE, 'if (surfaceStroke) g.blit(this.marker.write.views[0]!, rect.x0, rect.y0, this.marker.read.views[0]!, rect.x0, rect.y0, w, h);')
   })
 
   it('the merge shader is the union m_out = 1 − (1 − m_S)(1 − law), no fade', () => {
@@ -793,9 +794,9 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
     expectContains(ENGINE, "private surfacePrograms: Record<'surface' | 'surfaceLayer', Program> | null = null;")
   })
 
-  it('picks by content per DRAW — markerContent, or a live bristle-solid layer', () => {
+  it('picks by content per DRAW — markerContent, or a live bristle layer', () => {
     const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
-    expectContains(draw, 'const solidPick = this.markerContent || (layerLive && this.brush.id === \'bristle-solid\');')
+    expectContains(draw, 'const solidPick = this.markerContent || (layerLive && isBristleResponse(this.brush));')
     expectContains(
       draw,
       'let p = layerLive ? this.programs.displayLayer : this.programs.display;\n    if (solidPick) {\n      this.surfacePrograms ??= {\n        surface: this.g.program(S.displaySurfaceFS),\n        surfaceLayer: this.g.program(S.displaySurfaceLayerFS),\n      };\n      p = layerLive ? this.surfacePrograms.surfaceLayer : this.surfacePrograms.surface;\n    }',
@@ -821,7 +822,7 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
 
   it('binds uSolidLive and uLayerLaw on the layer surface arm only', () => {
     const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
-    expectContains(draw, "if (layerLive) gl.uniform1f(p.u.uSolidLive, this.brush.id === 'bristle-solid' ? 1 : 0);")
+    expectContains(draw, 'if (layerLive) gl.uniform1f(p.u.uSolidLive, isBristleResponse(this.brush) ? 1 : 0);')
     // 261208-ize: unit 15 reads the motion mirror while a motion stroke is
     // live — the exact target the commit's pass 4 binds.
     expectContains(draw, 'if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));')
@@ -1053,9 +1054,9 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     expect((ENGINE.match(/this\.gatherSurface \?\?=/g) ?? []).length).toBe(1)
   })
 
-  it('selects the surface consumers ONLY for the bristle-solid brush', () => {
-    // Brush-strict: the selection reads the brush, never the sheet marker.
-    expectContains(gatherProgram, "if (this.brush.id === 'bristle-solid') {")
+  it('selects the surface consumers for every bristle response', () => {
+    // Family-strict: the selection reads the brush family, never the sheet marker.
+    expectContains(gatherProgram, 'if (isBristleResponse(this.brush)) {')
     expect(gatherProgram.includes('markerContent'), 'never the sheet marker flag').toBe(false)
     expectContains(gatherProgram, 'this.gatherSurface ??= {')
     for (const alias of [
@@ -1066,7 +1067,7 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
       'S.bristleMarkerSurfaceFS',
     ]) expectContains(gatherProgram, alias)
     // Compiles before (and independently of) the feather-law branch.
-    expect(gatherProgram.indexOf("this.brush.id === 'bristle-solid'")).toBeLessThan(
+    expect(gatherProgram.indexOf('if (isBristleResponse(this.brush)) {')).toBeLessThan(
       gatherProgram.indexOf('if (!this.featherLawActive())'),
     )
   })
@@ -1103,5 +1104,19 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     expectNotContains(ENGINE, 'SOLID_TIP_ALPHA_LO')
     expectNotContains(ENGINE, 'SOLID_TIP_ASPECT,')
     expectNotContains(ENGINE, 'SOLID_TIP_USED_U,')
+  })
+
+  it('labels the direct deposit stamp and closes the solid-id gates', () => {
+    // The direct stamp (bristleInk) runs the ONE surface marker program for
+    // every bristle response — the SAME gather permutation the deposit ran.
+    const ink = sliceBetween(ENGINE, 'private bristleInk(', 'private bristleSnapshot(')
+    expectContains(ink, 'if (isBristleResponse(this.brush)) {')
+    // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
+    // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced
+    // them. solidFilm deliberately KEEPS the identity law [HEAD=1 EXPECT==1]:
+    // the pressure-free film and the fixed deposit reference are Bristle
+    // Solid's own.
+    expect((ENGINE.match(/this\.brush\.id === 'bristle-solid'/g) ?? []).length, 'no brush-id gate survives [HEAD=7 EXPECT==0]').toBe(0)
+    expect((ENGINE.match(/b\.id === 'bristle-solid'/g) ?? []).length, 'solidFilm keeps the identity law [HEAD=1 EXPECT==1]').toBe(1)
   })
 })

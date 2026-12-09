@@ -36,7 +36,7 @@
 //   3. Three programs: the dir write (RG16F per-texel travel vector),
 //      the film mirror (blurred cover / normalised relief / normalised
 //      law), the ink mirror (normalised blurred products).
-//   4. The engine: the motion gate (Solid Bristle only, row > 0), the
+//   4. The engine: the motion gate (every bristle response, row > 0), the
 //      reach in document texels (dose × SOLID_MOTION_REACH_RADII × the
 //      first-dab radius through dh), the lifecycle fields, the
 //      ensure/begin/refresh methods, and exactly the expected call
@@ -213,9 +213,11 @@ describe('the engine: gate, reach, lifecycle and the shared mirror', () => {
       ),
     ).toBe(true)
     const active = sliceBetween(ENGINE, 'private motionLayerActive()', 'private mlbReachTexels()')
+    // quick 261209-fze: the Motion row is live for EVERY bristle response —
+    // the family predicate gates it, not Solid Bristle alone; 0 stays off.
     expect(
       active.includes(
-        "return this.brush.id === 'bristle-solid' && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;",
+        'return isBristleResponse(this.brush) && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;',
       ),
     ).toBe(true)
     const reach = sliceBetween(ENGINE, 'private mlbReachTexels()', 'private ensureMotionMirror()')
