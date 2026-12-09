@@ -778,7 +778,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261208-h8g | Rename Blur row to Tip blur; Tip blur/Sampling/Motion blur sliders go linear over their bands (0..1000 / 0..5000 / 0..1000), exponential helpers retired (UAT approved) | 2026-12-08 | 16c17aca1 | [261208-h8g-rename-blur-row-to-tip-blur-and-switch-t](./quick/261208-h8g-rename-blur-row-to-tip-blur-and-switch-t/) |
 | 261208-hyo | Replace Sampling: along-arc multi-tap union (S1 union-7), no vertical squash, Sampling 0 byte-identical (UAT approved) | 2026-12-08 | f3271a8c0 | [261208-hyo-in-milestone-quick-milestone-v2-2-0-soli](./quick/261208-hyo-in-milestone-quick-milestone-v2-2-0-soli/) |
 | 261208-ize | Make Motion blur a real directional vector blur (Solid Bristle) | 2026-12-08 | 6473cf696 | [261208-ize-make-motion-blur-a-real-directional-blur](./quick/261208-ize-make-motion-blur-a-real-directional-blur/) |
-| 119 | Replace Solid Bristle 03 tip mask with the artist's new bristle crop (gen-bristle-solid-mask, rotate 0) | 2026-12-08 | e9c246420 | — |
+| 119 | Replace Solid Bristle 03 tip mask with the artist's new bristle crop (gen-bristle-solid-mask, rotate 0; re-imported 4×) — **Studio UAT APPROVED 2026-12-09** | 2026-12-08 | ad08ca4ef | — |
 
 ## Roadmap Evolution
 
