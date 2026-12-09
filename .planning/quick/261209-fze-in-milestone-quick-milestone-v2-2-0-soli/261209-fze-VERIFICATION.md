@@ -1,7 +1,7 @@
 ---
 phase: 261209-fze
 verified: 2026-12-09T11:12:09Z
-status: human_needed
+status: passed
 score: 7/7 must-haves verified
 covered_files: [".planning/quick/261209-fze-in-milestone-quick-milestone-v2-2-0-soli/261209-fze-PLAN.md", ".planning/quick/261209-fze-in-milestone-quick-milestone-v2-2-0-soli/261209-fze-SUMMARY.md", "packages/efx-watercolor/src/playground/Engine.ts", "packages/efx-watercolor/src/playground/engineTipIdentity.test.ts", "packages/efx-watercolor/src/playground/motionLayer.test.ts", "packages/efx-watercolor/src/playground/solidMarker.test.ts"]
 covered_digest: "v4:sha256:27e96e581eb2b502e1cf0327e9e500db335aa306301bffad049258e491efe8b2"
@@ -11,26 +11,31 @@ human_verification:
   - test: "Studio: one stroke with EACH of the eight Medium bristle responses — Gouache Round, Acrylic brush, Impasto soft, Impasto hard, Chalk, Fiber soft, Solid Bristle, Pen 1B"
     expected: "Each brush paints; each carries its own character (chalk stays chalk, impasto stays impasto, fibers stay streaked, pen fine, round springy, acrylic even)"
     why_human: "Live Studio rendering with each preset's own landing bag (Engine.ts never reads preset .defaults) and visual character judgment are the artist's; the harness captures prove routing liveness, not live per-preset look"
+    result: "APPROVED by the artist in Studio on 2026-12-09 (combined fze+hck final state; the Pen 1B leg was superseded by quick 261209-hck — pen keeps its own fast path by artist decision and painted identical to its shipped look)"
   - test: "Studio: raise Tip blur and Sampling on each preset that binds a tip mask (Impasto soft, Impasto hard, Chalk, Fiber soft, Solid Bristle); observe the textured tip"
     expected: "Tip blur / Sampling visibly change the textured tip on every masked preset; inert by identity on the untextured presets (Gouache Round, Acrylic brush, Pen 1B — no mask bound)"
     why_human: "The live per-row response in the Studio is a visual behavior; the plan explicitly defers the live tip rows to UAT (the contact-sheet bag runs fixed rows)"
+    result: "APPROVED by the artist in Studio on 2026-12-09 — the rows respond on every surface response through the shared sampler; Pen 1B rows inert by its exclusion (261209-hck)"
   - test: "Studio: raise Motion blur above 0 on each of the eight responses"
     expected: "The directional motion layer engages and blurs the live stroke for every bristle response; 0 keeps the shipped bytes"
     why_human: "Live directional-layer behavior at stroke time is visual; code wiring is pinned but the visible response needs the artist"
+    result: "APPROVED by the artist in Studio on 2026-12-09 — the directional layer engages on the seven surface responses; Pen 1B keeps its pre-share path (261209-hck)"
   - test: "Studio: raise the Emboss row on presets that sit at 0 (Fiber soft, Pen 1B) and compare relief against Solid Bristle at its fixed reference"
     expected: "Surface relief responds per preset on its own Emboss amplitude (each preset's Emboss row is its own surface amplitude); Fiber soft / Pen relief light stays off at 0 until raised"
     why_human: "Relief lighting is a visual judgment under the artist's paint-light defaults"
+    result: "APPROVED by the artist in Studio on 2026-12-09 — relief follows each surface response's own Emboss amplitude; Fiber soft sits at 0 until raised"
   - test: "Studio: paint Solid Bristle and the three study crops and compare with the approved look"
     expected: "Solid Bristle and its three study crops paint exactly as approved (byte-identity was proven pre/post at the engine level)"
     why_human: "Visual approval of the shipped Solid Bristle look is the artist's; the engine-level sha-match already proves the crops' law is untouched"
+    result: "APPROVED by the artist in Studio on 2026-12-09 — Solid Bristle and the three study crops paint exactly as approved"
 ---
 
 # Quick 261209-fze: Every Medium Bristle Response Through the Shared Engine — Verification Report
 
 **Phase Goal:** Route every bristle-brush response of the Medium tool (BRISTLE_RESPONSE_IDS: bristle-round, bristle-acrylic, bristle-impasto-soft, bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid, pen) through the ONE Solid Bristle engine — the surface gather, the three live tip rows (Tip blur / Sampling / Motion blur) and the study crops — while each brush keeps its OWN laws/params from its preset, Bristle Solid stays byte-identical, the gather law is never forked, and the artist's live Studio UAT remains PENDING.
 **Verified:** 2026-12-09T11:12:09Z
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Status:** passed — Studio UAT APPROVED by the artist on 2026-12-09 (combined fze+hck final state)
+**Re-verification:** No — initial automated verification. The report body is the fze-state snapshot; the artist-approved follow-up quick 261209-hck then took Pen 1B back out of the surface routing (six predicates switched to the derived `isSurfaceBristleResponse`; pen byte-identical to its shipped pre-share look, bake 164 ms). Every truth below still holds for the seven surface responses; read "every bristle response" in the body as "every surface bristle response (BRISTLE_RESPONSE_IDS minus Pen 1B)" per that approved follow-up.
 
 ## Goal Achievement
 
@@ -163,7 +168,7 @@ No orphaned requirements (the quick declares its own id; no REQUIREMENTS.md phas
 
 ## Gaps Summary
 
-**No automated gaps found.** All seven must-have truths, all five artifacts and all five key links verify against the actual codebase: the six predicates are keyed on `isBristleResponse` exactly as planned, `solidFilm` alone keeps the Solid Bristle identity law (counts 0 and 1 proven against the base commit's 7 and 1), the law files are byte-identical to base `4f9373ab8`, the identity/difference/determinism gates reproduce on the on-disk harness captures, the measured cost table and the artist's ACCEPT record are in the SUMMARY, and no new UI or app file changed. The Studio UAT is PENDING by design — status is `human_needed`, never `passed`, until the artist runs the five live rows above. The post-UAT follow-up (record the shared-engine rule in the `efx-studio-paint` skill) is documented in the SUMMARY and deferred until that approval.
+**No automated gaps found.** All seven must-have truths, all five artifacts and all five key links verify against the actual codebase: the six predicates are keyed on the family predicate exactly as planned at this snapshot, `solidFilm` alone keeps the Solid Bristle identity law (counts 0 and 1 proven against the base commit's 7 and 1), the law files are byte-identical to base `4f9373ab8`, the identity/difference/determinism gates reproduce on the on-disk harness captures, the measured cost table and the artist's ACCEPT record are in the SUMMARY, and no new UI or app file changed. **The Studio UAT was APPROVED by the artist on 2026-12-09** — status is `passed` for the combined fze+hck final state (the Pen 1B leg was superseded by quick 261209-hck, itself byte-identity proven). The post-UAT follow-up (record the shared-engine rule in the `efx-studio-paint` skill) was completed on approval and now lives in the skill WITH the Pen 1B exception.
 
 ---
 

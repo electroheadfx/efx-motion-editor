@@ -218,23 +218,23 @@ Interpretation: Bristle Solid already ran the surface machinery pre, so its +7 m
 - **Spatter** remains a Watercolor response (see scope note); no Watercolor path changed — the neutral control's digests are identical pre/post.
 - **No UI change exists or was needed:** RightPanelLightTab already renders Tip blur / Sampling / Motion blur for every `brush` tool; RightPanelSettingsTab already shows MediumSettingsPanel for every Medium response.
 
-## Studio UAT — PENDING (human_needed)
+## Studio UAT — APPROVED (2026-12-09, artist-side)
 
-NOT executed, NOT passed in this quick. The artist's live Studio session must run these rows before the quick is visually complete; the built dist is in place for a fresh app build.
+Judged live in Studio and approved by the artist on 2026-12-09, on the COMBINED final state of this quick and its follow-up 261209-hck (which took Pen 1B back out of the shared surface routing by artist decision — fine-edge identity + measured +40 % bake it does not need; pen byte-identical to its shipped pre-share look). The row set below was judged with that final routing: the seven surface bristle responses share the engine; Pen 1B keeps its own fast path.
 
 | # | UAT row | Status |
 |---|---|---|
-| 1 | One stroke with EACH of the eight Medium bristle responses: Gouache Round, Acrylic brush, Impasto soft, Impasto hard, Chalk, Fiber soft, Solid Bristle, Pen 1B | PENDING (human_needed) |
-| 2 | Each responds to Tip blur / Sampling where its preset binds a tip mask, and to Motion blur on every response | PENDING (human_needed) |
-| 3 | Each keeps its own character — chalk stays chalk, impasto stays impasto, fibers stay streaked, pen fine, round springy, acrylic even | PENDING (human_needed) |
-| 4 | The surface relief responds per preset on its own Emboss amplitude (Fiber soft / Pen at 0 until raised) | PENDING (human_needed) |
-| 5 | Solid Bristle and the three study crops still paint exactly as approved | PENDING (human_needed) |
+| 1 | One stroke with EACH of the eight Medium bristle responses: Gouache Round, Acrylic brush, Impasto soft, Impasto hard, Chalk, Fiber soft, Solid Bristle, Pen 1B | PASS — approved 2026-12-09 (Pen 1B on its fast path per 261209-hck) |
+| 2 | Each responds to Tip blur / Sampling where its preset binds a tip mask, and to Motion blur on every response | PASS — approved 2026-12-09 (surface responses; Pen 1B rows inert by its exclusion) |
+| 3 | Each keeps its own character — chalk stays chalk, impasto stays impasto, fibers stay streaked, pen fine, round springy, acrylic even | PASS — approved 2026-12-09 |
+| 4 | The surface relief responds per preset on its own Emboss amplitude (Fiber soft / Pen at 0 until raised) | PASS — approved 2026-12-09 |
+| 5 | Solid Bristle and the three study crops still paint exactly as approved | PASS — approved 2026-12-09 |
 
 Known and intended during UAT: tip rows inert on the untextured presets; each preset's Emboss row is its own surface amplitude (Fiber soft and Pen at 0).
 
 ## Post-UAT follow-up
 
-- Once the artist approves the Studio UAT, **record the shared-engine rule in the `efx-studio-paint` skill**: every Medium bristle response (BRISTLE_RESPONSE_IDS, Pen 1B included, Spatter excluded) paints through the ONE surface gather / stroke-anchored tip sampler / per-texel marker / surface display / Motion gate; routing is `isBristleResponse`, `solidFilm` alone keeps the Solid Bristle identity law, and per-brush identity comes from BRUSH_PRESETS. This skill update is explicitly deferred until approval.
+- **DONE (2026-12-09):** the shared-engine rule is recorded in the `efx-studio-paint` skill WITH the Pen 1B exception — the seven surface bristle responses (BRISTLE_RESPONSE_IDS minus Pen 1B) paint through the ONE surface gather / stroke-anchored tip sampler / per-texel marker / surface display / Motion gate; routing is `isSurfaceBristleResponse` (derived from `isBristleResponse` by subtraction); `solidFilm` alone keeps the Solid Bristle identity law; per-brush identity comes from BRUSH_PRESETS; Pen 1B keeps its own fast path (artist: fine-edge identity + measured +40 % bake it does not need).
 
 ## Task commits
 

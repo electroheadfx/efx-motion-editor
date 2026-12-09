@@ -210,19 +210,19 @@ Cost-return gate passes within ±30 ms: pen is back in its fze-pre class (164 vs
 
 The brief listed `engineTipIdentity.test.ts` among "the files that pin those six strings"; in fact none of its pins reference any of the six switched strings. Its only nearby pin is the `uTipStudyRibbon` bind (line 114), which this quick explicitly leaves unchanged (`isStudyTipTexture`-keyed, as fze shipped it), so the file is byte-identical and guarded by the focused suite instead. The new exclusion pin lives in `brushes.test.ts` beside the existing closed-set membership tests (helper-level law, same module).
 
-## Studio UAT — PENDING (human_needed)
+## Studio UAT — APPROVED (2026-12-09, artist-side)
 
-NOT executed, NOT passed in this quick. The artist's live Studio session must run these rows before the quick is visually complete; the built dist is in place for a fresh app build.
+Judged live in Studio and approved by the artist on 2026-12-09, together with the parent quick 261209-fze (the artist's verdict is recorded here, never claimed by the automated gates).
 
 | # | UAT row | Status |
 |---|---|---|
-| 1 | One Pen 1B stroke is fast and identical to yesterday's pen (the pre-share look) | PENDING (human_needed) |
-| 2 | The other seven responses still respond to Tip blur / Sampling / Motion blur and the surface relief | PENDING (human_needed) |
-| 3 | Each keeps its own character — chalk stays chalk, impasto stays impasto, fibers stay streaked, round springy, acrylic even, solid as approved | PENDING (human_needed) |
+| 1 | One Pen 1B stroke is fast and identical to yesterday's pen (the pre-share look) | PASS — approved 2026-12-09 |
+| 2 | The other seven responses still respond to Tip blur / Sampling / Motion blur and the surface relief | PASS — approved 2026-12-09 |
+| 3 | Each keeps its own character — chalk stays chalk, impasto stays impasto, fibers stay streaked, round springy, acrylic even, solid as approved | PASS — approved 2026-12-09 |
 
 ## Post-UAT follow-up
 
-- Once the artist approves the Studio UAT, **record the shared-engine rule in the `efx-studio-paint` skill WITH the Pen 1B exception**: every Medium bristle response carries the bristle carrier, but only the seven surface bristle responses (BRISTLE_RESPONSE_IDS minus Pen 1B) paint through the shared surface gather / marker / display / motion gates; Pen 1B keeps its own fast path (artist: fine-edge identity + measured +40 % bake it does not need). Routing is `isSurfaceBristleResponse`, derived from `isBristleResponse` by subtraction. This skill update is explicitly deferred until approval.
+- **DONE (2026-12-09):** the shared-engine rule is recorded in the `efx-studio-paint` skill WITH the Pen 1B exception — every Medium bristle response carries the bristle carrier, but only the seven surface bristle responses (BRISTLE_RESPONSE_IDS minus Pen 1B) paint through the shared surface gather / marker / display / motion gates; Pen 1B keeps its own fast path (artist: fine-edge identity + measured +40 % bake it does not need). Routing is `isSurfaceBristleResponse`, derived from `isBristleResponse` by subtraction.
 
 ## Task commits
 
