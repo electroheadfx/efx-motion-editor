@@ -213,11 +213,12 @@ describe('the engine: gate, reach, lifecycle and the shared mirror', () => {
       ),
     ).toBe(true)
     const active = sliceBetween(ENGINE, 'private motionLayerActive()', 'private mlbReachTexels()')
-    // quick 261209-fze: the Motion row is live for EVERY bristle response —
-    // the family predicate gates it, not Solid Bristle alone; 0 stays off.
+    // quick 261209-hck: the Motion row is live for every SURFACE bristle
+    // response (Pen 1B is excluded by artist decision 2026-12-09) — the
+    // surface set gates it, not Solid Bristle alone; 0 stays off.
     expect(
       active.includes(
-        'return isBristleResponse(this.brush) && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;',
+        'return isSurfaceBristleResponse(this.brush) && clamp(this.solidTuning.tipMotionBlur, 0, 1000) > 0;',
       ),
     ).toBe(true)
     const reach = sliceBetween(ENGINE, 'private mlbReachTexels()', 'private ensureMotionMirror()')

@@ -33,6 +33,7 @@ interface GroupHelpers {
   brushGroupLabels?: Readonly<Record<MediumIdLike, string>>
   brushGroupOf?: (preset: BrushPreset) => MediumIdLike
   brushSections?: (presets: BrushPreset[]) => BrushSection[]
+  isSurfaceBristleResponse?: (b: { id: string; textureId?: string | null }) => boolean
 }
 
 const helpers = brushesModule as unknown as GroupHelpers
@@ -53,6 +54,11 @@ function groupLabels(): Readonly<Record<MediumIdLike, string>> {
 function groupOf(preset: BrushPreset): MediumIdLike {
   expect(typeof helpers.brushGroupOf, 'brushGroupOf must be exported').toBe('function')
   return helpers.brushGroupOf!(preset)
+}
+
+function surfaceResponse(): (b: { id: string; textureId?: string | null }) => boolean {
+  expect(typeof helpers.isSurfaceBristleResponse, 'isSurfaceBristleResponse must be exported').toBe('function')
+  return helpers.isSurfaceBristleResponse!
 }
 
 function sectionsOf(presets: BrushPreset[]): BrushSection[] {
@@ -378,6 +384,20 @@ describe('the bristle response predicate (64-21, D-27 revised post-UAT)', () => 
     // The explicit list is a MEMBERSHIP test, never a group predicate: an
     // unknown `bristle-` prefix must not sneak into the engine path.
     expect(isBristleResponse({ id: 'bristle-unknown' })).toBe(false)
+  })
+
+  it('routes the surface engine for the seven bristle-* responses but not Pen 1B (261209-hck)', () => {
+    // quick 261209-hck: the SURFACE routing set is BRISTLE_RESPONSE_IDS minus
+    // `pen` (artist decision 2026-12-09) — a closed membership set, never a
+    // prefix predicate. Pen STAYS a bristle response: the carrier, physics,
+    // relief and edge layer keep the family predicate.
+    for (const id of ['bristle-round', 'bristle-acrylic', 'bristle-impasto-soft', 'bristle-impasto-hard', 'bristle-chalk', 'bristle-fiber-soft', 'bristle-solid']) {
+      expect(isBristleResponse({ id }), `${id} stays a bristle response`).toBe(true)
+      expect(surfaceResponse()({ id }), `${id} runs the shared surface routing`).toBe(true)
+    }
+    expect(isBristleResponse({ id: 'pen' }), 'Pen 1B stays a bristle response (carrier/physics/relief/edge layer)').toBe(true)
+    expect(surfaceResponse()({ id: 'pen' }), 'Pen 1B is OUT of the shared surface routing (artist decision 2026-12-09: fine-edge identity + measured +40 % bake)').toBe(false)
+    expect(surfaceResponse()({ id: 'bristle-unknown' }), 'still a closed membership set, never a prefix predicate').toBe(false)
   })
 })
 
