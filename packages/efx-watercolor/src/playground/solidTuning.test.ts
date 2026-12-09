@@ -16,6 +16,12 @@
 //      a real change and redraws only then — a 60 fps caller proposing the
 //      same bag is free. DEFAULT_SOLID_TUNING is never mutated; it stays the
 //      recoverable defaults bag for the later bake (D-7).
+//   4. The 261209-ndg Pressure size law: solidPressureFactor is gated to the
+//      'bristle-solid' response id and returns exactly 1 at amount 0 and for
+//      every other id; otherwise 1 − (amount/100)·(1 − clamp01(pressure)).
+//      Engine.brushRadius multiplies by it LAST, so full pressure always
+//      paints the Size-set base; the preset exponent, the conc gate and every
+//      other response stay untouched (byte-identical at the shipped default).
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -27,6 +33,7 @@ import { describe, expect, it } from 'vitest'
 import * as bristleModule from './bristles'
 import * as shadersModule from './shaders'
 import { WatercolorEngine } from './Engine'
+import { BRUSH_PRESETS, buildBrush, type Brush } from './brushes'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -44,6 +51,7 @@ interface SolidTuningShape {
   tipBlur: number
   tipSample: number
   tipMotionBlur: number
+  pressureSize: number
 }
 
 interface SolidTuningBand {
@@ -69,6 +77,8 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_TIP_BLUR_MAX?: number
   SOLID_TIP_SAMPLE_MAX?: number
   SOLID_TIP_MOTION_BLUR_MAX?: number
+  SOLID_PRESSURE_SIZE?: number
+  solidPressureFactor?: (brushId: string, amount: number, pressure: number) => number
 }
 
 const SHADERS = shadersModule as unknown as {
@@ -81,9 +91,9 @@ const SHADERS = shadersModule as unknown as {
   BRISTLE_GATHER_SURFACE?: string
 }
 
-/** The tuning keys: the quick's ten scope keys (D-3) plus the artist's three
+/** The tuning keys: the quick's ten scope keys (D-3), the artist's three
  *  Render-tab sampler rows (2026-12-07; 2026-12-08 Blur is back as the tip
- *  PRE-FILTER), sorted. */
+ *  PRE-FILTER) and the 261209-ndg Pressure size row — fourteen keys, sorted. */
 const TUNING_KEYS = [
   'alphaHi',
   'alphaLo',
@@ -93,6 +103,7 @@ const TUNING_KEYS = [
   'filmScale',
   'gloss',
   'paperDepth',
+  'pressureSize',
   'reliefUnits',
   'shadeLift',
   'tipBlur',
@@ -115,6 +126,7 @@ const SHIPPED_DEFAULTS: SolidTuningShape = {
   tipBlur: 0,
   tipSample: 0,
   tipMotionBlur: 0,
+  pressureSize: 0,
 }
 
 /** The exact band table (D-4): one source for the panel and both clamp sites. */
@@ -138,6 +150,9 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   tipBlur: { min: 0, max: 1000, step: 1, precision: 0 },
   tipSample: { min: 0, max: 10000, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: 1000, step: 1, precision: 0 },
+  // 261209-ndg: the artist's Pressure size row — percent of the full-pressure
+  // footprint lost as pressure falls to 0; 0 sits at the minimum (shipped).
+  pressureSize: { min: 0, max: 100, step: 1, precision: 0 },
 }
 
 /** Comment-free Engine source for the structural pins. */
@@ -157,7 +172,7 @@ const neutralSources = (): string[] => [SHADERS.displayFS ?? '', SHADERS.display
 // ---------------------------------------------------------------------------
 
 describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
-  it('DEFAULT_SOLID_TUNING exposes exactly the twelve keys with the shipped values', () => {
+  it('DEFAULT_SOLID_TUNING exposes exactly the fourteen keys with the shipped values', () => {
     const defaults = BRISTLES.DEFAULT_SOLID_TUNING ?? ({} as SolidTuningShape)
     expect(Object.keys(defaults).sort()).toEqual([...TUNING_KEYS].sort())
     expect(defaults).toEqual(SHIPPED_DEFAULTS)
@@ -177,6 +192,7 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
     expect(defaults.bodyGrain).toBe(BRISTLES.SOLID_BODY_GRAIN)
     expect(defaults.alphaLo).toBe(BRISTLES.SOLID_TIP_ALPHA_LO)
     expect(defaults.alphaHi).toBe(BRISTLES.SOLID_TIP_ALPHA_HI)
+    expect(defaults.pressureSize, 'the Pressure size default').toBe(BRISTLES.SOLID_PRESSURE_SIZE)
   })
 
   it('SOLID_TUNING_BANDS covers the same keys, min <= default < max, alpha bands disjoint', () => {
@@ -201,6 +217,150 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
 
   it('pins the exact shipped band table', () => {
     expect(BRISTLES.SOLID_TUNING_BANDS).toEqual(SHIPPED_BANDS)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 1b. The Pressure size law (quick 261209-ndg): ONE exported factor, gated to
+//     bristle-solid, multiplied into Engine.brushRadius LAST. Full pressure
+//     always paints the Size-set base; the taper is linear below it; the
+//     shipped default 0 returns exactly 1 (byte-identical) and every other
+//     response id is inert, so no preset exponent is double-counted.
+// ---------------------------------------------------------------------------
+
+/** The footprint literal's sizeMult at the harness seed params.size 0.5:
+ *  3^((0.5 − 0.5)·2) = 1 (scripting is false on a prototype-created engine). */
+const SIZE_MULT_AT_HALF = 1
+
+interface EngineRadiusHarness {
+  params: { size: number }
+  brush: Brush
+  solidTuning: SolidTuningShape
+  redraw(): void
+  setSolidTuning(next: Partial<SolidTuningShape>): void
+  brushRadius(pr: number, speed: number, widthFactor?: number): number
+}
+
+/** A prototype-created engine (the engineTraceSpacing precedent): the radius
+ *  law reads params.size and the brush, the new factor reads the tuning bag,
+ *  and the setter needs the redraw seam. */
+function makeRadiusEngine(
+  brush: Brush,
+): { engine: EngineRadiusHarness; redraws: () => number } {
+  let redraws = 0
+  const engine = Object.create(WatercolorEngine.prototype) as unknown as EngineRadiusHarness
+  engine.params = { size: 0.5 }
+  engine.brush = brush
+  engine.solidTuning = { ...(BRISTLES.DEFAULT_SOLID_TUNING ?? ({} as SolidTuningShape)) }
+  engine.redraw = () => { redraws += 1 }
+  return { engine, redraws: () => redraws }
+}
+
+/** The built brush of a named preset (thrown on a rename, never a silent skip). */
+function presetBrush(id: string): Brush {
+  const preset = BRUSH_PRESETS.find((p) => p.id === id)
+  if (!preset) throw new Error(`brush preset not found: ${id}`)
+  return buildBrush(preset)
+}
+
+describe('the Pressure size law (quick 261209-ndg)', () => {
+  const factor = () => {
+    const f = BRISTLES.solidPressureFactor
+    expect(typeof f, 'solidPressureFactor is exported from bristles.ts').toBe('function')
+    return f!
+  }
+
+  it('is exactly 1 at the shipped default for any pressure — byte-identical', () => {
+    const f = factor()
+    expect(BRISTLES.SOLID_PRESSURE_SIZE, 'the shipped default is 0').toBe(0)
+    for (const pressure of [0, 0.4, 1]) {
+      expect(f('bristle-solid', SHIPPED_DEFAULTS.pressureSize, pressure)).toBe(1)
+    }
+  })
+
+  it('tapers linearly: 50 keeps 50 % at 0, 70 % at 0.4 and the exact base at 1', () => {
+    const f = factor()
+    expect(f('bristle-solid', 50, 0)).toBeCloseTo(0.5, 12)
+    expect(f('bristle-solid', 50, 0.4)).toBeCloseTo(0.7, 12)
+    // Full pressure always paints the Size-set base — exactly 1, not close.
+    expect(f('bristle-solid', 50, 1)).toBe(1)
+    // amount 100 at 0.4: 1 − 1·(1 − 0.4).
+    expect(f('bristle-solid', 100, 0.4)).toBeCloseTo(0.4, 12)
+  })
+
+  it('is inert for every other response id — their own exponent owns the taper', () => {
+    const f = factor()
+    for (const id of [
+      'round',
+      'bristle-round',
+      'bristle-acrylic',
+      'bristle-impasto-soft',
+      'bristle-chalk',
+      'bristle-fiber-soft',
+      'pen',
+    ]) {
+      expect(f(id, 100, 0.4), `${id} must never double-count pressure`).toBe(1)
+    }
+  })
+
+  it('clamps out-of-band and non-finite inputs', () => {
+    const f = factor()
+    // 150 reads as the amount-100 ceiling; −5 and NaN read as amount 0.
+    expect(f('bristle-solid', 150, 0.4)).toBeCloseTo(f('bristle-solid', 100, 0.4), 12)
+    expect(f('bristle-solid', -5, 0.4)).toBe(1)
+    expect(f('bristle-solid', Number.NaN, 0.4)).toBe(1)
+    // A non-finite pressure reads as pressure 0 — the full taper.
+    expect(f('bristle-solid', 50, Number.NaN)).toBeCloseTo(0.5, 12)
+  })
+
+  it('v = 0 leaves the engine footprint byte-identical (the shipped literal)', () => {
+    const b = presetBrush('bristle-solid')
+    const { engine } = makeRadiusEngine(b)
+    // The preset exponent is 0 → size[1] at every pressure.
+    const shipped = b.size[1] * SIZE_MULT_AT_HALF * 0.8
+    expect(engine.brushRadius(0, 0, 1)).toBeCloseTo(shipped, 10)
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped, 10)
+  })
+
+  it('v = 50 through the REAL setter: 0.7× at pressure 0.4, the base at full pressure', () => {
+    const b = presetBrush('bristle-solid')
+    const { engine } = makeRadiusEngine(b)
+    const shipped = b.size[1] * SIZE_MULT_AT_HALF * 0.8
+    engine.setSolidTuning({ pressureSize: 50 })
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped * 0.7, 10)
+    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(shipped, 10)
+  })
+
+  it('the band loop auto-covers pressureSize: clamp 150 to 100, one redraw, no-op on same value', () => {
+    const { engine, redraws } = makeRadiusEngine(presetBrush('bristle-solid'))
+    engine.setSolidTuning({ pressureSize: 150 })
+    expect(engine.solidTuning.pressureSize).toBe(100)
+    expect(redraws(), 'a real change repaints once').toBe(1)
+    engine.setSolidTuning({ pressureSize: 100 })
+    expect(redraws(), 'a same-value proposal is a no-op').toBe(1)
+  })
+
+  it('stays inert on another brush: bristle-round keeps its own exponent literal at v = 100', () => {
+    const b = presetBrush('bristle-round')
+    const { engine } = makeRadiusEngine(b)
+    engine.setSolidTuning({ pressureSize: 100 })
+    const expected =
+      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(0.4, b.pressureSize)) *
+      SIZE_MULT_AT_HALF *
+      0.8
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(expected, 10)
+  })
+
+  it('pins the engine call site and the untouched conc gate', () => {
+    expect(
+      ENGINE.includes('solidPressureFactor(b.id, this.solidTuning.pressureSize, pr)'),
+      'brushRadius multiplies by the ONE factor last',
+    ).toBe(true)
+    // Regression guard: the Solid Bristle paint (the conc gate) is untouched.
+    expect(
+      ENGINE.includes('solidFilm ? 1 : 0.4 + 0.6 * pr'),
+      'the conc gate must stay byte-identical',
+    ).toBe(true)
   })
 })
 

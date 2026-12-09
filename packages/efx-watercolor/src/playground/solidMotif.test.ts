@@ -37,9 +37,11 @@
 //      samplers keep their seeded phase and the Fibers displacement keeps
 //      uDisplaceSeed.
 //   5. BRUSH_PRESETS' bristle-solid pins pressureSize 0, speedThin 0,
-//      pressureLink 0 and speedLink 0 — the footprint and contact gate
-//      already ignore pressure/speed; the conc gate completes the
-//      invariance.
+//      pressureLink 0 and speedLink 0 — the preset footprint and contact gate
+//      stay pressure/speed-free and the conc gate completes the invariance.
+//      The 261209-ndg Pressure size row is a separate Solid-Bristle-only
+//      footprint factor on the tuning bag (default 0 keeps this preset's
+//      paint byte-identical) — never a preset exponent.
 //
 //  Same source-pin style as relief.test.ts / solidMarker.test.ts: vitest
 //  has no WebGL2, so the law is pinned at the source. What the paint LOOKS
@@ -244,12 +246,14 @@ describe('the surface sampler phase is a pure function of the stroke frame (2612
 // 5. The response context the conc gate completes
 // ---------------------------------------------------------------------------
 
-describe('bristle-solid already ignores pressure and speed elsewhere (261206-q3u)', () => {
+describe('the bristle-solid preset keeps its pressure-free footprint (261206-q3u)', () => {
   it('pins the pressure/speed-invariant footprint and contact gate', () => {
     const preset = BRUSH_PRESETS.find(p => p.id === 'bristle-solid')
     expect(preset, 'bristle-solid preset exists').toBeDefined()
-    // Fixed size and constant contact; the conc gate is the last pressure
-    // path, so one stroke at any recorded pressure deposits the same ink.
+    // Fixed size and constant contact; the conc gate completes the invariance.
+    // The 261209-ndg taper is the Render tab's SEPARATE footprint factor on
+    // the tuning bag — the preset exponent stays 0, so this preset alone
+    // paints one footprint at every recorded pressure.
     expect(preset?.pressureSize, 'pressureSize').toBe(0)
     expect(preset?.speedThin, 'speedThin').toBe(0)
     expect(preset?.pressureLink, 'pressureLink').toBe(0)
