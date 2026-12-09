@@ -77,7 +77,10 @@ coverage:
     human_judgment: false
   - id: D2
     description: "Studio visual UAT of the directional motion blur with the artist's text tip and Wootha, judged against the contact-sheet reference"
-    verification: []
+    verification:
+      - kind: human
+        ref: "Artist Studio UAT — APPROVED 2026-12-09"
+        status: pass
     human_judgment: true
     rationale: "Whether the live smear reads as a real camera-shutter directional blur along the stroke — and that Motion 0 matches the shipped build — is the artist's live Studio call; vitest has no WebGL2 and screenshots cannot carry that judgment."
 
@@ -213,14 +216,14 @@ Measured from the plan ledger: `plan_head_before` 5953f34d7 → `plan_head_after
 
 None.
 
-## Studio UAT — PENDING (human_needed, artist-side)
+## Studio UAT — APPROVED (2026-12-09, artist-side)
 
-Not yet judged; never claimed as passed here.
+Judged live in Studio and approved by the artist on 2026-12-09.
 
-- [ ] Text tip + Wootha, vertical / horizontal / diagonal / curved strokes: Motion 1000 reads as a real camera-shutter directional blur along the stroke, not a uniform smear or a glyph-preserving ghost.
-- [ ] Motion 0: the painted motif is unchanged from the shipped build.
-- [ ] Live row changes re-blur the already-painted stroke (live = committed).
-- [ ] Motion + Sampling compose; Edge blur is superseded while motion is live (confirm expected).
+- [x] Text tip + Wootha, vertical / horizontal / diagonal / curved strokes: Motion 1000 reads as a real camera-shutter directional blur along the stroke, not a uniform smear or a glyph-preserving ghost.
+- [x] Motion 0: the painted motif is unchanged from the shipped build.
+- [x] Live row changes re-blur the already-painted stroke (live = committed).
+- [x] Motion + Sampling compose; Edge blur is superseded while motion is live (confirm expected).
 
 The local package dist was rebuilt so a fresh app build picks up the law.
 
@@ -240,10 +243,10 @@ None — no new uniform, sampler, texture unit or endpoint beyond the mirror tar
 ---
 *Quick: 261208-ize (in-milestone, v2.2.0 Solid Bristle)*
 *Completed: 2026-12-08*
-*Status: complete — Studio UAT pending (artist-side)*
+*Status: complete — Studio UAT APPROVED 2026-12-09 (artist-side)*
 
 ## Self-Check: PASSED
 
-- SUMMARY file exists at the plan's output path and carries `human_needed`.
+- SUMMARY file exists at the plan's output path; Studio UAT approved 2026-12-09.
 - All 7 commits (b88dac9a0, 6398e10ed, 2273ce138, 1c0d5e5ca, bd27afa5d, 44c38c23e, 6473cf696) are ancestors of HEAD.
 - Temp mask absent; `git status --porcelain -- app/src/assets/brush-tips` empty; modified law/source files committed, tree carries only the pre-existing modified PLAN.md and the untracked SUMMARY (docs commit left to the orchestrator).
