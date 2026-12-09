@@ -47,6 +47,7 @@ import {
   gatherSoftness,
   LAST_TOUCH_DRY_SECONDS,
   makeBristles,
+  solidPressureFactor,
 } from './bristles';
 import { f32ToF16, fromHalf } from './half';
 // 64-26 (CR-03): the ping-pong carry law and its state machine, proven on the
@@ -3542,7 +3543,17 @@ export class WatercolorEngine {
     const b = this.brush;
     const t = Math.pow(clamp(pr, 0, 1), b.pressureSize);
     // preset sizes describe the full footprint; 0.8 keeps a hard-pressed stroke on a desktop screen sane
-    return (b.size[0] + (b.size[1] - b.size[0]) * t) * clamp(1 - speed * b.speedThin, 0.4, 1) * this.sizeMult(widthFactor) * 0.8;
+    // 261209-ndg: the Solid Bristle Pressure size taper multiplies LAST — the
+    // expression above is the full-pressure base and the factor is exactly 1
+    // for every other response id (their own pressureSize exponent owns their
+    // taper), so no response double-counts.
+    return (
+      (b.size[0] + (b.size[1] - b.size[0]) * t) *
+      clamp(1 - speed * b.speedThin, 0.4, 1) *
+      this.sizeMult(widthFactor) *
+      0.8 *
+      solidPressureFactor(b.id, this.solidTuning.pressureSize, pr)
+    );
   }
 
   /** Tip angle for the next dab, in the document frame. */

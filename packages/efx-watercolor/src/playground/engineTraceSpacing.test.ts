@@ -30,6 +30,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SOLID_TUNING, type SolidTuning } from './bristles'
 import { BRUSH_PRESETS, buildBrush, type Brush, type BrushPreset } from './brushes'
 import { WatercolorEngine } from './Engine'
 
@@ -134,6 +135,9 @@ interface EngineInternals {
   // leaving `stroke` unset makes it false, so a hand-seeded engine is a
   // pointer-shaped (non-scripted) one.
   scriptScale: number
+  // 261209-ndg: brushRadius() reads the Solid Bristle Pressure size taper
+  // (a class field on the real engine, skipped by Object.create).
+  solidTuning: SolidTuning
   lastDir: [number, number]
   lastAngle: number
   recordedDabs: RecordedDab[]
@@ -170,6 +174,7 @@ function makeEngine(sizeScale: number, brush: Brush): EngineInternals {
   engine.params = { size: sizeScale }
   engine.brush = brush
   engine.scriptScale = 1
+  engine.solidTuning = { ...DEFAULT_SOLID_TUNING }
   engine.lastDir = [1, 0]
   engine.lastAngle = 0
   engine.recordedDabs = []
