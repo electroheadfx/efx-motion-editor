@@ -410,7 +410,7 @@ reduce the sheen alone only through the spec constants. UAT approved live
 </emboss-law>
 
 <solid-bristle-law>
-## Solid Bristle — the Medium response (shipped 2026-12-07/08)
+## Solid Bristle — the Medium response (shipped 2026-12-07/08; shared engine since 2026-12-09)
 
 `bristle-solid` is the Medium group's eighth response: `BRUSH_PRESETS` group
 `acrylic` between `bristle-fiber-soft` and `pen`, id in
@@ -421,6 +421,34 @@ fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
 (`pressureSize` 0; the ink concentration and film are pressure-free) — do not
 add a pressure term without an artist decision.
 
+**THE SHARED ENGINE RULE (quicks 261209-fze + 261209-hck, artist UAT
+2026-12-09).** All SEVEN surface bristle responses — `BRISTLE_RESPONSE_IDS`
+minus `pen`: bristle-round, bristle-acrylic, bristle-impasto-soft,
+bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid — paint
+through the ONE engine described in this section: the surface gather
+permutation, the stroke-anchored tip sampler (the study arm only for the study
+crops; the shared non-study arc branch for every other bound tip), the
+per-texel surface marker, the Emboss-driven surface display and the three live
+rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
+`isSurfaceBristleResponse` (brushes.ts), derived as `BRISTLE_RESPONSE_IDS`
+minus `pen`; the Engine consults it at exactly SIX sites (motionLayerActive,
+mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
+drawDisplay solidPick, drawDisplay uSolidLive) and keeps the family predicate
+`isBristleResponse` at three sites (edge-layer gate + the two carrier gates) —
+both counts are pinned in tests. NEVER fork the gather law per brush; per-brush
+identity comes from BRUSH_PRESETS (physics, tip, feather/fiber row values, its
+own Emboss row as the surface amplitude). `solidFilm` alone keeps the Solid
+Bristle identity law (pressure-free film + fixed `SOLID_EMBOSS_REFERENCE`
+relief), and the study arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed
+so only the three study crops sample the study branch.
+
+**Pen 1B exception (artist decision 2026-12-09).** `pen` stays a full bristle
+response (carrier, physics, relief, edge layer) but is EXCLUDED from the
+surface routing: its fine-edge identity does not need the surface features,
+and the shared routing measured +40 % bake on it (159 → 222 ms; 164 ms after
+the exclusion, byte-identical to its shipped pre-share look). Do not re-add
+`pen` to the surface set without an artist decision.
+
 **Bundled study tips.** `wc/default-bristle-solid` (the artist's bristle-01
 crop, the default), `-02` and `-03` are 512² R8 masks derived deterministically
 from the artist's square crops of the spike-012 demo tip (the committed
@@ -429,7 +457,8 @@ crops; the redistribution licence is a release gate. Every bundled/imported
 mask is a full 512² square — the study sampler reads the whole U/V square: no
 used-U fraction, no stamp-aspect constant.
 
-**The tip sampler (Solid-Bristle only, `STUDY_TIP_MASK`).** The study crops
+**The tip sampler (`STUDY_TIP_MASK`; study arm for the Solid Bristle crops
+only, shared arc + rows for every surface response).** The study crops
 (`uTipStudyRibbon`) sample in the STROKE's frame (`uTipStrokeAxis`), never the
 brush-rotated dab frame: the dab-invariant arc `uAlongPx - qs.y*hw`, analytic
 curvature (`uTipCurvature`), one tip height per `2*uTipAlongStretch`
@@ -437,37 +466,39 @@ half-widths (size-relative). U runs along the arc, V across; LOD 0 (mips would
 average the porous alpha away), threshold smoothstep(0.005, 0.22) with cull
 ≤ 0.004, multiplied into the gather coverage. NO phase offset and NO per-dab
 hash: one path / size / direction paints ONE motif at any speed or pressure.
-Non-study tips on this response sample on the same cumulative arc with the
-chip's strip orientation (x across, y along) and the recorded `uTipRotation`,
+Non-study tips on every surface response sample on the same cumulative arc
+with the chip's strip orientation (x across, y along) and the recorded `uTipRotation`,
 plus three live Render-tab rows: Tip blur PRE-FILTERS the chip (a mip bias
 before the stamp, never a smear of applied paint; 0..1000 linear over
 SOLID_TUNING_BANDS), Sampling multiplies the along-stroke repetition
 (0..5000 linear over SOLID_TUNING_BANDS), Motion blur is seven MAX taps along
 the arc (0..1000 linear over SOLID_TUNING_BANDS). The chip is never stretched and never
-phase-shifted per dab. Every other brush keeps its exact sampler programs.
+phase-shifted per dab. Every non-surface brush keeps its exact sampler programs.
 
-**The surface law (Solid-Bristle only, `displaySurfaceFS` /
+**The surface law (surface responses, `displaySurfaceFS` /
 `displaySurfaceLayerFS`).** A document R16F marker (NEAREST, 7th pool-0 layer,
-written by solid dabs only from the raw gather alpha, smear-free; carried by
-the sheet snapshot, undo, capture/restore and clear/reset/resize) isolates the
-law PER PIXEL: the display computes the shipped shade and the study shade and
-blends by the marker, so a Medium stroke beside a Solid Bristle stroke keeps
-its shipped relief. The study term: the engine thickness mapped at
+written by every surface-response deposit from the raw gather alpha,
+smear-free; carried by the sheet snapshot, undo, capture/restore and
+clear/reset/resize) isolates the law PER PIXEL: the display computes the
+shipped shade and the study shade and blends by the marker, so a non-surface
+stroke beside a surface-response stroke keeps its shipped relief. The study term: the engine thickness mapped at
 `SOLID_FILM_SCALE`, the buried paper tooth from `paper.g` (ONE tooth drives
 the deposit gate AND the lit relief; the `SOLID_TOOTH_LO/HI` band keeps the
 shipped threshold's mean and spread), the hybrid preset amplitudes (relief,
 shade lift, cavity, gloss, soft diffuse normals — the `SOLID_*` constants),
 paper depth and body grain. The **Emboss row is the ONE amplitude control**:
-0 returns the shipped shade exactly, ascending rows scale the study delta; the
-deposit uses a fixed reference (`SOLID_EMBOSS_REFERENCE`), so Emboss is never
-applied twice. A flat / intensity-0 / zero-thickness texel stays exactly
+0 returns the shipped shade exactly, ascending rows scale the study delta;
+Bristle Solid's deposit uses the fixed reference (`SOLID_EMBOSS_REFERENCE`),
+every other surface response uses its own Emboss row, and no response applies
+Emboss twice. A flat / intensity-0 / zero-thickness texel stays exactly
 shipped.
 
 **Live tuning (quick 261207-hnq).** `SolidTuning` (13 values) is session
 memory (`aquarelleSolidTuning`): the floating Settings sheet's Medium panel
 exposes Film scale / Relief height / Shade lift / Cavity / Gloss, Along
 stretch / Tip alpha low / high, Paper depth / Body grain; the Render tab
-exposes Tip blur / Sampling / Motion blur (linear over SOLID_TUNING_BANDS). `AquarelleCanvasLayer` feeds the bag to
+exposes Tip blur / Sampling / Motion blur (linear over SOLID_TUNING_BANDS;
+live on every surface response — Pen 1B keeps its pre-share path). `AquarelleCanvasLayer` feeds the bag to
 `Engine.setSolidTuning` every tick; the setter compare-gates the repaint.
 Defaults are the shipped calibration; the panel is a tuning surface intended to
 be removed once the values are baked — it carries NO record fields, and the
