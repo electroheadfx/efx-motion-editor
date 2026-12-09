@@ -1,7 +1,8 @@
 # Compositing parity — the shipped arithmetic
 
-Reference for `Skill("efx-studio-paint")`. Every formula here is implemented;
-the file names below are the authority when this document drifts.
+Reference for `Skill("efx-paint-parity-cache")` (part of the
+`efx-studio-paint` family). Every formula here is implemented; the file names
+below are the authority when this document drifts.
 
 ## 1. The engine deposit (per dab)
 

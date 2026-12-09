@@ -1,0 +1,83 @@
+---
+name: efx-paint-emboss-light
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 125/75/2 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade. Load before touching the light panel, the emboss shading, the relief field, or the sheen constants.
+---
+
+# EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
+
+Part of the `efx-studio-paint` family (load the router for the one dab law and
+the debugging discipline).
+
+**Light state.** Per paint-layer document `LightSettings` in DEGREES
+(`azimuth` 0..360 wrapped, `elevation` 0..90, `intensity` 0..4), render-only:
+never in a stroke payload or a params snapshot. `Engine.drawDisplay` converts
+once to radians and builds the Blinn half-vector. The ONE default is the
+package's `DEFAULT_LIGHT = { azimuth: 125, elevation: 75, intensity: 2 }` (the
+artist's paint light, 2026-12-07/08, whole degrees). It no longer reconstructs
+the light `paperLightFS` bakes into the paper, `normalize(-0.5, 0.6, 0.62)`
+(≈ 129.8° / 38.45°): the sheet grain keeps its own baked paper light and only
+the PAINT light follows the panel — do not "align" them without a probe and an
+artist decision. The Studio never retypes the triple; an absent document light
+resolves to `DEFAULT_LIGHT`.
+
+**Thickness = the emboss map.** A document R16F `relief` field, deposited
+additively per dab by `reliefFS` (watercolor: the same tip mask, dry
+re-threshold, jitter and paper-tooth gate as `stampFS`) or `bristleReliefFS`
+(bristle: the gather's own coverage). Brush texture and paper tooth therefore
+shape the relief; pigment granulation does not. The engine-side `emboss` param
+is SIGNED (negative erodes through the Lift law); the acrylic-context UI row
+offers 0..5 and watercolor never renders the row.
+
+**Shading law (one source, `displaySource`).** One document texel of central
+difference, fixed `RELIEF_BUMP = 1.0` (never zoom-scaled):
+
+    litDelta  = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN (2.3)
+    specDelta = uLightIntensity * uReliefBump * smoothstep(0.05, 0.35, c)
+                * EMBOSS_SPEC_GAIN (1.0)
+                * max(pow(max(dot(n, H), 0), 16) - pow(H.z, 16), 0)
+    shade     = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX (1.5))
+
+`H = normalize(L + V)` with `V = (0,0,1)` is built ONCE per draw in
+`Engine.drawDisplay` and uploaded as ONE `uniform vec3 uSpecHalf` — never
+normalized per fragment. The sheen reuses the five relief taps already
+sampled; it adds no fetch, sampler or texture unit. The fold happens BEFORE
+the single clamp on the ONE `shade`: `displayFS` (exports, mode 0/1/2/3/4, the
+amount-0 path), `displayLayerFS` (live stroke layer), the cached-base
+round-trip and mode-4 alpha inherit it by construction. **Alpha is never
+scaled by the light** — it derives from the unshaded `tMin`.
+
+**Exact neutral identity.** Flat field (both pow operands are the same
+evaluation), `uLightIntensity` 0, `uReliefBump` 0, `uFlat` 1 (region pick),
+or zero thickness (the block is guarded by `if (c > 0.0)`) all leave the
+render identical. The zero subtraction is deliberately AFTER the exponent —
+a literal `max(dot(n,H) - H.z, 0)` under a 16th power is ~1e-12 and would
+never render — and `pow(H.z, g)` is never precomputed on the CPU (ulp drift
+would break the exact flat-field zero).
+
+**What the sheen can be.** A pigment/transmittance LIFT (a sheen): the
+multiply compositor cannot exceed the fond, so a true additive white glint is
+out of scope. The highlight is brightest on thick crests (`smoothstep(0.05,
+0.35, c)` keeps thin films clean of 1-texel speckle). Per-medium gloss
+(watercolor matte vs acrylic gloss) is DEFERRED — the engine has no medium
+identity. `EMBOSS_SPEC_*` are calibration start values the artist's live UAT
+may retune; light intensity scales the diffuse AND the sheen together, so
+reduce the sheen alone only through the spec constants. UAT approved live
+2026-11-28 ("excellent résultat").
+
+## Seams and files
+
+| Concern | File |
+| --- | --- |
+| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts` |
+
+## Verification gates
+
+- Emboss/sheen law: `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/emboss.test.ts` — one CPU half-vector uniform, five relief
+  taps reused, exact neutral identity (flat / intensity 0 / bump 0 / uFlat 1 /
+  zero thickness), the fold before the clamp, alpha untouched, both display
+  variants identical. Live rows approved 2026-11-28: crest sheen, thin films
+  clean, live = committed, region pick hides it, intensity 0 = unlit look;
+  `DEFAULT_LIGHT` within one degree of the paper's baked light
+- A probe scene for any touched shading path through the real engine, plus a
+  live UAT row naming the exact surface (live / committed / re-render).

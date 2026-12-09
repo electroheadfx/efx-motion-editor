@@ -1,0 +1,152 @@
+---
+name: efx-paint-solid-bristle
+description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the 14-value SolidTuning session bag and panel, and the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, or the Render tab's Brush & tip rows.
+---
+
+# EFX Paint — Solid Bristle (the Medium response, shipped 2026-12-07/08; shared engine since 2026-12-09)
+
+Part of the `efx-studio-paint` family (load the router for the one dab law and
+the debugging discipline). `Skill("efx-paint-edge-layer")` governs the edge
+layer every bristle response shares; `Skill("efx-paint-emboss-light")` governs
+the shading the surface law builds on.
+
+`bristle-solid` is the Medium group's eighth response: `BRUSH_PRESETS` group
+`acrylic` between `bristle-fiber-soft` and `pen`, id in
+`BRISTLE_RESPONSE_IDS`, sharing `ACRYLIC_RESPONSE_PHYSICS`. Landing bag: size
+120 px, grain 35, load 43, pickup 100, dry 26, feather noise 5 / falloff 100,
+fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
+`wc/default-bristle-solid`. The preset stays PRESSURE-INVARIANT like the study
+(`pressureSize` 0; the ink concentration and film are pressure-free). The
+artist's 2026-12-09 decision (quick 261209-ndg, second design) adds a REAL
+dynamic size on top: the Render tab's **Pressure size** row (0..500 px,
+default 200) GROWS the Solid Bristle footprint with real pen pressure —
+`solidPressureRadius(brushId, amount, pressure, docHeight) = (amount/2) ·
+clamp01(pressure) / docHeight` — so at full pressure the painted diameter is
+the Size-set base + `amount` px (10 px base + 200 → 210 px), linearly below
+it; a mouse/trackpad (no pen pressure) adds exactly 0 and paints the base.
+Every other response id adds 0, and the preset exponent stays 0. The engine
+adds it LAST into `brushRadius` from the sample's REAL pressure (never the
+simulated speed pressure — the Stroke carries `sizePr` from raw sample
+`p >= 0`); the app cursor ring reads the SAME package export
+(`aquarelleFootprintFor`). The px scale is the host-fed working height
+(`Engine.setWorkingHeight` — the live layer feeds `aquarelleWorkingHeight`,
+the bake adapter feeds its document height, so live = committed). The
+downward taper and the saturated 0..100/0..400 variants were rejected live —
+low pressure must never paint below the Size-set base. Artist UAT APPROVED
+2026-12-09. Never add another pressure term to the concentration or the film
+without an artist decision.
+
+**THE SHARED ENGINE RULE (quicks 261209-fze + 261209-hck, artist UAT
+2026-12-09).** All SEVEN surface bristle responses — `BRISTLE_RESPONSE_IDS`
+minus `pen`: bristle-round, bristle-acrylic, bristle-impasto-soft,
+bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid — paint
+through the ONE engine described in this section: the surface gather
+permutation, the stroke-anchored tip sampler (the study arm only for the study
+crops; the shared non-study arc branch for every other bound tip), the
+per-texel surface marker, the Emboss-driven surface display and the three live
+rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
+`isSurfaceBristleResponse` (brushes.ts), derived as `BRISTLE_RESPONSE_IDS`
+minus `pen`; the Engine consults it at exactly SIX sites (motionLayerActive,
+mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
+drawDisplay solidPick, drawDisplay uSolidLive) and keeps the family predicate
+`isBristleResponse` at three sites (edge-layer gate + the two carrier gates) —
+both counts are pinned in tests. NEVER fork the gather law per brush; per-brush
+identity comes from BRUSH_PRESETS (physics, tip, feather/fiber row values, its
+own Emboss row as the surface amplitude). `solidFilm` alone keeps the Solid
+Bristle identity law (pressure-free film + fixed `SOLID_EMBOSS_REFERENCE`
+relief), and the study arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed
+so only the three study crops sample the study branch.
+
+**Pen 1B exception (artist decision 2026-12-09).** `pen` stays a full bristle
+response (carrier, physics, relief, edge layer) but is EXCLUDED from the
+surface routing: its fine-edge identity does not need the surface features,
+and the shared routing measured +40 % bake on it (159 → 222 ms; 164 ms after
+the exclusion, byte-identical to its shipped pre-share look). Do not re-add
+`pen` to the surface set without an artist decision.
+
+**Bundled study tips.** `wc/default-bristle-solid` (the artist's bristle-01
+crop, the default), `-02` and `-03` are 512² R8 masks derived deterministically
+from the artist's square crops of the spike-012 demo tip (the committed
+derivation reproduces them byte-identically). Provenance: artist-authorized
+crops; the redistribution licence is a release gate. Every bundled/imported
+mask is a full 512² square — the study sampler reads the whole U/V square: no
+used-U fraction, no stamp-aspect constant.
+
+**The tip sampler (`STUDY_TIP_MASK`; study arm for the Solid Bristle crops
+only, shared arc + rows for every surface response).** The study crops
+(`uTipStudyRibbon`) sample in the STROKE's frame (`uTipStrokeAxis`), never the
+brush-rotated dab frame: the dab-invariant arc `uAlongPx - qs.y*hw`, analytic
+curvature (`uTipCurvature`), one tip height per `2*uTipAlongStretch`
+half-widths (size-relative). U runs along the arc, V across; LOD 0 (mips would
+average the porous alpha away), threshold smoothstep(0.005, 0.22) with cull
+≤ 0.004, multiplied into the gather coverage. NO phase offset and NO per-dab
+hash: one path / size / direction paints ONE motif at any speed or pressure.
+Non-study tips on every surface response sample on the same cumulative arc
+with the chip's strip orientation (x across, y along) and the recorded `uTipRotation`,
+plus three live Render-tab rows: Tip blur PRE-FILTERS the chip (a mip bias
+before the stamp, never a smear of applied paint; 0..1000 linear over
+SOLID_TUNING_BANDS), Sampling multiplies the along-stroke repetition
+(0..5000 linear over SOLID_TUNING_BANDS), Motion blur is seven MAX taps along
+the arc (0..1000 linear over SOLID_TUNING_BANDS). The chip is never stretched and never
+phase-shifted per dab. Every non-surface brush keeps its exact sampler programs.
+
+**The surface law (surface responses, `displaySurfaceFS` /
+`displaySurfaceLayerFS`).** A document R16F marker (NEAREST, 7th pool-0 layer,
+written by every surface-response deposit from the raw gather alpha,
+smear-free; carried by the sheet snapshot, undo, capture/restore and
+clear/reset/resize) isolates the law PER PIXEL: the display computes the
+shipped shade and the study shade and blends by the marker, so a non-surface
+stroke beside a surface-response stroke keeps its shipped relief. The study
+term: the engine thickness mapped at `SOLID_FILM_SCALE`, the buried paper
+tooth from `paper.g` (ONE tooth drives the deposit gate AND the lit relief;
+the `SOLID_TOOTH_LO/HI` band keeps the shipped threshold's mean and spread),
+the hybrid preset amplitudes (relief, shade lift, cavity, gloss, soft diffuse
+normals — the `SOLID_*` constants), paper depth and body grain. The **Emboss
+row is the ONE amplitude control**: 0 returns the shipped shade exactly,
+ascending rows scale the study delta; Bristle Solid's deposit uses the fixed
+reference (`SOLID_EMBOSS_REFERENCE`), every other surface response uses its
+own Emboss row, and no response applies Emboss twice. A flat / intensity-0 /
+zero-thickness texel stays exactly shipped.
+
+**Live tuning (quick 261207-hnq).** `SolidTuning` (14 values) is session
+memory (`aquarelleSolidTuning`): the floating Settings sheet's Medium panel
+exposes Film scale / Relief height / Shade lift / Cavity / Gloss, Along
+stretch / Tip alpha low / high, Paper depth / Body grain; the Render tab
+exposes Pressure size first, then the three sampler rows (linear over
+SOLID_TUNING_BANDS; live on every surface response, the first row scaling the
+Solid Bristle footprint only — Pen 1B keeps its pre-share path).
+`AquarelleCanvasLayer` feeds the bag to `Engine.setSolidTuning` and the
+working height to `Engine.setWorkingHeight` every tick; the setter
+compare-gates the repaint. Defaults are the shipped calibration; the panel is
+a tuning surface intended to be removed once the values are baked — it
+carries NO record fields, and the watercolor panel stays watercolor-only.
+
+## Seams and files
+
+| Concern | File |
+| --- | --- |
+| Solid Bristle response / sampler / surface | `brushes.ts` (`bristle-solid`, `SOLID_TIP_TEXTURE_ID`, `BRISTLE_RESPONSE_IDS`, the `SOLID_*` constants, `SolidTuning`/`DEFAULT_SOLID_TUNING`/`SOLID_TUNING_BANDS`), `shaders.ts` (`STUDY_TIP_MASK`, `tipTap`, `displaySurfaceFS`/`displaySurfaceLayerFS`, the study block), `Engine.ts` (`surfaceLaw`, the marker target, `setSolidTuning`, `setWorkingHeight`, the `drawDisplay` surface binds), `bristles.ts` (`solidPressureRadius`, `SOLID_PRESSURE_SIZE`/`_MAX`), `surfaceLaw.test.ts`, `solidTuning.test.ts`, `solidMotif.test.ts`, `solidMarker.test.ts` |
+| The dynamic-size pressure law | `bristles.ts` (`solidPressureRadius`), `Engine.ts` (the `brushRadius` addition + `Stroke.sizePr` from raw sample `p >= 0` + `setWorkingHeight`), `AquarelleCanvasLayer.tsx` (per-tick `setSolidTuning` + `setWorkingHeight`, the cursor `sizePressure`/`docHeight`), `aquarelleFootprint.ts` (`solidPressureRadius` import, `AquarelleFootprintInput.pressureSize`/`sizePressure`/`docHeight`, `cursorSizePressure`), `engineAdapter.ts` (the bake feeds `setWorkingHeight(height)`) |
+| Bundled study tips | `app/src/assets/brush-tips/bristle-solid{,-02,-03}.mask` + `manifest.json`, the committed derivation script, `builtinBrushTips.test.ts` |
+| Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Motion blur), `aquarelleRecordState.ts` (`aquarelleSolidTuning`/`setAquarelleSolidTuning`, session memory — NO record fields) |
+
+## Verification gates
+
+- Solid Bristle laws: `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/surfaceLaw.test.ts src/playground/solidTuning.test.ts
+  src/playground/solidMotif.test.ts src/playground/solidMarker.test.ts` plus
+  `node packages/efx-watercolor/probe/medium-engine/tipLaw.mjs` on both
+  sampler paths — mixed-sheet isolation, marker coverage tracks the paint
+  mark, Emboss 0 exactly flat and monotone above, the 261203-h8x bars, one
+  motif per path/size/direction (no phase, pressure-free), determinism. Live
+  rows approved 2026-12-07/08: the study read, the bundled tips, the Medium
+  panel rows repaint live (tuning is session-only, defaults remain the
+  recoverable bag)
+- Dynamic size (UAT approved 2026-12-09): at Pressure size 0 the footprint is
+  byte-identical; a mouse/trackpad always paints the Size-set base; a pen at
+  full pressure paints base + row px; the cursor ring grows with the same law
+  and the same working-height scale; live = committed at the default 200
+- Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
+  three `isBristleResponse` sites; `pen` excluded)
+- A probe scene for the touched surface through the real engine, plus a live
+  UAT row naming the exact surface (live / committed / re-render).

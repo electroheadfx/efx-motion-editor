@@ -1,6 +1,7 @@
 # Global opacity and the shipped stroke layer
 
-Reference for `Skill("efx-studio-paint")`. The layer itself was implemented by
+Reference for `Skill("efx-paint-edge-layer")` (part of the `efx-studio-paint`
+family). The layer itself was implemented by
 quick `261125-kvl` (SPIKE 006, artist UAT approved 2026-11-26). The lateral
 Edge-transparency/falloff law was retired on 2026-11-27 (`8f664cb27`, artist
 UAT approved): the surviving control is ONE global **Opacity** on the stored

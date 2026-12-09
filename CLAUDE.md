@@ -15,7 +15,7 @@
 
 # Studio paint
 
-- **Studio paint engine** (watercolor + acrylic compositing laws, live↔committed parity, capture merge, per-stroke seeds, seams/files, probe + UAT gates) → `Skill("efx-studio-paint")`. Load it before changing anything that affects what the paint looks like.
+- **Studio paint engine** — the paint skill FAMILY, routed by `Skill("efx-studio-paint")` (the one dab law + Body cliff + debugging discipline + the map). Load the router first, then the focused skill it names: `efx-paint-edge-layer` (Opacity / Edge blur / Feather noise / stroke layer), `efx-paint-fibers`, `efx-paint-emboss-light`, `efx-paint-solid-bristle` (Medium response, tip sampler, SolidTuning, Pressure size dynamic size), `efx-paint-parity-cache` (live = committed, bake, KEY = CACHE, sheet cache, capture merge). Load before changing anything that affects what the paint looks like.
 
 # Preact
 

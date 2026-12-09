@@ -96,8 +96,9 @@ Original spike artifacts are preserved in `sources/`:
   `index.html`). Result JSONs stay in `/tmp/pickup-collapse/` (re-runnable).
 
 Application-level laws (compositing parity, capture merge, per-stroke seeds,
-seams and UAT gates) live in `Skill("efx-studio-paint")` — load both for any
-change that affects what the paint looks like.
+seams and UAT gates) live in the `Skill("efx-studio-paint")` paint skill family
+(the router plus its focused `efx-paint-*` skills) — load both for any change
+that affects what the paint looks like.
 
 ### Applying the patches
 

@@ -1,6 +1,7 @@
 # Live-seed — the live sheet carries the committed paint
 
-Reference for `Skill("efx-studio-paint")`. The code is the authority:
+Reference for `Skill("efx-paint-parity-cache")` (part of the
+`efx-studio-paint` family). The code is the authority:
 `packages/efx-watercolor/src/bake/aquarelleSeed.ts`, the seed controller in
 `app/src/components/physic-paint/engine/AquarelleCanvasLayer.tsx`, and the
 seeded capture branch in `PhysicsPaintStudio.tsx`.
