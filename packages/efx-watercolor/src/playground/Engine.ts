@@ -48,6 +48,7 @@ import {
   LAST_TOUCH_DRY_SECONDS,
   makeBristles,
   solidPressureRadius,
+  solidTipSampleEffective,
 } from './bristles';
 import { f32ToF16, fromHalf } from './half';
 // 64-26 (CR-03): the ping-pong carry law and its state machine, proven on the
@@ -4909,9 +4910,15 @@ export class WatercolorEngine {
     // a stretch); both default to 0. quick 261208-ize: Motion blur no longer
     // reaches the gather — the row scales the stroke layer's directional blur
     // reach in the engine; the bind stays for the panel record only.
+    // quick 261209-qxd: Sampling composes per dab from the SAME real pen
+    // pressure the dynamic-size law reads — samplingEff = clamp(base +
+    // pressureSize · sizePr², 0, SOLID_TIP_SAMPLE_MAX), bristle-solid only;
+    // exactly the base at pressure 0 (a mouse), at Pressure size 0 and for
+    // every other response id. The shader's own clamp and the S1 union law
+    // are unchanged.
     // Declared by the surface programs alone.
     gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);
-    gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);
+    gl.uniform1f(p.u.uTipSample!, solidTipSampleEffective(this.brush.id, this.solidTuning.tipSample, this.solidTuning.pressureSize, this.stroke?.sizePr ?? 0));
     gl.uniform1f(p.u.uTipMotionBlur!, this.solidTuning.tipMotionBlur);
     // The anchored tip samples in the STROKE frame, not the brush-rotated dab
     // frame: a follow/fixed angle, pen tilt or angle jitter rotates `uAxis` per

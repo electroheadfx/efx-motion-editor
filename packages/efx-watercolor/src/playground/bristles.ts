@@ -549,6 +549,46 @@ export function solidPressureRadius(
   return (growth * p) / (2 * h);
 }
 
+/**
+ * quick 261209-qxd (the artist's decision): the ONE Solid Bristle
+ * pen-pressure SAMPLING law — the per-dab value Engine.bindGather feeds to
+ * the sampler's `uTipSample` uniform. The Render tab's Sampling row is the
+ * BASE and the Pressure size row is the amplitude, in sampling units:
+ *
+ *   samplingEff = clamp(base + pressureSize · clamp01(pressure)²,
+ *                       0, SOLID_TIP_SAMPLE_MAX)
+ *
+ * The t² rise keeps light pressure near the base and climbs on strong
+ * pressure (0.5 adds 25 % of the row). The gate keeps it Solid-Bristle-only:
+ * every other response id returns EXACTLY the base, so the six other surface
+ * responses keep their shipped sampling under pen pressure. Byte-identity
+ * where it matters: pressure 0 (a mouse/trackpad has no pen pressure),
+ * Pressure size 0 and every other id all return the finite-guarded base
+ * unchanged — no arithmetic. The band ceilings are re-applied here as a final
+ * guard (base to 0..SOLID_TIP_SAMPLE_MAX, growth to 0..SOLID_PRESSURE_SIZE_MAX)
+ * and non-finite inputs read as 0 (base, growth or pressure), so a bad value
+ * can never poison the uniform. The engine feeds the RECORDED stroke's
+ * `sizePr` (real pen pressure, set only from the raw sample `p` at the two
+ * processInput sites — the dynamic-size law's own source), so the same stroke
+ * script binds the same per-dab number live and on the bake replay:
+ * deterministic, no new state, no record field.
+ */
+export function solidTipSampleEffective(
+  brushId: string,
+  base: number,
+  pressureSize: number,
+  pressure: number,
+): number {
+  const b = Number.isFinite(base) ? clamp(base, 0, SOLID_TIP_SAMPLE_MAX) : 0;
+  if (brushId !== 'bristle-solid') return b;
+  const growth = Number.isFinite(pressureSize)
+    ? clamp(pressureSize, 0, SOLID_PRESSURE_SIZE_MAX)
+    : 0;
+  const p = clamp01(Number.isFinite(pressure) ? pressure : 0);
+  if (growth === 0 || p === 0) return b;
+  return Math.min(b + growth * p * p, SOLID_TIP_SAMPLE_MAX);
+}
+
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */
 export const BRISTLE_STREAK = 0.9;
 /** §4.3 `paint.streakLength` — the dash wavelength along the stroke, in CSS px (18). */
