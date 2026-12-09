@@ -1,6 +1,6 @@
 ---
 name: efx-paint-solid-bristle
-description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the 14-value SolidTuning session bag and panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
+description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Pressure sampling / Motion blur rows, the 15-value SolidTuning session bag and panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Pressure sampling, Motion blur, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
 ---
 
 # EFX Paint — Solid Bristle (the Medium response, shipped 2026-12-07/08; shared engine since 2026-12-09)
@@ -30,11 +30,12 @@ simulated speed pressure — the Stroke carries `sizePr` from raw sample
 `p >= 0`); the app cursor ring reads the SAME package export
 (`aquarelleFootprintFor`). The px scale is the host-fed working height
 (`Engine.setWorkingHeight` — the live layer feeds `aquarelleWorkingHeight`,
-the bake adapter feeds its document height, so live = committed). The same row
-also scales the Sampling row per dab through the same real pressure
-(`solidTipSampleEffective`, quick 261209-qxd): 0 disables both additions and a
-mouse adds nothing, so this one row is the artist's pressure amplitude for
-size AND density. The downward taper and the saturated 0..100/0..400 variants
+the bake adapter feeds its document height, so live = committed). The row is
+SIZE-ONLY: the per-dab sampling amplitude is the INDEPENDENT Render-tab
+**Pressure sampling** row (0..5000, default 500, sampling units; quick
+261209-rlo supersedes the qxd coupling) — at Sampling 1000 + the default 500
+a full-pressure dab samples 1500 effective; Pressure sampling 0 disables the
+sampling addition and a mouse adds nothing. The downward taper and the saturated 0..100/0..400 variants
 were rejected live — low pressure must never paint below the Size-set base.
 Artist UAT APPROVED 2026-12-09. Never add another pressure term to the
 concentration or the film without an artist decision.
@@ -86,22 +87,26 @@ average the porous alpha away), threshold smoothstep(0.005, 0.22) with cull
 hash: one path / size / direction paints ONE motif at any speed or pressure.
 Non-study tips on every surface response sample on the same cumulative arc
 with the chip's strip orientation (x across, y along) and the recorded `uTipRotation`,
-plus three live Render-tab rows: Tip blur PRE-FILTERS the chip (a mip bias
+plus four live Render-tab rows: Tip blur PRE-FILTERS the chip (a mip bias
 before the stamp, never a smear of applied paint; 0..1000 linear over
 SOLID_TUNING_BANDS), Sampling multiplies the along-stroke repetition
-(0..5000 linear over SOLID_TUNING_BANDS), Motion blur is seven MAX taps along
+(0..5000 linear over SOLID_TUNING_BANDS), Pressure sampling is the per-dab
+pen-pressure sampling amplitude (0..5000, default 500, sampling units,
+INDEPENDENT of Pressure size), Motion blur is seven MAX taps along
 the arc (0..1000 linear over SOLID_TUNING_BANDS). The Sampling row composes per
-dab with the real pen-pressure sampling law (quick 261209-qxd):
-samplingEff = clamp(base + pressureSize · t², 0, SOLID_TIP_SAMPLE_MAX) — base
-is the Sampling row, pressureSize is the Pressure size row (0..500, used
-directly in sampling units) and t is the SAME real per-dab pen pressure the
+dab with the real pen-pressure sampling law (quick 261209-rlo, revising qxd):
+samplingEff = clamp(base + samplePressure · t², 0, SOLID_TIP_SAMPLE_MAX) —
+base is the Sampling row, samplePressure is the Pressure sampling row (0..5000,
+default 500 in sampling units) and t is the SAME real per-dab pen pressure the
 dynamic-size law reads (`stroke.sizePr`; mouse/trackpad t = 0); bristle-solid
 only (the six other surface responses keep base sampling); pressure 0 /
-Pressure size 0 / mouse → exactly base (byte-identical), and the t² rise keeps
-light pressure near base. The shader clamp and the S1 union law are untouched,
-and the per-dab value derives only from the recorded sample pressure, so
-live = bake. The chip is never stretched and never
-phase-shifted per dab. Every non-surface brush keeps its exact sampler programs.
+Pressure sampling 0 / mouse → exactly base (byte-identical), and the t² rise
+keeps light pressure near base (at full pressure Sampling 1000 + the default
+500 → 1500 effective). The shader clamp and the S1 union law are untouched,
+and the per-dab value derives only from the recorded sample pressure, so live
+and the bake replay recompute identically (same bag). The chip is never
+stretched and never phase-shifted per dab. Every non-surface brush keeps its
+exact sampler programs.
 
 **Stable stroke heading (quick 261209-q4m).** The per-stamp tip frame rides
 ONE exported stable stroke heading law (`tipHeading.ts`): the stroke-anchored
@@ -135,13 +140,14 @@ reference (`SOLID_EMBOSS_REFERENCE`), every other surface response uses its
 own Emboss row, and no response applies Emboss twice. A flat / intensity-0 /
 zero-thickness texel stays exactly shipped.
 
-**Live tuning (quick 261207-hnq).** `SolidTuning` (14 values) is session
+**Live tuning (quick 261207-hnq).** `SolidTuning` (15 values) is session
 memory (`aquarelleSolidTuning`): the floating Settings sheet's Medium panel
 exposes Film scale / Relief height / Shade lift / Cavity / Gloss, Along
 stretch / Tip alpha low / high, Paper depth / Body grain; the Render tab
-exposes Pressure size first, then the three sampler rows (linear over
-SOLID_TUNING_BANDS; live on every surface response, the first row scaling the
-Solid Bristle footprint only — Pen 1B keeps its pre-share path).
+exposes Pressure size first, then Tip blur, Sampling, Pressure sampling,
+Motion blur (linear over SOLID_TUNING_BANDS; live on every surface response,
+the first row scaling the Solid Bristle footprint only — Pen 1B keeps its
+pre-share path).
 `AquarelleCanvasLayer` feeds the bag to `Engine.setSolidTuning` and the
 working height to `Engine.setWorkingHeight` every tick; the setter
 compare-gates the repaint. Defaults are the shipped calibration; the panel is
@@ -152,10 +158,10 @@ carries NO record fields, and the watercolor panel stays watercolor-only.
 
 | Concern | File |
 | --- | --- |
-| Solid Bristle response / sampler / surface | `brushes.ts` (`bristle-solid`, `SOLID_TIP_TEXTURE_ID`, `BRISTLE_RESPONSE_IDS`, the `SOLID_*` constants, `SolidTuning`/`DEFAULT_SOLID_TUNING`/`SOLID_TUNING_BANDS`), `shaders.ts` (`STUDY_TIP_MASK`, `tipTap`, `displaySurfaceFS`/`displaySurfaceLayerFS`, the study block), `Engine.ts` (`surfaceLaw`, the marker target, `setSolidTuning`, `setWorkingHeight`, the `drawDisplay` surface binds), `bristles.ts` (`solidPressureRadius`, `solidTipSampleEffective`, `SOLID_PRESSURE_SIZE`/`_MAX`), `surfaceLaw.test.ts`, `solidTuning.test.ts`, `solidMotif.test.ts`, `solidMarker.test.ts` |
+| Solid Bristle response / sampler / surface | `brushes.ts` (`bristle-solid`, `SOLID_TIP_TEXTURE_ID`, `BRISTLE_RESPONSE_IDS`, the `SOLID_*` constants, `SolidTuning`/`DEFAULT_SOLID_TUNING`/`SOLID_TUNING_BANDS`), `shaders.ts` (`STUDY_TIP_MASK`, `tipTap`, `displaySurfaceFS`/`displaySurfaceLayerFS`, the study block), `Engine.ts` (`surfaceLaw`, the marker target, `setSolidTuning`, `setWorkingHeight`, the `drawDisplay` surface binds), `bristles.ts` (`solidPressureRadius`, `solidTipSampleEffective`, `SOLID_PRESSURE_SIZE`/`_MAX`, `SOLID_TIP_SAMPLE_PRESSURE`/`_MAX`), `surfaceLaw.test.ts`, `solidTuning.test.ts`, `solidMotif.test.ts`, `solidMarker.test.ts` |
 | The dynamic-size pressure law | `bristles.ts` (`solidPressureRadius`), `Engine.ts` (the `brushRadius` addition + `Stroke.sizePr` from raw sample `p >= 0` + `setWorkingHeight`), `AquarelleCanvasLayer.tsx` (per-tick `setSolidTuning` + `setWorkingHeight`, the cursor `sizePressure`/`docHeight`), `aquarelleFootprint.ts` (`solidPressureRadius` import, `AquarelleFootprintInput.pressureSize`/`sizePressure`/`docHeight`, `cursorSizePressure`), `engineAdapter.ts` (the bake feeds `setWorkingHeight(height)`) |
 | Bundled study tips | `app/src/assets/brush-tips/bristle-solid{,-02,-03}.mask` + `manifest.json`, the committed derivation script, `builtinBrushTips.test.ts` |
-| Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Motion blur), `aquarelleRecordState.ts` (`aquarelleSolidTuning`/`setAquarelleSolidTuning`, session memory — NO record fields) |
+| Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Pressure sampling / Motion blur), `aquarelleRecordState.ts` (`aquarelleSolidTuning`/`setAquarelleSolidTuning`, session memory — NO record fields) |
 
 ## Verification gates
 
