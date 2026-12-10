@@ -167,9 +167,9 @@ None — plan executed exactly as written.
 
 None.
 
-## Live UAT (PENDING — artist)
+## Live UAT (APPROVED — artist, 2026-12-10)
 
-Never run in this session; not claimed passed. In the Studio:
+Approved by the artist live on 2026-12-10, together with quick 261210-qvw (which closed the mouse-stroke case this band law left at the brush minimum). In the Studio:
 1. A bristle-solid stroke with Pressure size > 0 has the bold band (Preview on / wireframe) hug the painted width at every pressure.
 2. Changing Pressure size re-fits the band immediately.
 3. A mouse-drawn stroke stays exactly the base width.
@@ -179,7 +179,7 @@ Never run in this session; not claimed passed. In the Studio:
 ## Next
 
 - Orchestrator Step 8: docs commit (SUMMARY/PLAN) — this executor did not commit docs per the constraints.
-- Artist Studio UAT PENDING — quick stays automated-ready until the live check passes.
+- Studio UAT APPROVED 2026-12-10 — quick closed.
 
 ## Self-Check: PASSED
 

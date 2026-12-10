@@ -183,15 +183,15 @@ None — every changed surface is wired to the recorded data.
 
 None — no new network endpoint, auth path, file access pattern or trust-boundary schema change. The plan's threat register is fully mitigated (T-261210-qvw-01 total validation, T-261210-qvw-02 revision-keyed cache pin, T-261210-qvw-03 sentinel-gated O(n) replay).
 
-## Artist Studio UAT — PENDING (not claimed passed)
+## Artist Studio UAT — APPROVED (artist, 2026-12-10)
 
-The automated contract is green; the live visuals stay user-side. Required rows:
+Approved by the artist live on 2026-12-10, together with quick 261210-ptw.
 
 | # | Row | Status |
 |---|-----|--------|
-| 1 | A mouse-drawn (no pen pressure) stroke of ANY brush hugs the painted width along the stroke — slightly different on fast segments | PENDING |
-| 2 | A pen stroke is unchanged | PENDING |
-| 3 | Eraser and vector strokes are unchanged | PENDING |
+| 1 | A mouse-drawn (no pen pressure) stroke of ANY brush hugs the painted width along the stroke — slightly different on fast segments | APPROVED |
+| 2 | A pen stroke is unchanged | APPROVED |
+| 3 | Eraser and vector strokes are unchanged | APPROVED |
 
 ## Decisions Made
 
@@ -199,7 +199,7 @@ All six plan decisions (D-qvw-01..06) were implemented as specified; the three R
 
 ## Next Phase Readiness
 
-The band's mouse-width preview is truthful to the engine law at the unit boundary. Awaiting the artist's Studio UAT before the milestone claims the change shipped.
+The band's mouse-width preview is truthful to the engine law at the unit boundary; Studio UAT APPROVED 2026-12-10 — quick closed.
 
 ## Self-Check: PASSED
 
