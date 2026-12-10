@@ -85,6 +85,7 @@ import {
   strokeRowTypeLabel,
   strokeSettingsFields,
   strokeToolFilterLabel,
+  strokeToolImpliedTypeFilter,
   strokeToolLabel,
   type ScriptStrokeAppearance,
   type StrokeSettingsDialogBundle,
@@ -5106,5 +5107,51 @@ describe('62-02 D-10 painted-curve eligibility and named refusals', () => {
         curveEntry: { kind: 'vector', reason: null },
       }),
     ).toEqual({ enabled: true, title: PATH_EDIT_LABEL, pressed: false });
+  });
+});
+
+// ============================================================
+//  261210-mto — the tool select's type-scope law. The ONE
+//  surviving Tool dropdown restores the deleted Paint | Eraser |
+//  All row (261112-lq4): Eraser keeps the lift-only scope,
+//  All tools lists everything (the eraser included), and every
+//  paint-family category maps back to the paint scope. The
+//  plain Select entry default ('paint') lives in
+//  aquarelleStrokeSelection.ts and is untouched here.
+// ============================================================
+
+describe('261210-mto — the tool select type-scope law', () => {
+  it('maps Eraser to the lift-only scope', () => {
+    expect(strokeToolImpliedTypeFilter('lift')).toBe('lift');
+  });
+
+  it('maps All tools to the unfiltered scope', () => {
+    expect(strokeToolImpliedTypeFilter('all')).toBe('all');
+  });
+
+  it('maps every paint-family category back to the paint scope', () => {
+    const paintCategories = [
+      'brush',
+      'watercolor',
+      'water',
+      'pen',
+      'emboss',
+      'vector',
+      'brush-vector',
+      'watercolor-vector',
+      'water-vector',
+      'pen-vector',
+    ] as const;
+    for (const value of paintCategories) {
+      expect(strokeToolImpliedTypeFilter(value), value).toBe('paint');
+    }
+  });
+
+  it('keeps the seam member optional: shipped bundle fixtures stay valid without it', () => {
+    // The seam is OPTIONAL on StrokeSettingsDialogBundle, so every shipped
+    // fixture (createBundle's base and the watercolor bundles) typechecks
+    // unchanged. The runtime legacy-fallback proof is the untouched suite
+    // above using these same seam-less bundles.
+    expect(createBundle().bundle.setStrokeTypeFilter).toBeUndefined();
   });
 });
