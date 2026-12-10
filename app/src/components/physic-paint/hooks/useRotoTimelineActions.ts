@@ -62,7 +62,7 @@ import {
   type RailMotionInspectorPresentation,
 } from '../view/physicsPaintKeyRailPresentation';
 import { classifyLoopClipRailKind, type RotoRailKind } from '../view/physicsPaintWorkflowPresentation';
-import { resolveMotionChannelPresence, type RailMotionDisplayLaneId } from '../view/TimelineMotionChannels';
+import { RAIL_MOTION_DISPLAY_LANE_ORDER, resolveMotionChannelPresence, type RailMotionDisplayLaneId } from '../view/TimelineMotionChannels';
 import { exitRailMotionEditing, railMotionSelectedChannel } from '../view/railMotionEditingMode';
 
 /**
@@ -2594,6 +2594,30 @@ export function useRotoTimelineActions(input: RotoTimelineActionsInput) {
   }));
   const canAnimateSelectedRail = computed(() => animateAvailability.value.enabled);
   const animateSelectedRailDisabledReason = computed(() => animateAvailability.value.reason);
+  /**
+   * 261210-p1l: the Motion boundaries tool's visibility gate. The rail entry is
+   * truthful only where the press can succeed, so the computed answers the SAME
+   * precondition handleToggleMotionBoundaries needs: a resolved rail-motion
+   * record with at least one keyed channel. Cursor-free by construction —
+   * readActiveRailMotionContext subscribes to the track revision and the rail
+   * selection but NEVER reads the playhead (no getCurrentAppFrame), so scrubbing
+   * can never re-render the rail.
+   *
+   * Why the useMemo input holder: the input object is rebuilt every Studio
+   * render, so a bare per-render computed would change identity and defeat the
+   * 38-11 tool-rail identity memo. The holder pins ONE computed identity while
+   * always reading the latest input.
+   */
+  const motionBoundariesInputHolder = useMemo(() => ({ current: input }), []);
+  motionBoundariesInputHolder.current = input;
+  const motionBoundariesAvailable = useMemo(() => computed(() => {
+    const context = readActiveRailMotionContext(motionBoundariesInputHolder.current);
+    if (context === null || context.record === null) return false;
+    // A present channel is always key-bearing — the reducer drops an emptied
+    // channel — so presence over the display lane order is the keyed verdict.
+    const presence = resolveMotionChannelPresence(context.record.channels);
+    return RAIL_MOTION_DISPLAY_LANE_ORDER.some((laneId) => presence[laneId]);
+  }), [motionBoundariesInputHolder]);
   const motionCommandFacts = computed(() => readActiveMotionCommandFacts(input));
   const setMotionKeyAvailability = computed(() => motionAvailability('set-motion-key', motionCommandFacts.value));
   const canSetMotionKeyAtCursor = computed(() => setMotionKeyAvailability.value.enabled);
@@ -5236,6 +5260,9 @@ export function useRotoTimelineActions(input: RotoTimelineActionsInput) {
     // cursor-owned marker, consumed by the rail-motion handles SVG.
     railMotionPath,
     railMotionPathCursor,
+    // 261210-p1l: the rail's Motion boundaries visibility gate — cursor-free
+    // and identity-stable, passed to the tool rail by identity.
+    motionBoundariesAvailable,
     // 261107-qgj: the floating Motion modal's bundle (its only reader) and
     // the ONE close path that clears the property AND the Motion-key selection.
     railMotionDialog,
