@@ -543,6 +543,165 @@ describe('62-03 D-09 — the recorded pressure profile predicate', () => {
   });
 });
 
+// 261210-ptw — the band is the SAME footprint the engine stamps for a Solid
+// Bristle stroke. `Engine.brushRadius` and `aquarelleFootprintFor` add the
+// package's ONE dynamic-size law (`solidPressureRadius`, bristles.ts) on top
+// of the base radius; the band must apply it the same way (growth BEFORE the
+// water x1.3). The live tuning rides as a PARAMETER (this module stays
+// signal-free), and the cache stamp learns it so a Pressure size change
+// re-fits every displayed band instead of serving a stale polygon.
+describe('261210-ptw — the band carries the live Solid Bristle Pressure size', () => {
+  const SOLID = 'bristle-solid';
+  const PRESSURE_SIZE = 200;
+
+  function solidBrush(): Brush {
+    return buildBrushForStroke(SOLID, { textureId: null, overrides: ROUND });
+  }
+
+  /** The exact closed-ring `d` the overlays build (identity join). */
+  function ringOf(polygon: readonly CanvasPoint[]): string {
+    return `M${polygon.map((vertex) => `${vertex.x},${vertex.y}`).join(' L')} Z`;
+  }
+
+  it('agrees with aquarelleFootprintFor at 12 decimals once the tuning is passed', () => {
+    const brush = solidBrush();
+    const engineSize = engineSizeOf();
+    for (const tool of ['brush', 'water'] as const) {
+      for (const pressure of [0.2, 0.5, 1]) {
+        const footprint = aquarelleFootprintFor({
+          tool,
+          tipId: SOLID,
+          textureId: null,
+          toolOverrides: ROUND,
+          size: 12,
+          pressure,
+          pressureSize: PRESSURE_SIZE,
+          sizePressure: pressure,
+          docHeight: SIZE.height,
+          moveAngle: 0,
+          tiltX: 0,
+          tiltY: 0,
+        });
+        expect(
+          paintRadiusDocFor(tool, brush, engineSize, pressure, PRESSURE_SIZE, SIZE.height),
+          `${tool} at p=${pressure}`,
+        ).toBeCloseTo(footprint.radiusDoc, 12);
+        // Non-vacuous: without the tuning the shipped law is thinner.
+        expect(footprint.radiusDoc).toBeGreaterThan(
+          paintRadiusDocFor(tool, brush, engineSize, pressure),
+        );
+      }
+    }
+  });
+
+  it('grows the radius linearly with the recorded pressure — 100 px at p=1, 40 px at p=0.4', () => {
+    const brush = solidBrush();
+    const engineSize = engineSizeOf();
+    const grownAt = (pressure: number): number =>
+      paintRadiusDocFor('brush', brush, engineSize, pressure, PRESSURE_SIZE, SIZE.height);
+    expect(grownAt(1) - paintRadiusDocFor('brush', brush, engineSize, 1))
+      .toBeCloseTo(0.1, 12);
+    expect(grownAt(0.4) - paintRadiusDocFor('brush', brush, engineSize, 0.4))
+      .toBeCloseTo(0.04, 12);
+  });
+
+  it('grows a straight bristle-solid band by 100 px at p=1 and 40 px at p=0.4', () => {
+    const hardPoints = [point(0.2, 0.5, 1), point(0.8, 0.5, 1)];
+    const hard = paintStroke('brush', hardPoints, ROUND, SOLID);
+    const hardAcross = (pressureSize: number): number =>
+      maxDistanceFromCenterline(
+        buildStrokeBand(hard, SIZE, pressureSize).polygonPx,
+        horizontalCenterline(hardPoints, SIZE),
+      );
+    expect(hardAcross(PRESSURE_SIZE) - hardAcross(0)).toBeCloseTo(100, 6);
+
+    const softPoints = [point(0.2, 0.5, 0.4), point(0.8, 0.5, 0.4)];
+    const soft = paintStroke('brush', softPoints, ROUND, SOLID);
+    const softAcross = (pressureSize: number): number =>
+      maxDistanceFromCenterline(
+        buildStrokeBand(soft, SIZE, pressureSize).polygonPx,
+        horizontalCenterline(softPoints, SIZE),
+      );
+    expect(softAcross(PRESSURE_SIZE) - softAcross(0)).toBeCloseTo(40, 6);
+  });
+
+  it('is the exact shipped law at Pressure size 0, the mouse sentinel, pen and other responses', () => {
+    const brush = solidBrush();
+    const engineSize = engineSizeOf();
+    for (const pressure of [0, 0.2, 0.5, 1]) {
+      // 0 (default and explicit) is the shipped identity.
+      expect(paintRadiusDocFor('brush', brush, engineSize, pressure, 0, SIZE.height))
+        .toBe(paintRadiusDocFor('brush', brush, engineSize, pressure));
+      expect(paintRadiusDocFor('water', brush, engineSize, pressure, 0, SIZE.height))
+        .toBe(paintRadiusDocFor('water', brush, engineSize, pressure));
+    }
+    // The -1 speed sentinel reads as 0 on BOTH sides: a mouse adds nothing.
+    expect(paintRadiusDocFor('brush', brush, engineSize, -1, PRESSURE_SIZE, SIZE.height))
+      .toBe(paintRadiusDocFor('brush', brush, engineSize, -1, 0, SIZE.height));
+    // Pen is an isotropic splat with no dynamic-size term at all.
+    const penBrush = roundBrush();
+    expect(paintRadiusDocFor('pen', penBrush, engineSize, 0.6, 500, SIZE.height))
+      .toBe(paintRadiusDocFor('pen', penBrush, engineSize, 0.6));
+    // Every other response id adds exactly 0.
+    for (const id of ['round', 'bristle-round']) {
+      const otherTip = buildBrushForStroke(id, { textureId: null, overrides: ROUND });
+      expect(paintRadiusDocFor('brush', otherTip, engineSize, 0.6, 500, SIZE.height))
+        .toBe(paintRadiusDocFor('brush', otherTip, engineSize, 0.6));
+    }
+  });
+
+  it('keeps mouse, pen, round and lift geometry byte-identical with a live tuning', () => {
+    // A mouse bristle-solid stroke (all -1) never grows.
+    const mousePoints = [point(0.2, 0.5, -1), point(0.8, 0.5, -1)];
+    const mouse = paintStroke('brush', mousePoints, ROUND, SOLID);
+    expect(ringOf(buildStrokeBand(mouse, SIZE, PRESSURE_SIZE).polygonPx))
+      .toBe(ringOf(buildStrokeBand(mouse, SIZE).polygonPx));
+    // A non-bristle response is untouched by the tuning.
+    const roundPoints = [point(0.2, 0.5, 0.6), point(0.8, 0.5, 0.6)];
+    const round = paintStroke('brush', roundPoints);
+    expect(ringOf(buildStrokeBand(round, SIZE, 500).polygonPx))
+      .toBe(ringOf(buildStrokeBand(round, SIZE).polygonPx));
+    // A pen stroke keeps its isotropic splat.
+    const pen = paintStroke('pen', [point(0.2, 0.5, 0.6), point(0.8, 0.5, 0.6)]);
+    expect(ringOf(buildStrokeBand(pen, SIZE, 500).polygonPx))
+      .toBe(ringOf(buildStrokeBand(pen, SIZE).polygonPx));
+    // The Eraser delegates to the 261029-eur ribbon, tuning or not.
+    const lift = liftStroke([point(0.2, 0.4, 0.6, 18, 5), point(0.8, 0.6, 0.6, 18, 5)]);
+    const tunedLift = buildStrokeBand(lift, SIZE, 500);
+    const ribbon = buildLiftRibbon(lift, SIZE);
+    expect(tunedLift.polygonPx).toHaveLength(ribbon.polygonPx.length);
+    for (let index = 0; index < ribbon.polygonPx.length; index += 1) {
+      expect(tunedLift.polygonPx[index]!.x).toBe(ribbon.polygonPx[index]!.x);
+      expect(tunedLift.polygonPx[index]!.y).toBe(ribbon.polygonPx[index]!.y);
+    }
+  });
+
+  it('re-fits the cached band when Pressure size changes (the stamp carries the tuning)', () => {
+    const points = [point(0.2, 0.5, 1), point(0.8, 0.5, 1)];
+    const recorded = paintStroke('brush', points, ROUND, SOLID);
+    const grown = buildStrokeBandCached(recorded, 7201, SIZE, 5, PRESSURE_SIZE);
+    expect(buildStrokeBandCached(recorded, 7201, SIZE, 5, PRESSURE_SIZE).polygonPx)
+      .toBe(grown.polygonPx);
+    // 200 → 0: the stamp changes, the map clears, the band re-fits small.
+    const base = buildStrokeBandCached(recorded, 7201, SIZE, 5, 0);
+    expect(base.polygonPx).not.toBe(grown.polygonPx);
+    expect(base.polygonPx).toEqual(buildStrokeBand(recorded, SIZE).polygonPx);
+    // 0 → 200: a fresh, re-fitted polygon equal to the tuned builder.
+    const refit = buildStrokeBandCached(recorded, 7201, SIZE, 5, PRESSURE_SIZE);
+    expect(refit.polygonPx).not.toBe(base.polygonPx);
+    expect(refit.polygonPx).toEqual(
+      buildStrokeBand(recorded, SIZE, PRESSURE_SIZE).polygonPx,
+    );
+    // Non-vacuous: the two tunings produce DIFFERENT polygons.
+    expect(grown.polygonPx).not.toEqual(base.polygonPx);
+
+    // The lift branch still delegates to the ONE eraser cache.
+    const lift = liftStroke([point(0.2, 0.5), point(0.8, 0.5)]);
+    expect(buildStrokeBandCached(lift, 7202, SIZE, 9, 500).polygonPx)
+      .toBe(buildLiftRibbonCached(lift, 7202, SIZE, 9).polygonPx);
+  });
+});
+
 describe('261101-mvg stroke band — module purity', () => {
   it('imports neither Preact, signals nor the stateful footprint helper', () => {
     const source = readFileSync(
