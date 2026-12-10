@@ -26,6 +26,17 @@
 //  support caps and the vertex budget are literally the same code,
 //  so the two previews cannot drift apart.
 //
+//  261210-qvw: a pressure-less pointer records the -1 sentinel in
+//  every sample and the engine derives that stroke's pressure from
+//  its SPEED at replay. When the record carries its 60 Hz tick
+//  offsets, `replayMousePressure` mirrors that recurrence locally
+//  (Engine.ts:3644-3659) and a sentinel station's radius becomes
+//  `paintRadiusDocFor(..., sim, 0, height) × the engine speed-thin
+//  factor × height` — the band hugs the stamped width instead of the
+//  brush minimum. A real per-sample pressure, an anchor stroke, a
+//  lift or a record without a usable tick base is untouched
+//  (byte-identical).
+//
 //  PURITY: no Preact, no signals, no DOM, no stateful engine
 //  import. `aquarelleFootprint.ts` (the engine/cursor footprint
 //  helper) is deliberately NOT imported — it carries module state
@@ -40,9 +51,11 @@
 //  non-square sheet.
 //
 //  Declared approximations (display-only): the recorded 60 Hz
-//  samples are decimated to MAX_POLYLINE_POINTS, speed is 0 (the
-//  engine's speed-thin factor is 1 — no speed term), a `random`
-//  tip uses its preset angle and never RNG, and the raw segment
+//  samples are decimated to MAX_POLYLINE_POINTS; a record WITHOUT a
+//  usable tick base has speed 0 (no speed term); the 261210-qvw
+//  replay reads the LIVE mouse smoothing k = 0.5 (the bake's
+//  scripted k = 0.65 differs only in the head transient); a `random`
+//  tip uses its preset angle and never RNG; and the raw segment
 //  direction stands in for the engine's smoothed delta.
 //
 //  The only module state is a bounded, revision-keyed paint cache;
@@ -56,7 +69,11 @@ import {
   type Brush,
   type Rotation,
 } from '@efxlab/efx-watercolor';
-import type { AquarelleStroke, AquarelleTool } from '@efxlab/efx-watercolor/payload';
+import type {
+  AquarellePoint,
+  AquarelleStroke,
+  AquarelleTool,
+} from '@efxlab/efx-watercolor/payload';
 import {
   buildLiftRibbon,
   buildLiftRibbonCached,
@@ -178,11 +195,16 @@ function engineSizeOf(params: Record<string, number>): number {
  * parameter — the caller reads the signal in its own narrow leaf and passes
  * the value; this module stays signal-free. The default 0 is the shipped
  * identity.
+ *
+ * 261210-qvw: a sentinel (pressure-less) sample with a usable `pointTicks`
+ * base takes the replayed engine width (`replayMousePressure` times the
+ * engine speed-thin factor); every real-pressure sample and every stroke
+ * without a usable time base keeps the shipped law byte-identically.
  */
 export function buildStrokeBand(
   stroke: Pick<
     AquarelleStroke,
-    'tool' | 'points' | 'params' | 'brushId' | 'toolOverrides' | 'textureId'
+    'tool' | 'points' | 'params' | 'brushId' | 'toolOverrides' | 'textureId' | 'pointTicks'
   >,
   size: ScriptStrokeSize,
   pressureSize = 0,
@@ -201,18 +223,49 @@ export function buildStrokeBand(
   const tool = stroke.tool;
   const engineSize = engineSizeOf(stroke.params);
   const tip = paintTipForStroke(stroke);
+  // 261210-qvw: a pressure-less stroke (the -1 sentinel) draws the engine's
+  // SIMULATED width when the record carries a usable 60 Hz tick base
+  // (`replayMousePressure`). The replay is skipped entirely when every sample
+  // has a real pressure, and a null replay (unusable time base) keeps the
+  // shipped sentinel law. `decimateStations` keeps the ORIGINAL point
+  // references, so a Map keyed by that identity maps each kept station onto
+  // its replay step — no index plumbing into the shared geometry core.
+  const points = stroke.points ?? [];
+  const needsReplay = points.some((point) => !hasRealPressure(point.p));
+  const replay = needsReplay
+    ? replayMousePressure(points, stroke.pointTicks, size.width / size.height)
+    : null;
+  const stepsByPoint = new Map<AquarellePoint, MousePressureStep>();
+  if (replay !== null) {
+    for (let index = 0; index < points.length; index += 1) {
+      stepsByPoint.set(points[index]!, replay[index]!);
+    }
+  }
   const stations = buildSupportBandStations(
     stroke,
     tip,
     size,
-    (point) => paintRadiusDocFor(
-      tool,
-      tip.brush,
-      engineSize,
-      point.p,
-      pressureSize,
-      size.height,
-    ) * size.height,
+    (point) => {
+      const step = stepsByPoint.get(point);
+      // Only a sentinel sample takes the replayed law — a real recorded
+      // pressure keeps the shipped per-sample call byte-identically (the
+      // engine's own `p >= 0 ? p : simPressure` branch).
+      if (step !== undefined && !hasRealPressure(point.p)) {
+        return (
+          paintRadiusDocFor(tool, tip.brush, engineSize, step.simPressure, 0, size.height)
+          * speedThinFactor(tip.brush, step.speed)
+          * size.height
+        );
+      }
+      return paintRadiusDocFor(
+        tool,
+        tip.brush,
+        engineSize,
+        point.p,
+        pressureSize,
+        size.height,
+      ) * size.height;
+    },
   );
   if (stations.length === 0) return { polygonPx: [] };
   return { polygonPx: buildSupportBandPolygon(stations, size.height, tip.aspect) };
@@ -231,10 +284,11 @@ export function buildStrokeBand(
  *     sample because the engine derives its pressure from speed at replay
  *     (`engineAdapter.ts`). No per-sample pressure ever reaches the record,
  *     and D-07 has nothing to re-map. This is D-09's ONE documented
- *     exception: such a stroke keeps the shipped anchor-width envelope.
- *     Reproducing the engine's speed law here would import the engine into a
- *     view leaf, which T-61-31 forbids — and the anchor-width envelope loses
- *     no data and adds no document field.
+ *     exception: the CONSTRUCTION view (`VectorPathOverlay`) is
+ *     anchor-authoritative and keeps the shipped anchor-width envelope there
+ *     even now that the paint band reproduces the engine's speed law locally
+ *     (261210-qvw's `replayMousePressure`) — the gate stays pressure-based,
+ *     never tick-based, so 62-03's behaviour is unchanged and pinned.
  *
  * Total and fail-closed: true only when at least one sample's `p` is a finite
  * value at or above zero (0 is a real heavy-light reading, not an absence);
@@ -246,10 +300,109 @@ export function hasRecordedPressureProfile(
   const points = stroke.points;
   if (!Array.isArray(points)) return false;
   for (const point of points) {
-    const pressure = point.p;
-    if (Number.isFinite(pressure) && pressure >= 0) return true;
+    if (hasRealPressure(point.p)) return true;
   }
   return false;
+}
+
+/**
+ * D-09's discriminator, shared by the predicate and the 261210-qvw replay:
+ * a REAL per-sample pressure is finite and at or above zero (0 is a real
+ * heavy-light reading). The -1 sentinel and non-finite values are not — the
+ * engine reads them as `p >= 0 ? p : simPressure` (Engine.ts:3603).
+ */
+function hasRealPressure(pressure: number): boolean {
+  return Number.isFinite(pressure) && pressure >= 0;
+}
+
+/** One replay step of the engine's simulated pressure for a recorded sample. */
+export interface MousePressureStep {
+  /** The engine's simulated pressure at this sample (`pressureOf` substitute). */
+  readonly simPressure: number;
+  /** The engine's smoothed speed, in document heights per second. */
+  readonly speed: number;
+}
+
+/**
+ * 261210-qvw (D-qvw-01/02): the engine's SIMULATED pressure for one recorded
+ * stroke, replayed locally from the real 60 Hz tick offsets.
+ *
+ * A pressure-less pointer records `VECTOR_PRESSURE_SENTINEL` (-1) in every
+ * sample, and the engine derives that stroke's pressure from its speed inside
+ * `Engine.processInput` (Engine.ts:3644-3659), with the constants named:
+ *
+ *   sdt    = max(tick[i] - tick[i-1], 1) / 1000                    (3644, ms)
+ *   k      = pointerType === 'mouse' ? 0.5 : 0.65                  (3647)
+ *   nx     = cx + (x - cx) * k;  len = hypot((nx-cx)*aspect, ny-cy)
+ *   speed += (len/sdt - speed) * (1 - exp(-sdt * SPEED_SMOOTHING)) (3650, 0.6 at 523)
+ *   target = clamp(1.05 - speed * SIM_PRESSURE_SLOPE,
+ *                  SIM_PRESSURE_FLOOR, 1)                          (3658, 0.1/0.9 at 510-511)
+ *   sim   += (target - sim) * (1 - exp(-sdt * 6))                  (3659, initial 0.45 at 2342)
+ *
+ * One step per recorded sample, in the engine's update ORDER (speed, then the
+ * target from the NEW speed, then the simulated pressure); the first step is
+ * the engine's initials `{ simPressure: 0.45, speed: 0 }` (2342/3647).
+ *
+ * Declared approximations (display-only):
+ *   - pointTicks are host 60 Hz ticks, so `sdt = max(delta, 1) / 60` seconds
+ *     reproduces the REAL sample cadence (a zero delta — several samples per
+ *     tick — is legitimate and yields 1/60, never zero); only deltas are
+ *     consumed, so an arbitrary time origin is fine;
+ *   - k is the LIVE mouse 0.5; the bake's scripted replay hardcodes
+ *     pointerType 'pen' (k = 0.65, Engine.ts:2341) — a head-transient
+ *     difference only (the speed fixed point is k-independent), not mirrored;
+ *   - the pen splat's speed cut (3558) and the water speed-growth term
+ *     (3560) stay out of the band's composition.
+ *
+ * Total and fail-closed (T-261210-qvw-01): a missing or ill-sized tick list,
+ * any non-finite/negative/non-monotonic tick, any non-finite coordinate or a
+ * non-finite/non-positive aspect returns null for the WHOLE stroke (the
+ * shipped sentinel law then runs) — never throws, never emits NaN.
+ */
+export function replayMousePressure(
+  points: readonly AquarellePoint[],
+  pointTicks: readonly number[] | undefined,
+  aspect: number,
+): MousePressureStep[] | null {
+  if (pointTicks === undefined || !Array.isArray(pointTicks)) return null;
+  if (pointTicks.length !== points.length) return null;
+  if (!Number.isFinite(aspect) || aspect <= 0) return null;
+  for (let index = 0; index < points.length; index += 1) {
+    const tick = pointTicks[index]!;
+    if (!Number.isFinite(tick) || tick < 0) return null;
+    if (index > 0 && tick < pointTicks[index - 1]!) return null;
+    const point = points[index]!;
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  }
+  const first = points[0];
+  if (first === undefined) return [];
+  let cx = first.x;
+  let cy = first.y;
+  let speed = 0;
+  let simPressure = 0.45;
+  const steps: MousePressureStep[] = [{ simPressure, speed }];
+  for (let index = 1; index < points.length; index += 1) {
+    const point = points[index]!;
+    const sdt = Math.max(pointTicks[index]! - pointTicks[index - 1]!, 1) / 60;
+    const nx = cx + (point.x - cx) * 0.5;
+    const ny = cy + (point.y - cy) * 0.5;
+    const len = Math.hypot((nx - cx) * aspect, ny - cy);
+    speed += (len / sdt - speed) * (1 - Math.exp(-sdt * 0.6));
+    const target = Math.min(1, Math.max(0.9, 1.05 - speed * 0.1));
+    simPressure += (target - simPressure) * (1 - Math.exp(-sdt * 6));
+    cx = nx;
+    cy = ny;
+    steps.push({ simPressure, speed });
+  }
+  return steps;
+}
+
+/**
+ * The engine's speed-thin factor (`Engine.brushRadius`, Engine.ts:3579):
+ * `clamp(1 - speed * brush.speedThin, 0.4, 1)`.
+ */
+function speedThinFactor(brush: Brush, speed: number): number {
+  return Math.min(1, Math.max(0.4, 1 - speed * brush.speedThin));
 }
 
 interface StrokeBandCacheEntry {
@@ -261,7 +414,10 @@ interface StrokeBandCacheEntry {
  * The ONLY module state: a bounded, revision-keyed PAINT cache. Any stamp
  * change (`revision|width|height|textureId|pressureSize`) clears the whole map
  * before storing, so a frame navigation, a resize, a texture swap or a
- * Pressure size change can never serve a stale polygon;
+ * Pressure size change can never serve a stale polygon. 261210-qvw: a
+ * `pointTicks` change needs NO stamp field — every record mutation bumps
+ * `aquarelleStrokesRevision` and the restore path carries `pointTicks`, so
+ * the revision already covers it (pinned by test);
  * `trimStrokeBandCache` drops ids the newest listing no longer contains
  * (T-261101-mvg-02). The Eraser keeps its own 261029-eur cache — exactly one
  * cache per kind.
@@ -271,7 +427,7 @@ const strokeBandCache = new Map<number, StrokeBandCacheEntry>();
 export function buildStrokeBandCached(
   stroke: Pick<
     AquarelleStroke,
-    'tool' | 'points' | 'params' | 'brushId' | 'toolOverrides' | 'textureId'
+    'tool' | 'points' | 'params' | 'brushId' | 'toolOverrides' | 'textureId' | 'pointTicks'
   >,
   mutationId: number,
   size: ScriptStrokeSize,
