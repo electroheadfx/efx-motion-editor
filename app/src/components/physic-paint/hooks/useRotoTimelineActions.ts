@@ -2597,11 +2597,16 @@ export function useRotoTimelineActions(input: RotoTimelineActionsInput) {
   /**
    * 261210-p1l: the Motion boundaries tool's visibility gate. The rail entry is
    * truthful only where the press can succeed, so the computed answers the SAME
-   * precondition handleToggleMotionBoundaries needs: a resolved rail-motion
-   * record with at least one keyed channel. Cursor-free by construction —
-   * readActiveRailMotionContext subscribes to the track revision and the rail
-   * selection but NEVER reads the playhead (no getCurrentAppFrame), so scrubbing
-   * can never re-render the rail.
+   * preconditions handleToggleMotionBoundaries needs. Cursor-free by
+   * construction — readActiveRailMotionContext subscribes to the track revision
+   * and the rail selection but NEVER reads the playhead (no getCurrentAppFrame),
+   * so scrubbing can never re-render the rail.
+   *
+   * The handler has TWO branches: pressing while animate mode is on exits it
+   * before any rail resolution, and only the enter branch needs a resolved
+   * rail-motion record with at least one keyed channel. The exit branch must
+   * stay reachable — hide the button in animate mode and the artist has no
+   * toggle out (UAT 2026-12-10: the button vanished while the boundary showed).
    *
    * Why the useMemo input holder: the input object is rebuilt every Studio
    * render, so a bare per-render computed would change identity and defeat the
@@ -2611,6 +2616,9 @@ export function useRotoTimelineActions(input: RotoTimelineActionsInput) {
   const motionBoundariesInputHolder = useMemo(() => ({ current: input }), []);
   motionBoundariesInputHolder.current = input;
   const motionBoundariesAvailable = useMemo(() => computed(() => {
+    // The handler's exit branch (see its first guard): animate mode is on, so
+    // the press succeeds regardless of rail resolution.
+    if (railMotionSelectedChannel.value !== null) return true;
     const context = readActiveRailMotionContext(motionBoundariesInputHolder.current);
     if (context === null || context.record === null) return false;
     // A present channel is always key-bearing — the reducer drops an emptied

@@ -84,6 +84,10 @@ describe('Motion boundaries visibility gate (quick 261210-p1l)', () => {
     const gateEnd = hook.indexOf('const motionCommandFacts', gateStart);
     expect(gateEnd).toBeGreaterThan(gateStart);
     const gate = hook.slice(gateStart, gateEnd);
+    // The handler's exit branch precedes rail resolution: animate mode on means
+    // the press succeeds (it leaves animate mode), so the entry must stay
+    // visible even when no rail/record resolves (UAT 2026-12-10 fix).
+    expect(gate).toContain('if (railMotionSelectedChannel.value !== null) return true;');
     expect(gate).toContain('readActiveRailMotionContext(motionBoundariesInputHolder.current)');
     expect(gate).toContain('if (context === null || context.record === null) return false;');
     expect(gate).toContain('const presence = resolveMotionChannelPresence(context.record.channels);');
