@@ -10,9 +10,10 @@ import {MiniColorPickerPopover, type MiniColorPickerTarget} from './MiniColorPic
  * front (foreground) on top offset up-left. Front is the active picker target.
  * Session-only colors — no persistence, no second picker.
  *
- * 261210-fzs: clicking the foreground square opens the mini color-picker
- * callout (MiniColorPickerPopover) anchored beside the swatch — a miniature
- * of the Color tab. Picks apply LIVE; a box release selects and closes.
+ * 261210-fzs: clicking either square opens the mini color-picker callout
+ * (MiniColorPickerPopover) anchored beside the swatch — a miniature of the
+ * Color tab targeting that square. Picks apply LIVE; a box release selects
+ * and closes. The background click no longer promotes to the foreground.
  */
 export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
   /** Called with the new foreground hex after a foreground picker move so the engine's brush color can follow. */
@@ -66,10 +67,9 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
           border: '1px solid #aaa',
           zIndex: 1,
         }}
-        title="Background color — press D to reset foreground to black and background to white"
+        title="Background color — click to open the mini color picker; press X to swap, D to reset"
         onClick={() => {
-          paintStore.setActiveFromBackground();
-          onActiveColorChanged?.(paintStore.foregroundColor.peek());
+          pickerTarget.value = 'bg';
         }}
       />
       {/* Foreground slot — on top, offset up-left; white border marks it as the active/picker target */}
@@ -84,7 +84,7 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
           border: '2px solid #fff',
           zIndex: 2,
         }}
-        title="Foreground color — press D to reset (black foreground, white background)"
+        title="Foreground color — click to open the mini color picker; press X to swap, D to reset"
         onClick={() => {
           pickerTarget.value = 'fg';
         }}

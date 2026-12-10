@@ -621,16 +621,6 @@ export const paintStore = {
     _refreshFxForActiveFrame();
   },
 
-  /** Back-swatch click: promote background to front (old foreground becomes the background). */
-  setActiveFromBackground(): void {
-    const fg = foregroundColor.peek();
-    const bg = backgroundColorSwatch.peek();
-    foregroundColor.value = bg;
-    backgroundColorSwatch.value = fg;
-    brushColor.value = bg;
-    _refreshFxForActiveFrame();
-  },
-
   setBrushOpacity(opacity: number): void {
     brushOpacity.value = Math.max(0, Math.min(1, opacity));
   },

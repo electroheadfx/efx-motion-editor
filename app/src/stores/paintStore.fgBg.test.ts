@@ -15,7 +15,7 @@ vi.mock('../lib/brushP5Adapter', () => ({
 }));
 
 // Mock paintPreferences: swatch state must never persist (session-only),
-// and assertions need a spy to prove setForeground/swap/promote don't write.
+// and assertions need a spy to prove setForeground/setBackground/swap don't write.
 vi.mock('../lib/paintPreferences', () => ({
   loadBrushPreferences: vi.fn(async () => ({color: '#5B8BD4', size: 35})),
   saveBrushColor: vi.fn(async () => {}),
@@ -63,13 +63,6 @@ describe('paintStore fg/bg swatch (quick-261004-hwa)', () => {
     expect(paintStore.brushColor.value).toBe(paintStore.foregroundColor.value);
   });
 
-  it('setActiveFromBackground promotes background to front and keeps the old foreground as background', () => {
-    paintStore.setActiveFromBackground();
-    expect(paintStore.foregroundColor.value).toBe(BG);
-    expect(paintStore.backgroundColorSwatch.value).toBe(FG);
-    expect(paintStore.brushColor.value).toBe(BG);
-  });
-
   it('setForeground updates only the foreground swatch without touching brushColor', () => {
     const brushBefore = paintStore.brushColor.value;
     paintStore.setForeground('#ff0000');
@@ -115,7 +108,6 @@ describe('paintStore fg/bg swatch (quick-261004-hwa)', () => {
     paintStore.setForeground('#ff0000');
     paintStore.setBackground('#00ff00');
     paintStore.swapFgBg();
-    paintStore.setActiveFromBackground();
     paintStore.resetFgBg();
     expect(saveBrushColor).not.toHaveBeenCalled();
 
