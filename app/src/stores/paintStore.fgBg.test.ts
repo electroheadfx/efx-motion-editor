@@ -87,6 +87,22 @@ describe('paintStore fg/bg swatch (quick-261004-hwa)', () => {
     expect(paintStore.brushColor.value).not.toBe('#123456');
   });
 
+  it('setBackground updates only the background swatch without touching foreground or brushColor', () => {
+    const fgBefore = paintStore.foregroundColor.value;
+    const brushBefore = paintStore.brushColor.value;
+    paintStore.setBackground('#00ff00');
+    expect(paintStore.backgroundColorSwatch.value).toBe('#00ff00');
+    expect(paintStore.foregroundColor.value).toBe(fgBefore);
+    expect(paintStore.brushColor.value).toBe(brushBefore);
+  });
+
+  it('setBackground is idempotent — the same color is a no-op (compare-then-write guard)', () => {
+    paintStore.setBackground('#ff0000');
+    expect(paintStore.backgroundColorSwatch.value).toBe('#ff0000');
+    paintStore.setBackground('#ff0000');
+    expect(paintStore.backgroundColorSwatch.value).toBe('#ff0000');
+  });
+
   it('resetFgBg restores Photoshop defaults — black foreground, white background', () => {
     paintStore.setForeground('#ff0000');
     paintStore.resetFgBg();
@@ -97,6 +113,7 @@ describe('paintStore fg/bg swatch (quick-261004-hwa)', () => {
 
   it('swatch actions never persist; only setBrushColor writes brushColor preferences', () => {
     paintStore.setForeground('#ff0000');
+    paintStore.setBackground('#00ff00');
     paintStore.swapFgBg();
     paintStore.setActiveFromBackground();
     paintStore.resetFgBg();

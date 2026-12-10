@@ -587,6 +587,16 @@ export const paintStore = {
     foregroundColor.value = color;
   },
 
+  /**
+   * 261210-fzs (D-fzs-04/D-fzs-06): the background picker target — write ONLY
+   * the back swatch. Compare-then-write idempotent (same color = zero writes);
+   * session-only, never persisted, never touches brushColor/foregroundColor.
+   */
+  setBackground(color: string): void {
+    if (backgroundColorSwatch.peek() === color) return;
+    backgroundColorSwatch.value = color;
+  },
+
   /** Photoshop X: swap the two slots and make the new foreground the active paint color. */
   swapFgBg(): void {
     const fg = foregroundColor.peek();
