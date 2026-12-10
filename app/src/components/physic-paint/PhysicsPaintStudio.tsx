@@ -325,6 +325,7 @@ import {
   setAquarelleSelectionEditPort,
   setAquarelleSelectMode,
   setAquarelleStrokeSelection,
+  setAquarelleStrokeTypeFilter,
   toggleAquarelleSelectMode,
 } from './view/aquarelleStrokeSelection';
 import {
@@ -12642,6 +12643,13 @@ export function PhysicsPaintStudio() {
         playFrame,
         canvasSize,
         listStrokes: (frame, size) => listSelectableAquarelleStrokes(frame, size),
+        // 261210-mto: the sheet's Tool select routes its type scope through
+        // the ONE selection setter (the selection is pruned to the new scope,
+        // the finer filters reset on a real compare-then-write change). The
+        // bundle's own listing above stays UNFILTERED ('all') because the
+        // dialog owns the scope; the setter is a module function, so the
+        // identity memo above gains no dependency.
+        setStrokeTypeFilter: setAquarelleStrokeTypeFilter,
         // 61-31 (G-20): the curve reading needs the recorded stroke's mode and
         // whether it carries a path at all. Both obey the sparse-field contract:
         // an absent key stays absent.

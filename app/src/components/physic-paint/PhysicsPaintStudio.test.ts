@@ -3325,16 +3325,22 @@ describe('261022-pim watercolor stroke select surface', () => {
     expect(studio).not.toContain('aquarelleStrokeTypeFilter.value');
   });
 
-  it('keeps the Stroke Settings bundle unfiltered and open on an empty selection', () => {
+  it('keeps the Stroke Settings listing unfiltered and routes the type scope through the seam', () => {
     const bundleStart = studio.indexOf('const bundle: StrokeSettingsDialogBundle = {');
     const bundleEnd = studio.indexOf('return bundle;', bundleStart);
     expect(bundleStart).toBeGreaterThanOrEqual(0);
     expect(bundleEnd).toBeGreaterThan(bundleStart);
     const bundle = studio.slice(bundleStart, bundleEnd);
-    // Stack positions/neighbours stay GLOBAL: the dialog's filter narrows the
-    // overlay and hit-test only, never the Studio's own listing.
+    // 261210-mto: the sheet's Tool select routes its type scope through this
+    // seam — the ONE selection setter — while the Studio's own listing stays
+    // UNFILTERED ('all') so Stack positions/neighbours stay GLOBAL: the
+    // dialog's filter narrows the overlay and hit-test only, never the
+    // Studio's own listing. The bundle carries ONLY the seam mention; it
+    // never reads the signal's value (the whole-file pin above proves the
+    // Studio body stays free of it).
     expect(bundle).toContain('listStrokes: (frame, size) => listSelectableAquarelleStrokes(frame, size),');
-    expect(bundle).not.toContain('aquarelleStrokeTypeFilter');
+    expect(bundle).toContain('setStrokeTypeFilter: setAquarelleStrokeTypeFilter,');
+    expect(bundle).not.toContain('aquarelleStrokeTypeFilter.value');
     // 261029-eur: the sheet survives an empty selection in water color.
     expect(bundle).toContain('keepOpenOnEmpty: true,');
     // 261029-eur UAT: close leaves the surface (back to the paint tool the

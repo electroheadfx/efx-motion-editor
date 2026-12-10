@@ -773,8 +773,11 @@ describe('quick 261112-lq4 — the four-tab sheet', () => {
 
   it('deletes the segmented type row — the tool dropdown is the one entry point', () => {
     // quick 261112-lq4: the LIST type filter row (Paint | Eraser | All) and
-    // its chrome are gone; the `stroke-settings-tool-filter` select derives
-    // its options from the type-filtered rows instead.
+    // its chrome are gone; the `stroke-settings-tool-filter` select is the ONE
+    // entry point. 261210-mto: when the bundle carries the routing seam its
+    // options enumerate the FULL frame listing (Eraser is offered under the
+    // default paint scope); a seam-less bundle keeps the legacy type-filtered
+    // derivation byte-identical.
     expect(dialogSource).not.toContain('STROKE_TYPE_FILTERS');
     expect(dialogSource).not.toContain('FILTER_ROW_STYLE');
     expect(dialogSource).not.toContain('FILTER_SEGMENT_STYLE');
@@ -791,6 +794,11 @@ describe('quick 261112-lq4 — the four-tab sheet', () => {
     expect(selectionImport).not.toContain('setAquarelleStrokeTypeFilter');
     expect(dialogSource).not.toContain('setAquarelleStrokeTypeFilter(');
     expect(dialogSource).toContain('aquarelleStrokeTypeFilter.value');
+    // 261210-mto: the scope write crosses the OPTIONAL bundle seam — the
+    // dialog never calls the selection setter itself.
+    expect(dialogSource).toContain('setStrokeTypeFilter?.(');
+    expect(dialogSource).toContain('listStrokeToolOptions(bundle.setStrokeTypeFilter === undefined');
+    expect(dialogSource).not.toContain('listStrokeToolOptions(typeRows)');
     // Exactly ONE filter entry point survives.
     expect(countOf(dialogSource, 'data-testid="stroke-settings-tool-filter"')).toBe(1);
   });
@@ -1082,7 +1090,9 @@ describe('quick 261130-k7o — the Colors filter in the List tab', () => {
     expect(colorSource).toContain('createPortal(menu, document.body)');
   });
 
-  it('keeps the type filter read-only and the platform note in the guardrail', () => {
+  it('routes the type filter through the bundle seam and keeps the platform note in the guardrail', () => {
+    // 261210-mto: the dialog never calls the type setter directly — the Tool
+    // select maps its category to a scope and hands it to the bundle seam.
     expect(dialogSource).toContain('aquarelleStrokeTypeFilter.value');
     expect(dialogSource).not.toContain('setAquarelleStrokeTypeFilter(');
     const fine = fineFiltersRegion();
