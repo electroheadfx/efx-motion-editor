@@ -573,6 +573,20 @@ export function resolveStrokeToolFilter(
   return stored !== 'all' && options.includes(stored) ? stored : 'all';
 }
 
+/**
+ * 261210-mto: the Tool select's category -> type-scope law. The ONE surviving
+ * Tool dropdown restores the deleted Paint | Eraser | All row (261112-lq4):
+ * Eraser keeps the lift-only scope, All tools lists every recorded tool (the
+ * eraser included), and every paint-family category maps back to the paint
+ * scope. The plain Select entry default ('paint') lives in
+ * aquarelleStrokeSelection.ts and is untouched here.
+ */
+export function strokeToolImpliedTypeFilter(value: StrokeToolFilterValue): StrokeListTypeFilter {
+  if (value === 'lift') return 'lift';
+  if (value === 'all') return 'all';
+  return 'paint';
+}
+
 /** The stored tip when the current rows offer it, else 'all' (read-only). */
 export function resolveStrokeTipFilter(
   stored: string,
@@ -700,6 +714,15 @@ export interface StrokeSettingsDialogBundle {
   applyAppearance(ids: readonly number[], patch: ScriptStrokeAppearancePatch): boolean | Promise<boolean>;
   moveStrokes(ids: readonly number[], dxPx: number, dyPx: number): boolean | Promise<boolean>;
   transformStrokes(ids: readonly number[], transform: ScriptStrokeTransform): boolean | Promise<boolean>;
+  /**
+   * 261210-mto: the Tool select maps its category to a type scope and asks
+   * the Studio through this callback. The Studio wires the ONE selection
+   * setter (selection pruned to the new scope; the finer filters reset on a
+   * real compare-then-write change). Absent means the bundle cannot route the
+   * scope: the dropdown keeps the legacy display-only narrowing (its options
+   * derive from the already type-filtered rows).
+   */
+  readonly setStrokeTypeFilter?: (filter: StrokeListTypeFilter) => void;
   /**
    * 261024-vga: place ONE stroke at an exact stack position (1 = topmost).
    * Present only where the module supports reordering — its absence hides
