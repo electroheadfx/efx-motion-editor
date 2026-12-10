@@ -59,7 +59,7 @@ function point(x: number, y: number, pressure = 0.5, tiltX = 0, tiltY = 0) {
 
 type Recorded = Pick<
   AquarelleStroke,
-  'tool' | 'points' | 'params' | 'brushId' | 'toolOverrides'
+  'tool' | 'points' | 'params' | 'brushId' | 'toolOverrides' | 'pointTicks'
 >;
 
 function paintStroke(
@@ -699,6 +699,242 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
     const lift = liftStroke([point(0.2, 0.5), point(0.8, 0.5)]);
     expect(buildStrokeBandCached(lift, 7202, SIZE, 9, 500).polygonPx)
       .toBe(buildLiftRibbonCached(lift, 7202, SIZE, 9).polygonPx);
+  });
+});
+
+// 261210-qvw — the band of a pressure-less pointer (mouse/trackpad) draws the
+// width the ENGINE paints: such a record carries the -1 speed sentinel in every
+// sample, and the engine derives pressure from the sample speed at replay
+// (Engine.ts:3603/3644-3659). `replayMousePressure` mirrors that recurrence
+// locally from the recorded 60 Hz ticks, so the preview hugs the stamped area
+// instead of the brush minimum — a display-only law, no engine import.
+describe('261210-qvw — the mouse simulated-pressure replay band', () => {
+  const SENTINEL = -1;
+  type RecordedPoint = ReturnType<typeof point>;
+  interface ReplayStep {
+    readonly simPressure: number;
+    readonly speed: number;
+  }
+  type MousePressureReplay = (
+    points: readonly RecordedPoint[],
+    pointTicks: readonly number[] | undefined,
+    aspect: number,
+  ) => ReplayStep[] | null;
+
+  /**
+   * The export is PLANNED (261210-qvw T1) but absent from HEAD, so it is
+   * resolved dynamically (precedent: the 62-03 predicate above): the RED run
+   * then fails behaviourally on the missing law instead of at module load.
+   */
+  async function mousePressureReplay(): Promise<MousePressureReplay> {
+    const module = (await import('./aquarelleStrokeBand')) as unknown as {
+      readonly replayMousePressure?: MousePressureReplay;
+    };
+    const replay = module.replayMousePressure;
+    if (replay === undefined) {
+      throw new Error('261210-qvw: replayMousePressure is not exported yet');
+    }
+    return replay;
+  }
+
+  function withTicks(stroke: Recorded, pointTicks: readonly number[]): Recorded {
+    return { ...stroke, pointTicks };
+  }
+
+  /** A sentinel brush stroke; `pointTicks` stays absent unless given. */
+  function mouseStroke(
+    points: RecordedPoint[],
+    pointTicks?: readonly number[],
+    brushId = 'round',
+  ): Recorded {
+    const recorded = paintStroke('brush', points, ROUND, brushId);
+    return pointTicks === undefined ? recorded : withTicks(recorded, pointTicks);
+  }
+
+  /** A straight y = 0.5 sentinel line; one sample per tick, `stepPerTick` in doc heights. */
+  function mouseLine(
+    count: number,
+    stepPerTick: number,
+  ): { points: RecordedPoint[]; ticks: number[] } {
+    const points: RecordedPoint[] = [];
+    for (let index = 0; index < count; index += 1) {
+      points.push(point(0.1 + index * stepPerTick, 0.5, SENTINEL));
+    }
+    return { points, ticks: points.map((_, index) => index) };
+  }
+
+  /** The exact closed-ring `d` the overlays build (identity join). */
+  function ringOf(polygon: readonly CanvasPoint[]): string {
+    return `M${polygon.map((vertex) => `${vertex.x},${vertex.y}`).join(' L')} Z`;
+  }
+
+  /** buildStrokeBand's own law: paintRadiusDocFor × the engine speed-thin clamp × height. */
+  function engineHalfWidthPx(brush: Brush, simPressure: number, speed: number): number {
+    return (
+      paintRadiusDocFor('brush', brush, engineSizeOf(), simPressure, 0, SIZE.height)
+      * Math.min(1, Math.max(0.4, 1 - speed * brush.speedThin))
+      * SIZE.height
+    );
+  }
+
+  it('replays the engine fixed point on straight constant-speed lines', async () => {
+    const replay = await mousePressureReplay();
+    // v = 1 doc height/s (1/60 per tick). 2400 samples (40 s): the plan's
+    // 1200-sample line leaves a 5.1e-7 simPressure residual — over the 5e-7
+    // tolerance of the 6-decimal pin below; 2400 converges it below 1e-11.
+    // Same fixed point, same law.
+    const fast = mouseLine(2400, 1 / 60);
+    const fastSteps = replay(fast.points, fast.ticks, 1);
+    expect(fastSteps).not.toBeNull();
+    const fastLast = fastSteps![fastSteps!.length - 1]!;
+    // target = clamp(1.05 - 1 * 0.1, 0.9, 1) = 0.95
+    expect(fastLast.speed).toBeCloseTo(1, 4);
+    expect(fastLast.simPressure).toBeCloseTo(0.95, 6);
+
+    // v = 0.1 doc height/s: target = clamp(1.04, 0.9, 1) = 1, the upper clamp.
+    const slow = mouseLine(1200, 1 / 600);
+    const slowSteps = replay(slow.points, slow.ticks, 1);
+    expect(slowSteps).not.toBeNull();
+    const slowLast = slowSteps![slowSteps!.length - 1]!;
+    expect(slowLast.speed).toBeCloseTo(0.1, 4);
+    expect(slowLast.simPressure).toBeCloseTo(1, 6);
+  });
+
+  it('starts from the engine initials: the first step is pressure 0.45 at speed 0', async () => {
+    const replay = await mousePressureReplay();
+    const steps = replay(
+      [point(0.2, 0.5, SENTINEL), point(0.3, 0.5, SENTINEL)],
+      [0, 1],
+      1,
+    );
+    expect(steps).not.toBeNull();
+    expect(steps![0]).toEqual({ simPressure: 0.45, speed: 0 });
+  });
+
+  it('returns null for every unusable time base, coordinate or aspect — never throws', async () => {
+    const replay = await mousePressureReplay();
+    const points = [
+      point(0.2, 0.5, SENTINEL),
+      point(0.5, 0.5, SENTINEL),
+      point(0.8, 0.5, SENTINEL),
+    ];
+    expect(replay(points, undefined, 1)).toBeNull();
+    expect(replay(points, [0, 1], 1)).toBeNull();
+    expect(replay(points, [0, 2, 1], 1)).toBeNull();
+    expect(replay(points, [-1, 0, 1], 1)).toBeNull();
+    expect(replay(points, [0, Number.NaN, 2], 1)).toBeNull();
+    expect(replay(points, [0, 1, Number.POSITIVE_INFINITY], 1)).toBeNull();
+    expect(
+      replay([point(0.2, 0.5, SENTINEL), point(Number.NaN, 0.5, SENTINEL)], [0, 1], 1),
+    ).toBeNull();
+    expect(replay(points, [0, 1, 2], Number.NaN)).toBeNull();
+    expect(replay(points, [0, 1, 2], 0)).toBeNull();
+    expect(replay(points, [0, 1, 2], -1)).toBeNull();
+    // A zero tick delta is LEGITIMATE (several samples per tick): sdt = 1/60.
+    expect(replay(points, [0, 0, 1], 1)).not.toBeNull();
+  });
+
+  it('keeps the shipped sentinel width when the time base is unusable', () => {
+    const points = [
+      point(0.2, 0.5, SENTINEL),
+      point(0.5, 0.5, SENTINEL),
+      point(0.8, 0.5, SENTINEL),
+    ];
+    const untimed = ringOf(buildStrokeBand(paintStroke('brush', points), SIZE).polygonPx);
+    expect(ringOf(buildStrokeBand(mouseStroke(points, [0, 1]), SIZE).polygonPx)).toBe(untimed);
+    expect(ringOf(buildStrokeBand(mouseStroke(points, [0, 2, 1]), SIZE).polygonPx)).toBe(untimed);
+  });
+
+  it('draws the replayed engine width along a fast mouse line (the ~4x sentinel defect)', async () => {
+    const replay = await mousePressureReplay();
+    // 64 samples, v = 60 * 0.8/63 ≈ 0.76 doc heights/s (under MAX_POLYLINE_POINTS,
+    // so every replayed station is drawn).
+    const line = mouseLine(64, 0.8 / 63);
+    const recorded = mouseStroke(line.points, line.ticks);
+    const bandMax = maxDistanceFromCenterline(
+      buildStrokeBand(recorded, SIZE).polygonPx,
+      horizontalCenterline(line.points, SIZE),
+    );
+    // The band is the ENVELOPE: the widest station of the replayed law.
+    const steps = replay(line.points, line.ticks, 1)!;
+    const expectedMax = Math.max(
+      ...steps.map((step) => engineHalfWidthPx(roundBrush(), step.simPressure, step.speed)),
+    );
+    expect(bandMax).toBeCloseTo(expectedMax, 6);
+
+    // The shipped sentinel law (no ticks) is the brush minimum; the replayed
+    // band is more than 4x it — the defect this quick closes.
+    const shippedMax = maxDistanceFromCenterline(
+      buildStrokeBand(paintStroke('brush', line.points), SIZE).polygonPx,
+      horizontalCenterline(line.points, SIZE),
+    );
+    expect(shippedMax).toBeCloseTo(engineHalfWidthPx(roundBrush(), 0, 0), 6);
+    expect(bandMax).toBeGreaterThan(4 * shippedMax);
+  });
+
+  it('settles at the upper simulated-pressure clamp on a slow line — the exact engine width', () => {
+    // v = 0.1 doc height/s → target = clamp(1.04, 0.9, 1) = 1 → sim → 1: a
+    // closed-form pin of the composition law, independent of the replay helper.
+    const line = mouseLine(481, 1 / 600);
+    const bandMax = maxDistanceFromCenterline(
+      buildStrokeBand(mouseStroke(line.points, line.ticks), SIZE).polygonPx,
+      horizontalCenterline(line.points, SIZE),
+    );
+    expect(bandMax).toBeCloseTo(
+      paintRadiusDocFor('brush', roundBrush(), engineSizeOf(), 1, 0, SIZE.height) * SIZE.height,
+      6,
+    );
+  });
+
+  it('applies the brush speed-thin factor to the replayed width (rigger)', async () => {
+    const replay = await mousePressureReplay();
+    const rigger = buildBrushForStroke('rigger', { textureId: null, overrides: ROUND });
+    // 96 samples = the station budget: no decimation, so the envelope equals
+    // the max over the replayed law exactly.
+    const line = mouseLine(96, 1 / 600);
+    const bandMax = maxDistanceFromCenterline(
+      buildStrokeBand(mouseStroke(line.points, line.ticks, 'rigger'), SIZE).polygonPx,
+      horizontalCenterline(line.points, SIZE),
+    );
+    const steps = replay(line.points, line.ticks, 1)!;
+    const expectedMax = Math.max(
+      ...steps.map((step) => engineHalfWidthPx(rigger, step.simPressure, step.speed)),
+    );
+    expect(bandMax).toBeCloseTo(expectedMax, 6);
+    // Non-vacuous: the thin factor narrows the rigger band below its sim width.
+    expect(bandMax).toBeLessThan(
+      paintRadiusDocFor('brush', rigger, engineSizeOf(), 1, 0, SIZE.height) * SIZE.height,
+    );
+  });
+
+  it('leaves pen, real-pressure, lift and untimed strokes byte-identical', () => {
+    const penPoints = [point(0.2, 0.5, 0.6), point(0.5, 0.5, 0.4), point(0.8, 0.5, 0.9)];
+    expect(
+      ringOf(buildStrokeBand(withTicks(paintStroke('pen', penPoints), [0, 1, 2]), SIZE).polygonPx),
+    ).toBe(ringOf(buildStrokeBand(paintStroke('pen', penPoints), SIZE).polygonPx));
+
+    const realPoints = [point(0.2, 0.5, 0.4), point(0.5, 0.5, 0.6), point(0.8, 0.5, 0.5)];
+    expect(
+      ringOf(buildStrokeBand(withTicks(paintStroke('brush', realPoints), [0, 0, 1]), SIZE).polygonPx),
+    ).toBe(ringOf(buildStrokeBand(paintStroke('brush', realPoints), SIZE).polygonPx));
+
+    const lift = liftStroke([point(0.2, 0.4, 0.6, 18, 5), point(0.8, 0.6, 0.6, 18, 5)]);
+    expect(ringOf(buildStrokeBand(withTicks(lift, [0, 1]), SIZE).polygonPx))
+      .toBe(ringOf(buildStrokeBand(lift, SIZE).polygonPx));
+  });
+
+  it('never serves a stale width: a tick change rides the revision-keyed stamp', () => {
+    const line = mouseLine(64, 0.8 / 63);
+    const recorded = mouseStroke(line.points, line.ticks);
+    const cached = buildStrokeBandCached(recorded, 7301, SIZE, 41);
+    expect(cached.polygonPx).toEqual(buildStrokeBand(recorded, SIZE).polygonPx);
+
+    // The same id with a slower time base (same samples) at a HIGHER revision
+    // re-fits: the revision stamp covers pointTicks without a stamp edit.
+    const slower = mouseStroke(line.points, line.ticks.map((tick) => tick * 10));
+    const rebuilt = buildStrokeBandCached(slower, 7301, SIZE, 42);
+    expect(rebuilt.polygonPx).toEqual(buildStrokeBand(slower, SIZE).polygonPx);
+    expect(rebuilt.polygonPx).not.toEqual(cached.polygonPx);
   });
 });
 
