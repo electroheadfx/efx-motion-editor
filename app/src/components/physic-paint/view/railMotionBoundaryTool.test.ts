@@ -69,3 +69,25 @@ describe('Motion boundaries tool (261107 UAT)', () => {
     expect(strip).toMatch(/onSelectChannel: \(channel\) => \{[\s\S]*?toggleRailMotionChannelSelection\(channel\);/);
   });
 });
+
+// 261210-p1l: the Motion boundaries tool's visibility gate. It is a
+// cursor-free, identity-stable computed beside animateAvailability — the
+// button only exists when the active rail resolves to a motion record with at
+// least one keyed channel (the exact precondition handleToggleMotionBoundaries
+// needs to succeed).
+describe('Motion boundaries visibility gate (quick 261210-p1l)', () => {
+  it('is a cursor-free computed over readActiveRailMotionContext, exposed by the hook', () => {
+    const gateStart = hook.indexOf('const motionBoundariesAvailable');
+    expect(gateStart).toBeGreaterThan(-1);
+    const gateEnd = hook.indexOf('const motionCommandFacts', gateStart);
+    expect(gateEnd).toBeGreaterThan(gateStart);
+    const gate = hook.slice(gateStart, gateEnd);
+    expect(gate).toContain('readActiveRailMotionContext(motionBoundariesInputHolder.current)');
+    expect(gate).toContain('if (context === null || context.record === null) return false;');
+    expect(gate).toContain('const presence = resolveMotionChannelPresence(context.record.channels);');
+    expect(gate).toContain('RAIL_MOTION_DISPLAY_LANE_ORDER.some((laneId) => presence[laneId])');
+    expect(gate).not.toContain('getCurrentAppFrame');
+    // The hook return object exposes the rail's future signal prop.
+    expect(hook).toContain('motionBoundariesAvailable,');
+  });
+});
