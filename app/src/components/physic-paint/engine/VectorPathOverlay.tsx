@@ -52,7 +52,11 @@ import {
   type Vec2,
   type VectorAnchor,
 } from '@efxlab/efx-watercolor/payload';
-import { aquarelleStrokesRevision, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
+import {
+  aquarelleSolidTuning,
+  aquarelleStrokesRevision,
+  isAquarelleStrokeDeleted,
+} from '../view/aquarelleRecordState';
 import { physicsPaintCanvasZoom } from '../view/physicsPaintCanvasZoom';
 import { strokeSizePreview, wireframeMode } from '../view/scriptStrokeEdition';
 import { isKeyboardOwnedTarget } from '../view/shortcutTextTarget';
@@ -966,6 +970,11 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   // the final frame at all. They are shown only in the three states that are
   // about construction: drawing a path, editing one, or the wireframe view.
   const showStructure = penActive || editTargetMutationId !== null || wireframe;
+  // 261210-ptw: the live Solid Bristle Pressure size, read in this display-only
+  // leaf beside the construction-view gates — the recorded-pressure envelope
+  // must hug the painted width too. Same narrow-leaf contract: no Studio body
+  // read, no new signal, no write.
+  const solidPressureSize = aquarelleSolidTuning.value.pressureSize;
   const recorded: DrawnVectorPath[] = [];
   for (const [mutationId, stroke] of (showStructure ? recordedStrokes : [])) {
     if (isAquarelleStrokeDeleted(mutationId)) continue;
@@ -995,6 +1004,7 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
         mutationId,
         { width: props.width, height: props.height },
         aquarelleStrokesRevision.value,
+        solidPressureSize,
       ).polygonPx
       : null;
     const drawn = drawnPathOf(`stroke-${mutationId}`, anchors, props.width, props.height, {

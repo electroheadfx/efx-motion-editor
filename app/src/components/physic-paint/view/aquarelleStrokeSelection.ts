@@ -75,6 +75,7 @@ import {
 import { buildStrokeBandCached, trimStrokeBandCache } from './aquarelleStrokeBand';
 import { projectVectorPath } from './vectorPathHandles';
 import {
+  aquarelleSolidTuning,
   aquarelleStrokeSerial,
   aquarelleStrokesRevision,
   bumpAquarellePaintSeedSalts,
@@ -696,7 +697,10 @@ export function lassoSelectAquarelleStrokes(
  * strokes — no decode, no cache entry, no new signal, no invalidation surface.
  *
  * The `strokeSizePreview.value` read happens inside the overlay's render, so
- * the subscription is the narrow leaf's (efx-preact-reactivity rule 5).
+ * the subscription is the narrow leaf's (efx-preact-reactivity rule 5). The
+ * same contract covers 261210-ptw's `aquarelleSolidTuning.value.pressureSize`
+ * read below: the caller is that overlay render (`bandFor`), never the Studio
+ * render body.
  */
 export function resolveAquarelleStrokeBandPx(
   entry: SelectableAquarelleStroke,
@@ -716,11 +720,17 @@ export function resolveAquarelleStrokeBandPx(
     }).envelope;
     return envelope.length > 0 ? { polygonPx: envelope, maskedEdge: true } : undefined;
   }
+  // 261210-ptw: the live Solid Bristle tuning rides the band as a parameter;
+  // this resolver IS the overlay render's leaf, so the read subscribes that
+  // leaf only. The cache stamp carries the value, so a Pressure size change
+  // re-fits every displayed band on the next render.
+  const solidPressureSize = aquarelleSolidTuning.value.pressureSize;
   const polygonPx = buildStrokeBandCached(
     stroke,
     entry.mutationId,
     size,
     aquarelleStrokesRevision.value,
+    solidPressureSize,
   ).polygonPx;
   // Hand-painted: the shipped cached footprint band, vertex-for-vertex.
   return polygonPx.length > 0 ? { polygonPx } : undefined;

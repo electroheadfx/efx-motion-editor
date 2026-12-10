@@ -71,7 +71,10 @@ import {
   type ScriptStrokeLassoMode,
 } from '../view/scriptStrokeEdition';
 import { LASSO_MIN_LOOP_POINTS } from '../view/scriptStrokeLasso';
-import { getRecordedAquarelleStroke } from '../view/aquarelleRecordState';
+import {
+  aquarelleSolidTuning,
+  getRecordedAquarelleStroke,
+} from '../view/aquarelleRecordState';
 import { buildStrokeBand } from '../view/aquarelleStrokeBand';
 import {
   SCRIPT_TRANSFORM_HANDLE_SIZE_PX,
@@ -223,6 +226,10 @@ export function ScriptStrokeOverlay(props: {
   // exists — every hand-painted stroke draws its shipped band and centreline
   // while the latch is on. Session-only: nothing here bakes or writes.
   const wireframe = wireframeMode.value;
+  // 261210-ptw: the Solid Bristle Pressure size rides the band law so the bold
+  // contour hugs the painted width. Same narrow-leaf contract as the switches
+  // above — the Studio render body never reads the tuning.
+  const solidPressureSize = aquarelleSolidTuning.value.pressureSize;
   if (!wireframe) {
     if (!selectMode && !moveArmed && drag === null && transformPreview === null) return null;
   }
@@ -648,7 +655,7 @@ export function ScriptStrokeOverlay(props: {
             && wireframeStroke.anchors.length > 0;
           if (wireframe && vectorOwned) return null;
           const wireframeBandPx = wireframe && wireframeStroke !== undefined
-            ? buildStrokeBand(wireframeStroke, size).polygonPx
+            ? buildStrokeBand(wireframeStroke, size, solidPressureSize).polygonPx
             : undefined;
           // 261101-mvg: the switch-gated footprint band. OFF (the default,
           // Eraser included) resolves nothing and falls through to today's
