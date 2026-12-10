@@ -362,6 +362,34 @@ describe('Phase 43.2 production Paint target routing', () => {
     expect(executePhysicalEdit).not.toHaveBeenCalled();
   });
 
+  it('accepts an ordinary real key whose payload is already committed (changed:false is a benign no-op)', async () => {
+    // studio-draft-off-frozen (live capture /tmp/efx-aquarelle-render-split.json):
+    // the store reports { ok: true, changed: false } when the compiled payload is
+    // content-identical to the stored one (the content-token revision already
+    // matches). The parent-side applyCanvas already treats !changed as SUCCESS —
+    // only this route converted the benign no-op into a rejection, so every
+    // re-bake of an unchanged payload (Draft settle retry, lift-erase racing the
+    // settle capture) was refused identically forever: Draft stayed ON and the
+    // committed sheet stayed hidden.
+    const updateOrdinaryKey = vi.fn(() => ({ ok: true as const, changed: false, contentRevision: 'rev-1' }));
+    const executePhysicalEdit = vi.fn(async () => true);
+
+    const result = await routeRotoPhysicalPaintFrame({
+      document: routedPaintDocument(),
+      projectContextId: 'project-1',
+      layerId: 'layer-1',
+      launchOperationId: 'launch-1',
+      appFrame: 8,
+      expectedKeyId: 'ordinary-8',
+      renderedPayload,
+      createOverrideKeyId: () => 'unused-override',
+    }, { updateOrdinaryKey, executePhysicalEdit });
+
+    expect(result).toEqual({ ok: true, kind: 'ordinary-key', keyId: 'ordinary-8', contentRevision: 'rev-1' });
+    expect(updateOrdinaryKey).toHaveBeenCalledOnce();
+    expect(executePhysicalEdit).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['source occurrence', 3, undefined],
     ['generated occurrence', 4, undefined],

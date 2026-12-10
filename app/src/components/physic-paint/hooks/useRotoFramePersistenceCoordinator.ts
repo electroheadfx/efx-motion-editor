@@ -180,9 +180,17 @@ export async function routeRotoPhysicalPaintFrame(
       input.renderedPayload,
       input.diagnostics,
     );
-    if (!update.ok || !update.changed) {
+    if (!update.ok) {
       return Object.freeze({ ok: false, reason: 'lease-or-settlement-rejected' });
     }
+    // `changed: false` is a benign no-op: the compiled payload is already the
+    // committed content for this key (the store's content-token revision
+    // matches). Every upsertCachedFrame caller wants the same end state —
+    // content present exactly once — so an already-committed payload is
+    // success, not a rejection. The parent-side applyCanvas already treats
+    // !changed as success; converting the no-op into lease-or-settlement-
+    // rejected here froze the Draft settle re-bake on an unchanged payload
+    // (studio-draft-off-frozen: Draft stayed ON, committed sheet stayed hidden).
     return Object.freeze({
       ok: true,
       kind: 'ordinary-key',
