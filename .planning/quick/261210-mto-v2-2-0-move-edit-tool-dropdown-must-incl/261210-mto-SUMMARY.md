@@ -170,7 +170,7 @@ None - plan executed exactly as written.
 
 None - no external service configuration required.
 
-## Studio Live UAT (PENDING - user-side, never marked passed)
+## Studio Live UAT (APPROVED - artist, 2026-12-10)
 
 1. Enter Move/Edit with the normal Select surface (Edit switch / rail) on a frame that has eraser strokes: the Tool dropdown offers Eraser (plus All tools + Medium) even though the entry scope is `paint`.
 2. Choose Eraser: the list shows the eraser rows; clicking an eraser on canvas selects it and its row/outline agree; a previously selected paint stroke is deselected.
@@ -180,8 +180,8 @@ None - no external service configuration required.
 
 ## Next Phase Readiness
 
-- Automated side is complete: focused suites and app typecheck green; the artist bug fix is ready for live validation.
-- Open item: the Studio live UAT above must be performed by the artist before this quick is considered done.
+- Automated side is complete: focused suites and app typecheck green.
+- Studio live UAT APPROVED by the artist on 2026-12-10 — the checklist above was confirmed live (Eraser offered under the default Paint scope, eraser rows selectable with matching outline, paint rows return, All tools truthful, Tab cycle and the Edit switch stay in sync, Draft unchanged). Quick closed.
 
 ---
 *Phase: 261210-mto*
