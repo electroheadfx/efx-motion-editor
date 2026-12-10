@@ -27,7 +27,6 @@ import {
   setAquarelleTextureMenuOpen,
 } from './aquarelleRecordState';
 import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../engine/aquarelleBrushSize';
-import { wireframeMode, wireframeSettleInFlight } from './scriptStrokeEdition';
 import { WatercolorBrushThumb } from './WatercolorBrushLibrary';
 import {
   aquarelleSelectMode,
@@ -323,7 +322,7 @@ export function TopBarRebakeButton({
   onRebakeScript: () => void;
 }) {
   const available = rebakeAvailable.value;
-  const railDisabled = disabled || wireframeSettleInFlight.value;
+  const railDisabled = disabled;
   return (
     <button
       type="button"
@@ -343,22 +342,17 @@ export function TopBarRebakeButton({
 
 /**
  * quick-261112: the Flash-dry action moved from the left rail to the head of
- * the top-bar settings cluster, before the sliders. The wireframe gate and
- * copy are the rail's shipped ones — only the seat changed. The wireframe
- * reads live in this leaf so the memoized bar stays untouched.
+ * the top-bar settings cluster, before the sliders.
  */
 export function TopBarDryButton({ disabled }: { disabled: boolean }) {
-  const wireframeActive = wireframeMode.value;
-  const railDisabled = disabled || wireframeSettleInFlight.value;
+  const railDisabled = disabled;
   return (
     <button
       type="button"
       class="physics-paint-icon-button"
       data-testid="aquarelle-dry"
-      disabled={railDisabled || wireframeActive}
-      title={wireframeActive
-        ? 'Dry (F) — turn wireframe off to paint'
-        : 'Flash-dry the sheet (F). Recorded in the script.'}
+      disabled={railDisabled}
+      title="Flash-dry the sheet (F). Recorded in the script."
       aria-label="Dry"
       onClick={() => emitAquarelleDry(aquarelleRecordClock())}
     >

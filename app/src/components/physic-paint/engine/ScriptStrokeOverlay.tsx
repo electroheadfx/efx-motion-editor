@@ -65,17 +65,11 @@ import {
   setScriptStrokeTransform,
   strokeSizePreview,
   toggleScriptStrokeSelection,
-  wireframeMode,
   type CanvasPoint,
   type ScriptStrokeEditionPort,
   type ScriptStrokeLassoMode,
 } from '../view/scriptStrokeEdition';
 import { LASSO_MIN_LOOP_POINTS } from '../view/scriptStrokeLasso';
-import {
-  aquarelleSolidTuning,
-  getRecordedAquarelleStroke,
-} from '../view/aquarelleRecordState';
-import { buildStrokeBand } from '../view/aquarelleStrokeBand';
 import {
   SCRIPT_TRANSFORM_HANDLE_SIZE_PX,
   SCRIPT_TRANSFORM_ROTATE_RADIUS_PX,
@@ -222,31 +216,13 @@ export function ScriptStrokeOverlay(props: {
   // narrow leaf that owns the subscription — the Studio render body never
   // reads it (efx-preact-reactivity rule 5).
   const previewStrokeSize = strokeSizePreview.value;
-  // 61-13 (D-15/D-16): the wireframe is a second reason this display-only leaf
-  // exists — every hand-painted stroke draws its shipped band and centreline
-  // while the latch is on. Session-only: nothing here bakes or writes.
-  const wireframe = wireframeMode.value;
-  // 261210-ptw: the Solid Bristle Pressure size rides the band law so the bold
-  // contour hugs the painted width. Same narrow-leaf contract as the switches
-  // above — the Studio render body never reads the tuning.
-  const solidPressureSize = aquarelleSolidTuning.value.pressureSize;
-  if (!wireframe) {
-    if (!selectMode && !moveArmed && drag === null && transformPreview === null) return null;
-  }
+  if (!selectMode && !moveArmed && drag === null && transformPreview === null) return null;
 
   // Narrow subscriptions: the port's listing repaints the outlines when the
   // script changes; the selected SET drives the highlights.
-  const interactive = selectMode || moveArmed || drag !== null || transformPreview !== null;
-  // 61-25 (UI-04 / §6 item 6): the wireframe-only surface is a CONSTRUCTION
-  // view, and the contract draws "existing transform box / serial badge / lift
-  // ribbon — unchanged, on top" of it. The band and centreline join the chrome
-  // rather than replacing it, so strokes keep the identity the contract names.
   const playFrame = props.getPlayFrame();
   const size = { width: props.width, height: props.height };
   const strokes = props.port.listStrokes(playFrame, size);
-  // 61-13: an empty sheet draws nothing — a wireframe-only surface has no
-  // bands and no chrome to show, so it stays unmounted.
-  if (!interactive && strokes.length === 0) return null;
   const selectedIds = scriptSelectedStrokeIds.value;
   const selectionBox: ScriptStrokeSelectionBox | null = scriptStrokeSelectionBox(
     strokes.filter((entry) => selectedIds.has(entry.mutationId)),
@@ -630,8 +606,8 @@ export function ScriptStrokeOverlay(props: {
         {strokes.map((entry) => {
           // quick 261130-rvr: a hidden stroke has no canvas presence — the
           // modal row is its only handle. The guard runs FIRST so no
-          // selection/ghost/wireframe work happens for a mark that never
-          // draws (the modal row can still select it).
+          // selection/ghost work happens for a mark that never draws (the
+          // modal row can still select it).
           if (entry.hidden === true) return null;
           const isSelected = selectedIds.has(entry.mutationId);
           // Every selected stroke renders as the GHOST during a drag: its
@@ -644,19 +620,6 @@ export function ScriptStrokeOverlay(props: {
           // still no script mutation and no engine call.
           const transformed = transformPreview !== null
             && transformPreview.ids.includes(entry.mutationId);
-          // 61-13 (D-15): under the wireframe every HAND-PAINTED stroke draws
-          // the SHIPPED `buildStrokeBand` footprint — the same builder the
-          // Preview-stroke-size switch uses, never a parallel computation. A
-          // recorded vector stroke is construction geometry owned by
-          // VectorPathOverlay, so this overlay leaves it to that surface.
-          const wireframeStroke = wireframe ? getRecordedAquarelleStroke(entry.mutationId) : undefined;
-          const vectorOwned = wireframeStroke !== undefined
-            && wireframeStroke.anchors !== undefined
-            && wireframeStroke.anchors.length > 0;
-          if (wireframe && vectorOwned) return null;
-          const wireframeBandPx = wireframe && wireframeStroke !== undefined
-            ? buildStrokeBand(wireframeStroke, size, solidPressureSize).polygonPx
-            : undefined;
           // 261101-mvg: the switch-gated footprint band. OFF (the default,
           // Eraser included) resolves nothing and falls through to today's
           // thin centerline; ON draws the area the stroke actually covers
@@ -664,13 +627,9 @@ export function ScriptStrokeOverlay(props: {
           // — the vector per-vertex envelope. Every band vertex goes through
           // the same transform and drag offset as its centerline — no geometry
           // translation anywhere else.
-          const band = wireframeBandPx !== undefined && wireframeBandPx.length > 0
-            // A wireframe footprint band is never masked: it is a hand-painted
-            // footprint, whose ring does not self-intersect.
-            ? { polygonPx: wireframeBandPx, maskedEdge: false }
-            : previewStrokeSize && props.port.bandFor !== undefined
-              ? props.port.bandFor(entry, size)
-              : undefined;
+          const band = previewStrokeSize && props.port.bandFor !== undefined
+            ? props.port.bandFor(entry, size)
+            : undefined;
           const bandPx = band?.polygonPx;
           const bandPath = bandPx !== undefined && bandPx.length > 0
             ? `M${bandPx
@@ -791,10 +750,8 @@ export function ScriptStrokeOverlay(props: {
                   />
                 )
               ) : null}
-              {/* 61-13: under the wireframe the centreline rides WITH the band
-                  (the band is the footprint; the spine is the path). Outside
-                  the wireframe the band alone stands in for the outline. */}
-              {bandPath === null || wireframe ? (
+              {/* The band alone stands in for the outline. */}
+              {bandPath === null ? (
                 isSelected ? (
                   <polyline
                     points={points}
@@ -826,9 +783,7 @@ export function ScriptStrokeOverlay(props: {
               ) : null}
               {/* Selected: a solid box in the stroke's own colour. Unselected:
                   the quiet dashed reference frame. A lift has no box — its
-                  ribbon is the shape and the bounds only drive the union box.
-                  61-25 (§6 item 6): the construction view keeps the transform
-                  box — chrome is drawn ON TOP of the wireframe, never instead. */}
+                  ribbon is the shape and the bounds only drive the union box. */}
               {entry.kind === 'lift' ? null : (
                 <rect
                   x={entry.bounds.x + offsetX}
@@ -958,28 +913,8 @@ export function ScriptStrokeOverlay(props: {
       </svg>
   );
 
-  // 61-13: a wireframe-only surface is DISPLAY-ONLY — it is mounted above the
-  // canvas, so it must never own a pointer. The select/drag surface keeps the
-  // shipped interactive root verbatim. 261112-i6d: the double-click prop is
-  // bound CONDITIONALLY, so without a callback the interactive root's
-  // `onDblClick` is literally `undefined`; the display-only root never binds it.
-  if (!interactive) {
-    return (
-      <div
-        data-testid={props.testId}
-        style={{
-          position: 'absolute',
-          inset: '0',
-          zIndex: 40,
-          pointerEvents: 'none',
-          cursor: 'default',
-        }}
-      >
-        {svg}
-      </div>
-    );
-  }
-
+  // 261112-i6d: the double-click prop is bound CONDITIONALLY, so without a
+  // callback the root's `onDblClick` is literally `undefined`.
   return (
     <div
       data-testid={props.testId}

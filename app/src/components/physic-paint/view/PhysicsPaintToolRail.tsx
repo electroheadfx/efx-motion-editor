@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat';
 import type { ReadonlySignal } from '@preact/signals';
-import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Spline, VectorSquare } from 'lucide-preact';
+import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Spline } from 'lucide-preact';
 import { WatercolorToolIcon } from './WatercolorToolIcon';
 import type { ComponentChildren } from 'preact';
 import moveToolIcon from '../../../assets/physics-paint-ui/icons/move-tool.svg';
@@ -23,7 +23,6 @@ import { aquarellePickerActive, toggleAquarellePickerLatched } from './aquarelle
 import { exitRailMotionEditing, railMotionSelectedChannel } from './railMotionEditingMode';
 import { exitPathEdit, exitVectorPen, toggleVectorPen, vectorPenActive } from './vectorPathSession';
 import { SHEET_ID_MEMORY, bringSheetToFront } from './floatingSheetStack';
-import { wireframeMode, wireframeSettleInFlight } from './scriptStrokeEdition';
 import type { AquarelleTool } from '@efxlab/efx-watercolor/payload';
 
 export type PhysicsPaintRailAction = 'clear-frame';
@@ -88,7 +87,6 @@ export function WatercolorRail({
   onClearFrame,
   onActiveColorChanged,
   onToggleMotionBoundaries,
-  onToggleWireframe,
 }: {
   disabled: boolean;
   /** Frame-scoped: the current key must own a Water color script. */
@@ -99,8 +97,6 @@ export function WatercolorRail({
   onActiveColorChanged?: (color: string) => void;
   /** 261107: deploy the motion lane + re-select the last animated property. */
   onToggleMotionBoundaries: () => void;
-  /** 61-13 (D-16): toggle the wireframe view latch (and the Draft it rides on). */
-  onToggleWireframe: () => void;
 }) {
   const active = aquarelleActiveTool.value;
   // 261029-lel: Water only acts on live standing water — grey it while the
@@ -124,38 +120,25 @@ export function WatercolorRail({
   const motionBoundaryActive = railMotionSelectedChannel.value !== null;
   // 261210-p1l: the entry exists only for a keyed motion rail (cursor-free gate).
   const motionBoundariesVisible = motionBoundariesAvailable.value;
-  // 61-13 (D-16): the wireframe latch is a session VIEW mode — the rail shows
-  // it lit while on, and every rail control goes dark for the OFF re-bake
-  // window (E6 loading; the Studio's settle owns the actual suppression).
-  const wireframeActive = wireframeMode.value;
   // 2026-12-07: the Memory sheet's open latch — the bottom button lights while
   // it is up (a narrow leaf subscription; the modal owns its own state).
   const memoryOpen = aquarelleMemoryModalOpen.value;
-  const railDisabled = disabled || wireframeSettleInFlight.value;
+  const railDisabled = disabled;
   const clearItem = PHYSICS_PAINT_TOOL_RAIL_ITEMS.find((item) => item.id === 'clear-frame')!;
   return (
     <nav class="physics-paint-tool-rail" aria-label="Water color tools">
       {WATERCOLOR_RAIL_TOOLS.map(({ id, label, shortcut, Icon, iconSize }) => {
         // 261107 UAT: the rail shows ONE active surface. While Motion
         // boundaries (animate mode) is on, the paint row renders deselected.
-        // 61-13 (D-16): the wireframe latch also deselects it — nothing may
-        // bake while the construction view is up, so no paint tool is "on".
-        const isActive = !selectActive && !pickerActive && !motionBoundaryActive && !penActive && active === id && !wireframeActive;
+        const isActive = !selectActive && !pickerActive && !motionBoundaryActive && !penActive && active === id;
         const waterGated = id === 'water' && !wetAvailable;
-        // 61-13: the paint row's disable reason. The latch never silently
-        // switches tools — it states why the press is inert.
-        const wireframeReason = shortcut === undefined
-          ? `${label} — turn wireframe off to paint`
-          : `${label} (${shortcut}) — turn wireframe off to paint`;
         return (
           <button
             key={id}
             type="button"
             class={`physics-paint-icon-button${isActive ? ' active' : ''}`}
-            disabled={railDisabled || wireframeActive || (id === 'water' && !wetAvailable)}
-            title={wireframeActive
-              ? wireframeReason
-              : waterGated ? 'Water (W) — needs standing water' : shortcut ? `${label} (${shortcut})` : label}
+            disabled={railDisabled || (id === 'water' && !wetAvailable)}
+            title={waterGated ? 'Water (W) — needs standing water' : shortcut ? `${label} (${shortcut})` : label}
             aria-label={label}
             aria-pressed={isActive}
             onClick={() => {
@@ -201,9 +184,6 @@ export function WatercolorRail({
         type="button"
         class={`physics-paint-icon-button${pickerActive ? ' active' : ''}`}
         data-testid="aquarelle-picker-toggle"
-        // 61-25 (UI-05 / §5): the contract DISARMS the picker under wireframe,
-        // it never removes the function — picking is non-depositing, so the
-        // button stays pressable with its shipped title.
         disabled={railDisabled}
         title="Picker (I) — click the canvas to sample the color under the cursor · hold Alt for a temporary picker"
         aria-label="Picker"
@@ -224,10 +204,8 @@ export function WatercolorRail({
         type="button"
         class={`physics-paint-icon-button${selectActive ? ' active' : ''}`}
         data-testid="aquarelle-select-toggle"
-        disabled={railDisabled || wireframeActive || !selectAvailable.value}
-        title={wireframeActive
-          ? 'Select (A) — turn wireframe off to select'
-          : "Select (A) — click or A toggles Select on/off and returns to the previous tool · Shift+A enters Select and selects every stroke (press again to deselect all) · Tab cycles the filter Paint → Eraser → All while Select is on · Drag moves the selected stroke · Corner handles scale · Edge handles resize width or height · Top handle rotates · Backspace deletes the selected stroke · < sends the selected stroke one step back · > one step forward"}
+        disabled={railDisabled || !selectAvailable.value}
+        title="Select (A) — click or A toggles Select on/off and returns to the previous tool · Shift+A enters Select and selects every stroke (press again to deselect all) · Tab cycles the filter Paint → Eraser → All while Select is on · Drag moves the selected stroke · Corner handles scale · Edge handles resize width or height · Top handle rotates · Backspace deletes the selected stroke · < sends the selected stroke one step back · > one step forward"
         aria-label="Select"
         aria-pressed={selectActive}
         onClick={() => toggleAquarelleSelectMode()}
@@ -257,22 +235,6 @@ export function WatercolorRail({
           <Spline size={18} />
         </button>
       )}
-      {/* 61-13 (D-16): the wireframe VIEW latch. ON draws every recorded
-          vector stroke's spine and width envelope and suspends the bake (it
-          rides the Draft mode); OFF routes through the existing Draft settle.
-          Session-only — never persisted (see setWireframeMode's docblock). */}
-      <button
-        type="button"
-        class={`physics-paint-icon-button${wireframeActive ? ' active' : ''}`}
-        data-testid="aquarelle-wireframe-toggle"
-        disabled={railDisabled}
-        title="Wireframe — show every stroke's spine and width envelope, and suspend the bake"
-        aria-label="Wireframe"
-        aria-pressed={wireframeActive}
-        onClick={onToggleWireframe}
-      >
-        <VectorSquare size={18} />
-      </button>
       {/* 261018-cy1 / quick-261112: Undo/Redo, Flash-dry and re-render moved
           to the top-bar action cluster; Trash stays the rail's clear action. */}
       <button
@@ -328,8 +290,6 @@ export interface PhysicsPaintToolRailProps {
   onActiveColorChanged?: (color: string) => void;
   /** 261107: deploy the motion lane + re-select the last animated property. */
   onToggleMotionBoundaries: () => void;
-  /** 61-13 (D-16): toggle the wireframe view latch (and the Draft it rides on). */
-  onToggleWireframe: () => void;
 }
 
 // 38-11: the rail is wrapped in preact/compat memo — a startFrame-only Studio
@@ -344,7 +304,6 @@ function PhysicsPaintToolRailImpl({
   onClearFrame,
   onActiveColorChanged,
   onToggleMotionBoundaries,
-  onToggleWireframe,
 }: PhysicsPaintToolRailProps) {
   recordPhysicsPaintPerformanceCounter('render.toolRailImpl');
   // 261027-klx: Water color is the only module — the rail is the aquarelle
@@ -357,7 +316,6 @@ function PhysicsPaintToolRailImpl({
       onClearFrame={onClearFrame}
       onActiveColorChanged={onActiveColorChanged}
       onToggleMotionBoundaries={onToggleMotionBoundaries}
-      onToggleWireframe={onToggleWireframe}
     />
   );
 }

@@ -274,9 +274,8 @@ describe('Dry action button (D-15)', () => {
   it('the top-bar Dry carries the UI-SPEC tooltip and the aquarelle-dry testid', () => {
     const topBarSource = readFileSync(resolve(__dirname, 'PhysicsPaintTopBar.tsx'), 'utf8');
     expect(topBarSource.indexOf('data-testid="aquarelle-dry"'), 'the top bar must host the Dry entry point').toBeGreaterThan(-1);
-    // 61-13: the UI-SPEC copy is the LIVE title; the wireframe latch swaps in
-    // its own reason while the construction view is up.
-    expect(topBarSource.indexOf(`'${DRY_TOOLTIP}'`), 'the top-bar Dry keeps the UI-SPEC copy').toBeGreaterThan(-1);
+    // The UI-SPEC copy is the LIVE title (a JSX attribute literal).
+    expect(topBarSource.indexOf(`title="${DRY_TOOLTIP}"`), 'the top-bar Dry keeps the UI-SPEC copy').toBeGreaterThan(-1);
   });
 
   it('is not inside AquarelleToolRow nor the module section (top-bar-only slot)', () => {

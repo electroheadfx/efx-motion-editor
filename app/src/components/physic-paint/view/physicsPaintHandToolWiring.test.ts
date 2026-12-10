@@ -31,13 +31,14 @@ describe('Hand removed from the Studio tool rail (261107-sg3)', () => {
     // The Hand lives in the floating zoom pill; the rail keeps its paint tools
     // and host tools only.
     expect(rail).toContain(
-      // 61-08 (D-05): PenTool joins the icon set for the vector pen host tool;
-      // 61-13 (D-16): VectorSquare joins it for the wireframe latch. Still no
-      // Hand icon. quick-261112: Wind + RefreshCcwDot left with Dry/re-render.
+      // 61-08 (D-05): PenTool joins the icon set for the vector pen host tool.
+      // Still no Hand icon. quick-261112: Wind + RefreshCcwDot left with
+      // Dry/re-render.
       // 2026-11-27: Watercolor wears the assembled WatercolorToolIcon
       // (brush + droplet); Water wears the double Droplets.
       // 2026-12-07: MemoryStick joins for the Memory sheet's rail entry point.
-      "import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Scan, VectorSquare } from 'lucide-preact';",
+      // 261210-p1l: Spline joins for the Motion boundaries host tool.
+      "import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Spline } from 'lucide-preact';",
     );
     expect(rail).toContain("import { memo } from 'preact/compat';");
     // Only the hand session used hooks — both imports leave with it.
@@ -56,10 +57,9 @@ describe('Hand removed from the Studio tool rail (261107-sg3)', () => {
 
   it('keeps the rail exclusivity law minus the Hand', () => {
     // 61-08 (D-05): the vector pen joins the one-active-surface law.
-    // 61-13 (D-16): the wireframe latch joins it too.
     expect(rail).toContain('const isActive =');
     expect(rail).toContain(
-      '!selectActive && !pickerActive && !motionBoundaryActive && !penActive && active === id && !wireframeActive;',
+      '!selectActive && !pickerActive && !motionBoundaryActive && !penActive && active === id;',
     );
     // Everything else in the rail still renders.
     for (const testId of [

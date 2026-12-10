@@ -13,9 +13,9 @@ import {
  * (physicsPaintStudio.css `.physics-paint-canvas-action-stack`).
  *
  * The quartet used to lead the top-bar settings cluster; the canvas owns its
- * chrome now. Every leaf is the shipped one — testids, aria-labels, titles,
- * shortcuts and the leaves' own wireframe gates ride along untouched. The
- * stack only adds the shared seat and the operation latch:
+ * chrome now. Every leaf is the shipped one — testids, aria-labels, titles and
+ * shortcuts ride along untouched. The stack only adds the shared seat and the
+ * operation latch:
  *
  *   - `disabled` mirrors the Studio lock (the top bar's retired contract).
  *   - `busy` is the optional operation latch (studioOperationLatch.ts) —

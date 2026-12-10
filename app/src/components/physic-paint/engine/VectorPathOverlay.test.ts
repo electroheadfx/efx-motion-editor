@@ -25,7 +25,6 @@ import {
   evaluateAquarellePath,
   normaliseVectorAnchors,
   resolveAnchorHandles,
-  resolveAquarelleCurveMode,
   sampleVectorPath,
   type AquarelleStroke,
   type VectorAnchor,
@@ -74,7 +73,6 @@ import {
   buildAnchorWidthCommit,
   buildDraftPath,
   buildVectorStroke,
-  projectVectorPath,
   resampleVectorSpineWithPressureLaw,
   uvToScreen,
   type VectorPathCommit,
@@ -97,7 +95,6 @@ import {
   setScriptStrokeTransform,
   setStrokeSizePreview,
   strokeSizePreview,
-  wireframeMode,
 } from '../view/scriptStrokeEdition';
 
 vi.mock('preact/hooks', async (importOriginal) => {
@@ -284,7 +281,6 @@ afterEach(() => {
   resetForStudioOpen();
   aquarelleSelectedTipId.value = 'wc/round-medium';
   clearVectorDraft();
-  wireframeMode.value = false;
   setStrokeSizePreview(false);
   vectorPenActive.value = false;
 });
@@ -301,7 +297,7 @@ describe('VectorPathOverlay — rendered geometry (task 1)', () => {
 
   it('draws one spine polyline and exactly one marker per anchor', () => {
     // 61-UAT: the structure is construction chrome — it renders only while the
-    // pen is drawing, a path edit is open, or the wireframe view is on.
+    // pen is drawing or a path edit is open.
     vectorPenActive.value = true;
     const tree = render(VectorPathOverlay(propsWith([[11, vectorStroke()]])));
     expect(nodesWithTestId(tree, 'vector-path-spine')).toHaveLength(1);
@@ -332,8 +328,6 @@ describe('VectorPathOverlay — rendered geometry (task 1)', () => {
     // 61-UAT: every vector path's spine sat on top of the painted result with no
     // way to see the final frame. The chrome belongs to the construction states.
     expect(VectorPathOverlay(propsWith([[11, vectorStroke()]]))).toBeNull();
-    wireframeMode.value = true;
-    expect(VectorPathOverlay(propsWith([[11, vectorStroke()]]))).not.toBeNull();
   });
 
   it('skips strokes painted on another frame', () => {
@@ -1521,204 +1515,6 @@ describe('VectorPathOverlay — authority boundary (T-61-31)', () => {
   });
 });
 
-// 61-13 Task 2: the wireframe drawing law. Under the session latch every
-// recorded vector stroke on the play frame draws its CONSTRUCTION geometry
-// (envelope, spine, rungs at explicit widths, anchors, bezier handles), while
-// every hand-painted stroke draws the SHIPPED buildStrokeBand footprint — the
-// vector overlay owns construction, the stroke overlay owns the band. Nothing
-// here is persisted or exported: the latch is display-only (D-16).
-describe('VectorPathOverlay — the wireframe drawing law (61-13)', () => {
-  const SIZE = { width: WIDTH, height: HEIGHT };
-  // 261210-ptw: the tuning is module state that resetAquarelleRecordState
-  // never touches — snapshot and restore it explicitly per test.
-  let tuningSnapshot = aquarelleSolidTuning.value;
-
-  beforeEach(() => {
-    tuningSnapshot = aquarelleSolidTuning.value;
-    resetAquarelleRecordState();
-    resetForStudioOpen();
-  });
-
-  afterEach(() => {
-    aquarelleSolidTuning.value = tuningSnapshot;
-    wireframeMode.value = false;
-    resetAquarelleRecordState();
-    resetForStudioOpen();
-  });
-
-  function mixedStroke(overrides: Partial<AquarelleStroke> = {}): AquarelleStroke {
-    return vectorStroke({
-      anchors: [
-        auto(0.2, 0.5),
-        { x: 0.5, y: 0.5, kind: 'bezier', in: { x: 0.5, y: 0.62 }, out: { x: 0.5, y: 0.38 } },
-        auto(0.8, 0.5),
-      ],
-      ...overrides,
-    });
-  }
-
-  function portOver(rows: ReturnType<typeof listSelectableAquarelleStrokes>) {
-    return {
-      isActive: () => false,
-      listStrokes: () => rows,
-      hitTestStroke: () => null,
-      deleteStrokes: () => {},
-      moveStrokes: () => {},
-      transformStrokes: () => {},
-      stepStroke: () => {},
-    };
-  }
-
-  function overlayProps(port: ReturnType<typeof portOver>) {
-    return {
-      width: WIDTH,
-      height: HEIGHT,
-      getPlayFrame: () => FRAME,
-      port,
-      selectMode: false,
-      moveArmed: false,
-      onDeleteStrokes: () => {},
-      onMoveStrokes: () => {},
-      testId: 'stroke-overlay-wireframe',
-      badgeTestId: 'stroke-badge-wireframe',
-      ghostTestId: 'stroke-ghost-wireframe',
-    };
-  }
-
-  it('draws the envelope, spine, anchors and handles of every recorded vector stroke', () => {
-    wireframeMode.value = true;
-    const tree = render(VectorPathOverlay(propsWith([[11, mixedStroke()]])));
-    expect(nodesWithTestId(tree, 'vector-path-envelope')).toHaveLength(1);
-    expect(nodesWithTestId(tree, 'vector-path-spine')).toHaveLength(1);
-    expect(nodesWithTestId(tree, 'vector-path-anchor')).toHaveLength(3);
-    expect(nodesWithTestId(tree, 'vector-path-handle')).toHaveLength(2);
-    expect(nodesWithTestId(tree, 'vector-path-rung')).toHaveLength(0);
-  });
-
-  it('draws a rung only at an anchor carrying an explicit width', () => {
-    wireframeMode.value = true;
-    const widthless = render(VectorPathOverlay(propsWith([[11, mixedStroke()]])));
-    expect(nodesWithTestId(widthless, 'vector-path-rung')).toHaveLength(0);
-
-    const weighted = render(
-      VectorPathOverlay(
-        propsWith([
-          [
-            12,
-            vectorStroke({
-              anchors: [auto(0.2, 0.5), { x: 0.5, y: 0.5, kind: 'auto', width: 1.8 }, auto(0.8, 0.5)],
-            }),
-          ],
-        ]),
-      ),
-    );
-    expect(nodesWithTestId(weighted, 'vector-path-rung')).toHaveLength(1);
-  });
-
-  it('draws anchor shapes per kind — square only for bezier — and no handle for auto', () => {
-    wireframeMode.value = true;
-    const tree = render(VectorPathOverlay(propsWith([[11, mixedStroke()]])));
-    const anchors = nodesWithTestId(tree, 'vector-path-anchor');
-    expect(anchors.filter((node) => node.type === 'rect')).toHaveLength(1);
-    expect(anchors.filter((node) => node.type === 'circle')).toHaveLength(2);
-    // Both marker kinds wear the dark hairline under wireframe.
-    for (const node of anchors) expect(node.props?.stroke).toBe('#111111');
-    // One bezier anchor → exactly its two handles.
-    expect(nodesWithTestId(tree, 'vector-path-handle')).toHaveLength(2);
-  });
-
-  it('draws the shipped buildStrokeBand footprint and the centreline for a hand-painted stroke', () => {
-    const stroke = vectorStroke({ mutationId: 95001, anchors: undefined });
-    recordAquarelleStroke(95001, stroke, 'frame-key');
-    wireframeMode.value = true;
-    const rows = listSelectableAquarelleStrokes(FRAME, SIZE, 'all');
-    expect(rows).toHaveLength(1);
-
-    const tree = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
-    const bands = nodesWithTestId(tree, 'stroke-size-band');
-    expect(bands).toHaveLength(1);
-    // The band is the shipped builder's OWN polygon — never hand-written values.
-    const expected = buildStrokeBand(stroke, SIZE).polygonPx;
-    const expectedPath = `M${expected.map((point) => `${point.x},${point.y}`).join(' L')} Z`;
-    expect(bands[0]!.props.d).toBe(expectedPath);
-    // The centreline rides WITH the band under wireframe (the default branch
-    // still draws it): the two-pass outline, dark under light.
-    expect([...walk(tree)].filter((node) => node.type === 'polyline')).toHaveLength(2);
-    // Display-only: the surface is mounted but never owns a pointer.
-    expect(tree!.props['style']).toMatchObject({ pointerEvents: 'none' });
-    expect(tree!.props['onPointerDown']).toBeUndefined();
-  });
-
-  // 261210-ptw: the bold wireframe band is the engine's own footprint — a
-  // Solid Bristle stroke's band must hug the painted width at the LIVE
-  // Pressure size and re-fit the moment the tuning changes.
-  it('honors the live Pressure size in the wireframe band', () => {
-    const ringOf = (polygon: readonly { readonly x: number; readonly y: number }[]): string =>
-      `M${polygon.map((point) => `${point.x},${point.y}`).join(' L')} Z`;
-    setAquarelleSolidTuning({ pressureSize: 200 });
-    const stroke = vectorStroke({
-      mutationId: 95011,
-      anchors: undefined,
-      brushId: 'bristle-solid',
-      toolOverrides: NEUTRAL_TOOL_OVERRIDES,
-    });
-    recordAquarelleStroke(95011, stroke, 'frame-key');
-    wireframeMode.value = true;
-    const rows = listSelectableAquarelleStrokes(FRAME, SIZE, 'all');
-
-    const tunedPath = ringOf(buildStrokeBand(stroke, SIZE, 200).polygonPx);
-    const defaultPath = ringOf(buildStrokeBand(stroke, SIZE).polygonPx);
-    // Non-vacuous: the tuning really changes this stroke's band.
-    expect(tunedPath).not.toBe(defaultPath);
-
-    const tree = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
-    const bands = nodesWithTestId(tree, 'stroke-size-band');
-    expect(bands).toHaveLength(1);
-    expect(bands[0]!.props.d).toBe(tunedPath);
-
-    // Back to 0: the band re-fits to the shipped footprint on the next render.
-    setAquarelleSolidTuning({ pressureSize: 0 });
-    const reRendered = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
-    expect(nodesWithTestId(reRendered, 'stroke-size-band')[0]!.props.d).toBe(defaultPath);
-  });
-
-  it('leaves a vector stroke to the construction overlay — no band for it', () => {
-    recordAquarelleStroke(95002, vectorStroke({ mutationId: 95002 }), 'frame-key');
-    wireframeMode.value = true;
-    const rows = listSelectableAquarelleStrokes(FRAME, SIZE, 'all');
-    const tree = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
-    expect(nodesWithTestId(tree, 'stroke-size-band')).toHaveLength(0);
-  });
-
-  it('renders no geometry and throws nothing when the anchors fail normalisation', () => {
-    wireframeMode.value = true;
-    const malformed = vectorStroke({
-      anchors: [
-        { x: Number.NaN, y: 0.5, kind: 'auto' },
-        { x: Number.POSITIVE_INFINITY, y: 0.5, kind: 'auto' },
-      ] as VectorAnchor[],
-    });
-    let tree: unknown = null;
-    expect(() => {
-      tree = VectorPathOverlay(propsWith([[11, malformed]]));
-    }).not.toThrow();
-    expect(tree).toBeNull();
-  });
-
-  it('renders no overlay elements for an empty sheet', () => {
-    wireframeMode.value = true;
-    expect(VectorPathOverlay(propsWith())).toBeNull();
-    expect(ScriptStrokeOverlay(overlayProps(portOver([])))).toBeNull();
-  });
-
-  it('reuses the shipped buildStrokeBand — exactly one import and one call', () => {
-    const source = readFileSync(resolve(__dirname, './ScriptStrokeOverlay.tsx'), 'utf8');
-    expect(source).toContain("import { buildStrokeBand } from '../view/aquarelleStrokeBand';");
-    expect((source.match(/buildStrokeBand\(/g) ?? []).length).toBe(1);
-    expect(source).not.toContain('buildLiftRibbon(');
-  });
-});
-
 // 61-22 (G-11): a selected anchor of the OPEN path edit must be visibly
 // distinct — `renderPath` never read `vectorAnchorSelection`, so a selected
 // anchor rendered exactly like an unselected one. The ring is additive, uses
@@ -1863,10 +1659,8 @@ describe('61-22 G-11 — the selected-anchor ring', () => {
 
 // 61-25 (UI-03 / UI-04): gap closure over the 61-UI-REVIEW warnings. Both
 // envelope branches obey the colour table's band law (stroke colour @0.14
-// selected / @0.07 unselected, edge 3.5/1.5, no extra stroke opacity), handle
-// dots are solid `#f59e0b` with only the connector translucent, and the
-// wireframe-only construction view keeps the transform box and serial badge
-// the contract draws on top (§6 item 6).
+// selected / @0.07 unselected, edge 3.5/1.5, no extra stroke opacity) and
+// handle dots are solid `#f59e0b` with only the connector translucent.
 describe('61-25 UI-03/UI-04 — the band, marker and chrome law', () => {
   const SIZE = { width: WIDTH, height: HEIGHT };
   const EDIT_ID = 97001;
@@ -1879,7 +1673,6 @@ describe('61-25 UI-03/UI-04 — the band, marker and chrome law', () => {
 
   afterEach(() => {
     exitPathEdit();
-    wireframeMode.value = false;
     resetAquarelleRecordState();
     resetForStudioOpen();
   });
@@ -1922,9 +1715,9 @@ describe('61-25 UI-03/UI-04 — the band, marker and chrome law', () => {
       moveArmed: false,
       onDeleteStrokes: () => {},
       onMoveStrokes: () => {},
-      testId: 'stroke-overlay-wireframe',
-      badgeTestId: 'stroke-badge-wireframe',
-      ghostTestId: 'stroke-ghost-wireframe',
+      testId: 'stroke-overlay-construction',
+      badgeTestId: 'stroke-badge-construction',
+      ghostTestId: 'stroke-ghost-construction',
     };
   }
 
@@ -1966,38 +1759,6 @@ describe('61-25 UI-03/UI-04 — the band, marker and chrome law', () => {
     expect(nodesWithTestId(off, 'vector-path-envelope')).toHaveLength(0);
     expect(nodesWithTestId(off, 'vector-path-envelope-edge')).toHaveLength(0);
     expect(pathEditMutationId.value).toBe(String(EDIT_ID));
-  });
-
-  it('keeps the wireframe envelope for a uniform profile whatever the switch says', () => {
-    // 62-03 (D-09): the fixture is the all-sentinel mouse profile. That is the
-    // ONE profile whose documented D-09 exception keeps the shipped
-    // anchor-width envelope, so D-10's uniform-profile law still governs it; a
-    // stroke with a real pressure profile now draws its recorded band and is
-    // pinned by the 62-03 D-09 cases instead.
-    const sentinel = vectorStroke({
-      points: [
-        { x: 0.2, y: 0.5, p: -1, tx: 0, ty: 0, tw: 0 },
-        { x: 0.8, y: 0.5, p: -1, tx: 0, ty: 0, tw: 0 },
-      ],
-    });
-    // Construction view: unconditional, uniform profile included, switch OFF.
-    wireframeMode.value = true;
-    const inWireframe = render(VectorPathOverlay(propsWith([[OTHER_ID, sentinel]])));
-    expect(strokeSizePreview.value).toBe(false);
-    expect(nodesWithTestId(inWireframe, 'vector-path-envelope')).toHaveLength(1);
-    expect(nodesWithTestId(inWireframe, 'vector-path-envelope-edge')).toHaveLength(1);
-
-    // D-10: the editing chrome still refuses a uniform profile. Latch the PEN
-    // with no wireframe and the switch ON so the overlay really renders its
-    // structure — a hidden surface would pass this half vacuously.
-    wireframeMode.value = false;
-    vectorPenActive.value = true;
-    setStrokeSizePreview(true);
-    const editing = render(VectorPathOverlay(propsWith([[OTHER_ID, sentinel]])));
-    expect(nodesWithTestId(editing, 'vector-path-spine')).toHaveLength(1);
-    expect(nodesWithTestId(editing, 'vector-path-anchor')).toHaveLength(3);
-    expect(nodesWithTestId(editing, 'vector-path-envelope')).toHaveLength(0);
-    expect(nodesWithTestId(editing, 'vector-path-envelope-edge')).toHaveLength(0);
   });
 
   it('masks the edge with the filled polygon while the fill stays unmasked', () => {
@@ -2088,36 +1849,6 @@ describe('61-25 UI-03/UI-04 — the band, marker and chrome law', () => {
     expect(Object.prototype.hasOwnProperty.call(unselectedEdge.props, 'strokeOpacity')).toBe(false);
   });
 
-  it('gives the wireframe envelope the same band law and keeps no envelope-fill constant', () => {
-    wireframeMode.value = true;
-    const unselectedTree = render(
-      VectorPathOverlay(propsWith([[OTHER_ID, weightedStroke({ color: '#7a2e12' })]]))
-    );
-    const unselected = onlyEnvelope(unselectedTree);
-    expect(unselected.props['fill']).toBe('#7a2e12');
-    expect(unselected.props['fillOpacity']).toBe(0.07);
-    const unselectedEdge = onlyEnvelopeEdge(unselectedTree);
-    expect(unselectedEdge.props['stroke']).toBe('#7a2e12');
-    expect(unselectedEdge.props['strokeWidth']).toBe(3);
-    expect(Object.prototype.hasOwnProperty.call(unselectedEdge.props, 'strokeOpacity')).toBe(false);
-
-    enterPathEdit(String(EDIT_ID));
-    const selectedTree = render(VectorPathOverlay(propsWith([[EDIT_ID, weightedStroke()]])));
-    const selected = onlyEnvelope(selectedTree);
-    expect(selected.props['fill']).toBe('#103c65');
-    expect(selected.props['fillOpacity']).toBe(0.14);
-    const selectedEdge = onlyEnvelopeEdge(selectedTree);
-    expect(selectedEdge.props['strokeWidth']).toBe(7);
-    expect(Object.prototype.hasOwnProperty.call(selectedEdge.props, 'strokeOpacity')).toBe(false);
-
-    // The stray constant is gone, and no envelope keeps the old 0.5 edge.
-    const source = readFileSync(resolve(__dirname, './VectorPathOverlay.tsx'), 'utf8');
-    expect(source).not.toContain('ENVELOPE_FILL_OPACITY');
-    expect(source).not.toContain('strokeOpacity={0.5}');
-    // 261112-n3f: the interior crossings are removed by a mask, never a filter.
-    expect(source).not.toContain('<filter');
-  });
-
   it('draws every handle dot solid #f59e0b while only the connector is translucent', () => {
     vectorPenActive.value = true;
     const stroke = vectorStroke({
@@ -2145,36 +1876,6 @@ describe('61-25 UI-03/UI-04 — the band, marker and chrome law', () => {
       expect(connector.props['strokeOpacity']).toBe(0.6);
       expect(connector.props['strokeWidth']).toBe(1);
     }
-  });
-
-  it('keeps the bounds box and serial badge in the wireframe-only view, and leaves the lift ribbon unchanged', () => {
-    const paint = vectorStroke({ mutationId: 97011, anchors: undefined });
-    const lift = vectorStroke({ mutationId: 97012, tool: 'lift', anchors: undefined });
-    recordAquarelleStroke(97011, paint, 'frame-key');
-    recordAquarelleStroke(97012, lift, 'frame-key');
-    wireframeMode.value = true;
-    const rows = listSelectableAquarelleStrokes(FRAME, SIZE, 'all');
-    expect(rows).toHaveLength(2);
-
-    const tree = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
-    // The unselected bounds box is the one dashed reference frame; a lift
-    // still keeps no box (its ribbon is the shape).
-    const bounds = [...walk(tree)].filter(
-      (node) => node.type === 'rect' && node.props?.strokeDasharray === '4 3',
-    );
-    expect(bounds).toHaveLength(1);
-    expect(bounds[0]!.props['fill']).toBe('none');
-    expect(bounds[0]!.props['stroke']).toBe('#111111');
-    expect(bounds[0]!.props['opacity']).toBe(0.45);
-    // §6 item 6: the serial identity stays on top of the construction view.
-    expect(nodesWithTestId(tree, 'stroke-badge-wireframe')).toHaveLength(2);
-    // The lift ribbon is untouched — still drawn, still the only shape it has.
-    expect(nodesWithTestId(tree, 'stroke-lift-ribbon')).toHaveLength(1);
-    expect(nodesWithTestId(tree, 'stroke-size-band')).toHaveLength(1);
-
-    // No dead construction-view gate survives in the source.
-    const source = readFileSync(resolve(__dirname, './ScriptStrokeOverlay.tsx'), 'utf8');
-    expect(source).not.toContain('wireframeOnly');
   });
 
   // --- 261112-n3f: the Select/Move band end-to-end -------------------------
@@ -2782,20 +2483,12 @@ describe('261112-i6d — double-click a vector stroke to enter the path edit', (
     expect(onStrokeDoubleClick).not.toHaveBeenCalled();
   });
 
-  it('binds no double-click prop without the callback and never on the display-only root', () => {
+  it('binds no double-click prop without the callback', () => {
     const rows = listSelectableAquarelleStrokes(FRAME, SIZE, 'all');
 
     const interactive = render(ScriptStrokeOverlay(overlayProps(portOver(rows, EDIT_ID))))!;
     expect(interactive.props['style']).toMatchObject({ pointerEvents: 'auto' });
     expect(interactive.props['onDblClick']).toBeUndefined();
-
-    // The wireframe-only surface is display-only even when the callback exists.
-    wireframeMode.value = true;
-    const displayOnly = render(
-      ScriptStrokeOverlay(overlayProps(portOver(rows, EDIT_ID), vi.fn(), false)),
-    )!;
-    expect(displayOnly.props['style']).toMatchObject({ pointerEvents: 'none' });
-    expect(displayOnly.props['onDblClick']).toBeUndefined();
   });
 
   it('opens the icon’s session action on a readable vector stroke and normalises the selection', () => {
@@ -3058,50 +2751,26 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
     return ringOf(buildStrokeBand(stroke, { width: WIDTH, height: HEIGHT }).polygonPx);
   }
 
-  /** The shipped anchor-width envelope ring (D-10's uniform profile included). */
-  function anchorRingOf(stroke: AquarelleStroke): string {
-    return ringOf(
-      projectVectorPath(normaliseVectorAnchors(stroke.anchors ?? []), WIDTH, HEIGHT, {
-        alwaysEnvelope: true,
-        curveMode: resolveAquarelleCurveMode(stroke.curveMode),
-      }).envelope,
-    );
-  }
-
   function envelopeDOf(tree: unknown): string {
     const envelopes = nodesWithTestId(tree, 'vector-path-envelope');
     expect(envelopes, 'exactly one envelope').toHaveLength(1);
     return String(envelopes[0]!.props['d']);
   }
 
-  it('draws the recorded pressure band as the construction-view envelope', () => {
-    wireframeMode.value = true;
+  it('draws the recorded pressure band as the Preview-size envelope', () => {
+    setStrokeSizePreview(true);
+    enterPathEdit(String(EDIT_ID));
     // quick 261116-qhm: the conversion commits at entry, so the overlay only
     // ever sees a record-anchored stroke. Its OWN recorded samples still drive
-    // the construction-view footprint.
+    // the Preview-size footprint.
     const stroke = pressureStroke(EDIT_ID, {
       anchors: [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)],
     });
     const tree = render(VectorPathOverlay(propsWith([[EDIT_ID, stroke]])));
     expect(envelopeDOf(tree)).toBe(bandRingOf(stroke));
-    // The pin has teeth: the band ring is NOT the anchor-width ring.
-    expect(bandRingOf(stroke)).not.toBe(anchorRingOf(stroke));
   });
 
-  it('keeps the shipped anchor-width envelope for the all-sentinel mouse profile', () => {
-    wireframeMode.value = true;
-    const stroke = mouseStroke(EDIT_ID + 1);
-
-    const tree = render(VectorPathOverlay(propsWith([[EDIT_ID + 1, stroke]])));
-    // The documented D-09 exception: no per-sample pressure exists to re-map,
-    // and reproducing the engine's speed law here would import the engine into
-    // a view leaf (T-61-31). The shipped envelope is kept, positively.
-    expect(envelopeDOf(tree)).toBe(anchorRingOf(stroke));
-    expect(envelopeDOf(tree)).not.toBe(bandRingOf(stroke));
-  });
-
-  it('draws no envelope for either profile while both display gates are off', () => {
-    wireframeMode.value = false;
+  it('draws no envelope for either profile while the Preview-size gate is off', () => {
     setStrokeSizePreview(false);
     const pressure = pressureStroke(EDIT_ID, {
       anchors: [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)],
@@ -3119,7 +2788,8 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
   });
 
   it('rebuilds the band from the new samples after a revision bump', () => {
-    wireframeMode.value = true;
+    setStrokeSizePreview(true);
+    enterPathEdit(String(EDIT_ID + 2));
     const anchors = [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)];
     let stroke = pressureStroke(EDIT_ID + 2, { anchors });
     const firstRing = bandRingOf(stroke);
@@ -3150,7 +2820,8 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
   it('honors the live Pressure size in the recorded-pressure envelope', () => {
     const TUNED_ID = EDIT_ID + 3;
     setAquarelleSolidTuning({ pressureSize: 200 });
-    wireframeMode.value = true;
+    setStrokeSizePreview(true);
+    enterPathEdit(String(TUNED_ID));
     const stroke = pressureStroke(TUNED_ID, {
       anchors: [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)],
       brushId: 'bristle-solid',
@@ -3172,22 +2843,11 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
   });
 
   // 261210-qvw: the D-09 gate stays PRESSURE-based, never tick-based — the
-  // paint band now replays the engine's simulated pressure from ticks, yet the
-  // construction view's anchor-authoritative exception must survive a record
-  // that ALSO carries ticks.
-  it('keeps the anchor envelope for an all-sentinel mouse profile even with recorded ticks', () => {
-    wireframeMode.value = true;
-    const stroke = mouseStroke(EDIT_ID + 4, { pointTicks: [0, 1, 2] });
-
-    const tree = render(VectorPathOverlay(propsWith([[EDIT_ID + 4, stroke]])));
-    expect(envelopeDOf(tree)).toBe(anchorRingOf(stroke));
-    // The pin has teeth: with ticks the paint band IS available and differs,
-    // so a tick-based gate would have drawn it here.
-    expect(envelopeDOf(tree)).not.toBe(bandRingOf(stroke));
-  });
-
+  // paint band now replays the engine's simulated pressure from ticks, yet a
+  // record that ALSO carries ticks must still gate on recorded pressure.
   it('draws the pressure band for a real-pressure profile even with recorded ticks', () => {
-    wireframeMode.value = true;
+    setStrokeSizePreview(true);
+    enterPathEdit(String(EDIT_ID + 5));
     const stroke = pressureStroke(EDIT_ID + 5, {
       anchors: [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)],
       pointTicks: [0, 0, 1, 2, 3],

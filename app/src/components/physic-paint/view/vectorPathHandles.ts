@@ -355,10 +355,6 @@ function buildEnvelope(
  * envelope exists to make the sparse profile visible (D-10), exactly like the
  * rung law's "no rung for an absent factor".
  *
- * `alwaysEnvelope` (61-13 wireframe) draws the swept envelope even for a
- * uniform profile: the wireframe is a CONSTRUCTION view, so it shows the
- * stroke's actual width unconditionally. Editing chrome keeps the D-10 law.
- *
  * 61-30 (G-20): `curveMode` selects the evaluation view for the SPINE only —
  * the markers and the width profile always read the stored anchors, because
  * a mode is not an anchor edit.
@@ -367,7 +363,7 @@ export function projectVectorPath(
   anchors: readonly VectorAnchor[],
   width: number,
   height: number,
-  options: { readonly alwaysEnvelope?: boolean; readonly curveMode?: AquarelleCurveMode } = {},
+  options: { readonly curveMode?: AquarelleCurveMode } = {},
 ): VectorPathProjection {
   const normalised = normaliseVectorAnchors(anchors);
   if (normalised.length === 0) return { anchors: [], spine: [], widths: [], envelope: [] };
@@ -379,7 +375,7 @@ export function projectVectorPath(
   const spine = points.map((point) => uvToScreen(point, width, height));
   // The width profile indexes the STORED anchors, never the spline view.
   const widths = sampleVectorWidths(normalised, points);
-  const envelope = options.alwaysEnvelope === true || !isUniformWidthProfile(normalised)
+  const envelope = !isUniformWidthProfile(normalised)
     ? buildEnvelope(spine, widths, height)
     : [];
   return {

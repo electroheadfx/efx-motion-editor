@@ -33,7 +33,6 @@ import {
   setAquarelleTextureMenuOpen,
   setAquarelleTool,
 } from './aquarelleRecordState';
-import { wireframeMode, wireframeSettleInFlight } from './scriptStrokeEdition';
 import {
   aquarelleSelectMode,
   aquarelleStrokeSettingsDismissed,
@@ -1565,33 +1564,15 @@ describe('quick-261112 top-bar action cluster (retired to the canvas stack, 2611
   });
 
   it('the Dry button keeps the rail gate and its record-path wiring', () => {
-    const previousWireframe = wireframeMode.value;
-    const previousSettle = wireframeSettleInFlight.value;
-    try {
-      wireframeMode.value = false;
-      wireframeSettleInFlight.value = false;
-      const ready = TopBarDryButton({ disabled: false }) as AnyVNode;
-      expect(ready.props?.['data-testid']).toBe('aquarelle-dry');
-      expect(ready.props?.['aria-label']).toBe('Dry');
-      expect(ready.props?.disabled).toBe(false);
-      expect(ready.props?.title).toBe('Flash-dry the sheet (F). Recorded in the script.');
-      expect(ready.props?.onClick).toBeTypeOf('function');
+    const ready = TopBarDryButton({ disabled: false }) as AnyVNode;
+    expect(ready.props?.['data-testid']).toBe('aquarelle-dry');
+    expect(ready.props?.['aria-label']).toBe('Dry');
+    expect(ready.props?.disabled).toBe(false);
+    expect(ready.props?.title).toBe('Flash-dry the sheet (F). Recorded in the script.');
+    expect(ready.props?.onClick).toBeTypeOf('function');
 
-      // The construction view disables the action and states the reason.
-      wireframeMode.value = true;
-      const gated = TopBarDryButton({ disabled: false }) as AnyVNode;
-      expect(gated.props?.disabled).toBe(true);
-      expect(gated.props?.title).toBe('Dry (F) — turn wireframe off to paint');
-
-      // The Studio's lock and the OFF re-bake window both disable it.
-      wireframeMode.value = false;
-      expect(TopBarDryButton({ disabled: true }).props?.disabled).toBe(true);
-      wireframeSettleInFlight.value = true;
-      expect(TopBarDryButton({ disabled: false }).props?.disabled).toBe(true);
-    } finally {
-      wireframeMode.value = previousWireframe;
-      wireframeSettleInFlight.value = previousSettle;
-    }
+    // The Studio's lock disables it.
+    expect(TopBarDryButton({ disabled: true }).props?.disabled).toBe(true);
   });
 });
 

@@ -9,7 +9,7 @@
 //  its only handle). Visible entries render byte-identically.
 //
 //  One source pin: the guard is the FIRST statement of the drawn
-//  map, before any selection/ghost/wireframe work.
+//  map, before any selection/ghost work.
 //
 //  Render tests materialize the vnode tree (no DOM environment),
 //  following the shipped ScriptStrokeOverlay lasso harness.
@@ -247,8 +247,8 @@ describe('ScriptStrokeOverlay — hidden strokes have no canvas presence (261130
       mapStart,
     );
     expect(isSelectedAt).toBeGreaterThan(mapStart);
-    // Comment-stripped: the guard runs before selection, ghost or wireframe
-    // work — a hidden stroke never pays for geometry that will not draw.
+    // Comment-stripped: the guard runs before selection or ghost work — a
+    // hidden stroke never pays for geometry that will not draw.
     const head = source
       .slice(mapStart + '{strokes.map((entry) => {'.length, isSelectedAt)
       .replace(/\/\*[\s\S]*?\*\//g, '')

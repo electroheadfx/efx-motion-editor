@@ -40,7 +40,6 @@ import type { JSX, TargetedPointerEvent } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import {
   DEFAULT_AQUARELLE_CURVE_MODE,
-  clampAnchorWidth,
   normaliseVectorAnchors,
   resolveAnchorHandles,
   resolveAquarelleCurveMode,
@@ -58,7 +57,7 @@ import {
   isAquarelleStrokeDeleted,
 } from '../view/aquarelleRecordState';
 import { physicsPaintCanvasZoom } from '../view/physicsPaintCanvasZoom';
-import { strokeSizePreview, wireframeMode } from '../view/scriptStrokeEdition';
+import { strokeSizePreview } from '../view/scriptStrokeEdition';
 import { isKeyboardOwnedTarget } from '../view/shortcutTextTarget';
 import type { CanvasPoint } from '../view/scriptStrokeEdition';
 import {
@@ -69,7 +68,6 @@ import {
   DRAG_THRESHOLD_PX,
   FIRST_ANCHOR_HIT_PX,
   HANDLE_BODY_PX,
-  VECTOR_ENVELOPE_BASE_UV,
   buildDraftPath,
   deleteAnchorsAt,
   hitTestVectorPath,
@@ -413,7 +411,6 @@ function drawnPathOf(
   width: number,
   height: number,
   options: {
-    readonly alwaysEnvelope?: boolean;
     readonly color?: string | null;
     readonly selected?: boolean;
     readonly curveMode?: AquarelleCurveMode;
@@ -432,7 +429,6 @@ function drawnPathOf(
     curveMode,
     handles: resolveAnchorHandles(resolveCurveAnchors(normalised, curveMode)),
     projection: projectVectorPath(normalised, width, height, {
-      alwaysEnvelope: options.alwaysEnvelope === true,
       curveMode,
     }),
     envelopePx: options.envelopePx ?? null,
@@ -446,7 +442,7 @@ function drawnPathOf(
  * appends a transient `auto` station at the draft cursor, samples the ONE spine
  * module and screen-projects the samples — never through `renderPath`, so the
  * preview adds no marker, no handle and no envelope, and never touches
- * `DrawnVectorPath`. Construction chrome: it stays visible in wireframe too.
+ * `DrawnVectorPath`.
  */
 function draftPreviewPointsOf(
   draft: VectorDrawDraft | null,
@@ -471,33 +467,26 @@ function draftPreviewPointsOf(
 }
 
 /**
- * One path's SVG group, in the UI-SPEC order: envelope → spine → rungs →
- * anchors → handles. Marker extents are screen-pixel constants divided by the
- * effective zoom, so the chrome keeps its screen size at every zoom.
+ * One path's SVG group, in the UI-SPEC order: envelope → spine → anchors →
+ * handles. Marker extents are screen-pixel constants divided by the effective
+ * zoom, so the chrome keeps its screen size at every zoom.
  *
- * The editing chrome is unchanged (61-09/61-10). `wireframe` (61-13) swaps it
- * for the construction view: the spine becomes a two-pass dark/light line (or
- * the accent for the live target), rungs appear ONLY at anchors carrying an
- * explicit width factor, and every marker wears the dark hairline instead of
- * the light one.
+ * The editing chrome is unchanged (61-09/61-10).
  *
  * 261112-n3f: the editing chrome draws the width envelope ONLY while the
  * shared "Preview stroke size" switch is on (`preview`) — opening a path edit
- * or storing a non-uniform profile no longer draws one by itself. The
- * wireframe is still the unconditional construction view (`alwaysEnvelope`),
- * so it paints the envelope whatever the switch says (61-13).
+ * or storing a non-uniform profile no longer draws one by itself.
  *
- * Both branches paint the envelope per the colour table's band law (61-25
- * UI-03) as TWO nodes: an UNMASKED fill carrying the stroke's own colour at
- * 0.14/0.07 (the wash survives), plus a MASKED edge at the doubled authored
- * width, so the VISIBLE edge stays at 3.5 selected / 1.5 unselected.
+ * The envelope paints per the colour table's band law (61-25 UI-03) as TWO
+ * nodes: an UNMASKED fill carrying the stroke's own colour at 0.14/0.07 (the
+ * wash survives), plus a MASKED edge at the doubled authored width, so the
+ * VISIBLE edge stays at 3.5 selected / 1.5 unselected.
  */
 function renderPath(
   drawn: DrawnVectorPath,
   scale: number,
   width: number,
   height: number,
-  wireframe: boolean,
   preview: boolean,
   selectedAnchors: readonly number[],
 ): JSX.Element {
@@ -525,10 +514,9 @@ function renderPath(
   // vector accent), fill 0.14 selected / 0.07 unselected, edge 3.5 / 1.5, and
   // no extra stroke opacity.
   const envelopeColor = color ?? SELECTED_SPINE_COLOR;
-  const markerStroke = wireframe ? OUTLINE_DARK : OUTLINE_LIGHT;
-  // 261112-n3f: the ONE preview gate. The wireframe keeps its unconditional
-  // construction envelope; the editing chrome shows it only on the switch.
-  const showEnvelope = wireframe || preview;
+  const markerStroke = OUTLINE_LIGHT;
+  // 261112-n3f: the ONE preview gate — the envelope shows only on the switch.
+  const showEnvelope = preview;
   const maskId = envelopeMaskId(drawn.key);
 
   return (
@@ -577,115 +565,25 @@ function renderPath(
           />
         </>
       )}
-      {wireframe ? (
-        selected ? (
-          <polyline
-            data-testid="vector-path-spine"
-            points={spinePoints}
-            fill="none"
-            stroke={SELECTED_SPINE_COLOR}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        ) : (
-          <>
-            <polyline
-              points={spinePoints}
-              fill="none"
-              stroke={OUTLINE_DARK}
-              strokeWidth={2}
-              opacity={0.7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-            <polyline
-              data-testid="vector-path-spine"
-              points={spinePoints}
-              fill="none"
-              stroke={OUTLINE_LIGHT}
-              strokeWidth={1}
-              opacity={0.9}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </>
-        )
-      ) : (
-        <>
-          <polyline
-            points={spinePoints}
-            fill="none"
-            stroke={OUTLINE_DARK}
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-          <polyline
-            data-testid="vector-path-spine"
-            points={spinePoints}
-            fill="none"
-            stroke={SELECTED_SPINE_COLOR}
-            strokeWidth={SPINE_STROKE_PX}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        </>
-      )}
-      {wireframe
-        ? projection.anchors.map((point, index) => {
-          const anchor = anchors[index];
-          // D-10/D-15: a rung exists ONLY where the anchor carries an
-          // explicit width factor — the sparse representation made visible.
-          if (anchor === undefined || anchor.width === undefined) return null;
-          const before = projection.anchors[Math.max(0, index - 1)] ?? point;
-          const after = projection.anchors[Math.min(projection.anchors.length - 1, index + 1)] ?? point;
-          let tx = after.x - before.x;
-          let ty = after.y - before.y;
-          const length = Math.hypot(tx, ty);
-          if (!(length > 0)) {
-            tx = 1;
-            ty = 0;
-          } else {
-            tx /= length;
-            ty /= length;
-          }
-          // The rung spans the envelope's local cross-section: the same base
-          // half-width the envelope sweep uses, at this anchor's factor.
-          const half = VECTOR_ENVELOPE_BASE_UV * height * clampAnchorWidth(anchor.width);
-          const offsetX = -ty * half;
-          const offsetY = tx * half;
-          return (
-            <g key={`rung-${index}`} data-testid="vector-path-rung">
-              <line
-                x1={point.x - offsetX}
-                y1={point.y - offsetY}
-                x2={point.x + offsetX}
-                y2={point.y + offsetY}
-                stroke={OUTLINE_DARK}
-                strokeWidth={1.5}
-                opacity={0.55}
-                vectorEffect="non-scaling-stroke"
-              />
-              <line
-                x1={point.x - offsetX}
-                y1={point.y - offsetY}
-                x2={point.x + offsetX}
-                y2={point.y + offsetY}
-                stroke={OUTLINE_LIGHT}
-                strokeWidth={1}
-                opacity={0.9}
-                vectorEffect="non-scaling-stroke"
-              />
-            </g>
-          );
-        })
-        : null}
+      <polyline
+        points={spinePoints}
+        fill="none"
+        stroke={OUTLINE_DARK}
+        strokeWidth={3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <polyline
+        data-testid="vector-path-spine"
+        points={spinePoints}
+        fill="none"
+        stroke={SELECTED_SPINE_COLOR}
+        strokeWidth={SPINE_STROKE_PX}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
       {projection.anchors.map((point, index) => {
         const anchor = anchors[index];
         if (anchor === undefined) return null;
@@ -890,9 +788,6 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   const scale = finiteScale(physicsPaintCanvasZoom.effectiveScale.value);
   const draft = vectorDrawDraft.value;
   const editDrag = vectorPathEditDrag.value;
-  // 61-13 (D-16): the session-only wireframe latch. This leaf is the narrow
-  // subscriber; the Studio never reads it in its own render body.
-  const wireframe = wireframeMode.value;
   // 261112-n3f — the ONE "Preview stroke size" preference, read in this narrow
   // leaf (the only subscriber). Never written here, never read by the Studio
   // render body; the switch owns the vector width preview on every surface.
@@ -964,12 +859,12 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   }, [editMutationId]);
 
   const playFrame = props.getPlayFrame();
-  // 61-UAT: spines, anchors, handles and rungs are CONSTRUCTION chrome, never
-  // part of the render. Drawing them whenever a frame holds vector strokes put
-  // every path's skeleton on top of the painted result, so there was no view of
-  // the final frame at all. They are shown only in the three states that are
-  // about construction: drawing a path, editing one, or the wireframe view.
-  const showStructure = penActive || editTargetMutationId !== null || wireframe;
+  // 61-UAT: spines, anchors and handles are CONSTRUCTION chrome, never part of
+  // the render. Drawing them whenever a frame holds vector strokes put every
+  // path's skeleton on top of the painted result, so there was no view of the
+  // final frame at all. They are shown only in the two states that are about
+  // construction: drawing a path, or editing one.
+  const showStructure = penActive || editTargetMutationId !== null;
   // 261210-ptw: the live Solid Bristle Pressure size, read in this display-only
   // leaf beside the construction-view gates — the recorded-pressure envelope
   // must hug the painted width too. Same narrow-leaf contract: no Studio body
@@ -998,7 +893,7 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
     // and the revision|width|height-keyed cache is the shipped ONE band cache.
     // An all-sentinel mouse profile has no per-sample pressure to map (D-07,
     // D-09's one exception) and keeps the shipped anchor-width envelope.
-    const envelopePx = (wireframe || previewStrokeSize) && hasRecordedPressureProfile(stroke)
+    const envelopePx = previewStrokeSize && hasRecordedPressureProfile(stroke)
       ? buildStrokeBandCached(
         stroke,
         mutationId,
@@ -1008,8 +903,6 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
       ).polygonPx
       : null;
     const drawn = drawnPathOf(`stroke-${mutationId}`, anchors, props.width, props.height, {
-      // The wireframe always shows the swept envelope, uniform profile or not.
-      alwaysEnvelope: wireframe,
       envelopePx,
       color: typeof stroke.color === 'string' && stroke.color.length > 0 ? stroke.color : null,
       // The open path edit is the live target and wears the louder chrome.
@@ -1024,7 +917,6 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   const draftPath = draft === null || draft.anchors.length === 0
     ? null
     : drawnPathOf('draft', draft.anchors, props.width, props.height, {
-      alwaysEnvelope: wireframe,
       selected: penActive,
       // G-20: a draft reads the DRAW default (a new path is recorded spline),
       // so it never inherits the open edit target's mode.
@@ -1393,7 +1285,6 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
           scale,
           props.width,
           props.height,
-          wireframe,
           previewStrokeSize,
           drawn.selected ? anchorSelection : [],
         ))}
@@ -1415,7 +1306,6 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
           scale,
           props.width,
           props.height,
-          wireframe,
           previewStrokeSize,
           draftPath.selected ? anchorSelection : [],
         )}

@@ -20,7 +20,7 @@ import { WatercolorRail } from './PhysicsPaintToolRail';
 import { resetForStudioOpen, vectorPenActive } from './vectorPathSession';
 import { aquarelleActiveTool, setAquarelleTool } from './aquarelleRecordState';
 import { setAquarellePickerLatched } from './aquarelleColorPicker';
-import { draftMode, draftPixelsDirty, wireframeMode, wireframeSettleInFlight } from './scriptStrokeEdition';
+import { draftMode, draftPixelsDirty } from './scriptStrokeEdition';
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>();
@@ -50,7 +50,6 @@ vi.mock('lucide-preact', () => {
     Pipette: Icon,
     RefreshCcwDot: Icon,
     Spline: Icon,
-    VectorSquare: Icon,
     Wind: Icon,
   };
 });
@@ -115,18 +114,15 @@ function directChildren(node: TestVNode): TestVNode[] {
 }
 
 /**
- * 61-13 needs one prop the 61-08 rail did not have yet. The 61-08 type stays
- * untouched so the 61-08 test file still typechecks either side of the GREEN
- * commit; `railProps` is a variable (never a fresh literal at the call site),
- * so no excess-property check fires. 261210-p1l joins with the motion
- * boundaries visibility gate (same either-side pattern).
+ * 261210-p1l: the motion boundaries visibility gate (same either-side
+ * pattern — `railProps` is a variable, never a fresh literal at the call
+ * site, so no excess-property check fires).
  */
-type RailPropsWithWireframe = Parameters<typeof WatercolorRail>[0] & {
-  onToggleWireframe?: () => void;
+type RailPropsWithMotionBoundaries = Parameters<typeof WatercolorRail>[0] & {
   motionBoundariesAvailable?: ReadonlySignal<boolean>;
 };
 
-function railProps(overrides: Partial<RailPropsWithWireframe> = {}): RailPropsWithWireframe {
+function railProps(overrides: Partial<RailPropsWithMotionBoundaries> = {}): RailPropsWithMotionBoundaries {
   return {
     disabled: false,
     selectAvailable: signal(false),
@@ -136,12 +132,11 @@ function railProps(overrides: Partial<RailPropsWithWireframe> = {}): RailPropsWi
     onClearFrame: () => {},
     onActiveColorChanged: () => {},
     onToggleMotionBoundaries: () => {},
-    onToggleWireframe: () => {},
     ...overrides,
   };
 }
 
-function renderRail(overrides: Partial<RailPropsWithWireframe> = {}): TestVNode {
+function renderRail(overrides: Partial<RailPropsWithMotionBoundaries> = {}): TestVNode {
   const tree = materialize(WatercolorRail(railProps(overrides))) as TestVNode;
   const nav = [...walk(tree)].find((node) => node.type === 'nav');
   expect(nav, 'the rail mounts a nav').toBeTruthy();
@@ -162,9 +157,7 @@ function click(node: TestVNode): void {
   onClick!();
 }
 
-function resetWireframeSignals(): void {
-  wireframeSettleInFlight.value = false;
-  wireframeMode.value = false;
+function resetDraftSignals(): void {
   draftPixelsDirty.value = false;
   draftMode.value = false;
 }
@@ -173,7 +166,7 @@ afterEach(() => {
   resetForStudioOpen();
   setAquarelleTool('brush');
   setAquarellePickerLatched(false);
-  resetWireframeSignals();
+  resetDraftSignals();
 });
 
 describe('WatercolorRail — the fifth entry (D-05 / C-01)', () => {
@@ -251,186 +244,9 @@ describe('WatercolorRail — the fifth entry (D-05 / C-01)', () => {
   });
 });
 
-// 61-13 Task 1: the wireframe latch entry. Position, grammar, aria and the
-// settle-in-flight disable window are the rail's whole contribution to D-16;
-// the paint-row reasons and the picker disarm arrive with Task 3.
-describe('WatercolorRail — the wireframe latch (61-13)', () => {
-  it('renders exactly one wireframe entry right after the motion boundary', () => {
-    const nav = renderRail();
-    const ordered = directChildren(nav);
-    const matches = [...walk(nav)].filter(
-      (node) => node.props?.['data-testid'] === 'aquarelle-wireframe-toggle',
-    );
-    expect(matches).toHaveLength(1);
-
-    const motionIndex = ordered.findIndex(
-      (node) => node.props?.['data-testid'] === 'aquarelle-motion-boundary-toggle',
-    );
-    const wireIndex = ordered.findIndex(
-      (node) => node.props?.['data-testid'] === 'aquarelle-wireframe-toggle',
-    );
-    // quick-261112: Dry and re-render left for the top-bar action cluster —
-    // Trash is the next rail control after the wireframe latch.
-    const trashIndex = ordered.findIndex((node) => node.props?.['aria-label'] === 'Trash');
-    expect(motionIndex, 'the motion boundary is above it').toBeGreaterThan(-1);
-    expect(trashIndex, 'Trash is below it').toBeGreaterThan(-1);
-    expect(wireIndex).toBe(motionIndex + 1);
-    expect(trashIndex).toBe(wireIndex + 1);
-  });
-
-  it('carries the approved wireframe grammar, label and title', () => {
-    const wire = button(renderRail(), 'aquarelle-wireframe-toggle');
-    expect(wire, 'the wireframe button is rendered').toBeTruthy();
-    expect(wire!.type).toBe('button');
-    expect(wire!.props?.['aria-label']).toBe('Wireframe');
-    expect(wire!.props?.title).toBe(
-      "Wireframe — show every stroke's spine and width envelope, and suspend the bake",
-    );
-    expect(wire!.props?.class).toBe('physics-paint-icon-button');
-    expect(wire!.props?.disabled).toBe(false);
-    // Icon-only: exactly one vnode child, never a text label.
-    const children = childrenOf(wire!);
-    expect(children).toHaveLength(1);
-    expect(typeof children[0]).toBe('object');
-  });
-
-  it('reports aria-pressed from the latch and fires the toggle handler', () => {
-    expect(button(renderRail(), 'aquarelle-wireframe-toggle')!.props?.['aria-pressed']).toBe(false);
-
-    const onToggleWireframe = vi.fn();
-    click(button(renderRail({ onToggleWireframe }), 'aquarelle-wireframe-toggle')!);
-    expect(onToggleWireframe).toHaveBeenCalledTimes(1);
-
-    wireframeMode.value = true;
-    const on = button(renderRail(), 'aquarelle-wireframe-toggle')!;
-    expect(on.props?.['aria-pressed']).toBe(true);
-    expect(String(on.props?.class)).toContain('active');
-  });
-
-  it('is disabled with the rail and while the OFF settle is in flight (E6 backstop)', () => {
-    expect(button(renderRail({ disabled: true }), 'aquarelle-wireframe-toggle')!.props?.disabled).toBe(true);
-
-    // A second click during the re-bake window must reach nothing: the whole
-    // rail shares the in-flight gate, not only the wireframe button.
-    wireframeSettleInFlight.value = true;
-    const nav = renderRail();
-    expect(button(nav, 'aquarelle-wireframe-toggle')!.props?.disabled).toBe(true);
-    expect(penButton(nav).props?.disabled).toBe(true);
-    expect(button(nav, 'aquarelle-motion-boundary-toggle')!.props?.disabled).toBe(true);
-    expect(directChildren(nav).find((node) => node.props?.['aria-label'] === 'Trash')!.props?.disabled).toBe(true);
-  });
-});
-
-// 61-13 Task 3: the wireframe gates. A gated control states WHY it is inert in
-// its `title` instead of starting an implicit exit (D-16); every reason below
-// is the approved literal. E7 overflow (flagged assumption): the wireframe
-// overlay draws every stroke on the sheet with no cap — the Wave 0 probe's
-// measured reference count (10 strokes at 1920x1080, 61-01 result.json) is the
-// threshold; a viewport limit is the stated fallback ONLY if a real sheet
-// exceeds it, so the row stays open until then.
-describe('WatercolorRail — the wireframe gates (61-13 Task 3)', () => {
-  it('disables the whole paint row with its reason and renders it deselected', () => {
-    wireframeMode.value = true;
-    const nav = renderRail();
-    const paint = directChildren(nav).slice(0, 5);
-    expect(paint.map((node) => node.props?.title)).toEqual([
-      'Medium (B) — turn wireframe off to paint',
-      'Watercolor (N) — turn wireframe off to paint',
-      'Water (W) — turn wireframe off to paint',
-      'Pen (P) — turn wireframe off to paint',
-      'Eraser (E) — turn wireframe off to paint',
-    ]);
-    for (const node of paint) {
-      expect(node.props?.disabled).toBe(true);
-      expect(node.props?.['aria-pressed']).toBe(false);
-      expect(String(node.props?.class)).not.toContain('active');
-    }
-  });
-
-  it('keeps the picker disarmed, not disabled (Dry now lives in the top bar)', () => {
-    wireframeMode.value = true;
-    const nav = renderRail();
-    // 61-25 (UI-05 / §5): the contract disarms the picker; it never removes the
-    // function, so the button stays pressable with its shipped title.
-    const picker = button(nav, 'aquarelle-picker-toggle')!;
-    expect(picker.props?.disabled).toBe(false);
-    expect(picker.props?.title).toBe(
-      'Picker (I) — click the canvas to sample the color under the cursor · hold Alt for a temporary picker',
-    );
-  });
-
-  it('keeps the vector pen and the latch itself available — an empty sheet never locks', () => {
-    wireframeMode.value = true;
-    const nav = renderRail();
-    expect(penButton(nav).props?.disabled).toBe(false);
-    const toggle = button(nav, 'aquarelle-wireframe-toggle')!;
-    expect(toggle.props?.disabled).toBe(false);
-    expect(toggle.props?.['aria-pressed']).toBe(true);
-  });
-
-  it('restores the paint row when the latch clears', () => {
-    wireframeMode.value = true;
-    renderRail();
-    wireframeMode.value = false;
-    const nav = renderRail();
-    const paint = directChildren(nav).slice(0, 5);
-    expect(paint.map((node) => node.props?.title)).toEqual([
-      'Medium (B)',
-      'Watercolor (N)',
-      'Water (W) — needs standing water',
-      'Pen (P)',
-      'Eraser (E)',
-    ]);
-    expect(paint[0]!.props?.disabled).toBe(false);
-  });
-
-  // 61-18 (D-16): the rail's visible half of the Select law. 61-17 already
-  // refuses the entry at the ONE choke point; this suite pins the rendered
-  // props — a click case would prove nothing because click() fires onClick
-  // directly and ignores `disabled`.
-  it('disables Select with its reason while the wireframe is on', () => {
-    wireframeMode.value = true;
-    const nav = renderRail({ selectAvailable: signal(true) });
-    const select = button(nav, 'aquarelle-select-toggle')!;
-    expect(select, 'the Select button is rendered').toBeTruthy();
-    // `selectAvailable` is TRUE: the disable reason is the wireframe gate alone.
-    expect(select.props?.disabled).toBe(true);
-    expect(select.props?.title).toBe('Select (A) — turn wireframe off to select');
-    // The rendered bindings are the shipped ones — only the inert state and
-    // its reason change.
-    expect(select.props?.['aria-label']).toBe('Select');
-    expect(select.props?.['aria-pressed']).toBe(false);
-    expect(select.props?.onClick).toBeTypeOf('function');
-  });
-
-  it('restores the shipped Select copy and enablement when the latch clears', () => {
-    // quick 261121-mtu: Move/Edit moved from bare A (now the Watercolor tool) to
-    // bare M; Shift+A is untouched.
-    const SHIPPED_SELECT_TITLE = 'Select (A) — click or A toggles Select on/off and returns to the previous tool · Shift+A enters Select and selects every stroke (press again to deselect all) · Tab cycles the filter Paint → Eraser → All while Select is on · Drag moves the selected stroke · Corner handles scale · Edge handles resize width or height · Top handle rotates · Backspace deletes the selected stroke · < sends the selected stroke one step back · > one step forward';
-    const enabled = button(renderRail({ selectAvailable: signal(true) }), 'aquarelle-select-toggle')!;
-    expect(enabled.props?.title).toBe(SHIPPED_SELECT_TITLE);
-    expect(enabled.props?.disabled).toBe(false);
-
-    // selectAvailable still gates it — with the shipped title intact.
-    const unavailable = button(renderRail({ selectAvailable: signal(false) }), 'aquarelle-select-toggle')!;
-    expect(unavailable.props?.title).toBe(SHIPPED_SELECT_TITLE);
-    expect(unavailable.props?.disabled).toBe(true);
-
-    // railDisabled still gates it — with the shipped title intact.
-    const railOff = button(
-      renderRail({ disabled: true, selectAvailable: signal(true) }),
-      'aquarelle-select-toggle',
-    )!;
-    expect(railOff.props?.title).toBe(SHIPPED_SELECT_TITLE);
-    expect(railOff.props?.disabled).toBe(true);
-  });
-});
-
-// 61-25 (UI-01 / UI-05): gap closure over the 61-UI-REVIEW warnings. The pen
-// tooltip is the Copywriting Contract's Primary CTA verbatim; under wireframe
-// the Picker is DISARMED (pressable, shipped title) while every depositing
-// control stays disabled with its reason.
-describe('WatercolorRail — 61-25 UI-01/UI-05', () => {
+// 61-25 (UI-01): gap closure over the 61-UI-REVIEW warnings. The pen tooltip
+// is the Copywriting Contract's Primary CTA, verbatim.
+describe('WatercolorRail — 61-25 UI-01', () => {
   const PEN_TOOLTIP =
     'Vector pen (V) — click to place a smooth anchor · hold Alt for a corner · Enter or double-click to finish · click the first anchor to finish there';
 
@@ -441,8 +257,7 @@ describe('WatercolorRail — 61-25 UI-01/UI-05', () => {
     expect(pen.props?.['aria-label']).toBe('Vector pen');
   });
 
-  it('keeps the Picker pressable under wireframe with its shipped title and session verdict', () => {
-    wireframeMode.value = true;
+  it('keeps the Picker pressable with its shipped title and session verdict', () => {
     const idle = button(renderRail(), 'aquarelle-picker-toggle')!;
     expect(idle, 'the picker is rendered').toBeTruthy();
     expect(idle.props?.disabled).toBe(false);
@@ -452,8 +267,7 @@ describe('WatercolorRail — 61-25 UI-01/UI-05', () => {
     expect(idle.props?.['aria-pressed']).toBe(false);
     expect(String(idle.props?.class)).not.toContain('active');
 
-    // Arming under wireframe lands exactly as outside it: the rendered
-    // aria-pressed is the one armed verdict.
+    // Arming lands as the one armed verdict on the rendered button.
     setAquarellePickerLatched(true);
     const armed = button(renderRail(), 'aquarelle-picker-toggle')!;
     expect(armed.props?.disabled).toBe(false);
@@ -461,18 +275,19 @@ describe('WatercolorRail — 61-25 UI-01/UI-05', () => {
     expect(String(armed.props?.class)).toContain('active');
   });
 
-  it('still disables every depositing control under wireframe and leaves the pen available', () => {
-    wireframeMode.value = true;
+  it('keeps the shipped paint row copy and leaves the pen available', () => {
     const nav = renderRail();
     const paint = directChildren(nav).slice(0, 5);
     expect(paint.map((node) => node.props?.title)).toEqual([
-      'Medium (B) — turn wireframe off to paint',
-      'Watercolor (N) — turn wireframe off to paint',
-      'Water (W) — turn wireframe off to paint',
-      'Pen (P) — turn wireframe off to paint',
-      'Eraser (E) — turn wireframe off to paint',
+      'Medium (B)',
+      'Watercolor (N)',
+      'Water (W) — needs standing water',
+      'Pen (P)',
+      'Eraser (E)',
     ]);
-    for (const node of paint) expect(node.props?.disabled).toBe(true);
+    expect(paint[0]!.props?.disabled).toBe(false);
+    expect(paint[3]!.props?.disabled).toBe(false);
+    expect(paint[4]!.props?.disabled).toBe(false);
     expect(penButton(nav).props?.disabled).toBe(false);
   });
 });
