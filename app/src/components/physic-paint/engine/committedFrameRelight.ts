@@ -19,9 +19,9 @@ export interface SingleFlightRelight {
   settle: () => Promise<void>;
   /**
    * 64-27 (WR-04): tell the scheduler the caller cannot bake right now
-   * (playing, Draft, wireframe). A request during the block is PARKED instead
-   * of being discovered as a busy `false`: nothing starts, and the
-   * blocked-to-idle edge drains the parked request exactly once.
+   * (playing, Draft). A request during the block is PARKED instead of being
+   * discovered as a busy `false`: nothing starts, and the blocked-to-idle edge
+   * drains the parked request exactly once.
    */
   setBlocked: (blocked: boolean) => void;
 }

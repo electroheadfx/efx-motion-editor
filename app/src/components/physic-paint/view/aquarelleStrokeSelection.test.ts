@@ -118,7 +118,6 @@ import {
   setFrozenCacheVisible,
   setScriptStrokeSelection,
   setStrokeSizePreview,
-  setWireframeMode,
   strokeSizePreview,
   type CanvasPoint,
 } from './scriptStrokeEdition';
@@ -566,13 +565,11 @@ describe('261112-n3f the cache eye resets on the Select exit edge', () => {
 // 61-17 (G-6 / D-16): the Select choke point releases the vector pen and any
 // open path edit on the ENTRY edge only — `enterVectorPen` clears Select
 // through this same setter, so an exit-edge release would cancel the pen it
-// just latched. Wireframe is a no-capture view: Select entry is refused
-// outright while it is on, and leaving Select is never refused.
+// just latched.
 describe('61-17 G-6 Select entry releases the vector pen', () => {
   afterEach(() => {
     resetForStudioOpen();
     setAquarelleSelectMode(false);
-    setWireframeMode(false);
     setDraftPixelsDirty(false);
     setDraftMode(false);
   });
@@ -611,33 +608,6 @@ describe('61-17 G-6 Select entry releases the vector pen', () => {
     setAquarelleSelectMode(false);
 
     expect(vectorPenActive.peek()).toBe(true);
-  });
-
-  it('refuses Select entry while the wireframe view is on', () => {
-    setAquarelleSelectMode(false);
-    setWireframeMode(true);
-    enterVectorPen();
-
-    setAquarelleSelectMode(true);
-    expect(aquarelleSelectMode.peek()).toBe(false);
-    expect(vectorPenActive.peek()).toBe(true);
-
-    // A path edit and its selection are equally untouched by the refusal.
-    enterPathEdit('m19');
-    setVectorAnchorSelection([1]);
-    setAquarelleSelectMode(true);
-    expect(aquarelleSelectMode.peek()).toBe(false);
-    expect(pathEditMutationId.peek()).toBe('m19');
-    expect(vectorAnchorSelection.peek()).toEqual([1]);
-  });
-
-  it('still turns Select off while the wireframe view is on', () => {
-    setAquarelleSelectMode(true);
-    setWireframeMode(true);
-
-    setAquarelleSelectMode(false);
-
-    expect(aquarelleSelectMode.peek()).toBe(false);
   });
 });
 

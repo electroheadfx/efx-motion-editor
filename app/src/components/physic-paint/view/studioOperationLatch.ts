@@ -2,11 +2,10 @@
 //  261130-gto Task 3 — the ONE operation-in-flight latch.
 //
 //  While a script apply, path-edit re-bake, undo/redo replay,
-//  script edit, capture settlement or wireframe settle is in
-//  flight, the four canvas actions (Re-render / Undo / Redo /
-//  Flash-dry) disable with a busy cursor and refuse programmatic
-//  re-entry (menu Cmd+Z, Shift+R, F). Re-enable only at the
-//  operation's terminal.
+//  script edit or capture settlement is in flight, the four
+//  canvas actions (Re-render / Undo / Redo / Flash-dry) disable
+//  with a busy cursor and refuse programmatic re-entry (menu
+//  Cmd+Z, Shift+R, F). Re-enable only at the operation's terminal.
 //
 //  The latch derives from the EXISTING gates only — no timers, no
 //  new booleans of state:
@@ -14,7 +13,6 @@
 //    - input.capturesInFlight  (aquarelleCapturesInFlightRef, a
 //                               plain Set ref — truth stays there)
 //    - pathEditRebakeActive    (vectorPathSession signal)
-//    - wireframeSettleInFlight (scriptStrokeEdition signal)
 //    - isAquarelleScriptEditInFlight() (plain boolean, woken by
 //      its revision signal — the shipped reactive-edge idiom)
 //
@@ -29,7 +27,6 @@ import {
   aquarelleScriptEditInFlightRevision,
   isAquarelleScriptEditInFlight,
 } from './aquarelleStrokeSelection';
-import { wireframeSettleInFlight } from './scriptStrokeEdition';
 import { pathEditRebakeActive } from './vectorPathSession';
 
 /**
@@ -62,7 +59,6 @@ export function isStudioOperationInFlight(input: StudioOperationInFlightInput): 
     input.applying
     || input.capturesInFlight
     || pathEditRebakeActive.value
-    || wireframeSettleInFlight.value
     || isAquarelleScriptEditInFlight()
   );
 }

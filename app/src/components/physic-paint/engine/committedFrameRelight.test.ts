@@ -133,7 +133,7 @@ describe('64-19 committed-frame relight (CR-01, MED-17)', () => {
 // ============================================================
 // 64-27 (WR-04) — a refused relight is PARKED, not dropped.
 //
-// The runner answers `false` while playing, in Draft or in wireframe, and the
+// The runner answers `false` while playing or in Draft, and the
 // busy-false budget is spent by the second refusal — so a light committed
 // during one of those states never re-baked. The scheduler is now TOLD about
 // the refusal: while blocked it starts nothing and holds ONE pending request;

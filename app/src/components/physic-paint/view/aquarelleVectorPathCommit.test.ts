@@ -5,8 +5,8 @@
 //  the Studio:
 //    1. VECTOR-NESS: a non-empty anchor list is the ONE signal, and a
 //       Script-Off draw is refused with fixed copy (never interpolated).
-//    2. ROUTE: Draft/wireframe defers the engine re-render exactly as a
-//       stroke Move does; otherwise the live sheet is re-baked.
+//    2. ROUTE: Draft defers the engine re-render exactly as a stroke Move
+//       does; otherwise the live sheet is re-baked.
 //    3. SEQUENCE: ONE in-flight latch, reset, apply, then exactly one
 //       terminal callback — and a rejected apply is a failure result,
 //       never a thrown rejection.
@@ -38,11 +38,9 @@ describe('61-15 the vector commit route', () => {
     expect(VECTOR_PATH_SCRIPT_OFF_MESSAGE).not.toContain('${');
   });
 
-  it('rebakes only when neither the Draft nor the wireframe latch is on', () => {
-    expect(resolveVectorCommitRoute({ draft: false, wireframe: false })).toBe('rebake');
-    expect(resolveVectorCommitRoute({ draft: true, wireframe: false })).toBe('defer-pixels');
-    expect(resolveVectorCommitRoute({ draft: false, wireframe: true })).toBe('defer-pixels');
-    expect(resolveVectorCommitRoute({ draft: true, wireframe: true })).toBe('defer-pixels');
+  it('rebakes only when Draft is off', () => {
+    expect(resolveVectorCommitRoute({ draft: false })).toBe('rebake');
+    expect(resolveVectorCommitRoute({ draft: true })).toBe('defer-pixels');
   });
 });
 

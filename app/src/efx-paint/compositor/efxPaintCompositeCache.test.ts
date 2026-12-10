@@ -23,8 +23,6 @@ import { beginAquarellePathEdit } from '../../components/physic-paint/view/aquar
 import {
   draftMode,
   setDraftMode,
-  setWireframeMode,
-  wireframeMode,
 } from '../../components/physic-paint/view/scriptStrokeEdition';
 import { createEfxPaintDocument } from '../document/efxPaintDocument';
 import type { EfxPaintDocument, FrameLoopClip, InternalPaintTrack } from '../document/efxPaintDocument';
@@ -687,7 +685,6 @@ describe('61-14 close-out — a path edit rotates the key, a view flag never doe
 
   beforeEach(() => {
     resetAquarelleRecordState();
-    setWireframeMode(false);
     setDraftMode(false);
   });
 
@@ -704,20 +701,17 @@ describe('61-14 close-out — a path edit rotates the key, a view flag never doe
     expect(flatten(revisionAfter)).not.toBe(keyBefore);
   });
 
-  it('toggling wireframe — and the draft latch it arms — leaves the flattened key byte-identical', () => {
+  it('toggling Draft leaves the flattened key byte-identical', () => {
     recordAquarelleStroke(303, frameStroke(303));
     const revision = `${aquarelleStrokesRevision.value}`;
     const keyOff = flatten(revision);
 
-    setWireframeMode(true);
+    setDraftMode(true);
     // Prove the toggle really happened before asserting the key did not move.
-    expect(wireframeMode.value).toBe(true);
     expect(draftMode.value).toBe(true);
     expect(flatten(`${aquarelleStrokesRevision.value}`)).toBe(keyOff);
 
-    setWireframeMode(false);
     setDraftMode(false);
-    expect(wireframeMode.value).toBe(false);
     expect(draftMode.value).toBe(false);
     expect(flatten(`${aquarelleStrokesRevision.value}`)).toBe(keyOff);
 

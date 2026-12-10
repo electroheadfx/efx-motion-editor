@@ -21,12 +21,12 @@ export function isVectorAquarelleStroke(stroke: { anchors?: readonly unknown[] }
 }
 
 /**
- * Draft and wireframe both defer the engine re-render: the committed sheet
- * keeps its last rendered pixels until the ONE settle runs. Any other
- * state re-bakes immediately.
+ * Draft defers the engine re-render: the committed sheet keeps its last
+ * rendered pixels until the ONE settle runs. Any other state re-bakes
+ * immediately.
  */
-export function resolveVectorCommitRoute(latches: { draft: boolean; wireframe: boolean }): 'defer-pixels' | 'rebake' {
-  return latches.draft || latches.wireframe ? 'defer-pixels' : 'rebake';
+export function resolveVectorCommitRoute(latches: { draft: boolean }): 'defer-pixels' | 'rebake' {
+  return latches.draft ? 'defer-pixels' : 'rebake';
 }
 
 export interface AquarelleScriptRebakeSequence {

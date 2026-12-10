@@ -53,7 +53,6 @@ import {
   setScriptStrokeSelection,
   strokeSizePreview,
   toggleScriptStrokeSelection,
-  wireframeMode,
   type CanvasPoint,
   type ScriptStrokeBand,
   type ScriptStrokeBounds,
@@ -358,11 +357,6 @@ export function setAquarelleSelectMode(
   filter: AquarelleStrokeTypeFilter = AQUARELLE_STROKE_FILTER_DEFAULT,
 ): void {
   const was = scriptSelectMode.peek();
-  // 61-17 (G-6 / D-16): the wireframe view is a no-capture view — Select entry
-  // is refused OUTRIGHT while it is on, before any write, so the wireframe
-  // cannot be given a selection surface it would swallow. Leaving Select is
-  // never refused.
-  if (on && wireframeMode.peek()) return;
   // 261030-cnq: entering Move/Edit leaves the color picker (Select owns Alt —
   // the Alt+click stroke-delete law). Exiting does not arm it.
   // 261107 UAT: entering Move/Edit also leaves ANIMATE MODE — the rail-motion

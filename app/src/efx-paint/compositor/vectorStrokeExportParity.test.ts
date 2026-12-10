@@ -56,8 +56,6 @@ import {
 import {
   draftMode,
   setDraftMode,
-  setWireframeMode,
-  wireframeMode,
 } from '../../components/physic-paint/view/scriptStrokeEdition';
 import { projectLayerDocument } from '../../lib/efxPaintPersistence';
 import { createEfxPaintDocument } from '../document/efxPaintDocument';
@@ -113,7 +111,6 @@ const PERSISTENCE_PATH_FILES = [
 ] as const;
 
 const SESSION_ONLY_IDENTIFIERS = [
-  'wireframeMode',
   'pathEditMutationId',
   'vectorPenActive',
 ] as const;
@@ -343,7 +340,7 @@ describe('61-14 vector stroke export parity', () => {
     expect(secondDecoded).toStrictEqual(firstDecoded);
   });
 
-  it('view flags never reach the persisted bytes: wireframe on and off serialise identically', () => {
+  it('view flags never reach the persisted bytes: Draft on and off serialise identically', () => {
     recordAquarelleStroke(
       261,
       stroke(261, { brushId: 'wc/round-medium', anchors: VECTOR_ANCHORS }),
@@ -368,30 +365,25 @@ describe('61-14 vector stroke export parity', () => {
       });
 
     setDraftMode(false);
-    setWireframeMode(false);
     const documentBytesOff = serialiseLayerDocument();
     const snapshotBytesOff = serialiseSnapshot();
     expect(documentBytesOff.length).toBeGreaterThan(0);
     expect(snapshotBytesOff.byteLength).toBeGreaterThan(0);
 
-    setWireframeMode(true);
-    // Prove the flags flipped before asserting the bytes did not move.
-    expect(wireframeMode.value).toBe(true);
+    setDraftMode(true);
+    // Prove the flag flipped before asserting the bytes did not move.
     expect(draftMode.value).toBe(true);
     expect(serialiseLayerDocument()).toBe(documentBytesOff);
     expect(serialiseSnapshot()).toStrictEqual(snapshotBytesOff);
 
-    setWireframeMode(false);
     setDraftMode(false);
-    expect(wireframeMode.value).toBe(false);
+    expect(draftMode.value).toBe(false);
     expect(serialiseLayerDocument()).toBe(documentBytesOff);
     expect(serialiseSnapshot()).toStrictEqual(snapshotBytesOff);
 
     // Neither the layer sub-file nor the snapshot container names view state.
-    expect(documentBytesOff).not.toContain('wireframe');
     expect(documentBytesOff).not.toContain('draftMode');
     const snapshotText = new TextDecoder().decode(snapshotBytesOff);
-    expect(snapshotText).not.toContain('wireframe');
     expect(snapshotText).not.toContain('draftMode');
   });
 
