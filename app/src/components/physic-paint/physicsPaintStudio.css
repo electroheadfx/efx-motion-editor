@@ -1773,6 +1773,77 @@ button.destructive {
   transform: translate(-50%, -50%);
 }
 
+/* 261210-fzs — the FG/BG swatch mini color callout. Anchored beside the
+   swatch host (the rail's `relative` 34x34 container). The ::before square
+   is rotated 45deg so its left/bottom borders continue the panel border
+   and point back at the two squares (D-fzs-07). */
+.physics-paint-mini-color-popover {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 80;
+  width: 176px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(24, 26, 30, 0.96);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.physics-paint-mini-color-popover::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: rgba(24, 26, 30, 0.96);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.physics-paint-mini-color-box-wrap {
+  position: relative;
+  height: 110px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.physics-paint-mini-color-box {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.physics-paint-mini-color-popover .physics-paint-hue-strip {
+  margin-top: 8px;
+}
+
+.physics-paint-mini-color-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #f4f7fa;
+  cursor: pointer;
+}
+
+.physics-paint-mini-color-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .physics-paint-color-input-row {
   display: flex;
   align-items: center;
