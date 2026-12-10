@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat';
 import type { ReadonlySignal } from '@preact/signals';
-import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Scan, VectorSquare } from 'lucide-preact';
+import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Spline, VectorSquare } from 'lucide-preact';
 import { WatercolorToolIcon } from './WatercolorToolIcon';
 import type { ComponentChildren } from 'preact';
 import moveToolIcon from '../../../assets/physics-paint-ui/icons/move-tool.svg';
@@ -84,6 +84,7 @@ const WATERCOLOR_RAIL_TOOLS: ReadonlyArray<{
 export function WatercolorRail({
   disabled,
   selectAvailable,
+  motionBoundariesAvailable,
   onClearFrame,
   onActiveColorChanged,
   onToggleMotionBoundaries,
@@ -92,6 +93,8 @@ export function WatercolorRail({
   disabled: boolean;
   /** Frame-scoped: the current key must own a Water color script. */
   selectAvailable: ReadonlySignal<boolean>;
+  /** 261210-p1l: the active rail's cursor-free motion gate; the leaf reads .value. */
+  motionBoundariesAvailable: ReadonlySignal<boolean>;
   onClearFrame: () => void;
   onActiveColorChanged?: (color: string) => void;
   /** 261107: deploy the motion lane + re-select the last animated property. */
@@ -119,6 +122,8 @@ export function WatercolorRail({
   // re-selects the last property. Paint picks leave animate mode TOO but keep
   // the lane deployed, so painting with the lanes open is the normal path.
   const motionBoundaryActive = railMotionSelectedChannel.value !== null;
+  // 261210-p1l: the entry exists only for a keyed motion rail (cursor-free gate).
+  const motionBoundariesVisible = motionBoundariesAvailable.value;
   // 61-13 (D-16): the wireframe latch is a session VIEW mode — the rail shows
   // it lit while on, and every rail control goes dark for the OFF re-bake
   // window (E6 loading; the Studio's settle owns the actual suppression).
@@ -232,21 +237,26 @@ export function WatercolorRail({
       {/* 261107 UAT: the Motion boundaries host tool. It deploys the selected
           rail's Motion lane and re-selects the last animated property, so the
           lane can stay open while Paint keeps drawing; the canvas boundary
-          appears only for the selected property (animate mode). */}
-      <button
-        type="button"
-        class={`physics-paint-icon-button${motionBoundaryActive ? ' active' : ''}`}
-        data-testid="aquarelle-motion-boundary-toggle"
-        disabled={railDisabled}
-        title={motionBoundaryActive
-          ? 'Motion boundaries — editing the selected property; click again to leave motion mode'
-          : 'Motion boundaries — deploy the motion lane and select the last property. Pick a channel in the sidebar to animate it.'}
-        aria-label="Motion boundaries"
-        aria-pressed={motionBoundaryActive}
-        onClick={onToggleMotionBoundaries}
-      >
-        <Scan size={18} />
-      </button>
+          appears only for the selected property (animate mode).
+          261210-p1l: the entry renders only when the active rail resolves to a
+          motion record with at least one keyed channel — the exact
+          precondition the Studio handler needs to succeed. */}
+      {motionBoundariesVisible && (
+        <button
+          type="button"
+          class={`physics-paint-icon-button${motionBoundaryActive ? ' active' : ''}`}
+          data-testid="aquarelle-motion-boundary-toggle"
+          disabled={railDisabled}
+          title={motionBoundaryActive
+            ? 'Motion boundaries — editing the selected property; click again to leave motion mode'
+            : 'Motion boundaries — deploy the motion lane and select the last property. Pick a channel in the sidebar to animate it.'}
+          aria-label="Motion boundaries"
+          aria-pressed={motionBoundaryActive}
+          onClick={onToggleMotionBoundaries}
+        >
+          <Spline size={18} />
+        </button>
+      )}
       {/* 61-13 (D-16): the wireframe VIEW latch. ON draws every recorded
           vector stroke's spine and width envelope and suspends the bake (it
           rides the Draft mode); OFF routes through the existing Draft settle.
@@ -310,6 +320,8 @@ export function WatercolorRail({
 export interface PhysicsPaintToolRailProps {
   /** quick-261026-odd — gates Water color Select; the current key must own a script. */
   selectAvailable: ReadonlySignal<boolean>;
+  /** 261210-p1l: gates the Motion boundaries entry — the active rail must carry keyed motion. */
+  motionBoundariesAvailable: ReadonlySignal<boolean>;
   disabled?: boolean;
   onClearFrame: () => void;
   /** Fired after a swatch swap/promote with the new foreground hex so the engine color follows. */
@@ -327,6 +339,7 @@ export interface PhysicsPaintToolRailProps {
 // cluster — the rail keeps tools, the latches and the clear action.
 function PhysicsPaintToolRailImpl({
   selectAvailable,
+  motionBoundariesAvailable,
   disabled = false,
   onClearFrame,
   onActiveColorChanged,
@@ -340,6 +353,7 @@ function PhysicsPaintToolRailImpl({
     <WatercolorRail
       disabled={disabled}
       selectAvailable={selectAvailable}
+      motionBoundariesAvailable={motionBoundariesAvailable}
       onClearFrame={onClearFrame}
       onActiveColorChanged={onActiveColorChanged}
       onToggleMotionBoundaries={onToggleMotionBoundaries}

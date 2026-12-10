@@ -49,8 +49,6 @@ vi.mock('lucide-preact', () => {
     PenTool: Icon,
     Pipette: Icon,
     RefreshCcwDot: Icon,
-    // 261210-p1l RED: Scan stays until the GREEN rail swap replaces it.
-    Scan: Icon,
     Spline: Icon,
     VectorSquare: Icon,
     Wind: Icon,

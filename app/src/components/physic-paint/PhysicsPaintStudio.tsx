@@ -7713,8 +7713,11 @@ export function PhysicsPaintStudio() {
   // input, so a startFrame-only Studio render returns the cached object and
   // the memo-wrapped rail skips its render. Signal objects pass through by
   // identity (never .value-cached), so signal-driven updates keep flowing.
-  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, handleActiveColorChanged, handleToggleMotionBoundaries, handleToggleWireframe], () => ({
+  // 261210-p1l: the hook's stable cursor-free Motion boundaries gate rides
+  // the memo by identity; the rail leaf reads .value — this body never does.
+  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleActiveColorChanged, handleToggleMotionBoundaries, handleToggleWireframe], () => ({
     selectAvailable: watercolorMoveAvailable,
+    motionBoundariesAvailable: rotoTimelineActions.motionBoundariesAvailable,
     disabled: staticControlsLocked,
     onClearFrame: clearActiveSource,
     onActiveColorChanged: handleActiveColorChanged,
