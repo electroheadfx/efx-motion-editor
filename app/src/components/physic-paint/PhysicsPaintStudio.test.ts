@@ -1,17 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { effect } from '@preact/signals';
-import {
-  draftMode,
-  draftPixelsDirty,
-  runWireframeOffTransition,
-  setDraftPixelsDirty,
-  setWireframeMode,
-  setWireframeSettleInFlight,
-  wireframeMode,
-  wireframeSettleInFlight,
-} from './view/scriptStrokeEdition';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';
 import { admitsPathEditWrite } from './view/strokeSettingsModel';
@@ -69,9 +58,6 @@ const livePixelTransactions = readFileSync(fileURLToPath(new URL('./roto/rotoLiv
 // 261023-g4p: ONE shared gesture implementation + ONE shared edition module.
 const scriptStrokeOverlay = readFileSync(fileURLToPath(new URL('./engine/ScriptStrokeOverlay.tsx', import.meta.url)), 'utf8');
 const scriptStrokeEdition = readFileSync(fileURLToPath(new URL('./view/scriptStrokeEdition.ts', import.meta.url)), 'utf8');
-// 61-13: the Draft switch is the one control the wireframe must DISABLE and
-// leave visibly ON (the latch owns the settle).
-const strokeSettingsDialog = readFileSync(fileURLToPath(new URL('./view/PhysicsPaintStrokeSettingsDialog.tsx', import.meta.url)), 'utf8');
 // 261101-o2m (D-02): the frozen-sheet leaf the cache eye hides.
 const cachedBase = readFileSync(fileURLToPath(new URL('./engine/AquarelleCachedBaseLayer.tsx', import.meta.url)), 'utf8');
 // 261101-o2m (D-05): the main-realm Draft gate, its Studio publisher and the
@@ -3208,20 +3194,16 @@ describe('261022-pim watercolor stroke select surface', () => {
     // 261030-cnq picker joins it — an armed picker deselects the paint tool too.
     // 261107: Motion boundaries (animate mode) joins them — one active surface.
     // 61-08 (D-05): the vector pen joins the same one-active-surface law.
-    // 61-13 (D-16): the wireframe latch joins them too — while the
-    // construction view is up, no paint tool renders "on".
     expect(watercolorRail).toContain('const isActive =');
     const isActiveRegion = watercolorRail.slice(
       watercolorRail.indexOf('const isActive ='),
       watercolorRail.indexOf('const waterGated'),
     );
-    for (const clause of ['!selectActive', '!pickerActive', '!motionBoundaryActive', '!penActive', '!wireframeActive']) {
+    for (const clause of ['!selectActive', '!pickerActive', '!motionBoundaryActive', '!penActive']) {
       expect(isActiveRegion, `isActive must keep the ${clause} clause`).toContain(clause);
     }
     expect(isActiveRegion).toContain('active === id');
-    // 61-18: the wireframe latch joins the Select disable expression — the
-    // construction view never offers a selection surface over it.
-    expect(watercolorRail).toContain('disabled={railDisabled || wireframeActive || !selectAvailable.value}');
+    expect(watercolorRail).toContain('disabled={railDisabled || !selectAvailable.value}');
     // Better hover text: the M shortcut (quick 261121-mtu moved it from A, now
     // the Watercolor tool), the drag, the Backspace delete and the 261022-ujp
     // Space step live on it.
@@ -6310,7 +6292,7 @@ describe('quick 261101-o2m — the five exits act on the recompute, the persiste
   it('publishes the Draft-or-dirty state with a 5s heartbeat from one lifecycle effect', () => {
     expect(studio).toContain("import { PHYSIC_PAINT_DRAFT_HEARTBEAT_MS, publishStudioDraftMode } from '../../lib/physicPaintDraftMode';");
     const effectStart = studio.indexOf(
-      'const active = draftMode.value || draftPixelsDirty.value || wireframeMode.value;',
+      'const active = draftMode.value || draftPixelsDirty.value;',
     );
     expect(effectStart, 'the publisher follows the PIXELS, never the switch alone').toBeGreaterThan(-1);
     expect(studio.indexOf('void publishStudioDraftMode(active);', effectStart)).toBeGreaterThan(effectStart);
@@ -6872,7 +6854,7 @@ describe('61-10 vector path edit wiring in the Studio', () => {
     expect(commit).toContain('converting ? { curveMode: DEFAULT_VECTOR_PATH_CURVE_MODE } : undefined,');
     expect(commit).toContain('if (editId === null) return null;');
     // Defer route: mark the pixels dirty, publish nothing, reset/apply nothing.
-    const deferAt = commit.indexOf('if (draft || wireframe) {');
+    const deferAt = commit.indexOf('if (draft) {');
     const rebakeAt = commit.indexOf('runAquarelleScriptRebake({');
     expect(deferAt).toBeGreaterThan(-1);
     expect(rebakeAt).toBeGreaterThan(deferAt);
@@ -7065,23 +7047,19 @@ describe('62-02 painted-curve entry and conversion admission in the Studio', () 
     expect(admitsPathEditWrite({ ...anchorlessBrushFixture, points: [] })).toBe(false);
   });
 
-  // quick 261116-qhm: the entry is a plain vector session. The removed bracket
-  // used to force wireframe (and therefore Draft) on, which routed every
-  // following commit through the deferred branch so only the exit settle ever
-  // rendered. The entry now writes no view latch at all — the deferred route
-  // stays reachable ONLY through the user's own manual wireframe/Draft.
-  it('writes no wireframe or Draft latch from the entry', () => {
+  // quick 261116-qhm: the entry is a plain vector session. The entry writes no
+  // view latch at all — the deferred route stays reachable ONLY through the
+  // user's own manual Draft.
+  it('writes no Draft latch from the entry', () => {
     const enter = regionOf(studio, ENTER_START, COMMIT_START);
-    expect(enter).not.toContain('setWireframeMode');
     expect(enter).not.toContain('setDraftMode');
-    expect(enter).not.toContain('beginCurveWireframeBracket');
     // The shipped manual deferred route is untouched.
     const commit = regionOf(
       studio,
       COMMIT_START,
       'const handleAquarelleVectorPathEdit = useCallback(',
     );
-    const deferredAt = commit.indexOf('if (draft || wireframe) {');
+    const deferredAt = commit.indexOf('if (draft) {');
     expect(deferredAt).toBeGreaterThan(-1);
     const applyAt = commit.indexOf('beginPathEditApply(', deferredAt);
     expect(applyAt).toBeGreaterThan(deferredAt);
@@ -7110,7 +7088,7 @@ describe('62-02 painted-curve entry and conversion admission in the Studio', () 
 // 61-15 Task 1: a drawn vector path must reach the live sheet at commit
 // (G-1/G-2). A Script-Off draw is refused with ONE fixed message instead of
 // silently vanishing, and the accepted draw tails the stroke-end with a
-// single vector re-bake that defers pixels in Draft or wireframe.
+// single vector re-bake that defers pixels in Draft.
 describe('61-15 vector draw bake seam in the Studio', () => {
   const HANDLER_START = 'const handleAquarelleStrokeEnd = useCallback(';
   const HANDLER_END = 'const handleAquarelleStrokeSettled = useCallback(';
@@ -7190,7 +7168,7 @@ describe('61-15 vector draw bake seam in the Studio', () => {
     expect(studio).toContain('void aquarelleScriptEditInFlightRevision.value;');
     expect(studio).toContain('const drainVectorCommitBake = useCallback(');
     // The callback bakes the live sheet through reset + apply, and defers
-    // pixels in Draft or wireframe.
+    // pixels in Draft.
     const bakeStart = studio.indexOf('const bakeAquarelleVectorCommit = useCallback(');
     const handlerStart = studio.indexOf(HANDLER_START);
     expect(bakeStart).toBeGreaterThan(-1);
@@ -7198,7 +7176,7 @@ describe('61-15 vector draw bake seam in the Studio', () => {
     // is not a temporal-dead-zone read.
     expect(handlerStart).toBeGreaterThan(bakeStart);
     const bake = studio.slice(bakeStart, handlerStart);
-    expect(bake).toContain('resolveVectorCommitRoute({ draft: draftMode.peek(), wireframe: wireframeMode.peek() })');
+    expect(bake).toContain('resolveVectorCommitRoute({ draft: draftMode.peek() })');
     expect(bake).toContain("=== 'defer-pixels'");
     expect(bake).toContain('setDraftPixelsDirty(true);');
     expect(bake).toContain('return true;');
@@ -7218,83 +7196,12 @@ describe('61-15 vector draw bake seam in the Studio', () => {
   });
 });
 
-// 61-18 (D-16, T-61-62): while the wireframe view is up, the ONE Draft settle
-// must refuse BEFORE its clean no-op return — no route may reset or re-bake the
-// sheet behind the construction view — and the save/export flush must keep
-// treating a refusal as a cancelled save instead of capturing the view.
-describe('61-18 the wireframe settle refusal in the Studio', () => {
-  const SETTLE_START = 'const settleDraftScript = useCallback(';
-  const SETTLE_END = '// 61-13 (D-16): the wireframe latch.';
-
-  function settleRegion(): string {
-    const start = studio.indexOf(SETTLE_START);
-    expect(start, `missing start marker: ${SETTLE_START}`).toBeGreaterThan(-1);
-    const end = studio.indexOf(SETTLE_END, start + SETTLE_START.length);
-    expect(end, `missing end marker: ${SETTLE_END}`).toBeGreaterThan(start);
-    return studio.slice(start, end);
-  }
-
-  it('refuses the settle while wireframe is on, ahead of the clean no-op return', () => {
-    const settle = settleRegion();
-    const GUARD = 'if (wireframeMode.peek()) {';
-    const NOOP = 'if (!draftMode.peek() && !draftPixelsDirty.peek()) return Promise.resolve(true);';
-    const SINGLE_FLIGHT = 'if (draftSettlePromiseRef.current) return draftSettlePromiseRef.current;';
-    const guardAt = settle.indexOf(GUARD);
-    expect(guardAt).toBeGreaterThan(-1);
-    const noopAt = settle.indexOf(NOOP);
-    const singleFlightAt = settle.indexOf(SINGLE_FLIGHT);
-    expect(noopAt).toBeGreaterThan(-1);
-    expect(singleFlightAt).toBeGreaterThan(-1);
-    // The refusal is the FIRST statement: the clean no-op and the single-flight
-    // join must never answer for a settle behind the wireframe view.
-    expect(guardAt).toBeLessThan(noopAt);
-    expect(guardAt).toBeLessThan(singleFlightAt);
-    const guardBlock = settle.slice(guardAt, settle.indexOf('\n    }', guardAt));
-    expect(guardBlock).toContain('setApplyMessage(WIREFRAME_SETTLE_REFUSED_MESSAGE);');
-    expect(guardBlock).toContain("setApplyStatus('error');");
-    expect(guardBlock).toContain('return Promise.resolve(false);');
-    // A refusal, not a failed apply: neither the console line nor the owned
-    // refusal flag belongs to this branch.
-    expect(guardBlock).not.toContain('setLastError');
-    expect(guardBlock).not.toContain('scriptApplyRefusalOwnedRef');
-    // ONE copy of the copy: declared by the leaf and imported through the
-    // session seam, never redeclared in the Studio.
-    expect(studio).toContain('  WIREFRAME_SETTLE_REFUSED_MESSAGE,');
-    expect(studio).not.toContain('const WIREFRAME_SETTLE_REFUSED_MESSAGE');
-    // The guard reads the latch with `.peek()` inside the handler — never a
-    // render-body subscription (rule 5).
-    expect(studio).toContain('if (wireframeMode.peek()) {');
-  });
-
-  it('keeps the save/export flush cancelling on a refused settle, before any capture', () => {
-    const start = studio.indexOf('flushStudioStateRef.current = async () => {');
-    expect(start, 'missing the flush pipeline').toBeGreaterThan(-1);
-    const end = studio.indexOf('useEffect(() => {\n    let unlisten', start);
-    expect(end, 'missing the flush pipeline end').toBeGreaterThan(start);
-    const flush = studio.slice(start, end);
-    expect(flush).toContain('await runStudioFlush([');
-    const SETTLE_STEP = 'if (await settleDraftScript()) return;';
-    const THROW_STEP = "throw new Error('Draft recompute refused — save/export cancelled.');";
-    const settleAt = flush.indexOf(SETTLE_STEP);
-    const throwAt = flush.indexOf(THROW_STEP);
-    const captureAt = flush.indexOf('flushAquarellePixels()');
-    const pushAt = flush.indexOf('pushLiveProjection(');
-    expect(settleAt, 'the flush still consults the ONE settle').toBeGreaterThan(-1);
-    expect(throwAt, 'a refused settle still cancels the save/export').toBeGreaterThan(settleAt);
-    // The throwing step aborts the drain before the capture and the document
-    // push: a wireframe refusal never serializes the construction view.
-    expect(captureAt).toBeGreaterThan(throwAt);
-    expect(pushAt).toBeGreaterThan(throwAt);
-  });
-});
-
 // 61-27 (IN-02): a settle refused because another mutation holds the gates must
-// publish its reason. The wireframe branch already does; this branch used to
-// resolve false silently, which made `switchActiveTrack`'s fail-closed abort
-// invisible.
+// publish its reason; this branch used to resolve false silently, which made
+// `switchActiveTrack`'s fail-closed abort invisible.
 describe('61-27 IN-02 — a settle refused by a running mutation says so', () => {
   const SETTLE_START = 'const settleDraftScript = useCallback(';
-  const SETTLE_END = '// 61-13 (D-16): the wireframe latch.';
+  const SETTLE_END = '   * 261101-o2m (CR-01): the ONE guarded active-track switch.';
 
   function settleRegion(): string {
     const start = studio.indexOf(SETTLE_START);
@@ -7309,10 +7216,6 @@ describe('61-27 IN-02 — a settle refused by a running mutation says so', () =>
     const BUSY_ANCHOR = 'isAquarelleScriptEditInFlight()';
     const busyAt = settle.indexOf(BUSY_ANCHOR);
     expect(busyAt, 'the combined busy gate is gone').toBeGreaterThan(-1);
-    // The wireframe reason keeps precedence: it runs FIRST, ahead of the busy gate.
-    const wireframeAt = settle.indexOf('if (wireframeMode.peek()) {');
-    expect(wireframeAt).toBeGreaterThan(-1);
-    expect(wireframeAt).toBeLessThan(busyAt);
     const busyBlock = settle.slice(busyAt, settle.indexOf('\n    }', busyAt));
     expect(busyBlock).toContain('setApplyMessage(DRAFT_SETTLE_BUSY_MESSAGE);');
     expect(busyBlock).toContain("setApplyStatus('error');");
@@ -7604,342 +7507,6 @@ describe('261111-wd6 — the Color tab per-vertex branch', () => {
   });
 });
 
-// 61-13 Task 1: the wireframe latch (D-16). Wireframe is a session-only VIEW
-// latch that GENERALISES Draft: ON forces Draft on BEFORE the latch flips (the
-// settle needs Draft to exist), OFF clears only the latch and hands the re-bake
-// to the ONE existing Draft settle — single-flight, never a second
-// engine-suppression path. No persisted or exported surface may read it.
-describe('61-13 wireframe latch — session-only, Draft-generalising', () => {
-  function regionOf(source: string, startMarker: string, endMarker: string): string {
-    const start = source.indexOf(startMarker);
-    expect(start, `missing start marker: ${startMarker}`).toBeGreaterThan(-1);
-    const end = source.indexOf(endMarker, start + startMarker.length);
-    expect(end, `missing end marker: ${endMarker}`).toBeGreaterThan(start);
-    return source.slice(start, end);
-  }
-
-  function resetWireframeSignals(): void {
-    setWireframeSettleInFlight(false);
-    wireframeMode.value = false;
-    draftPixelsDirty.value = false;
-    draftMode.value = false;
-  }
-
-  beforeEach(resetWireframeSignals);
-  afterEach(resetWireframeSignals);
-
-  it('turns Draft on BEFORE the latch flips, notifying each signal once', () => {
-    const events: string[] = [];
-    const stopDraft = effect(() => {
-      if (draftMode.value) events.push('draft');
-    });
-    const stopWire = effect(() => {
-      if (wireframeMode.value) events.push('wireframe');
-    });
-    setWireframeMode(true);
-    stopDraft();
-    stopWire();
-
-    expect(wireframeMode.value).toBe(true);
-    expect(draftMode.value).toBe(true);
-    // Ordering law: the Draft effect (armed by setDraftMode) runs first.
-    expect(events).toEqual(['draft', 'wireframe']);
-  });
-
-  it('repeated ON writes nothing — zero further notifications', () => {
-    setWireframeMode(true);
-    expect(wireframeMode.value).toBe(true);
-
-    const events: string[] = [];
-    const stopDraft = effect(() => {
-      void draftMode.value;
-      events.push('draft');
-    });
-    const stopWire = effect(() => {
-      void wireframeMode.value;
-      events.push('wireframe');
-    });
-    events.length = 0;
-
-    setWireframeMode(true);
-    setWireframeMode(true);
-    stopDraft();
-    stopWire();
-
-    expect(events).toEqual([]);
-  });
-
-  it('OFF clears ONLY the latch — Draft and the dirty invariant belong to the settle', () => {
-    setWireframeMode(true);
-    setDraftPixelsDirty(true);
-
-    setWireframeMode(false);
-
-    expect(wireframeMode.value).toBe(false);
-    expect(draftMode.value).toBe(true);
-    expect(draftPixelsDirty.value).toBe(true);
-  });
-
-  it('joins two OFF clicks into ONE settle, clearing the latch before it runs', async () => {
-    setWireframeMode(true);
-    setDraftPixelsDirty(true);
-    let settleCalls = 0;
-    let releaseSettle!: (value: boolean) => void;
-    const latchAtCall: boolean[] = [];
-    const settle = () => {
-      settleCalls += 1;
-      latchAtCall.push(wireframeMode.value);
-      return new Promise<boolean>((resolve) => {
-        releaseSettle = resolve;
-      });
-    };
-
-    const first = runWireframeOffTransition(settle);
-    const second = runWireframeOffTransition(settle);
-
-    expect(second).toBe(first);
-    expect(settleCalls).toBe(1);
-    // E7 loading: the latch is already off when the re-bake starts, so the
-    // overlay stops drawing immediately instead of during the bake.
-    expect(latchAtCall).toEqual([false]);
-    expect(wireframeSettleInFlight.value).toBe(true);
-
-    releaseSettle(true);
-    await expect(first).resolves.toBe(true);
-    expect(wireframeSettleInFlight.value).toBe(false);
-
-    // The window closes with the run: a later OFF starts a fresh transition.
-    await expect(runWireframeOffTransition(async () => true)).resolves.toBe(true);
-    expect(wireframeSettleInFlight.value).toBe(false);
-  });
-
-  it('declares the latch beside Draft, compare-then-write, forcing Draft first', () => {
-    const setter = regionOf(
-      scriptStrokeEdition,
-      'export function setWireframeMode(',
-      'export const wireframeSettleInFlight',
-    );
-    const guardAt = setter.indexOf('if (wireframeMode.value === on) return;');
-    const forceDraftAt = setter.indexOf('setDraftMode(true);');
-    const latchAt = setter.indexOf('wireframeMode.value = on;');
-    expect(guardAt, 'the latch is compare-then-write').toBeGreaterThan(-1);
-    expect(forceDraftAt, 'ON arms Draft').toBeGreaterThan(guardAt);
-    expect(latchAt, 'the latch flips only after Draft is on').toBeGreaterThan(forceDraftAt);
-    // OFF never calls the Draft setter — the settle is the only way out.
-    expect(setter).not.toContain('setDraftMode(false)');
-
-    const inFlight = regionOf(
-      scriptStrokeEdition,
-      'export function setWireframeSettleInFlight(',
-      'export function runWireframeOffTransition',
-    );
-    expect(inFlight).toContain('if (wireframeSettleInFlight.value === on) return;');
-
-    const runner = regionOf(
-      scriptStrokeEdition,
-      'export function runWireframeOffTransition(',
-      'export const frozenCacheVisible',
-    );
-    expect(runner).toContain('if (wireframeSettlePromise !== null) return wireframeSettlePromise;');
-    expect(runner).toContain('if (wireframeMode.peek()) setWireframeMode(false);');
-    expect(runner).toContain('setWireframeSettleInFlight(true);');
-    expect(runner).toContain('wireframeSettlePromise = null;');
-  });
-
-  it('imports the whole latch surface from the ONE edition module', () => {
-    // 61-27 (IN-02): the import block gained `DRAFT_SETTLE_BUSY_MESSAGE` as its
-    // first member, so this shipped start marker was repointed at the new head
-    // of the SAME import — every symbol assertion below is unchanged.
-    const editionImport = regionOf(
-      studio,
-      'import {\n  DRAFT_SETTLE_BUSY_MESSAGE,\n  deleteSelectedScriptStroke,',
-      "} from './view/scriptStrokeEdition';",
-    );
-    for (const symbol of [
-      'wireframeMode',
-      'setWireframeMode',
-      'wireframeSettleInFlight',
-      'runWireframeOffTransition',
-    ]) {
-      expect(editionImport, `the Studio imports ${symbol}`).toContain(symbol);
-    }
-  });
-
-  it('wires one identity-stable handler that routes OFF through the ONE Draft settle', () => {
-    const handler = regionOf(
-      studio,
-      'const handleToggleWireframe = useCallback(',
-      'const switchActiveTrack = useCallback(',
-    );
-    expect(handler).toContain('if (wireframeSettleInFlight.peek() || wireframeMode.peek()) {');
-    expect(handler).toContain('void runWireframeOffTransition(() => settleDraftScript());');
-    expect(handler).toContain('setWireframeMode(true);');
-    expect(handler).toContain('disarmAquarellePicker();');
-    expect(handler).toContain('setAquarelleSelectMode(false);');
-    expect(handler).toContain('[settleDraftScript]');
-    // No second engine-suppression path: the handler delegates the re-bake.
-    expect(handler).not.toContain('aquarelleResetSheetRef');
-    expect(handler).not.toContain('applyAquarelleTimeline');
-  });
-
-  it('gates the paint row, the picker and Dry behind the latch read', () => {
-    const selectGate = regionOf(
-      studio,
-      'const handleSelectAquarelleTool = useCallback',
-      'const handleAquarelleColorPick = useCallback',
-    );
-    const selectCheckAt = selectGate.indexOf('if (wireframeMode.peek()) return;');
-    const exitVectorAt = selectGate.indexOf('vectorPathSession.exitVectorPen();');
-    expect(selectCheckAt, 'the paint gate runs first').toBeGreaterThan(-1);
-    expect(selectCheckAt).toBeLessThan(exitVectorAt);
-
-    const pickerGate = regionOf(
-      studio,
-      'const handleToggleAquarellePicker = useCallback',
-      'const handleToggleAquarelleSelect = useCallback',
-    );
-    const pickerCheckAt = pickerGate.indexOf('if (wireframeMode.peek()) return;');
-    const pickerSelectAt = pickerGate.indexOf('setAquarelleSelectMode(false);');
-    expect(pickerCheckAt, 'the picker gate runs first').toBeGreaterThan(-1);
-    expect(pickerCheckAt).toBeLessThan(pickerSelectAt);
-
-    const dry = regionOf(studio, 'dryAquarelleSheet: () => {', 'clearAquarelleFrame: () => {');
-    expect(dry).toContain('if (staticControlsLocked || wireframeMode.peek()) return;');
-  });
-
-  it('reports the latch to the main realm through the ONE Draft publisher', () => {
-    expect(studio).toContain(
-      'const active = draftMode.value || draftPixelsDirty.value || wireframeMode.value;',
-    );
-  });
-
-  it('forwards the handler through the identity memo', () => {
-    expect(studio).toContain('handleToggleMotionBoundaries, handleToggleWireframe], () => ({');
-    expect(studio).toContain('onToggleWireframe: handleToggleWireframe,');
-  });
-
-  it('is session-only: no persisted path can ever read the latch', () => {
-    const persisted = [
-      ['the script snapshot controller', snapshotController],
-      ['the script replay', aquarelleScriptReplay],
-      ['the live-pixel transactions', livePixelTransactions],
-      ['the export engine', exportEngine],
-      ['auto-save', autoSave],
-      ['the project store', projectStoreSource],
-      ['the physic-paint types', types],
-      ['the project types', projectTypes],
-    ] as const;
-    for (const [label, source] of persisted) {
-      expect(source, `${label} must not read the wireframe latch`).not.toContain('wireframeMode');
-    }
-    const toStudioStroke = readFileSync(
-      fileURLToPath(
-        new URL('../../../../packages/efx-watercolor/src/payload/toStudioStroke.ts', import.meta.url),
-      ),
-      'utf8',
-    );
-    expect(toStudioStroke).not.toContain('wireframeMode');
-    expect(types).not.toContain('wireframe');
-  });
-});
-
-// 61-13 Task 3: the gates and their edges. A gated control states WHY it is
-// inert rather than starting an implicit exit; the Draft switch stays visibly
-// ON and inert because the latch owns the ONE route out; the cache eye keeps
-// its unconditional availability. E7 overflow (flagged assumption): the
-// wireframe overlay draws every stroke with no cap — the Wave 0 probe's
-// measured reference count (10 strokes at 1920x1080, 61-01 result.json) is the
-// threshold, and a viewport limit is the stated fallback ONLY if a real sheet
-// exceeds it. The row stays open until that count is exceeded.
-describe('61-13 wireframe gates — reasons, Draft ownership, idempotency', () => {
-  function resetWireframeGateSignals(): void {
-    setWireframeSettleInFlight(false);
-    wireframeMode.value = false;
-    draftPixelsDirty.value = false;
-    draftMode.value = false;
-  }
-
-  beforeEach(resetWireframeGateSignals);
-  afterEach(resetWireframeGateSignals);
-
-  it('states every gated control reason in the rail source', () => {
-    // The five paint literals (quick 261121-mtu added Watercolor) are composed
-    // as `${label} (${shortcut}) — ...` and asserted verbatim by the RENDERED
-    // rail pins (PhysicsPaintToolRail.test.ts).
-    expect(toolRail).toContain('— turn wireframe off to paint');
-    // 61-25 (UI-05 / §5): the contract DISARMS the picker under wireframe; it
-    // never removes the function. The button stays pressable with its shipped
-    // title, so re-adding a wireframe gate here would re-break the contract.
-    expect(toolRail).not.toContain('turn wireframe off to pick');
-    expect(toolRail).toContain('title="Picker (I) — click the canvas to sample the color under the cursor');
-    expect(toolRail).toContain('disabled={railDisabled || wireframeActive || (id === \'water\' && !wetAvailable)}');
-    expect(toolRail).toContain('wireframeReason');
-    // quick-261112: the Flash-dry action moved to the top bar with the same
-    // gate and its direct literal.
-    expect(topBar).toContain('disabled={railDisabled || wireframeActive}');
-    expect(topBar).toContain("'Dry (F) — turn wireframe off to paint'");
-  });
-
-  it('renders the Draft switch ON and disabled while the latch owns the settle', () => {
-    expect(strokeSettingsDialog).toContain('const wireframeOn = wireframeMode.value;');
-    expect(strokeSettingsDialog).toContain('disabled={wireframeOn}');
-    expect(strokeSettingsDialog).toContain(
-      "'Draft — on while wireframe is on. Turn wireframe off to re-render.'",
-    );
-    const switchStart = strokeSettingsDialog.indexOf('data-testid="stroke-settings-draft-switch"');
-    const cacheStart = strokeSettingsDialog.indexOf('data-testid="stroke-settings-cache-visibility"');
-    expect(switchStart).toBeGreaterThan(-1);
-    expect(cacheStart).toBeGreaterThan(switchStart);
-    // Programmatic clicks are refused too — the wireframe is the only exit.
-    expect(strokeSettingsDialog.slice(switchStart, cacheStart)).toContain(
-      'if (wireframeMode.peek()) return;',
-    );
-    // D-02: the cache eye stays available — no disable reaches it.
-    const cacheRegion = strokeSettingsDialog.slice(
-      cacheStart,
-      strokeSettingsDialog.indexOf('</button>', cacheStart),
-    );
-    expect(cacheRegion).not.toContain('disabled');
-  });
-
-  it('keeps the vector pen outside the paint-row gate (it stays available)', () => {
-    const penStart = toolRail.indexOf('data-testid="aquarelle-vector-pen-toggle"');
-    expect(penStart).toBeGreaterThan(-1);
-    const penRegion = toolRail.slice(penStart, toolRail.indexOf('</button>', penStart));
-    expect(penRegion).toContain('disabled={railDisabled}');
-    expect(penRegion).not.toContain('wireframeActive');
-  });
-
-  it('keeps the latch enabled on an empty sheet — the toggle has no data gate', () => {
-    // The behavioral halves: the rail keeps the toggle enabled and the overlays
-    // return null for an empty sheet (PhysicsPaintToolRail.test.ts /
-    // VectorPathOverlay.test.ts). This pin proves the rail never grows a
-    // stroke-count condition around the control.
-    const toggleStart = toolRail.indexOf('data-testid="aquarelle-wireframe-toggle"');
-    expect(toggleStart).toBeGreaterThan(-1);
-    const toggleRegion = toolRail.slice(toggleStart, toolRail.indexOf('</button>', toggleStart));
-    expect(toggleRegion).toContain('disabled={railDisabled}');
-    expect(toggleRegion).not.toContain('strokes');
-  });
-
-  it('treats two ON calls as ONE state change — the overlay subscriber runs once', () => {
-    let passes = 0;
-    const stop = effect(() => {
-      void wireframeMode.value;
-      passes += 1;
-    });
-    expect(passes).toBe(1);
-
-    setWireframeMode(true);
-    setWireframeMode(true);
-    stop();
-
-    // Initial run + exactly one notified transition. VectorPathOverlay reads
-    // this signal only, so one notification is one overlay pass.
-    expect(passes).toBe(2);
-  });
-});
-
 // ============================================================
 //  61-31 (G-20) — the Curve row's two Studio seams: the appearance
 //  hydration attaches the recorded stroke's `curveMode` and its
@@ -8087,12 +7654,12 @@ describe('61-20 G-8: a vector path edit is exactly one undo entry', () => {
 
   // Task 2 — the defer route records once, failure records nothing, and every
   // delegating vector route stays record-free. The defer branch is sliced by
-  // its own structural marker (`if (draft || wireframe) {`): the commit does
-  // not contain a `'defer-pixels'` literal — that route string belongs to
+  // its own structural marker (`if (draft) {`): the commit does not contain a
+  // `'defer-pixels'` literal — that route string belongs to
   // `bakeAquarelleVectorCommit`'s `resolveVectorCommitRoute` call.
   it('records exactly once on the defer route, before the dirty flag', () => {
     const commit = commitRegion();
-    const defer = regionOf(commit, 'if (draft || wireframe) {', 'runAquarelleScriptRebake({');
+    const defer = regionOf(commit, 'if (draft) {', 'runAquarelleScriptRebake({');
     expect(defer.split(RECORD).length - 1).toBe(1);
     const recordAt = defer.indexOf(RECORD);
     const dirtyAt = defer.indexOf('setDraftPixelsDirty(true);');
@@ -8192,11 +7759,11 @@ describe('61-24 G-15 — +Key and Duplicate share one script-copy body', () => {
 });
 
 // 61-26 (WR-01): Shift+A must never write a stroke selection behind a refused
-// Select entry. `setAquarelleSelectMode(true)` returns early under the
-// wireframe view (61-17), so the handler's write cannot depend on the attempt
-// having succeeded: a selection written there would exist with no outline, no
-// hit-test and no rail surface, and would surface the next time Select opens.
-describe('61-26 WR-01 — Shift+A under the wireframe leaves no orphan selection', () => {
+// Select entry. `setAquarelleSelectMode(true)` can return early (a scriptless
+// key), so the handler's write cannot depend on the attempt having succeeded: a
+// selection written there would exist with no outline, no hit-test and no rail
+// surface, and would surface the next time Select opens.
+describe('61-26 WR-01 — Shift+A re-checks the authoritative Select entry', () => {
   function regionOf(source: string, startMarker: string, endMarker: string): string {
     const start = source.indexOf(startMarker);
     expect(start, `missing start marker: ${startMarker}`).toBeGreaterThan(-1);
@@ -8214,23 +7781,6 @@ describe('61-26 WR-01 — Shift+A under the wireframe leaves no orphan selection
   function selectAllRegion(): string {
     return regionOf(studio, SELECT_ALL_START, SELECT_ALL_END);
   }
-
-  it('refuses up front on the wireframe view, before any read or write', () => {
-    const handler = selectAllRegion();
-    const GUARD = 'if (wireframeMode.peek()) return;';
-    const guardAt = handler.indexOf(GUARD);
-    const availabilityAt = handler.indexOf('watercolorMoveAvailable.peek()');
-    const entryAt = handler.indexOf(ENTRY_ATTEMPT);
-    const writeAt = handler.indexOf(SELECTION_WRITE);
-    expect(guardAt).toBeGreaterThan(-1);
-    // The guard is the FIRST statement: nothing reads the mode or the
-    // availability gate before it, so no write can precede it.
-    expect(handler.slice(0, guardAt)).not.toContain('setAquarelleSelectMode');
-    expect(handler.slice(0, guardAt)).not.toContain(SELECTION_WRITE);
-    expect(availabilityAt).toBeGreaterThan(guardAt);
-    expect(entryAt).toBeGreaterThan(guardAt);
-    expect(writeAt).toBeGreaterThan(guardAt);
-  });
 
   it('re-checks the authoritative Select entry before any selection write', () => {
     const handler = selectAllRegion();
@@ -8352,7 +7902,7 @@ describe('61-26 WR-02 — a failed path-edit re-bake restores for real or says i
 // the re-bake. `runAquarelleScriptRebake`'s in-flight branch calls no terminal
 // callback, so a draw that lands during another edit's bake returns false with
 // the stroke in the script and nowhere on the sheet. The continuation arms the
-// ONE stale-sheet invariant, which the next Draft/wireframe settle clears.
+// ONE stale-sheet invariant, which the next Draft settle clears.
 describe('61-26 WR-03 — a vector stroke committed during an in-flight bake marks the sheet stale', () => {
   function regionOf(source: string, startMarker: string, endMarker: string): string {
     const start = source.indexOf(startMarker);
@@ -8479,7 +8029,7 @@ describe('quick 261111-t74 — the selection brush patch stays one edit', () => 
 // immediate bake (arm before, clear after, token-keyed), the deferred route
 // arms nothing, and the Studio installs the ONE production exit-hook
 // registration beside the shipped mount reset so every exit restores the
-// pre-entry wireframe and Draft in-app.
+// pre-entry Draft in-app.
 describe('62-04 the pending path-edit apply epoch', () => {
   function regionOf(source: string, startMarker: string, endMarker: string): string {
     const start = source.indexOf(startMarker);
@@ -8542,7 +8092,7 @@ describe('62-04 the pending path-edit apply epoch', () => {
 
   it('arms nothing on the deferred route (return editId precedes the arm)', () => {
     const commit = regionOf(studio, COMMIT_START, COMMIT_END);
-    const deferredAt = commit.indexOf('if (draft || wireframe) {');
+    const deferredAt = commit.indexOf('if (draft) {');
     expect(deferredAt).toBeGreaterThan(-1);
     const applyStatusAt = commit.indexOf("setApplyStatus('applying');", deferredAt);
     expect(applyStatusAt).toBeGreaterThan(deferredAt);
@@ -8809,12 +8359,12 @@ describe('64-09 — the right panel is fed by the document light', () => {
 //
 // The committed-frame cache now carries the light term (the coordinator
 // suite pins that); this block pins the Studio's SCHEDULER: the run is
-// created once over refs, refuses while playing / Draft / wireframe,
+// created once over refs, refuses while playing / Draft,
 // calls the light-resolving Apply lane only, and is requested from the
 // gesture release and the undo/redo sync — nowhere else.
 //
 // 64-27 (WR-04): a refusal is PARKED, not dropped. ONE narrow gate effect
-// (a preact `effect` over isPlaying / draftMode / wireframeMode, created in
+// (a preact `effect` over isPlaying / draftMode, created in
 // a [isPlaying]-dependent lifecycle effect) tells the scheduler about the
 // blocking state, so the request parks and the blocked-to-idle edge drains
 // it exactly once — no timer, no polling, no render-body write.
@@ -8846,11 +8396,10 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     );
   });
 
-  it('the run refuses while playing, while Draft is on and while wireframe is up', () => {
+  it('the run refuses while playing and while Draft is on', () => {
     const run = region(RELIGHT_START, RELIGHT_END);
     expect(run, 'playing is read from live state').toContain('if (isPlayingRef.current) return false;');
     expect(run, 'the Draft gate peeks').toContain('if (draftMode.peek()) return false;');
-    expect(run, 'the wireframe gate peeks').toContain('if (wireframeMode.peek()) return false;');
   });
 
   it('the run re-bakes through the Apply seam only — no seed reroll, no ledger entry', () => {
@@ -8904,7 +8453,7 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     );
   });
 
-  it('the WR-04 gate is ONE narrow subscription effect over the three refusal states', () => {
+  it('the WR-04 gate is ONE narrow subscription effect over the two refusal states', () => {
     const setBlockedAt = studio.indexOf('committedFrameRelightRef.current?.setBlocked(');
     expect(setBlockedAt, 'the gate calls the ref-held controller').toBeGreaterThan(-1);
     // The gate effect sits AFTER the controller's creation and BEFORE the
@@ -8926,8 +8475,8 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     const gateEnd = studio.indexOf(RELIGHT_END, setBlockedAt);
     expect(gateEnd, 'the gate sits before the gesture handler').toBeGreaterThan(setBlockedAt);
     const gate = studio.slice(gateStart, gateEnd);
-    expect(gate, 'one blocking expression over the three refusal states').toContain(
-      'isPlaying || draftMode.value || wireframeMode.value',
+    expect(gate, 'one blocking expression over the two refusal states').toContain(
+      'isPlaying || draftMode.value',
     );
     expect(gate, 'the signals subscribe through .value, never .peek()').not.toContain('.peek()');
     expect(gate, 'no timer joins the subscription').not.toContain('setTimeout');

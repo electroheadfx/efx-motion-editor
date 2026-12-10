@@ -333,16 +333,11 @@ import {
   deleteSelectedScriptStroke,
   draftMode,
   draftPixelsDirty,
-  runWireframeOffTransition,
   scriptSelectedStrokeIds,
   setDraftMode,
   setDraftPixelsDirty,
   setScriptStrokeEditionPorts,
-  setWireframeMode,
   type ScriptStrokeTransform,
-  wireframeMode,
-  wireframeSettleInFlight,
-  WIREFRAME_SETTLE_REFUSED_MESSAGE,
 } from './view/scriptStrokeEdition';
 import {
   isStudioOperationInFlight,
@@ -2538,8 +2533,8 @@ export function PhysicsPaintStudio() {
   );
   // 261130-gto: ONE operation-in-flight latch over the shipped gates (script
   // apply, path-edit re-bake, undo/redo replay, script edit, capture
-  // settlement, wireframe settle). The four canvas actions gate on it; the
-  // action entry points refuse programmatic re-entry through the same latch.
+  // settlement). The four canvas actions gate on it; the action entry points
+  // refuse programmatic re-entry through the same latch.
   const operationInFlight = useComputed(() => isStudioOperationInFlight({ applying: rotoScript.applying.value, capturesInFlight: aquarelleCapturesInFlightRef.current.size > 0 }));
   // 43.5-05 (D-18): entering a mutation-locked state disarms an armed Push
   // tool; the unmount cleanup guarantees the session-only armed state never
@@ -2782,10 +2777,6 @@ export function PhysicsPaintStudio() {
   // Every read is `.peek()` — the Studio render body never subscribes a
   // selection signal.
   const handleSelectAquarelleTool = useCallback((tool: AquarelleTool) => {
-    // 61-13 (D-16): the paint row is disarmed while wireframe is on — the rail
-    // renders it deselected + disabled with the reason, and this gate refuses
-    // a programmatic press (a keyboard shortcut or a stale rail render).
-    if (wireframeMode.peek()) return;
     // 61-08 (D-06): a paint-tool press (rail or A/B/W/P/E) clears the vector pen
     // and ends path edit — the input surfaces are mutually exclusive.
     vectorPathSession.exitVectorPen();
@@ -2860,9 +2851,6 @@ export function PhysicsPaintStudio() {
   // 261030-cnq: the `I` shortcut and the rail Picker button drive the SAME
   // latch; both leave Move/Edit first (Select owns Alt).
   const handleToggleAquarellePicker = useCallback(() => {
-    // 61-13 (D-16): picking a sheet mid-wireframe would sample the suspended
-    // bake — the picker is disarmed until wireframe turns off.
-    if (wireframeMode.peek()) return;
     setAquarelleSelectMode(false);
     // 261107 UAT: sampling the canvas leaves animate mode — the rail-motion
     // boundary would otherwise swallow the pick.
@@ -2887,18 +2875,16 @@ export function PhysicsPaintStudio() {
   // Shift+A: enter Move/Edit when needed, then select every stroke the live
   // filter lists — or clear the selection when that whole list already is.
   const handleToggleSelectAllAquarelleStrokes = useCallback(() => {
-    // 61-17 (G-6 / D-16): the wireframe view is a no-capture view — the Select
-    // entry choke point refuses entry outright while it is on. 61-26 (WR-01):
-    // the shortcut refuses here too, before ANY write. A selection written
-    // behind a refused entry would have no outline, no hit-test and no rail
-    // surface, and would surface the next time Select is entered.
-    if (wireframeMode.peek()) return;
+    // 61-26 (WR-01): the shortcut re-checks the authoritative Select entry
+    // before ANY write. A selection written behind a refused entry would have
+    // no outline, no hit-test and no rail surface, and would surface the next
+    // time Select is entered.
     if (!aquarelleSelectMode.peek()) {
       if (!watercolorMoveAvailable.peek()) return;
       setAquarelleSelectMode(true);
-      // The entry choke point stays authoritative: it can still refuse (the
-      // same wireframe gate, a scriptless key). The write below must never
-      // depend on the attempt having succeeded.
+      // The entry choke point stays authoritative: it can still refuse (a
+      // scriptless key). The write below must never depend on the attempt
+      // having succeeded.
       if (!aquarelleSelectMode.peek()) return;
     }
     const playFrame = launchContextRef.current?.startFrame ?? 0;
@@ -3019,7 +3005,6 @@ export function PhysicsPaintStudio() {
       if (!launch) return false;
       if (isPlayingRef.current) return false;
       if (draftMode.peek()) return false;
-      if (wireframeMode.peek()) return false;
       // The Apply lane bakes with the document light resolved at bake time
       // (64-07) and mints no ledger entry — 64-18's gesture entry stays the
       // only light history.
@@ -3034,14 +3019,14 @@ export function PhysicsPaintStudio() {
       return applied;
     });
   }
-  // 64-27 (WR-04): the relight gate. Playing, Draft and wireframe are the
-  // persistent refusal states, so the scheduler is TOLD about them instead of
+  // 64-27 (WR-04): the relight gate. Playing and Draft are the persistent
+  // refusal states, so the scheduler is TOLD about them instead of
   // discovering a busy `false`: a request made during one parks (ONE pending
   // request, no timer, no polling) and the blocked-to-idle edge drains it
   // exactly once through the same single-run-in-flight path a request takes.
   // A narrow lifecycle subscription — the signals are read through their
   // subscribing `.value` inside the effect, never in the render body and
-  // never through `.peek()` — and the runner's three guards stay as defense
+  // never through `.peek()` — and the runner's two guards stay as defense
   // in depth for a state that flips back before the drain's run body runs.
   // A LAYOUT effect, not a passive one (WR-01): `isPlaying` is a PROP, so the
   // render body updates `isPlayingRef` at commit time, but a passive effect
@@ -3053,7 +3038,7 @@ export function PhysicsPaintStudio() {
   // two signal states still notify synchronously through `effect()`.
   useLayoutEffect(() => {
     const dispose = effect(() => {
-      const blocked = isPlaying || draftMode.value || wireframeMode.value;
+      const blocked = isPlaying || draftMode.value;
       committedFrameRelightRef.current?.setBlocked(blocked);
     });
     return () => dispose();
@@ -5814,15 +5799,6 @@ export function PhysicsPaintStudio() {
   // undo router awaits this exact promise after cancelling the pending record.
   const pathEditApplySettledRef = useRef<Promise<boolean> | null>(null);
   const settleDraftScript = useCallback((): Promise<boolean> => {
-    // 61-18 (D-16, T-61-62): while the wireframe view is on, the sheet must
-    // never be reset or re-baked behind it. Refuse FIRST — ahead of the clean
-    // no-op — so no exit can answer "clean" or capture the construction view.
-    // A bounded terminal state: one fixed reason, resolve false, never reject.
-    if (wireframeMode.peek()) {
-      setApplyMessage(WIREFRAME_SETTLE_REFUSED_MESSAGE);
-      setApplyStatus('error');
-      return Promise.resolve(false);
-    }
     // D-04: with Draft OFF and clean pixels every exit is a pure no-op — no
     // await, no microtask, so the Live laws keep their exact tick.
     if (!draftMode.peek() && !draftPixelsDirty.peek()) return Promise.resolve(true);
@@ -5887,20 +5863,6 @@ export function PhysicsPaintStudio() {
     draftSettlePromiseRef.current = run;
     return run;
   }, [applyFrameModuleState, isPhysicalMutationLocked, rotoPersistence, rotoScript, setApplyMessage, setApplyStatus, setLastError]);
-  // 61-13 (D-16): the wireframe latch. ON rides the Draft mode (setWireframeMode
-  // forces it) and leaves the painting surfaces: the Studio gates the paint
-  // row, the picker and Dry on `wireframeMode.peek()`. OFF clears the latch
-  // FIRST — the overlay stops drawing before the bake — and hands the re-bake
-  // to the ONE Draft settle, single-flight, so two clicks join one recompute.
-  const handleToggleWireframe = useCallback(() => {
-    if (wireframeSettleInFlight.peek() || wireframeMode.peek()) {
-      void runWireframeOffTransition(() => settleDraftScript());
-      return;
-    }
-    setWireframeMode(true);
-    disarmAquarellePicker();
-    setAquarelleSelectMode(false);
-  }, [settleDraftScript]);
   /**
    * 261101-o2m (CR-01): the ONE guarded active-track switch.
    *
@@ -7267,7 +7229,7 @@ export function PhysicsPaintStudio() {
       toggleSelectAllAquarelleStrokes: handleToggleSelectAllAquarelleStrokes,
       cycleAquarelleSelectFilter: handleCycleAquarelleSelectFilter,
       dryAquarelleSheet: () => {
-        if (staticControlsLocked || wireframeMode.peek()) return;
+        if (staticControlsLocked) return;
         if (operationInFlight.peek()) return;
         emitAquarelleDry(aquarelleRecordClock());
       },
@@ -7715,14 +7677,13 @@ export function PhysicsPaintStudio() {
   // identity (never .value-cached), so signal-driven updates keep flowing.
   // 261210-p1l: the hook's stable cursor-free Motion boundaries gate rides
   // the memo by identity; the rail leaf reads .value — this body never does.
-  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleActiveColorChanged, handleToggleMotionBoundaries, handleToggleWireframe], () => ({
+  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleActiveColorChanged, handleToggleMotionBoundaries], () => ({
     selectAvailable: watercolorMoveAvailable,
     motionBoundariesAvailable: rotoTimelineActions.motionBoundariesAvailable,
     disabled: staticControlsLocked,
     onClearFrame: clearActiveSource,
     onActiveColorChanged: handleActiveColorChanged,
     onToggleMotionBoundaries: handleToggleMotionBoundaries,
-    onToggleWireframe: handleToggleWireframe,
   }));
   // 38-11: the right panel props assemble behind the identity memo — the
   // single-line deps array below enumerates exactly the values the build
@@ -9210,14 +9171,14 @@ export function PhysicsPaintStudio() {
     }
   }, []);
   // 61-15 (G-1/G-2): a vector stroke paints no engine dabs — its only pixels
-  // are this re-bake. ONE in-flight latch; Draft/wireframe defer the engine
-  // re-render exactly like a stroke Move. A failure owns the capsule and the
-  // refusal flag, so no other surface clears a message this seam published.
+  // are this re-bake. ONE in-flight latch; Draft defers the engine re-render
+  // exactly like a stroke Move. A failure owns the capsule and the refusal
+  // flag, so no other surface clears a message this seam published.
   const bakeAquarelleVectorCommit = useCallback(async (): Promise<boolean> => {
     const playFrame = launchContextRef.current?.startFrame ?? 0;
-    if (resolveVectorCommitRoute({ draft: draftMode.peek(), wireframe: wireframeMode.peek() }) === 'defer-pixels') {
+    if (resolveVectorCommitRoute({ draft: draftMode.peek() }) === 'defer-pixels') {
       // The committed script IS the edit; the sheet keeps its last rendered
-      // pixels until the ONE Draft/wireframe settle.
+      // pixels until the ONE Draft settle.
       setDraftPixelsDirty(true);
       return true;
     }
@@ -9435,8 +9396,8 @@ export function PhysicsPaintStudio() {
       // 61-26 (WR-03): the bake's boolean is the only proof those pixels
       // exist. A false here means an in-flight re-bake refused without a
       // terminal callback — the stroke is in the script and nowhere on the
-      // sheet. Arm the stale-sheet invariant; the ONE Draft/wireframe settle
-      // is the only route that re-applies the whole frame. Never publish: the
+      // sheet. Arm the stale-sheet invariant; the ONE Draft settle is the
+      // only route that re-applies the whole frame. Never publish: the
       // gesture DID commit, and the apply-refusal ownership is not ours.
       if (isVectorAquarelleStroke(stroke)) {
         if (vectorCommitBakeBlocked()) {
@@ -11156,7 +11117,6 @@ export function PhysicsPaintStudio() {
     await ensureAquarelleDurableBaseRef.current(playFrame);
     // WR-03: read Draft only AFTER the await; `.peek()` never subscribes.
     const draft = draftMode.peek();
-    const wireframe = wireframeMode.peek();
     // 62-UAT: the FIRST write on an anchorless painted stroke is the
     // conversion, and it mints the vector-edit default (Spline) — the same
     // mode a drawn vector is recorded and edited in. A later anchor edit on an
@@ -11169,12 +11129,12 @@ export function PhysicsPaintStudio() {
     );
     if (editId === null) return null;
     // Defer route: the script commit above IS the edit — the engine re-render
-    // is deferred to the ONE Draft/wireframe settle. No in-flight flag (the
-    // edit is synchronous), no reset, no apply. 61-20 (G-8/VEC-07): record
-    // BEFORE the dirty flag — the deferred re-render changes only when pixels
-    // appear, never whether the gesture is undoable. This is the seam's SECOND
-    // and last record site (the other is the re-bake onSuccess tail).
-    if (draft || wireframe) {
+    // is deferred to the ONE Draft settle. No in-flight flag (the edit is
+    // synchronous), no reset, no apply. 61-20 (G-8/VEC-07): record BEFORE the
+    // dirty flag — the deferred re-render changes only when pixels appear,
+    // never whether the gesture is undoable. This is the seam's SECOND and
+    // last record site (the other is the re-bake onSuccess tail).
+    if (draft) {
       rotoMoveHistory.recordAquarelleScriptEdit(editId);
       setDraftPixelsDirty(true);
       setLastError(null);
@@ -12077,7 +12037,7 @@ export function PhysicsPaintStudio() {
       }
     };
     const dispose = effect(() => {
-      const active = draftMode.value || draftPixelsDirty.value || wireframeMode.value;
+      const active = draftMode.value || draftPixelsDirty.value;
       stopHeartbeat();
       void publishStudioDraftMode(active);
       if (!active) return;

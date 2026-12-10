@@ -13,7 +13,6 @@ import {
   aquarelleScriptEditInFlightRevision,
   setAquarelleScriptEditInFlight,
 } from './aquarelleStrokeSelection';
-import { wireframeSettleInFlight } from './scriptStrokeEdition';
 import { pathEditRebakeActive } from './vectorPathSession';
 
 /**
@@ -21,10 +20,10 @@ import { pathEditRebakeActive } from './vectorPathSession';
  *
  * The four canvas actions (Re-render, Undo, Redo, Flash-dry) gate on a single
  * computed derived from the shipped gates — script apply, path-edit re-bake,
- * undo/redo replay, script edit, capture settlement and wireframe settle — and
- * the action entry points refuse programmatic re-entry (menu Cmd+Z, Shift+R,
- * F) while it reports true. No timers, no new booleans of state: plain refs
- * stay truth, revision signals are the reactive edges.
+ * undo/redo replay, script edit and capture settlement — and the action entry
+ * points refuse programmatic re-entry (menu Cmd+Z, Shift+R, F) while it
+ * reports true. No timers, no new booleans of state: plain refs stay truth,
+ * revision signals are the reactive edges.
  *
  * Unit rows drive the real gate modules; the source pins read the Studio as
  * text (the node vitest env never imports the 12k-line component).
@@ -49,14 +48,12 @@ function count(source: string, needle: string): number {
 describe('isStudioOperationInFlight', () => {
   beforeEach(() => {
     setAquarelleScriptEditInFlight(false);
-    wireframeSettleInFlight.value = false;
     pathEditRebakeActive.value = false;
     aquarelleScriptEditInFlightRevision.value = 0;
     captureInFlightRevision.value = 0;
   });
   afterEach(() => {
     setAquarelleScriptEditInFlight(false);
-    wireframeSettleInFlight.value = false;
     pathEditRebakeActive.value = false;
   });
 
@@ -70,11 +67,6 @@ describe('isStudioOperationInFlight', () => {
     pathEditRebakeActive.value = true;
     expect(isStudioOperationInFlight(QUITE)).toBe(true);
     pathEditRebakeActive.value = false;
-    expect(isStudioOperationInFlight(QUITE)).toBe(false);
-
-    wireframeSettleInFlight.value = true;
-    expect(isStudioOperationInFlight(QUITE)).toBe(true);
-    wireframeSettleInFlight.value = false;
     expect(isStudioOperationInFlight(QUITE)).toBe(false);
 
     setAquarelleScriptEditInFlight(true);
@@ -110,8 +102,14 @@ describe('isStudioOperationInFlight', () => {
     expect(source).toContain('void aquarelleScriptEditInFlightRevision.value;');
     expect(source).toContain('void captureInFlightRevision.value;');
     expect(source).toContain('pathEditRebakeActive.value');
-    expect(source).toContain('wireframeSettleInFlight.value');
     expect(source).toContain('isAquarelleScriptEditInFlight()');
+    // The latch ORs exactly the shipped gates — no other term joins it.
+    expect(source).toContain(`return (
+    input.applying
+    || input.capturesInFlight
+    || pathEditRebakeActive.value
+    || isAquarelleScriptEditInFlight()
+  );`);
   });
 });
 
@@ -193,7 +191,7 @@ describe('Studio wiring of the operation latch', () => {
     const dryAt = body.indexOf('dryAquarelleSheet: () => {');
     expect(dryAt).toBeGreaterThan(-1);
     const dryBlock = body.slice(dryAt, body.indexOf('toggleAquarelleScriptRecording:', dryAt));
-    const dryPinned = dryBlock.indexOf('if (staticControlsLocked || wireframeMode.peek()) return;');
+    const dryPinned = dryBlock.indexOf('if (staticControlsLocked) return;');
     const dryGuard = dryBlock.indexOf('if (operationInFlight.peek()) return;');
     expect(dryGuard).toBeGreaterThan(dryPinned);
     expect(dryGuard).toBeLessThan(dryBlock.indexOf('emitAquarelleDry(aquarelleRecordClock());'));
