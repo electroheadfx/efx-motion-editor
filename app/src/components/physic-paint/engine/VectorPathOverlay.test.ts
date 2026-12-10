@@ -3170,4 +3170,32 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
     const reRendered = render(VectorPathOverlay(propsWith([[TUNED_ID, stroke]])));
     expect(envelopeDOf(reRendered)).toBe(bandRingOf(stroke));
   });
+
+  // 261210-qvw: the D-09 gate stays PRESSURE-based, never tick-based — the
+  // paint band now replays the engine's simulated pressure from ticks, yet the
+  // construction view's anchor-authoritative exception must survive a record
+  // that ALSO carries ticks.
+  it('keeps the anchor envelope for an all-sentinel mouse profile even with recorded ticks', () => {
+    wireframeMode.value = true;
+    const stroke = mouseStroke(EDIT_ID + 4, { pointTicks: [0, 1, 2] });
+
+    const tree = render(VectorPathOverlay(propsWith([[EDIT_ID + 4, stroke]])));
+    expect(envelopeDOf(tree)).toBe(anchorRingOf(stroke));
+    // The pin has teeth: with ticks the paint band IS available and differs,
+    // so a tick-based gate would have drawn it here.
+    expect(envelopeDOf(tree)).not.toBe(bandRingOf(stroke));
+  });
+
+  it('draws the pressure band for a real-pressure profile even with recorded ticks', () => {
+    wireframeMode.value = true;
+    const stroke = pressureStroke(EDIT_ID + 5, {
+      anchors: [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)],
+      pointTicks: [0, 0, 1, 2, 3],
+    });
+
+    const tree = render(VectorPathOverlay(propsWith([[EDIT_ID + 5, stroke]])));
+    // A real per-sample pressure always wins: the ticks never reroute the
+    // envelope away from the recorded pressure band.
+    expect(envelopeDOf(tree)).toBe(bandRingOf(stroke));
+  });
 });

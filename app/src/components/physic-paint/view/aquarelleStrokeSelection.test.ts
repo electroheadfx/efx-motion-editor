@@ -167,6 +167,8 @@ function stroke(options: {
   anchors?: readonly AquarelleAnchor[];
   // 261130-k7o: the recorded Cmd-held relief marker; omitted => key absent.
   smoothRelief?: true;
+  // 261210-qvw: the recorded 60 Hz tick base; omitted => key absent.
+  pointTicks?: readonly number[];
 }): AquarelleStroke {
   return {
     tool: 'brush',
@@ -183,6 +185,7 @@ function stroke(options: {
       : {}),
     ...(options.anchors !== undefined ? { anchors: options.anchors } : {}),
     ...(options.smoothRelief === true ? { smoothRelief: true as const } : {}),
+    ...(options.pointTicks !== undefined ? { pointTicks: options.pointTicks } : {}),
     playFrame: options.playFrame,
   };
 }
@@ -1415,6 +1418,49 @@ describe('261101-mvg preview stroke size band', () => {
     const base = resolveAquarelleStrokeBandPx(entryOf(10071), SHEET);
     expect(base!.polygonPx).toEqual(buildStrokeBand(solid, SHEET).polygonPx);
     expect(base!.polygonPx).not.toBe(tuned!.polygonPx);
+  });
+
+  // 261210-qvw: a mouse stroke records the -1 pressure sentinel in every
+  // sample; the Select resolver now serves the band module's replayed engine
+  // width (driven by the recorded 60 Hz ticks) instead of the minimum
+  // sentinel splat. Pinned here at the CALLER surface: the resolver is a
+  // pass-through to the ONE band law, and the replayed band is strictly
+  // wider than the tick-less twin (exact law values live in
+  // aquarelleStrokeBand.test.ts).
+  it('resolves the replayed mouse-pressure band through the one band law', () => {
+    const sentinel = (x: number, y: number): AquarellePoint => ({
+      x,
+      y,
+      p: -1,
+      tx: 0,
+      ty: 0,
+      tw: 0,
+    });
+    const points = [sentinel(0.15, 0.3), sentinel(0.35, 0.3), sentinel(0.55, 0.3)];
+    const withTicks = stroke({ points, playFrame: FRAME, size: 12, pointTicks: [0, 1, 2] });
+    const noTicks = stroke({ points, playFrame: FRAME, size: 12 });
+    recordAquarelleStroke(10081, withTicks);
+    recordAquarelleStroke(10082, noTicks);
+    setStrokeSizePreview(true);
+
+    // PASS-THROUGH: the resolver serves the band module vertex-for-vertex.
+    const replayedBand = resolveAquarelleStrokeBandPx(entryOf(10081), SHEET);
+    expect(replayedBand).toBeDefined();
+    expect(replayedBand!.polygonPx).toEqual(buildStrokeBand(withTicks, SHEET).polygonPx);
+    const sentinelBand = resolveAquarelleStrokeBandPx(entryOf(10082), SHEET);
+    expect(sentinelBand).toBeDefined();
+    expect(sentinelBand!.polygonPx).toEqual(buildStrokeBand(noTicks, SHEET).polygonPx);
+
+    // Non-vacuous: the replay really widens the band — every replayed sample
+    // carries a simulated pressure above the sentinel floor, so the ticked
+    // band's farthest vertex sits at least 2x farther from the recorded
+    // centerline than the sentinel twin's.
+    const centerline = aquarelleStrokePointsPx(withTicks, SHEET);
+    const maxDistance = (polygon: readonly CanvasPoint[]): number =>
+      Math.max(...polygon.map((vertex) => distanceToPolyline(vertex, centerline)));
+    expect(maxDistance(replayedBand!.polygonPx)).toBeGreaterThanOrEqual(
+      2 * maxDistance(sentinelBand!.polygonPx),
+    );
   });
 });
 
