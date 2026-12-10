@@ -168,7 +168,7 @@ None — plan executed exactly as written.
 
 None.
 
-## Live UAT (artist, user-side — PENDING, never claimed passed)
+## Live UAT (APPROVED — artist, 2026-12-10)
 
 In the Studio:
 1. Select a rail with no motion — the Motion boundaries tool is **absent**.
@@ -176,10 +176,14 @@ In the Studio:
 3. Press it — animate mode enters and the canvas boundary shows exactly as before; press again — animate mode leaves.
 4. Select a keyless rail again — the tool disappears; scrubbing the playhead never re-renders the rail (`render.toolRailImpl` counter flat during scrub).
 
+Approved by the artist live on 2026-12-10 after two UAT-round fixes to the gate:
+- `aa1883a96` — the handler's exit branch (animate mode) keeps the entry visible; the enter-only gate had hidden the toggle-out while the boundary showed.
+- `704afa041` — the gate prefers the deployed motion block and reads every signal-backed identity source before the resolver chain; the short-circuited chain had left a stale `false` cached, so deploying the animation never revealed the entry. Behavior tests pin the deploy transition (`useRotoTimelineActions.test.ts`, "261210-p1l motion boundaries visibility gate").
+
 ## Next
 
 - Orchestrator Step 7/8: STATE.md quick-tasks row + docs commit (SUMMARY/PLAN/STATE) — this executor did not commit docs per the constraints.
-- Artist Studio UAT to close the quick.
+- Studio UAT APPROVED 2026-12-10 — quick closed.
 
 ## Self-Check: PASSED
 
