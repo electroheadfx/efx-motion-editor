@@ -33,6 +33,7 @@ import {
   vectorSpinePressures,
 } from './vectorPathHandles';
 import {
+  aquarelleSolidTuning,
   aquarelleStrokesRevision,
   bumpAquarellePaintSeedSalts,
   bumpAquarellePaintSeedSaltsForFrame,
@@ -48,6 +49,7 @@ import {
   markAquarelleStrokeDeleted,
   recordAquarelleStroke,
   sendAquarelleStrokeBackwardInScript,
+  setAquarelleSolidTuning,
   updateAquarelleStrokesHiddenInScript,
   updateAquarelleStrokesInScript,
 } from './aquarelleRecordState';
@@ -120,7 +122,7 @@ import {
   strokeSizePreview,
   type CanvasPoint,
 } from './scriptStrokeEdition';
-import { paintRadiusDocFor } from './aquarelleStrokeBand';
+import { buildStrokeBand, paintRadiusDocFor } from './aquarelleStrokeBand';
 import { resolveStrokeColorFilter, type ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 import {
   enterPathEdit,
@@ -1186,6 +1188,17 @@ describe('261029-eur lift ribbon listing (LIFT-RIBBON)', () => {
 // ============================================================
 describe('261101-mvg preview stroke size band', () => {
   const FRAME = 809;
+  // 261210-ptw: the Solid Bristle tuning is module state the top-level
+  // beforeEach never resets — snapshot and restore it explicitly.
+  let tuningSnapshot = aquarelleSolidTuning.value;
+
+  beforeEach(() => {
+    tuningSnapshot = aquarelleSolidTuning.value;
+  });
+
+  afterEach(() => {
+    aquarelleSolidTuning.value = tuningSnapshot;
+  });
 
   /**
    * One paint and one aspect-2 lift on a dedicated frame. They sit on
@@ -1375,6 +1388,33 @@ describe('261101-mvg preview stroke size band', () => {
     expect(aquarelleStrokesRevision.value).toBe(revisionBefore);
     setStrokeSizePreview(false);
     expect(aquarelleStrokesRevision.value).toBe(revisionBefore);
+  });
+
+  // 261210-ptw: the resolver reads the live Pressure size in this narrow leaf
+  // and the cache stamp carries it, so a Solid Bristle band hugs the painted
+  // width and re-fits the moment the tuning changes — no stale polygon.
+  it('re-fits the resolver band when Pressure size changes', () => {
+    const solid = stroke({
+      points: [point(0.15, 0.5), point(0.5, 0.5), point(0.85, 0.5)],
+      playFrame: FRAME,
+      size: 12,
+      brushId: 'bristle-solid',
+    });
+    recordAquarelleStroke(10071, solid);
+    setStrokeSizePreview(true);
+    setAquarelleSolidTuning({ pressureSize: 200 });
+
+    const tuned = resolveAquarelleStrokeBandPx(entryOf(10071), SHEET);
+    expect(tuned).toBeDefined();
+    expect(tuned!.polygonPx).toEqual(buildStrokeBand(solid, SHEET, 200).polygonPx);
+    // Non-vacuous: the tuning really changes this stroke's band.
+    expect(tuned!.polygonPx).not.toEqual(buildStrokeBand(solid, SHEET).polygonPx);
+
+    // 200 → 0: the stamp changes, the resolver re-fits, no stale polygon.
+    setAquarelleSolidTuning({ pressureSize: 0 });
+    const base = resolveAquarelleStrokeBandPx(entryOf(10071), SHEET);
+    expect(base!.polygonPx).toEqual(buildStrokeBand(solid, SHEET).polygonPx);
+    expect(base!.polygonPx).not.toBe(tuned!.polygonPx);
   });
 });
 

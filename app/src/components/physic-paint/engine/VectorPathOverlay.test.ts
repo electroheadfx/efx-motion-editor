@@ -33,6 +33,7 @@ import {
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
 import {
   aquarelleSelectedTipId,
+  aquarelleSolidTuning,
   aquarelleStrokesRevision,
   bumpAquarelleStrokesRevision,
   captureAquarelleStrokeRegistry,
@@ -43,6 +44,7 @@ import {
   recordAquarelleStroke,
   recordAquarelleStrokeWhenEnabled,
   resetAquarelleRecordState,
+  setAquarelleSolidTuning,
   updateAquarellePathInScript,
 } from '../view/aquarelleRecordState';
 import {
@@ -1527,13 +1529,18 @@ describe('VectorPathOverlay — authority boundary (T-61-31)', () => {
 // here is persisted or exported: the latch is display-only (D-16).
 describe('VectorPathOverlay — the wireframe drawing law (61-13)', () => {
   const SIZE = { width: WIDTH, height: HEIGHT };
+  // 261210-ptw: the tuning is module state that resetAquarelleRecordState
+  // never touches — snapshot and restore it explicitly per test.
+  let tuningSnapshot = aquarelleSolidTuning.value;
 
   beforeEach(() => {
+    tuningSnapshot = aquarelleSolidTuning.value;
     resetAquarelleRecordState();
     resetForStudioOpen();
   });
 
   afterEach(() => {
+    aquarelleSolidTuning.value = tuningSnapshot;
     wireframeMode.value = false;
     resetAquarelleRecordState();
     resetForStudioOpen();
@@ -1640,6 +1647,39 @@ describe('VectorPathOverlay — the wireframe drawing law (61-13)', () => {
     // Display-only: the surface is mounted but never owns a pointer.
     expect(tree!.props['style']).toMatchObject({ pointerEvents: 'none' });
     expect(tree!.props['onPointerDown']).toBeUndefined();
+  });
+
+  // 261210-ptw: the bold wireframe band is the engine's own footprint — a
+  // Solid Bristle stroke's band must hug the painted width at the LIVE
+  // Pressure size and re-fit the moment the tuning changes.
+  it('honors the live Pressure size in the wireframe band', () => {
+    const ringOf = (polygon: readonly { readonly x: number; readonly y: number }[]): string =>
+      `M${polygon.map((point) => `${point.x},${point.y}`).join(' L')} Z`;
+    setAquarelleSolidTuning({ pressureSize: 200 });
+    const stroke = vectorStroke({
+      mutationId: 95011,
+      anchors: undefined,
+      brushId: 'bristle-solid',
+      toolOverrides: NEUTRAL_TOOL_OVERRIDES,
+    });
+    recordAquarelleStroke(95011, stroke, 'frame-key');
+    wireframeMode.value = true;
+    const rows = listSelectableAquarelleStrokes(FRAME, SIZE, 'all');
+
+    const tunedPath = ringOf(buildStrokeBand(stroke, SIZE, 200).polygonPx);
+    const defaultPath = ringOf(buildStrokeBand(stroke, SIZE).polygonPx);
+    // Non-vacuous: the tuning really changes this stroke's band.
+    expect(tunedPath).not.toBe(defaultPath);
+
+    const tree = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
+    const bands = nodesWithTestId(tree, 'stroke-size-band');
+    expect(bands).toHaveLength(1);
+    expect(bands[0]!.props.d).toBe(tunedPath);
+
+    // Back to 0: the band re-fits to the shipped footprint on the next render.
+    setAquarelleSolidTuning({ pressureSize: 0 });
+    const reRendered = render(ScriptStrokeOverlay(overlayProps(portOver(rows))));
+    expect(nodesWithTestId(reRendered, 'stroke-size-band')[0]!.props.d).toBe(defaultPath);
   });
 
   it('leaves a vector stroke to the construction overlay — no band for it', () => {
@@ -2944,6 +2984,8 @@ describe('261112-i6d — Alt+click a vertex toggles its corner', () => {
 // the record is now the ONLY anchor source, so only the envelope laws remain.
 describe('62-03 — the construction-view envelope in the ONE overlay', () => {
   const EDIT_ID = 62003;
+  // 261210-ptw: snapshot and restore the Solid Bristle tuning per test.
+  let tuningSnapshot = aquarelleSolidTuning.value;
 
   /** An anchorless painted stroke: two recorded samples, no anchors. */
   function paintedStroke(overrides: Partial<AquarelleStroke> = {}): AquarelleStroke {
@@ -2951,11 +2993,13 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
   }
 
   beforeEach(() => {
+    tuningSnapshot = aquarelleSolidTuning.value;
     resetAquarelleRecordState();
     resetForStudioOpen();
   });
 
   afterEach(() => {
+    aquarelleSolidTuning.value = tuningSnapshot;
     exitPathEdit();
     resetAquarelleRecordState();
     resetForStudioOpen();
@@ -3098,5 +3142,32 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
 
     const second = render(VectorPathOverlay(propsWith([[EDIT_ID + 2, stroke]])));
     expect(envelopeDOf(second)).toBe(secondRing);
+  });
+
+  // 261210-ptw: the recorded-pressure envelope is the same band the engine
+  // stamps, so a Solid Bristle record must hug the painted width at the LIVE
+  // Pressure size and re-fit when the tuning changes.
+  it('honors the live Pressure size in the recorded-pressure envelope', () => {
+    const TUNED_ID = EDIT_ID + 3;
+    setAquarelleSolidTuning({ pressureSize: 200 });
+    wireframeMode.value = true;
+    const stroke = pressureStroke(TUNED_ID, {
+      anchors: [auto(0.2, 0.5), auto(0.5, 0.5), auto(0.8, 0.5)],
+      brushId: 'bristle-solid',
+      toolOverrides: NEUTRAL_TOOL_OVERRIDES,
+    });
+    const tunedRing = ringOf(
+      buildStrokeBand(stroke, { width: WIDTH, height: HEIGHT }, 200).polygonPx,
+    );
+    // Non-vacuous: the tuning really changes this record's band.
+    expect(tunedRing).not.toBe(bandRingOf(stroke));
+
+    const tree = render(VectorPathOverlay(propsWith([[TUNED_ID, stroke]])));
+    expect(envelopeDOf(tree)).toBe(tunedRing);
+
+    // 200 → 0: the cache stamp changes and the envelope re-fits.
+    setAquarelleSolidTuning({ pressureSize: 0 });
+    const reRendered = render(VectorPathOverlay(propsWith([[TUNED_ID, stroke]])));
+    expect(envelopeDOf(reRendered)).toBe(bandRingOf(stroke));
   });
 });
