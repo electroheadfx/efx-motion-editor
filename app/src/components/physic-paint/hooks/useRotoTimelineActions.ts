@@ -2261,7 +2261,10 @@ export interface RailMotionGizmoBundle extends PhysicsPaintRailMotionGizmoProps 
  * current frame. The cursor semantics below are byte-identical to the previous
  * single reader.
  */
-function readActiveRailMotionContext(input: RotoTimelineActionsInput): ActiveRailMotionContext | null {
+function readActiveRailMotionContext(
+  input: RotoTimelineActionsInput,
+  preferredIdentity: RailSetIdentity | null = null,
+): ActiveRailMotionContext | null {
   const launch = input.getLaunchContext?.() ?? null;
   const layerId = launch?.layerId;
   // 59-12: live track first — the launch snapshot is frozen at open time and
@@ -2306,7 +2309,12 @@ function readActiveRailMotionContext(input: RotoTimelineActionsInput): ActiveRai
   // context. Fall back to the rail (or Loop Clip) that owns the selected key,
   // so Animate and every Motion command keep addressing the same rail the
   // timeline shows.
-  let identity = readSelectedRailIdentity(input);
+  //
+  // 261210-p1l UAT: a caller may name the identity outright. The visibility
+  // gate prefers the OPEN motion block — it is the rail whose lanes the
+  // timeline shows, so the entry agrees with what the artist deployed instead
+  // of a still-selected key rail whose record may have moved.
+  let identity = preferredIdentity ?? readSelectedRailIdentity(input);
   if (identity === null) {
     const selectedKeyId = input.getSelectedKeyId?.() ?? null;
     if (selectedKeyId !== null) {
@@ -2616,10 +2624,21 @@ export function useRotoTimelineActions(input: RotoTimelineActionsInput) {
   const motionBoundariesInputHolder = useMemo(() => ({ current: input }), []);
   motionBoundariesInputHolder.current = input;
   const motionBoundariesAvailable = useMemo(() => computed(() => {
+    // @preact/signals tracks only the reads a run performs, and the context
+    // resolver below short-circuits its identity chain. Read every signal-backed
+    // source up front so a block deploy, a Motion-key selection or a rail
+    // selection always invalidates this gate — otherwise a stale false stays
+    // cached and the entry never reappears (UAT 2026-12-10).
+    const latest = motionBoundariesInputHolder.current;
+    const blockIdentity = latest.getMotionBlockRailIdentity?.() ?? null;
+    latest.getSelectedKeyId?.();
     // The handler's exit branch (see its first guard): animate mode is on, so
     // the press succeeds regardless of rail resolution.
     if (railMotionSelectedChannel.value !== null) return true;
-    const context = readActiveRailMotionContext(motionBoundariesInputHolder.current);
+    // The open motion block wins — it is the rail whose lanes the timeline
+    // shows, so the entry appears exactly when the artist deploys the
+    // animation and disappears on a collapsed or motion-free rail.
+    const context = readActiveRailMotionContext(latest, blockIdentity);
     if (context === null || context.record === null) return false;
     // A present channel is always key-bearing — the reducer drops an emptied
     // channel — so presence over the display lane order is the keyed verdict.

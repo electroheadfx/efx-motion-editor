@@ -88,7 +88,16 @@ describe('Motion boundaries visibility gate (quick 261210-p1l)', () => {
     // the press succeeds (it leaves animate mode), so the entry must stay
     // visible even when no rail/record resolves (UAT 2026-12-10 fix).
     expect(gate).toContain('if (railMotionSelectedChannel.value !== null) return true;');
-    expect(gate).toContain('readActiveRailMotionContext(motionBoundariesInputHolder.current)');
+    // Signal reads happen unconditionally BEFORE the resolver chain, so the
+    // computed's dependency set never depends on which branch ran (UAT
+    // 2026-12-10: a short-circuited chain left a stale false cached).
+    const subscribeAt = gate.indexOf('latest.getMotionBlockRailIdentity?.() ?? null');
+    const resolveAt = gate.indexOf('readActiveRailMotionContext(latest, blockIdentity)');
+    expect(subscribeAt).toBeGreaterThan(-1);
+    expect(resolveAt).toBeGreaterThan(subscribeAt);
+    // The OPEN motion block is the gate's identity — the rail whose lanes the
+    // timeline shows.
+    expect(gate).toContain('const latest = motionBoundariesInputHolder.current;');
     expect(gate).toContain('if (context === null || context.record === null) return false;');
     expect(gate).toContain('const presence = resolveMotionChannelPresence(context.record.channels);');
     expect(gate).toContain('RAIL_MOTION_DISPLAY_LANE_ORDER.some((laneId) => presence[laneId])');

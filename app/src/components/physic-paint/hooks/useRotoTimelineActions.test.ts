@@ -6564,3 +6564,118 @@ describe('261108-d5o hook source contract', () => {
     expect(cursorBody).toContain('evaluateRailMotionPathCursor(');
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* 261210-p1l — the Motion boundaries visibility gate (behavior)       */
+/* ------------------------------------------------------------------ */
+
+describe('261210-p1l motion boundaries visibility gate', () => {
+  const LAYER = 'layer-1';
+  const TRACK = 'track-1';
+  const RAIL_ID = 'rail-p1l';
+  const RAIL_IDENTITY: RailSetIdentity = { kind: 'key-rail', firstKeyId: 'A' };
+
+  function launchContext(): PhysicPaintLaunchContext {
+    return {
+      operationId: 'op-1',
+      layerId: LAYER,
+      document: { activeTrackId: TRACK },
+    } as unknown as PhysicPaintLaunchContext;
+  }
+
+  function seedRealKeys(): void {
+    const seeded = physicPaintStore.replaceRotoPhysicalRecords(
+      LAYER,
+      TRACK,
+      [realKeyRecord('A', 0), realKeyRecord('B', 4)],
+      { enabled: false, mode: 'duplicate' },
+      24,
+    );
+    if (!seeded.ok) throw new Error(`real key seed failed: ${seeded.error}`);
+  }
+
+  function seedRailMotion(): void {
+    seedRealKeys();
+    const motion = physicPaintStore.replaceRotoPhysicalRailMotions(LAYER, TRACK, [{
+      railId: RAIL_ID,
+      anchorKeyId: 'A',
+      channels: [{
+        id: 'position-x',
+        keys: [
+          { frame: 0, value: 0, easing: 'stop-motion', wiggle: 0 },
+          { frame: 10, value: 100, easing: 'linear', wiggle: 0 },
+        ],
+      }, {
+        id: 'position-y',
+        keys: [
+          { frame: 0, value: 0, easing: 'stop-motion', wiggle: 0 },
+          { frame: 10, value: 100, easing: 'linear', wiggle: 0 },
+        ],
+      }],
+    }]);
+    if (!motion.ok) throw new Error(`motion seed failed: ${motion.error}`);
+  }
+
+  function gateHarness(options: Partial<HarnessOptions> = {}) {
+    return createHarness({
+      records: physicPaintStore.getRotoRealKeyRecords(LAYER, TRACK),
+      launch: launchContext(),
+      capacity: 24,
+      currentAppFrame: 5,
+      ...options,
+    });
+  }
+
+  beforeEach(() => {
+    physicPaintStore.reset();
+    selectRailMotionKey(null);
+    exitRailMotionEditing();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    physicPaintStore.reset();
+    selectRailMotionKey(null);
+    exitRailMotionEditing();
+  });
+
+  it('is true when the deployed motion block carries a keyed channel', () => {
+    seedRailMotion();
+    const deployed = signal<RailSetIdentity | null>(RAIL_IDENTITY);
+    const harness = gateHarness({ getMotionBlockRailIdentity: () => deployed.value });
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(true);
+  });
+
+  it('re-evaluates when the block deploys after a false read (stale-cache law)', () => {
+    seedRailMotion();
+    const deployed = signal<RailSetIdentity | null>(null);
+    const harness = gateHarness({ getMotionBlockRailIdentity: () => deployed.value });
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(false);
+    // The deploy gesture flips ONLY the expansion signal — no motion edit, no
+    // track revision bump. The gate must still invalidate (UAT 2026-12-10: the
+    // entry never appeared after the artist deployed the animation).
+    deployed.value = RAIL_IDENTITY;
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(true);
+  });
+
+  it('is false without a deployed block or animate mode, even when the track has a motion rail', () => {
+    seedRailMotion();
+    const harness = gateHarness();
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(false);
+  });
+
+  it('is false when the deployed block names a rail with no motion record', () => {
+    seedRealKeys();
+    const deployed = signal<RailSetIdentity | null>(RAIL_IDENTITY);
+    const harness = gateHarness({ getMotionBlockRailIdentity: () => deployed.value });
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(false);
+  });
+
+  it('stays true in animate mode with no deployed block (the exit branch)', () => {
+    seedRailMotion();
+    const harness = gateHarness();
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(false);
+    selectRailMotionChannel('position');
+    expect(harness.actions.motionBoundariesAvailable.value).toBe(true);
+  });
+});
