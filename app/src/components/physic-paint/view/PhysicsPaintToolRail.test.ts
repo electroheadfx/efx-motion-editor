@@ -15,7 +15,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { signal } from '@preact/signals';
+import { signal, type ReadonlySignal } from '@preact/signals';
 import { WatercolorRail } from './PhysicsPaintToolRail';
 import { resetForStudioOpen, vectorPenActive } from './vectorPathSession';
 import { aquarelleActiveTool, setAquarelleTool } from './aquarelleRecordState';
@@ -49,7 +49,9 @@ vi.mock('lucide-preact', () => {
     PenTool: Icon,
     Pipette: Icon,
     RefreshCcwDot: Icon,
+    // 261210-p1l RED: Scan stays until the GREEN rail swap replaces it.
     Scan: Icon,
+    Spline: Icon,
     VectorSquare: Icon,
     Wind: Icon,
   };
@@ -118,14 +120,21 @@ function directChildren(node: TestVNode): TestVNode[] {
  * 61-13 needs one prop the 61-08 rail did not have yet. The 61-08 type stays
  * untouched so the 61-08 test file still typechecks either side of the GREEN
  * commit; `railProps` is a variable (never a fresh literal at the call site),
- * so no excess-property check fires.
+ * so no excess-property check fires. 261210-p1l joins with the motion
+ * boundaries visibility gate (same either-side pattern).
  */
-type RailPropsWithWireframe = Parameters<typeof WatercolorRail>[0] & { onToggleWireframe?: () => void };
+type RailPropsWithWireframe = Parameters<typeof WatercolorRail>[0] & {
+  onToggleWireframe?: () => void;
+  motionBoundariesAvailable?: ReadonlySignal<boolean>;
+};
 
 function railProps(overrides: Partial<RailPropsWithWireframe> = {}): RailPropsWithWireframe {
   return {
     disabled: false,
     selectAvailable: signal(false),
+    // 261210-p1l: TRUE by default so the pre-existing ordering/settle tests
+    // keep finding the motion boundary entry.
+    motionBoundariesAvailable: signal(true),
     onClearFrame: () => {},
     onActiveColorChanged: () => {},
     onToggleMotionBoundaries: () => {},
@@ -467,6 +476,29 @@ describe('WatercolorRail — 61-25 UI-01/UI-05', () => {
     ]);
     for (const node of paint) expect(node.props?.disabled).toBe(true);
     expect(penButton(nav).props?.disabled).toBe(false);
+  });
+});
+
+// 261210-p1l: the Motion boundaries tool exists only for a keyed motion rail.
+// The Studio passes the hook's cursor-free computed by identity; the rail leaf
+// reads .value in its render body.
+describe('WatercolorRail — the motion boundaries visibility gate (261210-p1l)', () => {
+  it('renders exactly one motion boundary button when the gate is true', () => {
+    const nav = renderRail({ motionBoundariesAvailable: signal(true) });
+    const matches = [...walk(nav)].filter(
+      (node) => node.props?.['data-testid'] === 'aquarelle-motion-boundary-toggle',
+    );
+    expect(matches).toHaveLength(1);
+  });
+
+  it('renders no motion boundary button when the gate is false', () => {
+    // No rail, no motion record and keyless channels all arrive as false.
+    const nav = renderRail({ motionBoundariesAvailable: signal(false) });
+    expect(Boolean(button(nav, 'aquarelle-motion-boundary-toggle'))).toBe(false);
+    const matches = [...walk(nav)].filter(
+      (node) => node.props?.['data-testid'] === 'aquarelle-motion-boundary-toggle',
+    );
+    expect(matches.length).toBe(0);
   });
 });
 

@@ -26,7 +26,9 @@ describe('Motion boundaries tool (261107 UAT)', () => {
     expect(rail).toContain('data-testid="aquarelle-motion-boundary-toggle"');
     expect(rail).toContain('aria-label="Motion boundaries"');
     expect(rail).toContain('aria-pressed={motionBoundaryActive}');
-    expect(rail).toContain('<Scan size={18} />');
+    // 261210-p1l: the glyph is the lucide Spline animation path.
+    expect(rail).toContain('<Spline size={18} />');
+    expect(rail).not.toContain('Scan');
     expect(rail).toContain('onClick={onToggleMotionBoundaries}');
     expect(rail).toContain('const motionBoundaryActive = railMotionSelectedChannel.value !== null;');
   });
@@ -89,5 +91,17 @@ describe('Motion boundaries visibility gate (quick 261210-p1l)', () => {
     expect(gate).not.toContain('getCurrentAppFrame');
     // The hook return object exposes the rail's future signal prop.
     expect(hook).toContain('motionBoundariesAvailable,');
+  });
+
+  it('renders the rail entry from the gate and wires the Studio memo by identity', () => {
+    // The rail leaf reads .value in its body and renders the button only when
+    // the gate is true; every shipped attribute stays as before.
+    expect(rail).toContain('const motionBoundariesVisible = motionBoundariesAvailable.value;');
+    expect(rail).toContain('{motionBoundariesVisible && (');
+    // The Studio passes the stable computed object through the 38-11 memo —
+    // never a .value read in the Studio body.
+    const studio = readFileSync(fileURLToPath(new URL('../PhysicsPaintStudio.tsx', import.meta.url)), 'utf8');
+    expect(studio).toContain('motionBoundariesAvailable: rotoTimelineActions.motionBoundariesAvailable,');
+    expect(studio).toContain('watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable,');
   });
 });
