@@ -58,7 +58,9 @@ metrics:
 
 # Quick 261209-qxd — Dynamic Sampling with Real Pen Pressure Summary
 
-The Render tab's Sampling row now grows per dab with real pen pressure — `samplingEff = clamp(base + pressureSize · t², 0, SOLID_TIP_SAMPLE_MAX)` — through ONE exported law wired into the `uTipSample` bind, with the shader, the S1 union law and the dynamic-size law untouched.
+> **REVERTED 2026-12-10** — the artist judged the per-dab pen-pressure sampling feature unconvincing and not useful. The code, test and skill commits of this quick were reverted (commit b6f8bc7a7); Sampling is the flat `SolidTuning.tipSample` again. This planning artifact remains as history; the UAT rows below were never run.
+
+The Render tab's Sampling row grew per dab with real pen pressure — `samplingEff = clamp(base + pressureSize · t², 0, SOLID_TIP_SAMPLE_MAX)` — through ONE exported law wired into the `uTipSample` bind, with the shader, the S1 union law and the dynamic-size law untouched.
 
 ## Must-haves
 

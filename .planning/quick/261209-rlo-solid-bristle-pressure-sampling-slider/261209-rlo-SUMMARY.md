@@ -106,7 +106,9 @@ plan_head_after: 57b0c1af4fac5d2310403788430fd9612bf1310c
 
 # Phase 261209-rlo Plan 01: Solid Bristle Pressure sampling slider Summary
 
-**Solid Bristle gains the artist's own independent Render-tab "Pressure sampling" row (0..5000, default 500) that raises the per-dab tip sampling with real pen pressure — Sampling 1000 + 500 → 1500 effective at full pressure, byte-identical base at row 0 and with a mouse; Pressure size returns to size-only.**
+> **REVERTED 2026-12-10** — the artist judged the per-dab pen-pressure sampling feature unconvincing and not useful. The code, test, UI and skill commits of this quick were reverted (commit b6f8bc7a7); the Pressure sampling row is removed and Sampling is the flat `SolidTuning.tipSample` again. This planning artifact remains as history; the UAT rows below were never run.
+
+**Solid Bristle gained an independent Render-tab "Pressure sampling" row (0..5000, default 500) that raised the per-dab tip sampling with real pen pressure — Sampling 1000 + 500 → 1500 effective at full pressure, byte-identical base at row 0 and with a mouse; Pressure size returned to size-only.**
 
 ## Performance
 
