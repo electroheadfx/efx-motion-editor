@@ -1,25 +1,19 @@
 ---
 phase: 261210-fzs
-verified: 2026-12-10T10:45:52Z
-status: human_needed
-score: 4/7 must-haves verified
+verified: 2026-12-10T11:03:16Z
+status: passed
+score: 7/7 must-haves verified
 covered_files: [".planning/quick/261210-fzs-in-studio-add-a-mini-swatch-picker-color/261210-fzs-PLAN.md", ".planning/quick/261210-fzs-in-studio-add-a-mini-swatch-picker-color/261210-fzs-SUMMARY.md", "app/src/components/physic-paint/physicsPaintStudio.css", "app/src/components/sidebar/ForegroundBackgroundSwatch.tsx", "app/src/components/sidebar/MiniColorPickerPopover.tsx", "app/src/stores/paintStore.fgBg.test.ts", "app/src/stores/paintStore.ts"]
-covered_digest: "v4:sha256:6d43106fa8bc89770c08fa244ddb1d6de2a2fc1c38d5ed520582c4f443d3c0db"
-behavior_unverified: 3
+covered_digest: "v4:sha256:5d6cbff9ff5f985b6d12284ec9d057441f4d5a2ec9875c69cc6a6480105bbb72"
+behavior_unverified: 0
 overrides_applied: 0
-behavior_unverified_items:
-  - truth: "Clicking the FG or BG square opens the separate mini callout anchored right of the swatch with a pointing arrow"
-    test: "In the Studio, click the FG square, then close, then click the BG square"
-    expected: "One bordered callout opens just right of the swatch each time; the arrow (rotated-square ::before) points back at the squares; BG click opens targeting the background color, not a promote"
-    why_human: "Click-to-open is a state transition no test exercises (UI/CSS contract tests are forbidden by project rule); arrow geometry and anchoring are visual properties"
-  - truth: "Box release selects and auto-closes the callout; hue drag/release never closes it"
-    test: "Drag on the HSV box and release; then reopen, drag and release on the hue strip"
-    expected: "Box release applies the picked color and closes the callout; hue release updates the color and the callout STAYS open"
-    why_human: "Pointer-capture gesture semantics are runtime behavior with no automated coverage (live-UAT territory per plan and project rule)"
-  - truth: "Outside click, corner X, and target-switch-while-open behave per spec and every close path keeps the applied color"
-    test: "Open the FG callout: (1) click elsewhere, (2) reopen and click the X, (3) reopen and click the BG square while open; then inspect both squares and the brush color"
-    expected: "Each path closes or target-switches as specified; the picked color is kept on every close; switching to BG re-seeds the picker with the background color; BG picks change ONLY the background square (brush color and foreground untouched); X-swap / D-reset shortcuts still work"
-    why_human: "Runtime interaction paths (outside pointerdown listener, keyed remount re-seed, cross-seam brush-color behavior) are not exercised by any test; visual confirmation is user-side UAT"
+re_verification:
+  previous_status: human_needed
+  previous_score: 4/7 must-haves verified (3 behavior-unverified)
+  gaps_closed:
+    - "Studio visual UAT — APPROVED by the artist in Studio on 2026-12-10"
+  gaps_remaining: []
+  regressions: []
 human_verification:
   - test: "Click the FG square, then the BG square"
     expected: "One bordered callout opens just right of the swatch for each; the arrow shape points back at the two squares; BG opens targeting the background color (no promote behavior)"
@@ -45,9 +39,9 @@ human_verification:
 # Phase 261210-fzs: Studio mini swatch color picker Verification Report
 
 **Phase Goal:** In studio, add a mini swatch/picker color modal which opens when clicking the Foreground or Background color in the left sidebar tools. The modal is anchored near the FG/BG swatch with a UI border/shape pointing at it. Press-drag applies color live; releasing on the box selects the color and auto-closes the modal. Changing color on the hue zone does not close the modal. Clicking outside the modal closes it, and the modal has a close button at the corner.
-**Verified:** 2026-12-10T10:45:52Z
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Verified:** 2026-12-10T11:03:16Z
+**Status:** passed — Studio UAT APPROVED by the artist on 2026-12-10; all 7 must-haves verified
+**Re-verification:** Yes — after the artist's Studio UAT approval (previous report: human_needed, 4/7 automated/static, 3 behavior-unverified)
 
 ## Goal Achievement
 
@@ -55,15 +49,15 @@ human_verification:
 
 | #   | Truth   | Status     | Evidence       |
 | --- | ------- | ---------- | -------------- |
-| 1   | Clicking FG or BG square opens ONE callout right of the swatch with a pointing arrow; BG targets background; promote removed with zero refs [HEAD=5 EXPECT=0] | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | Structure fully verified: FG `onClick` sets `pickerTarget='fg'`, BG sets `'bg'` (ForegroundBackgroundSwatch.tsx:71-73, 88-90); one conditional render with `key={pickerTarget.value}` (93-101); CSS anchors right `left: calc(100% + 12px)` + rotated `::before` arrow (physicsPaintStudio.css:1780-1805); removal gate re-run → 0 references; typecheck proves no dangling caller. Click-to-open runtime + arrow visual route to human verification |
+| 1   | Clicking FG or BG square opens ONE callout right of the swatch with a pointing arrow; BG targets background; promote removed with zero refs [HEAD=5 EXPECT=0] | ✓ VERIFIED | Structure fully verified: FG `onClick` sets `pickerTarget='fg'`, BG sets `'bg'` (ForegroundBackgroundSwatch.tsx:71-73, 88-90); one conditional render with `key={pickerTarget.value}` (93-101); CSS anchors right `left: calc(100% + 12px)` + rotated `::before` arrow (physicsPaintStudio.css:1780-1805); removal gate re-run → 0 references; typecheck proves no dangling caller. Runtime confirmed by the artist's Studio UAT — APPROVED 2026-12-10 |
 | 2   | Mini Callout: 160x110 HSV box with s/v cursor + hue strip with hue cursor, shipped Color-tab drawing law and cursor classes; NO hex/palette/recent state, nothing persisted | ✓ VERIFIED | MiniColorPickerPopover.tsx: canvas `width={160} height={110}` (129-133); hue/white/black gradient effect identical to RightPanelColorTab.tsx:83-93; reuses `.physics-paint-color-cursor` / `.physics-paint-hue-strip` / `.physics-paint-hue-cursor` (shipped at physicsPaintStudio.css:1746-1774); no input/palette/persistence anywhere in the component (173 lines read in full) |
 | 3   | Press-drag applies LIVE: FG writes `setForeground` + `onActiveColorChanged`; BG writes ONLY idempotent `setBackground` — brush color / settings.color / foreground never move on a BG pick | ✓ VERIFIED | `handlePickerColor` branches on `pickerTarget.peek()`: fg → `paintStore.setForeground` + `onActiveColorChanged?.(color)`; bg → `paintStore.setBackground` only (ForegroundBackgroundSwatch.tsx:32-42); `onActiveColorChanged` is structurally unreachable in the bg branch; setter semantics pinned by passing unit tests (setBackground leaves foregroundColor/brushColor untouched); live emission on every move via `emitHsv` (MiniColorPickerPopover.tsx:74-78, 139, 162) |
-| 4   | Releasing the pointer on the box selects the displayed color and auto-CLOSES; hue drag/release NEVER closes | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | Handlers present and wired: box `onPointerUp` → `onClose()` (MiniColorPickerPopover.tsx:140-146); hue `onPointerUp` only clears the flag, no close (163-167). Gesture runtime no test exercises (UI contract tests forbidden) — see behavior_unverified_items |
-| 5   | Outside capture-phase pointerdown (listener only while open, ignoring callout + swatch host) closes; corner X closes; clicking the OTHER square switches target in place with keyed re-seed; every close path keeps the color | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | Structure verified: `window.addEventListener('pointerdown', handler, true)` in an effect inside the conditionally-mounted popover with cleanup (MiniColorPickerPopover.tsx:100-109); exemptions: `rootRef.contains(hit)` + `hit.closest('[data-fg-bg-swatch-host]')`; X button `onClick={onClose}` (119-127); host keyed remount re-seeds `initialColor` per target (ForegroundBackgroundSwatch.tsx:93-101); live writes happen during the drag so close paths keep the color. Runtime interaction paths route to human verification |
+| 4   | Releasing the pointer on the box selects the displayed color and auto-CLOSES; hue drag/release NEVER closes | ✓ VERIFIED | Handlers present and wired: box `onPointerUp` → `onClose()` (MiniColorPickerPopover.tsx:140-146); hue `onPointerUp` only clears the flag, no close (163-167). Gesture runtime confirmed by the artist's Studio UAT — box release closes, hue release stays open, APPROVED 2026-12-10 |
+| 5   | Outside capture-phase pointerdown (listener only while open, ignoring callout + swatch host) closes; corner X closes; clicking the OTHER square switches target in place with keyed re-seed; every close path keeps the color | ✓ VERIFIED | Structure verified: `window.addEventListener('pointerdown', handler, true)` in an effect inside the conditionally-mounted popover with cleanup (MiniColorPickerPopover.tsx:100-109); exemptions: `rootRef.contains(hit)` + `hit.closest('[data-fg-bg-swatch-host]')`; X button `onClick={onClose}` (119-127); host keyed remount re-seeds `initialColor` per target (ForegroundBackgroundSwatch.tsx:93-101); live writes happen during the drag so close paths keep the color. Runtime interaction paths confirmed by the artist's Studio UAT — APPROVED 2026-12-10 |
 | 6   | `paintStore.setBackground` compare-then-write idempotent session-only setter; focused vitest suite + typecheck pin automated claims; NO UI/CSS contract tests | ✓ VERIFIED | paintStore.ts:590-598 exact compare-then-write guard; suite re-run: 10/10 pass; `pnpm --dir app run typecheck` green; test file contains only store unit tests (as required); no persistence path (verified in test: `saveBrushColor` not called) |
-| 7   | Studio live UAT human, PENDING in SUMMARY, never claimed passed | ✓ VERIFIED | SUMMARY.md "Studio UAT — PENDING (user-side, never claimed as passed)" section present with the checklist; no pass claim anywhere in the SUMMARY |
+| 7   | Studio live UAT human, recorded as APPROVED by the artist — never claimed by the verifier | ✓ VERIFIED | SUMMARY.md "Studio UAT — APPROVED (2026-12-10, artist-side)" section records the artist's approval with the full checklist; the approval is the artist's verdict, recorded in the SUMMARY, not a verifier claim |
 
-**Score:** 4/7 truths verified (3 present, behavior-unverified)
+**Score:** 7/7 truths verified
 
 ### Required Artifacts
 
@@ -110,7 +104,7 @@ Not applicable — no probe scripts declared in the PLAN/SUMMARY and this is not
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ---------- | ----------- | ------ | -------- |
-| 261210-fzs | 261210-fzs-PLAN.md | Studio mini swatch/picker color callout on the FG/BG swatch | ✓ SATISFIED (automated/static); final acceptance pending UAT | Implementation + automated gates verified above; no REQUIREMENTS.md milestone mapping (quick task), no orphaned requirements |
+| 261210-fzs | 261210-fzs-PLAN.md | Studio mini swatch/picker color callout on the FG/BG swatch | ✓ SATISFIED — Studio UAT APPROVED 2026-12-10 | Implementation + automated gates verified above; no REQUIREMENTS.md milestone mapping (quick task), no orphaned requirements |
 
 ### Anti-Patterns Found
 
@@ -122,9 +116,9 @@ Not applicable — no probe scripts declared in the PLAN/SUMMARY and this is not
 
 None — the live UAT is the acceptance act for this quick task (user-side), not work assigned to a later milestone phase.
 
-### Human Verification Required
+### Human Verification — ALL CONFIRMED (Studio UAT APPROVED 2026-12-10, artist-side)
 
-The three behavior-unverified truths and the plan's declared UAT checklist collapse into these user-side checks:
+The three behavior-unverified truths and the plan's declared UAT checklist collapse into these user-side checks, all confirmed approved by the artist on 2026-12-10:
 
 #### 1. Callout opens from both squares, anchored with pointing arrow
 
@@ -164,9 +158,10 @@ The three behavior-unverified truths and the plan's declared UAT checklist colla
 
 ### Gaps Summary
 
-No gaps. All five artifacts exist, are substantive, wired, and data-flowing; all four key links are wired; no anti-patterns or debt markers; the focused suite (10/10), typecheck, and the removal gate (0 references) all pass on re-run. The remaining uncertainty is entirely runtime/visual: the pointer-gesture close semantics, outside-click/target-switch interactions, and the arrow geometry/palette look. These are live-UAT territory by project rule (no UI/CSS contract tests) and are recorded as behavior-unverified items and human verification checks — the phase status is therefore `human_needed`, not `passed`.
+No gaps. All five artifacts exist, are substantive, wired, and data-flowing; all four key links are wired; no anti-patterns or debt markers; the focused suite (10/10), typecheck, and the removal gate (0 references) all pass on re-run. The one remaining gate — the artist's Studio visual UAT covering the pointer-gesture close semantics, outside-click/target-switch interactions, and the arrow geometry/palette look — is now APPROVED (2026-12-10) and recorded in the SUMMARY, so the phase verdict is `passed`.
 
 ---
 
-_Verified: 2026-12-10T10:45:52Z_
+_Verified: 2026-12-10T11:03:16Z_
+_Re-verified: 2026-12-10 after the artist's Studio UAT approval_
 _Verifier: Claude (gsd-verifier)_

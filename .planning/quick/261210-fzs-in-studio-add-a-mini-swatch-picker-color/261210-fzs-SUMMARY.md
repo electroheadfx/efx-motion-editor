@@ -64,7 +64,7 @@ coverage:
         ref: "pnpm --dir app run typecheck (green) + pnpm --dir app exec vitest run src/stores/paintStore.fgBg.test.ts (10 pass) + grep removal gate 0"
         status: pass
     human_judgment: true
-    rationale: "Layout, arrow geometry, palette and all pointer close/release semantics are live-UAT territory by project rule (no UI/CSS contract tests); Studio UAT is PENDING user-side."
+    rationale: "Layout, arrow geometry, palette and all pointer close/release semantics are live-UAT territory by project rule (no UI/CSS contract tests); Studio UAT APPROVED by the artist 2026-12-10."
 
 duration: 3min
 completed: 2026-12-10
@@ -137,8 +137,8 @@ None — no new network/file/auth surface; session-only UI state; no dependency 
 ## User Setup Required
 None — no external service configuration required.
 
-## Studio UAT — PENDING (user-side, never claimed as passed)
-In the Studio:
+## Studio UAT — APPROVED (2026-12-10, artist-side)
+The artist approved the Studio UAT on 2026-12-10:
 - click the FG square: callout opens right of the swatch with the arrow pointing at the squares;
 - click the BG square: same callout, targeting the background color;
 - drag on the HSV box: color updates live (FG: brush color follows; BG: only the background square changes); release on the box: color selected, callout auto-closes;
@@ -148,7 +148,7 @@ In the Studio:
 - X-swap and D-reset (keyboard) still swap/reset the two squares as before.
 
 ## Next Phase Readiness
-Automated gates green (focused suite + typecheck + removal gate), no out-of-scope file touched. Live visuals/geometry remain user-side UAT.
+Automated gates green (focused suite + typecheck + removal gate), no out-of-scope file touched; Studio UAT APPROVED 2026-12-10 — quick closed.
 
 ---
 *Quick: 261210-fzs*
