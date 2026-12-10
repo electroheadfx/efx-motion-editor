@@ -113,12 +113,15 @@ import {
   aquarelleStrokeSettingsDismissed,
   aquarelleStrokeTipFilter,
   aquarelleStrokeToolFilter,
+  aquarelleStrokeTypeFilter,
+  cycleAquarelleStrokeTypeFilter,
   resetAquarelleStrokeFineFilters,
   setAquarelleSelectMode,
   setAquarelleStrokeTipFilter,
   setAquarelleStrokeToolFilter,
   setAquarelleStrokeTypeFilter,
 } from './aquarelleStrokeSelection';
+import { recordAquarelleStroke, resetAquarelleRecordState } from './aquarelleRecordState';
 import {
   clearVectorAnchorSelection,
   enterPathEdit,
@@ -3393,6 +3396,167 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(cssSource).toMatch(
       /\.physics-paint-stroke-settings-list-row\s*\{[^}]*text-transform:\s*none/s,
     );
+  });
+
+  // ============================================================
+  //  261210-mto — with the Studio seam injected, the Tool select
+  //  routes the ONE shared type scope (rows, selection and the
+  //  live filter the overlay/hit-test read) instead of only
+  //  narrowing the list.
+  // ============================================================
+
+  describe('261210-mto — the tool select routes the type scope through the bundle seam', () => {
+    const PAINT_STROKE_ID = 7;
+    const LIFT_STROKE_ID = 8;
+
+    /** The RECORDED counterpart of one frame stroke (kind drives the prune). */
+    function recordedStroke(tool: 'brush' | 'lift'): AquarelleStroke {
+      return {
+        tool,
+        color: '#103c65',
+        params: { size: 12 },
+        brushId: 'round',
+        points: [{ x: 0.25, y: 0.5, p: 1, tx: 0, ty: 0, tw: 0 }],
+        timestamp: 0,
+        playFrame: 3,
+      };
+    }
+
+    /** The routed bundle: the Studio's seam, wired to the ONE setter. */
+    function routedBundle() {
+      return watercolorListBundle({ setStrokeTypeFilter: setAquarelleStrokeTypeFilter });
+    }
+
+    function toolSelect(tree: unknown): AnyVNode {
+      return findByTestId(tree, 'stroke-settings-tool-filter')!;
+    }
+
+    function toolOptionNodes(tree: unknown): AnyVNode[] {
+      return childrenOf(toolSelect(tree))
+        .filter((node) => (node as AnyVNode).type === 'option') as AnyVNode[];
+    }
+
+    function rowTestIds(tree: unknown): unknown[] {
+      return strokeRows(tree).map((row) => row.props['data-testid']);
+    }
+
+    // The setter prunes through the RECORDED entries — reseed per case so no
+    // selection/record state leaks between cases.
+    beforeEach(() => {
+      resetAquarelleRecordState();
+    });
+
+    afterEach(() => {
+      resetAquarelleRecordState();
+    });
+
+    it('offers Eraser under the default paint scope [HEAD=not-offered EXPECT=offered]', () => {
+      const { bundle } = routedBundle();
+      setAquarelleSelectMode(true);
+      expect(aquarelleStrokeTypeFilter.value).toBe('paint');
+
+      const tree = renderDialog(bundle);
+      expect(toolOptionNodes(tree).map((option) => option.props.value)).toEqual([
+        'all',
+        'brush',
+        'lift',
+      ]);
+      expect(toolOptionNodes(tree).map((option) => option.props.children)).toEqual([
+        ALL_TOOL_FILTER_LABEL,
+        'Medium',
+        'Eraser',
+      ]);
+      // The ROWS still follow the current scope: the eraser row stays hidden
+      // until its scope is applied.
+      expect(rowTestIds(tree)).toEqual([
+        'stroke-settings-stroke-9',
+        'stroke-settings-stroke-7',
+      ]);
+    });
+
+    it('choosing Eraser flips the shared scope, prunes the selection and lists the eraser row', () => {
+      recordAquarelleStroke(PAINT_STROKE_ID, recordedStroke('brush'));
+      recordAquarelleStroke(LIFT_STROKE_ID, recordedStroke('lift'));
+      const { bundle } = routedBundle();
+      setAquarelleSelectMode(true);
+      setScriptStrokeSelection([PAINT_STROKE_ID]);
+      setAquarelleStrokeTipFilter('wc/round-medium');
+
+      (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+        currentTarget: { value: 'lift' },
+      });
+
+      // The seam flipped the ONE shared scope the edition port reads live.
+      expect(aquarelleStrokeTypeFilter.value).toBe('lift');
+      expect(aquarelleStrokeToolFilter.value).toBe('lift');
+      // The real scope change reset the finer filters; the tip write ran after.
+      expect(aquarelleStrokeTipFilter.value).toBe('all');
+      // The paint id left the selection: the new scope cannot show it.
+      expect(scriptSelectedStrokeIds.value).toEqual(new Set());
+
+      const filtered = renderDialog(bundle);
+      expect(toolSelect(filtered).props.value).toBe('lift');
+      expect(rowTestIds(filtered)).toEqual([`stroke-settings-stroke-${LIFT_STROKE_ID}`]);
+    });
+
+    it('choosing Medium from the lift scope flips back to the paint rows', () => {
+      const { bundle } = routedBundle();
+      setAquarelleSelectMode(true);
+      setAquarelleStrokeTypeFilter('lift');
+      setAquarelleStrokeToolFilter('lift');
+
+      (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+        currentTarget: { value: 'brush' },
+      });
+
+      expect(aquarelleStrokeTypeFilter.value).toBe('paint');
+      expect(aquarelleStrokeToolFilter.value).toBe('brush');
+      expect(rowTestIds(renderDialog(bundle))).toEqual([
+        'stroke-settings-stroke-9',
+        'stroke-settings-stroke-7',
+      ]);
+    });
+
+    it('choosing All tools flips the scope to all and lists every stroke, topmost-first', () => {
+      const { bundle } = routedBundle();
+      setAquarelleSelectMode(true);
+      setAquarelleStrokeTypeFilter('lift');
+
+      (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+        currentTarget: { value: 'all' },
+      });
+
+      expect(aquarelleStrokeTypeFilter.value).toBe('all');
+      expect(aquarelleStrokeToolFilter.value).toBe('all');
+      expect(rowTestIds(renderDialog(bundle))).toEqual([
+        'stroke-settings-stroke-9',
+        'stroke-settings-stroke-7',
+        'stroke-settings-stroke-8',
+      ]);
+    });
+
+    it('keeps the dropdown truthful through a Tab cycle on the same signal', () => {
+      const { bundle } = routedBundle();
+      setAquarelleSelectMode(true);
+
+      // The gesture writes the shared scope; the Tab cycle moves on from it.
+      (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+        currentTarget: { value: 'lift' },
+      });
+      expect(aquarelleStrokeTypeFilter.value).toBe('lift');
+      expect(aquarelleStrokeToolFilter.value).toBe('lift');
+
+      // lift -> all: the real change resets the stored fine filters.
+      expect(cycleAquarelleStrokeTypeFilter()).toBe('all');
+      expect(aquarelleStrokeToolFilter.value).toBe('all');
+      const cycled = renderDialog(bundle);
+      expect(toolSelect(cycled).props.value).toBe('all');
+      expect(rowTestIds(cycled)).toEqual([
+        'stroke-settings-stroke-9',
+        'stroke-settings-stroke-7',
+        'stroke-settings-stroke-8',
+      ]);
+    });
   });
 });
 

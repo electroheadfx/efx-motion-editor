@@ -59,6 +59,7 @@ import {
   strokeRowTypeLabel,
   strokeSettingsFields,
   strokeToolFilterLabel,
+  strokeToolImpliedTypeFilter,
   type AnchorWidthReading,
   type NumericFieldReading,
   type StrokeGeometryControl,
@@ -666,10 +667,15 @@ export function PhysicsPaintStrokeSettingsDialog({
   // dialog applies the shared type filter itself and shows the rows
   // topmost-first. Pure derivations — no state, no signal writes.
   const typeRows = strokes.filter((stroke) => matchesStrokeTypeFilter(stroke, strokeTypeFilter));
-  // Tool options come from the TYPE-filtered rows and tip options from the
-  // TOOL-filtered rows (checker advisory): the dropdowns can never offer a
-  // combination that yields zero rows.
-  const toolOptions = listStrokeToolOptions(typeRows);
+  // 261210-mto: the Tool select is the ONE surviving entry point of the
+  // deleted Paint | Eraser | All row. When the bundle can route the scope
+  // (`setStrokeTypeFilter`), its options enumerate every category present on
+  // the WHOLE frame listing — choosing one applies that type scope in the same
+  // gesture, so the dropdown never offers an empty combination. A seam-less
+  // bundle keeps the legacy derivation byte-identical: tool options come from
+  // the TYPE-filtered rows and tip options from the TOOL-filtered rows
+  // (checker advisory), so the dropdowns can never offer zero rows.
+  const toolOptions = listStrokeToolOptions(bundle.setStrokeTypeFilter === undefined ? typeRows : strokes);
   const effectiveTool = resolveStrokeToolFilter(strokeToolFilter, toolOptions);
   const toolRows = filterStrokeListRows(typeRows, { tool: effectiveTool, tip: 'all', color: 'all' });
   const tipOptions = listStrokeTipOptions(toolRows);
@@ -1219,17 +1225,20 @@ export function PhysicsPaintStrokeSettingsDialog({
                   it lives inside the list container now that the segmented
                   type row is gone. */}
               <div data-testid="stroke-settings-fine-filters" style={FINE_FILTERS_ROW_STYLE}>
-                {/* 261112-lq4: this tool select is the sheet's ONE filter entry
-                    point — it replaces the deleted Paint | Eraser | All row. Its
-                    options derive from the TYPE-filtered rows (`toolOptions` =
-                    `listStrokeToolOptions(typeRows)`), so under the default
-                    top-bar state ('paint') 'All tools' reproduces the deleted
-                    Paint row exactly, and the Eraser option appears only when
-                    the top-bar type filter admits lift rows: the dialog DERIVES,
-                    never overrides, the type filter. Guardrail — never import or
-                    call `setAquarelleStrokeTypeFilter` here: that setter prunes
-                    the selection and owns the global filter behind hit-testing,
-                    the overlay, Select-All and the top-bar Edit switch.
+                {/* 261210-mto: this tool select is the sheet's ONE filter entry
+                    point — it replaces the deleted Paint | Eraser | All row.
+                    Choosing Eraser routes the lift-only scope, All tools routes
+                    the unfiltered scope, and every paint category routes the
+                    paint scope — through `bundle.setStrokeTypeFilter`, the ONE
+                    selection setter the Studio wires (the selection is pruned
+                    to the new scope and the finer filters reset on a real
+                    change). Guardrail — the dialog itself never imports or
+                    calls `setAquarelleStrokeTypeFilter`: that setter owns the
+                    global filter behind hit-testing, the overlay, Select-All
+                    and the top-bar Edit switch, and only the Studio may hand
+                    it across the seam. An absent seam keeps the display-only
+                    fallback: options derive from the TYPE-filtered rows and
+                    the pick only narrows the list.
                     quick 261130-k7o: the Colors select below is display-only
                     too — its options derive from the TIP-filtered rows and its
                     stored value is resolved read-only (a stale colour renders
@@ -1246,11 +1255,31 @@ export function PhysicsPaintStrokeSettingsDialog({
                   value={effectiveTool}
                   onChange={(event) => {
                     const nextTool = event.currentTarget.value as AquarelleStrokeToolFilter;
-                    // The tip is judged against the NEW tool's rows, so an
+                    // 261210-mto (D-mto-05): the ONE gesture, event-path only.
+                    // The seam runs FIRST: a REAL scope change prunes the
+                    // selection to the new scope and resets the finer filters
+                    // (the shipped compare-then-write setter); an idempotent
+                    // write keeps them.
+                    const nextTypeFilter = strokeToolImpliedTypeFilter(nextTool);
+                    bundle.setStrokeTypeFilter?.(nextTypeFilter);
+                    // An absent seam cannot route the scope: the APPLIED scope
+                    // stays the displayed one (display-only narrowing).
+                    const appliedTypeFilter = bundle.setStrokeTypeFilter === undefined
+                      ? strokeTypeFilter
+                      : nextTypeFilter;
+                    // The tip is judged against the NEW scope's rows, so an
                     // orphaned recorded tip falls back to All in the gesture.
                     const nextTipIds = listStrokeTipOptions(
-                      filterStrokeListRows(typeRows, { tool: nextTool, tip: 'all', color: 'all' }),
+                      filterStrokeListRows(
+                        strokes.filter(
+                          (stroke) => matchesStrokeTypeFilter(stroke, appliedTypeFilter),
+                        ),
+                        { tool: nextTool, tip: 'all', color: 'all' },
+                      ),
                     ).map((option) => option.brushId);
+                    // Read the stored tip FRESH after the seam call: a real
+                    // scope change reset it to 'all'; an idempotent write kept
+                    // the stored value.
                     setAquarelleStrokeTipFilter(
                       resolveStrokeTipFilter(aquarelleStrokeTipFilter.value, nextTipIds),
                     );
