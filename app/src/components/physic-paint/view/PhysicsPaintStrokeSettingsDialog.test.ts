@@ -16,7 +16,8 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VNode } from 'preact';
 import { ANCHOR_WIDTH_MAX } from '@efxlab/efx-watercolor/payload';
 import {
   ANCHOR_CORNER_OPTIONS,
@@ -29,7 +30,31 @@ import {
   AQUARELLE_ANCHOR_WIDTH_STEP,
   CURVE_MODE_OPTIONS,
   WATERCOLOR_SETTINGS_FIELDS,
+  type ScriptStrokeAppearance,
+  type StrokeSettingsDialogBundle,
 } from './strokeSettingsModel';
+import {
+  PhysicsPaintStrokeSettingsDialog,
+  resetStrokeSettingsDialogLayout,
+} from './PhysicsPaintStrokeSettingsDialog';
+import {
+  setDraftMode,
+  setDraftPixelsDirty,
+  setFrozenCacheVisible,
+  setScriptSelectMode,
+  setScriptStrokeSelection,
+} from './scriptStrokeEdition';
+import {
+  aquarelleStrokeSettingsDismissed,
+  resetAquarelleStrokeFineFilters,
+  setAquarelleSelectMode,
+} from './aquarelleStrokeSelection';
+import {
+  enterPathEdit,
+  exitPathEdit,
+  setPendingPathEditAnchors,
+} from './vectorPathSession';
+import { resetFloatingSheetStack } from './floatingSheetStack';
 
 const dialogSource = readFileSync(
   fileURLToPath(new URL('./PhysicsPaintStrokeSettingsDialog.tsx', import.meta.url)),
@@ -127,7 +152,7 @@ describe('61-11 Edit path Draft-strip button (E2)', () => {
     // clear (no second clearing action), and the Anchor width block reads the
     // overlay's ONE anchor-selection signal.
     expect(dialogSource).toContain(
-      "import { enterPathEdit, exitPathEdit, pathEditMutationId, vectorAnchorSelection } from './vectorPathSession';",
+      "import { enterPathEdit, exitPathEdit, pathEditMutationId, pendingPathEditAnchors, vectorAnchorSelection } from './vectorPathSession';",
     );
   });
 
@@ -459,14 +484,15 @@ describe('61-31 Curve row (G-20)', () => {
     return regionOf(dialogSource, BLOCK_START, 'data-testid="stroke-settings-corner-block"');
   }
 
-  it('mounts the Curve block only when a vector stroke is selected and the bundle can commit', () => {
+  it('mounts the Curve block for a vector stroke or the pending lazy conversion, when the bundle can commit', () => {
     expect(countOf(dialogSource, BLOCK_START)).toBe(1);
     expect(countOf(dialogSource, GROUP)).toBe(1);
     // The reading is a render-body projection of the hydrated appearances.
     expect(dialogSource).toContain('const curveModeReading = readCurveMode(appearances);');
-    // The mount gate: watercolor engine + a vector stroke + a commit seam.
+    // The mount gate: watercolor engine + a selectable curve context (a vector
+    // stroke, or quick 261211-gp1's pending lazy conversion) + a commit seam.
     expect(dialogSource).toContain(
-      "{engineModule === 'watercolor' && curveModeReading.available && bundle.applyCurveMode !== undefined ? (",
+      "{engineModule === 'watercolor' && shownCurveMode.available && bundle.applyCurveMode !== undefined ? (",
     );
     // 261112-lq4: the Curve section starts after the Geometry section and
     // before Stack; the Curve row sits INSIDE it, after the one Vertex size
@@ -502,7 +528,7 @@ describe('61-31 Curve row (G-20)', () => {
     expect(CURVE_MODE_OPTIONS.map((option) => option.label)).toEqual(['Bézier', 'Spline']);
     // The agreed mode is the only lit option; a mixed reading lights none.
     expect(block).toContain(
-      'const active = !curveModeReading.mixed && curveModeReading.mode === option.mode;',
+      'const active = !shownCurveMode.mixed && shownCurveMode.mode === option.mode;',
     );
   });
 
@@ -512,7 +538,7 @@ describe('61-31 Curve row (G-20)', () => {
     expect(block).toContain('style={MIXED_CAPTION_STYLE}');
     expect(block).toMatch(/>\s*Mixed\s*<\/span>/);
     // Mixed means NO lit option — the active expression already refuses it.
-    expect(block).toContain('!curveModeReading.mixed &&');
+    expect(block).toContain('!shownCurveMode.mixed &&');
   });
 
   it('calls the bundle once for the other mode and never for the active one', () => {
@@ -958,7 +984,7 @@ describe('62-02 painted-curve entry through the shipped spline-pointer', () => {
     // quick 261130-rvr (UAT fix) owns the third effect (the List scroll).
     expect(countOf(dialogSource, 'useEffect(')).toBe(3);
     expect(dialogSource).toContain(
-      "import { enterPathEdit, exitPathEdit, pathEditMutationId, vectorAnchorSelection } from './vectorPathSession';",
+      "import { enterPathEdit, exitPathEdit, pathEditMutationId, pendingPathEditAnchors, vectorAnchorSelection } from './vectorPathSession';",
     );
   });
 
@@ -1280,5 +1306,353 @@ describe('quick 261130-rvr UAT fix — selection-scoped row actions and the list
     expect(effect).toContain('if (!open || selection.size === 0) return;');
     expect(effect).toContain('[data-testid="stroke-settings-row-${mutationId}"]');
     expect(effect).toContain("row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });");
+  });
+});
+
+// ── Behavior harness (the sibling suite's bundle-stub pattern) ─────
+//
+// The sheet is a Preact leaf; these helpers render it behind the
+// proven cursor-hooks runtime and walk the vnode tree by test id.
+
+const hooks = vi.hoisted(() => ({
+  refs: new Map<number, { current: unknown }>(),
+  cursor: 0,
+  effects: [] as Array<() => void | (() => void)>,
+  reset() {
+    this.refs = new Map();
+    this.cursor = 0;
+    this.effects = [];
+  },
+  beginRender() {
+    this.cursor = 0;
+    this.effects = [];
+  },
+}));
+
+vi.mock('preact/hooks', () => ({
+  useRef: <Value,>(initial: Value) => {
+    const index = hooks.cursor++;
+    if (!hooks.refs.has(index)) hooks.refs.set(index, { current: initial });
+    return hooks.refs.get(index) as { current: Value };
+  },
+  useCallback: <Fn,>(fn: Fn) => fn,
+  // SidebarScrollArea reads state during its render; the harness only needs
+  // the initial values and a no-op setter.
+  useState: <Value,>(initial: Value | (() => Value)) => [
+    typeof initial === 'function' ? (initial as () => Value)() : initial,
+    () => {},
+  ] as const,
+  useEffect: (effect: () => void | (() => void)) => {
+    hooks.effects.push(effect);
+  },
+}));
+
+vi.mock('@preact/signals', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@preact/signals')>();
+  return {
+    ...actual,
+    useSignal: <Value,>(value: Value) => actual.signal(value),
+  };
+});
+
+const windowListeners: Array<(event: unknown) => void> = [];
+
+beforeEach(() => {
+  hooks.reset();
+  resetStrokeSettingsDialogLayout();
+  windowListeners.length = 0;
+  (globalThis as unknown as { window: unknown }).window = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
+      if (type === 'keydown') windowListeners.push(listener);
+    },
+    removeEventListener: (type: string, listener: (event: unknown) => void) => {
+      if (type !== 'keydown') return;
+      const index = windowListeners.indexOf(listener);
+      if (index >= 0) windowListeners.splice(index, 1);
+    },
+  };
+  // The session is module-global: clear the open edit (drops the latch and
+  // the anchor selection), the selection and the select mode each case.
+  exitPathEdit();
+  setScriptSelectMode(false);
+  setScriptStrokeSelection([]);
+  aquarelleStrokeSettingsDismissed.value = false;
+  resetAquarelleStrokeFineFilters();
+  // Clear the Draft dirty invariant FIRST — the mode reset refuses while
+  // the pixels are dirty (the shipped leave guard).
+  setDraftPixelsDirty(false);
+  setDraftMode(false);
+  setFrozenCacheVisible(true);
+  resetFloatingSheetStack();
+});
+
+afterEach(() => {
+  delete (globalThis as unknown as { window?: unknown }).window;
+  exitPathEdit();
+  setScriptSelectMode(false);
+  setScriptStrokeSelection([]);
+  resetFloatingSheetStack();
+});
+
+type AnyVNode = VNode<Record<string, any>>;
+
+function childrenOf(node: unknown): unknown[] {
+  if (Array.isArray(node)) return node.flatMap(childrenOf);
+  if (!node || typeof node !== 'object') return [];
+  const vnode = node as AnyVNode;
+  if (typeof vnode.type === 'function') {
+    try {
+      const rendered = (vnode.type as (props: Record<string, any>) => unknown)(vnode.props);
+      return [vnode, ...childrenOf(rendered)];
+    } catch {
+      return [vnode];
+    }
+  }
+  const children = vnode.props?.children;
+  return [vnode, ...childrenOf(children)];
+}
+
+/**
+ * Expanding a function component outside a real render allocates its refs in
+ * the same index space as the dialog. Give every traversal its own stable
+ * band, so a lookup can never collide with a render-scoped ref.
+ */
+const TRAVERSAL_REF_BASE = 1000;
+
+function withTraversalRefs<Value>(run: () => Value): Value {
+  const saved = hooks.cursor;
+  hooks.cursor = TRAVERSAL_REF_BASE;
+  try {
+    return run();
+  } finally {
+    hooks.cursor = saved;
+  }
+}
+
+function findByTestId(tree: unknown, testId: string): AnyVNode | undefined {
+  return withTraversalRefs(() => childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId;
+  })) as AnyVNode | undefined;
+}
+
+function renderDialog(bundle: StrokeSettingsDialogBundle | null | undefined): unknown {
+  hooks.beginRender();
+  return PhysicsPaintStrokeSettingsDialog({ bundle });
+}
+
+function renderDialogTab(
+  bundle: StrokeSettingsDialogBundle | null | undefined,
+  tab: 'list' | 'geometry' | 'stack' | 'curve',
+): unknown {
+  const tree = renderDialog(bundle);
+  const button = findByTestId(tree, `stroke-settings-tab-${tab}`);
+  expect(button, `tab ${tab}`).toBeDefined();
+  (button!.props.onClick as () => void)();
+  return renderDialog(bundle);
+}
+
+/**
+ * The painted path-edit bundle: the record classifies the selection as
+ * `painted` and carries NO anchors (they wait in the latch), exactly as the
+ * Studio resolves it after quick 261211-gp1's write-free entry.
+ */
+function paintedBundle(overrides: Partial<StrokeSettingsDialogBundle> = {}) {
+  const applied: Array<{ ids: number[]; mode: string }> = [];
+  const bundle: StrokeSettingsDialogBundle = {
+    module: 'watercolor',
+    brushMoveActive: false,
+    keepOpenOnEmpty: true,
+    playFrame: 1,
+    canvasSize: { width: 200, height: 120 },
+    listStrokes: () => [],
+    readAppearance: (ids) => ids.map((id): ScriptStrokeAppearance => ({
+      mutationId: id,
+      params: { size: 12 },
+      color: null,
+    })),
+    applyAppearance: () => true,
+    moveStrokes: () => true,
+    transformStrokes: () => true,
+    readVectorAnchors: () => null,
+    readCurveEntry: () => ({ kind: 'painted', reason: null }),
+    applyCurveMode: (ids, mode) => {
+      applied.push({ ids: [...ids], mode });
+      return true;
+    },
+    ...overrides,
+  };
+  return { bundle, applied };
+}
+
+function pendingAnchor(x: number, y: number) {
+  return { x, y, kind: 'auto' as const };
+}
+
+/**
+ * The production order: Select entry FIRST (its entry edge clears any open
+ * edit), then the painted stroke's Edit path entry stores the latch and
+ * opens the edit.
+ */
+function enterPendingStroke(
+  id: number,
+  curveMode: 'bezier' | 'spline' = 'spline',
+): void {
+  setAquarelleSelectMode(true);
+  setScriptStrokeSelection([id]);
+  enterPathEdit(String(id));
+  setPendingPathEditAnchors({
+    anchors: [pendingAnchor(0.2, 0.5), pendingAnchor(0.8, 0.5)],
+    curveMode,
+  });
+}
+
+
+// ============================================================
+//  quick 261211-gp1 — the pending Spline in the Curve tab.
+//
+//  Opening path edit on an anchorless painted stroke is a VIEW
+//  entry: the fitted anchors wait in the ONE session latch
+//  (`pendingPathEditAnchors`) until the first gesture commits
+//  the conversion. This sheet reads the SAME latch, gated by the
+//  open edit naming the single selection and the record still
+//  classifying as painted, so the Curve tab and Curve row show
+//  the Spline the first gesture will mint. The record stays the
+//  PRIMARY source: the latch never opens the record-only Vertex
+//  rows and never becomes a second commit route (pressing Bézier
+//  stays the shipped anchorless no-op).
+// ============================================================
+
+describe('quick 261211-gp1 — the pending Spline in the Curve tab', () => {
+  // ── Source pins (D-gp1-06) ────────────────────────────────────────
+
+  it('reads the ONE pending latch, gated by the open edit and a still-painted record', () => {
+    // The session import carries the latch beside the shipped session actions.
+    expect(dialogSource).toContain(
+      "import { enterPathEdit, exitPathEdit, pathEditMutationId, pendingPathEditAnchors, vectorAnchorSelection } from './vectorPathSession';",
+    );
+    const pending = regionOf(
+      dialogSource,
+      'const pendingCurve = selectedMutationId !== null',
+      'const pathEditGate = resolvePathEditGate({',
+    );
+    // The module gate, the SINGLE selection, the open-edit identity match and
+    // the still-painted classification all hold before the latch is read.
+    expect(pending).toContain("engineModule === 'watercolor'");
+    expect(pending).toContain('pathEditMutationId.value === String(selectedMutationId)');
+    expect(pending).toContain("curveEntry?.kind === 'painted'");
+    expect(pending).toContain('? pendingPathEditAnchors.value');
+    // A null latch yields the same null as an unmatched gate.
+    expect(pending).toContain(': null;');
+  });
+
+  it('extends the Curve tab to the pending stroke, record readings first', () => {
+    // The tab law adds the pending lazy conversion to the vector requirement.
+    expect(dialogSource).toContain(
+      "const curveTabAvailable = engineModule === 'watercolor'\n    && (selectedVectorAnchors !== null || pendingCurve !== null);",
+    );
+    // The combined reading: the record reading wins when available; the latch
+    // supplies Spline only for the pending stroke.
+    const combined = regionOf(
+      dialogSource,
+      'const shownCurveMode: CurveModeReading = curveModeReading.available',
+      '// 261112-i6d: the Corner row reading.',
+    );
+    expect(combined).toContain(': pendingCurve !== null');
+    expect(combined).toContain("{ available: true, mixed: false, mode: pendingCurve.curveMode }");
+    expect(combined).toContain(': curveModeReading;');
+    // The row mounts, captions and lights through the combined reading only.
+    expect(dialogSource).toContain('{shownCurveMode.mixed ? (');
+    // The type import makes the combined reading total.
+    expect(dialogSource).toContain('type CurveModeReading,');
+  });
+
+  it('keeps every record-only reading and commit route untouched', () => {
+    // `selectedVectorAnchors` stays a RECORD read — the latch is not consulted.
+    const recordRead = regionOf(
+      dialogSource,
+      'const selectedVectorAnchors = selectedMutationId !== null',
+      'const curveEntry = selectedMutationId !== null',
+    );
+    expect(recordRead).toContain('bundle?.readVectorAnchors?.');
+    expect(recordRead).not.toContain('pendingCurve');
+    // The Vertex size, Corner and Vertex colour gates stay record-gated.
+    expect(dialogSource).toContain(
+      "const anchorWidthAvailable = engineModule === 'watercolor'\n    && selectedVectorAnchors !== null\n    && bundle.applyAnchorWidths !== undefined;",
+    );
+    expect(dialogSource).toContain(
+      "const cornerAvailable = engineModule === 'watercolor'\n    && selectedVectorAnchors !== null\n    && cornerReading.count > 0\n    && bundle.applyAnchorCorners !== undefined;",
+    );
+    expect(dialogSource).toContain(
+      'const anchorColorReading = engineModule === \'watercolor\' && selectedVectorAnchors !== null',
+    );
+    // No record seam and no second commit route: the shipped single call site.
+    expect(dialogSource).not.toContain('getRecordedAquarelleStroke');
+    expect(dialogSource).not.toContain('beginAquarellePathEdit');
+    expect(countOf(dialogSource, 'bundle.applyCurveMode?.(')).toBe(1);
+  });
+
+  it('enables the Curve tab and shows Spline for the pending stroke, committing Bézier once', () => {
+    enterPendingStroke(7);
+    const { bundle, applied } = paintedBundle();
+
+    const tree = renderDialogTab(bundle, 'curve');
+    // The tab exists (it was absent while the record had no anchors), and the
+    // requested Curve is the active section.
+    expect(findByTestId(tree, 'stroke-settings-tab-curve')!.props['aria-selected']).toBe(true);
+    // The row mounts from the SAME latch and lights the pending Spline.
+    expect(findByTestId(tree, 'stroke-settings-curve-mode-block')).toBeDefined();
+    const spline = findByTestId(tree, 'stroke-settings-curve-mode-option-spline');
+    const bezier = findByTestId(tree, 'stroke-settings-curve-mode-option-bezier');
+    expect(spline, 'spline option').toBeDefined();
+    expect(bezier, 'bezier option').toBeDefined();
+    expect(spline!.props['aria-pressed']).toBe(true);
+    expect(bezier!.props['aria-pressed']).toBe(false);
+    // No record reading can claim Mixed here — the pending reading is single.
+    expect(findByTestId(tree, 'stroke-settings-curve-mode-mixed')).toBeUndefined();
+
+    // Pressing the other mode routes through the ONE shipped call site; the
+    // anchorless record turns it into the shipped no-op downstream.
+    (bezier!.props.onClick as () => void)();
+    expect(applied).toEqual([{ ids: [7], mode: 'bezier' }]);
+
+    // Every record-only Vertex row stays hidden: the record has no anchors.
+    expect(findByTestId(tree, 'stroke-settings-curve-anchor-width')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-corner-block')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-anchor-color')).toBeUndefined();
+  });
+
+  it('keeps the Curve tab unavailable when the latch names a different stroke', () => {
+    setAquarelleSelectMode(true);
+    setScriptStrokeSelection([7]);
+    // The open edit targets stroke 99; the latch is real but must not leak
+    // into the stroke-7 sheet.
+    enterPathEdit('99');
+    setPendingPathEditAnchors({
+      anchors: [pendingAnchor(0.2, 0.5), pendingAnchor(0.8, 0.5)],
+      curveMode: 'spline',
+    });
+    const { bundle } = paintedBundle();
+
+    const tree = renderDialog(bundle);
+    expect(findByTestId(tree, 'stroke-settings-tab-curve')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-tab-list')!.props['aria-selected']).toBe(true);
+    expect(findByTestId(tree, 'stroke-settings-curve-mode-block')).toBeUndefined();
+  });
+
+  it('keeps the Curve tab unavailable when no pending conversion waits', () => {
+    setAquarelleSelectMode(true);
+    setScriptStrokeSelection([7]);
+    // The edit is open for the selected stroke, but nothing waits to be
+    // written — the record-only law holds.
+    enterPathEdit('7');
+    const { bundle } = paintedBundle();
+
+    const tree = renderDialog(bundle);
+    expect(findByTestId(tree, 'stroke-settings-tab-curve')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-tab-list')!.props['aria-selected']).toBe(true);
+    expect(findByTestId(tree, 'stroke-settings-curve-mode-block')).toBeUndefined();
   });
 });
