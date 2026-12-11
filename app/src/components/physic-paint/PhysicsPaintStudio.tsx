@@ -5765,7 +5765,10 @@ export function PhysicsPaintStudio() {
   // `settleDraftScript` below — the strip's OFF click, the dialog close, the
   // frame change, play and the save/export flush all join it and ACT on its
   // result. It mints no undo entry: unlike `handleRebakeScript` it never
-  // re-rolls a paint seed.
+  // re-rolls a paint seed. quick-261211-gem: a CLEAN session (nothing armed
+  // `draftPixelsDirty`) leaves through that same seam with NO recompute — the
+  // frozen sheet already IS the committed render; a dirty session still runs
+  // the full settle.
   const draftArmPromiseRef = useRef<Promise<boolean> | null>(null);
   const armDraftBase = useCallback((): Promise<boolean> => {
     // Single-flight: a double ON click must not run two base recoveries.
@@ -5820,6 +5823,18 @@ export function PhysicsPaintStudio() {
       setApplyStatus('error');
       setLastError(DRAFT_SETTLE_BUSY_MESSAGE);
       return Promise.resolve(false);
+    }
+    // quick-261211-gem: a CLEAN Draft session armed nothing, so the frozen
+    // sheet IS the committed render (KEY = CACHE) — skip the invalidate, the
+    // durable-base recovery, the sheet reset, the bake and the deferred
+    // snapshot/revision/module writes (`shouldDeferSave` never engaged). The
+    // flip runs through the ONE latch setter (the cache eye and Preview
+    // follow) and resolves true synchronously: no promise registration is
+    // needed — the single-flight join and the busy gate above already covered
+    // a concurrent settle, and a synchronous flip has no race window.
+    if (draftMode.peek() && !draftPixelsDirty.peek()) {
+      setDraftMode(false);
+      return Promise.resolve(true);
     }
     const run = (async () => {
       const playFrame = launchContextRef.current?.startFrame ?? 0;
