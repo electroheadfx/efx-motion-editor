@@ -72,9 +72,12 @@ coverage:
   - id: D2
     description: "Artist Studio UAT — Draft ON, touch nothing, Draft OFF is instant with no re-render and the frame shows the cached pixels; Draft ON + move a stroke, Draft OFF re-bakes as today and the move persists; Draft ON clean + frame navigation / track switch / play with no bake hitch; the top-bar Re-render still forces the bake"
     requirement: 261211-gem
-    verification: []
+    verification:
+      - kind: manual
+        ref: "Artist Studio UAT — approved 2026-12-11"
+        status: pass
     human_judgment: true
-    rationale: "Live visual/timing judgment on the running Studio (instant exit, cached pixels, no bake hitch) requires the artist's eyes; automated pins prove the source shape and the suites, never the felt behavior. UAT PENDING — never claimed passed."
+    rationale: "Live visual/timing judgment on the running Studio (instant exit, cached pixels, no bake hitch) required the artist's eyes; automated pins prove the source shape and the suites, never the felt behavior. UAT APPROVED (artist) 2026-12-11 — all four rows confirmed."
 
 # Metrics
 duration: 2min
@@ -155,16 +158,16 @@ None — plan executed exactly as written. (Evidence-process note only: the firs
 
 None — no external service configuration required.
 
-## UAT (PENDING — never claimed passed)
+## UAT (APPROVED — artist, 2026-12-11)
 
-- Draft ON, touch nothing, Draft OFF — instant with no re-render; the frame shows the cached pixels.
-- Draft ON, move a stroke, Draft OFF — re-bakes as today and the move persists.
-- Draft ON clean + frame navigation / track switch / play — no bake hitch.
-- Top-bar Re-render still forces the bake.
+- Draft ON, touch nothing, Draft OFF — instant with no re-render; the frame shows the cached pixels. Confirmed.
+- Draft ON, move a stroke, Draft OFF — re-bakes as today and the move persists. Confirmed.
+- Draft ON clean + frame navigation / track switch / play — no bake hitch. Confirmed.
+- Top-bar Re-render still forces the bake. Confirmed.
 
 ## Next Phase Readiness
 
-- Automated-ready: the clean exit is source-pinned and the dirty settle is regression-pinned; awaiting the artist Studio UAT above before any "done" claim.
+- Done: the clean exit is source-pinned, the dirty settle is regression-pinned, and the artist Studio UAT is approved (2026-12-11); quick closed.
 - No new surface, no schema/document/persisted change, no new signal or flag; `handleRebakeScript`, `armDraftBase`, the engine, the save/export contract and the frame-navigation law are untouched.
 
 ---
