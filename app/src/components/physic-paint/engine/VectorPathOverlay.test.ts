@@ -60,6 +60,7 @@ import {
   exitPathEdit,
   pathEditMutationId,
   resetForStudioOpen,
+  setPendingPathEditAnchors,
   setVectorAnchorSelection,
   toggleVectorAnchorSelection,
   vectorAnchorSelection,
@@ -2857,5 +2858,143 @@ describe('62-03 — the construction-view envelope in the ONE overlay', () => {
     // A real per-sample pressure always wins: the ticks never reroute the
     // envelope away from the recorded pressure band.
     expect(envelopeDOf(tree)).toBe(bandRingOf(stroke));
+  });
+});
+
+// ============================================================
+//  quick 261211-gp1 — the pending lazy conversion.
+//
+//  Entering path edit on an anchorless painted stroke is a VIEW
+//  entry: the fitted anchors wait in ONE session latch instead of
+//  being written. The overlay resolves the RECORD first and falls
+//  back to the latch only when the open target's record has no
+//  anchors, so the pending skeleton draws and edits exactly like a
+//  converted record — spine, anchors, handles, hit-testing, drags
+//  and the Delete/Backspace write all read the latch's anchors with
+//  the latch's Spline mode.
+// ============================================================
+describe('quick 261211-gp1 — the pending lazy conversion', () => {
+  const EDIT_ID = 261211;
+  const twoAnchors: readonly VectorAnchor[] = [auto(0.2, 0.5), auto(0.8, 0.5)];
+
+  /** An anchorless painted stroke: two recorded samples, no anchors. */
+  function paintedStroke(overrides: Partial<AquarelleStroke> = {}): AquarelleStroke {
+    return vectorStroke({ mutationId: EDIT_ID, anchors: undefined, ...overrides });
+  }
+
+  function overlaySource(): string {
+    return readFileSync(resolve(__dirname, './VectorPathOverlay.tsx'), 'utf8');
+  }
+
+  beforeEach(() => {
+    resetAquarelleRecordState();
+    resetForStudioOpen();
+  });
+
+  afterEach(() => {
+    exitPathEdit();
+    resetForStudioOpen();
+    resetAquarelleRecordState();
+  });
+
+  it('resolves the record first and falls back to the latch only for its missing anchors', () => {
+    const source = overlaySource();
+    const resolutionAt = source.indexOf('let editTargetMutationId: number | null = null;');
+    expect(resolutionAt).toBeGreaterThan(-1);
+    const resolutionBlock = source.slice(
+      resolutionAt,
+      source.indexOf('useEffect(() => {', resolutionAt),
+    );
+    // The record arm stays first; the pending fallback uses the latch's own
+    // anchors and the latch's mode, never the draw default.
+    expect(resolutionBlock).toContain(
+      'editTargetCurveMode = resolveAquarelleCurveMode(candidate.curveMode);',
+    );
+    expect(resolutionBlock).toContain(
+      'editTargetCurveMode = resolveAquarelleCurveMode(pendingEdit.curveMode);',
+    );
+    expect(resolutionBlock).toContain('editTargetAnchors = pendingEdit.anchors;');
+    expect(resolutionBlock).not.toContain('DEFAULT_VECTOR_PATH_CURVE_MODE');
+
+    // The draw loop: the pending target supplies the anchors only while the
+    // target's record anchors are empty and the latch names the open edit.
+    const recordedAt = source.indexOf(
+      'for (const [mutationId, stroke] of (showStructure ? recordedStrokes : [])) {',
+    );
+    expect(recordedAt).toBeGreaterThan(-1);
+    const recordedBlock = source.slice(recordedAt, source.indexOf('recorded.push(drawn);', recordedAt));
+    expect(recordedBlock).toContain('pendingTarget?.anchors');
+    expect(recordedBlock).toContain('resolveAquarelleCurveMode(stroke.curveMode)');
+    expect(recordedBlock).toContain('resolveAquarelleCurveMode(pendingTarget.curveMode)');
+    expect(recordedBlock).not.toContain('DEFAULT_VECTOR_PATH_CURVE_MODE');
+    expect(recordedBlock).not.toContain('editTargetCurveMode');
+
+    // The Delete/Backspace seam reads the same latch fallback.
+    expect(source).toContain('pendingPathEditAnchors.peek()');
+  });
+
+  it('draws the pending skeleton and drags its anchor through the one onPathEdit seam', () => {
+    enterPathEdit(String(EDIT_ID));
+    setPendingPathEditAnchors({ anchors: twoAnchors, curveMode: 'spline' });
+    const onPathEdit = vi.fn();
+    const tree = render(VectorPathOverlay(propsWith([[EDIT_ID, paintedStroke()]], { onPathEdit })));
+    expect(tree, 'the pending skeleton renders from the latch').not.toBeNull();
+    const root = tree as TestVNode;
+    const surface = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: WIDTH, height: HEIGHT }),
+      setPointerCapture: vi.fn(),
+      releasePointerCapture: vi.fn(),
+      hasPointerCapture: vi.fn((): boolean => true),
+    };
+    // 62-UAT select-then-move: the first press selects; the second drags.
+    press(root, clickAt(0.2, 0.5, { currentTarget: surface, pointerId: 1 }));
+    press(root, clickAt(0.2, 0.5, { currentTarget: surface, pointerId: 1 }));
+    expect(surface.setPointerCapture).toHaveBeenCalledTimes(1);
+    expect(vectorPathEditDrag.peek(), 'the drag preview rides the signal').not.toBeNull();
+
+    (root.props['onPointerMove'] as (e: unknown) => void)(
+      clickAt(0.3, 0.6, { currentTarget: surface, pointerId: 1 }),
+    );
+    (root.props['onPointerUp'] as (e: unknown) => void)(
+      clickAt(0.3, 0.6, { currentTarget: surface, pointerId: 1 }),
+    );
+
+    expect(onPathEdit).toHaveBeenCalledTimes(1);
+    const [mutationId, next] = onPathEdit.mock.calls[0] as [number, readonly VectorAnchor[]];
+    expect(mutationId).toBe(EDIT_ID);
+    expect(next[0]!.x).toBeCloseTo(0.3, 6);
+    expect(next[0]!.y).toBeCloseTo(0.6, 6);
+    expect(next[1]).toEqual(twoAnchors[1]);
+  });
+
+  it('deletes a pending anchor through the latch and clears the selection', () => {
+    enterPathEdit(String(EDIT_ID));
+    setPendingPathEditAnchors({ anchors: twoAnchors, curveMode: 'spline' });
+    setVectorAnchorSelection([0]);
+    const onPathEdit = vi.fn();
+
+    handleVectorPathEditKey(
+      { key: 'Delete' },
+      { getRecordedStrokes: () => new Map([[EDIT_ID, paintedStroke()]]), onPathEdit },
+    );
+
+    expect(onPathEdit).toHaveBeenCalledTimes(1);
+    const [mutationId, next] = onPathEdit.mock.calls[0] as [number, readonly VectorAnchor[]];
+    expect(mutationId).toBe(EDIT_ID);
+    expect(next).toEqual([twoAnchors[1]]);
+    expect(vectorAnchorSelection.peek()).toEqual([]);
+  });
+
+  it('keeps the no-latch anchorless law: nothing draws and Delete writes nothing', () => {
+    enterPathEdit(String(EDIT_ID));
+    expect(VectorPathOverlay(propsWith([[EDIT_ID, paintedStroke()]]))).toBeNull();
+
+    setVectorAnchorSelection([0]);
+    const onPathEdit = vi.fn();
+    handleVectorPathEditKey(
+      { key: 'Delete' },
+      { getRecordedStrokes: () => new Map([[EDIT_ID, paintedStroke()]]), onPathEdit },
+    );
+    expect(onPathEdit).not.toHaveBeenCalled();
   });
 });

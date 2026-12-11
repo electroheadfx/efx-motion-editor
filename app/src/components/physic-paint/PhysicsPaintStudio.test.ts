@@ -7029,7 +7029,11 @@ describe('62-02 painted-curve entry and conversion admission in the Studio', () 
     expect(read).not.toContain('.value');
   });
 
-  it('converts on entry: arm, re-read, fit, await the ONE writer, then open the latch', () => {
+  // quick 261211-gp1 (D-gp1-01): the entry is now a pure VIEW entry — arm,
+  // re-read, fit + simplify, store the pending conversion in the ONE session
+  // latch, open. Nothing is written, baked, dirtied or recorded; an open then
+  // close leaves the record byte-identical in both Draft and Live.
+  it('quick 261211-gp1 — enters path edit write-free: arm, re-read, fit, store the pending conversion, open', () => {
     const enter = regionOf(studio, ENTER_START, COMMIT_START);
     // The entry refuses a missing or non-painted stroke before any work.
     expect(enter).toContain(
@@ -7042,24 +7046,46 @@ describe('62-02 painted-curve entry and conversion admission in the Studio', () 
     const fitAt = enter.indexOf('const fitted = simplifyVectorPathAnchors(');
     expect(fitAt, 'the conversion simplifies the fitted anchors').toBeGreaterThan(-1);
     expect(enter.indexOf('fitVectorPathAnchors(liveStroke.points)')).toBeGreaterThan(fitAt);
-    const refAt = enter.indexOf('const commit = aquarellePathEditCommitRef.current;');
-    const writeAt = enter.indexOf('const editId = await commit(ids[0]!, fitted);');
+    const storeAt = enter.indexOf('vectorPathSession.setPendingPathEditAnchors({');
     const latchAt = enter.indexOf('vectorPathSession.enterPathEdit(String(ids[0]!));');
     expect(armAt, 'the base arm is awaited FIRST').toBeGreaterThan(-1);
     expect(rereadAt, 'the record is re-read after the await (WR-03)').toBeGreaterThan(armAt);
     expect(fitAt, 'the fit reads the RE-READ stroke samples').toBeGreaterThan(rereadAt);
-    expect(refAt, 'the writer is reached through the shipped ref').toBeGreaterThan(fitAt);
-    expect(writeAt, 'the ONE conversion write is awaited').toBeGreaterThan(refAt);
-    expect(latchAt, 'the latch opens ONLY after the write resolves').toBeGreaterThan(writeAt);
-    expect(enter).toContain('return true;');
+    expect(storeAt, 'the pending conversion is stored in the ONE session latch').toBeGreaterThan(fitAt);
+    expect(latchAt, 'the latch opens AFTER the pending conversion is stored').toBeGreaterThan(storeAt);
+    expect(enter.indexOf('return true;', latchAt)).toBeGreaterThan(latchAt);
+    // The store carries the fitted anchors and the mode the first write mints.
+    const store = regionOf(
+      enter,
+      'vectorPathSession.setPendingPathEditAnchors({',
+      '}',
+    );
+    expect(store).toContain('anchors: fitted,');
+    expect(store).toContain('curveMode: DEFAULT_VECTOR_PATH_CURVE_MODE,');
+    // View-only: no writer ref, no await, no begin, no bake, no ledger entry,
+    // no dirty mark, no Draft mode write in the entry region.
+    for (const forbidden of [
+      'aquarellePathEditCommitRef.current',
+      'await commit(',
+      'beginAquarellePathEdit(',
+      'runAquarelleScriptRebake(',
+      'recordAquarelleScriptEdit(',
+      'setDraftPixelsDirty(',
+      'setDraftMode',
+    ]) {
+      expect(enter, `the entry must not contain ${forbidden}`).not.toContain(forbidden);
+    }
+    // Exactly ONE session open.
+    expect(enter.split('vectorPathSession.enterPathEdit(').length - 1).toBe(1);
     // A refused arm fails closed: fixed copy through the shipped capsule and
-    // nothing fitted, converted or opened.
+    // nothing fitted, stored or opened.
     const refusal = enter.slice(enter.indexOf('if (!armed) {'), rereadAt);
     expect(refusal).toContain('setApplyMessage(DRAFT_ARM_REFUSAL_MESSAGE);');
     expect(refusal).toContain("setApplyStatus('error');");
     expect(refusal).toContain('return false;');
     expect(refusal).not.toContain('fitVectorPathAnchors');
     expect(refusal).not.toContain('enterPathEdit');
+    expect(refusal).not.toContain('setPendingPathEditAnchors');
     // A concurrent conversion ends this entry silently: the re-read verdict
     // must still be `painted` before anything is fitted.
     expect(enter).toContain(
@@ -7067,39 +7093,58 @@ describe('62-02 painted-curve entry and conversion admission in the Studio', () 
     );
   });
 
-  it('fails closed on the shipped copy and opens no latch when the conversion does not resolve', () => {
+  it('quick 261211-gp1 — the refusals keep their shipped copy and never store the latch or open the session', () => {
     const enter = regionOf(studio, ENTER_START, COMMIT_START);
     // Fewer than two fitted anchors: the shipped disabled reason, never an
-    // invented line.
+    // invented line — and neither the latch store nor the session opens.
     const degenerate = regionOf(
       enter,
       'if (fitted.length < 2) {',
-      'const commit = aquarellePathEditCommitRef.current;',
+      'vectorPathSession.setPendingPathEditAnchors({',
     );
     expect(degenerate).toContain('setApplyMessage(PATH_EDIT_DEGENERATE_DISABLED_REASON);');
     expect(degenerate).toContain("setApplyStatus('error');");
     expect(degenerate).toContain('setLastError(PATH_EDIT_DEGENERATE_DISABLED_REASON);');
     expect(degenerate).toContain('return false;');
     expect(degenerate).not.toContain('enterPathEdit');
-    // A not-yet-assigned writer opens nothing and publishes nothing.
-    expect(enter).toContain('if (commit === null) return false;');
-    // A null edit id publishes the shipped rejection ONLY when the writer does
-    // not own a more specific failure copy — and never opens the latch.
-    const nullId = regionOf(enter, 'if (editId === null) {', 'return true;');
-    expect(nullId).toContain('if (!scriptApplyRefusalOwnedRef.current) {');
-    expect(nullId).toContain('setApplyMessage(VECTOR_PATH_REJECTION_MESSAGE);');
-    expect(nullId).toContain("setApplyStatus('error');");
-    expect(nullId).toContain('setLastError(VECTOR_PATH_REJECTION_MESSAGE);');
-    expect(nullId).toContain('return false;');
-    // The ONE latch write sits AFTER the null-id refusal.
-    expect(enter.split('vectorPathSession.enterPathEdit(').length - 1).toBe(1);
-    expect(enter.indexOf('vectorPathSession.enterPathEdit(')).toBeGreaterThan(
-      enter.indexOf('if (editId === null) {'),
-    );
+    expect(degenerate).not.toContain('setPendingPathEditAnchors');
+    // The eager writer read and its null-id refusal are gone with the eager
+    // conversion: the session opens unconditionally after the latch store.
+    expect(enter).not.toContain('if (commit === null) return false;');
+    expect(enter).not.toContain('if (editId === null) {');
     // The deps list names the stable arm and the three catalog writers.
     expect(enter).toContain(
       '}, [armDraftBase, setApplyMessage, setApplyStatus, setLastError]);',
     );
+  });
+
+  // quick 261211-gp1 (D-gp1-04): the first real gesture still goes through the
+  // shipped ONE commit unchanged; the only addition is the latch clear after a
+  // non-null edit id — a refused write keeps the latch for a retry gesture.
+  it('quick 261211-gp1 — clears the pending latch after the first write resolves an edit id', () => {
+    const commit = regionOf(
+      studio,
+      COMMIT_START,
+      'aquarellePathEditCommitRef.current = commitAquarelleVectorPathEdit;',
+    );
+    const beginAt = commit.indexOf('beginAquarellePathEdit(');
+    const nullReturnAt = commit.indexOf('if (editId === null) return null;');
+    const clearAt = commit.indexOf('vectorPathSession.setPendingPathEditAnchors(null);');
+    const draftAt = commit.indexOf('if (draft) {');
+    expect(beginAt).toBeGreaterThan(-1);
+    expect(nullReturnAt).toBeGreaterThan(beginAt);
+    expect(clearAt, 'the latch clears only after a resolved edit id').toBeGreaterThan(nullReturnAt);
+    expect(clearAt, 'the latch clears before the Draft/Live branch').toBeLessThan(draftAt);
+    // The shipped conversion laws and bake/Draft ordering stay byte-identical.
+    expect(commit).toContain(
+      'const converting = (getRecordedAquarelleStroke(mutationId)?.anchors?.length ?? 0) === 0;',
+    );
+    expect(commit).toContain(
+      'converting ? { curveMode: DEFAULT_VECTOR_PATH_CURVE_MODE } : undefined,',
+    );
+    expect(commit.split('beginPathEditApply(').length - 1).toBe(1);
+    expect(commit.split('runAquarelleScriptRebake(').length - 1).toBe(1);
+    expect(commit.split('recordAquarelleScriptEdit(').length - 1).toBe(2);
   });
 
   it('wires both members into the bundle body and its memo dependency list', () => {
