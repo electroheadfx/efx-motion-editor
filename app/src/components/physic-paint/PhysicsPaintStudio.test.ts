@@ -6037,6 +6037,92 @@ describe('quick 261101-o2m — Draft mode session seam', () => {
   });
 });
 
+// quick-261211-gem: a Draft ON -> OFF cycle with nothing edited must SKIP the
+// recompute — the frozen sheet already IS the committed render (KEY = CACHE).
+// The settle leaves through the SAME seam, flips Draft OFF via the ONE latch
+// setter and resolves true; a dirty Draft keeps the full settle byte-identical.
+describe('quick 261211-gem — the clean Draft exit skips the recompute', () => {
+  function regionOf(source: string, startMarker: string, endMarker: string): string {
+    const start = source.indexOf(startMarker);
+    expect(start, `missing start marker: ${startMarker}`).toBeGreaterThan(-1);
+    const end = source.indexOf(endMarker, start + startMarker.length);
+    expect(end, `missing end marker: ${endMarker}`).toBeGreaterThan(start);
+    return source.slice(start, end);
+  }
+
+  it('leaves a clean Draft through the ONE setter with no recompute and no deferred writes', () => {
+    const seam = regionOf(studio, 'const settleDraftScript = useCallback', 'const navigateToSyncedPhysicalFrame');
+    const guardAt = seam.indexOf('if (draftMode.peek() && !draftPixelsDirty.peek()) {');
+    expect(guardAt, 'the clean Draft guard is missing from the settle').toBeGreaterThan(-1);
+    const branch = seam.slice(guardAt, seam.indexOf('\n    }', guardAt));
+    // The flip runs through the ONE latch setter and the exit resolves true.
+    expect(branch).toContain('setDraftMode(false);');
+    expect(branch).toContain('return Promise.resolve(true);');
+    // No recompute, no durable-base recovery, no sheet reset, no bake…
+    expect(branch).not.toContain('invalidateLivePixels');
+    expect(branch).not.toContain('ensureAquarelleDurableBaseRef');
+    expect(branch).not.toContain('aquarelleResetSheetRef');
+    expect(branch).not.toContain('applyAquarelleTimeline');
+    // …no deferred snapshot/revision/module write…
+    expect(branch).not.toContain('studioScriptSnapshot.markDirty');
+    expect(branch).not.toContain('notifySourceRevision');
+    expect(branch).not.toContain('applyFrameModuleState');
+    // …and no second memory: the dirty flag is never written here.
+    expect(branch).not.toContain('setDraftPixelsDirty');
+    expect(branch).not.toContain('buildRotoScriptApplyRefusalMessage');
+    // The ONE setter owns the cache eye and Preview — never raw writes.
+    expect(branch).not.toContain('draftMode.value');
+    expect(branch).not.toContain('setFrozenCacheVisible');
+    expect(branch).not.toContain('setStrokeSizePreview');
+  });
+
+  it('orders the clean exit after the join and the busy gate, before the full settle', () => {
+    const seam = regionOf(studio, 'const settleDraftScript = useCallback', 'const navigateToSyncedPhysicalFrame');
+    const offCleanAt = seam.indexOf('if (!draftMode.peek() && !draftPixelsDirty.peek()) return Promise.resolve(true);');
+    const joinAt = seam.indexOf('if (draftSettlePromiseRef.current) return draftSettlePromiseRef.current;');
+    const busyAt = seam.indexOf('isAquarelleScriptEditInFlight()');
+    const cleanAt = seam.indexOf('if (draftMode.peek() && !draftPixelsDirty.peek()) {');
+    const runAt = seam.indexOf('const run = (async () => {');
+    const invalidateAt = seam.indexOf('rotoPersistence.invalidateLivePixels(playFrame);');
+    expect(offCleanAt, 'the OFF+clean no-op is the first term').toBeGreaterThan(-1);
+    expect(joinAt, 'the single-flight join follows the no-op').toBeGreaterThan(offCleanAt);
+    expect(busyAt, 'the busy gate follows the join').toBeGreaterThan(joinAt);
+    expect(cleanAt, 'the clean Draft exit follows the busy gate').toBeGreaterThan(busyAt);
+    expect(runAt, 'the full settle follows the clean exit').toBeGreaterThan(cleanAt);
+    expect(invalidateAt, 'the recompute stays inside the full settle').toBeGreaterThan(runAt);
+    // Joining an in-flight settle is unchanged: the run registers and clears.
+    expect(seam).toContain('draftSettlePromiseRef.current = run;');
+    expect(seam).toContain('draftSettlePromiseRef.current = null;');
+  });
+
+  it('keeps the dirty settle byte-identical: the nine-step leave order is untouched', () => {
+    const seam = regionOf(studio, 'const settleDraftScript = useCallback', 'const navigateToSyncedPhysicalFrame');
+    const runAt = seam.indexOf('const run = (async () => {');
+    expect(runAt, 'the full settle run is gone').toBeGreaterThan(-1);
+    const run = seam.slice(runAt);
+    const inval = run.indexOf('rotoPersistence.invalidateLivePixels(playFrame);');
+    const ensure = run.indexOf('await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const reset = run.indexOf('aquarelleResetSheetRef.current?.();');
+    const apply = run.indexOf('await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(playFrame));');
+    const dirty = run.indexOf('setDraftPixelsDirty(false);');
+    const leave = run.indexOf('setDraftMode(false);');
+    const mark = run.indexOf('studioScriptSnapshot.markDirty();');
+    const notify = run.indexOf('rotoScript.notifySourceRevision();');
+    const moduleState = run.indexOf('applyFrameModuleState(playFrame);');
+    expect(inval, 'invalidate first').toBeGreaterThan(-1);
+    expect(ensure, 'base recovery second').toBeGreaterThan(inval);
+    expect(reset, 'sheet reset third').toBeGreaterThan(ensure);
+    expect(apply, 'the bake fourth').toBeGreaterThan(reset);
+    expect(dirty, 'dirty clears after the bake').toBeGreaterThan(apply);
+    expect(leave, 'Draft flips after the dirty clear').toBeGreaterThan(dirty);
+    expect(mark, 'the deferred snapshot write re-arms').toBeGreaterThan(leave);
+    expect(notify, 'the source revision publishes').toBeGreaterThan(mark);
+    expect(moduleState, 'the module state refreshes').toBeGreaterThan(notify);
+    // The dirty flag is the sole discriminator — every Draft-path edit arms it.
+    expect(seam).toContain('if (draftMode.peek() && !draftPixelsDirty.peek()) {');
+  });
+});
+
 // 261101-o2m Task 2: every remaining edit path commits under Draft and skips
 // only the reset/apply tail, undo/redo gates only its pixel ports, and the
 // cache eye is a display-only class on the still-mounted cached-base canvas.
