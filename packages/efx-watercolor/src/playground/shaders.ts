@@ -1289,6 +1289,16 @@ float tipMask(vec2 uv){
   float u = along * 0.5 + 0.5;
   float v = acrossX * 0.5 + 0.5;
   if (v < 0.0 || v > 1.0) return 0.0;
+  // Foreshortening (2026-12-11): every dab stamps the comb at full width in
+  // its own stroke frame, so through a high-rotation apex the union of the
+  // rotated combs leaves the outer lanes uncovered — a radial fan of hairs
+  // outside the stroke band. The across span narrows toward the centerline by
+  // the turn angle over one brush radius (|uTipCurvature| * uRadius), which
+  // the stroke frame already carries: identity at zero turn (0.5 is the
+  // shipped v ∈ [0, 1] domain), never widens, and the tip foreshortens toward
+  // the extreme angle instead of fanning.
+  float span = 0.5 / (1.0 + abs(uTipCurvature) * uRadius);
+  if (abs(v - 0.5) > span) return 0.0;
   // LOD 0: the porous alpha must survive (no mip pre-averaging). The mask is
   // stored image-order top-down and uploaded row-flipped, so the image's TOP
   // sits at t = 1: the along arc walks the image top-to-bottom and V walks
