@@ -18,12 +18,18 @@
 //  the turn angle over one brush radius, the artist's "extreme angle".
 //
 //  The law pinned here (the fix this test gates):
-//  the STUDY arm narrows the across span toward the stroke centerline,
-//  span = 0.5 / (1 + |uTipCurvature| * uRadius), and culls |v - 0.5| > span
+//  BOTH arms of the SURFACE gather narrow the across span toward the stroke
+//  centerline, span = 0.5 / (1 + |uTipCurvature| * uRadius), and culls
+//  |v - 0.5| > span of the corrected across AND of the raw world across
 //  before the mask read. Identity at zero curvature (span = 0.5 is the
 //  shipped v ∈ [0, 1] domain); no new uniform, no tunable constant; the
-//  non-study gather arms stay byte-identical; the pinned tipHeading
-//  constants are NOT retuned.
+//  NEUTRAL gather stays byte-identical; the pinned tipHeading constants are
+//  NOT retuned.
+//
+//  v6 recurrence (2026-12-11 live UAT, tip-fan-apex-returns): the failing
+//  strokes were an IMPORTED tip on bristle-solid — the surface gather's
+//  non-study arm, which carried no span at all. The span moved there too:
+//  one formula, both arms, one law.
 //
 //  Source-pin style (vitest has no WebGL2): the look is the artist's Studio
 //  UAT row, the headless-Chrome probes carry the before/after crops.
@@ -56,11 +62,28 @@ function tipMaskBody(gather: string, endAnchor: string): string {
 }
 
 const SURFACE_END = 'return smoothstep(uTipAlphaLo, uTipAlphaHi, t);'
+const NONSTUDY_END = 'return smoothstep(th, th + 0.5, t2);'
 const SPAN_LINE = 'float span = 0.5 / (1.0 + abs(uTipCurvature) * uRadius);'
 const SPAN_CULL = 'if (abs(v - 0.5) > span) return 0.0;'
+// 2026-12-11 recurrence (tip-fan-apex-returns): the corrected across alone
+// cannot bound the tip's WORLD width through an apex — the curvature
+// correction shifts the admitted band by up to (|κ|·r)/2 at the chip's along
+// ends, so at a sharp reversal the outer lanes still reach the dab's rim and
+// the union of the rotated dabs leaves a fan of straight hairs outside the
+// stroke band. The SAME span bounds the raw across (qs.x) as well.
+const WORLD_V_LINE = 'float vw = qs.x * 0.5 + 0.5;'
+const WORLD_CULL = 'if (abs(vw - 0.5) > span) return 0.0;'
 
-describe('the study tip foreshortens toward the extreme angle (2026-12-11)', () => {
+describe('the surface tip foreshortens toward the extreme angle (2026-12-11)', () => {
   const surface = () => tipMaskBody(BRISTLE_GATHER_SURFACE, SURFACE_END)
+  // The non-study arm of the SAME surface gather — every imported / Wootha
+  // chip on a surface response, the arm the v6 recurrence failed on.
+  const nonStudy = () => {
+    const whole = tipMaskBody(BRISTLE_GATHER_SURFACE, NONSTUDY_END)
+    const studyEnd = whole.indexOf(SURFACE_END)
+    expect(studyEnd, 'the study arm must close before the non-study arm').toBeGreaterThanOrEqual(0)
+    return whole.slice(studyEnd)
+  }
 
   it('bounds the across span by the turn angle over one radius', () => {
     expectContains(surface(), SPAN_LINE)
@@ -100,7 +123,58 @@ describe('the study tip foreshortens toward the extreme angle (2026-12-11)', () 
     expect(span(TIP_CURVATURE_MAX_RADII)).toBeCloseTo(1 / 6, 12)
   })
 
-  it('leaves the non-study gather arm byte-identical', () => {
+  it('bounds the raw across by the same span so the world width foreshortens (2026-12-11 recurrence)', () => {
+    const body = surface()
+    expectContains(body, WORLD_V_LINE)
+    expectContains(body, WORLD_CULL)
+    const spanIndex = body.indexOf(SPAN_LINE)
+    const worldVIndex = body.indexOf(WORLD_V_LINE)
+    const worldCullIndex = body.indexOf(WORLD_CULL)
+    const readIndex = body.indexOf('float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;')
+    expect(worldVIndex, 'the raw-across mapping must exist').toBeGreaterThan(spanIndex)
+    expect(worldCullIndex, 'the raw-across cull must follow its mapping').toBeGreaterThan(worldVIndex)
+    expect(readIndex, 'the mask read must follow the raw-across cull').toBeGreaterThan(worldCullIndex)
+    // Identity at zero turn: |qs.x| <= 1 is the shipped shipped radius-normalized
+    // across domain, i.e. 2 * span(0) = 1. The world cull only ever shrinks.
+    expect(2 * (0.5 / (1 + 0))).toBe(1)
+    for (const kr of [0, 0.5, 1, 2]) expect(1 / (1 + kr)).toBeLessThanOrEqual(1)
+    // No new uniform: the cull reads qs.x and the already-bound span only.
+    const worldLine = body.slice(worldVIndex, worldVIndex + WORLD_V_LINE.length)
+    expect(worldLine.includes('qs.x')).toBe(true)
+    expectNotContains(body, 'uTipWorldSpan')
+  })
+
+  it('applies the SAME span to the non-study surface arm (v6 recurrence)', () => {
+    const arm = nonStudy()
+    expectContains(arm, SPAN_LINE)
+    expectContains(arm, SPAN_CULL)
+    expectContains(arm, WORLD_V_LINE)
+    expectContains(arm, WORLD_CULL)
+    const vIndex = arm.indexOf('float v = acrossX * 0.5 + 0.5;')
+    const spanIndex = arm.indexOf(SPAN_LINE)
+    const cullIndex = arm.indexOf(SPAN_CULL)
+    const worldVIndex = arm.indexOf(WORLD_V_LINE)
+    const worldCullIndex = arm.indexOf(WORLD_CULL)
+    const readIndex = arm.indexOf('float t = tipTap(v, fract(u), sj);')
+    expect(vIndex, 'the v mapping must precede the span bound').toBeGreaterThanOrEqual(0)
+    expect(spanIndex, 'the span line must follow the v mapping').toBeGreaterThan(vIndex)
+    expect(cullIndex, 'the corrected-across cull must follow the span').toBeGreaterThan(spanIndex)
+    expect(worldVIndex, 'the raw-across mapping must exist').toBeGreaterThan(cullIndex)
+    expect(worldCullIndex, 'the raw-across cull must follow its mapping').toBeGreaterThan(worldVIndex)
+    expect(readIndex, 'the mask read must follow both culls').toBeGreaterThan(worldCullIndex)
+  })
+
+  it('carries ONE span formula across the surface gather’s two tip arms', () => {
+    const whole = tipMaskBody(BRISTLE_GATHER_SURFACE, NONSTUDY_END)
+    // One formula, both arms — the exact study-arm text, not a variant.
+    expect(whole.split(SPAN_LINE).length - 1).toBe(2)
+    expect(whole.split(SPAN_CULL).length - 1).toBe(2)
+    expect(whole.split(WORLD_V_LINE).length - 1).toBe(2)
+    expect(whole.split(WORLD_CULL).length - 1).toBe(2)
+    expectNotContains(whole, 'uTipWorldSpan')
+  })
+
+  it('leaves the NEUTRAL gather arm byte-identical', () => {
     // The neutral permutation keeps the shipped tipMask (anchored + dab
     // space): no study arm, no span bound.
     const neutral = tipMaskBody(BRISTLE_GATHER_NEUTRAL, 'return smoothstep(th, th + 0.5, t);')

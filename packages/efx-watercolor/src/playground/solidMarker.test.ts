@@ -1116,7 +1116,10 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // quick 261209-hck: the two routing counts are independent — the
     // `is` of `isBristleResponse` is not contiguous inside
     // `isSurfaceBristleResponse`, so the surface sites never count twice.
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the six surface gates [HEAD=0 EXPECT==6]').toBe(6)
+    // quick 261211 (tip-fan-apex-returns): the SEVENTH site is the look-ahead
+    // hold gate — it must stay surface-strict (Pen 1B never holds), so it uses
+    // the same predicate rather than a looser one.
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the seven surface gates [HEAD=0 EXPECT==7]').toBe(7)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced

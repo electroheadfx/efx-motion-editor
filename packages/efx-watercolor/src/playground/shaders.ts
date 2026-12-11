@@ -1240,12 +1240,13 @@ uniform float uTipMotionBlur; // Motion blur row, 0..1000: scales the stroke lay
   // analytic curvature correction), LOD 0, the upright texel mapping (V
   // drives the mask's X, the along arc its Y) and the study contact
   // threshold. Every OTHER bound tip — a Wootha footprint, a machine-library
-  // import — takes the SHIPPED dab-space footprint law byte-identically: the
-  // whole chip over the dab, oriented by the dab's uAxis (the 'follow'
-  // rotation turns it with the stroke direction) and re-thresholded by the
-  // brush's roughness like every textured brush. That is what makes a picked
-  // Wootha chip paint its whole profile across the brush instead of a
-  // stretched slice of it.
+  // import — samples the SAME stroke-anchored cumulative arc in the chip's
+  // strip orientation (2026-12-08, the curve fix; this comment's older
+  // dab-space claim was stale), and since the 2026-12-11 v6 recurrence it
+  // carries the SAME turn-angle span as the study arm — one formula, both
+  // arms; the artist's failing strokes were an imported chip on this arm.
+  // It keeps its own rows (Blur / Sampling, the recorded rotation) and its
+  // roughness re-threshold.
   const STUDY_TIP_MASK_PATTERN = /float tipMask\(vec2 uv\)\{[\s\S]*?\n\}/;
   const STUDY_TIP_MASK = `// 2026-12-08 (UAT): one upright texel read for every non-study tip — the
 // chip keeps its strip orientation (x = across the stroke, y = the arc) and
@@ -1299,6 +1300,16 @@ float tipMask(vec2 uv){
   // the extreme angle instead of fanning.
   float span = 0.5 / (1.0 + abs(uTipCurvature) * uRadius);
   if (abs(v - 0.5) > span) return 0.0;
+  // The corrected across alone cannot bound the tip's WORLD width through an
+  // apex (2026-12-11 recurrence): the curvature correction shifts the admitted
+  // band by up to (|κ|·r)/2 at the chip's along ends, so at a sharp reversal
+  // the outer lanes still reach the dab's rim and the union of the rotated
+  // dabs leaves a fan of straight hairs outside the stroke band. The same
+  // turn-angle span bounds the raw across too — the tip's own width
+  // foreshortens toward the extreme angle; identity at zero turn (span 0.5
+  // covers the shipped radius-normalized across qs.x ∈ [-1, 1]).
+  float vw = qs.x * 0.5 + 0.5;
+  if (abs(vw - 0.5) > span) return 0.0;
   // LOD 0: the porous alpha must survive (no mip pre-averaging). The mask is
   // stored image-order top-down and uploaded row-flipped, so the image's TOP
   // sits at t = 1: the along arc walks the image top-to-bottom and V walks
@@ -1339,6 +1350,19 @@ float tipMask(vec2 uv){
   float u = (alongPx / hw) * 0.5 + 0.5;
   float v = acrossX * 0.5 + 0.5;
   if (v < 0.0 || v > 1.0) return 0.0;
+  // Foreshortening (2026-12-11, the v6 recurrence): the SAME span the study
+  // arm carries — every surface-response tip stamps the full comb in its own
+  // stroke frame, so through a high-rotation apex the outer lanes survive as
+  // a radial fan outside the stroke band (the artist's failing strokes were
+  // an imported chip HERE, on the non-study arm). One formula, both arms;
+  // identity at zero turn (0.5 is the shipped v ∈ [0, 1] domain), never
+  // widens, no new uniform. The raw across is bounded too: the curvature
+  // correction alone shifts the admitted band by up to (|κ|·r)/2 at the
+  // chip's along ends, which reaches the dab's rim on a reversal.
+  float span = 0.5 / (1.0 + abs(uTipCurvature) * uRadius);
+  if (abs(v - 0.5) > span) return 0.0;
+  float vw = qs.x * 0.5 + 0.5;
+  if (abs(vw - 0.5) > span) return 0.0;
   float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
   float e1 = fract(e0 * 63.7264 + 0.37);
   vec2 sj = (vec2(e0, e1) - 0.5) * uJitter;

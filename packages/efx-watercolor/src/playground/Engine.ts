@@ -422,6 +422,50 @@ const BRISTLE_BODY_ALPHA_FLOOR = 0.5;
 // deposit — and it rides the same queued-sample law as `w`.
 interface Sample { x: number; y: number; p: number; t: number; tx: number; ty: number; w: number; pig?: Pigment }
 
+/**
+ * quick 261211 (tip-fan-apex-returns, artist decision 2026-12-11): one dab
+ * held by the look-ahead stamp buffer. Every stamp input a later sample can
+ * move is snapshotted at queue time, so the delayed stamp is byte-identical
+ * to an immediate one except for the tip frame it deliberately adopts at
+ * flush time (the one heading law, evaluated a moment later).
+ */
+interface HeldDab {
+  x: number; y: number;
+  pr: number;
+  vx: number; vy: number;
+  widthFactor: number;
+  colorFraction: number;
+  amountScale: number;
+  travelled: number;
+  speed: number;
+  sizePr: number;
+  dx: number; dy: number;
+  azimuth: number | null;
+  pigFrom: Pigment | null;
+  pigTo: Pigment | null;
+  // quick 261211 v3/v6: the ONE heading law's state at queue time — the ANGLE
+  // and the CURVATURE this dab would have stamped with in place. A flush with
+  // no corner re-applies both, so the delay alone never changes the frame:
+  // the v6.1 probe disproved the flush-time curvature read (it spread the
+  // apex's turn onto trailing-angle dabs and multiplied the artist's S-wave
+  // fan), and the analytic read already foreshortens moderate bends. The
+  // CORNER adoption is the one anticipation: at a clamp-saturating crossing
+  // the whole held footprint adopts the crossing frame (rewritten in place —
+  // see `sealed`).
+  frameAngle: number;
+  frameK: number;
+  // 2026-12-11 resume session: set when a clamp-saturating crossing committed
+  // this dab to the crossing frame. Once sealed, a LATER crossing never
+  // rewrites it — it stamps exactly as the old one-tick corner burst would
+  // have stamped it, just drained at its own age. The commit is what keeps
+  // the pipeline fed (no post-corner freeze) without changing the settled
+  // per-dab frame assignment.
+  sealed?: boolean;
+  // The dab's own footprint radius: how far the stroke may travel while this
+  // dab waits. Bounds the delay to one footprint (the fan's reach).
+  holdArc: number;
+}
+
 interface Stroke {
   pointerId: number;
   pointerType: string;
@@ -461,6 +505,11 @@ interface Stroke {
   // so the live stroke, the bake replay and a re-render agree.
   tipHeading: TravelHeadingState;
   tipStableCurvature: number;
+  // quick 261211 (tip-fan-apex-returns): the look-ahead stamp buffer — the
+  // dabs of each trace's last footprint held back for the next path points,
+  // then stamped with the frame the turn brought. Live pointer strokes on the
+  // study tip arm only; absent everywhere else (scripted records, replay).
+  heldDabs?: HeldDab[];
 }
 
 /** 61-04 / T-61-11: bound a scripted width factor and default a bad one. */
@@ -3685,6 +3734,9 @@ export class WatercolorEngine {
     // stamped only when the stroke actually ends.
     if (s.started && !s.ending && !s.moved && !caughtUp) {
       this.trace(s, s.cx, s.cy, s.cx, s.cy, s.pr, 0, 0);
+      // quick 261211: a REST is not a hold point — the look-ahead buffer
+      // flushes so a paused stroke still reaches the pointer, uncapped.
+      this.flushHeldDabs(s, 'all');
     }
     // The END keeps its capped impression — also when a rest catch-up already
     // caught the curve up here (a bristle stroke that has moved): a pause
@@ -3711,6 +3763,10 @@ export class WatercolorEngine {
       this.stampScripted(s, s.x, s.y, this.pressureOf(s, -1), 0, 0, 0, dt, this.widthFactorAt(s, 1), 1);
     }
     if (s.ending) {
+      // quick 261211: stamp any held tail before the layer commits — nothing
+      // may be left unpainted when the stroke ends (covers the ending path
+      // where no end-cap trace ran).
+      this.flushHeldDabs(s, 'all');
       // 261125-kvl: commit BEFORE the stroke is dropped — one merge inside the
       // stroke's own undo step, after the end-cap dab above.
       this.commitLayer(s);
@@ -3738,6 +3794,153 @@ export class WatercolorEngine {
     return heading;
   }
 
+  /** quick 261211: the stroke's held-dab queue, created on demand (a
+   *  hand-built stroke or a scripted literal never allocates one). */
+  private heldDabsOf(s: Stroke): HeldDab[] {
+    let queue = s.heldDabs;
+    if (!queue) {
+      queue = [];
+      s.heldDabs = queue;
+    }
+    return queue;
+  }
+
+  /** quick 261211: hold one trace-tail dab for the next path points. */
+  private queueHeldDab(
+    s: Stroke,
+    x: number, y: number, pr: number, vx: number, vy: number,
+    widthFactor: number, colorFraction: number, amountScale: number,
+    holdArc: number,
+  ): void {
+    // v3/v6: snapshot the FRAME this dab would stamp with in place — the
+    // trace just set it (`setTipFrame`); the NaN mirror keeps a hand-built
+    // stroke safe the same way `eachDab`'s fallback does. Both the angle and
+    // the curvature ride the snapshot (v6.1): a rolled flush re-applies the
+    // law's own read at the dab's position, so the delay changes timing only.
+    const heading = this.stableTipHeading(s);
+    let frameAngle = heading.angle;
+    if (!Number.isFinite(frameAngle)) {
+      frameAngle = Math.atan2(s.dy, s.dx);
+      heading.angle = frameAngle;
+      s.tipStableCurvature = 0;
+    }
+    const frameK = s.tipStableCurvature;
+    this.heldDabsOf(s).push({
+      x, y, pr, vx, vy, widthFactor, colorFraction, amountScale,
+      travelled: s.travelled,
+      speed: s.speed,
+      sizePr: s.sizePr,
+      dx: s.dx,
+      dy: s.dy,
+      azimuth: s.azimuth,
+      pigFrom: s.pigFrom,
+      pigTo: s.pigTo,
+      frameAngle,
+      frameK,
+      holdArc,
+    });
+  }
+
+  /**
+   * quick 261211 (tip-fan-apex-returns, artist decision 2026-12-11): stamp
+   * held tail dabs, in held order, from their queue-time snapshots.
+   *
+   * `'rolled'` (every holding trace start) stamps only the prefix whose own
+   * footprint of travel has elapsed. `'all'` (rest, stroke end, the end-cap
+   * trace, any non-holding trace) stamps whatever remains. Either way each
+   * dab keeps ITS queue-time FRAME — angle and curvature — so a quiet path
+   * never snaps its rotation and the delay alone changes nothing the one
+   * heading law read at that dab's position (v6.1; the v6 flush-time
+   * curvature read was probe-disproven on the artist's S-wave). `'corner'`
+   * is the one anticipation, committed IN PLACE (2026-12-11 resume session):
+   * it rewrites the whole pending queue to the crossing frame the law just
+   * wrote — the saturated clamp and the window angle — and seals it, but
+   * stamps NOTHING. The committed dabs then drain at the ordinary rolled
+   * cadence: exactly the dabs the one-tick burst used to stamp, so the
+   * settled assignment is unchanged (probe: pigment byte-identical to the
+   * burst over the size matrix, <= 17-texel drift on two configs), while the
+   * pipeline never empties — the burst froze the stroke for a footprint of
+   * travel after every saturated corner (probe: 65/82 stamp-less ticks with
+   * 5-10-tick freeze runs; commit 35/82, priming and end only — the
+   * artist's curve slowdown) and stamped the whole swept arc in one tick
+   * (3-17 dabs; the commit spreads them over their rolled ages, 2-4 per
+   * tick). A sealed dab is never
+   * rewritten by a later crossing; it stamps as the FIRST crossing would
+   * have stamped it. The scripted feed never holds.
+   */
+  private flushHeldDabs(s: Stroke, mode: 'rolled' | 'all' | 'corner' = 'rolled'): void {
+    const queue = s.heldDabs;
+    if (!queue || queue.length === 0) return;
+    if (mode === 'corner') {
+      const heading = this.stableTipHeading(s);
+      let cornerAngle = heading.angle;
+      if (!Number.isFinite(cornerAngle)) {
+        cornerAngle = Math.atan2(s.dy, s.dx);
+        heading.angle = cornerAngle;
+        s.tipStableCurvature = 0;
+      }
+      const cornerK = s.tipStableCurvature;
+      for (const dab of queue) {
+        if (dab.sealed) continue;
+        dab.frameAngle = cornerAngle;
+        dab.frameK = cornerK;
+        dab.sealed = true;
+      }
+      return;
+    }
+    let count = queue.length;
+    if (mode === 'rolled') {
+      count = 0;
+      while (count < queue.length && s.travelled - queue[count]!.travelled >= queue[count]!.holdArc) {
+        count++;
+      }
+      if (count === 0) return;
+    }
+    const batch = queue.splice(0, count);
+    const travelled = s.travelled, speed = s.speed, sizePr = s.sizePr;
+    const dx = s.dx, dy = s.dy, azimuth = s.azimuth;
+    const pigFrom = s.pigFrom, pigTo = s.pigTo;
+    try {
+      for (const dab of batch) {
+        s.travelled = dab.travelled;
+        s.speed = dab.speed;
+        s.sizePr = dab.sizePr;
+        s.dx = dab.dx;
+        s.dy = dab.dy;
+        s.azimuth = dab.azimuth;
+        s.pigFrom = dab.pigFrom;
+        s.pigTo = dab.pigTo;
+        this.tipStrokeAngle = dab.frameAngle;
+        // v6.1 (probe-disproven v6): a rolled/rest flush re-applies the law's
+        // read at the dab's own position — and a corner-committed dab already
+        // carries the crossing frame here (sealed at the crossing), so the
+        // delay alone never changes the frame. The v6 flush-time read spread
+        // the apex's turn onto trailing-angle dabs and multiplied the
+        // artist's S-wave fan (probe s12: beyond-band pixels 52 -> 191).
+        this.tipCurvature = dab.frameK;
+        this.tipFrameExact = true;
+        this.stampScripted(s, dab.x, dab.y, dab.pr, dab.vx, dab.vy, 1, 0, dab.widthFactor, dab.colorFraction, dab.amountScale);
+      }
+    } finally {
+      s.travelled = travelled;
+      s.speed = speed;
+      s.sizePr = sizePr;
+      s.dx = dx;
+      s.dy = dy;
+      s.azimuth = azimuth;
+      s.pigFrom = pigFrom;
+      s.pigTo = pigTo;
+      const heading = this.stableTipHeading(s);
+      if (!Number.isFinite(heading.angle)) {
+        heading.angle = Math.atan2(s.dy, s.dx);
+        s.tipStableCurvature = 0;
+      }
+      this.tipStrokeAngle = heading.angle;
+      this.tipCurvature = s.tipStableCurvature;
+      this.tipFrameExact = false;
+    }
+  }
+
   /**
    * Lay dabs along the quadratic from the stroke's end (s.x, s.y) through control (qx, qy)
    * to (ex, ey), every `spacing` of arc length so deposits don't depend on event rate.
@@ -3748,6 +3951,22 @@ export class WatercolorEngine {
     // 261121-w5n: the SAME predicate processInput uses for the no-dwell law —
     // the dab floor below is scoped to it, so no third predicate is invented.
     const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
+    // quick 261211 (tip-fan-apex-returns): the look-ahead stamp buffer's
+    // scope — a LIVE pointer stroke on a surface gather tip. The span law
+    // covers BOTH arms of that gather (v6: the recurrence's failing strokes
+    // were an imported chip on the non-study arm), so every surface-response
+    // brush with a bound chip foreshortens and every one anticipates. Never
+    // the scripted feed (recorded replay and the bake stay byte-identical),
+    // never the end-cap trace (nothing follows it, so holding there would
+    // only risk an unpainted tail). A bare surface response samples no chip
+    // and Pen 1B sits outside the surface routing — neither has a span to
+    // anticipate, so neither holds.
+    const holdTail = bristleStroke
+      && typeof s.pointerId === 'number'
+      && s.pointerId !== SCRIPT_POINTER
+      && isSurfaceBristleResponse(this.brush)
+      && this.brush.textureId != null
+      && !this.bristleEndCap;
     const x0 = s.x, y0 = s.y, pr0 = s.pr;
     const approx = Math.hypot((qx - x0) * aspect, qy - y0) + Math.hypot((ex - qx) * aspect, ey - qy);
     if (approx < 1e-7) return;
@@ -3764,6 +3983,11 @@ export class WatercolorEngine {
     const minTravel = tipHeadingMinTravel(rGate, this.dh);
     const curvatureLimit = TIP_CURVATURE_MAX_RADII / rGate;
     const trusted = minTravel > 0 && approx >= minTravel;
+    // quick 261211 v3: the crossing that SATURATES the one law's curvature
+    // clamp is the corner the held footprint belongs to — |turned| >=
+    // curvatureLimit * chord is exactly the clamp binding, a law-derived
+    // condition, never a new tunable. Gentle turns never adopt.
+    let cornerCross = false;
     if (!trusted) {
       const previousAngle = heading.angle;
       const chord = advanceTravelHeading(heading, (ex - x0) * aspect, ey - y0, minTravel);
@@ -3772,8 +3996,30 @@ export class WatercolorEngine {
         if (Number.isFinite(previousAngle)) {
           turned = heading.angle - previousAngle;
           turned = Math.atan2(Math.sin(turned), Math.cos(turned));
+          cornerCross = Math.abs(turned) >= curvatureLimit * chord;
         }
         s.tipStableCurvature = clamp(turned / chord, -curvatureLimit, curvatureLimit);
+      }
+    } else if (holdTail && s.heldDabs && s.heldDabs.length > 0) {
+      // quick 261211 v5: the trusted regime's corner — the SAME gate
+      // (|turned| >= clamp * chord, one law, no new tunable) on this trace's
+      // NET chord, the fast analogue of the micro window's crossing angle.
+      // A trusted stamp's analytic frame is exact for its own trace, which is
+      // precisely why a straight-leg dab can never adopt a corner on its own;
+      // this trace-level write exists only for the corner flush below.
+      const previousAngle = heading.angle;
+      const chord = Math.hypot((ex - x0) * aspect, ey - y0);
+      if (chord > 0 && Number.isFinite(previousAngle)) {
+        const cornerHeading = Math.atan2(ey - y0, (ex - x0) * aspect);
+        let turned = cornerHeading - previousAngle;
+        turned = Math.atan2(Math.sin(turned), Math.cos(turned));
+        if (Math.abs(turned) >= curvatureLimit * chord) {
+          cornerCross = true;
+          heading.angle = cornerHeading;
+          heading.accX = 0;
+          heading.accY = 0;
+          s.tipStableCurvature = clamp(turned / chord, -curvatureLimit, curvatureLimit);
+        }
       }
     }
     // quick 261203-h8x: the exact tip frame for this segment's stamps — the
@@ -3804,6 +4050,21 @@ export class WatercolorEngine {
       this.tipCurvature = s.tipStableCurvature;
       this.tipFrameExact = true;
     };
+    // quick 261211 (tip-fan-apex-returns): settle the previous traces' held
+    // tail NOW — after this segment's heading update, before this segment's
+    // own dabs. A clamp-saturating crossing COMMITS the whole held footprint
+    // to the crossing frame the law just wrote (the anticipation, one heading
+    // law, no second curvature source; the committed dabs drain at the
+    // rolled cadence, so the stroke never freezes behind the corner);
+    // otherwise only the rolled-off prefix stamps — each with its own
+    // queue-time frame (quiet identity on straights, the span foreshortening
+    // ahead of a bend). A trace that does not hold stamps everything, in
+    // order.
+    if (s.heldDabs && s.heldDabs.length > 0) {
+      if (!holdTail) this.flushHeldDabs(s, 'all');
+      else if (cornerCross) this.flushHeldDabs(s, 'corner');
+      else this.flushHeldDabs(s);
+    }
     // 61-04: the width factor ramps from the previous sample's factor to this
     // one's across the segment; spacing derives from the radius it scales, so
     // a wider stroke keeps the same wash density instead of streaking.
@@ -3826,7 +4087,8 @@ export class WatercolorEngine {
         s.dx /= m; s.dy /= m;
         this.lastDir = [s.dx, s.dy];
       }
-      const spacing0 = this.radius(s.tool, p, s.speed, widthAt) * this.spacingFrac(s.tool);
+      const rDab = this.radius(s.tool, p, s.speed, widthAt);
+      const spacing0 = rDab * this.spacingFrac(s.tool);
       // 261121-w5n (the artist: "the acrylic small-brush is very slow below
       // ~30 px"): a bristle response's dab spacing floors at ONE DEVICE PIXEL.
       // The render targets are allocated at exactly `dw x dh`, so the document
@@ -3865,7 +4127,13 @@ export class WatercolorEngine {
           // form also rejects NaN.
           if (!(spacing > 0)) break;
           setTipFrame((i - 1) / n);
-          this.stampScripted(s, px, py, p, vx, vy, 1, 0, this.widthFactorAt(s, (i - 1) / n), (i - 1) / n, amountScale);
+          const catchUpWidth = this.widthFactorAt(s, (i - 1) / n);
+          const catchUpRadius = this.radius(s.tool, p, s.speed, catchUpWidth);
+          if (holdTail && approx * (1 - (i - 1) / n) <= catchUpRadius) {
+            this.queueHeldDab(s, px, py, p, vx, vy, catchUpWidth, (i - 1) / n, amountScale, catchUpRadius);
+          } else {
+            this.stampScripted(s, px, py, p, vx, vy, 1, 0, catchUpWidth, (i - 1) / n, amountScale);
+          }
           this.tipFrameExact = false;
           s.carry = 0;
           continue;
@@ -3875,7 +4143,21 @@ export class WatercolorEngine {
         const t = pos / len;
         const fraction = (i - 1 + t) / n;
         setTipFrame(fraction);
-        this.stampScripted(s, px + (cx - px) * t, py + (cy - py) * t, p, vx, vy, 1, 0, this.widthFactorAt(s, fraction), fraction, amountScale);
+        const dabX = px + (cx - px) * t;
+        const dabY = py + (cy - py) * t;
+        const dabWidth = this.widthFactorAt(s, fraction);
+        // quick 261211: a dab inside the trace's last footprint is held for
+        // the next path points — the approaching dabs are the ones the corner
+        // fan is composited from, and they stamp once the turn is known. The
+        // hold spans BOTH window regimes: a trusted dab's analytic frame is
+        // exact for its own trace, but at a corner that exactness is the fan
+        // (a straight-leg chip); only a queued dab can adopt the turn. The
+        // queue replays its frame unchanged otherwise (quiet identity).
+        if (holdTail && approx * (1 - fraction) <= rDab) {
+          this.queueHeldDab(s, dabX, dabY, p, vx, vy, dabWidth, fraction, amountScale, rDab);
+        } else {
+          this.stampScripted(s, dabX, dabY, p, vx, vy, 1, 0, dabWidth, fraction, amountScale);
+        }
         this.tipFrameExact = false;
       }
       s.carry += len - pos;
