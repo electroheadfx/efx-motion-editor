@@ -9,23 +9,45 @@
 //  module: the session already imports both, and a reverse import
 //  would be an evaluation cycle over module-level signals (T-61-60).
 //
-//  This module imports ONLY the signals runtime. It reads no document
-//  store, imports no payload / codec / save-path module, and never
-//  touches the Studio. `vectorPathSession` re-exports every symbol
-//  here, so module identity and every shipped import path are
-//  preserved unchanged.
+//  This module imports ONLY the signals runtime, plus the TYPE-ONLY
+//  payload shapes of the pending conversion (erased at compile, so
+//  there is still no runtime module edge). It reads no document
+//  store and never touches the Studio. `vectorPathSession` re-exports
+//  every symbol here, so module identity and every shipped import
+//  path are preserved unchanged.
 //
 //  Preact reactivity: compare-then-write on every writer
 //  (`efx-preact-reactivity` rule 3); handlers read with `.peek()`,
 //  never a render-body write.
 // ============================================================
 import { signal, type Signal } from '@preact/signals';
+import type { AquarelleCurveMode, VectorAnchor } from '@efxlab/efx-watercolor/payload';
 
 /** The vector pen latch — a HOST tool: latching it never changes `aquarelleActiveTool`. */
 export const vectorPenActive = signal(false);
 
 /** The stroke being path-edited, or null while no path edit is open (D-06, distinct from draw). */
 export const pathEditMutationId = signal<string | null>(null);
+
+/**
+ * quick 261211-gp1: the entry-time conversion that has NOT been written yet.
+ * `enterPaintedCurve` fits the painted stroke's samples and stores them here;
+ * the overlay draws and edits this skeleton until the first real anchor
+ * gesture commits the shipped conversion, which clears the latch. Non-null
+ * only while `pathEditMutationId` names that stroke.
+ */
+export interface PendingPathEditAnchors {
+  readonly anchors: readonly VectorAnchor[];
+  readonly curveMode: AquarelleCurveMode;
+}
+
+/** The pending lazy conversion, or null while no unwritten entry waits (quick 261211-gp1). */
+export const pendingPathEditAnchors = signal<PendingPathEditAnchors | null>(null);
+
+/** Store the pending conversion; the identical value notifies zero effects. */
+export function setPendingPathEditAnchors(next: PendingPathEditAnchors | null): void {
+  writeIfChanged(pendingPathEditAnchors, next);
+}
 
 /**
  * 61-10: the open path edit's anchor selection — the ONE selection signal.
@@ -122,10 +144,12 @@ export function requestPaintedCurveEntrance(ids: readonly number[]): boolean {
 }
 
 /**
- * Close path edit. Re-arms nothing and drops the anchor selection with the
- * edit. Compare-then-write: a repeated call notifies nobody.
+ * Close path edit. Re-arms nothing and drops the anchor selection and any
+ * pending lazy conversion with the edit — an open then close writes nothing
+ * (quick 261211-gp1). Compare-then-write: a repeated call notifies nobody.
  */
 export function exitPathEdit(): void {
   writeIfChanged(pathEditMutationId, null);
   clearVectorAnchorSelection();
+  writeIfChanged(pendingPathEditAnchors, null);
 }

@@ -11064,12 +11064,13 @@ export function PhysicsPaintStudio() {
     return resolvePaintedCurveEligibility(stroke);
   }, []);
   // `enterPaintedCurve` is the ONE painted entrance, and entering path edit on
-  // an anchorless painted stroke IS a vector edit session from entry: arm the
-  // durable base FIRST (a refused arm fails closed and publishes the shipped
-  // fixed copy), fit the stroke's OWN recorded samples, then hand them to the
-  // shipped ONE writer — the exact conversion a vertex drag performs. The
-  // shipped path-edit latch opens ONLY when that write resolves an edit id;
-  // every other outcome publishes the existing copy and opens nothing.
+  // an anchorless painted stroke is now a pure VIEW entry (quick 261211-gp1):
+  // arm the durable base FIRST (a refused arm fails closed and publishes the
+  // shipped fixed copy), re-read the record (WR-03), fit the stroke's OWN
+  // recorded samples, store the pending conversion in the ONE session latch,
+  // then open the shipped path-edit latch. Nothing is written, baked, dirtied
+  // or recorded until the first real gesture reaches the shipped ONE writer —
+  // the exact conversion a vertex drag performs.
   const enterPaintedCurve = useCallback(async (ids: readonly number[]): Promise<boolean> => {
     if (ids.length !== 1) return false;
     const stroke = getRecordedAquarelleStroke(ids[0]!);
@@ -11100,19 +11101,14 @@ export function PhysicsPaintStudio() {
       setLastError(PATH_EDIT_DEGENERATE_DISABLED_REASON);
       return false;
     }
-    const commit = aquarellePathEditCommitRef.current;
-    if (commit === null) return false;
-    const editId = await commit(ids[0]!, fitted);
-    if (editId === null) {
-      // The writer owns its own, more specific failure copy — never overwrite
-      // it. Fail closed: no latch, no session.
-      if (!scriptApplyRefusalOwnedRef.current) {
-        setApplyMessage(VECTOR_PATH_REJECTION_MESSAGE);
-        setApplyStatus('error');
-        setLastError(VECTOR_PATH_REJECTION_MESSAGE);
-      }
-      return false;
-    }
+    // quick 261211-gp1 (D-gp1-01): the fitted anchors wait in the ONE session
+    // latch. The shipped writer runs only when the first real anchor gesture
+    // reaches it, so opening the editor costs no write, no bake, no dirty mark
+    // and no undo entry; closing untouched drops the latch with the session.
+    vectorPathSession.setPendingPathEditAnchors({
+      anchors: fitted,
+      curveMode: DEFAULT_VECTOR_PATH_CURVE_MODE,
+    });
     vectorPathSession.enterPathEdit(String(ids[0]!));
     return true;
   }, [armDraftBase, setApplyMessage, setApplyStatus, setLastError]);
@@ -11143,6 +11139,10 @@ export function PhysicsPaintStudio() {
       converting ? { curveMode: DEFAULT_VECTOR_PATH_CURVE_MODE } : undefined,
     );
     if (editId === null) return null;
+    // quick 261211-gp1 (D-gp1-04): the first write IS the conversion — once it
+    // resolves an edit id the pending entry latch has done its job. A refused
+    // write (null id) keeps it so a retry gesture can still convert.
+    vectorPathSession.setPendingPathEditAnchors(null);
     // Defer route: the script commit above IS the edit — the engine re-render
     // is deferred to the ONE Draft settle. No in-flight flag (the edit is
     // synchronous), no reset, no apply. 61-20 (G-8/VEC-07): record BEFORE the

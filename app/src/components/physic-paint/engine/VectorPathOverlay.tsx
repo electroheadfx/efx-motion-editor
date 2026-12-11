@@ -20,10 +20,12 @@
 //  as ONE `onPathEdit(mutationId, anchors)` call; the Studio owns
 //  the history entry and the refusal (61-10).
 //
-//  quick 261116-qhm: the record is the ONLY edit-target anchor
-//  source. A painted stroke converts at entry (the Studio's ONE
-//  writer), so an anchorless stroke draws nothing here and no
-//  held-fit or ghost display state exists.
+//  quick 261116-qhm / quick 261211-gp1: the RECORD is the primary
+//  edit-target anchor source. A painted stroke now enters path edit
+//  as a pure VIEW entry, so the Studio's ONE pending latch supplies
+//  the target's anchors — and the Spline mode the first write will
+//  mint — only until the first real gesture commits the conversion.
+//  A record-anchored path never reads the latch.
 //
 //  GEOMETRY: every curve, handle and width factor comes from the
 //  61-02 spine module through `vectorPathHandles`; every chrome
@@ -91,6 +93,7 @@ import {
   clearVectorDraft,
   moveVectorDraftCursor,
   pathEditMutationId,
+  pendingPathEditAnchors,
   setVectorAnchorSelection,
   vectorAnchorSelection,
   vectorDrawDraft,
@@ -361,9 +364,16 @@ export function handleVectorPathEditKey(
     if (String(mutationId) !== editMutationId) continue;
     if (isAquarelleStrokeDeleted(mutationId)) continue;
     const recordAnchors = stroke.anchors;
-    // quick 261116-qhm: the record is the ONLY anchor source. A stroke with no
-    // record anchors ends the loop — there is nothing display-only to delete.
-    if (recordAnchors === undefined || recordAnchors.length === 0) break;
+    // The record is the primary anchor source. quick 261211-gp1: a stroke with
+    // no record anchors falls back to the pending lazy conversion; with no
+    // latch there is nothing display-only to delete, so the loop fails closed.
+    if (recordAnchors === undefined || recordAnchors.length === 0) {
+      const pending = pendingPathEditAnchors.peek();
+      if (pending === null) break;
+      targetMutationId = mutationId;
+      targetAnchors = pending.anchors;
+      break;
+    }
     targetMutationId = mutationId;
     targetAnchors = recordAnchors;
     break;
@@ -781,6 +791,9 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   // Narrow reads: this leaf is the only subscriber to the session latches.
   const penActive = vectorPenActive.value;
   const editMutationId = pathEditMutationId.value;
+  // quick 261211-gp1: the entry-time conversion that has not been written yet.
+  // Read here so the pending skeleton repaints when the latch stores or clears.
+  const pendingEdit = pendingPathEditAnchors.value;
   // The recorded registry is a non-reactive getter — this revision read is
   // what repaints the paths after a record / delete / key remap.
   void aquarelleStrokesRevision.value;
@@ -811,10 +824,17 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
       if (String(mutationId) !== editMutationId) continue;
       if (isAquarelleStrokeDeleted(mutationId)) continue;
       const candidateAnchors = candidate.anchors;
-      // quick 261116-qhm: the record is the ONLY edit-target anchor source —
-      // the conversion commits at entry, so an anchorless stroke never opens
-      // a session here. The stroke's OWN mode feeds the helpers (61-31 G-20).
-      if (candidateAnchors === undefined || candidateAnchors.length === 0) continue;
+      // The RECORD is the primary edit-target anchor source. quick 261211-gp1:
+      // until the first write commits, an anchorless painted target takes its
+      // anchors and pending mode from the ONE session latch — same skeleton,
+      // same gestures, the mode the first write will mint.
+      if (candidateAnchors === undefined || candidateAnchors.length === 0) {
+        if (pendingEdit === null) continue;
+        editTargetMutationId = mutationId;
+        editTargetAnchors = pendingEdit.anchors;
+        editTargetCurveMode = resolveAquarelleCurveMode(pendingEdit.curveMode);
+        break;
+      }
       editTargetMutationId = mutationId;
       editTargetAnchors = candidateAnchors;
       editTargetCurveMode = resolveAquarelleCurveMode(candidate.curveMode);
@@ -874,16 +894,22 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   for (const [mutationId, stroke] of (showStructure ? recordedStrokes : [])) {
     if (isAquarelleStrokeDeleted(mutationId)) continue;
     if ((stroke.playFrame ?? 0) !== playFrame) continue;
-    // The vector-ness law: no anchors = a hand-painted stroke, nothing drawn.
-    // The live drag preview replaces the edited stroke's own anchors. quick
-    // 261116-qhm: the record is the ONLY anchor source — the conversion
-    // commits at entry, so an anchorless stroke draws nothing here.
+    // The vector-ness law: no anchors = a hand-painted stroke, nothing drawn —
+    // except quick 261211-gp1's pending lazy conversion, whose fitted anchors
+    // have not been written yet. The live drag preview replaces the edited
+    // stroke's anchors.
     const recordAnchors = stroke.anchors !== undefined && stroke.anchors.length > 0
       ? stroke.anchors
       : null;
+    const pendingTarget = recordAnchors === null
+      && pendingEdit !== null
+      && editMutationId !== null
+      && String(mutationId) === editMutationId
+      ? pendingEdit
+      : null;
     const anchors = editDrag !== null && editDrag.mutationId === mutationId
       ? editDrag.anchors
-      : recordAnchors;
+      : (recordAnchors ?? pendingTarget?.anchors ?? null);
     if (anchors === null || anchors.length === 0) continue;
     // 62-03 (D-09): a stroke whose record carries a real pressure profile shows
     // its painted footprint in the construction view. The band is display chrome
@@ -908,8 +934,12 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
       // The open path edit is the live target and wears the louder chrome.
       selected: editMutationId !== null && String(mutationId) === editMutationId,
       // 61-31 (G-20): the stroke's OWN mode — a spline path reads as a spline
-      // even while another stroke is the edit target.
-      curveMode: resolveAquarelleCurveMode(stroke.curveMode),
+      // even while another stroke is the edit target. quick 261211-gp1: the
+      // pending target draws through the latch's mode (the Spline the first
+      // write mints), never a recorded mode it does not have yet.
+      curveMode: pendingTarget !== null
+        ? resolveAquarelleCurveMode(pendingTarget.curveMode)
+        : resolveAquarelleCurveMode(stroke.curveMode),
     });
     if (drawn === null) continue;
     recorded.push(drawn);
