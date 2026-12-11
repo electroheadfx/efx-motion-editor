@@ -61,6 +61,7 @@ import {
   strokeToolFilterLabel,
   strokeToolImpliedTypeFilter,
   type AnchorWidthReading,
+  type CurveModeReading,
   type NumericFieldReading,
   type StrokeGeometryControl,
   type StrokeGeometrySession,
@@ -99,7 +100,7 @@ import {
   toggleAquarelleStrokeSelection,
   type AquarelleStrokeToolFilter,
 } from './aquarelleStrokeSelection';
-import { enterPathEdit, exitPathEdit, pathEditMutationId, vectorAnchorSelection } from './vectorPathSession';
+import { enterPathEdit, exitPathEdit, pathEditMutationId, pendingPathEditAnchors, vectorAnchorSelection } from './vectorPathSession';
 
 /**
  * quick 261024-p5q: the Stroke Settings dialog — a selection-gated, movable
@@ -498,6 +499,18 @@ export function PhysicsPaintStrokeSettingsDialog({
   const curveEntry = selectedMutationId !== null && engineModule === 'watercolor'
     ? (bundle?.readCurveEntry?.([selectedMutationId]) ?? null)
     : null;
+  // quick 261211-gp1 (D-gp1-06): the pending lazy conversion — while the open
+  // path edit targets this anchorless painted stroke, the fitted anchors wait
+  // in the ONE session latch and the Curve tab/row show the Spline the first
+  // gesture will mint. The record stays the PRIMARY source: the latch is read
+  // only for the targeted stroke, and only while the record still classifies
+  // as painted (an anchorless curve-mode write stays a safe no-op).
+  const pendingCurve = selectedMutationId !== null
+    && engineModule === 'watercolor'
+    && pathEditMutationId.value === String(selectedMutationId)
+    && curveEntry?.kind === 'painted'
+    ? pendingPathEditAnchors.value
+    : null;
   const pathEditGate = resolvePathEditGate({
     selectionSize: selection.size,
     vectorStrokeCount: selectedVectorAnchors !== null ? 1 : 0,
@@ -702,12 +715,15 @@ export function PhysicsPaintStrokeSettingsDialog({
   // 261112-lq4: the tab law. List is watercolor-only (brush has no list
   // surface); Stack needs the bundle's `reorderStroke` seam; Curve needs one
   // selected VECTOR stroke — the same `selectedVectorAnchors` read the Edit
-  // path gate uses. `activeSettingsTab` is a PURE render derivation with NO
-  // write-back (the shipped Stack precedent): a requested tab that is
-  // unavailable falls back to the default for this render and returns as soon
-  // as it is available again.
+  // path gate uses — or (quick 261211-gp1) the open path edit's pending lazy
+  // conversion, whose fitted anchors are not in the record yet.
+  // `activeSettingsTab` is a PURE render derivation with NO write-back (the
+  // shipped Stack precedent): a requested tab that is unavailable falls back
+  // to the default for this render and returns as soon as it is available
+  // again.
   const stackTabAvailable = Boolean(bundle.reorderStroke);
-  const curveTabAvailable = engineModule === 'watercolor' && selectedVectorAnchors !== null;
+  const curveTabAvailable = engineModule === 'watercolor'
+    && (selectedVectorAnchors !== null || pendingCurve !== null);
   const settingsTabAvailable = (key: StrokeSettingsTab): boolean => {
     if (key === 'list') return engineModule === 'watercolor';
     if (key === 'stack') return stackTabAvailable;
@@ -799,6 +815,15 @@ export function PhysicsPaintStrokeSettingsDialog({
   // mode over the same anchors, so only the VECTOR appearances participate. The
   // row MOUNTS IN the Curve tab, after the one Vertex size mount.
   const curveModeReading = readCurveMode(appearances);
+  // quick 261211-gp1 (D-gp1-06): the RECORD reading wins whenever it is
+  // available; only the pending lazy conversion (an anchorless painted stroke
+  // whose fitted anchors are not written yet) falls back to the latch's mode.
+  // A mixed/lit option therefore can never lie about an committed record.
+  const shownCurveMode: CurveModeReading = curveModeReading.available
+    ? curveModeReading
+    : pendingCurve !== null
+      ? { available: true, mixed: false, mode: pendingCurve.curveMode }
+      : curveModeReading;
 
   // 261112-i6d: the Corner row reading. It shares the ONE path-edit target and
   // the anchor selection the Vertex size control already resolves, so the row
@@ -1701,14 +1726,15 @@ export function PhysicsPaintStrokeSettingsDialog({
               ) : null}
               {/* 61-31 (G-20 / D-01 revised): the curve-evaluation switch.
                   Spline is a read-time view over the SAME anchors, so the row
-                  mounts only when the selection holds a VECTOR stroke and the
-                  bundle can commit — a hand-painted-only selection hides it
-                  instead of writing an inert key. */}
-              {engineModule === 'watercolor' && curveModeReading.available && bundle.applyCurveMode !== undefined ? (
+                  mounts only when the selection holds a VECTOR stroke — or the
+                  open path edit's pending lazy conversion (quick 261211-gp1) —
+                  and the bundle can commit; a hand-painted-only selection
+                  hides it instead of writing an inert key. */}
+              {engineModule === 'watercolor' && shownCurveMode.available && bundle.applyCurveMode !== undefined ? (
                 <div data-testid="stroke-settings-curve-mode-block">
                   <div style={SEGMENT_LABEL_ROW_STYLE}>
                     <span style={PAINT_ROW_LABEL_STYLE}>Curve</span>
-                    {curveModeReading.mixed ? (
+                    {shownCurveMode.mixed ? (
                       <span
                         data-testid="stroke-settings-curve-mode-mixed"
                         style={MIXED_CAPTION_STYLE}
@@ -1724,7 +1750,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                     style={SEGMENT_GROUP_STYLE}
                   >
                     {CURVE_MODE_OPTIONS.map((option) => {
-                      const active = !curveModeReading.mixed && curveModeReading.mode === option.mode;
+                      const active = !shownCurveMode.mixed && shownCurveMode.mode === option.mode;
                       return (
                         <button
                           key={option.id}
