@@ -35,14 +35,23 @@
 //    - CORNER ENGAGEMENT: the moment that SATURATES the one
 //      law's curvature clamp is the corner the held footprint
 //      belongs to: every dab held at that moment adopts the
-//      corner frame — the saturated clamp (|kappa| * radius ===
-//      MAX_RADII) and its direction. That moment is a
-//      clamp-saturating crossing of the heading law in EITHER
-//      regime: a micro crossing whose |turned| >= clampBound *
-//      chord, or a trusted trace whose net chord turns past the
-//      same bound (the fast analogue of the window chord) — one
-//      gate, one formula. A turn below the clamp bound never
-//      adopts (quiet identity).
+//      corner's SATURATED CLAMP (|kappa| * radius === MAX_RADII),
+//      and the turn is MITERED across the queue by queue position
+//      — the oldest pending dab keeps its own queue-time angle
+//      (w = 0), the newest takes the crossing angle (w = 1), and
+//      the dabs in between take the shortest-arc interpolation.
+//      One crossing frame flattened onto every held dab turned the
+//      union of identical-orientation chips into a rectangular
+//      block at very large brushes (artist UAT v6.2); the miter
+//      keeps the same sealed set and the same saturated span, so
+//      the fan protection is unchanged (probe: 0 beyond-band ink
+//      at sizes 40-250) while the elbow reads as a swept turn.
+//      That moment is a clamp-saturating crossing of the heading
+//      law in EITHER regime: a micro crossing whose |turned| >=
+//      clampBound * chord, or a trusted trace whose net chord
+//      turns past the same bound (the fast analogue of the window
+//      chord) — one gate, one formula. A turn below the clamp
+//      bound never adopts (quiet identity).
 //    - ROLL-OFF BOUND: a dab is never held longer than its own
 //      footprint radius of travel; the bound is enforced at every
 //      trace start, so a quiet path is delayed by at most one
@@ -50,16 +59,18 @@
 //    - FLUSH: `flushHeldDabs()` stamps the rolled-off prefix in
 //      order; `'all'` stamps whatever remains (rest, stroke end,
 //      the end-cap trace, every non-holding trace); `'corner'`
-//      COMMITS the whole queue to the crossing frame — it rewrites
-//      every pending dab's frame and seals it, but stamps nothing:
-//      the committed dabs then drain at the ordinary rolled cadence
-//      (2026-12-11 resume session: the old one-tick corner burst
-//      emptied the pipeline, freezing the stroke for one footprint
-//      of travel after every saturated corner — the artist's curve
-//      "slowdown" — and piled the whole swept arc into one wet tick,
-//      the artist's large-tip accumulation). A dab sealed by one
-//      crossing is never rewritten by a later one: it stamps exactly
-//      as the burst would have stamped it, just at its own age.
+//      COMMITS the whole queue to the crossing — it rewrites
+//      every pending dab's frame (the mitered angle, the saturated
+//      clamp), seals it, and stamps nothing: the committed dabs
+//      then drain at the ordinary rolled cadence (2026-12-11
+//      resume session: the old one-tick corner burst emptied the
+//      pipeline, freezing the stroke for one footprint of travel
+//      after every saturated corner — the artist's curve
+//      "slowdown" — and piled the whole swept arc into one wet
+//      tick, the artist's large-tip accumulation). A dab sealed by
+//      one crossing is never rewritten by a later one: it stamps
+//      exactly what the first crossing sealed it to, just at its
+//      own age.
 //    - TRUSTED IDENTITY: a trusted (fast) trace holds its pending
 //      footprint too — the approaching dabs the corner fan is
 //      composited from often carry analytic straight-leg frames,
@@ -80,6 +91,15 @@
 //    - SNAPSHOT FIDELITY: a held dab stamps with its queue-time
 //      stroke inputs (speed here), never the values that arrived
 //      with the next sample.
+//    - CORNER TIP FADE (v6.4, the artist's direction after the
+//      v6.3 UAT): a dab the corner seal adopted stamps with
+//      tipCornerFade = 1, which selects the corner gather variant
+//      whose non-study arm dissolves the chip's HARD along-ends
+//      with the feather law's document cloud — the residual wedge
+//      at an abrupt corner becomes a natural dry-brush taper. Every
+//      other dab stamps with 0 on the shipped surface gather bytes;
+//      a scripted stroke never holds, never seals and never carries
+//      the dose, so replay/bake/export are byte-identical.
 //
 //  The constants are the shipped law, written literally (the pure
 //  module is pinned in `tipHeading.test.ts`; the shader arm in
@@ -97,6 +117,10 @@ import { toEngineParams } from './params'
 
 const ENGINE_SOURCE = readFileSync(
   resolve(dirname(fileURLToPath(import.meta.url)), 'Engine.ts'),
+  'utf8',
+)
+const BRISTLES_SOURCE = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), 'bristles.ts'),
   'utf8',
 )
 
@@ -201,6 +225,9 @@ interface StrokeLike {
 interface Recorded {
   appliedAngle: number
   appliedCurvature: number
+  // v6.4 (2026-12-11, the artist's direction): the corner tip fade's dose —
+  // 1 on a dab the corner seal adopted, 0 on every other dab.
+  cornerFade: number
   footprintAngle: number
   fraction: number
   x: number
@@ -229,9 +256,14 @@ interface EngineInternals {
   lastAngle: number
   tipStrokeAngle: number
   tipCurvature: number
+  tipCornerFade: number
   tipFrameExact: boolean
   bristleEndCap: boolean
   records: Recorded[]
+  // v6.4: the live trace warms the corner gather programs (compile at stroke
+  // start). There is no WebGL2 context here, so the stub factory records
+  // nothing and the draws stay recorder-driven.
+  g: { program: (source: string) => unknown }
   radius: (tool: StrokeLike['tool'], pr: number, speed: number, widthFactor?: number) => number
   eachDab: (
     s: StrokeLike,
@@ -284,9 +316,13 @@ function makeEngine(brush: Brush = SOLID): EngineInternals {
   engine.lastAngle = 0
   engine.tipStrokeAngle = 0
   engine.tipCurvature = 0
+  engine.tipCornerFade = 0
   engine.tipFrameExact = false
   engine.bristleEndCap = false
   engine.records = []
+  engine.g = {
+    program: () => ({ u: {}, bind: () => {} }),
+  }
   engine.stampScripted = (s, x, y, pr, _vx, _vy, _moving, _dt, widthFactor, colorFraction) => {
     if (engine.records.length >= MAX_RECORDS) {
       throw new Error(
@@ -298,6 +334,7 @@ function makeEngine(brush: Brush = SOLID): EngineInternals {
       engine.records.push({
         appliedAngle: engine.tipStrokeAngle,
         appliedCurvature: engine.tipCurvature,
+        cornerFade: engine.tipCornerFade,
         footprintAngle: angle,
         fraction: colorFraction,
         x: dx,
@@ -573,7 +610,7 @@ describe('look-ahead stamp buffer — QUEUE-TIME REPLAY on a bend (the delay alo
 })
 
 describe('look-ahead stamp buffer — CORNER ENGAGEMENT (the held footprint adopts the turn)', () => {
-  it('a clamp-saturating crossing stamps every held approach dab with the corner frame', () => {
+  it('a clamp-saturating crossing adopts the held approach dabs with the mitered corner frame', () => {
     const engine = makeEngine()
     const s = makeStroke(LIVE_POINTER, 0.5, 0.5)
     const feeds = Math.ceil((2 * RADIUS) / MICRO_STEP)
@@ -601,10 +638,24 @@ describe('look-ahead stamp buffer — CORNER ENGAGEMENT (the held footprint adop
       (record) => Math.abs(record.y - 0.5) < 1e-12 && record.x > turnX - 0.5 * RADIUS,
     )
     expect(approach.length).toBeGreaterThan(0)
-    const cornerAngle = approach[0]!.appliedAngle
-    expect(Math.abs(cornerAngle)).toBeGreaterThan(0.5)
-    for (const record of approach) {
-      expect(record.appliedAngle).toBe(cornerAngle)
+    // The adopted dabs are the ones stamped AFTER the crossing — they carry
+    // the law's SATURATED clamp (the foreshortening that keeps the fan
+    // away). Approach dabs that rolled off BEFORE the crossing keep their
+    // own queue-time frame (curvature 0) and are not part of the adoption.
+    const adopted = approach.filter(
+      (record) => Math.abs(record.appliedCurvature) >= LIMIT * (1 - 1e-9),
+    )
+    expect(adopted.length).toBeGreaterThan(0)
+    // The turn is MITERED by queue position: the adopted angles strictly
+    // increase toward the crossing frame, and the newest (w = 1) carries the
+    // full crossing angle — never one flattened frame for the whole footprint
+    // (the rectangular block at very large brushes, artist UAT v6.2).
+    const angles = adopted.map((record) => record.appliedAngle)
+    expect(Math.abs(angles[angles.length - 1]!)).toBeGreaterThan(0.5)
+    for (let i = 1; i < angles.length; i += 1) {
+      expect(angles[i]).toBeGreaterThan(angles[i - 1]!)
+    }
+    for (const record of adopted) {
       expect(Math.abs(record.appliedCurvature)).toBeCloseTo(LIMIT, 6)
     }
 
@@ -638,16 +689,22 @@ describe('look-ahead stamp buffer — CORNER ENGAGEMENT (the held footprint adop
     )
     expect(saturated.length).toBeGreaterThan(0)
     // …and the held approach dabs within half a footprint of the turn
-    // adopted the corner frame, not their straight-leg frames.
+    // adopted the mitered corner frame, not their straight-leg frames.
     const gained = gain(engine, beforeTurn)
     const approach = gained.filter(
       (record) => Math.abs(record.y - 0.5) < 1e-12 && record.x > turnX - 0.5 * RADIUS,
     )
     expect(approach.length).toBeGreaterThan(0)
-    const cornerAngle = approach[0]!.appliedAngle
-    expect(Math.abs(cornerAngle)).toBeGreaterThan(0.5)
-    for (const record of approach) {
-      expect(record.appliedAngle).toBe(cornerAngle)
+    const adopted = approach.filter(
+      (record) => Math.abs(record.appliedCurvature) >= LIMIT * (1 - 1e-9),
+    )
+    expect(adopted.length).toBeGreaterThan(0)
+    const angles = adopted.map((record) => record.appliedAngle)
+    expect(Math.abs(angles[angles.length - 1]!)).toBeGreaterThan(0.5)
+    for (let i = 1; i < angles.length; i += 1) {
+      expect(angles[i]).toBeGreaterThan(angles[i - 1]!)
+    }
+    for (const record of adopted) {
       expect(Math.abs(record.appliedCurvature)).toBeCloseTo(LIMIT, 6)
     }
     // Nothing ever exceeds the one law's clamp.
@@ -708,17 +765,72 @@ describe('look-ahead stamp buffer — CORNER COMMIT (adopted in place, never bur
     // …and no trace ever dumps the whole held footprint into one stamp burst.
     expect(maxPerTrace).toBeLessThanOrEqual(2)
 
-    // The approach dabs stamped during the turn are the held ones: at their
-    // queue positions, carrying the crossing frame and the saturated clamp.
-    const approach = gained.filter(
-      (record) => Math.abs(record.y - 0.5) < 1e-12 && record.x > turnX - 0.5 * RADIUS,
+    // The approach dabs sealed by the crossing stamp with the MITERED frame —
+    // each dab's own share of the turn (oldest keeps its straight-leg angle,
+    // newest carries the crossing angle) with the saturated clamp on every
+    // sealed dab. Dabs that rolled off BEFORE the crossing keep their own
+    // queue-time frame (0 here) and are not part of the mitre.
+    const approach = gained.filter((record) => Math.abs(record.y - 0.5) < 1e-12)
+    expect(approach.length).toBeGreaterThan(1)
+    const adopted = approach.filter(
+      (record) => Math.abs(record.appliedCurvature) >= LIMIT * (1 - 1e-9),
     )
-    expect(approach.length).toBeGreaterThan(0)
-    const cornerAngle = approach[0]!.appliedAngle
-    expect(Math.abs(cornerAngle)).toBeGreaterThan(0.5)
-    for (const record of approach) {
-      expect(record.appliedAngle).toBe(cornerAngle)
+    expect(adopted.length).toBeGreaterThan(1)
+    const angles = adopted.map((record) => record.appliedAngle)
+    expect(angles[0]).toBeCloseTo(0, 3) // the oldest sealed dab's own angle (w = 0)
+    expect(angles[angles.length - 1]).toBeGreaterThan(0.5) // the newest takes the crossing
+    for (let i = 1; i < angles.length; i += 1) {
+      expect(angles[i]).toBeGreaterThan(angles[i - 1]!) // mitered, never flattened
+    }
+    for (const record of adopted) {
       expect(Math.abs(record.appliedCurvature)).toBeCloseTo(LIMIT, 6)
+    }
+  })
+
+  it('the seal distributes the turn by queue position — one crossing frame flattened it before', () => {
+    const engine = makeEngine()
+    const s = makeStroke(LIVE_POINTER, 0.5, 0.5)
+    const feeds = Math.ceil((2 * RADIUS) / MICRO_STEP)
+
+    // Straight micro approach: the queue is primed to the footprint, every
+    // queue-time angle is the straight leg's own 0.
+    for (let i = 1; i <= feeds; i += 1) feed(engine, s, 0.5 + i * MICRO_STEP, 0.5)
+    const turnX = s.x
+    expect(pending(s).length).toBeGreaterThan(4)
+    for (const dab of pending(s)) expect(Math.abs(dab.frameAngle)).toBeLessThan(1e-9)
+
+    // Feed the sharp reversal one tap at a time and snapshot the moment the
+    // crossing seals the queue.
+    const turnFeeds = Math.ceil((2 * RADIUS) / MICRO_STEP)
+    let sealed: HeldDabLike[] | null = null
+    for (let i = 1; i <= turnFeeds && sealed === null; i += 1) {
+      feed(engine, s, turnX, 0.5 + i * MICRO_STEP)
+      const sealedApproach = pending(s).filter(
+        (dab) => Math.abs(dab.y - 0.5) < 1e-12 && dab.sealed === true,
+      )
+      if (sealedApproach.length > 0) sealed = sealedApproach
+    }
+    expect(sealed).not.toBeNull()
+    const sealedApproach = sealed!
+    expect(sealedApproach.length).toBeGreaterThan(3)
+
+    // THE MITER LAW: the oldest sealed dab keeps its own queue-time angle
+    // (w = 0 — every approach dab's own angle is the straight leg's 0), the
+    // newest carries the crossing angle the one heading law wrote, and the
+    // queue between them is strictly distributed. The shipped one-frame
+    // commit flattened all of these to the crossing angle — the
+    // identical-orientation chip union that reads as a rectangular block at
+    // very large brushes (artist UAT v6.2).
+    expect(Math.abs(sealedApproach[0]!.frameAngle)).toBeLessThan(1e-6)
+    const angles = sealedApproach.map((dab) => dab.frameAngle)
+    expect(angles[angles.length - 1]).toBeGreaterThan(0.5)
+    for (let i = 1; i < angles.length; i += 1) {
+      expect(angles[i]).toBeGreaterThan(angles[i - 1]!)
+    }
+    // The span foreshortening is untouched: every sealed dab carries the
+    // saturated clamp (the fan protection of the shipped commit).
+    for (const dab of sealedApproach) {
+      expect(Math.abs(dab.frameK)).toBeCloseTo(LIMIT, 6)
     }
   })
 
@@ -735,11 +847,15 @@ describe('look-ahead stamp buffer — CORNER COMMIT (adopted in place, never bur
     const upLeg = Math.ceil((0.2 * RADIUS) / MICRO_STEP)
     for (let i = 1; i <= upLeg; i += 1) feed(engine, s, turnX, 0.5 + i * MICRO_STEP)
     const sealed = pending(s).filter((dab) => Math.abs(dab.y - 0.5) < 1e-12)
-    expect(sealed.length).toBeGreaterThan(0)
-    const firstAngle = sealed[0]!.frameAngle
-    expect(Math.abs(firstAngle)).toBeGreaterThan(0.5)
+    expect(sealed.length).toBeGreaterThan(1)
+    // The first crossing MITERED the approach — snapshot each sealed dab's
+    // frame by position; the later crossing must preserve it per dab.
+    const sealedAngles = new Map(sealed.map((dab) => [dab.x, dab.frameAngle]))
+    const firstAngles = sealed.map((dab) => dab.frameAngle)
+    expect(Math.max(...firstAngles)).toBeGreaterThan(0.5)
+    // At least two distinct sealed angles: distributed, never flattened.
+    expect(new Set(firstAngles.map((angle) => angle.toFixed(6))).size).toBeGreaterThan(1)
     for (const dab of sealed) {
-      expect(dab.frameAngle).toBe(firstAngle)
       expect(Math.abs(dab.frameK)).toBeCloseTo(LIMIT, 6)
       expect(dab.sealed).toBe(true)
     }
@@ -752,30 +868,46 @@ describe('look-ahead stamp buffer — CORNER COMMIT (adopted in place, never bur
     for (let i = 1; i <= secondFeeds; i += 1) feed(engine, s, turnX - i * MICRO_STEP, turnY)
 
     // THE SEAL LAW: every approach-leg dab still pending carries the FIRST
-    // crossing’s frame — a later crossing cannot rewrite what the first
-    // crossing already stamped in the burst design.
+    // crossing’s mitered frame — a later crossing cannot rewrite what the
+    // first crossing sealed, dab for dab.
     const survivors = pending(s).filter((dab) => Math.abs(dab.y - 0.5) < 1e-12)
     expect(survivors.length).toBeGreaterThan(0)
-    for (const dab of survivors) expect(dab.frameAngle).toBe(firstAngle)
-    // The second crossing committed the vertical-leg dabs to a DIFFERENT
-    // frame (the turn kept going)…
+    for (const dab of survivors) {
+      const snapshot = sealedAngles.get(dab.x)
+      expect(snapshot).toBeDefined()
+      expect(dab.frameAngle).toBe(snapshot)
+    }
+    // The second crossing committed the vertical-leg dabs to the LEFT
+    // reversal's frame (the turn kept going): the newest of them leave the
+    // vertical leg's own angle behind.
     const secondSealed = pending(s).filter(
       (dab) => Math.abs(dab.x - turnX) < 1e-9 && dab.y > 0.5 && dab.sealed === true,
     )
     expect(secondSealed.length).toBeGreaterThan(0)
+    expect(
+      secondSealed.some((dab) => Math.abs(dab.frameAngle - Math.PI / 2) > 0.3),
+    ).toBe(true)
     for (const dab of secondSealed) {
-      expect(Math.abs(dab.frameAngle - firstAngle)).toBeGreaterThan(0.3)
+      expect(Math.abs(dab.frameK)).toBeCloseTo(LIMIT, 6)
     }
 
     // The settled assignment: every approach-leg dab inside the crossing
-    // footprint stamps exactly once, with the first crossing’s frame.
+    // footprint stamps exactly once, with the frame the FIRST crossing
+    // sealed it to — the mitered distribution, dab for dab.
     engine.flushHeldDabs(s, 'all')
     const committed = engine.records.filter(
       (record) =>
         Math.abs(record.y - 0.5) < 1e-12 && record.x > turnX - RADIUS + 2 * GATE,
     )
     expect(committed.length).toBeGreaterThan(0)
-    for (const record of committed) expect(record.appliedAngle).toBe(firstAngle)
+    let matched = 0
+    for (const record of committed) {
+      const sealedAngle = sealedAngles.get(record.x)
+      if (sealedAngle === undefined) continue
+      matched += 1
+      expect(record.appliedAngle).toBe(sealedAngle)
+    }
+    expect(matched).toBeGreaterThan(0)
   })
 })
 
@@ -926,5 +1058,98 @@ describe('look-ahead stamp buffer — END-CAP order', () => {
     for (const record of engine.records) {
       expect(record.appliedCurvature).toBe(0)
     }
+  })
+})
+
+describe('look-ahead stamp buffer — CORNER TIP FADE (v6.4, the artist’s noise direction)', () => {
+  it('only the dabs the corner seal adopted stamp with the end-dissolve dose', () => {
+    const engine = makeEngine()
+    const s = makeStroke(LIVE_POINTER, 0.5, 0.5)
+    const feeds = Math.ceil((2 * RADIUS) / MICRO_STEP)
+
+    // The straight approach stamps its rolled-off dabs with no dose.
+    for (let i = 1; i <= feeds; i += 1) feed(engine, s, 0.5 + i * MICRO_STEP, 0.5)
+    expect(engine.records.length).toBeGreaterThan(0)
+    for (const record of engine.records) expect(record.cornerFade).toBe(0)
+    const turnX = s.x
+
+    // The sharp 90-degree reversal; snapshot the moment the crossing seals
+    // the queue (the seal-sticks idiom), so the adopted set is exact.
+    const turnFeeds = Math.ceil((2 * RADIUS) / MICRO_STEP)
+    let sealedXs: number[] | null = null
+    for (let i = 1; i <= turnFeeds && sealedXs === null; i += 1) {
+      feed(engine, s, turnX, 0.5 + i * MICRO_STEP)
+      const sealedApproach = pending(s).filter(
+        (dab) => Math.abs(dab.y - 0.5) < 1e-12 && dab.sealed === true,
+      )
+      if (sealedApproach.length > 0) sealedXs = sealedApproach.map((dab) => dab.x)
+    }
+    expect(sealedXs).not.toBeNull()
+    const isSealed = (x: number) => sealedXs!.some((sealedX) => Math.abs(sealedX - x) < 1e-9)
+
+    engine.flushHeldDabs(s, 'all')
+    const approachRecords = engine.records.filter((record) => Math.abs(record.y - 0.5) < 1e-12)
+    expect(approachRecords.length).toBeGreaterThan(0)
+    let stampedSealed = 0
+    let stampedQuiet = 0
+    for (const record of approachRecords) {
+      // The dose is binary, never a continuous drive.
+      expect(record.cornerFade === 0 || record.cornerFade === 1).toBe(true)
+      if (isSealed(record.x)) {
+        stampedSealed += 1
+        // THE FADE LAW: a corner-adopted dab stamps with the full dose (the
+        // engine's flush loop sets it per sealed dab), so the shader
+        // dissolves its chip along-ends.
+        expect(record.cornerFade).toBe(1)
+        expect(Math.abs(record.appliedCurvature)).toBeCloseTo(LIMIT, 6)
+      } else {
+        stampedQuiet += 1
+        // Every dab that rolled off on its own queue-time frame keeps the
+        // shipped look (dose 0 → the shipped surface gather bytes).
+        expect(record.cornerFade).toBe(0)
+      }
+    }
+    expect(stampedSealed).toBeGreaterThan(0)
+    expect(stampedQuiet).toBeGreaterThan(0)
+  })
+
+  it('a quiet straight drive stamps every dab without a dose', () => {
+    const engine = makeEngine()
+    const s = makeStroke(LIVE_POINTER, 0.5, 0.5)
+    const feeds = Math.ceil((3 * RADIUS) / MICRO_STEP)
+    for (let i = 1; i <= feeds; i += 1) feed(engine, s, 0.5 + i * MICRO_STEP, 0.5)
+    engine.flushHeldDabs(s, 'all')
+    expect(engine.records.length).toBeGreaterThan(0)
+    for (const record of engine.records) {
+      expect(record.cornerFade).toBe(0)
+      expect(record.appliedCurvature).toBe(0)
+    }
+  })
+
+  it('a scripted stroke never carries a dose even when the clamp saturates', () => {
+    const engine = makeEngine()
+    const s = makeStroke(SCRIPT_POINTER, 0.5, 0.5)
+    const step = MICRO_STEP
+    for (let i = 1; i <= 40; i += 1) feed(engine, s, 0.5 + i * step, 0.5)
+    for (let i = 1; i <= 40; i += 1) feed(engine, s, 0.5 + 40 * step, 0.5 + i * step)
+    engine.flushHeldDabs(s, 'all')
+    // The fixture really saturates (a corner exists in the frames)…
+    expect(
+      engine.records.some((record) => Math.abs(record.appliedCurvature) >= 0.5 * LIMIT),
+    ).toBe(true)
+    // …but the scripted feed never holds and never seals: no dab carries the
+    // fade, so a replay/bake/export renders the shipped surface bytes.
+    for (const record of engine.records) expect(record.cornerFade).toBe(0)
+  })
+
+  it('the engine selects the corner surface gather and binds the one band constant', () => {
+    // The corner permutation exists as a program set, the dose and band are
+    // bound in bindGather, and the band is ONE constant from bristles.ts —
+    // no artist-facing second knob, no per-dab seed.
+    expect(ENGINE_SOURCE.includes('gatherSurfaceCorner')).toBe(true)
+    expect(ENGINE_SOURCE.includes('uTipCornerFade')).toBe(true)
+    expect(ENGINE_SOURCE.includes('uTipCornerBand')).toBe(true)
+    expect(ENGINE_SOURCE.includes('TIP_CORNER_FADE_BAND')).toBe(true)
+    expect(BRISTLES_SOURCE.includes('export const TIP_CORNER_FADE_BAND')).toBe(true)
   })
 })

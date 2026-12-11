@@ -587,6 +587,21 @@ export const BRISTLE_LANDING = 1.6;
  *  fringe is under 2-5 % cover, so the fade spans the full mark. */
 export const BRISTLE_LAYER_EDGE = 0.9;
 
+// ------------------------- v6.4: the corner tip fade's band -------------------------
+//
+//  The artist's direction after the v6.3 UAT ("at corner or fast/violent or
+//  abrupt curve, you could fade start and end tip with a noise ... more
+//  natural brush instead to have geometry in angle strokes"): a dab the
+//  corner seal adopted dissolves its chip's HARD along-ends over a band of
+//  the chip cycle, ragged by the feather law's document cloud (see the
+//  corner permutation in shaders.ts). The band is the dissolve's reach from
+//  each along end as a fraction of ONE chip cycle (the gather's along u
+//  advances one cycle every 2·hw px), so the taper scales with the brush.
+//  This is ONE engine constant, not an artist-facing knob; the shipped value
+//  is the render-pick result of the UAT candidates (subtle / medium /
+//  strong = 0.07 / 0.12 / 0.20 probed on the artist's own failing strokes).
+export const TIP_CORNER_FADE_BAND = 0.12;
+
 // ------------------------- the contact pressure law (spike 004) -------------------------
 //
 //  The pointer's pressure is NOT the pressure the reference's carrier and

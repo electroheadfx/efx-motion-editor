@@ -45,6 +45,7 @@ import {
   featherNoiseDrive,
   FEATHER_NOISE_LIFT,
   gatherSoftness,
+  TIP_CORNER_FADE_BAND,
   LAST_TOUCH_DRY_SECONDS,
   makeBristles,
   solidPressureRadius,
@@ -732,6 +733,16 @@ export class WatercolorEngine {
   private lastAngle = 0;                            // tip angle shown by the hover cursor
   private tipStrokeAngle = 0;                       // the stroke's own direction (rad), for the anchored tip frame
   private tipCurvature = 0;                         // the stroke's turning rate (1/doc heights), tip-only
+  /**
+   * v6.4 (2026-12-11, the artist's direction after the v6.3 UAT): the corner
+   * tip fade dose — 1 while a dab the corner seal ADOPTED is being stamped
+   * (flushHeldDabs sets it per sealed dab and restores 0 in its finally), 0
+   * on every other stamp. gatherProgram selects the corner surface
+   * permutation on dose > 0; the shader dissolves the chip's hard along-ends
+   * under it. A scripted stroke never seals, so the replay/bake/export path
+   * can never carry a nonzero dose.
+   */
+  private tipCornerFade = 0;
   private tipFrameExact = false;                    // the trace supplied the stable frame for this stamp
 
   private g: GL;
@@ -756,6 +767,21 @@ export class WatercolorEngine {
    * law is written by the SAME gather permutation the deposit ran.
    */
   private gatherSurface: Record<
+    'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
+    Program
+  > | null = null;
+  /**
+   * v6.4 (2026-12-11, tip-fan-apex-returns): the CORNER permutation of the
+   * same five surface gather programs — identical text except the non-study
+   * tip arm dissolves the chip's hard along-ends under uTipCornerFade.
+   * Compiled lazily at its first dose>0 need and PRE-WARMED at the first
+   * live surface trace (`warmCornerSurfaceGather`), so the one-time compile
+   * lands at stroke start where the shipped surface set already compiles —
+   * never mid-stroke. A scripted feed never holds, never seals and never
+   * warms, so a bake/replay engine never compiles these programs (bake wall
+   * time unchanged) and the corner variant can never render there.
+   */
+  private gatherSurfaceCorner: Record<
     'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
     Program
   > | null = null;
@@ -3853,20 +3879,33 @@ export class WatercolorEngine {
    * heading law read at that dab's position (v6.1; the v6 flush-time
    * curvature read was probe-disproven on the artist's S-wave). `'corner'`
    * is the one anticipation, committed IN PLACE (2026-12-11 resume session):
-   * it rewrites the whole pending queue to the crossing frame the law just
-   * wrote — the saturated clamp and the window angle — and seals it, but
-   * stamps NOTHING. The committed dabs then drain at the ordinary rolled
-   * cadence: exactly the dabs the one-tick burst used to stamp, so the
-   * settled assignment is unchanged (probe: pigment byte-identical to the
-   * burst over the size matrix, <= 17-texel drift on two configs), while the
-   * pipeline never empties — the burst froze the stroke for a footprint of
-   * travel after every saturated corner (probe: 65/82 stamp-less ticks with
-   * 5-10-tick freeze runs; commit 35/82, priming and end only — the
-   * artist's curve slowdown) and stamped the whole swept arc in one tick
-   * (3-17 dabs; the commit spreads them over their rolled ages, 2-4 per
-   * tick). A sealed dab is never
-   * rewritten by a later crossing; it stamps as the FIRST crossing would
-   * have stamped it. The scripted feed never holds.
+   * it rewrites the whole pending queue to the crossing the law just wrote
+   * and seals it, but stamps NOTHING. The committed dabs then drain at the
+   * ordinary rolled cadence: exactly the dabs the one-tick burst used to
+   * stamp, so the settled assignment is unchanged (probe: pigment
+   * byte-identical to the burst over the size matrix, <= 17-texel drift on
+   * two configs), while the pipeline never empties — the burst froze the
+   * stroke for a footprint of travel after every saturated corner (probe:
+   * 65/82 stamp-less ticks with 5-10-tick freeze runs; commit 35/82,
+   * priming and end only — the artist's curve slowdown) and stamped the
+   * whole swept arc in one tick (3-17 dabs; the commit spreads them over
+   * their rolled ages, 2-4 per tick).
+   *
+   * MITER (2026-12-11, artist UAT v6.2): the crossing is distributed over
+   * the sealed queue instead of flattened onto every dab. Each unsealed dab
+   * takes its share of the turn by queue position — the oldest pending dab
+   * keeps its own queue-time angle (w = 0), the newest takes the crossing
+   * angle the law just wrote (w = 1), and every dab between them takes the
+   * shortest-arc interpolation — while the curvature is the crossing's own
+   * saturated clamp on all of them, so the span law's foreshortening (the
+   * fan protection) is exactly the shipped commit's. One crossing frame
+   * flattened onto the whole footprint turned the union of
+   * identical-orientation chips into a rectangular block at very large
+   * brushes (the chip's hard edges exposed along the elbow); the mitered
+   * union reads as a swept brush turn (probe: 0 beyond-band ink at sizes
+   * 40-250, the block gone at 60-degree bends, cadence and lag identical
+   * tick for tick). A sealed dab is never rewritten by a later crossing; it
+   * stamps as the FIRST crossing sealed it. The scripted feed never holds.
    */
   private flushHeldDabs(s: Stroke, mode: 'rolled' | 'all' | 'corner' = 'rolled'): void {
     const queue = s.heldDabs;
@@ -3880,9 +3919,19 @@ export class WatercolorEngine {
         s.tipStableCurvature = 0;
       }
       const cornerK = s.tipStableCurvature;
-      for (const dab of queue) {
+      const last = queue.length - 1;
+      for (let i = 0; i < queue.length; i++) {
+        const dab = queue[i]!;
         if (dab.sealed) continue;
-        dab.frameAngle = cornerAngle;
+        // MITER: distribute the turn by queue position — the oldest pending
+        // dab keeps its own queue-time angle, the newest takes the crossing
+        // angle, and every dab between them takes the shortest-arc share.
+        // Curvature is the crossing's saturated clamp on all of them, so the
+        // span law's fan protection is unchanged.
+        let delta = cornerAngle - dab.frameAngle;
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+        const w = last === 0 ? 1 : i / last;
+        dab.frameAngle += delta * w;
         dab.frameK = cornerK;
         dab.sealed = true;
       }
@@ -3918,6 +3967,11 @@ export class WatercolorEngine {
         // the apex's turn onto trailing-angle dabs and multiplied the
         // artist's S-wave fan (probe s12: beyond-band pixels 52 -> 191).
         this.tipCurvature = dab.frameK;
+        // v6.4 (the artist's direction): ONLY the dabs the corner seal
+        // adopted carry the tip-fade dose — their chip's hard along-ends
+        // dissolve into a noisy taper, aimed exactly at the wedge the seam
+        // exposes. A rolled-off dab keeps the shipped surface bytes.
+        this.tipCornerFade = dab.sealed ? 1 : 0;
         this.tipFrameExact = true;
         this.stampScripted(s, dab.x, dab.y, dab.pr, dab.vx, dab.vy, 1, 0, dab.widthFactor, dab.colorFraction, dab.amountScale);
       }
@@ -3937,6 +3991,7 @@ export class WatercolorEngine {
       }
       this.tipStrokeAngle = heading.angle;
       this.tipCurvature = s.tipStableCurvature;
+      this.tipCornerFade = 0;
       this.tipFrameExact = false;
     }
   }
@@ -3967,6 +4022,12 @@ export class WatercolorEngine {
       && isSurfaceBristleResponse(this.brush)
       && this.brush.textureId != null
       && !this.bristleEndCap;
+    // v6.4: only a live surface stroke can ever seal a corner, so only it
+    // needs the corner gather permutation. Warming it HERE (trace start,
+    // before any dab of this trace) places the one-time compile at stroke
+    // start — the same moment the shipped surface set compiles — and keeps
+    // the scripted feed from ever compiling or selecting the corner bytes.
+    if (holdTail) this.warmCornerSurfaceGather();
     const x0 = s.x, y0 = s.y, pr0 = s.pr;
     const approx = Math.hypot((qx - x0) * aspect, qy - y0) + Math.hypot((ex - qx) * aspect, ey - qy);
     if (approx < 1e-7) return;
@@ -5052,6 +5113,24 @@ export class WatercolorEngine {
    * law variants compile once, on the first clean-edge or break-up draw —
    * never at construction.
    */
+  /**
+   * v6.4 (2026-12-11, tip-fan-apex-returns): compile the corner permutation
+   * of the five surface gather programs (idempotent). Called from the first
+   * live surface trace so the one-time compile lands at stroke start — where
+   * the shipped surface set already compiles — instead of mid-stroke at the
+   * first sealed corner; also called defensively from gatherProgram on any
+   * dose>0 selection so a corner can never draw with a missing program.
+   */
+  private warmCornerSurfaceGather(): void {
+    this.gatherSurfaceCorner ??= {
+      bristleDeposit: this.g.program(S.bristleDepositSurfaceCornerFS),
+      bristleCover: this.g.program(S.bristleCoverSurfaceCornerFS),
+      bristleRelief: this.g.program(S.bristleReliefSurfaceCornerFS),
+      bristleCoverLayer: this.g.program(S.bristleCoverLayerSurfaceCornerFS),
+      bristleMarker: this.g.program(S.bristleMarkerSurfaceCornerFS),
+    };
+  }
+
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
@@ -5067,6 +5146,13 @@ export class WatercolorEngine {
     // non-surface callers (Pen 1B included) and for the permutation source
     // pins; no surface bristle response reaches it.
     if (isSurfaceBristleResponse(this.brush)) {
+      // v6.4: a corner-adopted dab (the seal's dose) draws the corner
+      // permutation — the same gather with the tip's hard along-ends
+      // dissolved. Every other stamp runs the shipped surface bytes.
+      if (this.tipCornerFade > 0) {
+        this.warmCornerSurfaceGather();
+        return this.gatherSurfaceCorner![which];
+      }
       this.gatherSurface ??= {
         bristleDeposit: this.g.program(S.bristleDepositSurfaceFS),
         bristleCover: this.g.program(S.bristleCoverSurfaceFS),
@@ -5201,6 +5287,13 @@ export class WatercolorEngine {
     // emboss and bristle laws keep `uAxis`; only the tip mask reads this.
     gl.uniform2f(p.u.uTipStrokeAxis!, -Math.sin(this.tipStrokeAngle), Math.cos(this.tipStrokeAngle));
     gl.uniform1f(p.u.uTipCurvature!, this.tipCurvature);
+    // v6.4 (2026-12-11, the artist's direction): the corner tip fade's dose
+    // (1 only while a corner-adopted dab stamps) and its one band constant.
+    // Declared by the corner permutation alone — every other program leaves
+    // the locations null, which the uniform setters ignore (the engine's
+    // established one-binder pattern).
+    gl.uniform1f(p.u.uTipCornerFade!, this.tipCornerFade);
+    gl.uniform1f(p.u.uTipCornerBand!, TIP_CORNER_FADE_BAND);
     // 261119-pod (§3.3): the smear's three sources on the free units 5/6/7 —
     // the pre-dab snapshot's two attachments and the last-touch field. The
     // gather has ONE wetness law, so no A/B mode rides this program. `uSmear`

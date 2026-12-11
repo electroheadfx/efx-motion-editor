@@ -715,8 +715,9 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
   it('selects the marker program through the brush-strict gather map', () => {
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerSurfaceFS),')
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerExtendedFS),')
-    // The union type carries the fifth consumer in all three declarations.
-    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(3)
+    // The union type carries the fifth consumer in all four declarations —
+    // v6.4 adds the corner permutation map beside the law and surface maps.
+    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(4)
   })
 })
 
@@ -888,7 +889,8 @@ const gatherSurfaceFS = (): string => {
 
 describe('the gather tooth gate is a single-line permutation (261206-gjh)', () => {
   it('declares the surface parameter and the surface gather export', () => {
-    expectContains(SHADERS, 'export function bristleGatherSource(extended: boolean, surface = false): string {')
+    // v6.4 adds the corner parameter: a third, inert-by-default permutation.
+    expectContains(SHADERS, 'export function bristleGatherSource(extended: boolean, surface = false, corner = false): string {')
     expectContains(SHADERS, 'export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);')
   })
 

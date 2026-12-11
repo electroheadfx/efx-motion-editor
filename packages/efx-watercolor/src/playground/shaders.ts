@@ -1066,7 +1066,7 @@ float cloudMix(vec2 css){
 //  The rest of the program is the same text in both variants, so they can
 //  never drift.
 // ============================================================
-export function bristleGatherSource(extended: boolean, surface = false): string {
+export function bristleGatherSource(extended: boolean, surface = false, corner = false): string {
   // The law fragments live INSIDE the generator — one source, two variants.
 // Spec 11 — the law's uniforms, declared ONLY by the extended variant.
   const FEATHER_LAW_UNIFORMS = `// Spec 11 (feather noise): the artist's two knobs. The falloff reuses the
@@ -1387,6 +1387,36 @@ float tipMask(vec2 uv){
   float th = uRough * 0.45;
   return smoothstep(th, th + 0.5, t2);
 }`;
+  // v6.4 (2026-12-11, the artist's direction after the v6.3 UAT): the corner
+  // tip fade. The residual wedge at an abrupt corner is the chip's HARD
+  // along-end — the mask rows flush to the texture's top/bottom edge (the
+  // artist's imported chip included: row-mean ~35 with content at y = 0/511,
+  // while the across edges fade over ~180 px) — exposed where the mitered
+  // corner union pokes past the elbow. Only dabs the corner seal ADOPTED
+  // stamp with uTipCornerFade = 1; on those, the non-study arm dissolves the
+  // chip's along-ends with the feather law's own three-scale document cloud,
+  // so the exposed geometry reads as a natural dry-brush taper. The text
+  // exists ONLY in this corner permutation: the shipped surface gather keeps
+  // its exact bytes (adding an inert block shifts the driver's codegen by
+  // ~1 LSB), and the scripted feed never carries a nonzero dose — quiet
+  // paths, replay, bake and export are byte-identical by construction.
+  const TIP_CORNER_FADE_UNIFORMS = `uniform float uTipCornerFade; // the corner-sealed dab's end-dissolve dose (1 on adopted dabs, else 0)
+uniform float uTipCornerBand; // the dissolve's reach from each along end, fraction of one chip cycle (bristles.ts)
+`;
+  const TIP_CORNER_FADE_BODY = `  // v6.4 corner tip fade — anchored at the DOCUMENT pixel (uv * uSheet,
+  // the same field the feather law rides), deterministic, threshold-only,
+  // and it can only REMOVE coverage (a multiply on the mask value).
+  if (uTipCornerFade > 0.0) {
+    float endD = min(fract(u), 1.0 - fract(u));
+    float wob = cloudMix(uv * uSheet + 53.0);
+    float fray = smoothstep(0.0, uTipCornerBand, endD + wob * uTipCornerBand * 2.0);
+    t2 *= mix(1.0, fray, uTipCornerFade);
+  }
+`;
+  const STUDY_TIP_MASK_CORNER = `${TIP_CORNER_FADE_UNIFORMS}${STUDY_TIP_MASK}`.replace(
+    '  float th = uRough * 0.45;',
+    () => `${TIP_CORNER_FADE_BODY}  float th = uRough * 0.45;`,
+  );
   const source = `${BRISTLE_NOISE}${extended ? FEATHER_CLOUD : ''}${BRISTLE_TEXTURES}
 uniform vec2 uPoint;
 uniform vec2 uAxis;          // across axis (unit, doc frame)
@@ -1976,7 +2006,9 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
   return g;
 }
 `;
-  return surface ? source.replace(STUDY_TIP_MASK_PATTERN, STUDY_TIP_MASK) : source;
+  return surface
+    ? source.replace(STUDY_TIP_MASK_PATTERN, corner ? STUDY_TIP_MASK_CORNER : STUDY_TIP_MASK)
+    : source;
 }
 
 /** The law-bearing gather — the extended variant. */
@@ -1990,6 +2022,16 @@ export const BRISTLE_GATHER_NEUTRAL = bristleGatherSource(false);
  * bristle-solid; every other brush keeps BRISTLE_GATHER / _NEUTRAL.
  */
 export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);
+/**
+ * v6.4 (2026-12-11, tip-fan-apex-returns): the SURFACE gather's corner
+ * permutation — identical to BRISTLE_GATHER_SURFACE except the non-study tip
+ * arm dissolves the chip's hard along-ends under a per-dab dose
+ * (uTipCornerFade), the corner seal's adopted set. The engine selects it only
+ * on a corner-adopted stamp (`tipCornerFade` > 0 in gatherProgram); every
+ * other stamp runs the shipped surface programs, so quiet paths and the
+ * scripted feed never see these bytes.
+ */
+export const BRISTLE_GATHER_SURFACE_CORNER = bristleGatherSource(true, true, true);
 
 // 64-22 — the ink deposit. The gathered coefficients are the carried
 // values ALREADY in the engine's coefficient space, and the gather's
@@ -3852,4 +3894,30 @@ export const bristleCoverLayerSurfaceFS = bristleCoverLayerFS.replace(
 export const bristleMarkerSurfaceFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_SURFACE,
+);
+
+// v6.4 (2026-12-11): the corner permutations of the five surface consumers,
+// derived the same way — one replace of the SAME program strings, so the
+// single program text (and its codegen) can never drift between the shipped
+// and corner variants. Selected per DRAW (Engine.gatherProgram) when the dab
+// carries the corner-seal dose, never for a quiet or scripted stamp.
+export const bristleDepositSurfaceCornerFS = bristleDepositFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_CORNER,
+);
+export const bristleCoverSurfaceCornerFS = bristleCoverFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_CORNER,
+);
+export const bristleReliefSurfaceCornerFS = bristleReliefFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_CORNER,
+);
+export const bristleCoverLayerSurfaceCornerFS = bristleCoverLayerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_CORNER,
+);
+export const bristleMarkerSurfaceCornerFS = bristleMarkerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_CORNER,
 );
