@@ -175,7 +175,9 @@ big bites:
 
 `cloudMix` is THREE fixed document scales — 20 / 60 / 200 px — of a four-octave
 rotated value-noise fractal, mixed 0.40 / 0.33 / 0.27; the carve is a fourth
-sampling of that same field at the document scale. The footprint floor lets the
+sampling of that same field at the document scale. (The Solid Bristle corner
+tip fade reuses this same `cloudMix` field on the chip's along-ends — governed
+by `Skill("efx-paint-solid-bristle")`.) The footprint floor lets the
 chips and the carve shape the interior but never paint beyond the base
 silhouette. Gate: `uFeather > 0` (Feather 0 inert). NEVER a depth fade, a front
 that moves inward with the slider (it shrank the mark and was rejected), a

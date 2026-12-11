@@ -1,6 +1,6 @@
 ---
 name: efx-paint-solid-bristle
-description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the 14-value SolidTuning session bag and panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
+description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the 14-value SolidTuning session bag and panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render), and the corner tip law (2026-12-11 artist UAT: the span foreshorten in BOTH surface gather arms, the live-only look-ahead held-dab buffer, corner COMMIT + queue-position MITER — seal, never a stamp burst, zero added draw latency — and the corner tip noise fade, TIP_CORNER_FADE_BAND = 0.12, corner-only gather permutation). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord, corner, corner tip law, apex fan, span foreshorten, corner commit, miter, corner tip fade, TIP_CORNER_FADE_BAND, look-ahead hold, held dab, frameK, holdArc, fan at apex, block at corner, no slowdown. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
 ---
 
 # EFX Paint — Solid Bristle (the Medium response, shipped 2026-12-07/08; shared engine since 2026-12-09)
@@ -104,6 +104,49 @@ SAME exported law through `aquarelleFootprint` (`advanceCursorHeading`) —
 preview = render — while Pen 1B and every non-surface brush keep their
 shipped paths.
 
+**Corner tip law (2026-12-11, artist UAT approved; commits f6d9c4db2 /
+642f07328 / ccc2af713).** Every turn FORESHORTENS and soft-closes the tip — no
+fan, no block, no wedge — and never costs draw speed. One chain across the
+surface gather, in this order:
+
+- **Span foreshorten, BOTH arms.** Study arm AND the shared non-study arc
+  branch, after the v mapping and before the mask read:
+  `float span = 0.5 / (1.0 + abs(uTipCurvature) * uRadius); if (abs(v - 0.5) > span) return 0.0;`
+  plus the world-across cull `float vw = qs.x * 0.5 + 0.5; if (abs(vw - 0.5) > span) return 0.0;`.
+  Identity at zero turn (span 0.5 = the shipped v domain), never widens, no
+  tunable constant. Imported chips take the non-study branch — a study-arm-only
+  law is a regression for imported tips (the artist's `wc/custom-3b37d3880638`).
+- **Look-ahead held-dab buffer (live only).** Live pointer stamps on a surface
+  bristle response with a bound chip hold every dab inside the trace's tail
+  footprint (one hold arc) with a snapshot of its stamp inputs and queue-time
+  frame (`frameAngle` / `frameK` / `holdArc`); ROLLED flushes the prefix whose
+  own footprint of travel has elapsed (quiet identity), ALL at rest / end /
+  end-cap. Scripted feeds (`SCRIPT_POINTER`) NEVER hold — replay/bake/export
+  are byte-identical by construction.
+- **Corner COMMIT — seal, never burst.** The corner gate is the heading law's
+  own clamp saturation (micro: `|turned| >= curvatureLimit * chord`; trusted
+  trace: the net chord). A crossing stamps NOTHING: it SEALS every pending dab
+  to the crossing frame and the ordinary rolled cadence drains them. A one-tick
+  flush of the whole queue empties the pipeline — it reads as a 5-10 tick
+  freeze then burst at the 2nd/3rd bend (the artist's "slowdown"). Zero added
+  latency is a hard gate (stamp/held/flush series tick-identical on quiet paths).
+- **MITER.** Sealed dabs take their share of the turn by queue position: the
+  oldest keeps its queue-time angle, the newest takes the crossing angle,
+  shortest-arc between; `frameK` = the crossing's saturated clamp on every
+  sealed dab. One crossing frame for all sealed dabs unions into a RECTANGULAR
+  block at very large brushes / very angular corners — the miter is the block
+  fix.
+- **Corner tip noise fade.** Corner-sealed dabs stamp dose 1 into a CORNER-ONLY
+  gather permutation that dissolves the chip's along-ends with the Feather law's
+  three-scale `cloudMix` (document-anchored, deterministic — no Math.random, no
+  per-dab hash; `strokeRandomForMutationId` is app-side only):
+  `endD = min(fract(u), 1.0 - fract(u)); fray = smoothstep(0, uTipCornerBand, endD + (cloudMix(css) - 0.5) * 2.0 * uTipCornerBand); t2 *= mix(1.0, fray, uTipCornerFade);`
+  Multiply only; dose 0 = exact identity; `TIP_CORNER_FADE_BAND = 0.12`
+  (bristles.ts, the artist-picked medium at UAT). The fade text exists ONLY in
+  the corner variant, so shipped/neutral and scripted gathers stay byte-identical
+  by construction; corner programs compile lazily at first dose > 0 and are
+  pre-warmed at the first live surface trace — never in a bake engine.
+
 **The surface law (surface responses, `displaySurfaceFS` /
 `displaySurfaceLayerFS`).** A document R16F marker (NEAREST, 7th pool-0 layer,
 written by every surface-response deposit from the raw gather alpha,
@@ -142,6 +185,7 @@ carries NO record fields, and the watercolor panel stays watercolor-only.
 | Solid Bristle response / sampler / surface | `brushes.ts` (`bristle-solid`, `SOLID_TIP_TEXTURE_ID`, `BRISTLE_RESPONSE_IDS`, the `SOLID_*` constants, `SolidTuning`/`DEFAULT_SOLID_TUNING`/`SOLID_TUNING_BANDS`), `shaders.ts` (`STUDY_TIP_MASK`, `tipTap`, `displaySurfaceFS`/`displaySurfaceLayerFS`, the study block), `Engine.ts` (`surfaceLaw`, the marker target, `setSolidTuning`, `setWorkingHeight`, the `drawDisplay` surface binds), `bristles.ts` (`solidPressureRadius`, `SOLID_PRESSURE_SIZE`/`_MAX`), `surfaceLaw.test.ts`, `solidTuning.test.ts`, `solidMotif.test.ts`, `solidMarker.test.ts` |
 | The dynamic-size pressure law | `bristles.ts` (`solidPressureRadius`), `Engine.ts` (the `brushRadius` addition + `Stroke.sizePr` from raw sample `p >= 0` + `setWorkingHeight`), `AquarelleCanvasLayer.tsx` (per-tick `setSolidTuning` + `setWorkingHeight`, the cursor `sizePressure`/`docHeight`), `aquarelleFootprint.ts` (`solidPressureRadius` import, `AquarelleFootprintInput.pressureSize`/`sizePressure`/`docHeight`, `cursorSizePressure`), `engineAdapter.ts` (the bake feeds `setWorkingHeight(height)`) |
 | Bundled study tips | `app/src/assets/brush-tips/bristle-solid{,-02,-03}.mask` + `manifest.json`, the committed derivation script, `builtinBrushTips.test.ts` |
+| Corner tip law (span / look-ahead hold / commit / miter / fade) | `shaders.ts` (the span + world-across culls in both surface arms; the corner gather permutation `uTipCornerFade`/`uTipCornerBand`), `Engine.ts` (`flushHeldDabs` ROLLED/ALL/COMMIT, the held queue `frameK`/`holdArc`, per-sealed-dab `tipCornerFade`, lazy corner-program compile + live-trace pre-warm), `bristles.ts` (`TIP_CORNER_FADE_BAND`), `lookaheadStampBuffer.test.ts`, `studyTipForeshorten.test.ts` |
 | Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Motion blur), `aquarelleRecordState.ts` (`aquarelleSolidTuning`/`setAquarelleSolidTuning`, session memory — NO record fields) |
 
 ## Verification gates
@@ -161,6 +205,12 @@ carries NO record fields, and the watercolor panel stays watercolor-only.
   byte-identical; a mouse/trackpad always paints the Size-set base; a pen at
   full pressure paints base + row px; the cursor ring grows with the same law
   and the same working-height scale; live = committed at the default 200
+- Corner tip law (UAT approved 2026-12-11): `pnpm --dir packages/efx-watercolor
+  exec vitest run src/playground/lookaheadStampBuffer.test.ts
+  src/playground/studyTipForeshorten.test.ts`; probe: fan bar 0 beyond-band ink
+  at 40/90/150/200 px, quiet-path pigment byte identity, stamp/held/flush
+  series tick-identical, scripted bake sha unchanged; live UAT on the artist's
+  imported chip at ps200: no fan/block/wedge AND no draw slowdown
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live

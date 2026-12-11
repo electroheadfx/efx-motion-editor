@@ -1,6 +1,6 @@
 ---
 name: efx-paint-parity-cache
-description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, or any script-edit base recovery.
+description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, or any script-edit base recovery.
 ---
 
 # EFX Paint — live/committed parity and the sheet cache
@@ -60,6 +60,12 @@ the debugging discipline). References: `references/live-seed.md`,
    their begin. A base already forged and persisted cannot be told apart from
    a legitimate one; Trash/Clear on the frame drops the key's base entry so
    the next stroke re-pins.
+7. **The corner tip hold is LIVE-ONLY (2026-12-11).** The Solid Bristle
+   look-ahead buffer holds and corner-seals dabs only on the interactive
+   pointer feed; the scripted adapter feed (`SCRIPT_POINTER`) never holds and
+   never compiles the corner gather permutation, so bake/replay/export stay
+   byte-identical by construction. Never route a scripted feed through the
+   hold/seal path.
 
 ## Sheet cache: cost and guarded surfaces
 
