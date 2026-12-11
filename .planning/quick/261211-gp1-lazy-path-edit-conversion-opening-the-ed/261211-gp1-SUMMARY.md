@@ -69,8 +69,12 @@ coverage:
       - kind: unit
         ref: "app/src/components/physic-paint/view/vectorPathLatches.test.ts#quick 261211-gp1 — the pending lazy conversion"
         status: pass
+    verification:
+      - kind: manual
+        ref: "Artist Studio UAT — approved 2026-12-11"
+        status: pass
     human_judgment: true
-    rationale: "The write-free entry, the single Live re-bake vs the one Draft deferred dirty, and the Draft clean exit after an untouched open/close are only observable in the running Studio; artist UAT is PENDING."
+    rationale: "The write-free entry, the single Live re-bake vs the one Draft deferred dirty, and the Draft clean exit after an untouched open/close are only observable in the running Studio; artist UAT APPROVED (artist) 2026-12-11 — all five rows confirmed."
   - id: D2
     description: "Stroke settings shows the pending Spline in the Curve tab/row for the path-edit stroke while every record-only Vertex row stays hidden and a Bézier press stays inert"
     requirement: "261211-gp1"
@@ -78,8 +82,12 @@ coverage:
       - kind: unit
         ref: "app/src/components/physic-paint/view/PhysicsPaintStrokeSettingsDialog.test.ts#quick 261211-gp1 — the pending Spline in the Curve tab"
         status: pass
+    verification:
+      - kind: manual
+        ref: "Artist Studio UAT — approved 2026-12-11"
+        status: pass
     human_judgment: true
-    rationale: "The visual Curve tab/row and the record untouched by a Bézier press need the artist's live check; artist UAT is PENDING."
+    rationale: "The visual Curve tab/row and the record untouched by a Bézier press needed the artist's live check; artist UAT APPROVED (artist) 2026-12-11 — the pending Spline shows and the Bézier press leaves the record untouched."
 
 # Metrics
 duration: 7min
@@ -153,17 +161,17 @@ None - plan executed exactly as written for code. Process notes:
 - The plan's `<output>` names `261211-gp1-01-SUMMARY.md`; this file is created at `261211-gp1-SUMMARY.md` per the orchestrator's constraint (it reads that path). Content otherwise mirrors the plan's output spec.
 - The plan ledger (`gsd-plan-head-before-261211-gp1-01`) was missing on disk when Task 2 committed; it was reconstructed from the verified parent of the Task-1 RED commit (`3509485db…`), so the measured count covers all four plan commits.
 
-## Artist Studio UAT — PENDING (never claimed passed)
+## Artist Studio UAT — APPROVED (artist, 2026-12-11)
 
 In the Studio app the user runs:
 
-1. Live: paint a stroke, open Edit path — no re-render, no applying veil, no dirty, no undo entry; the skeleton with anchors and handles appears.
-2. Drag one anchor — exactly ONE re-bake and the conversion lands (anchorless painted -> Spline vector); subsequent anchor edits behave as before.
-3. Open then close untouched — the record stays anchorless (still a painted stroke), no undo entry.
-4. Draft: opening the editor alone leaves the Draft clean exit instant; dragging one anchor arms the deferred dirty and Draft OFF re-bakes as today.
-5. While pending, the stroke-settings Curve tab opens and the Curve row shows Spline lit; the vertex rows stay hidden; pressing Bézier changes nothing on the record.
+1. Live: paint a stroke, open Edit path — no re-render, no applying veil, no dirty, no undo entry; the skeleton with anchors and handles appears. Confirmed.
+2. Drag one anchor — exactly ONE re-bake and the conversion lands (anchorless painted -> Spline vector); subsequent anchor edits behave as before. Confirmed.
+3. Open then close untouched — the record stays anchorless (still a painted stroke), no undo entry. Confirmed.
+4. Draft: opening the editor alone leaves the Draft clean exit instant; dragging one anchor arms the deferred dirty and Draft OFF re-bakes as today. Confirmed.
+5. While pending, the stroke-settings Curve tab opens and the Curve row shows Spline lit; the vertex rows stay hidden; pressing Bézier changes nothing on the record. Confirmed.
 
-**Status: PENDING** — automated evidence only; the artist must run rows 1-5 live.
+**Status: APPROVED** — all five rows confirmed live by the artist (2026-12-11).
 
 ## Issues Encountered
 
@@ -178,7 +186,7 @@ None - no external service configuration required.
 ## Next Phase Readiness
 
 - All eight affected suites (1038 tests) and `pnpm --dir app run typecheck` are green on `dev`; the three hash gates hold.
-- The artist Studio UAT rows above remain the only open verification; the record and Draft parity are proven by pins but must be seen live before the quick is considered done.
+- Done: the write-free entry, the lazy conversion on the first gesture, the clean-exit anchorless record and the pending-Spline display are source-pinned and the artist Studio UAT is approved (2026-12-11); quick closed.
 
 ---
 *Phase: 261211-gp1*
