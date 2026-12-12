@@ -8912,3 +8912,65 @@ describe('quick 261130-rvr — seed and reveal render scope', () => {
     expect(studio).toContain('const events = getAquarelleEventsForFrame(frame);');
   });
 });
+
+// ============================================================
+//  v2.2.0 vector-rebake-flush-race — the ONE flush gate.
+//
+//  A vector path edit re-bakes through runAquarelleScriptRebake;
+//  the apply's only pixel write is the publish that ENDS
+//  applyAquarelleTimeline. The close, save/export, requested flush
+//  and raster path all reach flushAquarellePixels, which used to
+//  capture and drain without waiting that latch — the close then
+//  destroyed the realm mid-apply, persisting the post-edit script
+//  with the pre-edit cached image (the artist's empty slot after
+//  reopen). The fix is ONE bounded, edge-driven wait shared by
+//  every surface, with a bounded capsule refusal when it times out.
+//  These pins freeze the seam's shape; the leaf's behaviour is
+//  pinned in view/aquarelleFlushGate.test.ts.
+// ============================================================
+
+describe('v2.2.0 vector-rebake-flush-race — the flush serializes with the script rebake', () => {
+  const FLUSH_START = 'const flushAquarellePixels = useCallback(';
+  const flushStart = studio.indexOf(FLUSH_START);
+  const flushBlock = flushStart === -1
+    ? ''
+    : studio.slice(flushStart, studio.indexOf('// quick-261025-awl (D-04)', flushStart));
+
+  it('imports the ONE bounded gate leaf', () => {
+    expect(studio).toContain("from './view/aquarelleFlushGate'");
+    expect(studio).toContain('waitForAquarelleScriptEditSettled');
+    expect(studio).toContain('AQUARELLE_FLUSH_SETTLING_MESSAGE');
+  });
+
+  it('waits for the in-flight rebake BEFORE the sheet capture, from exactly one call site', () => {
+    const waitIndex = flushBlock.indexOf('waitForAquarelleScriptEditSettled(');
+    const captureIndex = flushBlock.indexOf('aquarelleFlushCaptureRef.current?.()');
+    expect(flushStart).toBeGreaterThan(-1);
+    expect(waitIndex).toBeGreaterThan(-1);
+    // The capture must observe the sheet AFTER the apply's publish landed:
+    // the wait precedes the flush capture inside the shared helper.
+    expect(captureIndex).toBeGreaterThan(waitIndex);
+    // ONE gate however many callers: close, save/export, the requested flush
+    // and the raster path all reach the capture through this helper, so the
+    // wait lives here and nowhere else.
+    expect((studio.match(/waitForAquarelleScriptEditSettled\(/g) ?? [])).toHaveLength(1);
+  });
+
+  it('refuses with the bounded capsule copy before it throws on a timed-out wait', () => {
+    const waitIndex = flushBlock.indexOf('waitForAquarelleScriptEditSettled(');
+    const throwIndex = flushBlock.indexOf('throw new Error(AQUARELLE_FLUSH_SETTLING_MESSAGE)');
+    expect(waitIndex).toBeGreaterThan(-1);
+    expect(throwIndex).toBeGreaterThan(waitIndex);
+    const refusal = flushBlock.slice(waitIndex, throwIndex);
+    // The owning surface is the existing status capsule (never a standing
+    // banner); the copy names the state and points at Re-render for the
+    // stale cached pixels.
+    expect(refusal).toContain('setApplyMessage(AQUARELLE_FLUSH_SETTLING_MESSAGE)');
+    expect(refusal).toContain("setApplyStatus('error')");
+    expect(refusal).toContain('setLastError(AQUARELLE_FLUSH_SETTLING_MESSAGE)');
+    // A throwing step aborts the drain: the close stays open, save/export
+    // reports unavailable, the requested flush reports the refusal — the ONE
+    // law for every surface.
+    expect(flushBlock).toContain('if (!settled)');
+  });
+});

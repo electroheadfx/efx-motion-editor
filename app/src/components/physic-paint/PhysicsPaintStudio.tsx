@@ -350,6 +350,10 @@ import {
   runAquarelleScriptRebake,
 } from './view/aquarelleVectorPathCommit';
 import {
+  AQUARELLE_FLUSH_SETTLING_MESSAGE,
+  waitForAquarelleScriptEditSettled,
+} from './view/aquarelleFlushGate';
+import {
   ANCHOR_COLOR_COMMIT_REFUSED_MESSAGE,
   PATH_EDIT_DEGENERATE_DISABLED_REASON,
   admitsPathEditWrite,
@@ -10735,7 +10739,26 @@ export function PhysicsPaintStudio() {
   // later engine.clear() cannot blank it), wait for captures suspended on an
   // auto-key promotion to enqueue, then drain the live-pixel transactions. The
   // engine-1 flush alone drained an empty queue while the sheet was still wet.
+  //
+  // v2.2.0 vector-rebake-flush-race: a vector path edit re-bakes through
+  // runAquarelleScriptRebake, and the apply's ONLY pixel write is the publish
+  // that ENDS applyAquarelleTimeline (headless bake, then upsertCachedFrame).
+  // Capturing before that publish lands stores the PRE-edit image under the
+  // POST-edit script, and the close then destroys the realm mid-apply — the
+  // key reopens with the moved stroke empty (KEY = CACHE). So the flush first
+  // waits the shared script-edit latch on its reactive edge, bounded by the
+  // same 2000 ms close budget; a timeout REFUSES through the capsule and
+  // throws, so the step-abort law keeps the close open (Draft-refusal
+  // precedent), save/export reports unavailable and the raster path fails.
+  // Every surface reaches the capture through this ONE helper.
   const flushAquarellePixels = useCallback(async (appFrame?: number): Promise<void> => {
+    const settled = await waitForAquarelleScriptEditSettled();
+    if (!settled) {
+      setApplyMessage(AQUARELLE_FLUSH_SETTLING_MESSAGE);
+      setApplyStatus('error');
+      setLastError(AQUARELLE_FLUSH_SETTLING_MESSAGE);
+      throw new Error(AQUARELLE_FLUSH_SETTLING_MESSAGE);
+    }
     try {
       aquarelleFlushCaptureRef.current?.();
     } catch {
@@ -10744,7 +10767,7 @@ export function PhysicsPaintStudio() {
     const inFlight = [...aquarelleCapturesInFlightRef.current];
     if (inFlight.length > 0) await Promise.allSettled(inFlight);
     await rotoPersistenceRef.current.flushLivePixels(appFrame);
-  }, []);
+  }, [setApplyMessage, setApplyStatus, setLastError]);
 
   // quick-261025-awl (D-04): convert the current key to raster-only. The strip
   // receives a stable callback (rasterKeyImplRef.current) exactly like the
