@@ -699,7 +699,9 @@ describe('quick 261116-rp — the record keeps the raw pointer path', () => {
 
   it('carries the real ticks into the recorded stroke', () => {
     expect(layer).toContain('const recorded = recordRawSamples(raw);');
-    expect(layer).toContain('if (recorded.points.length === 0) return;');
+    // quick 261212-p1x: the zero-sample branch also drops a pending clone,
+    // so it is a block now — the guard itself must survive.
+    expect(layer).toContain('if (recorded.points.length === 0) {');
     expect(layer).toContain('points: recorded.points,');
     expect(layer).toContain('pointTicks: recorded.pointTicks,');
   });
