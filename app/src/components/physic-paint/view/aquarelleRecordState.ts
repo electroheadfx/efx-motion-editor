@@ -46,8 +46,10 @@ import {
   DEFAULT_MEDIUM_ID,
   DEFAULT_SOLID_TUNING,
   SOLID_TUNING_BANDS,
+  baseIdForCloneId,
   brushGroupOf,
   isTexturedBristleResponse,
+  listRegisteredMaskIds,
   mediumById,
   resolveMask,
   type MediumId,
@@ -1324,6 +1326,56 @@ export function aquarelleBrushForActiveTool(): {
 }
 
 /**
+ * quick 261212-p1x (D-03, D-07): the clone allocated for the stroke about to
+ * start. Plain module state — it is read once at pointerdown through the
+ * selection law and once at stroke end through the record snapshot; it is
+ * never rendered, so no signal. Allocation is paint-pointerdown-only and
+ * one-shot per stroke: the next paint pointerdown replaces it and stroke end
+ * clears it, so nothing is ever retroactive.
+ */
+let pendingStrokeCloneId: string | null = null;
+
+/**
+ * quick 261212-p1x (D-03, D-07): allocate ONE registered clone of the selected
+ * BASE texture for the stroke about to start. `random` is the APP-side draw
+ * (Math.random by default) — never the engine RNG, whose per-mutation stream
+ * must not shift (T-261212-p1x-06). Candidates are the registered
+ * `${baseId}#vN` masks of the selected base, sorted for a stable pick.
+ * Returns null (and stores nothing) under the Lift tool, with no selected
+ * texture, or when the base has no registered clones. A second call RE-ROLLS.
+ */
+export function allocateAquarelleStrokeClone(
+  random: () => number = Math.random,
+): string | null {
+  pendingStrokeCloneId = null;
+  if (aquarelleActiveTool.value === 'lift') return null;
+  const selected = aquarelleSelectedTextureId.value;
+  if (selected === null) return null;
+  const baseId = baseIdForCloneId(selected) ?? selected;
+  const clones = listRegisteredMaskIds()
+    .filter((id) => baseIdForCloneId(id) === baseId)
+    .sort();
+  if (clones.length === 0) return null;
+  const draw = random();
+  const index = Math.min(
+    clones.length - 1,
+    Math.max(0, Math.floor((Number.isFinite(draw) ? draw : 0) * clones.length)),
+  );
+  pendingStrokeCloneId = clones[index]!;
+  return pendingStrokeCloneId;
+}
+
+/** quick 261212-p1x: drop the pending clone (stroke end, session reset). */
+export function clearAquarelleStrokeClone(): void {
+  pendingStrokeCloneId = null;
+}
+
+/** quick 261212-p1x: the clone the next record reads, or null. */
+export function peekAquarelleStrokeCloneId(): string | null {
+  return pendingStrokeCloneId;
+}
+
+/**
  * quick 261116-inu / Task 8: the PAINT response — never the lift shape. The
  * paint canonical belongs to the Brush response, so the px readout the paint
  * controls show must not jump when the Eraser takes over the top bar.
@@ -1333,7 +1385,14 @@ function aquarellePaintResponse(): {
   textureId: string | null;
   toolOverrides: AquarelleToolOverrides;
 } {
-  const textureId = aquarelleSelectedTextureId.value;
+  const selectedTextureId = aquarelleSelectedTextureId.value;
+  // quick 261212-p1x (D-03): the pending per-stroke clone wins while its mask
+  // still resolves — a clone that left the registry mid-stroke (delete,
+  // project swap) degrades to the selected BASE, never another tip.
+  const textureId =
+    pendingStrokeCloneId !== null && resolveMask(pendingStrokeCloneId) !== null
+      ? pendingStrokeCloneId
+      : selectedTextureId;
   return {
     brushId: aquarelleSelectedTipId.value ?? '',
     // quick-261115-oh9 / WR-01: never bind — or record — a texture the mask
@@ -3150,6 +3209,9 @@ export function resetAquarelleRecordState(): void {
   aquarelleStrokeSerials.clear();
   aquarelleFrameSerialCounters.clear();
   aquarelleStrokeKeyIds.clear();
+  // quick 261212-p1x: a session reset drops any pending clone — the next
+  // stroke re-rolls from the new session's registry.
+  pendingStrokeCloneId = null;
   payloadTimeline.length = 0;
   recordClockTick = 0;
   if (hadContent) bumpAquarelleStrokesRevision();

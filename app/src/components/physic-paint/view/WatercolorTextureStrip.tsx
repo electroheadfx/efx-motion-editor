@@ -39,7 +39,13 @@
 //  libraries pass nothing and stay open.
 // ============================================================
 
-import { resolveMask, type AquarelleTip } from '@efxlab/efx-watercolor';
+import {
+  baseIdForCloneId,
+  listRegisteredMaskIds,
+  resolveMask,
+  type AquarelleTip,
+} from '@efxlab/efx-watercolor';
+import { Dices } from 'lucide-preact';
 import {
   brushCatalogGeneration,
   customBrushTips,
@@ -123,6 +129,8 @@ function TextureChip(props: {
   responseId: string;
   /** The row's integer-degree rotation; 0 for the Default chip. */
   textureRotation: number;
+  /** Registered `${id}#vN` clones of this base (quick 261212-p1x); 0 = none. */
+  cloneCount: number;
   selected: boolean;
   compact: boolean;
   onPick?: () => void;
@@ -165,6 +173,19 @@ function TextureChip(props: {
       >
         {props.entry.name}
       </span>
+      {props.cloneCount > 0 ? (
+        // quick 261212-p1x (D-04): the passive variation indicator. A display,
+        // never a control — no onClick, no selection write; each stroke picks
+        // its own clone at pointerdown.
+        <span
+          class="watercolor-texture-chip-clones"
+          data-clone-count={props.cloneCount}
+          title={`${props.cloneCount} variations`}
+        >
+          <Dices size={11} aria-hidden />
+          {props.cloneCount}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -180,6 +201,15 @@ export function WatercolorTextureStrip(props: { compact?: boolean; onPick?: () =
   const rotationById = new Map(
     libraryRows.value.map((row) => [row.tip.id, row.textureRotation] as const),
   );
+  // quick 261212-p1x: the passive dices count per base — derived once per
+  // render by walking the mask registry (every registry replacement bumps
+  // `brushCatalogGeneration`, read below, so this re-renders).
+  const cloneCountById = new Map<string, number>();
+  for (const id of listRegisteredMaskIds()) {
+    const baseId = baseIdForCloneId(id);
+    if (baseId === null) continue;
+    cloneCountById.set(baseId, (cloneCountById.get(baseId) ?? 0) + 1);
+  }
   const responseId = aquarelleSelectedTipId.value ?? 'round';
   const pinnedTextureId = aquarelleSelectedTextureId.value;
   // IN-03: show what the BINDING law would stamp, not the raw pick. A texture
@@ -214,6 +244,7 @@ export function WatercolorTextureStrip(props: { compact?: boolean; onPick?: () =
                 entry={entry}
                 responseId={responseId}
                 textureRotation={entry.id === null ? 0 : rotationById.get(entry.id) ?? 0}
+                cloneCount={entry.id === null ? 0 : cloneCountById.get(entry.id) ?? 0}
                 selected={entry.id === selectedTextureId}
                 compact={compact}
                 onPick={props.onPick}

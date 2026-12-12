@@ -245,12 +245,14 @@ import { resolveFrameScriptOwner, type FrameScriptCell } from './view/frameScrip
 // matrix lives in the strip, next to the key matrix).
 import { formatRasterRailRunCopy, type RasterRailTarget } from './view/rasterKeyPresentation';
 import {
+  allocateAquarelleStrokeClone,
   anchorUnownedAquarelleStrokesForFrame,
   applyAquarelleBrushDefaults,
   aquarelleScriptRecordingEnabled,
   aquarelleSelectedTipId,
   aquarelleStrokesRevision,
   bumpAquarelleStrokesRevision,
+  clearAquarelleStrokeClone,
   deleteAquarelleStrokesFromScript,
   aquarelleRecordClock,
   emitAquarelleDry,
@@ -9271,6 +9273,11 @@ export function PhysicsPaintStudio() {
   const handleAquarelleStrokeWillStart = useCallback((): number => {
     const mutationId = paintMutationLedger.allocateMutationId();
     aquarellePendingStrokeMutationIdRef.current = mutationId;
+    // quick 261212-p1x (D-03): one clone per stroke, drawn app-side HERE —
+    // before the engine's first dab (the layer re-applies the live config
+    // right after this call, binding the clone). A vector commit never calls
+    // this hook, so allocation stays paint-pointerdown-only.
+    allocateAquarelleStrokeClone();
     return mutationId;
   }, [paintMutationLedger]);
   const handleAquarelleStrokeEnd = useCallback((stroke: AquarelleStroke) => {
@@ -9279,6 +9286,11 @@ export function PhysicsPaintStudio() {
     // receives whatever was pending — or a fresh allocation.
     const reservedMutationId = aquarellePendingStrokeMutationIdRef.current;
     aquarellePendingStrokeMutationIdRef.current = null;
+    // quick 261212-p1x: the stroke's clone dies with the pointerdown
+    // reservation — the stroke object was built from the snapshot BEFORE this
+    // handler ran, so the recorded textureId is the clone, and the next
+    // stroke re-rolls.
+    clearAquarelleStrokeClone();
     // 3.6 (261027-klx): the app-owned ledger allocates the id and emits the
     // completion SYNCHRONOUSLY — no engine, no rasterization and no pending
     // finalization stands between acceptance and completion.

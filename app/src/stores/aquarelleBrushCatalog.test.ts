@@ -41,7 +41,6 @@ import {
 import {
   _setBrushCatalogPublisher,
   addCustomBrushTip,
-  applyBrushCatalogPayload,
   brushCatalogGeneration,
   buildBrushCatalogPayload,
   cloneRows,

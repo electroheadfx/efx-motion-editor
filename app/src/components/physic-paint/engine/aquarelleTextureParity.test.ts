@@ -20,6 +20,7 @@ import {
 import {
   BRUSH_PRESETS,
   buildBrushForStroke,
+  cloneIdFor,
   registerMask,
   resetMaskRegistry,
   TIP_MASK_BYTES,
@@ -39,7 +40,10 @@ import {
   aquarelleBrushForActiveTool,
   aquarelleSelectedTipId,
   aquarelleToolOverrides,
+  allocateAquarelleStrokeClone,
   buildAquarelleStrokePayload,
+  clearAquarelleStrokeClone,
+  peekAquarelleStrokeCloneId,
   resetAquarelleRecordState,
   setAquarelleSelectedTextureId,
   snapshotAquarelleRecord,
@@ -176,6 +180,80 @@ describe('live / bake / replay texture parity (quick-261115-oh9)', () => {
       overrides: replayed.engine.toolOverrides,
     });
     assertSameBrush(baked, live, 'no-texture replay');
+  })
+
+  it('a recorded clone id replays to the same tip bytes and pair as the live clone brush', () => {
+    // quick 261212-p1x: register the four flips of the fixture base. Each
+    // clone carries DIFFERENT bytes, so the parity check below is meaningful.
+    const cloneIds: string[] = [];
+    for (let variant = 0; variant < 4; variant += 1) {
+      const cloneId = cloneIdFor(TEXTURE_ID, variant);
+      if (cloneId === null) throw new Error('a valid base must mint its clone ids');
+      const mask = new Uint8Array(TIP_MASK_BYTES);
+      for (let i = 0; i < mask.length; i += 1) mask[i] = (i * 41 + 19 + variant) % 256;
+      registerMask(cloneId, mask);
+      cloneIds.push(cloneId);
+    }
+    setAquarelleSelectedTextureId(TEXTURE_ID);
+    const cloneId = allocateAquarelleStrokeClone(() => 0.5);
+    expect(cloneId).toBe(cloneIds[2]);
+
+    // LIVE — the pending clone is the bound texture.
+    const liveSelection = aquarelleBrushForActiveTool();
+    expect(liveSelection.textureId).toBe(cloneId);
+    const live = buildBrushForStroke(liveSelection.brushId, {
+      textureId: liveSelection.textureId,
+      overrides: liveSelection.toolOverrides,
+    });
+
+    // RECORD — the payload stores the clone id the live brush stamped.
+    const payload = buildAquarelleStrokePayload();
+    expect(payload.textureId).toBe(cloneId);
+
+    // REPLAY — parse → buildBrushForStroke reproduces the same bytes. Twice,
+    // with no re-roll: the clone id lives in the wire payload, never a draw.
+    const wire = serialize(toStudioStroke(recordedRuntimeStroke(payload.textureId)));
+    const engine = parsedStroke(wire).engine;
+    expect(engine.textureId).toBe(cloneId);
+    expect(peekAquarelleStrokeCloneId()).toBe(cloneId);
+    const first = buildBrushForStroke(engine.brushId, {
+      textureId: engine.textureId ?? null,
+      overrides: engine.toolOverrides,
+    });
+    const second = buildBrushForStroke(engine.brushId, {
+      textureId: engine.textureId ?? null,
+      overrides: engine.toolOverrides,
+    });
+    assertSameBrush(first, live, 'clone replay');
+    assertSameBrush(second, first, 'clone replay twice');
+    // The clone mask differs from the base — the bytes really came from v2.
+    const baseBrush = buildBrushForStroke(RESPONSE_ID, {
+      textureId: TEXTURE_ID,
+      overrides: OVERRIDES,
+    });
+    expect(sameBytes(live.tipData, baseBrush.tipData)).toBe(false);
+    clearAquarelleStrokeClone();
+  })
+
+  it('a recorded clone id missing at replay resolves to the base bytes and never throws', () => {
+    // No clone is registered in this registry: the recorded id names bytes
+    // this machine does not hold (deleted or another machine's stroke).
+    const missingCloneId = cloneIdFor(TEXTURE_ID, 1) as string;
+    const wire = serialize(toStudioStroke(recordedRuntimeStroke(missingCloneId)));
+    const engine = parsedStroke(wire).engine;
+    expect(engine.textureId).toBe(missingCloneId);
+    const baked = buildBrushForStroke(engine.brushId, {
+      textureId: engine.textureId ?? null,
+      overrides: engine.toolOverrides,
+    });
+    const baseBrush = buildBrushForStroke(RESPONSE_ID, {
+      textureId: TEXTURE_ID,
+      overrides: OVERRIDES,
+    });
+    // Falls back to the BASE mask — never a substitute tip.
+    expect(sameBytes(baked.tipData, baseBrush.tipData)).toBe(true);
+    // Replay never allocates: the pending clone stays null.
+    expect(peekAquarelleStrokeCloneId()).toBe(null);
   })
 
   it('the unknown-texture fallback survives the round-trip unchanged', () => {

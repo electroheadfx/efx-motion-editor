@@ -2798,6 +2798,17 @@ button.destructive {
   white-space: nowrap;
 }
 
+/* quick 261212-p1x (D-04): the passive per-tip variation count — a display,
+   not a control (the chip's own click still picks the base texture). */
+.watercolor-texture-chip-clones {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--sidebar-text, #e6edf5);
+  opacity: 0.75;
+}
+
 /* No top dead space on the chrome-less brush color section: the shared
    tab-panel's 20px top padding was designed for the retired tab strip.
    261018-ias AREA 2: top 10px (UAT list; was 0 from 36.15-13 UAT Gap I-3).

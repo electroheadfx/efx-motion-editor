@@ -54,6 +54,7 @@ import {
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
   aquarelleWorkingHeight,
+  clearAquarelleStrokeClone,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
   snapshotAquarelleRecord,
@@ -1209,6 +1210,15 @@ export function AquarelleCanvasLayer(props: {
       if (!painting && !disabledRef.current) {
         const mutationId = onStrokeWillStartRef.current?.() ?? null;
         if (mutationId !== null) engine.setRandom(strokeRandomForMutationId(mutationId));
+        // quick 261212-p1x (D-03): a Lift gesture never carries a clone — the
+        // allocation in onStrokeWillStart is paint-only, and the pen-eraser
+        // path reaches here with the Brush tool still selected.
+        if (liftGesture) clearAquarelleStrokeClone();
+        // quick 261212-p1x: re-apply the live config INSIDE this block so the
+        // pending clone (allocated in onStrokeWillStart above) binds on the
+        // engine BEFORE its own pointerdown — the per-rAF bind would
+        // otherwise win only after the first dab.
+        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current);
       }
     };
     window.addEventListener('pointerdown', reopenSettleOnPaint, true);
