@@ -2,10 +2,12 @@
 //  quick 261116-gcn — the Textures popover.
 //
 //  The TEXTURE axis' pick surface, opened by the second top-bar
-//  trigger inside the brush pill. "Open modal" is the FIRST action
-//  and hands off to the floating Textures sheet; below it sits the
-//  compact WatercolorTextureStrip (moved here out of the brush
-//  dropdown in the same quick).
+//  trigger inside the brush pill. The action row is shared by "Open
+//  modal" (the FIRST action, handing off to the floating Textures
+//  sheet) and the brush-tip import control (the same single
+//  decode/register path as every other surface, tip-import-refused
+//  UAT); below it sits the compact WatercolorTextureStrip (moved
+//  here out of the brush dropdown in quick 261116-gcn).
 //
 //  The law: a chip pick writes aquarelleSelectedTextureId ONLY and
 //  KEEPS the popover open — the user may pick a texture and then a
@@ -28,6 +30,7 @@ import {
 // quick 261116-gcn: the sheet must be RAISED before it opens (event handler
 // only) — the Textures seat can sit under a sibling sheet.
 import { SHEET_ID_TEXTURES, bringSheetToFront } from './floatingSheetStack';
+import { WatercolorTextureImport } from './WatercolorBrushLibrary';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 
 export function PhysicsPaintTextureMenu() {
@@ -64,8 +67,8 @@ export function PhysicsPaintTextureMenu() {
 
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
   const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 900;
-  // Same viewport clamp as the brush popover (212px wide + 8px gutter).
-  const left = Math.max(8, Math.min(anchor.left, viewportWidth - 220));
+  // Viewport clamp: the 248px surface + an 8px gutter.
+  const left = Math.max(8, Math.min(anchor.left, viewportWidth - 256));
   // The Open modal action plus at least two chip rows must stay reachable.
   const maxHeight = Math.max(120, viewportHeight - anchor.top - 8);
 
@@ -74,25 +77,31 @@ export function PhysicsPaintTextureMenu() {
       ref={menuRef}
       class="physics-paint-texture-menu"
       role="menu"
-      aria-label="Textures"
+      aria-label="Tips"
       data-testid="physics-texture-menu"
       style={{ left: `${left}px`, top: `${anchor.top}px`, maxHeight: `${maxHeight}px` }}
     >
-      <button
-        type="button"
-        class="physics-paint-brush-menu-open-modal"
-        data-testid="physics-texture-menu-open-modal"
-        onClick={() => {
-          setAquarelleTextureMenuOpen(false);
-          // Raise BEFORE opening (event handler only). Unconditional, so an
-          // already-open-but-covered sheet recovers.
-          bringSheetToFront(SHEET_ID_TEXTURES);
-          setAquarelleTextureModalOpen(true);
-        }}
-      >
-        <Maximize2 size={13} aria-hidden="true" />
-        Open modal
-      </button>
+      <div class="physics-paint-texture-menu-actions">
+        <button
+          type="button"
+          class="physics-paint-brush-menu-open-modal"
+          data-testid="physics-texture-menu-open-modal"
+          onClick={() => {
+            setAquarelleTextureMenuOpen(false);
+            // Raise BEFORE opening (event handler only). Unconditional, so an
+            // already-open-but-covered sheet recovers.
+            bringSheetToFront(SHEET_ID_TEXTURES);
+            setAquarelleTextureModalOpen(true);
+          }}
+        >
+          <Maximize2 size={13} aria-hidden="true" />
+          Open modal
+        </button>
+        <WatercolorTextureImport
+          testIdPrefix="watercolor-texture-menu-import"
+          menuAction
+        />
+      </div>
       <div class="physics-paint-brush-menu-separator" aria-hidden="true" />
       <div class="physics-paint-texture-menu-strip">
         <WatercolorTextureStrip compact />

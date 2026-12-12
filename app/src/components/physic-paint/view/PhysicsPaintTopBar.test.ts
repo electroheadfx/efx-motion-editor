@@ -382,7 +382,7 @@ describe('quick 261116-gcn Textures trigger', () => {
       onToggle: texture.props?.onToggle as never,
       disabled: texture.props?.disabled as boolean,
     }) as AnyVNode;
-    expect(textureButton.props?.['aria-label']).toBe('Textures');
+    expect(textureButton.props?.['aria-label']).toBe('Tips');
     expect(textureButton.props?.['aria-expanded']).toBe(false);
     expect(textureButton.props?.['data-watercolor-texture-trigger']).toBe(true);
     // The shipped first-onToggle contract is untouched.
@@ -434,8 +434,8 @@ describe('quick 261116-gcn Textures trigger', () => {
   it('source pins the texture trigger attribute, its label and the second pill seat', () => {
     const body = stripComments(topBarSource());
     expect(body).toContain('data-watercolor-texture-trigger');
-    expect(body).toContain('<span class="physics-paint-brush-trigger-name">Textures</span>');
-    expect(body).toContain('aria-label="Textures"');
+    expect(body).toContain('<span class="physics-paint-brush-trigger-name">Tips</span>');
+    expect(body).toContain('aria-label="Tips"');
     const pillStart = body.indexOf('class="physics-paint-topbar-brush-pill"');
     const brushAt = body.indexOf('<TopBarBrushTrigger', pillStart);
     const textureAt = body.indexOf('<TopBarTextureTrigger', pillStart);

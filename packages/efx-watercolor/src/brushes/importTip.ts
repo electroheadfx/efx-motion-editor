@@ -39,11 +39,20 @@ export const IMPORT_TIP_MAX_BYTES = 64 * 1024 * 1024
 /** 64 MP: a header declaring more pixels is refused before decode. */
 export const IMPORT_TIP_MAX_PIXELS = 64_000_000
 
-/** Why one import was refused. One UI copy covers all of them. */
+/**
+ * Why one import was refused. Each reason names the FAILING STAGE, so a
+ * surface can say what actually happened: the file/size gate (`too-large`,
+ * `too-many-pixels`), the image itself (`unreadable-image`), the library
+ * after a successful decode (`library-refused`, `registration-refused`), or
+ * a host that never answered (`host-did-not-answer`). Only
+ * `unreadable-image` may claim the file is not a readable image.
+ */
 export type ImportTipFailureReason =
   | 'too-large'
   | 'too-many-pixels'
   | 'unreadable-image'
+  | 'library-refused'
+  | 'host-did-not-answer'
   | 'registration-refused'
 
 /** Discriminated import result — never a throw into the UI layer. */
@@ -72,19 +81,36 @@ export type ImportTipDecodePort = (
 ) => Promise<Uint8Array | Uint8ClampedArray | null>
 
 /**
+ * A NAMED registration refusal: the port knows why it refused and says
+ * so, so the import result can name the real failing stage. `null`
+ * remains the opaque refusal (`registration-refused`).
+ */
+export interface ImportTipRegisterRefusal {
+  readonly refusal: 'library-refused' | 'host-did-not-answer'
+}
+
+/**
  * Registration port: receives the derived mask and the file name,
- * returns the catalog entry the main realm created — or null when
- * it refused. The package never mints ids (D-16).
+ * returns the catalog entry the main realm created, a named refusal,
+ * or null when it refused without a name. The package never mints ids
+ * (D-16).
  */
 export type ImportTipRegisterPort = (input: {
   readonly mask: Uint8Array
   readonly name: string
-}) => Promise<AquarelleTip | null>
+}) => Promise<AquarelleTip | ImportTipRegisterRefusal | null>
 
 /** The two ports one import needs. */
 export interface ImportTipPorts {
   readonly decode: ImportTipDecodePort
   readonly register: ImportTipRegisterPort
+}
+
+/** A registration answer is either a tip record or a named refusal. */
+function isRegisterRefusal(
+  value: AquarelleTip | ImportTipRegisterRefusal,
+): value is ImportTipRegisterRefusal {
+  return 'refusal' in value
 }
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47] as const
@@ -284,14 +310,17 @@ async function importTipNow(file: ImportTipFile, ports: ImportTipPorts): Promise
   if (mask === null) return { ok: false, reason: 'unreadable-image' }
 
   // 5. Registration belongs to the realm that owns ids and the catalog.
-  let tip: AquarelleTip | null
+  let registered: AquarelleTip | ImportTipRegisterRefusal | null
   try {
-    tip = await ports.register({ mask, name: file.name })
+    registered = await ports.register({ mask, name: file.name })
   } catch {
-    return { ok: false, reason: 'registration-refused' }
+    // A thrown port means the host path failed after a successful decode:
+    // the image is readable, but no answer was produced.
+    return { ok: false, reason: 'host-did-not-answer' }
   }
-  if (tip === null) return { ok: false, reason: 'registration-refused' }
-  return { ok: true, tip }
+  if (registered === null) return { ok: false, reason: 'registration-refused' }
+  if (isRegisterRefusal(registered)) return { ok: false, reason: registered.refusal }
+  return { ok: true, tip: registered }
 }
 
 /**

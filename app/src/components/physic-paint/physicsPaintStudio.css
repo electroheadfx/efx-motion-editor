@@ -1158,7 +1158,9 @@ button.destructive {
   z-index: 80;
   display: flex;
   flex-direction: column;
-  width: 212px;
+  /* tip-import-refused UAT: 248px seats five 34px compact tips per row
+     (234px content -> 5×43.6px cells with the 4px grid gap). */
+  width: 248px;
   min-height: 0;
   padding: 15px 6px 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1169,6 +1171,31 @@ button.destructive {
   box-sizing: border-box;
   overflow-y: auto;
   max-height: 320px;
+}
+
+/* tip-import-refused UAT: the popover's action row shares the "Open modal"
+   trigger with the brush-tip import control — one import path, one dialog.
+   The action keeps the flexible width; the import control sizes to content. */
+.physics-paint-texture-menu-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.physics-paint-texture-menu-actions > .physics-paint-brush-menu-open-modal {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* tip-import-refused UAT: the POPOVER lays its compact tips out 5 per row
+   (the artist's explicit ask for this dropdown). The floating sheet keeps
+   its own 4-per-row rule; the library keeps the shared flex-wrap row. */
+.physics-paint-texture-menu .watercolor-texture-section-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  justify-items: center;
 }
 
 /* quick 261116-gcn: the compact strip's seat below the separator. */
@@ -2710,13 +2737,18 @@ button.destructive {
   gap: 6px;
 }
 
-/* quick 261127-uxj: the Textures MODAL lays each section's chips out 4 per
-   row; the compact popover and the brush library keep the shared flex-wrap
-   row above. 4×80px chips + 3×6px gap = 338px inside the sheet's 348px
-   content width. */
+/* tip-import-refused UAT: FOUR tips per row at the default width (or any
+   narrower sheet), the shipped 6px gap, and more columns as the sheet
+   widens. The track size reserves the three inter-track gaps:
+   (100% - 3×6px) / 4, capped at the shipped 88px chip width. So four tracks
+   ALWAYS fit — never 3 — and once the grid exceeds 4×88px + 18px the cap
+   wins and each further 88px adds a whole column instead of stretching the
+   gaps. */
 .physics-paint-texture-modal .watercolor-texture-section-chips {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, min(88px, calc((100% - 18px) / 4)));
+  gap: 6px;
+  justify-content: start;
   justify-items: center;
 }
 

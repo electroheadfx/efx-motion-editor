@@ -173,7 +173,19 @@ describe('quick 261116-gcn Textures popover', () => {
     // The compact variant is the one mounted here.
     const strip = collect(tree).find((node) => node.type === WatercolorTextureStrip)!;
     expect(strip.props?.compact).toBe(true);
-    expect(String(tree.props?.['aria-label'])).toBe('Textures');
+    expect(String(tree.props?.['aria-label'])).toBe('Tips');
+
+    // UAT: the action row shares Open modal with the tip-import control (one
+    // decode/register path). The control is a function component, so the tree
+    // is materialized before its button becomes addressable.
+    expect(MENU_SOURCE).toContain('class="physics-paint-texture-menu-actions"');
+    const materialized = materialize(tree);
+    expect(
+      collect(materialized).some(
+        (node) => node.props?.['data-testid'] === 'watercolor-texture-menu-import',
+      ),
+      'the import control sits beside Open modal',
+    ).toBe(true);
   });
 
   it('a chip pick writes only the texture and keeps the popover open', () => {
@@ -211,10 +223,10 @@ describe('quick 261116-gcn Textures popover', () => {
     const rule = cssBlock('.physics-paint-texture-menu {');
     expect(rule).toContain('position: fixed');
     expect(rule).toContain('z-index: 80');
-    expect(rule).toContain('width: 212px');
+    expect(rule).toContain('width: 248px');
     expect(rule, 'a wrapped strip scrolls instead of clipping').toContain('overflow-y: auto');
     expect(MENU_SOURCE).toContain(
-      'const left = Math.max(8, Math.min(anchor.left, viewportWidth - 220));',
+      'const left = Math.max(8, Math.min(anchor.left, viewportWidth - 256));',
     );
     expect(MENU_SOURCE).toContain(
       'const maxHeight = Math.max(120, viewportHeight - anchor.top - 8);',
@@ -239,6 +251,11 @@ describe('quick 261116-gcn Textures popover', () => {
   });
 
   it('pins the moved compact chip geometry against the new selectors', () => {
+    // UAT: the POPOVER is the 5-per-row surface (the floating sheet keeps 4).
+    const gridRule = cssBlock('.physics-paint-texture-menu .watercolor-texture-section-chips {');
+    expect(gridRule, 'five tips per row in the popover').toContain(
+      'grid-template-columns: repeat(5, minmax(0, 1fr))',
+    );
     const stripRule = cssBlock('.physics-paint-texture-menu-strip {');
     expect(stripRule, 'the strip seat keeps the 6px top gap').toContain('padding: 6px 2px 0');
     const chipRule = cssBlock('.physics-paint-texture-menu .watercolor-texture-chip-canvas {');

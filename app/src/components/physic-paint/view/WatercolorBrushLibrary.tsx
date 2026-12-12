@@ -21,8 +21,10 @@
 //  The texture row also owns the import controls: one import button
 //  plus a hidden PNG/JPEG file input. An import selects on arrival:
 //  the new texture becomes the selection, so the next stroke stamps
-//  it without a second click; a refused import keeps the existing
-//  copy and leaves the selection untouched.
+//  it without a second click. An import's progress and its TRUE
+//  refusal live in the ONE realm-scoped dialog
+//  (WatercolorTipImportDialog via watercolorTipImport); a refused
+//  import leaves the selection untouched and shows no inline copy.
 //
 //  Every response card is a painted stroke thumb (watercolorStrokeThumb,
 //  generation-keyed paint-once cache) + name; a card also carries its
@@ -35,7 +37,7 @@
 //  collapse state, no wc/ size-variant rows.
 //
 //  The import row mutates nothing here. It decodes the picked file
-//  into one 192×192 mask (importTip), then asks the MAIN realm via
+//  into one 512×512 mask (importTip), then asks the MAIN realm via
 //  requestPhysicPaintBrushImport — that realm owns the project
 //  catalog, the mask registry and the stored bytes (63-05). The
 //  catalog push lists the new tip in the texture row; this component
@@ -66,7 +68,6 @@ import {
 } from '@efxlab/efx-watercolor'
 import type { MediumId } from '@efxlab/efx-watercolor';
 import {
-  IMPORT_TIP_FAILURE_COPY,
   decodeRgbaAtTipSize,
   importTip,
 } from '@efxlab/efx-watercolor/brushes';
@@ -85,28 +86,31 @@ import { pickAquarelleBrush } from './aquarellePaintControls';
 import { AquarelleUserResponsesSection } from './AquarelleUserResponsesSection';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 import { WatercolorBrushThumb } from './WatercolorBrushThumb';
+import {
+  beginTipImport,
+  closeTipImportProgress,
+  failTipImport,
+  markTipImportStage,
+  registerRefusalFor,
+} from './watercolorTipImport';
 
 export { WatercolorBrushThumb } from './WatercolorBrushThumb';
 
 /**
- * Import-row state (63-06 D-01 / T-63-17). Module-scope signals, not
- * `useState`: the library is mounted twice and both mounts must agree on the
- * in-flight / failure state. Writes happen only in the change handler.
+ * Import-row in-flight state (63-06 D-01 / T-63-17). Module scope, not
+ * `useState`: the library is mounted on several surfaces and every mount must
+ * disable its button while the ONE import runs. The failure/progress state
+ * lives in `watercolorTipImport` (one dialog per realm). Writes happen only in
+ * the change handler.
  */
 const importInFlight = signal(false);
-const importFailed = signal(false);
 
-/** Read-only surface for the pins (the setters below are the only writers). */
+/** Read-only surface for the pins (the setter below is the only writer). */
 export const watercolorBrushImporting = importInFlight;
-export const watercolorBrushImportFailure = importFailed;
 
 /** Compare-then-write (efx-preact-reactivity rule 3): a repeat writes nothing. */
 function setImporting(next: boolean): void {
   if (importInFlight.peek() !== next) importInFlight.value = next;
-}
-
-function setImportFailure(next: boolean): void {
-  if (importFailed.peek() !== next) importFailed.value = next;
 }
 
 /**
@@ -117,15 +121,20 @@ function setImportFailure(next: boolean): void {
  * owns the catalog, the mask registry and the stored bytes). A successful
  * import selects the new texture on arrival, so the next stroke stamps it.
  *
- * `testIdPrefix` keeps the two mounted surfaces addressable without sharing a
+ * `testIdPrefix` keeps the mounted surfaces addressable without sharing a
  * DOM testid: the catalog keeps the shipped `watercolor-brush-import*` names.
+ * `menuAction` renders the same control as a peer of the popover's "Open modal"
+ * action (30px row height, 6px radius) — one import path, one dialog.
  */
-export function WatercolorTextureImport(props: { testIdPrefix?: string }) {
+export function WatercolorTextureImport(props: {
+  testIdPrefix?: string;
+  menuAction?: boolean;
+}) {
   const prefix = props.testIdPrefix ?? 'watercolor-brush-import';
-  // Narrow signal reads: the module-scope signals make both mounts agree on the
-  // in-flight / failure state.
+  const menuAction = props.menuAction === true;
+  // Narrow signal read: the module-scope signal makes every mount agree on the
+  // in-flight state.
   const busy = importInFlight.value;
-  const importFailedValue = importFailed.value;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const onImportFile = async (event: Event): Promise<void> => {
@@ -134,22 +143,38 @@ export function WatercolorTextureImport(props: { testIdPrefix?: string }) {
     input.value = '';
     if (!file) return;
     setImporting(true);
-    setImportFailure(false);
+    // Open the ONE dialog synchronously, before the first await, naming the
+    // file. The stage ladder then follows the import's real boundaries: the
+    // decode port runs after read+sniff+header checks, the register port runs
+    // after the mask is derived, and the answer means the library published.
+    beginTipImport(file.name);
+    const startedAt = performance.now();
     try {
       const result = await importTip(file, {
-        decode: decodeRgbaAtTipSize,
+        decode: async (bytes) => {
+          markTipImportStage('decoding');
+          return decodeRgbaAtTipSize(bytes);
+        },
         register: async ({ mask, name }) => {
+          markTipImportStage('saving');
           const answer = await requestPhysicPaintBrushImport(mask, name);
-          return answer.ok && answer.entry ? answer.entry : null;
+          // The bridge names its refusal; never collapse it to a bare null.
+          const refusal = registerRefusalFor(answer);
+          if (refusal !== null) return refusal;
+          markTipImportStage('updating');
+          return answer.ok && answer.entry !== undefined ? answer.entry : null;
         },
       });
       if (result.ok) {
         setAquarelleSelectedTextureId(result.tip.id);
+        closeTipImportProgress();
       } else {
-        setImportFailure(true);
+        failTipImport(result.reason, performance.now() - startedAt);
       }
     } catch {
-      setImportFailure(true);
+      // The package never throws; a throw here can only be a local port
+      // failure, which is a host-side failure of a decoded image.
+      failTipImport('host-did-not-answer', performance.now() - startedAt);
     } finally {
       setImporting(false);
     }
@@ -162,6 +187,7 @@ export function WatercolorTextureImport(props: { testIdPrefix?: string }) {
           display: 'flex',
           alignItems: 'center',
           gap: '6px',
+          flex: menuAction ? '0 0 auto' : undefined,
         }}
       >
         <button
@@ -174,21 +200,21 @@ export function WatercolorTextureImport(props: { testIdPrefix?: string }) {
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '4px',
-            height: '24px',
-            padding: '0 8px',
+            gap: menuAction ? '8px' : '4px',
+            height: menuAction ? '30px' : '24px',
+            padding: menuAction ? '0 9px' : '0 8px',
             border: '1px solid var(--sidebar-border-unselected, rgba(159, 165, 174, 0.55))',
-            borderRadius: '3px',
+            borderRadius: menuAction ? '6px' : '3px',
             background: 'transparent',
             cursor: busy ? 'default' : 'pointer',
             opacity: busy ? 0.5 : 1,
             color: 'var(--sidebar-text-primary, #eceff2)',
-            fontSize: '10px',
+            fontSize: menuAction ? '11px' : '10px',
             fontWeight: 600,
           }}
         >
           <FolderOpen size={14} />
-          Import tip
+          {menuAction ? 'Import' : 'Import tip'}
         </button>
         <input
           ref={fileInputRef}
@@ -203,22 +229,9 @@ export function WatercolorTextureImport(props: { testIdPrefix?: string }) {
           machine-library fact, not a project error, and it is already visible
           where it matters — the chip that owns it renders data-unavailable, and
           the delete confirmation names the fallback before the gesture commits.
-          A standing red line here only restated a state the artist had just
-          chosen. */}
-      {importFailedValue ? (
-        <div
-          data-testid={`${prefix}-import-failure`}
-          style={{
-            gridColumn: '1 / -1',
-            fontSize: '10px',
-            fontWeight: 600,
-            lineHeight: 1.2,
-            color: 'var(--color-error-text, #FF6666)',
-          }}
-        >
-          {IMPORT_TIP_FAILURE_COPY}
-        </div>
-      ) : null}
+          tip-import-refused: import progress and the TRUE refusal live in the
+          realm's ONE import dialog (WatercolorTipImportDialog), never in an
+          inline line on this surface. */}
     </>
   );
 }

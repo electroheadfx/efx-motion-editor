@@ -15,6 +15,7 @@ import { PhysicsPaintTextureMenu } from './PhysicsPaintTextureMenu';
 import { PhysicsPaintTextureModal } from './PhysicsPaintTextureModal';
 import { PhysicsPaintSettingsModal } from './PhysicsPaintSettingsModal';
 import { PhysicsPaintMemoryModal } from './PhysicsPaintMemoryModal';
+import { WatercolorTipImportDialog } from './WatercolorTipImportDialog';
 import { PhysicsPaintDetachedTabModal } from './PhysicsPaintDetachedTabModal';
 import { PhysicsPaintShortcutsModal } from './PhysicsPaintShortcutsModal';
 import { PhysicsPaintRailMotionModal } from './PhysicsPaintRailMotionModal';
@@ -697,6 +698,13 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
         {status.shortcutsVisible ? (
           <PhysicsPaintShortcutsModal onClose={onCloseShortcuts} />
         ) : null}
+
+        {/* tip-import-refused: the ONE brush-tip import dialog per Studio realm.
+            The import control is mounted on several surfaces, so the dialog
+            cannot live inside it; it reads the realm-scoped store and renders
+            nothing while idle. Outside the picker step-aside on purpose — an
+            import's progress must never be hidden by an unrelated picker. */}
+        <WatercolorTipImportDialog />
       </section>
     </main>
   );

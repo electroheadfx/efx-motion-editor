@@ -230,7 +230,7 @@ describe('quick 261116-gcn Textures sheet', () => {
     const tree = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
     expect(tree.props?.['data-testid']).toBe('watercolor-texture-modal');
     expect(tree.props?.role).toBe('dialog');
-    expect(String(tree.props?.['aria-label'])).toBe('Textures');
+    expect(String(tree.props?.['aria-label'])).toBe('Tips');
     const style = tree.props?.style as Record<string, unknown>;
     expect(style.top, 'the fifth 16px cascade step').toBe('76px');
     expect(style.height, 'the bottom inset stays 12px').toBe('min(480px, calc(100% - 88px))');
@@ -239,6 +239,14 @@ describe('quick 261116-gcn Textures sheet', () => {
     expect(findByTestId(tree, 'watercolor-texture-modal-header'), 'the header renders').toBeDefined();
     expect(findByTestId(tree, 'watercolor-texture-modal-close'), 'the close chrome renders').toBeDefined();
     expect(findByTestId(tree, 'watercolor-texture-modal-resize'), 'the resize handle renders').toBeDefined();
+    expect(
+      findByTestId(tree, 'watercolor-texture-modal-resize-width'),
+      'the left horizontal resize handle renders',
+    ).toBeDefined();
+    expect(
+      findByTestId(tree, 'watercolor-texture-modal-resize-width-right'),
+      'the right horizontal resize handle renders',
+    ).toBeDefined();
   });
 
   it('raises on a capture-phase press and drops one level behind a raised brush catalog', () => {
@@ -350,6 +358,66 @@ describe('quick 261116-gcn Textures sheet', () => {
     expect(aquarelleTextureModalOpen.value).toBe(false);
   });
 
+  it('the left-edge drag resizes the sheet width down to its floor', () => {
+    setAquarelleTextureModalOpen(true);
+    const tree = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    const defaultWidth = Number.parseFloat(
+      String((tree.props?.style as Record<string, unknown>).width),
+    );
+    expect(defaultWidth, 'the shipped 4-per-row seat').toBe(378);
+
+    const handle = findByTestId(tree, 'watercolor-texture-modal-resize-width')!;
+    const onPointerDown = handle.props?.onPointerDown as ((event: unknown) => void);
+    const onPointerMove = handle.props?.onPointerMove as ((event: unknown) => void);
+    onPointerDown({
+      button: 0,
+      clientX: 400,
+      pointerId: 2,
+      preventDefault: vi.fn(),
+      currentTarget: { setPointerCapture: vi.fn() },
+    });
+    // The sheet is anchored on the right, so dragging the LEFT edge rightward
+    // narrows it: 10px of travel is 10px of width.
+    onPointerMove({ clientX: 410 });
+    const narrower = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    expect(String((narrower.props?.style as Record<string, unknown>).width)).toBe('368px');
+
+    // Never below the horizontal floor.
+    onPointerMove({ clientX: 1000 });
+    const floored = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    expect(String((floored.props?.style as Record<string, unknown>).width)).toBe('352px');
+  });
+
+  it('the right-edge drag moves the right edge and keeps the left edge fixed', () => {
+    setAquarelleTextureModalOpen(true);
+    const tree = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    const handle = findByTestId(tree, 'watercolor-texture-modal-resize-width-right')!;
+    const onPointerDown = handle.props?.onPointerDown as ((event: unknown) => void);
+    const onPointerMove = handle.props?.onPointerMove as ((event: unknown) => void);
+    onPointerDown({
+      button: 0,
+      clientX: 400,
+      pointerId: 3,
+      preventDefault: vi.fn(),
+      currentTarget: { setPointerCapture: vi.fn() },
+    });
+    // Dragging the RIGHT edge left narrows the sheet; the left edge stays
+    // put, so the sheet slides left by exactly the width it lost.
+    onPointerMove({ clientX: 390 });
+    const narrower = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    expect(String((narrower.props?.style as Record<string, unknown>).width)).toBe('368px');
+    expect(String((narrower.props?.style as Record<string, unknown>).transform)).toBe(
+      'translate(-10px, 0px)',
+    );
+
+    onPointerMove({ clientX: 100 });
+    const floored = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    expect(String((floored.props?.style as Record<string, unknown>).width)).toBe('352px');
+    expect(String((floored.props?.style as Record<string, unknown>).transform)).toBe(
+      'translate(-26px, 0px)',
+    );
+  });
+
   it('mounts the shared import control above the strip under its own testid prefix', () => {
     setAquarelleTextureModalOpen(true);
     const tree = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
@@ -402,6 +470,21 @@ describe('quick 261116-gcn Textures sheet', () => {
     expect(nameAt, 'the sheet name rule exists').toBeGreaterThan(-1);
     const nameRule = CSS_SOURCE.slice(nameAt, CSS_SOURCE.indexOf('}', nameAt));
     expect(nameRule, 'the name widens with the chip').toContain('max-width: 80px');
+
+    // UAT: the floating sheet shows FOUR tips per row at its default width
+    // (or any narrower sheet) by reserving the three 6px gaps inside the
+    // track size; the 88px cap adds whole columns as it widens. Tracks never
+    // stretch into gaps (no 1fr).
+    const gridAt = CSS_SOURCE.indexOf(
+      '.physics-paint-texture-modal .watercolor-texture-section-chips {',
+    );
+    expect(gridAt, 'the sheet grid rule exists').toBeGreaterThan(-1);
+    const gridRule = CSS_SOURCE.slice(gridAt, CSS_SOURCE.indexOf('}', gridAt));
+    expect(gridRule, 'four always fit: the track subtracts the three gaps').toContain(
+      'grid-template-columns: repeat(auto-fill, min(88px, calc((100% - 18px) / 4)))',
+    );
+    expect(gridRule, 'the shipped 6px gap is explicit').toContain('gap: 6px');
+    expect(gridRule, 'tracks never stretch into gaps').not.toContain('1fr');
 
     // The catalogue keeps its shipped 44px base rule untouched.
     const baseAt = CSS_SOURCE.indexOf('\n.watercolor-texture-chip-canvas {');

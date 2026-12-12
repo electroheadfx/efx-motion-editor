@@ -1,10 +1,10 @@
 // ============================================================
 //  quick 261116-gcn — the floating Textures sheet.
 //
-//  Opened from the Textures popover's "Open modal" action. It
-//  reuses the brush catalog's mechanics: header drag, bottom-edge
-//  vertical resize, window-bounded positioning, and the shared
-//  rounded-square close chrome.
+//  Opened from the Tips popover's "Open modal" action. It reuses the
+//  brush catalog's mechanics: header drag, bottom-edge vertical
+//  resize, left- and right-edge horizontal width resize (UAT), window-
+//  bounded positioning, and the shared rounded-square close chrome.
 //
 //  D-1 law: the Size control is the SAME shared brush Size as the
 //  top bar (aquarelleParams.size, shown in px 1..512 through the one
@@ -77,10 +77,13 @@ interface DragStart {
 /** Survives close/reopen for the Studio session, like the brush catalog. */
 const textureModalDragOffset = signal<DragOffset | null>(null);
 const textureModalResizeHeight = signal<number | null>(null);
+/** Horizontal width, UAT: the right edge is anchored, so the LEFT edge moves. */
+const textureModalResizeWidth = signal<number | null>(null);
 
 export function resetTextureModalLayout(): void {
   textureModalDragOffset.value = null;
   textureModalResizeHeight.value = null;
+  textureModalResizeWidth.value = null;
 }
 
 /**
@@ -141,11 +144,24 @@ const SURFACE_INSET_PX = 12;
  */
 const SURFACE_TOP_INSET_PX = 76;
 
+/**
+ * UAT: the sheet defaults to exactly four 88px chip tracks (the shipped
+ * spacing). The scroll area inside reserves a 10px right gutter for the width
+ * grip and the content's right padding drops to 2px, so the 378px surface
+ * yields a 352px grid: 4×88px. The grid is auto-fill, so widening the sheet
+ * adds columns instead of stretching the four.
+ */
+const TEXTURE_MODAL_DEFAULT_WIDTH_PX = 378;
+/** The horizontal-resize floor. */
+const TEXTURE_MODAL_MIN_WIDTH_PX = 352;
+/** Right gutter reserved for the width grip (keeps the scrollbar clear). */
+const WIDTH_GRIP_GUTTER_PX = 10;
+
 const SURFACE_STYLE: CSSProperties = {
   position: 'absolute',
   top: `${SURFACE_TOP_INSET_PX}px`,
   right: `${SURFACE_INSET_PX}px`,
-  width: '372px',
+  width: `${TEXTURE_MODAL_DEFAULT_WIDTH_PX}px`,
   maxWidth: 'calc(100vw - 24px)',
   // A definite height is required: the SidebarScrollArea scroller is
   // absolutely positioned, so an auto-height surface collapses its track.
@@ -182,8 +198,45 @@ const RESIZE_GRIP_STYLE: CSSProperties = {
   background: 'rgba(255, 255, 255, 0.22)',
 };
 
+/** UAT: the left edge resizes width, mirroring the bottom-edge grip. */
+const RESIZE_SIDE_HANDLE_STYLE: CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  bottom: 0,
+  width: '12px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'ew-resize',
+  touchAction: 'none',
+};
+
+const RESIZE_SIDE_GRIP_STYLE: CSSProperties = {
+  width: '3px',
+  height: '34px',
+  borderRadius: '2px',
+  background: 'rgba(255, 255, 255, 0.22)',
+};
+
+/** UAT: the RIGHT-edge grip resizes width from the scroll gutter (below the
+ *  header, above the bottom grip), so the scrollbar and Close stay clickable. */
+const RESIZE_RIGHT_HANDLE_STYLE: CSSProperties = {
+  position: 'absolute',
+  right: 0,
+  top: 0,
+  bottom: 0,
+  width: `${WIDTH_GRIP_GUTTER_PX}px`,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'ew-resize',
+  touchAction: 'none',
+};
+
 const CONTENT_STYLE: CSSProperties = {
-  padding: '10px 12px 12px',
+  // Right 2 + the 10px scroll gutter = the shipped 12px right margin.
+  padding: '10px 2px 12px 12px',
 };
 
 /**
@@ -313,6 +366,14 @@ export function PhysicsPaintTextureModal(props: {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<DragStart | null>(null);
   const resizeStartRef = useRef<{ pointerY: number; height: number; max: number } | null>(null);
+  const resizeWidthStartRef = useRef<{ pointerX: number; width: number; max: number } | null>(null);
+  const resizeWidthRightStartRef = useRef<{
+    pointerX: number;
+    width: number;
+    dx: number;
+    dy: number;
+    max: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -415,6 +476,84 @@ export function PhysicsPaintTextureModal(props: {
   };
 
   /**
+   * UAT: horizontal width resize from the LEFT edge. The sheet is anchored on
+   * the right, so dragging the left edge leftward widens it. The width signal
+   * is the whole state; the start width reads it (or the default) so the drag
+   * keeps working after a close/reopen, and the max keeps the sheet inside the
+   * viewport.
+   */
+  const onWidthResizePointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const width = textureModalResizeWidth.value ?? TEXTURE_MODAL_DEFAULT_WIDTH_PX;
+    resizeWidthStartRef.current = {
+      pointerX: event.clientX,
+      width,
+      // Mirrors SURFACE_STYLE.maxWidth (100vw - 2×12px) so the stored width
+      // never exceeds the width the sheet can actually paint.
+      max: typeof window !== 'undefined'
+        ? Math.max(width, window.innerWidth - SURFACE_INSET_PX * 2)
+        : width,
+    };
+    event.currentTarget?.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  };
+
+  const onWidthResizePointerMove = (event: TargetedPointerEvent<HTMLDivElement>) => {
+    const start = resizeWidthStartRef.current;
+    if (!start) return;
+    const next = Math.min(
+      start.max,
+      Math.max(TEXTURE_MODAL_MIN_WIDTH_PX, start.width + (start.pointerX - event.clientX)),
+    );
+    textureModalResizeWidth.value = next;
+  };
+
+  const endWidthResize = () => {
+    resizeWidthStartRef.current = null;
+  };
+
+  /**
+   * UAT: RIGHT-edge width resize. The right edge follows the pointer and the
+   * LEFT edge stays put, so growth moves the sheet rightward by exactly the
+   * width it gained (the drag offset carries it) and shrink moves it left. A
+   * new width is capped by the viewport edge; without a live window (unit
+   * harness) growth is unavailable and only shrinking applies.
+   */
+  const onRightWidthResizePointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const width = textureModalResizeWidth.value ?? TEXTURE_MODAL_DEFAULT_WIDTH_PX;
+    const offset = textureModalDragOffset.value;
+    const dx = offset?.dxPx ?? 0;
+    resizeWidthRightStartRef.current = {
+      pointerX: event.clientX,
+      width,
+      dx,
+      dy: offset?.dyPx ?? 0,
+      max: typeof window !== 'undefined'
+        ? width + Math.max(0, (SURFACE_INSET_PX - 8) - dx)
+        : width,
+    };
+    event.currentTarget?.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  };
+
+  const onRightWidthResizePointerMove = (event: TargetedPointerEvent<HTMLDivElement>) => {
+    const start = resizeWidthRightStartRef.current;
+    if (!start) return;
+    const delta = event.clientX - start.pointerX;
+    const next = Math.min(start.max, Math.max(TEXTURE_MODAL_MIN_WIDTH_PX, start.width + delta));
+    const accepted = next - start.width;
+    if (textureModalResizeWidth.value !== next) textureModalResizeWidth.value = next;
+    if (accepted !== 0) {
+      textureModalDragOffset.value = { dxPx: start.dx + accepted, dyPx: start.dy };
+    }
+  };
+
+  const endRightWidthResize = () => {
+    resizeWidthRightStartRef.current = null;
+  };
+
+  /**
    * Delete/Backspace on this sheet's OWN subtree (the container is focusable,
    * and a chip button receives the key after a click). Acts only when the
    * target is the sheet or a texture chip; a text field — the Size row's free
@@ -482,6 +621,7 @@ export function PhysicsPaintTextureModal(props: {
 
   const applied = textureModalDragOffset.value;
   const resizedHeight = textureModalResizeHeight.value;
+  const resizedWidth = textureModalResizeWidth.value;
   const pendingDelete = pendingTextureDelete.value;
   const deleteInFlight = textureDeleteInFlight.value;
 
@@ -491,7 +631,7 @@ export function PhysicsPaintTextureModal(props: {
       class="physics-paint-texture-modal"
       data-testid="watercolor-texture-modal"
       role="dialog"
-      aria-label="Textures"
+      aria-label="Tips"
       // quick 261116-inu: focusable so the container itself can own the
       // Delete/Backspace gesture; -1 keeps it out of the Tab order (chips and
       // the Size row stay the tab stops).
@@ -503,6 +643,7 @@ export function PhysicsPaintTextureModal(props: {
       style={{
         ...SURFACE_STYLE,
         zIndex: sheetZIndex(SHEET_ID_TEXTURES),
+        width: resizedWidth === null ? SURFACE_STYLE.width : `${resizedWidth}px`,
         height: resizedHeight === null ? SURFACE_STYLE.height : `${resizedHeight}px`,
         transform: `translate(${applied?.dxPx ?? 0}px, ${applied?.dyPx ?? 0}px)`,
       }}
@@ -520,7 +661,7 @@ export function PhysicsPaintTextureModal(props: {
           class="physics-paint-photo-reference-header-icon"
           aria-hidden="true"
         />
-        <strong>Textures</strong>
+        <strong>Tips</strong>
         <span class="physics-paint-photo-reference-header-spacer" aria-hidden="true" />
         <button
           type="button"
@@ -538,25 +679,50 @@ export function PhysicsPaintTextureModal(props: {
         </button>
       </div>
 
-      <SidebarScrollArea class="physics-paint-texture-modal-scroll" interactive>
-        <div style={CONTENT_STYLE}>
-          <TextureSizeControl
-            onBrushSizeChange={props.onBrushSizeChange}
-            disabled={props.disabled}
-          />
-          {/* quick 261116-inu / Task 10: the rotation row sits directly under
-              Brush size; it renders only from a library row (never Default). */}
-          <TextureRotationControl disabled={props.disabled} />
-          {/* quick 261116-gcn: the SAME import control the brush catalog uses
-              (one decode/register path), seated ABOVE the strip with breathing
-              room on both sides. Its own testid prefix keeps the two mounted
-              surfaces addressable. */}
-          <div style={{ margin: '8px 0 12px' }}>
-            <WatercolorTextureImport testIdPrefix="watercolor-texture-import" />
+      {/* UAT: the 10px right gutter seats the width grip beside the scroll
+          area — the custom scrollbar and the Close chrome stay clickable. */}
+      <div
+        class="physics-paint-texture-modal-scroll-gutter"
+        style={{
+          position: 'relative',
+          flex: '1 1 auto',
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          paddingRight: `${WIDTH_GRIP_GUTTER_PX}px`,
+        }}
+      >
+        <SidebarScrollArea class="physics-paint-texture-modal-scroll" interactive>
+          <div style={CONTENT_STYLE}>
+            <TextureSizeControl
+              onBrushSizeChange={props.onBrushSizeChange}
+              disabled={props.disabled}
+            />
+            {/* quick 261116-inu / Task 10: the rotation row sits directly under
+                Brush size; it renders only from a library row (never Default). */}
+            <TextureRotationControl disabled={props.disabled} />
+            {/* quick 261116-gcn: the SAME import control the brush catalog uses
+                (one decode/register path), seated ABOVE the strip with breathing
+                room on both sides. Its own testid prefix keeps the two mounted
+                surfaces addressable. */}
+            <div style={{ margin: '8px 0 12px' }}>
+              <WatercolorTextureImport testIdPrefix="watercolor-texture-import" />
+            </div>
+            <WatercolorTextureStrip />
           </div>
-          <WatercolorTextureStrip />
+        </SidebarScrollArea>
+        <div
+          data-testid="watercolor-texture-modal-resize-width-right"
+          aria-hidden="true"
+          style={RESIZE_RIGHT_HANDLE_STYLE}
+          onPointerDown={onRightWidthResizePointerDown}
+          onPointerMove={onRightWidthResizePointerMove}
+          onPointerUp={endRightWidthResize}
+          onPointerCancel={endRightWidthResize}
+        >
+          <span style={RESIZE_SIDE_GRIP_STYLE} />
         </div>
-      </SidebarScrollArea>
+      </div>
 
       {pendingDelete !== null ? (
         <div
@@ -591,6 +757,18 @@ export function PhysicsPaintTextureModal(props: {
           </div>
         </div>
       ) : null}
+
+      <div
+        data-testid="watercolor-texture-modal-resize-width"
+        aria-hidden="true"
+        style={RESIZE_SIDE_HANDLE_STYLE}
+        onPointerDown={onWidthResizePointerDown}
+        onPointerMove={onWidthResizePointerMove}
+        onPointerUp={endWidthResize}
+        onPointerCancel={endWidthResize}
+      >
+        <span style={RESIZE_SIDE_GRIP_STYLE} />
+      </div>
 
       <div
         data-testid="watercolor-texture-modal-resize"

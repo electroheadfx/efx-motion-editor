@@ -179,13 +179,13 @@ export function TopBarTextureTrigger(props: {
       data-testid="physics-texture-trigger"
       aria-haspopup="menu"
       aria-expanded={props.open}
-      title="Choose a texture"
-      aria-label="Textures"
+      title="Choose a tip"
+      aria-label="Tips"
       disabled={props.disabled}
       onClick={props.onToggle}
     >
       <Grid2x2 size={15} class="physics-paint-brush-trigger-icon" aria-hidden="true" />
-      <span class="physics-paint-brush-trigger-name">Textures</span>
+      <span class="physics-paint-brush-trigger-name">Tips</span>
       <ChevronDown size={13} class="physics-paint-brush-trigger-chevron" aria-hidden="true" />
     </button>
   );

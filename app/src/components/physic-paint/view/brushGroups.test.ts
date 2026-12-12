@@ -40,9 +40,9 @@ import { setAquarelleSelectMode } from './aquarelleStrokeSelection'
 import { clearStrokeThumbCache } from './watercolorStrokeThumb'
 import {
   WatercolorBrushLibrary,
-  watercolorBrushImportFailure,
   watercolorBrushImporting,
 } from './WatercolorBrushLibrary'
+import { closeTipImportProgress } from './watercolorTipImport'
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>()
@@ -221,7 +221,7 @@ function resetSelection(): void {
   aquarelleActiveTool.value = 'water'
   aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES }
   watercolorBrushImporting.value = false
-  watercolorBrushImportFailure.value = false
+  closeTipImportProgress()
   clearStrokeThumbCache()
   Object.assign(globalThis, {
     document: { createElement: () => makeStubCanvas() },

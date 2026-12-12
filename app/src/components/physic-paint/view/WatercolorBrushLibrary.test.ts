@@ -98,9 +98,9 @@ import {
 import {
   WatercolorBrushLibrary,
   WatercolorBrushThumb,
-  watercolorBrushImportFailure,
   watercolorBrushImporting,
 } from './WatercolorBrushLibrary';
+import { closeTipImportProgress, tipImportProgress } from './watercolorTipImport';
 import { brushResponseThumbImage } from './brushResponseThumbAssets';
 
 vi.mock('preact/hooks', async (importOriginal) => {
@@ -427,7 +427,7 @@ function resetSelection(): void {
   replaceUnavailableTipIds([]);
   resetMaskRegistry();
   watercolorBrushImporting.value = false;
-  watercolorBrushImportFailure.value = false;
+  closeTipImportProgress();
   importTipMock.mockReset();
   clearStrokeThumbCache();
   clearMaskChipCache();
@@ -866,7 +866,7 @@ describe('WatercolorBrushLibrary import row and unavailable tips (63-06)', () =>
     replaceCustomBrushTips([]);
     replaceUnavailableTipIds([]);
     watercolorBrushImporting.value = false;
-    watercolorBrushImportFailure.value = false;
+    closeTipImportProgress();
   });
 
   function fileInputOf(tree: TestVNode): TestVNode | undefined {
@@ -953,19 +953,29 @@ describe('WatercolorBrushLibrary import row and unavailable tips (63-06)', () =>
     };
   }
 
-  it('a refused import leaves the catalog and the selection unchanged', async () => {
+  it('a refused import holds the TRUE reason in the one dialog, never inline', async () => {
     // quick 261116-inu: a library row is the only kind of texture that exists.
     setAquarelleSelectedTextureId(CUSTOM_TIP.id);
     // The refusal copy and the unchanged state are this surface's law; the
     // real sniff/decode law lives in the package's importTip.test.ts.
-    importTipMock.mockResolvedValue({ ok: false, reason: 'not-an-image' });
+    importTipMock.mockResolvedValue({ ok: false, reason: 'unreadable-image' });
     await pickFile(pickedFile('not-an-image.png'));
-    expect(watercolorBrushImportFailure.value, 'failure state set').toBe(true);
+    const progress = tipImportProgress.value;
+    expect(progress.phase, 'the ONE dialog holds the refusal').toBe('failed');
+    expect(progress.failure?.reason, 'the package reason travels intact').toBe(
+      'unreadable-image',
+    );
+    expect(progress.failure?.copy, 'only the unreadable case uses that copy').toBe(
+      IMPORT_TIP_FAILURE_COPY,
+    );
     expect(customBrushTips.value.length, 'catalog unchanged').toBe(0);
     expect(aquarelleSelectedTextureId.value, 'failed import leaves selection untouched').toBe(
       CUSTOM_TIP.id,
     );
-    expect(textContent(renderLibrary()), 'named refusal copy').toContain(IMPORT_TIP_FAILURE_COPY);
+    // tip-import-refused: the inline red line is gone from every import surface.
+    expect(textContent(renderLibrary()), 'no inline failure line').not.toContain(
+      IMPORT_TIP_FAILURE_COPY,
+    );
   });
 
   it('a successful import selects the new texture on arrival', async () => {
@@ -978,7 +988,7 @@ describe('WatercolorBrushLibrary import row and unavailable tips (63-06)', () =>
     importTipMock.mockResolvedValue({ ok: true, tip: arrivalTip });
     await pickFile(pickedFile('arrival.png'));
     expect(aquarelleSelectedTextureId.value, 'the arrival is the selection').toBe(arrivalTip.id);
-    expect(watercolorBrushImportFailure.value, 'no failure copy').toBe(false);
+    expect(tipImportProgress.value.phase, 'success closes the one dialog').toBe('idle');
     // The main-realm catalog push lists the row; this component never appends.
     expect(customBrushTips.value.length, 'no local catalog mutation').toBe(0);
   });

@@ -263,6 +263,36 @@ describe('importTip refusals', () => {
     const result = await importTip(fileOf(pngWithSize(64, 64), 'refused.png'), refusing)
     expect(result).toEqual({ ok: false, reason: 'registration-refused' })
   })
+
+  it('names a library refusal the registration port reports', async () => {
+    const { ports } = stubPorts()
+    const refusing: ImportTipPorts = {
+      decode: ports.decode,
+      register: async () => ({ refusal: 'library-refused' }),
+    }
+    const result = await importTip(fileOf(pngWithSize(64, 64), 'refused.png'), refusing)
+    expect(result).toEqual({ ok: false, reason: 'library-refused' })
+  })
+
+  it('names a host that never answered, not a library refusal', async () => {
+    const { ports } = stubPorts()
+    const refusing: ImportTipPorts = {
+      decode: ports.decode,
+      register: async () => ({ refusal: 'host-did-not-answer' }),
+    }
+    const result = await importTip(fileOf(pngWithSize(64, 64), 'silent.png'), refusing)
+    expect(result).toEqual({ ok: false, reason: 'host-did-not-answer' })
+  })
+
+  it('refuses a throwing registration port as host-did-not-answer, never unreadable', async () => {
+    const { ports } = stubPorts()
+    const refusing: ImportTipPorts = {
+      decode: ports.decode,
+      register: async () => Promise.reject(new Error('ipc failure')),
+    }
+    const result = await importTip(fileOf(pngWithSize(64, 64), 'ipc.png'), refusing)
+    expect(result).toEqual({ ok: false, reason: 'host-did-not-answer' })
+  })
 })
 
 // ---------------------------------------------------------------------------
