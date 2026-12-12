@@ -4,7 +4,7 @@
 //  Laws pinned here:
 //    "Open modal" is the FIRST action, the compact strip follows
 //    a chip pick writes ONLY aquarelleSelectedTextureId
-//    a chip pick KEEPS the popover open; the response is untouched
+//    a chip pick CLOSES the popover; the response is untouched
 //    Open modal closes the popover, raises Textures and opens the sheet
 //    the surface is viewport-fixed and viewport-clamped
 //    the compact 34px geometry moved here with the strip
@@ -188,7 +188,7 @@ describe('quick 261116-gcn Textures popover', () => {
     ).toBe(true);
   });
 
-  it('a chip pick writes only the texture and keeps the popover open', () => {
+  it('a chip pick writes only the texture and closes the popover', () => {
     addCustomBrushTip(MENU_TEXTURE);
     openMenu();
     const tree = materialize(PhysicsPaintTextureMenu());
@@ -200,7 +200,7 @@ describe('quick 261116-gcn Textures popover', () => {
     click(chip);
     expect(aquarelleSelectedTextureId.value, 'texture selected').toBe(MENU_TEXTURE.id);
     expect(aquarelleSelectedTipId.value, 'the response is untouched').toBe('bristle-round');
-    expect(aquarelleTextureMenuOpen.value, 'a texture pick keeps the popover open').toBe(true);
+    expect(aquarelleTextureMenuOpen.value, 'a texture pick closes the popover').toBe(false);
   });
 
   it('Open modal closes the popover, raises Textures and opens the sheet', () => {

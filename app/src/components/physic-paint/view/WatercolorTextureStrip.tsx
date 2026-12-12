@@ -34,7 +34,9 @@
 //  compare-then-write setter. The response selection and the
 //  multiplier bag stay untouched; never a signal write in the render
 //  body; no useState/useEffect (the write happens in the click
-//  handler).
+//  handler). An optional onPick callback fires after the write —
+//  the top-bar popover uses it to dismiss on pick; the floating
+//  libraries pass nothing and stay open.
 // ============================================================
 
 import { resolveMask, type AquarelleTip } from '@efxlab/efx-watercolor';
@@ -123,6 +125,7 @@ function TextureChip(props: {
   textureRotation: number;
   selected: boolean;
   compact: boolean;
+  onPick?: () => void;
 }) {
   const textureId = props.entry.id;
   return (
@@ -142,6 +145,7 @@ function TextureChip(props: {
         // handler directly (the DOM `disabled` attribute covers the pointer).
         if (props.entry.unavailable) return;
         setAquarelleSelectedTextureId(textureId);
+        props.onPick?.();
       }}
       style={
         props.entry.unavailable ? { opacity: 0.45, cursor: 'not-allowed' } : undefined
@@ -165,7 +169,7 @@ function TextureChip(props: {
   );
 }
 
-export function WatercolorTextureStrip(props: { compact?: boolean }) {
+export function WatercolorTextureStrip(props: { compact?: boolean; onPick?: () => void }) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
   // per render, no signal write in this body.
   const bundled = builtinBrushTips.value;
@@ -212,6 +216,7 @@ export function WatercolorTextureStrip(props: { compact?: boolean }) {
                 textureRotation={entry.id === null ? 0 : rotationById.get(entry.id) ?? 0}
                 selected={entry.id === selectedTextureId}
                 compact={compact}
+                onPick={props.onPick}
               />
             ))}
           </div>

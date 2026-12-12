@@ -10,8 +10,9 @@
 //  here out of the brush dropdown in quick 261116-gcn).
 //
 //  The law: a chip pick writes aquarelleSelectedTextureId ONLY and
-//  KEEPS the popover open — the user may pick a texture and then a
-//  response. The response selection is untouched.
+//  CLOSES the popover (pick-and-dismiss, 2026-12-12) — the floating
+//  library sheet keeps the pick-open law. The response selection is
+//  untouched.
 //
 //  Fixed positioning is deliberate: the top bar is an
 //  overflow-x:auto scroller, so an absolutely positioned child
@@ -104,7 +105,9 @@ export function PhysicsPaintTextureMenu() {
       </div>
       <div class="physics-paint-brush-menu-separator" aria-hidden="true" />
       <div class="physics-paint-texture-menu-strip">
-        <WatercolorTextureStrip compact />
+        {/* 2026-12-12: pick-and-dismiss — the compact popover closes on a
+            chip pick; the floating sheets keep themselves open. */}
+        <WatercolorTextureStrip compact onPick={() => setAquarelleTextureMenuOpen(false)} />
       </div>
     </div>
   );
