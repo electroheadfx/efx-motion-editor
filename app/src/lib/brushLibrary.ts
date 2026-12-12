@@ -25,6 +25,7 @@
 
 import {
   TIP_MASK_BYTES,
+  cloneIdFor,
   registerMask,
   replaceMaskRegistry,
   resolveMask,
@@ -36,11 +37,14 @@ import {
   ipcBrushLibrarySetRotation,
 } from './ipc';
 import {
+  cloneRows,
   libraryRowToTip,
   libraryRows,
   publishBrushCatalog,
+  replaceCloneRows,
   replaceLibraryEntries,
   unavailableTipIds,
+  type AquarelleCloneRow,
   type AquarelleLibraryRow,
 } from '../stores/aquarelleBrushCatalog';
 import { builtinMaskEntries } from '../stores/builtinBrushTips';
@@ -83,7 +87,24 @@ export async function loadBrushLibrary(): Promise<BrushLibraryLoadResult> {
       registerMask(entry.id, decoded.data.mask);
       loaded += 1;
     }
+    // quick 261212-p1x: the clone leg. Each scanned clone decodes through the
+    // same per-digest command and registers as `${baseId}#v${variant}`; a
+    // clone whose decode fails is skipped — the dices count shrinks, nothing
+    // crashes, and the base tip still paints.
+    const idByDigest = new Map(rows.map((row) => [row.digest, row.tip.id]));
+    const nextCloneRows: AquarelleCloneRow[] = [];
+    for (const clone of scanned.data.clones) {
+      const baseId = idByDigest.get(clone.baseDigest);
+      if (baseId === undefined) continue;
+      const cloneId = cloneIdFor(baseId, clone.variant);
+      if (cloneId === null) continue;
+      const decoded = await ipcBrushLibraryDecode(clone.digest);
+      if (!decoded.ok || decoded.data.mask.length !== TIP_MASK_BYTES) continue;
+      registerMask(cloneId, decoded.data.mask);
+      nextCloneRows.push({ baseId, variant: clone.variant });
+    }
     replaceLibraryEntries(rows, [...unavailable]);
+    replaceCloneRows(nextCloneRows);
     publishBrushCatalog();
     return { loaded, unavailable: [...unavailable] };
   } catch (error) {
@@ -124,15 +145,28 @@ export async function deleteBrushTexture(digest: string): Promise<boolean> {
     const nextUnavailable = [...unavailableTipIds.peek()];
     if (!nextUnavailable.includes(row.tip.id)) nextUnavailable.push(row.tip.id);
 
+    // quick 261212-p1x: the deleted base's clone rows (and so their registry
+    // entries) leave with it; sibling bases' clones stay.
+    const survivingBaseIds = new Set(nextRows.map((entry) => entry.tip.id));
+    const nextCloneRows = cloneRows.peek().filter((clone) => survivingBaseIds.has(clone.baseId));
+
     replaceLibraryEntries(nextRows, nextUnavailable);
+    replaceCloneRows(nextCloneRows);
 
     // Every surviving mask is kept by identity; the deleted id's registration
     // is the only one dropped. quick 261127-uxj: the bundled app-asset masks
     // ride every registry replacement — a user delete must never drop them.
+    // Clone masks of surviving bases are re-registered beside them.
     const remainingMasks: { id: string; mask: Uint8Array }[] = [];
     for (const entry of nextRows) {
       const mask = resolveMask(entry.tip.id);
       if (mask !== null) remainingMasks.push({ id: entry.tip.id, mask });
+    }
+    for (const clone of nextCloneRows) {
+      const cloneId = cloneIdFor(clone.baseId, clone.variant);
+      if (cloneId === null) continue;
+      const mask = resolveMask(cloneId);
+      if (mask !== null) remainingMasks.push({ id: cloneId, mask });
     }
     replaceMaskRegistry([...remainingMasks, ...builtinMaskEntries()]);
 

@@ -44,6 +44,7 @@ import {
 import { deleteBrushTexture, loadBrushLibrary, setBrushTextureRotation } from './brushLibrary';
 import {
   _setBrushCatalogPublisher,
+  cloneRows,
   customBrushTips,
   libraryRevision,
   libraryRowToTip,
@@ -57,6 +58,9 @@ import type { BrushLibraryEntry } from './ipc';
 
 const DIGEST_A = 'a'.repeat(64);
 const DIGEST_B = 'b'.repeat(64);
+const DIGEST_CLONE_0 = 'c'.repeat(64);
+const DIGEST_CLONE_2 = 'd'.repeat(64);
+const DIGEST_CLONE_BROKEN = 'e'.repeat(64);
 
 function makeMask(seed: number): Uint8Array {
   const mask = new Uint8Array(TIP_MASK_BYTES);
@@ -100,7 +104,10 @@ beforeEach(() => {
   mockDecode.mockReset();
   mockDelete.mockReset();
   mockSetRotation.mockReset();
-  mockScan.mockResolvedValue({ ok: true, data: { entries: [ENTRY_A, ENTRY_B], unavailable: [] } });
+  mockScan.mockResolvedValue({
+    ok: true,
+    data: { entries: [ENTRY_A, ENTRY_B], unavailable: [], clones: [] },
+  });
   mockDecode.mockImplementation(async (digest: string) => ({
     ok: true as const,
     data: { mask: makeMask(digest === DIGEST_A ? 7 : 11), width: 512, height: 512 },
@@ -143,7 +150,7 @@ describe('loadBrushLibrary — the boot replacement', () => {
   it('keeps a scan-reported unavailable row listed and marks its id', async () => {
     mockScan.mockResolvedValue({
       ok: true,
-      data: { entries: [ENTRY_A, ENTRY_B], unavailable: [ENTRY_B.id] },
+      data: { entries: [ENTRY_A, ENTRY_B], unavailable: [ENTRY_B.id], clones: [] },
     });
     const result = await loadBrushLibrary();
     expect(result.loaded).toBe(1);
@@ -198,6 +205,62 @@ describe('loadBrushLibrary — the boot replacement', () => {
     await loadBrushLibrary();
     expect(libraryRevision.value).toBe(revisionAfterFirst);
     expect(libraryRows.value).toBe(generationAfterFirst);
+  });
+
+  // quick 261212-p1x / Task 2: scanned clone rows register as `${baseId}#vN`
+  // in this realm's registry and store — the base id comes from the scanned
+  // catalog row the base digest belongs to.
+  it('decodes each scanned clone, registers it under its clone id and replaces the clone rows', async () => {
+    mockScan.mockResolvedValue({
+      ok: true,
+      data: {
+        entries: [ENTRY_A, ENTRY_B],
+        unavailable: [],
+        clones: [
+          { baseDigest: DIGEST_A, digest: DIGEST_CLONE_0, variant: 0 },
+          { baseDigest: DIGEST_A, digest: DIGEST_CLONE_2, variant: 2 },
+        ],
+      },
+    });
+    const published = vi.fn();
+    _setBrushCatalogPublisher(published);
+
+    const result = await loadBrushLibrary();
+
+    // Clones are not catalog rows: `loaded` counts rows only.
+    expect(result.loaded).toBe(2);
+    expect(cloneRows.value).toEqual([
+      { baseId: ENTRY_A.id, variant: 0 },
+      { baseId: ENTRY_A.id, variant: 2 },
+    ]);
+    expect(resolveMask(`${ENTRY_A.id}#v0`)).toEqual(makeMask(11));
+    expect(resolveMask(`${ENTRY_A.id}#v2`)).toEqual(makeMask(11));
+    expect(published, 'one publish for the whole boot').toHaveBeenCalledTimes(1);
+  });
+
+  it('skips a clone whose decode fails — the count shrinks, nothing crashes', async () => {
+    mockScan.mockResolvedValue({
+      ok: true,
+      data: {
+        entries: [ENTRY_A],
+        unavailable: [],
+        clones: [
+          { baseDigest: DIGEST_A, digest: DIGEST_CLONE_0, variant: 0 },
+          { baseDigest: DIGEST_A, digest: DIGEST_CLONE_BROKEN, variant: 1 },
+        ],
+      },
+    });
+    mockDecode.mockImplementation(async (digest: string) => {
+      if (digest === DIGEST_CLONE_BROKEN) return { ok: false as const, error: 'missing' };
+      return { ok: true as const, data: { mask: makeMask(7), width: 512, height: 512 } };
+    });
+
+    const result = await loadBrushLibrary();
+
+    expect(result.loaded).toBe(1);
+    expect(cloneRows.value).toEqual([{ baseId: ENTRY_A.id, variant: 0 }]);
+    expect(resolveMask(`${ENTRY_A.id}#v0`)).toEqual(makeMask(7));
+    expect(resolveMask(`${ENTRY_A.id}#v1`)).toBeNull();
   });
 });
 
@@ -293,6 +356,39 @@ describe('deleteBrushTexture — one row and one file, never a project', () => {
     expect(resolveMask(ENTRY_B.id)).toEqual(makeMask(11));
     expect(resolveMask('wc/default-wootha-002')).toBe(bundledMask);
     expect(resolveMask('wc/default-wootha-charcoal-023')).toBe(bundledMask);
+  });
+
+  // quick 261212-p1x / Task 2: a delete drops the deleted BASE's clone rows
+  // and registry entries; sibling bases' clones and the bundled masks survive
+  // the one replaceMaskRegistry rebuild.
+  it('a delete drops only the deleted base clone rows and clone masks', async () => {
+    mockScan.mockResolvedValue({
+      ok: true,
+      data: {
+        entries: [ENTRY_A, ENTRY_B],
+        unavailable: [],
+        clones: [
+          { baseDigest: DIGEST_A, digest: DIGEST_CLONE_0, variant: 0 },
+          { baseDigest: DIGEST_A, digest: DIGEST_CLONE_2, variant: 2 },
+          { baseDigest: DIGEST_B, digest: DIGEST_CLONE_0, variant: 1 },
+        ],
+      },
+    });
+    const bundledMask = new Uint8Array(TIP_MASK_BYTES).fill(5);
+    await loadBuiltinBrushTips(async () => bundledMask);
+    await loadBrushLibrary();
+    expect(cloneRows.value).toHaveLength(3);
+
+    const published = vi.fn();
+    _setBrushCatalogPublisher(published);
+    await expect(deleteBrushTexture(DIGEST_A)).resolves.toBe(true);
+
+    expect(cloneRows.value).toEqual([{ baseId: ENTRY_B.id, variant: 1 }]);
+    expect(resolveMask(`${ENTRY_A.id}#v0`)).toBeNull();
+    expect(resolveMask(`${ENTRY_A.id}#v2`)).toBeNull();
+    expect(resolveMask(`${ENTRY_B.id}#v1`)).toEqual(makeMask(11));
+    expect(resolveMask('wc/default-wootha-002')).toBe(bundledMask);
+    expect(published, 'one publish, never two').toHaveBeenCalledTimes(1);
   });
 
   it('re-importing the deleted bytes clears the unavailable flag again', async () => {

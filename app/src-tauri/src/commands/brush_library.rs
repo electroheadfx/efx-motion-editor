@@ -38,6 +38,17 @@ use tauri::ipc::{InvokeBody, Request};
 /// `catalog.json`'s format version. Independent of the AQTL binary version.
 pub const BRUSH_LIBRARY_CATALOG_VERSION: u32 = 1;
 
+/// `clones.json`'s format version (quick 261212-p1x). Independent of the
+/// catalog version and of the AQTL binary version.
+pub const BRUSH_LIBRARY_CLONES_VERSION: u32 = 1;
+
+/// Upper bound on the clone rows one scan returns — the manifest is machine
+/// content, so a hostile document is truncated, never trusted whole (T-02).
+const MAX_CLONE_ENTRIES: usize = 4096;
+
+/// The highest clone variant: the four flips 0..=3 (identity / H / V / HV).
+const MAX_CLONE_VARIANT: u32 = 3;
+
 /// Upper bound on a readable `catalog.json` — a bounded parse (T-06).
 const MAX_CATALOG_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -79,6 +90,19 @@ pub struct BrushLibraryEntry {
     pub wet_round: f64,
 }
 
+/// One `${baseId}#vN` clone row of `clones.json` (quick 261212-p1x): the BASE
+/// texture's content address, the clone file's content address, and the
+/// variant digit. Clone files are plain content-addressed WebPs in the same
+/// root — their bytes only ever enter the renderer through the existing
+/// per-digest decode command (T-07).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrushLibraryCloneEntry {
+    pub base_digest: String,
+    pub digest: String,
+    pub variant: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BrushLibraryCatalog {
@@ -108,6 +132,9 @@ impl Default for BrushLibraryCatalog {
 pub struct BrushLibraryScanResponse {
     pub entries: Vec<BrushLibraryEntry>,
     pub unavailable: Vec<String>,
+    /// The validated `clones.json` rows (quick 261212-p1x). Always present —
+    /// an absent or hostile manifest reads as an empty list.
+    pub clones: Vec<BrushLibraryCloneEntry>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -136,6 +163,12 @@ pub(crate) fn library_root() -> PathBuf {
 
 fn catalog_path(root: &Path) -> PathBuf {
     root.join("catalog.json")
+}
+
+/// The clone manifest's fixed name inside the library root (T-07: never a
+/// renderer-supplied path).
+fn clones_path(root: &Path) -> PathBuf {
+    root.join("clones.json")
 }
 
 fn mask_path(root: &Path, digest: &str) -> PathBuf {
@@ -247,6 +280,66 @@ fn read_catalog_entries_lenient(root: &Path) -> Vec<BrushLibraryEntry> {
     entries
 }
 
+/// Read `clones.json` for the SCAN path (quick 261212-p1x): same bounded,
+/// lenient discipline as `read_catalog_entries_lenient` — a missing, garbage
+/// or oversized manifest reads as an empty list, and every hostile row drops
+/// INDIVIDUALLY while valid siblings survive (T-01 / T-02 / T-06):
+///
+/// - `baseDigest` and `digest` must be exactly 64 lower-case hex;
+/// - `variant` must be one of 0..=3 (the four flips);
+/// - the base must be one of the catalog digests the scan just accepted
+///   (orphans are dropped — Q1), and each `(baseDigest, variant)` pair may
+///   list once, so one variation slot can never name two files;
+/// - the clone file must be a usable 512x512 WebP (regular, size-capped,
+///   non-symlinked) exactly like a catalog file.
+///
+/// The output is capped at `MAX_CLONE_ENTRIES` rows.
+fn read_clone_entries_lenient(
+    root: &Path,
+    base_digests: &std::collections::HashSet<String>,
+) -> Vec<BrushLibraryCloneEntry> {
+    let path = clones_path(root);
+    let Ok(metadata) = fs::metadata(&path) else {
+        return Vec::new();
+    };
+    if metadata.len() > MAX_CATALOG_BYTES {
+        return Vec::new();
+    }
+    let Ok(bytes) = fs::read(&path) else {
+        return Vec::new();
+    };
+    let Ok(document) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return Vec::new();
+    };
+    let Some(raw_entries) = document.get("entries").and_then(|value| value.as_array()) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<BrushLibraryCloneEntry> = Vec::new();
+    let mut seen_slots = std::collections::HashSet::new();
+    for raw in raw_entries {
+        if entries.len() >= MAX_CLONE_ENTRIES {
+            break;
+        }
+        let Ok(entry) = serde_json::from_value::<BrushLibraryCloneEntry>(raw.clone()) else {
+            continue;
+        };
+        if !valid_digest(&entry.base_digest) || !valid_digest(&entry.digest) {
+            continue;
+        }
+        if entry.variant > MAX_CLONE_VARIANT || !base_digests.contains(&entry.base_digest) {
+            continue;
+        }
+        if !seen_slots.insert((entry.base_digest.clone(), entry.variant)) {
+            continue;
+        }
+        if !library_file_is_usable(root, &entry.digest) {
+            continue;
+        }
+        entries.push(entry);
+    }
+    entries
+}
+
 /// True only for a regular, size-capped, non-symlinked file. `fs::metadata`
 /// FOLLOWS symlinks, so the caller must run `reject_symlink` first. A FIFO or a
 /// device is not a regular file and is refused here — before any `open`, which
@@ -283,9 +376,14 @@ fn scan_library_at(root: &Path) -> BrushLibraryScanResponse {
         .filter(|entry| !library_file_is_usable(root, &entry.digest))
         .map(|entry| entry.id.clone())
         .collect();
+    // Orphan clones (a base digest that is not a listed catalog row) drop here.
+    let base_digests: std::collections::HashSet<String> =
+        entries.iter().map(|entry| entry.digest.clone()).collect();
+    let clones = read_clone_entries_lenient(root, &base_digests);
     BrushLibraryScanResponse {
         entries,
         unavailable,
+        clones,
     }
 }
 
@@ -1041,5 +1139,182 @@ mod tests {
         let parsed: BrushLibraryWriteBody = serde_json::from_str(&body).expect("body parse");
         assert_eq!(parsed.name, "n.png");
         assert_eq!(decode_base64(&parsed.mask_base64).expect("mask"), mask);
+    }
+
+    // -----------------------------------------------------------------
+    // quick 261212-p1x / Task 2: the `clones.json` scan leg.
+    //
+    // Laws pinned here:
+    //   1. Valid clone rows list (baseDigest / digest / variant); every
+    //      hostile row drops INDIVIDUALLY — malformed JSON, non-64-hex
+    //      digests, variant > 3, an orphan base, a duplicate
+    //      (baseDigest, variant), and an unusable clone file (missing,
+    //      wrong-size, symlinked).
+    //   2. A missing, garbage or oversized clones.json reads as an empty
+    //      clone list while the catalog still scans; the leg is capped at
+    //      MAX_CLONE_ENTRIES rows (T-261212-p1x-02).
+    //   3. Clone digests are content addresses validated exactly like catalog
+    //      rows, and the manifest name is fixed inside the root (T-07).
+    // -----------------------------------------------------------------
+
+    fn write_clone_manifest(root: &Path, entries: serde_json::Value) {
+        let document = serde_json::json!({
+            "version": BRUSH_LIBRARY_CLONES_VERSION,
+            "entries": entries,
+        });
+        fs::write(clones_path(root), serde_json::to_vec(&document).expect("manifest json"))
+            .expect("write clones.json");
+    }
+
+    fn write_clone_webp(root: &Path, digest: &str) {
+        let webp = encode_mask_webp(&probe_mask(0x0f0f_0f0f)).expect("encode clone webp");
+        fs::write(mask_path(root, digest), webp).expect("write clone file");
+    }
+
+    #[test]
+    fn scan_lists_valid_clone_rows_and_drops_hostile_rows_individually() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0xdead_1234)).expect("base");
+        let clone_digest = "1".repeat(64);
+        write_clone_webp(&root, &clone_digest);
+        let missing_digest = "2".repeat(64);
+        let wrong_size_digest = "3".repeat(64);
+        {
+            use crate::services::frame_codec::{FrameCodec, WebPLosslessCodec};
+            let edge = BRUSH_MASK_EDGE - 1;
+            let rgba = vec![0u8; (edge * edge * 4) as usize];
+            let small = WebPLosslessCodec
+                .encode_rgba(&rgba, edge, edge)
+                .expect("wrong-size webp");
+            fs::write(mask_path(&root, &wrong_size_digest), small).expect("write wrong-size file");
+        }
+        let valid = serde_json::json!({
+            "baseDigest": base.digest,
+            "digest": clone_digest,
+            "variant": 0,
+        });
+        write_clone_manifest(
+            &root,
+            serde_json::json!([
+                valid.clone(),
+                // Malformed: the variant and digest are missing.
+                serde_json::json!({ "baseDigest": base.digest }),
+                // Upper-case base digest is not 64 lower-case hex.
+                serde_json::json!({ "baseDigest": "D".repeat(64), "digest": clone_digest, "variant": 1 }),
+                // A path-shaped clone digest never becomes a filename.
+                serde_json::json!({ "baseDigest": base.digest, "digest": "../escape", "variant": 1 }),
+                // Variant outside 0..=3.
+                serde_json::json!({ "baseDigest": base.digest, "digest": clone_digest, "variant": 4 }),
+                // Orphan: the base digest has no catalog row.
+                serde_json::json!({ "baseDigest": "0".repeat(64), "digest": clone_digest, "variant": 0 }),
+                // Duplicate (baseDigest, variant) — the first row wins.
+                valid.clone(),
+                // The clone file is missing.
+                serde_json::json!({ "baseDigest": base.digest, "digest": missing_digest, "variant": 1 }),
+                // The clone file is a wrong-size WebP.
+                serde_json::json!({ "baseDigest": base.digest, "digest": wrong_size_digest, "variant": 2 }),
+            ]),
+        );
+
+        let scan = scan_library_at(&root);
+        assert_eq!(scan.entries, vec![base]);
+        assert_eq!(scan.clones.len(), 1);
+        assert_eq!(scan.clones[0].base_digest, scan.entries[0].digest);
+        assert_eq!(scan.clones[0].digest, clone_digest);
+        assert_eq!(scan.clones[0].variant, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_drops_a_clone_row_whose_file_is_symlinked() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0x4444_1111)).expect("base");
+        let webp = encode_mask_webp(&probe_mask(0x5555_2222)).expect("clone webp");
+        let elsewhere = scratch_root().join("real-clone.webp");
+        fs::write(&elsewhere, webp).expect("real clone file");
+        let link_digest = "5".repeat(64);
+        std::os::unix::fs::symlink(&elsewhere, mask_path(&root, &link_digest))
+            .expect("symlink clone file");
+        write_clone_manifest(
+            &root,
+            serde_json::json!([
+                serde_json::json!({ "baseDigest": base.digest, "digest": link_digest, "variant": 0 }),
+            ]),
+        );
+
+        let scan = scan_library_at(&root);
+        assert!(scan.clones.is_empty());
+        assert_eq!(scan.entries, vec![base]);
+    }
+
+    #[test]
+    fn a_missing_garbage_or_oversized_clone_manifest_reads_as_empty_while_the_catalog_scans() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0x6666_0101)).expect("base");
+
+        // Absent manifest: no clones, catalog unaffected.
+        let scan = scan_library_at(&root);
+        assert!(scan.clones.is_empty());
+        assert_eq!(scan.entries, vec![base.clone()]);
+
+        // Garbage manifest: no clones, catalog unaffected.
+        fs::write(clones_path(&root), b"{ definitely not json").expect("garbage manifest");
+        let scan = scan_library_at(&root);
+        assert!(scan.clones.is_empty());
+        assert_eq!(scan.entries, vec![base.clone()]);
+
+        // Oversized manifest: no clones, catalog unaffected.
+        fs::write(clones_path(&root), vec![b'x'; MAX_CATALOG_BYTES as usize + 1])
+            .expect("oversized manifest");
+        let scan = scan_library_at(&root);
+        assert!(scan.clones.is_empty());
+        assert_eq!(scan.entries, vec![base]);
+    }
+
+    #[test]
+    fn the_clone_leg_is_capped_at_max_clone_entries() {
+        assert_eq!(MAX_CLONE_ENTRIES, 4096);
+        let root = scratch_root();
+        let clone_digest = "6".repeat(64);
+        write_clone_webp(&root, &clone_digest);
+        // More than MAX_CLONE_ENTRIES candidate rows: every synthetic base is
+        // present in the digest set and claims the same (usable) clone file —
+        // only (baseDigest, variant) must be unique — and the leg truncates.
+        let base_count = MAX_CLONE_ENTRIES / 4 + 4;
+        let mut base_digests = std::collections::HashSet::new();
+        let mut rows = Vec::new();
+        for base_index in 0..base_count {
+            let base_digest = format!("{:064x}", base_index);
+            base_digests.insert(base_digest.clone());
+            for variant in 0..=MAX_CLONE_VARIANT {
+                rows.push(serde_json::json!({
+                    "baseDigest": base_digest,
+                    "digest": clone_digest,
+                    "variant": variant,
+                }));
+            }
+        }
+        write_clone_manifest(&root, serde_json::Value::Array(rows));
+
+        let clones = read_clone_entries_lenient(&root, &base_digests);
+        assert_eq!(clones.len(), MAX_CLONE_ENTRIES);
+    }
+
+    #[test]
+    fn clone_digests_are_validated_like_catalog_rows_and_the_manifest_name_is_fixed() {
+        for bad in [
+            "",
+            "abc",
+            "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789",
+            "../0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd",
+        ] {
+            assert!(!valid_digest(bad));
+        }
+        // T-07: the manifest name is fixed inside the root — no renderer path
+        // ever crosses the boundary.
+        assert_eq!(
+            clones_path(Path::new("/fixed/root")),
+            Path::new("/fixed/root/clones.json")
+        );
     }
 }

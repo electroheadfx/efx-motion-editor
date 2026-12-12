@@ -41,13 +41,17 @@ import {
 import {
   _setBrushCatalogPublisher,
   addCustomBrushTip,
+  applyBrushCatalogPayload,
   brushCatalogGeneration,
   buildBrushCatalogPayload,
+  cloneRows,
   customBrushTips,
   libraryRevision,
+  libraryRowFor,
   libraryRows,
   listAquarelleBrushTips,
   publishBrushCatalog,
+  replaceCloneRows,
   replaceCustomBrushTips,
   replaceLibraryEntries,
   replaceUnavailableTipIds,
@@ -586,5 +590,109 @@ describe('aquarelleBrushCatalog — the machine library lifecycle (quick 261116-
     // An unavailable tip travels with no mask leg — only its id.
     expect(payload.entries[1]!.maskBase64).toBeUndefined();
     expect(payload.unavailableTipIds.join(',')).toBe('wc/custom-payload-gone');
+  });
+});
+
+// quick 261212-p1x / Task 2 — the per-tip clone rows.
+//
+// Laws pinned here:
+//   1. `replaceCloneRows` is replace-only and compare-then-write: a real
+//      change bumps `brushCatalogGeneration` once and NEVER `libraryRevision`
+//      on its own (the revision belongs to catalog rows).
+//   2. `libraryRowFor` normalizes a `${baseId}#vN` clone id to its BASE row, so
+//      a clone stroke records the base row's rotation (A3 / D-06).
+//   3. `buildBrushCatalogPayload` emits the `clones` leg ({baseId, variant,
+//      optional maskBase64}) and the whole payload still passes the strict
+//      wire guard; `applyBrushCatalogPayload` registers the decoded clone
+//      masks beside the bundled entries and replaces the rows.
+//   4. `resetAquarelleBrushCatalog` clears the clone rows with the rest.
+describe('aquarelleBrushCatalog — per-tip clone rows (quick 261212-p1x)', () => {
+  const BASE = customTip('wc/custom-clone-base');
+  const BASE_DIGEST = 'a'.repeat(64);
+
+  function seedBaseRow(): void {
+    replaceLibraryEntries([{ tip: BASE, digest: BASE_DIGEST, textureRotation: 37 }]);
+  }
+
+  it('replaceCloneRows is compare-then-write: one generation bump, never a revision bump', () => {
+    seedBaseRow();
+    const revisionBefore = libraryRevision.value;
+    const generationBefore = brushCatalogGeneration.value;
+
+    replaceCloneRows([{ baseId: BASE.id, variant: 0 }, { baseId: BASE.id, variant: 3 }]);
+    expect(cloneRows.value).toEqual([{ baseId: BASE.id, variant: 0 }, { baseId: BASE.id, variant: 3 }]);
+    expect(brushCatalogGeneration.value).toBe(generationBefore + 1);
+    expect(libraryRevision.value).toBe(revisionBefore);
+
+    // An identical replacement writes nothing.
+    replaceCloneRows([{ baseId: BASE.id, variant: 0 }, { baseId: BASE.id, variant: 3 }]);
+    expect(brushCatalogGeneration.value).toBe(generationBefore + 1);
+    expect(libraryRevision.value).toBe(revisionBefore);
+  });
+
+  it('libraryRowFor normalizes a clone id to its BASE row (rotation stays base-true)', () => {
+    seedBaseRow();
+    expect(libraryRowFor(`${BASE.id}#v2`)).toEqual({ digest: BASE_DIGEST, textureRotation: 37 });
+    expect(libraryRowFor(BASE.id)).toEqual({ digest: BASE_DIGEST, textureRotation: 37 });
+    expect(libraryRowFor('wc/custom-clone-unknown#v0')).toBe(null);
+  });
+
+  it('reset clears the clone rows with the rest of the catalog', () => {
+    seedBaseRow();
+    replaceCloneRows([{ baseId: BASE.id, variant: 1 }]);
+    resetAquarelleBrushCatalog();
+    expect(cloneRows.value).toHaveLength(0);
+    expect(libraryRows.value).toHaveLength(0);
+  });
+
+  it('buildBrushCatalogPayload emits the clones leg and stays wire-valid', () => {
+    seedBaseRow();
+    const cloneMask = new Uint8Array(TIP_MASK_BYTES).fill(6);
+    registerMask(`${BASE.id}#v0`, cloneMask);
+    replaceCloneRows([{ baseId: BASE.id, variant: 0 }, { baseId: BASE.id, variant: 2 }]);
+
+    const payload = buildBrushCatalogPayload(4);
+    expect(payload.clones).toHaveLength(2);
+    expect(payload.clones?.[0]).toMatchObject({ baseId: BASE.id, variant: 0 });
+    expect(decodeBridgeBase64(payload.clones![0]!.maskBase64!)).toEqual(cloneMask);
+    // An unresolved clone mask travels with no mask leg (maskBase64 precedent).
+    expect(payload.clones![1]!.maskBase64).toBeUndefined();
+    expect(isPhysicPaintBrushCatalogPayload(payload)).toBe(true);
+  });
+
+  it('applyBrushCatalogPayload registers the decoded clone masks and replaces the clone rows', async () => {
+    vi.resetModules();
+    const catalog = await import('./aquarelleBrushCatalog');
+    const watercolor = await import('@efxlab/efx-watercolor');
+    const cloneMask = new Uint8Array(TIP_MASK_BYTES).fill(8);
+    const baseMask = new Uint8Array(TIP_MASK_BYTES).fill(4);
+
+    catalog.applyBrushCatalogPayload({
+      libraryRevision: 2,
+      entries: [{
+        tip: BASE,
+        digest: BASE_DIGEST,
+        textureRotation: 37,
+        maskBase64: bytesToBase64(baseMask),
+      }],
+      unavailableTipIds: [],
+      clones: [
+        { baseId: BASE.id, variant: 2, maskBase64: bytesToBase64(cloneMask) },
+      ],
+    });
+
+    expect(watercolor.resolveMask(BASE.id)).toEqual(baseMask);
+    expect(watercolor.resolveMask(`${BASE.id}#v2`)).toEqual(cloneMask);
+    expect(catalog.cloneRows.value).toEqual([{ baseId: BASE.id, variant: 2 }]);
+
+    // A second payload without a clones leg clears the clone rows and their
+    // masks — replace-only by construction.
+    catalog.applyBrushCatalogPayload({
+      libraryRevision: 3,
+      entries: [{ tip: BASE, digest: BASE_DIGEST, textureRotation: 37 }],
+      unavailableTipIds: [],
+    });
+    expect(catalog.cloneRows.value).toHaveLength(0);
+    expect(watercolor.resolveMask(`${BASE.id}#v2`)).toBe(null);
   });
 });

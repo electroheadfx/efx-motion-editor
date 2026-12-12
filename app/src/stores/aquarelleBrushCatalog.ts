@@ -31,6 +31,8 @@
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import {
   TIP_MASK_BYTES,
+  baseIdForCloneId,
+  cloneIdFor,
   registerMask,
   replaceMaskRegistry,
   resolveMask,
@@ -38,6 +40,7 @@ import {
 } from '@efxlab/efx-watercolor';
 import type { BrushLibraryEntry } from '../lib/ipc';
 import type {
+  PhysicPaintBrushCatalogCloneEntry,
   PhysicPaintBrushCatalogEntry,
   PhysicPaintBrushCatalogPayload,
 } from '../types/physicPaint';
@@ -192,6 +195,50 @@ export const libraryRows: ReadonlySignal<readonly AquarelleLibraryRow[]> = libra
 /** How many real library mutations this realm has recorded. */
 export const libraryRevision: ReadonlySignal<number> = libraryRevisionSignal;
 
+// ---------------------------------------------------------------------------
+// Per-tip clone rows (quick 261212-p1x).
+//
+// A clone is a plain mask-registry entry `${baseId}#vN` (N in 0..3, the four
+// flips) — it is NOT a catalog row: it never appears in the Tips strip, is
+// never pickable and never carries a stored-file identity of its own. This
+// store only remembers WHICH base ids have clones so the strip can show the
+// passive dices+count and both realms can carry the masks across the payload.
+// ---------------------------------------------------------------------------
+
+/** One `${baseId}#vN` variation this realm knows: its BASE tip id + variant. */
+export interface AquarelleCloneRow {
+  readonly baseId: string;
+  readonly variant: number;
+}
+
+const cloneRowsSignal = signal<readonly AquarelleCloneRow[]>([]);
+
+/** The known clone rows (replace via `replaceCloneRows`). */
+export const cloneRows: ReadonlySignal<readonly AquarelleCloneRow[]> = cloneRowsSignal;
+
+function sameCloneRow(a: AquarelleCloneRow, b: AquarelleCloneRow): boolean {
+  return a.baseId === b.baseId && a.variant === b.variant;
+}
+
+/**
+ * REPLACE the whole clone-row list (boot scan / cross-realm payload). Never
+ * appends. Compare-then-write: a real change bumps `brushCatalogGeneration`
+ * once so derived readers (the strip's dices count) re-render, and never
+ * `libraryRevision` on its own — the revision belongs to catalog rows.
+ */
+export function replaceCloneRows(rows: readonly AquarelleCloneRow[]): void {
+  const next = [...rows];
+  const current = cloneRowsSignal.value;
+  const changed =
+    next.length !== current.length
+    || next.some((row, index) => !sameCloneRow(row, current[index]!));
+  if (!changed) return;
+  batch(() => {
+    cloneRowsSignal.value = next;
+    brushCatalogGenerationSignal.value += 1;
+  });
+}
+
 /**
  * ROW → TIP MAPPING. Copies exactly the tip members (`id`, `category`, `name`
  * and the eight multipliers) and NEVER the library-only `digest`,
@@ -215,10 +262,16 @@ export function libraryRowToTip(row: BrushLibraryEntry): AquarelleTip {
   });
 }
 
-/** The two library-only fields for one tip id; `null` when the id is not a library row. */
+/**
+ * The two library-only fields for one tip id; `null` when the id is not a
+ * library row. quick 261212-p1x: a `${baseId}#vN` clone id normalizes to its
+ * BASE row first, so a clone stroke records the base tip's rotation (A3) —
+ * a clone has no row and never mints one.
+ */
 export function libraryRowFor(id: string): { digest: string; textureRotation: number } | null {
+  const baseId = baseIdForCloneId(id) ?? id;
   for (const row of libraryRowsSignal.value) {
-    if (row.tip.id === id) return { digest: row.digest, textureRotation: row.textureRotation };
+    if (row.tip.id === baseId) return { digest: row.digest, textureRotation: row.textureRotation };
   }
   return null;
 }
@@ -376,11 +429,13 @@ export function resetAquarelleBrushCatalog(): void {
   const hadCustoms = customBrushTipsSignal.value.length > 0;
   const hadUnavailable = unavailableTipIdsSignal.value.size > 0;
   const hadRows = libraryRowsSignal.value.length > 0;
-  if (!hadCustoms && !hadUnavailable && !hadRows) return;
+  const hadClones = cloneRowsSignal.value.length > 0;
+  if (!hadCustoms && !hadUnavailable && !hadRows && !hadClones) return;
   batch(() => {
     customBrushTipsSignal.value = [];
     libraryRowsSignal.value = [];
     unavailableTipIdsSignal.value = new Set();
+    cloneRowsSignal.value = [];
     brushCatalogGenerationSignal.value += 1;
   });
 }
@@ -439,10 +494,24 @@ export function buildBrushCatalogPayload(libraryRevision: number): PhysicPaintBr
       ...(mask === null ? {} : { maskBase64: encodeBridgeBase64(mask) }),
     });
   }
+  // quick 261212-p1x: the clone leg. A row travels with no mask leg when the
+  // registry holds no bytes for it (maskBase64 precedent).
+  const clones: PhysicPaintBrushCatalogCloneEntry[] = [];
+  for (const clone of cloneRowsSignal.value) {
+    const cloneId = cloneIdFor(clone.baseId, clone.variant);
+    if (cloneId === null) continue;
+    const mask = resolveMask(cloneId);
+    clones.push({
+      baseId: clone.baseId,
+      variant: clone.variant,
+      ...(mask === null ? {} : { maskBase64: encodeBridgeBase64(mask) }),
+    });
+  }
   return {
     libraryRevision,
     entries,
     unavailableTipIds: [...unavailableTipIdsSignal.value],
+    clones,
   };
 }
 
@@ -483,11 +552,31 @@ export function applyBrushCatalogPayload(payload: PhysicPaintBrushCatalogPayload
       }
     }
   }
+  // quick 261212-p1x: the optional clone leg. Rows are replaced whole (an
+  // absent leg clears them, replace-only by construction); a decoded clone
+  // mask registers under its `${baseId}#vN` id beside the payload's own masks.
+  const nextCloneRows: AquarelleCloneRow[] = (payload.clones ?? []).map((clone) => ({
+    baseId: clone.baseId,
+    variant: clone.variant,
+  }));
+  const cloneMasks: { id: string; mask: Uint8Array }[] = [];
+  for (const clone of payload.clones ?? []) {
+    if (clone.maskBase64 === undefined) continue;
+    const cloneId = cloneIdFor(clone.baseId, clone.variant);
+    if (cloneId === null) continue;
+    const mask = decodeBase64OrNull(clone.maskBase64);
+    // The wire guard already refuses a malformed leg whole; this defensive
+    // branch only degrades a single undecodable mask from an unguarded caller.
+    if (mask !== null && mask.length === TIP_MASK_BYTES) {
+      cloneMasks.push({ id: cloneId, mask });
+    }
+  }
   batch(() => {
     replaceLibraryEntries(rows, [...unavailable]);
+    replaceCloneRows(nextCloneRows);
     // The bundled defaults ride EVERY registry replacement: the payload owns
     // the user masks, never the app's own assets.
-    replaceMaskRegistry([...masks, ...builtinMaskEntries()]);
+    replaceMaskRegistry([...masks, ...cloneMasks, ...builtinMaskEntries()]);
     // WR-03: this realm instance applied a catalog snapshot. From here on an
     // empty custom list means the machine library has no rows (known-empty),
     // not that the push never arrived — the save leg relies on that

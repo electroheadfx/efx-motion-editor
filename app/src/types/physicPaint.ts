@@ -2537,11 +2537,30 @@ export interface PhysicPaintBrushCatalogEntry {
   maskBase64?: string;
 }
 
-/** The ONE cross-realm machine-library snapshot; the revision is the staleness key. */
+/**
+ * One `${baseId}#vN` clone row in the catalog snapshot (quick 261212-p1x):
+ * the BASE tip's id (the pickable, payload-carried identity), the variant
+ * digit 0..3 (identity / H / V / HV flips) and the clone mask. `maskBase64`
+ * is OPTIONAL exactly like the catalog entry's — a clone whose bytes the
+ * sending realm does not hold travels without a mask.
+ */
+export interface PhysicPaintBrushCatalogCloneEntry {
+  baseId: string;
+  variant: number;
+  maskBase64?: string;
+}
+
+/**
+ * The ONE cross-realm machine-library snapshot; the revision is the staleness
+ * key. `clones` is an OPTIONAL leg (quick 261212-p1x, the `maskBase64`
+ * optional-member precedent): a sender with no clones omits it and older
+ * payload shapes stay valid.
+ */
 export interface PhysicPaintBrushCatalogPayload {
   libraryRevision: number;
   entries: PhysicPaintBrushCatalogEntry[];
   unavailableTipIds: string[];
+  clones?: PhysicPaintBrushCatalogCloneEntry[];
 }
 
 /**
@@ -3164,18 +3183,43 @@ export function isPhysicPaintBrushCatalogEntry(value: unknown): value is PhysicP
 }
 
 /**
+ * One clone leg entry (quick 261212-p1x / T-261212-p1x-04): a bounded,
+ * non-empty base tip id (a registry id — never a path), the variant digit
+ * 0..3, and an optional mask that must strict-decode to exactly
+ * TIP_MASK_BYTES. The variant ceiling mirrors the package's four-flip law.
+ */
+export function isPhysicPaintBrushCatalogCloneEntry(
+  value: unknown,
+): value is PhysicPaintBrushCatalogCloneEntry {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['baseId', 'variant', 'maskBase64'])) return false;
+  if (!isNonEmptyString(value.baseId) || value.baseId.length > PHYSIC_PAINT_BRUSH_ID_MAX_LENGTH) return false;
+  if (typeof value.variant !== 'number' || !Number.isInteger(value.variant)) return false;
+  if (value.variant < 0 || value.variant > 3) return false;
+  if (value.maskBase64 !== undefined) {
+    const mask = decodeBase64OrNull(value.maskBase64);
+    if (mask === null || mask.length !== TIP_MASK_BYTES) return false;
+  }
+  return true;
+}
+
+/**
  * Fail-closed guard for the whole catalog snapshot. Any malformed member —
- * an unknown key, a duplicate id, or a mask that is not exactly TIP_MASK_BYTES
- * after decode — refuses the payload WHOLE (nothing is partially applied), and
- * it never throws.
+ * an unknown key, a duplicate id, a mask that is not exactly TIP_MASK_BYTES
+ * after decode, or a malformed clone row in the optional `clones` leg —
+ * refuses the payload WHOLE (nothing is partially applied), and it never
+ * throws.
  */
 export function isPhysicPaintBrushCatalogPayload(value: unknown): value is PhysicPaintBrushCatalogPayload {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['libraryRevision', 'entries', 'unavailableTipIds'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['libraryRevision', 'entries', 'unavailableTipIds', 'clones'])) return false;
   if (!isLibraryRevision(value.libraryRevision)) return false;
   if (!Array.isArray(value.entries) || value.entries.length > PHYSIC_PAINT_BRUSH_CATALOG_MAX_ENTRIES) return false;
   if (!value.entries.every(isPhysicPaintBrushCatalogEntry)) return false;
   if (!Array.isArray(value.unavailableTipIds) || value.unavailableTipIds.length > PHYSIC_PAINT_BRUSH_CATALOG_MAX_ENTRIES) return false;
   if (!value.unavailableTipIds.every((id: unknown) => isNonEmptyString(id) && id.length <= PHYSIC_PAINT_BRUSH_ID_MAX_LENGTH)) return false;
+  if (value.clones !== undefined) {
+    if (!Array.isArray(value.clones) || value.clones.length > PHYSIC_PAINT_BRUSH_CATALOG_MAX_ENTRIES) return false;
+    if (!value.clones.every(isPhysicPaintBrushCatalogCloneEntry)) return false;
+  }
   const ids = value.entries.map((entry) => entry.tip.id);
   return new Set(ids).size === ids.length;
 }

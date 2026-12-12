@@ -8434,6 +8434,62 @@ describe('63-05 brush-tip realm channels', () => {
       expect(isPhysicPaintBrushImportRequest(importWire(TIP_MASK_BYTES - 1))).toBe(false);
       expect(isPhysicPaintBrushImportRequest(importWire(TIP_MASK_BYTES + 1))).toBe(false);
     });
+
+    // quick 261212-p1x / T-261212-p1x-04: the optional `clones` leg. It is
+    // fail-closed WHOLESALE like every other member — one malformed clone row
+    // refuses the payload whole, and an absent leg still validates (the
+    // `maskBase64` optional-member precedent).
+    it('accepts a valid clones leg and refuses malformed clone members whole', () => {
+      const cloneMask = bytesToBase64(new Uint8Array(TIP_MASK_BYTES).fill(6));
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 0, maskBase64: cloneMask }],
+      }))).toBe(true);
+      expect(isPhysicPaintBrushCatalogPayload({
+        libraryRevision: 0,
+        entries: [],
+        unavailableTipIds: [],
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 3 }],
+      })).toBe(true);
+      // Optional leg: no `clones` key still validates.
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload())).toBe(true);
+
+      // Unknown clone member shape.
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 0, extra: true }],
+      }))).toBe(false);
+      // Variant outside the four flips 0..3.
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 4 }],
+      }))).toBe(false);
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: -1 }],
+      }))).toBe(false);
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 1.5 }],
+      }))).toBe(false);
+      // Non-string baseId, and a path-shaped baseId over the id cap.
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 7, variant: 0 }],
+      }))).toBe(false);
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: `../${'x'.repeat(300)}`, variant: 0 }],
+      }))).toBe(false);
+      // A mask that does not decode, or decodes to the wrong length.
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 0, maskBase64: '!!!!' }],
+      }))).toBe(false);
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [{ baseId: 'wc/custom-wire-1', variant: 0, maskBase64: bytesToBase64(new Uint8Array(TIP_MASK_BYTES - 1)) }],
+      }))).toBe(false);
+      // Not an array, or over the entry cap.
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({ clones: 'x' }))).toBe(false);
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: Array.from({ length: 4097 }, () => ({ baseId: 'wc/custom-wire-1', variant: 0 })),
+      }))).toBe(false);
+      // The guard never throws on foreign input (WR-01).
+      expect(() => isPhysicPaintBrushCatalogPayload(brushCatalogPayload({ clones: [null] }))).not.toThrow();
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({ clones: [null] }))).toBe(false);
+    });
   });
 
   describe('import round trip through the main realm', () => {

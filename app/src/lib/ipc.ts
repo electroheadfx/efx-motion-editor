@@ -824,12 +824,25 @@ export interface BrushLibraryDecodeResult {
   height: number;
 }
 
+/**
+ * One `${baseId}#vN` clone row of `clones.json`, exactly as Rust serializes it
+ * (quick 261212-p1x): the BASE texture's content address, the clone file's
+ * content address, and the variant digit 0..3 (identity / H / V / HV flips).
+ */
+export interface BrushLibraryCloneEntry {
+  baseDigest: string;
+  digest: string;
+  variant: number;
+}
+
 /** One boot scan of the machine library. */
 export interface BrushLibraryScanResult {
   /** Every well-formed `catalog.json` row, in catalog order. */
   entries: BrushLibraryEntry[];
   /** Ids whose stored file is missing, symlinked or not a 512x512 WebP. */
   unavailable: string[];
+  /** Every validated `clones.json` row (empty for an absent/hostile manifest). */
+  clones: BrushLibraryCloneEntry[];
 }
 
 /**
