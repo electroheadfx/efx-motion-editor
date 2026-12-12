@@ -22,6 +22,11 @@
 //  blanks. `strokeTipData` shares this ONE resolution, so a chip can
 //  only ever show what the engine actually stamps.
 //
+//  quick 261212-p1x: a `${baseId}#vN` clone id resolves to its own
+//  registered mask, else to its BASE's registered mask (D-02: same
+//  tip, no variation — never a different tip), carrying the base id
+//  so the GPU tip cache key stays byte-true (D-06).
+//
 //  Accepted loss (declared, no migration, no recovery): a phase-63
 //  project stroke whose `brushId` IS a texture id replays through
 //  `presetFor` → `round`. The texture id used to be the carrier; the
@@ -29,6 +34,7 @@
 // ============================================================
 
 import { BRUSH_PRESETS, buildBrush, isBristleResponse, type Brush, type BrushPreset } from './brushes'
+import { baseIdForCloneId } from '../brushes/cloneIds'
 import { resolveMask } from '../brushes/maskRegistry'
 
 /**
@@ -95,6 +101,25 @@ function presetFor(brushId: string): BrushPreset {
 }
 
 /**
+ * The ONE texture resolution: the requested id when its mask is registered,
+ * else — for a `${baseId}#vN` clone id — its BASE id when that base's mask is
+ * registered (D-02: same tip, no variation; never a different tip). The
+ * returned `resolvedId` is the id the brush carries, so the GPU tip cache key
+ * stays byte-true (D-06).
+ */
+function resolveTextureMask(
+  textureId: string | null,
+): { mask: Uint8Array; resolvedId: string } | null {
+  if (textureId === null || textureId === '') return null
+  const mask = resolveMask(textureId)
+  if (mask !== null) return { mask, resolvedId: textureId }
+  const baseId = baseIdForCloneId(textureId)
+  if (baseId === null) return null
+  const baseMask = resolveMask(baseId)
+  return baseMask === null ? null : { mask: baseMask, resolvedId: baseId }
+}
+
+/**
  * The ONE resolution both public readers share: response preset base,
  * texture mask as the footprint when it resolves, `buildBrush` seed.
  */
@@ -106,13 +131,15 @@ function resolveStrokeBrush(
   tipStrokeAnchored = false,
 ): Brush {
   const base = presetFor(brushId)
-  const mask = textureId ? resolveMask(textureId) : null
+  const resolved = resolveTextureMask(textureId)
+  const mask = resolved?.mask ?? null
   // `textureId` rides the brush ONLY when the mask supplied the bytes: the
   // engine's GPU tip cache keys on (id, textureId), so an unknown texture must
-  // resolve to the same key as no texture at all.
+  // resolve to the same key as no texture at all. A missing clone resolves to
+  // its base id — the key of the bytes it actually stamps (quick 261212-p1x).
   return {
     ...buildBrush({ ...base, tip: mask ?? base.tip }, seed),
-    textureId: mask ? textureId : null,
+    textureId: resolved?.resolvedId ?? null,
     // quick 261116-inu: same law for the rotation — it only means something
     // on a textured tip. A textured rotationless stroke carries 0 degrees
     // (the library default); an untextured/unknown one carries null.
@@ -137,7 +164,9 @@ export function isTexturedBristleResponse(
   textureId: string | null | undefined,
 ): boolean {
   if (textureId === null || textureId === undefined || textureId === '') return false
-  if (resolveMask(textureId) === null) return false
+  // The same one resolution as the brush: a missing clone whose base is
+  // registered still supplies a mask, so it keeps the anchored law.
+  if (resolveTextureMask(textureId) === null) return false
   return isBristleResponse(presetFor(brushId))
 }
 

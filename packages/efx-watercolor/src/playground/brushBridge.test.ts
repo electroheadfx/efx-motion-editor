@@ -20,9 +20,20 @@
 // ============================================================
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import { buildBrushForStroke, strokeTipData } from './brushBridge'
-import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, type BrushPreset } from './brushes'
+import {
+  buildBrushForStroke,
+  isTexturedBristleResponse,
+  strokeTipData,
+} from './brushBridge'
+import {
+  BRUSH_PRESETS,
+  brushTipCacheKey,
+  buildBrush,
+  isStudyTipTexture,
+  type BrushPreset,
+} from './brushes'
 import { deriveMask, TIP_MASK_BYTES, TIP_MASK_EDGE } from '../brushes/deriveMask'
+import { CLONE_VARIANT_COUNT, cloneIdFor } from '../brushes/cloneIds'
 import {
   registerMask,
   replaceMaskRegistry,
@@ -347,5 +358,100 @@ describe('textureRotation (degrees, texture-gated)', () => {
     })
     expect(sameBytes(turned.tipData, upright.tipData)).toBe(true)
     expect(sameBytes(strokeTipData('bristle-round', 'wc/custom-tip-rot'), upright.tipData)).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// quick 261212-p1x — clone ids: `${baseId}#vN` registry entries (D-02 / D-06)
+//
+//   1. a REGISTERED clone stamps its own bytes and keeps its clone id
+//      (its own GPU cache key)
+//   2. an UNREGISTERED clone whose base registered stamps the BASE bytes
+//      and carries the BASE id (byte-true cache key, never a different tip)
+//   3. with neither registered, today's unknown-texture law is unchanged
+//   4. the bristle-texture predicate reads the same one resolution
+//   5. a study-tip clone keeps the study sampler law (id normalized to base)
+// ---------------------------------------------------------------------------
+
+describe('clone ids (quick 261212-p1x)', () => {
+  const BASE_ID = 'wc/custom-clone-base'
+  const BASE_MASK = solidMask(19)
+  const CLONE_MASK = solidMask(180)
+
+  it('a registered clone stamps the clone bytes and carries the clone id', () => {
+    expect(registerMask(BASE_ID, BASE_MASK)).toBe(true)
+    const cloneId = cloneIdFor(BASE_ID, 2)!
+    expect(registerMask(cloneId, CLONE_MASK)).toBe(true)
+    const clone = buildBrushForStroke('bristle-round', {
+      textureId: cloneId,
+      textureRotation: 37,
+      tipStrokeAnchored: true,
+    })
+    expect(clone.textureId).toBe(cloneId)
+    expect(clone.tipData === CLONE_MASK).toBe(true)
+    expect(clone.textureRotation).toBe(37)
+    expect(clone.tipStrokeAnchored).toBe(true)
+    // Its own GPU identity: never the base's cache entry.
+    expect(brushTipCacheKey(clone)).toBe(`bristle-round|${cloneId}`)
+    expect(sameBytes(strokeTipData('bristle-round', cloneId), CLONE_MASK)).toBe(true)
+  })
+
+  it('an unregistered clone stamps the BASE bytes and carries the base id', () => {
+    expect(registerMask(BASE_ID, BASE_MASK)).toBe(true)
+    const missingCloneId = cloneIdFor(BASE_ID, 1)!
+    const brush = buildBrushForStroke('bristle-round', {
+      textureId: missingCloneId,
+      textureRotation: 90,
+      tipStrokeAnchored: true,
+    })
+    // D-02: same tip, no variation — the base's exact bytes…
+    expect(brush.tipData === BASE_MASK).toBe(true)
+    // …and the BASE id, so the GPU cache key stays byte-true (D-06).
+    expect(brush.textureId).toBe(BASE_ID)
+    expect(brush.textureRotation).toBe(90)
+    expect(brush.tipStrokeAnchored).toBe(true)
+    const base = buildBrushForStroke('bristle-round', { textureId: BASE_ID })
+    expect(brushTipCacheKey(brush)).toBe(brushTipCacheKey(base))
+    expect(sameBytes(strokeTipData('bristle-round', missingCloneId), BASE_MASK)).toBe(true)
+  })
+
+  it('a clone with no registered base falls back to the procedural tip', () => {
+    const fallback = buildBrushForStroke('bristle-round')
+    const missing = buildBrushForStroke('bristle-round', {
+      textureId: cloneIdFor('wc/custom-gone', 3)!,
+    })
+    expect(missing.textureId).toBe(null)
+    expect(missing.textureRotation).toBe(null)
+    expect(missing.tipStrokeAnchored).toBe(undefined)
+    expect(sameBytes(missing.tipData, fallback.tipData)).toBe(true)
+  })
+
+  it('isTexturedBristleResponse reads the same clone resolution', () => {
+    const cloneId = cloneIdFor(BASE_ID, 0)!
+    // Registered clone of a bristle response.
+    expect(registerMask(cloneId, CLONE_MASK)).toBe(true)
+    expect(isTexturedBristleResponse('bristle-round', cloneId)).toBe(true)
+    // Unregistered clone whose base registered: the same mask supplies the tip.
+    expect(registerMask(BASE_ID, BASE_MASK)).toBe(true)
+    expect(isTexturedBristleResponse('bristle-round', cloneIdFor(BASE_ID, 2)!)).toBe(true)
+    // A clone with no registered base never anchors.
+    expect(isTexturedBristleResponse('bristle-round', cloneIdFor('wc/custom-gone', 0)!)).toBe(false)
+    // Non-bristle responses never carry the marker.
+    expect(isTexturedBristleResponse('round', cloneId)).toBe(false)
+  })
+
+  it('isStudyTipTexture normalizes a study clone to its base', () => {
+    for (let variant = 0; variant < CLONE_VARIANT_COUNT; variant += 1) {
+      expect(isStudyTipTexture(cloneIdFor('wc/default-bristle-solid', variant)!)).toBe(true)
+    }
+    expect(isStudyTipTexture(cloneIdFor('wc/default-bristle-solid-02', 1)!)).toBe(true)
+    expect(isStudyTipTexture(cloneIdFor('wc/default-bristle-solid-03', 3)!)).toBe(true)
+    // A non-study clone stays out of the study law.
+    expect(isStudyTipTexture(cloneIdFor('wc/default-wootha-002', 0)!)).toBe(false)
+    // Plain ids keep today's exact membership result.
+    expect(isStudyTipTexture('wc/default-bristle-solid')).toBe(true)
+    expect(isStudyTipTexture('wc/default-bristle-solidish')).toBe(false)
+    expect(isStudyTipTexture(null)).toBe(false)
+    expect(isStudyTipTexture(undefined)).toBe(false)
   })
 })

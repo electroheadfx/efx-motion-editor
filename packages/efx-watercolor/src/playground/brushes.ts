@@ -6,6 +6,7 @@
 import type { MediumId } from './mediums';
 import { DEFAULT_MEDIUM_ID } from './mediums';
 import { SOLID_TIP_TEXTURE_ID } from './bristles';
+import { baseIdForCloneId } from '../brushes/cloneIds';
 
 export type Rotation =
   | 'follow'   // long axis follows the stroke direction (+ angle)
@@ -386,7 +387,11 @@ const STUDY_TIP_TEXTURE_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export function isStudyTipTexture(textureId: string | null | undefined): boolean {
-  return textureId != null && STUDY_TIP_TEXTURE_IDS.has(textureId);
+  if (textureId == null) return false;
+  // quick 261212-p1x: a REGISTERED clone of a study base keeps the study
+  // sampler law — normalize the clone id to its base before the exact Set
+  // lookup (a prefix predicate would silently change the sampling law).
+  return STUDY_TIP_TEXTURE_IDS.has(baseIdForCloneId(textureId) ?? textureId);
 }
 
 /* --------------------------------------------------------------- presets */
