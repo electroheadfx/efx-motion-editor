@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Completed quick task 261210-rfv — wireframe construction view removed; artist Studio UAT PENDING
-last_updated: "2026-12-11T11:20:46.291Z"
+last_updated: "2026-12-12T16:10:35.216Z"
 last_activity: 2026-12-11
 last_activity_desc: "Completed quick task 261210-rfv (Suppression wireframe, milestone v2.2.0): the Studio wireframe construction view is removed end-to-end — the latch, its settle flag/message and alwaysEnvelope option leave the state modules (a2cda4601, 12 files), the rail/top-bar/dialog/action-stack/overlay branches leave the view leaves with the Preview-size pressure-band envelope and the select/drag/transform mount re-pinned as shipped (e5e3fb0e8, 14 files), and the Studio drops every wireframe read/write plus handleToggleWireframe, leaving Draft the only view latch and the operation latch ORing only applying/capturesInFlight/pathEditRebakeActive/isAquarelleScriptEditInFlight (dac56e67a, 3 files); 29 files +242/−1749, Task 2 scope 10 suites/299 pass, Task 3 scope 2 suites/458 pass, app typecheck green, repo-wide token gate leaves exactly app/src/components/canvas/PaintOverlay.tsx (D-35); artist Studio UAT PENDING"
-state_head: 15d768050fc8599ff0005b8a26cae472fc016a31
+state_head: c33b9fe095f08ad35b7ba79dc9f35b237fb1dba1
 progress:
   total_phases: 2
   completed_phases: 2
@@ -795,6 +795,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261210-rfv | suppression wireframe — milestone v2.2.0 (after quick A is UAT-approved) | 2026-12-10 | dac56e67a | [261210-rfv-suppression-wireframe-milestone-v2-2-0-a](./quick/261210-rfv-suppression-wireframe-milestone-v2-2-0-a/) |
 | 261211-gem | Draft clean exit: no re-render when nothing was modified | 2026-12-11 | 5b8f30d2f | [261211-gem-draft-clean-exit-no-re-render-when-nothi](./quick/261211-gem-draft-clean-exit-no-re-render-when-nothi/) |
 | 261211-gp1 | Lazy path-edit conversion: opening the path editor writes nothing until the first anchor gesture | 2026-12-11 | 15d768050 | [261211-gp1-lazy-path-edit-conversion-opening-the-ed](./quick/261211-gp1-lazy-path-edit-conversion-opening-the-ed/) |
+| 134 | Studio: top-bar Tips dropdown auto-closes on tip pick | 2026-12-12 | c33b9fe09 | — |
 
 ## Roadmap Evolution
 
