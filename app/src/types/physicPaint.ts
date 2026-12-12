@@ -3219,6 +3219,10 @@ export function isPhysicPaintBrushCatalogPayload(value: unknown): value is Physi
   if (value.clones !== undefined) {
     if (!Array.isArray(value.clones) || value.clones.length > PHYSIC_PAINT_BRUSH_CATALOG_MAX_ENTRIES) return false;
     if (!value.clones.every(isPhysicPaintBrushCatalogCloneEntry)) return false;
+    // One `${baseId}#vN` slot may list once: a duplicate would let payload
+    // order decide which bytes a recorded clone id replays.
+    const cloneSlots = value.clones.map((clone) => `${clone.baseId}#${clone.variant}`);
+    if (new Set(cloneSlots).size !== cloneSlots.length) return false;
   }
   const ids = value.entries.map((entry) => entry.tip.id);
   return new Set(ids).size === ids.length;

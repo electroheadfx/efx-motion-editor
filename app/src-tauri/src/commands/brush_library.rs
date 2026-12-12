@@ -248,10 +248,15 @@ fn write_catalog(root: &Path, catalog: &BrushLibraryCatalog) -> Result<(), Strin
 /// the parse bounded.
 fn read_catalog_entries_lenient(root: &Path) -> Vec<BrushLibraryEntry> {
     let path = catalog_path(root);
+    // The strict reader already refuses a symlinked catalog; the lenient scan
+    // matches it, and a non-regular file (a FIFO would block) reads as empty.
+    if reject_symlink(&path, "brush library catalog").is_err() {
+        return Vec::new();
+    }
     let Ok(metadata) = fs::metadata(&path) else {
         return Vec::new();
     };
-    if metadata.len() > MAX_CATALOG_BYTES {
+    if !metadata.is_file() || metadata.len() > MAX_CATALOG_BYTES {
         return Vec::new();
     }
     let Ok(bytes) = fs::read(&path) else {
@@ -299,10 +304,16 @@ fn read_clone_entries_lenient(
     base_digests: &std::collections::HashSet<String>,
 ) -> Vec<BrushLibraryCloneEntry> {
     let path = clones_path(root);
+    // Same file-shape gate as the mask files: a symlinked manifest is refused
+    // and a non-regular file (a FIFO would block the boot scan forever) reads
+    // as an empty list before any open (T-261212-p1x-02).
+    if reject_symlink(&path, "brush library clones").is_err() {
+        return Vec::new();
+    }
     let Ok(metadata) = fs::metadata(&path) else {
         return Vec::new();
     };
-    if metadata.len() > MAX_CATALOG_BYTES {
+    if !metadata.is_file() || metadata.len() > MAX_CATALOG_BYTES {
         return Vec::new();
     }
     let Ok(bytes) = fs::read(&path) else {
@@ -1241,6 +1252,27 @@ mod tests {
                 serde_json::json!({ "baseDigest": base.digest, "digest": link_digest, "variant": 0 }),
             ]),
         );
+
+        let scan = scan_library_at(&root);
+        assert!(scan.clones.is_empty());
+        assert_eq!(scan.entries, vec![base]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_clone_manifest_reads_as_empty_while_the_catalog_scans() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0x7777_1111)).expect("base");
+        let clone_digest = "7".repeat(64);
+        write_clone_webp(&root, &clone_digest);
+        let elsewhere = scratch_root().join("real-clones.json");
+        let document = serde_json::json!({
+            "version": BRUSH_LIBRARY_CLONES_VERSION,
+            "entries": [{ "baseDigest": base.digest, "digest": clone_digest, "variant": 0 }],
+        });
+        fs::write(&elsewhere, serde_json::to_vec(&document).expect("manifest json"))
+            .expect("real manifest");
+        std::os::unix::fs::symlink(&elsewhere, clones_path(&root)).expect("symlink manifest");
 
         let scan = scan_library_at(&root);
         assert!(scan.clones.is_empty());

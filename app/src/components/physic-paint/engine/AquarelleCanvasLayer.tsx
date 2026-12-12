@@ -708,6 +708,10 @@ export function AquarelleCanvasLayer(props: {
   // below uses, then forwards it to the SAME `onStrokeEnd` seam — so a vector
   // stroke costs exactly one revision bump and gains no bake authority.
   const handleVectorCommit = useCallback((commit: VectorPathCommit) => {
+    // A vector commit never allocates (no engine pointerdown). Clear any
+    // pending clone an interrupted hand-drawn gesture left behind so it can
+    // never be recorded as this vector stroke's textureId.
+    clearAquarelleStrokeClone();
     const snap = snapshotAquarelleRecord();
     const stroke = buildVectorStroke(commit, {
       color: colorRef.current,
@@ -785,7 +789,13 @@ export function AquarelleCanvasLayer(props: {
             const raw = carrier.__samples ?? [];
             carrier.__samples = [];
             const recorded = recordRawSamples(raw);
-            if (recorded.points.length === 0) return;
+            if (recorded.points.length === 0) {
+              // An interrupted gesture with no samples never reaches the
+              // Studio's stroke-end clear; drop the pending clone here so a
+              // later vector commit cannot record it.
+              clearAquarelleStrokeClone();
+              return;
+            }
             const snap = snapshotAquarelleRecord();
             // 61-07 (D-14): the record-time mode resolves from the SAME brush
             // id this literal stores, so the stamp and the brushId can never
@@ -1435,6 +1445,9 @@ export function AquarelleCanvasLayer(props: {
       // ENGINE PORT: drop the typed surface BEFORE the engine dies so no
       // consumer can call into a destroyed instance.
       onEnginePortReadyRef.current?.(null);
+      // A canvas remount mid-stroke destroys the engine without a stroke end;
+      // clear the pending clone so it cannot leak into a later vector commit.
+      clearAquarelleStrokeClone();
       engine.destroy();
       engineRef.current = null;
       // The next mount starts on a blank sheet — never inherit painted state.

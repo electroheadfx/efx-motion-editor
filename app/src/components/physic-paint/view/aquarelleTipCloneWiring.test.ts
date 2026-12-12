@@ -91,6 +91,39 @@ describe('aquarelleTipCloneWiring — per-stroke clone seams (quick 261212-p1x)'
     ).toBeLessThan(400);
   })
 
+  it('an interrupted or vector gesture cannot ride a stale pending clone (WR-01)', () => {
+    // The zero-sample stroke-end return never reaches the Studio clear.
+    const zeroSample = region(
+      LAYER_SOURCE,
+      'if (recorded.points.length === 0) {',
+      'const snap = snapshotAquarelleRecord();',
+      'zero-sample stroke-end branch',
+    );
+    expect(zeroSample).toContain('clearAquarelleStrokeClone();');
+
+    // A vector commit never allocates: it clears before snapshotting.
+    const vectorCommit = region(
+      LAYER_SOURCE,
+      'const handleVectorCommit = useCallback((commit: VectorPathCommit) => {',
+      'onStrokeEndRef.current?.(stroke);',
+      'handleVectorCommit',
+    );
+    const vectorClear = vectorCommit.indexOf('clearAquarelleStrokeClone();');
+    expect(vectorClear, 'the vector commit clears the pending clone').toBeGreaterThan(-1);
+    expect(vectorClear, 'the clear precedes the snapshot').toBeLessThan(
+      vectorCommit.indexOf('snapshotAquarelleRecord()'),
+    );
+
+    // A canvas remount mid-stroke destroys the engine without a stroke end.
+    const cleanup = region(
+      LAYER_SOURCE,
+      'cleanupRef.current = () => {',
+      'engine.destroy();',
+      'engine cleanup closure',
+    );
+    expect(cleanup).toContain('clearAquarelleStrokeClone();');
+  })
+
   it('the Lift branch of the selection law still reports textureId null', () => {
     const lift = region(
       STATE_SOURCE,

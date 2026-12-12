@@ -8486,6 +8486,14 @@ describe('63-05 brush-tip realm channels', () => {
       expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
         clones: Array.from({ length: 4097 }, () => ({ baseId: 'wc/custom-wire-1', variant: 0 })),
       }))).toBe(false);
+      // One `${baseId}#vN` slot may list once — a duplicate would let payload
+      // order decide which bytes a recorded clone id replays (WR-02).
+      expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({
+        clones: [
+          { baseId: 'wc/custom-wire-1', variant: 0, maskBase64: cloneMask },
+          { baseId: 'wc/custom-wire-1', variant: 0 },
+        ],
+      }))).toBe(false);
       // The guard never throws on foreign input (WR-01).
       expect(() => isPhysicPaintBrushCatalogPayload(brushCatalogPayload({ clones: [null] }))).not.toThrow();
       expect(isPhysicPaintBrushCatalogPayload(brushCatalogPayload({ clones: [null] }))).toBe(false);
