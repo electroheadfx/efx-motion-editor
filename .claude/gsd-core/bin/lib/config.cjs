@@ -38,14 +38,20 @@ const { resolveConfigValue } = configValueResolver;
 const configSchema = require("./config-schema.cjs");
 const { VALID_CONFIG_KEYS, DYNAMIC_KEY_PATTERNS, isValidConfigKey, getCapabilityConfigSchema } = configSchema;
 const secrets_cjs_1 = require("./secrets.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- model-resolver exports through `export =` (#5329)
+const modelResolver = require("./model-resolver.cjs");
+const { hasNativeModelAliases } = modelResolver;
+const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const review_reviewer_selection_cjs_1 = require("./review-reviewer-selection.cjs");
 const configuration_cjs_1 = require("./configuration.cjs");
+const git_commit_timeout_cjs_1 = require("./git-commit-timeout.cjs");
 // #3760: the ADR-1411 out-of-band diagnostic. It lives here rather than inside
 // `migrateOnDisk` because `configuration.cjs` must stay loadable from an install
 // layout holding only itself plus its manifests (#3571) — see the note at the top
 // of configuration.cts.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const unusableInputModule = require("./unusable-input.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { UNUSABLE_REASON, warnUnusableInput } = unusableInputModule;
 // ─── Constants ────────────────────────────────────────────────────────────────
 const CONFIG_KEY_SUGGESTIONS = {
@@ -157,9 +163,9 @@ function validateKnownConfigKeyPath(keyPath) {
  * refused with the valid-key list. One function, so the two verbs cannot
  * disagree about which keys they accept or about the error text.
  */
-function assertKnownConfigKey(cwd, kp) {
+function assertKnownConfigKey(ctx, kp) {
     validateKnownConfigKeyPath(kp);
-    if (!isValidConfigKey(kp, cwd)) {
+    if (!isValidConfigKey(kp, ctx)) {
         error(`Unknown config key: "${kp}". Valid keys: ${[...VALID_CONFIG_KEYS].sort().join(', ')}, agent_skills.<agent-type>, features.<feature_name>, phase_commit_docs.<phase-id>`, ERROR_REASON.CONFIG_INVALID_KEY);
     }
 }
@@ -316,6 +322,9 @@ function planNewProjectConfig(userChoices) {
         perplexity: hasPerplexity,
         jina: hasJina,
         serply_search: hasSerplySearch,
+        // WebRouter runs without an API key, so there is no key to detect: it is
+        // off for every new project until the user sets webrouter_search: true.
+        webrouter_search: false,
         git: {
             branching_strategy: CONFIG_DEFAULTS.branching_strategy,
             create_tag: true,
@@ -378,12 +387,20 @@ function planNewProjectConfig(userChoices) {
     // #2840: `runtime` is host-specific (written by the installer for whichever
     // runtime's install ran last). On a machine with 2+ runtimes, it poisons every
     // new project config — e.g. a Codex install's `runtime:"codex"` leaks into
-    // Claude Code projects, resolving agents to wrong model IDs. `resolve_model_ids`
-    // already has a per-install guard (#2297); `runtime` gets the same treatment
-    // by excluding it from the defaults spread. Projects detect the runtime from
-    // the install path / .gsd-runtime marker, not from a copied config key.
+    // Claude Code projects, resolving agents to wrong model IDs. Shared
+    // `resolve_model_ids:"omit"` is excluded only when the ACTIVE runtime has
+    // native model aliases (#5329): copying it into a Claude project
+    // makes the resolver treat it as explicit project intent, bypassing the #2297
+    // shared-defaults guard. Every non-native runtime still needs the shared omit
+    // to avoid receiving a Claude alias it cannot resolve. Preserve boolean defaults
+    // and every explicit choice.
+    // Projects detect the runtime from the install path / .gsd-runtime marker.
     const safeDefaults = { ...userDefaults };
     delete safeDefaults['runtime'];
+    const activeRuntime = (0, runtime_slash_cjs_1.resolveActiveRuntime)(choices);
+    if (safeDefaults['resolve_model_ids'] === 'omit' && hasNativeModelAliases(activeRuntime)) {
+        delete safeDefaults['resolve_model_ids'];
+    }
     // Three-level deep merge: hardcoded <- userDefaults <- choices
     const config = {
         ...hardcoded,
@@ -453,7 +470,7 @@ function isPlainObject(value) {
  * `agent_tools`, a setting whose entries are the `agent_tools.<selector>`
  * family).
  */
-function hasChildConfigKeys(cwd, keyPath) {
+function hasChildConfigKeys(ctx, keyPath) {
     const childPrefix = `${keyPath}.`;
     for (const known of VALID_CONFIG_KEYS) {
         if (known.startsWith(childPrefix))
@@ -461,7 +478,7 @@ function hasChildConfigKeys(cwd, keyPath) {
     }
     if (DYNAMIC_KEY_PATTERNS.some((family) => family['topLevel'] === keyPath))
         return true;
-    return Object.keys(getCapabilityConfigSchema(cwd)).some((known) => known.startsWith(childPrefix));
+    return Object.keys(getCapabilityConfigSchema(ctx)).some((known) => known.startsWith(childPrefix));
 }
 /**
  * Is `keyPath` a section a choice may nest settings under? The same test as
@@ -469,8 +486,8 @@ function hasChildConfigKeys(cwd, keyPath) {
  * (`model_profile_overrides.<runtime>`) are not recognised; an empty object
  * there is refused as an unknown key, and it would set nothing anyway.
  */
-function isConfigSection(cwd, keyPath) {
-    return hasChildConfigKeys(cwd, keyPath);
+function isConfigSection(ctx, keyPath) {
+    return hasChildConfigKeys(ctx, keyPath);
 }
 /**
  * Hold `config-new-project` choices to the rules `config-set` applies (#5268).
@@ -489,14 +506,14 @@ function isConfigSection(cwd, keyPath) {
  * refused as an unknown key unless its name is a real section, and left out
  * of the result either way.
  */
-function validateNewProjectChoices(cwd, choices, prefix = '') {
+function validateNewProjectChoices(ctx, choices, prefix = '') {
     const checked = {};
     for (const key of Object.keys(choices)) {
         const kp = prefix ? `${prefix}.${key}` : key;
         // An empty key names no setting. Refused here because an empty section
         // name would otherwise be walked as if its contents sat one level up.
         if (key === '')
-            assertKnownConfigKey(cwd, kp);
+            assertKnownConfigKey(ctx, kp);
         // A key is one path segment. A dot inside it spells a deeper path, which
         // would pass the key gate while the merge wrote it as one literal key no
         // reader resolves. The exception is a dot inside an id: one dynamic key
@@ -512,14 +529,14 @@ function validateNewProjectChoices(cwd, choices, prefix = '') {
             }
         }
         const value = choices[key];
-        if (isPlainObject(value) && (!isValidConfigKey(kp, cwd) || hasChildConfigKeys(cwd, kp))) {
+        if (isPlainObject(value) && (!isValidConfigKey(kp, ctx) || hasChildConfigKeys(ctx, kp))) {
             // A non-empty section has its name checked through its leaves. An empty
             // one has no leaves, so its name is checked here: config-set refuses
             // `bogus '{}'` as an unknown key, and so does this.
-            if (Object.keys(value).length === 0 && !isValidConfigKey(kp, cwd) && !isConfigSection(cwd, kp)) {
-                assertKnownConfigKey(cwd, kp);
+            if (Object.keys(value).length === 0 && !isValidConfigKey(kp, ctx) && !isConfigSection(ctx, kp)) {
+                assertKnownConfigKey(ctx, kp);
             }
-            const section = validateNewProjectChoices(cwd, value, kp);
+            const section = validateNewProjectChoices(ctx, value, kp);
             // Empty as given, or emptied by null choices: it sets nothing.
             if (Object.keys(section).length > 0)
                 checked[key] = section;
@@ -527,17 +544,17 @@ function validateNewProjectChoices(cwd, choices, prefix = '') {
         }
         // A section given a value that is not an object. config-set would call
         // the name unknown, which misdescribes a real section; say what is wrong.
-        if (!isValidConfigKey(kp, cwd) && isConfigSection(cwd, kp)) {
+        if (!isValidConfigKey(kp, ctx) && isConfigSection(ctx, kp)) {
             error(`Invalid choice "${kp}" for config-new-project: it is a section, so its value must be an object of settings, e.g. {"workflow":{"research":true}}.`, ERROR_REASON.CONFIG_INVALID_KEY);
         }
-        assertKnownConfigKey(cwd, kp);
+        assertKnownConfigKey(ctx, kp);
         // `config-set <key> null` clears the key: it skips the typed rules and
         // leaves the key to its default. A null choice is the same request, so it
         // skips them too and is left unchosen, where it used to be written as a
         // literal null that config-set can never store.
         const checkedValue = value === null
             ? null
-            : validateConfigValue(cwd, kp, value, typeof value === 'string' ? value : JSON.stringify(value));
+            : validateConfigValue(ctx, kp, value, typeof value === 'string' ? value : JSON.stringify(value));
         // config-set's setter refuses these segments after the key and value
         // rules have run (`_setNestedValue`); same refusal, same place in the order.
         // It also runs before the assignment below, so no such key reaches `checked`.
@@ -564,9 +581,10 @@ function validateNewProjectChoices(cwd, choices, prefix = '') {
  * Idempotent: if config.json already exists, returns { created: false } once
  * the choices have been checked; a refused choice is refused either way.
  */
-function cmdConfigNewProject(cwd, choicesJson, raw, options = {}) {
+function cmdConfigNewProject(ctx, choicesJson, raw, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdConfigNewProject');
     const dryRun = options.dryRun === true;
-    const planningBase = planningDir(cwd);
+    const planningBase = planningDir(ctx);
     const configPath = node_path_1.default.join(planningBase, 'config.json');
     // Parse user choices
     let userChoices = {};
@@ -588,7 +606,7 @@ function cmdConfigNewProject(cwd, choicesJson, raw, options = {}) {
     // #5268: refuse what config-set refuses, before the first write — and
     // before the existing-config check, so a refused choice is reported
     // whether or not the project already has a config.
-    const checkedChoices = validateNewProjectChoices(cwd, userChoices);
+    const checkedChoices = validateNewProjectChoices(ctx, userChoices);
     // Idempotent: don't overwrite existing config
     if (node_fs_1.default.existsSync(configPath)) {
         output({ created: false, reason: 'already_exists' }, raw, 'exists');
@@ -630,8 +648,8 @@ function cmdConfigNewProject(cwd, choicesJson, raw, options = {}) {
  * Does not call `output()`, so can be used as one step in a command without triggering `exit(0)` in
  * the happy path. But note that `error()` will still `exit(1)` out of the process.
  */
-function ensureConfigFile(cwd) {
-    const planningBase = planningDir(cwd);
+function ensureConfigFile(ctx) {
+    const planningBase = planningDir(ctx);
     const configPath = node_path_1.default.join(planningBase, 'config.json');
     // Ensure .planning directory exists
     try {
@@ -659,8 +677,9 @@ function ensureConfigFile(cwd) {
  * Note that this exits the process (via `output()`) even in the happy path; use
  * `ensureConfigFile()` directly if you need to avoid this.
  */
-function cmdConfigEnsureSection(cwd, raw) {
-    const ensureConfigFileResult = ensureConfigFile(cwd);
+function cmdConfigEnsureSection(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdConfigEnsureSection');
+    const ensureConfigFileResult = ensureConfigFile(ctx);
     if (ensureConfigFileResult && ensureConfigFileResult.created) {
         output(ensureConfigFileResult, raw, 'created');
     }
@@ -767,8 +786,8 @@ function _unsetNestedValue(config, keyPath) {
  * pattern: independently-guessed copies of the same logic can silently
  * drift apart).
  */
-function loadConfigJson(cwd) {
-    const configPath = planningWorkspace.projectConfigPath(cwd);
+function loadConfigJson(ctx) {
+    const configPath = planningWorkspace.projectConfigPath(ctx);
     let config = {};
     try {
         // Bounded read (#5759): null is an absent file; a FIFO/device/oversized file throws.
@@ -782,10 +801,10 @@ function loadConfigJson(cwd) {
     }
     return config;
 }
-function unsetConfigValue(cwd, keyPath) {
-    const configPath = planningWorkspace.projectConfigPath(cwd);
-    return withPlanningLock(cwd, () => {
-        const config = loadConfigJson(cwd);
+function unsetConfigValue(ctx, keyPath) {
+    const configPath = planningWorkspace.projectConfigPath(ctx);
+    return withPlanningLock(ctx, () => {
+        const config = loadConfigJson(ctx);
         const { previousValue, existed } = _unsetNestedValue(config, keyPath);
         // Write back
         try {
@@ -824,10 +843,11 @@ function isNoopFlagClear(config, keyPath, parsedValue) {
  * Does not call `output()`, so can be used as one step in a command without triggering `exit(0)` in
  * the happy path. But note that `error()` will still `exit(1)` out of the process.
  */
-function setConfigValue(cwd, keyPath, parsedValue) {
-    const configPath = planningWorkspace.projectConfigPath(cwd);
-    return withPlanningLock(cwd, () => {
-        const config = loadConfigJson(cwd);
+function setConfigValue(ctx, keyPath, parsedValue) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'setConfigValue');
+    const configPath = planningWorkspace.projectConfigPath(ctx);
+    return withPlanningLock(ctx, () => {
+        const config = loadConfigJson(ctx);
         if (isNoopFlagClear(config, keyPath, parsedValue)) {
             return { updated: false, key: keyPath, value: parsedValue, previousValue: undefined };
         }
@@ -851,8 +871,8 @@ function setConfigValue(cwd, keyPath, parsedValue) {
  * compute, rather than a second, hand-maintained traversal that could drift
  * from the real one.
  */
-function previewConfigValue(cwd, keyPath, parsedValue) {
-    const config = loadConfigJson(cwd);
+function previewConfigValue(ctx, keyPath, parsedValue) {
+    const config = loadConfigJson(ctx);
     // The preview states exactly what the write would do (#4444), so it asks the write's own predicate.
     if (isNoopFlagClear(config, keyPath, parsedValue)) {
         return { key: keyPath, value: parsedValue, previousValue: undefined, wouldWrite: false };
@@ -864,8 +884,8 @@ function previewConfigValue(cwd, keyPath, parsedValue) {
  * #4444: read-only preview counterpart to `unsetConfigValue` — same pattern
  * as `previewConfigValue`, reusing `_unsetNestedValue` on a throwaway copy.
  */
-function previewUnsetConfigValue(cwd, keyPath) {
-    const config = loadConfigJson(cwd);
+function previewUnsetConfigValue(ctx, keyPath) {
+    const config = loadConfigJson(ctx);
     const { previousValue, existed } = _unsetNestedValue(config, keyPath);
     return { key: keyPath, value: null, previousValue, existed };
 }
@@ -879,13 +899,14 @@ function previewUnsetConfigValue(cwd, keyPath) {
  * Prototype-pollution guards are enforced per entry (identical inline-literal
  * guards as setConfigValue — CodeQL barrier requirement).
  */
-function setConfigValues(cwd, entries) {
+function setConfigValues(ctx, entries) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'setConfigValues');
     if (entries.length === 0) {
         return { updated: false, results: [] };
     }
-    const configPath = planningWorkspace.projectConfigPath(cwd);
-    return withPlanningLock(cwd, () => {
-        const config = loadConfigJson(cwd);
+    const configPath = planningWorkspace.projectConfigPath(ctx);
+    return withPlanningLock(ctx, () => {
+        const config = loadConfigJson(ctx);
         const results = [];
         for (const entry of entries) {
             const previousValue = _setNestedValue(config, entry.keyPath, entry.value);
@@ -917,7 +938,8 @@ function assertEnumValue(parsedValue, rawVal, allowed, label) {
         error(`Invalid ${label} '${rawVal}'. Valid values: ${allowed.join(', ')}`);
     }
 }
-function cmdConfigSet(cwd, keyPath, value, raw, options = {}) {
+function cmdConfigSet(ctx, keyPath, value, raw, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdConfigSet');
     const dryRun = options.dryRun === true;
     if (!keyPath) {
         error('Usage: config-set <key.path> <value>', ERROR_REASON.USAGE);
@@ -936,7 +958,7 @@ function cmdConfigSet(cwd, keyPath, value, raw, options = {}) {
     // TypeScript doesn't always infer never-return narrowing through error(), so we assert.
     const kp = keyPath;
     const val = value;
-    assertKnownConfigKey(cwd, kp);
+    assertKnownConfigKey(ctx, kp);
     // Parse value (handle booleans, numbers, and JSON arrays/objects) — #6029: shared with config-get --default.
     let parsedValue = parseConfigArgValue(val);
     // #2046: a bare `null` unsets (deletes) the key — the documented "Clear" action.
@@ -947,7 +969,7 @@ function cmdConfigSet(cwd, keyPath, value, raw, options = {}) {
     // secret keys where a leftover value can be passed as a real credential.
     if (parsedValue === null) {
         if (dryRun) {
-            const preview = previewUnsetConfigValue(cwd, kp);
+            const preview = previewUnsetConfigValue(ctx, kp);
             if ((0, secrets_cjs_1.isSecretKey)(kp)) {
                 const maskedPrev = preview.previousValue === undefined
                     ? undefined
@@ -958,7 +980,7 @@ function cmdConfigSet(cwd, keyPath, value, raw, options = {}) {
             output({ dry_run: true, would_unset: true, key: kp, value: null, previousValue: preview.previousValue }, raw, `${kp} unset (dry run)`);
             return;
         }
-        const unsetResult = unsetConfigValue(cwd, kp);
+        const unsetResult = unsetConfigValue(ctx, kp);
         if ((0, secrets_cjs_1.isSecretKey)(kp)) {
             const maskedPrev = unsetResult.previousValue === undefined
                 ? undefined
@@ -974,9 +996,9 @@ function cmdConfigSet(cwd, keyPath, value, raw, options = {}) {
     if (kp === 'project_code') {
         parsedValue = val;
     }
-    parsedValue = validateConfigValue(cwd, kp, parsedValue, val);
+    parsedValue = validateConfigValue(ctx, kp, parsedValue, val);
     if (dryRun) {
-        const preview = previewConfigValue(cwd, kp, parsedValue);
+        const preview = previewConfigValue(ctx, kp, parsedValue);
         if ((0, secrets_cjs_1.isSecretKey)(kp)) {
             const masked = (0, secrets_cjs_1.maskSecret)(parsedValue);
             const maskedPrev = preview.previousValue === undefined
@@ -988,7 +1010,7 @@ function cmdConfigSet(cwd, keyPath, value, raw, options = {}) {
         output({ dry_run: true, would_update: preview.wouldWrite, key: kp, value: parsedValue, previousValue: preview.previousValue }, raw, `${kp}=${String(parsedValue)} (dry run)`);
         return;
     }
-    const setConfigValueResult = setConfigValue(cwd, kp, parsedValue);
+    const setConfigValueResult = setConfigValue(ctx, kp, parsedValue);
     // Mask secrets in both JSON and text output. The plaintext is written
     // to config.json (that's where secrets live on disk); the CLI output
     // must never echo it. See lib/secrets.cjs.
@@ -1047,7 +1069,7 @@ function normalizeSecretReadExemptEntry(entry) {
  * (`review.default_reviewers`). A value the key does not accept has no value
  * to persist, so it is refused through `error()` instead.
  */
-function validateConfigValue(cwd, kp, parsedValue, val) {
+function validateConfigValue(ctx, kp, parsedValue, val) {
     // #1581: project_code is an identifier, and config-set stores it as the text
     // typed. Through config-set this never fires; it holds a JSON choice (#5268)
     // to the type config-set stores, rather than writing a number readers cast
@@ -1133,6 +1155,11 @@ function validateConfigValue(cwd, kp, parsedValue, val) {
     if (kp === 'git.create_tag') {
         if (typeof parsedValue !== 'boolean') {
             error(`Invalid git.create_tag '${val}'. Must be a boolean (true or false).`);
+        }
+    }
+    if (kp === 'git.commit_timeout_ms') {
+        if (!(0, git_commit_timeout_cjs_1.isValidCommitTimeoutMs)(parsedValue)) {
+            error(`Invalid git.commit_timeout_ms '${val}'. Must be a positive integer (milliseconds) up to ${git_commit_timeout_cjs_1.COMMIT_TIMEOUT_MAX_MS}.`, ERROR_REASON.USAGE);
         }
     }
     // #5706 (epic #3628): per-repository milestone tagging mode, enum only.
@@ -1245,7 +1272,7 @@ function validateConfigValue(cwd, kp, parsedValue, val) {
     // Generic capability-registry validation (#1628). Capability-owned keys declare
     // their type/values in the registry but most lack a hardcoded guard, so out-of-
     // domain values (including JSON array/object coercion) were stored silently.
-    const capDef = getCapabilityConfigSchema(cwd)[kp];
+    const capDef = getCapabilityConfigSchema(ctx)[kp];
     if (capDef && typeof capDef.type === 'string') {
         switch (capDef.type) {
             case 'enum':
@@ -1313,8 +1340,9 @@ function validateConfigValue(cwd, kp, parsedValue, val) {
     }
     return parsedValue;
 }
-function cmdConfigGet(cwd, keyPath, raw, defaultValue) {
-    const configPath = planningWorkspace.projectConfigPath(cwd);
+function cmdConfigGet(ctx, keyPath, raw, defaultValue) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdConfigGet');
+    const configPath = planningWorkspace.projectConfigPath(ctx);
     if (!keyPath) {
         error('Usage: config-get <key.path> [--default <value>]');
     }
@@ -1326,7 +1354,7 @@ function cmdConfigGet(cwd, keyPath, raw, defaultValue) {
      * schema default. With none of them, fail with the caller's reason.
      */
     const emitAbsentKey = (message, reason) => {
-        const rootVal = resolveInheritedValue(cwd, kp);
+        const rootVal = resolveInheritedValue(ctx, kp);
         if (rootVal.found) {
             emitConfigValue(kp, rootVal.value, raw);
             return;
@@ -1335,7 +1363,7 @@ function cmdConfigGet(cwd, keyPath, raw, defaultValue) {
             emitConfigValue(kp, parseConfigArgValue(defaultValue), raw, defaultValue);
             return;
         }
-        const sd = resolveSchemaDefault(cwd, kp);
+        const sd = resolveSchemaDefault(ctx, kp);
         if (sd.found) {
             emitConfigValue(kp, sd.value, raw);
             return;
@@ -1369,7 +1397,7 @@ function cmdConfigGet(cwd, keyPath, raw, defaultValue) {
     // so there config-get prints the defaults the runtime resolves.
     const loaderAlias = configLoader.configKeyAliasFor(kp);
     if (loaderAlias?.configGet === 'loader') {
-        const resolution = configLoader.loadConfigResolved(cwd, { persist: false });
+        const resolution = configLoader.loadConfigResolved(ctx, { persist: false });
         if (resolution.reason === configLoader.CONFIG_REASON.CONFIG_UNPARSEABLE
             || resolution.reason === configLoader.CONFIG_REASON.CONFIG_UNREADABLE) {
             error(`Failed to read config: ${resolution.reason} (the file named in the warning above)`, ERROR_REASON.CONFIG_PARSE_FAILED);
@@ -1449,13 +1477,13 @@ function cmdConfigGet(cwd, keyPath, raw, defaultValue) {
  * active, because `planningDir === planningRoot` and the caller already read
  * that file directly.
  */
-function resolveUndeclaredFromRoot(cwd, kp) {
+function resolveUndeclaredFromRoot(ctx, kp) {
     if (!resolveEnvWorkstream())
         return { found: false, value: undefined };
     let current;
     try {
         // Bounded read (#5759): null is an absent root config; a FIFO/device/oversized one throws.
-        const rawRoot = configLoader.readConfigFileBounded(planningWorkspace.rootConfigPath(cwd));
+        const rawRoot = configLoader.readConfigFileBounded(planningWorkspace.rootConfigPath(ctx));
         if (rawRoot === null)
             return { found: false, value: undefined };
         current = JSON.parse(rawRoot);
@@ -1471,7 +1499,8 @@ function resolveUndeclaredFromRoot(cwd, kp) {
     }
     return current === undefined ? { found: false, value: undefined } : { found: true, value: current };
 }
-function resolveInheritedValue(cwd, kp) {
+function resolveInheritedValue(ctx, kp) {
+    const cwd = ctx.projectRoot;
     // #6030 (ADR-1411 Decision 5): the resolver owns the walk; this rung keeps only the layers
     // below the file `cmdConfigGet` already read. The root layer counts only when a workstream is
     // active (GSD_WORKSTREAM set): under GSD_PROJECT alone the loader does not inherit root, so
@@ -1480,7 +1509,7 @@ function resolveInheritedValue(cwd, kp) {
     const resolved = resolveConfigValue(kp, { cwd, family: 'A', honorGlobal: configLoader.honorsGlobalDefaults });
     if (!resolved.found && resolved.reason === configLoader.CONFIG_REASON.NOT_CONFIGURED) {
         // A key the resolver does not declare keeps the root-config walk this rung always had.
-        return resolveUndeclaredFromRoot(cwd, kp);
+        return resolveUndeclaredFromRoot(ctx, kp);
     }
     if (!resolved.found)
         return { found: false, value: undefined };
@@ -1492,7 +1521,8 @@ function resolveInheritedValue(cwd, kp) {
  *
  * Note that this exits the process (via `output()`) even in the happy path.
  */
-function cmdConfigSetModelProfile(cwd, profile, raw) {
+function cmdConfigSetModelProfile(ctx, profile, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdConfigSetModelProfile');
     if (!profile) {
         error(`Usage: config-set-model-profile <${VALID_PROFILES.join('|')}>`);
     }
@@ -1501,9 +1531,9 @@ function cmdConfigSetModelProfile(cwd, profile, raw) {
         error(`Invalid profile '${String(profile)}'. Valid profiles: ${VALID_PROFILES.join(', ')}`);
     }
     // Ensure config exists (create if needed)
-    ensureConfigFile(cwd);
+    ensureConfigFile(ctx);
     // Set the model profile in the config
-    const { previousValue } = setConfigValue(cwd, 'model_profile', normalizedProfile);
+    const { previousValue } = setConfigValue(ctx, 'model_profile', normalizedProfile);
     const previousProfile = typeof previousValue === 'string' ? previousValue : 'balanced';
     // Build result value / message and return
     const agentToModelMap = getAgentToModelMapForProfile(normalizedProfile);
@@ -1541,12 +1571,13 @@ function getCmdConfigSetModelProfileResultMessage(normalizedProfile, previousPro
  * Print the resolved config.json path (workstream-aware). Used by settings.md
  * so the workflow writes/reads the correct file when a workstream is active (#2282).
  */
-function cmdConfigPath(cwd, _raw, workstreamContext = null) {
+function cmdConfigPath(ctx, _raw, workstreamContext = null) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdConfigPath');
     // Always emit as plain text — a file path is used via shell substitution,
     // never consumed as JSON. Passing raw=true forces plain-text output.
     const configPath = workstreamContext && workstreamContext.configPath
         ? workstreamContext.configPath
-        : planningWorkspace.projectConfigPath(cwd);
+        : planningWorkspace.projectConfigPath(ctx);
     output(configPath, true, configPath);
 }
 /**
@@ -1565,18 +1596,19 @@ function cmdConfigPath(cwd, _raw, workstreamContext = null) {
  * forward-compatibility but no await is needed. Dropped async per ADR-457 policy
  * (caller uses `await` which is safe on a sync return value).
  */
-function cmdMigrateConfig(cwd, raw) {
+function cmdMigrateConfig(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdMigrateConfig');
     const ws = resolveEnvWorkstream();
     // #3749: resolve the migration target through the project-aware resolver so
     // GSD_PROJECT scopes the write; migrateOnDisk itself cannot (see its
     // configPathOverride note).
-    const scopedConfigPath = planningWorkspace.projectConfigPath(cwd, ws || undefined);
-    const report = (0, configuration_cjs_1.migrateOnDisk)(cwd, scopedConfigPath);
+    const scopedConfigPath = planningWorkspace.projectConfigPath(ctx, ws || undefined);
+    const report = (0, configuration_cjs_1.migrateOnDisk)(ctx, scopedConfigPath);
     // #3760: deduplicated on (path, reason), so a repeated invocation stays quiet.
     if (report.skipped.length > 0) {
         warnUnusableInput({
             reason: UNUSABLE_REASON.CONFIG_SECTION_NOT_OBJECT,
-            source: planningWorkspace.projectConfigPath(cwd, ws || undefined),
+            source: planningWorkspace.projectConfigPath(ctx, ws || undefined),
         });
     }
     if (raw) {

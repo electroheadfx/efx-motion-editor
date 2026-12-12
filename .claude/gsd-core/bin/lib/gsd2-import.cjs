@@ -34,6 +34,7 @@ const coreUtilsMod = require("./core-utils.cjs");
 const ioMod = require("./io.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 const frontmatterMod = require("./frontmatter.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { output } = ioMod;
 const { transliterateForSlug } = coreUtilsMod;
 const { stripFrontmatter } = frontmatterMod;
@@ -427,7 +428,9 @@ function writePlanningDir(artifacts, planningRoot) {
  * Entry point called from gsd-tools.cjs.
  * Supports: --force, --dry-run, --path <dir>
  */
-function cmdFromGsd2(args, cwd, raw) {
+function cmdFromGsd2(args, ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFromGsd2');
+    const cwd = ctx.projectRoot;
     const force = args.includes('--force');
     const dryRun = args.includes('--dry-run');
     const pathIdx = args.indexOf('--path');

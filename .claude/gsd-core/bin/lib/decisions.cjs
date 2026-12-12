@@ -27,8 +27,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.extractDecisions = extractDecisions;
 exports.parseDecisions = parseDecisions;
+exports.citesDecisionId = citesDecisionId;
 const markdown_sectionizer_cjs_1 = require("./markdown-sectionizer.cjs");
 const token_scanner_cjs_1 = require("./token-scanner.cjs");
+const pattern_cjs_1 = require("./pattern.cjs");
 const DISCRETION_HEADINGS = new Set([
     "claude's discretion",
     'claudes discretion',
@@ -394,6 +396,25 @@ function joinWrappedBoldLeadIns(lines) {
     return joined;
 }
 /**
+ * #6701: a bracket that opens the decision's body and names only non-trackable tags
+ * (`- **D-10:** [informational] text`) is the tag the author meant, written after the bold id instead of
+ * inside it. Honor it: leaving it as body text silently kept a decision trackable that the author had
+ * marked informational. A bracket naming anything else (`[see D-3]`) stays ordinary text.
+ */
+function honorBodyLeadingTags(d) {
+    for (;;) {
+        const m = d.text.match(/^\[([^\]]*)\]\s*/);
+        if (!m)
+            return;
+        const tags = m[1].split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+        if (tags.length === 0 || !tags.every((t) => NON_TRACKABLE_TAGS.has(t)))
+            return;
+        d.tags = [...d.tags, ...tags.filter((t) => !d.tags.includes(t))];
+        d.trackable = false;
+        d.text = d.text.slice(m[0].length);
+    }
+}
+/**
  * Parse decision lines from a block of text (the inner text of a <decisions>
  * or markdown-header section body). Returns the extracted decisions and a count
  * of parse-misses (lines that looked like D-NN bullets but failed both regexes).
@@ -417,6 +438,7 @@ function parseDecisionLines(block) {
     const flush = () => {
         if (current) {
             current.text = current.text.trim();
+            honorBodyLeadingTags(current);
             out.push(current);
             current = null;
             openIndent = null;
@@ -627,4 +649,18 @@ function extractDecisions(content) {
  */
 function parseDecisions(content) {
     return extractDecisions(content).decisions;
+}
+/**
+ * #6700: whether `haystack` cites decision `id`. The id counts as a whole token, optionally followed by
+ * ONE lowercase letter (`D-08a`, a citation of a sub-rule); the lettered form covers the bare id only
+ * when `<id><letter>` is not itself a declared decision, because the id grammar makes `D-08a` a legal
+ * decision of its own. `D-080`, `D-08ab` and every other continuation never match.
+ */
+function citesDecisionId(haystack, id, declaredIds = []) {
+    const re = new RegExp(`\\b${(0, pattern_cjs_1.escapeRegex)(id)}([a-z]?)\\b`, 'g');
+    for (const m of haystack.matchAll(re)) {
+        if (m[1] === '' || !declaredIds.includes(`${id}${m[1]}`))
+            return true;
+    }
+    return false;
 }

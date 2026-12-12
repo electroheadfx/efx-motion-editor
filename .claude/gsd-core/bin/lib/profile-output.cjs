@@ -30,6 +30,9 @@ const runtime_homes_cjs_1 = require("./runtime-homes.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const runtime_name_policy_cjs_1 = require("./runtime-name-policy.cjs");
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
+const frontmatter_cjs_1 = __importDefault(require("./frontmatter.cjs"));
+const { rawFrontmatterField } = frontmatter_cjs_1.default;
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Constants ────────────────────────────────────────────────────────────────
 const DIMENSION_KEYS = [
     'communication_style', 'decision_speed', 'explanation_depth',
@@ -300,7 +303,8 @@ function extractMarkdownSection(content, sectionName) {
     return result.length > 0 ? result.join('\n').trim() : null;
 }
 // ─── CLAUDE.md Section Generators ─────────────────────────────────────────────
-function generateProjectSection(cwd) {
+function generateProjectSection(ctx) {
+    const cwd = ctx.projectRoot;
     const fallbacks = buildClaudeMdFallbacks((0, runtime_slash_cjs_1.resolveRuntime)(cwd));
     const projectPath = node_path_1.default.join(cwd, '.planning', 'PROJECT.md');
     const content = (0, shell_command_projection_cjs_1.platformReadSync)(projectPath);
@@ -334,7 +338,8 @@ function generateProjectSection(cwd) {
     }
     return { content: parts.join('\n\n'), source: 'PROJECT.md', linkPath: '.planning/PROJECT.md', hasFallback: false };
 }
-function generateStackSection(cwd) {
+function generateStackSection(ctx) {
+    const cwd = ctx.projectRoot;
     const fallbacks = buildClaudeMdFallbacks((0, runtime_slash_cjs_1.resolveRuntime)(cwd));
     const codebasePath = node_path_1.default.join(cwd, '.planning', 'codebase', 'STACK.md');
     const researchPath = node_path_1.default.join(cwd, '.planning', 'research', 'STACK.md');
@@ -371,7 +376,8 @@ function generateStackSection(cwd) {
     const summary = summaryLines.length > 0 ? summaryLines.join('\n') : content.trim();
     return { content: summary, source, linkPath, hasFallback: false };
 }
-function generateConventionsSection(cwd) {
+function generateConventionsSection(ctx) {
+    const cwd = ctx.projectRoot;
     const fallbacks = buildClaudeMdFallbacks((0, runtime_slash_cjs_1.resolveRuntime)(cwd));
     const conventionsPath = node_path_1.default.join(cwd, '.planning', 'codebase', 'CONVENTIONS.md');
     const content = (0, shell_command_projection_cjs_1.platformReadSync)(conventionsPath);
@@ -392,7 +398,8 @@ function generateConventionsSection(cwd) {
     const summary = summaryLines.length > 0 ? summaryLines.join('\n') : content.trim();
     return { content: summary, source: 'CONVENTIONS.md', linkPath: '.planning/codebase/CONVENTIONS.md', hasFallback: false };
 }
-function generateArchitectureSection(cwd) {
+function generateArchitectureSection(ctx) {
+    const cwd = ctx.projectRoot;
     const fallbacks = buildClaudeMdFallbacks((0, runtime_slash_cjs_1.resolveRuntime)(cwd));
     const architecturePath = node_path_1.default.join(cwd, '.planning', 'codebase', 'ARCHITECTURE.md');
     const content = (0, shell_command_projection_cjs_1.platformReadSync)(architecturePath);
@@ -413,7 +420,8 @@ function generateArchitectureSection(cwd) {
     const summary = summaryLines.length > 0 ? summaryLines.join('\n') : content.trim();
     return { content: summary, source: 'ARCHITECTURE.md', linkPath: '.planning/codebase/ARCHITECTURE.md', hasFallback: false };
 }
-function generateWorkflowSection(cwd) {
+function generateWorkflowSection(ctx) {
+    const cwd = ctx.projectRoot;
     return {
         content: buildClaudeMdWorkflowEnforcement((0, runtime_slash_cjs_1.resolveRuntime)(cwd)),
         source: 'GSD defaults',
@@ -426,7 +434,8 @@ function generateWorkflowSection(cwd) {
  * (name + description) for each. Returns a table summary for CLAUDE.md so
  * agents know which skills are available at session startup (Layer 1 discovery).
  */
-function generateSkillsSection(cwd) {
+function generateSkillsSection(ctx) {
+    const cwd = ctx.projectRoot;
     const fallbacks = buildClaudeMdFallbacks((0, runtime_slash_cjs_1.resolveRuntime)(cwd));
     const discovered = [];
     for (const dir of SKILL_SEARCH_DIRS) {
@@ -466,16 +475,48 @@ function generateSkillsSection(cwd) {
     }
     const lines = ['| Skill | Description | Path |', '|-------|-------------|------|'];
     for (const skill of discovered) {
-        // Sanitize table cell content (escape backslashes first, then pipes)
-        const desc = skill.description.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ').trim();
+        const desc = skillsTableCell(skill.description);
         const safeName = skill.name.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
         lines.push(`| ${safeName} | ${desc} | \`${skill.path}/SKILL.md\` |`);
     }
     return { content: lines.join('\n'), source: 'skills/', hasFallback: false };
 }
 /**
- * Extract name and description from YAML-like frontmatter in a SKILL.md file.
- * Handles multi-line description values (continuation lines indented with spaces).
+ * The text of a skills-table cell: backslashes, then pipes, escaped; split on every line
+ * terminator (LF, CR, NEL, LS, PS; `splitLines` takes only `\r?\n`), the pieces trimmed, empty
+ * ones dropped and joined with one space, so the skill stays one row; any remaining C0/C1 control
+ * but tab, and DEL, becomes a space. Single-character matches keep this linear (ADR-3212 §5)
+ * (#7039).
+ */
+function skillsTableCell(text) {
+    return text
+        .replace(/\\/g, '\\\\')
+        .replace(/\|/g, '\\|')
+        .split(/[\r\n\u0085\u2028\u2029]/)
+        .map((piece) => piece.trim())
+        .filter((piece) => piece !== '')
+        .join(' ')
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F]/g, ' ')
+        .trim();
+}
+/**
+ * True when `value` can start a YAML plain scalar: its first character is no YAML indicator
+ * (`-?:,[]{}#&*!|>'"%@` and backtick), or is `-`, `?` or `:` followed by a character other than
+ * space or tab, YAML's only separation white space (YAML 1.2 `ns-plain-first`).
+ */
+function startsPlainScalar(value) {
+    if (value === '')
+        return false;
+    if (/^[-?:][^ \t]/.test(value))
+        return true;
+    return !/^[-?:,[\]{}#&*!|>'"%@`]/.test(value);
+}
+/**
+ * Extract name and description from the frontmatter of a SKILL.md file with a line reader that
+ * joins indented continuation lines. A plain description (its value starts on the key line as a
+ * YAML plain scalar) keeps the line reader's text, as before #7039; any other description (a block
+ * scalar, a quoted value, a value on the following lines, a comment) is the YAML-parsed value, as
+ * the skills manifest (`init.cts`) and the project-skills health rule read it (#7039).
  */
 function extractSkillFrontmatter(content) {
     const result = { name: '', description: '' };
@@ -486,6 +527,9 @@ function extractSkillFrontmatter(content) {
     const fmBlock = content.slice(fence.openEnd, fence.bodyEnd);
     const lines = fmBlock.split('\n');
     let currentKey = '';
+    // The key line's text after the colon with only space and tab stripped (YAML's separation white
+    // space; `trim` would also strip a no-break space or BOM, which YAML reads as content).
+    let descriptionKeyLineValue = '';
     for (const line of lines) {
         // Top-level key: value
         const kvMatch = line.match(/^(\w[\w-]*):\s*(.*)/);
@@ -494,8 +538,10 @@ function extractSkillFrontmatter(content) {
             const value = kvMatch[2].trim();
             if (currentKey === 'name')
                 result.name = value;
-            if (currentKey === 'description')
+            if (currentKey === 'description') {
                 result.description = value;
+                descriptionKeyLineValue = value === '' ? '' : line.slice(currentKey.length + 1).replace(/^[ \t]+/, '');
+            }
             continue;
         }
         // Continuation line (indented) for multi-line values
@@ -506,10 +552,25 @@ function extractSkillFrontmatter(content) {
             currentKey = '';
         }
     }
+    // A plain description is shown as before, so a ` #` in it stays text (the Agent Brief of #7039:
+    // "a plain one-line description is unchanged"), on its key line or on a wrapped line; YAML would
+    // read it as a comment.
+    if (startsPlainScalar(descriptionKeyLineValue))
+        return result;
+    // Otherwise the YAML value: a string as it parses (no block-scalar indicator or quotes reach the
+    // table), and a key YAML reads as null (`description:` or `description: # note`) is no
+    // description. A block YAML refuses, or a value of another type, keeps the line reader's text.
+    const parsed = rawFrontmatterField(content, 'description');
+    if (parsed && typeof parsed.value === 'string')
+        result.description = parsed.value;
+    else if (parsed && parsed.value === null)
+        result.description = '';
     return result;
 }
 // ─── Commands ─────────────────────────────────────────────────────────────────
-function cmdWriteProfile(cwd, options, raw) {
+function cmdWriteProfile(ctx, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWriteProfile');
+    const cwd = ctx.projectRoot;
     if (!options.input) {
         error('--input <analysis-json-path> is required');
     }
@@ -666,7 +727,7 @@ function cmdWriteProfile(cwd, options, raw) {
         // dir and never found it. Mirrors cmdGenerateDevPreferences' runtime resolution.
         let effectiveRuntime = 'claude';
         try {
-            const config = loadConfig(cwd);
+            const config = loadConfig(ctx);
             effectiveRuntime = (0, runtime_name_policy_cjs_1.resolveRuntimeNameFromCandidates)(process.env['GSD_RUNTIME'], config['runtime'], 'claude') || 'claude';
         }
         catch {
@@ -744,7 +805,9 @@ function cmdProfileQuestionnaire(options, raw) {
     }
     output(analysis, raw, undefined);
 }
-function cmdGenerateDevPreferences(cwd, options, raw) {
+function cmdGenerateDevPreferences(ctx, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdGenerateDevPreferences');
+    const cwd = ctx.projectRoot;
     if (!options.analysis)
         error('--analysis <path> is required');
     let analysisPath = options.analysis;
@@ -827,7 +890,7 @@ function cmdGenerateDevPreferences(cwd, options, raw) {
     if (!outputPath) {
         let effectiveRuntime = 'claude';
         try {
-            const config = loadConfig(cwd);
+            const config = loadConfig(ctx);
             effectiveRuntime = (0, runtime_name_policy_cjs_1.resolveRuntimeNameFromCandidates)(process.env['GSD_RUNTIME'], config['runtime'], 'claude') || 'claude';
         }
         catch {
@@ -852,7 +915,9 @@ function cmdGenerateDevPreferences(cwd, options, raw) {
     };
     output(result, raw, undefined);
 }
-function cmdGenerateClaudeProfile(cwd, options, raw) {
+function cmdGenerateClaudeProfile(ctx, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdGenerateClaudeProfile');
+    const cwd = ctx.projectRoot;
     if (!options.analysis)
         error('--analysis <path> is required');
     let analysisPath = options.analysis;
@@ -940,7 +1005,7 @@ function cmdGenerateClaudeProfile(cwd, options, raw) {
     //   write to CLAUDE.md even if a prior Claude setup left claude_md_path).
     let config = {};
     try {
-        config = loadConfig(cwd);
+        config = loadConfig(ctx);
     }
     catch { /* use defaults */ }
     const effectiveRuntime = (0, runtime_name_policy_cjs_1.resolveRuntimeNameFromCandidates)(process.env['GSD_RUNTIME'], config['runtime']);
@@ -1004,7 +1069,9 @@ function cmdGenerateClaudeProfile(cwd, options, raw) {
     };
     output(result, raw, undefined);
 }
-function cmdGenerateClaudeMd(cwd, options, raw) {
+function cmdGenerateClaudeMd(ctx, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdGenerateClaudeMd');
+    const cwd = ctx.projectRoot;
     const MANAGED_SECTIONS = ['project', 'stack', 'conventions', 'architecture', 'skills', 'workflow'];
     const generators = {
         project: generateProjectSection,
@@ -1027,7 +1094,7 @@ function cmdGenerateClaudeMd(cwd, options, raw) {
     const sectionsFallback = [];
     const sectionsSkipped = [];
     for (const name of MANAGED_SECTIONS) {
-        const gen = generators[name](cwd);
+        const gen = generators[name](ctx);
         generated[name] = gen;
         if (gen.hasFallback) {
             sectionsFallback.push(name);
@@ -1044,7 +1111,7 @@ function cmdGenerateClaudeMd(cwd, options, raw) {
     // config value or `--output` still wins.
     let configClaudeMdPath = '.claude/CLAUDE.md';
     try {
-        const config = loadConfig(cwd);
+        const config = loadConfig(ctx);
         if (config['claude_md_path'])
             configClaudeMdPath = config['claude_md_path'];
         if (config['claude_md_assembly'])
@@ -1205,4 +1272,5 @@ module.exports = {
     cmdGenerateClaudeMd,
     PROFILING_QUESTIONS,
     CLAUDE_INSTRUCTIONS,
+    skillsTableCell,
 };

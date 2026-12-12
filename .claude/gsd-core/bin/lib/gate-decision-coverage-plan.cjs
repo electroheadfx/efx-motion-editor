@@ -25,6 +25,7 @@ const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 const gate_config_cjs_1 = require("./gate-config.cjs");
 const decision_coverage_support_cjs_1 = require("./decision-coverage-support.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 /**
  * The verdict when CONTEXT.md or a plan could not be read. The blocking policy is unchanged
  * (`block: true`, fail-closed like the neighbouring arms); the outcome is `unreadable`, so the exit
@@ -46,13 +47,15 @@ function contextMissingSkip() {
     return (0, gate_verdict_cjs_1.gateVerdict)('skip', false, { passed: true, skipped: true, reason: 'CONTEXT.md missing', total: 0, covered: 0, uncovered: [], message: 'No CONTEXT.md - nothing to check.' });
 }
 function evaluateDecisionCoveragePlan(input) {
-    const { projectDir, args } = input;
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateDecisionCoveragePlan');
+    const ctx = input.ctx;
+    const { args } = input;
     // Partition the argv AFTER the verb so flag tokens and their values never land in a
     // positional slot.
     const { flags, positionals } = (0, gate_args_cjs_1.partitionPredicateArgs)(args);
     let phaseDir = '';
     if (positionals[0]) {
-        const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(positionals[0], projectDir);
+        const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(positionals[0], ctx);
         if ((0, gate_verdict_cjs_1.isGateUsageFailure)(resolved))
             return resolved;
         phaseDir = resolved;
@@ -66,12 +69,12 @@ function evaluateDecisionCoveragePlan(input) {
     const contextArg = flags['context'] ?? positionalContext ?? '';
     let contextPath = '';
     if (contextArg) {
-        const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(contextArg, projectDir);
+        const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(contextArg, ctx);
         if ((0, gate_verdict_cjs_1.isGateUsageFailure)(resolved))
             return resolved;
         contextPath = resolved;
     }
-    if (!(0, gate_config_cjs_1.isDecisionCoverageGateEnabled)(projectDir)) {
+    if (!(0, gate_config_cjs_1.isDecisionCoverageGateEnabled)(ctx)) {
         return (0, gate_verdict_cjs_1.gateVerdict)('skip', false, { passed: true, skipped: true, reason: 'workflow.context_coverage_gate is false', total: 0, covered: 0, uncovered: [], message: 'Decision coverage gate disabled by config.' });
     }
     // #2770: an EMPTY/MISSING contextPath argument is a CALLER ERROR (the workflow
@@ -109,7 +112,7 @@ function evaluateDecisionCoveragePlan(input) {
     if (extracted.kind === 'none') {
         return contextMissingSkip();
     }
-    const { trackable: decisions, outcome, unreadableIds } = extracted.value;
+    const { trackable: decisions, declaredIds, outcome, unreadableIds } = extracted.value;
     // #1365 fail-loud gate: any could-not-parse outcome must NOT silently pass —
     // even when some decisions were extracted (e.g. D-01 valid but D-02 malformed).
     // A parse-miss on ANY bullet means the gate cannot certify full coverage.
@@ -163,14 +166,14 @@ function evaluateDecisionCoveragePlan(input) {
     if (phaseDir && planContents.value.length === 0) {
         return (0, gate_verdict_cjs_1.gateVerdict)('block', true, { passed: false, skipped: false, reason: 'phase directory holds no plans', total: null, covered: null, message: `Decision coverage gate: the phase directory "${positionals[0]}" holds no PLAN files, so no plans were scanned. Pass the phase DIRECTORY that holds the plans (e.g. .planning/phases/01-slug), not the phase number.` });
     }
-    const tracker = (0, decision_coverage_support_cjs_1.resolveTrackerBodies)(projectDir, planContents.value, input.deps);
+    const tracker = (0, decision_coverage_support_cjs_1.resolveTrackerBodies)(ctx, planContents.value, input.deps);
     if (tracker.kind === 'unreadable')
         return unreadableDecisionGate(`${tracker.span}: ${tracker.reason}`);
     const sections = planContents.value.map((c, i) => (0, decision_coverage_support_cjs_1.extractPlanDesignatedSections)(c) + (tracker.value.bodies[i] ? '\n' + tracker.value.bodies[i] : ''));
     const uncovered = [];
     let covered = 0;
     for (const decision of decisions) {
-        if (sections.some((section) => (0, decision_coverage_support_cjs_1.decisionMentioned)(section, decision)))
+        if (sections.some((section) => (0, decision_coverage_support_cjs_1.decisionMentioned)(section, decision, declaredIds)))
             covered++;
         else
             uncovered.push({ id: decision.id, text: decision.text, category: decision.category });

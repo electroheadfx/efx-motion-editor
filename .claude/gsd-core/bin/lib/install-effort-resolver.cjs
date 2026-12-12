@@ -38,6 +38,8 @@ const node_path_1 = __importDefault(require("node:path"));
 const runtime_homes_cjs_1 = require("./runtime-homes.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6030 CJS interop import, as in the sibling config modules
 const configLoader = require("./config-loader.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6898 CJS interop import, as the config-loader import above
+const planningWorkspace = require("./planning-workspace.cjs");
 const { _deepMergeConfig, globalDefaultsPath } = configLoader;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-file-read.cjs is an export= CommonJS module
 const configFileReadMod = require("./config-file-read.cjs");
@@ -153,7 +155,7 @@ function _getGsdEffortCatalog() {
 function _findAncestorGsdConfigPath(targetDir) {
     let probeDir = node_path_1.default.resolve(targetDir);
     for (let depth = 0; depth < 8; depth += 1) {
-        const candidate = configLoader.rootConfigPath(probeDir);
+        const candidate = planningWorkspace.rootConfigPathFrom(probeDir);
         if (installFs().existsSync(candidate))
             return candidate;
         const parent = node_path_1.default.dirname(probeDir);

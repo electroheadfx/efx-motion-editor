@@ -83,14 +83,14 @@ function parseResolveContentArgs(args) {
  * `error()` — never swallowed into a `{resolved: false}` JSON answer. Any
  * other thrown error is not a documented resolver-error class and is allowed to propagate uncaught.
  */
-function routeResolveContent({ args, cwd, raw }, deps = {}) {
+function routeResolveContent({ args, ctx, raw }, deps = {}) {
     const usage = 'Usage: task resolve-content --plan <path> --task-id <tracker-id> --raw';
     const { plan, taskId } = parseResolveContentArgs(args);
     if (!plan || !taskId) {
         error(usage, ERROR_REASON.USAGE);
         return;
     }
-    const projectRoot = node_path_1.default.resolve(cwd || process.cwd());
+    const projectRoot = node_path_1.default.resolve(ctx.projectRoot);
     // Lexical containment (ADR-4650): this path is validated before existence is
     // checked below, so realpath resolution is neither available nor required.
     const contained = (0, security_cjs_1.tryWithinRootLexical)(plan, projectRoot);
@@ -111,7 +111,7 @@ function routeResolveContent({ args, cwd, raw }, deps = {}) {
         return;
     }
     const loadCapabilities = deps.loadCapabilities ?? loadResolverCapabilities;
-    const capabilities = loadCapabilities(projectRoot);
+    const capabilities = loadCapabilities(ctx);
     const resolveFn = deps.resolveTaskContentFn ?? resolveTaskContent;
     let result;
     try {
@@ -139,10 +139,10 @@ function routeResolveContent({ args, cwd, raw }, deps = {}) {
             return;
     }
 }
-function routeTaskCommand({ args, cwd, raw }) {
+function routeTaskCommand({ args, ctx, raw }) {
     const subcommand = args[1];
     if (subcommand === 'resolve-content') {
-        routeResolveContent({ args, cwd, raw });
+        routeResolveContent({ args, ctx, raw });
         return;
     }
     if (subcommand !== 'is-behavior-adding') {
@@ -153,7 +153,7 @@ function routeTaskCommand({ args, cwd, raw }) {
         content = args[3] || null;
     }
     else if (args[2]) {
-        const projectRoot = node_path_1.default.resolve(cwd || process.cwd());
+        const projectRoot = node_path_1.default.resolve(ctx.projectRoot);
         const requestedPath = args[2];
         // Lexical containment (ADR-4650): validated before existence is checked below.
         // `error()` here does not return/throw (preserved from before this migration),

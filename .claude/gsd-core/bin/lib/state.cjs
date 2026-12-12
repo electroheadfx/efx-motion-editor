@@ -29,7 +29,7 @@ const configLoaderMod = require("./config-loader.cjs");
 const { loadConfig } = configLoaderMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseIdMod = require("./phase-id.cjs");
-const { parsePhaseFromProse, phaseNumberTokenSource, phaseKeyFromToken, phaseKeyFromDir, phaseHeadingPrefixSrcFor, PHASE_HEADING_BASELINE, isSentinelPhaseId, scopeToPhase, 
+const { parsePhaseFromProse, parenNameAfterPhaseId, phaseNumberTokenSource, phaseKeyFromToken, phaseKeyFromDir, phaseHeadingPrefixSrcFor, PHASE_HEADING_BASELINE, isSentinelPhaseId, scopeToPhase, 
 // #2761 M3: owns the bracket milestone intro and canonical pad2 spelling.
 bracketMilestoneIntroSrcFor, } = phaseIdMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -68,15 +68,15 @@ function isUnparseableFrontmatter(existingFm) {
  * established readers remain byte-compatible; only descriptive text uses this
  * renderer.
  */
-function phaseDisplayFor(cwd, phaseNumber) {
-    if (resolvePhaseIdConvention(cwd) !== 'bracket')
+function phaseDisplayFor(ctx, phaseNumber) {
+    if (resolvePhaseIdConvention(ctx) !== 'bracket')
         return `Phase ${phaseNumber}`;
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx);
     const project = typeof config['project_code'] === 'string' ? config['project_code'].trim() : '';
     if (!project) {
         error('phase_id_convention is "bracket" but project_code is missing in .planning/config.json');
     }
-    const info = getMilestoneInfo(cwd);
+    const info = getMilestoneInfo(ctx);
     const version = info.value?.version ?? '';
     const display = renderBracketPhaseDisplay(version, phaseNumber, project);
     if (display === null) {
@@ -313,9 +313,8 @@ const STOP_H2_H3 = (lv) => lv === 2 || lv === 3;
 const STOP_H2_ONLY = (lv) => lv === 2;
 function cmdStateLoad(ctx, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateLoad');
-    const cwd = ctx.projectRoot;
-    const config = loadConfig(cwd);
-    const paths = planningPaths(cwd);
+    const config = loadConfig(ctx);
+    const paths = planningPaths(ctx);
     const planDir = paths.planning;
     const stateRaw = (0, shell_command_projection_cjs_1.platformReadSync)(node_path_1.default.join(planDir, 'STATE.md')) || '';
     const configExists = node_fs_1.default.existsSync(node_path_1.default.join(planDir, 'config.json'));
@@ -360,8 +359,7 @@ function cmdStateLoad(ctx, raw) {
 }
 function cmdStateGet(ctx, section, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateGet');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     const content = (0, shell_command_projection_cjs_1.platformReadSync)(statePath);
     if (content === null) {
         error('STATE.md not found');
@@ -388,11 +386,17 @@ function cmdStateGet(ctx, section, raw) {
             output({ [section]: plainMatch[1].trim() }, raw, plainMatch[1].trim());
             return;
         }
-        // Check for ## Section
-        const sectionPattern = new RegExp(`##\\s*${fieldEscaped}\\s*\n([\\s\\S]*?)(?=\\n##|$)`, 'i');
-        const sectionMatch = content.match(sectionPattern);
-        if (sectionMatch) {
-            output({ [section]: sectionMatch[1].trim() }, raw, sectionMatch[1].trim());
+        // Check for a heading of level 2 or deeper with that name (case-insensitive; fence-aware).
+        // #6388: the section ends at the next heading of its own level or higher, and also at a
+        // level-3 heading, where the state writers (add-decision, add-blocker, resolve-blocker:
+        // STOP_H2_H3) end it — add-decision's `## Decisions` and add-blocker's `### Blockers` are
+        // siblings. A level-4 or deeper subheading stays in the section.
+        const wanted = section.trim().toLowerCase();
+        const target = (0, markdown_sectionizer_cjs_1.tokenizeHeadings)(content).find((h) => h.level >= 2 && h.text.toLowerCase() === wanted);
+        if (target) {
+            const found = (0, markdown_sectionizer_cjs_1.collectSection)(content, (h) => h.line === target.line, { stopAtLevel: Math.max(target.level, 3) });
+            const body = found ? found.body.trim() : '';
+            output({ [section]: body }, raw, body);
             return;
         }
         output({ error: `Section or field "${section}" not found` }, raw, '');
@@ -424,7 +428,8 @@ const TEXT_FILE_MAX_BYTES = 256 * 1024;
  * or a directory is refused without blocking, and a file over
  * TEXT_FILE_MAX_BYTES is refused without being read.
  */
-function readTextArgOrFile(cwd, value, filePath, flag) {
+function readTextArgOrFile(ctx, value, filePath, flag) {
+    const cwd = ctx.projectRoot;
     if (!filePath)
         return value;
     const refuse = (why) => error(`--${flag}-file could not be read: ${formatDiagnosticToken(filePath)}${why ? ` (${why})` : ''}`, ERROR_REASON.USAGE);
@@ -446,7 +451,6 @@ function readTextArgOrFile(cwd, value, filePath, flag) {
 }
 function cmdStatePatch(ctx, patches, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStatePatch');
-    const cwd = ctx.projectRoot;
     // Validate all field names before processing
     // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/unbound-method
     const { validateFieldName } = require('./security.cjs');
@@ -461,7 +465,7 @@ function cmdStatePatch(ctx, patches, raw) {
             error(`state patch: the value for "${field}" must be a single line (no CR, LF, U+2028 or U+2029)`);
         }
     }
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     try {
         const shouldResync = shouldResyncStateProgress(Object.keys(patches));
         // ADR-1769 Phase 6: dispatches to the STATE.md Transition Module. The
@@ -479,7 +483,7 @@ function cmdStatePatch(ctx, patches, raw) {
             const result = transitionCore(content, { kind: 'patch', patches }, { clock: clock_cjs_1.realClock });
             precomputed = result.data ?? precomputed;
             return result.content;
-        }, cwd, { resync: shouldResync, divergedFields, explicitProgressField: shouldResync, preWriteState });
+        }, ctx, { resync: shouldResync, divergedFields, explicitProgressField: shouldResync, preWriteState });
         // ADR-3408 §8.4 (D4, fix(#3351) generalized — see `reconcileReportedFields`):
         // patchCore's bookkeeping says whether the stateReplaceField text-replace
         // MATCHED — but its plain-line pattern (`m` flag over the full document)
@@ -510,7 +514,11 @@ function cmdStatePatch(ctx, patches, raw) {
         const updated = [...reconciled, ...alreadyHeld];
         const updatedSet = new Set(updated);
         const failed = Object.keys(patches).filter((field) => !updatedSet.has(field));
+        // #6506: a field that was not written says why, as `state update` does (#3699); the key is absent when nothing failed.
         const results = { updated, failed };
+        if (failed.length > 0) {
+            results.reasons = Object.fromEntries(failed.map((field) => [field, explainUpdateFailure(field)]));
+        }
         output(results, raw, results.updated.length > 0 ? 'true' : 'false');
     }
     catch (err) {
@@ -569,7 +577,6 @@ function explainUpdateFailure(field) {
 }
 function cmdStateUpdate(ctx, field, value) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateUpdate');
-    const cwd = ctx.projectRoot;
     if (!field || value === undefined) {
         error('field and value required for state update');
     }
@@ -585,7 +592,7 @@ function cmdStateUpdate(ctx, field, value) {
     if (state_document_cjs_1.FIELD_LINE_BREAK_RE.test(value)) {
         error(`state update: the value for "${field}" must be a single line (no CR, LF, U+2028 or U+2029)`);
     }
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     try {
         let updated = false;
         // ADR-3473 §8.7 (#3872): caller-allocated out-param, filled with the
@@ -628,7 +635,7 @@ function cmdStateUpdate(ctx, field, value) {
                 authoritativeFm[field] = value;
             }
             return result.content;
-        }, cwd, { resync: shouldResync, divergedFields, authoritativeFm, explicitProgressField: shouldResync, preWriteState });
+        }, ctx, { resync: shouldResync, divergedFields, authoritativeFm, explicitProgressField: shouldResync, preWriteState });
         // ADR-3408 §8.4 (D4): reconcile against the bytes actually persisted —
         // `updateCore`'s own match does not know whether sync/preservation later
         // discarded the value it wrote (#3351's direction, generalized from
@@ -810,8 +817,8 @@ function scanOutstanding(phasesDir, dir) {
     const outstanding = coreUtilsMod.findUnsummarizedPlans(scan.planFiles, countableSummaries);
     return { dir, outstanding, planCount: scan.planFiles.length, summaryCount: countableSummaries.length };
 }
-function unsummarizedPlansForPositionPhase(cwd, positionPhase) {
-    const phasesDir = planningPaths(cwd).phases;
+function unsummarizedPlansForPositionPhase(ctx, positionPhase) {
+    const phasesDir = planningPaths(ctx).phases;
     // #3185 (ADR-3180 Decision 1): "which phase directories exist" is owned by
     // listMilestonePhaseDirs — no hand-rolled readdirSync here. The owner
     // handles an absent phasesDir as a real empty and refuses sentinels.
@@ -822,13 +829,13 @@ function unsummarizedPlansForPositionPhase(cwd, positionPhase) {
     // phase is simply not in it) — an unscoped read, which the owner documents
     // as a real answer. This is a lookup of ONE phase token STATE.md names, not
     // a milestone enumeration, so the unscoped retry is in-contract.
-    const convention = resolvePhaseIdConvention(cwd);
-    const lookup = resolvePhaseDirectoryLookup(cwd, positionPhase);
-    const windowed = listMilestonePhaseDirs(phasesDir, { cwd, phaseIdConvention: convention });
+    const convention = resolvePhaseIdConvention(ctx);
+    const lookup = resolvePhaseDirectoryLookup(ctx, positionPhase);
+    const windowed = listMilestonePhaseDirs(phasesDir, { ctx, phaseIdConvention: convention });
     const candidateDirs = windowed.scope === SCOPE.COMPLETE ? windowed.value : [];
     // Canonical phase-token → directory matching (phase-id owner, #2562): both
     // sides of the comparison derived by the same function, never a local regex.
-    const directoryContext = phaseDirectoryOptions(cwd);
+    const directoryContext = phaseDirectoryOptions(ctx);
     const { matches } = matchPhaseDirsForLookup(candidateDirs, lookup, undefined, directoryContext);
     if (matches.length > 0)
         return scanOutstanding(phasesDir, matches[0]);
@@ -842,8 +849,7 @@ function unsummarizedPlansForPositionPhase(cwd, positionPhase) {
 }
 function cmdStateAdvancePlan(ctx, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateAdvancePlan');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -886,7 +892,7 @@ function cmdStateAdvancePlan(ctx, raw) {
         // silently absorbed.
         const body = stripFrontmatter(content);
         const positionScope = matchCurrentPositionSection(body) ?? body;
-        const positionPhase = parseProsePhaseField((0, state_document_cjs_1.stateExtractField)(positionScope, 'Phase'), resolvePhaseIdConvention(cwd), phaseDirectoryOptions(cwd)).phase;
+        const positionPhase = parseProsePhaseField((0, state_document_cjs_1.stateExtractField)(positionScope, 'Phase'), resolvePhaseIdConvention(ctx), phaseDirectoryOptions(ctx)).phase;
         // #4093: a Current Position section with ZERO labeled fields has no
         // `Phase:` line either; frontmatter `current_phase` is the documented
         // survivor of body drift (the reporter's document still carried it, and
@@ -899,7 +905,7 @@ function cmdStateAdvancePlan(ctx, raw) {
         }
         positionPhaseRef.value = positionPhase ?? fmPhase;
         if (positionPhase !== null) {
-            milestoneConflict = milestoneLockMod.checkMilestonePosition(cwd, positionPhase);
+            milestoneConflict = milestoneLockMod.checkMilestonePosition(ctx, positionPhase);
             if (milestoneConflict) {
                 milestoneLockMod.warnMilestoneConflict(milestoneConflict, 'state.advance-plan');
             }
@@ -920,7 +926,7 @@ function cmdStateAdvancePlan(ctx, raw) {
         if (result.data?.['advanced'] === false
             && result.data?.['reason'] === 'last_plan'
             && positionPhase !== null) {
-            const diskAnswer = unsummarizedPlansForPositionPhase(cwd, positionPhase);
+            const diskAnswer = unsummarizedPlansForPositionPhase(ctx, positionPhase);
             if (diskAnswer !== null && diskAnswer.outstanding.length > 0) {
                 outstandingRef.value = diskAnswer;
                 resultData = result.data;
@@ -931,7 +937,7 @@ function cmdStateAdvancePlan(ctx, raw) {
         resultData = result.data;
         precomputedUpdated = result.updated;
         return result.content;
-    }, cwd, { divergedFields, preWriteState });
+    }, ctx, { divergedFields, preWriteState });
     // #4067 decline path: plans remain unexecuted on disk. Shaped like the
     // existing `last_plan` decline (advanced:false + machine-readable reason,
     // exit 0) rather than a hard error — the caller did nothing wrong and
@@ -992,7 +998,7 @@ function cmdStateAdvancePlan(ctx, raw) {
         // guard uses, so the two declines can never disagree about a phase.
         const positionToken = positionPhaseRef.value;
         const diskFacts = positionToken !== null
-            ? unsummarizedPlansForPositionPhase(cwd, positionToken)
+            ? unsummarizedPlansForPositionPhase(ctx, positionToken)
             : null;
         if (diskFacts === null) {
             // No resolvable phase (no Phase: line, no current_phase frontmatter, or
@@ -1053,12 +1059,11 @@ function cmdStateAdvancePlan(ctx, raw) {
     // `resultData`/`updated` still populate normally from the transform's OWN
     // (unwritten) output — so those are not safe publish signals here either.
     if (wrote)
-        publishStateContract(cwd);
+        publishStateContract(ctx);
 }
 function cmdStateRecordMetric(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateRecordMetric');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -1202,7 +1207,7 @@ function cmdStateRecordMetric(ctx, options, raw) {
         _recorded = true;
         created = true;
         return content.trimEnd() + '\n' + scaffold;
-    }, cwd);
+    }, ctx);
     // Auto-create fallback guarantees recorded === true; no else branch needed.
     const result = { recorded: true, phase, plan, duration };
     if (created)
@@ -1228,12 +1233,12 @@ function cmdStateRecordMetric(ctx, options, raw) {
  * call `readModifyWriteStateMd` makes below. Both non-cached calls therefore
  * run twice per `state update-progress`.
  */
-function computeUpdateProgressPreview(statePath, cwd) {
+function computeUpdateProgressPreview(statePath, ctx) {
     const preContent = node_fs_1.default.readFileSync(statePath, 'utf-8');
     const existingFm = extractFrontmatter(preContent, statePath);
     const preBody = stripFrontmatter(preContent);
     const storedMilestone = typeof existingFm['milestone'] === 'string' ? existingFm['milestone'] : null;
-    const builtFm = buildStateFrontmatter(preBody, cwd, storedMilestone, readStoredTotalPhases(existingFm), readStoredCompletedPhases(existingFm), readStoredTotalPlans(existingFm), readStoredCompletedPlans(existingFm), isMilestoneExplicitlyNull(existingFm));
+    const builtFm = buildStateFrontmatter(preBody, ctx, storedMilestone, readStoredTotalPhases(existingFm), readStoredCompletedPhases(existingFm), readStoredTotalPlans(existingFm), readStoredCompletedPlans(existingFm), isMilestoneExplicitlyNull(existingFm));
     const progress = builtFm['progress'];
     const percent = progress && typeof progress['percent'] === 'number' ? progress['percent'] : null;
     const completedPlans = progress && typeof progress['completed_plans'] === 'number' ? progress['completed_plans'] : null;
@@ -1256,7 +1261,7 @@ function computeUpdateProgressPreview(statePath, cwd) {
 function cmdStateUpdateProgress(ctx, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateUpdateProgress');
     const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -1266,7 +1271,7 @@ function cmdStateUpdateProgress(ctx, raw) {
     // counts come from computeUpdateProgressPreview's differently-scoped
     // (stored-milestone) scan instead, so percent and completed/total can never
     // disagree (#3583, finding 1).
-    const phasesDir = planningPaths(cwd).phases;
+    const phasesDir = planningPaths(ctx).phases;
     let totalPlans = 0;
     let phaseScope = SCOPE.UNREADABLE;
     {
@@ -1306,8 +1311,8 @@ function cmdStateUpdateProgress(ctx, raw) {
         // disk versus a decoy directory outside the milestone window that must
         // not be swept in by a pass-all degrade.
         const { value: phaseDirs, scope } = listMilestonePhaseDirs(phasesDir, {
-            cwd,
-            phaseIdConvention: cwd ? resolvePhaseIdConvention(cwd) : null,
+            ctx,
+            phaseIdConvention: cwd ? resolvePhaseIdConvention(ctx) : null,
         });
         phaseScope = scope;
         for (const dir of phaseDirs) {
@@ -1332,7 +1337,7 @@ function cmdStateUpdateProgress(ctx, raw) {
         // cause nor fix, so every call declined and the counters drifted for the life of the project. The
         // classification itself (ADR-3180 rows 4/5) is unchanged: it keeps a destructive consumer from acting on a
         // window it could not find. One describer owns the wording (roadmap-parser.cts), shared with `state sync`.
-        const unscopedHint = phaseScope === SCOPE.UNSCOPED && cwd ? describeUnscopedMilestone(cwd) : '';
+        const unscopedHint = phaseScope === SCOPE.UNSCOPED && cwd ? describeUnscopedMilestone(ctx) : '';
         declineNoOp(raw, 'updated', `phase scope is ${phaseScope}, not complete`, `state update-progress skipped — phase scope is ${phaseScope}, not complete. STATE.md's Progress field was left unchanged.${unscopedHint ? ` ${unscopedHint}` : ''}`, unscopedHint ? { hint: unscopedHint } : {});
         return;
     }
@@ -1354,7 +1359,7 @@ function cmdStateUpdateProgress(ctx, raw) {
     // #3217/#3233 withholds and is scoped differently (no stored-milestone
     // override), so reusing its counts here could report a percent that
     // disagrees with its own completed/total.
-    const preview = computeUpdateProgressPreview(statePath, cwd);
+    const preview = computeUpdateProgressPreview(statePath, ctx);
     if (preview.withheld) {
         declineNoOp(raw, 'updated', preview.reason, `state update-progress skipped — ${preview.reason}`);
         return;
@@ -1368,7 +1373,7 @@ function cmdStateUpdateProgress(ctx, raw) {
             return content;
         updated = true;
         return result;
-    }, cwd);
+    }, ctx);
     if (updated) {
         output({ updated: true, percent, completed: fmCompletedPlans, total: fmTotalPlans, bar: progressStr }, raw, progressStr);
     }
@@ -1384,16 +1389,15 @@ function cmdStateUpdateProgress(ctx, raw) {
 }
 function cmdStateAddDecision(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateAddDecision');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     // #4926: every refusal from this verb goes through the fault path (non-zero
     // exit), so a caller gating on `$?` never reads success while nothing was written.
     if (!node_fs_1.default.existsSync(statePath))
         return error('STATE.md not found', ERROR_REASON.USAGE);
     const { phase, summary, summary_file, rationale, rationale_file } = options;
-    const summaryText = readTextArgOrFile(cwd, summary, summary_file, 'summary');
+    const summaryText = readTextArgOrFile(ctx, summary, summary_file, 'summary');
     // The rationale is optional: blank, inline or file, means "no rationale".
-    const rationaleInput = readTextArgOrFile(cwd, rationale || '', rationale_file, 'rationale') || '';
+    const rationaleInput = readTextArgOrFile(ctx, rationale || '', rationale_file, 'rationale') || '';
     const rationaleText = rationaleInput.trim() ? rationaleInput : '';
     // A blank inline value is refused the same as a blank file (the file form is
     // trimEnd()ed by readTextArgOrFile, the inline form is not).
@@ -1410,7 +1414,7 @@ function cmdStateAddDecision(ctx, options, raw) {
     if (!phaseId) {
         const rawState = node_fs_1.default.readFileSync(statePath, 'utf-8');
         const fm = extractFrontmatter(rawState, statePath);
-        phaseId = resolveCurrentPhaseId(fm, stripFrontmatter(rawState), resolvePhaseIdConvention(cwd), phaseDirectoryOptions(cwd)) ?? undefined;
+        phaseId = resolveCurrentPhaseId(fm, stripFrontmatter(rawState), resolvePhaseIdConvention(ctx), phaseDirectoryOptions(ctx)) ?? undefined;
     }
     const entry = `- [Phase ${phaseId || '?'}]: ${summaryText}${rationaleText ? ` — ${rationaleText}` : ''}`;
     let _added = false;
@@ -1457,7 +1461,7 @@ function cmdStateAddDecision(ctx, options, raw) {
         _added = true;
         created = true;
         return content.trimEnd() + '\n' + scaffold;
-    }, cwd);
+    }, ctx);
     // Auto-create fallback guarantees added === true; no else branch needed.
     const result = { added: true, decision: entry };
     if (created)
@@ -1466,14 +1470,13 @@ function cmdStateAddDecision(ctx, options, raw) {
 }
 function cmdStateAddBlocker(ctx, text, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateAddBlocker');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     // #4926: every refusal from this verb goes through the fault path (non-zero
     // exit), so a caller gating on `$?` never reads success while nothing was written.
     if (!node_fs_1.default.existsSync(statePath))
         return error('STATE.md not found', ERROR_REASON.USAGE);
     const blockerOptions = typeof text === 'object' && text !== null ? text : { text: text };
-    const blockerText = readTextArgOrFile(cwd, blockerOptions.text, blockerOptions.text_file, 'text');
+    const blockerText = readTextArgOrFile(ctx, blockerOptions.text, blockerOptions.text_file, 'text');
     if (!blockerText || !blockerText.trim())
         return error('text required — pass a non-blank --text or --text-file', ERROR_REASON.USAGE);
     const entry = `- ${blockerText}`;
@@ -1519,7 +1522,7 @@ function cmdStateAddBlocker(ctx, text, raw) {
         _added = true;
         created = true;
         return content.trimEnd() + '\n' + scaffold;
-    }, cwd);
+    }, ctx);
     // Auto-create fallback guarantees added === true; no else branch needed.
     const result = { added: true, blocker: blockerText };
     if (created)
@@ -1528,14 +1531,13 @@ function cmdStateAddBlocker(ctx, text, raw) {
 }
 function cmdStateAddRoadmapEvolution(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateAddRoadmapEvolution');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     // #4926: every refusal from this verb goes through the fault path (non-zero
     // exit), so a caller gating on `$?` never reads success while nothing was written.
     if (!node_fs_1.default.existsSync(statePath))
         return error('STATE.md not found', ERROR_REASON.USAGE);
     const { phase, action, after, note, note_file, urgent } = options;
-    const noteText = readTextArgOrFile(cwd, note, note_file, 'note');
+    const noteText = readTextArgOrFile(ctx, note, note_file, 'note');
     // Reject missing / empty / whitespace-only notes — an evolution entry with no
     // narrative is meaningless and would corrupt the section with a dangling bullet.
     if (!noteText || !noteText.trim())
@@ -1565,7 +1567,7 @@ function cmdStateAddRoadmapEvolution(ctx, options, raw) {
     if (!phaseId) {
         const rawState = node_fs_1.default.readFileSync(statePath, 'utf-8');
         const fm = extractFrontmatter(rawState, statePath);
-        phaseId = resolveCurrentPhaseId(fm, stripFrontmatter(rawState), resolvePhaseIdConvention(cwd), phaseDirectoryOptions(cwd)) ?? undefined;
+        phaseId = resolveCurrentPhaseId(fm, stripFrontmatter(rawState), resolvePhaseIdConvention(ctx), phaseDirectoryOptions(ctx)) ?? undefined;
     }
     const entry = `- Phase ${phaseId || '?'} ${actionText}${afterText}: ${flatNote}${urgentText}`;
     let duplicate = false;
@@ -1651,7 +1653,7 @@ function cmdStateAddRoadmapEvolution(ctx, options, raw) {
             '',
         ].join('\n');
         return content.trimEnd() + '\n' + scaffold;
-    }, cwd);
+    }, ctx);
     if (duplicate) {
         output({ added: false, reason: 'duplicate', entry }, raw, 'false');
         return;
@@ -1665,8 +1667,7 @@ function cmdStateAddRoadmapEvolution(ctx, options, raw) {
 }
 function cmdStateResolveBlocker(ctx, text, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateResolveBlocker');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -1723,7 +1724,7 @@ function cmdStateResolveBlocker(ctx, text, raw) {
             newBody = 'None\n';
         }
         return content.slice(0, bs) + newBody + content.slice(se);
-    }, cwd);
+    }, ctx);
     if (matched) {
         output({ resolved: true, blocker: text }, raw, 'true');
     }
@@ -1756,12 +1757,12 @@ function boundedContinuation(text) {
  * caller did not pass keeps its prior value; `role_id` is derived here, never by
  * workflow prose.
  */
-function writeSessionRecordForOptions(cwd, options, now) {
+function writeSessionRecordForOptions(ctx, options, now) {
     if (typeof options.session !== 'string' || options.session.trim() === '')
         return null;
     const role = typeof options.role === 'string' && options.role !== '' ? options.role : undefined;
     const roleIdGiven = typeof options.role_id === 'string' && options.role_id !== '';
-    return (0, session_store_cjs_1.writeRecord)(planningRoot(cwd), {
+    return (0, session_store_cjs_1.writeRecord)(planningRoot(ctx), {
         session_id: options.session,
         ...(options.stopped_at ? { stopped_at: options.stopped_at } : {}),
         last_session: now,
@@ -1773,7 +1774,6 @@ function writeSessionRecordForOptions(cwd, options, now) {
 /** Returns whether STATE.md was written; with `options.silent` nothing is printed. */
 function cmdStateRecordSession(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateRecordSession');
-    const cwd = ctx.projectRoot;
     // #4186: a bare invocation is a usage error, not a heartbeat write. The
     // pre-#4186 handler accepted zero arguments and still refreshed
     // `Last session` / `Last Date` / `last_updated` — a caller probing the
@@ -1791,7 +1791,7 @@ function cmdStateRecordSession(ctx, options, raw) {
     // anchors match there too), so it is refused before anything is touched.
     // #6796: the session flags land in the per-session record, so they get the same single-line rule.
     assertSingleLineSessionFlags('record-session', [['--stopped-at', options.stopped_at], ['--resume-file', options.resume_file], ['--session', options.session], ['--role', options.role], ['--role-id', options.role_id]]);
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         if (!options.silent)
             output({ error: 'STATE.md not found' }, raw, undefined);
@@ -2153,7 +2153,7 @@ function cmdStateRecordSession(ctx, options, raw) {
             }
         }
         return content;
-    }, cwd, { divergedFields, preWriteState });
+    }, ctx, { divergedFields, preWriteState });
     // ADR-3408 §8.4 (D4): reconcile this command's own success list against the
     // bytes actually persisted (fix(#3351) generalized) and fold in any field
     // preservation restored that this transform never touched (#3345's
@@ -2164,7 +2164,7 @@ function cmdStateRecordSession(ctx, options, raw) {
     // transaction so a failed STATE write never leaves a record claiming a stop STATE.md
     // does not show. Null when no --session was passed: nothing is written and the
     // payload is byte-identical to the pre-#6796 one.
-    const sessionRecord = writeSessionRecordForOptions(cwd, options, now);
+    const sessionRecord = writeSessionRecordForOptions(ctx, options, now);
     const sessionExtra = sessionRecord === null ? undefined : { session_record: sessionRecord };
     // #4998: name every field left whole because its value wraps, and how to fix it.
     const skippedRows = skippedFields;
@@ -2256,7 +2256,7 @@ function cmdStateRecordSession(ctx, options, raw) {
  * its `authoritativeFm` option, so preservation is not bypassed for any other
  * field; ADR-3408 §8.3's closed exception list is not extended.
  */
-function repairLegacyPausedStatus(cwd, statePath) {
+function repairLegacyPausedStatus(ctx, statePath) {
     const content = (0, shell_command_projection_cjs_1.platformReadSync)(statePath) || '';
     const fm = extractFrontmatter(content);
     const before = typeof fm['status'] === 'string' ? fm['status'] : null;
@@ -2276,7 +2276,7 @@ function repairLegacyPausedStatus(cwd, statePath) {
         const { existingFm, body, reassemble } = stateTransitionMod.beginFrontmatterReassembly(current, statePath);
         existingFm['status'] = after;
         return reassemble(body);
-    }, cwd, { authoritativeFm: { status: after } });
+    }, ctx, { authoritativeFm: { status: after } });
     const written = extractFrontmatter((0, shell_command_projection_cjs_1.platformReadSync)(statePath) || '');
     const finalStatus = typeof written['status'] === 'string' ? written['status'] : null;
     return { before, after: finalStatus, cleared: finalStatus !== null && finalStatus !== 'paused' };
@@ -2295,10 +2295,9 @@ function assertSingleLineSessionFlags(verb, flags) {
  */
 function cmdStateSessionResume(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateSessionResume');
-    const cwd = ctx.projectRoot;
     assertSingleLineSessionFlags('session-resume', [['--session', options.session], ['--role', options.role], ['--role-id', options.role_id], ['--handoff', options.handoff], ['--action', options.action]]);
-    const planning = planningRoot(cwd);
-    const statePath = planningPaths(cwd).state;
+    const planning = planningRoot(ctx);
+    const statePath = planningPaths(ctx).state;
     const identity = (0, session_store_cjs_1.resolveIdentity)(planning, { session: options.session, role: options.role, role_id: options.role_id });
     let recorded = false;
     let sessionRecord = null;
@@ -2311,11 +2310,11 @@ function cmdStateSessionResume(ctx, options, raw) {
         };
         if (node_fs_1.default.existsSync(statePath)) {
             recorded = cmdStateRecordSession(ctx, { stopped_at: stoppedAt, session: identity.session_id, silent: true, ...roleFlags }, raw);
-            status = repairLegacyPausedStatus(cwd, statePath);
+            status = repairLegacyPausedStatus(ctx, statePath);
         }
         else {
             status = { before: null, after: null, cleared: false, reason: 'STATE.md not found' };
-            sessionRecord = writeSessionRecordForOptions(cwd, { stopped_at: stoppedAt, session: identity.session_id, ...roleFlags }, clock_cjs_1.realClock.nowIso());
+            sessionRecord = writeSessionRecordForOptions(ctx, { stopped_at: stoppedAt, session: identity.session_id, ...roleFlags }, clock_cjs_1.realClock.nowIso());
         }
     }
     const handoff = (0, session_store_cjs_1.consumeHandoffs)(planning, identity, { adopt: options.handoff ?? null, keep: options.keep_handoff === true });
@@ -2331,9 +2330,8 @@ function cmdStateSessionResume(ctx, options, raw) {
 /** #6796: `state sessions` — read-only view of every handoff and record, with who owns each. */
 function cmdStateSessions(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateSessions');
-    const cwd = ctx.projectRoot;
     assertSingleLineSessionFlags('sessions', [['--session', options.session], ['--role', options.role], ['--role-id', options.role_id]]);
-    const planning = planningRoot(cwd);
+    const planning = planningRoot(ctx);
     const identity = (0, session_store_cjs_1.resolveIdentity)(planning, { session: options.session, role: options.role, role_id: options.role_id });
     output((0, session_store_cjs_1.listSessions)(planning, identity), raw, 'true');
 }
@@ -2439,7 +2437,10 @@ function parseProsePhaseField(value, convention, directoryContext) {
     // v0.5 -> "5"), so syncStateFrontmatter's #905 guard preserves the real
     // current_phase instead of clobbering it.
     // #5626: under `milestone-prefixed` the id is the whole `M-NN`; the convention comes from its owner.
-    return parsePhaseFromProse(value, convention, directoryContext);
+    const parsed = parsePhaseFromProse(value, convention, directoryContext);
+    // #6506: `01.1 (Hotfix pass) — not planned yet`: the parenthetical on the id is the name, the prose after the dash a note.
+    const parenName = parenNameAfterPhaseId(value);
+    return parenName !== null && parsed.phase !== null ? { phase: parsed.phase, name: parenName } : parsed;
 }
 function resolveStatePhase(fm, body, convention, directoryContext) {
     const currentPositionScope = matchCurrentPositionSection(body) ?? body;
@@ -2522,8 +2523,9 @@ function parseProseLastActivityField(value) {
         description: match[2]?.trim() || null,
     };
 }
-function cmdStateSnapshot(cwd, raw) {
-    const statePath = planningPaths(cwd).state;
+function cmdStateSnapshot(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateSnapshot');
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -2546,8 +2548,8 @@ function cmdStateSnapshot(cwd, raw) {
     // so it is scopeable exactly like Stopped At under ## Session. Fall back to
     // full-body search only when no ## Current Position section exists, so files
     // with no section heading keep their current behaviour.
-    const directoryContext = phaseDirectoryOptions(cwd);
-    const resolvedPhase = resolveStatePhase(fm, body, resolvePhaseIdConvention(cwd), directoryContext);
+    const directoryContext = phaseDirectoryOptions(ctx);
+    const resolvedPhase = resolveStatePhase(fm, body, resolvePhaseIdConvention(ctx), directoryContext);
     const currentPhase = resolvedPhase.phase;
     const currentPhaseName = resolvedPhase.name;
     const totalPhasesRaw = (0, state_document_cjs_1.stateFieldValue)(fm, body, 'total_phases', 'Total Phases').value;
@@ -2860,7 +2862,7 @@ function countRoadmapPhaseHeadings(scope, convention, retiredPhaseNums, applyCon
  * from it, and `statePhaseDirsToScan` hands it to `phase remove`'s pre-write
  * validation, so the two cannot disagree about which reports a rebuild reads.
  */
-function scanStatePhaseDirs(cwd, phasesDir, phaseConvention, storedMilestone, 
+function scanStatePhaseDirs(ctx, phasesDir, phaseConvention, storedMilestone, 
 // `quiet` suppresses ONLY the duplicate-phase-key stderr warning. A pre-write
 // validation pass that is followed by the real rebuild scan sets it, so the
 // one command prints the warning once (the rebuild scan owns the warning).
@@ -2872,12 +2874,12 @@ options = {}) {
     let roadmapScope = null;
     let roadmapRaw = null;
     let retiredPhaseNums = new Set();
-    let directoryContext = phaseDirectoryOptions(cwd, undefined, '');
+    let directoryContext = phaseDirectoryOptions(ctx, undefined, '');
     try {
-        const roadmapPath = node_path_1.default.join(planningDir(cwd), 'ROADMAP.md');
+        const roadmapPath = node_path_1.default.join(planningDir(ctx), 'ROADMAP.md');
         roadmapRaw = (0, shell_command_projection_cjs_1.platformReadSync)(roadmapPath);
         if (roadmapRaw !== null) {
-            roadmapScope = extractCurrentMilestone(roadmapRaw, cwd);
+            roadmapScope = extractCurrentMilestone(roadmapRaw, ctx);
             directoryContext = { ...directoryContext, roadmap: roadmapRaw };
             retiredPhaseNums = extractRetiredPhaseNumbers(roadmapScope, phaseConvention, directoryContext);
         }
@@ -2891,7 +2893,7 @@ options = {}) {
     // instead of a hand-rolled readdirSync + isDirInMilestone filter
     // (which also never excluded sentinels, unlike the owner).
     const { value: allMatchingDirs, scope: phaseDirScope } = listMilestonePhaseDirs(phasesDir, {
-        cwd,
+        ctx,
         versionOverride: storedMilestone ?? null,
         phaseIdConvention: phaseConvention,
     });
@@ -2964,7 +2966,7 @@ function isMilestoneExplicitlyNull(existingFm) {
  * a YAML frontmatter object. Allows hooks and scripts to read state
  * reliably via `state json` instead of fragile regex parsing.
  */
-function buildStateFrontmatter(bodyContent, cwd, storedMilestone, storedTotalPhases, 
+function buildStateFrontmatter(bodyContent, ctx, storedMilestone, storedTotalPhases, 
 // #4094: the stored siblings of storedTotalPhases, threaded from each call
 // site exactly the same way — see readStoredProgressCounter below. Under the
 // #3354/#3573 withhold condition the disk scan returns null for all four
@@ -2974,6 +2976,7 @@ storedCompletedPhases, storedTotalPlans, storedCompletedPlans,
 // #5038: explicit `milestone: null` (vs an absent key); withholds progress
 // counters on a sectioned ROADMAP without the unbound warning.
 milestoneExplicitlyNull) {
+    const cwd = ctx?.projectRoot;
     // #2956: scope `Phase` extraction to ## Current Position (mirrors the read
     // path in cmdStateSnapshot and the Stopped At / Paused At ## Session scoping
     // below). Phase canonically lives in ## Current Position (templates/state.md);
@@ -2981,7 +2984,7 @@ milestoneExplicitlyNull) {
     // section overwrites current_phase here, and the next read surfaces it. Fall
     // back to full-body search when no ## Current Position section exists.
     const currentPositionScope = matchCurrentPositionSection(bodyContent) ?? bodyContent;
-    const prosePhase = parseProsePhaseField((0, state_document_cjs_1.stateExtractField)(currentPositionScope, 'Phase'), cwd ? resolvePhaseIdConvention(cwd) : null, cwd ? phaseDirectoryOptions(cwd) : undefined);
+    const prosePhase = parseProsePhaseField((0, state_document_cjs_1.stateExtractField)(currentPositionScope, 'Phase'), cwd ? resolvePhaseIdConvention(ctx) : null, ctx ? phaseDirectoryOptions(ctx) : undefined);
     const currentPhase = (0, state_document_cjs_1.stateExtractField)(bodyContent, 'Current Phase') ?? prosePhase.phase;
     const currentPhaseName = (0, state_document_cjs_1.stateExtractField)(bodyContent, 'Current Phase Name') ?? prosePhase.name;
     const currentPlan = (0, state_document_cjs_1.stateExtractField)(bodyContent, 'Current Plan');
@@ -3038,7 +3041,7 @@ milestoneExplicitlyNull) {
         // (src/milestone.cts), which demands COMPLETE only because it uses the
         // value as a filesystem path component and a TRUNCATED version is not
         // safe to use there.
-        const info = getMilestoneInfo(cwd);
+        const info = getMilestoneInfo(ctx);
         assertedMilestoneVersion = info.value ? info.value.version : null;
         if ((info.scope === SCOPE.COMPLETE || info.scope === SCOPE.TRUNCATED) && info.value) {
             milestone = info.value.version;
@@ -3065,10 +3068,10 @@ milestoneExplicitlyNull) {
     // #612: resolved ONCE per call, federated workstream -> root, and shared by
     // the heading counter, the retirement filter and the retired-directory skip so
     // no two of them can split on different answers.
-    const phaseConvention = cwd ? resolvePhaseIdConvention(cwd) : null;
+    const phaseConvention = cwd ? resolvePhaseIdConvention(ctx) : null;
     if (cwd) {
         try {
-            const phasesDir = planningPaths(cwd).phases;
+            const phasesDir = planningPaths(ctx).phases;
             if (node_fs_1.default.existsSync(phasesDir)) {
                 // Use cached disk scan when available — avoids N+1 readdirSync calls
                 // on repeated buildStateFrontmatter invocations within the same process (#1967)
@@ -3079,7 +3082,7 @@ milestoneExplicitlyNull) {
                     // #5118 pre-write validation in `phase remove` reads exactly this set.
                     // #5038: an explicit-null `storedMilestone` is text, not a version;
                     // pass a real null so it never reaches the phase-dir version filter.
-                    const { phaseDirs, phaseDirScope, roadmapScope, roadmapRaw, retiredPhaseNums, directoryContext, } = scanStatePhaseDirs(cwd, phasesDir, phaseConvention, milestoneExplicitlyNull ? null : storedMilestone);
+                    const { phaseDirs, phaseDirScope, roadmapScope, roadmapRaw, retiredPhaseNums, directoryContext, } = scanStatePhaseDirs(ctx, phasesDir, phaseConvention, milestoneExplicitlyNull ? null : storedMilestone);
                     let diskTotalPlans = 0;
                     let diskTotalSummaries = 0;
                     let diskCompletedPhases = 0;
@@ -3269,7 +3272,7 @@ milestoneExplicitlyNull) {
                         const archivedPhasesExist = phaseDirs.length === 0
                             && archiveVersion !== ''
                             && node_path_1.default.basename(archiveVersion) === archiveVersion
-                            && node_fs_1.default.existsSync(node_path_1.default.join(planningPaths(cwd).planning, 'milestones', `${archiveVersion}-phases`));
+                            && node_fs_1.default.existsSync(node_path_1.default.join(planningPaths(ctx).planning, 'milestones', `${archiveVersion}-phases`));
                         return {
                             // The two WITHHOLD shapes (#3354 milestoned-but-unbounded, #3573
                             // roadmap-absent-with-asserted-milestone) must be evaluated BEFORE
@@ -3439,7 +3442,7 @@ milestoneExplicitlyNull) {
     // report how far the codebase has moved since. Omitted entirely outside a git
     // repo — an absent field reads as "unknown", which is the honest answer and
     // keeps every consumer's tri-state intact (see readStateHeadFreshness).
-    const stateHead = readGitHeadSha(cwd);
+    const stateHead = readGitHeadSha(ctx);
     if (stateHead)
         fm['state_head'] = stateHead;
     const progress = {};
@@ -3497,7 +3500,8 @@ const STATE_HEAD_HASH_RE = /^[0-9a-f]{4,40}$/i;
  * the very failure this check exists to prevent, inverted. No path spelling is
  * involved here at all.
  */
-function projectOwnsItsRepo(projectRoot) {
+function projectOwnsItsRepo(ctx) {
+    const projectRoot = ctx.projectRoot;
     try {
         return node_fs_1.default.existsSync(node_path_1.default.join(projectRoot, '.git'));
     }
@@ -3505,7 +3509,8 @@ function projectOwnsItsRepo(projectRoot) {
         return false;
     }
 }
-function readGitHeadSha(cwd) {
+function readGitHeadSha(ctx) {
+    const cwd = ctx?.projectRoot;
     if (!cwd)
         return null;
     // #2573 degrade path D5. `git rev-parse HEAD` walks UP from cwd to the nearest
@@ -3527,14 +3532,9 @@ function readGitHeadSha(cwd) {
     //
     // `--show-toplevel HEAD` answers both in ONE spawn, so pinning costs no extra
     // subprocess on this path (the caller holds the STATE lock).
-    let projectRoot;
-    try {
-        projectRoot = (0, project_context_cjs_1.resolveProjectContext)(cwd).projectRoot;
-    }
-    catch {
-        return null; // cannot prove which repo would answer → unknown
-    }
-    if (!projectOwnsItsRepo(projectRoot))
+    // The context already names the project root the dispatcher resolved, so no second resolution happens here
+    // (#6933): the pin below is on that root.
+    if (ctx === undefined || !projectOwnsItsRepo(ctx))
         return null;
     // #2573 D5, sub_repos flavor. Owning a `.git` is necessary but NOT sufficient.
     // In a `planning.sub_repos` workspace the outer directory can legitimately own
@@ -3555,7 +3555,7 @@ function readGitHeadSha(cwd) {
     // for nested `.git` entries: the declaration is what the workspace asserts
     // about itself, and a probe would spuriously fire on a vendored dependency.
     try {
-        const subRepos = loadConfig(projectRoot).sub_repos;
+        const subRepos = loadConfig(ctx).sub_repos;
         if (Array.isArray(subRepos) && subRepos.length > 0)
             return null;
     }
@@ -3577,10 +3577,13 @@ function readGitHeadSha(cwd) {
  *
  * Never throws: every unresolvable input degrades to nulls.
  */
-function readStateHeadFreshness(cwd, stateHead) {
+function readStateHeadFreshness(ctx, stateHead) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'readStateHeadFreshness');
+    const cwd = ctx?.projectRoot;
     const raw = (typeof stateHead === 'string' ? stateHead : '').trim();
     const stamp = STATE_HEAD_HASH_RE.test(raw) ? raw : null;
-    const head = readGitHeadSha(cwd);
+    const head = readGitHeadSha(ctx);
     let commitsBehind = null;
     let commitStale = null;
     if (stamp && head && cwd) {
@@ -3737,12 +3740,15 @@ function applyAuthoritativeProgressSubkeys(fm, intent, opts) {
         fm['progress'] = base;
     return changed;
 }
-function syncStateFrontmatter(content, cwd, authoritativeFm, sanctionedPermanentEmptyFallback) {
+function syncStateFrontmatter(content, ctx, authoritativeFm, sanctionedPermanentEmptyFallback) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'syncStateFrontmatter');
+    const cwd = ctx?.projectRoot;
     // Read existing frontmatter BEFORE stripping — it may contain values
     // that the body no longer has (e.g., Status field removed by an agent).
     // `cwd` already identifies the workspace this content came from, so the STATE.md path is
     // derivable here without widening the signature (#1882).
-    const existingFm = extractFrontmatter(content, cwd ? planningPaths(cwd).state : undefined);
+    const existingFm = extractFrontmatter(content, cwd ? planningPaths(ctx).state : undefined);
     // #3881 review, second round: an UNPARSEABLE frontmatter block (malformed YAML, a git
     // merge-conflict marker, a refused anchor) must never be silently REPLACED by a freshly
     // re-derived one — that destroys the only copy of what the block actually contained, with
@@ -3774,7 +3780,7 @@ function syncStateFrontmatter(content, cwd, authoritativeFm, sanctionedPermanent
     // milestoned-but-unbounded withhold can preserve it across the write
     // (the derived progress sub-block replaces the stored one wholesale below,
     // so an omitted key would otherwise DELETE the stored value).
-    const derivedFm = buildStateFrontmatter(body, cwd, storedMilestone, readStoredTotalPhases(existingFm), readStoredCompletedPhases(existingFm), readStoredTotalPlans(existingFm), readStoredCompletedPlans(existingFm), isMilestoneExplicitlyNull(existingFm));
+    const derivedFm = buildStateFrontmatter(body, ctx, storedMilestone, readStoredTotalPhases(existingFm), readStoredCompletedPhases(existingFm), readStoredTotalPlans(existingFm), readStoredCompletedPlans(existingFm), isMilestoneExplicitlyNull(existingFm));
     // Preserve existing frontmatter status when body-derived status is 'unknown'.
     // This prevents a missing Status: field in the body from overwriting a
     // previously valid status (e.g., 'executing' → 'unknown').
@@ -4224,7 +4230,10 @@ function withStateLock(statePath, fn) {
  * closed, and an `open()` transaction reaching this function would mean a
  * preservation-governed write silently skipped preservation.
  */
-function writeStateMd(statePath, content, transaction, cwd, clock) {
+function writeStateMd(statePath, content, transaction, ctx, clock) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'writeStateMd');
+    const cwd = ctx?.projectRoot;
     if (transaction.kind !== 'rebuild') {
         const err = new Error(`writeStateMd: expected a 'rebuild' transaction, got '${transaction.kind}'. writeStateMd is ` +
             'ADR-3408 §8.3\'s sanctioned-exception write path (cmdStateSync / REGENERATE_STATE only) — ' +
@@ -4261,7 +4270,7 @@ function writeStateMd(statePath, content, transaction, cwd, clock) {
         // always `true` here today, but the derivation is what keeps the
         // fallback's scope tied to the transaction type rather than a
         // hard-coded constant that could silently drift from it.
-        const synced = syncStateFrontmatter(content, cwd, undefined, transaction.kind === 'rebuild');
+        const synced = syncStateFrontmatter(content, ctx, undefined, transaction.kind === 'rebuild');
         (0, shell_command_projection_cjs_1.platformWriteSync)(statePath, synced);
     }
     finally {
@@ -4612,10 +4621,13 @@ phaseIdConvention = null, directoryContext) {
  * `divergedFields` is passed straight through to `applyPostSyncPreservation`
  * — see its own docstring.
  */
-function syncAndPreserveStateMd(originalContent, transformedContent, statePath, cwd, options) {
+function syncAndPreserveStateMd(originalContent, transformedContent, statePath, ctx, options) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'syncAndPreserveStateMd');
+    const cwd = ctx?.projectRoot;
     assertStatePreservationOptions(options, 'syncAndPreserveStateMd');
-    const synced = syncStateFrontmatter(transformedContent, cwd, options.authoritativeFm);
-    return applyPostSyncPreservation(originalContent, transformedContent, synced, statePath, options, cwd ? resolvePhaseIdConvention(cwd) : null, cwd ? phaseDirectoryOptions(cwd) : undefined);
+    const synced = syncStateFrontmatter(transformedContent, ctx, options.authoritativeFm);
+    return applyPostSyncPreservation(originalContent, transformedContent, synced, statePath, options, cwd ? resolvePhaseIdConvention(ctx) : null, cwd ? phaseDirectoryOptions(ctx) : undefined);
 }
 /**
  * Atomic read-modify-write for STATE.md.
@@ -4637,7 +4649,8 @@ function syncAndPreserveStateMd(originalContent, transformedContent, statePath, 
  * @param clock
  *   Optional clock seam; defaults to realClock. Passed through to acquireStateLock.
  */
-function readModifyWriteStateMd(statePath, transformFn, cwd, options, clock) {
+function readModifyWriteStateMd(statePath, transformFn, ctx, options, clock) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'readModifyWriteStateMd');
     const resync = !options || options.resync !== false;
     const lockPath = acquireStateLock(statePath, clock);
     try {
@@ -4663,7 +4676,7 @@ function readModifyWriteStateMd(statePath, transformFn, cwd, options, clock) {
             // call site and `cmdPhaseComplete`'s atomic-commit adapter both route
             // through the same function so the composition cannot diverge between
             // the two.
-            const synced = syncAndPreserveStateMd(content, modified, statePath, cwd, {
+            const synced = syncAndPreserveStateMd(content, modified, statePath, ctx, {
                 resync,
                 authoritativeFm: options?.authoritativeFm,
                 deriveProgressKeys: options?.deriveProgressKeys === true,
@@ -5458,7 +5471,8 @@ const NO_UPDATED_FIELDS = Object.freeze([]);
  * `snapshot` is not compared against the file read under the lock;
  * optimistic concurrency on the prior value is outside ADR-4629 §8 as written.
  */
-function applyStateWriteIntent(statePath, intent, transformFn, cwd, options = {}, clock) {
+function applyStateWriteIntent(statePath, intent, transformFn, ctx, options = {}, clock) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'applyStateWriteIntent');
     // Checked on an `unknown` view: `Array.isArray` on the typed ReadonlyArray would narrow it to `any[]`.
     if (intent === null || typeof intent !== 'object' || !Array.isArray(intent.assertions)) {
         const err = new Error('applyStateWriteIntent: a StateWriteIntent is required (build it with createStateWriteIntent). ' +
@@ -5482,7 +5496,7 @@ function applyStateWriteIntent(statePath, intent, transformFn, cwd, options = {}
             return unwritten(verifyStateWriteIntent(intent, pre, pre, statePath));
         }
         const preWriteState = {};
-        const candidate = syncAndPreserveStateMd(pre, transformed, statePath, cwd, {
+        const candidate = syncAndPreserveStateMd(pre, transformed, statePath, ctx, {
             resync: intent.resync,
             deriveProgressKeys: intent.deriveProgressKeys,
             explicitProgressField: intent.explicitProgressField,
@@ -5514,8 +5528,7 @@ function applyStateWriteIntent(statePath, intent, transformFn, cwd, options = {}
 }
 function cmdStateJson(ctx, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateJson');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, 'STATE.md not found');
         return;
@@ -5533,7 +5546,7 @@ function cmdStateJson(ctx, raw) {
     // reports the phase-directory count while the persisted file preserves the
     // stored total, exactly the write/read divergence #3354 closed for its shape.
     const storedMilestoneJson = typeof existingFm['milestone'] === 'string' ? existingFm['milestone'] : null;
-    const built = buildStateFrontmatter(body, cwd, storedMilestoneJson, readStoredTotalPhases(existingFm), readStoredCompletedPhases(existingFm), readStoredTotalPlans(existingFm), readStoredCompletedPlans(existingFm), isMilestoneExplicitlyNull(existingFm));
+    const built = buildStateFrontmatter(body, ctx, storedMilestoneJson, readStoredTotalPhases(existingFm), readStoredCompletedPhases(existingFm), readStoredTotalPlans(existingFm), readStoredCompletedPlans(existingFm), isMilestoneExplicitlyNull(existingFm));
     // ADR-3408 §8.5 / D3: route stopped_at / paused_at / status / current_phase /
     // current_phase_name / current_plan through the SAME `preserve-when-unchanged`
     // executor the write path uses (`applyPreserveWhenUnchanged`), instead of a
@@ -5562,7 +5575,7 @@ function cmdStateJson(ctx, raw) {
         const bodyPausedAt = (0, state_document_cjs_1.stateExtractField)(sessionScope, 'Paused At');
         const bodyPhaseSource = (0, state_document_cjs_1.stateExtractField)(body, 'Phase');
         const bodyCurrentPhase = (0, state_document_cjs_1.stateExtractField)(body, 'Current Phase')
-            ?? parseProsePhaseField((0, state_document_cjs_1.stateExtractField)(positionScope, 'Phase'), resolvePhaseIdConvention(cwd), phaseDirectoryOptions(cwd)).phase;
+            ?? parseProsePhaseField((0, state_document_cjs_1.stateExtractField)(positionScope, 'Phase'), resolvePhaseIdConvention(ctx), phaseDirectoryOptions(ctx)).phase;
         const bodyCurrentPlan = (0, state_document_cjs_1.stateExtractField)(body, 'Current Plan');
         const bodyStatus = (0, state_document_cjs_1.stateExtractField)(body, 'Status');
         // #3836: mirrors applyPostSyncPreservation's own derivation (state.cts
@@ -5622,8 +5635,8 @@ function cmdStateJson(ctx, raw) {
  * found: the phase then starts at plan 1, exactly as before. Plans and summaries are paired by the
  * phase locator's own rule, so this agrees with `init` and `phase-plan-index`.
  */
-function firstPlanToRun(cwd, phaseNumber) {
-    const located = phaseLocatorMod.findPhaseInternal(cwd, String(phaseNumber), undefined, phaseDirectoryOptions(cwd));
+function firstPlanToRun(ctx, phaseNumber) {
+    const located = phaseLocatorMod.findPhaseInternal(ctx, String(phaseNumber), undefined, phaseDirectoryOptions(ctx));
     if (!located || !located.found)
         return null;
     const { plans, incomplete_plans: incomplete } = located;
@@ -5640,7 +5653,6 @@ function firstPlanToRun(cwd, phaseNumber) {
  */
 function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateBeginPhase');
-    const cwd = ctx.projectRoot;
     // #4138: `--phase` is this verb's one required argument, and an invocation
     // that names no phase must fail closed BEFORE any read-modify-write runs —
     // previously the missing flag flowed through as null and the transition
@@ -5661,11 +5673,11 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
     if (phaseNumber == null || String(phaseNumber).trim() === '') {
         error('phase required (--phase <N>)');
     }
-    if (resolvePhaseIdConvention(cwd) === 'bracket'
+    if (resolvePhaseIdConvention(ctx) === 'bracket'
         && (String(phaseNumber).startsWith('[') || String(phaseNumber).includes('-'))) {
         error('state begin-phase --phase requires a bare phase number such as 02; qualified ids are not accepted.', ERROR_REASON.USAGE);
     }
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -5686,7 +5698,7 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
         phaseName: phaseName ?? null,
         planCount: planCount ?? null,
         // #4945: a gap-closure re-entry starts at the first plan still to run, not at plan 1.
-        startPlan: firstPlanToRun(cwd, phaseNumber),
+        startPlan: firstPlanToRun(ctx, phaseNumber),
     };
     const deps = {
         clock: clock_cjs_1.realClock,
@@ -5730,7 +5742,7 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
         catch (err) {
             return refusePlansNoLine(err);
         }
-        milestoneConflict = milestoneLockMod.claimMilestonePhase(cwd, String(phaseNumber));
+        milestoneConflict = milestoneLockMod.claimMilestonePhase(ctx, String(phaseNumber));
         if (milestoneConflict) {
             milestoneLockMod.warnMilestoneConflict(milestoneConflict, `state.begin-phase ${phaseNumber}`);
         }
@@ -5743,8 +5755,8 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
             delete rmwOptions.authoritativeFm;
         }
         let transitioned = result.content;
-        if (resolvePhaseIdConvention(cwd) === 'bracket') {
-            const display = phaseDisplayFor(cwd, phaseNumber);
+        if (resolvePhaseIdConvention(ctx) === 'bracket') {
+            const display = phaseDisplayFor(ctx, phaseNumber);
             if (result.updated.includes('Last Activity Description')) {
                 transitioned = replaceStateBodyField(transitioned, statePath, 'Last Activity Description', `${display} execution started`);
             }
@@ -5758,7 +5770,7 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
             transitioned = replaceCurrentPositionFieldValue(transitioned, statePath, 'Last Activity', `${today} — Phase ${phaseNumber} ${activitySuffix}`, `${today} — ${display} ${activitySuffix}`);
         }
         return transitioned;
-    }, cwd, rmwOptions);
+    }, ctx, rmwOptions);
     // ADR-3408 §8.4 (D4): reconcile `beginPhaseCore`'s own success list against
     // the bytes actually persisted (fix(#3351) generalized) and fold in any
     // field preservation restored that this transform never touched (#3345's
@@ -5785,7 +5797,7 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
     // itself reports a write. Best-effort — cannot throw, cannot change this
     // command's exit code or output.
     if (wrote)
-        publishStateContract(cwd);
+        publishStateContract(ctx);
 }
 /**
  * Write a WAITING.json signal file when GSD hits a decision point.
@@ -5796,7 +5808,7 @@ function cmdStateBeginPhase(ctx, phaseNumber, phaseName, planCount, raw) {
 function cmdSignalWaiting(ctx, type, question, options, phase, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdSignalWaiting');
     const cwd = ctx.projectRoot;
-    const gsdDir = node_fs_1.default.existsSync(node_path_1.default.join(cwd, '.gsd')) ? node_path_1.default.join(cwd, '.gsd') : planningDir(cwd);
+    const gsdDir = node_fs_1.default.existsSync(node_path_1.default.join(cwd, '.gsd')) ? node_path_1.default.join(cwd, '.gsd') : planningDir(ctx);
     const waitingPath = node_path_1.default.join(gsdDir, 'WAITING.json');
     const signal = {
         status: 'waiting',
@@ -5823,7 +5835,7 @@ function cmdSignalResume(ctx, raw) {
     const cwd = ctx.projectRoot;
     const paths = [
         node_path_1.default.join(cwd, '.gsd', 'WAITING.json'),
-        node_path_1.default.join(planningDir(cwd), 'WAITING.json'),
+        node_path_1.default.join(planningDir(ctx), 'WAITING.json'),
     ];
     let removed = false;
     for (const p of paths) {
@@ -5874,7 +5886,8 @@ function findTableStartOffset(text, required) {
  * Increments Velocity totals and upserts a By Phase table row.
  * Returns modified content string.
  */
-function updatePerformanceMetricsSection(content, cwd, phaseNum, planCount, summaryCount) {
+function updatePerformanceMetricsSection(content, ctx, phaseNum, planCount, summaryCount) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'updatePerformanceMetricsSection');
     // By Phase table — upsert the row for THIS phase FIRST. The velocity total is then
     // DERIVED from the table's Plans column so it stays idempotent on re-run: completing
     // the same phase again upserts the same row, so the column sum is stable. The previous
@@ -6014,14 +6027,13 @@ function updatePerformanceMetricsSection(content, cwd, phaseNum, planCount, summ
  */
 function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStatePlannedPhase');
-    const cwd = ctx.projectRoot;
     // #4383: mirror begin-phase's command-boundary guard. A missing phase must
     // fail before even looking up STATE.md so no invalid invocation can enter
     // the read-modify-write path and serialize a null/blank phase identity.
     if (phaseNumber == null || String(phaseNumber).trim() === '') {
         error('phase required (--phase <N>)');
     }
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -6071,6 +6083,8 @@ function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
         preWriteState,
     };
     let precomputedUpdated = [];
+    // #6509: set when a different phase is executing and the transition only recorded this one as planned.
+    let keptPhase = null;
     readModifyWriteStateMd(statePath, (content) => {
         if (!intent.phaseName) {
             const preFm = extractFrontmatter(content, statePath);
@@ -6082,8 +6096,15 @@ function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
         }
         const result = transitionCore(content, intent, deps);
         precomputedUpdated = result.updated;
-        if (resolvePhaseIdConvention(cwd) === 'bracket') {
-            const display = phaseDisplayFor(cwd, phaseNumber);
+        const kept = result.data?.['current_phase_kept'];
+        if (typeof kept === 'string') {
+            // The executing phase keeps its name: no authoritative override, and no bracket display rewrite.
+            keptPhase = kept;
+            rmwOptions.authoritativeFm = undefined;
+            return result.content;
+        }
+        if (resolvePhaseIdConvention(ctx) === 'bracket') {
+            const display = phaseDisplayFor(ctx, phaseNumber);
             let transitioned = result.content;
             if (result.updated.includes('Last Activity Description')) {
                 transitioned = replaceStateBodyField(transitioned, statePath, 'Last Activity Description', `${display} planning complete — ${planCount || '?'} plans ready`);
@@ -6093,7 +6114,7 @@ function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
             return transitioned;
         }
         return result.content;
-    }, cwd, rmwOptions);
+    }, ctx, rmwOptions);
     // ADR-3408 §8.4 (D4): reconcile `plannedPhaseCore`'s own success list
     // against the bytes actually persisted (fix(#3351) generalized) and fold
     // in any field preservation restored that this transform never touched
@@ -6101,9 +6122,11 @@ function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
     // the analysis pass") and found to need exactly the same treatment as
     // `cmdStateBeginPhase`.
     const updated = reconcileReportedFields(statePath, preWriteState, precomputedUpdated, divergedFields);
-    const result = updated.length === 0
-        ? { updated, phase: phaseNumber, plan_count: planCount, warning: 'STATE.md Current Position has no recognized labels — transition was a no-op. Verify STATE.md uses the canonical labeled format (Status:, Total Plans in Phase:, etc.).' }
-        : { updated, phase: phaseNumber, plan_count: planCount };
+    const result = keptPhase !== null
+        ? { updated, phase: phaseNumber, plan_count: planCount, current_phase_kept: keptPhase }
+        : updated.length === 0
+            ? { updated, phase: phaseNumber, plan_count: planCount, warning: 'STATE.md Current Position has no recognized labels — transition was a no-op. Verify STATE.md uses the canonical labeled format (Status:, Total Plans in Phase:, etc.).' }
+            : { updated, phase: phaseNumber, plan_count: planCount };
     output(result, raw, updated.length > 0 ? 'true' : 'false');
     // #3227 (design doc §40 row 26 / "Not-corruption" rule): gate on
     // `updated.length > 0`, NOT on `readModifyWriteStateMd`'s own write-happened
@@ -6128,7 +6151,7 @@ function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
     // write underneath it, and gating on `updated.length > 0` is what makes
     // this reproducer NOT publish.
     if (updated.length > 0)
-        publishStateContract(cwd);
+        publishStateContract(ctx);
 }
 /**
  * Bug #2630: reset STATE.md for a new milestone cycle.
@@ -6138,13 +6161,12 @@ function cmdStatePlannedPhase(ctx, phaseNumber, phaseName, planCount, raw) {
  */
 function cmdStateMilestoneSwitch(ctx, version, name, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateMilestoneSwitch');
-    const cwd = ctx.projectRoot;
     if (!version || !String(version).trim()) {
         output({ error: 'milestone required (--milestone <vX.Y>)' }, raw, undefined);
         return;
     }
     const resolvedName = (name && String(name).trim()) || 'milestone';
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     // ADR-1769 Phase 4: dispatches to the STATE.md Transition Module. The reset
     // policy (frontmatter rebuild + Current Position body reset) is the pure
     // `milestoneSwitchCore` in src/state-transition.cts. acquireStateLock +
@@ -6159,7 +6181,13 @@ function cmdStateMilestoneSwitch(ctx, version, name, raw) {
         const content = (0, shell_command_projection_cjs_1.platformReadSync)(statePath) || '';
         const result = transitionCore(content, intent, deps);
         (0, shell_command_projection_cjs_1.platformWriteSync)(statePath, result.content);
-        output({ switched: true, version, name: resolvedName, status: 'planning' }, raw, 'true');
+        // #6174: operator lines moved out of ## Current Position are reported
+        // (additive key, absent when nothing moved).
+        const moved = result.data?.['moved_current_position_lines'];
+        output({
+            switched: true, version, name: resolvedName, status: 'planning',
+            ...(Array.isArray(moved) && moved.length > 0 ? { moved_current_position_lines: moved } : {}),
+        }, raw, 'true');
         switched = true;
     }
     finally {
@@ -6170,7 +6198,7 @@ function cmdStateMilestoneSwitch(ctx, version, name, raw) {
     // Holding the STATE.md lock across that would turn a millisecond hold into a
     // git-bound one for every concurrent GSD process.
     if (switched)
-        publishStateContract(cwd);
+        publishStateContract(ctx);
 }
 /**
  * Gate 1: Validate STATE.md against filesystem.
@@ -6268,8 +6296,7 @@ function stateDiagnostic(code, severity, message, advice) {
 }
 function cmdStateValidate(ctx, raw, opts = {}) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateValidate');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     // #3696: `valid: false` used to exit 0, so a CI step or git hook could not gate
     // on state correctness without parsing JSON — every consumer had to
     // re-implement the "is this actually valid" decision, which is the
@@ -6319,12 +6346,12 @@ function cmdStateValidate(ctx, raw, opts = {}) {
     const { fm, body, scope: initialScope } = readStateFrontmatterScoped(content, statePath);
     const scope = initialScope;
     const status = (0, state_document_cjs_1.stateFieldValue)(fm, body, 'status', 'Status').value || '';
-    const directoryContext = phaseDirectoryOptions(cwd);
-    const resolvedPhase = resolveStatePhase(fm, body, resolvePhaseIdConvention(cwd), directoryContext);
+    const directoryContext = phaseDirectoryOptions(ctx);
+    const resolvedPhase = resolveStatePhase(fm, body, resolvePhaseIdConvention(ctx), directoryContext);
     const currentPhase = resolvedPhase.phase;
     const totalPlansRaw = (0, state_document_cjs_1.stateFieldValue)(fm, body, 'total_plans_in_phase', 'Total Plans in Phase').value;
     const totalPlansInPhase = totalPlansRaw ? parseInt(totalPlansRaw, 10) : null;
-    const phasesDir = planningPaths(cwd).phases;
+    const phasesDir = planningPaths(ctx).phases;
     if (currentPhase === null) {
         warnings.push(stateDiagnostic('S002', SEVERITY.WARNING, 'Cannot validate phase drift: STATE.md has no usable current_phase, Current Phase, or Current Position Phase value', 'Set current_phase (frontmatter) or Current Phase / Current Position Phase (body) in STATE.md'));
         emit({ valid: false, warnings, scope });
@@ -6356,7 +6383,7 @@ function cmdStateValidate(ctx, raw, opts = {}) {
     // has no other convention-dependent read. Non-bracket conventions (null,
     // 'milestone-prefixed', unresolvable) are byte-identical to the un-threaded
     // call by construction: `extractPhaseToken` branches only on `=== 'bracket'`.
-    const validateConvention = resolvePhaseIdConvention(cwd);
+    const validateConvention = resolvePhaseIdConvention(ctx);
     let phaseDirPath;
     try {
         const entries = node_fs_1.default.readdirSync(phasesDir, { withFileTypes: true });
@@ -6499,8 +6526,7 @@ function cmdStateValidate(ctx, raw, opts = {}) {
  */
 function cmdStateSync(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateSync');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -6520,10 +6546,10 @@ function cmdStateSync(ctx, options, raw) {
     // write branch can surface it identically.
     const existingSyncFm = extractFrontmatter(content, statePath);
     const syncFrontmatterWasUnparseable = isUnparseableFrontmatter(existingSyncFm);
-    let directoryContext = phaseDirectoryOptions(cwd, undefined, '');
+    let directoryContext = phaseDirectoryOptions(ctx, undefined, '');
     const changes = [];
     let modified = content;
-    const phasesDir = planningPaths(cwd).phases;
+    const phasesDir = planningPaths(ctx).phases;
     if (!node_fs_1.default.existsSync(phasesDir)) {
         output({ synced: true, changes: [], dry_run: !!verify }, raw, undefined);
         return;
@@ -6535,13 +6561,13 @@ function cmdStateSync(ctx, options, raw) {
     let syncRoadmapScope = null;
     let syncRoadmapRaw = null;
     let syncRetiredPhaseNums = new Set();
-    const syncConvention = resolvePhaseIdConvention(cwd);
+    const syncConvention = resolvePhaseIdConvention(ctx);
     try {
-        const roadmapRaw = (0, shell_command_projection_cjs_1.platformReadSync)(node_path_1.default.join(planningDir(cwd), 'ROADMAP.md'));
+        const roadmapRaw = (0, shell_command_projection_cjs_1.platformReadSync)(node_path_1.default.join(planningDir(ctx), 'ROADMAP.md'));
         if (roadmapRaw !== null) {
             syncRoadmapRaw = roadmapRaw;
             directoryContext = { ...directoryContext, roadmap: roadmapRaw };
-            syncRoadmapScope = extractCurrentMilestone(roadmapRaw, cwd);
+            syncRoadmapScope = extractCurrentMilestone(roadmapRaw, ctx);
             syncRetiredPhaseNums = extractRetiredPhaseNumbers(syncRoadmapScope, syncConvention, directoryContext);
         }
     }
@@ -6571,7 +6597,7 @@ function cmdStateSync(ctx, options, raw) {
     // compose it with this scan, rather than restoring the retired direct
     // parser dependency. Legacy retains this scan's prior pass-all behavior.
     const syncMilestonePhaseDirs = syncConvention === 'bracket'
-        ? new Set(listMilestonePhaseDirs(phasesDir, { cwd, phaseIdConvention: syncConvention }).value)
+        ? new Set(listMilestonePhaseDirs(phasesDir, { ctx, phaseIdConvention: syncConvention }).value)
         : null;
     // Scan all phases
     let entries;
@@ -6708,10 +6734,10 @@ function cmdStateSync(ctx, options, raw) {
         // way — there is no silent-inherit exposure to close at this site, only
         // at sites (milestone.cts, cmdStateUpdateProgress above) that also
         // consume `.value`.
-        const syncScope = listMilestonePhaseDirs(phasesDir, { cwd, versionOverride: versionStr }).scope;
+        const syncScope = listMilestonePhaseDirs(phasesDir, { ctx, versionOverride: versionStr }).scope;
         if (syncScope !== SCOPE.COMPLETE) {
             // #6271: the same cause-and-fix as `update-progress`, from the one describer.
-            const syncHint = syncScope === SCOPE.UNSCOPED ? describeUnscopedMilestone(cwd) : '';
+            const syncHint = syncScope === SCOPE.UNSCOPED ? describeUnscopedMilestone(ctx) : '';
             changes.push(`Progress: skipped — milestone phase scope is "${syncScope}", not COMPLETE (#3217)${syncHint ? `. ${syncHint}` : ''}`);
         }
         else {
@@ -6746,7 +6772,7 @@ function cmdStateSync(ctx, options, raw) {
         // and the snapshot is carried anyway because §8.7's reporting needs it.
         writeStateMd(statePath, modified, stateTransitionMod.rebuildStateTransaction({
             snapshot: extractFrontmatter(content, statePath),
-        }), cwd);
+        }), ctx);
     }
     output({ synced: true, changes, dry_run: false }, raw, undefined);
 }
@@ -7054,12 +7080,48 @@ function restoreArchiveAfterFailedWrite(archivePath, archiveBytes, writeErr) {
     }
 }
 /**
+ * #6542 review: at most this many UTF-16 code units of a refused `--keep-recent` string are echoed in the error,
+ * then `…` and the value's length in code units (the message calls them characters). The value is whatever the
+ * caller passed, of any length.
+ */
+const KEEP_RECENT_ECHO_MAX_CHARS = 64;
+function describeRefusedKeepRecent(value) {
+    if (typeof value === 'number')
+        return String(value);
+    if (typeof value !== 'string')
+        return typeof value;
+    if (value.length <= KEEP_RECENT_ECHO_MAX_CHARS)
+        return formatDiagnosticToken(value);
+    // Never end on half a surrogate pair.
+    const end = /[\uD800-\uDBFF]/.test(value[KEEP_RECENT_ECHO_MAX_CHARS - 1]) ? KEEP_RECENT_ECHO_MAX_CHARS - 1 : KEEP_RECENT_ECHO_MAX_CHARS;
+    return `${formatDiagnosticToken(value.slice(0, end))}… (${value.length} characters)`;
+}
+/**
+ * #6542: the one owner of the `--keep-recent` rule. The state router calls it for the CLI flag and reports its
+ * TypeError as a usage error; `cmdStatePrune` calls it for every programmatic caller (the auto-prune after
+ * `phase complete` passes `'3'`). `undefined` is the default 3; otherwise a whole number >= 0, as a safe integer
+ * or a string of ASCII digits (`0` keeps no recent phase: the cutoff is the current phase). Leading zeros are
+ * allowed (`'007'` is 7) and the number `-0` is 0; a sign, a fraction, an exponent, whitespace and non-ASCII digits
+ * are not. Anything else throws a TypeError before STATE.md is read. This replaces `parseInt(...) || 3`, which
+ * turned `0` into 3 and let a negative value move the cutoff past the current phase.
+ */
+function parseKeepRecent(value) {
+    if (value === undefined)
+        return 3;
+    const n = typeof value === 'number' ? value : typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : NaN;
+    if (!Number.isSafeInteger(n) || n < 0) {
+        throw new TypeError(`state prune: --keep-recent must be a whole number >= 0 (got ${describeRefusedKeepRecent(value)})`);
+    }
+    // The number -0 passes both checks; return +0 so a result never reports `keep_recent: -0`.
+    return n === 0 ? 0 : n;
+}
+/**
  * Prune old entries from STATE.md sections that grow unboundedly (#1970).
  * Moves decisions, recently-completed summaries, and resolved blockers
  * older than keepRecent phases to STATE-ARCHIVE.md.
  *
  * Options:
- *   keepRecent: number of recent phases to retain (default: 3)
+ *   keepRecent: number of recent phases to retain, a whole number >= 0 (default: 3; #6542)
  *   dryRun: if true, return what would be pruned without modifying STATE.md
  *
  * Returns the result object it emits (also when `silent`), so callers can tell
@@ -7067,15 +7129,14 @@ function restoreArchiveAfterFailedWrite(archivePath, archiveBytes, writeErr) {
  */
 function cmdStatePrune(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStatePrune');
-    const cwd = ctx.projectRoot;
     const silent = !!options.silent;
     const emit = silent ? () => { } : (result, r, v) => output(result, r, v);
     const finish = (result, v) => {
         emit({ ...result }, raw, v);
         return result;
     };
-    const statePath = planningPaths(cwd).state;
-    const keepRecent = parseInt(String(options.keepRecent), 10) || 3;
+    const statePath = planningPaths(ctx).state;
+    const keepRecent = parseKeepRecent(options.keepRecent);
     const dryRun = !!options.dryRun;
     // Resolve the current phase via `resolveCurrentPhaseId` — the shared owner of
     // the canonical frontmatter → `Current Phase` field → scoped prose ladder
@@ -7095,7 +7156,7 @@ function cmdStatePrune(ctx, options, raw) {
     const body = stripFrontmatter(rawState);
     // Prune needs an integer cutoff, so it parses the resolved id itself; a
     // non-numeric or absent id lands on 0 and prune bails, as before.
-    const currentPhase = parseInt(String(resolveCurrentPhaseId(fm, body, resolvePhaseIdConvention(cwd), phaseDirectoryOptions(cwd))), 10) || 0;
+    const currentPhase = parseInt(String(resolveCurrentPhaseId(fm, body, resolvePhaseIdConvention(ctx), phaseDirectoryOptions(ctx))), 10) || 0;
     const cutoff = currentPhase - keepRecent;
     if (cutoff <= 0) {
         return finish({ pruned: false, reason: `Only ${currentPhase} phases — nothing to prune with --keep-recent ${keepRecent}` }, 'false');
@@ -7187,7 +7248,7 @@ function cmdStatePrune(ctx, options, raw) {
         }
         archived.push(...result.archivedSections);
         return result.newContent;
-    }, cwd, {
+    }, ctx, {
         atomicWrite: true,
         onWriteFailure: (stateErr) => {
             if (rollback !== null)
@@ -7221,10 +7282,9 @@ function cmdStatePrune(ctx, options, raw) {
  */
 function cmdStateRebuild(ctx, options, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateRebuild');
-    const cwd = ctx.projectRoot;
     const silent = !!options.silent;
     const emit = silent ? () => { } : (result, r, v) => output(result, r, v);
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         emit({ error: 'STATE.md not found' }, raw);
         return;
@@ -7246,7 +7306,7 @@ function cmdStateRebuild(ctx, options, raw) {
     // past that one entry — that is not a whole-scan failure.
     const phaseInventoryProvider = () => {
         try {
-            const phasesDir = node_path_1.default.join(planningPaths(cwd).planning, 'phases');
+            const phasesDir = node_path_1.default.join(planningPaths(ctx).planning, 'phases');
             if (!node_fs_1.default.existsSync(phasesDir) || !node_fs_1.default.statSync(phasesDir).isDirectory())
                 return { ok: true, phases: [] };
             // #3185: deliberately NOT listMilestonePhaseDirs. `state rebuild` is a
@@ -7350,7 +7410,7 @@ function cmdStateRebuild(ctx, options, raw) {
         capturedScanFailed = data.phase_inventory_scan_failed === true;
         capturedScanReason = data.phase_inventory_scan_reason;
         return result.content;
-    }, cwd);
+    }, ctx);
     emitVerboseLog(capturedLog);
     emit({
         rebuilt: capturedMutated,
@@ -7390,8 +7450,7 @@ function resolvePhaseIdForCompletePhase(fm, body, overridePhase, directoryContex
 }
 function cmdStateCompletePhase(ctx, raw, overridePhase) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStateCompletePhase');
-    const cwd = ctx.projectRoot;
-    const statePath = planningPaths(cwd).state;
+    const statePath = planningPaths(ctx).state;
     if (!node_fs_1.default.existsSync(statePath)) {
         output({ error: 'STATE.md not found' }, raw, undefined);
         return;
@@ -7420,7 +7479,7 @@ function cmdStateCompletePhase(ctx, raw, overridePhase) {
         output({ error: 'Unable to read STATE.md frontmatter; refusing to run complete-phase to avoid a destructive rollback (#3489). Fix or remove the malformed frontmatter and retry.' }, raw, undefined);
         return;
     }
-    const directoryContext = phaseDirectoryOptions(cwd);
+    const directoryContext = phaseDirectoryOptions(ctx);
     const resolvedPhase = resolvePhaseIdForCompletePhase(fm, body, overridePhase, directoryContext);
     if (!resolvedPhase || /^phase$/i.test(resolvedPhase)) {
         output({ error: 'Unable to resolve current phase. Pass an explicit phase: state complete-phase --phase <N>' }, raw, undefined);
@@ -7471,7 +7530,7 @@ function cmdStateCompletePhase(ctx, raw, overridePhase) {
     const rmwOptions = { divergedFields, preWriteState };
     const wrote = readModifyWriteStateMd(statePath, (content) => {
         const currentPhase = resolvedPhase;
-        const currentPhaseDisplay = phaseDisplayFor(cwd, currentPhase);
+        const currentPhaseDisplay = phaseDisplayFor(ctx, currentPhase);
         // Bug #1255: operate on body only so the YAML frontmatter `status:` key
         // cannot shadow the body Status field (pipe-table or inline).
         //
@@ -7568,7 +7627,7 @@ function cmdStateCompletePhase(ctx, raw, overridePhase) {
             }
         }
         return reassemble(body);
-    }, cwd, rmwOptions);
+    }, ctx, rmwOptions);
     // ADR-3408 §8.4 (D4): traced for this phase (design doc: "not traced in
     // the analysis pass"). Unlike the transitionCore-based commands, this
     // adapter's `updated` mixes FIELD entries (Status, Last Activity, Last
@@ -7594,7 +7653,7 @@ function cmdStateCompletePhase(ctx, raw, overridePhase) {
     // #948 no-op guard skipped the write. Same reasoning as
     // cmdStateBeginPhase/cmdStatePlannedPhase/cmdStateAdvancePlan above.
     if (wrote)
-        publishStateContract(cwd);
+        publishStateContract(ctx);
 }
 /**
  * #5118 (no write before the error): throws `VerificationStatusError` when a
@@ -7606,8 +7665,9 @@ function cmdStateCompletePhase(ctx, raw, overridePhase) {
  * archive`, `validate health --repair`) refuses for exactly the phases the
  * STATE.md write would refuse for — the set cannot drift from a second copy.
  */
-function assertVerificationReportsReadable(bodyContent, cwd) {
-    buildStateFrontmatter(bodyContent, cwd);
+function assertVerificationReportsReadable(bodyContent, ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'assertVerificationReportsReadable');
+    buildStateFrontmatter(bodyContent, ctx);
 }
 /**
  * The phase directory NAMES (under `.planning/phases/`) a STATE.md frontmatter
@@ -7616,14 +7676,15 @@ function assertVerificationReportsReadable(bodyContent, cwd) {
  * WILL read after it has removed a directory of its own (`phase remove`): it
  * takes this set and drops the directory it is about to delete (#5118).
  */
-function statePhaseDirsToScan(cwd) {
-    const phasesDir = planningPaths(cwd).phases;
+function statePhaseDirsToScan(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'statePhaseDirsToScan');
+    const phasesDir = planningPaths(ctx).phases;
     if (!node_fs_1.default.existsSync(phasesDir))
         return [];
     // quiet: this is a pre-write validation pass, always followed by the real
     // rebuild scan (buildStateFrontmatter), which owns the duplicate-phase-key
     // stderr warning — so the command prints it once, not twice.
-    return scanStatePhaseDirs(cwd, phasesDir, resolvePhaseIdConvention(cwd), undefined, { quiet: true }).phaseDirs;
+    return scanStatePhaseDirs(ctx, phasesDir, resolvePhaseIdConvention(ctx), undefined, { quiet: true }).phaseDirs;
 }
 module.exports = {
     stateExtractField: state_document_cjs_1.stateExtractField,
@@ -7674,6 +7735,8 @@ module.exports = {
     cmdStateValidate,
     cmdStateSync,
     cmdStatePrune,
+    // #6542: the --keep-recent rule's one owner; the state router validates the CLI flag with it.
+    parseKeepRecent,
     // #5831: the archive append's structured plan and its renderer — the IR
     // prune's archive write is built from, exposed so tests assert on it.
     planStateArchiveAppend,

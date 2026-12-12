@@ -74,7 +74,8 @@ const DEPTH_TO_GRANULARITY = {
     comprehensive: 'fine',
 };
 // ─── Internal helpers ─────────────────────────────────────────────────────────
-function detectSubRepos(cwd) {
+function detectSubRepos(ctx) {
+    const cwd = ctx.projectRoot;
     const results = [];
     try {
         const entries = (0, node_fs_1.readdirSync)(cwd, { withFileTypes: true });
@@ -274,7 +275,15 @@ function readConfigBounded(filePath) {
         catch { /* best-effort */ }
     }
 }
-function migrateOnDisk(cwd, configPath) {
+function migrateOnDisk(ctx, configPath) {
+    // The runtime guard of requireProjectContext, inlined: this module may not require project-context.cjs.
+    // Same predicate, same message shape; a parity test in tests/project-context-cli.test.cjs pins the two together.
+    const candidate = ctx;
+    if (candidate === null || typeof candidate !== 'object' ||
+        typeof candidate.worktreeRoot !== 'string' || typeof candidate.projectRoot !== 'string' ||
+        candidate.provenance === null || typeof candidate.provenance !== 'object') {
+        throw new TypeError(`migrateOnDisk: a ProjectContext is required (resolveProjectContext); got ${typeof ctx}`);
+    }
     // #3749: the caller (cmdMigrateConfig in config.cts) supplies the config
     // path resolved through the owner's PROJECT-aware `projectConfigPath`.
     // This module cannot import that sibling (#3571 install-layout contract),
@@ -307,7 +316,7 @@ function migrateOnDisk(cwd, configPath) {
     const result = { ...normalized };
     for (const norm of normalizations) {
         if (norm.requiresFilesystem) {
-            const detected = detectSubRepos(cwd);
+            const detected = detectSubRepos(ctx);
             if (detected.length > 0) {
                 // #3760: `requiresFilesystem` is pushed by block 3 only when `planning` was
                 // absent or an object, and nothing between there and here changes it — so

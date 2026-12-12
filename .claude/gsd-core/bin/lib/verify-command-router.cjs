@@ -15,7 +15,7 @@ const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 const checkCommandRouter = require("./check-command-router.cjs");
 const { routeCheckCommand } = checkCommandRouter;
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routeVerifyCommand({ verify, args, cwd, raw, error, ctx }) {
+function routeVerifyCommand({ verify, args, raw, error, ctx }) {
     routeCjsCommandFamily({
         args,
         subcommands: command_aliases_cjs_1.VERIFY_SUBCOMMANDS,
@@ -29,11 +29,11 @@ function routeVerifyCommand({ verify, args, cwd, raw, error, ctx }) {
                 const positional = rest.filter((a) => a !== '--replay');
                 verify.cmdVerifyPlanStructure(ctx, positional[0], raw, { replay });
             },
-            'phase-completeness': () => verify.cmdVerifyPhaseCompleteness(cwd, args[2], raw),
-            references: () => verify.cmdVerifyReferences(cwd, args[2], raw),
+            'phase-completeness': () => verify.cmdVerifyPhaseCompleteness(ctx, args[2], raw),
+            references: () => verify.cmdVerifyReferences(ctx, args[2], raw),
             commits: () => verify.cmdVerifyCommits(ctx, args.slice(2), raw),
-            artifacts: () => verify.cmdVerifyArtifacts(cwd, args[2], raw),
-            'key-links': () => verify.cmdVerifyKeyLinks(cwd, args[2], raw),
+            artifacts: () => verify.cmdVerifyArtifacts(ctx, args[2], raw),
+            'key-links': () => verify.cmdVerifyKeyLinks(ctx, args[2], raw),
             // The three drift verbs are the `drift` capability's gates (#5219, ADR-5057 §4): each is one gate
             // module (src/gate-{schema,codebase,context}-drift.cts) that the check router formats; this
             // surface hands them to it. `--skip` is this surface's bypass of the schema gate (it reads no
@@ -44,15 +44,15 @@ function routeVerifyCommand({ verify, args, cwd, raw, error, ctx }) {
                 const phaseArg = rest.find((arg) => !arg.startsWith('-')) ?? '';
                 routeCheckCommand({
                     args: ['check', 'verify-schema-drift', phaseArg],
-                    cwd,
+                    ctx,
                     raw,
                     env: skipFlag ? { GSD_SKIP_SCHEMA_CHECK: 'true' } : {},
                 });
             },
             // verify codebase-drift and context-drift are the same gate modules `check verify-<name>`
             // runs (#5219, ADR-5057 §4): this surface hands them to the check router, which formats them.
-            'codebase-drift': () => routeCheckCommand({ args: ['check', 'verify-codebase-drift'], cwd, raw, ctx }),
-            'context-drift': () => routeCheckCommand({ args: ['check', 'verify-context-drift', args[2] ?? ''], cwd, raw }),
+            'codebase-drift': () => routeCheckCommand({ args: ['check', 'verify-codebase-drift'], raw, ctx }),
+            'context-drift': () => routeCheckCommand({ args: ['check', 'verify-context-drift', args[2] ?? ''], ctx, raw }),
         },
     });
 }

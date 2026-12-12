@@ -45,6 +45,7 @@ const ioMod = require("./io.cjs");
 const { formatDiagnosticToken } = ioMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const capabilityLoaderMod = require("./capability-loader.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Result taxonomy ──────────────────────────────────────────────────────────
 /**
  * The four non-throwing outcomes of `resolveTaskContent`. Frozen because the
@@ -379,7 +380,9 @@ function resolveTaskContent(input) {
  * (first-party only, would miss a third-party capability's
  * `taskContentResolver` declaration entirely).
  */
-function loadResolverCapabilities(cwd) {
+function loadResolverCapabilities(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'loadResolverCapabilities');
+    const cwd = ctx.projectRoot;
     const registry = capabilityLoaderMod.loadRegistry({ includeInstalled: true, cwd });
     return Object.values(registry.capabilities ?? {});
 }

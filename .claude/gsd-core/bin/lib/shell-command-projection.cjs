@@ -244,6 +244,8 @@ const MANAGED_HOOK_BASENAMES_BY_SURFACE = {
     'settings-json': new Set([
         'gsd-check-update.js',
         'gsd-config-reload.js',
+        'gsd-pause-hook.js',
+        'gsd-resume-hook.js',
         'gsd-statusline.js',
         'gsd-context-monitor.js',
         'gsd-prompt-guard.js',
@@ -271,6 +273,8 @@ const MANAGED_HOOK_COMMAND_BASENAMES_BY_SURFACE = {
     'settings-json': new Set([
         'gsd-check-update.js',
         'gsd-config-reload.js',
+        'gsd-pause-hook.js',
+        'gsd-resume-hook.js',
         'gsd-statusline.js',
         'gsd-context-monitor.js',
         'gsd-prompt-guard.js',

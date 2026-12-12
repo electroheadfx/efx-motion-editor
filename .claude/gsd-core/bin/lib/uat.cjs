@@ -85,8 +85,10 @@ function selectPhaseUatFiles(files, phaseDirName) {
 function readNormalizedDocument(filePath) {
     return normalizeLineEndings(node_fs_1.default.readFileSync(filePath, 'utf-8'));
 }
-function cmdAuditUat(cwd, raw) {
-    const phasesDir = node_path_1.default.join(planningDir(cwd), 'phases');
+function cmdAuditUat(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdAuditUat');
+    const cwd = ctx.projectRoot;
+    const phasesDir = node_path_1.default.join(planningDir(ctx), 'phases');
     const hasActivePhases = node_fs_1.default.existsSync(phasesDir);
     // #2766: on milestone completion `milestone.cts` MOVES each phase dir into
     // `.planning/milestones/<version>-phases/` (archive-by-default since #1871),
@@ -103,7 +105,7 @@ function cmdAuditUat(cwd, raw) {
     // #3804: the guard AND the scan use the cross-workstream enumeration —
     // a project whose only phases live in workstream milestone trees is a
     // fully-populated audit, not a broken install.
-    const archivedDirs = getAllArchivedPhaseDirs(cwd);
+    const archivedDirs = getAllArchivedPhaseDirs(ctx);
     if (!hasActivePhases && archivedDirs.length === 0) {
         error('No phases directory found in planning directory');
     }
@@ -126,7 +128,7 @@ function cmdAuditUat(cwd, raw) {
         // #3185 (ADR-3180 Decision 1): routed through the canonical owner
         // instead of a hand-rolled readdirSync + isDirInMilestone filter, which
         // also never excluded sentinels, unlike the owner.
-        const dirs = listMilestonePhaseDirs(phasesDir, { cwd }).value;
+        const dirs = listMilestonePhaseDirs(phasesDir, { ctx: ctx }).value;
         for (const dir of dirs) {
             scanTargets.push({ dir, phaseDir: node_path_1.default.join(phasesDir, dir) });
         }
@@ -369,7 +371,7 @@ function cmdRenderCheckpoint(ctx, options = {}, raw) {
     if (currentTest.complete) {
         error('UAT session is already complete; no pending checkpoint to render');
     }
-    const config = loadConfig(ctx.projectRoot);
+    const config = loadConfig(ctx);
     const responseLanguage = typeof config.response_language === 'string' ? config.response_language : undefined;
     const checkpoint = buildCheckpoint(currentTest, responseLanguage);
     output({
@@ -705,8 +707,8 @@ function cmdUatCompleteSession(ctx, uatPathArg, options = {}, raw) {
     // "did the session complete", and `committed:false` + `reason` answers the commit. cmdCommit's own order
     // is kept: a commit_docs skip wins over a refusal, so the refusal is checked only when the policy would
     // commit; otherwise cmdCommit below reports the skip itself.
-    const wouldCommit = commandsMod.commitDocsPolicyFor(ctx, loadConfig(ctx.projectRoot), [relPath]).resolved;
-    const refusal = wouldCommit ? commandsMod.commitRefusal(ctx, ctx.projectRoot, [relPath], undefined) : null;
+    const wouldCommit = commandsMod.commitDocsPolicyFor(ctx, loadConfig(ctx), [relPath]).resolved;
+    const refusal = wouldCommit ? commandsMod.commitRefusal(ctx, [relPath], undefined) : null;
     if (refusal) {
         process.stderr.write(`${refusal.message}\n`);
         output({ changed: true, status: result.status, committed: false, reason: refusal.reason }, raw);

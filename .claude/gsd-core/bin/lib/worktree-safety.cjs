@@ -29,6 +29,12 @@ function requireProjectContext(ctx, verb) {
     const guard = projectContextMod.requireProjectContext;
     guard(ctx, verb);
 }
+/** The seam's git probes (ADR-4908 §6, #6047), resolved at call time for the same cycle reason as above. */
+function seamProbes() {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6878 require cycle with project-context.cts, see above
+    const { probeGitTopLevel, probeGitDirs } = require('./project-context.cjs');
+    return { probeGitTopLevel, probeGitDirs };
+}
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #4941 io.cts is an `export =` module, which only `import x = require` can name
 const ioMod = require("./io.cjs");
 const { formatDiagnosticToken } = ioMod;
@@ -2396,8 +2402,9 @@ function locateResidueSweep(repoRoot, deps) {
     const execGit = deps.execGit || execGitDefault;
     const lstatSafe = deps.lstatSafe || defaultLstatSafe;
     const readDirSafe = deps.readDirSafe || defaultReadDirSafe;
-    const top = execGit(['rev-parse', '--show-toplevel'], { cwd: repoRoot });
-    const dirs = execGit(['rev-parse', '--git-dir', '--git-common-dir'], { cwd: repoRoot });
+    const probes = seamProbes();
+    const top = probes.probeGitTopLevel(repoRoot, execGit);
+    const dirs = probes.probeGitDirs(repoRoot, execGit);
     if (!gitResultOk(top) || !gitResultOk(dirs))
         return { scan: 'top_unresolved', sweep: null };
     const [gitDirRaw, commonDirRaw] = dirs.stdout.replace(/\r\n/g, '\n').split('\n');
@@ -2417,6 +2424,9 @@ function locateResidueSweep(repoRoot, deps) {
         return { scan: 'absent', sweep: null };
     if (claudeStat.isSymbolicLink() || !claudeStat.isDirectory())
         return { scan: 'aliased', sweep: null };
+    // The exact identity is read BEFORE the Number-typed stat: a root replaced between the two reads then leaves the
+    // old directory's evidence paired with the new one, which the removal check rejects.
+    const rootExact = (deps.identitySafe || defaultIdentitySafe)(root);
     const rootStat = lstatSafe(root);
     if (rootStat === null)
         return { scan: 'absent', sweep: null };
@@ -2439,7 +2449,7 @@ function locateResidueSweep(repoRoot, deps) {
     }
     return {
         scan: 'scanned',
-        sweep: { topLevel, claudeDir, root, rootIdent: { dev: rootStat.dev, ino: rootStat.ino, birthtimeMs: rootStat.birthtimeMs }, names, registered },
+        sweep: { topLevel, claudeDir, root, rootIdent: { dev: rootStat.dev, ino: rootStat.ino, birthtimeMs: rootStat.birthtimeMs }, rootExact, names, registered },
     };
 }
 /**
@@ -2654,10 +2664,11 @@ function residueHoldsUserData(execGit, topLevel, dir) {
  * is renamed back and reported, because part of it may already be gone. When a rename back fails, the row names the
  * reserved path, since that is where the files are.
  */
-function removeResidue(sweep, dir, expected, stranded, deps, results) {
+function removeResidue(sweep, dir, expected, expectedExact, stranded, deps, results) {
     const lstatSafe = deps.lstatSafe || defaultLstatSafe;
     const renameDir = deps.renameDir || renameWithRetry;
     const removeDir = deps.removeDir || defaultRemoveDir;
+    const identitySafe = deps.identitySafe || defaultIdentitySafe;
     const skip = (at, reason) => { results.push({ path: at, status: 'skipped', reason }); };
     const rootStillSafe = () => {
         const claudeStat = lstatSafe(sweep.claudeDir);
@@ -2669,14 +2680,22 @@ function removeResidue(sweep, dir, expected, stranded, deps, results) {
     const isDirectChild = (p) => node_path_1.default.dirname(canonicalPath(p)) === sweep.root;
     // An inode of 0 is "unknown" (some network and FAT volumes): then the birth time has to match as well.
     const sameIdentity = (a, b) => a.dev === b.dev && a.ino === b.ino && (a.ino !== 0 || a.birthtimeMs === b.birthtimeMs);
+    // #7122: the same question asked with the full-width ids. A path whose identity cannot be read now, or was not read
+    // when the sweep looked, is not known to be the same directory.
+    const sameExact = (p, want) => {
+        if (want === null)
+            return false;
+        const now = identitySafe(p);
+        return now !== null && now.dev === want.dev && now.ino === want.ino && (now.ino !== 0n || now.birthtimeNs === want.birthtimeNs);
+    };
     // 1. Right before removing: the chain is still real directories, and the candidate is still a real directory
     //    with no `.git` entry, directly inside the root.
     //    It must also be the very directory the checks read (device and inode), under the same root: a directory
     //    swapped in while git was being asked would otherwise be removed on the old directory's evidence.
     const stat = lstatSafe(dir);
     const rootNow = lstatSafe(sweep.root);
-    if (!rootStillSafe() || rootNow === null || !sameIdentity(rootNow, sweep.rootIdent)
-        || stat === null || stat.isSymbolicLink() || !stat.isDirectory() || !sameIdentity(stat, expected)
+    if (!rootStillSafe() || rootNow === null || !sameIdentity(rootNow, sweep.rootIdent) || !sameExact(sweep.root, sweep.rootExact)
+        || stat === null || stat.isSymbolicLink() || !stat.isDirectory() || !sameIdentity(stat, expected) || !sameExact(dir, expectedExact)
         || lstatSafe(node_path_1.default.join(dir, '.git')) !== null || !isDirectChild(dir)) {
         skip(dir, 'residue_unreadable');
         return;
@@ -2692,14 +2711,14 @@ function removeResidue(sweep, dir, expected, stranded, deps, results) {
             // The candidate is gone and the root is the same directory (device and inode): a concurrent sweep took it,
             // and reports it, so this sweep reports no row. A root that was moved or recreated gets the failure row.
             const parent = lstatSafe(sweep.root);
-            if (lstatSafe(dir) === null && parent !== null && sameIdentity(parent, sweep.rootIdent))
+            if (lstatSafe(dir) === null && parent !== null && sameIdentity(parent, sweep.rootIdent) && sameExact(sweep.root, sweep.rootExact))
                 return;
             skip(dir, 'residue_remove_failed');
             return;
         }
         // 3. It must have landed where expected, as a real directory; otherwise put it back.
         const landed = lstatSafe(reserved);
-        if (landed === null || landed.isSymbolicLink() || !landed.isDirectory() || !isDirectChild(reserved) || !sameIdentity(landed, expected)) {
+        if (landed === null || landed.isSymbolicLink() || !landed.isDirectory() || !isDirectChild(reserved) || !sameIdentity(landed, expected) || !sameExact(reserved, expectedExact)) {
             try {
                 renameDir(reserved, dir);
                 skip(dir, 'residue_unreadable');
@@ -2738,6 +2757,7 @@ function removeResidue(sweep, dir, expected, stranded, deps, results) {
 function findUnregisteredResidue(sweep, repoRoot, deps, results) {
     const execGit = deps.execGit || execGitDefault;
     const lstatSafe = deps.lstatSafe || defaultLstatSafe;
+    const identitySafe = deps.identitySafe || defaultIdentitySafe;
     const walkLimit = deps.residueWalkLimit ?? RESIDUE_WALK_LIMIT;
     const readDirSafe = deps.readDirSafe || ((d) => readDirBounded(d, walkLimit + 1));
     const guardMs = deps.reapMtimeGuardMs !== undefined ? deps.reapMtimeGuardMs : REAP_MTIME_GUARD_MS;
@@ -2747,6 +2767,9 @@ function findUnregisteredResidue(sweep, repoRoot, deps, results) {
     const skip = (at, reason) => { results.push({ path: at, status: 'skipped', reason }); };
     for (const name of [...sweep.names].sort()) {
         const dir = node_path_1.default.join(sweep.root, name);
+        // #7122: the full-width identity is read before the Number-typed stat, so a directory swapped in between the two
+        // reads fails the removal check instead of lending its identity to the old directory's evidence.
+        const exact = identitySafe(dir);
         const stat = lstatSafe(dir);
         // A link or a plain file is not a candidate; links are never followed.
         if (stat === null || stat.isSymbolicLink() || !stat.isDirectory())
@@ -2845,7 +2868,7 @@ function findUnregisteredResidue(sweep, repoRoot, deps, results) {
             skip(dir, 'residue_unverified');
             continue;
         }
-        removeResidue(sweep, dir, stat, stranded, deps, results);
+        removeResidue(sweep, dir, stat, exact, stranded, deps, results);
     }
 }
 /**
@@ -2961,6 +2984,15 @@ function defaultMtimeSafe(file) {
 function defaultLstatSafe(p) {
     try {
         return node_fs_1.default.lstatSync(p);
+    }
+    catch {
+        return null;
+    }
+}
+function defaultIdentitySafe(p) {
+    try {
+        const s = node_fs_1.default.lstatSync(p, { bigint: true });
+        return { dev: s.dev, ino: s.ino, birthtimeNs: s.birthtimeNs };
     }
     catch {
         return null;

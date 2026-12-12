@@ -51,6 +51,7 @@ const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs")
 // positional `isGlobal` boundary (see its doc comment in install-scope.cts
 // for why the projection is centralized rather than eliminated).
 const install_scope_cjs_1 = require("./install-scope.cjs");
+const runtime_name_policy_cjs_1 = require("./runtime-name-policy.cjs");
 // In .cts (CommonJS output) files, `require` is available as a global.
 const _require = require;
 function requiredRuntimeSurfaceSourceClasses(kinds) {
@@ -341,7 +342,7 @@ function commandsKind(destSubpath, prefix, sourceContext) {
         stage: (resolved) => stageSkillsForProfile(sourceRootFor(sourceContext, 'commands'), resolved),
     };
 }
-function agentsKind(destSubpath, prefix, configDir, sourceContext) {
+function agentsKind(destSubpath, prefix, configDir, sourceContext, excludeSuffixes) {
     return {
         kind: 'agents',
         destSubpath,
@@ -364,7 +365,10 @@ function agentsKind(destSubpath, prefix, configDir, sourceContext) {
         // signature silently dropped the second arg every caller already passed —
         // a caller with NO agentCtx in scope is unaffected (row I2: converter-only,
         // as today), matching stageAgentsForRuntimeWithConverter's own contract.
-        stage: (resolved, agentCtx) => stageAgentsForRuntimeWithConverter(sourceRootFor(sourceContext, 'agents'), resolved, (content) => content, false, agentCtx?.runtime ? agentCtx : undefined),
+        // #6887: excludeSuffixes is applied at staging (see agentExcludeSuffixes),
+        // so every consumer of the staged dir (install plan, standalone agents
+        // installer, applySurface) sees the same agent set.
+        stage: (resolved, agentCtx) => stageAgentsForRuntimeWithConverter(sourceRootFor(sourceContext, 'agents'), resolved, (content) => content, false, agentCtx?.runtime ? agentCtx : undefined, excludeSuffixes),
     };
 }
 /**
@@ -707,10 +711,28 @@ function getRegistry() {
     return _require('./capability-registry.cjs');
 }
 /**
+ * Agent filename suffixes an agents kind skips at staging: the entry's own
+ * `excludeSuffixes`. Claude and pi declare `[".compact.md"]` (#4782, #5569,
+ * #6973: init.cts's persona fallback is gated `runtime !== 'claude'`, and each
+ * twin shares its canonical's `name:`). #6887: excluding here, not in the
+ * install copy loop, gives the install plan, the standalone agents installer
+ * and applySurface one agent set. `undefined` when there is nothing to exclude.
+ *
+ * DEPRECATED ALIAS (#6973): `hostBehaviors.skipCompactAgents === true` still
+ * adds `.compact.md` for one release, then the key is removed; no shipped
+ * descriptor sets it.
+ */
+function agentExcludeSuffixes(entry, runtime, registry) {
+    const suffixes = [...(entry.excludeSuffixes ?? [])];
+    if ((0, runtime_name_policy_cjs_1.hostBehaviorsFor)(runtime, registry).skipCompactAgents === true)
+        suffixes.push('.compact.md');
+    return suffixes.length > 0 ? suffixes : undefined;
+}
+/**
  * Map a single ArtifactKindDescriptor entry to an ArtifactKind using the
  * matching builder function. Mirrors the hand-built calls in the old switch.
  */
-function dispatchKindEntry(entry, runtime, configDir, scope, capabilityRegistry, sourceContext) {
+function dispatchKindEntry(entry, runtime, configDir, scope, capabilityRegistry, sourceContext, registry) {
     const { kind, destSubpath, prefix, nesting, converter } = entry;
     const nested = nesting === 'nested';
     let result;
@@ -720,11 +742,13 @@ function dispatchKindEntry(entry, runtime, configDir, scope, capabilityRegistry,
                 ? commandsKind(destSubpath, prefix, sourceContext)
                 : convertedCommandsKind(destSubpath, prefix, converter, sourceContext);
             break;
-        case 'agents':
+        case 'agents': {
+            const excludeSuffixes = agentExcludeSuffixes(entry, runtime, registry);
             result = converter == null
-                ? agentsKind(destSubpath, prefix, configDir, sourceContext)
-                : convertedAgentsKind(destSubpath, prefix, converter, configDir, sourceContext, scope, entry.excludeSuffixes, runtime);
+                ? agentsKind(destSubpath, prefix, configDir, sourceContext, excludeSuffixes)
+                : convertedAgentsKind(destSubpath, prefix, converter, configDir, sourceContext, scope, excludeSuffixes, runtime);
             break;
+        }
         case 'skills':
             if (converter == null) {
                 throw new TypeError(`resolveRuntimeArtifactLayout: skills entry for '${runtime}' has converter=null (converter is required for skills)`);
@@ -790,7 +814,7 @@ function resolveRuntimeArtifactLayoutFromRegistry(registry, runtime, configDir, 
         required,
         authority: scope === 'local' ? 'compatible' : 'runtime',
     };
-    const kinds = entries.map((entry) => dispatchKindEntry(entry, runtime, configDir, scope, capabilityRegistry, sourceContext));
+    const kinds = entries.map((entry) => dispatchKindEntry(entry, runtime, configDir, scope, capabilityRegistry, sourceContext, registry));
     return { runtime, configDir, scope, kinds };
 }
 function getTriggerRegistry() {

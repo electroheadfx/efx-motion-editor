@@ -38,6 +38,7 @@ const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 const gate_evaluation_scope_cjs_1 = require("./gate-evaluation-scope.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatterMod = require("./frontmatter.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { frontmatterKeyHasValue, extractFrontmatter, rawFrontmatterMapping } = frontmatterMod;
 exports.TDD_ROW_REASON = {
     GREEN_BEFORE_RED: 'green_before_red',
@@ -86,8 +87,8 @@ function transitiveDependents(planId, dependents) {
  * (`pathspecs: ['.']`, as the old `git log -- .` lookup did) — with the sha the ordering check needs.
  * An unresolvable scope (git unavailable, an id that is not `<phase>-<plan>`) is "no commits".
  */
-function planCommits(projectDir, planId) {
-    const scope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(projectDir, { kind: 'plan', planId }, { pathspecs: ['.'], commitsOnly: true });
+function planCommits(ctx, planId) {
+    const scope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(ctx, { kind: 'plan', planId }, { pathspecs: ['.'], commitsOnly: true });
     const commits = [];
     for (const commit of scope.commits) {
         const kind = /^([a-z]+)\(/.exec(commit.subject)?.[1];
@@ -103,11 +104,11 @@ const shasOfKind = (commits, kind) => commits.filter((c) => c.kind === kind).map
  * `true` as soon as one pair is in order; `null` when git could not answer for a pair and none was
  * in order (an environment fault is not a violation, so the caller keeps the credit); else `false`.
  */
-function greenFollowsRed(projectDir, reds, greens) {
+function greenFollowsRed(ctx, reds, greens) {
     let unanswered = false;
     for (const red of reds) {
         for (const green of greens) {
-            const redIsAncestor = (0, gate_evaluation_scope_cjs_1.commitIsAncestor)(projectDir, red, green);
+            const redIsAncestor = (0, gate_evaluation_scope_cjs_1.commitIsAncestor)(ctx, red, green);
             if (redIsAncestor === true)
                 return true;
             if (redIsAncestor === null)
@@ -138,7 +139,8 @@ function unreadableReview(phase, tddPlans, unreadable) {
     });
 }
 function evaluateTddReviewCheckpoint(input) {
-    const { projectDir } = input;
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateTddReviewCheckpoint');
+    const ctx = input.ctx;
     const phase = input.args[0] || '';
     if (!phase) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'tdd.review-checkpoint requires a phase argument: check tdd.review-checkpoint <phase>');
@@ -146,7 +148,7 @@ function evaluateTddReviewCheckpoint(input) {
     // #5170 (ADR-5057 §4): an ABSENT phase directory is `none` (no plans, the skip below); anything
     // that exists but cannot be read is `unreadable` and the verdict says so — an unreadable plan is
     // never "not a TDD plan".
-    const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(projectDir, phase);
+    const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(ctx, phase);
     if (located.kind === 'unreadable') {
         return unreadableReview(phase, 0, [{ source: `phase ${phase}`, reason: located.reason }]);
     }
@@ -244,13 +246,13 @@ function evaluateTddReviewCheckpoint(input) {
     const rows = [];
     for (const planPath of tddPlanFiles) {
         const planId = node_path_1.default.basename(planPath, '-PLAN.md');
-        const commits = planCommits(projectDir, planId);
+        const commits = planCommits(ctx, planId);
         const reds = shasOfKind(commits, 'test');
         const red = reds.length > 0;
         const refactor = commits.some((c) => c.kind === 'refactor');
         // #5275: with a RED present, a GREEN counts only when it descends from a RED. Without one there is
         // nothing to order against and the plan is already missing RED, so a GREEN commit stays credited.
-        const inOrder = (greens) => greens.length > 0 && (!red || greenFollowsRed(projectDir, reds, greens) !== false);
+        const inOrder = (greens) => greens.length > 0 && (!red || greenFollowsRed(ctx, reds, greens) !== false);
         const ownGreens = greenShas(commits);
         const ownOk = inOrder(ownGreens);
         // #4867: a RED-only probe plan is satisfied by the GREEN of a plan that (transitively) declares
@@ -259,7 +261,7 @@ function evaluateTddReviewCheckpoint(input) {
         // own commits alone.
         const dependentGreens = ownOk
             ? []
-            : transitiveDependents(planId, dependents).map((id) => ({ id, greens: greenShas(planCommits(projectDir, id)) }));
+            : transitiveDependents(planId, dependents).map((id) => ({ id, greens: greenShas(planCommits(ctx, id)) }));
         const greenFrom = dependentGreens.filter((d) => inOrder(d.greens)).map((d) => d.id);
         const green = ownOk || greenFrom.length > 0;
         const anyGreenCommit = ownGreens.length > 0 || dependentGreens.some((d) => d.greens.length > 0);

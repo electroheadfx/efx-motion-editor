@@ -66,7 +66,7 @@ function normalizePhaseAlias(args, error) {
         return { args, phase: undefined };
     return { args, phase: tok };
 }
-function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
+function routeInitCommand({ init, args, raw, error, ctx }) {
     routeCjsCommandFamily({
         args,
         subcommands: command_aliases_cjs_1.INIT_SUBCOMMANDS,
@@ -96,7 +96,7 @@ function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
                 // (gsd-core/workflows/execute-phase.md:84), not by this CLI seam — see
                 // NamedArgSpec.optionalValueFlags in command-arg-projection.cts.
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { booleanFlags: ['validate', 'tdd'], optionalValueFlags: ['wave'], positionals: 3 }, error);
-                init.cmdInitExecutePhase(cwd, norm.phase, raw, {
+                init.cmdInitExecutePhase(ctx, norm.phase, raw, {
                     validate: namedArgs['validate'],
                     tdd: namedArgs['tdd'],
                     wave: namedArgs['wave'],
@@ -109,7 +109,7 @@ function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
                     booleanFlags: ['validate', 'tdd', 'reviews', 'chunked'],
                     positionals: 3,
                 }, error);
-                init.cmdInitPlanPhase(cwd, norm.phase, raw, {
+                init.cmdInitPlanPhase(ctx, norm.phase, raw, {
                     validate: namedArgs['validate'],
                     tdd: namedArgs['tdd'],
                     granularity: namedArgs['granularity'],
@@ -126,7 +126,7 @@ function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
             },
             'new-milestone': () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['reset-phase-numbers'], positionals: 2 }, error);
-                init.cmdInitNewMilestone(cwd, raw, {
+                init.cmdInitNewMilestone(ctx, raw, {
                     'reset-phase-numbers': namedArgs['reset-phase-numbers'],
                 });
             },
@@ -151,7 +151,7 @@ function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
                     .slice(2)
                     .filter((token) => !quickFlagTokens.has(token))
                     .join(' ');
-                init.cmdInitQuick(cwd, description, raw, {
+                init.cmdInitQuick(ctx, description, raw, {
                     discuss: namedArgs['discuss'],
                     research: namedArgs['research'],
                     validate: namedArgs['validate'],
@@ -167,13 +167,13 @@ function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
             // before this init bundle is ever reached).
             'quick-batch': () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['research', 'validate'], positionals: 2 }, error);
-                init.cmdInitQuickBatch(cwd, raw, {
+                init.cmdInitQuickBatch(ctx, raw, {
                     research: namedArgs['research'],
                     validate: namedArgs['validate'],
                 });
             },
             'ingest-docs': () => init.cmdInitIngestDocs(ctx, raw),
-            resume: () => init.cmdInitResume(cwd, raw),
+            resume: () => init.cmdInitResume(ctx, raw),
             // ADR-3473 §8.4 / #3358 gap: these handlers read args[2] positionally
             // without ever calling parseNamedArgsOrExit, so an unrecognized flag or
             // stray positional was silently dropped instead of rejected. No flags
@@ -184,65 +184,65 @@ function routeInitCommand({ init, args, cwd, raw, error, ctx }) {
             'verify-work': () => {
                 const norm = normalizePhaseAlias(args, error);
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { positionals: 3 }, error);
-                init.cmdInitVerifyWork(cwd, norm.phase, raw);
+                init.cmdInitVerifyWork(ctx, norm.phase, raw);
             },
             'phase-op': () => {
                 const norm = normalizePhaseAlias(args, error);
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { positionals: 3 }, error);
-                init.cmdInitPhaseOp(cwd, norm.phase, raw);
+                init.cmdInitPhaseOp(ctx, norm.phase, raw);
             },
             'code-review': () => {
                 const norm = normalizePhaseAlias(args, error);
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { booleanFlags: ['fix'], positionals: 3 }, error);
-                init.cmdInitCodeReview(cwd, norm.phase, raw, { fix: namedArgs['fix'] });
+                init.cmdInitCodeReview(ctx, norm.phase, raw, { fix: namedArgs['fix'] });
             },
             review: () => {
                 const norm = normalizePhaseAlias(args, error);
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { positionals: 3 }, error);
-                init.cmdInitReview(cwd, norm.phase, raw, {});
+                init.cmdInitReview(ctx, norm.phase, raw, {});
             },
             'discuss-phase-assumptions': () => {
                 const norm = normalizePhaseAlias(args, error);
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { booleanFlags: ['auto'], positionals: 3 }, error);
-                init.cmdInitDiscussPhaseAssumptions(cwd, norm.phase, raw, { auto: namedArgs['auto'] });
+                init.cmdInitDiscussPhaseAssumptions(ctx, norm.phase, raw, { auto: namedArgs['auto'] });
             },
             todos: () => {
                 const norm = normalizePhaseAlias(args, error);
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(norm.args, { positionals: 3 }, error);
-                init.cmdInitTodos(cwd, norm.phase, raw);
+                init.cmdInitTodos(ctx, norm.phase, raw);
             },
-            'milestone-op': () => init.cmdInitMilestoneOp(cwd, raw),
-            'map-codebase': () => init.cmdInitMapCodebase(cwd, raw),
+            'milestone-op': () => init.cmdInitMilestoneOp(ctx, raw),
+            'map-codebase': () => init.cmdInitMapCodebase(ctx, raw),
             progress: () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['forensic'], positionals: 2 }, error);
-                init.cmdInitProgress(cwd, raw, { forensic: namedArgs['forensic'] });
+                init.cmdInitProgress(ctx, raw, { forensic: namedArgs['forensic'] });
             },
             // Keep manager on CJS for now so runtime-specific command rendering
             // (e.g. $gsd-* for codex) stays consistent with runtime-slash helpers.
-            manager: () => init.cmdInitManager(cwd, raw),
-            'complete-milestone': () => init.cmdInitCompleteMilestone(cwd, raw),
+            manager: () => init.cmdInitManager(ctx, raw),
+            'complete-milestone': () => init.cmdInitCompleteMilestone(ctx, raw),
             autonomous: () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['converge', 'cross-ai'], positionals: 2 }, error);
-                init.cmdInitAutonomous(cwd, raw, {
+                init.cmdInitAutonomous(ctx, raw, {
                     converge: namedArgs['converge'],
                     'cross-ai': namedArgs['cross-ai'],
                 });
             },
-            'docs-update': () => init.cmdInitDocsUpdate(cwd, raw, {}),
+            'docs-update': () => init.cmdInitDocsUpdate(ctx, raw, {}),
             update: () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['next', 'rc'], positionals: 2 }, error);
-                init.cmdInitUpdate(cwd, raw, { next: namedArgs['next'], rc: namedArgs['rc'] });
+                init.cmdInitUpdate(ctx, raw, { next: namedArgs['next'], rc: namedArgs['rc'] });
             },
-            transition: () => init.cmdInitTransition(cwd, raw, {}),
+            transition: () => init.cmdInitTransition(ctx, raw, {}),
             debug: () => {
                 const namedArgs = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['diagnose'], positionals: 2 }, error);
-                init.cmdInitDebug(cwd, raw, { diagnose: namedArgs['diagnose'] });
+                init.cmdInitDebug(ctx, raw, { diagnose: namedArgs['diagnose'] });
             },
-            'new-workspace': () => init.cmdInitNewWorkspace(cwd, raw),
-            'list-workspaces': () => init.cmdInitListWorkspaces(cwd, raw),
+            'new-workspace': () => init.cmdInitNewWorkspace(ctx, raw),
+            'list-workspaces': () => init.cmdInitListWorkspaces(ctx, raw),
             'remove-workspace': () => {
                 (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { positionals: 3 }, error);
-                init.cmdInitRemoveWorkspace(cwd, args[2], raw);
+                init.cmdInitRemoveWorkspace(ctx, args[2], raw);
             },
         },
     });

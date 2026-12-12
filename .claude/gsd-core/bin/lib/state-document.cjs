@@ -7,6 +7,9 @@
  * to a TypeScript source of truth. Behaviour is preserved byte-for-behaviour
  * from the prior hand-written .cjs; only types are added.
  */
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.KNOWN_STATUS_PATTERNS = exports.KNOWN_TEMPLATE_DEFAULTS = exports.STATUS_ANCHORED_PATTERNS = exports.STATUS_EXACT_TOKENS = exports.FIELD_LINE_BREAK_RE = void 0;
 exports.toFiniteNumber = toFiniteNumber;
@@ -30,6 +33,7 @@ exports.stateReplaceFieldWithFallback = stateReplaceFieldWithFallback;
 exports.stateReplaceFieldInSession = stateReplaceFieldInSession;
 exports.isSessionHeading = isSessionHeading;
 exports.isSessionContinuityHeading = isSessionContinuityHeading;
+exports.statusKey = statusKey;
 exports.normalizeStateStatus = normalizeStateStatus;
 exports.computeProgressPercent = computeProgressPercent;
 exports.shouldPreserveExistingProgress = shouldPreserveExistingProgress;
@@ -43,6 +47,7 @@ const pattern_cjs_1 = require("./pattern.cjs");
 const planning_document_cjs_1 = require("./planning-document.cjs");
 Object.defineProperty(exports, "FIELD_LINE_BREAK_RE", { enumerable: true, get: function () { return planning_document_cjs_1.FIELD_LINE_BREAK_RE; } });
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
+const frontmatter_cjs_1 = __importDefault(require("./frontmatter.cjs"));
 const state_md_schema_cjs_1 = require("./state-md-schema.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- planning-scope.cjs is an export= CommonJS module
 const planningScopeMod = require("./planning-scope.cjs");
@@ -769,7 +774,11 @@ function stateExtractField(content, fieldName) {
  *
  * Fallback ladder (unchanged from every prior copy this replaces):
  *   1. `fm[fmKey]` is a non-empty (post-`.trim()`) string → that trimmed
- *      string.
+ *      string (except on `current_phase`, where YAML Core Schema null
+ *      spellings `null`/`Null`/`NULL`/`~` — bare or quoted, since
+ *      `extractFrontmatter` decodes scalars under `FAILSAFE_SCHEMA` — count as
+ *      absent via `frontmatter.cts`'s `isYamlNullScalar`, shared with
+ *      `classifyMilestoneScalar`, #7010).
  *   2. `fm[fmKey]` is a `number` or `boolean` → `String(fm[fmKey])`, so `0`
  *      and `false` are VALUES, not absence.
  *   3. Anything else (`null`, `undefined`, an object, an array, or an
@@ -805,9 +814,10 @@ function stateExtractField(content, fieldName) {
  */
 function stateFieldValue(fm, body, fmKey, bodyField, opts) {
     const v = fmKey === null ? undefined : fm[fmKey];
+    const trimmed = typeof v === 'string' ? v.trim() : '';
     let value;
-    if (typeof v === 'string' && v.trim()) {
-        value = v.trim();
+    if (trimmed && !(fmKey === 'current_phase' && frontmatter_cjs_1.default.isYamlNullScalar(trimmed))) {
+        value = trimmed;
     }
     else if (typeof v === 'number' || typeof v === 'boolean') {
         value = String(v);
@@ -1089,6 +1099,11 @@ exports.STATUS_EXACT_TOKENS = Object.freeze({
     // legacy STATE.md still normalizes, exactly the way KNOWN_TEMPLATE_DEFAULTS
     // keeps the other legacy Status strings.
     'milestone complete': 'completed',
+    // #6176: the terminal ARCHIVED state (ADR-2207 lifecycle). `milestoneCompleteCore`
+    // writes it to `## Current Position`'s `Status:` after `<version> milestone
+    // complete`; without an entry it passed through verbatim, so smart-entry
+    // read it as `unknown` and the statusline showed its first word.
+    'awaiting next milestone': 'completed',
     unknown: 'unknown',
 });
 /**
@@ -1118,6 +1133,10 @@ exports.STATUS_ANCHORED_PATTERNS = Object.freeze([
     // finishing a phase.
     [/^complete\s*[✓✔✅☑]?$/, 'completed'],
 ]);
+/** The vocabulary's lookup key: lowercased, trimmed, whitespace runs collapsed. */
+function statusKey(status) {
+    return status.trim().toLowerCase().replace(/\s+/g, ' ');
+}
 /**
  * Normalize a raw `Status` body-field value to the canonical status token.
  *
@@ -1142,7 +1161,7 @@ function normalizeStateStatus(status, pausedAt) {
         return 'paused';
     if (!status)
         return 'unknown';
-    const key = status.trim().toLowerCase().replace(/\s+/g, ' ');
+    const key = statusKey(status);
     const exact = exports.STATUS_EXACT_TOKENS[key];
     if (exact)
         return exact;

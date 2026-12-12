@@ -17,6 +17,9 @@ const cjsCommandRouterAdapter = require("./cjs-command-router-adapter.cjs");
 const { routeHubCommandFamily } = cjsCommandRouterAdapter;
 const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
 const cli_surface_cjs_1 = require("./cli-surface.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6542 io.cjs is a CommonJS module
+const ioMod = require("./io.cjs");
+const { ERROR_REASON } = ioMod;
 // ─── Types ────────────────────────────────────────────────────────────────────
 // Helper: extract string-only named arg value (value flags never return boolean).
 // A registry spec may declare a repeatable flag (a list), which no state verb uses: undefined, like a switch.
@@ -197,8 +200,26 @@ function routeStateCommand({ state, args, cwd, raw, error, ctx }) {
                 state.cmdStateSync(ctx, { verify: a['verify'] }, raw);
             },
             prune: () => {
-                const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['keep-recent'], booleanFlags: ['dry-run'], positionals: 2 }, error);
-                state.cmdStatePrune(ctx, { keepRecent: strArg(a, 'keep-recent') || '3', dryRun: a['dry-run'] === true }, raw);
+                const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['keep-recent'], nonEmptyFlags: ['keep-recent'], booleanFlags: ['dry-run'], positionals: 2 }, error);
+                // #6542: --keep-recent is a whole number >= 0 in ASCII digits (0 keeps no recent phase). Anything else,
+                // and a repeated flag, is a usage error; an absent flag keeps the default of 3. The rule has one owner,
+                // `state.parseKeepRecent`, which `cmdStatePrune` applies again for programmatic callers: its TypeError is
+                // reported here as a usage error before anything is read or written.
+                const keepRecent = strArg(a, 'keep-recent');
+                if (keepRecent !== null && keepRecent !== undefined) {
+                    if (args.slice(2).filter((t) => t === '--keep-recent').length > 1) {
+                        error('state prune: --keep-recent was given more than once', ERROR_REASON.USAGE);
+                        return;
+                    }
+                    try {
+                        state.parseKeepRecent(keepRecent);
+                    }
+                    catch (err) {
+                        error(err instanceof Error ? err.message : String(err), ERROR_REASON.USAGE);
+                        return;
+                    }
+                }
+                state.cmdStatePrune(ctx, { keepRecent: keepRecent ?? '3', dryRun: a['dry-run'] === true }, raw);
             },
             rebuild: () => {
                 const a = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { booleanFlags: ['dry-run', 'verbose'], positionals: 2 }, error);

@@ -25,8 +25,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.walkUpForPlanning = walkUpForPlanning;
 exports.parseGitConfig = parseGitConfig;
 exports.readGitLayout = readGitLayout;
+exports.probeGitTopLevel = probeGitTopLevel;
+exports.probeGitDirs = probeGitDirs;
 exports.resolveProjectContext = resolveProjectContext;
-exports.legacyDispatchCwd = legacyDispatchCwd;
 exports.requirePlanningArtifactPath = requirePlanningArtifactPath;
 exports.requireProjectContext = requireProjectContext;
 const node_fs_1 = __importDefault(require("node:fs"));
@@ -797,6 +798,17 @@ function readGitLayout(start) {
     }
     return null;
 }
+function probeOpts(dir, opts) {
+    return opts?.timeout === undefined ? { cwd: dir } : { cwd: dir, timeout: opts.timeout };
+}
+/** `git rev-parse --show-toplevel` in `dir`: the top level of the work tree that owns `dir`. */
+function probeGitTopLevel(dir, runner, opts) {
+    return runner([...(opts?.leading ?? []), 'rev-parse', ...(opts?.queries ?? []), '--show-toplevel'], probeOpts(dir, opts));
+}
+/** `git rev-parse --git-dir --git-common-dir` in `dir`: stdout is the two paths, one per line. */
+function probeGitDirs(dir, runner, opts) {
+    return runner([...(opts?.leading ?? []), 'rev-parse', '--git-dir', '--git-common-dir'], probeOpts(dir, opts));
+}
 function readGitFacts(start, execGit) {
     const run = (args) => {
         try {
@@ -912,26 +924,6 @@ function resolveProjectContext(startDir, opts = {}) {
         isLinkedWorktree,
         provenance,
     });
-}
-/**
- * Transitional cwd for SKIP_ROOT_RESOLUTION commands and the workstream
- * resolution input (Phase 2 deletes this as it migrates skip commands to named
- * fields). Equivalent to the retired `resolveMainWorktreeCwd` remap for
- * non-bare, non-submodule layouts; for bare-main and submodule layouts it uses
- * the first non-bare `git worktree list` entry (the old `dirname(git-common-dir)`
- * pointed at a non-checkout there). The remap: the start
- * directory when it owns `.planning/`; otherwise, inside a linked worktree,
- * that worktree's top level when it owns `.planning/`, else the main checkout;
- * outside a linked worktree the start directory unchanged.
- */
-function legacyDispatchCwd(ctx, startDir) {
-    if (node_fs_1.default.existsSync(node_path_1.default.join(startDir, '.planning')))
-        return startDir;
-    if (!ctx.isLinkedWorktree)
-        return startDir;
-    if (node_fs_1.default.existsSync(node_path_1.default.join(ctx.worktreeRoot, '.planning')))
-        return ctx.worktreeRoot;
-    return ctx.repoRoot;
 }
 /** `candidate` relative to `root` when it sits strictly inside it, else null. A child named `..x` is inside. */
 function relativeInside(root, candidate) {

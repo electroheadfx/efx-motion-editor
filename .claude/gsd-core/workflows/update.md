@@ -99,9 +99,9 @@ Exit.
 Determine the release channel from `$ARGUMENTS`. This selects which npm dist-tag the entire update flow targets — `latest` (stable) by default, or `next` (the RC channel established by ADR #660) when the user opts in with `--next`/`--rc`:
 
 ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17' || true
 $ARGUMENTS
-GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46
+GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17
 GSD_ARGS=${GSD_ARGS%$'\n'}
 case " $GSD_ARGS " in
   *" --next "*|*" --rc "*)

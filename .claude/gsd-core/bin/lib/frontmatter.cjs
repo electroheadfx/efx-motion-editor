@@ -37,6 +37,7 @@ const pattern_cjs_1 = require("./pattern.cjs");
 const unusableInputMod = require("./unusable-input.cjs");
 const { UNUSABLE_REASON, warnUnusableInput } = unusableInputMod;
 const js_yaml_cjs_1 = require("./vendor/js-yaml.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Parsing engine ───────────────────────────────────────────────────────────
 /**
  * Base js-yaml options for every parse in this module (ADR-3473 §8.1 §3.1/§3.3).
@@ -47,6 +48,19 @@ const js_yaml_cjs_1 = require("./vendor/js-yaml.cjs");
  * duplicate-keys.md` pins.
  */
 const YAML_LOAD_OPTS = Object.freeze({ schema: js_yaml_cjs_1.FAILSAFE_SCHEMA, json: true });
+const YAML_NULL_SCALAR_RE = /^(?:null|Null|NULL|~)$/;
+/**
+ * Single owner of the YAML Core Schema null-spelling predicate for decoded
+ * frontmatter scalars (#7010 / #5038, ADR-3180 Decision 1). `extractFrontmatter`
+ * parses under `FAILSAFE_SCHEMA`, so YAML null scalars arrive as literal
+ * strings; callers that treat YAML null spellings (`null`, `Null`, `NULL`, `~`)
+ * as absent (`stateFieldValue` in `state-document.cts` and
+ * `classifyMilestoneScalar` in `roadmap-parser.cts`) ask here so the two sets
+ * cannot drift.
+ */
+function isYamlNullScalar(value) {
+    return YAML_NULL_SCALAR_RE.test(value.trim());
+}
 /**
  * How many parsed keys an unterminated region must yield before it is reported as a
  * truncated frontmatter rather than left alone as ordinary Markdown. See the rationale on
@@ -1053,6 +1067,36 @@ function nestedScalar(value) {
     const sv = String(value);
     return sv.includes(':') || sv.includes('#') || scalarNeedsDoubleQuoting(sv) || generalScalarNeedsNumericQuoting(sv) ? `"${escapeDoubleQuotedScalar(sv)}"` : sv;
 }
+/**
+ * #6174: a mapping at depth four or deeper, written the way the depth-three
+ * branch of `reconstructFrontmatter` writes its values (block sequences,
+ * `nestedScalar` scalars), one indentation step per level. Comments are not
+ * re-emitted below depth three.
+ */
+function emitDeepMapping(obj, indent, lines) {
+    const pad = ' '.repeat(indent);
+    for (const [key, value] of Object.entries(obj)) {
+        if (value === null || value === undefined)
+            continue;
+        if (Array.isArray(value)) {
+            if (value.length === 0) {
+                lines.push(`${pad}${key}: []`);
+            }
+            else {
+                lines.push(`${pad}${key}:`);
+                for (const item of value)
+                    lines.push(`${pad}  - ${blockSequenceItem(item)}`);
+            }
+        }
+        else if (typeof value === 'object') {
+            lines.push(`${pad}${key}:`);
+            emitDeepMapping(value, indent + 2, lines);
+        }
+        else {
+            lines.push(`${pad}${key}: ${nestedScalar(value)}`);
+        }
+    }
+}
 function reconstructFrontmatter(obj) {
     const lines = [];
     // #3257: read the full-line-comment channel (set by parseGuardedYamlRegion when comments
@@ -1132,6 +1176,12 @@ function reconstructFrontmatter(obj) {
                                     lines.push(`      - ${blockSequenceItem(item)}`);
                                 }
                             }
+                        }
+                        else if (typeof subsubval === 'object') {
+                            // #6174: a mapping nested deeper than three levels was written as
+                            // `String(object)` ("[object Object]"); write it out in full.
+                            lines.push(`    ${subsubkey}:${deepInline}`);
+                            emitDeepMapping(subsubval, 6, lines);
                         }
                         else {
                             lines.push(`    ${subsubkey}: ${nestedScalar(subsubval)}${deepInline}`);
@@ -1473,7 +1523,9 @@ function stripFrontmatter(content, opts = {}) {
     }
     return result;
 }
-function cmdFrontmatterGet(cwd, filePath, field, raw) {
+function cmdFrontmatterGet(ctx, filePath, field, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFrontmatterGet');
+    const cwd = ctx.projectRoot;
     if (!filePath) {
         error('file path required');
     }
@@ -1547,7 +1599,41 @@ function spliceOrReportRefusal(content, fm, filePath, raw) {
         return null;
     }
 }
-function cmdFrontmatterSet(cwd, filePath, field, value, raw) {
+/**
+ * #6278: `--field` names one literal top-level key (docs/CLI-TOOLS.md: `--field key`); a dot is
+ * not a path separator. A dotted name whose prefix is an existing map (`progress.percent` beside
+ * `progress:`) almost always means the caller wanted the nested sub-key, and writing it literally
+ * added a sibling `progress.percent` key, left the nested value unchanged and reported success.
+ * Such a name is refused as `{ error, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field }` and
+ * nothing is written. A key of that exact spelling that already exists stays settable: a document
+ * may legitimately hold both a map `a` and a top-level `a.b` (found while implementing #5105).
+ * Prefixes are read from `after`, the document the command would write (for `merge`, every
+ * `--data` key applied, so a map the same `--data` adds counts); the exact-spelling exemption
+ * reads `before`, the document as read. `surface` names the command and flag in the message.
+ */
+const FRONTMATTER_DOTTED_FIELD_OVER_MAP = 'FRONTMATTER_DOTTED_FIELD_OVER_MAP';
+function dottedFieldOverMapError(before, field, surface, after = before) {
+    if (Object.prototype.hasOwnProperty.call(before, field))
+        return null;
+    for (let dot = field.indexOf('.'); dot !== -1; dot = field.indexOf('.', dot + 1)) {
+        const prefix = field.slice(0, dot);
+        if (!prefix || !Object.prototype.hasOwnProperty.call(after, prefix))
+            continue;
+        const existing = after[prefix];
+        if (existing === null || typeof existing !== 'object' || Array.isArray(existing))
+            continue;
+        const flag = surface === 'set' ? '--field' : 'a --data key';
+        const wholeMap = surface === 'set' ? `--field ${prefix} --value '{...}'` : `--data '{${JSON.stringify(prefix)}:{...}}'`;
+        return `frontmatter ${surface} refused — "${field}" is not an existing key, and "${prefix}" is a map: ` +
+            `${flag} names one top-level key, so this would add a separate "${field}" key beside the ` +
+            `"${prefix}" map, not a value inside it. To change a value inside "${prefix}", set the whole map: ` +
+            `${wholeMap}.`;
+    }
+    return null;
+}
+function cmdFrontmatterSet(ctx, filePath, field, value, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFrontmatterSet');
+    const cwd = ctx.projectRoot;
     if (!filePath || !field || value === undefined) {
         error('file, field, and value required');
     }
@@ -1571,6 +1657,11 @@ function cmdFrontmatterSet(cwd, filePath, field, value, raw) {
     }
     catch {
         parsedValue = value;
+    }
+    const dottedErr = dottedFieldOverMapError(fm, field, 'set');
+    if (dottedErr) {
+        output({ error: dottedErr, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field }, raw, undefined);
+        return;
     }
     // #1660 (broadened): a lossy object-list field being genuinely CHANGED must fail closed
     // before it is regenerated, not just when the regenerated result happens to be byte-identical
@@ -1680,7 +1771,9 @@ function objectListFieldWouldLoseData(content, field, newValue) {
         `the frontmatter writer (its structure would be flattened and data, such as a nested object-list ` +
         `field, silently dropped). Edit the file directly instead of using frontmatter set/merge.`;
 }
-function cmdFrontmatterMerge(cwd, filePath, data, raw) {
+function cmdFrontmatterMerge(ctx, filePath, data, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFrontmatterMerge');
+    const cwd = ctx.projectRoot;
     if (!filePath || !data) {
         error('file and data required');
     }
@@ -1712,7 +1805,18 @@ function cmdFrontmatterMerge(cwd, filePath, data, raw) {
     // #1660 parity with `cmdFrontmatterSet`: a merged key that would flatten a lossy object-list
     // field is refused before anything is written, reported in set's `{ error, field }` shape
     // (found while implementing #5105).
+    // #6278: the document this merge would write, so a dotted key is checked against a map the
+    // same `--data` adds as well as one the file already holds, whatever the key order.
+    const merged = Object.assign(Object.create(null), fm);
+    for (const [key, value] of Object.entries(mergeData))
+        setOwnField(merged, key, value);
     for (const [key, value] of Object.entries(mergeData)) {
+        // #6278 parity with `cmdFrontmatterSet`: a dotted key over a map is refused too.
+        const dottedErr = dottedFieldOverMapError(fm, key, 'merge', merged);
+        if (dottedErr) {
+            output({ error: dottedErr, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field: key }, raw, undefined);
+            return;
+        }
         const lossyErr = objectListFieldWouldLoseData(content, key, value);
         if (lossyErr) {
             output({ error: lossyErr, field: key }, raw, undefined);
@@ -1727,7 +1831,9 @@ function cmdFrontmatterMerge(cwd, filePath, data, raw) {
     (0, shell_command_projection_cjs_1.platformWriteSync)(fullPath, newContent);
     output({ merged: true, fields: Object.keys(mergeData) }, raw, 'true');
 }
-function cmdFrontmatterValidate(cwd, filePath, schemaName, raw) {
+function cmdFrontmatterValidate(ctx, filePath, schemaName, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFrontmatterValidate');
+    const cwd = ctx.projectRoot;
     if (!filePath || !schemaName) {
         error('file and schema required');
     }
@@ -1814,6 +1920,10 @@ module.exports = {
     get SPLICE_PARSE_BUDGET_CHARS() { return spliceModule().SPLICE_PARSE_BUDGET_CHARS; },
     stripFrontmatter,
     noOpObjectListSetError,
+    // #6278: the refusal code set/merge report for a dotted field over a map, and the pure check
+    // behind it, so tests read the one owner of both.
+    FRONTMATTER_DOTTED_FIELD_OVER_MAP,
+    dottedFieldOverMapError,
     parseMustHavesBlock,
     // #3850: an array key's entries as parsed OBJECTS, for a caller that must
     // branch on an entry's `status:`/`resolution:` rather than print it. Off the
@@ -1847,6 +1957,8 @@ module.exports = {
     // The closed block for a writer (`bom + block + rest === content`), composing
     // `frontmatterRegion` — `uat.cts` locates its `updated:` edits through it.
     frontmatterBlock,
+    // #7010 / #5038: single owner of YAML Core Schema null-scalar classification under FAILSAFE_SCHEMA.
+    isYamlNullScalar,
     // #5105: the reader internals the writer (`frontmatter-splice.cts`) builds on. Not public
     // API — one bag, so the reader's public surface does not grow by eight names.
     spliceSeam: Object.freeze({

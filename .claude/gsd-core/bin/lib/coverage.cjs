@@ -425,7 +425,9 @@ function classifyContent(content, summaryFile) {
     };
 }
 // ─── CLI command ────────────────────────────────────────────────────────────
-function cmdClassify(cwd, options = {}, raw) {
+function cmdClassify(ctx, options = {}, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdClassify');
+    const cwd = ctx.projectRoot;
     const filePath = options.summary || options.file;
     if (!filePath) {
         error('SUMMARY file required: use uat classify-coverage --summary <path>');

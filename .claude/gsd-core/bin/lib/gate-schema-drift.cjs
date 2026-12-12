@@ -34,6 +34,7 @@ const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 const planningWorkspace = require("./planning-workspace.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-document.cjs is an export= CommonJS module
 const planDocumentMod = require("./plan-document.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { planningDir } = planningWorkspace;
 const { parsePlanDocument } = planDocumentMod;
 /**
@@ -49,8 +50,8 @@ function schemaDriftUnreadable(message, detail) {
         message,
     });
 }
-function runSchemaDriftGate(cwd, phaseArg, skipFlag) {
-    const pDir = planningDir(cwd);
+function runSchemaDriftGate(ctx, phaseArg, skipFlag) {
+    const pDir = planningDir(ctx);
     const phasesDir = node_path_1.default.join(pDir, 'phases');
     // An ABSENT phases directory is the documented "nothing to check" (`none`); one that cannot be
     // examined (an EACCES on a parent — `fs.existsSync` said `false` for it) is `unreadable`.
@@ -68,7 +69,7 @@ function runSchemaDriftGate(cwd, phaseArg, skipFlag) {
     // matching "11-expansion"), making the drift gate inspect the wrong phase.
     // This shares the one selection rule with find-phase / verify
     // phase-completeness rather than restating it. (#1571, #2528)
-    const phaseDir = (0, gate_phase_context_cjs_1.resolvePhaseDirByToken)(cwd, phasesDir, phaseArg);
+    const phaseDir = (0, gate_phase_context_cjs_1.resolvePhaseDirByToken)(ctx, phasesDir, phaseArg);
     if (!phaseDir) {
         // An unresolvable phase is "could not look" (#5170): there is no phase directory to evaluate.
         return schemaDriftUnreadable(`Phase directory not found: ${phaseArg}`);
@@ -123,7 +124,7 @@ function runSchemaDriftGate(cwd, phaseArg, skipFlag) {
     }
     // #5164: the phase's own commits from the evaluation-scope resolver (ADR-5057 §4) — the former
     // `git log --all -50` let a commit on ANY branch, from ANY phase, put a schema push in the log.
-    const phaseScope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(cwd, { kind: 'phase', phase: phaseArg, phaseDir }, { includeFiles: false });
+    const phaseScope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(ctx, { kind: 'phase', phase: phaseArg, phaseDir }, { includeFiles: false });
     if (phaseScope.commits.length > 0) {
         // Subjects only, as the `git log --oneline` it replaces: a quoted push command in a commit BODY must not change the verdict.
         executionLog += '\n' + phaseScope.commits.map((c) => `${c.sha.slice(0, 7)} ${c.subject}`).join('\n');
@@ -147,6 +148,8 @@ function runSchemaDriftGate(cwd, phaseArg, skipFlag) {
     });
 }
 function evaluateSchemaDriftGate(input) {
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateSchemaDriftGate');
+    const ctx = input.ctx;
     const phaseArg = input.args[0] || '';
     if (!phaseArg) {
         // UNKNOWN: the pre-move `error('Usage…')` named no reason, and the reason is observable (#5219).
@@ -155,7 +158,7 @@ function evaluateSchemaDriftGate(input) {
     const skipFlag = input.env?.['GSD_SKIP_SCHEMA_CHECK'] === 'true';
     // Non-blocking contract: a throw anywhere yields a non-blocking payload, never a crash.
     try {
-        return runSchemaDriftGate(input.projectDir, phaseArg, skipFlag);
+        return runSchemaDriftGate(ctx, phaseArg, skipFlag);
     }
     catch (err) {
         // #5170: a gate that threw did not evaluate drift. The payload stays non-blocking (the contract

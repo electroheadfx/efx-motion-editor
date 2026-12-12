@@ -67,7 +67,7 @@ function parseJsonArg(raw, label) {
     return { ok: true, value: parsed.value };
 }
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatchDispatch, _readStdin }) {
+function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatchDispatch, _readStdin, ctx }) {
     const qb = _quickBatch ?? quickBatch;
     const dispatch = _quickBatchDispatch ?? quickBatchDispatch;
     /** Forward a `Result<T>` from either module straight to output()/error(). */
@@ -107,7 +107,7 @@ function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatc
                 if (!filePath) {
                     return makeInvalidArgs('--file', 'Usage: gsd-tools quick-batch create --file <path> [--base-revision <sha>] [--options <json>]', ERROR_REASON.USAGE);
                 }
-                const parsed = qb.parseTaskListFromFile(cwd, filePath);
+                const parsed = qb.parseTaskListFromFile(ctx, filePath);
                 if (!parsed.ok) {
                     return makeInvalidArgs('--file', parsed.reason ?? 'unable to parse task list', ERROR_REASON.USAGE);
                 }
@@ -129,7 +129,7 @@ function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatc
                     batchOptions = optResult.value;
                 }
                 const items = (parsed.value ?? []).map((it) => ({ description: it.description }));
-                emit(qb.createBatch(cwd, items, { baseRevision, batchOptions }));
+                emit(qb.createBatch(ctx, items, { baseRevision, batchOptions }));
             },
             // `quick-batch update --batch <id> [--updates <json>] [--head-revision <sha>]`
             // `--head-revision` records the HEAD the batch itself left behind (#6203);
@@ -150,8 +150,8 @@ function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatc
                     updates = updatesResult.value;
                 }
                 emit(headRevision !== undefined
-                    ? qb.updateBatchItems(cwd, batchId, updates, { headRevision })
-                    : qb.updateBatchItems(cwd, batchId, updates));
+                    ? qb.updateBatchItems(ctx, batchId, updates, { headRevision })
+                    : qb.updateBatchItems(ctx, batchId, updates));
             },
             // `quick-batch resume --batch <id> [--current-base-revision <sha>]`
             resume: () => {
@@ -160,7 +160,7 @@ function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatc
                     return makeInvalidArgs('--batch', 'Usage: gsd-tools quick-batch resume --batch <id> [--current-base-revision <sha>]', ERROR_REASON.USAGE);
                 }
                 const currentBaseRevision = argValue(args, '--current-base-revision');
-                emit(qb.resumeBatch(cwd, batchId, currentBaseRevision !== undefined ? { currentBaseRevision } : {}));
+                emit(qb.resumeBatch(ctx, batchId, currentBaseRevision !== undefined ? { currentBaseRevision } : {}));
             },
             // `quick-batch complete --batch <id> --quick-id <id> --description <t> --date <d> --commit <sha> [--directory <dir>]`
             complete: () => {
@@ -173,7 +173,7 @@ function routeQuickBatchCommand({ args, cwd, raw, error, _quickBatch, _quickBatc
                     return makeInvalidArgs('--batch/--quick-id/--description/--date/--commit', 'Usage: gsd-tools quick-batch complete --batch <id> --quick-id <id> --description <t> --date <d> --commit <sha> [--directory <dir>]', ERROR_REASON.USAGE);
                 }
                 const directory = argValue(args, '--directory');
-                emit(qb.completeQuickItem(cwd, batchId, quickId, { description, date, commit, directory }));
+                emit(qb.completeQuickItem(ctx, batchId, quickId, { description, date, commit, directory }));
             },
             // `quick-batch effective-concurrency --jobs <auto|N> --task-count <N> --capacity <N> --isolation <str> [--mutating]`
             'effective-concurrency': () => {

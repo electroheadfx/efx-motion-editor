@@ -100,7 +100,9 @@ void schema_detect_cjs_1.detectSchemaFiles;
  *   Callers that do not surface `commits_exist` should pass `false` so this
  *   stays a pure-filesystem check with no subprocess cost.
  */
-function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
+function verifySummaryCore(ctx, summaryPath, checkFileCount, opts) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'verifySummaryCore');
+    const cwd = ctx.projectRoot;
     // #5859: init emits absolute paths (#2376); resolve keeps a relative path cwd-anchored.
     const fullPath = node_path_1.default.resolve(cwd, summaryPath);
     const checkCount = checkFileCount || 2;
@@ -138,6 +140,14 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
     const isProbableProjectFile = (candidate) => {
         // Only repo-relative paths — a bare filename is too ambiguous to locate.
         if (!candidate.includes('/'))
+            return false;
+        // Home-relative (`~/.gitconfig`, `~user/x`) and variable-prefixed (`$HOME/x`,
+        // `${HOME}/x`, `$XDG_CONFIG_HOME/x`) paths name a place outside the project.
+        // Node expands neither `~` nor `$VAR`, so the containment guard below would
+        // resolve them to `<project>/~/...` and probe a file that was never claimed
+        // there (#7024). Skip them like an absolute path outside the project; expanding
+        // them would turn this advisory into a probe outside the project.
+        if (candidate.startsWith('~') || candidate.startsWith('$'))
             return false;
         // URLs, protocol-relative links, and any other scheme.
         if (candidate.startsWith('http') || candidate.startsWith('//'))
@@ -201,8 +211,7 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
     for (const pattern of patterns) {
         let m;
         while ((m = pattern.exec(content)) !== null) {
-            const filePath = m[1];
-            if (!filePath || !isProbableProjectFile(filePath))
+            if (!m[1])
                 continue;
             // #2844: skip a backticked path on a future/conditional line — it names a
             // deliverable this phase did NOT produce, so probing it is a false positive.
@@ -211,7 +220,24 @@ function verifySummaryCore(cwd, summaryPath, checkFileCount, opts) {
             const line = content.slice(lineStart, lineEnd === -1 ? undefined : lineEnd);
             if (isFutureMention(line))
                 continue;
-            mentionedFiles.add(filePath);
+            // #6233: one backtick span may name several paths (`src/a.py src/b.py`). Probe
+            // each whitespace-separated token as its own candidate, never the joined string
+            // (which can never exist). A token must end in a file extension (the capture's own
+            // contract), so a shell-ish span (`cd src/foo && node x.cjs`) adds no directory or
+            // operator candidates. Trailing `,`/`;` from a list written inside one span is dropped.
+            // When no token qualifies, the span is probed whole, as before: a single path whose
+            // directory or file name contains a space (`docs/My Notes.md`) must keep being checked.
+            const tokens = m[1]
+                .split(/\s+/)
+                .map((token) => token.replace(/[,;]+$/, ''))
+                .filter((token) => /\.[a-zA-Z]+$/.test(token) && isProbableProjectFile(token));
+            if (tokens.length === 0) {
+                if (isProbableProjectFile(m[1]))
+                    mentionedFiles.add(m[1]);
+                continue;
+            }
+            for (const token of tokens)
+                mentionedFiles.add(token);
         }
     }
     const filesToCheck = Array.from(mentionedFiles).slice(0, checkCount);
@@ -267,7 +293,7 @@ function cmdVerifySummary(ctx, summaryPath, checkFileCount, raw) {
     if (!summaryPath) {
         error('summary-path required');
     }
-    const result = verifySummaryCore(ctx.projectRoot, summaryPath, checkFileCount, { worktreeRoot: ctx.worktreeRoot });
+    const result = verifySummaryCore(ctx, summaryPath, checkFileCount, { worktreeRoot: ctx.worktreeRoot });
     output(result, raw, result.passed ? 'passed' : 'failed');
 }
 /**
@@ -337,6 +363,237 @@ function splitShellSegments(line) {
     }
     segments.push(current.trim());
     return segments.filter((s) => s !== '');
+}
+/**
+ * Split shell text at top-level `sep` — `;` for commands, `|` for pipeline
+ * stages (`|&` included) — QUOTE-AWARE like splitShellSegments. A separator
+ * inside a quoted literal, a command or process substitution (`$( … )`,
+ * `<( … )`, `>( … )`) or a backtick span belongs to a nested command and is
+ * not a boundary. A bare `( … )` group is not nested — its pipeline's status
+ * is the group's own — but open groups are counted for the caller. Each piece
+ * carries the nesting it starts in and the lowest group depth it reaches, and
+ * `nest` is advanced to the end of the text: splitShellSegments cuts at a `&&` inside a substitution, so the caller
+ * carries `nest` into the next segment of the same line. An unquoted `||`
+ * never reaches here.
+ */
+function splitTopLevel(text, sep, nest) {
+    const pieces = [];
+    let current = '';
+    let start = { ...nest };
+    let low = nest.group;
+    let quote = null;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quote === "'") {
+            if (ch === "'")
+                quote = null;
+            current += ch;
+            continue;
+        }
+        if (quote === '"') {
+            if (ch === '\\') {
+                current += ch + (text[i + 1] ?? '');
+                i++;
+                continue;
+            }
+            if (ch === '"')
+                quote = null;
+            current += ch;
+            continue;
+        }
+        if (ch === '\\') {
+            current += ch + (text[i + 1] ?? '');
+            i++;
+            continue;
+        }
+        if (ch === "'" || ch === '"') {
+            quote = ch;
+            current += ch;
+            continue;
+        }
+        if (ch === '\u0060')
+            nest.backtick = !nest.backtick;
+        else if (ch === '(' && (nest.depth > 0 || /[$<>]/.test(text[i - 1] ?? '')))
+            nest.depth++;
+        else if (ch === '(')
+            nest.group++;
+        else if (ch === ')' && nest.depth > 0)
+            nest.depth--;
+        else if (ch === ')' && nest.group > 0) {
+            nest.group--;
+            low = Math.min(low, nest.group);
+        }
+        else if (ch === sep && nest.depth === 0 && !nest.backtick) {
+            pieces.push({ text: current.trim(), nest: start, low });
+            current = '';
+            if (sep === '|' && text[i + 1] === '&')
+                i++;
+            start = { depth: 0, backtick: false, group: nest.group };
+            low = nest.group;
+            continue;
+        }
+        current += ch;
+    }
+    pieces.push({ text: current.trim(), nest: start, low });
+    return pieces;
+}
+/**
+ * Drop an unquoted `#` comment from one shell line: a `#` at the start of the
+ * line, or after whitespace or `;`.
+ */
+function stripShellComment(line) {
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote !== null) {
+            if (quote === '"' && ch === '\\')
+                i++;
+            else if (ch === quote)
+                quote = null;
+            continue;
+        }
+        if (ch === '\\')
+            i++;
+        else if (ch === "'" || ch === '"')
+            quote = ch;
+        else if (ch === '#' && (i === 0 || /[\s;]/.test(line[i - 1])))
+            return line.slice(0, i);
+    }
+    return line;
+}
+/**
+ * The program one pipeline stage runs: past a leading `(` or `{`, any
+ * `NAME=value` assignments and an `env` / `command` prefix; without a leading
+ * backslash or quote, and without its directory.
+ */
+function pipelineStageCommand(stage) {
+    const words = stage.replace(/^[\s({]+/, '').split(/\s+/);
+    let i = 0;
+    while (i < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || words[i] === 'env' || words[i] === 'command'))
+        i++;
+    const word = (words[i] ?? '').replace(/^[\\'"]+/, '').replace(/[^A-Za-z0-9_.\/+-].*$/, '');
+    return word.slice(word.lastIndexOf('/') + 1);
+}
+/**
+ * Whether one command's text switches `pipefail` on (true) or off (false),
+ * else null: `set -o pipefail` and its `-eo` / `-euo` / `-o errexit -o
+ * pipefail` spellings, `set +o pipefail`, and `shopt -so` / `shopt -uo
+ * pipefail`.
+ */
+function pipefailSwitch(command) {
+    const program = pipelineStageCommand(command);
+    if (program === 'set') {
+        let on = null;
+        for (const m of command.matchAll(/(?:^|\s)([-+])[A-Za-z]*o\s+pipefail\b/g))
+            on = m[1] === '-';
+        return on;
+    }
+    if (program === 'shopt') {
+        if (!/\spipefail\b/.test(command) || !/\s-[A-Za-z]*o/.test(command))
+            return null;
+        if (/\s-[A-Za-z]*s/.test(command))
+            return true;
+        return /\s-[A-Za-z]*u/.test(command) ? false : null;
+    }
+    return null;
+}
+// The programs whose status replaces the gating command's.
+const PIPED_GATE_FILTERS = new Set(['tail', 'head', 'grep']);
+// Text filters. A `grep` fed by these alone is not flagged: they are the
+// shapes of the #429 `grep -v '^#' | grep -c token` recipe and of the #968
+// region-scoped gate (`sed -n … | grep`, `awk … | grep`; `cat` / `tac` are the
+// file-wide producers that scanner names).
+const TEXT_FILTER_PRODUCERS = new Set(['grep', 'sed', 'awk', 'cat', 'tac']);
+// bash's per-stage status array.
+const PIPESTATUS_READ_RE = /\$\{?PIPESTATUS\b/;
+// The existing R4 `git` shape, which keeps its own message.
+// allow-adhoc-markdown: shell pipeline stage boundary, not a table cell (#4024)
+const GIT_PIPELINE_RE = /\bgit\s+[a-z][^\n|]*\|(?!\|)/;
+/**
+ * Whether an `<automated>` body pipes a gating command into `tail`, `head` or
+ * `grep` with nothing written to keep that command's status (#6602). The body
+ * is read as text, command by command: a `#` comment is dropped, a line ending
+ * in `|` continues on the next, and `&&`, `||` and `;` separate commands. A
+ * pipeline is flagged when its last stage runs one of the three programs,
+ * unless
+ *   - an earlier command of the same body is a `pipefail` switch, and the
+ *     latest one turns it on (inside a `( … )` group, until it closes), or
+ *   - the next command, in the same group, has bash's `$PIPESTATUS` in it, or
+ *   - the last stage is `grep` and every stage feeding it is a text filter
+ *     (a leading `!` on the pipeline aside).
+ * Nothing is executed and control flow is not followed: a switch written
+ * after `&&` or `||` counts like any other.
+ */
+function hasPipedGate(automated) {
+    // Shapes the split reads as text include:
+    //   - a leading `if`, `then`, `while` or `do` stays in the first stage
+    //     (`if grep -v '^#' f | grep -q x; then :; fi` warns);
+    //   - a `time`, `sudo`, `nice` or `timeout N` before the last stage's
+    //     program is read as the program, and so is the `-i` of `env -i`
+    //     (`npm test | sudo tail -5` is quiet);
+    //   - `echo "$x" | grep -q y` and `printf … | grep -q y` warn (the allow
+    //     marker exits them);
+    //   - on one line, a pipeline inside `$( … )`, backticks or a quoted
+    //     `sh -c '…'` body is not judged (`out=$(pytest -x | tail -5)` is quiet);
+    //   - a `;` inside a last-stage `( … )` group ends the pipeline there
+    //     (`npm test | (cat; tail -5)` is quiet).
+    const commands = [];
+    let pending = '';
+    let group = 0; // a `( … )` group can span lines
+    for (const raw of automated.split('\n')) {
+        const line = pending + stripShellComment(raw);
+        const trimmed = line.trimEnd();
+        if (trimmed.endsWith('|') || trimmed.endsWith('|&')) {
+            pending = trimmed + ' ';
+            continue;
+        }
+        pending = '';
+        const nest = { depth: 0, backtick: false, group };
+        for (const seg of splitShellSegments(line)) {
+            for (const piece of splitTopLevel(seg, ';', nest)) {
+                if (piece.text !== '')
+                    commands.push(piece);
+            }
+        }
+        group = nest.group;
+    }
+    // `pipefail` at each depth of open `( … )` groups: a group starts with the
+    // setting of the group around it, and loses its own when it closes.
+    const pipefail = [false];
+    for (let i = 0; i < commands.length; i++) {
+        const { text, nest, low } = commands[i];
+        pipefail.length = Math.min(pipefail.length, nest.group + 1);
+        const pieces = splitTopLevel(text, '|', { ...nest });
+        const stages = pieces.map((piece) => piece.text);
+        const last = pieces[pieces.length - 1];
+        const filter = pipelineStageCommand(stages[stages.length - 1]);
+        if (stages.length >= 2 && PIPED_GATE_FILTERS.has(filter) && !GIT_PIPELINE_RE.test(text)) {
+            const feeding = stages.slice(0, -1);
+            feeding[0] = feeding[0].replace(/^([\s({]*)!\s+/, '$1');
+            const textOnly = filter === 'grep' &&
+                feeding.every((stage) => TEXT_FILTER_PRODUCERS.has(pipelineStageCommand(stage)));
+            // `$PIPESTATUS` is this pipeline's only while the group it ran in is open.
+            const statusRead = i + 1 < commands.length && last.low >= last.nest.group &&
+                PIPESTATUS_READ_RE.test(commands[i + 1].text);
+            // The setting where the last stage starts, from a group that stayed open
+            // since the command began (a group closed in between drops its own).
+            const reach = Math.min(last.nest.group, ...pieces.slice(0, -1).map((piece) => piece.low));
+            const pipefailOn = pipefail[Math.min(reach, pipefail.length - 1)];
+            if (!textOnly && !pipefailOn && !statusRead)
+                return true;
+        }
+        pipefail.length = Math.min(pipefail.length, low + 1);
+        // Only a command on its own is read as a switch. It holds at its depth: the
+        // groups open where it starts, plus each `(` it opens before its program.
+        const turned = stages.length === 1 ? pipefailSwitch(text) : null;
+        if (turned !== null) {
+            const depth = nest.group + ((/^[\s({]*/.exec(text) ?? [''])[0].match(/\(/g) ?? []).length;
+            while (pipefail.length <= depth)
+                pipefail.push(pipefail[pipefail.length - 1]);
+            pipefail[depth] = turned;
+        }
+    }
+    return false;
 }
 /**
  * The status-test alternation of a negated grep gate (`grep -q 'LIT' f; test $? -ne 0`): the one
@@ -781,6 +1038,9 @@ function scanFileWideNegativeGateConflict(content) {
  *   R4 (warn)  a fallible command (`git …`) in a non-final pipeline stage — the
  *       pipeline reports the LAST stage's status, so the failure is swallowed.
  *       Warn-only: the shape is ambiguous unless the criterion reads the status.
+ *       #6602: in `<automated>`, also a command piped into `tail`, `head` or
+ *       `grep` (hasPipedGate) — quiet when `pipefail` is on, when the next
+ *       command reads bash's `PIPESTATUS`, or when the `grep` is the assertion.
  *   R5 (error) `wc` output compared by string equality (`… | wc -l | grep -x 0`)
  *       — BSD `wc` pads its output, so the comparison never matches.
  *   R6 (error) `git diff`/`git log` with a relative `HEAD~N` anchor — it names
@@ -801,7 +1061,7 @@ function scanQuantitativeCriteria(content) {
     const zones = [];
     for (const tag of ['acceptance_criteria', 'automated', 'verify']) {
         for (const block of (0, markdown_sectionizer_cjs_1.extractTaggedBlocks)(content || '', tag)) {
-            zones.push({ text: block, prose: tag === 'acceptance_criteria' });
+            zones.push({ text: block, prose: tag === 'acceptance_criteria', automated: tag === 'automated' });
         }
     }
     if (zones.length === 0)
@@ -938,8 +1198,72 @@ function scanQuantitativeCriteria(content) {
                 }
             }
         }
+        // R4 (#6602) — a gating command piped into `tail`, `head` or `grep`: the
+        // check reports that program's status. Judged in `<automated>` only (a
+        // prose criterion is read, not run for its status).
+        if (zone.automated && hasPipedGate(text)) {
+            record(warnings, 'R4', '[plan-criteria R4] A gating command piped into `tail`, `head` or `grep` reports that program\'s ' +
+                'status, so a failing command reads as clean. Capture the output first and filter the capture ' +
+                '(`out=$(cmd) && tail -n 20 <<<"$out"`; bash or zsh), or, where the filter only trims output, run ' +
+                'the command unpiped and have it print less. `set -o pipefail` before the pipeline also makes a failing ' +
+                'command fail the check when the last stage reads all of its input (`tail`, `grep -c`). This warning ' +
+                'is not raised once `pipefail` is on, but with `head`, `grep -q` or `grep -m`, which stop reading ' +
+                'early, a passing command can exit 141, and under `!` a failing one can pass.', seenWarn);
+        }
     }
     return { errors, warnings };
+}
+const TASK_CHILD_TAG_SET = new Set([
+    'name',
+    'files',
+    'read_first',
+    'action',
+    'acceptance_criteria',
+    'verify',
+    'automated',
+    'fails_when',
+    'done',
+    'what-built',
+    'how-to-verify',
+    'decision',
+    'options',
+    'instructions',
+    'verification',
+    'resume-signal',
+]);
+const TASK_CHILD_TAG_RE = /<(\/?)([a-z][a-z0-9_-]*)(?:\s[^>]{0,1000})?>/g;
+function findUnbalancedTaskChildTags(body) {
+    const fenced = (0, markdown_sectionizer_cjs_1.stripFencedCode)(body);
+    const noFences = fenced.unterminatedFence ? body : fenced.text;
+    const stripped = (0, markdown_sectionizer_cjs_1.stripInlineCode)(noFences);
+    const depth = new Map();
+    const unbalanced = new Set();
+    TASK_CHILD_TAG_RE.lastIndex = 0;
+    let match;
+    while ((match = TASK_CHILD_TAG_RE.exec(stripped)) !== null) {
+        const [full, slash, tag] = match;
+        if (!TASK_CHILD_TAG_SET.has(tag))
+            continue;
+        if (slash === '' && full.endsWith('/>'))
+            continue;
+        if (slash === '/') {
+            const prev = depth.get(tag) ?? 0;
+            if (prev <= 0) {
+                unbalanced.add(tag);
+            }
+            else {
+                depth.set(tag, prev - 1);
+            }
+        }
+        else {
+            depth.set(tag, (depth.get(tag) ?? 0) + 1);
+        }
+    }
+    for (const [tag, count] of depth.entries()) {
+        if (count !== 0)
+            unbalanced.add(tag);
+    }
+    return [...unbalanced];
 }
 /**
  * Single pass over `<task ...>…</task>` blocks. The body pattern is
@@ -1003,6 +1327,7 @@ function extractPlanTaskInfos(content) {
             hasInstructions: /<instructions[\s>]/.test(body),
             hasVerification: /<verification[\s>]/.test(body),
             hasResumeSignal: /<resume-signal[\s>]/.test(body),
+            unbalancedTags: findUnbalancedTaskChildTags(body),
         });
         // Guard against zero-length matches looping forever.
         if (match.index === PLAN_TASK_BLOCK_RE.lastIndex) {
@@ -1065,6 +1390,9 @@ function validatePlanTaskStructure(task) {
     const taskName = task.hasName ? task.name : 'unnamed';
     if (!task.hasName) {
         errors.push('Task missing <name> element');
+    }
+    for (const tag of task.unbalancedTags) {
+        errors.push(`Task '${taskName}' has unbalanced <${tag}> tag`);
     }
     if (isCheckpointType(task.type)) {
         if (!task.hasResumeSignal) {
@@ -1356,11 +1684,14 @@ function cmdVerifyPlanStructure(ctx, filePath, raw, opts = {}) {
         }),
     }), 'status', raw, errors.length === 0 ? 'valid' : 'invalid');
 }
-function cmdVerifyPhaseCompleteness(cwd, phase, raw) {
+function cmdVerifyPhaseCompleteness(ctx, phase, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifyPhaseCompleteness');
+    const cwd = ctx.projectRoot;
     if (!phase) {
         error('phase required');
     }
-    const phaseInfoRaw = findPhaseInternal(cwd, phase, undefined, phaseDirectoryOptions(cwd));
+    const rootCtx = ctx;
+    const phaseInfoRaw = findPhaseInternal(rootCtx, phase, undefined, phaseDirectoryOptions(rootCtx));
     if (!phaseInfoRaw || !phaseInfoRaw['found']) {
         // An unresolvable phase is "could not look" (#5170): there is no phase to evaluate.
         emitVerbVerdict((0, gate_verdict_cjs_1.gateUnreadable)(false, { error: 'Phase not found', phase }), 'status', raw);
@@ -1411,7 +1742,9 @@ function cmdVerifyPhaseCompleteness(cwd, phase, raw) {
 function stripLineSuffix(ref) {
     return ref.replace(/:\d+(?:-\d+)?$/, '');
 }
-function cmdVerifyReferences(cwd, filePath, raw) {
+function cmdVerifyReferences(ctx, filePath, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifyReferences');
+    const cwd = ctx.projectRoot;
     if (!filePath) {
         error('file path required');
     }
@@ -1497,7 +1830,9 @@ function cmdVerifyCommits(ctx, hashes, raw) {
         total: hashes.length,
     }), 'status', raw, invalid.length === 0 ? 'valid' : 'invalid');
 }
-function cmdVerifyArtifacts(cwd, planFilePath, raw) {
+function cmdVerifyArtifacts(ctx, planFilePath, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifyArtifacts');
+    const cwd = ctx.projectRoot;
     if (!planFilePath) {
         error('plan file path required');
     }
@@ -1650,7 +1985,9 @@ function collectPromisedFilesAtOrAfterWave(phaseDir, minWave) {
     }
     return { files: promised, unreadable };
 }
-function cmdVerifyKeyLinks(cwd, planFilePath, raw) {
+function cmdVerifyKeyLinks(ctx, planFilePath, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdVerifyKeyLinks');
+    const cwd = ctx.projectRoot;
     if (!planFilePath) {
         error('plan file path required');
     }
@@ -1926,8 +2263,10 @@ function diagnosticToIssueEntry(diagnostic, slash) {
         repairable: remedy.risk !== REMEDY_RISK.DESTRUCTIVE,
     };
 }
-function cmdValidateConsistency(cwd, raw) {
-    const planBase = planningDir(cwd);
+function cmdValidateConsistency(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdValidateConsistency');
+    const cwd = ctx.projectRoot;
+    const planBase = planningDir(ctx);
     const roadmapPath = node_path_1.default.join(planBase, 'ROADMAP.md');
     const errors = [];
     const warnings = [];
@@ -1947,7 +2286,7 @@ function cmdValidateConsistency(cwd, raw) {
     // verbatim — not a second, independently-drifting copy) plus the four new
     // C001-C004 rules, against the same `PlanningSnapshot` `validate.health`
     // builds.
-    const snapshot = buildPlanningSnapshot(cwd);
+    const snapshot = buildPlanningSnapshot(ctx);
     const diagnostics = evaluateConsistencyRules(snapshot);
     // Every current C0NN/W006/W007 diagnostic is `SEVERITY.WARNING` (confirmed
     // by direct read of `consistency.cts`/`roadmap-disk-consistency.cts`) —
@@ -1991,7 +2330,7 @@ function cmdValidateHealth(ctx, options, raw) {
     // rootBase resolves to the PROJECT-scoped planning root (`.planning[/<project>]`
     // — PROJECT.md, config.json live here; #3749). Workstream-free by construction:
     // planningDir(cwd, null) honors GSD_PROJECT and suppresses GSD_WORKSTREAM.
-    const rootBase = planningDir(cwd, null);
+    const rootBase = planningDir(ctx, null);
     const _slashRuntime = (0, runtime_slash_cjs_1.resolveRuntime)(cwd);
     const slash = (name) => (0, runtime_slash_cjs_1.formatGsdSlash)(name, _slashRuntime);
     // Second (and last) pre-check that stays OUTSIDE the rule table entirely
@@ -2017,7 +2356,7 @@ function cmdValidateHealth(ctx, options, raw) {
     // function used to run inline (verify.cts, pre-migration) — see the
     // design doc's "Output-shape preservation" section for the exact
     // Diagnostic -> IssueEntry mapping contract this reproduces.
-    const snapshot = buildPlanningSnapshot(cwd, { repoRoot: ctx.repoRoot });
+    const snapshot = buildPlanningSnapshot(ctx, { repoRoot: ctx.repoRoot });
     const diagnostics = evaluateRules(snapshot);
     // #5118: an out-of-set verification report status is carried by the
     // snapshot (`verificationStatusError`) and reported as the W030 finding — a
@@ -2053,13 +2392,13 @@ function cmdValidateHealth(ctx, options, raw) {
     // (`verify.cts`, W024) verbatim, advisory-only: it only ever appends to
     // `warnings`, never touches `status`/`errors`/the repair set.
     {
-        const wsBase = planningDir(cwd);
+        const wsBase = planningDir(ctx);
         const statePath = node_path_1.default.join(wsBase, 'STATE.md');
         if (node_fs_1.default.existsSync(statePath)) {
             try {
                 const stateContent = node_fs_1.default.readFileSync(statePath, 'utf-8');
                 const fm = extractFrontmatter(stateContent);
-                const freshness = readStateHeadFreshness(cwd, fm['state_head']);
+                const freshness = readStateHeadFreshness(ctx, fm['state_head']);
                 if (freshness.commits_behind !== null &&
                     freshness.commits_behind >= STATE_HEAD_ADVISORY_COMMITS) {
                     warnings.push({
@@ -2085,7 +2424,7 @@ function cmdValidateHealth(ctx, options, raw) {
     // alone now actually trigger `backfillMilestones` — the disclosed latent-
     // bug fix from `verify.cts:2504`'s previously-unreachable inner gate (see
     // design doc "Known limits").
-    const repairResult = applyRepairs(cwd, diagnostics, Boolean(options['repair']), Boolean(options['backfill']));
+    const repairResult = applyRepairs(ctx, diagnostics, Boolean(options['repair']), Boolean(options['backfill']));
     // The legacy `repairs_performed` shape never carried a `code` field —
     // strip it before it reaches JSON output.
     const repairActions = repairResult.details.map(({ code: _code, ...rest }) => rest);
@@ -2111,7 +2450,9 @@ function cmdValidateHealth(ctx, options, raw) {
     output(result, raw);
     return result;
 }
-function cmdValidateAgents(cwd, raw) {
+function cmdValidateAgents(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdValidateAgents');
+    const cwd = ctx.projectRoot;
     const runtime = (0, runtime_slash_cjs_1.resolveRuntime)(cwd);
     const agentStatus = checkAgentsInstalled(runtime, cwd);
     const expected = Object.keys(MODEL_PROFILES);
@@ -2169,7 +2510,6 @@ function cmdValidateAgents(cwd, raw) {
 function cmdStampCodebaseMap(ctx, raw, only) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdStampCodebaseMap');
     // #6879 (ADR-4908 §3): the map documents live under the project root; the stamped HEAD is the checkout's.
-    const cwd = ctx.projectRoot;
     const gitCwd = ctx.worktreeRoot;
     // Non-hoisted: load-order matters for circular dep guard
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- drift.cjs is an export= CommonJS module
@@ -2188,7 +2528,7 @@ function cmdStampCodebaseMap(ctx, raw, only) {
         // must not conjure the directory. The per-document existence check inside
         // the lock is the one that matters -- a map deleted after this probe lands
         // on `no-codebase-map` there rather than being recreated as stubs.
-        const codebaseDir = node_path_1.default.join(planningDir(cwd), 'codebase');
+        const codebaseDir = node_path_1.default.join(planningDir(ctx), 'codebase');
         if (!node_fs_1.default.existsSync(codebaseDir)) {
             emit(skip('no-codebase-dir'));
             return;
@@ -2220,7 +2560,7 @@ function cmdStampCodebaseMap(ctx, raw, only) {
         // one that resolved HEAD or listed the present documents before waiting on
         // the lock would write its now-stale sha over the newer one, or recreate a
         // document deleted while it waited as a frontmatter-only stub.
-        const result = withPlanningLock(cwd, () => {
+        const result = withPlanningLock(ctx, () => {
             const revProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', 'HEAD'], { cwd: gitCwd });
             if (revProbe.exitCode !== 0)
                 return skip('not-a-git-repo');
@@ -2272,4 +2612,6 @@ module.exports = {
     cmdValidateAgents,
     cmdStampCodebaseMap,
     STATE_HEAD_ADVISORY_COMMITS,
+    TASK_CHILD_TAG_SET,
+    findUnbalancedTaskChildTags,
 };

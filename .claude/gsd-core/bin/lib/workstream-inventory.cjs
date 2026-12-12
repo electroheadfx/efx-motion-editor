@@ -46,8 +46,9 @@ const workstream_inventory_builder_cjs_1 = require("./workstream-inventory-build
 const phaseLocatorMod = require("./phase-locator.cjs");
 const { phaseDirectoryOptions } = phaseLocatorMod;
 // ─── Implementation ───────────────────────────────────────────────────────────
-function workstreamsRoot(cwd) {
-    return node_path_1.default.join(planningRoot(cwd), 'workstreams');
+function workstreamsRoot(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'workstreamsRoot');
+    return node_path_1.default.join(planningRoot(ctx), 'workstreams');
 }
 /**
  * #3185 (ADR-3180 Decision 1): count the phases the CURRENT milestone
@@ -61,7 +62,10 @@ function workstreamsRoot(cwd) {
  * this same file already passes a resolved `currentVersion` to it — this
  * function was the sibling copy that never got the fix.
  */
-function countRoadmapPhases(roadmapPath, fallbackCount, cwd, ws, versionOverride) {
+function countRoadmapPhases(roadmapPath, fallbackCount, ctx, ws, versionOverride) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'countRoadmapPhases');
+    const cwd = ctx?.projectRoot;
     try {
         if (!node_fs_1.default.existsSync(roadmapPath))
             return fallbackCount;
@@ -79,7 +83,7 @@ function countRoadmapPhases(roadmapPath, fallbackCount, cwd, ws, versionOverride
         // `null` -> 0 (fallback), `undefined` -> 3. A non-bracket workstream
         // resolves to a value that compiles the same base grammar `null` did, so
         // its count is unchanged (verified against a legacy control).
-        const filter = getMilestonePhaseFilter(cwd, versionOverride ?? null, undefined, ws ?? null, phaseDirectoryOptions(cwd, undefined, undefined, ws ?? null));
+        const filter = getMilestonePhaseFilter(ctx, versionOverride ?? null, undefined, ws ?? null, phaseDirectoryOptions(ctx, undefined, undefined, ws ?? null));
         // A pass-all degrade (phaseCount 0) means the window declared no phases —
         // fall back rather than reporting a confident zero.
         return filter.phaseCount > 0 ? filter.phaseCount : fallbackCount;
@@ -421,26 +425,28 @@ function sortWorkstreamInventories(inventories, activeWorkstreamName) {
         return a.name.localeCompare(b.name);
     });
 }
-function inspectWorkstream(cwd, name, options = {}) {
-    const wsDir = node_path_1.default.join(workstreamsRoot(cwd), name);
+function inspectWorkstream(ctx, name, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'inspectWorkstream');
+    const cwd = ctx.projectRoot;
+    const wsDir = node_path_1.default.join(workstreamsRoot(ctx), name);
     if (!node_fs_1.default.existsSync(wsDir))
         return null;
-    const activeWorkstreamName = options.active === undefined ? getActiveWorkstream(cwd) : options.active;
+    const activeWorkstreamName = options.active === undefined ? getActiveWorkstream(ctx) : options.active;
     const writeDiagnostic = options.writeDiagnostic ?? ((message) => process.stderr.write(message));
-    const p = planningPaths(cwd, name);
+    const p = planningPaths(ctx, name);
     const phaseDirNames = readSubdirectories(p.phases);
     let roadmap = '';
     try {
         roadmap = node_fs_1.default.readFileSync(p.roadmap, 'utf8');
     }
     catch { /* no roadmap */ }
-    const directoryContext = phaseDirectoryOptions(cwd, undefined, roadmap, name);
+    const directoryContext = phaseDirectoryOptions(ctx, undefined, roadmap, name);
     // #2562: scope progress to the CURRENT milestone. Membership and the
     // denominator are derived in ONE key space (`phaseKeyFromDir` /
     // `phaseKeyFromProse`, both from the phase-id owner module) so the two sides
     // of the rollup cannot disagree.
     const currentVersion = readCurrentMilestoneVersion(p.state, p.roadmap);
-    const progressRows = parseRoadmapProgressRows(roadmap, directoryContext, resolvePhaseIdConvention(cwd, name));
+    const progressRows = parseRoadmapProgressRows(roadmap, directoryContext, resolvePhaseIdConvention(ctx, name));
     // Phase keys the ROADMAP attributes to the current milestone. A row whose
     // Milestone cell is blank or malformed is INCLUDED rather than dropped: a
     // phase we cannot attribute must still be visible to the rollup. Dropping it
@@ -465,7 +471,7 @@ function inspectWorkstream(cwd, name, options = {}) {
     // it is exactly the caller that cannot set `GSD_WORKSTREAM`; spelling `null`
     // pinned every workstream to the legacy grammar and made `headingScoped`
     // unreachable (`phaseCount > 0` never held) on a bracket workstream.
-    const headingFilter = getMilestonePhaseFilter(cwd, currentVersion, undefined, name, directoryContext);
+    const headingFilter = getMilestonePhaseFilter(ctx, currentVersion, undefined, name, directoryContext);
     const headingScoped = headingFilter.versionScoped && headingFilter.phaseCount > 0;
     // Phase keys the ROADMAP attributes to some OTHER milestone. A row carrying an
     // explicit version that is not the current one is a positive claim by a prior
@@ -680,7 +686,7 @@ function inspectWorkstream(cwd, name, options = {}) {
     // declares in its Progress table but never scaffolded — the heading-only
     // count drops them, even when other headings exist. Union the declared rows
     // with the phase directories so neither source can silently shrink it.
-    let fallbackPhaseCount = countRoadmapPhases(p.roadmap, phaseDirNames.length, cwd, name, currentVersion);
+    let fallbackPhaseCount = countRoadmapPhases(p.roadmap, phaseDirNames.length, ctx, name, currentVersion);
     if (!scoped && progressRows.length > 0) {
         const union = new Set(progressRows.map(row => row.key));
         for (const entry of phaseFilesCounts)
@@ -709,8 +715,9 @@ function inspectWorkstream(cwd, name, options = {}) {
         milestoneShippedSignal: workstreamShippedSignal(p.roadmap, p.planning, currentVersion),
     });
 }
-function listWorkstreamInventories(cwd) {
-    const wsRoot = workstreamsRoot(cwd);
+function listWorkstreamInventories(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'listWorkstreamInventories');
+    const wsRoot = workstreamsRoot(ctx);
     if (!node_fs_1.default.existsSync(wsRoot)) {
         return {
             mode: 'flat',
@@ -720,13 +727,13 @@ function listWorkstreamInventories(cwd) {
             message: 'No workstreams — operating in flat mode',
         };
     }
-    const active = getActiveWorkstream(cwd);
+    const active = getActiveWorkstream(ctx);
     const entries = node_fs_1.default.readdirSync(wsRoot, { withFileTypes: true });
     const workstreams = [];
     for (const entry of entries) {
         if (!entry.isDirectory())
             continue;
-        const inventory = inspectWorkstream(cwd, entry.name, { active });
+        const inventory = inspectWorkstream(ctx, entry.name, { active });
         if (inventory)
             workstreams.push(inventory);
     }
@@ -738,8 +745,9 @@ function listWorkstreamInventories(cwd) {
         count: ordered.length,
     };
 }
-function getOtherActiveWorkstreamInventories(cwd, excludeWs) {
-    return listWorkstreamInventories(cwd).workstreams
+function getOtherActiveWorkstreamInventories(ctx, excludeWs) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'getOtherActiveWorkstreamInventories');
+    return listWorkstreamInventories(ctx).workstreams
         .filter(inventory => inventory.name !== excludeWs)
         .filter(inventory => !(0, workstream_inventory_builder_cjs_1.isCompletedInventory)(inventory.status));
 }

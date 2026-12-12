@@ -144,6 +144,7 @@ const { rebuildStateTransaction } = stateTransitionMod;
 const clock_cjs_1 = require("./clock.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Evaluator ──────────────────────────────────────────────────────────────
 /**
  * Evaluate an explicit `rules` array against `snapshot`, throwing if any two
@@ -187,13 +188,13 @@ function evaluateConsistencyRules(snapshot) {
  * `milestone complete` archives to and `init.complete-milestone` reports, and the same pair the
  * W018 detection (`buildMilestoneArchiveStatusField`, `planning-snapshot.cts`) compares.
  */
-function repairPaths(cwd) {
+function repairPaths(ctx) {
     // #3749: the config base is PROJECT-aware but deliberately NOT workstream-scoped — under
     // GSD_PROJECT, config.json belongs to `.planning/<project>/` (the same base
     // init.new-project's config_path names). planningDir(cwd, null) is exactly that base: project
     // env honored, ws env suppressed. MILESTONES.md and milestones/ follow the workstream (#5881).
-    const rootBase = planningDir(cwd, null);
-    const wsBase = planningDir(cwd);
+    const rootBase = planningDir(ctx, null);
+    const wsBase = planningDir(ctx);
     return {
         rootBase,
         configPath: node_path_1.default.join(rootBase, 'config.json'),
@@ -268,7 +269,8 @@ function computeMissingMilestoneVersions(milestonesArchiveDir, milestonesPath) {
  * shape, collapsed to one seam here since every case now shares one
  * caller).
  */
-function runRepairAction(cwd, action, paths, args = {}) {
+function runRepairAction(ctx, action, paths, args = {}) {
+    const cwd = ctx.projectRoot;
     const { rootBase, configPath, statePath, milestonesPath, milestonesArchiveDir } = paths;
     switch (action) {
         case REMEDY_ACTION.REPAIR_VERIFICATION_STATUS: {
@@ -296,7 +298,7 @@ function runRepairAction(cwd, action, paths, args = {}) {
         }
         case REMEDY_ACTION.REGENERATE_STATE: {
             const extraDetails = [];
-            const milestone = getMilestoneInfo(cwd).value;
+            const milestone = getMilestoneInfo(ctx).value;
             const projectRef = node_path_1.default
                 .relative(cwd, node_path_1.default.join(rootBase, 'PROJECT.md'))
                 .split(node_path_1.default.sep)
@@ -331,7 +333,7 @@ function runRepairAction(cwd, action, paths, args = {}) {
             }
             writeStateMd(statePath, stateContent, rebuildStateTransaction({
                 snapshot: extractFrontmatter(priorState, statePath),
-            }), cwd);
+            }), ctx);
             return { success: true, path: 'STATE.md', extraDetails };
         }
         case REMEDY_ACTION.ADD_NYQUIST_KEY:
@@ -423,11 +425,12 @@ function runRepairAction(cwd, action, paths, args = {}) {
  * rebuild the legacy action-keyed `repairs_performed` shape directly from
  * it.
  */
-function applyRepairs(cwd, diagnostics, repair, backfill) {
+function applyRepairs(ctx, diagnostics, repair, backfill) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'applyRepairs');
     const applied = [];
     const refused = [];
     const details = [];
-    const paths = repairPaths(cwd);
+    const paths = repairPaths(ctx);
     // #5291: a legacy-status repair is the CURE for the refusal the pre-check
     // below enforces, so it runs first (a report edit is its only write and it
     // validates its own target); the pre-check then sees the repaired reports.
@@ -439,7 +442,7 @@ function applyRepairs(cwd, diagnostics, repair, backfill) {
                 continue;
             statusRepairs.add(diagnostic);
             try {
-                const outcome = runRepairAction(cwd, remedy.action, paths, remedy.args);
+                const outcome = runRepairAction(ctx, remedy.action, paths, remedy.args);
                 details.push({
                     code,
                     action: remedy.action,
@@ -467,7 +470,7 @@ function applyRepairs(cwd, diagnostics, repair, backfill) {
     let abortMessage = null;
     if (regenerateRequested) {
         try {
-            assertVerificationReportsReadable('', cwd);
+            assertVerificationReportsReadable('', ctx);
         }
         catch (err) {
             abortMessage = err instanceof Error ? err.message : String(err);
@@ -504,7 +507,7 @@ function applyRepairs(cwd, diagnostics, repair, backfill) {
             continue;
         }
         try {
-            const outcome = runRepairAction(cwd, remedy.action, paths);
+            const outcome = runRepairAction(ctx, remedy.action, paths);
             if (outcome.extraDetails) {
                 for (const extra of outcome.extraDetails) {
                     details.push({ code, action: extra.action, success: extra.success, ...(extra.path ? { path: extra.path } : {}) });

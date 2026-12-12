@@ -89,7 +89,7 @@ function runCodebaseDriftGate(ctx) {
     // ADR-4908 §3: git runs in the worktree root; `.planning` and config resolve from the project root.
     const gitCwd = ctx.worktreeRoot;
     const projectRoot = ctx.projectRoot;
-    const codebaseDir = node_path_1.default.join(planningDir(projectRoot), 'codebase');
+    const codebaseDir = node_path_1.default.join(planningDir(ctx), 'codebase');
     const structurePath = node_path_1.default.join(codebaseDir, 'STRUCTURE.md');
     let structureMd;
     try {
@@ -159,7 +159,7 @@ function runCodebaseDriftGate(ctx) {
     // resolver spells through another producer and which put `..` chains into the relative path on Windows).
     const prefixProbe = (0, shell_command_projection_cjs_1.execGit)(['rev-parse', '--show-prefix'], { cwd: projectRoot });
     const repoPrefix = prefixProbe.exitCode === 0 ? prefixProbe.stdout.trim() : '';
-    const planningPrefix = repoPrefix + node_path_1.default.relative(projectRoot, planningRoot(projectRoot)).split(node_path_1.default.sep).join('/') + '/';
+    const planningPrefix = repoPrefix + node_path_1.default.relative(projectRoot, planningRoot(ctx)).split(node_path_1.default.sep).join('/') + '/';
     const isPlanningArtifact = (file) => file.split('\\').join('/').startsWith(planningPrefix);
     const added = [];
     const modified = [];
@@ -228,11 +228,11 @@ function runCodebaseDriftGate(ctx) {
     // key. Read the workflow-scoped keys through the quiet gate-config reader (the dot-path
     // resolver `config-get workflow.*` shares: workstream config first, then the project
     // root's; a missing or malformed config is "key absent", nothing is printed).
-    const configuredThreshold = (0, gate_config_cjs_1.readWorkflowConfigValue)(projectRoot, 'workflow.drift_threshold').value;
+    const configuredThreshold = (0, gate_config_cjs_1.readWorkflowConfigValue)(ctx, 'workflow.drift_threshold').value;
     const threshold = Number.isInteger(configuredThreshold) && configuredThreshold >= 1
         ? configuredThreshold
         : 3;
-    const action = (0, gate_config_cjs_1.readWorkflowConfigValue)(projectRoot, 'workflow.drift_action').value === 'auto-remap' ? 'auto-remap' : 'warn';
+    const action = (0, gate_config_cjs_1.readWorkflowConfigValue)(ctx, 'workflow.drift_action').value === 'auto-remap' ? 'auto-remap' : 'warn';
     const driftResult = drift['detectDrift']({
         addedFiles: added,
         modifiedFiles: modified,

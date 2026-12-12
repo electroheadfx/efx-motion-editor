@@ -35,7 +35,7 @@ const { output, ERROR_REASON } = io;
 const { makeInvalidArgs } = commandRoutingHub;
 const { routeHubCommandFamily } = cjsCommandRouterAdapter;
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routeGraphifyCommand({ args, cwd, raw, error, ctx, _graphify }) {
+function routeGraphifyCommand({ args, raw, error, ctx, _graphify }) {
     const g = _graphify ?? graphify;
     // Phase 2 (#1646): routes through the Command Routing Hub per ADR-959 §III(B)
     // line 75. Validation handlers return `makeInvalidArgs(...)` Results (Q2=C,
@@ -65,22 +65,22 @@ function routeGraphifyCommand({ args, cwd, raw, error, ctx, _graphify }) {
                     }
                     budget = parseInt(rawBudget, 10);
                 }
-                output(g.graphifyQuery(cwd, term, { budget }), raw);
+                output(g.graphifyQuery(ctx, term, { budget }), raw);
             },
             status: () => output(g.graphifyStatus(ctx), raw),
-            diff: () => output(g.graphifyDiff(cwd), raw),
+            diff: () => output(g.graphifyDiff(ctx), raw),
             build: () => {
                 if (args[2] === 'snapshot') {
-                    output(g.writeSnapshot(cwd), raw);
+                    output(g.writeSnapshot(ctx), raw);
                 }
                 else {
-                    output(g.graphifyBuild(cwd), raw);
+                    output(g.graphifyBuild(ctx), raw);
                 }
             },
         },
         unknownMessage: (subcommand, available) => `Unknown graphify subcommand. Available: ${available.join(', ')}`,
         error,
-        cwd,
+        cwd: ctx.projectRoot,
         raw,
     });
 }

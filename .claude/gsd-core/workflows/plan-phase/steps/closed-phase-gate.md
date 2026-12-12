@@ -5,9 +5,9 @@ The init JSON includes `phase_status` — one of `Pending | Planned | In Progres
 Parse `phase_status` from the init JSON, then:
 
 ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17' || true
 $ARGUMENTS
-GSD_ARGS_END_f238f795c14f9b9d88a8e9e3085b4b46
+GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17
 GSD_ARGS=${GSD_ARGS%$'\n'}
 FORCE_REPLAN=false
 if [[ "$GSD_ARGS" =~ (^|[[:space:]])--force([[:space:]]|$) ]]; then

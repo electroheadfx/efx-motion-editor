@@ -23,6 +23,7 @@ exports.evaluateProhibitionEnforcementGate = evaluateProhibitionEnforcementGate;
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 const prohibition_enforcement_cjs_1 = require("./prohibition-enforcement.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 /** Parse the request document. A document that does not parse is typed evidence, never a swallowed `null`. */
 function parseDocumentEvidence(text) {
     try {
@@ -67,6 +68,7 @@ function parseRequest(args) {
     return { prohibition: parsed['prohibition'] ?? null, check, ...(mode ? { mode } : {}) };
 }
 function evaluateProhibitionEnforcementGate(input) {
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateProhibitionEnforcementGate');
     const req = parseRequest(input.args);
     if (!req) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'prohibition-enforcement requires a JSON request: check prohibition-enforcement <request.json> | --json \'{"prohibition":{...},"check":{...}}\'');

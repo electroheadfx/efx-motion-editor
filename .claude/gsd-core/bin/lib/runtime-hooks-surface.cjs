@@ -2230,6 +2230,23 @@ function planWindsurfHooksJson(hooksJsonPath, managedEntries) {
     return { nextContent, changed, shouldWrite };
 }
 /**
+ * #6524: `atomicWriteFileSync` stages its temp file beside the file it writes, so that file's directory
+ * must accept a new entry. Checked here, where both the install and the uninstall preflight already
+ * resolve the destination, so a read-only directory (a Nix home-manager link into /nix/store) is refused
+ * before the first change instead of failing with EACCES after the removals. Returns `writePath`.
+ */
+function assertWindsurfHooksJsonDirWritable(writePath) {
+    const dir = node_path_1.default.dirname(writePath);
+    try {
+        node_fs_1.default.accessSync(dir, node_fs_1.default.constants.W_OK | node_fs_1.default.constants.X_OK);
+    }
+    catch (cause) {
+        throw new Error(`Windsurf hooks.json at "${writePath}" cannot be rewritten: GSD cannot create its temporary file in "${dir}" ` +
+            `(${cause.code}). Make that directory writable, then re-run.`);
+    }
+    return writePath;
+}
+/**
  * #5978: the path a Windsurf hooks.json write must target. `atomicWriteFileSync` ends in a
  * rename(2) that REPLACES a symlink at the destination and the empty-file removal below
  * `unlinkSync`s it, so a dotfiles-managed `hooks.json -> ~/dotfiles/windsurf-hooks.json` was
@@ -2251,7 +2268,7 @@ function resolveWindsurfHooksJsonDestination(hooksJsonPath) {
         throw err;
     }
     if (!stat.isSymbolicLink())
-        return hooksJsonPath;
+        return assertWindsurfHooksJsonDirWritable(hooksJsonPath);
     if (!_installEngineSymlinkGuard().isSymlinkedDestOptIn()) {
         throw new Error(`Windsurf hooks.json at "${hooksJsonPath}" is a symlink, refusing to change it. ` +
             'If this is an intentional user-owned symlink layout, re-run with GSD_ALLOW_SYMLINKED_DEST=1 (the link is kept).');
@@ -2259,7 +2276,7 @@ function resolveWindsurfHooksJsonDestination(hooksJsonPath) {
     if (!node_fs_1.default.existsSync(hooksJsonPath)) {
         throw new Error(`Windsurf hooks.json at "${hooksJsonPath}" is a dangling symlink, refusing to replace it or write through it.`);
     }
-    return node_fs_1.default.realpathSync(hooksJsonPath);
+    return assertWindsurfHooksJsonDirWritable(node_fs_1.default.realpathSync(hooksJsonPath));
 }
 /**
  * #5978: the refusal message when removing GSD's entries would change a symlinked Windsurf
@@ -2291,6 +2308,37 @@ function reconcileWindsurfHooksJson(hooksJsonPath, managedEntries) {
     return { changed: changed, wrote: shouldWrite, path: hooksJsonPath };
 }
 /**
+ * #5978 / #6524: decide, before anything is written, whether hooks.json would change, and refuse a
+ * symlinked one that would (without GSD_ALLOW_SYMLINKED_DEST) or one whose directory cannot take the
+ * temp file. install() calls this at its start so a refusal leaves the install untouched; the writer
+ * calls it again so a direct call is guarded too. Throws; returns nothing.
+ */
+function windsurfHooksJsonInstallPreflight(targetDir, src, opts) {
+    opts = opts || {};
+    const wouldInstall = new Set(GSD_WINDSURF_HOOK_SCRIPTS.filter((script) => node_fs_1.default.existsSync(node_path_1.default.join(src, 'hooks', script))));
+    const preCommands = {};
+    for (const ev of WINDSURF_HOOK_EVENTS) {
+        const script = WINDSURF_EVENT_SCRIPT_MAP[ev];
+        preCommands[ev] = (script && wouldInstall.has(script))
+            ? buildHookCommand(targetDir, script, {
+                runtime: 'windsurf',
+                platform: opts.platform || process.platform,
+                configPath: node_path_1.default.join(targetDir, 'hooks.json'),
+                configuredEntrypoints: [],
+            })
+            : null;
+    }
+    const preEntries = {};
+    for (const ev of WINDSURF_HOOK_EVENTS) {
+        const cmd = preCommands[ev];
+        if (cmd)
+            preEntries[ev] = buildWindsurfHookEntry(cmd);
+    }
+    const preHooksJson = node_path_1.default.join(targetDir, 'hooks.json');
+    if (planWindsurfHooksJson(preHooksJson, preEntries).shouldWrite)
+        resolveWindsurfHooksJsonDestination(preHooksJson);
+}
+/**
  * Write GSD-managed Cascade lifecycle hooks into `<targetDir>/hooks.json`.
  * Both managed hook scripts (gsd-windsurf-pre-write.js,
  * gsd-windsurf-pre-command.js) are copied from the GSD hooks/ source to
@@ -2309,33 +2357,8 @@ function reconcileWindsurfHooksJson(hooksJsonPath, managedEntries) {
 function writeWindsurfHooksJson(targetDir, src, opts) {
     opts = opts || {};
     const hooksDir = node_path_1.default.join(targetDir, 'hooks');
-    // #5978 preflight: decide, before anything is written, whether hooks.json would change, and
-    // refuse a symlinked one that would (without GSD_ALLOW_SYMLINKED_DEST) while the install is
-    // still untouched, instead of throwing at the end with the hook scripts already staged.
-    {
-        const wouldInstall = new Set(GSD_WINDSURF_HOOK_SCRIPTS.filter((script) => node_fs_1.default.existsSync(node_path_1.default.join(src, 'hooks', script))));
-        const preCommands = {};
-        for (const ev of WINDSURF_HOOK_EVENTS) {
-            const script = WINDSURF_EVENT_SCRIPT_MAP[ev];
-            preCommands[ev] = (script && wouldInstall.has(script))
-                ? buildHookCommand(targetDir, script, {
-                    runtime: 'windsurf',
-                    platform: opts.platform || process.platform,
-                    configPath: node_path_1.default.join(targetDir, 'hooks.json'),
-                    configuredEntrypoints: [],
-                })
-                : null;
-        }
-        const preEntries = {};
-        for (const ev of WINDSURF_HOOK_EVENTS) {
-            const cmd = preCommands[ev];
-            if (cmd)
-                preEntries[ev] = buildWindsurfHookEntry(cmd);
-        }
-        const preHooksJson = node_path_1.default.join(targetDir, 'hooks.json');
-        if (planWindsurfHooksJson(preHooksJson, preEntries).shouldWrite)
-            resolveWindsurfHooksJsonDestination(preHooksJson);
-    }
+    // #5978 / #6524 preflight: refuse before anything is written (see windsurfHooksJsonInstallPreflight).
+    windsurfHooksJsonInstallPreflight(targetDir, src, opts);
     node_fs_1.default.mkdirSync(hooksDir, { recursive: true });
     const srcHooksDir = node_path_1.default.join(src, 'hooks');
     const installedScripts = new Set();
@@ -2506,6 +2529,9 @@ function writeCopilotHookConfig(targetDir) {
     return hookPath;
 }
 const BASH_UNAVAILABLE_MESSAGE = 'Bash executable path unavailable (#3393)';
+// #6982: the tools whose payload is a shell command, as one matcher segment. `Bash`, then the tools hooks/lib/shell-tool-command.js maps to
+// the Bash payload (lean-ctx's ctx_shell, ctx_execute and ctx_call); tests/shell-tool-guard-coverage.test.cjs binds this list to that module.
+const SHELL_TOOL_MATCHER = ['Bash', 'mcp__lean-ctx__ctx_shell', 'mcp__lean-ctx__ctx_execute', 'mcp__lean-ctx__ctx_call'].join('|');
 // The tables are exported as a contract; freeze every row (and its nested
 // objects) so no consumer can mutate a matcher or timeout at runtime.
 function deepFreeze(value) {
@@ -2522,6 +2548,9 @@ const SETTINGS_JSON_HOOK_ROWS = deepFreeze([
     // #5465: persists the gsd-core bin directory on PATH through $CLAUDE_ENV_FILE (SessionStart-only).
     { file: 'gsd-path-export.js', event: 'SessionStart', timeout: 5, command: { build: 'js' },
         configuredMessage: 'Configured PATH persistence hook', skipLabel: 'PATH persistence hook' },
+    // #7028: the autopause resume hook. SessionStart(clear) only; Claude-only (the installer omits the key elsewhere).
+    { file: 'gsd-resume-hook.js', event: 'SessionStart', matcher: 'clear', timeout: 30, command: { opts: 'resumeHookCommand' },
+        configuredMessage: 'Configured SessionStart(clear) autopause resume hook (inert unless autopause.enabled)', skipLabel: 'autopause resume hook' },
     { file: 'gsd-context-monitor.js', event: 'post', matcher: 'Bash|Edit|Write|MultiEdit|Agent|Task', timeout: 10,
         command: { opts: 'contextMonitorCommand' },
         configuredMessage: 'Configured context window monitor hook', skipLabel: 'context monitor hook',
@@ -2538,7 +2567,7 @@ const SETTINGS_JSON_HOOK_ROWS = deepFreeze([
         command: { opts: 'readInjectionScannerCommand' },
         configuredMessage: 'Configured read injection scanner hook', skipLabel: 'read injection scanner hook' },
     // Community hooks — registered on install but opt-in at runtime via .planning/config.json.
-    { file: 'gsd-workflow-guard.js', event: 'pre', matcher: 'Bash|Edit|Write|MultiEdit', timeout: 'blocking',
+    { file: 'gsd-workflow-guard.js', event: 'pre', matcher: `${SHELL_TOOL_MATCHER}|Edit|Write|MultiEdit`, timeout: 'blocking',
         command: { build: 'js' },
         configuredMessage: 'Configured workflow guard hook (opt-in via hooks.workflow_guard)', skipLabel: 'workflow guard hook',
         onPresent: { kind: 'repair-matcher', message: 'Updated workflow guard hook matcher' } },
@@ -2555,14 +2584,16 @@ const SETTINGS_JSON_HOOK_ROWS = deepFreeze([
         command: { build: 'js' },
         configuredMessage: 'Configured write guard hook (catastrophic-shrink protection)', skipLabel: 'write guard hook' },
     // Secret-file read protection (#4221).
-    { file: 'gsd-secret-read-guard.js', event: 'pre', matcher: 'Read|Grep|Bash', timeout: 'blocking',
+    { file: 'gsd-secret-read-guard.js', event: 'pre', matcher: `Read|Grep|${SHELL_TOOL_MATCHER}`, timeout: 'blocking',
         command: { build: 'js' },
-        configuredMessage: 'Configured secret read guard hook (.env / .secrets read protection)', skipLabel: 'secret read guard hook' },
+        configuredMessage: 'Configured secret read guard hook (.env / .secrets read protection)', skipLabel: 'secret read guard hook',
+        onPresent: { kind: 'repair-matcher', message: 'Updated secret read guard hook matcher (#6982)' } },
     // The four `.sh` rows: their built commands also feed the #3329 reconcile.
-    { file: 'gsd-validate-commit.sh', event: 'pre', matcher: 'Bash', timeout: 'blocking',
+    { file: 'gsd-validate-commit.sh', event: 'pre', matcher: SHELL_TOOL_MATCHER, timeout: 'blocking',
         command: { build: 'sh' },
         configuredMessage: 'Configured commit validation hook (opt-in via config)', skipLabel: 'commit validation hook',
-        noCommandMessage: BASH_UNAVAILABLE_MESSAGE },
+        noCommandMessage: BASH_UNAVAILABLE_MESSAGE,
+        onPresent: { kind: 'repair-matcher', message: 'Updated commit validation hook matcher (#6982)' } },
     { file: 'gsd-graphify-update.sh', event: 'post', matcher: 'Bash', timeout: 5,
         command: { build: 'sh' },
         configuredMessage: 'Configured graphify auto-update hook (opt-in via graphify.auto_update)', skipLabel: 'graphify auto-update hook',
@@ -2599,6 +2630,8 @@ const SETTINGS_JSON_EXTENDED_ROWS = deepFreeze([
     contextMonitorRow('BeforeAgent', false),
     contextMonitorRow('AfterAgent', false),
     contextMonitorRow('BeforeModel', false),
+    { event: 'Stop', file: 'gsd-pause-hook.js', command: { opts: 'pauseHookCommand' }, timeout: 10,
+        configuredMessage: 'Configured Stop autopause hook (inert unless autopause.enabled)', runtimeLabelSuffix: true },
     { event: 'FileChanged', file: 'gsd-config-reload.js', command: { opts: 'configReloadCommand' }, matcher: 'config.json', timeout: 8,
         configuredMessage: 'Configured FileChanged config-reload hook (Claude Code)',
         noCommandMessage: 'Node executable path unavailable' },
@@ -2616,9 +2649,11 @@ function groupReferencesHook(entry, stem) {
 function resolveRowTimeout(timeout) {
     return timeout === 'blocking' ? BLOCKING_GUARD_TIMEOUT_S : timeout;
 }
+/** Command keys an installer may omit entirely: a row for one registers nothing and warns about nothing (#7027). */
+const OPTIONAL_COMMAND_KEYS = new Set(['pauseHookCommand', 'resumeHookCommand']);
 function resolveRowCommand(row, opts) {
     if ('opts' in row.command)
-        return opts[row.command.opts];
+        return opts[row.command.opts] ?? null;
     if (opts.isGlobal)
         return buildHookCommand(opts.targetDir, row.file, opts.hookOpts);
     return row.command.build === 'sh' ? opts.localShellCmd(row.file) : opts.localCmd(row.file);
@@ -2732,6 +2767,8 @@ function applySettingsJsonHookTables(settings, opts, tables) {
     // Built `.sh` commands, in row order, feed the #3329 reconcile below.
     const shellCommands = {};
     for (const row of tables.rows) {
+        if ('opts' in row.command && OPTIONAL_COMMAND_KEYS.has(row.command.opts) && opts[row.command.opts] === undefined)
+            continue;
         const key = eventKey(row.event);
         if (!settings.hooks[key]) {
             settings.hooks[key] = [];
@@ -2778,6 +2815,8 @@ function applySettingsJsonHookTables(settings, opts, tables) {
     const runtimeLabel = _capabilityTitle(runtime);
     for (const row of tables.extendedRows) {
         if (!extendedEvents.includes(row.event))
+            continue;
+        if (OPTIONAL_COMMAND_KEYS.has(row.command.opts) && opts[row.command.opts] === undefined)
             continue;
         if (!Array.isArray(settings.hooks[row.event])) {
             settings.hooks[row.event] = [];
@@ -3035,6 +3074,13 @@ function writeKimiHooksToml(configPath, targetDir, opts) {
     return { changed: true, path: configPath, entryCount, configuredEntrypoints };
 }
 /**
+ * Whether stripping `existing` leaves the file as it is. The ONE rule removeKimiHooksToml and
+ * kimiHooksTomlRemovalRefusal share, so the refusal can never fire for a strip the uninstall would not perform.
+ */
+function kimiStripIsNoop(existing, stripped) {
+    return stripped === existing;
+}
+/**
  * Uninstall-time counterpart to writeKimiHooksToml: strips the GSD block and
  * deletes the file if nothing but GSD's own block was ever in it.
  */
@@ -3044,7 +3090,7 @@ function removeKimiHooksToml(configPath) {
         return { changed: false };
     const existing = node_fs_1.default.readFileSync(configPath, 'utf8');
     const stripped = stripKimiHooksTomlBlock(existing);
-    if (stripped === existing)
+    if (kimiStripIsNoop(existing, stripped))
         return { changed: false };
     // #5949: a symlinked config.toml holding a GSD block is refused without the opt-in; with it the
     // strip lands on the link's real target and the link is kept (a GSD-only target is emptied).
@@ -3056,6 +3102,37 @@ function removeKimiHooksToml(configPath) {
         atomicWriteFileSync(writePath, stripped, 'utf8');
     }
     return { changed: true };
+}
+/**
+ * #6522: the reason removeKimiHooksToml could not finish the strip it would perform, or null when it
+ * can (or has nothing to strip). Uninstall asks this before its first removal, so a refusal leaves the
+ * install whole instead of surfacing as an uncaught throw after the skills, agents and hooks are gone
+ * (as windsurfHooksJsonRemovalRefusal does for #5978). Mirrors the strip's own steps: a symlink
+ * without the opt-in or a dangling one is refused by resolveKimiConfigDestination, and
+ * atomicWriteFileSync stages its temp file beside the file it writes, so that directory must accept it.
+ */
+function kimiHooksTomlRemovalRefusal(configPath) {
+    if (!node_fs_1.default.existsSync(configPath))
+        return null;
+    try {
+        const existing = node_fs_1.default.readFileSync(configPath, 'utf8');
+        if (kimiStripIsNoop(existing, stripKimiHooksTomlBlock(existing)))
+            return null;
+        const writePath = resolveKimiConfigDestination(configPath);
+        const writeDir = node_path_1.default.dirname(writePath);
+        try {
+            node_fs_1.default.accessSync(writeDir, node_fs_1.default.constants.W_OK | node_fs_1.default.constants.X_OK);
+        }
+        catch (cause) {
+            return (`Kimi config.toml at "${configPath}" cannot be rewritten: GSD cannot create its temporary file in "${writeDir}" ` +
+                `(${cause.code}). Make that directory writable, then re-run.`);
+        }
+        return null;
+    }
+    catch (err) {
+        const message = err.message;
+        return message.includes(configPath) ? message : `Kimi config.toml at "${configPath}" cannot be read: ${message}`;
+    }
 }
 // ---------------------------------------------------------------------------
 // Blocking-guard host budget (#3981, #5180)
@@ -3241,6 +3318,7 @@ module.exports = {
     writeWindsurfHooksJson,
     removeWindsurfHooksJson,
     windsurfHooksJsonRemovalRefusal,
+    windsurfHooksJsonInstallPreflight,
     WINDSURF_HOOK_EVENTS,
     WINDSURF_EVENT_SCRIPT_MAP,
     GSD_WINDSURF_PRE_WRITE_HOOK_SCRIPT,
@@ -3274,6 +3352,7 @@ module.exports = {
     resolveKimiConfigDestination,
     writeKimiHooksToml,
     removeKimiHooksToml,
+    kimiHooksTomlRemovalRefusal,
     KIMI_HOOKS_TOML_MARKER_BEGIN,
     KIMI_HOOKS_TOML_MARKER_END,
     // Blocking-guard host budget (#3981, #5180)

@@ -35,7 +35,7 @@ function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error,
         error,
         unknownMessage: (_subcommand, available) => `Unknown validate subcommand. Available: ${available.join(', ')}`,
         handlers: {
-            consistency: () => verify.cmdValidateConsistency(cwd, raw),
+            consistency: () => verify.cmdValidateConsistency(ctx, raw),
             // Keep health on CJS for now so fix hints are rendered via runtime-slash
             // helpers (codex expects $gsd-* command shape).
             health: () => {
@@ -43,7 +43,7 @@ function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error,
                 const backfillFlag = args.includes('--backfill');
                 verify.cmdValidateHealth(ctx, { repair: repairFlag, backfill: backfillFlag }, raw);
             },
-            agents: () => verify.cmdValidateAgents(cwd, raw),
+            agents: () => verify.cmdValidateAgents(ctx, raw),
             // context: CJS-only — complex inline logic using classifyContextUtilization
             // with custom output formatting that has no direct SDK counterpart.
             context: () => {

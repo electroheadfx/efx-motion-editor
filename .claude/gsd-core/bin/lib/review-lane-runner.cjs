@@ -39,6 +39,7 @@ exports.emptyOutputDiagnosis = emptyOutputDiagnosis;
 exports.handleOpencodeOutput = handleOpencodeOutput;
 exports.antigravityWatermark = antigravityWatermark;
 exports.antigravityTranscriptFallback = antigravityTranscriptFallback;
+exports.antigravityCompacted = antigravityCompacted;
 exports.antigravityModel = antigravityModel;
 exports.resolveSpawnModel = resolveSpawnModel;
 exports.antigravityPrompt = antigravityPrompt;
@@ -50,6 +51,7 @@ exports.stampUngroundedReview = stampUngroundedReview;
 exports.runOpenAiCompatible = runOpenAiCompatible;
 exports.runLane = runLane;
 const review_lane_invocation_cjs_1 = require("./review-lane-invocation.cjs");
+const review_read_check_cjs_1 = require("./review-read-check.cjs");
 /* ------------------------------------------------------------------ *
  * #2295 — the resolved model
  * ------------------------------------------------------------------ */
@@ -644,35 +646,8 @@ function fullTranscriptPath(homeDir, convId) {
  * successful review.
  */
 function antigravityTranscriptFallback(workspace, mark, deps) {
-    const convId = resolveWorkspaceConvId(workspace, deps);
-    if (!convId)
-        return '';
-    // #3118: the watermark could not read this conversation's transcript, so there is no trustworthy
-    // skip for it. Declining is the fail-closed answer; skipping 0 would replay a prior run's review.
-    if (mark.unreadable === true && convId === mark.convId)
-        return '';
-    const tx = transcriptPath(deps.homeDir, convId);
-    if (!deps.exists(tx))
-        return '';
-    let lines;
-    try {
-        lines = deps.readFile(tx).split(/\r?\n/).filter((l) => l.trim());
-    }
-    catch {
-        return '';
-    }
-    // Same conv-id ⇒ only lines beyond the watermark are this run's. Different id ⇒ fresh session,
-    // so every line is new.
-    const skip = convId === mark.convId ? mark.lines : 0;
     let latest = '';
-    for (const line of lines.slice(skip)) {
-        let entry;
-        try {
-            entry = JSON.parse(line);
-        }
-        catch {
-            continue;
-        }
+    for (const entry of transcriptEntriesSinceMark(workspace, mark, deps) ?? []) {
         if (entry.source === 'MODEL' &&
             entry.status === 'DONE' &&
             entry.type === 'PLANNER_RESPONSE' &&
@@ -681,6 +656,62 @@ function antigravityTranscriptFallback(workspace, mark, deps) {
         }
     }
     return latest;
+}
+/**
+ * True when this run's session compacted its context (#5491): a `CHECKPOINT` entry after the
+ * watermark. agy then works from its own summary, so the review may rest on text it no longer
+ * holds — and it still exits 0. Same watermark rule as the fallback: a prior run's checkpoint
+ * must not flag this one. `'unknown'` when the session log cannot be found or read, so this
+ * run's entries cannot be told apart (#6286 Nit 4).
+ *
+ * Same-workspace runs are sequential within one /gsd:review: the lane loop de-duplicates slugs, and
+ * an ADR-1517 instance is a separate invocation outside `review.parallel_lanes`'s dispatch. Two
+ * concurrent /gsd:review runs against one repo share a conversation id and one transcript, so
+ * either can see the other's CHECKPOINT — the watermark's KNOWN LIMIT above: `agy` gives no
+ * per-invocation id to filter on.
+ */
+function antigravityCompacted(workspace, mark, deps) {
+    const entries = transcriptEntriesSinceMark(workspace, mark, deps);
+    return entries === null ? 'unknown' : entries.some((e) => e.type === 'CHECKPOINT');
+}
+/**
+ * This run's transcript entries (those after the watermark), `[]` when the log was read and holds
+ * none; `null` when no conversation resolves, its transcript is missing or unreadable, or the
+ * watermark could not count it, so this run's entries cannot be told apart.
+ */
+function transcriptEntriesSinceMark(workspace, mark, deps) {
+    const convId = resolveWorkspaceConvId(workspace, deps);
+    if (!convId)
+        return null;
+    // #3118: the watermark could not read this conversation's transcript, so there is no trustworthy
+    // skip for it. Declining is the fail-closed answer; skipping 0 would replay a prior run's review.
+    if (mark.unreadable === true && convId === mark.convId)
+        return null;
+    const tx = transcriptPath(deps.homeDir, convId);
+    if (!deps.exists(tx))
+        return null;
+    let lines;
+    try {
+        lines = deps.readFile(tx).split(/\r?\n/).filter((l) => l.trim());
+    }
+    catch {
+        return null;
+    }
+    // Same conv-id ⇒ only lines beyond the watermark are this run's. Different id ⇒ fresh session,
+    // so every line is new.
+    const skip = convId === mark.convId ? mark.lines : 0;
+    const entries = [];
+    for (const line of lines.slice(skip)) {
+        try {
+            const entry = JSON.parse(line);
+            if (entry && typeof entry === 'object')
+                entries.push(entry);
+        }
+        catch {
+            continue;
+        }
+    }
+    return entries;
 }
 /**
  * The model `agy` ran under, recovered from its own `transcript_full.jsonl`, or `null` (#2295).
@@ -781,14 +812,18 @@ function resolveSpawnModel(plan, out, mark, deps, repoRoot) {
  * is indistinguishable from a grounded one — the reviewer happily reviews the plan text in
  * isolation and its verdict is counted at full weight in the consensus. `stampBlindReview` reads
  * this self-report back out.
+ *
+ * The trailing READ-CHECK sentence (#5491) asks for a per-plan restatement that `runReadCheck`
+ * compares with the plan files, so a partial read stops looking like a complete review. It is
+ * added only when the prompt names a plan (`readCheck`, #6286 Nit 2).
  */
-function antigravityPrompt(promptPath, repoRoot) {
+function antigravityPrompt(promptPath, repoRoot, readCheck = false) {
     return (`Read the file at ${promptPath} in full and carry out the review request it contains. ` +
         `The repository under review is at ${repoRoot} — resolve every relative file path in the ` +
         `review request against that absolute root and verify claims against those files. ` +
         `If you cannot read files under ${repoRoot}, begin your output with the exact line ` +
         `REVIEWED-WITHOUT-REPO-ACCESS before the review. Output only the resulting markdown review. ` +
-        `Do not edit any files.`);
+        `Do not edit any files.${readCheck ? ` ${(0, review_read_check_cjs_1.readCheckInstruction)()}` : ''}`);
 }
 /**
  * Antigravity's argv adjustments — the two things data cannot express for this lane.
@@ -810,7 +845,14 @@ function antigravityPrompt(promptPath, repoRoot) {
  */
 function antigravityArgv(argv, promptPath, repoRoot, deps) {
     const standard = (0, review_lane_invocation_cjs_1.fileRefPrompt)(promptPath, repoRoot);
-    const out = argv.map((a) => (a === standard ? antigravityPrompt(promptPath, repoRoot) : a));
+    let namesPlans = false;
+    try {
+        namesPlans = deps.exists(promptPath) && (0, review_read_check_cjs_1.planPathsFromPrompt)(deps.readFile(promptPath)).length > 0;
+    }
+    catch {
+        namesPlans = false; // no readable prompt names no plan
+    }
+    const out = argv.map((a) => (a === standard ? antigravityPrompt(promptPath, repoRoot, namesPlans) : a));
     let supportsAddDir = false;
     try {
         const help = deps.spawn('agy', ['--help'], { timeoutMs: 5_000 });
@@ -1121,6 +1163,7 @@ function runSpawnLane(plan, deps, repoRoot) {
             : ''
         : (out.stdout ?? '');
     let extra;
+    let readCheck;
     if (plan.handler === 'opencode') {
         const rebuilt = handleOpencodeOutput(review);
         if (!(0, review_lane_invocation_cjs_1.isEmptyReview)(rebuilt.review)) {
@@ -1150,8 +1193,14 @@ function runSpawnLane(plan, deps, repoRoot) {
                 stderr: errContent,
                 mode: antigravityFailureMode(repoRoot, mark, deps),
             })}\n`);
-            return { slug: plan.slug, ok: true, stubbed: true, model };
+            return { slug: plan.slug, ok: true, stubbed: true, model, reviewPath: plan.reviewPath, errPath: plan.errPath };
         }
+        // #5491: a real review only — the stub above has nothing to prove.
+        readCheck = (0, review_read_check_cjs_1.runReadCheck)(review, plan.promptPath, repoRoot, deps, {
+            compacted: antigravityCompacted(repoRoot, mark, deps),
+        });
+        if (readCheck)
+            review = (0, review_read_check_cjs_1.stampIncompleteRead)(review, readCheck);
     }
     // #3194: verify the declared evidence class against the review's actual output. A
     // source-grounded lane whose review cites no file:line evidence reviewed the plan text
@@ -1161,7 +1210,7 @@ function runSpawnLane(plan, deps, repoRoot) {
     if (plan.evidenceClass !== 'diff-only')
         review = stampUngroundedReview(review);
     const { stubbed } = writeReviewOrStub(plan, review, deps, extra, out);
-    return { slug: plan.slug, ok: true, stubbed, model };
+    return { slug: plan.slug, ok: true, stubbed, model, reviewPath: plan.reviewPath, errPath: plan.errPath, ...(readCheck ? { readCheck } : {}) };
 }
 async function runHttpLane(plan, deps) {
     const promptText = deps.exists(plan.promptPath) ? deps.readFile(plan.promptPath) : '';
@@ -1170,5 +1219,5 @@ async function runHttpLane(plan, deps) {
     const stamped = plan.evidenceClass !== 'diff-only' ? stampUngroundedReview(review) : review;
     deps.writeFile(plan.errPath, '');
     const { stubbed } = writeReviewOrStub(plan, stamped, deps, rawBody);
-    return { slug: plan.slug, ok: true, stubbed, model };
+    return { slug: plan.slug, ok: true, stubbed, model, reviewPath: plan.reviewPath, errPath: plan.errPath };
 }

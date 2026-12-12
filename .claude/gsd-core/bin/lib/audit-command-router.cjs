@@ -30,7 +30,7 @@ const io = require("./io.cjs");
 const cjsCommandRouterAdapter = require("./cjs-command-router-adapter.cjs");
 const { routeHubCommandFamily } = cjsCommandRouterAdapter;
 // ─── routeAuditUat ────────────────────────────────────────────────────────────
-function routeAuditUat({ args, cwd, raw, error, _uat }) {
+function routeAuditUat({ args, cwd, raw, error, ctx, _uat }) {
     // Suppress unused-variable warnings for args/error — this command has no
     // subcommands and passes raw through directly to the uat module.
     void args;
@@ -48,7 +48,7 @@ function routeAuditUat({ args, cwd, raw, error, _uat }) {
         subcommands: ['run'],
         defaultSubcommand: 'run',
         handlers: {
-            run: () => u.cmdAuditUat(cwd, raw),
+            run: () => u.cmdAuditUat(ctx, raw),
         },
         unknownMessage: (subcommand) => `Unknown audit-uat subcommand: "${subcommand}". audit-uat takes no subcommands.`,
         error,
@@ -57,7 +57,7 @@ function routeAuditUat({ args, cwd, raw, error, _uat }) {
     });
 }
 // ─── routeAuditOpen ──────────────────────────────────────────────────────────
-function routeAuditOpen({ args, cwd, raw, error, _audit, _core }) {
+function routeAuditOpen({ args, cwd, raw, error, _audit, _core, ctx }) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
     const a = _audit ?? require('./audit.cjs');
     const c = _core ?? io;
@@ -75,7 +75,7 @@ function routeAuditOpen({ args, cwd, raw, error, _audit, _core }) {
         defaultSubcommand: 'run',
         handlers: {
             run: () => {
-                const result = a.auditOpenArtifacts(cwd);
+                const result = a.auditOpenArtifacts(ctx);
                 if (wantJson) {
                     // io.output JSON-stringifies its first arg; pass the object directly.
                     c.output(result, raw);
@@ -92,7 +92,7 @@ function routeAuditOpen({ args, cwd, raw, error, _audit, _core }) {
             // `acknowledge` subcommand token itself, leaving just this
             // subcommand's OWN `--flag value` pairs — the same slice
             // `routeHubCommandFamily` itself passes to `hub.dispatch`'s `args`.
-            acknowledge: () => a.cmdAuditAcknowledge(cwd, hubArgs.slice(2), raw),
+            acknowledge: () => a.cmdAuditAcknowledge(ctx, hubArgs.slice(2), raw),
         },
         unknownMessage: (subcommand) => `Unknown audit-open subcommand: "${subcommand}". Available: run (default, use --json for JSON output), acknowledge.`,
         error,

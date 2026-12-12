@@ -19,13 +19,16 @@ const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const verifyCommandGroundingMod = require("./verify-command-grounding.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { probePhaseFailingDirections } = verifyCommandGroundingMod;
 function evaluateVerifyFailureDirections(input) {
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateVerifyFailureDirections');
+    const ctx = input.ctx;
     const phase = input.args[0] || '';
     if (!phase) {
         return (0, gate_phase_context_cjs_1.unresolvableProbeVerdict)('verify-failure-directions requires a phase argument: check verify-failure-directions <phase>');
     }
-    const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(input.projectDir, phase);
+    const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(ctx, phase);
     if (located.kind === 'unreadable') {
         return (0, gate_phase_context_cjs_1.unresolvableProbeVerdict)(`could not read the phase directory for phase ${phase}: ${located.reason}`);
     }

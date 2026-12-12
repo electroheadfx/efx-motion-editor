@@ -49,6 +49,7 @@ const planningWorkspaceMod = require("./planning-workspace.cjs");
 const configFileReadMod = require("./config-file-read.cjs");
 const { readConfigFileBounded } = configFileReadMod;
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Implementation ───────────────────────────────────────────────────────────
 /**
  * Write-side capability state mutator.
@@ -69,11 +70,13 @@ const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
  *      present-but-dead warning; append resolver warnings.
  *   7. Return { capabilities: after.capabilities, warnings, errors }.
  */
-function setCapabilityState(cwd, runtimeConfigDir, desired, opts) {
+function setCapabilityState(ctx, runtimeConfigDir, desired, opts) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'setCapabilityState');
+    const cwd = ctx.projectRoot;
     const warnings = [];
     const errors = [];
     // ── Step 1: Resolve BEFORE state once ────────────────────────────────────
-    const before = resolveCapabilityRuntimeState(cwd, runtimeConfigDir);
+    const before = resolveCapabilityRuntimeState(ctx, runtimeConfigDir);
     const resolvedConfigDir = before.runtimeConfigDir;
     // ── Load registry ─────────────────────────────────────────────────────────
     // Issue #2045 (DEFECT 2): validate against the COMPOSED overlay-aware registry
@@ -158,7 +161,7 @@ function setCapabilityState(cwd, runtimeConfigDir, desired, opts) {
     // setConfigValues to error() mid-operation leaving a partial write.
     if (pendingGateWrites.length > 0) {
         try {
-            const configJsonPath = planningWorkspaceMod.projectConfigPath(cwd);
+            const configJsonPath = planningWorkspaceMod.projectConfigPath(ctx);
             // Bounded read (#5759): null is an absent file; a FIFO/device/oversized one throws to the
             // outer catch below ("cannot read the file path — not an error").
             const raw = readConfigFileBounded(configJsonPath);
@@ -249,7 +252,7 @@ function setCapabilityState(cwd, runtimeConfigDir, desired, opts) {
     }
     // ── Config writes (once, batched) ─────────────────────────────────────────
     if (pendingGateWrites.length > 0) {
-        setConfigValues(cwd, pendingGateWrites);
+        setConfigValues(ctx, pendingGateWrites);
     }
     // State-only callers preserve the existing direct-write behavior. A caller
     // that requests materialization lets applySurface publish the candidate only
@@ -297,7 +300,7 @@ function setCapabilityState(cwd, runtimeConfigDir, desired, opts) {
         }
     }
     // ── Step 5: RE-RESOLVE ────────────────────────────────────────────────────
-    const after = resolveCapabilityRuntimeState(cwd, resolvedConfigDir);
+    const after = resolveCapabilityRuntimeState(ctx, resolvedConfigDir);
     // ── Step 6: POST CHECKS ───────────────────────────────────────────────────
     // Check: desired enabled=true but not actually enabled after write
     // (catches the not-in-profile / not-surfaced silent no-op case).
@@ -347,7 +350,8 @@ function setCapabilityState(cwd, runtimeConfigDir, desired, opts) {
  * then prints the result. When raw=true emits JSON; else emits a human summary.
  * Warnings are always printed to stderr.
  */
-function cmdCapabilitySet(cwd, runtimeConfigDir, capId, options, raw) {
+function cmdCapabilitySet(ctx, runtimeConfigDir, capId, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCapabilitySet');
     const desired = [
         {
             id: capId,
@@ -358,7 +362,7 @@ function cmdCapabilitySet(cwd, runtimeConfigDir, capId, options, raw) {
     const opts = options.runtime
         ? { materialize: { runtime: options.runtime, scope: options.scope ?? 'global' } }
         : undefined;
-    const result = setCapabilityState(cwd, runtimeConfigDir, desired, opts);
+    const result = setCapabilityState(ctx, runtimeConfigDir, desired, opts);
     if (raw) {
         // Raw mode: emit JSON to stdout including errors; exit non-zero if errors present.
         // Do NOT print human stderr lines — raw consumers parse the JSON.

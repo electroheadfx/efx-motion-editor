@@ -59,6 +59,7 @@ const runtimeSlash = require("./runtime-slash.cjs");
 const modelResolver = require("./model-resolver.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const shellProjection = require("./shell-command-projection.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { output } = io;
 const { detectWorkflowBackend, emitWorkflowScript, resolveWaveDispatch } = core;
 const CAPABLE_HOST = { dispatch: { nested: true, background: true } };
@@ -79,10 +80,10 @@ function argValue(args, flag) {
  * config read failure degrades to an empty slice — it must not break the core
  * loop. Shared by `detect-backend` and `resolve-wave-dispatch`.
  */
-function resolveFlatClaudeOrchestrationConfig(cwd) {
+function resolveFlatClaudeOrchestrationConfig(ctx) {
     let claudeSlice = {};
     try {
-        const loaded = configLoader.loadConfig(cwd);
+        const loaded = configLoader.loadConfig(ctx);
         const slice = loaded['claude_orchestration'];
         if (slice && typeof slice === 'object' && !Array.isArray(slice)) {
             claudeSlice = slice;
@@ -198,7 +199,7 @@ function readWorkflowSettingsSources(opts) {
         userDir = node_path_1.default.join(opts.homedir, '.claude');
     }
     // The loader names the layers and their order (#6032); this reads each one and reports its status.
-    const files = new Map(configLoader.claudeSettingsLayers(opts.cwd, userDir).map((layer) => [layer.scope, layer.file]));
+    const files = new Map(configLoader.claudeSettingsLayers((0, project_context_cjs_1.resolveProjectContext)(opts.cwd, { explicit: opts.cwd }), userDir).map((layer) => [layer.scope, layer.file]));
     const sourceFor = (scope) => {
         const file = files.get(scope);
         return file === undefined ? { scope, status: 'unreadable' } : fileSource(scope, file);
@@ -211,13 +212,14 @@ function readWorkflowSettingsSources(opts) {
  * both `detect-backend` and `resolve-wave-dispatch` pass to the pure detection
  * seam. `--agent-sdk-version` / GSD_AGENT_SDK_VERSION are ignored (#4747).
  */
-function resolveDetectionArgs(args, cwd) {
+function resolveDetectionArgs(args, ctx) {
+    const cwd = ctx.projectRoot;
     // #2590: the old fallback chain was `--runtime > GSD_RUNTIME > 'unknown'`,
     // diverging from the canonical `GSD_RUNTIME > config.runtime > 'claude'` used
     // by runtime-slash.resolveRuntime — so ANY manual invocation without
     // --runtime reported `runtime_not_claude` on a perfectly ordinary Claude
     // project. Delegate to the canonical resolver instead of re-deriving it.
-    const runtimeId = argValue(args, '--runtime') || runtimeSlash.resolveRuntime(cwd || null);
+    const runtimeId = argValue(args, '--runtime') || runtimeSlash.resolveRuntime(cwd);
     let home;
     try {
         home = node_os_1.default.homedir();
@@ -232,7 +234,7 @@ function resolveDetectionArgs(args, cwd) {
     const testManagedDir = typeof injectedManagedDir === 'string' && injectedManagedDir.length > 0 ? injectedManagedDir : undefined;
     const workflowAvailability = core.resolveWorkflowAvailability({
         env: { CLAUDE_CODE_DISABLE_WORKFLOWS: shellProjection.envGet(process.env, 'CLAUDE_CODE_DISABLE_WORKFLOWS') },
-        sources: readWorkflowSettingsSources({ cwd: cwd || process.cwd(), env: process.env, platform: process.platform, homedir: home, ...(testManagedDir ? { managedDir: testManagedDir } : {}) }),
+        sources: readWorkflowSettingsSources({ cwd, env: process.env, platform: process.platform, homedir: home, ...(testManagedDir ? { managedDir: testManagedDir } : {}) }),
     });
     const noNested = args.includes('--no-nested-dispatch');
     const hostIntegration = noNested ? { dispatch: { nested: false, background: true } } : CAPABLE_HOST;
@@ -252,12 +254,12 @@ function resolveDetectionArgs(args, cwd) {
  * and fails closed to `undefined` (emission then omits the key, i.e. exactly the
  * pre-#2686 output) rather than guessing a model.
  */
-function resolveExecutorModel(args, cwd) {
+function resolveExecutorModel(args, ctx) {
     const pinned = argValue(args, '--executor-model');
     if (pinned !== undefined)
         return pinned;
     try {
-        const resolved = modelResolver.resolveModelInternal(cwd, 'gsd-executor');
+        const resolved = modelResolver.resolveModelInternal(ctx, 'gsd-executor');
         return typeof resolved === 'string' ? resolved : undefined;
     }
     catch {
@@ -293,16 +295,16 @@ function readWavesManifest(wavesPath, error) {
  * runtime. Reads `claude_orchestration.*` from the project config; runtime and
  * SDK version come from flags (the orchestrator already knows these) or env.
  */
-function cmdDetectBackend(args, cwd, raw) {
-    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(args, cwd);
-    const flatConfig = resolveFlatClaudeOrchestrationConfig(cwd);
+function cmdDetectBackend(args, ctx, raw) {
+    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(args, ctx);
+    const flatConfig = resolveFlatClaudeOrchestrationConfig(ctx);
     const result = detectWorkflowBackend({ runtimeId, hostIntegration, config: flatConfig, workflowAvailability });
     output(result, raw);
 }
 /**
  * Emit a Workflow script from a wave/plan manifest file.
  */
-function cmdEmitWorkflow(args, cwd, raw, error) {
+function cmdEmitWorkflow(args, ctx, raw, error) {
     const wavesPath = argValue(args, '--waves');
     const runId = argValue(args, '--run-id');
     const phaseDir = argValue(args, '--phase-dir') || '.planning/phases/current';
@@ -325,7 +327,7 @@ function cmdEmitWorkflow(args, cwd, raw, error) {
         runId,
         waves: read.waves,
         budgetTokens: budget,
-        executorModel: resolveExecutorModel(args, cwd),
+        executorModel: resolveExecutorModel(args, ctx),
     });
     if (!result.ok) {
         error('emit-workflow: ' + result.reason);
@@ -339,7 +341,7 @@ function cmdEmitWorkflow(args, cwd, raw, error) {
  * ONE call via `resolveWaveDispatch`. Emits
  * `{ backend: 'inline'|'workflow', reason, script?, summary? }`.
  */
-function cmdResolveWaveDispatch(args, cwd, raw, error) {
+function cmdResolveWaveDispatch(args, ctx, raw, error) {
     const wavesPath = argValue(args, '--waves');
     const runId = argValue(args, '--run-id');
     const phaseDir = argValue(args, '--phase-dir') || '.planning/phases/current';
@@ -355,8 +357,8 @@ function cmdResolveWaveDispatch(args, cwd, raw, error) {
     const read = readWavesManifest(wavesPath, (msg) => error('resolve-wave-dispatch: ' + msg));
     if (!read.ok)
         return; // read/parse failure — error() already surfaced it loudly above
-    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(args, cwd);
-    const flatConfig = resolveFlatClaudeOrchestrationConfig(cwd);
+    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(args, ctx);
+    const flatConfig = resolveFlatClaudeOrchestrationConfig(ctx);
     const budgetTokens = budgetRaw !== undefined ? parseInt(budgetRaw, 10) : undefined;
     const budget = (typeof budgetTokens === 'number' && !Number.isNaN(budgetTokens)) ? budgetTokens : undefined;
     const result = resolveWaveDispatch({
@@ -368,22 +370,22 @@ function cmdResolveWaveDispatch(args, cwd, raw, error) {
         runId,
         waves: read.waves,
         budgetTokens: budget,
-        executorModel: resolveExecutorModel(args, cwd),
+        executorModel: resolveExecutorModel(args, ctx),
     });
     output(result, raw);
 }
 function routeClaudeOrchestrationCommand(opts) {
-    const { args, cwd, raw, error } = opts;
+    const { args, ctx, raw, error } = opts;
     // args[0] is the family ('claude-orchestration'); the subcommand is args[1].
     const subcommand = args[1];
     if (subcommand === 'detect-backend') {
-        cmdDetectBackend(args, cwd, raw);
+        cmdDetectBackend(args, ctx, raw);
     }
     else if (subcommand === 'emit-workflow') {
-        cmdEmitWorkflow(args, cwd, raw, error);
+        cmdEmitWorkflow(args, ctx, raw, error);
     }
     else if (subcommand === 'resolve-wave-dispatch') {
-        cmdResolveWaveDispatch(args, cwd, raw, error);
+        cmdResolveWaveDispatch(args, ctx, raw, error);
     }
     else {
         usage(error);

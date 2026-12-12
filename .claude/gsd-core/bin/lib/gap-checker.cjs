@@ -38,6 +38,7 @@ const phaseIdMod = require("./phase-id.cjs");
 const { scopeToPhase } = phaseIdMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningScopeMod = require("./planning-scope.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { SCOPE } = planningScopeMod;
 /**
  * Parse REQ-IDs from REQUIREMENTS.md content.
@@ -109,12 +110,17 @@ function parseRequirements(reqMd) {
     return out;
 }
 function detectCoverage(items, planText) {
+    // #6700: CONTEXT.md decisions follow the gates' lettered-citation rule (D-08a cites D-08 unless D-08a is declared).
+    const declaredDecisionIds = items.filter(it => it.source === 'CONTEXT.md').map(it => it.id);
     return items.map(it => {
         const re = new RegExp('\\b' + (0, pattern_cjs_1.escapeRegex)(it.id) + '\\b');
+        const covered = it.source === 'CONTEXT.md'
+            ? (0, decisions_cjs_1.citesDecisionId)(planText, it.id, declaredDecisionIds)
+            : re.test(planText);
         return {
             source: it.source,
             item: it.id,
-            status: re.test(planText) ? 'Covered' : 'Not covered',
+            status: covered ? 'Covered' : 'Not covered',
         };
     });
 }
@@ -157,8 +163,8 @@ function parseJsonEvidence(text, span) {
  * silently switched off), and is reported in `unreadable` so the verdict is never a clean pass
  * (#5170, ADR-5057 §4).
  */
-function readGate(cwd) {
-    const cfgPath = planningWorkspace.projectConfigPath(cwd);
+function readGate(ctx) {
+    const cfgPath = planningWorkspace.projectConfigPath(ctx);
     // Bounded read (#5759): a FIFO/device/oversized config is `unreadable` (reported), never waited on.
     let text;
     try {
@@ -325,9 +331,11 @@ function normalizePhaseReqIds(rawVal) {
     const filtered = expanded.filter(t => PHASE_REQ_ID_SHAPE_RE.test(t));
     return filtered.length === 0 ? null : filtered;
 }
-function runGapAnalysis(cwd, phaseDir, options = {}) {
+function runGapAnalysis(ctx, phaseDir, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'runGapAnalysis');
+    const cwd = ctx.projectRoot;
     const phaseReqIds = normalizePhaseReqIds(options.phaseReqIds);
-    const gate = readGate(cwd);
+    const gate = readGate(ctx);
     const unreadable = [...gate.unreadable];
     const unreadableField = () => (unreadable.length > 0 ? { unreadable } : {});
     if (!gate.enabled) {
@@ -342,7 +350,7 @@ function runGapAnalysis(cwd, phaseDir, options = {}) {
         };
     }
     const absPhaseDir = node_path_1.default.isAbsolute(phaseDir) ? phaseDir : node_path_1.default.join(cwd, phaseDir);
-    const reqPath = planningPaths(cwd).requirements;
+    const reqPath = planningPaths(ctx).requirements;
     // An absent REQUIREMENTS.md has no requirements; one that exists but cannot be read is `unreadable`
     // (a thrown read used to crash, and `existsSync` said "absent" for an EACCES on a parent).
     const reqRead = (0, gate_evidence_cjs_1.readTextEvidence)(reqPath);
@@ -398,7 +406,9 @@ function runGapAnalysis(cwd, phaseDir, options = {}) {
     const ctxMd = ctxRead && ctxRead.kind === 'found' ? ctxRead.value : '';
     // Use extractDecisions so gap-checker can distinguish could-not-parse from none-present.
     const ctxExtraction = (0, decisions_cjs_1.extractDecisions)(ctxMd);
-    const dItems = ctxExtraction.decisions.map(d => ({ ...d, source: 'CONTEXT.md' }));
+    // #6701: the same `trackable` predicate the decision-coverage gate uses (informational, folded, deferred,
+    // Claude's Discretion are never reported as uncovered).
+    const dItems = ctxExtraction.decisions.filter(d => d.trackable).map(d => ({ ...d, source: 'CONTEXT.md' }));
     const items = [...reqItems, ...dItems];
     let planText = '';
     if (phaseDirFiles.length > 0) {
@@ -514,7 +524,8 @@ function runGapAnalysis(cwd, phaseDir, options = {}) {
         ...unreadableField(),
     };
 }
-function cmdGapAnalysis(cwd, args, raw) {
+function cmdGapAnalysis(ctx, args, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdGapAnalysis');
     const idx = args.indexOf('--phase-dir');
     if (idx === -1 || !args[idx + 1]) {
         error('Usage: gap-analysis --phase-dir <path-to-phase-directory>');
@@ -524,7 +535,7 @@ function cmdGapAnalysis(cwd, args, raw) {
     // Absent → compare the whole REQUIREMENTS.md (back-compat).
     const reqIdx = args.indexOf('--phase-req-ids');
     const phaseReqIds = reqIdx === -1 ? undefined : (args[reqIdx + 1] ?? '');
-    const result = runGapAnalysis(cwd, phaseDir, { phaseReqIds });
+    const result = runGapAnalysis(ctx, phaseDir, { phaseReqIds });
     output(result, raw, result.table || result.summary);
 }
 module.exports = {

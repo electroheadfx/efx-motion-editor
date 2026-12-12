@@ -36,9 +36,12 @@ const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const verifyCommandGroundingMod = require("./verify-command-grounding.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { probePhaseVerifyCommands } = verifyCommandGroundingMod;
 function evaluateVerifyCommandPaths(input) {
-    const { projectDir } = input;
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateVerifyCommandPaths');
+    const ctx = input.ctx;
+    const projectDir = ctx.projectRoot;
     const { flags, positionals } = (0, gate_args_cjs_1.partitionPredicateArgs)(input.args);
     const dirFlag = typeof flags['dir'] === 'string' ? flags['dir'] : '';
     // First non-flag positional: `--raw` (valueless) lands in positionals too, and its position
@@ -52,14 +55,14 @@ function evaluateVerifyCommandPaths(input) {
         // `--dir` is CALLER-SUPPLIED: contain it before it reaches the reads in the probe. Read the
         // value the predicate RETURNED; never re-derive the path. An escape degrades to the same
         // non-throwing payload the unresolvable-phase arm emits.
-        const contained = (0, gate_phase_context_cjs_1.resolveContainedPath)(dirFlag, projectDir);
+        const contained = (0, gate_phase_context_cjs_1.resolveContainedPath)(dirFlag, ctx);
         if ((0, gate_verdict_cjs_1.isGateUsageFailure)(contained)) {
             return (0, gate_phase_context_cjs_1.unresolvableProbeVerdict)(`--dir resolves outside the project root: ${dirFlag}`);
         }
         phaseDir = contained;
     }
     else {
-        const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(projectDir, phase);
+        const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(ctx, phase);
         if (located.kind === 'unreadable') {
             return (0, gate_phase_context_cjs_1.unresolvableProbeVerdict)(`could not read the phase directory for phase ${phase}: ${located.reason}`);
         }
@@ -69,7 +72,8 @@ function evaluateVerifyCommandPaths(input) {
     if (!phaseDir) {
         return (0, gate_phase_context_cjs_1.unresolvableProbeVerdict)(`could not resolve phase directory for phase ${phase}`);
     }
-    const probed = probePhaseVerifyCommands({ phaseDir, projectRoot: projectDir });
+    // #6045 (ADR-4908 section 4): the command executes in the worktree, so its targets are contained against `ctx.worktreeRoot`.
+    const probed = probePhaseVerifyCommands({ phaseDir, projectRoot: projectDir, worktreeRoot: ctx.worktreeRoot });
     const blocked = probed.counts.blocker > 0;
     // A probe that could not look (`unresolvable`) is `unreadable`: never a pass, exit UNAVAILABLE (#5170).
     if (!blocked && probed.status === 'unresolvable')

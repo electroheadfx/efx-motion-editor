@@ -37,6 +37,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const runtime_name_policy_cjs_1 = require("./runtime-name-policy.cjs");
 const args_terminator_cjs_1 = require("./args-terminator.cjs");
+const package_identity_cjs_1 = require("./package-identity.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const installProfiles = require("./install-profiles.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -323,6 +324,21 @@ function applySurface(runtimeConfigDir, layout, manifest, clusterMap, registry, 
     if (node_path_1.default.resolve(runtimeConfigDir) !== node_path_1.default.resolve(layout.configDir)) {
         throw new TypeError('applySurface runtimeConfigDir must match layout.configDir');
     }
+    // #3712: the dest selection below prefers `kind.home` over layout.configDir and
+    // then hands it to the destructive _syncGsdDir, so surface apply is a third
+    // escape route into the developer's real home alongside install/uninstall.
+    testHomeGuard.assertTestHomeSandboxed('applySurface', layout.runtime, layout.kinds, {
+        os: deps.os, env: deps.env,
+    });
+    const skillManifest = normalizeSkillManifest(layout.configDir, manifest);
+    // #6689: a manifest with no skill stems resolves every profile to an empty surface and would have
+    // restaged, pruned and rewritten state from nothing. Refuse before resolving, staging, copying or
+    // writing anything. Read-only callers (listSurface/resolveSurface) keep the lenient normalization.
+    if (![...skillManifest.keys()].some((key) => typeof key === 'string' && !key.startsWith('_calls_agents_'))) {
+        throw new Error('applySurface refused: the skill manifest is empty or unusable (no skill entries), so no surface can be derived and nothing was changed. ' +
+            'Pass a Map of skill stem to required stems built with loadSkillsManifest(findInstallSourceRoot(runtimeConfigDir)); ' +
+            `if the install source is missing or incomplete, install or upgrade gsd-core (\`npm i -g ${package_identity_cjs_1.PACKAGE_NAME}\`) before materializing this surface.`);
+    }
     // #5637: re-staged commands and skills keep the typed-text terminator nonce the install wrote,
     // when it wrote one; this process is not an installer, so nothing armed it.
     // A directory with no nonce (an install from before this change) is re-staged canonical, and a
@@ -331,13 +347,6 @@ function applySurface(runtimeConfigDir, layout, manifest, clusterMap, registry, 
         (0, args_terminator_cjs_1.armArgsNonce)(layout.configDir, true);
     else
         (0, args_terminator_cjs_1.disarmArgsNonce)();
-    // #3712: the dest selection below prefers `kind.home` over layout.configDir and
-    // then hands it to the destructive _syncGsdDir, so surface apply is a third
-    // escape route into the developer's real home alongside install/uninstall.
-    testHomeGuard.assertTestHomeSandboxed('applySurface', layout.runtime, layout.kinds, {
-        os: deps.os, env: deps.env,
-    });
-    const skillManifest = normalizeSkillManifest(layout.configDir, manifest);
     const hasCandidateState = opts !== undefined && Object.prototype.hasOwnProperty.call(opts, 'surfaceState');
     const candidateState = hasCandidateState ? (opts.surfaceState ?? null) : undefined;
     const resolved = resolveSurface(layout.configDir, skillManifest, clusterMap, registry, candidateState);

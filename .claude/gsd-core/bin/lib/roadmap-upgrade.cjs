@@ -43,6 +43,7 @@ const stateMod = require("./state.cjs");
 const phaseIdDisplayMod = require("./phase-id-display.cjs");
 const planning_document_cjs_1 = require("./planning-document.cjs");
 const text_lines_cjs_1 = require("./text-lines.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { planningDir } = planningWorkspace;
 const { renderBracketPhaseDisplay } = phaseIdDisplayMod;
 const { listAllPhaseDirs } = phaseLocatorMod;
@@ -958,8 +959,8 @@ function computeBracketCrossRefs(pDir, projectCode, mappings) {
     }
     return { crossRefEdits, crossRefSkipped };
 }
-function computeBracketPlan(cwd) {
-    const pDir = planningDir(cwd);
+function computeBracketPlan(ctx) {
+    const pDir = planningDir(ctx);
     const roadmapPath = node_path_1.default.join(pDir, 'ROADMAP.md');
     const configPath = node_path_1.default.join(pDir, 'config.json');
     const phasesDir = node_path_1.default.join(pDir, 'phases');
@@ -1705,10 +1706,11 @@ function computeBracketPlan(cwd) {
 /**
  * Compute a migration plan without touching the filesystem.
  */
-function computeMigrationPlan(cwd, options = {}) {
+function computeMigrationPlan(ctx, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'computeMigrationPlan');
     if (options['convention'] === 'bracket')
-        return computeBracketPlan(cwd);
-    const pDir = planningDir(cwd);
+        return computeBracketPlan(ctx);
+    const pDir = planningDir(ctx);
     const roadmapPath = node_path_1.default.join(pDir, 'ROADMAP.md');
     const configPath = node_path_1.default.join(pDir, 'config.json');
     const phasesDir = node_path_1.default.join(pDir, 'phases');
@@ -2010,7 +2012,9 @@ function substituteCrossRefs(content, fileName, edits) {
  * @param options
  * @param options.dryRun - Print plan and exit without mutating. (default true)
  */
-function applyMigration(cwd, plan, options = {}) {
+function applyMigration(ctx, plan, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'applyMigration');
+    const cwd = ctx.projectRoot;
     const dryRun = options.dryRun !== false; // default true
     if (plan.alreadyMigrated) {
         return { alreadyMigrated: true };
@@ -2068,7 +2072,7 @@ function applyMigration(cwd, plan, options = {}) {
     if (gitStatus.trim().length > 0) {
         throw new Error('Working tree is dirty. Commit or stash changes before migrating.');
     }
-    const pDir = planningDir(cwd);
+    const pDir = planningDir(ctx);
     const phasesDir = node_path_1.default.join(pDir, 'phases');
     const roadmapPath = node_path_1.default.join(pDir, 'ROADMAP.md');
     const configPath = node_path_1.default.join(pDir, 'config.json');
@@ -2200,7 +2204,7 @@ function applyMigration(cwd, plan, options = {}) {
             if (substituteCrossRefs(original, 'STATE.md', stateEdits) !== original) {
                 snapshotFile(stateMdPath);
                 writeInFlight.add(stateMdPath);
-                readModifyWriteStateMd(stateMdPath, (current) => substituteCrossRefs(current, 'STATE.md', stateEdits), cwd, { resync: false });
+                readModifyWriteStateMd(stateMdPath, (current) => substituteCrossRefs(current, 'STATE.md', stateEdits), ctx, { resync: false });
                 writeInFlight.delete(stateMdPath);
                 // The seam normalises what it writes, so the file is read back to learn what the migration left there.
                 migrationWrote.set(stateMdPath, node_fs_1.default.readFileSync(stateMdPath, 'utf8'));

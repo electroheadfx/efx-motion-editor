@@ -81,6 +81,7 @@ const node_fs_1 = __importDefault(require("node:fs"));
 // require cycle the file header warns about.
 const phase_status_cjs_1 = require("./phase-status.cjs");
 const phase_entry_grammar_cjs_1 = require("./phase-entry-grammar.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Public wire vocabulary ────────────────────────────────────────────────
 exports.STATE_CONTRACT_VERSION = '1.0.0';
 exports.STATE_CONTRACT_FLAVOR = 'core';
@@ -142,9 +143,9 @@ function owners() {
     return _owners;
 }
 // ─── milestone ──────────────────────────────────────────────────────────────
-function buildMilestone(cwd) {
+function buildMilestone(ctx) {
     try {
-        const { value } = owners().getMilestoneInfo(cwd);
+        const { value } = owners().getMilestoneInfo(ctx);
         if (!value)
             return null;
         // U+2014 EM DASH, spaced on both sides. Never fabricate a name — version
@@ -163,9 +164,9 @@ const PHASE_CELL_RE = /^(\d+(?:\.\d+)*)\s*[.:)–—-]?\s*(.*)$/;
 const MILESTONE_PREFIXED = 'milestone-prefixed';
 const PHASE_CELL_MILESTONE_RE = /^(\d+(?:-\d+)?(?:\.\d+)*)\s*[.:)–—-]?\s*(.*)$/;
 /** The project's `phase_id_convention` (null when unset or unreadable), through its one owner. */
-function phaseIdConventionOf(cwd) {
+function phaseIdConventionOf(ctx) {
     try {
-        return owners().resolvePhaseIdConvention(cwd);
+        return owners().resolvePhaseIdConvention(ctx);
     }
     catch {
         return null;
@@ -229,7 +230,7 @@ function currentPhaseFromState(statePath, convention) {
  * `**Phase N` anchor inside `PHASE_BULLET_RE` is the second layer of that
  * defence — a plan bullet's text never starts with `**Phase`.
  */
-function phasesFromChecklist(roadmapContent, cwd, statePath, convention) {
+function phasesFromChecklist(roadmapContent, ctx, statePath, convention) {
     const { collectSection, isSentinelPhaseId } = owners();
     const section = collectSection(roadmapContent, (h) => /^phases$/i.test(h.text.trim()));
     if (!section)
@@ -252,7 +253,7 @@ function phasesFromChecklist(roadmapContent, cwd, statePath, convention) {
     }
     return phases;
 }
-function buildPhases(cwd, paths) {
+function buildPhases(ctx, paths) {
     const { platformReadSync, locateRoadmapProgress } = owners();
     try {
         let content = platformReadSync(paths.roadmap);
@@ -260,21 +261,21 @@ function buildPhases(cwd, paths) {
             return [];
         if (content.charCodeAt(0) === 0xfeff)
             content = content.slice(1); // strip leading BOM
-        const convention = phaseIdConventionOf(cwd);
+        const convention = phaseIdConventionOf(ctx);
         const { table } = locateRoadmapProgress(content);
         if (table)
             return phasesFromProgressTable(table, convention);
-        return phasesFromChecklist(content, cwd, paths.state, convention);
+        return phasesFromChecklist(content, ctx, paths.state, convention);
     }
     catch {
         return [];
     }
 }
 // ─── next ───────────────────────────────────────────────────────────────────
-function buildNext(cwd, deps) {
+function buildNext(ctx, deps) {
     try {
         const classify = deps?.classify ?? owners().classifyProject;
-        const result = classify(cwd);
+        const result = classify(ctx);
         const action = result.actions.find((a) => a.id === result.recommended);
         if (!action)
             return null;
@@ -291,7 +292,8 @@ function buildNext(cwd, deps) {
  * cannot lose the others; `updated_at` and the frozen `contract`/`flavor`
  * keys always resolve.
  */
-function buildStateContract(cwd, deps) {
+function buildStateContract(ctx, deps) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'buildStateContract');
     const nowFn = deps?.now ?? Date.now;
     const updated_at = new Date(nowFn()).toISOString();
     // #2245 shape: `planningPaths` -> `planningDir` throws a plain Error for an
@@ -301,7 +303,7 @@ function buildStateContract(cwd, deps) {
     // equivalent guard comment in src/roadmap-parser.cts for the same shape).
     let paths;
     try {
-        paths = owners().planningPaths(cwd);
+        paths = owners().planningPaths(ctx);
     }
     catch {
         paths = null;
@@ -316,9 +318,9 @@ function buildStateContract(cwd, deps) {
             updated_at,
         };
     }
-    const milestone = buildMilestone(cwd);
-    const phases = buildPhases(cwd, paths);
-    const next = buildNext(cwd, deps);
+    const milestone = buildMilestone(ctx);
+    const phases = buildPhases(ctx, paths);
+    const next = buildNext(ctx, deps);
     return {
         contract: exports.STATE_CONTRACT_VERSION,
         flavor: exports.STATE_CONTRACT_FLAVOR,
@@ -330,8 +332,12 @@ function buildStateContract(cwd, deps) {
 }
 /**
  * Publish the state-contract snapshot to `<planning>/state.json`. NEVER
- * throws — for any input, ever (acceptance criterion 3: the parent boundary
- * command's exit code and stdout must be unchanged whatever happens here).
+ * throws for a `ProjectContext`, whatever the planning tree holds (acceptance
+ * criterion 3: the parent boundary command's exit code and stdout must be
+ * unchanged whatever happens here). A value that is not a `ProjectContext` is a
+ * programming error, not a state of the project: `requireProjectContext` rejects
+ * it before the best-effort region begins (ADR-4908 section 3), so no caller can
+ * mistake a string root for a project that failed to publish.
  *
  * No `.planning/` directory at all: writes nothing, creates nothing. This
  * guard is essential — `platformWriteSync` does `mkdirSync(dirname,
@@ -345,7 +351,8 @@ function buildStateContract(cwd, deps) {
  * never perturb. `platformWriteSync`'s sibling-tmp + rename already makes
  * each publish all-or-nothing without it.
  */
-function publishStateContract(cwd, deps) {
+function publishStateContract(ctx, deps) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'publishStateContract');
     try {
         const { planningPaths, platformWriteSync } = owners();
         // Resolve the planning root BEFORE anything else. A resolution failure
@@ -356,7 +363,7 @@ function publishStateContract(cwd, deps) {
         // permissions for a problem that isn't there.
         let paths;
         try {
-            paths = planningPaths(cwd);
+            paths = planningPaths(ctx);
         }
         catch {
             return { published: false, reason: exports.PUBLISH_REASON.NO_PLANNING_DIR };
@@ -364,7 +371,7 @@ function publishStateContract(cwd, deps) {
         if (!node_fs_1.default.existsSync(paths.planning)) {
             return { published: false, reason: exports.PUBLISH_REASON.NO_PLANNING_DIR };
         }
-        const snapshot = buildStateContract(cwd, deps);
+        const snapshot = buildStateContract(ctx, deps);
         const statePath = node_path_1.default.join(paths.planning, 'state.json');
         try {
             platformWriteSync(statePath, JSON.stringify(snapshot, null, 2) + '\n');
