@@ -1,6 +1,6 @@
 ---
 name: efx-paint-parity-cache
-description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, or any script-edit base recovery.
+description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery.
 ---
 
 # EFX Paint — live/committed parity and the sheet cache
@@ -66,6 +66,21 @@ the debugging discipline). References: `references/live-seed.md`,
    never compiles the corner gather permutation, so bake/replay/export stay
    byte-identical by construction. Never route a scripted feed through the
    hold/seal path.
+8. **Render params are committed state (quick 261213-tpo, L6).** The
+   paint-layer document's optional `solidTuning` member is the Render/Medium
+   parameter authority. Live, `AquarelleCanvasLayer` feeds it to
+   `Engine.setSolidTuning` every tick (the setter compare-gates the repaint);
+   every bake path threads the same bag down as
+   `AquarelleAdapterOptions.solidTuning`, and the package adapter
+   (`adapter/engineAdapter.ts`) applies it ONCE before the first
+   `applyStroke` on a constructed engine — an injected engine (the live seed
+   path) is never written, the same pass-through family as `light` /
+   `paperSeed` / `holdWet`. An absent bag resolves to
+   `DEFAULT_SOLID_TUNING`, so live = committed across a re-render. The
+   recorded per-response `tipOffset` rides the same `configure()` seam →
+   `buildBrushForStroke` (never on a lift; `brushBridge` normalises outside
+   0..16 to the shipped 1) — the STROKE snapshot is the replay authority,
+   exactly like `textureId` / `textureRotation`.
 
 ## Sheet cache: cost and guarded surfaces
 
@@ -104,6 +119,7 @@ the debugging discipline). References: `references/live-seed.md`,
 | Canvas stack | `.../engine/PhysicsPaintCanvasMount.tsx` |
 | Engine port (Roto/Studio boundary) | `.../engine/aquarelleEnginePort.ts` |
 | Capture merge | `roto/physicsPaintRotoAlphaMerge.ts`, `hooks/useRotoFramePersistenceCoordinator.ts` |
+| Render-param persistence (quick 261213-tpo) | `PhysicsPaintStudio.tsx` (`writeDocumentSolidTuning`, one `setDocumentSolidTuning(` site; `handleDocumentSolidTuningChange/Commit`; mount + sync hydration), `engine/physicsPaintStudioSettings.ts` (`solidTuningSignature`, `coalesceTuningGesture`), `useRotoFramePersistenceCoordinator.ts` (`tuningCacheTerm` beside `lightCacheTerm` at all three `buildRotoRealCacheRevision(` sites), package `adapter/engineAdapter.ts` (`options.solidTuning` one pre-stroke write on constructed engines; `payload.tipOffset` under the lift gate) |
 | Capture handler, stroke end | `PhysicsPaintStudio.tsx` (`handleAquarelleCaptureFrame`, `handleAquarelleStrokeWillStart/End`) |
 | Probe harness / gates | `packages/efx-watercolor/probe/port-comparison/` |
 
@@ -143,5 +159,10 @@ Known caveats:
   both
 - cache cost: `app-seedcost --sheet WxH --base-samples N`; record the capture
   and restore phases
+- render-param parity (quick 261213-tpo): a bake with the document's
+  `solidTuning` set renders with that exact bag (the adapter writes it once
+  pre-stroke); an absent bag reproduces the engine defaults; a recorded
+  `tipOffset` replays the same offset gather permutation live and in every
+  re-bake, and a lift never carries one
 - a probe scene for the touched surface through the real engine, plus a live
   UAT row naming the exact surface (live / committed / re-render)
