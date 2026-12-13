@@ -2764,6 +2764,8 @@ button.destructive {
   border: 1px solid #777777;
   background: transparent;
   box-sizing: border-box;
+  /* The clones pastille anchors to the chip's own box. */
+  position: relative;
 }
 
 .watercolor-texture-chip[data-selected="true"] {
@@ -2798,15 +2800,26 @@ button.destructive {
   white-space: nowrap;
 }
 
-/* quick 261212-p1x (D-04): the passive per-tip variation count — a display,
-   not a control (the chip's own click still picks the base texture). */
+/* quick 261212-p1x (D-04): the passive per-tip variation indicator — a
+   display, not a control (the chip's own click still picks the base
+   texture). Red dot carrying the child count on the thumbnail's top-right
+   corner. */
 .watercolor-texture-chip-clones {
+  position: absolute;
+  top: -3px;
+  right: -3px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #dd4f43;
+  color: #ffffff;
   font-size: 10px;
-  color: var(--sidebar-text, #e6edf5);
-  opacity: 0.75;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
 }
 
 /* No top dead space on the chrome-less brush color section: the shared

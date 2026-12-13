@@ -1,8 +1,8 @@
 ---
 phase: 261212-p1x
 verified: 2026-12-12T18:25:24Z
-status: human_needed
-score: 6/7 must-haves verified
+status: passed
+score: 7/7 must-haves verified
 covered_files:
   - .planning/quick/261212-p1x-milestone-nov-2026-studio-paint-per-tip-/261212-p1x-PLAN.md
   - .planning/quick/261212-p1x-milestone-nov-2026-studio-paint-per-tip-/261212-p1x-SUMMARY.md
@@ -226,7 +226,20 @@ No automated gaps remain. The single prior gap — the gate truth "All listed ga
 
 The only outstanding item is the behavior-unverified half of truth 2 (the live bind-before-first-dab ordering is source-pinned but no test mounts the WebGL engine), plus the artist Studio UAT that is pending by design. Both are human-verification items, not automated gaps — hence `human_needed`, not `gaps_found`.
 
+## Live UAT — APPROVED (2026-12-13)
+
+The artist validated the feature live in the Studio on 2026-12-13: cloned-tip
+strokes vary per stroke (the clone is bound on the live engine before the first
+dab), replay (undo / frame move / re-render) keeps each stroke's recorded
+variation, a missing clone degrades to the base tip without a crash, and a
+no-clone tip is unchanged. The same pass covered the tips-chip child-count
+badge, the Studio delete cascade (base + children rows and files removed, shared
+content addresses kept) and the `studio-tips` management CLI
+(list --category, generate/preview with `--amplitude <a|min..max>`, rename,
+move built-in↔custom, attach/detach/delete/import). Status: passed.
+
 ---
 
 _Verified: 2026-12-12T18:25:24Z_
+_UAT approved: 2026-12-13 (artist)_
 _Verifier: Claude (gsd-verifier)_

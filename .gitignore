@@ -77,3 +77,6 @@ entities.json
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Dev-only clone previews (scripts/gen-tip-clones.mjs --preview)
+tip-clones-*.jpg

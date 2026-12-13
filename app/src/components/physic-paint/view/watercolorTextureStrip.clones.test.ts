@@ -3,15 +3,15 @@
 //
 //  Laws pinned here (plan Task 3, behavior test 5):
 //    a user row whose base has registered clones shows ONE passive span
-//      with data-clone-count = the registered clone count
-//    the span carries a Dices icon + the count, has NO onClick and never
-//      writes the selection (D-04: a display, not a control)
+//      with data-clone-count = the registered clone count — on every
+//      tips surface that renders the strip
+//    the span carries the child count as its only child, has NO onClick and
+//      never writes the selection (D-04: a display, not a control)
 //    a base with no clones renders no clones span
 //    the Default chip never shows one
 // ============================================================
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Dices } from 'lucide-preact';
 import {
   NEUTRAL_TOOL_OVERRIDES,
   cloneIdFor,
@@ -51,18 +51,13 @@ function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
 
 /**
  * Materialize the vnode tree so the chip's inner span becomes reachable —
- * `collect()` alone never invokes function components. A component that
- * throws (a DOM-dependent icon) stays a vnode; its identity is still
- * inspectable.
+ * `collect()` alone never invokes function components.
  */
 function materialize(node: unknown): unknown {
   if (node === null || node === undefined || typeof node === 'boolean') return node;
   if (Array.isArray(node)) return node.map(materialize);
   if (typeof node !== 'object') return node;
   const vnode = node as TestVNode;
-  // The icon stays a vnode so its identity (and size/aria props) is
-  // inspectable — invoking it would replace it with an svg tree.
-  if (vnode.type === Dices) return vnode;
   if (typeof vnode.type === 'function') {
     try {
       return materialize((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props));
@@ -125,7 +120,7 @@ beforeEach(() => {
 });
 
 describe('WatercolorTextureStrip — passive clones indicator (quick 261212-p1x)', () => {
-  it('shows ONE passive dices+count span on a base with 4 registered clones', () => {
+  it('shows ONE passive count badge on a base with 4 registered clones', () => {
     registerClones(4);
     const tree = materialize(WatercolorTextureStrip({}));
     const chip = chipFor(tree, BASE_ID);
@@ -136,16 +131,17 @@ describe('WatercolorTextureStrip — passive clones indicator (quick 261212-p1x)
     expect(span.props.title).toBe('4 variations');
     // D-04: a display, never a control — no click, no selection write.
     expect(span.props.onClick).toBeUndefined();
-    // The icon rides inside the span.
-    const icon = collect(span).find((node) => node.type === Dices);
-    expect(icon, 'the Dices icon renders inside the span').toBeTruthy();
-    expect(icon!.props.size).toBe(11);
-    expect(icon!.props['aria-hidden']).toBe(true);
-    // ... and the count text is the span's own text child.
+    // The child count is the badge's only child.
     const spanChildren = Array.isArray(span.props.children)
       ? span.props.children
       : [span.props.children];
-    expect(spanChildren).toContain(4);
+    expect(spanChildren).toEqual([4]);
+  })
+
+  it('the compact popover renders the badge too (same passive span)', () => {
+    registerClones(4);
+    const tree = materialize(WatercolorTextureStrip({ compact: true }));
+    expect(clonesSpans(chipFor(tree, BASE_ID))).toHaveLength(1);
   })
 
   it('a base with no registered clones renders no clones span', () => {

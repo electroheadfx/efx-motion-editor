@@ -45,7 +45,6 @@ import {
   resolveMask,
   type AquarelleTip,
 } from '@efxlab/efx-watercolor';
-import { Dices } from 'lucide-preact';
 import {
   brushCatalogGeneration,
   customBrushTips,
@@ -176,13 +175,12 @@ function TextureChip(props: {
       {props.cloneCount > 0 ? (
         // quick 261212-p1x (D-04): the passive variation indicator. A display,
         // never a control — no onClick, no selection write; each stroke picks
-        // its own clone at pointerdown.
+        // its own clone at pointerdown. The child count IS the badge.
         <span
           class="watercolor-texture-chip-clones"
           data-clone-count={props.cloneCount}
           title={`${props.cloneCount} variations`}
         >
-          <Dices size={11} aria-hidden />
           {props.cloneCount}
         </span>
       ) : null}

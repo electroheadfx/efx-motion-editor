@@ -241,6 +241,26 @@ fn write_catalog(root: &Path, catalog: &BrushLibraryCatalog) -> Result<(), Strin
     atomic_write_bytes(&catalog_path(root), &bytes, true)
 }
 
+/// The `clones.json` document as this app writes it (quick 261212-p1x). Only
+/// the delete cascade rewrites it today; the writer always stamps the current
+/// format version.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrushLibraryClonesDocument {
+    version: u32,
+    entries: Vec<BrushLibraryCloneEntry>,
+}
+
+fn write_clones(root: &Path, entries: &[BrushLibraryCloneEntry]) -> Result<(), String> {
+    let document = BrushLibraryClonesDocument {
+        version: BRUSH_LIBRARY_CLONES_VERSION,
+        entries: entries.to_vec(),
+    };
+    let bytes = serde_json::to_vec_pretty(&document)
+        .map_err(|error| format!("could not serialize brush library clones: {error}"))?;
+    atomic_write_bytes(&clones_path(root), &bytes, true)
+}
+
 /// Read `catalog.json` for the SCAN path: every malformed or forged row is
 /// dropped INDIVIDUALLY, never the whole list (T-06). A row whose id does not
 /// derive from its digest is forged and dropped; a repeated digest keeps the
@@ -322,6 +342,13 @@ fn read_clone_entries_lenient(
     let Ok(document) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
         return Vec::new();
     };
+    // An absent or unknown format version is ignored rather than partially
+    // parsed — the writer (scripts/gen-tip-clones.mjs) stamps the current one.
+    if document.get("version").and_then(|value| value.as_u64())
+        != Some(BRUSH_LIBRARY_CLONES_VERSION as u64)
+    {
+        return Vec::new();
+    }
     let Some(raw_entries) = document.get("entries").and_then(|value| value.as_array()) else {
         return Vec::new();
     };
@@ -349,6 +376,70 @@ fn read_clone_entries_lenient(
         entries.push(entry);
     }
     entries
+}
+
+/// Read `clones.json` for a MUTATION (the delete cascade): the same refusal
+/// discipline as `read_catalog` — a symlinked, non-regular, oversized,
+/// unparseable or wrong-version manifest is an ERROR, so a rewrite can never
+/// clobber rows it failed to understand. Unlike the scan it keeps every
+/// structurally valid row, even one whose file or base is currently missing:
+/// a delete removes exactly the target base's rows and leaves the rest alone.
+fn read_clones_for_mutation(root: &Path) -> Result<Vec<BrushLibraryCloneEntry>, String> {
+    let path = clones_path(root);
+    reject_symlink(&path, "brush library clones").map_err(|_| "clones-unreadable".to_string())?;
+    let metadata = match fs::metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err("clones-unreadable".to_string()),
+    };
+    if !metadata.is_file() || metadata.len() > MAX_CATALOG_BYTES {
+        return Err("clones-unreadable".to_string());
+    }
+    let bytes = fs::read(&path).map_err(|_| "clones-unreadable".to_string())?;
+    let document: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| "clones-unreadable".to_string())?;
+    if document.get("version").and_then(|value| value.as_u64())
+        != Some(BRUSH_LIBRARY_CLONES_VERSION as u64)
+    {
+        return Err("clones-unreadable".to_string());
+    }
+    let Some(raw_entries) = document.get("entries").and_then(|value| value.as_array()) else {
+        return Err("clones-unreadable".to_string());
+    };
+    let mut entries = Vec::new();
+    for raw in raw_entries {
+        let Ok(entry) = serde_json::from_value::<BrushLibraryCloneEntry>(raw.clone()) else {
+            continue;
+        };
+        if !valid_digest(&entry.base_digest) || !valid_digest(&entry.digest) {
+            continue;
+        }
+        if entry.variant > MAX_CLONE_VARIANT {
+            continue;
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+/// Remove one `<digest>.webp` unless a SURVIVING row still references it —
+/// clone files are content-addressed, so two bases can share one file. A
+/// missing file is fine (the row is what must leave).
+fn remove_mask_file_if_unreferenced(
+    root: &Path,
+    digest: &str,
+    referenced: &std::collections::HashSet<String>,
+) -> Result<bool, String> {
+    if referenced.contains(digest) {
+        return Ok(false);
+    }
+    let target = mask_path(root, digest);
+    reject_symlink(&target, "brush library file")?;
+    match fs::remove_file(&target) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("could not remove brush library file: {error}")),
+    }
 }
 
 /// True only for a regular, size-capped, non-symlinked file. `fs::metadata`
@@ -513,34 +604,55 @@ fn encode_base64(bytes: &[u8]) -> String {
     crate::commands::frame_codec::encode_base64(bytes)
 }
 
-/// Delete one library entry: remove `<root>/<digest>.webp` (a missing file is
-/// fine — the row must still leave) and the matching `catalog.json` row, then
-/// rewrite the catalog atomically.
+/// Delete one library entry — the tip AND its children: remove
+/// `<root>/<digest>.webp`, the matching `catalog.json` row, and every
+/// `clones.json` row whose `baseDigest` is this digest, then unlink each
+/// child file no surviving row references. Manifests are read BEFORE any
+/// file is removed, and both are rewritten atomically.
 ///
-/// The digest is validated BEFORE any path is built (T-01), a symlinked target
-/// is refused (the file is never followed outside the root), and a failed
-/// catalog rewrite leaves the previous `catalog.json` intact and reports the
-/// failure — the row stays listed (and the next scan marks it unavailable).
+/// The digest is validated BEFORE any path is built (T-01), a symlinked
+/// target or manifest is refused (nothing is ever followed outside the
+/// root), and a failed catalog rewrite leaves the previous `catalog.json`
+/// intact and reports the failure — the row stays listed (and the next scan
+/// marks it unavailable). An unreadable clones manifest refuses the whole
+/// delete. Re-running a delete whose clone rewrite failed still heals: the
+/// remaining child rows are found by `baseDigest` even when the base row is
+/// already gone.
 fn delete_library_entry_at(root: &Path, digest: &str) -> Result<(), String> {
     if !valid_digest(digest) {
         return Err("invalid-digest".to_string());
     }
-    // Read the catalog BEFORE removing the file: an unreadable catalog must
-    // refuse the delete outright, not destroy the file and then leave the row
-    // listed (which would resurface as an unavailable chip after reboot).
+    // Read both manifests BEFORE removing anything: an unreadable manifest
+    // must refuse the delete outright, not destroy files and leave rows
+    // behind (which would resurface as an unavailable chip after reboot).
     let mut catalog = read_catalog(root)?;
-    let target = mask_path(root, digest);
-    reject_symlink(&target, "brush library file")?;
-    match fs::remove_file(&target) {
-        Ok(()) => {}
-        // A missing file still removes the row: the delete is idempotent.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("could not remove brush library file: {error}")),
-    }
+    let clones = read_clones_for_mutation(root)?;
+    let (removed_clones, remaining_clones): (Vec<_>, Vec<_>) =
+        clones.into_iter().partition(|row| row.base_digest == digest);
+
     let before = catalog.entries.len();
     catalog.entries.retain(|entry| entry.digest != digest);
-    if catalog.entries.len() != before {
+    let catalog_changed = catalog.entries.len() != before;
+
+    // A content address can back more than one row (a clone may reuse
+    // another tip's bytes), so a file leaves only when NO surviving row
+    // references it.
+    let mut referenced: std::collections::HashSet<String> =
+        catalog.entries.iter().map(|entry| entry.digest.clone()).collect();
+    referenced.extend(remaining_clones.iter().map(|row| row.digest.clone()));
+
+    remove_mask_file_if_unreferenced(root, digest, &referenced)?;
+    if catalog_changed {
         write_catalog(root, &catalog)?;
+    }
+    if !removed_clones.is_empty() {
+        write_clones(root, &remaining_clones)?;
+        let mut seen = std::collections::HashSet::new();
+        for row in &removed_clones {
+            if seen.insert(row.digest.clone()) {
+                remove_mask_file_if_unreferenced(root, &row.digest, &referenced)?;
+            }
+        }
     }
     Ok(())
 }
@@ -1300,7 +1412,115 @@ mod tests {
             .expect("oversized manifest");
         let scan = scan_library_at(&root);
         assert!(scan.clones.is_empty());
+        assert_eq!(scan.entries, vec![base.clone()]);
+
+        // Unknown format version: ignored rather than partially parsed.
+        let version_mismatch = serde_json::json!({
+            "version": BRUSH_LIBRARY_CLONES_VERSION + 1,
+            "entries": [],
+        });
+        fs::write(
+            clones_path(&root),
+            serde_json::to_vec(&version_mismatch).expect("manifest json"),
+        )
+        .expect("version-mismatch manifest");
+        let scan = scan_library_at(&root);
+        assert!(scan.clones.is_empty());
         assert_eq!(scan.entries, vec![base]);
+    }
+
+    #[test]
+    fn delete_removes_the_bases_clone_rows_and_their_files() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0x2468_1357)).expect("base");
+        let kept = write_library_entry_at(&root, "kept.png", &probe_mask(0x1357_2468)).expect("kept");
+        let clone_a = "a".repeat(64);
+        let clone_b = "b".repeat(64);
+        let kept_clone = "c".repeat(64);
+        write_clone_webp(&root, &clone_a);
+        write_clone_webp(&root, &clone_b);
+        write_clone_webp(&root, &kept_clone);
+        write_clone_manifest(
+            &root,
+            serde_json::json!([
+                serde_json::json!({ "baseDigest": base.digest, "digest": clone_a, "variant": 0 }),
+                serde_json::json!({ "baseDigest": base.digest, "digest": clone_b, "variant": 1 }),
+                serde_json::json!({ "baseDigest": kept.digest, "digest": kept_clone, "variant": 0 }),
+            ]),
+        );
+
+        delete_library_entry_at(&root, &base.digest).expect("delete");
+
+        assert!(!mask_path(&root, &base.digest).exists());
+        assert!(!mask_path(&root, &clone_a).exists());
+        assert!(!mask_path(&root, &clone_b).exists());
+        assert!(mask_path(&root, &kept.digest).exists());
+        assert!(mask_path(&root, &kept_clone).exists());
+        let scan = scan_library_at(&root);
+        assert_eq!(scan.entries, vec![kept]);
+        assert_eq!(scan.clones.len(), 1);
+        assert_eq!(scan.clones[0].digest, kept_clone);
+    }
+
+    #[test]
+    fn delete_keeps_a_clone_file_that_a_survivor_still_references() {
+        let root = scratch_root();
+        let gone = write_library_entry_at(&root, "gone.png", &probe_mask(0x0a0a_0b0b)).expect("gone");
+        let kept = write_library_entry_at(&root, "kept.png", &probe_mask(0x0b0b_0a0a)).expect("kept");
+        let shared = "d".repeat(64);
+        write_clone_webp(&root, &shared);
+        write_clone_manifest(
+            &root,
+            serde_json::json!([
+                serde_json::json!({ "baseDigest": gone.digest, "digest": shared, "variant": 0 }),
+                serde_json::json!({ "baseDigest": kept.digest, "digest": shared, "variant": 0 }),
+            ]),
+        );
+
+        delete_library_entry_at(&root, &gone.digest).expect("delete");
+
+        assert!(mask_path(&root, &shared).exists(), "the survivor's clone file stays");
+        let scan = scan_library_at(&root);
+        assert_eq!(scan.entries, vec![kept]);
+        assert_eq!(scan.clones.len(), 1);
+        assert_eq!(scan.clones[0].digest, shared);
+    }
+
+    #[test]
+    fn delete_refuses_an_unreadable_clone_manifest_and_keeps_the_row_and_file() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0x3141_5926)).expect("base");
+        fs::write(clones_path(&root), b"{ not json").expect("garbage manifest");
+
+        let error = delete_library_entry_at(&root, &base.digest).unwrap_err();
+        assert!(error.contains("clones-unreadable"), "unexpected error: {error}");
+        assert!(mask_path(&root, &base.digest).exists());
+        assert_eq!(read_catalog(&root).expect("catalog").entries, vec![base]);
+    }
+
+    #[test]
+    fn delete_still_removes_orphan_child_rows_when_the_base_row_is_already_gone() {
+        let root = scratch_root();
+        let base = write_library_entry_at(&root, "base.png", &probe_mask(0x2718_2818)).expect("base");
+        let clone = "e".repeat(64);
+        write_clone_webp(&root, &clone);
+        write_clone_manifest(
+            &root,
+            serde_json::json!([
+                serde_json::json!({ "baseDigest": base.digest, "digest": clone, "variant": 2 }),
+            ]),
+        );
+        // Simulate a delete whose catalog rewrite landed but clone rewrite did not.
+        let mut catalog = read_catalog(&root).expect("catalog");
+        catalog.entries.clear();
+        write_catalog(&root, &catalog).expect("catalog without base");
+        assert!(mask_path(&root, &base.digest).exists());
+
+        delete_library_entry_at(&root, &base.digest).expect("healing delete");
+
+        assert!(!mask_path(&root, &base.digest).exists());
+        assert!(!mask_path(&root, &clone).exists());
+        assert!(read_clones_for_mutation(&root).expect("manifest").is_empty());
     }
 
     #[test]
