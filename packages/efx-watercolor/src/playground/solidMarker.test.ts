@@ -715,9 +715,10 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
   it('selects the marker program through the brush-strict gather map', () => {
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerSurfaceFS),')
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerExtendedFS),')
-    // The union type carries the fifth consumer in all four declarations —
-    // v6.4 adds the corner permutation map beside the law and surface maps.
-    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(4)
+    // The union type carries the fifth consumer in all six declarations —
+    // v6.4 adds the corner permutation map beside the law and surface maps;
+    // quick 261213-tpo adds the offset and offset+corner permutation maps.
+    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(6)
   })
 })
 
@@ -890,7 +891,19 @@ const gatherSurfaceFS = (): string => {
 describe('the gather tooth gate is a single-line permutation (261206-gjh)', () => {
   it('declares the surface parameter and the surface gather export', () => {
     // v6.4 adds the corner parameter: a third, inert-by-default permutation.
-    expectContains(SHADERS, 'export function bristleGatherSource(extended: boolean, surface = false, corner = false): string {')
+    // quick 261213-tpo adds the offset parameter: a fourth, inert-by-default
+    // permutation (offset 1 never compiles an offset program).
+    expectContains(
+      SHADERS,
+      [
+        'export function bristleGatherSource(',
+        '  extended: boolean,',
+        '  surface = false,',
+        '  corner = false,',
+        '  offset = false,',
+        '): string {',
+      ].join('\n'),
+    )
     expectContains(SHADERS, 'export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);')
   })
 
@@ -1120,7 +1133,9 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // `isSurfaceBristleResponse`, so the surface sites never count twice.
     // quick 261211 (tip-fan-apex-returns): the SEVENTH site is the look-ahead
     // hold gate — it must stay surface-strict (Pen 1B never holds), so it uses
-    // the same predicate rather than a looser one.
+    // the same predicate rather than a looser one. quick 261213-tpo: the
+    // stamp-mode gate shares that ONE `surfaceStroke` consultation in trace()
+    // instead of adding an eighth site.
     expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the seven surface gates [HEAD=0 EXPECT==7]').toBe(7)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`

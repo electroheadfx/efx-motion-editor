@@ -458,9 +458,11 @@ describe('the offset-N law changes the shader only, never the dab stream (261213
 
 describe('stamp mode — the source law (261213-tpo)', () => {
   it('gates suppression on a surface response at exactly offset 0', () => {
-    expectContains(ENGINE, 'const stampMode = bristleStroke')
-    expectContains(ENGINE, '&& isSurfaceBristleResponse(this.brush)')
-    expectContains(ENGINE, '&& (this.brush.tipOffset ?? 1) === 0;')
+    // quick 261213-tpo rework: the gate shares trace()'s ONE `surfaceStroke`
+    // consultation with the look-ahead hold gate (the closed surface-site
+    // count stays seven).
+    expectContains(ENGINE, 'const surfaceStroke = bristleStroke && isSurfaceBristleResponse(this.brush);')
+    expectContains(ENGINE, 'const stampMode = surfaceStroke && (this.brush.tipOffset ?? 1) === 0;')
   })
 
   it('forces the look-ahead hold off in stamp mode', () => {

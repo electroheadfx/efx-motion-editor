@@ -4022,14 +4022,17 @@ export class WatercolorEngine {
     // 261121-w5n: the SAME predicate processInput uses for the no-dwell law —
     // the dab floor below is scoped to it, so no third predicate is invented.
     const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
+    // quick 261213-tpo: ONE surface consultation for both trace gates — the
+    // stamp-mode gate below and the look-ahead hold gate share the routing
+    // predicate (the `surfaceStroke` precedent of the gather path), so the
+    // closed surface-site count pinned in solidMarker.test.ts stays at seven.
+    const surfaceStroke = bristleStroke && isSurfaceBristleResponse(this.brush);
     // quick 261213-tpo: STAMP MODE (tipOffset 0) — the stroke's ONE dab is the
     // first-contact impression processInput already stamped; every later dab
     // is suppressed below while the path (carry, travelled, x/y, heading)
     // advances normally, so the record, the heading law and the replay see the
     // full stroke and a replay stamps exactly once.
-    const stampMode = bristleStroke
-      && isSurfaceBristleResponse(this.brush)
-      && (this.brush.tipOffset ?? 1) === 0;
+    const stampMode = surfaceStroke && (this.brush.tipOffset ?? 1) === 0;
     // quick 261211 (tip-fan-apex-returns): the look-ahead stamp buffer's
     // scope — a LIVE pointer stroke on a surface gather tip. The span law
     // covers BOTH arms of that gather (v6: the recurrence's failing strokes
@@ -4041,10 +4044,9 @@ export class WatercolorEngine {
     // and Pen 1B sits outside the surface routing — neither has a span to
     // anticipate, so neither holds. quick 261213-tpo: a stamp-mode stroke
     // never holds either — there is no second dab to anticipate.
-    const holdTail = bristleStroke
+    const holdTail = surfaceStroke
       && typeof s.pointerId === 'number'
       && s.pointerId !== SCRIPT_POINTER
-      && isSurfaceBristleResponse(this.brush)
       && this.brush.textureId != null
       && !this.bristleEndCap
       && !stampMode;
