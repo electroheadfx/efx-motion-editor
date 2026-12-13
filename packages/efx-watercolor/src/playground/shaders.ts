@@ -1066,7 +1066,12 @@ float cloudMix(vec2 css){
 //  The rest of the program is the same text in both variants, so they can
 //  never drift.
 // ============================================================
-export function bristleGatherSource(extended: boolean, surface = false, corner = false): string {
+export function bristleGatherSource(
+  extended: boolean,
+  surface = false,
+  corner = false,
+  offset = false,
+): string {
   // The law fragments live INSIDE the generator — one source, two variants.
 // Spec 11 — the law's uniforms, declared ONLY by the extended variant.
   const FEATHER_LAW_UNIFORMS = `// Spec 11 (feather noise): the artist's two knobs. The falloff reuses the
@@ -1414,6 +1419,52 @@ uniform float uTipCornerBand; // the dissolve's reach from each along end, fract
   }
 `;
   const STUDY_TIP_MASK_CORNER = `${TIP_CORNER_FADE_UNIFORMS}${STUDY_TIP_MASK}`.replace(
+    '  float th = uRough * 0.45;',
+    () => `${TIP_CORNER_FADE_BODY}  float th = uRough * 0.45;`,
+  );
+  // quick 261213-tpo: the TIP OFFSET sampler. Built from the SAME shipped
+  // STUDY_TIP_MASK text with exactly two edits, so every other line (and the
+  // study arm, alongStretch mapping included) is byte-identical:
+  //   1. a STAMP branch ahead of the study gate — offset 0 paints ONE
+  //      impression per stroke, sampled in the DAB frame (the reference
+  //      dab-space law: aspect squash, uAxis frame, roughness re-threshold)
+  //      through tipTap, so Tip blur still pre-filters the chip;
+  //   2. the non-study arm's arc mapping becomes the period law — one chip
+  //      cycle spans uTipOffset x 2 x hw, the mask maps once across the first
+  //      2 x hw of each period and the remainder reads dry. The chip is never
+  //      stretched. At offset 1 the mapping collapses to the shipped
+  //      expression by fract identity, and the ENGINE never compiles this
+  //      permutation at 1 (gatherProgram), so shipped bytes never see it.
+  const TIP_OFFSET_UNIFORMS = `uniform float uTipOffset; // quick 261213-tpo: tip period in chip half-widths (0 = stamp mode, absent = 1)
+`;
+  const STUDY_TIP_MASK_OFFSET = `${TIP_OFFSET_UNIFORMS}${STUDY_TIP_MASK}`
+    .replace(
+      '  p.x *= uSheetAspect;\n  if (uTipStudyRibbon > 0.5) {',
+      () => `  p.x *= uSheetAspect;
+  if (uTipOffset < 0.5) {
+    // quick 261213-tpo STAMP MODE: the single first-contact impression,
+    // sampled in the DAB frame exactly like the reference dab-space law
+    // (aspect squash, uAxis frame), routed through tipTap so Tip blur
+    // pre-filters the chip; no Sampling, no Motion taps, no jitter.
+    vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+    q.y /= max(uTipAspect, 1e-3);
+    float ts = tipTap(0.5 + q.x * 0.5, 0.5 - q.y * 0.5, vec2(0.0));
+    float thStamp = uRough * 0.45;
+    return smoothstep(thStamp, thStamp + 0.5, ts);
+  }
+  if (uTipStudyRibbon > 0.5) {`,
+    )
+    .replace(
+      '  float u = (alongPx / hw) * 0.5 + 0.5;',
+      () => `  // quick 261213-tpo: ONE chip cycle per uTipOffset x 2 x hw of travel;
+  // the mask maps once across the first 2 x hw of each period and the dry
+  // remainder stamps nothing. Integer offsets 2..16 take the gate; offset 1
+  // is the shipped expression (never compiled here).
+  float uCycle = fract((alongPx / hw) * 0.5 / uTipOffset);
+  if (uTipOffset > 1.5 && uCycle > 1.0 / uTipOffset) return 0.0;
+  float u = uCycle * uTipOffset + 0.5;`,
+    );
+  const STUDY_TIP_MASK_OFFSET_CORNER = `${TIP_CORNER_FADE_UNIFORMS}${STUDY_TIP_MASK_OFFSET}`.replace(
     '  float th = uRough * 0.45;',
     () => `${TIP_CORNER_FADE_BODY}  float th = uRough * 0.45;`,
   );
@@ -2007,7 +2058,16 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
 }
 `;
   return surface
-    ? source.replace(STUDY_TIP_MASK_PATTERN, corner ? STUDY_TIP_MASK_CORNER : STUDY_TIP_MASK)
+    ? source.replace(
+        STUDY_TIP_MASK_PATTERN,
+        offset
+          ? corner
+            ? STUDY_TIP_MASK_OFFSET_CORNER
+            : STUDY_TIP_MASK_OFFSET
+          : corner
+            ? STUDY_TIP_MASK_CORNER
+            : STUDY_TIP_MASK,
+      )
     : source;
 }
 
@@ -2032,6 +2092,16 @@ export const BRISTLE_GATHER_SURFACE = bristleGatherSource(true, true);
  * scripted feed never see these bytes.
  */
 export const BRISTLE_GATHER_SURFACE_CORNER = bristleGatherSource(true, true, true);
+/**
+ * quick 261213-tpo: the TIP OFFSET permutations of the surface gather — the
+ * stamp branch (offset 0) and the period mapping (offset 2..16) ride one
+ * source; the study arm and alongStretch stay byte-identical. The engine
+ * selects these ONLY when `brush.tipOffset` is not the shipped 1, so every
+ * offset-1 path keeps the exact shipped bytes. The corner variant adds the
+ * v6.4 corner fade exactly like BRISTLE_GATHER_SURFACE_CORNER.
+ */
+export const BRISTLE_GATHER_SURFACE_OFFSET = bristleGatherSource(true, true, false, true);
+export const BRISTLE_GATHER_SURFACE_OFFSET_CORNER = bristleGatherSource(true, true, true, true);
 
 // 64-22 — the ink deposit. The gathered coefficients are the carried
 // values ALREADY in the engine's coefficient space, and the gather's
@@ -3920,4 +3990,48 @@ export const bristleCoverLayerSurfaceCornerFS = bristleCoverLayerFS.replace(
 export const bristleMarkerSurfaceCornerFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_SURFACE_CORNER,
+);
+
+// quick 261213-tpo: the tip-offset consumers, derived the same way — one
+// replace of the SAME five extended program strings, so the surrounding text
+// (and its codegen) can never drift from the shipped surface consumers.
+export const bristleDepositSurfaceOffsetFS = bristleDepositFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET,
+);
+export const bristleCoverSurfaceOffsetFS = bristleCoverFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET,
+);
+export const bristleReliefSurfaceOffsetFS = bristleReliefFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET,
+);
+export const bristleCoverLayerSurfaceOffsetFS = bristleCoverLayerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET,
+);
+export const bristleMarkerSurfaceOffsetFS = bristleMarkerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET,
+);
+export const bristleDepositSurfaceOffsetCornerFS = bristleDepositFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+);
+export const bristleCoverSurfaceOffsetCornerFS = bristleCoverFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+);
+export const bristleReliefSurfaceOffsetCornerFS = bristleReliefFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+);
+export const bristleCoverLayerSurfaceOffsetCornerFS = bristleCoverLayerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+);
+export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
+  BRISTLE_GATHER,
+  () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
 );

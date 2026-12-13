@@ -81,6 +81,33 @@
 //       brush bridge drops the flag when no mask resolved, so the marker
 //       can never outlive its texture.
 //
+// quick 261213-tpo — the TIP OFFSET rows (declared before the first capture):
+//
+//   BAR-OFFSET-STAMP. `--tip-offset 0` on the behavior cell (gate
+//       tip-law-offset-0) paints exactly ONE dab (tipDabCount === 1 — every
+//       bristleTravel call, travel-0 included) while the stroke still
+//       RECORDS its full leg (tipTravelPx >= 0.25 x sheet: the centered
+//       stamp line spans 0.35), reports tipOffsetPeriodPx null (stamp mode
+//       has no period), and paints a non-collapsed footprint (the shared
+//       bristleTipFailures invariant: bands >= 1). A second identical
+//       capture (gate tip-law-offset-0-repeat) compared through
+//       compare.mjs --other exits 0 — a replay stamps once, identically.
+//   BAR-OFFSET-IDENTITY. `--tip-offset 1` (gate tip-law-offset-1) compared
+//       through compare.mjs --other against the SAME RUN's freshly rendered
+//       tip-law-off-textured exits 0 — offset 1 is the shipped tip, byte for
+//       byte (the engine never compiles the offset permutation at 1).
+//   BAR-OFFSET-PERIOD. On the OFFSET cell (stroke-size 20 / sheet 2048, so
+//       the periods fit inside the along profile's maximum observable lag):
+//       for N in {2,4}, the echo proves tipOffset N and tipOffsetPeriodPx
+//       === N x 2 x tipHalfWidthPx (+/-2 %), the footprint is unchanged
+//       (tipHalfWidthPx within +/-2 % of the offset-1 reference arm,
+//       tipBands > 0), the dry remainder pulls the painted duty to
+//       ~1/N of the reference (tipAcrossDuty share inside the declared
+//       0.4/N .. 1.6/N bounds), and the autocorrelation top lag sits within
+//       +/-25 % of the N x 2 x hw period wherever that period is
+//       observable (<= half the along window); a period beyond the window
+//       is recorded UNOBSERVABLE with its numbers, never silently passed.
+//
 // The along instrument (declared in probe.ts): every along sample is the
 // engine's DARKNESS — 1 - min(r,g,b)/255 on the transparent export (the
 // display alpha), never the pigment export's `255 - mean(rgb)` (transparent
@@ -176,6 +203,28 @@ const TIP_PERIOD_TOLERANCE = 0.25
 const PROFILE_X0 = 0.25
 const PROFILE_X1 = 0.75
 
+/** quick 261213-tpo: the OFFSET cell — a small brush on a large sheet so the
+ *  offset periods fit inside the along profile's maximum observable lag
+ *  (window/2 = 512 px). At stroke-size 20 / sheet 2048 the echoed half-width
+ *  is ~24.7 px, so N=2 reads ~98.9 px and N=4 ~197.8 px. */
+const OFFSET_CELL = Object.freeze({ strokeSize: 20, sheet: 2048 })
+const OFFSET_PERIODS = Object.freeze([2, 4])
+/** The echo law: tipOffsetPeriodPx must equal N x 2 x tipHalfWidthPx. */
+const OFFSET_PERIOD_TOLERANCE = 0.25
+const OFFSET_PERIOD_ECHO_TOLERANCE = 0.02
+/** The footprint is the offset law's invariant — the same brush, same size,
+ *  same half-width; only the mask SAMPLING moved. */
+const OFFSET_FOOTPRINT_TOLERANCE = 0.02
+/** BAR-OFFSET-PERIOD's dry-remainder share: the mask maps once across the
+ *  first 2 x hw of each N x 2 x hw period, so the painted duty falls to ~1/N
+ *  of the reference arm's. Declared factor bounds — never fitted. */
+const OFFSET_DUTY_MIN_SHARE = 0.4
+const OFFSET_DUTY_MAX_SHARE = 1.6
+/** BAR-OFFSET-STAMP's recorded-travel floor, as a fraction of the sheet side:
+ *  the centered stamp line spans 0.35 of the sheet, so anything under 0.25
+ *  means the record stopped tracking the suppressed path. */
+const OFFSET_STAMP_MIN_TRAVEL_FRACTION = 0.25
+
 // --- helpers ----------------------------------------------------------------
 
 const args = process.argv.slice(2)
@@ -237,7 +286,16 @@ const GATE = Object.freeze({
   offPlain: cellGate('off-plain'),
   onPlain: cellGate('on-plain'),
   onRepeat: cellGate('on-repeat'),
+  // quick 261213-tpo: the tip offset rows. Derived the same way, so a moved
+  // cell can never collide with these names.
+  offset0: cellGate('offset-0'),
+  offset0Repeat: cellGate('offset-0-repeat'),
+  offset1: cellGate('offset-1'),
 })
+/** quick 261213-tpo: the offset-period gate of one N. */
+const offsetGate = (offset) => cellGate(`offset-${offset}`)
+/** quick 261213-tpo: the offset cell's shipped reference arm (no operand). */
+const offsetRefGate = cellGate('offset-ref')
 
 /** Ladder gate names: tip-law-off-s<size> / tip-law-on-s<size> on the
  *  default cell; <label>-off|on-s<size> on a moved cell. */
@@ -253,8 +311,10 @@ const profileWindowPx = (report) => {
   return Math.round(PROFILE_X1 * width) - Math.round(PROFILE_X0 * width)
 }
 
-/** Render one cell through the harness and read its report back. */
-const renderCell = (gate, { law, textured, strokeSize, sheet }) => {
+/** Render one cell through the harness and read its report back. quick
+ *  261213-tpo: `tipOffset` rides the probe's `--tip-offset` operand; omitted
+ *  records no key (the shipped stroke shape). */
+const renderCell = (gate, { law, textured, strokeSize, sheet, tipOffset }) => {
   const runArgs = [
     RUN,
     '--gate', gate,
@@ -266,6 +326,7 @@ const renderCell = (gate, { law, textured, strokeSize, sheet }) => {
     '--tip-law', law,
   ]
   if (textured) runArgs.push('--texture', texture)
+  if (tipOffset !== undefined) runArgs.push('--tip-offset', String(tipOffset))
   const run = spawnSync(process.execPath, runArgs, { encoding: 'utf8' })
   if (run.status !== 0) {
     fail(`${gate}: run.mjs exited ${run.status}${run.stderr ? ` (${run.stderr.trim().split('\n').at(-1)})` : ''}`)
@@ -326,6 +387,18 @@ const renderCell = (gate, { law, textured, strokeSize, sheet }) => {
   const wantAnchored = textured && law === 'anchored'
   if (report.tipStrokeAnchored !== wantAnchored) {
     fail(`${gate}: tipStrokeAnchored echo ${JSON.stringify(report.tipStrokeAnchored)} != ${wantAnchored} (the marker law is not resolving as declared)`)
+  }
+  // quick 261213-tpo: the offset echo — absent reads the shipped 1; a present
+  // operand must reach the record. The dab census must always be readable.
+  const wantOffset = tipOffset ?? 1
+  if (num(report.tipOffset) !== wantOffset) {
+    fail(
+      `${gate}: tipOffset echo ${JSON.stringify(report.tipOffset)} != ${wantOffset} ` +
+        '(the --tip-offset operand never reached the record?)',
+    )
+  }
+  if (num(report.tipDabCount) === null) {
+    fail(`${gate}: tipDabCount echo ${JSON.stringify(report.tipDabCount)} is not a finite number (the dab census never installed)`)
   }
   return report
 }
@@ -401,6 +474,45 @@ const ladderCaptures = LADDER.map((rung) => ({
   }),
 }))
 
+// quick 261213-tpo: the tip offset rows — the behavior cell's stamp arm and
+// its replay, the offset-1 identity arm (rendered under the SAME shipped law
+// as the off-textured arm it must equal), and the OFFSET cell's reference +
+// two period arms.
+const offset0 = renderCell(GATE.offset0, {
+  law: 'anchored',
+  textured: true,
+  ...behaviorArgs,
+  tipOffset: 0,
+})
+const offset0Repeat = renderCell(GATE.offset0Repeat, {
+  law: 'anchored',
+  textured: true,
+  ...behaviorArgs,
+  tipOffset: 0,
+})
+const offset1 = renderCell(GATE.offset1, {
+  law: 'shipped',
+  textured: true,
+  ...behaviorArgs,
+  tipOffset: 1,
+})
+const offsetRef = renderCell(offsetRefGate, {
+  law: 'anchored',
+  textured: true,
+  strokeSize: OFFSET_CELL.strokeSize,
+  sheet: OFFSET_CELL.sheet,
+})
+const offsetPeriodCaptures = OFFSET_PERIODS.map((offset) => ({
+  offset,
+  report: renderCell(offsetGate(offset), {
+    law: 'anchored',
+    textured: true,
+    strokeSize: OFFSET_CELL.strokeSize,
+    sheet: OFFSET_CELL.sheet,
+    tipOffset: offset,
+  }),
+}))
+
 const rows = [
   [GATE.offTextured, offTextured],
   [GATE.onTextured, onTextured],
@@ -411,6 +523,11 @@ const rows = [
     [ladderGate(rung.strokeSize, 'shipped'), off],
     [ladderGate(rung.strokeSize, 'anchored'), on],
   ]),
+  [GATE.offset0, offset0],
+  [GATE.offset0Repeat, offset0Repeat],
+  [GATE.offset1, offset1],
+  [offsetRefGate, offsetRef],
+  ...offsetPeriodCaptures.map(({ offset, report }) => [offsetGate(offset), report]),
 ]
 for (const [gate, report] of rows) {
   if (report === null) continue
@@ -672,6 +789,139 @@ if (offPlain !== null && onPlain !== null) {
   runCompare([GATE.onPlain, '--other', GATE.offPlain], `BAR-IDENTITY ${GATE.onPlain} vs ${GATE.offPlain}`)
 }
 
+// --- BAR-OFFSET-STAMP (quick 261213-tpo) ------------------------------------
+
+if (offset0 === null) {
+  fail('BAR-OFFSET-STAMP: the stamp capture is missing — the once-only law was not measured')
+} else {
+  const dabCount = num(offset0.tipDabCount)
+  const travel = num(offset0.tipTravelPx)
+  const sheetPx = num(offset0.width)
+  if (offset0.tipOffsetPeriodPx !== null) {
+    fail(
+      `${GATE.offset0}: tipOffsetPeriodPx ${JSON.stringify(offset0.tipOffsetPeriodPx)} must be null in stamp mode (no period)`,
+    )
+  }
+  if (dabCount !== 1) {
+    fail(
+      `${GATE.offset0}: tipDabCount ${JSON.stringify(offset0.tipDabCount)} != 1 — a stamp-mode stroke stamps exactly once`,
+    )
+  }
+  if (travel === null || sheetPx === null || !(travel >= OFFSET_STAMP_MIN_TRAVEL_FRACTION * sheetPx)) {
+    fail(
+      `${GATE.offset0}: tipTravelPx ${JSON.stringify(offset0.tipTravelPx)} < ` +
+        `${OFFSET_STAMP_MIN_TRAVEL_FRACTION} x sheet ${JSON.stringify(offset0.width)} — ` +
+        'the suppressed path must still be recorded',
+    )
+  }
+  console.log(
+    `BAR-OFFSET-STAMP ${GATE.offset0}: dabs ${JSON.stringify(offset0.tipDabCount)} (want 1), ` +
+      `recorded travel ${fixed(travel)} px (floor ${fixed(OFFSET_STAMP_MIN_TRAVEL_FRACTION * (sheetPx ?? 0))} px), ` +
+      `period ${JSON.stringify(offset0.tipOffsetPeriodPx)} (want null), bands ${offset0.tipBands}`,
+  )
+}
+if (offset0 !== null && offset0Repeat !== null) {
+  runCompare(
+    [GATE.offset0, '--other', GATE.offset0Repeat],
+    `BAR-OFFSET-STAMP replay ${GATE.offset0} vs ${GATE.offset0Repeat}`,
+  )
+} else {
+  fail('BAR-OFFSET-STAMP replay: an identical stamp capture is missing — the replay was not measured')
+}
+
+// --- BAR-OFFSET-IDENTITY (quick 261213-tpo) ---------------------------------
+
+// Offset 1 is the SHIPPED tip: render it explicitly (same law arm as the
+// off-textured capture it must equal) and compare byte for byte.
+if (offset1 !== null && offTextured !== null) {
+  runCompare([GATE.offset1, '--other', GATE.offTextured], `BAR-OFFSET-IDENTITY ${GATE.offset1} vs ${GATE.offTextured}`)
+} else {
+  fail('BAR-OFFSET-IDENTITY: the offset-1 arm or its shipped reference is missing — identity was not measured')
+}
+
+// --- BAR-OFFSET-PERIOD (quick 261213-tpo) -----------------------------------
+
+if (offsetRef === null) {
+  fail(`BAR-OFFSET-PERIOD: the reference arm ${offsetRefGate} is missing — the period rows were not measured`)
+} else if (!(num(offsetRef.tipAcrossDuty) > 0)) {
+  fail(`${offsetRefGate}: tipAcrossDuty ${JSON.stringify(offsetRef.tipAcrossDuty)} — the reference arm painted nothing`)
+} else {
+  const refHw = num(offsetRef.tipHalfWidthPx)
+  const refDuty = num(offsetRef.tipAcrossDuty)
+  for (const { offset, report } of offsetPeriodCaptures) {
+    const gate = offsetGate(offset)
+    if (report === null) {
+      fail(`BAR-OFFSET-PERIOD: ${gate} capture missing — the period row was not measured`)
+      continue
+    }
+    const hw = num(report.tipHalfWidthPx)
+    const windowPx = profileWindowPx(report)
+    const topLag = num(report.tipAutocorr?.topPeakLagPx)
+    const topR = num(report.tipAutocorr?.topPeakR)
+    const duty = num(report.tipAcrossDuty)
+    const bands = num(report.tipBands)
+    if (hw === null || refHw === null || windowPx === null || topLag === null || topR === null) {
+      fail(`${gate}: tipHalfWidthPx / width / topPeakLagPx / topPeakR is null (the period row cannot be read)`)
+      continue
+    }
+    if (!(Math.abs(hw - refHw) <= OFFSET_FOOTPRINT_TOLERANCE * refHw)) {
+      fail(
+        `${gate}: tipHalfWidthPx ${fixed(hw)} moved off the reference ${fixed(refHw)} beyond ` +
+          `+/-${OFFSET_FOOTPRINT_TOLERANCE * 100} % — the offset law must not change the footprint`,
+      )
+    }
+    if (!(bands > 0)) {
+      fail(`${gate}: tipBands ${JSON.stringify(report.tipBands)} — the across profile collapsed to no lanes`)
+    }
+    const motif = offset * 2 * hw
+    const periodEcho = num(report.tipOffsetPeriodPx)
+    if (periodEcho === null || !(Math.abs(periodEcho - motif) <= OFFSET_PERIOD_ECHO_TOLERANCE * motif)) {
+      fail(
+        `${gate}: tipOffsetPeriodPx ${JSON.stringify(report.tipOffsetPeriodPx)} != ` +
+          `${offset} x 2 x tipHalfWidthPx ${fixed(motif)} px (` +
+          `+/-${OFFSET_PERIOD_ECHO_TOLERANCE * 100} %) — the echo and the painted half-width must agree`,
+      )
+    }
+    if (duty === null || refDuty === null) {
+      fail(`${gate}: tipAcrossDuty is null on one arm (the dry-remainder bar cannot be read)`)
+    } else {
+      const share = duty / refDuty
+      const minShare = OFFSET_DUTY_MIN_SHARE / offset
+      const maxShare = OFFSET_DUTY_MAX_SHARE / offset
+      console.log(
+        `BAR-OFFSET-PERIOD ${pad(gate, 24)} N=${offset}: halfW ${fixed(hw)} vs ref ${fixed(refHw)}, ` +
+          `period ${fixed(motif)} px, duty share ${fixed(share, 3)} (declared ${fixed(minShare, 3)}..${fixed(maxShare, 3)})`,
+      )
+      if (!(share >= minShare && share <= maxShare)) {
+        fail(
+          `${gate}: tipAcrossDuty share ${fixed(share, 3)} is outside the declared ` +
+            `${fixed(minShare, 3)}..${fixed(maxShare, 3)} (~1/${offset} of the reference) — ` +
+            'the dry remainder is not reading as 1/N coverage',
+        )
+      }
+    }
+    const maxLag = Math.floor(windowPx / 2)
+    if (motif > maxLag) {
+      console.log(
+        `BAR-OFFSET-PERIOD ${pad(gate, 24)} UNOBSERVABLE: period ${fixed(motif)} px > ` +
+          `max observable lag ${maxLag} px (window ${windowPx} px; top peak ${topLag} px @ ${fixed(topR, 4)})`,
+      )
+      continue
+    }
+    const delta = Math.abs(topLag - motif)
+    console.log(
+      `BAR-OFFSET-PERIOD ${pad(gate, 24)} observable: top lag ${topLag} px vs period ${fixed(motif)} px ` +
+        `(delta ${fixed(delta)} px, tolerance ${fixed(OFFSET_PERIOD_TOLERANCE * motif)} px)`,
+    )
+    if (!(delta <= OFFSET_PERIOD_TOLERANCE * motif)) {
+      fail(
+        `${gate}: topPeakLagPx ${topLag} is outside +/-${OFFSET_PERIOD_TOLERANCE * 100} % of ` +
+          `N x 2 x tipHalfWidthPx (N=${offset}) ${fixed(motif)} px — the chip period must read at the offset's own spacing`,
+      )
+    }
+  }
+}
+
 // --- verdict ----------------------------------------------------------------
 
 const missing = rows.filter(([, report]) => report === null).map(([gate]) => gate)
@@ -682,7 +932,10 @@ if (shipped === null || missing.length > 0) {
   )
 }
 console.log('')
-console.log('bars: BAR-SHIPPED-DEFECT, BAR-BEAD-GONE, BAR-CONTINUITY, BAR-ACROSS, BAR-TIP-PERIOD, BAR-REPLAY, BAR-IDENTITY')
+console.log(
+  'bars: BAR-SHIPPED-DEFECT, BAR-BEAD-GONE, BAR-CONTINUITY, BAR-ACROSS, BAR-TIP-PERIOD, BAR-REPLAY, BAR-IDENTITY, ' +
+    'BAR-OFFSET-STAMP, BAR-OFFSET-IDENTITY, BAR-OFFSET-PERIOD',
+)
 console.log(
   `  shipped : r ${fixed(shipped?.tipAutocorr?.topPeakR, 4)} @ lag ${shipped?.tipAutocorr?.topPeakLagPx} px, ` +
     `dab spacing ${fixed(shipped?.tipDabSpacingPx)} px, runs median ${fixed(shipped?.tipAlongRuns?.median, 0)} px`,

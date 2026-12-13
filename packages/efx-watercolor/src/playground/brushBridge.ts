@@ -33,7 +33,14 @@
 //  new law reads `textureId`, which such a stroke does not have.
 // ============================================================
 
-import { BRUSH_PRESETS, buildBrush, isBristleResponse, type Brush, type BrushPreset } from './brushes'
+import {
+  BRUSH_PRESETS,
+  buildBrush,
+  isBristleResponse,
+  isSurfaceBristleResponse,
+  type Brush,
+  type BrushPreset,
+} from './brushes'
 import { baseIdForCloneId } from '../brushes/cloneIds'
 import { resolveMask } from '../brushes/maskRegistry'
 
@@ -89,6 +96,20 @@ export interface BrushStrokeOptions {
    * never outlive its texture (the textureId/textureRotation law).
    */
   tipStrokeAnchored?: boolean
+  /**
+   * quick 261213-tpo: the tip offset period in chip half-widths. Absent = 1
+   * (the shipped one-cycle tip); 0 = stamp mode (ONE dab per stroke); >= 1
+   * spaces the chip period to `N × 2 × hw` over a dry remainder. Integer
+   * 0..16; anything else normalises to 1.
+   */
+  tipOffset?: number
+}
+
+/** Sanitise a tip offset: integer 0..16, everything else means the shipped 1. */
+export function normalizeTipOffset(v: number | null | undefined): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 1
+  const n = Math.trunc(v)
+  return n < 0 || n > 16 ? 1 : n
 }
 
 function mult(v: number | undefined, fallback = 1): number {
@@ -129,6 +150,7 @@ function resolveStrokeBrush(
   seed: number,
   textureRotation: number | null = null,
   tipStrokeAnchored = false,
+  tipOffset = 1,
 ): Brush {
   const base = presetFor(brushId)
   const resolved = resolveTextureMask(textureId)
@@ -149,6 +171,10 @@ function resolveStrokeBrush(
     // its brush object and every shader input keep the exact pre-change
     // shape.
     tipStrokeAnchored: mask !== null && tipStrokeAnchored === true ? true : undefined,
+    // quick 261213-tpo: shipped offset 1 stays ABSENT — the brush object and
+    // every shader input keep the exact pre-change shape, and the engine
+    // never compiles the offset permutation at 1.
+    ...(tipOffset !== 1 ? { tipOffset } : {}),
   }
 }
 
@@ -171,6 +197,16 @@ export function isTexturedBristleResponse(
 }
 
 /**
+ * quick 261213-tpo: does this response id paint through the surface gather
+ * (the only sampler that reads `tipOffset`)? Derived from the SAME response
+ * resolution the brush takes, so the record gate and the record cannot
+ * disagree. The app records the tip offset ONLY for these responses.
+ */
+export function isSurfaceBristleResponseId(brushId: string): boolean {
+  return isSurfaceBristleResponse(presetFor(brushId))
+}
+
+/**
  * Build the vendor Brush for a recorded stroke. `brushId` is the
  * RESPONSE id; `textureId` only replaces the tip; `overrides` are the
  * D-08 multipliers from the same snapshot. Same call on the live path
@@ -183,6 +219,7 @@ export function buildBrushForStroke(brushId: string, options?: BrushStrokeOption
     options?.seed ?? 7,
     options?.textureRotation ?? null,
     options?.tipStrokeAnchored === true,
+    normalizeTipOffset(options?.tipOffset),
   )
   const overrides = options?.overrides
   if (!overrides) return base

@@ -786,6 +786,22 @@ export class WatercolorEngine {
     Program
   > | null = null;
   /**
+   * quick 261213-tpo: the TIP OFFSET permutations of the same five surface
+   * gather programs — the stamp branch (offset 0) and the period mapping
+   * (offsets 2..16) ride one source, corner variant included. Selected ONLY
+   * when `brush.tipOffset` is not the shipped 1, so an offset-1 session never
+   * compiles them and the shipped surface bytes stay the only programs. The
+   * corner variant joins the v6.4 fade exactly like the shipped corner set.
+   */
+  private gatherSurfaceOffset: Record<
+    'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
+    Program
+  > | null = null;
+  private gatherSurfaceOffsetCorner: Record<
+    'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
+    Program
+  > | null = null;
+  /**
    * Solid Bristle Q2 (261206-dui) + quick 261209-fze: the two study surface
    * display programs, compiled on first use inside drawDisplay and never at
    * construction — a session that never paints a surface bristle response
@@ -4006,6 +4022,14 @@ export class WatercolorEngine {
     // 261121-w5n: the SAME predicate processInput uses for the no-dwell law —
     // the dab floor below is scoped to it, so no third predicate is invented.
     const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
+    // quick 261213-tpo: STAMP MODE (tipOffset 0) — the stroke's ONE dab is the
+    // first-contact impression processInput already stamped; every later dab
+    // is suppressed below while the path (carry, travelled, x/y, heading)
+    // advances normally, so the record, the heading law and the replay see the
+    // full stroke and a replay stamps exactly once.
+    const stampMode = bristleStroke
+      && isSurfaceBristleResponse(this.brush)
+      && (this.brush.tipOffset ?? 1) === 0;
     // quick 261211 (tip-fan-apex-returns): the look-ahead stamp buffer's
     // scope — a LIVE pointer stroke on a surface gather tip. The span law
     // covers BOTH arms of that gather (v6: the recurrence's failing strokes
@@ -4015,19 +4039,26 @@ export class WatercolorEngine {
     // never the end-cap trace (nothing follows it, so holding there would
     // only risk an unpainted tail). A bare surface response samples no chip
     // and Pen 1B sits outside the surface routing — neither has a span to
-    // anticipate, so neither holds.
+    // anticipate, so neither holds. quick 261213-tpo: a stamp-mode stroke
+    // never holds either — there is no second dab to anticipate.
     const holdTail = bristleStroke
       && typeof s.pointerId === 'number'
       && s.pointerId !== SCRIPT_POINTER
       && isSurfaceBristleResponse(this.brush)
       && this.brush.textureId != null
-      && !this.bristleEndCap;
+      && !this.bristleEndCap
+      && !stampMode;
     // v6.4: only a live surface stroke can ever seal a corner, so only it
     // needs the corner gather permutation. Warming it HERE (trace start,
     // before any dab of this trace) places the one-time compile at stroke
     // start — the same moment the shipped surface set compiles — and keeps
     // the scripted feed from ever compiling or selecting the corner bytes.
-    if (holdTail) this.warmCornerSurfaceGather();
+    // quick 261213-tpo: an offset stroke warms ITS corner permutation — the
+    // shipped corner set can never be selected while the offset is in force.
+    if (holdTail) {
+      if ((this.brush.tipOffset ?? 1) !== 1) this.warmOffsetCornerSurfaceGather();
+      else this.warmCornerSurfaceGather();
+    }
     const x0 = s.x, y0 = s.y, pr0 = s.pr;
     const approx = Math.hypot((qx - x0) * aspect, qy - y0) + Math.hypot((ex - qx) * aspect, ey - qy);
     if (approx < 1e-7) return;
@@ -4192,7 +4223,7 @@ export class WatercolorEngine {
           const catchUpRadius = this.radius(s.tool, p, s.speed, catchUpWidth);
           if (holdTail && approx * (1 - (i - 1) / n) <= catchUpRadius) {
             this.queueHeldDab(s, px, py, p, vx, vy, catchUpWidth, (i - 1) / n, amountScale, catchUpRadius);
-          } else {
+          } else if (!stampMode) {
             this.stampScripted(s, px, py, p, vx, vy, 1, 0, catchUpWidth, (i - 1) / n, amountScale);
           }
           this.tipFrameExact = false;
@@ -4216,7 +4247,7 @@ export class WatercolorEngine {
         // queue replays its frame unchanged otherwise (quiet identity).
         if (holdTail && approx * (1 - fraction) <= rDab) {
           this.queueHeldDab(s, dabX, dabY, p, vx, vy, dabWidth, fraction, amountScale, rDab);
-        } else {
+        } else if (!stampMode) {
           this.stampScripted(s, dabX, dabY, p, vx, vy, 1, 0, dabWidth, fraction, amountScale);
         }
         this.tipFrameExact = false;
@@ -5131,6 +5162,32 @@ export class WatercolorEngine {
     };
   }
 
+  /**
+   * quick 261213-tpo: compile the offset permutations of the five surface
+   * gather programs (idempotent). The base set compiles on the stroke's first
+   * stamp; the corner set is pre-warmed at the first live offset trace so a
+   * sealed corner can never compile mid-stroke.
+   */
+  private warmOffsetSurfaceGather(): void {
+    this.gatherSurfaceOffset ??= {
+      bristleDeposit: this.g.program(S.bristleDepositSurfaceOffsetFS),
+      bristleCover: this.g.program(S.bristleCoverSurfaceOffsetFS),
+      bristleRelief: this.g.program(S.bristleReliefSurfaceOffsetFS),
+      bristleCoverLayer: this.g.program(S.bristleCoverLayerSurfaceOffsetFS),
+      bristleMarker: this.g.program(S.bristleMarkerSurfaceOffsetFS),
+    };
+  }
+
+  private warmOffsetCornerSurfaceGather(): void {
+    this.gatherSurfaceOffsetCorner ??= {
+      bristleDeposit: this.g.program(S.bristleDepositSurfaceOffsetCornerFS),
+      bristleCover: this.g.program(S.bristleCoverSurfaceOffsetCornerFS),
+      bristleRelief: this.g.program(S.bristleReliefSurfaceOffsetCornerFS),
+      bristleCoverLayer: this.g.program(S.bristleCoverLayerSurfaceOffsetCornerFS),
+      bristleMarker: this.g.program(S.bristleMarkerSurfaceOffsetCornerFS),
+    };
+  }
+
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
@@ -5146,6 +5203,18 @@ export class WatercolorEngine {
     // non-surface callers (Pen 1B included) and for the permutation source
     // pins; no surface bristle response reaches it.
     if (isSurfaceBristleResponse(this.brush)) {
+      // quick 261213-tpo: a stroke whose recorded tip offset is not the
+      // shipped 1 draws the OFFSET permutation (stamp branch at 0, period
+      // mapping above 1) — corner variant when a corner-adopted dab carries
+      // the seal's dose. An offset-1 brush can never reach these bytes.
+      if ((this.brush.tipOffset ?? 1) !== 1) {
+        if (this.tipCornerFade > 0) {
+          this.warmOffsetCornerSurfaceGather();
+          return this.gatherSurfaceOffsetCorner![which];
+        }
+        this.warmOffsetSurfaceGather();
+        return this.gatherSurfaceOffset![which];
+      }
       // v6.4: a corner-adopted dab (the seal's dose) draws the corner
       // permutation — the same gather with the tip's hard along-ends
       // dissolved. Every other stamp runs the shipped surface bytes.
@@ -5242,7 +5311,18 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uDryCapFloor!, BRISTLE_DRY_CAP_FLOOR);
     gl.uniform1f(p.u.uDryCapFull!, BRISTLE_DRY_CAP_FULL);
     gl.uniform1f(p.u.uAlongPx!, alongPx);
-    gl.uniform1f(p.u.uStrokeDistPx!, alongPx);
+    // quick 261213-tpo (stamp mode, offset 0): the stroke's ONE impression IS
+    // the whole stroke, but §5.4's landing ramp staggers every bristle in over
+    // the first brush widths of TRAVEL — at the first contact's zero distance
+    // `landed` is 0 for every bristle and the dab deposits nothing (a moving
+    // line hides its own first dab under the dabs ahead; a stamp has none).
+    // The stamp binds a landed distance — 1.35 half-widths clears the 1.184
+    // maximum landing ramp — while `uAlongPx` keeps the true path. Every
+    // non-stamp gather binds the shipped `alongPx` unchanged.
+    const stampDistPx = (this.brush.tipOffset ?? 1) === 0
+      ? Math.max(alongPx, r * this.dh * 1.35)
+      : alongPx;
+    gl.uniform1f(p.u.uStrokeDistPx!, stampDistPx);
     gl.uniform1f(p.u.uHalfWidthPx!, r * this.dh);
     // A catch-up dab has no following dab to cover its trailing half, so its
     // cap fades BOTH halves (the artist's pen end block); 0 keeps a running
@@ -5270,6 +5350,10 @@ export class WatercolorEngine {
     // the texture), so every existing stroke keeps the shipped dab-space law.
     // Not part of `brushTipCacheKey`: the tip bytes never change.
     gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);
+    // quick 261213-tpo: the tip offset period (0 = stamp mode, 1 = shipped,
+    // 2..16 = spaced periods). Declared by the offset permutations alone —
+    // every other program leaves the location null, which the setter ignores.
+    gl.uniform1f(p.u.uTipOffset!, this.brush.tipOffset ?? 1);
     gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);
     // 2026-12-07: the Render tab's live sampler rows. 2026-12-08: Blur
     // PRE-FILTERS the tip mask (mip LOD bias — the artist's definition, not a

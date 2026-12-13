@@ -42,6 +42,11 @@
 //      The 261209-ndg Pressure size row is a separate Solid-Bristle-only
 //      footprint factor on the tuning bag (default 0 keeps this preset's
 //      paint byte-identical) — never a preset exponent.
+//   6. quick 261213-tpo: the offset sampler permutations change ONLY the
+//      projection — one chip cycle per uTipOffset diameters over a dry
+//      remainder, or ONE dab-frame impression at offset 0 — and the non-study
+//      arm still draws no per-stroke phase from any seed, so the same path /
+//      size / direction still paints one motif at any offset.
 //
 //  Same source-pin style as relief.test.ts / solidMarker.test.ts: vitest
 //  has no WebGL2, so the law is pinned at the source. What the paint LOOKS
@@ -54,7 +59,12 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { BRUSH_PRESETS } from './brushes'
-import { BRISTLE_GATHER, BRISTLE_GATHER_NEUTRAL, BRISTLE_GATHER_SURFACE } from './shaders'
+import {
+  BRISTLE_GATHER,
+  BRISTLE_GATHER_NEUTRAL,
+  BRISTLE_GATHER_SURFACE,
+  BRISTLE_GATHER_SURFACE_OFFSET,
+} from './shaders'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const RAW_ENGINE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
@@ -258,5 +268,49 @@ describe('the bristle-solid preset keeps its pressure-free footprint (261206-q3u
     expect(preset?.speedThin, 'speedThin').toBe(0)
     expect(preset?.pressureLink, 'pressureLink').toBe(0)
     expect(preset?.speedLink, 'speedLink').toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. quick 261213-tpo: the offset sampler keeps the one-motif law
+// ---------------------------------------------------------------------------
+
+describe('the offset sampler keeps the one-motif law (261213-tpo)', () => {
+  // The offset lines live in the NON-study arm, so the body slice must run to
+  // its final return — the study arm's `return smoothstep(uTipAlphaLo, …)`
+  // comes FIRST in the text and would end the slice before the period law.
+  const NON_STUDY_END = 'return smoothstep(th, th + 0.5, t2);'
+
+  it('draws the non-study tip phase-free — the period law only', () => {
+    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, NON_STUDY_END)
+    // Same path / size / direction ⇒ same motif at any offset: no seeded
+    // phase, no per-dab hash — the offset sampler is a function of the
+    // cumulative arc alone.
+    expectNotContains(surface, 'uDisplaceSeed')
+    expectNotContains(surface, 'hash21(')
+    expectNotContains(surface, 'Math.random')
+    expectContains(surface, 'float uCycle = fract((alongPx / hw) * 0.5 / uTipOffset);')
+  })
+
+  it('maps the whole chip ONCE per period — the motif is never stretched', () => {
+    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, NON_STUDY_END)
+    // Inside a cycle only uCycle ∈ [0, 1/N) paints; the rest returns zero
+    // coverage (the dry remainder between impressions). u walks the mask
+    // once over the painted share, so one impression = one full motif.
+    expectContains(surface, 'if (uTipOffset > 1.5 && uCycle > 1.0 / uTipOffset) return 0.0;')
+    expectContains(surface, 'float u = uCycle * uTipOffset + 0.5;')
+    // Stamp mode is the same whole-chip map in the dab frame — one
+    // impression per stroke, one motif.
+    expectContains(surface, 'float ts = tipTap(0.5 + q.x * 0.5, 0.5 - q.y * 0.5, vec2(0.0));')
+    expectContains(surface, 'return smoothstep(thStamp, thStamp + 0.5, ts);')
+  })
+
+  it('keeps the study crops on the shipped sampler at any offset', () => {
+    // The alongStretch study mapping is shared with the shipped surface
+    // gather byte-for-byte (pinned in surfaceLaw.test.ts); here the LOD-0
+    // porous read itself must survive in the offset variant.
+    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, NON_STUDY_END)
+    expectContains(surface, 'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);')
+    expectContains(surface, 'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;')
   })
 })

@@ -848,6 +848,11 @@ interface ScriptEntry {
    *  `tip` multiplier in at the bag's neutral shape. Omitted adds no key, so
    *  every pre-existing script records its exact pre-change stroke. */
   readonly toolOverrides?: AquarelleToolOverrides
+  /** quick 261213-tpo: the tip offset period (0 = stamp mode, 2..16 = spaced
+   *  periods over a dry remainder). Projected through the same
+   *  `toStudioStroke` slot the app records; omitted adds no key, so every
+   *  pre-existing script records its exact pre-change stroke. */
+  readonly tipOffset?: number
 }
 
 /** The canonical bag as the app records it (0..100). A knob adds its key;
@@ -894,6 +899,9 @@ function makeStroke(entry: ScriptEntry): StudioStroke<AquarelleStrokePayload> {
     // the app records. Written only when the entry carries one, so every
     // pre-existing stroke keeps its exact key set.
     ...(entry.toolOverrides !== undefined ? { toolOverrides: entry.toolOverrides } : {}),
+    // quick 261213-tpo: the tip offset period — the same conditional
+    // projection shape, so the probe exercises the payload chain the app uses.
+    ...(entry.tipOffset !== undefined ? { tipOffset: entry.tipOffset } : {}),
   })
 }
 
@@ -8736,6 +8744,14 @@ interface TipCensus {
   /** Positive per-dab travel deltas (doc px), the final 64 kept. */
   readonly travelPx: number[]
   halfWidthPx: number | null
+  /** quick 261213-tpo: every `bristleTravel` call, travel-0 included — the
+   *  real DAB count. Stamp mode must report exactly 1 while the stroke's
+   *  recorded travel stays a full leg. */
+  dabCount: number
+  /** quick 261213-tpo: the stroke's final `s.travelled` (doc heights), read
+   *  after every trace call — the RECORDED path length, independent of the
+   *  suppressed dabs. */
+  travelledPx: number | null
 }
 
 /** Drive one LIVE end path through the real engine, then settle and fix. The
@@ -9786,16 +9802,21 @@ function bristleTipScript(
     tipMult === undefined
       ? {}
       : { toolOverrides: { ...NEUTRAL_TOOL_OVERRIDES, tip: tipMult } }
+  // quick 261213-tpo: the tip offset operand. Absent adds no key (the shipped
+  // stroke shape); 0 switches the scene to the CENTERED stamp line so the one
+  // impression lands inside the along-profile windows.
+  const tipOffset = readTipOffset()
   return [
     {
       color: LINE_COLOR,
-      points: tipLinePoints(),
+      points: tipOffset === 0 ? stampLinePoints() : tipLinePoints(),
       mutationId: LINE_MUTATION_ID,
       ...brushEntry,
       params,
       ...(params['pickup'] !== undefined ? { pickup: params['pickup'] } : {}),
       ...(TIP_TEXTURE === undefined ? {} : { textureId: TIP_TEXTURE }),
       ...(readTipLaw() === 'anchored' ? { tipStrokeAnchored: true as const } : {}),
+      ...(tipOffset === undefined ? {} : { tipOffset }),
       ...overrideEntry,
     },
   ]
@@ -9915,6 +9936,23 @@ function tipLinePoints(): readonly AquarellePoint[] {
   return curve > 0 ? curvedLine(LINE_Y, curve) : angledLine(LINE_Y, angle)
 }
 
+/** quick 261213-tpo: the STAMP scene's line (offset 0 only). The FIRST point
+ *  sits at the sheet CENTER so the stroke's single first-contact impression
+ *  lands inside both along-profile windows (LINE_PROFILE_X0..X1); the path
+ *  then travels the shipped 0.35-sheet leg, so the census can prove the
+ *  stroke kept recording its full travel while every later dab stayed
+ *  suppressed. */
+function stampLinePoints(): readonly AquarellePoint[] {
+  return [0.5, 0.675, 0.85].map((x) => ({
+    x,
+    y: LINE_Y,
+    p: 0.75,
+    tx: 0,
+    ty: 0,
+    tw: 0,
+  }))
+}
+
 /** quick 261203-h8x: the `--tip-mult` operand. Absent means the shipped bag
  *  (per-stroke tip multiplier 1). The value divides the dab spacing in
  *  `buildBrushForStroke`, so 0.15 reproduces spike 008's ~47 px cadence. */
@@ -9924,6 +9962,22 @@ function readTipMult(): number | undefined {
   const value = Number(raw)
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(`invalid tipMult "${raw}" (expected a positive number)`)
+  }
+  return value
+}
+
+/** quick 261213-tpo: `--tip-offset <0..16>` — the recorded tip offset period
+ *  (0 = stamp mode, 1 = shipped, 2..16 = spaced periods). Absent reads
+ *  undefined, so the recorded stroke carries no key and the shipped arm is
+ *  byte-identical; a present operand must be an INTEGER 0..16 (the record's
+ *  own domain) or the capture refuses to paint. bristle-tip only; rides the
+ *  page query as `tipOffset`. */
+function readTipOffset(): number | undefined {
+  const raw = new URLSearchParams(location.search).get('tipOffset')
+  if (raw === null || raw === '') return undefined
+  const value = Number(raw)
+  if (!Number.isInteger(value) || value < 0 || value > 16) {
+    throw new Error(`invalid tipOffset "${raw}" (expected an integer 0..16)`)
   }
   return value
 }
@@ -10170,7 +10224,11 @@ function bristleTipReport(
     stroke.engine.brushId,
     carried === null
       ? null
-      : { textureId: carried, tipStrokeAnchored: stroke.engine.tipStrokeAnchored === true },
+      : {
+          textureId: carried,
+          tipStrokeAnchored: stroke.engine.tipStrokeAnchored === true,
+          tipOffset: stroke.engine.tipOffset,
+        },
   )
   const mix = carried !== null && brush.textureId === carried ? 1 : 0
   const profile = lineProfileSet(engine)
@@ -10215,6 +10273,13 @@ function bristleTipReport(
     carried !== null && mix === 0
       ? `unknown texture "${carried}": the engine falls back to the response tip (tipMix 0)`
       : null
+  // quick 261213-tpo: the tip offset echoes — the operand the capture
+  // travelled with, the RESOLVED period (offset x 2 x the painted half-width;
+  // null in stamp mode, which has no period) and the stroke's own dab record.
+  // `tipDabCount` is every bristleTravel call (travel-0 included), so stamp
+  // mode reads exactly 1; `tipTravelPx` is the RECORDED path (doc heights x
+  // the document height), independent of the suppressed dabs.
+  const tipOffset = readTipOffset() ?? 1
   return {
     tipRequestedId: requested,
     tipTextureId: carried,
@@ -10225,6 +10290,14 @@ function bristleTipReport(
     tipNote: note,
     tipLawMode: readTipLaw(),
     tipStrokeAnchored: brush.tipStrokeAnchored === true,
+    tipOffset,
+    tipOffsetPeriodPx:
+      tipOffset >= 1 && census.halfWidthPx !== null
+        ? round2(tipOffset * 2 * census.halfWidthPx)
+        : null,
+    tipDabCount: census.dabCount,
+    tipTravelPx:
+      census.travelledPx === null ? null : round2(census.travelledPx * dh),
     tipMult: readTipMult() ?? null,
     // 2026-12-07: echo the three live sampler operands, so a capture can
     // never claim a tuning it did not travel with.
@@ -10558,7 +10631,12 @@ function run(
     // report and stroke stays untouched.
     let tipCensus: TipCensus | undefined
     if (scenario === 'bristle-tip') {
-      const census: TipCensus = { travelPx: [], halfWidthPx: null }
+      const census: TipCensus = {
+        travelPx: [],
+        halfWidthPx: null,
+        dabCount: 0,
+        travelledPx: null,
+      }
       const censusEngine = engine as unknown as {
         bristleTravel: (x: number, y: number, r: number) => {
           travel: number
@@ -10576,6 +10654,7 @@ function run(
           alongPx: number,
           endCap?: boolean,
         ) => void
+        trace: (s: { travelled?: number }, ...rest: unknown[]) => void
       }
       const travelOriginal = censusEngine.bristleTravel
       censusEngine.bristleTravel = function (
@@ -10584,12 +10663,28 @@ function run(
         y: number,
         r: number,
       ) {
+        // quick 261213-tpo: EVERY call counts (travel-0 included) — the real
+        // dab count the stamp law is pinned on.
+        census.dabCount += 1
         const t = travelOriginal.call(this, x, y, r)
         if (t.travelPx > 0) {
           census.travelPx.push(t.travelPx)
           if (census.travelPx.length > 64) census.travelPx.shift()
         }
         return t
+      }
+      // quick 261213-tpo: the RECORDED path length — the stroke's final
+      // `s.travelled` (doc heights), read after every trace call. Independent
+      // of the suppressed dabs, so a stamp-mode capture proves the full path
+      // was still recorded.
+      const traceOriginal = censusEngine.trace
+      censusEngine.trace = function (
+        this: unknown,
+        s: { travelled?: number },
+        ...rest: unknown[]
+      ) {
+        traceOriginal.apply(this, [s, ...rest])
+        if (typeof s.travelled === 'number') census.travelledPx = s.travelled
       }
       const bindOriginal = censusEngine.bindGather
       censusEngine.bindGather = function (

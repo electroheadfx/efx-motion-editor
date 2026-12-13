@@ -168,6 +168,15 @@ export interface Brush extends Omit<BrushPreset, 'tip'> {
    * the tip bytes never change.
    */
   tipStrokeAnchored?: boolean;
+  /**
+   * quick 261213-tpo: the tip offset period, in chip half-widths. ABSENT = 1
+   * (the shipped one-cycle tip); 0 = STAMP MODE (one impression per stroke,
+   * sampled in the dab frame); >= 1 stretches the chip period to `N × 2 × hw`
+   * while the mask itself maps once across the first 2×hw — the chip is never
+   * stretched, the remainder of each period reads dry. A shader uniform field,
+   * so it is NOT part of `brushTipCacheKey`: the tip bytes never change.
+   */
+  tipOffset?: number;
 }
 
 /**

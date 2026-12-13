@@ -22,7 +22,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   buildBrushForStroke,
+  isSurfaceBristleResponseId,
   isTexturedBristleResponse,
+  normalizeTipOffset,
   strokeTipData,
 } from './brushBridge'
 import {
@@ -358,6 +360,100 @@ describe('textureRotation (degrees, texture-gated)', () => {
     })
     expect(sameBytes(turned.tipData, upright.tipData)).toBe(true)
     expect(sameBytes(strokeTipData('bristle-round', 'wc/custom-tip-rot'), upright.tipData)).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// quick 261213-tpo — Tip offset: a shader-uniform field on the response brush
+//
+//   LAW: the offset is normalized to an integer 0..16 (everything else means
+//   the shipped 1), written on the brush ONLY when it differs from 1 (the
+//   shipped brush object keeps its exact pre-change key set), and it is not
+//   part of the GPU tip identity — the tip bytes never change.
+// ---------------------------------------------------------------------------
+
+describe('tipOffset (quick 261213-tpo)', () => {
+  it('normalizes to an integer 0..16 with 1 as every fallback', () => {
+    expect(normalizeTipOffset(0)).toBe(0)
+    expect(normalizeTipOffset(2)).toBe(2)
+    expect(normalizeTipOffset(16)).toBe(16)
+    expect(normalizeTipOffset(7.9)).toBe(7)
+    expect(normalizeTipOffset(1)).toBe(1)
+    // Every invalid form means the shipped law — never a throw, never 0.
+    expect(normalizeTipOffset(-1)).toBe(1)
+    expect(normalizeTipOffset(17)).toBe(1)
+    expect(normalizeTipOffset(Number.NaN)).toBe(1)
+    expect(normalizeTipOffset(Number.POSITIVE_INFINITY)).toBe(1)
+    expect(normalizeTipOffset(null)).toBe(1)
+    expect(normalizeTipOffset(undefined)).toBe(1)
+  })
+
+  it('writes Brush.tipOffset only when the normalized value is not 1', () => {
+    expect(buildBrushForStroke('bristle-round', { tipOffset: 0 }).tipOffset).toBe(0)
+    expect(buildBrushForStroke('bristle-round', { tipOffset: 2 }).tipOffset).toBe(2)
+    expect(buildBrushForStroke('bristle-round', { tipOffset: 16 }).tipOffset).toBe(16)
+    // ABSENT, never an `undefined`-as-1 residue: the shipped brush keeps its
+    // exact pre-change key set and the engine never compiles offset bytes.
+    const shippedForms: ReadonlyArray<Parameters<typeof buildBrushForStroke>[1]> = [
+      undefined,
+      null,
+      {},
+      { tipOffset: 1 },
+      { tipOffset: -1 },
+      { tipOffset: 17 },
+      { tipOffset: Number.NaN },
+    ]
+    for (const options of shippedForms) {
+      const brush = buildBrushForStroke('bristle-round', options)
+      expect('tipOffset' in brush).toBe(false)
+    }
+  })
+
+  it('carries the offset through the overrides path too', () => {
+    const brush = buildBrushForStroke('bristle-round', {
+      tipOffset: 4,
+      overrides: { tip: 2 },
+    })
+    expect(brush.tipOffset).toBe(4)
+    expect(brush.spacing).toBe(presetOf('bristle-round').spacing / 2)
+  })
+
+  it('does not fork the GPU tip cache or the tip bytes — a shader field only', () => {
+    expect(registerMask('wc/custom-offset', solidMask(19))).toBe(true)
+    const plain = buildBrushForStroke('bristle-round', { textureId: 'wc/custom-offset' })
+    const stamped = buildBrushForStroke('bristle-round', {
+      textureId: 'wc/custom-offset',
+      tipOffset: 0,
+    })
+    const tiled = buildBrushForStroke('bristle-round', {
+      textureId: 'wc/custom-offset',
+      tipOffset: 2,
+    })
+    expect(brushTipCacheKey(stamped)).toBe(brushTipCacheKey(plain))
+    expect(brushTipCacheKey(tiled)).toBe(brushTipCacheKey(plain))
+    expect(sameBytes(stamped.tipData, plain.tipData)).toBe(true)
+    expect(sameBytes(tiled.tipData, plain.tipData)).toBe(true)
+  })
+
+  it('isSurfaceBristleResponseId is the record gate — seven surface ids, not pen', () => {
+    // The surface set is BRISTLE_RESPONSE_IDS minus the Pen 1B (the artist's
+    // 2026-12-09 exclusion): the seven responses that read the offset sampler.
+    const surfaceIds = [
+      'bristle-round',
+      'bristle-acrylic',
+      'bristle-impasto-soft',
+      'bristle-impasto-hard',
+      'bristle-chalk',
+      'bristle-fiber-soft',
+      'bristle-solid',
+    ]
+    for (const id of surfaceIds) expect(isSurfaceBristleResponseId(id)).toBe(true)
+    // A bristle response OUTSIDE the surface routing never records the field.
+    expect(isSurfaceBristleResponseId('pen')).toBe(false)
+    // Non-bristle responses and unknown ids are false, never a throw.
+    expect(isSurfaceBristleResponseId('round')).toBe(false)
+    expect(isSurfaceBristleResponseId('flat')).toBe(false)
+    expect(isSurfaceBristleResponseId('no-such-response')).toBe(false)
   })
 })
 
