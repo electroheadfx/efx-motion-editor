@@ -17,7 +17,7 @@
 
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import type { BackgroundEditDescriptor } from '../../../stores/efxPaintStore';
-import { lightSignature } from './physicsPaintStudioSettings';
+import { lightSignature, solidTuningSignature } from './physicsPaintStudioSettings';
 
 export function coalesceLightGesture(
   first: BackgroundEditDescriptor | null,
@@ -25,6 +25,31 @@ export function coalesceLightGesture(
 ): BackgroundEditDescriptor | null {
   if (!first || !after) return null;
   if (lightSignature(first.before.light) === lightSignature(after.light)) return null;
+  return {
+    operationId: crypto.randomUUID(),
+    operationKind: first.operationKind,
+    before: first.before,
+    after,
+  };
+}
+
+/**
+ * quick 261213-tpo (L6): the Solid Tuning gesture coalescer — the light
+ * twin's exact law. The Render-tab / Medium-panel rows emit a continuous
+ * patch stream during a drag (the per-move document write re-tunes the live
+ * sheet); the ledger receives exactly ONE entry per gesture. The equality law
+ * is the canonical `solidTuningSignature` — an absent bag and the explicit
+ * `DEFAULT_SOLID_TUNING` are the same picture, so a drag that lands back
+ * records nothing.
+ */
+export function coalesceTuningGesture(
+  first: BackgroundEditDescriptor | null,
+  after: EfxPaintDocument | null,
+): BackgroundEditDescriptor | null {
+  if (!first || !after) return null;
+  if (solidTuningSignature(first.before.solidTuning) === solidTuningSignature(after.solidTuning)) {
+    return null;
+  }
   return {
     operationId: crypto.randomUUID(),
     operationKind: first.operationKind,

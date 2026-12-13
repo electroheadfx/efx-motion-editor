@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'preact/hooks';
 import type { BgMode } from '../types/paintCore';
-import type { PaintDocumentLight, PaperTexture } from '../../../efx-paint/document/efxPaintDocument';
+import type { PaintDocumentLight, PaintDocumentSolidTuning, PaperTexture } from '../../../efx-paint/document/efxPaintDocument';
 import type { PhysicPaintApplyPayload, PhysicPaintLaunchContext, PhysicPaintRotoBackgroundMetadata, PhysicPaintRotoCacheFrame, PhysicPaintRotoInterpolationSettings } from '../../../types/physicPaint';
 import { buildRotoRealCacheRevision, requirePhysicPaintRotoInlineBytes } from '../roto/physicsPaintRotoPhysicalModel';
 import type { PhysicPaintRotoPhysicalDocument, PhysicPaintRotoPhysicalRenderableSource, PhysicPaintRotoPhysicalRenderSource, PhysicPaintRotoRealKeyPayload, PhysicPaintRotoRealKeyRecord } from '../roto/physicsPaintRotoPhysicalModel';
@@ -13,7 +13,7 @@ import type { PhysicsPaintWorkflowMode } from '../view/physicsPaintWorkflowPrese
 import { useRotoEditBufferController } from './useRotoEditBufferController';
 import { useRotoReferenceController } from './useRotoReferenceController';
 import type { RotoGroupFramePaintExecuteInput } from './useRotoPhysicalEditCoordinator';
-import { lightSignature } from '../engine/physicsPaintStudioSettings';
+import { lightSignature, solidTuningSignature } from '../engine/physicsPaintStudioSettings';
 import { isPhysicsPaintProfilingEnabled, recordPhysicsPaintPerformance } from '../performance/physicsPaintPerformanceTrace';
 import { markEfxPaintDocumentSyncFrameDelivered } from '../bridge/physicsPaintBridgeTransport';
 import { createFinalizationQueue, type FinalizationQueue } from '../pilot/finalizationQueue';
@@ -253,6 +253,13 @@ export interface UseRotoFramePersistenceCoordinatorInput {
    * under. A superseded light can never be served from cache as current.
    */
   getDocumentLight: () => PaintDocumentLight | undefined;
+  /**
+   * quick 261213-tpo (L6): the document's Solid Bristle tuning bag, read at
+   * call time so every real-frame cache revision keys on the tuning the pixels
+   * were baked under. A superseded tuning can never be served from cache as
+   * current.
+   */
+  getDocumentSolidTuning: () => PaintDocumentSolidTuning | undefined;
   sendCachePayload: (payload: PhysicPaintApplyPayload) => Promise<void>;
   executePhysicalEdit: (input: RotoGroupFramePaintExecuteInput) => Promise<boolean>;
   createOverrideKeyId?: () => string;
@@ -308,9 +315,21 @@ export function lightCacheTerm(light: PaintDocumentLight | undefined): string {
   return `:light:${lightSignature(light)}`;
 }
 
+/**
+ * quick 261213-tpo (L6): the Solid Bristle tuning term for the aquarelle cache
+ * fingerprint — `lightCacheTerm`'s twin. A settled wash is baked under the
+ * document's tuning bag, so the bag must key the cached artifact; built from
+ * the canonical `solidTuningSignature`, so an absent bag and an explicit
+ * `DEFAULT_SOLID_TUNING` are ONE term.
+ */
+export function tuningCacheTerm(tuning: PaintDocumentSolidTuning | undefined): string {
+  return `:solidTuning:${solidTuningSignature(tuning)}`;
+}
+
 export function recordsAsRuntimeFrames(
   document: PhysicPaintRotoPhysicalDocument,
   light: PaintDocumentLight | undefined,
+  tuning?: PaintDocumentSolidTuning,
 ): PhysicPaintRotoCacheFrame[] {
   // 52.2-02 (D-07): a runtime cache frame needs pixels, so the inline carrier is
   // asserted. A reference-only record is a persisted shape and never reaches
@@ -323,7 +342,7 @@ export function recordsAsRuntimeFrames(
     source: 'real-key' as const,
     keyId: record.keyId,
     contentRevision: document.revision,
-    cacheRevision: buildRotoRealCacheRevision(document.revision, record.keyId, `${paper}${lightCacheTerm(light)}`),
+    cacheRevision: buildRotoRealCacheRevision(document.revision, record.keyId, `${paper}${lightCacheTerm(light)}${tuningCacheTerm(tuning)}`),
   }));
 }
 
@@ -343,10 +362,11 @@ export function recordsAsRuntimeFrames(
 export function recordsAsPublishableRuntimeFrames(
   document: PhysicPaintRotoPhysicalDocument,
   light: PaintDocumentLight | undefined,
+  tuning?: PaintDocumentSolidTuning,
 ): PhysicPaintRotoCacheFrame[] {
   const readable = document.realKeyRecords.filter((record) => record.payload.bytes !== undefined);
-  if (readable.length === document.realKeyRecords.length) return recordsAsRuntimeFrames(document, light);
-  return recordsAsRuntimeFrames({ ...document, realKeyRecords: readable }, light);
+  if (readable.length === document.realKeyRecords.length) return recordsAsRuntimeFrames(document, light, tuning);
+  return recordsAsRuntimeFrames({ ...document, realKeyRecords: readable }, light, tuning);
 }
 
 /**
@@ -365,6 +385,7 @@ export function recordsAsPublishableRuntimeFrames(
 export function recordsAsRuntimeFramesToleratingReferences(
   document: PhysicPaintRotoPhysicalDocument,
   light: PaintDocumentLight | undefined,
+  tuning?: PaintDocumentSolidTuning,
 ): PhysicPaintRotoCacheFrame[] {
   const paper = paperCacheTerm(document.background);
   return document.realKeyRecords
@@ -376,7 +397,7 @@ export function recordsAsRuntimeFramesToleratingReferences(
       source: 'real-key' as const,
       keyId: record.keyId,
       contentRevision: document.revision,
-      cacheRevision: buildRotoRealCacheRevision(document.revision, record.keyId, `${paper}${lightCacheTerm(light)}`),
+      cacheRevision: buildRotoRealCacheRevision(document.revision, record.keyId, `${paper}${lightCacheTerm(light)}${tuningCacheTerm(tuning)}`),
     }));
 }
 
@@ -479,7 +500,7 @@ export function useRotoFramePersistenceCoordinator(input: UseRotoFramePersistenc
     const trackId = launch?.layerId === layerId ? inputRef.current.getActiveTrackId(layerId) : '';
     const document = inputRef.current.store.getRotoPhysicalDocument(layerId, trackId);
     if (!document) return;
-    const frames = recordsAsPublishableRuntimeFrames(document, inputRef.current.getDocumentLight());
+    const frames = recordsAsPublishableRuntimeFrames(document, inputRef.current.getDocumentLight(), inputRef.current.getDocumentSolidTuning());
     inputRef.current.latestFramesRef.current = frames;
     if (!options?.preserveRuntimeCaches) {
       confirmedFramesRef.current = new Map(frames.map((frame) => [frame.appFrame, frame]));
@@ -601,7 +622,7 @@ export function useRotoFramePersistenceCoordinator(input: UseRotoFramePersistenc
       cacheRevision: buildRotoRealCacheRevision(
         route.contentRevision,
         route.keyId,
-        `${paperCacheTerm(inputRef.current.getBackgroundMetadata())}${lightCacheTerm(inputRef.current.getDocumentLight())}`,
+        `${paperCacheTerm(inputRef.current.getBackgroundMetadata())}${lightCacheTerm(inputRef.current.getDocumentLight())}${tuningCacheTerm(inputRef.current.getDocumentSolidTuning())}`,
       ),
     };
     // The local frame buffers belong to the LIVE active track. A switch flush

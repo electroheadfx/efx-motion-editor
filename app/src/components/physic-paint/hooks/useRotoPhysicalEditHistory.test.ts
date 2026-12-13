@@ -34,7 +34,7 @@ import type {
   PhysicPaintRotoPhysicalDocument,
   PhysicPaintRotoRealKeyRecord,
 } from '../roto/physicsPaintRotoPhysicalModel';
-import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import { createEfxPaintDocument, type EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import {
   _setEfxPaintMarkDirtyCallback,
@@ -49,11 +49,12 @@ import {
   setActiveTrackId,
   setBackgroundFallback,
   setDocumentLight,
+  setDocumentSolidTuning,
   setPhotoReferenceOpacity,
   setPhotoReferenceSource,
   type BackgroundEditDescriptor,
 } from '../../../stores/efxPaintStore';
-import { coalesceLightGesture } from '../engine/documentLightGesture';
+import { coalesceLightGesture, coalesceTuningGesture } from '../engine/documentLightGesture';
 import {
   _setPhysicPaintCompositorSizeProvider,
   _setPhysicPaintMarkDirtyCallback,
@@ -547,6 +548,70 @@ describe('useRotoPhysicalEditHistory Background clip delete (49-06 UAT)', () => 
     expect(getDocument(layerId)).toBe(pre);
     expect(getDocument(layerId)!.light).toBeUndefined();
     expect(availability.value).toEqual({ undo: 0, redo: 1 });
+  });
+
+  // quick 261213-tpo (L6): the tuning twin — one tuning-slider gesture = one
+  // unified-ledger entry, undone by document identity (the pre-gesture
+  // document object comes back verbatim, bag absent again).
+  it('records a coalesced tuning gesture as ONE undo step that restores the previous bag', async () => {
+    const layerId = 'layer-261213-tuning-undo';
+    registerDocument(createEfxPaintDocument(layerId));
+    const pre = getDocument(layerId)!;
+    expect(pre.solidTuning).toBeUndefined();
+
+    // Thirty pointermoves: thirty document writes, zero ledger entries yet.
+    let first: BackgroundEditDescriptor | null = null;
+    for (let step = 0; step < 30; step += 1) {
+      const result = setDocumentSolidTuning(layerId, { tipBlur: 60 + step });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error('tuning write must be accepted');
+      if (first === null) first = result.descriptor;
+    }
+    expect(first).not.toBeNull();
+    if (!first) throw new Error('the gesture must emit its first descriptor');
+
+    const coalesced = coalesceTuningGesture(first, getDocument(layerId) ?? null);
+    expect(coalesced).not.toBeNull();
+    if (!coalesced) throw new Error('a real gesture must coalesce to one entry');
+
+    const acceptedOutput = signal<RotoPhysicalEditAcceptedOutput<null> | null>(null);
+    const pendingOperationId = signal<string | null>(null);
+    const availability = signal({ undo: 0, redo: 0 });
+    const history = useRotoPhysicalEditHistory({
+      identity: { trackId: 'track-a', launchOperationId: 'launch-1', layerId, projectContextId: 'project-1', capacity: 100 },
+      availability,
+      coordinator: { executePhysicalEdit: (async () => false) as never, pendingOperationId, acceptedOutput },
+      recordsPort: {
+        getRecords: () => [],
+        getInterpolation: () => ({ enabled: false, mode: 'duplicate' }),
+        getCapacity: () => 100,
+        raiseCapacity: () => {},
+        getLoopClips: () => [],
+        getRailMotions: () => [],
+        getIncomingInterpolationBreakKeyIds: () => [],
+        replaceIncomingInterpolationBreakKeyIds: () => ({ ok: true }),
+        replaceLoopClips: () => ({ ok: true }),
+        replaceRecords: () => ({ ok: true }),
+      },
+      getLiveSourceSnapshot: () => spacingSnapshot([], [], null, null),
+      undoPaint: () => false,
+      redoPaint: () => false,
+    });
+
+    history.recordBackgroundEdit(coalesced);
+    // ONE entry for the whole drag.
+    expect(availability.value).toEqual({ undo: 1, redo: 0 });
+
+    // The one undo restores the pre-gesture document (and its absent bag).
+    expect(await history.undo()).toBe(true);
+    expect(getDocument(layerId)).toBe(pre);
+    expect(getDocument(layerId)!.solidTuning).toBeUndefined();
+    expect(availability.value).toEqual({ undo: 0, redo: 1 });
+
+    // Redo replays the exact release document (the full tuned bag).
+    expect(await history.redo()).toBe(true);
+    expect(getDocument(layerId)).toBe(coalesced.after);
+    expect(getDocument(layerId)!.solidTuning).toEqual({ ...DEFAULT_SOLID_TUNING, tipBlur: 89 });
   });
 
   it('leaves redo intact when a light gesture ends where it started, and clears it on a real change', async () => {

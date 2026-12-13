@@ -26,9 +26,11 @@ import type {
   EfxPaintDocument,
   FrameLoopClip,
   InternalPaintTrack,
+  PaintDocumentSolidTuning,
   PhotoReferenceTrack,
   PhotoReferenceTransform,
 } from './efxPaintDocument';
+import { DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import { parseEfxPaintDocument, parseInternalPaintTrack } from './efxPaintDocumentParsers';
 
 /**
@@ -250,6 +252,19 @@ function encodeValidatedEfxPaintDocumentContent(document: EfxPaintDocument): str
   const lightTerm = document.light === undefined
     ? ''
     : `light:${encodeCanonicalNumber(document.light.azimuth)}:${encodeCanonicalNumber(document.light.elevation)}:${encodeCanonicalNumber(document.light.intensity)}`;
+  // quick 261213-tpo (L6): the Solid Bristle tuning bag is a render setting
+  // that belongs to the content identity — a tuning change must rotate the
+  // revision (and every cache key derived from it). Absent contributes NO term
+  // (D-29 empty-additive idiom), so a document without a tuning encodes exactly
+  // as it did before the member existed. The field order is the canonical
+  // `DEFAULT_SOLID_TUNING` key order (never retyped here), so equal bags encode
+  // identically regardless of member insertion order.
+  const tuning = document.solidTuning;
+  const tuningTerm = tuning === undefined
+    ? ''
+    : `solidTuning:${(Object.keys(DEFAULT_SOLID_TUNING) as ReadonlyArray<keyof PaintDocumentSolidTuning>)
+        .map((key) => encodeCanonicalNumber(tuning[key]))
+        .join(':')}`;
   return [
     `version:${encodeCanonicalNumber(document.version)}`,
     `parent:${encodeCanonicalString(document.parentLayerId)}`,
@@ -262,6 +277,7 @@ function encodeValidatedEfxPaintDocumentContent(document: EfxPaintDocument): str
     `bgvisible:${validatedBoolean(document.background.visible)}`,
     `bgrevision:${encodeCanonicalNumber(document.background.revision)}`,
     lightTerm,
+    tuningTerm,
     `photo:${encodeCanonicalPhotoReference(document.photoReference)}`,
     `composite:${encodeCanonicalNumber(document.compositeRevision)}`,
   ].join('');

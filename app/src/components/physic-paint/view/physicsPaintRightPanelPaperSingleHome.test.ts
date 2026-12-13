@@ -44,6 +44,23 @@ const studioSource = readFileSync(
   resolve(root, 'src/components/physic-paint/PhysicsPaintStudio.tsx'),
   'utf8',
 );
+// quick 261213-tpo (L6): the tuning threading chain's other files.
+const settingsTabSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/RightPanelSettingsTab.tsx'),
+  'utf8',
+);
+const settingsModalSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/PhysicsPaintSettingsModal.tsx'),
+  'utf8',
+);
+const detachedModalSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/PhysicsPaintDetachedTabModal.tsx'),
+  'utf8',
+);
+const mediumPanelSource = readFileSync(
+  resolve(root, 'src/components/physic-paint/view/MediumSettingsPanel.tsx'),
+  'utf8',
+);
 
 /** Strip block + line comments so negative scans never trip on docs. */
 function stripComments(source: string): string {
@@ -270,12 +287,16 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     // Scalar predicates keep TAP diagnostics one-line (project idiom).
     for (const key of ['pressureSize', 'tipBlur', 'tipSample', 'tipMotionBlur'] as const) {
       expect(
-        body.indexOf(`value={aquarelleSolidTuning.value.${key}}`),
-        `${key} reads the internal value`,
+        body.indexOf(`value={solidTuning.${key}}`),
+        `${key} reads the passed document bag`,
       ).toBeGreaterThan(-1);
       expect(
-        body.indexOf(`onChange={(value) => setAquarelleSolidTuning({ ${key}: value })}`),
-        `${key} commits the raw value`,
+        body.indexOf(`onChange={(value) => props.onSolidTuningChange?.({ ${key}: value })}`),
+        `${key} emits its one-field change`,
+      ).toBeGreaterThan(-1);
+      expect(
+        body.indexOf(`onCommit={(next) => props.onSolidTuningCommit?.({ ${key}: next })}`),
+        `${key} emits its one-field commit`,
       ).toBeGreaterThan(-1);
       for (const prop of ['step', 'min', 'max', 'precision'] as const) {
         expect(
@@ -372,7 +393,10 @@ describe('64-09 / 2026-12-07 Light tab', () => {
         `onChange={(value) => props.onLightChange?.({ ${field}: value })}`,
       );
     }
-    expect(body.match(/onCommit=\{/g) ?? [], 'exactly the three light rows commit').toHaveLength(3);
+    // quick 261213-tpo (L6): the four Brush & tip rows gain their own commit
+    // ports too (the tuning gesture's release boundary), so the three light
+    // rows + the four tuning rows = seven commit handlers.
+    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the four Brush & tip rows commit').toHaveLength(7);
     // 2026-12-07: the tip-sampler rows add per-move change handlers
     // (2026-12-08: Tip blur is back as the tip PRE-FILTER; 261209-ndg:
     // Pressure size joins them, so the light rows + the four Brush & tip rows decide).
@@ -398,5 +422,81 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     // Both stay optional so every existing prop literal still compiles.
     expect(body).toContain('light?: LightSettings;');
     expect(body.match(/<RightPanelLightTab\b/g) ?? [], 'one tab mount only').toHaveLength(1);
+  });
+
+  // quick 261213-tpo (L6): the Solid Tuning bag is document-driven on the
+  // light trio's exact terms — the Render tab's four Brush & tip rows and the
+  // Medium panel's ten rows read the DOCUMENT (passed down), never the session
+  // signal, and every row emits one-field change + commit patches upward.
+  describe('quick 261213-tpo (L6): document-driven Solid Tuning', () => {
+    it('the Render tab falls back to the package DEFAULT_SOLID_TUNING — never a retyped bag', () => {
+      const body = stripComments(lightTabSource);
+      expect(lightTabSource, 'the tuning default comes from the package').toContain('DEFAULT_SOLID_TUNING');
+      expect(body, 'the rows fall back to the package default').toContain(
+        'props.solidTuning ?? DEFAULT_SOLID_TUNING',
+      );
+      // The session signal left the view entirely.
+      expect(body, 'the tab never reads the session mirror').not.toContain('aquarelleSolidTuning');
+      expect(body, 'the tab never writes the session mirror').not.toContain('setAquarelleSolidTuning');
+    });
+
+    it('the panel declares and threads the tuning trio into the single tab mount', () => {
+      const body = stripComments(panelSource);
+      expect(body, 'the panel declares the bag prop').toContain('solidTuning?: SolidTuning;');
+      expect(body, 'the panel declares the change port').toContain(
+        'onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;',
+      );
+      expect(body, 'the panel declares the commit port').toContain(
+        'onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;',
+      );
+      const mountAt = body.indexOf('<RightPanelLightTab');
+      expect(mountAt, 'the single tab mount must stay').toBeGreaterThan(-1);
+      const mountEnd = body.indexOf('/>', mountAt);
+      const mount = body.slice(mountAt, mountEnd);
+      expect(mount, 'the tab mount carries the document bag').toContain('solidTuning={solidTuning}');
+      expect(mount, 'the tab mount carries the change port').toContain(
+        'onSolidTuningChange={onSolidTuningChange}',
+      );
+      expect(mount, 'the tab mount carries the commit port').toContain(
+        'onSolidTuningCommit={onSolidTuningCommit}',
+      );
+    });
+
+    it('the Medium panel rows are document-driven: passed bag in, patches out', () => {
+      const body = stripComments(mediumPanelSource);
+      expect(body, 'the rows read the passed bag').toContain('value={props.tuning[props.field]}');
+      expect(body, 'the rows emit one-field change patches').toContain('props.onChange?.(patch(value))');
+      expect(body, 'the rows emit one-field commit patches').toContain('props.onCommit?.(patch(next))');
+      expect(body, 'the panel falls back to the package default').toContain(
+        'props.solidTuning ?? DEFAULT_SOLID_TUNING',
+      );
+      expect(body, 'the panel never reads the session mirror').not.toContain('aquarelleSolidTuning');
+      expect(body, 'the panel never writes the session mirror').not.toContain('setAquarelleSolidTuning');
+      // The Tip offset row stays signal-driven — it is a brush setting, never
+      // a SolidTuning field (L3/L5).
+      expect(body, 'the Tip offset row keeps its own signal').toContain('aquarelleTipOffset.value');
+    });
+
+    it('threads the tuning trio through the Settings tab, both sheets and the detached Light tab', () => {
+      const settingsTab = stripComments(settingsTabSource);
+      expect(settingsTab, 'the Settings tab forwards the bag').toContain('solidTuning={props.solidTuning}');
+      expect(settingsTab, 'the Settings tab forwards the change port').toContain(
+        'onSolidTuningChange={props.onSolidTuningChange}',
+      );
+      expect(settingsTab, 'the Settings tab forwards the commit port').toContain(
+        'onSolidTuningCommit={props.onSolidTuningCommit}',
+      );
+      const settingsModal = stripComments(settingsModalSource);
+      expect(settingsModal, 'the Settings sheet forwards the bag').toContain(
+        'solidTuning={props.solidTuning}',
+      );
+      const detached = stripComments(detachedModalSource);
+      expect(detached, 'the detached Light tab carries the bag').toContain(
+        'solidTuning={panel.solidTuning}',
+      );
+      expect(detached, 'the detached Light tab carries the change port').toContain(
+        'onSolidTuningChange={panel.onSolidTuningChange}',
+      );
+    });
   });
 });

@@ -8,7 +8,7 @@
  * (pure) vs `physicPaintStore.ts` (reactive).
  */
 
-import type { LightSettings } from '@efxlab/efx-watercolor';
+import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
 import type { PhysicPaintRotoPhysicalDocument } from '../../components/physic-paint/roto/physicsPaintRotoPhysicalModel';
 
 /** Single version discriminator for the v1.0 EFX Physic Paint document. */
@@ -21,6 +21,14 @@ export const EFX_PAINT_DOCUMENT_VERSION = 1;
  * never retypes the shape; absent resolves to the engine's `DEFAULT_LIGHT`.
  */
 export type PaintDocumentLight = LightSettings;
+
+/**
+ * quick 261213-tpo (L6): the paint-layer document's Solid Bristle tuning bag —
+ * the engine's `SolidTuning` (the Render tab + Medium panel's fourteen rows)
+ * re-exported through the package barrel, so the app never retypes the shape;
+ * absent resolves to the engine's `DEFAULT_SOLID_TUNING`.
+ */
+export type PaintDocumentSolidTuning = SolidTuning;
 
 /** Main-editor blend mode union (mirrors `app/src/types/layer.ts`). */
 export type BlendMode = 'normal' | 'screen' | 'multiply' | 'overlay' | 'add';
@@ -270,6 +278,16 @@ export interface EfxPaintDocument {
    * When present the parser admits exactly one finite number in `[0, 1)`.
    */
   readonly paperSeed?: number;
+  /**
+   * quick 261213-tpo (L6): OPTIONAL-ADDITIVE law — the document's Solid Bristle
+   * tuning bag (the Render tab + Medium panel rows), stored next to the paper's
+   * `background` member. Absent means "this project renders with the shipped
+   * tuning" and the reader resolves the engine's `DEFAULT_SOLID_TUNING`; the
+   * factory NEVER writes it, so an untouched project saves byte-identically.
+   * When present the parser admits exactly the fourteen `SolidTuning` members,
+   * fail-closed.
+   */
+  readonly solidTuning?: PaintDocumentSolidTuning;
   readonly photoReference: PhotoReferenceTrack | null;
   /** The document's placed sound clips (261008-ig1, D-01); empty when none. */
   readonly audios: readonly DocumentSoundClip[];

@@ -12,6 +12,8 @@
  * handling) so empty additive collections contribute no revision term.
  */
 
+import { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 import { parsePhysicPaintRotoPhysicalDocument } from '../../components/physic-paint/roto/physicsPaintRotoPhysicalModel';
 import type { PhysicPaintRotoPayloadMode } from '../../components/physic-paint/roto/physicsPaintRotoPhysicalModel';
 import {
@@ -28,6 +30,7 @@ import {
   type InternalPaintTrack,
   normalizeGrainScale,
   type PaintDocumentLight,
+  type PaintDocumentSolidTuning,
   type PaperTexture,
   type PhotoReferenceTrack,
   type PhotoReferenceTransform,
@@ -61,7 +64,7 @@ function isFinitePositiveNumber(value: unknown): value is number {
 // below (Pitfall 5 — never one without the other). The retired singular
 // `sound` member is gone: an old document carrying it throws — no shim, no
 // migration (project law).
-const DOCUMENT_KEYS = new Set(['version', 'parentLayerId', 'documentRevision', 'activeTrackId', 'tracks', 'background', 'light', 'paperSeed', 'photoReference', 'audios', 'compositeRevision']);
+const DOCUMENT_KEYS = new Set(['version', 'parentLayerId', 'documentRevision', 'activeTrackId', 'tracks', 'background', 'light', 'paperSeed', 'solidTuning', 'photoReference', 'audios', 'compositeRevision']);
 // 261008-ig1 (D-05): the audio CONTAINER allowlist — the document is the
 // container, so this set names the only audio-family member a document may
 // carry. Defense-in-depth: DOCUMENT_KEYS above is the primary gate; this trip-
@@ -87,6 +90,14 @@ const LIGHT_KEYS = new Set(['azimuth', 'elevation', 'intensity']);
 const LIGHT_AZIMUTH_MAX = 360;
 const LIGHT_ELEVATION_MAX = 90;
 const LIGHT_INTENSITY_MAX = 4;
+// quick 261213-tpo (L6): the document's Solid Bristle tuning bag — OPTIONAL
+// (absent stays absent so an untouched project re-encodes byte-identically),
+// present is an exact-member, fail-closed record. The key set derives from
+// `DEFAULT_SOLID_TUNING` (never retyped), and every field must be finite and
+// inside its `SOLID_TUNING_BANDS` range — the same table the store writer and
+// the engine setter clamp to, so a persisted value can never disagree with
+// them.
+const SOLID_TUNING_KEYS = new Set<string>(Object.keys(DEFAULT_SOLID_TUNING));
 // 56-05 (PAPER-01): legacy canvas aliases + the 13-paper library ids (`paper/…`).
 const PAPER_TEXTURES = new Set(['canvas1', 'canvas2', 'canvas3']);
 function isPaperTextureValue(value: unknown): value is PaperTexture {
@@ -621,6 +632,46 @@ export function normalizeDocumentPaperSeed(value: unknown): number | undefined {
 }
 
 /**
+ * quick 261213-tpo (L6): normalize the OPTIONAL document Solid Bristle tuning
+ * bag. Absent returns `undefined` — never a manufactured default (the reader
+ * resolves the engine's `DEFAULT_SOLID_TUNING`), so an absent member stays
+ * truly absent through parse and re-encode. Present is a fail-closed
+ * exact-member record: `null` is NOT absence, an unknown member throws, a
+ * missing member throws, and every field must be a finite number inside its
+ * `SOLID_TUNING_BANDS` range. Returns a frozen record.
+ */
+export function normalizeDocumentSolidTuning(
+  value: unknown,
+): PaintDocumentSolidTuning | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainRecord(value)) {
+    throw new Error('EfxPaintDocument: solidTuning must be a record of the SolidTuning members.');
+  }
+  const unknown = Object.keys(value).filter((key) => !SOLID_TUNING_KEYS.has(key));
+  if (unknown.length > 0) {
+    throw new Error(`EfxPaintDocument: solidTuning has unknown members (${unknown.join(', ')}); expected exactly the SolidTuning members.`);
+  }
+  for (const key of SOLID_TUNING_KEYS) {
+    if (!(key in value)) {
+      throw new Error(`EfxPaintDocument: solidTuning is missing member "${key}".`);
+    }
+  }
+  const tuning = {} as Record<keyof SolidTuning, number>;
+  for (const key of SOLID_TUNING_KEYS) {
+    const field = value[key];
+    if (typeof field !== 'number' || !Number.isFinite(field)) {
+      throw new Error(`EfxPaintDocument: solidTuning.${key} must be a finite number.`);
+    }
+    const band = SOLID_TUNING_BANDS[key as keyof SolidTuning];
+    if (field < band.min || field > band.max) {
+      throw new Error(`EfxPaintDocument: solidTuning.${key} must be within ${band.min}..${band.max}.`);
+    }
+    tuning[key as keyof SolidTuning] = field;
+  }
+  return Object.freeze(tuning) as PaintDocumentSolidTuning;
+}
+
+/**
  * Reconstruct a validated {@link EfxPaintDocument} from untrusted input.
  *
  * Throws a closed validation failure on any invalid input; caller-owned
@@ -642,7 +693,7 @@ export function parseEfxPaintDocument(
     throw new Error('EfxPaintDocument: expected a record.');
   }
   if (!hasOnlyKeys(value, DOCUMENT_KEYS)) {
-    throw new Error('EfxPaintDocument: unknown members; expected exactly version, parentLayerId, documentRevision, activeTrackId, tracks, background, light, paperSeed, photoReference, audios, compositeRevision.');
+    throw new Error('EfxPaintDocument: unknown members; expected exactly version, parentLayerId, documentRevision, activeTrackId, tracks, background, light, paperSeed, solidTuning, photoReference, audios, compositeRevision.');
   }
   // 261008-ig1 (D-05) container tripwire: any audio-family member present must
   // be inside AUDIO_LIST_KEYS. DOCUMENT_KEYS already rejects the retired
@@ -688,6 +739,9 @@ export function parseEfxPaintDocument(
   // Phase 64-21 (MED-02): the OPTIONAL sheet seed — same conditional-spread
   // form, so an absent member stays truly absent through parse and re-encode.
   const paperSeed = normalizeDocumentPaperSeed(value.paperSeed);
+  // quick 261213-tpo (L6): the OPTIONAL Solid Bristle tuning bag — same
+  // conditional-spread form, so an absent member stays truly absent.
+  const solidTuning = normalizeDocumentSolidTuning(value.solidTuning);
   return Object.freeze({
     version: EFX_PAINT_DOCUMENT_VERSION,
     parentLayerId: value.parentLayerId,
@@ -697,6 +751,7 @@ export function parseEfxPaintDocument(
     background: parseBackgroundTrack(value.background),
     ...(light === undefined ? {} : { light }),
     ...(paperSeed === undefined ? {} : { paperSeed }),
+    ...(solidTuning === undefined ? {} : { solidTuning }),
     photoReference: value.photoReference === null ? null : parsePhotoReferenceTrack(value.photoReference),
     // 261008-ig1 (D-01, A2): optional member — absent normalizes to []. A
     // non-array (including null) throws — fail-closed, never coerced.

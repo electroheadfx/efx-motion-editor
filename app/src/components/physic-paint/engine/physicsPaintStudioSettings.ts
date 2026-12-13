@@ -1,7 +1,8 @@
 import type { BgMode, ToolType } from '../types/paintCore';
-import type { BackgroundFallback, PaintDocumentLight, PaperTexture } from '../../../efx-paint/document/efxPaintDocument';
+import type { BackgroundFallback, PaintDocumentLight, PaintDocumentSolidTuning, PaperTexture } from '../../../efx-paint/document/efxPaintDocument';
 import type { PhysicPaintRotoBackgroundMetadata } from '../../../types/physicPaint';
-import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 
 /**
  * 56-05 (PAPER-01): the Studio's background field spans the selector's BgMode
@@ -155,5 +156,21 @@ export function lightSignature(light: PaintDocumentLight | undefined): string {
     return 'default';
   }
   return `${light.azimuth}|${light.elevation}|${light.intensity}`;
+}
+
+/**
+ * quick 261213-tpo (L6): the content-signature term for the per-document
+ * Solid Bristle tuning bag — `lightSignature`'s twin. Canonical: the same bag
+ * always yields the same string, in the fixed `DEFAULT_SOLID_TUNING` key order
+ * (never retyped here). An absent bag and the explicit engine
+ * `DEFAULT_SOLID_TUNING` render the SAME pixels, so both yield `default` — a
+ * cache keyed on the signature can never alternate between two strings for
+ * one picture.
+ */
+export function solidTuningSignature(tuning: PaintDocumentSolidTuning | undefined): string {
+  if (!tuning) return 'default';
+  const keys = Object.keys(DEFAULT_SOLID_TUNING) as ReadonlyArray<keyof SolidTuning>;
+  if (keys.every((key) => tuning[key] === DEFAULT_SOLID_TUNING[key])) return 'default';
+  return keys.map((key) => `${key}:${tuning[key]}`).join('|');
 }
 

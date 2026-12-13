@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { effect, signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { CompletedPaintMutation, PaintHistoryAvailability, RotoEditableState } from './types/paintCore';
-import { derivePaperSeed, type BlendMode, type DocumentSoundClip, type FrameLoopClipRepeat, type FrameLoopClipScale, type PaintDocumentLight } from '../../efx-paint/document/efxPaintDocument';
+import { derivePaperSeed, type BlendMode, type DocumentSoundClip, type FrameLoopClipRepeat, type FrameLoopClipScale, type PaintDocumentLight, type PaintDocumentSolidTuning } from '../../efx-paint/document/efxPaintDocument';
 import type { SoundBandGesturePatch } from './view/soundBandGeometry';
 import { PHYSIC_PAINT_MAX_APPLY_FRAMES } from '../../types/physicPaint';
 import type { PhysicPaintApplyResult, PhysicPaintAudioAssetRef, PhysicPaintLaunchContext, PhysicPaintRotoBackgroundMetadata, PhysicPaintRotoCacheFrame, PhysicPaintRotoPlaybackSettings, RailSetDeleteMember } from '../../types/physicPaint';
@@ -28,6 +28,7 @@ import {
   setBackgroundClipSource,
   setBackgroundFallback,
   setDocumentLight,
+  setDocumentSolidTuning,
   setPhotoReferenceSource,
   setPhotoReferenceVisible,
   setPhotoReferenceOpacity,
@@ -152,8 +153,8 @@ import { deriveKeyRailSegments, projectSelectedKeyRailInspector } from './view/p
 // the 58-05 authority pin's exact import line intact (no test outside this
 // plan's file list is modified).
 import type { KeyRailSegment } from './view/physicsPaintKeyRailPresentation';
-import { applyBackgroundFallbackToSettings, backgroundModeToFallback, buildRotoBackgroundMetadata, lightSignature, makeInitialPhysicsPaintStudioSettings, type PhysicsPaintStudioSettings, type StudioBackgroundMode } from './engine/physicsPaintStudioSettings';
-import { coalesceLightGesture } from './engine/documentLightGesture';
+import { applyBackgroundFallbackToSettings, backgroundModeToFallback, buildRotoBackgroundMetadata, lightSignature, makeInitialPhysicsPaintStudioSettings, solidTuningSignature, type PhysicsPaintStudioSettings, type StudioBackgroundMode } from './engine/physicsPaintStudioSettings';
+import { coalesceLightGesture, coalesceTuningGesture } from './engine/documentLightGesture';
 import { createSingleFlightRelight, lightChangeNeedsRelight, type SingleFlightRelight } from './engine/committedFrameRelight';
 import { parsePhysicsPaintLaunchContext } from './bridge/physicsPaintLaunchContext';
 import { createPhysicPaintThumbnailNativeEncoder, sendEfxPaintDocumentSync, sendPhysicPaintApplyPayload, sendPhysicPaintAudioOwnership, sendPhysicPaintFrameSyncMessage, writeEfxPaintSessionDocumentCheckpoint } from './bridge/physicsPaintBridgeTransport';
@@ -255,6 +256,8 @@ import {
   clearAquarelleStrokeClone,
   deleteAquarelleStrokesFromScript,
   aquarelleRecordClock,
+  aquarelleSolidTuning,
+  setAquarelleSolidTuning,
   emitAquarelleDry,
   getAquarelleEventsForFrame,
   getAquarelleStrokeKeyAnchors,
@@ -365,7 +368,7 @@ import {
   type ScriptStrokeAppearancePatch,
   type StrokeSettingsDialogBundle,
 } from './view/strokeSettingsModel';
-import type { AquarelleStroke, AquarelleStrokePayload, SheetSnapshot } from '@efxlab/efx-watercolor';
+import { DEFAULT_SOLID_TUNING, type AquarelleStroke, type AquarelleStrokePayload, type SheetSnapshot } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokeFrameAnchor } from '@efxlab/efx-watercolor/bake';
 import { isAquarelleDryEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';
 import { anchorsEqual } from '@efxlab/efx-watercolor/payload';
@@ -918,6 +921,14 @@ export function PhysicsPaintStudio() {
     if (!layerId) return undefined;
     return getEfxPaintDocument(layerId)?.paperSeed ?? derivePaperSeed(layerId);
   };
+  // quick 261213-tpo (L6): the ACTIVE paint-layer document's Solid Bristle
+  // tuning bag — the light getter's exact terms: resolved at CALL time, never
+  // a copied prop, so every bake, the content signature and the cache terms
+  // see the current document.
+  const documentSolidTuning = (): PaintDocumentSolidTuning | undefined => {
+    const layerId = launchContextRef.current?.layerId;
+    return layerId ? getEfxPaintDocument(layerId)?.solidTuning : undefined;
+  };
   // 47-01 UAT round 8: the strip data subscriptions below re-render the whole
   // Studio on every paint event; a trailing throttle collapses a stroke
   // burst into one flush so the chrome freezes while painting (the user's
@@ -1027,7 +1038,7 @@ export function PhysicsPaintStudio() {
   // bytes could not be materialized at the launch door (reported loudly there)
   // boots as missing content instead of bricking the Studio. The publish path
   // keeps the strict projection.
-  const latestRotoFramesRef = useRef<PhysicPaintRotoCacheFrame[]>(initialCarried ? recordsAsRuntimeFramesToleratingReferences(initialCarried, documentLight()) : []);
+  const latestRotoFramesRef = useRef<PhysicPaintRotoCacheFrame[]>(initialCarried ? recordsAsRuntimeFramesToleratingReferences(initialCarried, documentLight(), documentSolidTuning()) : []);
   // 47 close-out UAT round 9: which track latestRotoFramesRef currently holds.
   const latestRotoFramesTrackRef = useRef<string>(trackIdOfLaunch(launchContext));
   // studio-realm-divergence (nature: contract): which structural revision
@@ -1046,7 +1057,7 @@ export function PhysicsPaintStudio() {
         // updater runs synchronously inside the setter, so a strict assertion
         // here aborted the whole launch replacement handoff and froze the
         // Studio at its pre-launch shell. Tolerant seed: skip, never brick.
-        latestRotoFramesRef.current = carried ? recordsAsRuntimeFramesToleratingReferences(carried, documentLight()) : [];
+        latestRotoFramesRef.current = carried ? recordsAsRuntimeFramesToleratingReferences(carried, documentLight(), documentSolidTuning()) : [];
         selectedKeyId.value = carried?.selectedKeyId ?? null;
         // Launch replacement resets the multi-selection exactly like the
         // single selection (Pattern 5): a replaced launch never inherits a
@@ -1424,7 +1435,9 @@ export function PhysicsPaintStudio() {
       // the fingerprint (`lightSignature` normalizes absence and the explicit
       // default to one string), so a light change can never serve pixels lit
       // by a superseded light, and a same-value write leaves it identical.
-      getContentSignature: () => `${aquarelleStrokesRevision.peek()}|${lightSignature(documentLight())}`,
+      // quick 261213-tpo (L6): the Solid Bristle tuning bag is a render setting
+      // too — its canonical signature joins the fingerprint beside the light.
+      getContentSignature: () => `${aquarelleStrokesRevision.peek()}|${lightSignature(documentLight())}|${solidTuningSignature(documentSolidTuning())}`,
       // 261101-o2m (D-05, T-261101-o2m-10): the Draft deferral — the script is
       // committed but the pixels are frozen, so every snapshot write waits for
       // the settle's `markDirty()` (a `.peek()` read: no subscription).
@@ -1644,6 +1657,9 @@ export function PhysicsPaintStudio() {
     // 64-19 (CR-01): the coordinator keys every real-frame cache revision on
     // the document's light, read at call time by the same getter the bakes use.
     getDocumentLight: () => documentLight(),
+    // quick 261213-tpo (L6): the tuning sibling — every real-frame cache
+    // revision keys on it beside the light, same call-time read.
+    getDocumentSolidTuning: () => documentSolidTuning(),
     sendCachePayload: async (payload) => sendPhysicPaintApplyPayload(
       payload,
       bridgeMode === 'Unavailable' ? await detectPhysicsPaintBridgeMode() : bridgeMode,
@@ -1916,7 +1932,7 @@ export function PhysicsPaintStudio() {
       if (physicalDocument) {
         // debug studio-reopen-empty-boot: reseed is a SEED — same tolerance as
         // the launch seed (a residual unreadable frame is missing content).
-        latestRotoFramesRef.current = recordsAsRuntimeFramesToleratingReferences(physicalDocument, documentLight());
+        latestRotoFramesRef.current = recordsAsRuntimeFramesToleratingReferences(physicalDocument, documentLight(), documentSolidTuning());
         latestRotoFramesTrackRef.current = activeTrackIdNow;
         latestRotoFramesRevisionRef.current = rotoPhysicalRevision.value;
       }
@@ -2289,6 +2305,10 @@ export function PhysicsPaintStudio() {
         // 64-21 (MED-02): same rule for the sheet seed — the recorded field or
         // the layer-id derivation, so the Apply bake replays on its own grain.
         paperSeed: documentPaperSeed(),
+        // quick 261213-tpo (L6): the bake renders with the document's Solid
+        // Bristle tuning (applied once on the bake engine before its first
+        // stroke), so Apply reproduces the live surface exactly.
+        solidTuning: documentSolidTuning(),
         publish: async (frame) => {
           // 261026 axis 2 (watercolor-loop-render-split): the baked sheet is the
           // SCRIPT layer only. On a group frame the rail's cached paint is the
@@ -2996,12 +3016,21 @@ export function PhysicsPaintStudio() {
   // boundary — a descriptor ref, never a light mirror (the document IS the
   // light state). No signal, no render-body write.
   const documentLightGestureRef = useRef<BackgroundEditDescriptor | null>(null);
+  // quick 261213-tpo (L6): the tuning bag's gesture twin — the FIRST descriptor
+  // of a Solid Tuning drag, parked for the release boundary (never a tuning
+  // mirror; the document is the tuning state).
+  const documentSolidTuningGestureRef = useRef<BackgroundEditDescriptor | null>(null);
   // 64-19 (CR-01 / MED-17): one bounded re-bake per light change, through the
   // shipped Apply seam that resolves the document light at bake time. Created
   // ONCE over refs — every guard reads live state at call time, so no effect
   // ever churns. The last-seen light is a canonical SIGNATURE string, never a
   // light mirror: the document remains the only light state.
   const lastSyncedLightSignatureRef = useRef<string | null>(null);
+  // quick 261213-tpo (L6): the tuning's canonical signature, on the light
+  // ref's exact terms — a signature string, never a tuning-bag mirror (the
+  // document remains the only tuning state; the live signal is its engine
+  // projection).
+  const lastSyncedTuningSignatureRef = useRef<string | null>(null);
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const committedFrameRelightRef = useRef<SingleFlightRelight | null>(null);
@@ -3015,13 +3044,17 @@ export function PhysicsPaintStudio() {
       // (64-07) and mints no ledger entry — 64-18's gesture entry stays the
       // only light history.
       const lightAtRun = lightSignature(documentLight());
+      const tuningAtRun = solidTuningSignature(documentSolidTuning());
       const applied = await rotoScriptRef.current.applyAquarelleTimeline(
         getAquarelleEventsForFrame(launch.startFrame),
       );
-      // Advance the last-seen light only after a REAL bake: a busy `false` (or
-      // a throw, swallowed by the controller) leaves it unadvanced, so the
-      // next sync or gesture retries.
-      if (applied) lastSyncedLightSignatureRef.current = lightAtRun;
+      // Advance the last-seen light AND tuning only after a REAL bake: a busy
+      // `false` (or a throw, swallowed by the controller) leaves them
+      // unadvanced, so the next sync or gesture retries.
+      if (applied) {
+        lastSyncedLightSignatureRef.current = lightAtRun;
+        lastSyncedTuningSignatureRef.current = tuningAtRun;
+      }
       return applied;
     });
   }
@@ -3074,6 +3107,66 @@ export function PhysicsPaintStudio() {
     if (coalesced) rotoMoveHistory.recordBackgroundEdit(coalesced);
     // 64-19 (CR-01 / MED-17): a real gesture changed the light — re-bake the
     // visible committed frame once, through the light-resolving Apply lane.
+    if (coalesced) committedFrameRelightRef.current?.request();
+  };
+  // quick 261213-tpo (L6): the ONE tuning writer — the light writer's twin.
+  const writeDocumentSolidTuning = (patch: Partial<PaintDocumentSolidTuning>): BackgroundEditDescriptor | null => {
+    const layerId = launchContext?.layerId;
+    if (!layerId) return null;
+    const result = setDocumentSolidTuning(layerId, patch);
+    return result.ok ? result.descriptor : null;
+  };
+  // quick 261213-tpo (L6): hydrate the live SolidTuning mirror from the
+  // document. The mirror is the engine's session projection (AquarelleCanvasLayer
+  // feeds it to Engine.setSolidTuning every tick) — the document stays the ONE
+  // tuning state. setAquarelleSolidTuning clamps to the same band table and
+  // compare-gates its write, so a no-op hydration never re-renders.
+  const hydrateSolidTuningFromDocument = useCallback((): void => {
+    const layerId = launchContextRef.current?.layerId;
+    if (!layerId) return;
+    const document = getEfxPaintDocument(layerId);
+    if (!document) return;
+    setAquarelleSolidTuning(document.solidTuning ?? DEFAULT_SOLID_TUNING);
+  }, []);
+  // quick 261213-tpo (L6): mount hydration — a reopened project paints with
+  // its committed tuning before any edit, and the relight baseline starts from
+  // it (hydration itself never bakes). One-shot: the document is read once per
+  // mount; later syncs own the diffs.
+  useEffect(() => {
+    const layerId = launchContextRef.current?.layerId;
+    if (!layerId) return;
+    const document = getEfxPaintDocument(layerId);
+    if (!document) return;
+    setAquarelleSolidTuning(document.solidTuning ?? DEFAULT_SOLID_TUNING);
+    lastSyncedTuningSignatureRef.current = solidTuningSignature(document.solidTuning);
+  }, []);
+  // quick 261213-tpo (L6): the per-move tuning write re-tunes the LIVE sheet
+  // through the session mirror on the same turn (the engine compare-gates the
+  // repaint), records NOTHING per move, and parks the gesture's first
+  // descriptor for the release boundary.
+  const handleDocumentSolidTuningChange = (patch: Partial<PaintDocumentSolidTuning>): void => {
+    const descriptor = writeDocumentSolidTuning(patch);
+    setAquarelleSolidTuning(patch);
+    if (descriptor && documentSolidTuningGestureRef.current === null) {
+      documentSolidTuningGestureRef.current = descriptor;
+    }
+  };
+  // quick 261213-tpo (L6): the release boundary — the light commit's exact
+  // law: the final patch lands first (idempotent), the coalescer decides
+  // span-or-nothing against the LIVE document, the pending gesture clears in
+  // every branch, and a real span records ONE ledger entry and requests ONE
+  // relight.
+  const handleDocumentSolidTuningCommit = (patch: Partial<PaintDocumentSolidTuning>): void => {
+    writeDocumentSolidTuning(patch);
+    setAquarelleSolidTuning(patch);
+    const pending = documentSolidTuningGestureRef.current;
+    documentSolidTuningGestureRef.current = null;
+    const layerId = launchContext?.layerId;
+    const coalesced = coalesceTuningGesture(
+      pending,
+      layerId ? getEfxPaintDocument(layerId) ?? null : null,
+    );
+    if (coalesced) rotoMoveHistory.recordBackgroundEdit(coalesced);
     if (coalesced) committedFrameRelightRef.current?.request();
   };
   // 56-05 (PAPER-03 / D-10): the shared-panel Paper section's paper-id port —
@@ -6713,6 +6806,19 @@ export function PhysicsPaintStudio() {
     } else if (lightChangeNeedsRelight(previousLightSignature, currentLight)) {
       committedFrameRelightRef.current?.request();
     }
+    // quick 261213-tpo (L6): the tuning diff — the light diff's exact twin,
+    // same baseline semantics. The FIRST call records the baseline WITHOUT
+    // baking; a later call (undo/redo) whose document tuning differs
+    // re-hydrates the live mirror and requests the single-flight relight. The
+    // relight run owns the baseline advance (only after a real bake).
+    const previousTuningSignature = lastSyncedTuningSignatureRef.current;
+    const currentTuningSignature = solidTuningSignature(document?.solidTuning);
+    if (previousTuningSignature === null) {
+      lastSyncedTuningSignatureRef.current = currentTuningSignature;
+    } else if (previousTuningSignature !== currentTuningSignature) {
+      hydrateSolidTuningFromDocument();
+      committedFrameRelightRef.current?.request();
+    }
     const fallback = document?.background.fallback;
     if (!fallback) return;
     const hydrated = applyBackgroundFallbackToSettings(fallback);
@@ -6732,7 +6838,7 @@ export function PhysicsPaintStudio() {
     if (trackId) {
       physicPaintStore.setRotoBackgroundMetadata(layerId, trackId, buildRotoBackgroundMetadata(hydrated));
     }
-  }, [setSettings]);
+  }, [setSettings, hydrateSolidTuningFromDocument]);
   // 261029-lsr UAT row 5 (user decision): cached playback is a read-only
   // preview — undo/redo are inert until it stops. Pressing Cmd+Z while playing
   // is a no-op, never a hidden document edit under the playing frames.
@@ -7963,7 +8069,7 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleActiveColorChanged, undo, redo, clearActiveSource], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleActiveColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
@@ -8025,6 +8131,13 @@ export function PhysicsPaintStudio() {
     light: documentLight(),
     onLightChange: handleDocumentLightChange,
     onLightCommit: handleDocumentLightCommit,
+    // quick 261213-tpo (L6): the Solid Tuning bag — the live mirror value
+    // (hydrated from the document at mount/undo/redo and updated on every
+    // per-move write) plus the light handlers' twins. The signal is a memo dep
+    // so hydration outside a document edit still re-resolves the factory.
+    solidTuning: aquarelleSolidTuning.value,
+    onSolidTuningChange: handleDocumentSolidTuningChange,
+    onSolidTuningCommit: handleDocumentSolidTuningCommit,
     onColorChange: (color: string) => {
       handleActiveColorChanged(color);
       paintStore.setForeground(color);
@@ -8400,6 +8513,9 @@ export function PhysicsPaintStudio() {
         paper: aquarelleLiftPaperRef.current,
         light: documentLight(),
         paperSeed: documentPaperSeed(),
+        // quick 261213-tpo (L6): the recovery bake reproduces the live surface
+        // under the document's tuning, beside the light and the sheet seed.
+        solidTuning: documentSolidTuning(),
         onDiagnostics: (diagnostics) => {
           recoveryDiagnostics = diagnostics;
         },
@@ -8742,6 +8858,7 @@ export function PhysicsPaintStudio() {
               paper: aquarelleLiftPaperRef.current,
               light: documentLight(),
               paperSeed: documentPaperSeed(),
+              solidTuning: documentSolidTuning(),
               onDiagnostics: (diagnostics) => {
                 recoveryDiagnostics = diagnostics;
               },

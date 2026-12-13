@@ -366,6 +366,9 @@ function detachedTabContent(
           light={panel.light}
           onLightChange={panel.onLightChange}
           onLightCommit={panel.onLightCommit}
+          solidTuning={panel.solidTuning}
+          onSolidTuningChange={panel.onSolidTuningChange}
+          onSolidTuningCommit={panel.onSolidTuningCommit}
           disabled={panel.engineControlsDisabled}
         />
       );

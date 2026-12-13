@@ -17,6 +17,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { CSSProperties, TargetedPointerEvent } from 'preact';
 import { signal } from '@preact/signals';
 import { SlidersHorizontal, X } from 'lucide-preact';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import {
   aquarelleSettingsModalOpen,
@@ -105,7 +106,14 @@ const CONTENT_STYLE: CSSProperties = {
   padding: '10px 12px 12px',
 };
 
-export function PhysicsPaintSettingsModal() {
+export function PhysicsPaintSettingsModal(props: {
+  /** quick 261213-tpo (L6): forwarded to the Medium panel's tuning rows (the
+   *  Settings sheet hosts RightPanelSettingsTab) — optional so the sheet keeps
+   *  its shipped fallback when no document bag is threaded. */
+  solidTuning?: SolidTuning;
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
+} = {}) {
   const open = aquarelleSettingsModalOpen.value;
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<DragStart | null>(null);
@@ -262,7 +270,11 @@ export function PhysicsPaintSettingsModal() {
 
       <SidebarScrollArea class="physics-paint-brush-modal-scroll" interactive>
         <div style={CONTENT_STYLE}>
-          <RightPanelSettingsTab />
+          <RightPanelSettingsTab
+            solidTuning={props.solidTuning}
+            onSolidTuningChange={props.onSolidTuningChange}
+            onSolidTuningCommit={props.onSolidTuningCommit}
+          />
         </div>
       </SidebarScrollArea>
 

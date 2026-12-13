@@ -11,25 +11,25 @@
 //                   (the gather's sampler uniforms)
 //    Paper terms    Paper depth, Body grain (the buried tooth pair)
 //
-//  Each row reads aquarelleSolidTuning (session memory, D-5) and
-//  commits through setAquarelleSolidTuning — clamped to
-//  SOLID_TUNING_BANDS, compare-then-write. AquarelleCanvasLayer feeds
-//  the same signal to Engine.setSolidTuning on every rAF tick; the
-//  engine's setter is the compare gate that repaints only on a real
-//  change, and drawDisplay binds the surface uniforms beside
-//  uSolidGain (D-2/D-6).
+//  quick 261213-tpo (L6): each row is DOCUMENT-driven — the passed
+//  bag is the state and every change/commit emits a one-field patch
+//  upward to the Studio's one writer (clamped to SOLID_TUNING_BANDS
+//  there). The session signal is only the engine's live projection:
+//  AquarelleCanvasLayer feeds it to Engine.setSolidTuning on every
+//  rAF tick; the engine's setter is the compare gate that repaints
+//  only on a real change, and drawDisplay binds the surface uniforms
+//  beside uSolidGain (D-2/D-6).
 // ============================================================
 
 import { SliderStepper } from '../../shared/SliderStepper';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import {
+  DEFAULT_SOLID_TUNING,
   SOLID_TUNING_BANDS,
   type SolidTuning,
 } from '@efxlab/efx-watercolor';
 import {
-  aquarelleSolidTuning,
   aquarelleTipOffset,
-  setAquarelleSolidTuning,
   setAquarelleTipOffset,
 } from './aquarelleRecordState';
 
@@ -77,17 +77,22 @@ const SECTIONS: ReadonlyArray<{
   },
 ];
 
-function TuningRow(props: { field: keyof SolidTuning }) {
+function TuningRow(props: {
+  field: keyof SolidTuning;
+  tuning: SolidTuning;
+  onChange?: (patch: Partial<SolidTuning>) => void;
+  onCommit?: (patch: Partial<SolidTuning>) => void;
+}) {
   const band = SOLID_TUNING_BANDS[props.field];
   const label = ROW_LABELS[props.field];
+  const patch = (value: number) => ({ [props.field]: value } as Partial<SolidTuning>);
   return (
     <div class="physics-paint-option-row" data-testid={`solid-tuning-${props.field}`}>
       <SliderStepper studioBar
         label={label}
-        value={aquarelleSolidTuning.value[props.field]}
-        onChange={(value) => {
-          setAquarelleSolidTuning({ [props.field]: value } as Partial<SolidTuning>);
-        }}
+        value={props.tuning[props.field]}
+        onChange={(value) => props.onChange?.(patch(value))}
+        onCommit={(next) => props.onCommit?.(patch(next))}
         step={band.step}
         min={band.min}
         max={band.max}
@@ -121,14 +126,29 @@ function TipOffsetRow() {
   );
 }
 
-export function MediumSettingsPanel() {
+export function MediumSettingsPanel(props: {
+  /** quick 261213-tpo (L6): the paint-layer document's Solid Tuning bag
+   *  (absent → the package default, exactly the shipped calibration). */
+  solidTuning?: SolidTuning;
+  /** quick 261213-tpo (L6): one-field patch per slider move, upward. */
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  /** quick 261213-tpo (L6): one-field patch at the release boundary. */
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
+} = {}) {
+  const solidTuning = props.solidTuning ?? DEFAULT_SOLID_TUNING;
   return (
     <div class="physics-paint-option-group" data-testid="medium-settings-panel">
       {SECTIONS.map((section) => (
         <div key={section.title}>
           <RuleSectionHeader text={section.title} />
           {section.fields.map((field) => (
-            <TuningRow key={field} field={field} />
+            <TuningRow
+              key={field}
+              field={field}
+              tuning={solidTuning}
+              onChange={props.onSolidTuningChange}
+              onCommit={props.onSolidTuningCommit}
+            />
           ))}
           {section.tipOffset ? <TipOffsetRow /> : null}
         </div>

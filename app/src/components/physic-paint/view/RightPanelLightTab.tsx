@@ -10,14 +10,10 @@
 //  (D-09: `DEFAULT_LIGHT` comes from the package).
 // ============================================================
 
-import { DEFAULT_LIGHT, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
-import type { LightSettings } from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
+import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
-import {
-  aquarelleSolidTuning,
-  setAquarelleSolidTuning,
-} from './aquarelleRecordState';
 
 export function RightPanelLightTab(props: {
   /** 64-09 (D-06): the paint-layer document's emboss light (absent → the
@@ -29,6 +25,16 @@ export function RightPanelLightTab(props: {
    *  `SliderStepper.onCommit`, carrying the gesture's REACHED value. The
    *  Studio coalesces the whole drag into one ledger entry here. */
   onLightCommit?: (patch: Partial<LightSettings>) => void;
+  /** quick 261213-tpo (L6): the paint-layer document's Solid Tuning bag
+   *  (absent → the package default, exactly the shipped calibration). */
+  solidTuning?: SolidTuning;
+  /** quick 261213-tpo (L6): one-field patch upward; the Studio handler owns
+   *  the one document write and mirrors it to the engine's live bag. */
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  /** quick 261213-tpo (L6): the release boundary — exactly one call per
+   *  gesture from `SliderStepper.onCommit`; the Studio coalesces the whole
+   *  drag into ONE ledger entry and ONE relight. */
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
   disabled?: boolean;
 }) {
   // The document IS the state: the row is controlled, never mirrored. The
@@ -36,6 +42,9 @@ export function RightPanelLightTab(props: {
   // (64-05's single source). D-09: zero thickness still lights to exactly 1.0,
   // so an absent light and the explicit default render identically.
   const light = props.light ?? DEFAULT_LIGHT;
+  // quick 261213-tpo (L6): the tuning rows are document-driven on the light
+  // rows' exact terms — the passed bag is the state, never the session signal.
+  const solidTuning = props.solidTuning ?? DEFAULT_SOLID_TUNING;
   return (
     <div data-testid="right-panel-light-tab">
       {/* 64-09 (D-06): the three light rows — one option group, no second
@@ -99,8 +108,9 @@ export function RightPanelLightTab(props: {
             artist's definition — a soft stamp, not a smear); Sampling
             multiplies the tip's along-stroke repetition (0..10000,
             saturating at 5000); Motion blur is the arc smear (0..1000, the
-            three sampler rows default 0) — session memory through the ONE
-            solid-tuning signal, like the Medium panel. 2026-12-09
+            three sampler rows default 0) — quick 261213-tpo (L6): the bag is
+            the paint-layer DOCUMENT's (passed in, written through the Studio)
+            and the session signal is only its engine projection. 2026-12-09
             (follow-up, the artist's request): the section is a
             module-section column so the rows breathe with the same 15px
             rhythm as the Render rows above. */}
@@ -109,8 +119,9 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Pressure size"
-              value={aquarelleSolidTuning.value.pressureSize}
-              onChange={(value) => setAquarelleSolidTuning({ pressureSize: value })}
+              value={solidTuning.pressureSize}
+              onChange={(value) => props.onSolidTuningChange?.({ pressureSize: value })}
+              onCommit={(next) => props.onSolidTuningCommit?.({ pressureSize: next })}
               step={SOLID_TUNING_BANDS.pressureSize.step}
               min={SOLID_TUNING_BANDS.pressureSize.min}
               max={SOLID_TUNING_BANDS.pressureSize.max}
@@ -122,8 +133,9 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Tip blur"
-              value={aquarelleSolidTuning.value.tipBlur}
-              onChange={(value) => setAquarelleSolidTuning({ tipBlur: value })}
+              value={solidTuning.tipBlur}
+              onChange={(value) => props.onSolidTuningChange?.({ tipBlur: value })}
+              onCommit={(next) => props.onSolidTuningCommit?.({ tipBlur: next })}
               step={SOLID_TUNING_BANDS.tipBlur.step}
               min={SOLID_TUNING_BANDS.tipBlur.min}
               max={SOLID_TUNING_BANDS.tipBlur.max}
@@ -135,8 +147,9 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Sampling"
-              value={aquarelleSolidTuning.value.tipSample}
-              onChange={(value) => setAquarelleSolidTuning({ tipSample: value })}
+              value={solidTuning.tipSample}
+              onChange={(value) => props.onSolidTuningChange?.({ tipSample: value })}
+              onCommit={(next) => props.onSolidTuningCommit?.({ tipSample: next })}
               step={SOLID_TUNING_BANDS.tipSample.step}
               min={SOLID_TUNING_BANDS.tipSample.min}
               max={SOLID_TUNING_BANDS.tipSample.max}
@@ -148,8 +161,9 @@ export function RightPanelLightTab(props: {
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Motion blur"
-              value={aquarelleSolidTuning.value.tipMotionBlur}
-              onChange={(value) => setAquarelleSolidTuning({ tipMotionBlur: value })}
+              value={solidTuning.tipMotionBlur}
+              onChange={(value) => props.onSolidTuningChange?.({ tipMotionBlur: value })}
+              onCommit={(next) => props.onSolidTuningCommit?.({ tipMotionBlur: next })}
               step={SOLID_TUNING_BANDS.tipMotionBlur.step}
               min={SOLID_TUNING_BANDS.tipMotionBlur.min}
               max={SOLID_TUNING_BANDS.tipMotionBlur.max}

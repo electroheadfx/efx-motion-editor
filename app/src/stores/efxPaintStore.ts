@@ -14,8 +14,9 @@
  */
 
 import { signal } from '@preact/signals';
-import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';
-import type { BackgroundFallback, BackgroundTrack, BlendMode, CachedFrameReference, DocumentSoundClip, EfxPaintDocument, FrameLoopClip, FrameLoopClipRepeat, FrameLoopClipScale, InternalPaintTrack, PaintDocumentLight, PhotoReferenceTrack, PhotoReferenceTransform } from '../efx-paint/document/efxPaintDocument';
+import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
+import type { BackgroundFallback, BackgroundTrack, BlendMode, CachedFrameReference, DocumentSoundClip, EfxPaintDocument, FrameLoopClip, FrameLoopClipRepeat, FrameLoopClipScale, InternalPaintTrack, PaintDocumentLight, PaintDocumentSolidTuning, PhotoReferenceTrack, PhotoReferenceTransform } from '../efx-paint/document/efxPaintDocument';
 import { isGrainScaleValue } from '../efx-paint/document/efxPaintDocument';
 import { buildEfxPaintDocumentRevision } from '../efx-paint/document/efxPaintDocumentRevision';
 import { deriveEfxPaintBackgroundResolution } from '../efx-paint/compositor/efxPaintBackgroundResolution';
@@ -594,6 +595,9 @@ export type BackgroundEditOperationKind =
   // Phase 64-05 (MED-17): the per-document render light — one undo-ledger
   // entry per real change, by reference.
   | 'set-document-light'
+  // quick 261213-tpo (L6): the per-document Solid Bristle tuning bag — one
+  // undo-ledger entry per gesture, by reference.
+  | 'set-document-solid-tuning'
   | 'set-photo-reference-source'
   | 'clear-photo-reference'
   // 52-01 (RVL-06): the reveal rail mutations — each committed reveal op is one
@@ -1126,6 +1130,60 @@ export function setDocumentLight(
     descriptor: {
       operationId: crypto.randomUUID(),
       operationKind: 'set-document-light',
+      before: document,
+      after: next,
+    },
+  };
+}
+
+/**
+ * Set the per-document Solid Bristle tuning bag (quick 261213-tpo, L6). The
+ * ONE writer — `setDocumentLight`'s shape exactly: read the document,
+ * immutable spread, canonical-revision idempotence compare, single
+ * `documentRevision` bump, single `_notifyChange` and one unified-ledger
+ * descriptor carrying `before`/`after` by reference. The patch resolves over
+ * the current bag (`document.solidTuning ?? DEFAULT_SOLID_TUNING`) with the
+ * ONE band table's law: every patched field clamps into its
+ * `SOLID_TUNING_BANDS` [min, max], and a non-finite value falls back to
+ * `DEFAULT_SOLID_TUNING`'s field (never NaN). A patch that declares no field,
+ * or one that resolves to the same content, writes nothing and returns a null
+ * descriptor — a default bag is never injected into a document that had none.
+ * Rejects fail-closed on an absent document.
+ */
+export function setDocumentSolidTuning(
+  layerId: string,
+  patch: Partial<SolidTuning>,
+): BackgroundFallbackMutationResult {
+  const document = getDocument(layerId);
+  if (!document) return { ok: false, reason: 'clip-not-found' };
+  const keys = (Object.keys(patch) as (keyof SolidTuning)[]).filter(
+    (key) => key in SOLID_TUNING_BANDS && patch[key] !== undefined,
+  );
+  if (keys.length === 0) {
+    return { ok: true, descriptor: null };
+  }
+  const current = document.solidTuning ?? DEFAULT_SOLID_TUNING;
+  const resolved: SolidTuning = { ...current };
+  for (const key of keys) {
+    const next = patch[key] as number;
+    const band = SOLID_TUNING_BANDS[key];
+    resolved[key] = Number.isFinite(next)
+      ? Math.min(band.max, Math.max(band.min, next))
+      : DEFAULT_SOLID_TUNING[key];
+  }
+  const solidTuning: PaintDocumentSolidTuning = Object.freeze(resolved);
+  const candidate: EfxPaintDocument = { ...document, solidTuning };
+  if (buildEfxPaintDocumentRevision(candidate) === buildEfxPaintDocumentRevision(document)) {
+    return { ok: true, descriptor: null };
+  }
+  const next: EfxPaintDocument = { ...candidate, documentRevision: document.documentRevision + 1 };
+  _documents.set(layerId, next);
+  _notifyChange();
+  return {
+    ok: true,
+    descriptor: {
+      operationId: crypto.randomUUID(),
+      operationKind: 'set-document-solid-tuning',
       before: document,
       after: next,
     },

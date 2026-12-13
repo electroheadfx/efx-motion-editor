@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import { createEfxPaintDocument } from './efxPaintDocument';
 import { parseEfxPaintDocument } from './efxPaintDocumentParsers';
 import { buildEfxPaintDocumentRevision } from './efxPaintDocumentRevision';
@@ -518,6 +519,27 @@ describe('audios list member, fail-closed parse (261008-ig1, D-01, D-05, A2)', (
     document.bogusMember = 1;
     expect(() => parseEfxPaintDocument(document)).toThrow(
       /EfxPaintDocument: unknown members; expected exactly.*audios/,
+    );
+  });
+
+  // quick 261213-tpo (L6): the Solid Tuning member joins the exact-member
+  // allowlist — a valid bag round-trips, a malformed one fails closed with its
+  // own named message (never a silent drop).
+  it('round-trips a valid solidTuning bag and lists it among the exact members', () => {
+    const document = JSON.parse(JSON.stringify(createEfxPaintDocument('layer-abc'))) as Record<string, unknown>;
+    document.solidTuning = { ...DEFAULT_SOLID_TUNING, tipBlur: 220 };
+    const parsed = parseEfxPaintDocument(document);
+    expect(parsed.solidTuning).toEqual({ ...DEFAULT_SOLID_TUNING, tipBlur: 220 });
+
+    const missingMember = JSON.parse(JSON.stringify(document)) as Record<string, unknown>;
+    delete (missingMember.solidTuning as Record<string, unknown>).gloss;
+    expect(() => parseEfxPaintDocument(missingMember)).toThrow(
+      /solidTuning is missing member "gloss"/,
+    );
+    const unknownMember = JSON.parse(JSON.stringify(document)) as Record<string, unknown>;
+    (unknownMember.solidTuning as Record<string, unknown>).wave = 1;
+    expect(() => parseEfxPaintDocument(unknownMember)).toThrow(
+      /solidTuning has unknown members \(wave\)/,
     );
   });
 

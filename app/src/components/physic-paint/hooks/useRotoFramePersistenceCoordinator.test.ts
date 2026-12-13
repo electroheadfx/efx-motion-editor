@@ -2,7 +2,7 @@ import { testWebpBytes } from '../../../testUtils/testWebpBytes';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import type {
   PhysicPaintRotoPhysicalDocument,
   PhysicPaintRotoPhysicalRenderSource,
@@ -70,7 +70,7 @@ describe('Roto frame persistence coordinator launch publication', () => {
     expect(coordinatorSource).toContain('? { ...current, startFrame: document.cursorAppFrame }');
     // 64-19: the tolerant projection now requires the document light beside the
     // document (the frame cache fingerprint carries the light term).
-    expect(coordinatorSource).toContain('recordsAsRuntimeFrames(document, light)');
+    expect(coordinatorSource).toContain('recordsAsRuntimeFrames(document, light, tuning)');
   });
 });
 
@@ -709,24 +709,49 @@ describe('64-19 light term in the real-frame cache fingerprint (CR-01, MED-17)',
     expect(revisionOf(warm)).toContain(':light:');
   });
 
-  it('all three real-frame revision sites pass the light term — the module has exactly three calls', () => {
+  it('all three real-frame revision sites pass the light AND tuning terms — the module has exactly three calls', () => {
     const sites = coordinatorSource.split('buildRotoRealCacheRevision(').slice(1);
     expect(sites, 'exactly three real-frame revision sites').toHaveLength(3);
     for (const site of sites) {
       expect(site.slice(0, 400), 'each suffix carries the light term').toContain('lightCacheTerm(');
+      // quick 261213-tpo (L6): the Solid Tuning term rides beside the light —
+      // a document tuning edit must rotate every key's cache revision.
+      expect(site.slice(0, 400), 'each suffix carries the tuning term').toContain('tuningCacheTerm(');
     }
   });
 
-  it('the accepted-live-frame revision reads the light from the hook input at call time', () => {
+  it('the accepted-live-frame revision reads the light AND tuning from the hook input at call time', () => {
     expect(coordinatorSource, 'the input carries the document light read').toContain(
       'getDocumentLight: () => PaintDocumentLight | undefined;',
+    );
+    expect(coordinatorSource, 'the input carries the document tuning read').toContain(
+      'getDocumentSolidTuning: () => PaintDocumentSolidTuning | undefined;',
     );
     expect(coordinatorSource, 'the accepted frame embeds the live light term').toContain(
       'lightCacheTerm(inputRef.current.getDocumentLight())',
     );
-    // The publish projection resolves the same read — one light source.
-    expect(coordinatorSource, 'the publish projection resolves the same read').toContain(
-      'recordsAsPublishableRuntimeFrames(document, inputRef.current.getDocumentLight())',
+    expect(coordinatorSource, 'the accepted frame embeds the live tuning term').toContain(
+      'tuningCacheTerm(inputRef.current.getDocumentSolidTuning())',
     );
+    // The publish projection resolves the same reads — one light/tuning source.
+    expect(coordinatorSource, 'the publish projection resolves the same reads').toContain(
+      'recordsAsPublishableRuntimeFrames(document, inputRef.current.getDocumentLight(), inputRef.current.getDocumentSolidTuning())',
+    );
+  });
+
+  it('the tuning cache term canonicalizes an absent bag to the default — lightSignature\'s twin', () => {
+    const document = lightDocument();
+    const revisionOf = (frames: ReturnType<typeof recordsAsRuntimeFrames>): string =>
+      (frames[0] as { cacheRevision?: string }).cacheRevision ?? '';
+    const custom = { ...DEFAULT_SOLID_TUNING, tipBlur: 220 };
+    const other = { ...DEFAULT_SOLID_TUNING, tipBlur: 40 };
+    const tuned = recordsAsRuntimeFrames(document, undefined, custom);
+    const otherTuned = recordsAsRuntimeFrames(document, undefined, other);
+    expect(revisionOf(tuned)).not.toBe(revisionOf(otherTuned));
+    // No spurious rotation: an absent bag keys exactly like the explicit default.
+    expect(revisionOf(recordsAsRuntimeFrames(document, undefined, undefined)))
+      .toBe(revisionOf(recordsAsRuntimeFrames(document, undefined, { ...DEFAULT_SOLID_TUNING })));
+    // The tuning term rides the revision itself.
+    expect(revisionOf(tuned)).toContain(':solidTuning:');
   });
 });

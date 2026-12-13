@@ -7,9 +7,10 @@
  *        guard — 'watercolor' keeps the unchanged BrushResponsePanel,
  *        'brush' mounts the Medium panel as data-module="medium", and
  *        water / pen / lift render neither.
- *   D-5  the Film scale row reads aquarelleSolidTuning and commits through
- *        setAquarelleSolidTuning (clamped, compare-then-write — a same-value
- *        commit never reassigns the signal).
+ *   D-5  (quick 261213-tpo L6, superseding the session-signal model) the
+ *        tuning rows are DOCUMENT-driven: the passed bag is the state, every
+ *        row emits one-field change + commit patches upward, and the view
+ *        never writes the session mirror (the Studio owns the one write).
  *
  * Assertion style: scalar predicates so TAP diagnostics stay one-line.
  * Render tests materialize the vnode tree (no DOM environment) and STOP at
@@ -17,6 +18,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as enginePkg from '@efxlab/efx-watercolor';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
 import {
   aquarelleActiveTool,
@@ -171,10 +173,20 @@ describe('the tool-aware Settings sheet (quick 261207-hnq D-1)', () => {
   });
 });
 
+type TuningProps = {
+  solidTuning?: SolidTuning;
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
+};
+
+function renderTabWith(props: TuningProps = {}): unknown {
+  return materialize(RightPanelSettingsTab(props), STOP_AT_SLIDER);
+}
+
 describe('the Medium panel Film scale row — the task-1 tracer (D-2)', () => {
-  function filmScaleSlider(): TestVNode {
+  function filmScaleSlider(props: TuningProps = {}): TestVNode {
     aquarelleActiveTool.value = 'brush';
-    const tree = renderTab();
+    const tree = renderTabWith(props);
     const rows = [...walk(tree)].filter((n) => n.props?.['data-testid'] === 'solid-tuning-filmScale');
     expect(rows.length, 'exactly one Film scale row').toBe(1);
     const slider = findSlider(rows[0], 'Film scale');
@@ -182,33 +194,31 @@ describe('the Medium panel Film scale row — the task-1 tracer (D-2)', () => {
     return slider!;
   }
 
-  it('renders the row with the band table and the signal value', () => {
-    const slider = filmScaleSlider();
+  it('renders the row with the band table and the PASSED document bag', () => {
+    const slider = filmScaleSlider({ solidTuning: { ...defaults(), filmScale: 1.4 } as SolidTuning });
     expect(slider.props.label).toBe('Film scale');
-    expect(slider.props.value, 'the row reads aquarelleSolidTuning').toBe(defaults().filmScale);
+    expect(slider.props.value, 'the row reads the passed bag').toBe(1.4);
     expect(slider.props.min, 'min from SOLID_TUNING_BANDS').toBe(band('filmScale')?.min);
     expect(slider.props.max, 'max from SOLID_TUNING_BANDS').toBe(band('filmScale')?.max);
     expect(slider.props.step, 'step from SOLID_TUNING_BANDS').toBe(band('filmScale')?.step);
     expect(slider.props.precision, 'precision from SOLID_TUNING_BANDS').toBe(band('filmScale')?.precision);
   });
 
-  it('committing through the row onChange writes the clamped value into aquarelleSolidTuning', () => {
+  it('with no bag threaded, falls back to the package default', () => {
     const slider = filmScaleSlider();
-    const onChange = slider.props.onChange as (value: number) => void;
-    onChange(1.4);
-    expect(aquarelleSolidTuning.value.filmScale).toBe(1.4);
-    // The app setter clamps to the band, so the row cannot push an out-of-band value.
-    onChange(99);
-    expect(aquarelleSolidTuning.value.filmScale).toBe(band('filmScale')?.max);
-    // The next render reads the committed value back.
-    expect(filmScaleSlider().props.value).toBe(band('filmScale')?.max);
+    expect(slider.props.value, 'the package default is the fallback').toBe(defaults().filmScale);
   });
 
-  it('a same-value commit leaves the signal object identity unchanged', () => {
-    const slider = filmScaleSlider();
+  it('emits one-field change and commit patches upward; never writes the session mirror', () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
     const before = aquarelleSolidTuning.value;
-    (slider.props.onChange as (value: number) => void)(defaults().filmScale);
-    expect(aquarelleSolidTuning.value, 'a no-op never reassigns the signal').toBe(before);
+    const slider = filmScaleSlider({ onSolidTuningChange: onChange, onSolidTuningCommit: onCommit });
+    (slider.props.onChange as (value: number) => void)(1.4);
+    expect(onChange, 'the change patch is one field').toHaveBeenCalledWith({ filmScale: 1.4 });
+    (slider.props.onCommit as (value: number) => void)(1.6);
+    expect(onCommit, 'the commit patch is one field').toHaveBeenCalledWith({ filmScale: 1.6 });
+    expect(aquarelleSolidTuning.value, 'the view never writes the session mirror').toBe(before);
   });
 });
 
@@ -253,9 +263,9 @@ const ROW_LABELS: Record<(typeof TUNING_ORDER)[number], string> = {
   bodyGrain: 'Body grain',
 }
 
-function renderLayout(): unknown {
+function renderLayout(props: TuningProps = {}): unknown {
   aquarelleActiveTool.value = 'brush';
-  return materialize(RightPanelSettingsTab(), STOP_AT_SLIDER_AND_HEADER);
+  return materialize(RightPanelSettingsTab(props), STOP_AT_SLIDER_AND_HEADER);
 }
 
 /** Section headers, tuning rows and the Tip offset row in walk order — the layout skeleton. */
@@ -309,21 +319,28 @@ describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
     }
   });
 
-  it('every row commits its clamped value; a same-value commit keeps the signal identity', () => {
-    const tree = renderLayout();
+  it('every row reads the passed bag and emits its one-field change + commit patch', () => {
+    // quick 261213-tpo (L6): the rows are document-driven. The panel passes the
+    // slider's raw value upward; the Studio's ONE writer clamps to the band
+    // (pinned in paintDocumentSolidTuning.test.ts), never the view.
+    const bag = { ...defaults(), filmScale: 1.4, bodyGrain: 0.3 } as SolidTuning;
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    const before = aquarelleSolidTuning.value;
+    const tree = renderLayout({ solidTuning: bag, onSolidTuningChange: onChange, onSolidTuningCommit: onCommit });
     for (const key of TUNING_ORDER) {
       const row = [...walk(tree)].find(
         (n) => n.props?.['data-testid'] === `solid-tuning-${key}`,
       );
       const slider = [...walk(row)].find((n) => n.type === SliderStepper);
-      const onChange = slider!.props.onChange as (value: number) => void;
+      expect(slider!.props.value, `${key} reads the passed bag`).toBe(bag[key]);
       const b = band(key)!;
-      onChange(b.max + 1000);
-      expect(aquarelleSolidTuning.value[key], `${key} clamps to its band max`).toBe(b.max);
-      const before = aquarelleSolidTuning.value;
-      onChange(b.max + 1000);
-      expect(aquarelleSolidTuning.value, `${key} same-value commit is a no-op`).toBe(before);
+      (slider!.props.onChange as (value: number) => void)(b.max + 1000);
+      expect(onChange, `${key} change patch`).toHaveBeenLastCalledWith({ [key]: b.max + 1000 });
+      (slider!.props.onCommit as (value: number) => void)(b.min);
+      expect(onCommit, `${key} commit patch`).toHaveBeenLastCalledWith({ [key]: b.min });
     }
+    expect(aquarelleSolidTuning.value, 'the view never writes the session mirror').toBe(before);
   });
 });
 

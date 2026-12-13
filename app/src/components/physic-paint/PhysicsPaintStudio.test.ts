@@ -4163,7 +4163,9 @@ describe('261023-l35 watercolor-only Studio script snapshot', () => {
     // 64-07 (MED-17): the same fingerprint now carries the light term — a
     // render-setting change must rotate it, or a cached artifact could serve
     // pixels lit by a superseded light.
-    expect(studio).toContain('getContentSignature: () => `${aquarelleStrokesRevision.peek()}|${lightSignature(documentLight())}`,');
+    // quick 261213-tpo (L6): the Solid Tuning signature joins the fingerprint
+    // on the identical terms — a document tuning edit rotates it too.
+    expect(studio).toContain('getContentSignature: () => `${aquarelleStrokesRevision.peek()}|${lightSignature(documentLight())}|${solidTuningSignature(documentSolidTuning())}`,');
     expect(studio).not.toContain('getBrushFrames');
   });
 });
@@ -8354,8 +8356,10 @@ describe('64-09 — the right panel is fed by the document light', () => {
   const PROPS_END = 'const viewModel = usePhysicsPaintStudioViewModel';
   // 64-18 (CR-02): the handler became a track/close pair around the ONE
   // writer — the region markers follow the pair, same block.
+  // quick 261213-tpo (L6): the tuning writer/handlers follow the light block,
+  // so the light region ends at the tuning writer's declaration.
   const HANDLER_START = 'const writeDocumentLight';
-  const HANDLER_END = '// 56-05 (PAPER-03 / D-10)';
+  const HANDLER_END = 'const writeDocumentSolidTuning';
   const CHANGE_START = 'const handleDocumentLightChange';
   const COMMIT_START = 'const handleDocumentLightCommit';
 
@@ -8383,6 +8387,22 @@ describe('64-09 — the right panel is fed by the document light', () => {
     const deps = block.slice(0, block.indexOf('], () => {'));
     expect(deps, 'the version signal is the existing light invalidator').toContain('efxPaintVersion.value');
     expect(deps, 'no light getter in the deps list').not.toContain('documentLight');
+  });
+
+  // quick 261213-tpo (L6): the Solid Tuning trio rides the same factory on the
+  // light trio's exact terms — the live mirror signal is a memo dep so a
+  // hydration outside a document edit still re-resolves the factory.
+  it('carries the Solid Tuning bag and the ONE handler pair in rightPanelProps', () => {
+    const block = lightRegion(studio, PROPS_START, PROPS_END);
+    expect(block, 'the live mirror feeds the panel').toContain('solidTuning: aquarelleSolidTuning.value,');
+    expect(block, 'the one tuning change handler feeds the panel').toContain(
+      'onSolidTuningChange: handleDocumentSolidTuningChange,',
+    );
+    expect(block, 'the one tuning commit handler feeds the panel').toContain(
+      'onSolidTuningCommit: handleDocumentSolidTuningCommit,',
+    );
+    const deps = block.slice(0, block.indexOf('], () => {'));
+    expect(deps, 'the mirror signal is a memo dep').toContain('aquarelleSolidTuning.value');
   });
 
   it('declares no second light state — no signal, no useState, no copied object', () => {
@@ -8506,7 +8526,9 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
   const SYNC_START = 'const syncBackgroundSettingsFromDocument';
   const SYNC_END = 'const undo = useCallback(';
   const COMMIT_START = 'const handleDocumentLightCommit';
-  const COMMIT_END = '// 56-05 (PAPER-03 / D-10)';
+  // quick 261213-tpo (L6): the tuning handlers follow the light commit, so the
+  // light commit region ends at the tuning writer's declaration.
+  const COMMIT_END = 'const writeDocumentSolidTuning';
 
   function region(startMarker: string, endMarker: string): string {
     const start = studio.indexOf(startMarker);
@@ -8543,9 +8565,18 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     expect(run, 'never a ledger entry').not.toContain('recordBackgroundEdit');
     // The last-seen light advances only on a real bake — a busy false leaves
     // it unadvanced so the next sync or gesture retries.
-    expect(run, 'advance only on a true result').toContain(
-      'if (applied) lastSyncedLightSignatureRef.current = lightAtRun;',
+    // quick 261213-tpo (L6): the tuning baseline advances in the SAME branch.
+    expect(run, 'advance only on a true result').toContain('if (applied) {');
+    expect(run, 'the light baseline advances').toContain(
+      'lastSyncedLightSignatureRef.current = lightAtRun;',
     );
+    expect(run, 'the tuning baseline advances beside it').toContain(
+      'lastSyncedTuningSignatureRef.current = tuningAtRun;',
+    );
+    expect(
+      run.indexOf('lastSyncedLightSignatureRef.current = lightAtRun;'),
+      'both baseline writes sit inside the applied branch',
+    ).toBeGreaterThan(run.indexOf('if (applied) {'));
   });
 
   it('the commit requests a relight only for a real gesture, after the ONE record', () => {
@@ -8584,6 +8615,58 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     );
   });
 
+  // quick 261213-tpo (L6): the tuning diff is the light diff's exact twin —
+  // same baseline semantics, same position above the fallback early return.
+  it('the sync diffs the tuning beside the light: baseline first, hydrate + relight on a real diff', () => {
+    const sync = region(SYNC_START, SYNC_END);
+    expect(sync, 'the canonical tuning signature decides').toContain(
+      'solidTuningSignature(document?.solidTuning)',
+    );
+    expect(sync, 'the first call records the tuning baseline').toContain(
+      'lastSyncedTuningSignatureRef.current = currentTuningSignature;',
+    );
+    expect(sync, 'a real diff re-hydrates the live mirror').toContain(
+      'hydrateSolidTuningFromDocument();',
+    );
+    const tuningAt = sync.indexOf('solidTuningSignature(document?.solidTuning)');
+    const earlyReturnAt = sync.indexOf('if (!fallback) return;');
+    expect(tuningAt, 'the tuning diff exists').toBeGreaterThan(-1);
+    expect(tuningAt, 'the tuning diff sits ahead of the early return').toBeLessThan(earlyReturnAt);
+    expect(studio, 'the last-seen tuning is a signature string').toContain(
+      'const lastSyncedTuningSignatureRef = useRef<string | null>(null);',
+    );
+  });
+
+  // quick 261213-tpo (L6): the ONE tuning writer + the coalesced gesture
+  // boundary — the light pair's exact law, on the tuning seam.
+  it('the tuning writer/mount hydration/gesture pair mirror the light law', () => {
+    expect(studio.split('setDocumentSolidTuning(').length - 1, 'one setDocumentSolidTuning call site').toBe(1);
+    expect(studio, 'mount hydration reads the document bag').toContain(
+      'setAquarelleSolidTuning(document.solidTuning ?? DEFAULT_SOLID_TUNING);',
+    );
+    expect(studio, 'mount hydration records the tuning baseline').toContain(
+      'lastSyncedTuningSignatureRef.current = solidTuningSignature(document.solidTuning);',
+    );
+    const change = region('const handleDocumentSolidTuningChange', 'const handleDocumentSolidTuningCommit');
+    expect(change, 'the per-move write keeps the live sheet tuned').toContain('writeDocumentSolidTuning(patch)');
+    expect(change, 'the mirror update rides the same turn').toContain('setAquarelleSolidTuning(patch)');
+    expect(change, 'the per-move path never records').not.toContain('recordBackgroundEdit');
+    expect(change, 'parking is gated on an empty slot').toContain('documentSolidTuningGestureRef.current === null');
+    const commit = region('const handleDocumentSolidTuningCommit', '// 56-05 (PAPER-03 / D-10)');
+    expect(commit, 'the pure coalescer owns the span').toContain('coalesceTuningGesture(');
+    expect(commit.match(/recordBackgroundEdit\(/g) ?? [], 'one record per gesture').toHaveLength(1);
+    expect(commit, 'the request rides the real span').toContain(
+      'if (coalesced) committedFrameRelightRef.current?.request();',
+    );
+    expect(commit, 'the pending ref clears in every branch').toContain(
+      'documentSolidTuningGestureRef.current = null;',
+    );
+    expect(
+      commit.indexOf('documentSolidTuningGestureRef.current = null;'),
+      'the clear precedes the coalesce',
+    ).toBeLessThan(commit.indexOf('coalesceTuningGesture('));
+  });
+
   it('the WR-04 gate is ONE narrow subscription effect over the two refusal states', () => {
     const setBlockedAt = studio.indexOf('committedFrameRelightRef.current?.setBlocked(');
     expect(setBlockedAt, 'the gate calls the ref-held controller').toBeGreaterThan(-1);
@@ -8614,14 +8697,15 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     expect(gate, 'no interval joins the subscription').not.toContain('setInterval');
     expect(gate, 'the subscription disposes on cleanup').toContain('return () => dispose();');
     expect(gate, 'the only render-state dependency is playing').toContain('}, [isPlaying]);');
-    // Exactly ONE gate call site in the file; the creation and both request
-    // sites (gesture release + sync) stay as shipped.
+    // Exactly ONE gate call site in the file; the creation and the four request
+    // sites (light gesture release + light sync diff + tuning gesture release +
+    // tuning sync diff) stay as shipped.
     expect(studio.split('setBlocked(').length - 1, 'one gate call site').toBe(1);
     expect(studio.split(RELIGHT_START).length - 1, 'still one controller creation').toBe(1);
     expect(
       studio.split('committedFrameRelightRef.current?.request()').length - 1,
-      'still two request sites',
-    ).toBe(2);
+      'the two light request sites + their tuning twins',
+    ).toBe(4);
   });
 });
 

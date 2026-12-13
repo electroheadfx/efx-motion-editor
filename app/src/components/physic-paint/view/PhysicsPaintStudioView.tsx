@@ -647,7 +647,13 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
           {/* 261029-hy2: the floating Settings sheet (the retired Settings
               tab's content) shares the same canvas-region seat and picker
               step-aside. */}
-          {!pickerOpen ? <PhysicsPaintSettingsModal /> : null}
+          {!pickerOpen ? (
+            <PhysicsPaintSettingsModal
+              solidTuning={rightPanel.solidTuning}
+              onSolidTuningChange={rightPanel.onSolidTuningChange}
+              onSolidTuningCommit={rightPanel.onSolidTuningCommit}
+            />
+          ) : null}
           {/* 2026-12-07: the floating Memory sheet (the retired right-panel
               Memory tab) — same canvas-region seat and picker step-aside as
               the Settings sheet; it self-hides on its signal. */}

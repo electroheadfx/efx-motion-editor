@@ -31,7 +31,7 @@ import {
   type RightPanelTabId,
 } from './rightPanelTabDetach';
 import type { StudioBackgroundMode } from '../engine/physicsPaintStudioSettings';
-import type { LightSettings } from '@efxlab/efx-watercolor';
+import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
 
 export interface PhysicsPaintPlayWiggleSettings {
   strokeDeformation: number;
@@ -116,6 +116,15 @@ export interface PhysicsPaintRightPanelProps {
   /** 64-18 (CR-02): the release boundary of a light gesture — one call per
    *  gesture, so the Studio records exactly one coalesced ledger entry. */
   onLightCommit?: (patch: Partial<LightSettings>) => void;
+  /**
+   * quick 261213-tpo (L6): the paint-layer document's Solid Tuning bag and its
+   * change/commit handlers — the light trio's twin for the Render tab's
+   * Brush & tip rows. Optional so every existing caller keeps compiling; an
+   * absent bag renders the package default (exactly the shipped calibration).
+   */
+  solidTuning?: SolidTuning;
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
 }
 
 /** Minimum sidebar section share (%) — every section keeps at least this much
@@ -234,6 +243,9 @@ export function PhysicsPaintRightPanel({
   light,
   onLightChange,
   onLightCommit,
+  solidTuning,
+  onSolidTuningChange,
+  onSolidTuningCommit,
 }: PhysicsPaintRightPanelProps) {
   recordPhysicsPaintPerformanceCounter('render.rightPanelImpl');
   // 49-06 (S5): the selected Bg clip id drives the Background-tab exclusivity.
@@ -472,6 +484,9 @@ export function PhysicsPaintRightPanel({
                 light={light}
                 onLightChange={onLightChange}
                 onLightCommit={onLightCommit}
+                solidTuning={solidTuning}
+                onSolidTuningChange={onSolidTuningChange}
+                onSolidTuningCommit={onSolidTuningCommit}
                 disabled={engineControlsDisabled}
               />
             </div>

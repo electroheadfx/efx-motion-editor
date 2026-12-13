@@ -28,6 +28,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import { createEfxPaintDocument } from './efxPaintDocument';
 import type { DocumentSoundClip, EfxPaintDocument } from './efxPaintDocument';
 
@@ -225,5 +226,33 @@ describe('save layer change token — audios-only edit rotation (261008-ig1 Rule
       docWithAudios([clipWith({ gain: 0 })]),
     );
     expect(tokenWithAgain).toBe(tokenWith);
+  });
+});
+
+// quick 261213-tpo (L6): the Solid Tuning bag is a render setting inside the
+// content identity (the light term's exact sibling) — a tuning change rotates
+// the document revision and the sync fingerprint, and equal bags encode
+// identically in the canonical DEFAULT key order regardless of insertion order.
+describe('quick 261213-tpo — the Solid Tuning revision term (L6)', () => {
+  it('rotates the document revision and the sync fingerprint on a tuning change', async () => {
+    const revision = await import('./efxPaintDocumentRevision');
+    const tuned = { ...BASE_DOC, solidTuning: { ...DEFAULT_SOLID_TUNING, tipBlur: 220 } };
+    const other = { ...BASE_DOC, solidTuning: { ...DEFAULT_SOLID_TUNING, tipBlur: 40 } };
+    expect(revision.buildEfxPaintDocumentRevision(tuned))
+      .not.toBe(revision.buildEfxPaintDocumentRevision(other));
+    // The member's PRESENCE is a real term: adding a bag rotates the revision
+    // (the light term's exact law — absent contributes no term).
+    expect(revision.buildEfxPaintDocumentRevision(tuned))
+      .not.toBe(revision.buildEfxPaintDocumentRevision(BASE_DOC));
+    expect(revision.buildEfxPaintDocumentSyncFingerprint(tuned))
+      .not.toBe(revision.buildEfxPaintDocumentSyncFingerprint(other));
+  });
+
+  it('is canonical: equal bags with different insertion orders encode identically', async () => {
+    const revision = await import('./efxPaintDocumentRevision');
+    const bag = { ...DEFAULT_SOLID_TUNING, tipBlur: 220 };
+    const reordered = Object.fromEntries(Object.entries(bag).reverse()) as typeof bag;
+    expect(revision.buildEfxPaintDocumentRevision({ ...BASE_DOC, solidTuning: bag }))
+      .toBe(revision.buildEfxPaintDocumentRevision({ ...BASE_DOC, solidTuning: reordered }));
   });
 });

@@ -10,12 +10,19 @@
 //    water/pen/lift  → neither (null)
 // ============================================================
 
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 import { activeModule } from '../../shared/activeModule';
 import { aquarelleActiveTool } from './aquarelleRecordState';
 import { BrushResponsePanel } from './BrushResponsePanel';
 import { MediumSettingsPanel } from './MediumSettingsPanel';
 
-export function RightPanelSettingsTab() {
+export function RightPanelSettingsTab(props: {
+  /** quick 261213-tpo (L6): forwarded to the Medium panel's tuning rows —
+   *  optional so every existing prop-free mount still compiles. */
+  solidTuning?: SolidTuning;
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
+} = {}) {
   if (activeModule.value === 'watercolor') {
     if (aquarelleActiveTool.value === 'watercolor') {
       return (
@@ -27,7 +34,11 @@ export function RightPanelSettingsTab() {
     if (aquarelleActiveTool.value === 'brush') {
       return (
         <div data-testid="right-panel-settings-tab" data-module="medium">
-          <MediumSettingsPanel />
+          <MediumSettingsPanel
+            solidTuning={props.solidTuning}
+            onSolidTuningChange={props.onSolidTuningChange}
+            onSolidTuningCommit={props.onSolidTuningCommit}
+          />
         </div>
       );
     }
