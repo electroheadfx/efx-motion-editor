@@ -112,6 +112,7 @@ Each task was committed atomically:
 5. **Task 1 rework: fold the stamp-mode gate into trace's one surface consult** - `31115349a` (fix)
 6. **Task 4 follow-up: pass the document SolidTuning to both reveal bakes** - `e3033d56a` (fix)
 7. **Task 5: Skills — Tip offset law and the SolidTuning bake seam** - `b7850c980` (docs)
+8. **UAT follow-up rev 2–5: whole-tip px sampler, three-mode switch, final UI, record-gate pin, HMR guard** - `ed772cd3e` (feat)
 
 _Plan metadata commit (SUMMARY/STATE) is handled by the orchestrator's docs step._
 
@@ -219,15 +220,27 @@ Replay paths abbreviated: **A** = Apply bake (PlayScript controller → adapter)
 | tipStrokeAnchored | `tipStrokeAnchored` | A, P, R, L, D |
 | **Tip offset** (new) | `tipOffset` — surface bristle responses only, value !== 1, never lift, absent = 1 | live per-tick brush bind (`aquarelleTipOffset`); A (adapter `payload.tipOffset` under the lift gate); P (persisted engine spread + in-memory fallback projection); R (recorded payload); L (payload read, lift drops it); D (`physicsPaintRotoDuplicateScript`, `aquarelleStrokeSelection` clone, `vectorPathHandles` vector commit) |
 
-## UAT (PENDING — never claimed passed)
+## UAT (APPROVED 2026-12-13 — artist's live pass)
 
 | Row | Status |
 |---|---|
-| Imported chip: Tip offset 1 = the shipped look; 2 and 4 show wider spacing with the impression size unchanged | PENDING |
-| Tip offset 0: a click stamps one impression; a drag never repeats; a fresh click stamps a second stroke | PENDING |
-| Per-brush offset across response switches; Apply/reveal/reopen replays keep the recorded spacing | PENDING |
-| Render rows persist across reopen, re-render uses them, one re-bake per gesture, Undo restores both value and pixels | PENDING |
-| Artist judges the gap edges at offset > 1 (no fade implemented — UAT decides) | PENDING |
+| Imported chip: Tip spacing Normal = the shipped look; Spray 2 / 4 = footprint-sized impressions spaced 2x / 4x with paper between, live while painting | APPROVED |
+| Projection (offset 0): a click stamps one full impression; a drag never repeats; a fresh click stamps a second stroke | APPROVED |
+| Per-brush spacing across response switches (mode + pitch remembered per response); Apply/reveal/reopen replay the recorded value identically | APPROVED |
+| Render rows persist across reopen, re-render uses them, one re-bake per gesture, Undo restores both value and pixels | APPROVED |
+| Gap edges at offset > 1: whole chip along the ends, no fade implemented — artist accepted | APPROVED |
+
+### UAT follow-up rounds (rev 2–5, same day)
+
+The first UAT pass rejected the shipped look and drove four law revisions:
+
+- **rev 2 — whole-tip impression, not an arc slice.** The offset gather's `tipMask` now stamps the WHOLE tip in the DAB frame (aspect squash, `uAxis`, raw LOD 0), and the SPACING moved to the engine: `tipOffsetDabAllowed` in `stamp()` — the first dab always stamps, then each dab banks `bristleTravel` px until the pitch completes. The first-contact landing ramp binds `uStrokeDistPx = max(alongPx, r·dh·1.35)` on every non-1 offset so the first impression deposits.
+- **rev 3 — pitch in DOCUMENT PIXELS.** The unit is document px (1 ≈ the shipped stream, 75 = every 75 px, 1920 = the whole 1080p screen), never brush widths; the record domain widened to the u16 `TIP_OFFSET_MAX`; the slider ceiling is the working canvas' larger dimension.
+- **rev 4 — three paint modes.** The Paint tab's first row became a mode switch: Spray (0) | Normal (1, Sampling applies) | Offset (slider, min 1). Mode + pitch ride the per-response memory beside the recorded number.
+- **rev 5 — final UI ruling.** Labels renamed **Projection | Brush | Spray**; internal mode ids follow (`projection | brush | spray`); **Brush is the default** until the response says otherwise; the switch is a full-width GROUP band with equal-thirds buttons and an ORANGE active state; extra gap under the band. The record gate was pinned per response (`aquarelleRecordState.tipOffsetRecord.test.ts`: Projection writes 0, Spray its pitch, Brush records nothing, Pen 1B excluded).
+- **HMR guard:** a stale mounted engine kept the old prototype through hot swaps (UAT's "nothing is logic" round); `AquarelleCanvasLayer` now reloads on an `@efxlab/efx-watercolor` update in dev.
+
+The recorded STROKE still carries only the ONE number (`tipOffset` 0 / absent / N); the mode/step pair stays a session-only, per-response UI label. Saved brush responses carrying their own spacing setup are a deliberate follow-up (artist's plan), not part of this quick.
 
 ## Known Stubs
 
@@ -239,7 +252,7 @@ None beyond the plan's `<threat_model>`: every new surface is an additive-option
 
 ## Next Phase Readiness
 
-- Automated-ready: all five tasks' gates green (see Gates Run). UAT remains the ceiling — the five rows above are PENDING on the artist's live pass.
+- DONE: all five tasks' gates green (see Gates Run) and the artist's live UAT APPROVED 2026-12-13 after the rev 2–5 follow-up rounds above. Next known follow-up (outside this quick): saved brush responses carrying their own tip-spacing setup.
 - Debt tracked: the tipLaw baseline drift (`.planning/quick/261213-tpo-tip-offset-and-render-persistence/deferred-items.md`) — refresh the Dec-3 baselines in a dedicated quick before relying on BAR-IDENTITY again.
 
 ---
@@ -249,5 +262,5 @@ None beyond the plan's `<threat_model>`: every new surface is an additive-option
 ## Self-Check: PASSED
 
 - FOUND: .planning/quick/261213-tpo-tip-offset-and-render-persistence/261213-tpo-SUMMARY.md
-- FOUND: 327de8087, ac911b1d5, ab3bc28f3, faf9e0dbb, 31115349a, e3033d56a, b7850c980 (all ancestors of HEAD)
+- FOUND: 327de8087, ac911b1d5, ab3bc28f3, faf9e0dbb, 31115349a, e3033d56a, b7850c980, ed772cd3e (all ancestors of HEAD)
 - Task 5 gate: SUMMARY present; `rg "Tip offset"` in efx-paint-solid-bristle (5 hits); `rg "solidTuning|SolidTuning"` in efx-paint-parity-cache (6 hits)
