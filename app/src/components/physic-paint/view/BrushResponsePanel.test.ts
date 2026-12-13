@@ -23,12 +23,14 @@ import {
   MULTIPLIER_MIN,
   aquarelleBrushResponseMemory,
   aquarelleSelectedTipId,
+  aquarelleTipOffset,
   effectiveMultiplierValue,
   selectAquarelleTip,
   setAquarelleMultiplier,
   aquarelleToolOverrides,
 } from './aquarelleRecordState';
 import { BrushResponsePanel } from './BrushResponsePanel';
+import { SliderStepper } from '../../shared/SliderStepper';
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>();
@@ -53,14 +55,14 @@ function childrenOf(node: TestVNode): unknown[] {
   return Array.isArray(children) ? children : [children];
 }
 
-function materialize(node: unknown): unknown {
+function materialize(node: unknown, stop: Set<unknown> = new Set()): unknown {
   if (node === null || node === undefined || typeof node === 'boolean') return node;
-  if (Array.isArray(node)) return node.map(materialize);
+  if (Array.isArray(node)) return node.map((child) => materialize(child, stop));
   if (typeof node !== 'object') return node;
   const vnode = node as TestVNode;
-  if (typeof vnode.type === 'function') {
+  if (typeof vnode.type === 'function' && !stop.has(vnode.type)) {
     try {
-      return materialize((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props));
+      return materialize((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props), stop);
     } catch {
       return vnode;
     }
@@ -69,7 +71,7 @@ function materialize(node: unknown): unknown {
     ...vnode,
     props: {
       ...vnode.props,
-      children: childrenOf(vnode).map(materialize),
+      children: childrenOf(vnode).map((child) => materialize(child, stop)),
     },
   } as TestVNode;
 }
@@ -145,6 +147,7 @@ beforeEach(() => {
   aquarelleSelectedTipId.value = null;
   aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES };
   aquarelleBrushResponseMemory.value = {};
+  aquarelleTipOffset.value = 1;
 });
 
 describe('BrushResponsePanel placeholder and always-on sliders (I-02 / 261018-l05)', () => {
@@ -224,6 +227,57 @@ describe('quick 261111-ucf brush-response release wiring', () => {
     ).toBe(1);
     const imports = body.match(/from '\.\/aquarellePaintControls'/g) ?? [];
     expect(imports, 'one paint-controls import').toHaveLength(1);
+  });
+});
+
+// quick 261213-tpo (L5) — the Tip offset row beside the response multipliers:
+// a 0..16 integer response setting read from aquarelleTipOffset, never a
+// multiplier. The materialization STOPS at SliderStepper so the row's band
+// props stay inspectable (the MediumSettingsPanel.test idiom).
+describe('quick 261213-tpo — the Tip offset row (L5)', () => {
+  const STOP_AT_SLIDER = new Set<unknown>([SliderStepper]);
+
+  function tipOffsetSlider(): TestVNode {
+    selectAquarelleTip('wc/round-medium');
+    const tree = materialize(BrushResponsePanel(), STOP_AT_SLIDER) as TestVNode;
+    const rows = [...walk(tree)].filter((n) => n.props?.['data-testid'] === 'tip-offset-row');
+    expect(rows.length, 'exactly one Tip offset row').toBe(1);
+    const slider = [...walk(rows[0])].find(
+      (n) => n.type === SliderStepper && n.props.label === 'Tip offset',
+    );
+    expect(slider, 'the row wraps one SliderStepper').toBeTruthy();
+    return slider!;
+  }
+
+  it('renders one 0..16 integer row when a tip is selected', () => {
+    const slider = tipOffsetSlider();
+    expect(slider.props.label).toBe('Tip offset');
+    expect(slider.props.ariaLabel).toBe('Tip offset');
+    expect(slider.props.value, 'the row reads aquarelleTipOffset').toBe(1);
+    expect(slider.props.min).toBe(0);
+    expect(slider.props.max).toBe(16);
+    expect(slider.props.step).toBe(1);
+    expect(slider.props.precision).toBe(0);
+  });
+
+  it('the row writes aquarelleTipOffset through the clamped setter', () => {
+    const slider = tipOffsetSlider();
+    const onChange = slider.props.onChange as (value: number) => void;
+    onChange(4);
+    expect(aquarelleTipOffset.value).toBe(4);
+    // The setter clamps to the 0..16 integer band, so the row cannot push an
+    // out-of-band value into the record.
+    onChange(99);
+    expect(aquarelleTipOffset.value).toBe(16);
+    onChange(-3);
+    expect(aquarelleTipOffset.value).toBe(0);
+    // The next render reads the committed value back.
+    expect(tipOffsetSlider().props.value).toBe(0);
+  });
+
+  it('stays out of the placeholder state', () => {
+    aquarelleSelectedTipId.value = null;
+    expect(collectLabels(renderPanel())).not.toContain('Tip offset');
   });
 });
 

@@ -77,6 +77,7 @@ import {
   resampleVectorSpineWithPressureLaw,
   uvToScreen,
   type VectorPathCommit,
+  type VectorStrokeSource,
 } from '../view/vectorPathHandles';
 import {
   VectorPathOverlay,
@@ -692,6 +693,63 @@ describe('VectorPathOverlay — one entry per finished path (task 3)', () => {
     expect(rows.map((row) => row.stackTotal)).toEqual([2, 2]);
     expect(vectorRow.stackPosition).toBe(1);
     expect(paintRow.stackPosition).toBe(2);
+  });
+});
+
+// quick 261213-tpo — the vector-commit record carries the gated tip offset:
+// buildVectorStroke copies a present source value (absent stays absent), and
+// the layer's source literal only passes it under the tool gate. The
+// response/value gate (isSurfaceBristleResponseId + value !== 1) is the
+// snapshot's, pinned in aquarelleRecordState tests.
+describe('quick 261213-tpo — the vector-commit tip offset', () => {
+  const commit: VectorPathCommit = {
+    anchors: [auto(0.2, 0.5), auto(0.8, 0.5)],
+    curveMode: DEFAULT_VECTOR_PATH_CURVE_MODE,
+    points: [
+      { x: 0.2, y: 0.5 },
+      { x: 0.8, y: 0.5 },
+    ],
+  };
+
+  function source(overrides: Partial<VectorStrokeSource> = {}): VectorStrokeSource {
+    return {
+      color: '#103c65',
+      params: { size: 40, dry: 30 },
+      brushId: 'bristle-round',
+      toolOverrides: { ...NEUTRAL_TOOL_OVERRIDES },
+      tool: 'brush',
+      diffusionFrames: 120,
+      timestamp: 4242,
+      playFrame: FRAME,
+      ...overrides,
+    };
+  }
+
+  it('copies a present tipOffset onto the recorded stroke', () => {
+    for (const value of [0, 2, 4, 16]) {
+      const stroke = buildVectorStroke(commit, source({ tipOffset: value }));
+      expect(stroke.tipOffset, `offset ${value} rides the stroke`).toBe(value);
+    }
+  });
+
+  it('an absent source keeps the recorded stroke key absent', () => {
+    const stroke = buildVectorStroke(commit, source());
+    expect('tipOffset' in stroke).toBe(false);
+  });
+
+  it('the layer carries the live value on the brush bind and gates the record literals', () => {
+    const layer = readFileSync(resolve(__dirname, './AquarelleCanvasLayer.tsx'), 'utf8');
+    const body = layer.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(
+      body.match(/tipOffset: aquarelleTipOffset\.value,/g) ?? [],
+      'the live buildBrushForStroke bind is the one signal read',
+    ).toHaveLength(1);
+    expect(body, 'the vector-commit source gates on the tool').toContain(
+      "snap.tipOffset !== undefined && snap.tool !== 'lift'",
+    );
+    expect(body, 'the hand-painted record gates on the recorded tool').toContain(
+      "recordedTool !== 'lift' && snap.tipOffset !== undefined",
+    );
   });
 });
 

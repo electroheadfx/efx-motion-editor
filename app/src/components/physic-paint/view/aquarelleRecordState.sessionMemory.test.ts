@@ -30,6 +30,7 @@ import {
   aquarelleSelectedMediumId,
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
+  aquarelleTipOffset,
   aquarelleToolOverrides,
   aquarelleToolSessionMemory,
   aquarelleWorkingHeight,
@@ -45,6 +46,7 @@ import {
   setAquarelleLiftTipId,
   setAquarelleParam,
   setAquarelleSelectedTextureId,
+  setAquarelleTipOffset,
 } from './aquarelleRecordState';
 
 const WATERCOLOR_FIRST = BRUSH_PRESETS.find(
@@ -67,6 +69,7 @@ function resetAll(): void {
   aquarelleLiftTipId.value = 'filbert';
   aquarelleLiftSize.value = 12;
   aquarelleSelectedTextureId.value = null;
+  aquarelleTipOffset.value = 1;
   aquarelleSelectedMediumId.value = 'acrylic';
   aquarelleWorkingHeight.value = WORKING_HEIGHT;
   aquarelleBrushResponseMemory.value = {};
@@ -130,6 +133,35 @@ describe('per-response memory (quick 261202-m70)', () => {
     expect(paramsOf().emboss).toBe(1);
     expect(aquarelleSelectedTextureId.value).toBe('wc/default-wootha-050');
     expect(aquarelleToolOverrides.value).toEqual(overrides);
+  });
+
+  it('the tip offset rides the response memory; a memory that never set it restores 1', () => {
+    applyAquarelleBrushDefaults('bristle-round');
+    // This response is visited without touching the offset: its memory keeps 1.
+    selectAquarelleTip('bristle-acrylic');
+    applyAquarelleBrushDefaults('bristle-acrylic');
+    setAquarelleTipOffset(4);
+
+    // Back to the response that never set it: the remembered default wins.
+    selectAquarelleTip('bristle-round');
+    applyAquarelleBrushDefaults('bristle-round');
+    expect(aquarelleTipOffset.value, 'the remembered default').toBe(1);
+
+    // Forward again: the acrylic memory restores its own 4.
+    selectAquarelleTip('bristle-acrylic');
+    applyAquarelleBrushDefaults('bristle-acrylic');
+    expect(aquarelleTipOffset.value, 'the remembered offset').toBe(4);
+  });
+
+  it('the tip offset setter clamps to integer 0..16 and a non-finite value lands 1', () => {
+    setAquarelleTipOffset(2.9);
+    expect(aquarelleTipOffset.value).toBe(2);
+    setAquarelleTipOffset(99);
+    expect(aquarelleTipOffset.value).toBe(16);
+    setAquarelleTipOffset(-3);
+    expect(aquarelleTipOffset.value).toBe(0);
+    setAquarelleTipOffset(Number.NaN);
+    expect(aquarelleTipOffset.value).toBe(1);
   });
 
   it('a same-id re-pick keeps the edited settings (memory beats the bag)', () => {
@@ -316,6 +348,7 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
         params: { ...aquarelleParams.value },
         toolOverrides: { ...aquarelleToolOverrides.value },
         textureId: null,
+        tipOffset: 1,
       },
     };
     // The Gouache bag names its Brush size as 60 px; Reset maps it through

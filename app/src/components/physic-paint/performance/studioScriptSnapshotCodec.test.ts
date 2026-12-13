@@ -308,6 +308,42 @@ describe('studioScriptSnapshotCodec', () => {
     ).toEqual(bytes);
   });
 
+  it('round-trips the tipOffset marker (261213-tpo) through the embedded AQTL v7 body', () => {
+    const plain = fixtureStroke();
+    const base = fixtureStroke();
+    const stamped: StudioStroke<AquarelleStrokePayload> = {
+      ...base,
+      engine: { ...base.engine, tipOffset: 0 },
+    };
+    const tiled: StudioStroke<AquarelleStrokePayload> = {
+      ...base,
+      engine: { ...base.engine, tipOffset: 4 },
+    };
+    const bytes = encodeStudioScriptSnapshot({
+      ...IDENTITY,
+      watercolorEvents: [plain, stamped, tiled],
+    });
+    // The SNAP contract is unchanged: the marker rides the inner AQTL v7
+    // body, never a container-version bump.
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint16(4, true)).toBe(
+      STUDIO_SCRIPT_SNAPSHOT_VERSION,
+    );
+    expect(STUDIO_SCRIPT_SNAPSHOT_VERSION).toBe(5);
+
+    const decoded = decodeStudioScriptSnapshot(bytes, IDENTITY);
+    const decodedPlain = decoded.watercolorEvents[0] as StudioStroke<AquarelleStrokePayload>;
+    const decodedStamped = decoded.watercolorEvents[1] as StudioStroke<AquarelleStrokePayload>;
+    const decodedTiled = decoded.watercolorEvents[2] as StudioStroke<AquarelleStrokePayload>;
+    expect('tipOffset' in decodedPlain.engine).toBe(false);
+    expect(decodedStamped.engine.tipOffset).toBe(0);
+    expect(decodedTiled.engine.tipOffset).toBe(4);
+
+    // Re-encoding the decoded timeline is byte-stable — the whole container.
+    expect(
+      encodeStudioScriptSnapshot({ ...IDENTITY, watercolorEvents: decoded.watercolorEvents }),
+    ).toEqual(bytes);
+  });
+
   it('carries no brush body: the decoded result is exactly the watercolor container', () => {
     const decoded: StudioScriptSnapshotDecodeResult = decodeStudioScriptSnapshot(
       encodeFixture(),
@@ -451,21 +487,29 @@ describe('studioScriptSnapshotCodec', () => {
       'version 3',
     ).toBe('watercolor');
 
-    // The CURRENT v5 body is not retired: patching an already-v5 fixture to
-    // version 5 is a no-op and decodes normally.
-    const current = decodeStudioScriptSnapshot(writeVersion(5), IDENTITY);
+    // The CURRENT v7 body is not retired: the unpatched fixture decodes
+    // normally, and patching it to its own version 7 is a no-op.
+    const current = decodeStudioScriptSnapshot(bytes, IDENTITY);
     expect(current.watercolorEvents).toHaveLength(2);
+    expect(
+      decodeStudioScriptSnapshot(writeVersion(7), IDENTITY).watercolorEvents,
+      'version 7',
+    ).toHaveLength(2);
 
     // WR-01: retirement is versions 1 and 2 ONLY. The inner codec raises
     // `unsupported-version` for every version it does not read (v1, v2 and
-    // anything above v5), so a wholesale mapping would mislabel a future body,
+    // anything above v7), so a wholesale mapping would mislabel a future body,
     // a pre-format body and a bit-flipped version word as a deliberate
     // retirement — and "predates the texture format" is factually backwards for
-    // a v6 body, while "the frame pixels are unchanged" steers the user away
+    // a v8 body, while "the frame pixels are unchanged" steers the user away
     // from genuine corruption.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(0), IDENTITY))).toBe('watercolor');
+    // Reading the v7 body as an older READABLE version is corruption, not a
+    // retirement: v5/v6 stop before the v7 tipOffset marker and misread the
+    // point header.
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(5), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(6), IDENTITY))).toBe('watercolor');
-    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(7), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(8), IDENTITY))).toBe('watercolor');
 
     // A genuinely corrupt body keeps the watercolor tag, and the container
     // retirement stays distinct from the body retirement.

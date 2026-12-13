@@ -743,6 +743,73 @@ describe('textureRotation on the script engine slot (quick 261116-inu)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// quick 261213-tpo: the tip offset on the script engine slot. Integer 0..16 —
+// the package codec's rule duplicated deliberately, because a saved Roto
+// script can reach this guard without ever calling the codec.
+// ---------------------------------------------------------------------------
+
+describe('tipOffset on the script engine slot (quick 261213-tpo)', () => {
+  function offsetEvent(tipOffset: unknown): any {
+    const event = aquarelleStrokeEvent();
+    event.engine = { ...event.engine, tipOffset };
+    return event;
+  }
+
+  it('accepts 0/2/16 and round-trips them', async () => {
+    const schema = await loadSchema();
+    for (const offset of [0, 2, 16]) {
+      const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+        events: [offsetEvent(offset)],
+      }));
+      const parsed = schema.parseRotoScript!(value);
+      expect(parsed.ok, `offset ${offset}`).toBe(true);
+      if (!parsed.ok) continue;
+      const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+      expect(runtime.aquarelleEvents![0].engine.tipOffset).toBe(offset);
+    }
+  });
+
+  it('absence still parses and stays absent', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect('tipOffset' in runtime.aquarelleEvents![0].engine).toBe(false);
+  });
+
+  it('refuses 1.5/-1/17/\'2\' as malformed-engine-payload', async () => {
+    const schema = await loadSchema();
+    // The serializer shares the guard, so malformed data can only reach the
+    // parse leg from disk: serialize a valid stroke, then tamper.
+    for (const bad of [1.5, -1, 17, '2', null]) {
+      const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+        events: [offsetEvent(2)],
+      }));
+      const tampered = structuredClone(value);
+      tampered.strokes[0].engine.tipOffset = bad;
+      const parsed = schema.parseRotoScript!(tampered);
+      expect(parsed.ok, `offset ${String(bad)}`).toBe(false);
+      if (!parsed.ok) expect(parsed.refusal.code).toBe('malformed-engine-payload');
+    }
+  });
+
+  it('names engine.tipOffset in the capture-refusal diagnostic', async () => {
+    const schema = await loadSchema();
+    const refused = schema.describePersistedRotoScriptRefusal!;
+    const good = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const bad = structuredClone(good);
+    bad.strokes[0].engine.tipOffset = 17;
+    expect(refused(bad)).toBe('stroke 0: engine.tipOffset');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 63-08 / TIP-14: the inline script carrier. A script cannot point into
 // another project's package, so each custom tip travels with its mask inline
 // as a WebP data URL (D-14) — never an `asset` ref.

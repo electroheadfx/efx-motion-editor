@@ -73,6 +73,7 @@ function stroke(options: {
   toolOverrides?: AquarelleToolOverrides;
   textureId?: string;
   textureRotation?: number;
+  tipOffset?: number;
   diffusionFrames?: number;
   anchors?: readonly AquarelleAnchor[];
   curveMode?: AquarelleCurveMode;
@@ -93,6 +94,7 @@ function stroke(options: {
     ...(options.textureRotation === undefined
       ? {}
       : { textureRotation: options.textureRotation }),
+    ...(options.tipOffset === undefined ? {} : { tipOffset: options.tipOffset }),
     ...(options.diffusionFrames === undefined
       ? {}
       : { diffusionFrames: options.diffusionFrames }),
@@ -148,6 +150,7 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
       toolOverrides: { ...NEUTRAL_TOOL_OVERRIDES, aspect: 2 },
       textureId: 'wc/texture-a',
       textureRotation: 45,
+      tipOffset: 3,
       diffusionFrames: 7,
       anchors: [anchor(0.1, 0.2, { width: 1.8, color: '#112233' }), anchor(0.3, 0.4)],
       curveMode: 'spline',
@@ -167,6 +170,7 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
     expect(clone.diffusionFrames).toBe(7);
     expect(clone.textureId).toBe('wc/texture-a');
     expect(clone.textureRotation).toBe(45);
+    expect(clone.tipOffset).toBe(3);
     expect(clone.curveMode).toBe('spline');
     expect(clone.vectorDrawn).toBe(true);
     expect(clone.smoothRelief).toBe(true);
@@ -223,6 +227,8 @@ describe('cloneAquarelleStrokeForDuplicate', () => {
     expect('toolOverrides' in clone).toBe(false);
     expect('textureId' in clone).toBe(false);
     expect('textureRotation' in clone).toBe(false);
+    // quick 261213-tpo: the offset rides the same conditional-spread law.
+    expect('tipOffset' in clone).toBe(false);
     expect('diffusionFrames' in clone).toBe(false);
     expect('anchors' in clone).toBe(false);
     expect('curveMode' in clone).toBe(false);

@@ -41,7 +41,10 @@
 //      presence + i16 hundredths of a degree (quick 261116-inu), then u8
 //      hidden presence (quick 261130-rvr; present must be `true`, absent
 //      means visible), then u8 tipStrokeAnchored presence (quick
-//      261203-h8x; present must be `true`, absent means the shipped bag).
+//      261203-h8x; present must be `true`, absent means the shipped bag),
+//      then u8 tipOffset presence + u8 tipOffset value when present
+//      (quick 261213-tpo; integer 0..16, absent means the shipped 1, and
+//      the record gate never writes 1).
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -84,7 +87,11 @@
 //      exactly that: it bumped the format to v5 and lives in its own byte
 //      AFTER textureRotation, never in this flags byte. The tenth marker
 //      (the tipStrokeAnchored presence byte, quick 261203-h8x) bumped the
-//      format to v6 and sits in its own byte right after hidden.
+//      format to v6 and sits in its own byte right after hidden. The
+//      eleventh marker (the tipOffset presence byte + its u8 value, quick
+//      261213-tpo) bumped the format to v7 and sits right after
+//      tipStrokeAnchored — same law, an 11th marker bumps the format, not
+//      claims a value.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -105,15 +112,15 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v6 is the ONE encoded version. The decoder reads v3, v4, v5
-//  and v6: v5 is the tip-anchored-less predecessor whose only wire
-//  difference is the absent `engine.tipStrokeAnchored` presence byte (quick
-//  261203-h8x); v4 is the hidden-less predecessor whose only wire difference
-//  is the absent `engine.hidden` presence byte (quick 261130-rvr); v3 lacks
-//  both that byte and the `engine.textureRotation` presence byte (quick
-//  261116-inu). Snapshots saved before those quicks still carry the older
-//  bodies. Reading v3/v4/v5 is not a migration — the next save re-encodes
-//  as v6.
+//  VERSION LAW: v7 is the ONE encoded version. The decoder reads v3..v7:
+//  v6 is the tip-offset-less predecessor whose only wire difference is the
+//  absent `engine.tipOffset` presence byte (quick 261213-tpo); v5 lacks the
+//  `engine.tipStrokeAnchored` presence byte too (quick 261203-h8x); v4 is
+//  the hidden-less predecessor whose only wire difference is the absent
+//  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
+//  and the `engine.textureRotation` presence byte (quick 261116-inu).
+//  Snapshots saved before those quicks still carry the older bodies.
+//  Reading v3..v6 is not a migration — the next save re-encodes as v7.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -136,16 +143,17 @@ import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (261203-h8x: v6). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 6;
+/** The binary version this module always encodes (261213-tpo: v7). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 7;
 
 /**
- * Versions this decoder reads. v5 differs from v6 by exactly the absent
- * tip-anchored presence byte, v4 by the absent hidden presence byte and v3
- * by the absent rotation byte too, so version-aware branches read them; the
- * encoder still writes v6, upgrading the body on the next save.
+ * Versions this decoder reads. v6 differs from v7 by exactly the absent
+ * tip-offset marker, v5 by the absent tip-anchored presence byte too, v4 by
+ * the absent hidden presence byte and v3 by the absent rotation byte as
+ * well, so version-aware branches read them; the encoder still writes v7,
+ * upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7]);
 
 /** Rotation hundredths: the AQTL body's ONLY degree→wire conversion. */
 const ROTATION_HUNDREDTHS_MAX = 18000;
@@ -861,6 +869,26 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u8(1);
   }
 
+  // quick 261213-tpo: the eleventh marker — u8 presence, then u8 value when
+  // present. The record gate only writes values 0 and 2..16 (1 equals the
+  // shipped default), but the codec validates the whole 0..16 integer
+  // domain; a non-integer or out-of-range value is refused before any byte.
+  const tipOffset = engine.tipOffset;
+  if (tipOffset === undefined) {
+    writer.u8(0);
+  } else {
+    if (
+      typeof tipOffset !== 'number' ||
+      !Number.isInteger(tipOffset) ||
+      tipOffset < 0 ||
+      tipOffset > 16
+    ) {
+      fail('invalid-value', 'engine.tipOffset must be an integer in 0..16');
+    }
+    writer.u8(1);
+    writer.u8(tipOffset);
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1189,6 +1217,26 @@ function decodeStroke(reader: BinaryReader, version: number): {
     tipStrokeAnchored = reader.presence('engine.tipStrokeAnchored');
   }
 
+  // quick 261213-tpo: the tip offset marker. v6 bodies predate the field —
+  // no presence byte, the shipped default 1. Absence stays absent so a
+  // plain stroke never gains a `tipOffset: undefined` residue; a corrupt
+  // present value (out of 0..16) is refused, never coerced.
+  let tipOffset: number | undefined;
+  if (version >= 7) {
+    const hasTipOffset = reader.presence('engine.tipOffset');
+    if (hasTipOffset) {
+      const value = reader.u8();
+      if (value > 16) {
+        fail(
+          'invalid-value',
+          'engine.tipOffset must be an integer in 0..16',
+          reader.offset - 1,
+        );
+      }
+      tipOffset = value;
+    }
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1219,6 +1267,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(vector.smoothRelief === true ? { smoothRelief: true as const } : {}),
     ...(hidden ? { hidden: true as const } : {}),
     ...(tipStrokeAnchored ? { tipStrokeAnchored: true as const } : {}),
+    ...(tipOffset !== undefined ? { tipOffset } : {}),
   };
 
   return {

@@ -1225,6 +1225,9 @@ export function cloneAquarelleStrokeForDuplicate(
     // quick 261203-h8x: a duplicated textured stroke keeps the stroke-anchored
     // tip motif; absent stays absent (same conditional-spread law).
     ...(stroke.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
+    // quick 261213-tpo: a duplicated offset stroke keeps its spacing; absent
+    // stays absent (same conditional-spread law).
+    ...(stroke.tipOffset !== undefined ? { tipOffset: stroke.tipOffset } : {}),
   };
 }
 

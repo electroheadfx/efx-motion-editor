@@ -48,6 +48,7 @@ import {
   SOLID_TUNING_BANDS,
   baseIdForCloneId,
   brushGroupOf,
+  isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   listRegisteredMaskIds,
   mediumById,
@@ -306,6 +307,24 @@ export const aquarelleSelectedMediumId = signal<MediumId | null>(INITIAL_MEDIUM_
  * a later bake (this quick is live-only, D-7).
  */
 export const aquarelleSolidTuning = signal<SolidTuning>({ ...DEFAULT_SOLID_TUNING });
+
+/**
+ * quick 261213-tpo: the tip offset — a SETTING of the active brush RESPONSE
+ * (like `aquarelleSelectedTextureId`), session-only. 0 stamps once (the whole
+ * stroke is one impression), 1 is the shipped single tip, 2..16 repeat one
+ * chip cycle every `offset` footprint diameters with a dry remainder. The
+ * record gate writes it only for surface bristle responses at value !== 1.
+ */
+export const aquarelleTipOffset = signal<number>(1);
+
+/** The ONE tip-offset setter: integer 0..16 (trunc; non-finite → 1), compare-then-write. */
+export function setAquarelleTipOffset(value: number): void {
+  const resolved = !Number.isFinite(value)
+    ? 1
+    : Math.max(0, Math.min(16, Math.trunc(value)));
+  if (aquarelleTipOffset.value === resolved) return;
+  aquarelleTipOffset.value = resolved;
+}
 
 /**
  * quick 261207-hnq (D-4/T-01): the ONE app-side tuning setter. Every provided
@@ -749,6 +768,8 @@ export interface AquarelleResponseMemoryEntry {
   readonly params: Readonly<AquarelleGlobalParams>;
   readonly toolOverrides: AquarelleToolOverrides;
   readonly textureId: string | null;
+  /** quick 261213-tpo: the response's own tip offset (1 = shipped default). */
+  readonly tipOffset: number;
 }
 
 /**
@@ -764,6 +785,8 @@ export interface AquarelleToolMemoryEntry {
   readonly params: Readonly<AquarelleGlobalParams>;
   readonly toolOverrides: AquarelleToolOverrides;
   readonly textureId: string | null;
+  /** quick 261213-tpo: the tool's own tip offset (1 = shipped default). */
+  readonly tipOffset: number;
 }
 
 /**
@@ -828,6 +851,7 @@ function captureAquarelleResponseEntry(): AquarelleResponseMemoryEntry {
     params: { ...aquarelleParams.value },
     toolOverrides: { ...aquarelleToolOverrides.value },
     textureId: aquarelleSelectedTextureId.value,
+    tipOffset: aquarelleTipOffset.value,
   };
 }
 
@@ -840,6 +864,7 @@ function aquarelleResponseEntryEqual(
     && aquarelleParamsEqual(existing.params, next.params)
     && overridesEqual(existing.toolOverrides, next.toolOverrides)
     && existing.textureId === next.textureId
+    && existing.tipOffset === next.tipOffset
   );
 }
 
@@ -855,6 +880,7 @@ function restoreAquarelleResponseMemoryEntry(entry: AquarelleResponseMemoryEntry
   restoreAquarelleParams(entry.params);
   restoreAquarelleToolOverrides(entry.toolOverrides);
   restoreAquarelleTextureId(entry.textureId);
+  setAquarelleTipOffset(entry.tipOffset);
 }
 
 function clearActiveSavedResponse(): void {
@@ -891,6 +917,7 @@ function aquarelleToolMemoryEqual(
     && aquarelleParamsEqual(existing.params, next.params)
     && overridesEqual(existing.toolOverrides, next.toolOverrides)
     && existing.textureId === next.textureId
+    && existing.tipOffset === next.tipOffset
   );
 }
 
@@ -903,6 +930,7 @@ function captureAquarelleToolMemory(tool: AquarelleTool): void {
     params: { ...aquarelleParams.value },
     toolOverrides: { ...aquarelleToolOverrides.value },
     textureId: aquarelleSelectedTextureId.value,
+    tipOffset: aquarelleTipOffset.value,
   };
   const memory = aquarelleToolSessionMemory.value;
   if (aquarelleToolMemoryEqual(memory[tool], entry)) return;
@@ -936,6 +964,7 @@ function restoreAquarelleToolMemory(tool: AquarelleTool): void {
   restoreAquarelleParams(entry.params);
   restoreAquarelleToolOverrides(entry.toolOverrides);
   restoreAquarelleTextureId(entry.textureId);
+  setAquarelleTipOffset(entry.tipOffset);
 }
 
 /**
@@ -1511,6 +1540,8 @@ export function snapshotAquarelleRecord(): {
   textureId: string | null;
   /** quick 261116-inu: integer DEGREES from the selected library row. */
   textureRotation?: number;
+  /** quick 261213-tpo: the recorded tip offset (surface bristle responses, !== 1). */
+  tipOffset?: number;
   tool: AquarelleTool;
 } {
   const live = aquarelleParams.value;
@@ -1531,12 +1562,21 @@ export function snapshotAquarelleRecord(): {
     selection.textureId !== null
       ? libraryRowFor(selection.textureId)?.textureRotation ?? 0
       : undefined;
+  // quick 261213-tpo (L3): the tip offset is recorded ONLY for a surface
+  // bristle response at a value other than the shipped 1 — the record gate,
+  // never a medium check. `isSurfaceBristleResponseId` is the brushId-form
+  // predicate Task 1 exports from the package root.
+  const tipOffset =
+    isSurfaceBristleResponseId(selection.brushId) && aquarelleTipOffset.value !== 1
+      ? aquarelleTipOffset.value
+      : undefined;
   return {
     params,
     toolOverrides: selection.toolOverrides,
     brushId: selection.brushId,
     textureId: selection.textureId,
     ...(textureRotation !== undefined ? { textureRotation } : {}),
+    ...(tipOffset !== undefined ? { tipOffset } : {}),
     tool: aquarelleActiveTool.value,
   };
 }
@@ -1564,6 +1604,9 @@ export function buildAquarelleStrokePayload(
     ...(snap.textureId !== null && isTexturedBristleResponse(snap.brushId, snap.textureId)
       ? { tipStrokeAnchored: true as const }
       : {}),
+    // quick 261213-tpo: same conditional law — the offset rides the payload
+    // only when the record gate passed, so a default stroke keeps its shape.
+    ...(snap.tipOffset !== undefined ? { tipOffset: snap.tipOffset } : {}),
     timestamp: 0,
     ...extra,
   };
@@ -2980,6 +3023,10 @@ export function restoreAquarelleRecordTimeline(
     // conditional law, so a reopened textured stroke replays the tip motif
     // and a plain stroke never gains the key. Render input only.
     const tipStrokeAnchored = engine.tipStrokeAnchored === true ? true : undefined;
+    // quick 261213-tpo: the tip offset rides the same conditional law — a
+    // reopened offset stroke replays its spacing, a plain stroke never gains
+    // the key. Render input only.
+    const tipOffset = engine.tipOffset;
     const stroke: AquarelleStroke = {
       tool: engine.tool,
       color: engine.color,
@@ -3010,6 +3057,7 @@ export function restoreAquarelleRecordTimeline(
       ...(textureRotation !== undefined ? { textureRotation } : {}),
       ...(hidden !== undefined ? { hidden } : {}),
       ...(tipStrokeAnchored !== undefined ? { tipStrokeAnchored } : {}),
+      ...(tipOffset !== undefined ? { tipOffset } : {}),
     };
     const entry = toStudioStroke(stroke);
     payloadTimeline.push(entry);
@@ -3265,6 +3313,9 @@ export function getRecordedAquarellePayload(
     // quick 261203-h8x: the PlayScript fallback seam carries the recorded tip
     // marker beside the texture, so a bake replays the motif the user painted.
     ...(stroke.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
+    // quick 261213-tpo: the fallback seam carries the recorded offset too, so
+    // a bake replays the spacing the user painted.
+    ...(stroke.tipOffset !== undefined ? { tipOffset: stroke.tipOffset } : {}),
     mutationId: stroke.mutationId,
     diffusionFrames: stroke.diffusionFrames,
     timestamp: stroke.timestamp,

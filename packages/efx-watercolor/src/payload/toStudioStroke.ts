@@ -110,6 +110,13 @@ export interface AquarelleStrokePayload {
    * resolved, so it can never outlive its texture.
    */
   tipStrokeAnchored?: true
+  /**
+   * quick 261213-tpo: the tip offset period in chip half-widths — 0 = stamp
+   * mode (one impression per stroke), ABSENT = the shipped 1, 2..16 = spaced
+   * periods over a dry remainder. A rendering INPUT recorded only for surface
+   * bristle responses and only when not 1; brushBridge owns the normalisation.
+   */
+  tipOffset?: number
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -210,6 +217,12 @@ export interface AquarelleStroke {
    * `textureId` — a marked stroke always carries one.
    */
   tipStrokeAnchored?: true
+  /**
+   * quick 261213-tpo: the tip offset period in chip half-widths (0 = stamp
+   * mode; absent = the shipped 1). Only meaningful on a surface bristle
+   * response — written only when not 1, never as an undefined residue.
+   */
+  tipOffset?: number
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -316,6 +329,11 @@ export function toStudioStroke(
       // pre-change key set. The textureId projection above is unchanged: the
       // marker rides beside its texture, never replaces it.
       ...(s.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
+      // quick 261213-tpo: the tip offset follows the same conditional law —
+      // written only when the stroke carries one (the record gate already
+      // limits it to surface bristle responses, value !== 1), never as an
+      // undefined residue, and never on a lift (the eraser has no tip).
+      ...(s.tipOffset !== undefined && s.tool !== 'lift' ? { tipOffset: s.tipOffset } : {}),
       // quick 261130-rvr: the visibility marker follows the same law — LAST,
       // ONLY as `true`, so a visible stroke keeps the exact pre-change key
       // set and every earlier key position stays put.

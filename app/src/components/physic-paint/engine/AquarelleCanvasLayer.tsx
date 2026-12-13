@@ -53,6 +53,7 @@ import {
   aquarelleParams,
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
+  aquarelleTipOffset,
   aquarelleWorkingHeight,
   clearAquarelleStrokeClone,
   getRecordedAquarelleStrokeEntries,
@@ -423,6 +424,10 @@ function applyLiveConfig(
       selection.brushId,
       selection.textureId ?? null,
     ),
+    // quick 261213-tpo: the live brush binds the SAME offset the record will
+    // store. The bridge normaliser keeps the shipped 1 absent (no offset
+    // permutation compiled), so a default session stays byte-identical.
+    tipOffset: aquarelleTipOffset.value,
   }));
   // quick-261115-oh9: a pen's ERASER END lifts while the Brush tool — and its
   // textured brush — is bound. Bind the response's own untextured tip too, so
@@ -725,6 +730,12 @@ export function AquarelleCanvasLayer(props: {
       ...(snap.textureRotation !== undefined
         ? { textureRotation: snap.textureRotation }
         : {}),
+      // quick 261213-tpo: the vector-commit record carries the recorded
+      // offset under the same gate as the hand-painted literal (the snapshot
+      // already gated it on the surface response + value !== 1).
+      ...(snap.tipOffset !== undefined && snap.tool !== 'lift'
+        ? { tipOffset: snap.tipOffset }
+        : {}),
       toolOverrides: { ...snap.toolOverrides },
       tool: toolForSelection(),
       diffusionFrames: aquarelleVisibleSettleTicks(snap.params['dry'] ?? 50),
@@ -840,6 +851,13 @@ export function AquarelleCanvasLayer(props: {
                 recordedTool !== 'lift' ? snap.textureId : null,
               )
                 ? { tipStrokeAnchored: true as const }
+                : {}),
+              // quick 261213-tpo (L3): the recorded tip offset, under the same
+              // lift-gated conditional spread as its texture. The snapshot
+              // already gated it on the surface response + value !== 1, so the
+              // field can never outlive its law.
+              ...(recordedTool !== 'lift' && snap.tipOffset !== undefined
+                ? { tipOffset: snap.tipOffset }
                 : {}),
               toolOverrides: { ...snap.toolOverrides },
               // Visible settle window (D-19, cap 600) — the SAME cap the live

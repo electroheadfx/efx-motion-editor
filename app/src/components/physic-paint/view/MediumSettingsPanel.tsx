@@ -28,7 +28,9 @@ import {
 } from '@efxlab/efx-watercolor';
 import {
   aquarelleSolidTuning,
+  aquarelleTipOffset,
   setAquarelleSolidTuning,
+  setAquarelleTipOffset,
 } from './aquarelleRecordState';
 
 const ROW_LABELS: Record<keyof SolidTuning, string> = {
@@ -57,6 +59,8 @@ const ROW_LABELS: Record<keyof SolidTuning, string> = {
 const SECTIONS: ReadonlyArray<{
   title: string;
   fields: ReadonlyArray<keyof SolidTuning>;
+  /** quick 261213-tpo: the Tip offset row rides the sampler section. */
+  tipOffset?: boolean;
 }> = [
   {
     title: 'Surface law',
@@ -65,6 +69,7 @@ const SECTIONS: ReadonlyArray<{
   {
     title: 'Study sampler',
     fields: ['alongStretch', 'alphaLo', 'alphaHi'],
+    tipOffset: true,
   },
   {
     title: 'Paper terms',
@@ -93,6 +98,29 @@ function TuningRow(props: { field: keyof SolidTuning }) {
   );
 }
 
+/**
+ * quick 261213-tpo (L5): the Tip offset row — a dedicated row, NOT a
+ * TuningRow: tipOffset is a brush-response setting, never a SolidTuning
+ * field. Same 0..16 integer band as the Brush tab's row, same signal.
+ */
+function TipOffsetRow() {
+  const value = aquarelleTipOffset.value;
+  return (
+    <div class="physics-paint-option-row" data-testid="tip-offset-row">
+      <SliderStepper studioBar
+        label="Tip offset"
+        value={value}
+        onChange={setAquarelleTipOffset}
+        step={1}
+        min={0}
+        max={16}
+        precision={0}
+        ariaLabel="Tip offset"
+      />
+    </div>
+  );
+}
+
 export function MediumSettingsPanel() {
   return (
     <div class="physics-paint-option-group" data-testid="medium-settings-panel">
@@ -102,6 +130,7 @@ export function MediumSettingsPanel() {
           {section.fields.map((field) => (
             <TuningRow key={field} field={field} />
           ))}
+          {section.tipOffset ? <TipOffsetRow /> : null}
         </div>
       ))}
     </div>

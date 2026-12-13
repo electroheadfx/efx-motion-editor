@@ -127,6 +127,8 @@ export interface VectorStrokeSource {
   readonly brushId: string;
   /** quick-261115-oh9: texture (mask) id; absent keeps the response tip. */
   readonly textureId?: string;
+  /** quick 261213-tpo: recorded tip offset; absent keeps the shipped 1. */
+  readonly tipOffset?: number;
   readonly toolOverrides: NonNullable<AquarelleStroke['toolOverrides']>;
   readonly tool: AquarelleTool;
   readonly diffusionFrames: number;
@@ -1023,6 +1025,9 @@ export function buildVectorStroke(
     ...(isTexturedBristleResponse(source.brushId, source.textureId)
       ? { tipStrokeAnchored: true as const }
       : {}),
+    // quick 261213-tpo: the offset rides the same conditional-spread law —
+    // an absent source keeps an absent key.
+    ...(source.tipOffset !== undefined ? { tipOffset: source.tipOffset } : {}),
     ...recordedCurveModeField(commit.curveMode),
     anchors: [...commit.anchors],
     // 62-UAT: provenance for the stroke list — a drawn path reads "Vector",

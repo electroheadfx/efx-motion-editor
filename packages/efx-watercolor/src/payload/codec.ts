@@ -140,6 +140,17 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   // present must be `true` (absent means the shipped dab-space tip).
   const tipStrokeAnchored = engine['tipStrokeAnchored']
   if (tipStrokeAnchored !== undefined && tipStrokeAnchored !== true) return false
+  // quick 261213-tpo: the tip offset is a render input; absent means the
+  // shipped 1, a present value must be an integer 0..16 (the brushBridge
+  // normaliser's domain). The saved-Roto-script schema runs the same
+  // present-rule at its own boundary.
+  const tipOffset = engine['tipOffset']
+  if (
+    tipOffset !== undefined &&
+    (typeof tipOffset !== 'number' || !Number.isInteger(tipOffset) || tipOffset < 0 || tipOffset > 16)
+  ) {
+    return false
+  }
   // quick-261115-oh9: the texture axis. Absent is valid (no texture); a
   // present value must be a non-empty string. The Roto script schema runs
   // the same rule at its own boundary — a script can meet that guard

@@ -533,6 +533,14 @@ function describeEngineRefusal(value: unknown): string {
   if (value.diffusionFrames !== undefined && !positiveInteger(value.diffusionFrames, DIFFUSION_CAP)) return 'engine.diffusionFrames';
   if (value.textureId !== undefined && (typeof value.textureId !== 'string' || value.textureId.length === 0)) return 'engine.textureId';
   if (value.textureRotation !== undefined) return 'engine.textureRotation';
+  // quick 261213-tpo: the tip offset present-rule, named like its siblings.
+  if (
+    value.tipOffset !== undefined
+    && (typeof value.tipOffset !== 'number'
+      || !Number.isInteger(value.tipOffset)
+      || value.tipOffset < 0
+      || value.tipOffset > 16)
+  ) return 'engine.tipOffset';
   return 'engine';
 }
 
@@ -631,6 +639,17 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
   // quick 261203-h8x: the stroke-anchored tip marker rides the same present-
   // must-be-true rule; absent means the shipped bag and stays absent.
   if (value.tipStrokeAnchored !== undefined && value.tipStrokeAnchored !== true) return false;
+  // quick 261213-tpo: the tip offset. Same rule as the payload codec's
+  // `isStrokeShape` — absent is valid, present must be an integer 0..16.
+  // Duplicated deliberately: a saved Roto script can reach this guard
+  // without ever calling the codec.
+  if (
+    value.tipOffset !== undefined
+    && (typeof value.tipOffset !== 'number'
+      || !Number.isInteger(value.tipOffset)
+      || value.tipOffset < 0
+      || value.tipOffset > 16)
+  ) return false;
   return true;
 }
 

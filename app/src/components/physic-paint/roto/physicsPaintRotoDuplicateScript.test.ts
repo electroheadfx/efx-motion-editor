@@ -264,6 +264,7 @@ function aquarelleEvent(
     engineDiffusionFrames?: number;
     anchors?: readonly AquarelleAnchor[];
     textureId?: string;
+    tipOffset?: number;
     smoothRelief?: true;
   } = {},
 ): StudioStroke<AquarelleStrokePayload> {
@@ -299,6 +300,8 @@ function aquarelleEvent(
       ...(overrides.textureId !== undefined ? { textureId: overrides.textureId } : {}),
       // quick 261128-pfd: relief-smoothing marker, conditional like the rest.
       ...(overrides.smoothRelief === undefined ? {} : { smoothRelief: overrides.smoothRelief }),
+      // quick 261213-tpo: the tip offset, conditional like the rest.
+      ...(overrides.tipOffset === undefined ? {} : { tipOffset: overrides.tipOffset }),
     },
   };
 }
@@ -341,6 +344,21 @@ describe('aquarelleStrokeFromScriptEvent', () => {
       9,
     );
     expect(projected.diffusionFrames).toBe(12);
+  });
+
+  it('copies a present tipOffset and keeps an absent one absent (quick 261213-tpo)', () => {
+    // The whole 0..16 domain copies verbatim; 0 is the stamp mode and must
+    // never be falsy-dropped.
+    for (const tipOffset of [0, 2, 4, 16]) {
+      const projected = aquarelleStrokeFromScriptEvent(
+        aquarelleEvent(43, { tipOffset }),
+        9,
+      );
+      expect(projected.tipOffset, `offset ${tipOffset}`).toBe(tipOffset);
+    }
+
+    const absent = aquarelleStrokeFromScriptEvent(aquarelleEvent(44), 9);
+    expect('tipOffset' in absent).toBe(false);
   });
 });
 

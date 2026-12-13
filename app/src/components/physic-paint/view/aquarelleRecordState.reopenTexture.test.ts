@@ -225,3 +225,47 @@ describe('G-63-5 — a recorded texture survives the per-track snapshot and reac
     expect(aquarelleBrushForActiveTool().textureId).toBeNull();
   });
 });
+
+describe('quick 261213-tpo — a recorded tipOffset survives the same chain', () => {
+  beforeEach(() => {
+    resetAquarelleRecordState();
+    setAquarelleSelectedTextureId(null);
+  });
+
+  it('keeps engine.tipOffset through record, the SNP1 cycle and the saved document', () => {
+    recordAquarelleStroke(
+      ID,
+      stroke(ID, { brushId: 'bristle-round', textureId: TEXTURE_ID, tipOffset: 4 }),
+    );
+
+    // The record leg is faithful: the projection carries the offset.
+    expect(strokeEventAt(getAquarelleEventsForFrame(FRAME)).engine.tipOffset).toBe(4);
+
+    snapshotCycle();
+
+    // The restore leg must hand the save capture the same offset.
+    const restored = strokeEventAt(getAquarelleEventsForFrame(FRAME));
+    expect(restored.engine.tipOffset).toBe(4);
+
+    // Save Script serializes exactly this capture; the document carries it.
+    const document = savedDocument(getAquarelleEventsForFrame(FRAME));
+    expect((engineOf(document) as { tipOffset?: number }).tipOffset).toBe(4);
+  });
+
+  it('round-trips a stamp-mode offset 0 and keeps absence absent', () => {
+    recordAquarelleStroke(ID, stroke(ID, { brushId: 'bristle-round', tipOffset: 0 }));
+
+    snapshotCycle();
+
+    expect(strokeEventAt(getAquarelleEventsForFrame(FRAME)).engine.tipOffset).toBe(0);
+
+    // A default stroke never gains the key anywhere in the chain.
+    resetAquarelleRecordState();
+    recordAquarelleStroke(ID, stroke(ID));
+    expect('tipOffset' in strokeEventAt(getAquarelleEventsForFrame(FRAME)).engine).toBe(false);
+    snapshotCycle();
+    expect('tipOffset' in strokeEventAt(getAquarelleEventsForFrame(FRAME)).engine).toBe(false);
+    const document = savedDocument(getAquarelleEventsForFrame(FRAME));
+    expect('tipOffset' in engineOf(document)).toBe(false);
+  });
+});
