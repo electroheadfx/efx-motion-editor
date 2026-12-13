@@ -2490,6 +2490,9 @@ export async function commitRevealBake(input: RevealBakeInput): Promise<RevealBa
       // an old document — the replay-equality input the bake used to lose to
       // the engine's Math.random roll.
       paperSeed: document.paperSeed ?? derivePaperSeed(input.layerId),
+      // quick 261213-tpo (L6): the layer document's Render-tab SolidTuning —
+      // the document is the authority, read at render time like light/paperSeed.
+      solidTuning: document.solidTuning,
       onStrokeFrameAnchors: input.onStrokeFrameAnchors,
       signal: input.signal,
       onProgress: input.onProgress,
@@ -2696,6 +2699,9 @@ export async function renderRevealTailFrames(input: RevealTailRenderInput): Prom
       // 64-21 (MED-02): the recorded sheet seed, or the layer-id derivation —
       // the tail bake must land on the same grain the creation bake did.
       paperSeed: document.paperSeed ?? derivePaperSeed(input.layerId),
+      // quick 261213-tpo (L6): the tail bake renders with the same document
+      // tuning the creation bake used — the document is the authority.
+      solidTuning: document.solidTuning,
       onStrokeFrameAnchors: (next) => { anchors = next; },
       signal: input.signal,
       onProgress: input.onProgress,

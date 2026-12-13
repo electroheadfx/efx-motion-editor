@@ -111,6 +111,13 @@ describe('aquarelle light render paths (64-07, MED-17)', () => {
     expect(count(store, /light: document\.light,/g)).toBe(2);
   });
 
+  it('STORE: both reveal render entry points carry the document SolidTuning (261213-tpo L6)', () => {
+    // Same law, tuning sibling: the document is the Render/Medium authority,
+    // read at render time — a reveal bake never falls back to engine defaults
+    // when the document carries a non-default bag.
+    expect(count(store, /solidTuning: document\.solidTuning,/g)).toBe(2);
+  });
+
   it('SIGNATURE: the Studio content fingerprint carries the light term', () => {
     expect(has(studio, '|${lightSignature(documentLight())}')).toBe(true);
   });
