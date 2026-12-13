@@ -95,8 +95,10 @@ const OFFSET_1: Brush = {
 }
 /** Stamp mode: a surface response at offset 0. */
 const OFFSET_0: Brush = { ...OFFSET_1, tipOffset: 0 }
-/** The tiled law: the engine's dab stream must not change at 2..16. */
+/** An offset that still keeps the shipped trace chain (the gate thins later). */
 const OFFSET_2: Brush = { ...OFFSET_1, tipOffset: 2 }
+/** A visible pixel pitch — the dab schedule's unit is DOCUMENT PIXELS. */
+const OFFSET_75: Brush = { ...OFFSET_1, tipOffset: 75 }
 /** A non-surface response carrying the field — never stamp-gated. */
 const ROUND_0: Brush = { ...buildBrush(preset('round')), tipOffset: 0 }
 /** The Pen 1B: a bristle response excluded from the surface routing. */
@@ -222,6 +224,8 @@ interface EngineInternals {
   ) => void
   commitLayer: (s: StrokeLike) => void
   restoreStrokePigment: () => void
+  /** quick 261213-tpo rev 3: the stamp-level offset dab schedule. */
+  tipOffsetDabAllowed: (s: StrokeLike, travelPx: number) => boolean
 }
 
 function makeEngine(brush: Brush): EngineInternals {
@@ -421,15 +425,46 @@ describe('stamp mode — exactly one impression per paint stroke (261213-tpo)', 
   })
 })
 
-describe('the offset-N law changes the shader only, never the dab stream (261213-tpo)', () => {
-  it('offset 2 emits exactly the offset-1 dab stream', () => {
+describe('the offset-N law schedules dabs at STAMP level (261213-tpo rev 3)', () => {
+  it('offset 2 keeps the offset-1 trace chain — the gate is the dab schedule', () => {
+    // rev 2/3 moved the spacing out of the shader: `trace()` still emits the
+    // same dab chain (the recorder stubs `stampScripted`, below the gate),
+    // and `tipOffsetDabAllowed` thins it inside `stamp()` — one whole-tip
+    // impression per `tipOffset` DOCUMENT PIXELS of travel, banked per
+    // emitted dab. The schedule itself is pinned below and in
+    // surfaceLaw.test.ts.
     const at1 = driveStroke(OFFSET_1, SCRIPT_POINTER, MACRO_STEP, 40)
     const at2 = driveStroke(OFFSET_2, SCRIPT_POINTER, MACRO_STEP, 40)
     // Several dabs fire on both — the fixture is not vacuous…
     expect(at1.engine.records.length).toBeGreaterThan(1)
-    // …and tiling is a gather-uniform law: the engine's emission is identical.
+    // …and the TRACE is untouched by the offset (the stamp gate thins it).
     expect(at2.engine.records).toEqual(at1.engine.records)
     expect(at2.s.travelled).toBeCloseTo(at1.s.travelled, 12)
+  })
+
+  it('the schedule: first dab stamps, one impression per offset px, bank resets', () => {
+    const engine = makeEngine(OFFSET_75)
+    const s = makeStroke(false, SCRIPT_POINTER)
+    // The stroke's first dab always stamps (a click makes one impression).
+    expect(engine.tipOffsetDabAllowed(s, 0)).toBe(true)
+    // Inside the pitch the dabs bank their travel and paint nothing…
+    expect(engine.tipOffsetDabAllowed(s, 30)).toBe(false)
+    expect(engine.tipOffsetDabAllowed(s, 30)).toBe(false)
+    // …the dab that completes the 75 px pitch stamps and resets the bank.
+    expect(engine.tipOffsetDabAllowed(s, 20)).toBe(true)
+    expect(engine.tipOffsetDabAllowed(s, 10)).toBe(false)
+    // A new stroke starts with a fresh bank (the Infinity seed).
+    const next = makeStroke(false, SCRIPT_POINTER)
+    expect(engine.tipOffsetDabAllowed(next, 0)).toBe(true)
+  })
+
+  it('offset 1 and non-surface responses never gate a dab', () => {
+    const at1 = makeEngine(OFFSET_1)
+    expect(at1.tipOffsetDabAllowed(makeStroke(false, SCRIPT_POINTER), 1e-4)).toBe(true)
+    const round = makeEngine(ROUND_0)
+    expect(round.tipOffsetDabAllowed(makeStroke(false, SCRIPT_POINTER), 1e-4)).toBe(true)
+    const pen = makeEngine(PEN_0)
+    expect(pen.tipOffsetDabAllowed(makeStroke(false, SCRIPT_POINTER), 1e-4)).toBe(true)
   })
 
   it('non-surface responses keep their shipped dab stream at offset 0', () => {

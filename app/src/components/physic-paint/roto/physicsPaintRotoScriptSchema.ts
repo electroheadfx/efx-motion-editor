@@ -7,7 +7,7 @@ import type {
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import { AQUARELLE_TOOLS, isAquarelleDryEvent } from '@efxlab/efx-watercolor/payload';
-import { buildBrushPackSnapshot, parseBrushPackSnapshot, type AquarelleTip } from '@efxlab/efx-watercolor';
+import { buildBrushPackSnapshot, parseBrushPackSnapshot, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
 import type { PhysicPaintRotoBackgroundMetadata } from '../../../types/physicPaint';
 import { isGrainScaleValue } from '../../../efx-paint/document/efxPaintDocument';
 import { aquarelleUvToEnginePixel } from '../engine/aquarelleStrokeBridge';
@@ -533,13 +533,14 @@ function describeEngineRefusal(value: unknown): string {
   if (value.diffusionFrames !== undefined && !positiveInteger(value.diffusionFrames, DIFFUSION_CAP)) return 'engine.diffusionFrames';
   if (value.textureId !== undefined && (typeof value.textureId !== 'string' || value.textureId.length === 0)) return 'engine.textureId';
   if (value.textureRotation !== undefined) return 'engine.textureRotation';
-  // quick 261213-tpo: the tip offset present-rule, named like its siblings.
+  // quick 261213-tpo: the tip offset present-rule, named like its siblings
+  // (integer 0..TIP_OFFSET_MAX — the u16 recorded domain).
   if (
     value.tipOffset !== undefined
     && (typeof value.tipOffset !== 'number'
       || !Number.isInteger(value.tipOffset)
       || value.tipOffset < 0
-      || value.tipOffset > 16)
+      || value.tipOffset > TIP_OFFSET_MAX)
   ) return 'engine.tipOffset';
   return 'engine';
 }
@@ -640,15 +641,15 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
   // must-be-true rule; absent means the shipped bag and stays absent.
   if (value.tipStrokeAnchored !== undefined && value.tipStrokeAnchored !== true) return false;
   // quick 261213-tpo: the tip offset. Same rule as the payload codec's
-  // `isStrokeShape` — absent is valid, present must be an integer 0..16.
-  // Duplicated deliberately: a saved Roto script can reach this guard
-  // without ever calling the codec.
+  // `isStrokeShape` — absent is valid, present must be an integer
+  // 0..TIP_OFFSET_MAX. Duplicated deliberately: a saved Roto script can
+  // reach this guard without ever calling the codec.
   if (
     value.tipOffset !== undefined
     && (typeof value.tipOffset !== 'number'
       || !Number.isInteger(value.tipOffset)
       || value.tipOffset < 0
-      || value.tipOffset > 16)
+      || value.tipOffset > TIP_OFFSET_MAX)
   ) return false;
   return true;
 }

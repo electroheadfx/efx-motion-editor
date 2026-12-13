@@ -42,9 +42,11 @@
 //      hidden presence (quick 261130-rvr; present must be `true`, absent
 //      means visible), then u8 tipStrokeAnchored presence (quick
 //      261203-h8x; present must be `true`, absent means the shipped bag),
-//      then u8 tipOffset presence + u8 tipOffset value when present
-//      (quick 261213-tpo; integer 0..16, absent means the shipped 1, and
-//      the record gate never writes 1).
+//      then u8 tipOffset presence + u16 tipOffset value when present
+//      (quick 261213-tpo; integer 0..TIP_OFFSET_MAX, absent means the
+//      shipped 1, and the record gate never writes 1; the value widened
+//      from u8 to u16 with the canvas-scaled row so an offset can span
+//      the sheet).
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -88,7 +90,7 @@
 //      AFTER textureRotation, never in this flags byte. The tenth marker
 //      (the tipStrokeAnchored presence byte, quick 261203-h8x) bumped the
 //      format to v6 and sits in its own byte right after hidden. The
-//      eleventh marker (the tipOffset presence byte + its u8 value, quick
+//      eleventh marker (the tipOffset presence byte + its u16 value, quick
 //      261213-tpo) bumped the format to v7 and sits right after
 //      tipStrokeAnchored — same law, an 11th marker bumps the format, not
 //      claims a value.
@@ -139,6 +141,8 @@ import type {
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
+// quick 261213-tpo (UAT follow-up): the ONE recorded tip-offset domain (u16).
+import { TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
 
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
@@ -869,9 +873,10 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u8(1);
   }
 
-  // quick 261213-tpo: the eleventh marker — u8 presence, then u8 value when
-  // present. The record gate only writes values 0 and 2..16 (1 equals the
-  // shipped default), but the codec validates the whole 0..16 integer
+  // quick 261213-tpo: the eleventh marker — u8 presence, then a u16 value
+  // when present (the value widened with the canvas-scaled row). The record
+  // gate only writes values 0 and 2..TIP_OFFSET_MAX (1 equals the shipped
+  // default), but the codec validates the whole 0..TIP_OFFSET_MAX integer
   // domain; a non-integer or out-of-range value is refused before any byte.
   const tipOffset = engine.tipOffset;
   if (tipOffset === undefined) {
@@ -881,12 +886,12 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
       typeof tipOffset !== 'number' ||
       !Number.isInteger(tipOffset) ||
       tipOffset < 0 ||
-      tipOffset > 16
+      tipOffset > TIP_OFFSET_MAX
     ) {
-      fail('invalid-value', 'engine.tipOffset must be an integer in 0..16');
+      fail('invalid-value', `engine.tipOffset must be an integer in 0..${TIP_OFFSET_MAX}`);
     }
     writer.u8(1);
-    writer.u8(tipOffset);
+    writer.u16(tipOffset);
   }
 
   const pts = stroke.pts;
@@ -1219,21 +1224,13 @@ function decodeStroke(reader: BinaryReader, version: number): {
 
   // quick 261213-tpo: the tip offset marker. v6 bodies predate the field —
   // no presence byte, the shipped default 1. Absence stays absent so a
-  // plain stroke never gains a `tipOffset: undefined` residue; a corrupt
-  // present value (out of 0..16) is refused, never coerced.
+  // plain stroke never gains a `tipOffset: undefined` residue; the value is
+  // the u16 slot, so every representable reading is in domain.
   let tipOffset: number | undefined;
   if (version >= 7) {
     const hasTipOffset = reader.presence('engine.tipOffset');
     if (hasTipOffset) {
-      const value = reader.u8();
-      if (value > 16) {
-        fail(
-          'invalid-value',
-          'engine.tipOffset must be an integer in 0..16',
-          reader.offset - 1,
-        );
-      }
-      tipOffset = value;
+      tipOffset = reader.u16();
     }
   }
 

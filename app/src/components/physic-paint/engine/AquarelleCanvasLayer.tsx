@@ -37,6 +37,17 @@ import {
   type PaperPreset,
   type SheetSnapshot,
 } from '@efxlab/efx-watercolor';
+
+// Dev-only HMR guard (quick 261213-tpo UAT): a mounted WatercolorEngine keeps
+// the prototype it was constructed with, so a hot update of the watercolor
+// package re-renders the UI with the NEW code while the canvas keeps painting
+// with the OLD engine laws (the 2026-12-13 "Tip offset does nothing" report:
+// the Paint-tab row existed — new code — but the canvas behaved like the
+// engine it booted with). Editing the package now reloads the window instead;
+// production builds have no `import.meta.hot`, so this block is dead there.
+if (import.meta.hot) {
+  import.meta.hot.accept(['@efxlab/efx-watercolor'], () => location.reload());
+}
 import type {
   AquarellePoint,
   AquarelleStroke,

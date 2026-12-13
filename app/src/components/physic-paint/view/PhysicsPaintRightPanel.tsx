@@ -17,6 +17,7 @@ import {
 import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../engine/aquarelleBrushSize';
 import { commitAquarelleSelectionParam } from './aquarellePaintControls';
 import { WatercolorModuleSection } from './WatercolorModuleSection';
+import { TipOffsetRow } from './TipOffsetRow';
 import { RightPanelColorTab } from './RightPanelColorTab';
 import { RightPanelBrushTab } from './RightPanelBrushTab';
 import { RightPanelLightTab } from './RightPanelLightTab';
@@ -607,6 +608,11 @@ export function PhysicsPaintRightPanel({
                 Opacity option-group left with I-05. */}
             <WatercolorModuleSection>
               <div class="paint-tab-size-opacity" data-paint-tab-size-opacity style={{ display: 'flex', flexDirection: 'column', gap: '11px', paddingBottom: '8px' }}>
+                {/* quick 261213-tpo rev 5 (artist's UI ruling): the tip-spacing
+                    MODE switch opens the Paint tab — Projection | Brush |
+                    Spray (Brush = the default), the Spray arm revealing a
+                    pitch slider capped at the working canvas extent. */}
+                <TipOffsetRow />
                 {/* quick 261116-inu / Task 8: the SAME px mapping as the top
                     bar — one handler, one law, no second size state. */}
                  <SliderStepper studioBar

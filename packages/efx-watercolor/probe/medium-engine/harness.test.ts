@@ -4108,6 +4108,8 @@ describe('the --angle operand (261208-ize task 1)', () => {
     expectContains(PROBE, "get('angle')")
     expectContains(PROBE, 'curve > 0 ? curvedLine(LINE_Y, curve) : angledLine(LINE_Y, angle)')
     expectContains(PROBE, 'bristle-tip: curve and angle are mutually exclusive')
-    expectContains(PROBE, 'points: tipLinePoints(),')
+    // quick 261213-tpo: offset 0 switches the scene to the one-impression
+    // stamp line; every other arm keeps the shipped tip line.
+    expectContains(PROBE, 'points: tipOffset === 0 ? stampLinePoints() : tipLinePoints(),')
   })
 })

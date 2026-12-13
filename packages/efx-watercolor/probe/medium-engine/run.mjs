@@ -198,7 +198,7 @@
 //                                     the sparse-dab / open-chain operand.
 //                                     Omitted keeps the shipped bag; 0.15
 //                                     reproduces spike 008's ~47 px cadence
-//             [--tip-offset <0..16>]  quick 261213-tpo: bristle-tip only —
+//             [--tip-offset <0..4096>]  quick 261213-tpo: bristle-tip only —
 //                                     the recorded tip offset period. 0 = the
 //                                     stamp scene (one centered impression),
 //                                     1 = the shipped one-cycle tip, 2..16 =
@@ -401,7 +401,7 @@ const gateFlag = args.indexOf('--gate')
 const gate = gateFlag >= 0 ? args[gateFlag + 1] : undefined
 if (!gate) {
   console.error(
-    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--tip-offset <0..16>] [--tip-blur <0..1000>] [--tip-sample <0..5000>] [--tip-motion-blur <0..1000>] [--curve <0..100>] [--angle <0..359>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
+    'usage: node run.mjs --gate <name> [--scenario cover|cover-over-wet|cover-advect|cover-lift|watercolor-50|white-over-blue|cover-textured|red-over-blue-50|bristle-edge|bristle-wet|bristle-line|bristle-blend|bristle-end|bristle-tip|emboss-smooth|edge-layer|edge-rim|feather-noise|pickup-under|relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity] [--edge <0..100>] [--falloff <0..100>] [--noise <0..100>] [--pickup <0..100>] [--under <painted|flat|blurred|constant|none>] [--wet-under] [--emboss <-100..100>] [--body <0..100>] [--light <0..4>] [--size <32..4096>] [--brush <id>] [--wet-mode <0|1>] [--texture <mask id>] [--tip-law shipped|anchored] [--tip-mult <x>] [--tip-offset <0..4096>] [--tip-blur <0..1000>] [--tip-sample <0..5000>] [--tip-motion-blur <0..1000>] [--curve <0..100>] [--angle <0..359>] [--drive <stop|lift|decay|mouse|mouse-lift|bake>] [--stroke-size <1..2048>] [--dry <0..100>] [--feather <0..100>] [--release <0..1>] [--band <16..400>] [--blur <0..100>] [--blur-falloff <0..100>] [--core-radius <texels>] [--core-reach <texels>] [--core-margin <eps>]   (e.g. neutral-identity; --feather also on --scenario edge-layer / edge-rim; --noise / --falloff on --scenario feather-noise; --under on --scenario pickup-under; --band on --scenario bristle-line / bristle-end (profile window) and edge-blur (band stroke size); --blur / --blur-falloff / --core-radius / --core-reach / --core-margin on --scenario edge-blur)',
   )
   console.error(
     '       every operand except --gate is optional and additive; an omitted operand writes no key/value, so the neutral gate keeps reproducing the committed baseline',
@@ -798,22 +798,26 @@ if (tipMultRaw !== undefined) {
   tipMult = value
 }
 
-// quick 261213-tpo: the tip offset period — an INTEGER 0..16 (the record's
-// own domain). 0 paints the stamp scene (one centered impression), 1 the
-// shipped one-cycle tip, 2..16 spaced periods over a dry remainder. Omitted
-// records no key, so the shipped stroke shape stays byte-identical. The page
-// query below forwards it explicitly (the --tip-mult precedent).
+// quick 261213-tpo rev 3: the tip offset — an INTEGER 0..4096, the
+// impression pitch in DOCUMENT PIXELS (the Studio slider's unit). 0 paints
+// the stamp scene (one centered impression), 1 the shipped stream, >1 one
+// whole-tip impression per offset px of travel. Omitted records no key, so
+// the shipped stroke shape stays byte-identical. The page query below
+// forwards it explicitly (the --tip-mult precedent).
 const tipOffsetFlag = args.indexOf('--tip-offset')
 const tipOffsetRaw = tipOffsetFlag >= 0 ? args[tipOffsetFlag + 1] : undefined
 let tipOffset
 if (tipOffsetRaw !== undefined) {
   const value = Number(tipOffsetRaw)
-  if (!Number.isInteger(value) || value < 0 || value > 16) {
-    console.error(`invalid --tip-offset "${tipOffsetRaw}" (expected an integer 0..16)`)
+  if (!Number.isInteger(value) || value < 0 || value > 4096) {
+    console.error(`invalid --tip-offset "${tipOffsetRaw}" (expected an integer 0..4096)`)
     process.exit(1)
   }
-  if (scenario !== 'bristle-tip') {
-    console.error('--tip-offset is only valid with --scenario bristle-tip')
+  // quick 261213-tpo UAT follow-up: bristle-end carries the same operand on
+  // its LIVE drive (the seam the Studio paints through) — the suppression
+  // and the period law must hold there, not only on the scripted feed.
+  if (scenario !== 'bristle-tip' && scenario !== 'bristle-end') {
+    console.error('--tip-offset is only valid with --scenario bristle-tip or bristle-end')
     process.exit(1)
   }
   tipOffset = value

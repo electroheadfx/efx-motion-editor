@@ -10,7 +10,17 @@ import { physicPaintVersion } from '../../../stores/physicPaintStore';
 import { activeModule } from '../../shared/activeModule';
 import type { ScriptMemorySnapshot } from '../performance/scriptMemorySnapshot';
 import type { StudioScriptMemorySection } from '../performance/studioScriptMemoryGauge';
-import { aquarellePaintCanonicalFromPx, recordAquarelleStroke } from './aquarelleRecordState';
+import {
+  aquarellePaintCanonicalFromPx,
+  aquarelleTipOffset,
+  aquarelleTipOffsetStep,
+  recordAquarelleStroke,
+  setAquarelleTipOffset,
+  setAquarelleTipOffsetMode,
+  setAquarelleTipOffsetStep,
+  setAquarelleWorkingHeight,
+  setAquarelleWorkingWidth,
+} from './aquarelleRecordState';
 import {
   setAquarelleSelectMode,
   setAquarelleSelectionEditPort,
@@ -1243,6 +1253,94 @@ describe('quick 261111-ucf Paint-tab size release commit', () => {
 function point10711(x: number, y: number): AquarellePoint {
   return { x, y, p: 1, tx: 0, ty: 0, tw: 0 };
 }
+
+// quick 261213-tpo rev 5 — the Paint tab OPENS on the three-mode tip-spacing
+// switch: Projection (0) | Brush (1, the stream Sampling works on, the
+// default) | Spray (a pitch slider that starts at 1 and caps at the working
+// canvas extent).
+describe('quick 261213-tpo Paint-tab tip-spacing modes', () => {
+  afterEach(() => {
+    setAquarelleWorkingWidth(1920);
+    setAquarelleWorkingHeight(1080);
+    setAquarelleTipOffsetMode('brush');
+    setAquarelleTipOffsetStep(1);
+    setAquarelleTipOffset(1);
+  });
+
+  /** Absent-safe stepper lookup (the Spray-only slider). */
+  function findStepperMaybe(tree: AnyVNode, id: string): AnyVNode | undefined {
+    return childrenOf(tree).find((node) => {
+      const vnode = node as AnyVNode;
+      return vnode.type === SliderStepper && vnode.props?.id === id;
+    }) as AnyVNode | undefined;
+  }
+
+  function findByTestId(tree: AnyVNode, testId: string): AnyVNode {
+    const match = childrenOf(tree).find((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId;
+    }) as AnyVNode | undefined;
+    expect(match, `Missing element with data-testid ${testId}`).toBeDefined();
+    return match!;
+  }
+
+  it('shows the three-mode switch first; Brush hides the pitch slider', () => {
+    setAquarelleTipOffsetMode('brush');
+    const host = renderPanel(baseProps());
+    for (const id of ['projection', 'brush', 'spray']) {
+      findByTestId(host, `tip-offset-mode-${id}`);
+    }
+    expect(findStepperMaybe(host, 'paint-tab-tip-offset')).toBeUndefined();
+    expect(aquarelleTipOffset.value).toBe(1);
+  });
+
+  it('Projection writes 0, Brush writes 1, Spray reveals the slider from 1', () => {
+    const props = baseProps();
+    setAquarelleTipOffsetMode('brush');
+    let host = renderPanel(props);
+    (findByTestId(host, 'tip-offset-mode-projection').props.onClick as () => void)();
+    expect(aquarelleTipOffset.value, 'projection mode').toBe(0);
+    host = renderPanel(props);
+    (findByTestId(host, 'tip-offset-mode-brush').props.onClick as () => void)();
+    expect(aquarelleTipOffset.value, 'brush mode').toBe(1);
+
+    host = renderPanel(props);
+    (findByTestId(host, 'tip-offset-mode-spray').props.onClick as () => void)();
+    host = renderPanel(props);
+    const stepper = findStepper(host, 'paint-tab-tip-offset');
+    expect(stepper.props.label).toBe('Offset');
+    expect(stepper.props.ariaLabel).toBe('Offset');
+    expect(stepper.props.min, 'the artist starts at the shipped look').toBe(1);
+    expect(stepper.props.max, '1080p canvas → 1920 ceiling').toBe(1920);
+    expect(stepper.props.step).toBe(1);
+    expect(stepper.props.precision).toBe(0);
+    expect(stepper.props.value).toBe(1);
+
+    // Raising the slider writes the recorded pitch (document px).
+    (stepper.props.onChange as (value: number) => void)(250);
+    expect(aquarelleTipOffsetStep.value).toBe(250);
+    expect(aquarelleTipOffset.value).toBe(250);
+  });
+
+  it('round-trips the step through Brush without losing it', () => {
+    setAquarelleTipOffsetMode('spray');
+    setAquarelleTipOffsetStep(300);
+    expect(aquarelleTipOffset.value).toBe(300);
+    setAquarelleTipOffsetMode('brush');
+    expect(aquarelleTipOffset.value).toBe(1);
+    setAquarelleTipOffsetMode('spray');
+    expect(aquarelleTipOffset.value, 'the step is remembered').toBe(300);
+  });
+
+  it('the ceiling follows the canvas (larger dimension), live', () => {
+    setAquarelleTipOffsetMode('spray');
+    const props = baseProps();
+    setAquarelleWorkingWidth(2560);
+    setAquarelleWorkingHeight(1440);
+    const stepper = findStepper(renderPanel(props), 'paint-tab-tip-offset');
+    expect(stepper.props.max).toBe(2560);
+  });
+});
 
 function stroke10711(points: readonly AquarellePoint[]): AquarelleStroke {
   return {

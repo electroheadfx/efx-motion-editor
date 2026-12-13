@@ -1016,7 +1016,10 @@ describe('64-23 — the traces in the gather and the carrier', () => {
   it('binds every declared constant from bristles.ts — no literal survives', () => {
     const bindings: Array<[string, string]> = [
       ['uAlongPx', 'alongPx'],
-      ['uStrokeDistPx', 'alongPx'],
+      // quick 261213-tpo: the offset gathers bind a landed distance at the
+      // stroke's first dab (the landing ramp would zero the single
+      // impression); every offset-1 gather still binds `alongPx` unchanged.
+      ['uStrokeDistPx', 'stampDistPx'],
       ['uHalfWidthPx', 'r * this.dh'],
       ['uStreak', 'BRISTLE_STREAK'],
       ['uStreakLen', 'BRISTLE_STREAK_LENGTH'],

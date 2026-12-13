@@ -462,7 +462,8 @@ export function createAquarelleEngineAdapter(
         // quick 261213-tpo: the recorded tip offset period (0 = stamp mode,
         // absent = the shipped 1) — the STROKE snapshot is the replay
         // authority, exactly like textureId/textureRotation. A lift never
-        // carries one; brushBridge normalises anything outside 0..16 to 1.
+        // carries one; brushBridge normalises anything outside the u16
+        // domain (0..TIP_OFFSET_MAX) to 1.
         tipOffset: tool === 'lift' ? undefined : payload.tipOffset,
         overrides: payload.toolOverrides ?? stroke.toolOverrides,
       }),

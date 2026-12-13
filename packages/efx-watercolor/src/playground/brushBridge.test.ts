@@ -26,6 +26,7 @@ import {
   isTexturedBristleResponse,
   normalizeTipOffset,
   strokeTipData,
+  TIP_OFFSET_MAX,
 } from './brushBridge'
 import {
   BRUSH_PRESETS,
@@ -373,15 +374,20 @@ describe('textureRotation (degrees, texture-gated)', () => {
 // ---------------------------------------------------------------------------
 
 describe('tipOffset (quick 261213-tpo)', () => {
-  it('normalizes to an integer 0..16 with 1 as every fallback', () => {
+  it('normalizes to an integer 0..TIP_OFFSET_MAX with 1 as every fallback', () => {
     expect(normalizeTipOffset(0)).toBe(0)
     expect(normalizeTipOffset(2)).toBe(2)
     expect(normalizeTipOffset(16)).toBe(16)
+    // The UAT follow-up widened the recorded domain to the u16 range so the
+    // row can scale with the canvas (1920 = the 1080p width).
+    expect(normalizeTipOffset(17)).toBe(17)
+    expect(normalizeTipOffset(1920)).toBe(1920)
+    expect(normalizeTipOffset(TIP_OFFSET_MAX)).toBe(TIP_OFFSET_MAX)
     expect(normalizeTipOffset(7.9)).toBe(7)
     expect(normalizeTipOffset(1)).toBe(1)
     // Every invalid form means the shipped law — never a throw, never 0.
     expect(normalizeTipOffset(-1)).toBe(1)
-    expect(normalizeTipOffset(17)).toBe(1)
+    expect(normalizeTipOffset(TIP_OFFSET_MAX + 1)).toBe(1)
     expect(normalizeTipOffset(Number.NaN)).toBe(1)
     expect(normalizeTipOffset(Number.POSITIVE_INFINITY)).toBe(1)
     expect(normalizeTipOffset(null)).toBe(1)
@@ -392,6 +398,7 @@ describe('tipOffset (quick 261213-tpo)', () => {
     expect(buildBrushForStroke('bristle-round', { tipOffset: 0 }).tipOffset).toBe(0)
     expect(buildBrushForStroke('bristle-round', { tipOffset: 2 }).tipOffset).toBe(2)
     expect(buildBrushForStroke('bristle-round', { tipOffset: 16 }).tipOffset).toBe(16)
+    expect(buildBrushForStroke('bristle-round', { tipOffset: 1920 }).tipOffset).toBe(1920)
     // ABSENT, never an `undefined`-as-1 residue: the shipped brush keeps its
     // exact pre-change key set and the engine never compiles offset bytes.
     const shippedForms: ReadonlyArray<Parameters<typeof buildBrushForStroke>[1]> = [
@@ -400,7 +407,7 @@ describe('tipOffset (quick 261213-tpo)', () => {
       {},
       { tipOffset: 1 },
       { tipOffset: -1 },
-      { tipOffset: 17 },
+      { tipOffset: TIP_OFFSET_MAX + 1 },
       { tipOffset: Number.NaN },
     ]
     for (const options of shippedForms) {

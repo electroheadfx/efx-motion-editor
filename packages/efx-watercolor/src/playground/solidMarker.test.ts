@@ -1135,8 +1135,10 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // hold gate — it must stay surface-strict (Pen 1B never holds), so it uses
     // the same predicate rather than a looser one. quick 261213-tpo: the
     // stamp-mode gate shares that ONE `surfaceStroke` consultation in trace()
-    // instead of adding an eighth site.
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the seven surface gates [HEAD=0 EXPECT==7]').toBe(7)
+    // instead of adding an eighth site; the tip-offset DAB SCHEDULE
+    // (`tipOffsetDabAllowed`, rev 2) is the deliberate EIGHTH — the spaced
+    // impressions are a surface law like the gather selection they feed.
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the eight surface gates [HEAD=0 EXPECT==8]').toBe(8)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced

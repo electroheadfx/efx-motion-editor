@@ -79,8 +79,9 @@ the debugging discipline). References: `references/live-seed.md`,
    `DEFAULT_SOLID_TUNING`, so live = committed across a re-render. The
    recorded per-response `tipOffset` rides the same `configure()` seam →
    `buildBrushForStroke` (never on a lift; `brushBridge` normalises outside
-   0..16 to the shipped 1) — the STROKE snapshot is the replay authority,
-   exactly like `textureId` / `textureRotation`.
+   the u16 domain 0..TIP_OFFSET_MAX to the shipped 1; the Studio row caps its
+   slider at the working canvas extent) — the STROKE snapshot is the replay
+   authority, exactly like `textureId` / `textureRotation`.
 
 ## Sheet cache: cost and guarded surfaces
 

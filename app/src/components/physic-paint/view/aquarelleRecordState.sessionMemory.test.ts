@@ -31,6 +31,8 @@ import {
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
   aquarelleTipOffset,
+  aquarelleTipOffsetMode,
+  aquarelleTipOffsetStep,
   aquarelleToolOverrides,
   aquarelleToolSessionMemory,
   aquarelleWorkingHeight,
@@ -47,6 +49,8 @@ import {
   setAquarelleParam,
   setAquarelleSelectedTextureId,
   setAquarelleTipOffset,
+  setAquarelleTipOffsetMode,
+  setAquarelleTipOffsetStep,
 } from './aquarelleRecordState';
 
 const WATERCOLOR_FIRST = BRUSH_PRESETS.find(
@@ -70,6 +74,8 @@ function resetAll(): void {
   aquarelleLiftSize.value = 12;
   aquarelleSelectedTextureId.value = null;
   aquarelleTipOffset.value = 1;
+  aquarelleTipOffsetMode.value = 'brush';
+  aquarelleTipOffsetStep.value = 1;
   aquarelleSelectedMediumId.value = 'acrylic';
   aquarelleWorkingHeight.value = WORKING_HEIGHT;
   aquarelleBrushResponseMemory.value = {};
@@ -153,11 +159,58 @@ describe('per-response memory (quick 261202-m70)', () => {
     expect(aquarelleTipOffset.value, 'the remembered offset').toBe(4);
   });
 
-  it('the tip offset setter clamps to integer 0..16 and a non-finite value lands 1', () => {
+  it('the tip-spacing mode and step ride the response memory (rev 5)', () => {
+    applyAquarelleBrushDefaults('bristle-round');
+    selectAquarelleTip('bristle-acrylic');
+    applyAquarelleBrushDefaults('bristle-acrylic');
+    setAquarelleTipOffsetMode('spray');
+    setAquarelleTipOffsetStep(250);
+    expect(aquarelleTipOffset.value).toBe(250);
+
+    // The round response never touched the switch: Brush / 1 / 1.
+    selectAquarelleTip('bristle-round');
+    applyAquarelleBrushDefaults('bristle-round');
+    expect(aquarelleTipOffsetMode.value).toBe('brush');
+    expect(aquarelleTipOffsetStep.value).toBe(1);
+    expect(aquarelleTipOffset.value).toBe(1);
+
+    // Back to the acrylic response: the whole triple returns.
+    selectAquarelleTip('bristle-acrylic');
+    applyAquarelleBrushDefaults('bristle-acrylic');
+    expect(aquarelleTipOffsetMode.value).toBe('spray');
+    expect(aquarelleTipOffsetStep.value).toBe(250);
+    expect(aquarelleTipOffset.value).toBe(250);
+
+    // Brush from Spray writes 1 but keeps the remembered step.
+    setAquarelleTipOffsetMode('brush');
+    expect(aquarelleTipOffset.value).toBe(1);
+    setAquarelleTipOffsetMode('spray');
+    expect(aquarelleTipOffset.value).toBe(250);
+    // Projection writes 0; its step is untouched.
+    setAquarelleTipOffsetMode('projection');
+    expect(aquarelleTipOffset.value).toBe(0);
+    expect(aquarelleTipOffsetStep.value).toBe(250);
+
+    // The Spray slider's own domain: min 1 (never 0/negative), u16 max.
+    setAquarelleTipOffsetStep(0);
+    expect(aquarelleTipOffsetStep.value).toBe(1);
+    setAquarelleTipOffsetStep(Number.NaN);
+    expect(aquarelleTipOffsetStep.value).toBe(1);
+    setAquarelleTipOffsetStep(0x1_0000);
+    expect(aquarelleTipOffsetStep.value).toBe(0xffff);
+  })
+
+  it('the tip offset setter clamps to the u16 domain and a non-finite value lands 1', () => {
     setAquarelleTipOffset(2.9);
     expect(aquarelleTipOffset.value).toBe(2);
+    // The UAT follow-up widened the domain with the canvas-scaled row:
+    // 99 and 1920 are valid recorded values; the top is the u16 max.
     setAquarelleTipOffset(99);
-    expect(aquarelleTipOffset.value).toBe(16);
+    expect(aquarelleTipOffset.value).toBe(99);
+    setAquarelleTipOffset(1920);
+    expect(aquarelleTipOffset.value).toBe(1920);
+    setAquarelleTipOffset(0x1_0000);
+    expect(aquarelleTipOffset.value).toBe(0xffff);
     setAquarelleTipOffset(-3);
     expect(aquarelleTipOffset.value).toBe(0);
     setAquarelleTipOffset(Number.NaN);
@@ -349,6 +402,8 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
         toolOverrides: { ...aquarelleToolOverrides.value },
         textureId: null,
         tipOffset: 1,
+        tipMode: 'brush',
+        tipStep: 1,
       },
     };
     // The Gouache bag names its Brush size as 60 px; Reset maps it through

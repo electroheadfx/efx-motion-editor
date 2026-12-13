@@ -282,7 +282,7 @@ function layoutMarkers(tree: unknown): string[] {
 }
 
 describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
-  it('renders ten tuning rows plus the Tip offset row across three sections — Surface law, Study sampler, Paper terms', () => {
+  it('renders ten tuning rows across three sections — Surface law, Study sampler, Paper terms', () => {
     expect(layoutMarkers(renderLayout())).toEqual([
       'section:Surface law',
       'solid-tuning-filmScale',
@@ -294,7 +294,6 @@ describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
       'solid-tuning-alongStretch',
       'solid-tuning-alphaLo',
       'solid-tuning-alphaHi',
-      'tip-offset-row',
       'section:Paper terms',
       'solid-tuning-paperDepth',
       'solid-tuning-bodyGrain',
@@ -344,41 +343,16 @@ describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
   });
 });
 
-// quick 261213-tpo (L5) — the Tip offset row: a dedicated row in the Study
-// sampler section, never a TuningRow (tipOffset is not a SolidTuning field).
-// It reads and writes the per-response aquarelleTipOffset signal.
-describe('quick 261213-tpo — the Tip offset row (L5)', () => {
-  function tipOffsetSlider(): TestVNode {
+// quick 261213-tpo UAT follow-up: the Tip offset row MOVED out of this
+// Settings-sheet panel into the Paint tool tab (its ONE home beside Brush
+// size, capped at the working canvas extent) — pinned by the Paint-tab pin
+// in PhysicsPaintRightPanel.test.ts.
+describe('quick 261213-tpo UAT follow-up — the row moved to the Paint tab', () => {
+  it('no longer renders a Tip offset row in the Medium panel', () => {
     const tree = renderLayout();
-    const rows = [...walk(tree)].filter((n) => n.props?.['data-testid'] === 'tip-offset-row');
-    expect(rows.length, 'exactly one Tip offset row').toBe(1);
-    const slider = [...walk(rows[0])].find(
-      (n) => n.type === SliderStepper && n.props.label === 'Tip offset',
+    const rows = [...walk(tree as TestVNode)].filter(
+      (n) => n.props?.['data-testid'] === 'tip-offset-row',
     );
-    expect(slider, 'the row wraps one SliderStepper').toBeTruthy();
-    return slider!;
-  }
-
-  it('carries the 0..16 integer band and the signal value', () => {
-    const slider = tipOffsetSlider();
-    expect(slider.props.label).toBe('Tip offset');
-    expect(slider.props.ariaLabel).toBe('Tip offset');
-    expect(slider.props.value, 'the row reads aquarelleTipOffset').toBe(1);
-    expect(slider.props.min).toBe(0);
-    expect(slider.props.max).toBe(16);
-    expect(slider.props.step).toBe(1);
-    expect(slider.props.precision).toBe(0);
-  });
-
-  it('commits through setAquarelleTipOffset with the 0..16 clamp', () => {
-    const slider = tipOffsetSlider();
-    const onChange = slider.props.onChange as (value: number) => void;
-    onChange(4);
-    expect(aquarelleTipOffset.value).toBe(4);
-    onChange(99);
-    expect(aquarelleTipOffset.value).toBe(16);
-    onChange(-3);
-    expect(aquarelleTipOffset.value).toBe(0);
-    expect(tipOffsetSlider().props.value).toBe(0);
+    expect(rows.length, 'no Tip offset row in the Settings sheet').toBe(0);
   });
 });

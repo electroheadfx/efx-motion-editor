@@ -8677,6 +8677,11 @@ function configureLiveEnd(
   // `round` and every live end capture measured the wrong path.
   brushId = 'bristle-round',
   color = END_COLOR,
+  // quick 261213-tpo UAT follow-up: the live drive's tip offset — the same
+  // `--tip-offset` operand the scripted bristle-tip cells use, so stamp mode
+  // and the period law are measured on the LIVE pointer seam too (the seam
+  // the Studio paints through). Absent keeps the shipped brush shape.
+  tipOffset?: number,
 ): void {
   engine.setParams(toEngineParams(bag))
   engine.setBrush(
@@ -8684,6 +8689,7 @@ function configureLiveEnd(
       textureId: null,
       textureRotation: null,
       overrides: undefined,
+      ...(tipOffset !== undefined ? { tipOffset } : {}),
     }),
   )
   engine.setPigment(pigmentFromHex(color))
@@ -8764,8 +8770,9 @@ function driveBristleEnd(
   strokeSize: number,
   setup: EndSetup,
   census: EndCensusRecorder,
+  tipOffset?: number,
 ): void {
-  configureLiveEnd(engine, bristleLineParams(body, strokeSize, setup), readEndMut())
+  configureLiveEnd(engine, bristleLineParams(body, strokeSize, setup), readEndMut(), undefined, undefined, tipOffset)
   const samples = endDriveSamples(drive, setup.release)
   const first = samples[0]
   if (first === undefined) throw new Error('bristle-end: the drive has no samples')
@@ -9966,18 +9973,19 @@ function readTipMult(): number | undefined {
   return value
 }
 
-/** quick 261213-tpo: `--tip-offset <0..16>` — the recorded tip offset period
- *  (0 = stamp mode, 1 = shipped, 2..16 = spaced periods). Absent reads
- *  undefined, so the recorded stroke carries no key and the shipped arm is
- *  byte-identical; a present operand must be an INTEGER 0..16 (the record's
- *  own domain) or the capture refuses to paint. bristle-tip only; rides the
- *  page query as `tipOffset`. */
+/** quick 261213-tpo rev 3: `--tip-offset <0..4096>` — the recorded tip
+ *  offset, the impression pitch in DOCUMENT PIXELS (0 = stamp mode, 1 =
+ *  shipped, >1 = one whole-tip impression per offset px of travel). Absent
+ *  reads undefined, so the recorded stroke carries no key and the shipped
+ *  arm is byte-identical; a present operand must be an INTEGER in the
+ *  operand band or the capture refuses to paint. bristle-tip / bristle-end;
+ *  rides the page query as `tipOffset`. */
 function readTipOffset(): number | undefined {
   const raw = new URLSearchParams(location.search).get('tipOffset')
   if (raw === null || raw === '') return undefined
   const value = Number(raw)
-  if (!Number.isInteger(value) || value < 0 || value > 16) {
-    throw new Error(`invalid tipOffset "${raw}" (expected an integer 0..16)`)
+  if (!Number.isInteger(value) || value < 0 || value > 4096) {
+    throw new Error(`invalid tipOffset "${raw}" (expected an integer 0..4096)`)
   }
   return value
 }
@@ -10291,10 +10299,10 @@ function bristleTipReport(
     tipLawMode: readTipLaw(),
     tipStrokeAnchored: brush.tipStrokeAnchored === true,
     tipOffset,
-    tipOffsetPeriodPx:
-      tipOffset >= 1 && census.halfWidthPx !== null
-        ? round2(tipOffset * 2 * census.halfWidthPx)
-        : null,
+    // quick 261213-tpo rev 3: the offset is the impression pitch in DOCUMENT
+    // PIXELS (the Studio slider's unit) — the echo is the operand itself;
+    // stamp mode (0) has no period.
+    tipOffsetPeriodPx: tipOffset > 1 ? tipOffset : null,
     tipDabCount: census.dabCount,
     tipTravelPx:
       census.travelledPx === null ? null : round2(census.travelledPx * dh),
@@ -10621,7 +10629,16 @@ function run(
       }
       endCensus = census
       if (endDrive !== undefined && endDrive !== 'bake') {
-        driveBristleEnd(adapter, engine, endDrive, body ?? 100, strokeSize, endSetup, census)
+        driveBristleEnd(
+          adapter,
+          engine,
+          endDrive,
+          body ?? 100,
+          strokeSize,
+          endSetup,
+          census,
+          readTipOffset(),
+        )
       }
     }
     // quick 261203-h8x: the bristle-tip census — the painted stroke's dabs

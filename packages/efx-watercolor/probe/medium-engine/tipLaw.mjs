@@ -98,15 +98,17 @@
 //       byte (the engine never compiles the offset permutation at 1).
 //   BAR-OFFSET-PERIOD. On the OFFSET cell (stroke-size 20 / sheet 2048, so
 //       the periods fit inside the along profile's maximum observable lag):
-//       for N in {2,4}, the echo proves tipOffset N and tipOffsetPeriodPx
-//       === N x 2 x tipHalfWidthPx (+/-2 %), the footprint is unchanged
-//       (tipHalfWidthPx within +/-2 % of the offset-1 reference arm,
-//       tipBands > 0), the dry remainder pulls the painted duty to
-//       ~1/N of the reference (tipAcrossDuty share inside the declared
-//       0.4/N .. 1.6/N bounds), and the autocorrelation top lag sits within
-//       +/-25 % of the N x 2 x hw period wherever that period is
-//       observable (<= half the along window); a period beyond the window
-//       is recorded UNOBSERVABLE with its numbers, never silently passed.
+//       for the 250/450 px periods, the echo proves tipOffsetPeriodPx ===
+//       the operand itself (rev 3: the offset is the impression pitch in
+//       DOCUMENT PIXELS — the Studio slider's unit), the footprint is
+//       unchanged (tipHalfWidthPx within +/-2 % of the offset-1 reference
+//       arm, tipBands > 0), the dry remainder pulls the painted duty to
+//       ~2 x hw / offset of the reference (tipAcrossDuty share inside the
+//       declared factor bounds — never fitted), and the autocorrelation top
+//       lag sits within +/-25 % of the offset's own pitch wherever that
+//       period is observable (<= half the along window); a period beyond
+//       the window is recorded UNOBSERVABLE with its numbers, never
+//       silently passed.
 //
 // The along instrument (declared in probe.ts): every along sample is the
 // engine's DARKNESS — 1 - min(r,g,b)/255 on the transparent export (the
@@ -203,23 +205,23 @@ const TIP_PERIOD_TOLERANCE = 0.25
 const PROFILE_X0 = 0.25
 const PROFILE_X1 = 0.75
 
-/** quick 261213-tpo: the OFFSET cell — a small brush on a large sheet so the
- *  offset periods fit inside the along profile's maximum observable lag
- *  (window/2 = 512 px). At stroke-size 20 / sheet 2048 the echoed half-width
- *  is ~24.7 px, so N=2 reads ~98.9 px and N=4 ~197.8 px. */
+/** quick 261213-tpo rev 3: the offset is the impression pitch in DOCUMENT
+ *  PIXELS (the Studio slider's own unit — its ceiling is the working canvas
+ *  extent). The period arms sit inside the along profile's maximum observable
+ *  lag (window/2 = 512 px on the offset cell). */
 const OFFSET_CELL = Object.freeze({ strokeSize: 20, sheet: 2048 })
-const OFFSET_PERIODS = Object.freeze([2, 4])
-/** The echo law: tipOffsetPeriodPx must equal N x 2 x tipHalfWidthPx. */
+const OFFSET_PERIODS = Object.freeze([250, 450])
+/** The echo law: tipOffsetPeriodPx must equal the operand (px). */
 const OFFSET_PERIOD_TOLERANCE = 0.25
 const OFFSET_PERIOD_ECHO_TOLERANCE = 0.02
 /** The footprint is the offset law's invariant — the same brush, same size,
- *  same half-width; only the mask SAMPLING moved. */
+ *  same half-width; only the DAB PITCH moved (the engine's dab schedule). */
 const OFFSET_FOOTPRINT_TOLERANCE = 0.02
-/** BAR-OFFSET-PERIOD's dry-remainder share: the mask maps once across the
- *  first 2 x hw of each N x 2 x hw period, so the painted duty falls to ~1/N
- *  of the reference arm's. Declared factor bounds — never fitted. */
-const OFFSET_DUTY_MIN_SHARE = 0.4
-const OFFSET_DUTY_MAX_SHARE = 1.6
+/** BAR-OFFSET-PERIOD's dry-remainder share: one footprint-wide impression
+ *  (2 x hw px) every `offset` px, so the painted duty falls to ~2 x hw /
+ *  offset of the reference arm's. Declared factor bounds — never fitted. */
+const OFFSET_DUTY_MIN_FACTOR = 0.25
+const OFFSET_DUTY_MAX_FACTOR = 1.15
 /** BAR-OFFSET-STAMP's recorded-travel floor, as a fraction of the sheet side:
  *  the centered stamp line spans 0.35 of the sheet, so anything under 0.25
  *  means the record stopped tracking the suppressed path. */
@@ -873,30 +875,32 @@ if (offsetRef === null) {
     if (!(bands > 0)) {
       fail(`${gate}: tipBands ${JSON.stringify(report.tipBands)} — the across profile collapsed to no lanes`)
     }
-    const motif = offset * 2 * hw
+    const motif = offset
     const periodEcho = num(report.tipOffsetPeriodPx)
     if (periodEcho === null || !(Math.abs(periodEcho - motif) <= OFFSET_PERIOD_ECHO_TOLERANCE * motif)) {
       fail(
         `${gate}: tipOffsetPeriodPx ${JSON.stringify(report.tipOffsetPeriodPx)} != ` +
-          `${offset} x 2 x tipHalfWidthPx ${fixed(motif)} px (` +
-          `+/-${OFFSET_PERIOD_ECHO_TOLERANCE * 100} %) — the echo and the painted half-width must agree`,
+          `the offset ${fixed(motif)} px (` +
+          `+/-${OFFSET_PERIOD_ECHO_TOLERANCE * 100} %) — the echo must name the pixel pitch`,
       )
     }
     if (duty === null || refDuty === null) {
       fail(`${gate}: tipAcrossDuty is null on one arm (the dry-remainder bar cannot be read)`)
     } else {
       const share = duty / refDuty
-      const minShare = OFFSET_DUTY_MIN_SHARE / offset
-      const maxShare = OFFSET_DUTY_MAX_SHARE / offset
+      // One footprint-wide impression (2 x hw px) every `offset` px.
+      const expectedShare = Math.min(1, (2 * hw) / motif)
+      const minShare = OFFSET_DUTY_MIN_FACTOR * expectedShare
+      const maxShare = Math.min(1, OFFSET_DUTY_MAX_FACTOR * expectedShare)
       console.log(
-        `BAR-OFFSET-PERIOD ${pad(gate, 24)} N=${offset}: halfW ${fixed(hw)} vs ref ${fixed(refHw)}, ` +
-          `period ${fixed(motif)} px, duty share ${fixed(share, 3)} (declared ${fixed(minShare, 3)}..${fixed(maxShare, 3)})`,
+        `BAR-OFFSET-PERIOD ${pad(gate, 24)} offset=${offset}px: halfW ${fixed(hw)} vs ref ${fixed(refHw)}, ` +
+          `period ${fixed(motif)} px, duty share ${fixed(share, 3)} (declared ${fixed(minShare, 3)}..${fixed(maxShare, 3)}; footprint share ${fixed(expectedShare, 3)})`,
       )
       if (!(share >= minShare && share <= maxShare)) {
         fail(
           `${gate}: tipAcrossDuty share ${fixed(share, 3)} is outside the declared ` +
-            `${fixed(minShare, 3)}..${fixed(maxShare, 3)} (~1/${offset} of the reference) — ` +
-            'the dry remainder is not reading as 1/N coverage',
+            `${fixed(minShare, 3)}..${fixed(maxShare, 3)} (~2 x hw / offset of the reference) — ` +
+            'the dry remainder is not reading as a footprint-per-pitch duty',
         )
       }
     }
@@ -916,7 +920,7 @@ if (offsetRef === null) {
     if (!(delta <= OFFSET_PERIOD_TOLERANCE * motif)) {
       fail(
         `${gate}: topPeakLagPx ${topLag} is outside +/-${OFFSET_PERIOD_TOLERANCE * 100} % of ` +
-          `N x 2 x tipHalfWidthPx (N=${offset}) ${fixed(motif)} px — the chip period must read at the offset's own spacing`,
+          `the offset pitch (${offset} px) ${fixed(motif)} px — the impression period must read at the offset's own spacing`,
       )
     }
   }

@@ -272,45 +272,40 @@ describe('the bristle-solid preset keeps its pressure-free footprint (261206-q3u
 })
 
 // ---------------------------------------------------------------------------
-// 6. quick 261213-tpo: the offset sampler keeps the one-motif law
+// 6. quick 261213-tpo rev 2: the offset sampler stamps whole footprints
 // ---------------------------------------------------------------------------
 
-describe('the offset sampler keeps the one-motif law (261213-tpo)', () => {
-  // The offset lines live in the NON-study arm, so the body slice must run to
-  // its final return — the study arm's `return smoothstep(uTipAlphaLo, …)`
-  // comes FIRST in the text and would end the slice before the period law.
-  const NON_STUDY_END = 'return smoothstep(th, th + 0.5, t2);'
+describe('the offset sampler stamps whole footprints (261213-tpo rev 2)', () => {
+  const MASK_END = 'return smoothstep(th, th + 0.5, t2);'
 
-  it('draws the non-study tip phase-free — the period law only', () => {
-    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, NON_STUDY_END)
-    // Same path / size / direction ⇒ same motif at any offset: no seeded
-    // phase, no per-dab hash — the offset sampler is a function of the
-    // cumulative arc alone.
+  it('stamps the WHOLE tip in the dab frame — no arc slice, no chip window', () => {
+    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, MASK_END)
+    // The reference dab-space law (aspect squash, uAxis frame) through tipTap,
+    // so Tip blur still pre-filters the chip: one footprint-sized impression
+    // per dab the ENGINE schedules. The UAT that shaped rev 2 showed the old
+    // arc window painting the chip's "SUG"/"EMPTY" halves split along a
+    // stroke instead of whole stamps with paper between.
+    expectContains(surface, 'vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;')
+    expectContains(surface, 'q.y /= max(uTipAspect, 1e-3);')
+    expectContains(surface, 'float t = tipTap(0.5 + q.x * 0.5, u, vec2(0.0));')
+    // No stroke-arc mapping, no study arm, no period math in the shader —
+    // the engine's dab schedule owns the spacing (engineTipOffset.test.ts).
+    expectNotContains(surface, 'uAlongPx')
+    expectNotContains(surface, 'uTipAlongStretch')
+    expectNotContains(surface, 'uTipStudyRibbon')
+    expectNotContains(surface, 'uTipOffset')
+    // Same path / size / direction ⇒ same motif at any offset: no per-dab
+    // phase draws and no per-dab hash in the sampler.
     expectNotContains(surface, 'uDisplaceSeed')
-    expectNotContains(surface, 'hash21(')
-    expectNotContains(surface, 'Math.random')
-    expectContains(surface, 'float uCycle = fract((alongPx / hw) * 0.5 / uTipOffset);')
+    expectNotContains(surface, 'textureLod(uTip')
   })
 
-  it('maps the whole chip ONCE per period — the motif is never stretched', () => {
-    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, NON_STUDY_END)
-    // Inside a cycle only uCycle ∈ [0, 1/N) paints; the rest returns zero
-    // coverage (the dry remainder between impressions). u walks the mask
-    // once over the painted share, so one impression = one full motif.
-    expectContains(surface, 'if (uTipOffset > 1.5 && uCycle > 1.0 / uTipOffset) return 0.0;')
-    expectContains(surface, 'float u = uCycle * uTipOffset + 0.5;')
-    // Stamp mode is the same whole-chip map in the dab frame — one
-    // impression per stroke, one motif.
-    expectContains(surface, 'float ts = tipTap(0.5 + q.x * 0.5, 0.5 - q.y * 0.5, vec2(0.0));')
-    expectContains(surface, 'return smoothstep(thStamp, thStamp + 0.5, ts);')
-  })
-
-  it('keeps the study crops on the shipped sampler at any offset', () => {
-    // The alongStretch study mapping is shared with the shipped surface
-    // gather byte-for-byte (pinned in surfaceLaw.test.ts); here the LOD-0
-    // porous read itself must survive in the offset variant.
-    const surface = tipMaskBody(BRISTLE_GATHER_SURFACE_OFFSET, NON_STUDY_END)
-    expectContains(surface, 'float along = (alongPx / hw) / max(uTipAlongStretch, 1e-3);')
-    expectContains(surface, 'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;')
+  it('keeps the shipped surface gather’s study and non-study arms verbatim', () => {
+    const shipped = tipMaskBody(BRISTLE_GATHER_SURFACE, MASK_END)
+    expectContains(shipped, 'float u = along * 0.5 + 0.5;')
+    expectContains(shipped, 'float u = (alongPx / hw) * 0.5 + 0.5;')
+    expectContains(shipped, 'float t = textureLod(uTip, vec2(v, 1.0 - fract(u)), 0.0).r;')
+    // The whole-tip dab-frame read exists ONLY in the offset permutation.
+    expectNotContains(shipped, 'tipTap(0.5 + q.x * 0.5, u, vec2(0.0));')
   })
 })

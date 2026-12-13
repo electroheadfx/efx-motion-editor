@@ -53,6 +53,7 @@ import {
   listRegisteredMaskIds,
   mediumById,
   resolveMask,
+  TIP_OFFSET_MAX,
   type MediumId,
   type MediumParamKey,
   type SolidTuning,
@@ -309,21 +310,70 @@ export const aquarelleSelectedMediumId = signal<MediumId | null>(INITIAL_MEDIUM_
 export const aquarelleSolidTuning = signal<SolidTuning>({ ...DEFAULT_SOLID_TUNING });
 
 /**
- * quick 261213-tpo: the tip offset — a SETTING of the active brush RESPONSE
- * (like `aquarelleSelectedTextureId`), session-only. 0 stamps once (the whole
- * stroke is one impression), 1 is the shipped single tip, 2..16 repeat one
- * chip cycle every `offset` footprint diameters with a dry remainder. The
+ * quick 261213-tpo rev 3: the tip offset — a SETTING of the active brush
+ * RESPONSE (like `aquarelleSelectedTextureId`), session-only. 0 stamps once
+ * (the whole stroke is one impression), 1 is the shipped tip stream, and
+ * N > 1 stamps one whole-footprint impression per N DOCUMENT PIXELS of
+ * travel (the Studio slider's ceiling is the working canvas extent). The
  * record gate writes it only for surface bristle responses at value !== 1.
  */
 export const aquarelleTipOffset = signal<number>(1);
 
-/** The ONE tip-offset setter: integer 0..16 (trunc; non-finite → 1), compare-then-write. */
+/**
+ * quick 261213-tpo rev 5 (artist's UI ruling): the three tip-spacing MODES
+ * the Paint tab's first row exposes — Projection (0: one impression per
+ * stroke), Brush (1: the shipped tip stream Sampling works on, the default
+ * until the response says otherwise) and Spray (a stepped pitch). The mode is
+ * a session-only, per-response label beside `aquarelleTipOffset`; the
+ * RECORDED value stays the ONE number (`0 / 1 / step`), so records, replay
+ * and the bake never see the mode.
+ */
+export type AquarelleTipOffsetMode = 'projection' | 'brush' | 'spray';
+export const aquarelleTipOffsetMode = signal<AquarelleTipOffsetMode>('brush');
+/** The Spray mode's pitch in document px (min 1, per response). */
+export const aquarelleTipOffsetStep = signal<number>(1);
+
+/** The effective recorded value the mode projections write. */
+function effectiveTipOffset(): number {
+  const mode = aquarelleTipOffsetMode.value;
+  if (mode === 'projection') return 0;
+  if (mode === 'brush') return 1;
+  return aquarelleTipOffsetStep.value;
+}
+
+/** The Paint tab's mode picker: Projection writes 0, Brush 1, Spray its step. */
+export function setAquarelleTipOffsetMode(mode: AquarelleTipOffsetMode): void {
+  if (aquarelleTipOffsetMode.value !== mode) aquarelleTipOffsetMode.value = mode;
+  setAquarelleTipOffset(effectiveTipOffset());
+}
+
+/** The Spray slider: integer 1..TIP_OFFSET_MAX, compare-then-write. */
+export function setAquarelleTipOffsetStep(value: number): void {
+  const resolved = !Number.isFinite(value)
+    ? 1
+    : Math.max(1, Math.min(TIP_OFFSET_MAX, Math.trunc(value)));
+  if (aquarelleTipOffsetStep.value !== resolved) aquarelleTipOffsetStep.value = resolved;
+  if (aquarelleTipOffsetMode.value === 'spray') setAquarelleTipOffset(resolved);
+}
+
+/** The ONE tip-offset setter: integer 0..TIP_OFFSET_MAX (trunc; non-finite → 1), compare-then-write. */
 export function setAquarelleTipOffset(value: number): void {
   const resolved = !Number.isFinite(value)
     ? 1
-    : Math.max(0, Math.min(16, Math.trunc(value)));
+    : Math.max(0, Math.min(TIP_OFFSET_MAX, Math.trunc(value)));
   if (aquarelleTipOffset.value === resolved) return;
   aquarelleTipOffset.value = resolved;
+}
+
+/** Restore a remembered (mode, step, value) triple in one compare-then-write. */
+function restoreTipOffsetState(
+  tipOffset: number,
+  tipMode: AquarelleTipOffsetMode,
+  tipStep: number,
+): void {
+  if (aquarelleTipOffsetMode.value !== tipMode) aquarelleTipOffsetMode.value = tipMode;
+  if (aquarelleTipOffsetStep.value !== tipStep) aquarelleTipOffsetStep.value = tipStep;
+  setAquarelleTipOffset(tipOffset);
 }
 
 /**
@@ -617,6 +667,22 @@ export function setAquarelleWorkingHeight(value: number): void {
 }
 
 /**
+ * quick 261213-tpo (UAT follow-up): the working render WIDTH beside the
+ * height — the Paint tab's Tip offset row caps its slider at the canvas
+ * extent, so an offset can span the sheet (1080p reads as 0..1920). 1920
+ * keeps the default row sensible before the canvas has a size; the Studio
+ * reports the real one from the same working-size calculation as the height.
+ */
+export const aquarelleWorkingWidth = signal<number>(1920);
+
+/** Compare-then-write; a non-positive width is never a valid sheet. */
+export function setAquarelleWorkingWidth(value: number): void {
+  if (!Number.isFinite(value) || value <= 0) return;
+  if (aquarelleWorkingWidth.value === value) return;
+  aquarelleWorkingWidth.value = value;
+}
+
+/**
  * quick 261116-inu / Task 8: THE shared selector — the canonical the ACTIVE
  * tool paints or erases with. Every consumer (`applyLiveConfig`, the cursor
  * ring, `snapshotAquarelleRecord`) reads this one function; no caller
@@ -770,6 +836,10 @@ export interface AquarelleResponseMemoryEntry {
   readonly textureId: string | null;
   /** quick 261213-tpo: the response's own tip offset (1 = shipped default). */
   readonly tipOffset: number;
+  /** quick 261213-tpo rev 4: the mode picker and the Offset pitch ride the
+   *  same per-response memory, so a mode round-trip never loses the step. */
+  readonly tipMode: AquarelleTipOffsetMode;
+  readonly tipStep: number;
 }
 
 /**
@@ -787,6 +857,9 @@ export interface AquarelleToolMemoryEntry {
   readonly textureId: string | null;
   /** quick 261213-tpo: the tool's own tip offset (1 = shipped default). */
   readonly tipOffset: number;
+  /** quick 261213-tpo rev 4: the mode picker + Offset pitch state. */
+  readonly tipMode: AquarelleTipOffsetMode;
+  readonly tipStep: number;
 }
 
 /**
@@ -852,6 +925,8 @@ function captureAquarelleResponseEntry(): AquarelleResponseMemoryEntry {
     toolOverrides: { ...aquarelleToolOverrides.value },
     textureId: aquarelleSelectedTextureId.value,
     tipOffset: aquarelleTipOffset.value,
+    tipMode: aquarelleTipOffsetMode.value,
+    tipStep: aquarelleTipOffsetStep.value,
   };
 }
 
@@ -865,6 +940,8 @@ function aquarelleResponseEntryEqual(
     && overridesEqual(existing.toolOverrides, next.toolOverrides)
     && existing.textureId === next.textureId
     && existing.tipOffset === next.tipOffset
+    && existing.tipMode === next.tipMode
+    && existing.tipStep === next.tipStep
   );
 }
 
@@ -880,7 +957,7 @@ function restoreAquarelleResponseMemoryEntry(entry: AquarelleResponseMemoryEntry
   restoreAquarelleParams(entry.params);
   restoreAquarelleToolOverrides(entry.toolOverrides);
   restoreAquarelleTextureId(entry.textureId);
-  setAquarelleTipOffset(entry.tipOffset);
+  restoreTipOffsetState(entry.tipOffset, entry.tipMode, entry.tipStep);
 }
 
 function clearActiveSavedResponse(): void {
@@ -918,6 +995,8 @@ function aquarelleToolMemoryEqual(
     && overridesEqual(existing.toolOverrides, next.toolOverrides)
     && existing.textureId === next.textureId
     && existing.tipOffset === next.tipOffset
+    && existing.tipMode === next.tipMode
+    && existing.tipStep === next.tipStep
   );
 }
 
@@ -931,6 +1010,8 @@ function captureAquarelleToolMemory(tool: AquarelleTool): void {
     toolOverrides: { ...aquarelleToolOverrides.value },
     textureId: aquarelleSelectedTextureId.value,
     tipOffset: aquarelleTipOffset.value,
+    tipMode: aquarelleTipOffsetMode.value,
+    tipStep: aquarelleTipOffsetStep.value,
   };
   const memory = aquarelleToolSessionMemory.value;
   if (aquarelleToolMemoryEqual(memory[tool], entry)) return;
@@ -964,7 +1045,7 @@ function restoreAquarelleToolMemory(tool: AquarelleTool): void {
   restoreAquarelleParams(entry.params);
   restoreAquarelleToolOverrides(entry.toolOverrides);
   restoreAquarelleTextureId(entry.textureId);
-  setAquarelleTipOffset(entry.tipOffset);
+  restoreTipOffsetState(entry.tipOffset, entry.tipMode, entry.tipStep);
 }
 
 /**

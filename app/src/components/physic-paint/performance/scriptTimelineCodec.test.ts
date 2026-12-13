@@ -1511,15 +1511,17 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
 // quick 261213-tpo — AQTL v7: the tipOffset marker.
 //
 //  `tipOffset` is a RENDER-INPUT value (absent = the shipped 1, present must
-//  be an integer 0..16) recorded for surface bristle responses at a value
-//  other than 1. v6 is the marker-less predecessor, so v7 writes one u8
-//  presence byte plus one u8 value byte per marked stroke AFTER the
+//  be an integer 0..TIP_OFFSET_MAX) recorded for surface bristle responses at
+//  a value other than 1. v6 is the marker-less predecessor, so v7 writes one
+//  u8 presence byte plus one u16 value per marked stroke AFTER the
 //  tip-anchored presence byte and BEFORE pointCount, and reads v3-v7 bodies.
+//  (UAT follow-up: the value widened from u8 to u16 so the Studio row can
+//  scale the offset with the canvas — 1080p reads as 0..1920.)
 // ---------------------------------------------------------------------------
 
 describe('AQTL v7 tipOffset marker (quick 261213-tpo)', () => {
   // No anchors, no texture: hidden 76, tip-anchored 77, tipOffset presence
-  // 78, value 79.
+  // 78, value 79..80 (u16 LE); pointCount then starts at 81.
   const TIP_OFFSET_PRESENCE = 78;
   const TIP_OFFSET_VALUE = 79;
 
@@ -1541,13 +1543,16 @@ describe('AQTL v7 tipOffset marker (quick 261213-tpo)', () => {
     expect(asStroke(decoded[1]!).engine.tipOffset).toBe(0);
     expect(asStroke(decoded[2]!).engine.tipOffset).toBe(4);
 
-    // Absent costs the one presence byte; present costs presence + value.
+    // Absent costs the one presence byte; present costs presence + u16 value.
     const plainBytes = encodeScriptTimelineBinary([plain]);
     const stampedBytes = encodeScriptTimelineBinary([stamped]);
     expect(plainBytes[TIP_OFFSET_PRESENCE]).toBe(0);
     expect(stampedBytes[TIP_OFFSET_PRESENCE]).toBe(1);
     expect(stampedBytes[TIP_OFFSET_VALUE]).toBe(0);
-    expect(stampedBytes.byteLength).toBe(plainBytes.byteLength + 1);
+    expect(stampedBytes[TIP_OFFSET_VALUE + 1]).toBe(0);
+    // The absent stroke already pays the one presence byte; the marked one
+    // adds the u16 value on top of it (+2).
+    expect(stampedBytes.byteLength).toBe(plainBytes.byteLength + 2);
 
     // A save after a load is faithful byte-for-byte.
     expect(encodeScriptTimelineBinary(decoded)).toEqual(
@@ -1556,7 +1561,7 @@ describe('AQTL v7 tipOffset marker (quick 261213-tpo)', () => {
   });
 
   it('refuses a non-integer or out-of-range tipOffset on encode', () => {
-    for (const bad of [1.5, -1, 17, '2', Number.NaN] as const) {
+    for (const bad of [1.5, -1, 0x10000, '2', Number.NaN] as const) {
       const stroke = minimalStroke();
       (stroke.engine as { tipOffset?: unknown }).tipOffset = bad;
       expect(
@@ -1573,10 +1578,18 @@ describe('AQTL v7 tipOffset marker (quick 261213-tpo)', () => {
     expect(expectedCode(() => decodeScriptTimelineBinary(bytes))).toBe('invalid-value');
   });
 
-  it('refuses a present value above the 0..16 domain', () => {
-    const bytes = encodeScriptTimelineBinary([offsetMinimalStroke(2)]);
-    bytes[TIP_OFFSET_VALUE] = 17;
-    expect(expectedCode(() => decodeScriptTimelineBinary(bytes))).toBe('invalid-value');
+  it('round-trips a canvas-scale value in the u16 slot', () => {
+    // 1920 = the 1080p canvas width, the Studio row's ceiling there.
+    const bytes = encodeScriptTimelineBinary([offsetMinimalStroke(1920)]);
+    expect(bytes[TIP_OFFSET_VALUE]).toBe(1920 & 0xff);
+    expect(bytes[TIP_OFFSET_VALUE + 1]).toBe(1920 >> 8);
+    const [decoded] = decodeScriptTimelineBinary(bytes);
+    expect(asStroke(decoded!).engine.tipOffset).toBe(1920);
+    // The top of the recorded domain is representable too.
+    const [top] = decodeScriptTimelineBinary(
+      encodeScriptTimelineBinary([offsetMinimalStroke(0xffff)]),
+    );
+    expect(asStroke(top!).engine.tipOffset).toBe(0xffff);
   });
 });
 

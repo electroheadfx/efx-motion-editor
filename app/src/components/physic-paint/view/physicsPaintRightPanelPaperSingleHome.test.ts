@@ -472,9 +472,10 @@ describe('64-09 / 2026-12-07 Light tab', () => {
       );
       expect(body, 'the panel never reads the session mirror').not.toContain('aquarelleSolidTuning');
       expect(body, 'the panel never writes the session mirror').not.toContain('setAquarelleSolidTuning');
-      // The Tip offset row stays signal-driven — it is a brush setting, never
-      // a SolidTuning field (L3/L5).
-      expect(body, 'the Tip offset row keeps its own signal').toContain('aquarelleTipOffset.value');
+      // The Tip offset row MOVED to the Paint tool tab (quick 261213-tpo UAT
+      // follow-up): it is a brush setting, never a SolidTuning field (L3/L5),
+      // and it no longer rides this Settings-sheet panel.
+      expect(body, 'the moved Tip offset row leaves the Medium panel').not.toContain('aquarelleTipOffset');
     });
 
     it('threads the tuning trio through the Settings tab, both sheets and the detached Light tab', () => {

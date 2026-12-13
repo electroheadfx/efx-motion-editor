@@ -62,6 +62,7 @@ export {
   isTexturedBristleResponse,
   normalizeTipOffset,
   strokeTipData,
+  TIP_OFFSET_MAX,
 } from './brushBridge'
 export type { BrushMultiplierOverrides, BrushStrokeOptions } from './brushBridge'
 export { pigmentFromHex, hexToRgb, rgbToHex } from './spectral'

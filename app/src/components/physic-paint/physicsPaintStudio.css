@@ -656,6 +656,35 @@ button.destructive {
   box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16), 0 0 0 1px rgba(45, 91, 227, 0.35);
 }
 
+/* quick 261213-tpo rev 5 (artist's UI ruling): the Paint tab's tip-spacing
+   switch is a GROUP band on the full sidebar width, its three buttons equal
+   thirds of the inner width; the selected button reads orange (the
+   tool-rail selected convention), not the shared blue. */
+.physics-paint-tip-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid #5a5e63;
+  border-radius: 8px;
+  background: #343638;
+}
+
+.physics-paint-tip-mode-group .physics-paint-segmented-button {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.physics-paint-tip-mode-group .physics-paint-segmented-button.active {
+  border-color: #fbbf24;
+  background: #f59e0b;
+  color: #241a05;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
 /* 261029: tool-rail buttons read blue on hover and orange when selected.
    Scoped to the rail so the top bar keeps its grey hover / blue active. */
 .physics-paint-tool-rail .physics-paint-icon-button:hover:not(:disabled):not(.active) {

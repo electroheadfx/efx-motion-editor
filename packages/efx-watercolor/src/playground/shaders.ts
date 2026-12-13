@@ -1422,48 +1422,36 @@ uniform float uTipCornerBand; // the dissolve's reach from each along end, fract
     '  float th = uRough * 0.45;',
     () => `${TIP_CORNER_FADE_BODY}  float th = uRough * 0.45;`,
   );
-  // quick 261213-tpo: the TIP OFFSET sampler. Built from the SAME shipped
-  // STUDY_TIP_MASK text with exactly two edits, so every other line (and the
-  // study arm, alongStretch mapping included) is byte-identical:
-  //   1. a STAMP branch ahead of the study gate — offset 0 paints ONE
-  //      impression per stroke, sampled in the DAB frame (the reference
-  //      dab-space law: aspect squash, uAxis frame, roughness re-threshold)
-  //      through tipTap, so Tip blur still pre-filters the chip;
-  //   2. the non-study arm's arc mapping becomes the period law — one chip
-  //      cycle spans uTipOffset x 2 x hw, the mask maps once across the first
-  //      2 x hw of each period and the remainder reads dry. The chip is never
-  //      stretched. At offset 1 the mapping collapses to the shipped
-  //      expression by fract identity, and the ENGINE never compiles this
-  //      permutation at 1 (gatherProgram), so shipped bytes never see it.
-  const TIP_OFFSET_UNIFORMS = `uniform float uTipOffset; // quick 261213-tpo: tip period in chip half-widths (0 = stamp mode, absent = 1)
-`;
-  const STUDY_TIP_MASK_OFFSET = `${TIP_OFFSET_UNIFORMS}${STUDY_TIP_MASK}`
-    .replace(
-      '  p.x *= uSheetAspect;\n  if (uTipStudyRibbon > 0.5) {',
-      () => `  p.x *= uSheetAspect;
-  if (uTipOffset < 0.5) {
-    // quick 261213-tpo STAMP MODE: the single first-contact impression,
-    // sampled in the DAB frame exactly like the reference dab-space law
-    // (aspect squash, uAxis frame), routed through tipTap so Tip blur
-    // pre-filters the chip; no Sampling, no Motion taps, no jitter.
-    vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
-    q.y /= max(uTipAspect, 1e-3);
-    float ts = tipTap(0.5 + q.x * 0.5, 0.5 - q.y * 0.5, vec2(0.0));
-    float thStamp = uRough * 0.45;
-    return smoothstep(thStamp, thStamp + 0.5, ts);
-  }
-  if (uTipStudyRibbon > 0.5) {`,
-    )
-    .replace(
-      '  float u = (alongPx / hw) * 0.5 + 0.5;',
-      () => `  // quick 261213-tpo: ONE chip cycle per uTipOffset x 2 x hw of travel;
-  // the mask maps once across the first 2 x hw of each period and the dry
-  // remainder stamps nothing. Integer offsets 2..16 take the gate; offset 1
-  // is the shipped expression (never compiled here).
-  float uCycle = fract((alongPx / hw) * 0.5 / uTipOffset);
-  if (uTipOffset > 1.5 && uCycle > 1.0 / uTipOffset) return 0.0;
-  float u = uCycle * uTipOffset + 0.5;`,
-    );
+  // quick 261213-tpo (UAT follow-up rev 2): the TIP OFFSET sampler. The
+  // ENGINE schedules the offset dabs (L1: one first-contact impression at
+  // offset 0; one dab per tipOffset x 2 x hw of travel above 1 — the dry
+  // remainder of a period is simply no dab), so this permutation has exactly
+  // ONE job: the IMPRESSION. Every surviving dab stamps the WHOLE tip in the
+  // DAB frame (the reference dab-space law: aspect squash, uAxis frame, the
+  // roughness re-threshold) through tipTap, so Tip blur still pre-filters the
+  // chip. A footprint-sized impression — never a stretched chip, never a
+  // stroke-arc slice. The UAT report that shaped this rev: the arc window
+  // painted the chip's "SUG"/"EMPTY" halves split along a stroke instead of
+  // whole footprint stamps with paper between, which is what "impressions
+  // spaced N x the diameter" means to the artist. The mask is identical for
+  // offset 0 and offset 2..N; the engine never compiles these bytes at the
+  // shipped offset 1.
+  const STUDY_TIP_MASK_OFFSET = STUDY_TIP_MASK.replace(
+    STUDY_TIP_MASK_PATTERN,
+    `float tipMask(vec2 uv){
+  vec2 p = uv - uPoint;
+  p.x *= uSheetAspect;
+  // The WHOLE tip, dab frame: one footprint-sized impression per offset dab.
+  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+  q.y /= max(uTipAspect, 1e-3);
+  // The footprint's own along coordinate, for the corner fade's end-dissolve.
+  float u = 0.5 - q.y * 0.5;
+  float t = tipTap(0.5 + q.x * 0.5, u, vec2(0.0));
+  float t2 = t;
+  float th = uRough * 0.45;
+  return smoothstep(th, th + 0.5, t2);
+}`,
+  );
   const STUDY_TIP_MASK_OFFSET_CORNER = `${TIP_CORNER_FADE_UNIFORMS}${STUDY_TIP_MASK_OFFSET}`.replace(
     '  float th = uRough * 0.45;',
     () => `${TIP_CORNER_FADE_BODY}  float th = uRough * 0.45;`,

@@ -946,6 +946,14 @@ export class WatercolorEngine {
   private markerContent = false;
   private bristlePrev: { x: number; y: number; along: number } | null = null;
   /**
+   * quick 261213-tpo (UAT follow-up rev 2): the offset dab SCHEDULE's
+   * per-stroke state — the stroke the accumulator belongs to and the travel
+   * (px) banked since the last stamped dab. Infinity lets the stroke's first
+   * dab through; see `tipOffsetDabAllowed`.
+   */
+  private tipOffsetStroke: Stroke | null = null;
+  private tipOffsetAccumPx = Number.POSITIVE_INFINITY;
+  /**
    * 261126-rov: the per-stroke displacement seed. Derived from the recorded
    * bristle set (the first two bristles' seeds) so no extra RNG draw shifts
    * the determinism contract; a re-bake replays the same field.
@@ -4437,6 +4445,13 @@ export class WatercolorEngine {
           if (bristle) {
             const t = this.bristleTravel(dx, dy, dr);
             alongPx = t.alongPx;
+            // quick 261213-tpo (UAT follow-up rev 3): the offset DAB
+            // SCHEDULE — one whole-footprint impression per `tipOffset`
+            // document px of travel. A dab inside the dry remainder paints
+            // nothing, carrier included (the reservoir must not sample a dab
+            // that leaves no mark); the gather itself only stamps the whole
+            // tip, so the spacing lives here, not in the shader.
+            if (!this.tipOffsetDabAllowed(s, t.travelPx)) return;
             this.carrierPass(dx, dy, dr, angle, t.travel, t.travelPx, t.alongPx, contactPr);
           }
           // spec 06: the cover pass draws here, before this dab's deposit.
@@ -4989,6 +5004,35 @@ export class WatercolorEngine {
    * px): `landed` was 1 on the very first dab and it over-depleted and
    * over-picked-up before it had moved.
    */
+  /**
+   * quick 261213-tpo (UAT follow-up rev 3): the offset dab schedule. The
+   * stroke's first dab always stamps (a click makes one impression) and each
+   * stamped dab resets the accumulator; a later dab stamps only after the
+   * stroke has travelled `tipOffset` DOCUMENT PIXELS since the last stamp —
+   * so the impressions keep their footprint size, the pitch is the artist's
+   * number, and paper shows between them. Document px is the unit the artist
+   * asked for ("at 1080p the max can be 1920"): the Studio slider's ceiling
+   * is the working canvas extent, so 1 ≈ every dab (the shipped stream), a
+   * few hundred reads as visible spacing, and the canvas width is one
+   * impression per screen. Every shipped path is untouched: offset 1 and
+   * every non-surface response return true without reading the accumulator.
+   * `travelPx` is this dab's own travel since the previous emitted dab
+   * (bristleTravel), so several sub-dabs of one stamp still bank the real
+   * distance.
+   */
+  private tipOffsetDabAllowed(s: Stroke, travelPx: number): boolean {
+    const offset = this.brush.tipOffset ?? 1;
+    if (offset <= 1 || !isSurfaceBristleResponse(this.brush)) return true;
+    if (this.tipOffsetStroke !== s) {
+      this.tipOffsetStroke = s;
+      this.tipOffsetAccumPx = Number.POSITIVE_INFINITY;
+    }
+    this.tipOffsetAccumPx += travelPx;
+    if (this.tipOffsetAccumPx < offset) return false;
+    this.tipOffsetAccumPx = 0;
+    return true;
+  }
+
   private bristleTravel(x: number, y: number, r: number): { travel: number; travelPx: number; alongPx: number } {
     const prev = this.bristlePrev;
     if (prev === null) {
@@ -5205,10 +5249,12 @@ export class WatercolorEngine {
     // non-surface callers (Pen 1B included) and for the permutation source
     // pins; no surface bristle response reaches it.
     if (isSurfaceBristleResponse(this.brush)) {
-      // quick 261213-tpo: a stroke whose recorded tip offset is not the
-      // shipped 1 draws the OFFSET permutation (stamp branch at 0, period
-      // mapping above 1) — corner variant when a corner-adopted dab carries
-      // the seal's dose. An offset-1 brush can never reach these bytes.
+      // quick 261213-tpo (UAT follow-up rev 2): a stroke whose recorded tip
+      // offset is not the shipped 1 draws the OFFSET permutation — the
+      // whole-tip dab-frame impression the ENGINE's dab schedule repeats
+      // every offset x 2 x hw of travel (offset 0 = the single first-contact
+      // dab) — corner variant when a corner-adopted dab carries the seal's
+      // dose. An offset-1 brush can never reach these bytes.
       if ((this.brush.tipOffset ?? 1) !== 1) {
         if (this.tipCornerFade > 0) {
           this.warmOffsetCornerSurfaceGather();
@@ -5313,15 +5359,16 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uDryCapFloor!, BRISTLE_DRY_CAP_FLOOR);
     gl.uniform1f(p.u.uDryCapFull!, BRISTLE_DRY_CAP_FULL);
     gl.uniform1f(p.u.uAlongPx!, alongPx);
-    // quick 261213-tpo (stamp mode, offset 0): the stroke's ONE impression IS
-    // the whole stroke, but §5.4's landing ramp staggers every bristle in over
-    // the first brush widths of TRAVEL — at the first contact's zero distance
+    // quick 261213-tpo (offset dabs — stamp mode AND rev 2's spaced
+    // impressions): §5.4's landing ramp staggers every bristle in over the
+    // first brush widths of TRAVEL, so at the first contact's zero distance
     // `landed` is 0 for every bristle and the dab deposits nothing (a moving
-    // line hides its own first dab under the dabs ahead; a stamp has none).
-    // The stamp binds a landed distance — 1.35 half-widths clears the 1.184
-    // maximum landing ramp — while `uAlongPx` keeps the true path. Every
-    // non-stamp gather binds the shipped `alongPx` unchanged.
-    const stampDistPx = (this.brush.tipOffset ?? 1) === 0
+    // line hides its own first dab under the dabs ahead; a stamp — and a
+    // spaced stroke, whose next impression is a full period away — has
+    // none). Every offset gather binds a landed distance — 1.35 half-widths
+    // clears the 1.184 maximum landing ramp — while `uAlongPx` keeps the
+    // true path. The shipped offset 1 binds `alongPx` unchanged.
+    const stampDistPx = (this.brush.tipOffset ?? 1) !== 1
       ? Math.max(alongPx, r * this.dh * 1.35)
       : alongPx;
     gl.uniform1f(p.u.uStrokeDistPx!, stampDistPx);
@@ -5352,10 +5399,9 @@ export class WatercolorEngine {
     // the texture), so every existing stroke keeps the shipped dab-space law.
     // Not part of `brushTipCacheKey`: the tip bytes never change.
     gl.uniform1f(p.u.uTipStrokeAnchored!, this.brush.tipStrokeAnchored ? 1 : 0);
-    // quick 261213-tpo: the tip offset period (0 = stamp mode, 1 = shipped,
-    // 2..16 = spaced periods). Declared by the offset permutations alone —
-    // every other program leaves the location null, which the setter ignores.
-    gl.uniform1f(p.u.uTipOffset!, this.brush.tipOffset ?? 1);
+    // quick 261213-tpo (UAT follow-up rev 2): the tip offset is an ENGINE
+    // dab-schedule law — the offset permutations stamp the whole tip and
+    // carry no period uniform; nothing shader-side reads `tipOffset`.
     gl.uniform1f(p.u.uTipAlongStretch!, this.solidTuning.alongStretch);
     // 2026-12-07: the Render tab's live sampler rows. 2026-12-08: Blur
     // PRE-FILTERS the tip mask (mip LOD bias — the artist's definition, not a

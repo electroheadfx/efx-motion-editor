@@ -24,11 +24,9 @@ import {
   MULTIPLIER_MIN,
   aquarelleParams,
   aquarelleSelectedTipId,
-  aquarelleTipOffset,
   aquarelleToolOverrides,
   effectiveMultiplierValue,
   setAquarelleMultiplier,
-  setAquarelleTipOffset,
 } from './aquarelleRecordState';
 import type { AquarelleToolOverrides } from '@efxlab/efx-watercolor/brushes';
 import { commitAquarelleSelectionMultiplier } from './aquarellePaintControls';
@@ -82,30 +80,6 @@ function MultiplierSlider(props: {
   );
 }
 
-/**
- * quick 261213-tpo (L5): the tip offset row — full width beside the
- * multipliers. It is a response SETTING read from the session signal, never
- * a multiplier: 0 stamps once, 1 is the shipped tip, 2..16 repeat one chip
- * cycle per offset diameters. Never in the Render tab.
- */
-function TipOffsetRow() {
-  const value = aquarelleTipOffset.value;
-  return (
-    <div class="physics-paint-option-row" data-testid="tip-offset-row">
-      <SliderStepper studioBar
-        label="Tip offset"
-        value={value}
-        onChange={setAquarelleTipOffset}
-        step={1}
-        min={0}
-        max={16}
-        precision={0}
-        ariaLabel="Tip offset"
-      />
-    </div>
-  );
-}
-
 export function BrushResponsePanel() {
   // Narrow signal reads (efx-preact-reactivity rule 5).
   const params = aquarelleParams.value;
@@ -152,7 +126,6 @@ export function BrushResponsePanel() {
               />
             );
           })}
-          <TipOffsetRow />
         </Fragment>
       )}
     </div>

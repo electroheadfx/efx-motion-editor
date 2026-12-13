@@ -31,6 +31,8 @@ import {
   type AquarelleStrokePayload,
 } from './toStudioStroke'
 import { isAquarelleCurveMode, normaliseAquarelleAnchors } from './vectorPath'
+// quick 261213-tpo (UAT follow-up): the ONE recorded domain of the tip offset.
+import { TIP_OFFSET_MAX } from '../playground/brushBridge'
 
 /** Script payload schema version (P5 / DATA-01 — unknown refuses). */
 export const AQUARELLE_SCHEMA_VERSION = 1
@@ -141,13 +143,14 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   const tipStrokeAnchored = engine['tipStrokeAnchored']
   if (tipStrokeAnchored !== undefined && tipStrokeAnchored !== true) return false
   // quick 261213-tpo: the tip offset is a render input; absent means the
-  // shipped 1, a present value must be an integer 0..16 (the brushBridge
-  // normaliser's domain). The saved-Roto-script schema runs the same
-  // present-rule at its own boundary.
+  // shipped 1, a present value must be an integer 0..TIP_OFFSET_MAX (the
+  // brushBridge normaliser's domain; u16 since the UAT follow-up that lets
+  // the row scale with the canvas). The saved-Roto-script schema runs the
+  // same present-rule at its own boundary.
   const tipOffset = engine['tipOffset']
   if (
     tipOffset !== undefined &&
-    (typeof tipOffset !== 'number' || !Number.isInteger(tipOffset) || tipOffset < 0 || tipOffset > 16)
+    (typeof tipOffset !== 'number' || !Number.isInteger(tipOffset) || tipOffset < 0 || tipOffset > TIP_OFFSET_MAX)
   ) {
     return false
   }

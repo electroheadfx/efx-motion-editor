@@ -277,6 +277,7 @@ import {
   setAquarelleScriptRecordingEnabled,
   setAquarelleStrokeDiffusionFrames,
   setAquarelleWorkingHeight,
+  setAquarelleWorkingWidth,
 } from './view/aquarelleRecordState';
 import { recoverAquarelleDurableBase } from './roto/aquarelleBaseRecovery';
 // 261031-qps (Quick B): the ONE durable-base authority every script path
@@ -1885,7 +1886,8 @@ export function PhysicsPaintStudio() {
   // loops.
   useEffect(() => {
     setAquarelleWorkingHeight(canvasHeight);
-  }, [canvasHeight]);
+    setAquarelleWorkingWidth(canvasWidth);
+  }, [canvasHeight, canvasWidth]);
   const paperTextureScale = canvasWidth / projectCanvasWidth;
   const canvasKey = `${canvasWidth}x${canvasHeight}`;
   const { canvasMounted, setCanvasMounted } = usePhysicsPaintEngineLifecycle({

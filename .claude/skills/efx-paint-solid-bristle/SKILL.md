@@ -1,6 +1,6 @@
 ---
 name: efx-paint-solid-bristle
-description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the Tip offset law (quick 261213-tpo: a recorded per-response brush setting 0..16 — offset 0 = stamp mode, exactly ONE dab per stroke; 2..16 = one chip cycle per offset × 2 × hw along the non-study arc, the chip never stretched; offset 1 never compiled, shipped bytes identical; offset corner twin warp), the 14-value SolidTuning DOCUMENT-persisted bag (optional `solidTuning` document member, exact-member fail-closed parse, canonical revision term, ONE clamped writer, coalesced one-entry gesture; the session signal is only the engine projection) and its panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render), and the corner tip law (2026-12-11 artist UAT: the span foreshorten in BOTH surface gather arms, the live-only look-ahead held-dab buffer, corner COMMIT + queue-position MITER — seal, never a stamp burst, zero added draw latency — and the corner tip noise fade, TIP_CORNER_FADE_BAND = 0.12, corner-only gather permutation). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, SolidTuning persistence, solidTuning document member, setDocumentSolidTuning, tuning signature, coalesceTuningGesture, tuningCacheTerm, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Tip offset, tip period, offset gather permutation, stamp mode, one dab per stroke, tipOffset, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord, corner, corner tip law, apex fan, span foreshorten, corner commit, miter, corner tip fade, TIP_CORNER_FADE_BAND, look-ahead hold, held dab, frameK, holdArc, fan at apex, block at corner, no slowdown. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
+description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the Tip spacing law (quick 261213-tpo; rev 5 UAT-approved 2026-12-13: the Paint tab OPENS on a full-width three-mode GROUP band, equal-thirds buttons — Projection (0 = ONE dab per stroke) | Brush (1 = the shipped tip stream, Sampling applies; the default until the response says otherwise) | Spray (N > 1 = one whole-footprint impression every N DOCUMENT PIXELS of travel, the engine's `tipOffsetDabAllowed` dab schedule; the slider starts at 1 and caps at the working canvas extent, 1080p → 1920); the selected button reads orange; the offset gather's tipMask stamps the WHOLE tip in the DAB frame, never an arc chip, offset 1 never compiled so shipped bytes are identical; mode/step are session per-response labels beside the recorded u16 tipOffset, and the record gate writes 0 / N per response; offset corner twin warp), the 14-value SolidTuning DOCUMENT-persisted bag (optional `solidTuning` document member, exact-member fail-closed parse, canonical revision term, ONE clamped writer, coalesced one-entry gesture; the session signal is only the engine projection) and its panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render), and the corner tip law (2026-12-11 artist UAT: the span foreshorten in BOTH surface gather arms, the live-only look-ahead held-dab buffer, corner COMMIT + queue-position MITER — seal, never a stamp burst, zero added draw latency — and the corner tip noise fade, TIP_CORNER_FADE_BAND = 0.12, corner-only gather permutation). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, SolidTuning persistence, solidTuning document member, setDocumentSolidTuning, tuning signature, coalesceTuningGesture, tuningCacheTerm, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Tip offset, tip period, offset gather permutation, stamp mode, one dab per stroke, tipOffset, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord, corner, corner tip law, apex fan, span foreshorten, corner commit, miter, corner tip fade, TIP_CORNER_FADE_BAND, look-ahead hold, held dab, frameK, holdArc, fan at apex, block at corner, no slowdown. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
 ---
 
 # EFX Paint — Solid Bristle (the Medium response, shipped 2026-12-07/08; shared engine since 2026-12-09)
@@ -46,11 +46,12 @@ crops; the shared non-study arc branch for every other bound tip), the
 per-texel surface marker, the Emboss-driven surface display and the three live
 rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
 `isSurfaceBristleResponse` (brushes.ts), derived as `BRISTLE_RESPONSE_IDS`
-minus `pen`; the Engine consults it at exactly SIX sites (motionLayerActive,
+minus `pen`; the Engine consults it at exactly EIGHT sites (motionLayerActive,
 mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
-drawDisplay solidPick, drawDisplay uSolidLive) and keeps the family predicate
-`isBristleResponse` at three sites (edge-layer gate + the two carrier gates) —
-both counts are pinned in tests. NEVER fork the gather law per brush; per-brush
+drawDisplay solidPick, drawDisplay uSolidLive, the trace look-ahead hold gate,
+the tip-offset dab schedule `tipOffsetDabAllowed`) and keeps the family
+predicate `isBristleResponse` at three sites (edge-layer gate + the two
+carrier gates) — both counts are pinned in tests. NEVER fork the gather law per brush; per-brush
 identity comes from BRUSH_PRESETS (physics, tip, feather/fiber row values, its
 own Emboss row as the surface amplitude). `solidFilm` alone keeps the Solid
 Bristle identity law (pressure-free film + fixed `SOLID_EMBOSS_REFERENCE`
@@ -90,34 +91,52 @@ SOLID_TUNING_BANDS), Sampling multiplies the along-stroke repetition
 the arc (0..1000 linear over SOLID_TUNING_BANDS). The chip is never stretched and never
 phase-shifted per dab. Every non-surface brush keeps its exact sampler programs.
 
-**Tip offset (quick 261213-tpo; the Render tab's "Tip offset" row AND the
-Medium panel's Study sampler section, 0..16 integer, default 1).** A recorded
-per-response BRUSH setting (`tipOffset` on the brush record / stroke payload /
-AQTL v7 — never a SolidTuning field; written only for surface bristle responses
-at a value that is not the shipped 1). One extra sampler permutation
-(`STUDY_TIP_MASK_OFFSET`, built from the shipped `STUDY_TIP_MASK` text with
-exactly two edits) draws ONLY when `isSurfaceBristleResponse` and
-`tipOffset !== 1` (`gatherProgram`), with an offset corner twin
-(`warmOffsetCornerSurfaceGather`) so a corner-sealed offset dab never selects
-the shipped corner bytes:
+**Tip spacing (quick 261213-tpo; rev 5 = the artist's UI ruling, UAT-approved
+2026-12-13: the TOP of the Paint tool tab is a full-width three-mode GROUP
+band — `Projection | Brush | Spray` — equal-thirds buttons, the selected one
+orange, and Brush is the default until the response says otherwise; only
+Spray reveals its pitch slider, which starts at 1 so the artist ramps up
+from the shipped look; the slider's ceiling is the working canvas extent, so
+1080p reads 1..1920).** A recorded per-response BRUSH setting (`tipOffset`
+on the brush record / stroke payload / AQTL v7 — never a SolidTuning field;
+written only for surface bristle responses at a value that is not the shipped
+1; the recorded value is the ONE number — the mode is a session label and
+never reaches the record). One extra sampler permutation
+(`STUDY_TIP_MASK_OFFSET` = the shipped mask text with ONLY its `tipMask`
+body replaced by the whole-tip dab-frame read) draws whenever
+`isSurfaceBristleResponse` and `tipOffset !== 1` (`gatherProgram`), with an
+offset corner twin (`warmOffsetCornerSurfaceGather`) so a corner-sealed
+offset dab never selects the shipped corner bytes. The SPACING is the
+engine's dab schedule, not a shader mask:
 
-- **Offset ≥ 2 — one chip cycle per `tipOffset × 2 × hw`.** The NON-study arc
-  arm only: untiled repetition along the stroke
-  (`uCycle = fract((alongPx/hw)/2/uTipOffset)`), the mask maps once across
-  the first `2 × hw` of each period (`u = uCycle × uTipOffset + 0.5`) and the
-  dry remainder stamps nothing (cull at offsets ≥ 2). The chip is NEVER
-  stretched, the study arm and its `alongStretch` mapping stay byte-identical.
-- **Offset 1 — never compiled.** The mapping collapses to the shipped
-  expression by fract identity, and the Engine short-circuits to the shipped
-  gather, so shipped/offset-1 bytes are identical by construction.
-- **Offset 0 — STAMP mode: exactly ONE dab per stroke.** The first-contact
-  impression, sampled in the DAB frame through `tipTap` (Tip blur still
-  pre-filters) with the landing ramp bound to 1.35 half-widths (a zero-travel
-  dab would otherwise land at 0 and deposit nothing); every later dab is
-  suppressed while the path, the record and the heading law advance, the
-  look-ahead hold is disabled, and a replay stamps exactly once.
+- **Spray (offset N > 1) — STEP mode: one whole-footprint impression every
+  `tipOffset` DOCUMENT PIXELS of stroke travel** (`tipOffsetDabAllowed` in
+  `stamp()`: the first dab always stamps, then each dab banks
+  `bristleTravel` px until the pitch completes — doc px is the artist's unit;
+  the slider's canvas-sized ceiling and the 1920-at-1080p request). Each
+  surviving dab stamps the WHOLE tip in the DAB frame (aspect squash, uAxis,
+  `tipTap` so Tip blur still pre-filters) — never a stroke-arc chip slice,
+  never a stretched chip; the dry remainder is simply no dab (carrier
+  included). The landing ramp binds to 1.35 half-widths on every offset
+  gather so the first impression is not zeroed by `uStrokeDistPx`.
+- **Brush (offset 1) — the shipped stream: never compiled.** The Engine short-circuits to
+  the shipped gather, so shipped/offset-1 bytes are identical by
+  construction; Sampling (the Render row) keeps its shipped meaning here.
+- **Projection (offset 0) — stamp mode: exactly ONE dab per stroke.** The
+  first-contact impression through the same offset permutation (whole tip in
+  the DAB frame); every later dab is suppressed in `trace()` while the path,
+  the record and the heading law advance, the look-ahead hold is disabled,
+  and a replay stamps exactly once.
 
-Non-surface brushes and Pen 1B never take the offset permutation.
+Mode/step state: `aquarelleTipOffsetMode` + `aquarelleTipOffsetStep` (session,
+per response — captured/restored beside `tipOffset` in the response AND tool
+memory, so a Brush round-trip never loses the step; the signal default is
+`brush`, i.e. offset 1, so a response that never touched the switch opens on
+Brush). The RECORD gate (`snapshotAquarelleRecord`) takes the active mode:
+Projection writes 0, Spray its pitch, Brush nothing (absent = 1) — per
+response, for painting with any surface response
+(`aquarelleRecordState.tipOffsetRecord.test.ts`). Non-surface brushes and
+Pen 1B never take the offset permutation.
 
 **Stable stroke heading (quick 261209-q4m).** The per-stamp tip frame rides
 ONE exported stable stroke heading law (`tipHeading.ts`): the stroke-anchored
@@ -229,8 +248,8 @@ panel stays watercolor-only.
 | The dynamic-size pressure law | `bristles.ts` (`solidPressureRadius`), `Engine.ts` (the `brushRadius` addition + `Stroke.sizePr` from raw sample `p >= 0` + `setWorkingHeight`), `AquarelleCanvasLayer.tsx` (per-tick `setSolidTuning` + `setWorkingHeight`, the cursor `sizePressure`/`docHeight`), `aquarelleFootprint.ts` (`solidPressureRadius` import, `AquarelleFootprintInput.pressureSize`/`sizePressure`/`docHeight`, `cursorSizePressure`), `engineAdapter.ts` (the bake feeds `setWorkingHeight(height)`) |
 | Bundled study tips | `app/src/assets/brush-tips/bristle-solid{,-02,-03}.mask` + `manifest.json`, the committed derivation script, `builtinBrushTips.test.ts` |
 | Corner tip law (span / look-ahead hold / commit / miter / fade) | `shaders.ts` (the span + world-across culls in both surface arms; the corner gather permutation `uTipCornerFade`/`uTipCornerBand`), `Engine.ts` (`flushHeldDabs` ROLLED/ALL/COMMIT, the held queue `frameK`/`holdArc`, per-sealed-dab `tipCornerFade`, lazy corner-program compile + live-trace pre-warm), `bristles.ts` (`TIP_CORNER_FADE_BAND`), `lookaheadStampBuffer.test.ts`, `studyTipForeshorten.test.ts` |
-| Tip offset (quick 261213-tpo) | `brushes.ts` (`tipOffset`), `shaders.ts` (`STUDY_TIP_MASK_OFFSET`: the stamp branch + the period mapping), `Engine.ts` (`gatherProgram` offset selection + `warmOffsetSurfaceGather`/`warmOffsetCornerSurfaceGather`, stamp-mode suppression in `trace`, `stampDistPx`, `uTipOffset` bind), `brushBridge.ts`/`engineAdapter.ts` (record → `brush.tipOffset`), `aquarelleRecordState.ts` (`aquarelleTipOffset`), `engineTipOffset.test.ts`, probe `medium-engine` |
-| Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows + the Tip offset row, all document-driven props), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Motion blur — document-driven props), `PhysicsPaintRightPanel.tsx`/`PhysicsPaintDetachedTabModal.tsx`/`PhysicsPaintSettingsModal.tsx` (the `solidTuning` / `onSolidTuningChange` / `onSolidTuningCommit` threading), `efxPaintDocument.ts`/`efxPaintDocumentParsers.ts`/`efxPaintDocumentRevision.ts` + `efxPaintStore.ts` (`solidTuning` member, exact-member parse, revision term, `setDocumentSolidTuning`), `documentLightGesture.ts` (`coalesceTuningGesture`), `useRotoFramePersistenceCoordinator.ts` (`tuningCacheTerm`), `aquarelleRecordState.ts` (`aquarelleSolidTuning` — the engine's session projection ONLY) |
+| Tip spacing (quick 261213-tpo rev 4) | `brushes.ts` (`tipOffset`), `brushBridge.ts` (`TIP_OFFSET_MAX`, the 0..u16 normaliser), `shaders.ts` (`STUDY_TIP_MASK_OFFSET`: the whole-tip dab-frame `tipMask`), `Engine.ts` (`gatherProgram` offset selection + `warmOffsetSurfaceGather`/`warmOffsetCornerSurfaceGather`, `tipOffsetDabAllowed` in `stamp()` — the px dab schedule, stamp-mode suppression in `trace`, `stampDistPx`), `brushBridge.ts`/`engineAdapter.ts` (record → `brush.tipOffset`), `aquarelleRecordState.ts` (`aquarelleTipOffset` + `aquarelleTipOffsetMode`/`aquarelleTipOffsetStep`, `aquarelleWorkingWidth`/`aquarelleWorkingHeight`), `view/TipOffsetRow.tsx` (Projection \| Brush \| Spray switch in a full-width group band, equal-thirds buttons + orange active + the Spray-only slider, min 1, max = the working canvas extent; default mode `brush`) mounted FIRST in `PhysicsPaintRightPanel.tsx`'s Paint tab, AQTL `scriptTimelineCodec.ts` (presence byte + u16 value), `engineTipOffset.test.ts`, probe `medium-engine` |
+| Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows, all document-driven props), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Motion blur — document-driven props), `PhysicsPaintRightPanel.tsx`/`PhysicsPaintDetachedTabModal.tsx`/`PhysicsPaintSettingsModal.tsx` (the `solidTuning` / `onSolidTuningChange` / `onSolidTuningCommit` threading), `efxPaintDocument.ts`/`efxPaintDocumentParsers.ts`/`efxPaintDocumentRevision.ts` + `efxPaintStore.ts` (`solidTuning` member, exact-member parse, revision term, `setDocumentSolidTuning`), `documentLightGesture.ts` (`coalesceTuningGesture`), `useRotoFramePersistenceCoordinator.ts` (`tuningCacheTerm`), `aquarelleRecordState.ts` (`aquarelleSolidTuning` — the engine's session projection ONLY) |
 
 ## Verification gates
 

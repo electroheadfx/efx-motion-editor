@@ -97,19 +97,29 @@ export interface BrushStrokeOptions {
    */
   tipStrokeAnchored?: boolean
   /**
-   * quick 261213-tpo: the tip offset period in chip half-widths. Absent = 1
-   * (the shipped one-cycle tip); 0 = stamp mode (ONE dab per stroke); >= 1
-   * spaces the chip period to `N × 2 × hw` over a dry remainder. Integer
-   * 0..16; anything else normalises to 1.
+   * quick 261213-tpo rev 3: the tip offset — the impression pitch in
+   * DOCUMENT PIXELS. Absent = 1 (the shipped tip stream); 0 = stamp mode
+   * (ONE dab per stroke); > 1 stamps one whole-footprint impression per
+   * `N` px of stroke travel (the engine's dab schedule). Integer
+   * 0..TIP_OFFSET_MAX; anything else normalises to 1.
    */
   tipOffset?: number
 }
 
-/** Sanitise a tip offset: integer 0..16, everything else means the shipped 1. */
+/**
+ * quick 261213-tpo (UAT follow-up): the recorded tip-offset domain is the u16
+ * range — the AQTL value byte grew from u8 to u16 so an offset can scale with
+ * the canvas (the Studio row caps its slider at the working canvas extent;
+ * 1080p reads as 0..1920). Anything outside this domain still means the
+ * shipped 1, exactly like the pre-widening normaliser.
+ */
+export const TIP_OFFSET_MAX = 0xffff
+
+/** Sanitise a tip offset: integer 0..TIP_OFFSET_MAX, everything else means the shipped 1. */
 export function normalizeTipOffset(v: number | null | undefined): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 1
   const n = Math.trunc(v)
-  return n < 0 || n > 16 ? 1 : n
+  return n < 0 || n > TIP_OFFSET_MAX ? 1 : n
 }
 
 function mult(v: number | undefined, fallback = 1): number {

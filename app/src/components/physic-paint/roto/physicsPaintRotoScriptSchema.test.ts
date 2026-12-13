@@ -743,9 +743,10 @@ describe('textureRotation on the script engine slot (quick 261116-inu)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// quick 261213-tpo: the tip offset on the script engine slot. Integer 0..16 —
-// the package codec's rule duplicated deliberately, because a saved Roto
-// script can reach this guard without ever calling the codec.
+// quick 261213-tpo: the tip offset on the script engine slot. Integer
+// 0..TIP_OFFSET_MAX (the u16 recorded domain) — the package codec's rule
+// duplicated deliberately, because a saved Roto script can reach this guard
+// without ever calling the codec.
 // ---------------------------------------------------------------------------
 
 describe('tipOffset on the script engine slot (quick 261213-tpo)', () => {
@@ -755,9 +756,9 @@ describe('tipOffset on the script engine slot (quick 261213-tpo)', () => {
     return event;
   }
 
-  it('accepts 0/2/16 and round-trips them', async () => {
+  it('accepts 0/2/16 and the canvas-scale values and round-trips them', async () => {
     const schema = await loadSchema();
-    for (const offset of [0, 2, 16]) {
+    for (const offset of [0, 2, 16, 1920, 0xffff]) {
       const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
         events: [offsetEvent(offset)],
       }));
@@ -781,11 +782,11 @@ describe('tipOffset on the script engine slot (quick 261213-tpo)', () => {
     expect('tipOffset' in runtime.aquarelleEvents![0].engine).toBe(false);
   });
 
-  it('refuses 1.5/-1/17/\'2\' as malformed-engine-payload', async () => {
+  it('refuses 1.5/-1/65536/\'2\' as malformed-engine-payload', async () => {
     const schema = await loadSchema();
     // The serializer shares the guard, so malformed data can only reach the
     // parse leg from disk: serialize a valid stroke, then tamper.
-    for (const bad of [1.5, -1, 17, '2', null]) {
+    for (const bad of [1.5, -1, 0x10000, '2', null]) {
       const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
         events: [offsetEvent(2)],
       }));
@@ -804,7 +805,7 @@ describe('tipOffset on the script engine slot (quick 261213-tpo)', () => {
       events: [aquarelleStrokeEvent()],
     }));
     const bad = structuredClone(good);
-    bad.strokes[0].engine.tipOffset = 17;
+    bad.strokes[0].engine.tipOffset = 0x10000;
     expect(refused(bad)).toBe('stroke 0: engine.tipOffset');
   });
 });
