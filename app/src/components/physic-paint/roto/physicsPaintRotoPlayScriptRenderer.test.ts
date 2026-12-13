@@ -101,6 +101,22 @@ describe('renderRotoRevealFrames dispatch (watercolor-only, 261027-klx)', () => 
     expect(renderer).toContain('if (!pose) return masked;');
   });
 
+  it('quick 261213-tpo: passes the document SolidTuning to the reveal adapter beside light and the sheet seed', () => {
+    // L6: the reveal bake renders with the committed Render-tab tuning. The
+    // input carries it and the ONE adapter creation hands it over before the
+    // first stroke — the same pass-through seam as light/paperSeed, never a
+    // second resolution, default or copy.
+    expect(renderer).toContain('solidTuning?: SolidTuning;');
+    const creation = renderer.indexOf('const adapter = createAquarelleEngineAdapter({');
+    expect(creation).toBeGreaterThan(-1);
+    const lightAt = renderer.indexOf('light: input.light,', creation);
+    const paperSeedAt = renderer.indexOf('paperSeed: input.paperSeed,', creation);
+    const tuningAt = renderer.indexOf('solidTuning: input.solidTuning,', creation);
+    expect(lightAt).toBeGreaterThan(creation);
+    expect(paperSeedAt).toBeGreaterThan(lightAt);
+    expect(tuningAt).toBeGreaterThan(paperSeedAt);
+  });
+
   it('keeps no engine-1 renderer surface', () => {
     // G1/G2 census surface: a leftover engine-1 export or import would be a
     // second paint path hidden behind dead code.

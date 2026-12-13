@@ -32,6 +32,7 @@ import {
   strokeRandomForMutationId,
 } from './engineAdapter'
 import { PAPERS } from '../playground/papers'
+import { DEFAULT_SOLID_TUNING, type SolidTuning } from '../playground/bristles'
 import type { WatercolorEngine } from '../playground/Engine'
 import { pigmentFromHex } from '../playground/spectral'
 import type { AquarelleStrokePayload } from '../payload/toStudioStroke'
@@ -823,6 +824,19 @@ describe('configure() forwards the texture axis to buildBrushForStroke (source p
     // punch actually erased.
     expect(configure).toContain("tool === 'lift' ? null : payload.textureId")
   })
+
+  // quick 261213-tpo (L4 bake half): the recorded tip offset rides the same
+  // options object; the payload is the ONE recorded carrier on this path and a
+  // lift never carries one.
+  it('passes the recorded payload tipOffset under the lift gate', () => {
+    const adapterSource = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'engineAdapter.ts'),
+      'utf8',
+    )
+    const start = adapterSource.indexOf('const configure')
+    const configure = adapterSource.slice(start, adapterSource.indexOf('return {', start))
+    expect(configure).toContain("tipOffset: tool === 'lift' ? undefined : payload.tipOffset")
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -885,6 +899,9 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     setHoldWet(held: boolean): void {
       record('setHoldWet', [held])
     }
+    setSolidTuning(next: Partial<SolidTuning>): void {
+      record('setSolidTuning', [next])
+    }
     setLastTouchMode(mode: 0 | 1): void {
       record('setLastTouchMode', [mode])
     }
@@ -903,6 +920,7 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     light?: { azimuth: number; elevation: number; intensity: number }
     paperSeed?: number
     holdWet?: boolean
+    solidTuning?: SolidTuning
   }) {
     vi.resetModules()
     vi.doMock('../playground/Engine', () => ({ WatercolorEngine: StubWatercolorEngine }))
@@ -1074,6 +1092,53 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     const adapter = createAquarelleEngineAdapter({ engine: fake, holdWet: true })
     // The injected engine's sheet is the host's — an adapter never touches it.
     expect(setHoldWet).not.toHaveBeenCalled()
+    adapter.dispose()
+  })
+
+  // quick 261213-tpo (L6): the document tuning rides the same pre-first-stroke
+  // seam as the light and the seed — ONE pass-through write; the engine
+  // setter owns the band clamps and the repaint gate.
+  it('applies a provided solidTuning exactly once, before the first stroke', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const tuning: SolidTuning = { ...DEFAULT_SOLID_TUNING, filmScale: 1.4, tipBlur: 200 }
+    const adapter = await adapterWithStubEngine({
+      canvas,
+      width: 8,
+      height: 8,
+      solidTuning: tuning,
+    })
+
+    adapter.applyStroke(STROKE)
+
+    const tuningCalls = calls.filter((call) => call.method === 'setSolidTuning')
+    expect(tuningCalls).toHaveLength(1)
+    // UNMODIFIED: the adapter is a pass-through; `setSolidTuning` owns the bands.
+    expect(tuningCalls[0]!.args[0]).toEqual(tuning)
+    // The tuning lands BEFORE the first dab: the whole stroke renders tuned.
+    const tuningIndex = calls.findIndex((call) => call.method === 'setSolidTuning')
+    const beginIndex = calls.findIndex((call) => call.method === 'scriptBegin')
+    expect(beginIndex).toBeGreaterThan(-1)
+    expect(tuningIndex).toBeLessThan(beginIndex)
+    // ONE construction, ONE apply — no second tuning write on any later path.
+    expect(calls.filter((call) => call.method === 'setSolidTuning')).toHaveLength(1)
+    adapter.dispose()
+  })
+
+  it('never calls setSolidTuning when no tuning is provided', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8 })
+    adapter.applyStroke(STROKE)
+    // The engine's own defaults stay in force — the adapter never manufactures a bag.
+    expect(calls.filter((call) => call.method === 'setSolidTuning')).toHaveLength(0)
+    adapter.dispose()
+  })
+
+  it('never writes the tuning on an injected engine (the live seed path)', () => {
+    const setSolidTuning = vi.fn()
+    const fake = { setSolidTuning } as unknown as WatercolorEngine
+    const adapter = createAquarelleEngineAdapter({ engine: fake, solidTuning: DEFAULT_SOLID_TUNING })
+    // The injected engine is the host's live surface — an adapter never tunes it.
+    expect(setSolidTuning).not.toHaveBeenCalled()
     adapter.dispose()
   })
 

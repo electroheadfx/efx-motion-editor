@@ -44,6 +44,7 @@ import {
 } from '../payload/dryEvent'
 import { payloadCodec } from '../payload/codec'
 import { WatercolorEngine, type LightSettings, type SheetSnapshot, type Tool } from '../playground/Engine'
+import type { SolidTuning } from '../playground/bristles'
 import { toEngineParams } from '../playground/params'
 import { buildBrushForStroke } from '../playground/brushBridge'
 import { pigmentFromHex, type Pigment } from '../playground/spectral'
@@ -109,6 +110,16 @@ export interface AquarelleAdapterOptions {
    * injected engine (the live seed path) is never written.
    */
   holdWet?: boolean
+  /**
+   * quick 261213-tpo (L6): the paint-layer document's Render-tab SolidTuning
+   * (the Solid Bristle surface/sampler bag), applied ONCE before the first
+   * `applyStroke` so every bake renders with the committed tuning. The same
+   * pass-through family as `light`/`paperSeed`: `Engine.setSolidTuning` owns
+   * the band clamps and compare-gates its repaint. Absent leaves the engine
+   * defaults in force (the adapter never manufactures a bag) and an injected
+   * engine (the live seed path) is never written.
+   */
+  solidTuning?: SolidTuning
 }
 
 /**
@@ -390,6 +401,11 @@ export function createAquarelleEngineAdapter(
   if (!injectedEngine && options.holdWet === true && engine) {
     engine.setHoldWet(true)
   }
+  // quick 261213-tpo (L6): the document tuning rides the same pre-stroke seam —
+  // one pass-through write; the engine setter owns the bands and repaint gate.
+  if (!injectedEngine && options.solidTuning && engine) {
+    engine.setSolidTuning({ ...options.solidTuning })
+  }
 
   /** Pending stroke being walked on the tick grid. */
   let active: {
@@ -443,6 +459,11 @@ export function createAquarelleEngineAdapter(
         // anyway when no mask resolved, so an untextured stroke replays the
         // shipped dab-space tip exactly.
         tipStrokeAnchored: payload.tipStrokeAnchored === true,
+        // quick 261213-tpo: the recorded tip offset period (0 = stamp mode,
+        // absent = the shipped 1) — the STROKE snapshot is the replay
+        // authority, exactly like textureId/textureRotation. A lift never
+        // carries one; brushBridge normalises anything outside 0..16 to 1.
+        tipOffset: tool === 'lift' ? undefined : payload.tipOffset,
         overrides: payload.toolOverrides ?? stroke.toolOverrides,
       }),
     )

@@ -18,6 +18,7 @@
 // ============================================================
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 
 interface BakeDiagnosticsRecord {
   path: 'timed' | 'fallback' | 'legacy';
@@ -408,5 +409,93 @@ describe('dup-hidden-marker-divergence — apply failure reason threading', () =
     expect(ok).toBe(false);
     expect(publish).toHaveBeenCalledTimes(1);
     expect(failures).toEqual([{ stage: 'publish', reason: 'publish-refused' }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// quick 261213-tpo (L3/L6): the recorded tip offset and the document's
+// Render-tab SolidTuning at the ONE Apply/Lift seam. The sampler law itself
+// (a stamp-mode stroke bakes ONE impression, offset-N tiles) runs through the
+// REAL engine in the package suite + probe — this suite's engine is mocked, so
+// these rows pin only what the APP owes the seam: the tuning reaches the
+// adapter options untouched (the light/paperSeed law), and a recorded offset
+// rides the events into bake.bake untouched.
+// ---------------------------------------------------------------------------
+
+const documentTuning: SolidTuning = {
+  filmScale: 1.4,
+  reliefUnits: 30,
+  shadeLift: 0.5,
+  cavity: 0.05,
+  gloss: 0.06,
+  paperDepth: 0.5,
+  bodyGrain: 0.2,
+  alongStretch: 150,
+  alphaLo: 0.02,
+  alphaHi: 0.08,
+  tipBlur: 200,
+  tipSample: 1200,
+  tipMotionBlur: 150,
+  pressureSize: 260,
+};
+
+const offsetStroke = {
+  kind: 'stroke',
+  pts: [{ x: 0.3, y: 0.5 }],
+  recordedOrder: 1400,
+  ticks: 3,
+  engine: {
+    tool: 'brush',
+    color: '#103c65',
+    params: { size: 40 },
+    brushId: 'bristle-round',
+    points: [{ x: 0.3, y: 0.5, p: 1, tx: 0, ty: 0, tw: 0 }],
+    tipOffset: 4,
+    timestamp: 1,
+  },
+};
+
+describe('quick 261213-tpo — SolidTuning and tipOffset pass-through', () => {
+  it('bakeAquarelleEventsToFrame hands the document tuning to the adapter options untouched', async () => {
+    const baked = await bakeAquarelleEventsToFrame({
+      events: [],
+      size,
+      paper,
+      solidTuning: documentTuning,
+    });
+
+    expect(baked).not.toBeNull();
+    // Identity — a plain pass-through, never resolved, defaulted or copied.
+    expect(harness.adapterOptions[0]!.solidTuning).toBe(documentTuning);
+  });
+
+  it('an absent tuning resolves to undefined at the adapter options (no default manufactured here)', async () => {
+    await bakeAquarelleEventsToFrame({ events: [], size, paper });
+
+    expect(harness.adapterOptions[0]!.solidTuning).toBeUndefined();
+  });
+
+  it('applyAquarelleEventsToKey forwards the tuning through to the adapter options', async () => {
+    const publish = vi.fn(async () => true);
+
+    const ok = await applyAquarelleEventsToKey({
+      events: [],
+      target: { keyId: 'key-7', appFrame: 12 },
+      size,
+      paper,
+      solidTuning: documentTuning,
+      publish,
+    });
+
+    expect(ok).toBe(true);
+    expect(harness.adapterOptions[0]!.solidTuning).toBe(documentTuning);
+  });
+
+  it('a recorded tipOffset rides the events into bake.bake untouched', async () => {
+    const baked = await bakeAquarelleEventsToFrame({ events: [offsetStroke] as never, size, paper });
+
+    expect(baked).not.toBeNull();
+    expect(harness.bakedEvents[0]![0]).toBe(offsetStroke);
+    expect((harness.bakedEvents[0]![0] as { engine: { tipOffset?: number } }).engine.tipOffset).toBe(4);
   });
 });

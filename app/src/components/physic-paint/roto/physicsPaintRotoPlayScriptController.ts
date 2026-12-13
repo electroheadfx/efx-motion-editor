@@ -36,7 +36,7 @@ import type { PlayScriptDialogDefaults } from '../../../lib/playScriptDialogDefa
 import type { EngineAdapter, StudioStroke } from '@efxlab/efx-paint-host';
 // 64-07 (MED-17): type-only — the package root stays out of the UI chunk; the
 // runtime module is still imported lazily inside createDefaultAquarelleAdapter.
-import type { LightSettings, SheetSnapshot } from '@efxlab/efx-watercolor';
+import type { LightSettings, SheetSnapshot, SolidTuning } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
 import { isAquarelleDryEvent, toStudioStroke, type AquarellePayloadEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
@@ -4273,6 +4273,13 @@ export async function bakeAquarelleEventsToFrame(input: {
    * pass-through — no resolution, no default, no second copy.
    */
   paperSeed?: number;
+  /**
+   * quick 261213-tpo (L6): the paint-layer document's Render-tab SolidTuning,
+   * read by the caller AT RENDER TIME and handed to the adapter before the
+   * first stroke. A plain pass-through — no resolution, no default, no
+   * second copy (the light/paperSeed law).
+   */
+  solidTuning?: SolidTuning;
   /** 261022 Apply parity: per-fully-fed-stroke progress (Dry excluded). */
   onStrokeFed?: (completed: number, total: number) => void;
   /**
@@ -4307,6 +4314,7 @@ export async function bakeAquarelleEventsToFrame(input: {
     input.light,
     input.paperSeed,
     input.settle === 'wet',
+    input.solidTuning,
   );
   // Creation span: the dynamic import + engine construction. The teardown
   // span is added in the finally — the field is the adapter's lifecycle cost,
@@ -4411,6 +4419,8 @@ export async function applyAquarelleEventsToKey(input: {
   light?: LightSettings;
   /** 64-21 (MED-02): the sheet seed, forwarded unchanged to the bake. */
   paperSeed?: number;
+  /** quick 261213-tpo (L6): the document tuning, forwarded unchanged to the bake. */
+  solidTuning?: SolidTuning;
   /** 261022 Apply parity: per-fully-fed-stroke progress (Dry excluded). */
   onStrokeFed?: (completed: number, total: number) => void;
   /** 261029-bks: forwarded unchanged to `bakeAquarelleEventsToFrame`. */
@@ -4440,6 +4450,7 @@ export async function applyAquarelleEventsToKey(input: {
     paper: input.paper,
     light: input.light,
     paperSeed: input.paperSeed,
+    solidTuning: input.solidTuning,
     onStrokeFed: input.onStrokeFed,
     onDiagnostics: input.onDiagnostics,
     onSheet: input.onSheet,
@@ -4465,6 +4476,7 @@ async function createDefaultAquarelleAdapter(
   light?: LightSettings,
   paperSeed?: number,
   holdWet?: boolean,
+  solidTuning?: SolidTuning,
 ): Promise<EngineAdapter<AquarelleStrokePayload> & { isAwake?: () => boolean }> {
   const { createAquarelleEngineAdapter } = await import('@efxlab/efx-watercolor');
   return createAquarelleEngineAdapter({
@@ -4479,6 +4491,8 @@ async function createDefaultAquarelleAdapter(
     paperSeed,
     // HOLD-WET (261123-pee): the engine hold — same seam, same pass-through.
     holdWet: holdWet === true,
+    // quick 261213-tpo (L6): the document tuning — same seam, same pass-through.
+    solidTuning,
   });
 }
 
@@ -4532,6 +4546,9 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       // quick 261203-h8x: the recorded tip marker is copied beside the stored
       // texture, so a Play-script bake replays the tip motif the user painted.
       ...(stored?.tipStrokeAnchored === true ? { tipStrokeAnchored: true as const } : {}),
+      // quick 261213-tpo: the recorded spacing rides the same conditional
+      // spread — the fallback bake replays the exact offset the user painted.
+      ...(stored?.tipOffset !== undefined ? { tipOffset: stored.tipOffset } : {}),
       // 56-11: prefer the recorded aquarelle stroke's own points (the live
       // surface is the record source of truth). Fall back to the script's
       // points only when no aquarelle stroke was recorded for this id.

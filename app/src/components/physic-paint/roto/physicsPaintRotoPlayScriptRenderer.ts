@@ -5,7 +5,7 @@ import { encodeRotoFrameFromCanvas } from './rotoCanvasFrames';
 import { transmittanceToAlpha } from '../../../lib/rasterAlpha';
 import type { AquarelleStrokeFrameAnchor } from '@efxlab/efx-watercolor/bake';
 // 64-07 (MED-17): type-only — the runtime package import stays lazy below.
-import type { LightSettings } from '@efxlab/efx-watercolor';
+import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
 
 const MAX_FRAME_COUNT = 10_000;
 const MAX_AGGREGATE_RGBA_BYTES = 512 * 1024 * 1024;
@@ -77,6 +77,13 @@ export interface RotoRevealRenderInput {
    * defaulted or copied here.
    */
   paperSeed?: number;
+  /**
+   * quick 261213-tpo (L6): the paint-layer document's Render-tab SolidTuning,
+   * read by the caller AT RENDER TIME. Applied at adapter creation so the
+   * reveal bake renders with the committed tuning; absent keeps the engine
+   * defaults. A plain pass-through — never resolved, defaulted or copied here.
+   */
+  solidTuning?: SolidTuning;
   /**
    * The frame-aligned reference plus the display transform (D-14).
    *
@@ -169,6 +176,8 @@ async function renderRotoRevealFramesAquarelle(
     light: input.light,
     // 64-21 (MED-02): the sheet seed — same seam, same one pass-through write.
     paperSeed: input.paperSeed,
+    // quick 261213-tpo (L6): the document tuning — same seam, same pass-through.
+    solidTuning: input.solidTuning,
   });
   const isStatic = (input.mode ?? 'progressive') === 'static';
   // 261030-v1t: ON re-bakes every output frame (static included) with its own

@@ -38,6 +38,10 @@ import type {
   RotoPlayScriptControllerPorts,
 } from './physicsPaintRotoPlayScriptController';
 import { createRotoPlayScriptController } from './physicsPaintRotoPlayScriptController';
+import {
+  recordAquarelleStroke,
+  resetAquarelleRecordState,
+} from '../view/aquarelleRecordState';
 import { testWebpBytes } from '../../../testUtils/testWebpBytes';
 
 const rendered = vi.hoisted(() => vi.fn());
@@ -687,6 +691,58 @@ describe('aquarelle bake consume branch (56-08)', () => {
 
     expect(fake.bakeCalls).toBe(1);
     expect(fake.bakeEvents.length).toBeGreaterThan(0);
+  });
+
+  // quick 261213-tpo (L3/L4): the in-memory fallback projection is the exposed
+  // seam for a script with no persisted aquarelleEvents. A recorded stroke's
+  // tipOffset must ride the projection exactly like its texture/rotation/tip
+  // marker — here a present value reaches bake.bake's engine payload (the
+  // absent-stays-absent half is pinned in the record-state suites).
+  it('quick 261213-tpo: the in-memory fallback replays the recorded tipOffset', async () => {
+    const committed: AquarelleBakeFrame[] = [];
+    const { bake, harness: fake } = makeFakeBake(committed);
+    fake.framesToReturn = [{ eventIndex: 0, strokeIndex: 0, tick: 0, bytes: webpStub('p'), width: 10, height: 10 }];
+    const mutationId = 91213;
+    recordAquarelleStroke(mutationId, {
+      tool: 'brush',
+      color: '#103c65',
+      params: { size: 40 },
+      brushId: 'bristle-round',
+      points: [{ x: 0.3, y: 0.5, p: 1, tx: 0, ty: 0, tw: 0 }],
+      mutationId,
+      tipOffset: 4,
+      timestamp: 1,
+    }, 'key-4');
+    try {
+      const script = baseScript(99);
+      const test = harness({
+        createAquarelleBake: vi.fn(() => bake),
+        createAquarelleAdapter: vi.fn(() => makeAdapter()),
+      });
+      test.setSnapshot({
+        ...script,
+        engineId: 'efx-watercolor',
+        brushes: [{ ...script.brushes[0]!, primary: { ...script.brushes[0]!.primary, mutationId } }],
+      });
+
+      await test.controller.openConfirmation();
+      test.controller.countText.value = '1';
+      const confirmPromise = test.controller.confirm();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      fake.bakeGate.resolve();
+      expect(await confirmPromise).toBe(true);
+
+      expect(fake.bakeCalls).toBe(1);
+      const projected = fake.bakeEvents[0] as StudioStroke<AquarelleStrokePayload>;
+      expect(projected.engine.tipOffset).toBe(4);
+      // The conditional spread — a recorded offset is present, never an
+      // undefined residue for a stroke that never set one.
+      expect('tipOffset' in projected.engine).toBe(true);
+    } finally {
+      resetAquarelleRecordState();
+    }
   });
 
   // 261030-v1t: the ON-only option pass-through and the cost evidence line.
