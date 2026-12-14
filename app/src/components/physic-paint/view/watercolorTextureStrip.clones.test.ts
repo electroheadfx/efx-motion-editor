@@ -5,8 +5,9 @@
 //    a user row whose base has registered clones shows ONE passive span
 //      with data-clone-count = the registered clone count — on every
 //      tips surface that renders the strip
-//    the span carries the child count as its only child, has NO onClick and
-//      never writes the selection (D-04: a display, not a control)
+//    the span is a bare orange dot (2026-12-14): no text child, the count
+//      lives in the title alone; NO onClick and never writes the selection
+//      (D-04: a display, not a control)
 //    a base with no clones renders no clones span
 //    the Default chip never shows one
 // ============================================================
@@ -120,7 +121,7 @@ beforeEach(() => {
 });
 
 describe('WatercolorTextureStrip — passive clones indicator (quick 261212-p1x)', () => {
-  it('shows ONE passive count badge on a base with 4 registered clones', () => {
+  it('shows ONE passive dot badge on a base with 4 registered clones', () => {
     registerClones(4);
     const tree = materialize(WatercolorTextureStrip({}));
     const chip = chipFor(tree, BASE_ID);
@@ -131,11 +132,9 @@ describe('WatercolorTextureStrip — passive clones indicator (quick 261212-p1x)
     expect(span.props.title).toBe('4 variations');
     // D-04: a display, never a control — no click, no selection write.
     expect(span.props.onClick).toBeUndefined();
-    // The child count is the badge's only child.
-    const spanChildren = Array.isArray(span.props.children)
-      ? span.props.children
-      : [span.props.children];
-    expect(spanChildren).toEqual([4]);
+    // 2026-12-14 (artist's ruling): the dot carries NO number
+    // (materialize() normalizes children to an array).
+    expect(span.props.children).toEqual([]);
   })
 
   it('the compact popover renders the badge too (same passive span)', () => {

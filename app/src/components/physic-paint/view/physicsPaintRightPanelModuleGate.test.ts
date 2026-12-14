@@ -142,9 +142,10 @@ function expectMountsBehindToolGate(region: string, component: string, tool: str
 
 describe('single-engine right panel (261027-klx)', () => {
   it('Brush tab body keeps its watercolor gate and its catalog behind it', () => {
-    // 261029-hy2: the Brush tab is the Settings entry point + the catalog.
-    // The Settings clone (Size + globals) and the Lift section are gone —
-    // Settings owns the response block, the top bar owns Lift.
+    // 261029-hy2: the Brush tab is the catalog. The Settings clone (Size +
+    // globals) and the Lift section are gone — the Settings sheet owns the
+    // response block, the top bar owns Lift. 2026-12-14 (artist's ruling):
+    // the Settings entry point is hidden from the tab.
     const body = stripComments(brushTabSource);
     const gateAt = body.indexOf("activeModule.value === 'watercolor'");
     expect(gateAt, 'Brush tab keeps its watercolor gate').toBeGreaterThan(-1);
@@ -160,12 +161,11 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(body, 'BrushModuleSection is not mounted in the Brush tab').not.toMatch(
       /<BrushModuleSection\b/,
     );
-    // The Settings button is the ONE entry point into the floating sheet.
-    expect(body, 'the tab carries the Settings button').toContain(
-      'data-testid="brush-tab-open-settings"',
+    expect(body, 'the Settings button left the Brush tab').not.toContain(
+      'brush-tab-open-settings',
     );
-    expect(body, 'the button opens the Settings sheet').toContain(
-      'setAquarelleSettingsModalOpen(true)',
+    expect(body, 'the tab carries no Settings sheet opener').not.toContain(
+      'setAquarelleSettingsModalOpen',
     );
     // The panel mounts the Brush tab arm again.
     expect(stripComments(panelSource), 'the Brush tab body is mounted').toMatch(

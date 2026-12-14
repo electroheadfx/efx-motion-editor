@@ -175,14 +175,14 @@ function TextureChip(props: {
       {props.cloneCount > 0 ? (
         // quick 261212-p1x (D-04): the passive variation indicator. A display,
         // never a control — no onClick, no selection write; each stroke picks
-        // its own clone at pointerdown. The child count IS the badge.
+        // its own clone at pointerdown. 2026-12-14 (artist's ruling): the
+        // badge is a plain orange dot — no number; the count lives in the
+        // title alone.
         <span
           class="watercolor-texture-chip-clones"
           data-clone-count={props.cloneCount}
           title={`${props.cloneCount} variations`}
-        >
-          {props.cloneCount}
-        </span>
+        />
       ) : null}
     </button>
   );

@@ -32,7 +32,6 @@ vi.mock('preact/hooks', async (importOriginal) => {
 import { PhysicsPaintBrushMenu } from './PhysicsPaintBrushMenu';
 import { PhysicsPaintBrushModal, resetBrushModalLayout } from './PhysicsPaintBrushModal';
 import { PhysicsPaintSettingsModal } from './PhysicsPaintSettingsModal';
-import { RightPanelBrushTab } from './RightPanelBrushTab';
 import {
   SHEET_ID_BRUSHES,
   SHEET_ID_SETTINGS,
@@ -398,19 +397,13 @@ describe('261027-gh9g floating brush catalog', () => {
 // 261029-hy2 CR-01: click-to-front alone can never reach a sheet painted
 // beneath a sibling (the covering surface eats every press), so EVERY open
 // path must raise its sheet. The regression runs the adverse order — Settings
-// first (its seat is on top) then the catalog.
+// first (its seat is on top) then the catalog. 2026-12-14 (artist's ruling):
+// the Brush tab's Settings entry point is hidden, so the sheet opens through
+// the raise-on-open pair directly.
 describe('261029-hy2 CR-01 raise-on-open', () => {
-  function openingFromBrushTab(): TestVNode {
-    const settingsTab = RightPanelBrushTab() as TestVNode;
-    const button = collect(settingsTab).find(
-      (node) => node.props?.['data-testid'] === 'brush-tab-open-settings',
-    );
-    expect(button, 'the Brush tab carries the Settings entry point').toBeDefined();
-    return button!;
-  }
-
   it('opens Settings then Brushes: the newly opened Brushes sheet is on top', () => {
-    click(openingFromBrushTab());
+    bringSheetToFront(SHEET_ID_SETTINGS);
+    setAquarelleSettingsModalOpen(true);
     expect(aquarelleSettingsModalOpen.value).toBe(true);
     // quick 261207-h1u: the seven-sheet order makes the top level 56.
     expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(56);
@@ -431,18 +424,5 @@ describe('261029-hy2 CR-01 raise-on-open', () => {
       settingsStyle?.zIndex as number,
       'the covered Settings sheet drops one level',
     ).toBeLessThan(brushStyle?.zIndex as number);
-  });
-
-  it('re-clicking Settings recovers a covered Settings sheet', () => {
-    setAquarelleSettingsModalOpen(true);
-    bringSheetToFront(SHEET_ID_BRUSHES);
-    expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(51);
-
-    click(openingFromBrushTab());
-    // The setter's compare-then-write early-returns on an already-open sheet;
-    // the raise happens regardless, so the button is never dead.
-    expect(aquarelleSettingsModalOpen.value).toBe(true);
-    // quick 261207-h1u: raising Settings from the seven-sheet order reaches 56.
-    expect(sheetZIndex(SHEET_ID_SETTINGS)).toBe(56);
   });
 });

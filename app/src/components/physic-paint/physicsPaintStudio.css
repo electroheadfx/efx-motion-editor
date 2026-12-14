@@ -2427,23 +2427,6 @@ button.destructive {
   padding-top: 15px;
 }
 
-/* 261029: the Settings entry point is ONE centered row. Tailwind's preflight
-   makes every svg display:block, which stacked the icon above the label and
-   doubled the button height. Explicit height + flex centering keep the icon
-   and label on the same line, vertically centered. */
-.physics-paint-brush-tab-settings {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 10px;
-  line-height: 1;
-  /* Mixed-case label — never the global button caps. */
-  text-transform: none;
-}
-
 /* quick-261023-ors: Memory tab (read-only script-memory gauge + confirmed
    purge rows). Additive only — reuses the shared tab-panel spacing/tokens;
    these rules lay out its rows and the separate frame-cache section. */
@@ -2831,23 +2814,16 @@ button.destructive {
 
 /* quick 261212-p1x (D-04): the passive per-tip variation indicator — a
    display, not a control (the chip's own click still picks the base
-   texture). Red dot carrying the child count on the thumbnail's top-right
-   corner. */
+   texture). 2026-12-14 (artist's ruling): a small orange dot, no number
+   — the thumbnail's top-right corner. */
 .watercolor-texture-chip-clones {
   position: absolute;
-  top: -3px;
-  right: -3px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #dd4f43;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
+  background: #f5a623;
   pointer-events: none;
 }
 

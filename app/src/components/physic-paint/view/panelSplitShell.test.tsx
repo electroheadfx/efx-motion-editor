@@ -295,11 +295,12 @@ describe('panel split shell — shared block', () => {
 });
 
 describe('panel split shell — Brush-tab watercolor arm', () => {
-  it('Brush tab is the Settings button + the catalog; the sheet keeps the multipliers (261029-hy2)', () => {
+  it('Brush tab is the catalog alone; the sheet keeps the multipliers (261029-hy2)', () => {
     // 261018-0ox I-10: the Brush-tab body lives in RightPanelBrushTab.
-    // 261029-hy2: the tab is the Settings button + the catalog. The Size
-    // slider clone and the globals panel left; the eight multipliers live in
-    // the floating Settings sheet, the top bar owns Lift.
+    // 261029-hy2: the tab is the catalog. The Size slider clone and the
+    // globals panel left; the eight multipliers live in the floating Settings
+    // sheet, the top bar owns Lift. 2026-12-14 (artist's ruling): the Settings
+    // entry point is hidden from the tab.
     const brushTabSource = readFileSync(
       resolve(__dirname, 'RightPanelBrushTab.tsx'),
       'utf8',
@@ -323,19 +324,17 @@ describe('panel split shell — Brush-tab watercolor arm', () => {
     // The component file stays on disk (I-01 home; not deleted by I-10).
     expect(() => readFileSync(resolve(__dirname, 'BrushesDocker.tsx'), 'utf8')).not.toThrow();
 
-    // 2026-12-07: the catalog leads; the Settings entry point rides inside it
-    // as `settingsEntry`, between the response grid and the User responses
-    // section — never at the bottom of the tab body.
+    // 2026-12-14 (artist's ruling): the Settings entry point is hidden from
+    // the Brush tab — the catalog mounts alone.
     const wrapperAt = brushTabSource.indexOf('physics-paint-brush-tab-body');
     const libraryAt = brushTabSource.indexOf('<WatercolorBrushLibrary');
-    const settingsButtonAt = brushTabSource.indexOf('data-testid="brush-tab-open-settings"');
     expect(wrapperAt, 'the tab body wrapper exists').toBeGreaterThan(-1);
     expect(libraryAt, 'the catalog mounts').toBeGreaterThan(wrapperAt);
-    expect(settingsButtonAt, 'the Settings button rides inside the catalog mount').toBeGreaterThan(
-      libraryAt,
+    expect(brushTabSource, 'the Settings button left the Brush tab').not.toContain(
+      'brush-tab-open-settings',
     );
-    expect(brushTabSource, 'the button opens the Settings sheet').toContain(
-      'setAquarelleSettingsModalOpen(true)',
+    expect(brushTabSource, 'the tab carries no Settings sheet opener').not.toContain(
+      'setAquarelleSettingsModalOpen',
     );
 
     const librarySource = readFileSync(
