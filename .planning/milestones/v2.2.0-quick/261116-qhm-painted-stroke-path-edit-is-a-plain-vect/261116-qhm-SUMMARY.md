@@ -1,3 +1,10 @@
+---
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: unknown
+---
+
 # Quick 261116-qhm Summary: Painted-stroke path edit is a plain vector session
 
 Entering path edit on an anchorless painted stroke now commits the conversion

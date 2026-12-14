@@ -38,6 +38,10 @@ actuals:
   plan_head_before: c138865fd809180fdd19068fbd79fd842d07cfbf
   plan_head_after: d7c7aec02
 status: incomplete
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: incomplete
 ---
 
 # Phase 261127-lpj Plan 01: pickup-under stripe follow-up Summary

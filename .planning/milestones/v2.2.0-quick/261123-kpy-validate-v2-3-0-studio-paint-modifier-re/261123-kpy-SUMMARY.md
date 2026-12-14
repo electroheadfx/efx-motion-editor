@@ -141,6 +141,10 @@ coverage:
     verification: []
     human_judgment: true
     rationale: "Visible paint behaviour, pen pressure feel, modifier feel and the settled/re-rendered surfaces are artist judgment — the probe proves the law but not the feel; the artist runs the Studio."
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: unknown
 ---
 
 # Quick 261123-kpy: Pressure-driven Studio paint modifier relief Summary

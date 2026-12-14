@@ -5,21 +5,21 @@ subsystem: ui
 tags: [studio, physic-paint, move-edit, select-mode, alt-drag, duplicate, picker, undo, quick]
 
 requires:
-  - quick-261030-cnq
+  - phase: quick-261030-cnq
     provides: the Alt-hold temporary picker arming hook (useAquarelleColorPicker) — the ONE refused write joins it
-  - quick-261022-tv1
+  - phase: quick-261022-tv1
     provides: the shipped whole-selection move law (ScriptStrokeOverlay drag, beginAquarelleMoveEdit, px→UV once)
-  - quick-261024-mz5
+  - phase: quick-261024-mz5
     provides: the transform-handle capability-as-optional-prop law and the multi-select batch gestures
-  - quick-261116-u63
+  - phase: quick-261116-u63
     provides: beginAquarelleCloneEdit — one duplicate = ONE edit, allocate-all-before-record, clone placed above its source
-  - quick-261130-lxs
+  - phase: quick-261130-lxs
     provides: the shipped freehand lasso gesture and the capability-absent surface pins the new Alt law must not move
 
 provides:
   - The Alt picker arm is refused while aquarelleSelectMode is on (one refused write); keyup/blur/hidden releases stay unconditional
-  - ScriptStrokeOverlay gains the optional onDuplicateStrokes capability: Alt press STAGES the shipped delete target (altAtPress/altSeen), the release resolves duplicate vs delete
-  - Sticky Alt: seen at the press, on any move, or only at the drop, a crossed release duplicates; a mid-drag Alt can never delete (T-01)
+  - "ScriptStrokeOverlay gains the optional onDuplicateStrokes capability: Alt press STAGES the shipped delete target (altAtPress/altSeen), the release resolves duplicate vs delete"
+  - "Sticky Alt: seen at the press, on any move, or only at the drop, a crossed release duplicates; a mid-drag Alt can never delete (T-01)"
   - translateClonedAquarelleStroke + beginAquarelleCloneEdit({ translate }) — clones born at source + UV delta inside the ONE existing allocate-all-before-record edit
   - handleAquarelleDuplicateStrokes(ids, deltaPx?) — px→UV converted once before the durable-base await, translate carried into the clone edit; every shipped handler law untouched, ensure-count stays 11
   - Capability threaded RAW through AquarelleCanvasLayer → PhysicsPaintCanvasMount (never ref-wrapped), so absence stays the shipped press-time delete

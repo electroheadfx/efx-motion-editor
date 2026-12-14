@@ -153,6 +153,10 @@ coverage:
     verification: []
     human_judgment: true
     rationale: "Visible paint behaviour — whether the sheet blends/picks up after an idle, whether a dry looks like the dense settled look rather than a washed-out full settle, and whether a save/lift leaves the live sheet wet — is artist judgment; the probe proves the laws but not the look. The artist runs the Studio."
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: unknown
 ---
 
 # Quick 261123-pee: Hold paint wet until Dry Summary

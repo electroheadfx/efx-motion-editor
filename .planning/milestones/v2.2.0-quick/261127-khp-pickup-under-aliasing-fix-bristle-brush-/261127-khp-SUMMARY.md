@@ -50,6 +50,10 @@ coverage:
     verification: []
     human_judgment: true
     rationale: "Not delivered: designed halt on the RED floor. The measured defect is a ~23 px stripe the 1.5 px kernel cannot reach."
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: incomplete
 ---
 
 # Quick task 261127-khp: pickup-under aliasing — Summary

@@ -10,10 +10,10 @@ requires:
     provides: medium presets, cover pass (`coverPass`, `COVER_GAIN`), the Lift erase/preview seam and its physical-edit transaction
 provides:
   - Body cover pass subtracts the pre-stroke ink snapshot at its solid core (engine)
-  - `onCoverDab` forwarding chain engine -> AquarelleCanvasLayer -> PhysicsPaintCanvasMount -> Studio
-  - `core` coverage profile in the punch library, threaded through the preview bus and AquarelleCachedBaseLayer
-  - Studio cover plan + transaction: live core punch of the cached base, dual core punches (visible + durable), one merge commit, undo/ledger entry
-  - `cover-over-wet` probe scenario and pre/post baselines
+  - "`onCoverDab` forwarding chain engine -> AquarelleCanvasLayer -> PhysicsPaintCanvasMount -> Studio"
+  - "`core` coverage profile in the punch library, threaded through the preview bus and AquarelleCachedBaseLayer"
+  - "Studio cover plan + transaction: live core punch of the cached base, dual core punches (visible + durable), one merge commit, undo/ledger entry"
+  - "`cover-over-wet` probe scenario and pre/post baselines"
 affects: [64-medium-engine UAT, aquarelle Lift seam, medium presets (cover readability), export parity]
 
 # Actuals (#2632) — same scale as the plan estimate (chars/4 over the realized diff).

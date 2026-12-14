@@ -103,6 +103,10 @@ metrics:
   duration: ~90min
   completed: 2026-11-28
   status: complete
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: unknown
 ---
 
 # Quick 261128-ghi: Feather noise — footprint law

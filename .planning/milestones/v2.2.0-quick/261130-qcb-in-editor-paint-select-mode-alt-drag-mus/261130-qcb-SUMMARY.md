@@ -7,13 +7,13 @@ tags: [editor, paint, select-tool, alt-drag, duplicate, undo, contract-test, qui
 requires:
   - phase: 23
     provides: the shipped press-time Alt+drag duplicate law (D-01/D-02/D-03/D-09) — Alt at pointerdown clones the selection, the clones drag, one undo removes them
-  - quick-261130-qcb
+  - phase: quick-261130-qcb
     provides: nothing (self-contained)
 
 provides:
-  - `beginDuplicateGesture` — the shipped press-time Alt block extracted verbatim as a nested helper (same side effects, same order; setPointerCapture stays in the caller)
-  - `promoteSelectDragToDuplicate` — live in-flight promotion: the current dragged geometry becomes the clones, originals are restored from the press-time snapshot, the selection follows the clones; no history write, no drag re-arm
-  - `hasDragged` gate plus promotion call sites in the select-drag pointermove branch and the select pointerup finalize, so Alt is honored at press, mid-drag and drop
+  - "`beginDuplicateGesture` — the shipped press-time Alt block extracted verbatim as a nested helper (same side effects, same order; setPointerCapture stays in the caller)"
+  - "`promoteSelectDragToDuplicate` — live in-flight promotion: the current dragged geometry becomes the clones, originals are restored from the press-time snapshot, the selection follows the clones; no history write, no drag re-arm"
+  - "`hasDragged` gate plus promotion call sites in the select-drag pointermove branch and the select pointerup finalize, so Alt is honored at press, mid-drag and drop"
 
 affects: [paint-select-tool, paint-overlay, alt-drag-duplicate]
 

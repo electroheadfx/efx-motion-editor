@@ -16,6 +16,7 @@ authoritative record is `deferred/RETIRED.md`.
 - **Impact:** only this bake path; the must-have "every bake path resolves the light" is met for the paths the plan enumerates but not for `bakeAquarelleScript`.
 - **Suggested follow-up:** a quick task or a later phase: add `light?: LightSettings` to the port and pass it through both factory calls, decide the staged-cache key term with `lightSignature`, and extend `physicsPaintRotoPlayScriptController.bake.test.ts`.
 - **Ledger:** recorded in `.planning/WINDOWS.md` as `unmet-truth`.
+  status: acknowledged
 
 ## 64-17 — `physicPaintBridge.test.ts` reports an unhandled error in the full app suite
 
@@ -26,6 +27,7 @@ authoritative record is `deferred/RETIRED.md`.
 - **Impact:** none on the pixel gates or on this plan's acceptance — `probe/medium-engine/harness.test.ts` and every other file passed in the same runs.
 - **Suggested follow-up:** capture the unhandled rejection with a verbose/serial run and fix the cross-file interaction; check for unawaited timers or shared module state between tests.
 - **Wave 7/9 observations (orchestrator):** the flaking test varies run to run — "removes its one-shot listener when no receiver answers (bounded wait)" (20 s) in waves 7 and 9, "answers with the same operationId and publishes the catalog before the answer" (15.2 s) in wave 9's re-run. Both pass in isolation. The common shape is a bounded-wait assertion whose budget is exhausted under full-suite load; no bridge code changed in 64-13/64-14/64-17 (64-13 touched engine shaders; 64-14 the engine and probe). Classified as a pre-existing load-sensitive flake, not a wave regression.
+  status: acknowledged
 
 ## 64-14 — `white-over-blue` criterion-1 invariant fails on covered paper-white
 
@@ -36,6 +38,7 @@ authoritative record is `deferred/RETIRED.md`.
 - **Likely mechanism:** 64-14 advects the coverage channel with the wet ink; coverage can reach a texel whose paint film is thinner, so the mode-4 alpha claims coverage where the transmittance sheet still reads paper.
 - **Impact:** the phase's Spike 001 criterion-1 gate is red at its 0 bar. It does not block the phase's own must-haves (which cite criterion 2 and the region invariants) but it is a real model-consistency question.
 - **Suggested follow-up:** a focused quick or a 64.x plan: measure whether coverage and the paint film advect coherently, and either tighten the advection or justify a non-zero bar with a calibrated baseline note.
+  status: acknowledged
 
 ## 64-30 / IN-06 — dead seed path: `seedAquarelleEngine`, the adapter's injected engine/clock seam, `yieldToHostMs`
 
@@ -49,3 +52,4 @@ authoritative record is `deferred/RETIRED.md`.
 - **Why removal is deferred:** the path is reachable only from a test-only caller, so deleting it changes no shipped behaviour; the removal would touch the adapter's public options surface — a module every bake path imports (probes, Play renderer, Studio bake) — and rewrite `liveSeed.test.ts`; and this phase's remaining risk budget belongs to the visible closure (the IC-02 symmetry fix and the UAT surface), not to a dead-code sweep.
 - **Reopen trigger:** any future work that must seed an engine off the live path (a new probe/parity harness reusing the injected engine/clock seam), or the retirement of `liveSeed.test.ts`. Either one makes this entry actionable again.
 - **Verification:** this entry modifies planning prose only. The dead code is byte-identical — `git diff --quiet -- packages/efx-watercolor/src/bake/aquarelleSeed.ts` passes, and no file under `packages/` or `app/` changed for this task.
+  status: acknowledged

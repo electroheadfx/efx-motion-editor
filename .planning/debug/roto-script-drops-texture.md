@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "roto-script-drops-texture"
 created: 2026-11-15T00:00:00Z
 updated: 2026-11-15T21:50:00Z
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: diagnosed
 ---
 
 ## Current Focus

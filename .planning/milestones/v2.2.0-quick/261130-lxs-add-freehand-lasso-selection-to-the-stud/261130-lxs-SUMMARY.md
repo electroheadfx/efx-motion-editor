@@ -14,7 +14,7 @@ requires:
 
 provides:
   - Pure freehand-lasso containment law (`strokeFootprintInsideLoop`) — reused even-odd `pointInPolygon` plus half-brush-size inflation, closing edge included, 3-point minimum
-  - `lassoSelect` optional edition-port member, the `scriptStrokeLasso` preview signal with its compare-then-write setter, and the ONE `commitScriptStrokeLassoSelection` commit helper
+  - "`lassoSelect` optional edition-port member, the `scriptStrokeLasso` preview signal with its compare-then-write setter, and the ONE `commitScriptStrokeLassoSelection` commit helper"
   - The aquarelle lasso adapter over the shipped listing (frame/deleted/type-filter scope; paint = size/2, lift = listed ribbon radius; vector strokes included)
   - The empty-press lasso gesture in `ScriptStrokeOverlay` with a dashed preview polyline, pointerdown-captured modifiers, 3px click fallback, and a capture-phase Escape that consumes only a live lasso drag
 

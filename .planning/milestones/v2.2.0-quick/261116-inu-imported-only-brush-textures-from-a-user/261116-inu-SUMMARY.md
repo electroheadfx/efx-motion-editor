@@ -1,3 +1,10 @@
+---
+audit_acknowledged:
+  milestone: v2.2.0
+  at: 2026-12-14
+  status: unknown
+---
+
 # Quick 261116-inu Summary: Imported-only brush textures from a machine library
 
 Imported-only brush textures: 512×512 masks in a machine-level library with a
