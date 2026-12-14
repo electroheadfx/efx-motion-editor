@@ -142,19 +142,23 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 ### Phase 65: Reference Source Import & Megascans Decal Conversion
 
-**Goal**: The reference source becomes a real project asset: picking a PNG or JPEG through the existing picker view makes it the placed image (alpha honored when RGBA), and importing a Quixel Megascans decal pack converts it on import into its Specular/Glossiness PBR set (Diffuse/basecolor, Specular, Gloss, Opacity/alpha, AO, Normal, plus the height map for relief) in the project image library — deterministic, pure, re-runnable, honoring the JSON `colorSpace` per map and the OpenGL (green-up) normal convention.
+**Goal**: The reference source becomes a real project asset: picking a PNG or JPEG through the existing single-select picker view makes it the placed image (alpha honored when RGBA), and importing a Quixel Megascans decal pack converts it into its Specular/Glossiness PBR set (Diffuse/basecolor, Specular, Gloss, Opacity/alpha, AO, Normal, plus one `_Height` asset from bump and displacement when present, single fallback otherwise) as library assets referenced by path — deterministic, pure, re-runnable, recording the JSON `colorSpace` per map with linearisation on use, and honoring the OpenGL (green-up) normal convention.
 
 **Depends on**: Nothing
 
 **Requirements**: PROJ-01, PROJ-02, PROJ-11
 
 **Success Criteria** (what must be TRUE):
-  1. Picking a PNG or JPEG image through the existing picker view imports it into the project image library and shows it as the placed reference image, honoring alpha when the source is RGBA.
-  2. Importing a Quixel Megascans decal pack (`<id>.json` + maps) converts it on import into its Specular/Glossiness PBR set — Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — imported into the project image library: each map honors the JSON `colorSpace`, the normal is OpenGL green-up decoded `2c − 1` and masked by opacity, and the pack's height map (`bump` or `displacement`) is kept for the relief phase.
+  1. Picking a PNG or JPEG image through the existing single-select picker view imports it into the project image library and shows it as the placed reference image, honoring alpha when the source is RGBA; Confirm emits exactly one id, and after a decal conversion the Diffuse tile is auto-selected.
+  2. Importing a Quixel Megascans decal pack (`<id>.json` + maps) converts it on import into its Specular/Glossiness PBR set — Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — as library assets referenced by path: each map records the JSON `colorSpace` (linearised on use), the normal is OpenGL green-up decoded `2c − 1` and masked by opacity, and one `_Height` asset is built from BOTH `bump` and `displacement` when present (fallback to whichever single one exists) for the relief phase.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
-  4. The source remains a project library asset (relative path): image bytes never enter a script, and a missing asset shows the existing missing state.
+  4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans**: TBD
+**Plans:** 4 plans
+- [ ] 65-01-PLAN.md — Tracer: decal pack JSON to Diffuse tile to reference source end-to-end; manifest `decal_sets` both languages; reference picker single-select
+- [ ] 65-02-PLAN.md — Rust decal converter: full PBR set + `_Height`, staging/cancel/progress events, determinism and sips oracle
+- [ ] 65-03-PLAN.md — Reference picker hardening, inline progress bar/cancel, Diffuse auto-select, listing/JSON/source-facts contract
+- [ ] 65-04-PLAN.md — Reopen loads decal refs, manifest resolver order, missing state, integrity pins
 
 **Design questions open for discuss (§5)**: q6 converted image home (library asset name, thumbnail, re-runnable) · q7 modal/picker UX for importing a decal pack.
 
@@ -229,7 +233,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Reference Source Import & Megascans Decal Conversion | 0/TBD | Not started | - |
+| 65. Reference Source Import & Megascans Decal Conversion | 0/4 | Not started | - |
 | 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |
