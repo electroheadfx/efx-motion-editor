@@ -46,7 +46,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "effect": "4.0.0-rc.115"
+    "effect": "4.2.1"
   },
   "devDependencies": {
     "@types/node": "^24.12.0",
