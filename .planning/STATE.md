@@ -1,19 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v2.2.0
-status: Awaiting next milestone
-stopped_at: Milestone v2.2.0 completed and archived
-last_updated: "2026-12-14T17:44:36.488Z"
+milestone: v2.2.1
+status: planning
+last_updated: "2026-12-14T18:55:59.825Z"
 last_activity: 2026-12-14
-last_activity_desc: Milestone v2.2.0 completed and archived
-state_head: 1f1b53d3d64ff36d347b705935d75c2be0333b8e
 progress:
-  total_phases: 2
-  completed_phases: 2
-  total_plans: 48
-  completed_plans: 48
-milestone_name: Brush Tips & Medium Engine (MINOR)
-current_phase: 64
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
 # Project State
@@ -27,10 +24,11 @@ See: .planning/PROJECT.md (updated 2026-12-14 after the v2.2.0 milestone close)
 
 ## Current Position
 
-Phase: Milestone v2.2.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-14 — Milestone v2.2.0 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-14 — Milestone v2.2.1 started
+
 
 ## Performance Metrics
 

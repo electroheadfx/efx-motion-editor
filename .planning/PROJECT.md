@@ -204,7 +204,9 @@ Users can import key photographs, arrange them into timed sequences with FX laye
 
 ### Active
 
-**v2.3.0 Studio API/MCP (MINOR) — planned (Phase 65).** Expose the shipped Studio model through an external API/MCP surface, designed against the model v2.2.0 finalises. Requirements will be defined by `/gsd-new-milestone` (fresh `.planning/REQUIREMENTS.md` for v2.3.0).
+**v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) — in progress.** The Studio reference overlay places an image (PNG/JPEG, or a Quixel Megascans decal pack converted on import into its Specular/Glossiness PBR set), a Paint button stamps it into the current track's current key (repeatable), and the Quixel height feeds the relief map mixed with the document paper texture. Requirements live in `.planning/REQUIREMENTS.md` (PROJ-01..13).
+
+**v2.3.0 Studio API/MCP (MINOR) — planned.** Expose the shipped Studio model through an external API/MCP surface, designed against the model v2.2.0 finalises. Requirements will be defined by `/gsd-new-milestone` (fresh `.planning/REQUIREMENTS.md` for v2.3.0).
 
 **Carried forward (not scheduled):**
 - [ ] Decide gap-entry active-sequence semantics on scrub (52.3 review WR-01) and overlapping-fx export ownership (52.3 review WR-03) — design questions, follow-up candidates
@@ -213,6 +215,24 @@ Users can import key photographs, arrange them into timed sequences with FX laye
 - [ ] Delete the dead `efx-spectral` path (package + workspace dependency + `engine/deposit.ts` import; only tests call it) — optional cleanup, no behavior change — v2.0.0 audit
 - [ ] Dual paper-fingerprint drift: `aquarelleBake` exports `aquarellePaperCacheFingerprint` while the app re-derives the paper term in `useRotoFramePersistenceCoordinator.ts:280` — v2.0.0 audit
 - [ ] Frame fade (compositing/export cumulative-frame crossfade, separate from opacity) — idea only, not scheduled — todo 261024-frame-fade-compositing
+
+## Current Milestone: v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) — In progress
+
+**Goal:** Stamp a full-colour image into the current key of the current track from Studio's reference-mode placement surface — place it with the existing reference tools, a Paint button stamps it, repeatable — with Quixel Megascans decal packs converted on import into their PBR decal set and the decal's height feeding the relief map mixed with the document paper texture.
+
+**Target features:**
+
+- **Import.** Pick/import a PNG or JPEG image as the reference source through the existing picker (alpha honored when RGBA). A Quixel decal pack (`<id>.json` + maps) is converted on import into its PBR decal set — Specular/Glossiness: Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — honouring the JSON `colorSpace` per map and the OpenGL (green-up) normal convention; deterministic, pure, re-runnable; imported into the project image library.
+- **Place.** Place the source with the existing reference tools: move, resize, rotate (handles), transparency (overlay opacity). Preview = render: the ghost shows exactly what Paint will stamp. A Paint button in the modal stamps the placed image into the current track's current key image, honoring the transform, the overlay opacity and the image alpha.
+- **Repeat.** After a Paint the placement stays usable: move it and Paint again, or pick another image — projections accumulate on the same key. Always the current track and the current key (the selected real key of the active track); disabled with a visible reason when there is no current key.
+- **Laws.** Source-over at the key's resolution: `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched; same source bytes + transform + opacity ⇒ identical pixels. Each Paint is one discrete undoable edit; undo restores the key image exactly. The key's sheet signature/cache invalidates on Paint; the source stays a project library asset; no brush path, no engine dab/deposit, no tip changes.
+- **Relief.** The decal's height (`bump` or `displacement`) feeds the relief map, mixed with the document's paper texture (`uPaper.g`) so the existing Light/emboss shades decal relief and paper grain together; depth 0 leaves the relief field untouched (exact neutral).
+
+**Source of truth:** `SPECS/v2.2.1/image-projection-decals.md` (index `SPECS/v2.2.1/README.md`), requirements PROJ-01..13. The spec is frozen once discuss engages; its §5 design questions stay open for discuss/planning.
+
+**Constraints carried into this milestone:** preview = render (ghost and stamp share one transform mapping) · exact neutrality (no Paint: the key image is byte-identical to the baseline) · relief neutral · determinism (same source bytes + transform + opacity ⇒ identical pixels) · straight (non-premultiplied) alpha is the contract · undo restores the key image exactly · recover the durable base before every script mutation (parity-cache law) · Preact signals only, no `useState`; `vitest run` never watch; do not start the dev server · chunk budget 2 MB — new UI/decoder modules ride the Studio lazy boundary · Rust model in the same change when a manifest key is added.
+
+**Out of scope:** spec §6 — no brush/tip involvement (no engine dab/deposit, no RGBA tip management, no `deriveMask`/tip-import change); no PBR shading of the converted Specular/Gloss/Normal/AO maps (the relief is the one shading input; normal/gloss/spec are carried, not lit); no image bytes in scripts; no tiling; no animated/moving projections; no live/streaming decal layer; no new document render target beyond the key image; no `.mce` schema break (additive only; Rust `MceProject` mirrored in the same change if a field is added); no multi-key / multi-track projection in one action.
 
 ## Next Milestone: v2.3.0 Studio API/MCP (MINOR) — Planned
 
@@ -537,4 +557,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-14 after v2.2.0 (Brush Tips & Medium Engine) milestone close — 2 phases, 48 executed plans, 55/55 requirements satisfied (MED-17 partial), audit verdict `tech_debt` with zero blocking gaps. Previous: v2.1.0 closed 2026-11-14 (4/4 phases, 67/67 plans, 38/38 requirements met or accepted).*
+*Last updated: 2026-12-14 after starting milestone v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) — driven by `SPECS/v2.2.1/image-projection-decals.md` (PROJ-01..13). Previous: v2.2.0 closed 2026-12-14 (2 phases, 48 executed plans, 55/55 requirements satisfied, audit verdict `tech_debt` with zero blocking gaps).*
