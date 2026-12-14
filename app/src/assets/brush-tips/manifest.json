@@ -124,6 +124,443 @@
       "id": "wc/default-wootha-charcoal-023",
       "name": "Wootha Charcoal 023",
       "file": "wootha-charcoal-023.mask"
+    },
+    {
+      "id": "wc/default-brush-001",
+      "name": "Brush-001",
+      "file": "brush-001.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-001-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-001-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-001-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-001-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-002",
+      "name": "Brush-002",
+      "file": "brush-002.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-002-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-002-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-002-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-002-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-003",
+      "name": "Brush-003",
+      "file": "brush-003.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-003-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-003-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-003-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-003-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-004",
+      "name": "Brush-004",
+      "file": "brush-004.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-004-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-004-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-004-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-004-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-005",
+      "name": "Brush-005",
+      "file": "brush-005.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-005-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-005-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-005-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-005-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-006",
+      "name": "Brush-006",
+      "file": "brush-006.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-006-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-006-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-006-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-006-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-007",
+      "name": "Brush-007",
+      "file": "brush-007.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-007-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-007-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-007-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-007-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-008",
+      "name": "Brush-008",
+      "file": "brush-008.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-008-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-008-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-008-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-008-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-009",
+      "name": "Brush-009",
+      "file": "brush-009.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-009-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-009-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-009-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-009-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-010",
+      "name": "Brush-010",
+      "file": "brush-010.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-010-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-010-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-010-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-010-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-011",
+      "name": "Brush-011",
+      "file": "brush-011.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-011-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-011-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-011-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-011-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-012",
+      "name": "Brush-012",
+      "file": "brush-012.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-012-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-012-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-012-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-012-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-013",
+      "name": "Brush-013",
+      "file": "brush-013.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-013-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-013-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-013-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-013-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-014",
+      "name": "Brush-014",
+      "file": "brush-014.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-014-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-014-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-014-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-014-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-015",
+      "name": "Brush-015",
+      "file": "brush-015.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-015-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-015-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-015-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-015-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-016",
+      "name": "Brush-016",
+      "file": "brush-016.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-016-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-016-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-016-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-016-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-017",
+      "name": "Brush-017",
+      "file": "brush-017.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-017-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-017-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-017-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-017-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-brush-018",
+      "name": "Brush-018",
+      "file": "brush-018.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "brush-018-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "brush-018-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "brush-018-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "brush-018-v3.mask"
+        }
+      ]
+    },
+    {
+      "id": "wc/default-knife-paint-001",
+      "name": "Knife-paint-001",
+      "file": "knife-paint-001.mask",
+      "children": [
+        {
+          "variant": 0,
+          "file": "knife-paint-001-v0.mask"
+        },
+        {
+          "variant": 1,
+          "file": "knife-paint-001-v1.mask"
+        },
+        {
+          "variant": 2,
+          "file": "knife-paint-001-v2.mask"
+        },
+        {
+          "variant": 3,
+          "file": "knife-paint-001-v3.mask"
+        }
+      ]
     }
   ]
 }
