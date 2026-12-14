@@ -15,7 +15,9 @@
  * "does it resolve?" check; the frozen literal closes that hole by asserting
  * the runtime dependency SET itself did not move. An intentional dependency
  * bump amends this baseline in the same commit (quick 261202-gjj moved xstate
- * to beta.7) so the law keeps catching unintentional drift.
+ * to beta.7; quick 261214-min moved preact to 11.3.0, @preact/signals to
+ * 2.12.0, xstate to 6.0.0-beta.12 and effect to 4.2.1) so the law keeps
+ * catching unintentional drift.
  *
  * Both halves fail loudly instead of vacuously: the scan list is asserted
  * non-empty and the positive-control case names the bare packages the phase
@@ -63,7 +65,7 @@ const FROZEN_APP_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze(
   '@efxlab/motion-canvas-2d': '4.0.0',
   '@efxlab/motion-canvas-core': '4.0.0',
   '@efxlab/motion-canvas-player': '4.0.0',
-  '@preact/signals': '2.11.3',
+  '@preact/signals': '2.12.0',
   '@tauri-apps/api': '2.11.1',
   '@tauri-apps/plugin-dialog': '^2.7.3',
   '@tauri-apps/plugin-fs': '^2.5.2',
@@ -71,16 +73,16 @@ const FROZEN_APP_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze(
   '@tauri-apps/plugin-store': '^2.4.2',
   'audiobuffer-to-wav': '^1.0.0',
   'bezier-js': '^6.1.4',
-  effect: '4.0.0-rc.115',
+  effect: '4.2.1',
   'fit-curve': '^0.2.0',
   'lucide-preact': '^1.57.0',
   'p5.brush': '2.1.3-beta',
   'perfect-freehand': '^1.2.3',
-  preact: '11.2.0',
+  preact: '11.3.0',
   sortablejs: '^1.15.7',
   'stackblur-canvas': '^3.0.0',
   tinykeys: '^3.0.0',
-  xstate: '6.0.0-beta.7',
+  xstate: '6.0.0-beta.12',
 });
 
 const DEP_FIELDS = [
