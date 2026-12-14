@@ -204,7 +204,7 @@ Users can import key photographs, arrange them into timed sequences with FX laye
 
 ### Active
 
-**v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) — in progress.** The Studio reference overlay places an image (PNG/JPEG, or a Quixel Megascans decal pack converted on import into its Specular/Glossiness PBR set), a Paint button stamps it into the current track's current key (repeatable), and the Quixel height feeds the relief map mixed with the document paper texture. Requirements live in `.planning/REQUIREMENTS.md` (PROJ-01..13).
+**v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) — in progress (Phases 65–68).** The Studio reference overlay places an image (PNG/JPEG, or a Quixel Megascans decal pack converted on import into its Specular/Glossiness PBR set), a Paint button stamps it into the current track's current key (repeatable), and the Quixel height feeds the relief map mixed with the document paper texture. Requirements live in `.planning/REQUIREMENTS.md` (PROJ-01..13).
 
 **v2.3.0 Studio API/MCP (MINOR) — planned.** Expose the shipped Studio model through an external API/MCP surface, designed against the model v2.2.0 finalises. Requirements will be defined by `/gsd-new-milestone` (fresh `.planning/REQUIREMENTS.md` for v2.3.0).
 
@@ -238,7 +238,7 @@ Users can import key photographs, arrange them into timed sequences with FX laye
 
 **Goal:** Expose the shipped Studio model through an external API/MCP surface, designed against the model v2.2.0 finalises.
 
-- [ ] **Phase 65: Studio API/MCP** — An external API/MCP surface drives the Studio from outside the app on the shipped model
+- [ ] **Phase 69: Studio API/MCP** — An external API/MCP surface drives the Studio from outside the app on the shipped model
 
 Requirements will be defined by `/gsd-new-milestone` (fresh `.planning/REQUIREMENTS.md`).
 

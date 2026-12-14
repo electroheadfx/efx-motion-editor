@@ -50,25 +50,25 @@ Which phases cover which requirements. Populated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PROJ-01 | TBD | Pending |
-| PROJ-02 | TBD | Pending |
-| PROJ-03 | TBD | Pending |
-| PROJ-04 | TBD | Pending |
-| PROJ-05 | TBD | Pending |
-| PROJ-06 | TBD | Pending |
-| PROJ-07 | TBD | Pending |
-| PROJ-08 | TBD | Pending |
-| PROJ-09 | TBD | Pending |
-| PROJ-10 | TBD | Pending |
-| PROJ-11 | TBD | Pending |
-| PROJ-12 | TBD | Pending |
-| PROJ-13 | TBD | Pending |
+| PROJ-01 | Phase 65 | Pending |
+| PROJ-02 | Phase 65 | Pending |
+| PROJ-03 | Phase 66 | Pending |
+| PROJ-04 | Phase 66 | Pending |
+| PROJ-05 | Phase 66 | Pending |
+| PROJ-06 | Phase 66 | Pending |
+| PROJ-07 | Phase 66 | Pending |
+| PROJ-08 | Phase 67 | Pending |
+| PROJ-09 | Phase 67 | Pending |
+| PROJ-10 | Phase 67 | Pending |
+| PROJ-11 | Phase 65 | Pending |
+| PROJ-12 | Phase 66 | Pending |
+| PROJ-13 | Phase 68 | Pending |
 
 **Coverage:**
 - v1 requirements: 13 total (PROJ-01..13)
-- Mapped to phases: 0
-- Unmapped: 13 ⚠️
+- Mapped to phases: 13 (Phase 65: 3 · Phase 66: 6 · Phase 67: 3 · Phase 68: 1)
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-14*
-*Last updated: 2026-12-14 after initial definition*
+*Last updated: 2026-12-14 after v2.2.1 roadmap creation (Phases 65-68; 13/13 mapped)*

@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 milestone: v2.2.1
 status: planning
-last_updated: "2026-12-14T18:55:59.825Z"
+last_updated: "2026-12-14T19:01:02.000Z"
 last_activity: 2026-12-14
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,17 +17,17 @@ milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-14 after the v2.2.0 milestone close)
+See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 **Core value:** Users can import key photographs, arrange them into timed sequences with FX layers, preview in real-time, and export as PNG image sequences — the complete stop-motion-to-cinema pipeline must work end-to-end.
-**Current focus:** v2.2.0 shipped and archived — planning the next milestone (v2.3.0 Studio API/MCP, Phase 65).
+**Current focus:** v2.2.1 Image Projection (Reference Overlay) & Megascans Decals — roadmap created (Phases 65-68, 13 requirements mapped); next: plan Phase 65.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-14 — Milestone v2.2.1 started
+Phase: 65 of 68 (Reference Source Import & Megascans Decal Conversion)
+Plan: — (not planned)
+Status: Roadmap created — ready to plan Phase 65
+Last activity: 2026-12-14 — v2.2.1 roadmap created: Phases 65-68, 13 requirements mapped (PROJ-01..13); v2.3.0 placeholder renumbered to Phase 69
 
 
 ## Performance Metrics
@@ -604,6 +604,7 @@ None yet.
 - [Phase 63] AQTL is now v3 — a presence-prefixed `engine.textureId` sits after the vector block and before `pointCount`. v1/v2 bodies refuse with `unsupported-version` and no migration reader exists: stale v2 `.snap` caches refuse whole on first open and that track starts empty. Accepted by design; reintroducing an older AQTL reader would reopen the no-backward-compat law.
 - [Phase 64] The 17 committed probe baselines are expected-red by design: 64-31 added five alpha-law report fields and the re-capture authority (64-36) is deferred. Same-session gates and scenario invariants are green (neutral-256, white-over-blue 1080/100, cover-lift, cover-advect, cover-textured, red-over-blue-50). Do not lower a bar or hand-edit a baseline to make them green.
 - [Phase 64] Deferred, not gaps: the Play-Script dialog bake renders with the engine default light (64-07) and IN-06's dead seed path remains to be retired. Review IN-01 (lazy coverage export) and IN-02 (unreachable guard) remain open infos.
+- [v2.2.1] Roadmap created 2026-12-14: Phases 65-68 map PROJ-01..13 (spec `SPECS/v2.2.1/image-projection-decals.md`; §5 design questions stay open for discuss). Phase 65's Megascans conversion must honour each map's JSON colorSpace and the OpenGL green-up normal (decode `2c − 1`, masked by opacity); Phase 66's stamp must share one transform mapping with the ghost (preview = render) and stay off the brush path; Phase 67 must recover the durable base before every script mutation; Phase 68's relief must mix the decal height with `uPaper.g` and be byte-identical at depth 0. The v2.3.0 Studio API/MCP placeholder was renumbered to Phase 69 in all four places.
 
 ## Deferred Items
 
@@ -680,14 +681,20 @@ Items acknowledged and carried forward from previous milestone close:
 - Phase 62: Painted-stroke curve editing (depends on Phase 61's editing surface)
 - Phase 63: Brush Tip Pipeline (v2.2.0, plan-backed from specs 01-02 — real tip mask, embedded `brushPack`, three built-in tips)
 - Phase 64: Medium Engine (v2.2.0, plan-backed from specs 03-08 — Viscosity, five Medium profiles, thickness/emboss, Body order, brush groups, scattering)
+- Phase 65: Reference Source Import & Megascans Decal Conversion (v2.2.1, spec `SPECS/v2.2.1/image-projection-decals.md` — PNG/JPEG source import, Quixel Megascans pack → Specular/Glossiness PBR set in the project image library; PROJ-01, PROJ-02, PROJ-11)
+- Phase 66: Reference Placement & Paint Stamp (v2.2.1 — existing reference tools + Photo Reference modal Paint button, source-over straight alpha, repeatable, no brush path; PROJ-03..07, PROJ-12)
+- Phase 67: Projection Commit Integrity (v2.2.1 — one discrete undoable edit per Paint, durable key image, sheet cache invalidation; PROJ-08..10)
+- Phase 68: Decal Relief & Paper Grain (v2.2.1 — decal height mixed with `uPaper.g` paper tooth into the relief field; depth 0 exact neutral; PROJ-13)
+- Phase 69 (placeholder renumber): Studio API/MCP moved from Phase 65 to Phase 69 to make room for v2.2.1's Phases 65-68
 
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: Milestone v2.2.0 completed and archived (audit `tech_debt`, 0 blocking gaps; closeout `override_closeout`)
-Resume file: .planning/reports/MILESTONE_SUMMARY-v2.2.0.md
+Stopped at: v2.2.1 roadmap created (Phases 65-68; 13/13 requirements mapped); Phase 65 not yet planned
+Resume file: .planning/ROADMAP.md
 
 ## Operator Next Steps
 
 
-- Start the next milestone with /gsd-new-milestone
+- Discuss then plan Phase 65 (v2.2.1: Reference Source Import & Megascans Decal Conversion) with /gsd-discuss-phase 65 → /gsd-plan-phase 65
+- Then Phase 66 (Reference Placement & Paint Stamp), Phase 67 (Projection Commit Integrity), Phase 68 (Decal Relief & Paper Grain); v2.3.0 Studio API/MCP is Phase 69

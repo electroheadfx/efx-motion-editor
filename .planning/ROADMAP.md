@@ -17,7 +17,8 @@
 - ✅ **v2.0.1 Rail Editing & v7 Timeline Rails (PATCH)** — Phase 58 + in-milestone v7 quick (shipped 2026-11-05)
 - ✅ **v2.1.0 Rail Motion, Timeline Zoom, Vector Painting & Curve Editing (MINOR)** — Phases 59-62 (shipped 2026-11-14)
 - ✅ **v2.2.0 Brush Tips & Medium Engine (MINOR)** — Phases 63-64 (shipped 2026-12-14)
-- ⏳ **v2.3.0 Studio API/MCP (MINOR)** — Phase 65 (planned)
+- ⏳ **v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH)** — Phases 65-68 (planned)
+- ⏳ **v2.3.0 Studio API/MCP (MINOR)** — Phase 69 (planned)
 
 ## Phases
 
@@ -110,11 +111,117 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 ---
 
+### ⏳ v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (Planned)
+
+**Milestone Goal:** Stamp a full-colour image into the current key of the current track from Studio's reference-mode placement surface — place it with the existing reference tools (move, resize, rotate, transparency), a Paint button stamps it, and every stamp accumulates on the same current key — with Quixel Megascans decal packs converted on import into their Specular/Glossiness PBR set and the decal's height feeding the relief map mixed with the document paper texture.
+
+**Source of truth:** `SPECS/v2.2.1/image-projection-decals.md` (index `SPECS/v2.2.1/README.md`) — requirements PROJ-01..13, design questions (§5), guardrails (§7). No research phase: the spec is this milestone's research; its §5 design questions stay open for discuss/planning and the spec is frozen once discuss engages.
+
+- [ ] **Phase 65: Reference Source Import & Megascans Decal Conversion** - A PNG/JPEG pick or a Quixel Megascans decal pack becomes the project reference source, the pack converted on import into its Specular/Glossiness PBR set in the project image library
+- [ ] **Phase 66: Reference Placement & Paint Stamp** - The existing reference tools place the source and the Photo Reference modal's Paint button stamps it into the current track's current key — source-over, straight alpha, repeatable, no brush path
+- [ ] **Phase 67: Projection Commit Integrity** - Each Paint is one discrete undoable edit committed as the key's image with the sheet cache invalidated, so reopen, re-render, playback and subsequent strokes agree
+- [ ] **Phase 68: Decal Relief & Paper Grain** - A decal's height feeds the relief field mixed with the document paper tooth so the existing Light/emboss shades both together; depth 0 is an exact neutral
+
+**Guardrails (§7):** Preview = render — the ghost and the stamp share one transform mapping · exact neutrality — no Paint: the key image is byte-identical to the baseline · relief neutral — relief depth 0 leaves the relief field byte-identical · determinism — same source bytes + transform + opacity ⇒ identical pixels · straight (non-premultiplied) alpha is the contract · undo restores the key image exactly · recover the durable base before every script mutation (parity-cache law) · Preact signals only, no `useState` (`efx-preact-reactivity`); `vitest run` never watch; do not start the dev server · chunk budget 2 MB — new UI/decoder modules ride the Studio lazy boundary · Rust `MceProject` mirrored in the same change when a manifest key is added.
+
+**Out of scope (§6):** no brush/tip involvement (no engine dab/deposit, no RGBA tip management, no `deriveMask`/tip-import change); no PBR shading of the converted Specular/Gloss/Normal/AO maps (the relief is the one shading input; normal/gloss/spec are carried, not lit); no image bytes in scripts and no copy of the source beyond the existing library import; no tiling, animated/moving projections or live/streaming decal layer; no new document render target beyond the key image and no `.mce` schema break (additive only; Rust `MceProject` mirrored in the same change if a field is added); no multi-key / multi-track projection in one action.
+
+**Skills:** `efx-studio-paint` (router) → `efx-paint-parity-cache` (KEY = CACHE; recover the durable base before every script edit), `efx-paint-emboss-light` (relief field, Light, exact neutrals); `efx-preact-reactivity` for any Preact surface; `efx-studio-tips` untouched (no tip path).
+
+---
+
 ### ⏳ v2.3.0 Studio API/MCP (Planned)
 
 **Milestone Goal:** Expose the shipped Studio model through an external API/MCP surface, designed against the model v2.2.0 finalises.
 
-- [ ] **Phase 65: Studio API/MCP** - An external API/MCP surface drives the Studio from outside the app on the shipped model
+- [ ] **Phase 69: Studio API/MCP** - An external API/MCP surface drives the Studio from outside the app on the shipped model
+
+---
+
+## Phase Details
+
+### Phase 65: Reference Source Import & Megascans Decal Conversion
+
+**Goal**: The reference source becomes a real project asset: picking a PNG or JPEG through the existing picker view makes it the placed image (alpha honored when RGBA), and importing a Quixel Megascans decal pack converts it on import into its Specular/Glossiness PBR set (Diffuse/basecolor, Specular, Gloss, Opacity/alpha, AO, Normal, plus the height map for relief) in the project image library — deterministic, pure, re-runnable, honoring the JSON `colorSpace` per map and the OpenGL (green-up) normal convention.
+
+**Depends on**: Nothing
+
+**Requirements**: PROJ-01, PROJ-02, PROJ-11
+
+**Success Criteria** (what must be TRUE):
+  1. Picking a PNG or JPEG image through the existing picker view imports it into the project image library and shows it as the placed reference image, honoring alpha when the source is RGBA.
+  2. Importing a Quixel Megascans decal pack (`<id>.json` + maps) converts it on import into its Specular/Glossiness PBR set — Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — imported into the project image library: each map honors the JSON `colorSpace`, the normal is OpenGL green-up decoded `2c − 1` and masked by opacity, and the pack's height map (`bump` or `displacement`) is kept for the relief phase.
+  3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
+  4. The source remains a project library asset (relative path): image bytes never enter a script, and a missing asset shows the existing missing state.
+
+**Plans**: TBD
+
+**Design questions open for discuss (§5)**: q6 converted image home (library asset name, thumbnail, re-runnable) · q7 modal/picker UX for importing a decal pack.
+
+**Guardrails**: deterministic, pure, re-runnable conversion; OpenGL (green-up) normal convention; no image bytes in scripts; chunk budget 2 MB (decoder rides the Studio lazy boundary).
+
+**UI hint**: yes
+
+### Phase 66: Reference Placement & Paint Stamp
+
+**Goal**: Users place the imported source with the existing reference tools — move, resize, rotate via the transform handles, transparency via the overlay opacity — with the ghost showing exactly what Paint will stamp; the Photo Reference modal's Paint button stamps the placed image into the current track's current key image, honoring transform, overlay opacity and image alpha, and the placement stays usable so repeated Paints accumulate on the same key — with no brush path anywhere in the flow.
+
+**Depends on**: Phase 65
+
+**Requirements**: PROJ-03, PROJ-04, PROJ-05, PROJ-06, PROJ-07, PROJ-12
+
+**Success Criteria** (what must be TRUE):
+  1. The existing reference tools place the source — move, resize, rotate via the transform handles, transparency via the overlay opacity — and the ghost shows exactly what Paint will stamp (preview = render, one shared transform mapping).
+  2. The Paint button in the Photo Reference modal stamps the placed image into the current track's current key image, honoring the transform, the overlay opacity and the image alpha — a raster composite on the key, never a brush: no engine dab/deposit, no tip changes (`deriveMask`/tip import untouched), no RGBA tip management.
+  3. After a Paint the placement stays usable: moving the source and Painting again, or picking another image and Painting, accumulates every projection on the same current key.
+  4. Paint always targets the current track and the current key (the selected real key of the active track) and is disabled with a visible reason when there is no current key (including a generated/interpolated cell).
+  5. The composite law holds: source-over at the key's resolution with `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched, same source bytes + transform + opacity ⇒ identical pixels — and with no Paint the key image is byte-identical to the baseline.
+
+**Plans**: TBD
+
+**Design questions open for discuss (§5)**: q1 stamp seam (with Phase 67) · q2 preview = render parity · q3 resampling (scale/rotation sampling) · q4 composite space (straight alpha; source larger/smaller than the key) · q7 modal UX (Paint button placement, disabled reasons, keyboard) · q8 generated/interpolated cells.
+
+**Guardrails**: preview = render; exact neutrality; straight alpha; determinism; no brush path; chunk budget 2 MB (new UI rides the Studio lazy boundary); Preact signals only, no `useState`.
+
+**UI hint**: yes
+
+### Phase 67: Projection Commit Integrity
+
+**Goal**: Every Paint is a committed key-image edit that survives everything: one discrete undoable edit (undo restores the key image exactly, redo re-applies), the stamped key image is the committed projection that reopening, re-render and subsequent strokes keep (durable-base / script rules), and the key's sheet signature/cache invalidates on Paint so live, playback and re-render agree.
+
+**Depends on**: Phase 66
+
+**Requirements**: PROJ-08, PROJ-09, PROJ-10
+
+**Success Criteria** (what must be TRUE):
+  1. Each Paint is one discrete undoable edit: undo restores the key image exactly (byte-identical to before the Paint); redo re-applies the same pixels.
+  2. After a Paint the key image is the committed projection: save → reopen shows it, a re-render shows it, and subsequent strokes keep it (the key's durable base / script rules are settled so projection and script do not fight).
+  3. The key's sheet signature/cache invalidates on Paint, so live, playback and re-render agree on the stamped key.
+
+**Plans**: TBD
+
+**Design questions open for discuss (§5)**: q1 stamp seam — the key payload/frame-cache path, what happens to the key's aquarelle script and durable base (re-pin the base to the stamped image? raster-only the key?), the undo descriptor shape.
+
+**Guardrails**: undo restores the key image exactly; recover the durable base before every script mutation (parity-cache law); KEY = CACHE; `.mce` additive only — Rust `MceProject` mirrored in the same change if a field is added.
+
+### Phase 68: Decal Relief & Paper Grain
+
+**Goal**: A decal's height (`bump` or `displacement`) feeds the key's relief map, mixed with the document's paper texture: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`, the document paper height) so the existing Light/emboss shades decal relief and paper grain together; depth 0 leaves the relief field untouched (exact neutral).
+
+**Depends on**: Phase 65, Phase 66
+
+**Requirements**: PROJ-13
+
+**Success Criteria** (what must be TRUE):
+  1. A painted decal's height feeds the relief map mixed with the document's paper texture: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`) so the existing Light/emboss shades decal relief and paper grain together.
+  2. Relief depth 0 leaves the relief field byte-identical (exact neutral); a source without a height map leaves the relief field unchanged.
+  3. The relief mixture follows the document's paper origin/scale and is deterministic in the Paint inputs (same source bytes + transform + opacity ⇒ identical relief).
+
+**Plans**: TBD
+
+**Design questions open for discuss (§5)**: q5 PBR map use · q9 relief composition — which height map feeds the relief (`bump` vs `displacement`), the paper-texture mix law (weights / per-texel mix with `uPaper.g`), paper origin/scale following the document, depth/strength scale and the depth-0 neutral.
+
+**Guardrails**: relief neutral; one shading input (no PBR shading of spec/normal/AO); existing Light/emboss law (`LightSettings`, `uPaper.g`); no new render target beyond the key image.
 
 ---
 
@@ -122,8 +229,12 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Studio API/MCP | 0/0 | Planned | — |
+| 65. Reference Source Import & Megascans Decal Conversion | 0/TBD | Not started | - |
+| 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
+| 67. Projection Commit Integrity | 0/TBD | Not started | - |
+| 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |
+| 69. Studio API/MCP | 0/0 | Planned | — |
 
 ---
 
-**Execution Order:** 63 → 64 (v2.2.0) → 65 (v2.3.0). Global numbering continues; Phase 57 is retired and never reused.
+**Execution Order:** 63 → 64 (v2.2.0) → 65 → 66 → 67 → 68 (v2.2.1) → 69 (v2.3.0). Global numbering continues; Phase 57 is retired and never reused.
