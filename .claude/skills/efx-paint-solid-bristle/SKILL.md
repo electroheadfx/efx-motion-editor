@@ -1,6 +1,6 @@
 ---
 name: efx-paint-solid-bristle
-description: EFX paint Solid Bristle (Medium) response — bristle-solid and the SEVEN shared surface responses (bristle-round, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the Tip spacing law (quick 261213-tpo; rev 5 UAT-approved 2026-12-13: the Paint tab OPENS on a full-width three-mode GROUP band, equal-thirds buttons — Projection (0 = ONE dab per stroke) | Brush (1 = the shipped tip stream, Sampling applies; the default until the response says otherwise) | Spray (N > 1 = one whole-footprint impression every N DOCUMENT PIXELS of travel, the engine's `tipOffsetDabAllowed` dab schedule; the slider starts at 1 and caps at the working canvas extent, 1080p → 1920); the selected button reads orange; the offset gather's tipMask stamps the WHOLE tip in the DAB frame, never an arc chip, offset 1 never compiled so shipped bytes are identical; mode/step are session per-response labels beside the recorded u16 tipOffset, and the record gate writes 0 / N per response; offset corner twin warp), the 14-value SolidTuning DOCUMENT-persisted bag (optional `solidTuning` document member, exact-member fail-closed parse, canonical revision term, ONE clamped writer, coalesced one-entry gesture; the session signal is only the engine projection) and its panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render), and the corner tip law (2026-12-11 artist UAT: the span foreshorten in BOTH surface gather arms, the live-only look-ahead held-dab buffer, corner COMMIT + queue-position MITER — seal, never a stamp burst, zero added draw latency — and the corner tip noise fade, TIP_CORNER_FADE_BAND = 0.12, corner-only gather permutation). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, SolidTuning persistence, solidTuning document member, setDocumentSolidTuning, tuning signature, coalesceTuningGesture, tuningCacheTerm, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Tip offset, tip period, offset gather permutation, stamp mode, one dab per stroke, tipOffset, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord, corner, corner tip law, apex fan, span foreshorten, corner commit, miter, corner tip fade, TIP_CORNER_FADE_BAND, look-ahead hold, held dab, frameK, holdArc, fan at apex, block at corner, no slowdown. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
+description: EFX paint Solid Bristle (Medium) response — bristle-solid, Solid paint (bristle-solid-paint) and the EIGHT shared surface responses (bristle-round/Gouache, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid, solid-paint; Pen 1B excluded), the study surface law with the per-pixel marker and the Emboss-driven single amplitude, the three bundled study tips, the stroke-anchored deterministic tip sampler with the live Tip blur / Sampling / Motion blur rows, the Tip spacing law (quick 261213-tpo; rev 5 UAT-approved 2026-12-13: the Paint tab OPENS on a full-width three-mode GROUP band, equal-thirds buttons — Projection (0 = ONE dab per stroke) | Brush (1 = the shipped tip stream, Sampling applies; the default until the response says otherwise) | Spray (N > 1 = one whole-footprint impression every N DOCUMENT PIXELS of travel, the engine's `tipOffsetDabAllowed` dab schedule; the slider starts at 1 and caps at the working canvas extent, 1080p → 1920); the selected button reads orange; the offset gather's tipMask stamps the WHOLE tip in the DAB frame, never an arc chip, offset 1 never compiled so shipped bytes are identical; mode/step are session per-response labels beside the recorded u16 tipOffset, and the record gate writes 0 / N per response; offset corner twin warp), the 14-value SolidTuning DOCUMENT-persisted bag (optional `solidTuning` document member, exact-member fail-closed parse, canonical revision term, ONE clamped writer, coalesced one-entry gesture; the session signal is only the engine projection) and its panel, the artist-approved DYNAMIC SIZE pressure law (Pressure size 0..500, default 200: the footprint grows with REAL pen pressure above the Size-set base — 10 px + 200 → 210 px at full pressure — while a mouse/trackpad adds nothing), and the stable stroke heading law (`tipHeading.ts`: the tip frame holds its angle/curvature below the minimum travelled distance so a slow jittery draw never fans; the hover cursor ring reads the same law — preview = render), and the corner tip law (2026-12-11 artist UAT: the span foreshorten in BOTH surface gather arms, the live-only look-ahead held-dab buffer, corner COMMIT + queue-position MITER — seal, never a stamp burst, zero added draw latency — and the corner tip noise fade, TIP_CORNER_FADE_BAND = 0.12, corner-only gather permutation). Keywords: Solid Bristle, Medium, bristle-solid, surface response, shared surface engine, study tip, tip sampler, motif, surface marker, SolidTuning, SolidTuning persistence, solidTuning document member, setDocumentSolidTuning, tuning signature, coalesceTuningGesture, tuningCacheTerm, Pressure size, dynamic size, pen pressure, Tip blur, Sampling, Motion blur, Tip offset, tip period, offset gather permutation, stamp mode, one dab per stroke, tipOffset, Pen 1B, gouache round, impasto, chalk, fiber-soft, brush tip, stable stroke heading, slow draw, tip rotation, tip frame, cursor ring, preview = render, tipHeading, curvature floor, net-chord, corner, corner tip law, apex fan, span foreshorten, corner commit, miter, corner tip fade, TIP_CORNER_FADE_BAND, look-ahead hold, held dab, frameK, holdArc, fan at apex, block at corner, no slowdown. Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, or the Render tab's Brush & tip rows.
 ---
 
 # EFX Paint — Solid Bristle (the Medium response, shipped 2026-12-07/08; shared engine since 2026-12-09)
@@ -11,11 +11,16 @@ layer every bristle response shares; `Skill("efx-paint-emboss-light")` governs
 the shading the surface law builds on.
 
 `bristle-solid` is the Medium group's eighth response: `BRUSH_PRESETS` group
-`acrylic` between `bristle-fiber-soft` and `pen`, id in
+`acrylic`, right before `bristle-solid-paint` (with `pen` last) — id in
 `BRISTLE_RESPONSE_IDS`, sharing `ACRYLIC_RESPONSE_PHYSICS`. Landing bag: size
-120 px, grain 35, load 43, pickup 100, dry 26, feather noise 5 / falloff 100,
+120 px, grain 35, load 43, pickup 100, dry 0, feather noise 5 / falloff 100,
 fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
-`wc/default-bristle-solid`. The preset stays PRESSURE-INVARIANT like the study
+`wc/default-brush-011`.
+Solid paint (`bristle-solid-paint`, the ninth response) is the same physics +
+landing bag duplicated with the `Knife-paint-001` tip
+(`wc/default-knife-paint-001`); the Solid family id set `SOLID_RESPONSE_IDS`
+(bristles.ts) gates both the pressure-size law and the pressure-free film
+(quick 261214, artist UAT 2026-12-14). The preset stays PRESSURE-INVARIANT like the study
 (`pressureSize` 0; the ink concentration and film are pressure-free). The
 artist's 2026-12-09 decision (quick 261209-ndg, second design) adds a REAL
 dynamic size on top: the Render tab's **Pressure size** row (0..500 px,
@@ -37,9 +42,10 @@ low pressure must never paint below the Size-set base. Artist UAT APPROVED
 without an artist decision.
 
 **THE SHARED ENGINE RULE (quicks 261209-fze + 261209-hck, artist UAT
-2026-12-09).** All SEVEN surface bristle responses — `BRISTLE_RESPONSE_IDS`
+2026-12-09).** All EIGHT surface bristle responses — `BRISTLE_RESPONSE_IDS`
 minus `pen`: bristle-round, bristle-acrylic, bristle-impasto-soft,
-bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid — paint
+bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid,
+bristle-solid-paint — paint
 through the ONE engine described in this section: the surface gather
 permutation, the stroke-anchored tip sampler (the study arm only for the study
 crops; the shared non-study arc branch for every other bound tip), the
@@ -53,10 +59,11 @@ the tip-offset dab schedule `tipOffsetDabAllowed`) and keeps the family
 predicate `isBristleResponse` at three sites (edge-layer gate + the two
 carrier gates) — both counts are pinned in tests. NEVER fork the gather law per brush; per-brush
 identity comes from BRUSH_PRESETS (physics, tip, feather/fiber row values, its
-own Emboss row as the surface amplitude). `solidFilm` alone keeps the Solid
-Bristle identity law (pressure-free film + fixed `SOLID_EMBOSS_REFERENCE`
-relief), and the study arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed
-so only the three study crops sample the study branch.
+own Emboss row as the surface amplitude). `solidFilm` (`SOLID_RESPONSE_IDS.has(b.id)`
+— Solid Bristle + Solid paint) keeps the Solid family identity law
+(pressure-free film + fixed `SOLID_EMBOSS_REFERENCE` relief), and the study
+arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed so only the three
+study crops sample the study branch.
 
 **Pen 1B exception (artist decision 2026-12-09).** `pen` stays a full bristle
 response (carrier, physics, relief, edge layer) but is EXCLUDED from the
@@ -66,7 +73,7 @@ the exclusion, byte-identical to its shipped pre-share look). Do not re-add
 `pen` to the surface set without an artist decision.
 
 **Bundled study tips.** `wc/default-bristle-solid` (the artist's bristle-01
-crop, the default), `-02` and `-03` are 512² R8 masks derived deterministically
+crop), `-02` and `-03` are 512² R8 masks derived deterministically
 from the artist's square crops of the spike-012 demo tip (the committed
 derivation reproduces them byte-identically). Provenance: artist-authorized
 crops; the redistribution licence is a release gate. Every bundled/imported

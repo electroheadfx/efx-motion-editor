@@ -10,8 +10,9 @@ measured facts and the traps.
 
 ## 1. Scope
 
-- Bristle responses only — **Gouache Round** (`bristle-round`) and **Pen 1B**
-  (`pen`), one shared physics record and the same bristle tip. Watercolor never
+- Bristle responses only — **Gouache** (`bristle-round`), the five m70
+  defaults, **Solid Bristle**, **Solid paint** and **Pen 1B** (`pen`), one
+  shared physics record and the same bristle tip. Watercolor never
   shows the rows and renders identically.
 - ONE transparency row: `edgeFade` = **Opacity** (0..100, default 100), in
   **Paint & reservoir** directly under Pickup, rendered inverted (`invert:

@@ -11,7 +11,7 @@ the debugging discipline). Reference detail: `references/edge-transparency.md`.
 ## Global Opacity, Edge blur and Noise (bristle only; Edge blur shipped 2026-11-29)
 
 Bristle responses — every id in `BRISTLE_RESPONSE_IDS` (the Medium group:
-Gouache Round, the five m70 defaults, Pen 1B and Solid Bristle; one shared
+Gouache, the five m70 defaults, Solid Bristle, Solid paint and Pen 1B; one shared
 `ACRYLIC_RESPONSE_PHYSICS`, only the id/name/hint, landing bag and tip
 differ) — gain two panel sections. **Paint & reservoir**: Pigment, Pickup, **Opacity**
 (`edgeFade`, 0..100, default 100). **Noise**: **Feather noise**
