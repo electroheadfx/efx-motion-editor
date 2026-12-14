@@ -117,6 +117,15 @@ status: complete
 
 None — dependency bump only, no new packages, exact pins retained; threat register mitigations T-261214-min-01/02 applied (override floors moved, lockfile/installed versions asserted, frozen-lockfile install passes, existing suites intact).
 
+## UAT (APPROVED 2026-12-14 — artist's live pass)
+
+| Row | Status |
+|---|---|
+| Studio runs on the bumped deps (preact 11.3.0, @preact/signals 2.12.0, xstate 6.0.0-beta.12, effect 4.2.1) — project opens, keys and scripts render | APPROVED |
+| Studio paint and physical edits (delete key / delete rails) work as before | APPROVED |
+
+Artist approved live UAT 2026-12-14. Note: the first test session ran across the `pnpm install` under a live Vite dev server — Vite re-optimized its dep pre-bundle mid-session and the two Tauri webviews diverged (`Unknown physics paint layer` from the main window → settlement mismatch; keys rendered without scripts). A clean app restart loads both windows on the new deps and everything works; not a bump regression.
+
 ## Known Stubs
 
 None.
@@ -124,6 +133,7 @@ None.
 ## Next Phase Readiness
 
 - v2.2.0 dependency bump landed; ready for the milestone release work.
+- DONE: artist's live Studio UAT APPROVED 2026-12-14 — Studio runs on the bumped deps with keys, scripts, paint and physical edits working as before.
 - Follow-up quick recommended to repair the two pre-existing failure sites from quick 261213-tpo (AQTL v7 fixture refresh + DEFAULT_SOLID_TUNING mock export).
 
 ## Self-Check: PASSED
