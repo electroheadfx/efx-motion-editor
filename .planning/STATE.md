@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Completed quick task 261210-rfv — wireframe construction view removed; artist Studio UAT PENDING
-last_updated: "2026-12-13T18:22:30.988Z"
-last_activity: 2026-12-12
+last_updated: "2026-12-14T10:36:22.171Z"
+last_activity: 2026-12-13
 last_activity_desc: "Completed quick task 261210-rfv (Suppression wireframe, milestone v2.2.0): the Studio wireframe construction view is removed end-to-end — the latch, its settle flag/message and alwaysEnvelope option leave the state modules (a2cda4601, 12 files), the rail/top-bar/dialog/action-stack/overlay branches leave the view leaves with the Preview-size pressure-band envelope and the select/drag/transform mount re-pinned as shipped (e5e3fb0e8, 14 files), and the Studio drops every wireframe read/write plus handleToggleWireframe, leaving Draft the only view latch and the operation latch ORing only applying/capturesInFlight/pathEditRebakeActive/isAquarelleScriptEditInFlight (dac56e67a, 3 files); 29 files +242/−1749, Task 2 scope 10 suites/299 pass, Task 3 scope 2 suites/458 pass, app typecheck green, repo-wide token gate leaves exactly app/src/components/canvas/PaintOverlay.tsx (D-35); artist Studio UAT PENDING"
-state_head: b7850c980c271cdfc4e4ea877b610b2590a8d4b2
+state_head: 4f936d40278153b07852fabda3a73da01b8460d0
 progress:
   total_phases: 2
   completed_phases: 2
@@ -798,6 +798,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 134 | Studio: top-bar Tips dropdown auto-closes on tip pick | 2026-12-12 | c33b9fe09 | — |
 | 261212-p1x | Studio paint per-tip variation clones — dev-generated 4-flip clone masks with border-weighted displacement; automatic per-stroke clone allocation recorded as textureId; passive child-count chip; UAT APPROVED (artist) 2026-12-13 | 2026-12-12 | da1ae799b | [261212-p1x-milestone-nov-2026-studio-paint-per-tip-](./quick/261212-p1x-milestone-nov-2026-studio-paint-per-tip-/) |
 | 261213-tpo | Brush: Tip spacing — Projection / Brush / Spray modes (UAT rev 5) + Render-tab parameters are project state and reach every play/render; UAT APPROVED (artist) 2026-12-13 | 2026-12-13 | ed772cd3e | [261213-tpo-tip-offset-and-render-persistence](./quick/261213-tpo-tip-offset-and-render-persistence/) |
+| 137 | Studio: hide Brush-tab Settings entry; parent-tip badge is an orange dot (no number) | 2026-12-14 | 4f936d402 | — |
 
 ## Roadmap Evolution
 
