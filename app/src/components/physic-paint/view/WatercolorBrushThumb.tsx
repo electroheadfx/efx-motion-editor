@@ -1,7 +1,7 @@
 // ============================================================
 //  WatercolorBrushThumb — the shared response preview.
 //
-//  The seven Medium (acrylic) factory responses render the artist's
+//  The eight Medium (acrylic) factory responses render the artist's
 //  cropped swatch (`brushResponseThumbAssets`); every other response
 //  and every catalog tip keeps the procedural canvas thumb
 //  (`watercolorStrokeThumb`). Extracted from WatercolorBrushLibrary so
