@@ -1,5 +1,34 @@
 # Milestones
 
+## v2.2.0 Brush Tips & Medium Engine (Shipped: 2026-12-14)
+
+**Phases completed:** 2 phases (63-64), 48 executed plans (+7 retired), 119 tasks — plus 86 in-milestone quick tasks
+
+**Closeout type:** override_closeout
+**Known verification overrides:** 17 newly acknowledged (1 debug session — `roto-script-drops-texture` [diagnosed]; 8 quick tasks — `261116-inu`, `261116-qhm`, `261119-pod`, `261123-kpy`, `261123-pee`, `261127-khp`, `261127-lpj`, `261128-ghi`; 4 Phase 64 deferred items — 64-07, 64-17, 64-14, 64-30/IN-06); 4 quick tasks (`261117-tq7`, `261130-lxs`, `261130-qcb`, `261130-qyg`) resolved in place by repairing their unparseable SUMMARY frontmatter (unquoted backtick scalars / `: ` in plain scalars); 130 carried forward from prior closes (see STATE.md Deferred Items). Both phases' verification digests are stale after post-verification quicks; the 2026-12-14 milestone audit re-verified them with targeted suites plus UAT.
+**Git range:** `v2.1.0` → `ceed88099` (1,342 commits, 342 feat), 2026-11-14 → 2026-12-14 (30 days)
+**Requirements:** 55/55 checked (17 TIP + 38 MED) — 54 satisfied as written, MED-17 documented partial under the declared 64-07 deferral; TIP-02/06..17 superseded by quick 261116-inu (recorded in the archived REQUIREMENTS.md)
+**Diff:** 3,350 files, +617,445 / −13,637 (includes `.planning/` and generated artifacts; code-only 593 files, +163,719 / −5,891)
+**Verification:** 2/2 phases `passed` — 27 + 206 = 233/233 must-haves (Phase 64 re-verified after the 2026-11-22 contract amendments); both VALIDATION.md Nyquist COMPLIANT; live UAT Phase 63 10 rows (9 pass + 1 issue G-63-5 resolved by plan 63-15, re-tested pass) and Phase 64 14/14 passed; audit 2026-12-14 verdict `tech_debt`: requirements 55/55, phases 2/2, integration 54/55, flows 6/7, 0 blocking gaps
+**Archives:** `milestones/v2.2.0-ROADMAP.md`, `milestones/v2.2.0-REQUIREMENTS.md`, `milestones/v2.2.0-MILESTONE-AUDIT.md`
+**Phases:** `milestones/v2.2.0-phases/` (Phases 63, 64) · `milestones/v2.2.0-quick/` (86 quick tasks)
+**Tests at close:** app 492/492 files (10,431 tests) + host 78/78 tests pass; package and probe suites green; `pnpm typecheck` and `cargo check` green (release gates 2026-12-14)
+
+**Delivered:** A MINOR milestone on the paint side in two axes. The brush tip became a real imported stamp — an imported PNG/JPG becomes a 512×512 mask in the machine-level user texture library (`~/.config/efx-motion/brushes/`, content-addressed `<sha256>.webp` + `catalog.json`), imported-only after quick 261116-inu removed the `.mce` carrier, per-project mask assets and the three built-ins, with `buildBrushForStroke` as the one live/bake mapping and per-stroke `textureId` + rotation carried in AQTL v4. Paint gained weight — a Viscosity global additive at exactly two engine sites, Medium records applied in one store write with an advisory id and per-stroke params snapshot, a document-resolution R16F paint-thickness channel lit as an emboss against a document Light (a render parameter persisted in both `.mce` languages and in the cache fingerprint), the `Body` order term over the Spike 001 coverage composite, broadband Kubelka-Munk scattering in `inkB.a`/`fixedB.a`, medium-grouped brush sections, and the Spike 002 per-bristle acrylic deposit (reservoirs, 5-nearest gather, last-touch wet gate, `Feather`/`pickup`/`refill`, pinned paper seed). Bit-identity held at every neutral. Published as a signed/notarized GitHub **Latest** release on 2026-12-14 (tag `v2.2.0` → `ceed88099`), downloaded-artifact verification PASS.
+
+**Key accomplishments:**
+
+1. The brush tip became a real imported stamp — a 512×512 mask in the machine-level user texture library (imported-only, content-addressed, scanned at app start before first render), `buildBrushForStroke` as the one live/bake mapping, per-stroke `textureId` through AQTL v4, and the withheld-save latch hardening refused snapshot restores (Phase 63, 17 plans)
+2. Mediums gave paint named sets — Viscosity additive at two engine sites, Medium records over the canonical keys applied in one store write, medium-grouped brush sections, and a per-stroke params snapshot that keeps a project identical on any machine (Phase 64)
+3. Paint gained real thickness — one document-resolution R16F channel deposited through each dab's own tip, lit as an emboss against a document Light held in the cache fingerprint (persisted in both languages under the field-diff pin), with undo of both pools and export parity under the named darkness-only alpha law
+4. `Body` gave order and Kubelka-Munk gave opacity — the shared `bodyCurve` drives a cover pass over the Spike 001 coverage composite and broadband scattering in `inkB.a`/`fixedB.a`, with `S = 0`, `Body` 0, `emboss` 0 and viscosity default all pixel-buffer bit-identical; white-gouache retired
+5. The acrylic bristle deposit (Spike 002) made each bristle carry paint — deterministic per-bristle reservoirs, 5-nearest gather in the engine's spectral space, a last-touch `R32F` wet gate (`exp(−age/wetSeconds)·coverage`), `Feather`/`pickup`/`refill` globals and a pinned paper seed, every non-bristle response byte-identical
+6. The milestone audit closed at `tech_debt` with zero blocking gaps — 55/55 requirements, both phases re-verified `passed` (233/233 must-haves), integration 54/55 with the single partial being the declared 64-07 deferral, and the release shipped signed/notarized as GitHub Latest (tag `v2.2.0` → `ceed88099`, 2026-12-14)
+
+**Technical debt carried forward:** MED-17 partial — the Play-Script dialog consume bake (`bakeAquarelleScript`) renders with `DEFAULT_LIGHT` (declared 64-07) · WR-03 — 17 committed probe baselines expected-red by design (re-capture authority 64-36 retired) · IN-06 — dead seed path (`seedAquarelleEngine`, adapter injected engine/clock seam) not removed · 64-14 — white-over-blue criterion-1 drift (0.88 vs 0 bar, recorded model-consistency question) · waves 3–8 (64-32..64-38) retired by the artist's 2026-11-22 ruling · Phase 63 info-level debt (stale supersession prose, dead IPC wrappers, stale 192×192 comments, short textured strokes tick-sampling residual) · resolved post-phase: 64-17 flake fixed by quick 261202-gwp.
+
+---
+
 ## v2.1.0 Rail Motion, Timeline Zoom, Vector Painting & Curve Editing (Shipped: 2026-11-14)
 
 **Phases completed:** 4 phases (59-62), 67 plans, 177 tasks
