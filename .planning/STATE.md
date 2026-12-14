@@ -1,8 +1,8 @@
 ---
 gsd_state_version: "1.0"
 milestone: v2.2.0
-status: completed
-stopped_at: Milestone v2.2.0 summary generated
+status: Awaiting next milestone
+stopped_at: Milestone v2.2.0 completed and archived
 last_updated: "2026-12-14T17:44:36.488Z"
 last_activity: 2026-12-14
 last_activity_desc: Milestone v2.2.0 completed and archived
@@ -12,7 +12,7 @@ progress:
   completed_phases: 2
   total_plans: 48
   completed_plans: 48
-milestone_name: Brush Tips & Medium Engine (Planned)
+milestone_name: Brush Tips & Medium Engine (MINOR)
 current_phase: 64
 ---
 
@@ -20,10 +20,10 @@ current_phase: 64
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-22 after Phase 64)
+See: .planning/PROJECT.md (updated 2026-12-14 after the v2.2.0 milestone close)
 
 **Core value:** Users can import key photographs, arrange them into timed sequences with FX layers, preview in real-time, and export as PNG image sequences — the complete stop-motion-to-cinema pipeline must work end-to-end.
-**Current focus:** Milestone v2.2.0 complete — ready for `/gsd-complete-milestone`
+**Current focus:** v2.2.0 shipped and archived — planning the next milestone (v2.3.0 Studio API/MCP, Phase 65).
 
 ## Current Position
 
@@ -685,8 +685,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-14T16:20:56.713Z
-Stopped at: Milestone v2.2.0 summary generated
+Last session: 2026-12-14
+Stopped at: Milestone v2.2.0 completed and archived (audit `tech_debt`, 0 blocking gaps; closeout `override_closeout`)
 Resume file: .planning/reports/MILESTONE_SUMMARY-v2.2.0.md
 
 ## Operator Next Steps
