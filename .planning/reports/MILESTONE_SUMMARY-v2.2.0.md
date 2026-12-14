@@ -3,7 +3,7 @@
 **Generated:** 2026-12-14
 **Purpose:** Team onboarding and project review
 **Milestone:** v2.2.0 — Brush Tips & Medium Engine (MINOR)
-**Status:** Complete — 2/2 phases, 48/48 executed plans (+7 retired), 55/55 requirements satisfied with one declared partial path (MED-17). Milestone audit (2026-12-14) verdict `tech_debt` — zero blocking gaps, four recorded deferred items. Archive/tag/publish pending (`/gsd-complete-milestone`); `app/package.json` and `app/src-tauri/Cargo.toml` still read 2.1.0.
+**Status:** Complete — 2/2 phases, 48/48 executed plans (+7 retired), 55/55 requirements satisfied with one declared partial path (MED-17). Milestone audit (2026-12-14) verdict `tech_debt` — zero blocking gaps, four recorded deferred items. Release published 2026-12-14 — v2.2.0 signed/notarized GitHub Latest (tag `v2.2.0` → `ceed88099`), downloaded-artifact verification PASS; archive pending (`/gsd-complete-milestone`).
 
 ---
 
@@ -308,8 +308,8 @@ Watercolor package tests run through the same Vitest workspace; the medium-engin
 - **UAT:** Phase 63 10 rows (9 pass + 1 issue resolved, re-tested pass) · Phase 64 14/14 passed · plus 86 in-milestone quick directories (many UAT-approved)
 - **Security:** Phase 64 136/136 threats closed (with Phase 63 security report present)
 - **Milestone audit:** 2026-12-14 — verdict `tech_debt`; requirements 55/55, phases 2/2, integration 54/55, flows 6/7; 4 deferred items; 0 blocking gaps
-- **Tests at close:** app 490/492 files + host 78/78 tests pass with 2 pre-existing failures deferred (quick 261214-min, 2026-12-14); package and probe suites green
-- **Release state:** version still 2.1.0 in `app/package.json` and `app/src-tauri/Cargo.toml`; archive, tag and publish pending (`/gsd-complete-milestone`)
+- **Tests at close:** app 492/492 files (10,431 tests) + host 78/78 tests pass — release gates 2026-12-14, the two stale fixtures from quick 261214-min repaired in the release bump; package and probe suites green
+- **Release state:** version 2.2.0 on all five surfaces; `v2.2.0` tag (`ceed88099`) and signed/notarized GitHub Latest published 2026-12-14 (downloaded-artifact verification PASS); archive pending (`/gsd-complete-milestone`)
 
 ---
 
