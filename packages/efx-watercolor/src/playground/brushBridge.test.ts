@@ -442,9 +442,9 @@ describe('tipOffset (quick 261213-tpo)', () => {
     expect(sameBytes(tiled.tipData, plain.tipData)).toBe(true)
   })
 
-  it('isSurfaceBristleResponseId is the record gate — seven surface ids, not pen', () => {
+  it('isSurfaceBristleResponseId is the record gate — eight surface ids, not pen', () => {
     // The surface set is BRISTLE_RESPONSE_IDS minus the Pen 1B (the artist's
-    // 2026-12-09 exclusion): the seven responses that read the offset sampler.
+    // 2026-12-09 exclusion): the eight responses that read the offset sampler.
     const surfaceIds = [
       'bristle-round',
       'bristle-acrylic',
@@ -453,6 +453,7 @@ describe('tipOffset (quick 261213-tpo)', () => {
       'bristle-chalk',
       'bristle-fiber-soft',
       'bristle-solid',
+      'bristle-solid-paint',
     ]
     for (const id of surfaceIds) expect(isSurfaceBristleResponseId(id)).toBe(true)
     // A bristle response OUTSIDE the surface routing never records the field.

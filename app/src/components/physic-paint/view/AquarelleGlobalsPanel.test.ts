@@ -241,16 +241,18 @@ const GLOBAL_LABELS = [
 const TOOL_NAMES = ['Medium', 'Watercolor', 'Water', 'Pen', 'Eraser'] as const;
 const TOOL_IDS = ['brush', 'watercolor', 'water', 'pen', 'lift'] as const;
 /** The Medium tool's family, in shipped table order. quick 261202-m70: the
- *  acrylic group now holds the seven response presets, Gouache Round FIRST;
- *  quick 261206-bz1 adds Solid Bristle before the Pen — eight presets. */
+ *  acrylic group now holds the seven response presets, Gouache FIRST;
+ *  quick 261206-bz1 adds Solid Bristle before the Pen; quick 261214 adds
+ *  Solid paint beside it — nine presets. */
 const MEDIUM_RESPONSE_NAMES = [
-  'Gouache Round',
+  'Gouache',
   'Acrylic',
   'Impasto soft',
   'Impasto hard',
   'Chalk',
   'Fiber soft',
   'Solid Bristle',
+  'Solid paint',
   'Pen 1B',
 ] as const;
 
@@ -413,7 +415,7 @@ describe('AquarelleGlobalsPanel sliders (I-02)', () => {
     const responseTrigger = findTestId(tree, 'aquarelle-response-trigger');
     expect(responseTrigger, 'the response trigger must render').toBeTruthy();
     expect(textContent(responseTrigger).trim(), 'the response face is the value alone').toBe(
-      'Gouache Round',
+      'Gouache',
     );
     expect(responseTrigger!.props?.['aria-label']).toBe('Brush response');
     expect(labels.some((l) => l === 'Tip'), 'Tip multiplier leaked in').toBe(false);
@@ -613,7 +615,7 @@ describe('Save user setting and the memory-aware Reset (quick 261202-m70)', () =
     });
     (findTestId(renderPanel(), 'paint-tab-save-user-setting')!.props?.['onClick'] as () => void)();
     expect(aquarelleUserResponseDialogOpen.value).toBe(true);
-    expect(aquarelleUserResponseDialogDraft.value).toBe('Gouache Round copy');
+    expect(aquarelleUserResponseDialogDraft.value).toBe('Gouache copy');
     expect(findTestId(renderPanel(), 'brush-response-save-dialog'), 'the dialog renders').toBeTruthy();
     expect(mutations, 'opening never saves').toHaveLength(0);
   });
@@ -623,25 +625,24 @@ describe('Save user setting and the memory-aware Reset (quick 261202-m70)', () =
     aquarelleSelectedTipId.value = 'bristle-fiber-soft';
     applyAquarelleMedium('acrylic');
     applyAquarelleBrushDefaults('bristle-fiber-soft');
-    expect(aquarelleSelectedTextureId.value).toBe('wc/default-wootha-050');
+    expect(aquarelleSelectedTextureId.value).toBe('wc/default-brush-018');
     setAquarelleSelectedTextureId('wc/default-wootha-006');
 
     pressReset();
     expect(
       aquarelleSelectedTextureId.value,
       'the bag binding wins over the live pick',
-    ).toBe('wc/default-wootha-050');
+    ).toBe('wc/default-brush-018');
   });
 
-  it('a keyless bag\'s Reset leaves the texture untouched', () => {
-    aquarelleSelectedMediumId.value = 'acrylic';
-    aquarelleSelectedTipId.value = 'pen';
-    applyAquarelleMedium('acrylic');
-    applyAquarelleBrushDefaults('pen');
+  it('a bagless preset\'s Reset leaves the texture untouched', () => {
+    aquarelleSelectedMediumId.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    applyAquarelleMedium('watercolor');
     setAquarelleSelectedTextureId('wc/default-wootha-006');
 
     pressReset();
-    expect(aquarelleSelectedTextureId.value, 'the Pen bag names no texture').toBe(
+    expect(aquarelleSelectedTextureId.value, 'a bagless preset names no texture').toBe(
       'wc/default-wootha-006',
     );
   });
@@ -729,7 +730,7 @@ describe('Phase 64 tool + response dropdowns', () => {
     const responseTrigger = findTestId(tree, 'aquarelle-response-trigger');
     expect(responseTrigger, 'the response trigger must render').toBeTruthy();
     expect(textContent(responseTrigger), 'the response face names the brush').toContain(
-      'Gouache Round',
+      'Gouache',
     );
   });
 
@@ -930,7 +931,7 @@ describe('Phase 64 tool + response dropdowns', () => {
 
   // quick 261122-gys — a paint-tool pick binds a preset of the tool's family,
   // so the label, the panel rows and the brush can never disagree.
-  it('a pick of Medium selects Gouache Round and the acrylic record', () => {
+  it('a pick of Medium selects Gouache and the acrylic record', () => {
     aquarelleActiveTool.value = 'watercolor';
     aquarelleSelectedMediumId.value = 'watercolor';
     selectAquarelleTip('round');
@@ -941,7 +942,7 @@ describe('Phase 64 tool + response dropdowns', () => {
     expect(aquarelleSelectedTipId.value, 'the Medium landing brush').toBe('bristle-round');
     expect(aquarelleSelectedMediumId.value).toBe('acrylic');
     expect(aquarelleParams.value.body).toBe(100);
-    // quick 261202-m70: the Gouache Round bag lands LAST — dry 30 (not the
+    // quick 261202-m70: the Gouache bag lands LAST — dry 30 (not the
     // record's 70), pickup 15, granulation 30, emboss 1. The bag names no
     // feather, so feather stays the record's 85.
     expect(aquarelleParams.value.feather).toBe(85);
@@ -1034,10 +1035,12 @@ describe('Brush response dropdown (2026-11-27)', () => {
     expect(items.map((item) => textContent(item).trim())).toEqual([...MEDIUM_RESPONSE_NAMES]);
     // No tip picked yet: the label and the checked item agree on the family's
     // first response (the same landing the engine would use).
-    // quick 261202-m70: seven acrylic responses, Gouache Round checked;
-    // quick 261206-bz1: eight acrylic responses, the other seven unchecked.
+    // quick 261202-m70: seven acrylic responses, Gouache checked;
+    // quick 261206-bz1: eight acrylic responses; quick 261214 adds Solid
+    // paint — nine responses, the other eight unchecked.
     expect(items.map((item) => item.props?.['aria-checked'])).toEqual([
       true,
+      false,
       false,
       false,
       false,

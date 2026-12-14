@@ -94,6 +94,7 @@ const CLASSIFICATION: Record<string, MediumIdLike> = {
   'bristle-chalk': 'acrylic',
   'bristle-fiber-soft': 'acrylic',
   'bristle-solid': 'acrylic',
+  'bristle-solid-paint': 'acrylic',
   pen: 'acrylic',
 }
 
@@ -113,9 +114,10 @@ const LEGACY_IDS = [
   'dagger',
 ]
 
-// The eight acrylic responses, in table order (quick 261202-m70 added the five
-// new defaults between Gouache Round and the Pen; quick 261206-bz1 adds Solid
-// Bristle before the Pen; Gouache Round stays FIRST).
+// The nine acrylic responses, in table order (quick 261202-m70 added the five
+// new defaults between Gouache and the Pen; quick 261206-bz1 adds Solid
+// Bristle before the Pen; quick 261214 adds Solid paint before the Pen;
+// Gouache stays FIRST).
 const NEW_IDS = [
   'bristle-round',
   'bristle-acrylic',
@@ -124,6 +126,7 @@ const NEW_IDS = [
   'bristle-chalk',
   'bristle-fiber-soft',
   'bristle-solid',
+  'bristle-solid-paint',
   'pen',
 ]
 
@@ -168,13 +171,14 @@ const ACRYLIC_PHYSICS_OVERRIDES: Record<string, unknown> = {
   spacing: 0.14,
 }
 
-// The eight acrylic responses, restated verbatim. quick 261202-m70: Gouache
-// Round keeps its id and stays FIRST; the five new defaults sit between it and
+// The nine acrylic responses, restated verbatim. quick 261202-m70: Gouache
+// keeps its id and stays FIRST; the five new defaults sit between it and
 // the Pen, all sharing the one physics record and the procedural bristle tip.
-// quick 261206-bz1: Solid Bristle lands between Fiber soft and the Pen.
+// quick 261206-bz1: Solid Bristle lands between Fiber soft and the Pen;
+// quick 261214 adds Solid paint beside it.
 const NEW_PRESETS: Record<string, NewPresetSpec> = {
   'bristle-round': {
-    name: 'Gouache Round',
+    name: 'Gouache',
     group: 'acrylic',
     overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
   },
@@ -209,10 +213,16 @@ const NEW_PRESETS: Record<string, NewPresetSpec> = {
     // The corrective's pressure-invariant footprint (the study's fixed size).
     overrides: { ...ACRYLIC_PHYSICS_OVERRIDES, pressureSize: 0 },
   },
+  'bristle-solid-paint': {
+    name: 'Solid paint',
+    group: 'acrylic',
+    // Solid Bristle duplicated with the Knife-paint-001 tip.
+    overrides: { ...ACRYLIC_PHYSICS_OVERRIDES, pressureSize: 0 },
+  },
   pen: {
     name: 'Pen 1B',
     group: 'acrylic',
-    // 2026-11-27: Pen 1B derives from Gouache Round — the whole physics
+    // 2026-11-27: Pen 1B derives from Gouache — the whole physics
     // record is shared; only the landing bag differs.
     overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
   },
@@ -265,7 +275,7 @@ describe('brush preset classification', () => {
       seen.add(preset.id)
       expect(GROUPS).toContain(groupOf(preset))
     }
-    expect(seen.size).toBe(19)
+    expect(seen.size).toBe(20)
   })
 })
 
@@ -274,7 +284,7 @@ describe('brush preset table identity', () => {
     expect(BRUSH_PRESETS.slice(0, LEGACY_IDS.length).map((p) => p.id)).toEqual(LEGACY_IDS)
   })
 
-  it('appends the eight acrylic ids after the legacy table, each unique', () => {
+  it('appends the nine acrylic ids after the legacy table, each unique', () => {
     expect(BRUSH_PRESETS.slice(LEGACY_IDS.length).map((p) => p.id)).toEqual(NEW_IDS)
     expect(new Set(BRUSH_PRESETS.map((p) => p.id)).size).toBe(BRUSH_PRESETS.length)
   })
@@ -386,12 +396,12 @@ describe('the bristle response predicate (64-21, D-27 revised post-UAT)', () => 
     expect(isBristleResponse({ id: 'bristle-unknown' })).toBe(false)
   })
 
-  it('routes the surface engine for the seven bristle-* responses but not Pen 1B (261209-hck)', () => {
+  it('routes the surface engine for the eight bristle-* responses but not Pen 1B (261209-hck)', () => {
     // quick 261209-hck: the SURFACE routing set is BRISTLE_RESPONSE_IDS minus
     // `pen` (artist decision 2026-12-09) — a closed membership set, never a
     // prefix predicate. Pen STAYS a bristle response: the carrier, physics,
     // relief and edge layer keep the family predicate.
-    for (const id of ['bristle-round', 'bristle-acrylic', 'bristle-impasto-soft', 'bristle-impasto-hard', 'bristle-chalk', 'bristle-fiber-soft', 'bristle-solid']) {
+    for (const id of ['bristle-round', 'bristle-acrylic', 'bristle-impasto-soft', 'bristle-impasto-hard', 'bristle-chalk', 'bristle-fiber-soft', 'bristle-solid', 'bristle-solid-paint']) {
       expect(isBristleResponse({ id }), `${id} stays a bristle response`).toBe(true)
       expect(surfaceResponse()({ id }), `${id} runs the shared surface routing`).toBe(true)
     }
@@ -575,7 +585,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       grain: 50,
       load: 100,
       pickup: 30,
-      edgeBlur: 2,
+      edgeBlur: 0,
       edgeBlurFalloff: 30,
       dry: 0,
       featherNoise: 25,
@@ -594,7 +604,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       opacity: 100,
       grain: 50,
       load: 100,
-      pickup: 50,
+      pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 0,
@@ -604,12 +614,12 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
-      emboss: 3,
+      emboss: 2,
       textureId: 'wc/default-knife-paint-001',
       tipMode: 'brush',
     },
     'bristle-chalk': {
-      sizePx: 65,
+      sizePx: 85,
       opacity: 100,
       grain: 50,
       load: 100,
@@ -623,18 +633,18 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
-      emboss: 2,
-      textureId: 'wc/default-wootha-charcoal-006',
+      emboss: 1,
+      textureId: 'wc/default-knife-paint-001',
     },
     'bristle-fiber-soft': {
       sizePx: 100,
       opacity: 100,
       grain: 33,
       load: 25,
-      pickup: 33,
+      pickup: 15,
       edgeBlur: 50,
       edgeBlurFalloff: 100,
-      dry: 10,
+      dry: 0,
       featherNoise: 0,
       featherFalloff: 100,
       fiberWarp: 31,
@@ -642,7 +652,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 10,
       fiberValue: 20,
       emboss: 0,
-      textureId: 'wc/default-wootha-050',
+      textureId: 'wc/default-brush-018',
     },
     'bristle-solid': {
       sizePx: 120,
@@ -652,7 +662,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
-      dry: 26,
+      dry: 0,
       featherNoise: 5,
       featherFalloff: 100,
       fiberWarp: 50,
@@ -660,11 +670,29 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 1,
-      textureId: 'wc/default-bristle-solid',
+      textureId: 'wc/default-brush-011',
+    },
+    'bristle-solid-paint': {
+      sizePx: 120,
+      opacity: 100,
+      grain: 35,
+      load: 43,
+      pickup: 100,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 0,
+      featherNoise: 5,
+      featherFalloff: 100,
+      fiberWarp: 50,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 1,
+      textureId: 'wc/default-knife-paint-001',
     },
   }
 
-  it('pins the seven acrylic bags: the artist’s exact 15 values and tip binding', () => {
+  it('pins the eight acrylic bags: the artist’s exact 15 values and tip binding', () => {
     for (const [id, bag] of Object.entries(SIX_BAGS)) {
       const actual = defaultsOf(presetById(id))
       expect(actual, `${id} carries a bag`).toBeDefined()
@@ -682,13 +710,13 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     }
   })
 
-  it('binds exactly the FIVE bundled tips and clears the TWO procedural ones', () => {
-    expect(defaultsOf(presetById('bristle-round'))!.textureId, 'Gouache Round is procedural').toBeNull()
+  it('binds exactly the SEVEN bundled tips and clears the TWO procedural ones', () => {
+    expect(defaultsOf(presetById('bristle-round'))!.textureId, 'Gouache is procedural').toBeNull()
     expect(defaultsOf(presetById('bristle-acrylic'))!.textureId, 'Acrylic is procedural').toBeNull()
-    expect(
-      defaultsOf(presetById('bristle-solid'))!.textureId,
-      'Solid Bristle binds the generated bundled default tip',
-    ).toBe('wc/default-bristle-solid')
+    expect(defaultsOf(presetById('bristle-solid'))!.textureId).toBe('wc/default-brush-011')
+    expect(defaultsOf(presetById('bristle-solid-paint'))!.textureId).toBe(
+      'wc/default-knife-paint-001',
+    )
     expect(defaultsOf(presetById('bristle-impasto-soft'))!.textureId).toBe(
       'wc/default-wootha-charcoal-017',
     )
@@ -696,15 +724,16 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       'wc/default-knife-paint-001',
     )
     expect(defaultsOf(presetById('bristle-chalk'))!.textureId).toBe(
-      'wc/default-wootha-charcoal-006',
+      'wc/default-knife-paint-001',
     )
-    expect(defaultsOf(presetById('bristle-fiber-soft'))!.textureId).toBe('wc/default-wootha-050')
+    expect(defaultsOf(presetById('bristle-fiber-soft'))!.textureId).toBe('wc/default-brush-018')
+    expect(defaultsOf(presetById('pen'))!.textureId).toBe('wc/default-brush-018')
   })
 
-  it('pins the Pen 1B bag: size 12 px, pigment #333537, no tip binding', () => {
+  it('pins the Pen 1B bag: size 15 px, pigment #333537, Brush-018 tip', () => {
     const bag = defaultsOf(presetById('pen'))
     expect(bag).toEqual({
-      sizePx: 12,
+      sizePx: 15,
       grain: 25,
       load: 100,
       pickup: 0,
@@ -720,9 +749,10 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 0,
+      textureId: 'wc/default-brush-018',
       color: '#333537',
     })
-    expect(Object.keys(bag!).sort(), 'exactly the seventeen landing keys').toEqual([
+    expect(Object.keys(bag!).sort(), 'exactly the eighteen landing keys').toEqual([
       'color',
       'dry',
       'edgeBlur',
@@ -740,8 +770,8 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       'opacity',
       'pickup',
       'sizePx',
+      'textureId',
     ])
-    expect('textureId' in bag!, 'the Pen bag never names a texture').toBe(false)
   })
 
   it('states no bag on any other preset', () => {

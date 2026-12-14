@@ -365,6 +365,7 @@ const BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([
   'bristle-chalk',
   'bristle-fiber-soft',
   'bristle-solid',
+  'bristle-solid-paint',
   'pen',
 ]);
 
@@ -593,7 +594,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
   }),
   /* ---------------------------------------------------------------------
    * Phase 64 (MED-29), narrowed by quick 261124-iq9: the acrylic responses
-   * the medium taxonomy keeps — displayed as "Gouache Round" and "Pen 1B".
+   * the medium taxonomy keeps — displayed as "Gouache" and "Pen 1B".
    * They APPEND after the watercolor table — never rename or reorder an
    * existing id, because a stroke persists the response id and an unknown id
    * replays as the round.
@@ -605,10 +606,10 @@ export const BRUSH_PRESETS: BrushPreset[] = [
    * ------------------------------------------------------------------- */
   define({
     // 2026-11-27 (artist's live ruling): the acrylic family's response card
-    // reads "Gouache Round" — distinct from the Medium group header.
+    // reads "Gouache" (quick 261214 renamed it from "Gouache Round").
     // quick 261202-m70: the artist's fifteen-value Gouache bag; the
     // response stays FIRST and procedural (textureId null clears any pick).
-    id: 'bristle-round', name: 'Gouache Round', hint: 'Round acrylic brush with body: springy, loaded hairs',
+    id: 'bristle-round', name: 'Gouache', hint: 'Round acrylic brush with body: springy, loaded hairs',
     ...ACRYLIC_RESPONSE_PHYSICS,
     defaults: {
       sizePx: 60,
@@ -667,7 +668,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       grain: 50,
       load: 100,
       pickup: 30,
-      edgeBlur: 2,
+      edgeBlur: 0,
       edgeBlurFalloff: 30,
       dry: 0,
       featherNoise: 25,
@@ -691,7 +692,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       opacity: 100,
       grain: 50,
       load: 100,
-      pickup: 50,
+      pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 0,
@@ -701,7 +702,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
-      emboss: 3,
+      emboss: 2,
       textureId: 'wc/default-knife-paint-001',
       tipMode: 'brush',
     },
@@ -711,7 +712,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
     id: 'bristle-chalk', name: 'Chalk', hint: 'Dry chalk: broken, grainy deposits',
     ...ACRYLIC_RESPONSE_PHYSICS,
     defaults: {
-      sizePx: 65,
+      sizePx: 85,
       opacity: 100,
       grain: 50,
       load: 100,
@@ -725,8 +726,8 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
-      emboss: 2,
-      textureId: 'wc/default-wootha-charcoal-006',
+      emboss: 1,
+      textureId: 'wc/default-knife-paint-001',
     },
     tip: bristleTip,
   }),
@@ -738,10 +739,10 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       opacity: 100,
       grain: 33,
       load: 25,
-      pickup: 33,
+      pickup: 15,
       edgeBlur: 50,
       edgeBlurFalloff: 100,
-      dry: 10,
+      dry: 0,
       featherNoise: 0,
       featherFalloff: 100,
       fiberWarp: 31,
@@ -749,17 +750,18 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberCell: 10,
       fiberValue: 20,
       emboss: 0,
-      textureId: 'wc/default-wootha-050',
+      textureId: 'wc/default-brush-018',
     },
     tip: bristleTip,
   }),
   define({
     // quick 261206-bz1: the Solid Bristle Q1 tip tracer. The bag is the
     // spike-012 MAGENTA_BRISTLES study panel mapped onto the Studio rows
-    // (size 120, load 43, dry 26; the 261206-gjh corrective set Pickup 100,
-    // Feather noise 5, Emboss 1); no colour port — the response paints with
-    // the artist's selected pigment. It APPENDS before the Pen; bristle-round
-    // stays the acrylic group's first preset.
+    // (size 120, load 43; the 261206-gjh corrective set Pickup 100,
+    // Feather noise 5, Emboss 1; quick 261214 sets Dry 0 and the Brush-011
+    // tip); no colour port — the response paints with the artist's selected
+    // pigment. It APPENDS before the Pen; bristle-round stays the acrylic
+    // group's first preset.
     id: 'bristle-solid', name: 'Solid Bristle', hint: 'Dry solid bristle: broken hair lanes, dry edge',
     ...ACRYLIC_RESPONSE_PHYSICS,
     // Solid Bristle corrective (261206-gjh): the response is pressure-invariant
@@ -778,7 +780,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
-      dry: 26,
+      dry: 0,
       featherNoise: 5,
       featherFalloff: 100,
       fiberWarp: 50,
@@ -786,11 +788,34 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberCell: 0,
       fiberValue: 0,
       emboss: 1,
-      // quick 261206-gjh corrective: the artist's own square crop of the demo
-      // tip (bristle-01, full 512²), sampled by the stroke-anchored study
-      // sampler. A user pick still overrides it normally (bristle-02 is the
-      // second bundled Solid Bristle tip).
-      textureId: SOLID_TIP_TEXTURE_ID,
+      // quick 261214: the bundled Brush-011 tip.
+      textureId: 'wc/default-brush-011',
+    },
+    tip: bristleTip,
+  }),
+  define({
+    // quick 261214: Solid Bristle duplicated as its own response — same
+    // physics and landing bag, bound to the Knife-paint-001 tip.
+    id: 'bristle-solid-paint', name: 'Solid paint', hint: 'Solid paint: broken hair lanes, knife-tip edge',
+    ...ACRYLIC_RESPONSE_PHYSICS,
+    pressureSize: 0,
+    defaults: {
+      sizePx: 120,
+      opacity: 100,
+      grain: 35,
+      load: 43,
+      pickup: 100,
+      edgeBlur: 0,
+      edgeBlurFalloff: 50,
+      dry: 0,
+      featherNoise: 5,
+      featherFalloff: 100,
+      fiberWarp: 50,
+      fiberLine: 0,
+      fiberCell: 0,
+      fiberValue: 0,
+      emboss: 1,
+      textureId: 'wc/default-knife-paint-001',
     },
     tip: bristleTip,
   }),
@@ -803,7 +828,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
     id: 'pen', name: 'Pen 1B', hint: 'Gouache body with the pen bag: fine, crisp edge, no pickup',
     ...ACRYLIC_RESPONSE_PHYSICS,
     defaults: {
-      sizePx: 12,
+      sizePx: 15,
       grain: 25,
       load: 100,
       pickup: 0,
@@ -819,6 +844,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberCell: 0,
       fiberValue: 0,
       emboss: 0,
+      textureId: 'wc/default-brush-018',
       color: '#333537',
     },
     tip: bristleTip,

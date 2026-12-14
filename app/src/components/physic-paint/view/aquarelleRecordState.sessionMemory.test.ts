@@ -447,13 +447,14 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     expect(activeSavedResponseId.value).toBeNull();
   });
 
-  it('a keyless bag returns no textureId (the texture is left untouched)', () => {
-    selectAquarelleTip('pen');
-    applyAquarelleMedium('acrylic');
-    applyAquarelleBrushDefaults('pen');
+  it('a bagless preset returns no textureId (the texture is left untouched)', () => {
+    selectAquarelleTip('round');
+    applyAquarelleMedium('watercolor');
+    applyAquarelleBrushDefaults('round');
     const result = resetAquarellePaintSettings();
     expect('textureId' in result).toBe(false);
     expect(result.textureId).toBeUndefined();
+    expect(result.tipMode, 'no bag, no tip-spacing return').toBeUndefined();
   });
 
   it('a bag with its own Tip spacing returns that default (Impasto soft: Spray 40)', () => {
@@ -471,11 +472,11 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
   it('the active bag\'s texture binding is returned even after a manual texture change', () => {
     selectAquarelleTip('bristle-fiber-soft');
     applyAquarelleBrushDefaults('bristle-fiber-soft');
-    expect(aquarelleSelectedTextureId.value).toBe('wc/default-wootha-050');
+    expect(aquarelleSelectedTextureId.value).toBe('wc/default-brush-018');
     setAquarelleSelectedTextureId('wc/default-wootha-006');
     const result = resetAquarellePaintSettings();
     expect(result.textureId, 'the bag binding, not the live texture').toBe(
-      'wc/default-wootha-050',
+      'wc/default-brush-018',
     );
   });
 

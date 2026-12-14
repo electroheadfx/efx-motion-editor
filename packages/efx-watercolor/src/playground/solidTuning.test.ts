@@ -17,7 +17,8 @@
 //      same bag is free. DEFAULT_SOLID_TUNING is never mutated; it stays the
 //      recoverable defaults bag for the later bake (D-7).
 //   4. The 261209-ndg Pressure size law (dynamic size): solidPressureRadius is
-//      gated to the 'bristle-solid' response id and returns exactly 0 at
+//      gated to the Solid family ids ('bristle-solid' / 'bristle-solid-paint')
+//      and returns exactly 0 at
 //      amount 0, at pressure 0 (a mouse has no pen pressure) and for every
 //      other id; otherwise (amount/2)·clamp01(pressure)/docHeight — the
 //      footprint diameter grows by `amount` px at full pen pressure on top of
@@ -300,6 +301,8 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
     expect(BRISTLES.SOLID_PRESSURE_SIZE_MAX, 'the ceiling').toBe(500)
     // +200 px of diameter at full pressure = 100 / H doc heights of radius.
     expect(law()('bristle-solid', 200, 1, H)).toBeCloseTo(200 / (2 * H), 12)
+    // quick 261214: the Solid paint duplicate shares the Solid family law.
+    expect(law()('bristle-solid-paint', 200, 1, H)).toBeCloseTo(200 / (2 * H), 12)
   })
 
   it('grows linearly with pressure and never touches the base at 0 (a mouse)', () => {

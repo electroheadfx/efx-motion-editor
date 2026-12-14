@@ -34,6 +34,7 @@ import {
   DEFAULT_SOLID_TUNING,
   SOLID_EMBOSS_REFERENCE,
   SOLID_MOTION_REACH_RADII,
+  SOLID_RESPONSE_IDS,
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
@@ -4320,7 +4321,7 @@ export class WatercolorEngine {
         // deposited at a fixed reference and is pressure-invariant; Emboss is
         // applied once, in the display. Q2b applied the paint-time row AND the
         // display row (surface ∝ emboss²).
-        const solidFilm = b.id === 'bristle-solid';
+        const solidFilm = SOLID_RESPONSE_IDS.has(b.id);
         if (bristle && this.bristleStroke !== s) {
           this.bristleStroke = s;
           this.beginBristles(r);

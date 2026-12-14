@@ -512,6 +512,12 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   pressureSize: { min: 0, max: SOLID_PRESSURE_SIZE_MAX, step: 1, precision: 0 },
 };
 
+/** The Solid family ids: Solid Bristle and its duplicate Solid paint. */
+export const SOLID_RESPONSE_IDS: ReadonlySet<string> = new Set([
+  'bristle-solid',
+  'bristle-solid-paint',
+]);
+
 /**
  * 2026-12-09 (the artist's decision, second design): the ONE Solid Bristle
  * DYNAMIC-SIZE law — the footprint radius addition (document heights) that
@@ -526,11 +532,11 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
  * painted diameter grows by exactly `amount` px (10 px base + 200 → 210 px),
  * linearly with pressure; pressure 0 (a mouse/trackpad has no pen pressure)
  * adds nothing, so the mark stays exactly the Size-set base. The gate keeps
- * it Solid-Bristle-only: every other response id returns exactly 0, so the
- * six other surface responses keep their own BrushPreset.pressureSize
- * exponents and never double-count. A non-finite amount or pressure and a
- * missing height read as 0 (the shipped footprint); the setters clamp the
- * amount to 0..SOLID_PRESSURE_SIZE_MAX first.
+ * it Solid-family-only (Solid Bristle / Solid paint): every other response id
+ * returns exactly 0, so the six other surface responses keep their own
+ * BrushPreset.pressureSize exponents and never double-count. A non-finite
+ * amount or pressure and a missing height read as 0 (the shipped footprint);
+ * the setters clamp the amount to 0..SOLID_PRESSURE_SIZE_MAX first.
  */
 export function solidPressureRadius(
   brushId: string,
@@ -538,7 +544,7 @@ export function solidPressureRadius(
   pressure: number,
   docHeight: number,
 ): number {
-  if (brushId !== 'bristle-solid') return 0;
+  if (!SOLID_RESPONSE_IDS.has(brushId)) return 0;
   const growth = Number.isFinite(amount)
     ? Math.min(Math.max(amount, 0), SOLID_PRESSURE_SIZE_MAX)
     : 0;

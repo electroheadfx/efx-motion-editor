@@ -171,9 +171,9 @@ const EXPECTED_TITLES = ['Watercolor', 'Medium']
 
 // The classification table, restated as counts per section (quick 261124-tje:
 // the Gouache section holds Gouache + Pen; quick 261202-m70 adds the five new
-// acrylic defaults and quick 261206-bz1 adds Solid Bristle, so the Medium
-// section now holds eight).
-const EXPECTED_COUNTS = [11, 8]
+// acrylic defaults, quick 261206-bz1 adds Solid Bristle and quick 261214 adds
+// Solid paint, so the Medium section now holds nine).
+const EXPECTED_COUNTS = [11, 9]
 
 /** A minimal canvas stub so getStrokeThumb can paint under node (no DOM). */
 function makeStubCanvas(): Record<string, unknown> {

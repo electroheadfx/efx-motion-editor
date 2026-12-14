@@ -434,7 +434,7 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     expect(aquarelleUserResponseDialogOpen.value).toBe(false);
     openAquarelleUserResponseDialog();
     expect(aquarelleUserResponseDialogOpen.value).toBe(true);
-    expect(aquarelleUserResponseDialogDraft.value).toBe('Gouache Round copy');
+    expect(aquarelleUserResponseDialogDraft.value).toBe('Gouache copy');
 
     const tree = renderDialog();
     const overlay = findTestId(tree, 'brush-response-save-overlay');
@@ -445,7 +445,7 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     ).toBe('fixed');
     const input = findTestId(tree, 'brush-response-save-name');
     expect(input, 'the name input must render').toBeTruthy();
-    expect(input!.props?.['value']).toBe('Gouache Round copy');
+    expect(input!.props?.['value']).toBe('Gouache copy');
     expect(input!.props?.['maxLength'], 'the input caps the name at the shared bound').toBe(
       SAVED_BRUSH_RESPONSE_NAME_MAX_CHARS,
     );

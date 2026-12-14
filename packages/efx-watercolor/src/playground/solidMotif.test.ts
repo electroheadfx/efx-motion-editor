@@ -113,8 +113,8 @@ describe('solid ink concentration is pressure-invariant (261206-q3u)', () => {
 
   it('gates the conc pressure factor on the solid response', () => {
     const brush = brushCase()
-    // The one dispatch that separates Solid Bristle from every other brush.
-    expectContains(brush, "const solidFilm = b.id === 'bristle-solid';")
+    // The one dispatch that separates the Solid family from every other brush.
+    expectContains(brush, 'const solidFilm = SOLID_RESPONSE_IDS.has(b.id);')
     // The solid branch is the constant 1 — no pressure dynamics (the study
     // paints one motif). The else branch keeps the shipped expression.
     expectContains(

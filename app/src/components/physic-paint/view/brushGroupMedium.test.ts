@@ -451,7 +451,7 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     expect(calls[0]!.patch.brushId).toBe('pen');
     expectPenRecordMinusBag();
     expect(aquarelleParams.value.size, 'the Pen bag size, via the live response').toBe(
-      aquarellePaintCanonicalFromPx(12),
+      aquarellePaintCanonicalFromPx(15),
     );
     expectPenBag();
     expect(colors, 'the Pen pigment lands once through the one sink').toEqual(['#333537']);

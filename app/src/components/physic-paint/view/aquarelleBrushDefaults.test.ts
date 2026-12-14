@@ -1,25 +1,26 @@
 // ============================================================
 //  quick 261124-tje — the per-response LANDING BAG seam.
 //  quick 261202-m70 — the six response bags and the texture axis;
-//  quick 261206-bz1 — the seven response bags (Solid Bristle joins).
+//  quick 261206-bz1 — the seven response bags (Solid Bristle joins);
+//  quick 261214 — eight response bags (Solid paint joins) + tip defaults.
 //
 //  Laws pinned here:
-//   1. Applying Gouache Round's bag (`bristle-round`) is ONE
+//   1. Applying Gouache's bag (`bristle-round`) is ONE
 //      compare-then-write spread: the fifteen artist values — size
 //      from 60 px, opacity 98 (stored edgeFade 2), grain 30, load
 //      100, pickup 15, edge blur 0, edge falloff 50, dry 30,
 //      feather noise 0, feather falloff 50, fibers 4 / 35 / 5 / 10,
 //      emboss 1 — plus the procedural texture (null, clears);
 //      never lift, never feather, never an unnamed key.
-//   2. Every one of the seven response bags lands its exact fifteen
+//   2. Every one of the eight response bags lands its exact fifteen
 //      values and its texture binding (`bristle-acrylic`, Impasto
-//      soft/hard, Chalk, Fiber soft and Solid Bristle included).
-//   3. Applying Pen 1B's bag lands size from 10 px, grain 25,
+//      soft/hard, Chalk, Fiber soft, Solid Bristle and Solid paint
+//      included).
+//   3. Applying Pen 1B's bag lands size from 15 px, grain 25,
 //      load 100, pickup 0, opacity 100 (stored edgeFade 0), dry 0,
-//      feather 100, feather noise 60, feather falloff 0, emboss 0,
+//      feather 100, feather noise 60, feather falloff 100, emboss 0,
 //      its #333537 pigment through the registered colour sink
-//      exactly once — and NO texture key, so a selected texture
-//      stays untouched.
+//      exactly once, and binds the Brush-018 tip.
 //   4. The colour sink mirrors the lift-preview contract: last
 //      registration wins and a stale unregister clears nothing.
 //   5. A bagless preset ('round') and an unknown id are TOTAL
@@ -80,11 +81,10 @@ const OTHER_MEDIUM_KEYS = [
 
 /**
  * quick 261202-m70: the six response bags, plus quick 261206-bz1's
- * Solid Bristle — the seven response bags, exactly as the artist
- * specified them (display values; opacity inverts into `edgeFade`,
- * sizePx converts through the ONE px law). `textureId` null is the
- * procedural tip; a string binds a bundled tip (the four Wootha picks
- * and the generated Solid Bristle default).
+ * Solid Bristle and quick 261214's Solid paint — the eight response
+ * bags, exactly as the artist specified them (display values; opacity
+ * inverts into `edgeFade`, sizePx converts through the ONE px law).
+ * `textureId` null is the procedural tip; a string binds a bundled tip.
  */
 interface ExpectedBag {
   sizePx: number;
@@ -150,7 +150,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     grain: 50,
     pigment: 100,
     pickup: 30,
-    edgeBlur: 2,
+    edgeBlur: 0,
     edgeBlurFalloff: 30,
     dry: 0,
     featherNoise: 25,
@@ -169,7 +169,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     opacity: 100,
     grain: 50,
     pigment: 100,
-    pickup: 50,
+    pickup: 100,
     edgeBlur: 0,
     edgeBlurFalloff: 50,
     dry: 0,
@@ -179,12 +179,12 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberLine: 0,
     fiberCell: 0,
     fiberValue: 0,
-    emboss: 3,
+    emboss: 2,
     textureId: 'wc/default-knife-paint-001',
     tipMode: 'brush',
   },
   'bristle-chalk': {
-    sizePx: 65,
+    sizePx: 85,
     opacity: 100,
     grain: 50,
     pigment: 100,
@@ -198,18 +198,18 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberLine: 0,
     fiberCell: 0,
     fiberValue: 0,
-    emboss: 2,
-    textureId: 'wc/default-wootha-charcoal-006',
+    emboss: 1,
+    textureId: 'wc/default-knife-paint-001',
   },
   'bristle-fiber-soft': {
     sizePx: 100,
     opacity: 100,
     grain: 33,
     pigment: 25,
-    pickup: 33,
+    pickup: 15,
     edgeBlur: 50,
     edgeBlurFalloff: 100,
-    dry: 10,
+    dry: 0,
     featherNoise: 0,
     featherFalloff: 100,
     fiberWarp: 31,
@@ -217,7 +217,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 10,
     fiberValue: 20,
     emboss: 0,
-    textureId: 'wc/default-wootha-050',
+    textureId: 'wc/default-brush-018',
   },
   // quick 261206-bz1: the MAGENTA_BRISTLES study panel mapped onto the
   // Studio controls; pigment is the bag's load (43), grain is granulation.
@@ -229,7 +229,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     pickup: 100,
     edgeBlur: 0,
     edgeBlurFalloff: 50,
-    dry: 26,
+    dry: 0,
     featherNoise: 5,
     featherFalloff: 100,
     fiberWarp: 50,
@@ -237,7 +237,26 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
-    textureId: 'wc/default-bristle-solid',
+    textureId: 'wc/default-brush-011',
+  },
+  // quick 261214: Solid Bristle duplicated with the Knife-paint-001 tip.
+  'bristle-solid-paint': {
+    sizePx: 120,
+    opacity: 100,
+    grain: 35,
+    pigment: 43,
+    pickup: 100,
+    edgeBlur: 0,
+    edgeBlurFalloff: 50,
+    dry: 0,
+    featherNoise: 5,
+    featherFalloff: 100,
+    fiberWarp: 50,
+    fiberLine: 0,
+    fiberCell: 0,
+    fiberValue: 0,
+    emboss: 1,
+    textureId: 'wc/default-knife-paint-001',
   },
 };
 
@@ -313,7 +332,7 @@ afterEach(() => {
   resetState();
 });
 
-describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
+describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
   it('lands the fifteen values plus the procedural texture and touches nothing else', () => {
     aquarelleParams.value = { ...aquarelleParams.value, lift: 55 };
     aquarelleSelectedTextureId.value = 'wc/default-wootha-050';
@@ -339,7 +358,7 @@ describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
     expect(aquarelleParams.value.feather, 'the bag names no feather').toBe(
       DEFAULT_AQUARELLE_PARAMS.feather,
     );
-    expect(aquarelleSelectedTextureId.value, 'Gouache Round is procedural').toBeNull();
+    expect(aquarelleSelectedTextureId.value, 'Gouache is procedural').toBeNull();
     expect(aquarelleTipOffsetMode.value, 'Gouache lands the shipped Brush mode').toBe('brush');
     expect(aquarelleTipOffsetStep.value).toBe(1);
     expect(aquarelleTipOffset.value).toBe(1);
@@ -358,7 +377,7 @@ describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
   });
 });
 
-describe('the seven response bags (quick 261202-m70)', () => {
+describe('the eight response bags (quick 261202-m70)', () => {
   for (const [id, bag] of Object.entries(SIX_BAGS)) {
     it(`${id} lands its exact fifteen values and its texture binding`, () => {
       aquarelleSelectedTextureId.value = 'wc/custom-preexisting';
@@ -410,10 +429,10 @@ describe('the texture binding law (quick 261202-m70)', () => {
     expect(aquarelleSelectedTextureId.value, 'null clears to procedural').toBeNull();
   });
 
-  it('a bag without the texture key leaves a selected custom texture untouched', () => {
+  it('the Pen bag binds its Brush-018 tip (quick 261214: the last keyless bag)', () => {
     aquarelleSelectedTextureId.value = 'wc/custom-keepme';
     applyAquarelleBrushDefaults('pen');
-    expect(aquarelleSelectedTextureId.value).toBe('wc/custom-keepme');
+    expect(aquarelleSelectedTextureId.value).toBe('wc/default-brush-018');
   });
 });
 
@@ -423,9 +442,8 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     const colors: string[] = [];
     registerSink((color) => colors.push(color));
     applyAquarelleBrushDefaults('pen');
-    // The Pen bag's canonical size is 12 px (brushes.ts sizePx). This pin
-    // said 10 px and failed on HEAD; the preset is the artist-approved bag.
-    expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(12));
+    // The Pen bag's canonical size is 15 px (brushes.ts sizePx).
+    expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(15));
     expect(aquarelleParams.value.granulation, 'the Grain row').toBe(25);
     expect(aquarelleParams.value.load).toBe(100);
     expect(aquarelleParams.value.pickup).toBe(0);
@@ -433,10 +451,11 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     expect(aquarelleParams.value.dry).toBe(0);
     expect(aquarelleParams.value.feather, 'the pen bag names feather 100').toBe(100);
     expect(aquarelleParams.value.featherNoise).toBe(60);
-    // The Pen bag's feather falloff is 100 in the committed preset (the test
-    // said 0 and failed on HEAD; the bag is artist-approved, the pin was stale).
     expect(aquarelleParams.value.featherFalloff).toBe(100);
     expect(aquarelleParams.value.emboss).toBe(0);
+    expect(aquarelleSelectedTextureId.value, 'the Pen tip is Brush-018').toBe(
+      'wc/default-brush-018',
+    );
     expect(colors, 'the pen pigment lands once').toEqual(['#333537']);
   });
 

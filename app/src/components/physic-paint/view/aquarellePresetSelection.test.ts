@@ -13,8 +13,9 @@
  *   the old chalk dry-media contract is deleted with its subject
  *   quick 261124-tje: the Pen appends to the acrylic group
  *   quick 261202-m70: the five acrylic defaults (Acrylic, Impasto soft,
- *   Impasto hard, Chalk, Fiber soft) join between Gouache Round and the Pen;
- *   quick 261206-bz1 adds Solid Bristle before the Pen — nineteen ids
+ *   Impasto hard, Chalk, Fiber soft) join between Gouache and the Pen;
+ *   quick 261206-bz1 adds Solid Bristle before the Pen; quick 261214 adds
+ *   Solid paint — twenty ids
  *   legacy wc/* tip ids and the null-clear path stay unchanged
  *
  * Assertion style: scalar predicates so TAP diagnostics stay one-line.
@@ -62,9 +63,9 @@ describe('I-03 playground preset ids on the tip seam', () => {
     // quick 261124-iq9: twelve survivors in two groups — Watercolor keeps its
     // eleven, the Gouache (acrylic) group keeps exactly `bristle-round`.
     // quick 261124-tje: the Pen appends after Gouache.
-    // quick 261202-m70: the five acrylic defaults join between Gouache Round
-    // and the Pen; quick 261206-bz1 adds Solid Bristle before the Pen —
-    // nineteen ids.
+    // quick 261202-m70: the five acrylic defaults join between Gouache
+    // and the Pen; quick 261206-bz1 adds Solid Bristle before the Pen;
+    // quick 261214 adds Solid paint — twenty ids.
     expect(PRESET_IDS).toEqual([
       'round',
       'detail',
@@ -84,6 +85,7 @@ describe('I-03 playground preset ids on the tip seam', () => {
       'bristle-chalk',
       'bristle-fiber-soft',
       'bristle-solid',
+      'bristle-solid-paint',
       'pen',
     ]);
   });

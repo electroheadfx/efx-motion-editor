@@ -1142,10 +1142,14 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced
-    // them. solidFilm deliberately KEEPS the identity law [HEAD=1 EXPECT==1]:
-    // the pressure-free film and the fixed deposit reference are Bristle
-    // Solid's own.
+    // them. solidFilm deliberately KEEPS the Solid family gate: the
+    // pressure-free film and the fixed deposit reference are Solid Bristle's
+    // and Solid paint's own (quick 261214).
     expect((ENGINE.match(/this\.brush\.id === 'bristle-solid'/g) ?? []).length, 'no brush-id gate survives [HEAD=7 EXPECT==0]').toBe(0)
-    expect((ENGINE.match(/b\.id === 'bristle-solid'/g) ?? []).length, 'solidFilm keeps the identity law [HEAD=1 EXPECT==1]').toBe(1)
+    expect((ENGINE.match(/b\.id === 'bristle-solid'/g) ?? []).length, 'no raw brush-id gate survives').toBe(0)
+    expect(
+      (ENGINE.match(/const solidFilm = SOLID_RESPONSE_IDS\.has\(b\.id\);/g) ?? []).length,
+      'solidFilm is gated to the Solid family set',
+    ).toBe(1)
   })
 })

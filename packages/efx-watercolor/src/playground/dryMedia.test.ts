@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest';
 import { BRUSH_PRESETS, buildBrush } from './brushes';
 import { stampFS } from './shaders';
 
-// The preset table's order, restated: the eight dry-bristle responses whose
+// The preset table's order, restated: the nine dry-bristle responses whose
 // roughness is above zero because every one spreads ACRYLIC_RESPONSE_PHYSICS.
 const DRY_IDS = [
   'bristle-round',
@@ -31,6 +31,7 @@ const DRY_IDS = [
   'bristle-chalk',
   'bristle-fiber-soft',
   'bristle-solid',
+  'bristle-solid-paint',
   'pen',
 ];
 
