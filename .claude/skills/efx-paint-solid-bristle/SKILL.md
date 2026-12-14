@@ -248,7 +248,7 @@ panel stays watercolor-only.
 | The dynamic-size pressure law | `bristles.ts` (`solidPressureRadius`), `Engine.ts` (the `brushRadius` addition + `Stroke.sizePr` from raw sample `p >= 0` + `setWorkingHeight`), `AquarelleCanvasLayer.tsx` (per-tick `setSolidTuning` + `setWorkingHeight`, the cursor `sizePressure`/`docHeight`), `aquarelleFootprint.ts` (`solidPressureRadius` import, `AquarelleFootprintInput.pressureSize`/`sizePressure`/`docHeight`, `cursorSizePressure`), `engineAdapter.ts` (the bake feeds `setWorkingHeight(height)`) |
 | Bundled study tips | `app/src/assets/brush-tips/bristle-solid{,-02,-03}.mask` + `manifest.json`, the committed derivation script, `builtinBrushTips.test.ts` |
 | Corner tip law (span / look-ahead hold / commit / miter / fade) | `shaders.ts` (the span + world-across culls in both surface arms; the corner gather permutation `uTipCornerFade`/`uTipCornerBand`), `Engine.ts` (`flushHeldDabs` ROLLED/ALL/COMMIT, the held queue `frameK`/`holdArc`, per-sealed-dab `tipCornerFade`, lazy corner-program compile + live-trace pre-warm), `bristles.ts` (`TIP_CORNER_FADE_BAND`), `lookaheadStampBuffer.test.ts`, `studyTipForeshorten.test.ts` |
-| Tip spacing (quick 261213-tpo rev 4) | `brushes.ts` (`tipOffset`), `brushBridge.ts` (`TIP_OFFSET_MAX`, the 0..u16 normaliser), `shaders.ts` (`STUDY_TIP_MASK_OFFSET`: the whole-tip dab-frame `tipMask`), `Engine.ts` (`gatherProgram` offset selection + `warmOffsetSurfaceGather`/`warmOffsetCornerSurfaceGather`, `tipOffsetDabAllowed` in `stamp()` — the px dab schedule, stamp-mode suppression in `trace`, `stampDistPx`), `brushBridge.ts`/`engineAdapter.ts` (record → `brush.tipOffset`), `aquarelleRecordState.ts` (`aquarelleTipOffset` + `aquarelleTipOffsetMode`/`aquarelleTipOffsetStep`, `aquarelleWorkingWidth`/`aquarelleWorkingHeight`), `view/TipOffsetRow.tsx` (Projection \| Brush \| Spray switch in a full-width group band, equal-thirds buttons + orange active + the Spray-only slider, min 1, max = the working canvas extent; default mode `brush`) mounted FIRST in `PhysicsPaintRightPanel.tsx`'s Paint tab, AQTL `scriptTimelineCodec.ts` (presence byte + u16 value), `engineTipOffset.test.ts`, probe `medium-engine` |
+| Tip spacing (quick 261213-tpo rev 5, UAT approved 2026-12-13) | `brushes.ts` (`tipOffset`), `brushBridge.ts` (`TIP_OFFSET_MAX`, the 0..u16 normaliser), `shaders.ts` (`STUDY_TIP_MASK_OFFSET`: the whole-tip dab-frame `tipMask`), `Engine.ts` (`gatherProgram` offset selection + `warmOffsetSurfaceGather`/`warmOffsetCornerSurfaceGather`, `tipOffsetDabAllowed` in `stamp()` — the px dab schedule, stamp-mode suppression in `trace`, `stampDistPx`), `brushBridge.ts`/`engineAdapter.ts` (record → `brush.tipOffset`), `aquarelleRecordState.ts` (`aquarelleTipOffset` + `aquarelleTipOffsetMode`/`aquarelleTipOffsetStep`, the record gate in `snapshotAquarelleRecord`, `aquarelleWorkingWidth`/`aquarelleWorkingHeight`), `view/TipOffsetRow.tsx` (Projection \| Brush \| Spray switch in a full-width group band, equal-thirds buttons + orange active + the Spray-only slider, min 1, max = the working canvas extent; default mode `brush`) mounted FIRST in `PhysicsPaintRightPanel.tsx`'s Paint tab, AQTL `scriptTimelineCodec.ts` (presence byte + u16 value), `engineTipOffset.test.ts`, `aquarelleRecordState.tipOffsetRecord.test.ts`, probe `medium-engine` |
 | Medium Settings sheet (tool-aware) | `RightPanelSettingsTab.tsx` (watercolor `BrushResponsePanel` / brush-medium `MediumSettingsPanel`, null otherwise), `MediumSettingsPanel.tsx` (ten tuning rows, all document-driven props), `RightPanelLightTab.tsx` (Pressure size / Tip blur / Sampling / Motion blur — document-driven props), `PhysicsPaintRightPanel.tsx`/`PhysicsPaintDetachedTabModal.tsx`/`PhysicsPaintSettingsModal.tsx` (the `solidTuning` / `onSolidTuningChange` / `onSolidTuningCommit` threading), `efxPaintDocument.ts`/`efxPaintDocumentParsers.ts`/`efxPaintDocumentRevision.ts` + `efxPaintStore.ts` (`solidTuning` member, exact-member parse, revision term, `setDocumentSolidTuning`), `documentLightGesture.ts` (`coalesceTuningGesture`), `useRotoFramePersistenceCoordinator.ts` (`tuningCacheTerm`), `aquarelleRecordState.ts` (`aquarelleSolidTuning` — the engine's session projection ONLY) |
 
 ## Verification gates
@@ -274,12 +274,16 @@ panel stays watercolor-only.
   at 40/90/150/200 px, quiet-path pigment byte identity, stamp/held/flush
   series tick-identical, scripted bake sha unchanged; live UAT on the artist's
   imported chip at ps200: no fan/block/wedge AND no draw slowdown
-- Tip offset (quick 261213-tpo): `pnpm --dir packages/efx-watercolor exec
-  vitest run src/playground/engineTipOffset.test.ts` — offset 1 is never
-  compiled and paints byte-identical to shipped; offsets 2..16 paint one chip
-  cycle per `offset × 2 × hw` with no chip stretch; offset 0 stamps exactly
-  one dab per stroke (live and replay); the corner-offset twin never selects
-  shipped corner bytes
+- Tip spacing (quick 261213-tpo, UAT approved 2026-12-13): `pnpm --dir
+  packages/efx-watercolor exec vitest run
+  src/playground/engineTipOffset.test.ts` plus `pnpm --dir app exec vitest run
+  src/components/physic-paint/view/aquarelleRecordState.tipOffsetRecord.test.ts`
+  — offset 1 (Brush) is never compiled and paints byte-identical to shipped;
+  Spray N > 1 stamps one WHOLE-tip impression per N DOCUMENT PIXELS of travel
+  (`tipOffsetDabAllowed`; first contact always stamps, the chip is never
+  stretched); Projection (0) stamps exactly one dab per stroke (live and
+  replay); the corner-offset twin never selects shipped corner bytes; the
+  record gate writes 0 / N per response and nothing for Brush or Pen 1B
 - Solid Tuning persistence (quick 261213-tpo L6): `pnpm --dir app exec vitest
   run src/efx-paint/document/paintDocumentSolidTuning.test.ts
   src/components/physic-paint/engine/documentLightGesture.test.ts
