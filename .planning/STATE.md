@@ -4,10 +4,10 @@ milestone: v2.2.0
 current_phase: 64
 status: completed
 stopped_at: Completed quick task 261214-go7 — 19 parent custom tips + 76 children moved to built-in; UAT APPROVED (artist) 2026-12-14
-last_updated: "2026-12-14T11:34:56.899Z"
+last_updated: "2026-12-14T12:28:49.030Z"
 last_activity: 2026-12-14
 last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-14 (quick 261214-go7): the 19 parent custom tips (Brush-001 … Brush-018, Knife-paint-001) with their 4 children each moved to built-in — 44 built-ins / 120 .mask files; built-in manifest children register as ${id}#vN clone masks at boot (orange-dot badge, per-stroke clone allocation); studio-tips 1.3.0 carries children both ways; machine library keeps 18 childless tips / 0 clone rows; commit f3da301f5. Previous: Studio UAT APPROVED (artist) 2026-12-14 (quick 137): the Brush tab hides its Settings entry — the catalog mounts alone; a parent tip with registered clones shows a small orange dot (8px, #f5a623) with no number, the count lives in the title; commit 4f936d402. Previous: Completed quick task 261210-rfv (Suppression wireframe, milestone v2.2.0): the Studio wireframe construction view is removed end-to-end — the latch, its settle flag/message and alwaysEnvelope option leave the state modules (a2cda4601, 12 files), the rail/top-bar/dialog/action-stack/overlay branches leave the view leaves with the Preview-size pressure-band envelope and the select/drag/transform mount re-pinned as shipped (e5e3fb0e8, 14 files), and the Studio drops every wireframe read/write plus handleToggleWireframe, leaving Draft the only view latch and the operation latch ORing only applying/capturesInFlight/pathEditRebakeActive/isAquarelleScriptEditInFlight (dac56e67a, 3 files); 29 files +242/−1749, Task 2 scope 10 suites/299 pass, Task 3 scope 2 suites/458 pass, app typecheck green, repo-wide token gate leaves exactly app/src/components/canvas/PaintOverlay.tsx (D-35); artist Studio UAT PENDING"
-state_head: d3b19fd7be19c3e6abbccd9cc0eff749921beb8d
+state_head: f5b2d14b31acb082c935aee1b3bea92aa2614d24
 progress:
   total_phases: 2
   completed_phases: 2
@@ -801,6 +801,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 137 | Studio: hide Brush-tab Settings entry; parent-tip badge is an orange dot (no number); UAT APPROVED (artist) 2026-12-14 | 2026-12-14 | 4f936d402 | — |
 | 261214-go7 | Move all 19 parent custom tips (Brush-001..Brush-018, Knife-paint-001) with their 4 variation children each into the built-in bundle (studio-tips 1.3.0 built-in children); UAT APPROVED (artist) 2026-12-14 | 2026-12-14 | f3da301f5 | [261214-go7-move-all-parent-custom-tips-to-built-in-](./quick/261214-go7-move-all-parent-custom-tips-to-built-in-/) |
 | 139 | Response brush defaults retuned (Gouache, Acrylic, Impasto soft/hard); per-response Tip spacing defaults (Spray 40 / Brush) land on first pick and Reset | 2026-12-14 | d3b19fd7b | — |
+| 140 | Response defaults: rename Gouache, retune Impasto/Chalk/Fiber/Solid/Pen, add Solid paint response (Knife-paint-001 tip) | 2026-12-14 | f5b2d14b3 | — |
 
 ## Roadmap Evolution
 
