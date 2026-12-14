@@ -15,13 +15,21 @@
  *   validates exactly this law. They can carry children.
  * - BUILT-IN tips are read-only APP ASSETS: a raw 262,144-byte `.mask` plus
  *   one `manifest.json` entry `{id: wc/default-<slug>, name, file}` under
- *   `app/src/assets/brush-tips/` (the app's `builtinBrushTips` loader). They
- *   ship inside the bundle, so any edit here only appears after an app
- *   rebuild — and they CANNOT carry children: `clones.json` rows must name a
- *   machine-library base digest, so the clone scan has no built-in path.
+ *   `app/src/assets/brush-tips/` (the app's `builtinBrushTips` loader). Rows
+ *   may carry `children: [{variant, file}]` (up to 4, files
+ *   `<slug>-v<variant>.mask` beside the base); the app registers each valid
+ *   child at boot as `${id}#vN` (mask-registry entries only, never chips).
+ *   They ship inside the bundle, so any edit here only appears after an app
+ *   rebuild.
  * - A child is one row of `clones.json` `{baseDigest, digest, variant 0..3}`
  *   pointing at another content-addressed WebP in the same root. Clone ids
  *   are `${baseId}#vN` registry entries built at the app's boot scan.
+ * - `move` carries or drops children in BOTH directions: `--children`
+ *   carries them (`--to builtin`: `<slug>-vN.mask` files + manifest
+ *   `children`; `--to custom`: child WebPs + clones.json rows, or generated
+ *   children when the built-in has none), `--drop-children` discards them.
+ *   When children exist and neither flag is passed it refuses naming both;
+ *   passing both together is always refused.
  * - An imported image (base or child) is decoded by ImageMagick, stretched
  *   once to 512x512 RGBA (the app's `drawImage` stretch law), then converted
  *   by the PACKAGE's `deriveMask` — imported from the built
@@ -89,7 +97,7 @@ import {
   writePreviewJpg,
 } from './gen-tip-clones.mjs';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const DEFAULT_ROOT = join(homedir(), '.config', 'efx-motion', 'brushes');
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_BUILTIN_DIR = join(REPO_ROOT, 'app', 'src', 'assets', 'brush-tips');
@@ -139,10 +147,13 @@ const HELP = [
   '            manifest, dev-side — needs an app rebuild to show).',
   '  move      Move a tip between realms. --to builtin: copies the mask into',
   '            the app assets + manifest (rebuild needed) and deletes it from',
-  '            the library; built-ins cannot carry children, so pass',
-  '            --drop-children to discard them. --to custom: writes a library',
-  '            row from the bundled asset (optionally --children) and removes',
-  '            the asset + manifest entry.',
+  '            the library; children ride along with --children as',
+  '            <slug>-vN.mask + manifest children, or are discarded with',
+  '            --drop-children (a parent with children refuses unless one is',
+  '            passed). --to custom: writes a library row from the bundled',
+  '            asset (child-bearing built-in: --children carries its children,',
+  '            --drop-children discards them; childless + --children generates',
+  '            them) and removes the asset + manifest entry.',
   '  import    Import a PNG/JPG as a NEW tip; --children also generates its',
   '            four variation children.',
   '  self-test Generator determinism/mirror/border/upsert/preview/timing.',
@@ -435,6 +446,67 @@ function writeBuiltinManifest(builtinDir, document) {
   renameSync(temp, path);
 }
 
+/** A plain basename: no path separators, never empty. */
+function isPlainFileName(file) {
+  return typeof file === 'string' && file.length > 0 && !file.includes('/') && !file.includes('\\');
+}
+
+/**
+ * The valid child specs of a manifest row: object entries with an integer
+ * `variant` 0..3 unique per row and a plain-basename `file`. Malformed
+ * entries are ignored here (count law for `list`); `move` validates strictly.
+ */
+function validChildSpecs(row) {
+  if (row === null || typeof row !== 'object' || !Array.isArray(row.children)) return [];
+  const accepted = new Set();
+  const specs = [];
+  for (const child of row.children) {
+    if (child === null || typeof child !== 'object') continue;
+    const { variant, file } = child;
+    if (
+      !Number.isInteger(variant) ||
+      variant < 0 ||
+      variant >= CLONE_VARIANT_COUNT ||
+      accepted.has(variant) ||
+      !isPlainFileName(file)
+    ) {
+      continue;
+    }
+    accepted.add(variant);
+    specs.push({ variant, file });
+  }
+  return specs;
+}
+
+/** Strict child parse for a move: throw on any malformed child entry. */
+function requireBuiltinChildren(row) {
+  if (row.children === undefined) return [];
+  if (!Array.isArray(row.children)) {
+    throw new Error(`built-in ${row.id} has a malformed children field`);
+  }
+  const accepted = new Set();
+  const specs = [];
+  for (const child of row.children) {
+    if (child === null || typeof child !== 'object') {
+      throw new Error(`built-in ${row.id} has a malformed child entry`);
+    }
+    const { variant, file } = child;
+    if (!Number.isInteger(variant) || variant < 0 || variant >= CLONE_VARIANT_COUNT) {
+      throw new Error(`built-in ${row.id} has an invalid child variant: ${String(variant)}`);
+    }
+    if (accepted.has(variant)) {
+      throw new Error(`built-in ${row.id} has a duplicate child variant ${variant}`);
+    }
+    if (!isPlainFileName(file)) {
+      throw new Error(`built-in ${row.id}#v${variant} has an invalid child file name`);
+    }
+    accepted.add(variant);
+    specs.push({ variant, file });
+  }
+  specs.sort((a, b) => a.variant - b.variant);
+  return specs;
+}
+
 function builtinTipRows(document) {
   return document.tips
     .filter(
@@ -445,7 +517,12 @@ function builtinTipRows(document) {
         typeof row.name === 'string' &&
         typeof row.file === 'string',
     )
-    .map((row) => ({ id: row.id, name: row.name, file: row.file }));
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      file: row.file,
+      children: validChildSpecs(row).length,
+    }));
 }
 
 /** `My Tip (2)` → `my-tip-2`; empty when the name has no ASCII letters/digits. */
@@ -462,7 +539,8 @@ function slugifyName(name) {
 /** The stored WebP's alpha channel IS the raw mask (RGB constant 255). */
 function readStoredMask({ magick, root, digest }) {
   const path = join(root, `${digest}.webp`);
-  const info = statSync(path);
+  const info = lstatSync(path);
+  if (info.isSymbolicLink()) throw new Error(`refusing to read a symlinked file: ${path}`);
   if (!info.isFile()) throw new Error(`not a regular file: ${path}`);
   const mask = execFileSync(magick, [path, '-alpha', 'extract', '-depth', '8', 'gray:-'], {
     maxBuffer: TIP_MASK_BYTES + 65536,
@@ -471,6 +549,23 @@ function readStoredMask({ magick, root, digest }) {
     throw new Error(`decoded ${mask.length} mask bytes from ${path}; expected ${TIP_MASK_BYTES}`);
   }
   return new Uint8Array(mask.buffer, mask.byteOffset, mask.length);
+}
+
+/** Read one raw built-in `.mask` file: refuse symlinks/non-regular, exact size. */
+function readBuiltinMaskFile(filePath) {
+  let info;
+  try {
+    info = lstatSync(filePath);
+  } catch {
+    throw new Error(`built-in asset is missing: ${filePath}`);
+  }
+  if (info.isSymbolicLink()) throw new Error(`refusing a symlinked asset: ${filePath}`);
+  if (!info.isFile()) throw new Error(`not a regular file: ${filePath}`);
+  const bytes = readFileSync(filePath);
+  if (bytes.length !== TIP_MASK_BYTES) {
+    throw new Error(`${filePath} is ${bytes.length} bytes; expected ${TIP_MASK_BYTES}`);
+  }
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
 }
 
 function collectReferencedDigests(catalogDocument, manifestEntries) {
@@ -599,11 +694,13 @@ function commandList({ root, builtinDir, json, category }) {
     if (builtin.length > 0) {
       const idWidth = Math.max(4, ...builtin.map((tip) => tip.id.length));
       const nameWidth = Math.min(44, Math.max(4, ...builtin.map((tip) => tip.name.length)));
-      console.log(`${'ID'.padEnd(idWidth)}  ${'NAME'.padEnd(nameWidth)}  FILE`);
+      console.log(`${'ID'.padEnd(idWidth)}  ${'NAME'.padEnd(nameWidth)}  CHILDREN  FILE`);
       for (const tip of builtin) {
         const name =
           tip.name.length > nameWidth ? `${tip.name.slice(0, nameWidth - 1)}…` : tip.name;
-        console.log(`${tip.id.padEnd(idWidth)}  ${name.padEnd(nameWidth)}  ${tip.file}`);
+        console.log(
+          `${tip.id.padEnd(idWidth)}  ${name.padEnd(nameWidth)}  ${String(tip.children).padStart(8)}  ${tip.file}`,
+        );
       }
     }
     if (kind === 'all') console.log('');
@@ -852,10 +949,10 @@ function commandMove({
   if (to === undefined) {
     throw new UsageError('studio-tips move: --to builtin|custom is required');
   }
+  if (children && dropChildren) {
+    throw new UsageError('studio-tips move: --children and --drop-children cannot be used together');
+  }
   if (to === 'builtin') {
-    if (children) {
-      throw new UsageError('--children only applies to --to custom (built-ins cannot carry children)');
-    }
     if (tipId.startsWith('wc/default-')) throw new Error(`${tipId} is already a built-in tip`);
     const base = resolveBase(readCatalogEntries(root), tipId);
     const document = readCatalogDocument(root);
@@ -867,10 +964,32 @@ function commandMove({
       throw new Error(`tip ${tipId} has an invalid digest`);
     }
     const entries = readClonesManifest(root).entries;
-    const mine = childRowsFor(entries, row.digest);
-    if (mine.length > 0 && !dropChildren) {
+    const mine = entries.filter(
+      (child) => child !== null && typeof child === 'object' && child.baseDigest === row.digest,
+    );
+    const mineSorted = [];
+    const seenVariants = new Set();
+    for (const child of mine) {
+      if (typeof child.digest !== 'string' || !DIGEST_RE.test(child.digest)) {
+        throw new Error(`tip ${row.id} has a clone row with an invalid digest`);
+      }
+      if (
+        !Number.isInteger(child.variant) ||
+        child.variant < 0 ||
+        child.variant >= CLONE_VARIANT_COUNT
+      ) {
+        throw new Error(`tip ${row.id} has a clone row with an invalid variant`);
+      }
+      if (seenVariants.has(child.variant)) {
+        throw new Error(`tip ${row.id} has two clone rows for variant ${child.variant}`);
+      }
+      seenVariants.add(child.variant);
+      mineSorted.push(child);
+    }
+    mineSorted.sort((a, b) => a.variant - b.variant);
+    if (mine.length > 0 && !children && !dropChildren) {
       throw new UsageError(
-        `${row.id} has ${mine.length} child(ren); built-in tips cannot carry children — detach them first or pass --drop-children`,
+        `${row.id} has ${mine.length} child(ren); pass --children to carry them into the bundle or --drop-children to discard them`,
       );
     }
     const label = typeof row.name === 'string' ? row.name : row.id;
@@ -883,27 +1002,79 @@ function commandMove({
     const manifest = readBuiltinManifest(builtinDir);
     const targetId = `wc/default-${chosenSlug}`;
     const targetFile = `${chosenSlug}.mask`;
-    const collision = manifest.tips.some(
-      (entry) =>
-        entry !== null &&
-        typeof entry === 'object' &&
-        (entry.id === targetId || entry.file === targetFile),
-    );
-    if (collision) throw new Error(`${targetId} already exists in ${builtinDir}`);
+    const carriedRows = children ? mineSorted : [];
+    const plannedChildren = carriedRows.map((child) => ({
+      variant: child.variant,
+      file: `${chosenSlug}-v${child.variant}.mask`,
+    }));
+    const plannedFiles = [targetFile, ...plannedChildren.map((child) => child.file)];
+    // Collision check before ANY write: target id, every planned file against
+    // all manifest ids, manifest files (base + children), and on-disk paths.
+    const manifestIds = new Set();
+    const manifestFiles = new Set();
+    for (const tip of manifest.tips) {
+      if (tip === null || typeof tip !== 'object') continue;
+      if (typeof tip.id === 'string') manifestIds.add(tip.id);
+      if (typeof tip.file === 'string') manifestFiles.add(tip.file);
+      if (Array.isArray(tip.children)) {
+        for (const child of tip.children) {
+          if (child !== null && typeof child === 'object' && typeof child.file === 'string') {
+            manifestFiles.add(child.file);
+          }
+        }
+      }
+    }
+    if (manifestIds.has(targetId)) {
+      throw new Error(`${targetId} already exists in ${builtinDir}`);
+    }
+    for (const file of plannedFiles) {
+      if (manifestFiles.has(file)) {
+        throw new Error(`${file} is already referenced by ${join(builtinDir, 'manifest.json')}`);
+      }
+      if (existsSync(join(builtinDir, file))) {
+        throw new Error(`${join(builtinDir, file)} already exists on disk`);
+      }
+    }
     if (!yes) {
       console.log(`studio-tips: would move ${row.id} ("${label}") to BUILT-IN as ${targetId}:`);
       console.log(`  write ${join(builtinDir, targetFile)} + one manifest entry`);
+      if (plannedChildren.length > 0) {
+        console.log(
+          `  carry ${plannedChildren.length} child(ren): ${plannedChildren.map((child) => join(builtinDir, child.file)).join(', ')}`,
+        );
+      } else if (mine.length > 0) {
+        console.log(`  drop ${mine.length} child(ren) from ${row.id}`);
+      }
       console.log(
-        `  delete the library row${mine.length > 0 ? ` and its ${mine.length} child(ren)` : ''}, files + rows`,
+        `  delete library row ${row.id}${mine.length > 0 ? ` + ${mine.length} clone row(s)` : ''} and unreferenced files`,
       );
       console.log('studio-tips: nothing changed — re-run with --yes. Rebuild the app afterwards.');
       process.exitCode = 1;
       return;
     }
+    // Read every mask BEFORE any write so a bad asset changes nothing.
     const mask = readStoredMask({ magick, root, digest: row.digest });
+    const childMasks = carriedRows.map((child) => ({
+      variant: child.variant,
+      file: `${chosenSlug}-v${child.variant}.mask`,
+      mask: readStoredMask({ magick, root, digest: child.digest }),
+    }));
     mkdirSync(builtinDir, { recursive: true });
     writeFileSync(join(builtinDir, targetFile), Buffer.from(mask.buffer, mask.byteOffset, mask.length));
-    manifest.tips.push({ id: targetId, name: label, file: targetFile });
+    for (const child of childMasks) {
+      writeFileSync(
+        join(builtinDir, child.file),
+        Buffer.from(child.mask.buffer, child.mask.byteOffset, child.mask.length),
+      );
+    }
+    const newRow = { id: targetId, name: label, file: targetFile };
+    if (plannedChildren.length > 0) {
+      newRow.children = plannedChildren.map((child) => ({
+        variant: child.variant,
+        file: child.file,
+      }));
+    }
+    manifest.tips.push(newRow);
     writeBuiltinManifest(builtinDir, manifest);
     const remainingManifest = mine.length > 0 ? entries.filter((child) => !mine.includes(child)) : entries;
     const remainingCatalog = { ...document, entries: document.entries.filter((entry) => entry !== row) };
@@ -917,7 +1088,8 @@ function commandMove({
     }
     console.log(
       `studio-tips: moved ${row.id} → built-in ${targetId}` +
-        `${mine.length > 0 ? `; dropped ${mine.length} child(ren)` : ''}; ${filesDeleted} library file(s) removed.`,
+        `${plannedChildren.length > 0 ? `; carried ${plannedChildren.length} child(ren)` : ''}` +
+        `${plannedChildren.length === 0 && mine.length > 0 ? `; dropped ${mine.length} child(ren)` : ''}; ${filesDeleted} library file(s) removed.`,
     );
     console.log('studio-tips: rebuild the app to see the new built-in tip.');
     return;
@@ -928,32 +1100,54 @@ function commandMove({
     (entry) => entry !== null && typeof entry === 'object' && entry.id === tipId,
   );
   if (row === undefined) throw new Error(`unknown built-in tip id: ${tipId}`);
+  const childSpecs = requireBuiltinChildren(row);
+  if (childSpecs.length > 0 && !children && !dropChildren) {
+    throw new UsageError(
+      `built-in ${tipId} carries ${childSpecs.length} child(ren); pass --children to carry them into the library or --drop-children to discard them`,
+    );
+  }
+  const carryingChildren = childSpecs.length > 0 && children;
+  const droppedChildren = childSpecs.length > 0 && dropChildren;
+  const generateChildren = childSpecs.length === 0 && children;
   const fileName = typeof row.file === 'string' ? row.file : '';
   const filePath = join(builtinDir, fileName);
-  let assetInfo;
-  try {
-    assetInfo = statSync(filePath);
-  } catch {
-    throw new Error(`built-in asset is missing: ${filePath}`);
-  }
-  if (!assetInfo.isFile()) throw new Error(`not a regular file: ${filePath}`);
-  const maskBytes = readFileSync(filePath);
-  if (maskBytes.length !== TIP_MASK_BYTES) {
-    throw new Error(`${filePath} is ${maskBytes.length} bytes; expected ${TIP_MASK_BYTES}`);
-  }
+  const mask = readBuiltinMaskFile(filePath);
   const label = normalizeName(typeof row.name === 'string' ? row.name : tipId);
   if (!yes) {
+    const childNote = carryingChildren
+      ? ` with ${childSpecs.length} carried child(ren)`
+      : droppedChildren
+        ? ` (dropping ${childSpecs.length} child(ren))`
+        : generateChildren
+          ? ' with 4 generated children'
+          : '';
     console.log(
-      `studio-tips: would move built-in ${tipId} ("${label}") to the machine library` +
-        `${children ? ' with 4 generated children' : ''}:`,
+      `studio-tips: would move built-in ${tipId} ("${label}") to the machine library${childNote}:`,
     );
     console.log(`  write one content-addressed WebP + one catalog row in ${root}`);
+    if (carryingChildren) {
+      for (const spec of childSpecs) {
+        console.log(`  carry child v${spec.variant}: ${join(builtinDir, spec.file)}`);
+      }
+    }
     console.log(`  delete ${filePath} + its manifest entry (rebuild the app afterwards)`);
     console.log('studio-tips: nothing changed — re-run with --yes.');
     process.exitCode = 1;
     return;
   }
-  const mask = new Uint8Array(maskBytes.buffer, maskBytes.byteOffset, maskBytes.length);
+  // Pre-read + encode every carried child asset BEFORE any write.
+  const carriedChildren = [];
+  if (carryingChildren) {
+    for (const spec of childSpecs) {
+      const childMask = readBuiltinMaskFile(join(builtinDir, spec.file));
+      const childWebp = encodeMaskWebp(magick, childMask);
+      carriedChildren.push({
+        variant: spec.variant,
+        digest: sha256hex(childWebp),
+        webp: childWebp,
+      });
+    }
+  }
   const webp = encodeMaskWebp(magick, mask);
   const digest = sha256hex(webp);
   const catalog = readCatalogDocument(root);
@@ -963,24 +1157,64 @@ function commandMove({
   if (existing !== undefined) {
     throw new Error(`these bytes are already in the library as ${existing.id}; nothing to move`);
   }
+  // Asset files to delete after the manifest row is gone: base + every child
+  // file, skipping names still referenced by another remaining manifest row.
+  // Symlink refusal happens BEFORE any write (atomic failure).
+  const remainingTips = manifest.tips.filter((entry) => entry !== row);
+  const stillUsedNames = new Set();
+  for (const tip of remainingTips) {
+    if (tip === null || typeof tip !== 'object') continue;
+    if (typeof tip.file === 'string') stillUsedNames.add(tip.file);
+    if (Array.isArray(tip.children)) {
+      for (const child of tip.children) {
+        if (child !== null && typeof child === 'object' && typeof child.file === 'string') {
+          stillUsedNames.add(child.file);
+        }
+      }
+    }
+  }
+  const deletePaths = [];
+  for (const name of [fileName, ...childSpecs.map((spec) => spec.file)]) {
+    if (stillUsedNames.has(name)) continue;
+    const target = join(builtinDir, name);
+    if (!existsSync(target)) continue;
+    if (lstatSync(target).isSymbolicLink()) {
+      throw new Error(`refusing to delete a symlinked asset: ${target}`);
+    }
+    if (deletePaths.indexOf(target) === -1) deletePaths.push(target);
+  }
   writeContentAddressed(root, digest, webp);
+  for (const child of carriedChildren) {
+    writeContentAddressed(root, child.digest, child.webp);
+  }
   catalog.entries.push(newCatalogRow(digest, label));
   writeCatalogDocument(root, catalog);
-  const fileShared = manifest.tips.some(
-    (entry) =>
-      entry !== null && typeof entry === 'object' && entry !== row && entry.file === fileName,
-  );
-  manifest.tips = manifest.tips.filter((entry) => entry !== row);
+  if (carriedChildren.length > 0) {
+    const existingClones = readClonesManifest(root).entries;
+    const kept = existingClones.filter(
+      (entry) =>
+        !(entry !== null && typeof entry === 'object' && entry.baseDigest === digest),
+    );
+    const childRows = carriedChildren.map((child) => ({
+      baseDigest: digest,
+      digest: child.digest,
+      variant: child.variant,
+    }));
+    writeClonesManifest(root, [...kept, ...childRows]);
+  }
+  manifest.tips = remainingTips;
   writeBuiltinManifest(builtinDir, manifest);
-  if (!fileShared && existsSync(filePath)) {
-    if (lstatSync(filePath).isSymbolicLink()) {
-      throw new Error(`refusing to delete a symlinked asset: ${filePath}`);
-    }
-    unlinkSync(filePath);
+  for (const target of deletePaths) {
+    unlinkSync(target);
   }
   console.log(`studio-tips: moved built-in ${tipId} → ${idForDigest(digest)} in the machine library.`);
   console.log('studio-tips: rebuild the app — the bundled tip is gone from Built-in.');
-  if (children) {
+  if (carriedChildren.length > 0) {
+    console.log(`studio-tips: carried ${carriedChildren.length} child(ren) into clones.json.`);
+  } else if (droppedChildren) {
+    console.log(`studio-tips: dropped ${childSpecs.length} child(ren).`);
+  }
+  if (generateChildren) {
     generateTipClones({ ids: [idForDigest(digest)], root, amplitude, scale, magick, install: true });
   }
 }

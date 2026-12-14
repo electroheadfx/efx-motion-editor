@@ -1,6 +1,6 @@
 ---
 name: efx-studio-tips
-description: Studio tip library management — the scripts/studio-tips.mjs CLI (v1.2.0) and its generator module scripts/gen-tip-clones.mjs. Covers the machine library (~/.config/efx-motion/brushes: catalog.json, clones.json, content-addressed 512x512 mask WebPs), the built-in app assets (app/src/assets/brush-tips: raw .mask files + manifest.json), generating/previewing a tip's four variation children (exact flips + border-weighted cloud displacement, amplitude <a> or <min>..<max>), attach/detach/delete, rename, move tips between built-in and custom, list --category, imports, and the app-side laws (clone registration `${baseId}#vN`, per-stroke clone allocation recorded as textureId, orange dot clone badge — no number, count in the title, Rust delete cascade). Load before managing, renaming, moving or deleting tips, regenerating children, editing the builtin manifest, or changing anything in the tip-clone pipeline.
+description: Studio tip library management — the scripts/studio-tips.mjs CLI (v1.3.0) and its generator module scripts/gen-tip-clones.mjs. Covers the machine library (~/.config/efx-motion/brushes: catalog.json, clones.json, content-addressed 512x512 mask WebPs), the built-in app assets (app/src/assets/brush-tips: raw .mask files + manifest.json, rows optionally carrying children: [{variant, file}] registered at boot as `${baseId}#vN`), generating/previewing a tip's four variation children (exact flips + border-weighted cloud displacement, amplitude <a> or <min>..<max>), attach/detach/delete, rename, move tips between built-in and custom (carrying or dropping children in both directions), list --category, imports, and the app-side laws (clone registration `${baseId}#vN`, per-stroke clone allocation recorded as textureId, orange dot clone badge — no number, count in the title, Rust delete cascade). Load before managing, renaming, moving or deleting tips, regenerating children, editing the builtin manifest, or changing anything in the tip-clone pipeline.
 ---
 
 # EFX Studio Tips — the machine library, the built-ins and the CLI
@@ -10,11 +10,11 @@ description: Studio tip library management — the scripts/studio-tips.mjs CLI (
 | | Built-in | Custom |
 |---|---|---|
 | Lives in | `app/src/assets/brush-tips/` (repo) | `~/.config/efx-motion/brushes/` (machine) |
-| Format | raw 262,144-byte `.mask` + `manifest.json` entry `{id, name, file}` | content-addressed `<sha256>.webp` + `catalog.json` row |
+| Format | raw 262,144-byte `.mask` + `manifest.json` entry `{id, name, file, children?: [{variant, file}]}` | content-addressed `<sha256>.webp` + `catalog.json` row |
 | Ids | `wc/default-<slug>` | `wc/custom-<digest[..12]>` |
 | Owner | app bundle (read via `builtinBrushTips`, `import.meta.glob`) | Rust `brush_library` scan; read/write via IPC or the CLI |
 | Editable live | NO — edit the repo, then **rebuild the app** | YES — next boot scan |
-| Children | NEVER — `clones.json` rows must name a machine-library base digest, so the scan has no built-in clone path | YES — up to 4 (`#v0..#v3`) |
+| Children | YES — up to 4: raw `<slug>-vN.mask` files beside the base, listed in the row's `children`, registered at boot as `${baseId}#vN` (mask-registry entries only, never chips) | YES — up to 4 (`#v0..#v3`) |
 
 Category in the UI is derived from the source arrays, not a field: the strip's
 "Built-in" section is `builtinBrushTips`, "Your tips" is `customBrushTips`.
@@ -35,18 +35,18 @@ Global flags: `--root <dir>` (default `~/.config/efx-motion/brushes`),
 `--builtin-dir <dir>` (default `app/src/assets/brush-tips` — use a temp copy to
 exercise move/rename on built-ins), `--magick <bin>`, `-h/--help`, `-v/--version`.
 
-## Command reference (studio-tips 1.2.0)
+## Command reference (studio-tips 1.3.0)
 
 | Command | Syntax | What it does |
 |---|---|---|
-| list | `list [--json] [--category builtin\|custom\|all]` | Custom (default): ID, NAME, CHILDREN, ROT, DIGEST. `builtin`: bundled manifest rows. `all`: both. `--json` mirrors the split (`{tips, builtin}`). |
+| list | `list [--json] [--category builtin\|custom\|all]` | Custom (default): ID, NAME, CHILDREN, ROT, DIGEST. `builtin`: bundled manifest rows with ID, NAME, CHILDREN, FILE (`children` = count of valid child specs). `all`: both. `--json` mirrors the split (`{tips, builtin}`); every row carries a numeric `children`. |
 | generate | `generate --id <id> [--amplitude <a\|min..max>] [--scale <8..128>]` | Writes/replaces ALL four children. **Bare `--id` with no command means generate.** |
 | preview | `preview --id <id> [--amplitude ...] [--scale ...] [--out <jpg>]` | Dry run: JPEG contact sheet (ORIGINAL left, 4 variants 2x2 right), opens it with macOS `open`. `--preview` is a global alias for this command. Default output `~/Desktop/tip-clones-<digest12>-a<amp>-s<scale>.jpg`. |
 | attach | `attach --id <id> --image <png\|jpg> [--variant 0..3] [--replace]` | Import an image as a CHILD (default: first free slot; `--replace` overwrites). |
 | detach | `detach --id <id> [--variant 0..3 \| --all] --yes` | Removes child rows + files (only when unreferenced). Prints plan and exits 1 without `--yes`. |
 | delete | `delete --id <id> --yes` | Removes the tip + its children: rows, files, orphan cleanup. Plan + `--yes`. |
 | rename | `rename --id <id> --name <label>` | Custom: rewrites the catalog row (works with children). Built-in: edits the repo manifest (rebuild to see it). |
-| move | `move --id <id> --to builtin\|custom [--slug <a-z0-9->] [--children] [--drop-children] --yes` | custom→builtin: writes `<slug>.mask` + manifest entry into the assets dir, deletes the library row (built-ins cannot carry children: refuses unless `--drop-children`). builtin→custom: writes a content-addressed WebP + catalog row (optionally `--children`), removes the asset + manifest entry. Rebuild after either. |
+| move | `move --id <id> --to builtin\|custom [--slug <a-z0-9->] [--children] [--drop-children] --yes` | Children are carried or dropped in BOTH directions: `--children` carries them, `--drop-children` discards them; when the source has children and neither flag is passed it refuses naming both, and passing both together is always refused. custom→builtin: writes `<slug>.mask` (+ `<slug>-vN.mask` + manifest `children` with `--children`), deletes the library row + its clone rows. builtin→custom: writes a content-addressed WebP + catalog row (child-bearing built-in: `--children` writes child WebPs + clones.json rows with variants preserved; a childless built-in + `--children` generates 4 children), removes the asset file(s) + manifest entry. Rebuild after either. |
 | import | `import --image <png\|jpg> [--name <label>] [--children] [--amplitude ...] [--scale ...]` | New custom tip from an image (app import law below). |
 | self-test | `self-test [--amplitude ...] [--scale ...]` | Temp-root determinism/mirror/border/upsert/preview/timing check; never touches the real library. |
 
@@ -85,6 +85,14 @@ no control characters.
   pointerdown and record it as the stroke's `textureId` — every replay path
   uses the recorded id and never re-rolls.
 - Built-in `.mask` files are the raw 262,144 mask bytes (no header).
+- Built-in children: a manifest row may carry `children: [{variant 0..3, file}]`
+  where `file` is a plain basename `<slug>-v<variant>.mask` beside the base
+  `mask`. At boot `builtinBrushTips` registers each valid child through
+  `cloneIdFor(id, variant)` as `${id}#vN` (exact fetched array, registry
+  entries only, never chips) and appends them after the base entries; a bad
+  child skips only itself, a failed base skips its children. The strip's orange
+  dot badge is registry-driven, so built-in children light it with zero strip
+  change.
 
 ## Safety laws (do not bypass)
 
@@ -127,8 +135,15 @@ pnpm studio-tips --id wc/custom-XXXX --amplitude 0.010..0.025 --scale 64 --previ
 # promote a childless custom tip into the shipped built-ins
 pnpm studio-tips move --id wc/custom-XXXX --to builtin --slug my-tip --yes
 
+# promote a parent custom tip WITH its 4 children into the shipped built-ins
+pnpm studio-tips move --id wc/custom-XXXX --to builtin --slug brush-001 --children --yes
+
 # bring a bundled tip into the user's library with children
 pnpm studio-tips move --id wc/default-wootha-002 --to custom --children --yes
+
+# bring a bundled tip that already carries children into the library (carry or drop)
+pnpm studio-tips move --id wc/default-brush-001 --to custom --children --yes
+pnpm studio-tips move --id wc/default-brush-001 --to custom --drop-children --yes
 ```
 
 ## Gates
