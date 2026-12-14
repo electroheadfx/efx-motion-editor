@@ -1,6 +1,6 @@
 ---
 name: efx-studio-tips
-description: Studio tip library management — the scripts/studio-tips.mjs CLI (v1.2.0) and its generator module scripts/gen-tip-clones.mjs. Covers the machine library (~/.config/efx-motion/brushes: catalog.json, clones.json, content-addressed 512x512 mask WebPs), the built-in app assets (app/src/assets/brush-tips: raw .mask files + manifest.json), generating/previewing a tip's four variation children (exact flips + border-weighted cloud displacement, amplitude <a> or <min>..<max>), attach/detach/delete, rename, move tips between built-in and custom, list --category, imports, and the app-side laws (clone registration `${baseId}#vN`, per-stroke clone allocation recorded as textureId, child-count chip badge, Rust delete cascade). Load before managing, renaming, moving or deleting tips, regenerating children, editing the builtin manifest, or changing anything in the tip-clone pipeline.
+description: Studio tip library management — the scripts/studio-tips.mjs CLI (v1.2.0) and its generator module scripts/gen-tip-clones.mjs. Covers the machine library (~/.config/efx-motion/brushes: catalog.json, clones.json, content-addressed 512x512 mask WebPs), the built-in app assets (app/src/assets/brush-tips: raw .mask files + manifest.json), generating/previewing a tip's four variation children (exact flips + border-weighted cloud displacement, amplitude <a> or <min>..<max>), attach/detach/delete, rename, move tips between built-in and custom, list --category, imports, and the app-side laws (clone registration `${baseId}#vN`, per-stroke clone allocation recorded as textureId, orange dot clone badge — no number, count in the title, Rust delete cascade). Load before managing, renaming, moving or deleting tips, regenerating children, editing the builtin manifest, or changing anything in the tip-clone pipeline.
 ---
 
 # EFX Studio Tips — the machine library, the built-ins and the CLI
@@ -79,7 +79,9 @@ no control characters.
   one row per (base, variant); the app's scan validates digests (64 lower-case
   hex), variant 0..3, base present in the catalog, and a usable 512×512 WebP.
 - At boot the app registers each clone as the mask-registry entry
-  `${baseId}#vN`; chips show the child count; strokes allocate one clone at
+  `${baseId}#vN`; a chip whose base has clones shows a small orange dot
+  (`#f5a623`, 8px, no number — 2026-12-14 artist ruling; the count lives in
+  the title) and strokes allocate one clone at
   pointerdown and record it as the stroke's `textureId` — every replay path
   uses the recorded id and never re-rolls.
 - Built-in `.mask` files are the raw 262,144 mask bytes (no header).
