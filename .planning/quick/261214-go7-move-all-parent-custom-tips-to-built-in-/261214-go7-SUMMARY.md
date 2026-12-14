@@ -146,6 +146,15 @@ _Plan metadata commit (SUMMARY/STATE) is handled by the orchestrator's docs step
 
 The dev server was never started; the user rebuilds the app for live Studio UAT.
 
+## UAT (APPROVED 2026-12-14 — artist's live pass)
+
+| Row | Status |
+|---|---|
+| Built-in section lists the 19 moved parents (Brush-001 … Brush-018, Knife-paint-001); a parent chip shows the orange-dot clone badge | APPROVED |
+| Clone painting with a moved built-in parent works; "Your tips" holds the 18 childless customs | APPROVED |
+
+Artist approved live UAT 2026-12-14 after rebuilding the app.
+
 ## Known Stubs
 
 None — no placeholder values or unwired data sources were introduced.
@@ -157,7 +166,7 @@ None beyond the plan's `<threat_model>`: child `file` fields are validated plain
 ## Next Phase Readiness
 
 - Complete: built-in manifest children schema + boot loader + CLI 1.3.0 + skill doc + real move of 19 parents with 76 children; all focused gates green.
-- Live Studio UAT is the artist's next step after rebuilding the app (orange-dot badge on the moved built-in parents through the registry walk).
+- DONE: artist's live Studio UAT APPROVED 2026-12-14 after rebuilding the app — the 19 moved parents show in Built-in and the orange-dot clone badge lights through the registry walk.
 
 ---
 
