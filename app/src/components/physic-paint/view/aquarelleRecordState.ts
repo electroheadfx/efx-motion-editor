@@ -487,6 +487,11 @@ export function applyAquarelleBrushDefaults(presetId: string | null): void {
     aquarelleParams.value = { ...current, ...partial };
   }
   if (bag.textureId !== undefined) setAquarelleSelectedTextureId(bag.textureId);
+  // quick 261214: every bag lands its Tip-spacing default (Brush / step 1
+  // unless the response says otherwise). Mode first, then step, so a Spray
+  // bag writes its pitch as the recorded offset.
+  setAquarelleTipOffsetMode(bag.tipMode ?? 'brush');
+  setAquarelleTipOffsetStep(bag.tipStep ?? 1);
   if (bag.color !== undefined) brushDefaultsColorSink?.(bag.color);
 }
 
@@ -1087,11 +1092,18 @@ export function landAquarelleSavedResponse(entry: PhysicPaintSavedBrushResponse)
  * non-null its snapshot IS its defaults: record + fibers + the snapshot's
  * params, `size` from `sizePx`, and the snapshot's texture. `textureId` follows
  * the presence law: `null` clears, a string binds, an absent bag key omits the
- * property (the texture stays untouched — Pen).
+ * property (the texture stays untouched — Pen). quick 261214: the bag branch
+ * also returns its Tip-spacing default (`tipMode` / `tipStep`, Brush / 1
+ * unless the response names otherwise) for the panel to land.
  */
 export function resetAquarellePaintSettings(
   activeSavedResponse?: PhysicPaintSavedBrushResponse | null,
-): { params: Record<string, number>; textureId?: string | null } {
+): {
+  params: Record<string, number>;
+  textureId?: string | null;
+  tipMode?: AquarelleTipOffsetMode;
+  tipStep?: number;
+} {
   clearAquarelleBrushResponseMemory(aquarelleSelectedTipId.value);
   clearAquarelleToolSessionMemory(aquarelleActiveTool.value);
   clearActiveSavedResponse();
@@ -1135,6 +1147,8 @@ export function resetAquarellePaintSettings(
   return {
     params,
     ...(bag.textureId !== undefined ? { textureId: bag.textureId } : {}),
+    tipMode: bag.tipMode ?? 'brush',
+    tipStep: bag.tipStep ?? 1,
   };
 }
 

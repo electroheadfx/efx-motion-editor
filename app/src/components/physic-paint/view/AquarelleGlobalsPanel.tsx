@@ -76,6 +76,8 @@ import {
   setAquarelleParam,
   setAquarelleResponseMenuOpen,
   setAquarelleSelectedTextureId,
+  setAquarelleTipOffsetMode,
+  setAquarelleTipOffsetStep,
   setAquarelleToolMenuOpen,
   type AquarelleGlobalKey,
 } from './aquarelleRecordState';
@@ -230,6 +232,12 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
     }
     if (resolved.textureId !== undefined) {
       setAquarelleSelectedTextureId(resolved.textureId);
+    }
+    if (resolved.tipMode !== undefined) {
+      setAquarelleTipOffsetMode(resolved.tipMode);
+    }
+    if (resolved.tipStep !== undefined) {
+      setAquarelleTipOffsetStep(resolved.tipStep);
     }
     void commitAquarelleSelectionParams(next);
   };

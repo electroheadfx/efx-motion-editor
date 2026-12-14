@@ -93,10 +93,10 @@ function expectAcrylicRecordMinusBag(): void {
 function expectBrushBagApplied(): void {
   expect(aquarelleParams.value.granulation, 'Gouache bag grain').toBe(30);
   expect(aquarelleParams.value.load, 'Gouache bag load').toBe(100);
-  expect(aquarelleParams.value.pickup, 'Gouache bag pickup').toBe(85);
+  expect(aquarelleParams.value.pickup, 'Gouache bag pickup').toBe(15);
   expect(aquarelleParams.value.edgeFade, 'Gouache bag opacity inverted').toBe(2);
   expect(aquarelleParams.value.dry, 'Gouache bag dry').toBe(30);
-  expect(aquarelleParams.value.featherNoise, 'Gouache bag featherNoise').toBe(5);
+  expect(aquarelleParams.value.featherNoise, 'Gouache bag featherNoise').toBe(0);
   expect(aquarelleParams.value.featherFalloff, 'Gouache bag featherFalloff').toBe(50);
   expect(aquarelleParams.value.emboss, 'Gouache bag emboss').toBe(1);
 }

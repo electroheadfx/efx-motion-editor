@@ -123,10 +123,10 @@ const ACRYLIC_BAG_KEYS: readonly MediumParamKey[] = [
 const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   granulation: 30,
   load: 100,
-  pickup: 85,
+  pickup: 15,
   edgeFade: 2,
   dry: 30,
-  featherNoise: 5,
+  featherNoise: 0,
   featherFalloff: 50,
   emboss: 1,
 };
@@ -176,7 +176,7 @@ const PEN_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   dry: 0,
   feather: 100,
   featherNoise: 60,
-  featherFalloff: 0,
+  featherFalloff: 100,
   emboss: 0,
 };
 /** The record keys the Pen bag never touches (nine of the twenty). */
@@ -451,7 +451,7 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     expect(calls[0]!.patch.brushId).toBe('pen');
     expectPenRecordMinusBag();
     expect(aquarelleParams.value.size, 'the Pen bag size, via the live response').toBe(
-      aquarellePaintCanonicalFromPx(10),
+      aquarellePaintCanonicalFromPx(12),
     );
     expectPenBag();
     expect(colors, 'the Pen pigment lands once through the one sink').toEqual(['#333537']);

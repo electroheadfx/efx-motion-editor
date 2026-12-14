@@ -12,7 +12,7 @@
  *   Chalk/Graphite/Gouache-round responses and Bristle Flat are retired, so
  *   the old chalk dry-media contract is deleted with its subject
  *   quick 261124-tje: the Pen appends to the acrylic group
- *   quick 261202-m70: the five acrylic defaults (Acrylic brush, Impasto soft,
+ *   quick 261202-m70: the five acrylic defaults (Acrylic, Impasto soft,
  *   Impasto hard, Chalk, Fiber soft) join between Gouache Round and the Pen;
  *   quick 261206-bz1 adds Solid Bristle before the Pen — nineteen ids
  *   legacy wc/* tip ids and the null-clear path stay unchanged

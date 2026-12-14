@@ -245,7 +245,7 @@ const TOOL_IDS = ['brush', 'watercolor', 'water', 'pen', 'lift'] as const;
  *  quick 261206-bz1 adds Solid Bristle before the Pen — eight presets. */
 const MEDIUM_RESPONSE_NAMES = [
   'Gouache Round',
-  'Acrylic brush',
+  'Acrylic',
   'Impasto soft',
   'Impasto hard',
   'Chalk',
@@ -942,11 +942,11 @@ describe('Phase 64 tool + response dropdowns', () => {
     expect(aquarelleSelectedMediumId.value).toBe('acrylic');
     expect(aquarelleParams.value.body).toBe(100);
     // quick 261202-m70: the Gouache Round bag lands LAST — dry 30 (not the
-    // record's 70), pickup 85, granulation 30, emboss 1. The bag names no
+    // record's 70), pickup 15, granulation 30, emboss 1. The bag names no
     // feather, so feather stays the record's 85.
     expect(aquarelleParams.value.feather).toBe(85);
     expect(aquarelleParams.value.dry).toBe(30);
-    expect(aquarelleParams.value.pickup).toBe(85);
+    expect(aquarelleParams.value.pickup).toBe(15);
     expect(aquarelleParams.value.granulation).toBe(30);
     expect(aquarelleParams.value.emboss).toBe(1);
     expect(aquarelleParams.value.viscosity).toBe(90);

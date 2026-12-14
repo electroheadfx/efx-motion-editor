@@ -49,6 +49,13 @@ export interface BrushDefaults {
   textureId?: string | null;
   /** `'#rrggbb'` pigment, landed through the Studio's one colour setter. */
   color?: string;
+  /**
+   * quick 261214: the response's Tip-spacing landing — the Paint tab's mode
+   * (Projection / Brush / Spray) and the Spray pitch. Every bag lands its tip
+   * spacing on a first visit; absent means the shipped Brush mode / step 1.
+   */
+  tipMode?: 'projection' | 'brush' | 'spray';
+  tipStep?: number;
 }
 
 export interface BrushPreset {
@@ -608,11 +615,11 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       opacity: 98,
       grain: 30,
       load: 100,
-      pickup: 85,
+      pickup: 15,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 30,
-      featherNoise: 5,
+      featherNoise: 0,
       featherFalloff: 50,
       fiberWarp: 4,
       fiberLine: 35,
@@ -629,7 +636,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
    * landing bag differ. The bags carry the artist's exact fifteen values
    * plus the texture binding — the four bundled Wootha tips, or null. */
   define({
-    id: 'bristle-acrylic', name: 'Acrylic brush', hint: 'Smooth acrylic flow with a clean, even edge',
+    id: 'bristle-acrylic', name: 'Acrylic', hint: 'Smooth acrylic flow with a clean, even edge',
     ...ACRYLIC_RESPONSE_PHYSICS,
     defaults: {
       sizePx: 120,
@@ -639,8 +646,8 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
-      dry: 50,
-      featherNoise: 60,
+      dry: 15,
+      featherNoise: 5,
       featherFalloff: 85,
       fiberWarp: 85,
       fiberLine: 0,
@@ -659,11 +666,11 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       opacity: 100,
       grain: 50,
       load: 100,
-      pickup: 65,
-      edgeBlur: 0,
-      edgeBlurFalloff: 50,
+      pickup: 30,
+      edgeBlur: 2,
+      edgeBlurFalloff: 30,
       dry: 0,
-      featherNoise: 60,
+      featherNoise: 25,
       featherFalloff: 100,
       fiberWarp: 100,
       fiberLine: 0,
@@ -671,6 +678,8 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 2,
       textureId: 'wc/default-wootha-charcoal-017',
+      tipMode: 'spray',
+      tipStep: 40,
     },
     tip: bristleTip,
   }),
@@ -678,7 +687,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
     id: 'bristle-impasto-hard', name: 'Impasto hard', hint: 'Hard impasto: stiff peaks and deep texture',
     ...ACRYLIC_RESPONSE_PHYSICS,
     defaults: {
-      sizePx: 160,
+      sizePx: 300,
       opacity: 100,
       grain: 50,
       load: 100,
@@ -686,14 +695,15 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 0,
-      featherNoise: 100,
+      featherNoise: 35,
       featherFalloff: 100,
       fiberWarp: 100,
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
       emboss: 3,
-      textureId: 'wc/default-wootha-charcoal-006',
+      textureId: 'wc/default-knife-paint-001',
+      tipMode: 'brush',
     },
     tip: bristleTip,
   }),

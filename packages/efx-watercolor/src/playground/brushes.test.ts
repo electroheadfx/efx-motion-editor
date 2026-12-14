@@ -179,7 +179,7 @@ const NEW_PRESETS: Record<string, NewPresetSpec> = {
     overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
   },
   'bristle-acrylic': {
-    name: 'Acrylic brush',
+    name: 'Acrylic',
     group: 'acrylic',
     overrides: { ...ACRYLIC_PHYSICS_OVERRIDES },
   },
@@ -523,6 +523,8 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     fiberCell?: number
     fiberValue?: number
     textureId?: string | null
+    tipMode?: 'projection' | 'brush' | 'spray'
+    tipStep?: number
   }
   const defaultsOf = (preset: BrushPreset): DefaultsBag | undefined =>
     (preset as unknown as { defaults?: DefaultsBag }).defaults
@@ -536,11 +538,11 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       opacity: 98,
       grain: 30,
       load: 100,
-      pickup: 85,
+      pickup: 15,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 30,
-      featherNoise: 5,
+      featherNoise: 0,
       featherFalloff: 50,
       fiberWarp: 4,
       fiberLine: 35,
@@ -557,8 +559,8 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       pickup: 100,
       edgeBlur: 0,
       edgeBlurFalloff: 50,
-      dry: 50,
-      featherNoise: 60,
+      dry: 15,
+      featherNoise: 5,
       featherFalloff: 85,
       fiberWarp: 85,
       fiberLine: 0,
@@ -572,11 +574,11 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       opacity: 100,
       grain: 50,
       load: 100,
-      pickup: 65,
-      edgeBlur: 0,
-      edgeBlurFalloff: 50,
+      pickup: 30,
+      edgeBlur: 2,
+      edgeBlurFalloff: 30,
       dry: 0,
-      featherNoise: 60,
+      featherNoise: 25,
       featherFalloff: 100,
       fiberWarp: 100,
       fiberLine: 0,
@@ -584,9 +586,11 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 2,
       textureId: 'wc/default-wootha-charcoal-017',
+      tipMode: 'spray',
+      tipStep: 40,
     },
     'bristle-impasto-hard': {
-      sizePx: 160,
+      sizePx: 300,
       opacity: 100,
       grain: 50,
       load: 100,
@@ -594,14 +598,15 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       edgeBlur: 0,
       edgeBlurFalloff: 50,
       dry: 0,
-      featherNoise: 100,
+      featherNoise: 35,
       featherFalloff: 100,
       fiberWarp: 100,
       fiberLine: 0,
       fiberCell: 0,
       fiberValue: 0,
       emboss: 3,
-      textureId: 'wc/default-wootha-charcoal-006',
+      textureId: 'wc/default-knife-paint-001',
+      tipMode: 'brush',
     },
     'bristle-chalk': {
       sizePx: 65,
@@ -664,8 +669,11 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       const actual = defaultsOf(presetById(id))
       expect(actual, `${id} carries a bag`).toBeDefined()
       expect(actual, `${id} bag`).toEqual(bag)
-      // 15 landing values + the texture binding key.
-      expect(Object.keys(actual!).sort()).toHaveLength(16)
+      // 15 landing values + the texture binding key, plus the Tip-spacing
+      // keys a response names (quick 261214).
+      const expectedKeys =
+        16 + (bag.tipMode !== undefined ? 1 : 0) + (bag.tipStep !== undefined ? 1 : 0)
+      expect(Object.keys(actual!).sort(), `${id} key count`).toHaveLength(expectedKeys)
       expect(Object.keys(actual!).sort(), `${id} names no colour`).not.toContain('color')
       expect(Object.keys(actual!).sort(), `${id} names no legacy feather`).not.toContain('feather')
       for (const fluid of ['water', 'flow', 'bleed', 'edge', 'viscosity', 'refill']) {
@@ -676,7 +684,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
 
   it('binds exactly the FIVE bundled tips and clears the TWO procedural ones', () => {
     expect(defaultsOf(presetById('bristle-round'))!.textureId, 'Gouache Round is procedural').toBeNull()
-    expect(defaultsOf(presetById('bristle-acrylic'))!.textureId, 'Acrylic brush is procedural').toBeNull()
+    expect(defaultsOf(presetById('bristle-acrylic'))!.textureId, 'Acrylic is procedural').toBeNull()
     expect(
       defaultsOf(presetById('bristle-solid'))!.textureId,
       'Solid Bristle binds the generated bundled default tip',
@@ -685,7 +693,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       'wc/default-wootha-charcoal-017',
     )
     expect(defaultsOf(presetById('bristle-impasto-hard'))!.textureId).toBe(
-      'wc/default-wootha-charcoal-006',
+      'wc/default-knife-paint-001',
     )
     expect(defaultsOf(presetById('bristle-chalk'))!.textureId).toBe(
       'wc/default-wootha-charcoal-006',

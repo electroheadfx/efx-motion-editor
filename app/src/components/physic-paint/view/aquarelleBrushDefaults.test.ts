@@ -7,8 +7,8 @@
 //   1. Applying Gouache Round's bag (`bristle-round`) is ONE
 //      compare-then-write spread: the fifteen artist values — size
 //      from 60 px, opacity 98 (stored edgeFade 2), grain 30, load
-//      100, pickup 85, edge blur 0, edge falloff 50, dry 30,
-//      feather noise 5, feather falloff 50, fibers 4 / 35 / 5 / 10,
+//      100, pickup 15, edge blur 0, edge falloff 50, dry 30,
+//      feather noise 0, feather falloff 50, fibers 4 / 35 / 5 / 10,
 //      emboss 1 — plus the procedural texture (null, clears);
 //      never lift, never feather, never an unnamed key.
 //   2. Every one of the seven response bags lands its exact fifteen
@@ -52,6 +52,9 @@ import {
   aquarelleSelectedMediumId,
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
+  aquarelleTipOffset,
+  aquarelleTipOffsetMode,
+  aquarelleTipOffsetStep,
   aquarelleToolOverrides,
   aquarelleWorkingHeight,
   buildAquarelleStrokePayload,
@@ -100,6 +103,8 @@ interface ExpectedBag {
   fiberValue: number;
   emboss: number;
   textureId: string | null;
+  tipMode?: 'projection' | 'brush' | 'spray';
+  tipStep?: number;
 }
 
 const SIX_BAGS: Record<string, ExpectedBag> = {
@@ -108,11 +113,11 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     opacity: 98,
     grain: 30,
     pigment: 100,
-    pickup: 85,
+    pickup: 15,
     edgeBlur: 0,
     edgeBlurFalloff: 50,
     dry: 30,
-    featherNoise: 5,
+    featherNoise: 0,
     featherFalloff: 50,
     fiberWarp: 4,
     fiberLine: 35,
@@ -129,8 +134,8 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     pickup: 100,
     edgeBlur: 0,
     edgeBlurFalloff: 50,
-    dry: 50,
-    featherNoise: 60,
+    dry: 15,
+    featherNoise: 5,
     featherFalloff: 85,
     fiberWarp: 85,
     fiberLine: 0,
@@ -144,11 +149,11 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     opacity: 100,
     grain: 50,
     pigment: 100,
-    pickup: 65,
-    edgeBlur: 0,
-    edgeBlurFalloff: 50,
+    pickup: 30,
+    edgeBlur: 2,
+    edgeBlurFalloff: 30,
     dry: 0,
-    featherNoise: 60,
+    featherNoise: 25,
     featherFalloff: 100,
     fiberWarp: 100,
     fiberLine: 0,
@@ -156,9 +161,11 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberValue: 0,
     emboss: 2,
     textureId: 'wc/default-wootha-charcoal-017',
+    tipMode: 'spray',
+    tipStep: 40,
   },
   'bristle-impasto-hard': {
-    sizePx: 160,
+    sizePx: 300,
     opacity: 100,
     grain: 50,
     pigment: 100,
@@ -166,14 +173,15 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     edgeBlur: 0,
     edgeBlurFalloff: 50,
     dry: 0,
-    featherNoise: 100,
+    featherNoise: 35,
     featherFalloff: 100,
     fiberWarp: 100,
     fiberLine: 0,
     fiberCell: 0,
     fiberValue: 0,
     emboss: 3,
-    textureId: 'wc/default-wootha-charcoal-006',
+    textureId: 'wc/default-knife-paint-001',
+    tipMode: 'brush',
   },
   'bristle-chalk': {
     sizePx: 65,
@@ -259,6 +267,9 @@ function resetState(): void {
   aquarelleSelectedTextureId.value = null;
   aquarelleToolOverrides.value = { ...NEUTRAL_TOOL_OVERRIDES };
   aquarelleWorkingHeight.value = 1080;
+  aquarelleTipOffset.value = 1;
+  aquarelleTipOffsetMode.value = 'brush';
+  aquarelleTipOffsetStep.value = 1;
 }
 
 function stripComments(source: string): string {
@@ -314,11 +325,11 @@ describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
     expect(aquarelleParams.value.edgeFade, 'Opacity 98 is stored as transparency 2').toBe(2);
     expect(aquarelleParams.value.granulation).toBe(30);
     expect(aquarelleParams.value.load).toBe(100);
-    expect(aquarelleParams.value.pickup).toBe(85);
+    expect(aquarelleParams.value.pickup).toBe(15);
     expect(aquarelleParams.value.edgeBlur).toBe(0);
     expect(aquarelleParams.value.edgeBlurFalloff).toBe(50);
     expect(aquarelleParams.value.dry).toBe(30);
-    expect(aquarelleParams.value.featherNoise).toBe(5);
+    expect(aquarelleParams.value.featherNoise).toBe(0);
     expect(aquarelleParams.value.featherFalloff).toBe(50);
     expect(aquarelleParams.value.fiberWarp).toBe(4);
     expect(aquarelleParams.value.fiberLine).toBe(35);
@@ -329,6 +340,9 @@ describe('applyAquarelleBrushDefaults — the Gouache Round bag', () => {
       DEFAULT_AQUARELLE_PARAMS.feather,
     );
     expect(aquarelleSelectedTextureId.value, 'Gouache Round is procedural').toBeNull();
+    expect(aquarelleTipOffsetMode.value, 'Gouache lands the shipped Brush mode').toBe('brush');
+    expect(aquarelleTipOffsetStep.value).toBe(1);
+    expect(aquarelleTipOffset.value).toBe(1);
     expect(aquarelleParams.value.lift, 'the bag never moves lift').toBe(55);
     for (const key of OTHER_MEDIUM_KEYS) {
       expect(aquarelleParams.value[key], `bag never writes ${key}`).toBe(
@@ -367,6 +381,15 @@ describe('the seven response bags (quick 261202-m70)', () => {
       expect(aquarelleParams.value.fiberValue).toBe(bag.fiberValue);
       expect(aquarelleParams.value.emboss).toBe(bag.emboss);
       expect(aquarelleSelectedTextureId.value, `${id} texture`).toBe(bag.textureId);
+      // quick 261214: the bag lands its Tip-spacing default (Brush / 1 unless
+      // the response names otherwise).
+      const expectedMode = bag.tipMode ?? 'brush';
+      const expectedStep = bag.tipStep ?? 1;
+      expect(aquarelleTipOffsetMode.value, `${id} tip mode`).toBe(expectedMode);
+      expect(aquarelleTipOffsetStep.value, `${id} tip step`).toBe(expectedStep);
+      expect(aquarelleTipOffset.value, `${id} recorded offset`).toBe(
+        expectedMode === 'projection' ? 0 : expectedMode === 'brush' ? 1 : expectedStep,
+      );
       expect(aquarelleParams.value.feather, 'no bag names feather').toBe(
         DEFAULT_AQUARELLE_PARAMS.feather,
       );
@@ -481,7 +504,7 @@ describe('the ordering law — record first, bag last', () => {
     expect(aquarelleParams.value.dry, 'the bag lands last').toBe(30);
     expect(aquarelleParams.value.feather, 'no bag names feather — the record stays').toBe(85);
     expect(aquarelleParams.value.load).toBe(100);
-    expect(aquarelleParams.value.pickup).toBe(85);
+    expect(aquarelleParams.value.pickup).toBe(15);
   });
 });
 

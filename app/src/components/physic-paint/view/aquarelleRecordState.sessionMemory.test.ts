@@ -110,7 +110,7 @@ describe('per-response memory (quick 261202-m70)', () => {
     // First visit: the Gouache Round bag lands.
     applyAquarelleBrushDefaults('bristle-round');
     expect(paramsOf().granulation).toBe(30);
-    expect(paramsOf().pickup).toBe(85);
+    expect(paramsOf().pickup).toBe(15);
     expect(paramsOf().dry).toBe(30);
     expect(paramsOf().emboss).toBe(1);
     // The artist edits settings the bag does not own.
@@ -125,7 +125,7 @@ describe('per-response memory (quick 261202-m70)', () => {
     applyAquarelleBrushDefaults('bristle-acrylic');
     expect(paramsOf().granulation).toBe(50);
     expect(paramsOf().pickup).toBe(100);
-    expect(paramsOf().dry).toBe(50);
+    expect(paramsOf().dry).toBe(15);
     expect(paramsOf().emboss).toBe(2);
     expect(aquarelleSelectedTextureId.value, 'the acrylic bag is procedural').toBeNull();
 
@@ -134,7 +134,7 @@ describe('per-response memory (quick 261202-m70)', () => {
     applyAquarelleBrushDefaults('bristle-round');
     expect(paramsOf().size).toBe(333);
     expect(paramsOf().flow, 'a row the bag never names survives the switch').toBe(77);
-    expect(paramsOf().pickup, 'the remembered pickup, not the record\'s').toBe(85);
+    expect(paramsOf().pickup, 'the remembered pickup, not the record\'s').toBe(15);
     expect(paramsOf().dry, 'the remembered dry, not the bag reload').toBe(30);
     expect(paramsOf().emboss).toBe(1);
     expect(aquarelleSelectedTextureId.value).toBe('wc/default-wootha-050');
@@ -328,7 +328,7 @@ describe('per-tool memory (quick 261202-m70)', () => {
     expect(aquarelleSelectedTipId.value).toBe('bristle-round');
     expect(aquarelleSelectedMediumId.value).toBe('acrylic');
     expect(paramsOf().granulation).toBe(30);
-    expect(paramsOf().pickup).toBe(85);
+    expect(paramsOf().pickup).toBe(15);
     expect(paramsOf().dry).toBe(30);
     expect(paramsOf().emboss).toBe(1);
   });
@@ -367,7 +367,7 @@ describe('pickAquarelleMedium clears the session memory (the D-03 pure-record pa
     // The D-03 pure re-pick clears the memories, then the record + bag land.
     pickAquarelleMedium('acrylic');
     expect(paramsOf().granulation, 'the bag wins again').toBe(30);
-    expect(paramsOf().pickup).toBe(85);
+    expect(paramsOf().pickup).toBe(15);
     expect(paramsOf().dry).toBe(30);
     expect(aquarellePaintSizePxForTest()).toBeCloseTo(60, 6);
     expect(aquarelleToolSessionMemory.value.brush, 'the tool memory is cleared').toBeUndefined();
@@ -426,10 +426,10 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     // The Gouache bag wins over the record for its own keys.
     expect(result.params.granulation).toBe(30);
     expect(result.params.load).toBe(100);
-    expect(result.params.pickup).toBe(85);
+    expect(result.params.pickup).toBe(15);
     expect(result.params.edgeFade, 'opacity 98 inverts into transparency 2').toBe(2);
     expect(result.params.dry).toBe(30);
-    expect(result.params.featherNoise).toBe(5);
+    expect(result.params.featherNoise).toBe(0);
     expect(result.params.featherFalloff).toBe(50);
     expect(result.params.emboss).toBe(1);
     expect(result.params.size).toBeCloseTo(bagSizeCanonical, 10);
@@ -437,6 +437,9 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     expect(result.params.lift).toBeUndefined();
     // The Gouache bag names textureId null: Reset clears to procedural.
     expect(result.textureId).toBeNull();
+    // quick 261214: the bag's Tip-spacing default rides the Reset return.
+    expect(result.tipMode, 'the shipped Brush mode').toBe('brush');
+    expect(result.tipStep).toBe(1);
 
     // The Reset gesture clears the memory it resets.
     expect(aquarelleBrushResponseMemory.value['bristle-round']).toBeUndefined();
@@ -451,6 +454,18 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     const result = resetAquarellePaintSettings();
     expect('textureId' in result).toBe(false);
     expect(result.textureId).toBeUndefined();
+  });
+
+  it('a bag with its own Tip spacing returns that default (Impasto soft: Spray 40)', () => {
+    selectAquarelleTip('bristle-impasto-soft');
+    applyAquarelleMedium('acrylic');
+    applyAquarelleBrushDefaults('bristle-impasto-soft');
+    expect(aquarelleTipOffsetMode.value).toBe('spray');
+    expect(aquarelleTipOffset.value).toBe(40);
+    setAquarelleTipOffsetStep(250);
+    const result = resetAquarellePaintSettings();
+    expect(result.tipMode).toBe('spray');
+    expect(result.tipStep).toBe(40);
   });
 
   it('the active bag\'s texture binding is returned even after a manual texture change', () => {
@@ -492,7 +507,7 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     );
     expect(result.textureId).toBe('wc/default-wootha-017');
     // The record supplies what the snapshot does not name; the preset bag
-    // does NOT (dry 70 / pickup 100 are the record's, never 30 / 85).
+    // does NOT (dry 70 / pickup 100 are the record's, never 30 / 15).
     expect(result.params.dry).toBe(70);
     expect(result.params.pickup).toBe(100);
     expect(result.params.refill).toBe(0);
