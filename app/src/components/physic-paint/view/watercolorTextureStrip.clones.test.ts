@@ -12,7 +12,7 @@
 //    the Default chip never shows one
 // ============================================================
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   NEUTRAL_TOOL_OVERRIDES,
   cloneIdFor,
@@ -25,6 +25,10 @@ import {
   replaceCustomBrushTips,
   resetAquarelleBrushCatalog,
 } from '../../../stores/aquarelleBrushCatalog';
+import {
+  loadBuiltinBrushTips,
+  resetBuiltinBrushTips,
+} from '../../../stores/builtinBrushTips';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 import {
   aquarelleSelectedTextureId,
@@ -115,9 +119,14 @@ beforeEach(() => {
   resetAquarelleRecordState();
   resetMaskRegistry();
   resetAquarelleBrushCatalog();
+  resetBuiltinBrushTips();
   replaceCustomBrushTips([USER_TIP]);
   registerMask(BASE_ID, BASE_MASK);
   aquarelleSelectedTextureId.value = null;
+});
+
+afterEach(() => {
+  resetBuiltinBrushTips();
 });
 
 describe('WatercolorTextureStrip — passive clones indicator (quick 261212-p1x)', () => {
@@ -165,5 +174,34 @@ describe('WatercolorTextureStrip — passive clones indicator (quick 261212-p1x)
     const tree = materialize(WatercolorTextureStrip({}));
     const span = clonesSpans(chipFor(tree, BASE_ID))[0]!;
     expect(String(span.props['data-clone-count'])).toBe('2');
+  })
+
+  // quick 261214-go7 / Strip Test 8: a built-in manifest row may carry
+  // `children`; the boot loader registers them as `${id}#vN` in the mask
+  // registry and the strip's passive registry walk lights the same orange-dot
+  // badge — zero strip component change.
+  it('renders the passive dot badge on a built-in child-bearing tip (fixture manifest)', async () => {
+    const fixture = [
+      {
+        id: 'wc/default-fixture',
+        name: 'Fixture',
+        file: 'fixture.mask',
+        children: [0, 1, 2, 3].map((variant) => ({ variant, file: `fixture-v${variant}.mask` })),
+      },
+    ]
+    const loaded = await loadBuiltinBrushTips(
+      async () => new Uint8Array(TIP_MASK_BYTES),
+      fixture,
+    )
+    expect(loaded.loaded).toBe(1)
+    const tree = materialize(WatercolorTextureStrip({}))
+    const chip = chipFor(tree, 'wc/default-fixture')
+    const spans = clonesSpans(chip)
+    expect(spans).toHaveLength(1)
+    const span = spans[0]!
+    expect(String(span.props['data-clone-count'])).toBe('4')
+    expect(span.props.title).toBe('4 variations')
+    expect(span.props.onClick).toBeUndefined()
+    expect(span.props.children).toEqual([])
   })
 });

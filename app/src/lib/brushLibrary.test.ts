@@ -53,6 +53,7 @@ import {
   unavailableTipIds,
   upsertLibraryRow,
 } from '../stores/aquarelleBrushCatalog';
+import manifest from '../assets/brush-tips/manifest.json';
 import { loadBuiltinBrushTips, resetBuiltinBrushTips } from '../stores/builtinBrushTips';
 import type { BrushLibraryEntry } from './ipc';
 
@@ -345,7 +346,7 @@ describe('deleteBrushTexture — one row and one file, never a project', () => {
   it('a user delete keeps the bundled app-asset masks registered', async () => {
     const bundledMask = new Uint8Array(TIP_MASK_BYTES).fill(5);
     const loaded = await loadBuiltinBrushTips(async () => bundledMask);
-    expect(loaded.loaded).toBe(25);
+    expect(loaded.loaded).toBe(manifest.tips.length);
     expect(resolveMask('wc/default-wootha-002')).toBe(bundledMask);
 
     await loadBrushLibrary();

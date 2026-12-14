@@ -1,8 +1,8 @@
 /**
- * builtinBrushTips — the 25 bundled tips that SHIP with the app (quick
- * 261127-uxj): the 22 Wootha tips plus the three Solid Bristle crops
- * (quick 261206-gjh's 2026-12-06 corrective; the 2026-12-07 rotation
- * ruling rotates the first two 90° cw and adds the third).
+ * builtinBrushTips — the bundled tips that SHIP with the app (quick
+ * 261127-uxj): the three Solid Bristle crops, the Wootha tips and, since
+ * quick 261214-go7, the moved custom parents — each optionally carrying up
+ * to four variation children.
  *
  * WHAT THIS OWNS
  *   The bundled default textures the Textures surfaces list between the
@@ -22,10 +22,21 @@
  * LAWS
  *   · The signal starts EMPTY (`Object.freeze([])`), never pre-populated from
  *     the manifest: the surfaces list nothing until the boot load runs.
+ *   · A manifest row is `{id, name, file}` with an optional `children:
+ *     [{variant, file}]` array (`file` = `<slug>-v<variant>.mask` beside the
+ *     base; variants are integers 0..3 unique per tip; a child `file` is a
+ *     plain basename — no '/' or '\\'). Children register as `${id}#vN` via
+ *     `cloneIdFor` (the ONE clone-id law) with the exact fetched array and
+ *     append to `builtinMaskEntries()` AFTER the base entries; they are
+ *     registry entries only, never chips (never in `builtinBrushTips`). The
+ *     strip's badge walk and the catalog seams are registry-driven, so they
+ *     need no change; `isBundledBrushTipId` already accepts clone ids by prefix.
  *   · `loadBuiltinBrushTips` is single-flight and session-idempotent — one
  *     in-flight promise is shared, and a later call returns the first summary
  *     and loads nothing. It NEVER rejects: a bad entry, a missing asset, a
  *     wrong-length payload or a refused registration is skipped with one warn.
+ *     A bad child skips ONLY that child; a base that fails skips its children
+ *     too (no orphan `${id}#vN` entry). `loaded` counts registered BASE tips.
  *   · Fail-closed double gate: the bytes must be a `Uint8Array` of exactly
  *     `TIP_MASK_BYTES` AND `registerMask` must accept them.
  *   · The whole set applies in ONE `batch()` at the end, compare-then-write —
@@ -33,12 +44,21 @@
  *   · `builtinMaskEntries()` is the identity-stable list of the registered
  *     pairs; the realm's registry-replacing seams (a catalog payload, a user
  *     delete) union it so bundled masks are never dropped.
+ *   · `rawTips` is an optional override of the bundled manifest tips: the
+ *     production call sites pass nothing and read the manifest; tests inject a
+ *     fixture manifest independent of the live file.
  *
  * Preact signals only (no `useState`), no signal write outside the load.
  */
 
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
-import { TIP_MASK_BYTES, registerMask, type AquarelleTip } from '@efxlab/efx-watercolor';
+import {
+  CLONE_VARIANT_COUNT,
+  TIP_MASK_BYTES,
+  cloneIdFor,
+  registerMask,
+  type AquarelleTip,
+} from '@efxlab/efx-watercolor';
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
 import manifest from '../assets/brush-tips/manifest.json';
 
@@ -116,19 +136,33 @@ export function isBundledBrushTipId(id: string): boolean {
   return id.startsWith('wc/default-') && !id.startsWith('wc/custom-');
 }
 
-async function loadOnce(port: BuiltinTipMaskPort): Promise<BuiltinBrushTipsLoadResult> {
+/** A lawful child `file`: a plain basename, never a path. */
+function isPlainChildFileName(file: string): boolean {
+  return file.length > 0 && !file.includes('/') && !file.includes('\\');
+}
+
+async function loadOnce(
+  port: BuiltinTipMaskPort,
+  rawTips: readonly unknown[],
+): Promise<BuiltinBrushTipsLoadResult> {
   const skipped: string[] = [];
   try {
-    const raw: readonly unknown[] = Array.isArray(manifest.tips) ? manifest.tips : [];
+    const raw: readonly unknown[] = Array.isArray(rawTips) ? rawTips : [];
     if (raw.length === 0) {
       console.warn('[builtinBrushTips] manifest carries no tips — no bundled defaults this session');
       return { loaded: 0, skipped };
     }
     const tips: AquarelleTip[] = [];
-    const entries: BuiltinTipMaskEntry[] = [];
+    const baseEntries: BuiltinTipMaskEntry[] = [];
+    const childEntries: BuiltinTipMaskEntry[] = [];
     const seen = new Set<string>();
     for (const item of raw) {
-      const record = item as { id?: unknown; name?: unknown; file?: unknown };
+      const record = item as {
+        id?: unknown;
+        name?: unknown;
+        file?: unknown;
+        children?: unknown;
+      };
       const id = typeof record?.id === 'string' ? record.id : '';
       const name = typeof record?.name === 'string' ? record.name : '';
       const file = typeof record?.file === 'string' ? record.file : '';
@@ -165,8 +199,64 @@ async function loadOnce(port: BuiltinTipMaskPort): Promise<BuiltinBrushTipsLoadR
           ...NEUTRAL_TOOL_OVERRIDES,
         }),
       );
-      entries.push({ id, mask });
+      baseEntries.push({ id, mask });
+
+      // Children: only after the base registered (a failed base skips its
+      // children too — no orphan `${id}#vN` entry).
+      if (!Array.isArray(record.children)) continue;
+      const acceptedVariants = new Set<number>();
+      for (let childIndex = 0; childIndex < record.children.length; childIndex += 1) {
+        const child = record.children[childIndex] as unknown;
+        const childRecord =
+          child !== null && typeof child === 'object'
+            ? (child as { variant?: unknown; file?: unknown })
+            : null;
+        const variantRaw = childRecord?.variant;
+        const variantIsInt = typeof variantRaw === 'number' && Number.isInteger(variantRaw);
+        const variant = variantIsInt ? (variantRaw as number) : -1;
+        const label = variantIsInt ? `${id}#v${variant}` : `${id}#child${childIndex}`;
+        const childFile = typeof childRecord?.file === 'string' ? childRecord.file : '';
+        if (
+          childRecord === null
+          || !variantIsInt
+          || variant < 0
+          || variant >= CLONE_VARIANT_COUNT
+          || acceptedVariants.has(variant)
+          || !isPlainChildFileName(childFile)
+        ) {
+          console.warn(`[builtinBrushTips] skipping child ${label}: malformed child spec`, child);
+          skipped.push(label);
+          continue;
+        }
+        acceptedVariants.add(variant);
+        const cloneId = cloneIdFor(id, variant);
+        if (cloneId === null) {
+          console.warn(`[builtinBrushTips] skipping child ${label}: the clone id is not lawful`);
+          skipped.push(label);
+          continue;
+        }
+        let childMask: Uint8Array | null = null;
+        try {
+          childMask = await port(childFile);
+        } catch {
+          childMask = null;
+        }
+        if (!(childMask instanceof Uint8Array) || childMask.length !== TIP_MASK_BYTES) {
+          console.warn(
+            `[builtinBrushTips] skipping child ${cloneId}: the asset is missing or not ${TIP_MASK_BYTES} bytes`,
+          );
+          skipped.push(cloneId);
+          continue;
+        }
+        if (!registerMask(cloneId, childMask)) {
+          console.warn(`[builtinBrushTips] skipping child ${cloneId}: the mask registry refused the asset`);
+          skipped.push(cloneId);
+          continue;
+        }
+        childEntries.push({ id: cloneId, mask: childMask });
+      }
     }
+    const entries = [...baseEntries, ...childEntries];
     if (entries.length > 0) {
       loadedEntries = Object.freeze(entries);
       const current = builtinBrushTipsSignal.value;
@@ -190,15 +280,17 @@ async function loadOnce(port: BuiltinTipMaskPort): Promise<BuiltinBrushTipsLoadR
 
 /**
  * Load the bundled tips into this realm ONCE (single-flight, session-idempotent)
- * and register every valid mask under its `wc/default-*` id. Never rejects.
- * Tests inject a port; production uses the app's own asset URLs.
+ * and register every valid mask under its `wc/default-*` id (children under
+ * their `${id}#vN` clone ids). Never rejects. Tests inject a port (and an
+ * optional fixture manifest); production uses the app's own asset URLs.
  */
 export async function loadBuiltinBrushTips(
   port: BuiltinTipMaskPort = fetchBuiltinMask,
+  rawTips: readonly unknown[] = Array.isArray(manifest.tips) ? manifest.tips : [],
 ): Promise<BuiltinBrushTipsLoadResult> {
   if (sessionResult !== null) return sessionResult;
   if (inFlight !== null) return inFlight;
-  inFlight = loadOnce(port);
+  inFlight = loadOnce(port, rawTips);
   try {
     sessionResult = await inFlight;
     return sessionResult;

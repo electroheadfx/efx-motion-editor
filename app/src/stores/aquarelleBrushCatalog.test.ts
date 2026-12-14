@@ -33,6 +33,7 @@ import {
   resolveMask,
   type AquarelleTip,
 } from '@efxlab/efx-watercolor';
+import manifest from '../assets/brush-tips/manifest.json';
 import { bytesToBase64, decodeBridgeBase64 } from '../lib/webpBytes';
 import {
   isPhysicPaintBrushCatalogPayload,
@@ -266,7 +267,7 @@ describe('aquarelleBrushCatalog — bundled app assets survive a payload (quick 
     const loaded = await builtin.loadBuiltinBrushTips(
       async () => new Uint8Array(TIP_MASK_BYTES).fill(3),
     );
-    expect(loaded.loaded).toBe(25);
+    expect(loaded.loaded).toBe(manifest.tips.length);
     const loadedBundled = watercolor.resolveMask('wc/default-wootha-002');
     expect(loadedBundled === null, 'the bundled mask registered at boot').toBe(false);
 
@@ -300,6 +301,49 @@ describe('aquarelleBrushCatalog — bundled app assets survive a payload (quick 
     });
     expect(watercolor.resolveMask('wc/custom-payload-bundled')).toBe(null);
     expect(watercolor.resolveMask('wc/default-wootha-002')).toBe(loadedBundled);
+  });
+
+  // quick 261214-go7: a built-in row may carry `children` — the boot loader
+  // registers each child as `${id}#vN` and appends it to `builtinMaskEntries()`,
+  // so a payload application must keep BOTH the base and the child by identity.
+  it('a fixture built-in base and child mask survive applyBrushCatalogPayload by identity', async () => {
+    const catalog = await import('./aquarelleBrushCatalog');
+    const builtin = await import('./builtinBrushTips');
+    const watercolor = await import('@efxlab/efx-watercolor');
+
+    const fixture = [
+      {
+        id: 'wc/default-fixture',
+        name: 'Fixture',
+        file: 'fixture.mask',
+        children: [{ variant: 0, file: 'fixture-v0.mask' }],
+      },
+    ];
+    const fixtureMasks = new Map<string, Uint8Array>();
+    const port = async (file: string): Promise<Uint8Array> => {
+      let mask = fixtureMasks.get(file);
+      if (mask === undefined) {
+        mask = new Uint8Array(TIP_MASK_BYTES).fill(file.length);
+        fixtureMasks.set(file, mask);
+      }
+      return mask;
+    };
+    const loaded = await builtin.loadBuiltinBrushTips(port, fixture);
+    expect(loaded.loaded).toBe(1);
+    const baseMask = watercolor.resolveMask('wc/default-fixture');
+    const childMask = watercolor.resolveMask('wc/default-fixture#v0');
+    expect(baseMask === null, 'the fixture base registered at boot').toBe(false);
+    expect(childMask === null, 'the fixture child registered at boot').toBe(false);
+    expect(childMask).toBe(fixtureMasks.get('fixture-v0.mask'));
+
+    catalog.applyBrushCatalogPayload({
+      libraryRevision: 7,
+      entries: [],
+      unavailableTipIds: [],
+    });
+
+    expect(watercolor.resolveMask('wc/default-fixture')).toBe(baseMask);
+    expect(watercolor.resolveMask('wc/default-fixture#v0')).toBe(childMask);
   });
 });
 

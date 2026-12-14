@@ -1,30 +1,42 @@
 /**
- * quick 261127-uxj — the bundled tips: the 25 shipped app assets (the 22
- * Wootha tips plus quick 261206-gjh's square Solid Bristle crops, the third
- * added by the 2026-12-07 rotation ruling).
+ * quick 261127-uxj / quick 261214-go7 — the bundled tips: the shipped app
+ * assets (the Solid Bristle trio, the Wootha tips and later the moved custom
+ * parents), now children-aware.
  *
  * Laws pinned here:
- *   1. The manifest carries 25 unique `wc/default-*` tips in SLUG order: the
- *      three `Solid Bristle` crops first, then clean Wootha names
- *      (`Wootha 002` … `Wootha Charcoal 023`); no id reuses the machine
- *      library's `wc/custom-*` prefix.
+ *   1. The manifest carries unique `wc/default-*` tips: the three
+ *      `Solid Bristle` crops first, then clean Wootha names
+ *      (`Wootha 002` … `Wootha Charcoal 023`) followed by the moved built-ins
+ *      (unique non-empty names); no id reuses the machine library's
+ *      `wc/custom-*` prefix. Manifest rows may carry `children:
+ *      [{variant, file}]` with `file = <slug>-v<variant>.mask`, integer
+ *      variants 0..3 unique per tip; every id and file name (base and child)
+ *      is unique.
  *   2. A load registers every 262,144-byte mask under its bundled id (the
  *      registry returns the IDENTICAL array) and lists the tips in manifest
- *      order with `category: 'custom'` and all-1 multipliers.
- *   3. A wrong-length or null asset skips only that tip and never throws; a
- *      port that throws for every file resolves zero tips and leaves the
- *      signal's frozen empty identity untouched.
- *   4. The loader is single-flight + session-idempotent: concurrent calls
+ *      order with `category: 'custom'` and all-1 multipliers. Valid children
+ *      register as `${id}#vN` via `cloneIdFor` with the exact fetched array,
+ *      append to `builtinMaskEntries()` after the base entries and NEVER enter
+ *      the `builtinBrushTips` signal or the tip list.
+ *   3. A wrong-length, null or throwing child skips ONLY that child; a
+ *      malformed/duplicate child spec skips only that child; a base whose mask
+ *      fails skips its children too (no orphan `${id}#vN` entry).
+ *   4. A port that throws for every file resolves zero tips and leaves the
+ *      signal's frozen empty identity untouched; `skipped` counts the bases.
+ *   5. The loader is single-flight + session-idempotent: concurrent calls
  *      share one port pass, and a later call loads nothing.
- *   5. The strip's ONE ordering law: Default -> the 25 bundled tips -> the
- *      user's machine-library imports (the exported `textureEntries`).
- *   6. Both boot branches await `loadBuiltinBrushTips` before the first render.
- *   7. quick 261202-m70: the exported `isBundledBrushTipId` is the saved-
- *      response gate — it accepts only the portable `wc/default-*` tips and
- *      rejects the machine-library prefix, a bare `default` and the empty id.
+ *   6. The strip's ONE ordering law: Default -> the bundled tips (manifest
+ *      order) -> the user's machine-library imports (the exported
+ *      `textureEntries`).
+ *   7. Both boot branches await `loadBuiltinBrushTips` before the first render.
+ *   8. quick 261202-m70: the exported `isBundledBrushTipId` is the saved-
+ *      response gate — it accepts only the portable `wc/default-*` tips
+ *      (including `${id}#vN` clone ids by prefix) and rejects the machine-library
+ *      prefix, a bare `default` and the empty id.
  *
- * Node-safe by construction: the loader takes an injected port, so no fetch,
- * Blob or DOM is touched here.
+ * Fixture tests pass a manifest through the optional `rawTips` override so the
+ * child laws are independent of the live manifest. Node-safe by construction:
+ * the loader takes an injected port, so no fetch, Blob or DOM is touched.
  */
 
 import { readFileSync } from 'node:fs';
@@ -55,6 +67,29 @@ import {
   textureEntries,
   textureSections,
 } from '../components/physic-paint/view/WatercolorTextureStrip';
+
+interface ManifestChild {
+  readonly variant: number;
+  readonly file: string;
+}
+
+interface ManifestTip {
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly children?: readonly ManifestChild[];
+}
+
+const manifestTips = manifest.tips as unknown as ManifestTip[];
+const childCountFor = (tip: ManifestTip): number => tip.children?.length ?? 0;
+const totalMaskFiles = manifestTips.reduce(
+  (total, tip) => total + 1 + childCountFor(tip),
+  0,
+);
+const portCallOrder = manifestTips.flatMap((tip) => [
+  tip.file,
+  ...(tip.children ?? []).map((child) => child.file),
+]);
 
 beforeEach(() => {
   resetBuiltinBrushTips();
@@ -96,39 +131,243 @@ function makeFakePort(overrides: Record<string, Uint8Array | null> = {}): FakePo
 }
 
 describe('builtinBrushTips — the bundled manifest laws', () => {
-  it('carries 25 unique wc/default-* tips in slug order with clean names', () => {
-    const tips = manifest.tips;
-    expect(tips).toHaveLength(25);
-    expect(new Set(tips.map((tip) => tip.id)).size).toBe(25);
-    expect(new Set(tips.map((tip) => tip.name)).size).toBe(25);
+  it('carries unique wc/default-* tips with lawful names, files and children', () => {
+    const tips = manifestTips;
+    expect(tips.length).toBeGreaterThan(0);
+    expect(new Set(tips.map((tip) => tip.id)).size).toBe(tips.length);
+    expect(new Set(tips.map((tip) => tip.name)).size).toBe(tips.length);
+    // Unique across base and child files — one asset per name.
+    const allFiles = [
+      ...tips.map((tip) => tip.file),
+      ...tips.flatMap((tip) => (tip.children ?? []).map((child) => child.file)),
+    ];
+    expect(new Set(allFiles).size).toBe(allFiles.length);
+
     for (const tip of tips) {
       expect(tip.id.startsWith('wc/default-'), `${tip.id} is a bundled asset id`).toBe(true);
       expect(tip.id.startsWith('wc/custom-'), `${tip.id} never reuses the library prefix`).toBe(false);
-      // The three Solid Bristle crops are NOT Wootha tips; every Wootha entry
-      // keeps the strict name law.
+      expect(tip.name.trim().length).toBeGreaterThan(0);
+      if (tip.children !== undefined) {
+        expect(Array.isArray(tip.children)).toBe(true);
+      }
+      const slug = tip.id.slice('wc/default-'.length);
+      const variants = (tip.children ?? []).map((child) => child.variant);
+      expect(new Set(variants).size).toBe(variants.length);
+      for (const child of tip.children ?? []) {
+        expect(Number.isInteger(child.variant), `${tip.id} child variant is an integer`).toBe(true);
+        expect(child.variant).toBeGreaterThanOrEqual(0);
+        expect(child.variant).toBeLessThanOrEqual(3);
+        expect(child.file).toBe(`${slug}-v${child.variant}.mask`);
+      }
+    }
+
+    // The three Solid Bristle crops are NOT Wootha tips; every Wootha entry
+    // keeps the strict name law. Moved built-ins only need unique non-empty
+    // names (uniqueness asserted above).
+    const WOOTHA_NAME = /^Wootha( Charcoal)? [0-9]{3}$/;
+    for (const tip of tips) {
       if (tip.id === 'wc/default-bristle-solid') {
         expect(tip.name).toBe('Solid Bristle');
       } else if (tip.id === 'wc/default-bristle-solid-02') {
         expect(tip.name).toBe('Solid Bristle 02');
       } else if (tip.id === 'wc/default-bristle-solid-03') {
         expect(tip.name).toBe('Solid Bristle 03');
-      } else {
-        expect(tip.name).toMatch(/^Wootha( Charcoal)? [0-9]{3}$/);
+      } else if (tip.id.startsWith('wc/default-wootha-')) {
+        expect(tip.name).toMatch(WOOTHA_NAME);
       }
     }
     expect(tips[0]).toMatchObject({ id: 'wc/default-bristle-solid', name: 'Solid Bristle' });
     expect(tips[1]).toMatchObject({ id: 'wc/default-bristle-solid-02', name: 'Solid Bristle 02' });
     expect(tips[2]).toMatchObject({ id: 'wc/default-bristle-solid-03', name: 'Solid Bristle 03' });
-    const last = tips[tips.length - 1]!;
-    expect(last).toMatchObject({ id: 'wc/default-wootha-charcoal-023', name: 'Wootha Charcoal 023' });
-    // Slug order — ids share the prefix, so their lexicographic order is it.
-    const ids = tips.map((tip) => tip.id);
-    expect(ids).toEqual([...ids].sort());
-    // The FILE names are assets' implementation detail and need not sort
-    // (`bristle-solid-02.mask` sorts before `bristle-solid.mask` because '.'
-    // precedes '-'); they must be unique and one per tip.
-    const files = tips.map((tip) => tip.file);
-    expect(new Set(files).size).toBe(25);
+    // Wootha ids stay lexicographically sorted among themselves (moved
+    // built-ins appended after them need not sort against the w-namespace).
+    const woothaTips = tips.filter((tip) => tip.id.startsWith('wc/default-wootha-'));
+    expect(woothaTips.length).toBeGreaterThan(0);
+    const woothaIds = woothaTips.map((tip) => tip.id);
+    expect(woothaIds).toEqual([...woothaIds].sort());
+    expect(woothaTips[woothaTips.length - 1]).toMatchObject({
+      id: 'wc/default-wootha-charcoal-023',
+      name: 'Wootha Charcoal 023',
+    });
+  });
+});
+
+describe('builtinBrushTips — manifest children (fixture manifest via rawTips)', () => {
+  const FIXTURE_TIPS: readonly ManifestTip[] = [
+    {
+      id: 'wc/default-fixture-a',
+      name: 'Fixture A',
+      file: 'fixture-a.mask',
+      children: [
+        { variant: 0, file: 'fixture-a-v0.mask' },
+        { variant: 1, file: 'fixture-a-v1.mask' },
+      ],
+    },
+    {
+      id: 'wc/default-fixture-b',
+      name: 'Fixture B',
+      file: 'fixture-b.mask',
+      children: [{ variant: 2, file: 'fixture-b-v2.mask' }],
+    },
+  ];
+  const BASE_ENTRY_IDS = ['wc/default-fixture-a', 'wc/default-fixture-b'];
+  const CHILD_ENTRY_IDS = [
+    'wc/default-fixture-a#v0',
+    'wc/default-fixture-a#v1',
+    'wc/default-fixture-b#v2',
+  ];
+
+  it('Test 1: registers valid children via clone ids with fetched-array identity, bases first', async () => {
+    const { port, calls, masks } = makeFakePort();
+    const result = await loadBuiltinBrushTips(port, FIXTURE_TIPS);
+
+    expect(result.loaded).toBe(2);
+    expect(result.skipped).toEqual([]);
+    expect(calls).toEqual([
+      'fixture-a.mask',
+      'fixture-a-v0.mask',
+      'fixture-a-v1.mask',
+      'fixture-b.mask',
+      'fixture-b-v2.mask',
+    ]);
+    expect(resolveMask('wc/default-fixture-a')).toBe(masks.get('fixture-a.mask'));
+    expect(resolveMask('wc/default-fixture-a#v0')).toBe(masks.get('fixture-a-v0.mask'));
+    expect(resolveMask('wc/default-fixture-a#v1')).toBe(masks.get('fixture-a-v1.mask'));
+    expect(resolveMask('wc/default-fixture-b')).toBe(masks.get('fixture-b.mask'));
+    expect(resolveMask('wc/default-fixture-b#v2')).toBe(masks.get('fixture-b-v2.mask'));
+    // Base entries first, then the child entries.
+    expect(builtinMaskEntries().map((entry) => entry.id)).toEqual([
+      ...BASE_ENTRY_IDS,
+      ...CHILD_ENTRY_IDS,
+    ]);
+    expect(builtinMaskEntries()[2]!).toEqual({
+      id: 'wc/default-fixture-a#v0',
+      mask: masks.get('fixture-a-v0.mask'),
+    });
+    expect(builtinBrushTips.value.map((tip) => tip.id)).toEqual(BASE_ENTRY_IDS);
+    expect(builtinBrushTips.value.some((tip) => tip.id.includes('#'))).toBe(false);
+  });
+
+  it('Test 2: a wrong-length child skips only that child', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { port } = makeFakePort({ 'fixture-a-v0.mask': new Uint8Array(TIP_MASK_BYTES - 1) });
+      const result = await loadBuiltinBrushTips(port, FIXTURE_TIPS);
+
+      expect(result.loaded).toBe(2);
+      expect(result.skipped).toEqual(['wc/default-fixture-a#v0']);
+      expect(resolveMask('wc/default-fixture-a#v0')).toBe(null);
+      expect(resolveMask('wc/default-fixture-a')).not.toBe(null);
+      expect(resolveMask('wc/default-fixture-a#v1')).not.toBe(null);
+      expect(resolveMask('wc/default-fixture-b#v2')).not.toBe(null);
+      expect(builtinMaskEntries()).toHaveLength(4);
+      expect(builtinBrushTips.value).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('Test 2: a null or throwing child asset skips only that child', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { port } = makeFakePort({ 'fixture-b-v2.mask': null });
+      const result = await loadBuiltinBrushTips(port, FIXTURE_TIPS);
+      expect(result.loaded).toBe(2);
+      expect(result.skipped).toEqual(['wc/default-fixture-b#v2']);
+      expect(resolveMask('wc/default-fixture-b#v2')).toBe(null);
+      expect(resolveMask('wc/default-fixture-b')).not.toBe(null);
+      expect(resolveMask('wc/default-fixture-a#v0')).not.toBe(null);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('Test 2: a port that throws for one child file skips only that child', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { port: basePort } = makeFakePort();
+      const port: BuiltinTipMaskPort = async (file) => {
+        if (file === 'fixture-a-v1.mask') throw new Error('asset missing');
+        return basePort(file);
+      };
+      const result = await loadBuiltinBrushTips(port, FIXTURE_TIPS);
+      expect(result.loaded).toBe(2);
+      expect(result.skipped).toEqual(['wc/default-fixture-a#v1']);
+      expect(resolveMask('wc/default-fixture-a#v1')).toBe(null);
+      expect(resolveMask('wc/default-fixture-a#v0')).not.toBe(null);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('Test 3: malformed child specs skip only those children', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const malformed: readonly ManifestTip[] = [
+        {
+          id: 'wc/default-fixture-malformed',
+          name: 'Fixture malformed',
+          file: 'malformed.mask',
+          children: [
+            { variant: 4, file: 'malformed-v4.mask' },
+            { variant: 0, file: 'malformed-v0.mask' },
+            { variant: 0, file: 'malformed-v0-dup.mask' },
+            { variant: 1, file: 'nested/malformed-v1.mask' },
+            { variant: 2, file: 'malformed-v2.mask' },
+            { variant: 3, file: 'malformed\\v3.mask' },
+            { variant: 'x', file: 'malformed-bad-variant.mask' } as unknown as ManifestChild,
+          ],
+        },
+      ];
+      const { port, calls, masks } = makeFakePort();
+      const result = await loadBuiltinBrushTips(port, malformed);
+
+      expect(result.loaded).toBe(1);
+      expect(result.skipped).toEqual([
+        'wc/default-fixture-malformed#v4',
+        'wc/default-fixture-malformed#v0',
+        'wc/default-fixture-malformed#v1',
+        'wc/default-fixture-malformed#v3',
+        'wc/default-fixture-malformed#child6',
+      ]);
+      // Only the base and the two lawful children reach the port.
+      expect(calls).toEqual(['malformed.mask', 'malformed-v0.mask', 'malformed-v2.mask']);
+      expect(resolveMask('wc/default-fixture-malformed')).toBe(masks.get('malformed.mask'));
+      expect(resolveMask('wc/default-fixture-malformed#v0')).toBe(masks.get('malformed-v0.mask'));
+      expect(resolveMask('wc/default-fixture-malformed#v2')).toBe(masks.get('malformed-v2.mask'));
+      expect(resolveMask('wc/default-fixture-malformed#v1')).toBe(null);
+      expect(resolveMask('wc/default-fixture-malformed#v3')).toBe(null);
+      expect(resolveMask('wc/default-fixture-malformed#v4')).toBe(null);
+      expect(builtinMaskEntries().map((entry) => entry.id)).toEqual([
+        'wc/default-fixture-malformed',
+        'wc/default-fixture-malformed#v0',
+        'wc/default-fixture-malformed#v2',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('Test 4: a base whose mask fails skips its children too — no orphan clone entry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { port, calls } = makeFakePort({ 'fixture-a.mask': null });
+      const result = await loadBuiltinBrushTips(port, FIXTURE_TIPS);
+
+      expect(result.loaded).toBe(1);
+      expect(result.skipped).toEqual(['wc/default-fixture-a']);
+      expect(resolveMask('wc/default-fixture-a')).toBe(null);
+      expect(resolveMask('wc/default-fixture-a#v0')).toBe(null);
+      expect(resolveMask('wc/default-fixture-a#v1')).toBe(null);
+      expect(calls).toEqual(['fixture-a.mask', 'fixture-b.mask', 'fixture-b-v2.mask']);
+      expect(builtinMaskEntries().map((entry) => entry.id)).toEqual([
+        'wc/default-fixture-b',
+        'wc/default-fixture-b#v2',
+      ]);
+      expect(builtinBrushTips.value.map((tip) => tip.id)).toEqual(['wc/default-fixture-b']);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -137,15 +376,18 @@ describe('builtinBrushTips — the load', () => {
     const { port, calls, masks } = makeFakePort();
     const result = await loadBuiltinBrushTips(port);
 
-    expect(result.loaded).toBe(25);
+    expect(result.loaded).toBe(manifestTips.length);
     expect(result.skipped).toEqual([]);
-    expect(calls).toEqual(manifest.tips.map((tip) => tip.file));
+    expect(calls).toEqual(portCallOrder);
     expect(builtinBrushTips.value.map((tip) => tip.id)).toEqual(
-      manifest.tips.map((tip) => tip.id),
+      manifestTips.map((tip) => tip.id),
     );
+    expect(builtinBrushTips.value.some((tip) => tip.id.includes('#'))).toBe(false);
 
+    const baseEntries = builtinMaskEntries().slice(0, manifestTips.length);
+    const childEntries = builtinMaskEntries().slice(manifestTips.length);
     for (const [index, tip] of builtinBrushTips.value.entries()) {
-      const source = manifest.tips[index]!;
+      const source = manifestTips[index]!;
       expect(tip.category).toBe('custom');
       expect(tip.name).toBe(source.name);
       // All-1 multipliers — a bundled tip is a neutral texture, never a brush.
@@ -154,25 +396,43 @@ describe('builtinBrushTips — the load', () => {
       // The registry returns the IDENTICAL array that was registered.
       const registered = resolveMask(tip.id);
       expect(registered).toBe(masks.get(source.file));
-      expect(registered).toBe(builtinMaskEntries()[index]!.mask);
-      expect(builtinMaskEntries()[index]!.id).toBe(tip.id);
+      expect(registered).toBe(baseEntries[index]!.mask);
+      expect(baseEntries[index]!.id).toBe(tip.id);
     }
-    expect(builtinMaskEntries()).toHaveLength(25);
+    let childIndex = 0;
+    for (const source of manifestTips) {
+      for (const child of source.children ?? []) {
+        const cloneId = `${source.id}#v${child.variant}`;
+        expect(resolveMask(cloneId)).toBe(masks.get(child.file));
+        expect(childEntries[childIndex]!).toEqual({
+          id: cloneId,
+          mask: masks.get(child.file),
+        });
+        childIndex += 1;
+      }
+    }
+    expect(childIndex).toBe(childEntries.length);
+    expect(builtinMaskEntries()).toHaveLength(totalMaskFiles);
   });
 
   it('a wrong-length asset skips only that tip and never throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const bad = manifest.tips[3]!;
+      const bad = manifestTips[3]!;
       const { port } = makeFakePort({ [bad.file]: new Uint8Array(TIP_MASK_BYTES - 1) });
       const result = await loadBuiltinBrushTips(port);
 
-      expect(result.loaded).toBe(24);
+      expect(result.loaded).toBe(manifestTips.length - 1);
       expect(result.skipped).toEqual([bad.id]);
       expect(resolveMask(bad.id)).toBe(null);
-      expect(builtinBrushTips.value).toHaveLength(24);
+      for (const child of bad.children ?? []) {
+        expect(resolveMask(`${bad.id}#v${child.variant}`)).toBe(null);
+      }
+      expect(builtinBrushTips.value).toHaveLength(manifestTips.length - 1);
       expect(builtinBrushTips.value.some((tip) => tip.id === bad.id)).toBe(false);
-      expect(builtinMaskEntries()).toHaveLength(24);
+      expect(builtinMaskEntries()).toHaveLength(
+        totalMaskFiles - 1 - childCountFor(bad),
+      );
     } finally {
       warn.mockRestore();
     }
@@ -181,10 +441,10 @@ describe('builtinBrushTips — the load', () => {
   it('a null answer for one file skips only that tip', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const bad = manifest.tips[7]!;
+      const bad = manifestTips[7]!;
       const { port } = makeFakePort({ [bad.file]: null });
       const result = await loadBuiltinBrushTips(port);
-      expect(result.loaded).toBe(24);
+      expect(result.loaded).toBe(manifestTips.length - 1);
       expect(result.skipped).toEqual([bad.id]);
       expect(resolveMask(bad.id)).toBe(null);
     } finally {
@@ -202,7 +462,7 @@ describe('builtinBrushTips — the load', () => {
       const result = await loadBuiltinBrushTips(port);
 
       expect(result.loaded).toBe(0);
-      expect(result.skipped).toHaveLength(25);
+      expect(result.skipped).toHaveLength(manifestTips.length);
       expect(builtinBrushTips.value).toBe(before);
       expect(builtinBrushTips.value).toHaveLength(0);
       expect(builtinMaskEntries()).toHaveLength(0);
@@ -218,7 +478,7 @@ describe('builtinBrushTips — the load', () => {
       loadBuiltinBrushTips(port),
     ]);
     expect(first).toBe(second);
-    expect(calls).toHaveLength(25);
+    expect(calls).toHaveLength(totalMaskFiles);
   });
 
   it('is session-idempotent: a second call loads nothing and keeps the signal identity', async () => {
@@ -230,17 +490,19 @@ describe('builtinBrushTips — the load', () => {
     const second = await loadBuiltinBrushTips(port);
 
     expect(second).toBe(first);
-    expect(calls, 'one port call per manifest file in total').toHaveLength(25);
+    expect(calls, 'one port call per manifest file in total').toHaveLength(totalMaskFiles);
     expect(builtinBrushTips.value).toBe(tipsAfterFirst);
     expect(builtinMaskEntries()).toBe(entriesAfterFirst);
   });
 });
 
 describe('builtinBrushTips — the saved-response tip gate (quick 261202-m70)', () => {
-  it('accepts a bundled wc/default-* tip and rejects everything else', () => {
+  it('accepts a bundled wc/default-* tip (and its #vN clone ids) and rejects everything else', () => {
     expect(isBundledBrushTipId('wc/default-wootha-050')).toBe(true);
-    expect(isBundledBrushTipId(manifest.tips[0]!.id)).toBe(true);
-    expect(isBundledBrushTipId(manifest.tips[manifest.tips.length - 1]!.id)).toBe(true);
+    expect(isBundledBrushTipId('wc/default-wootha-050#v2')).toBe(true);
+    expect(isBundledBrushTipId('wc/default-fixture#v0')).toBe(true);
+    expect(isBundledBrushTipId(manifestTips[0]!.id)).toBe(true);
+    expect(isBundledBrushTipId(manifestTips[manifestTips.length - 1]!.id)).toBe(true);
     expect(isBundledBrushTipId('wc/custom-0123456789abcdef0123456789abcdef')).toBe(false);
     expect(isBundledBrushTipId('default')).toBe(false);
     expect(isBundledBrushTipId('')).toBe(false);
@@ -248,7 +510,7 @@ describe('builtinBrushTips — the saved-response tip gate (quick 261202-m70)', 
 });
 
 describe('builtinBrushTips — the strip ordering law (tracer slice)', () => {
-  it('yields Default, then the 25 bundled tips in manifest order, then user imports', async () => {
+  it('yields Default, then the bundled tips in manifest order, then user imports', async () => {
     const { port } = makeFakePort();
     await loadBuiltinBrushTips(port);
     const custom: AquarelleTip = {
@@ -260,19 +522,21 @@ describe('builtinBrushTips — the strip ordering law (tracer slice)', () => {
     addCustomBrushTip(custom);
     try {
       const entries = textureEntries(builtinBrushTips.value, customBrushTips.value, new Set());
-      expect(entries).toHaveLength(27);
+      expect(entries).toHaveLength(manifestTips.length + 2);
       expect(entries[0]).toEqual({ id: null, name: 'Default', unavailable: false });
-      expect(entries.slice(1, 26).map((entry) => entry.id)).toEqual(
-        manifest.tips.map((tip) => tip.id),
+      expect(entries.slice(1, 1 + manifestTips.length).map((entry) => entry.id)).toEqual(
+        manifestTips.map((tip) => tip.id),
       );
-      expect(entries[26]).toEqual({
+      expect(entries[manifestTips.length + 1]).toEqual({
         id: 'wc/custom-tracer-fixture',
         name: 'Tracer import',
         unavailable: false,
       });
       // A bundled chip is never unavailable: its mask is either loaded or the
       // chip does not exist at all.
-      expect(entries.slice(1, 26).every((entry) => entry.unavailable === false)).toBe(true);
+      expect(
+        entries.slice(1, 1 + manifestTips.length).every((entry) => entry.unavailable === false),
+      ).toBe(true);
     } finally {
       resetAquarelleBrushCatalog();
     }
@@ -297,10 +561,10 @@ describe('builtinBrushTips — the strip ordering law (tracer slice)', () => {
       expect(sections.map((section) => section.key)).toEqual(['app', 'user']);
       expect(sections.map((section) => section.label)).toEqual(['Built-in', 'Your tips']);
       // The app section owns the Default chip and every bundled tip.
-      expect(sections[0]!.entries).toHaveLength(26);
+      expect(sections[0]!.entries).toHaveLength(manifestTips.length + 1);
       expect(sections[0]!.entries[0]).toEqual({ id: null, name: 'Default', unavailable: false });
       expect(sections[0]!.entries.slice(1).map((entry) => entry.id)).toEqual(
-        manifest.tips.map((tip) => tip.id),
+        manifestTips.map((tip) => tip.id),
       );
       // The user section carries the imports, unavailable flag included.
       expect(sections[1]!.entries).toEqual([
@@ -317,7 +581,7 @@ describe('builtinBrushTips — the strip ordering law (tracer slice)', () => {
     const sections = textureSections(builtinBrushTips.value, customBrushTips.value, new Set());
     expect(sections.map((section) => section.key)).toEqual(['app']);
     expect(sections[0]!.entries[0]!.id).toBeNull();
-    expect(sections[0]!.entries).toHaveLength(26);
+    expect(sections[0]!.entries).toHaveLength(manifestTips.length + 1);
   });
 
   it('both boot branches await loadBuiltinBrushTips before the first render', () => {
