@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock('@efxlab/efx-watercolor', () => ({
+  DEFAULT_SOLID_TUNING: {},
   createAquarelleEngineAdapter: () => ({ dispose: harness.adapterDispose }),
 }));
 vi.mock('@efxlab/efx-watercolor/bake', () => ({

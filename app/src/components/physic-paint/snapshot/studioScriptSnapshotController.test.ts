@@ -31,7 +31,7 @@ import {
   encodeStudioScriptSnapshot,
   type StudioScriptSnapshotIdentity,
 } from '../performance/studioScriptSnapshotCodec';
-import { encodeScriptTimelineBinary } from '../performance/scriptTimelineCodec';
+import { SCRIPT_TIMELINE_BINARY_VERSION, encodeScriptTimelineBinary } from '../performance/scriptTimelineCodec';
 import {
   STUDIO_SCRIPT_SNAPSHOT_RETIRED_FORMAT_MESSAGE,
   STUDIO_SCRIPT_SNAPSHOT_SAVE_WITHHELD_MESSAGE,
@@ -169,7 +169,8 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 
 /**
  * A SNAP v5 container whose watercolor body is a GENUINE AQTL v3 body:
- * the rotation presence byte AND the hidden presence byte are removed from a
+ * the four presence bytes added after v3 — textureRotation (v4),
+ * hidden (v5), tipStrokeAnchored (v6) and tipOffset (v7) — are removed from a
  * one-stroke, one-point buffer and the header version/body length are
  * corrected. This is the shape of every snapshot written before
  * quick 261116-inu, so the controller must restore it instead of latching the
@@ -178,14 +179,15 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 function v3AqtlContainer(stroke: StudioStroke<AquarelleStrokePayload>): Uint8Array {
   const current = encodeScriptTimelineBinary([stroke]);
   const body = current.subarray(24);
-  // One point and no trailing event: the point record ends the body, so the
-  // v5 hidden presence byte (quick 261130-rvr) is the 21st byte from the end
-  // (1 + 4 + 16) and the v4 rotation presence byte (quick 261116-inu) the
-  // 22nd. A genuine v3 body carries neither.
-  const rotationAt = body.length - 22;
-  const v3Body = new Uint8Array(body.length - 2);
+  // One point and no trailing event: the point record ends the body (16
+  // bytes), the point count sits just before it (4 bytes) and the four
+  // post-v3 presence bytes sit just before that (24th byte from the end is
+  // the v4 rotation presence byte, quick 261116-inu). A genuine v3 body
+  // carries none of the four.
+  const rotationAt = body.length - 24;
+  const v3Body = new Uint8Array(body.length - 4);
   v3Body.set(body.subarray(0, rotationAt));
-  v3Body.set(body.subarray(rotationAt + 2), rotationAt);
+  v3Body.set(body.subarray(rotationAt + 4), rotationAt);
   const header = current.slice(0, 24);
   const headerView = new DataView(header.buffer, header.byteOffset, header.byteLength);
   headerView.setUint16(4, 3, true);
@@ -649,7 +651,7 @@ describe('studioScriptSnapshotController — retired AQTL body (WR-12)', () => {
     }
 
     // The current version is a valid body: the same fixture restores.
-    const currentBytes = retiredAqtlContainer(5);
+    const currentBytes = retiredAqtlContainer(SCRIPT_TIMELINE_BINARY_VERSION);
     const { controller, read, report } = harness();
     read.mockResolvedValue({
       ok: true,
