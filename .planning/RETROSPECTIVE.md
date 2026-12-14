@@ -2,6 +2,61 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: v2.2.0 — Brush Tips & Medium Engine (MINOR)
+
+**Shipped:** 2026-12-14
+**Phases:** 2 (Phases 63-64) | **Plans:** 48 executed (+7 retired) | **Commits:** 1,342 over 30 days
+
+### What Was Built
+
+- Brush Tip Pipeline (Phase 63): an imported PNG/JPG becomes a 512×512 mask in the machine-level user texture library (`~/.config/efx-motion/brushes/`, content-addressed `<sha256>.webp` + `catalog.json`), scanned at app start; `buildBrushForStroke` is the one live/bake mapping; per-stroke `textureId` + rotation in AQTL v4; the withheld-save latch for refused snapshot restores. Imported-only after quick 261116-inu removed the `.mce` `brushPack` carrier, per-project mask assets and the three built-ins
+- Medium Engine (Phase 64): a Viscosity global additive at two engine sites; Medium records over the canonical keys applied in one store write; a document-resolution R16F paint-thickness channel lit as an emboss against a document Light (a render parameter persisted optionally in both languages and in the cache fingerprint); the `Body` order term over the Spike 001 coverage composite; broadband Kubelka-Munk scattering in `inkB.a`/`fixedB.a` (`S = 0` exact legacy branch); medium-grouped brush sections; the Spike 002 per-bristle acrylic deposit (reservoirs, 5-nearest gather, last-touch `R32F` wet gate, `Feather`/`pickup`/`refill`, pinned paper seed)
+- 55/55 requirements satisfied (MED-17 partial under the declared 64-07 deferral); audit verdict `tech_debt` with zero blocking gaps; 2/2 phases `passed` (233/233 must-haves); 86 in-milestone quick tasks; release shipped signed/notarized as GitHub Latest (tag `v2.2.0` → `ceed88099`)
+- Bit-identity held at every neutral: `S = 0`, `emboss = 0`, `Body = 0`, viscosity default, `Feather = 0`, every non-bristle response — proven with pixel-buffer comparisons
+
+### What Worked
+
+- **Bit-identity as a numeric contract.** Pixel-buffer comparisons at every neutral meant the new terms could not silently shift existing projects — neutrality was proven before any delta was believed.
+- **Spike-gated contracts.** Spike 001 (coverage composite) and Spike 002 (acrylic bristle deposit) answered feasibility with numbers before plans committed; 13 contract amendments recorded each UAT-round change with its authority.
+- **The probe harness as a first-class acceptance instrument.** Headless-Chrome captures with law blocks and scenario invariants turned the alpha law and parity matrix into executable gates; expected-red committed baselines were declared explicitly (WR-03), never hand-edited.
+- **UAT-first quick arc absorbed the artist's tuning.** 86 in-milestone quicks (Solid Bristle / surface responses / brush library / tip clones / tip offset / dependency bumps / README rewrite) landed changes without reopening plan scope; supersessions recorded with dated pivots.
+- **Audit-before-publish held for the fourth milestone running** — the milestone audit (tech_debt, zero blockers) came before the release tag/publish.
+
+### What Was Inefficient
+
+- **A large contract-amendment tail.** 13 amendments + four gap-closure rounds (64-13..64-17, 64-18..64-20, 64-25..64-28, 64-29..64-31) + retired waves 3–8 meant a large share of the phase work re-specified or retired earlier plans.
+- **Stale verification digests at close.** Post-verification quicks changed covered source after the verifiers ran; both phases projected stale and needed the audit re-verification plus override closeout.
+- **Scanner friction again at close.** 17 open artifact items (1 debug session, 12 quick tasks, 4 deferred items) needed acknowledgement; four quick SUMMARY frontmatters were unparseable YAML (unquoted backtick scalars, `: ` in plain scalars) and one more lacked a mapping key — repaired in place before close.
+- **Supersession churn in Phase 63.** Quick 261116-inu replaced the `.mce` brush carrier, per-project assets and three built-ins mid-milestone; ROADMAP SC2 and some UAT wording kept superseded prose (recorded as info-level debt).
+- **86 quick directories over a 30-day milestone** made the close surface wide (archival + STATE table reset).
+
+### Patterns Established
+
+- Neutral-by-construction render parameters: every new term (viscosity, emboss, `Body`, `S`, `Feather`) has a numeric identity gate; `S = 0` runs the exact legacy exponential (`SCATTER_EPSILON = 1e-3`).
+- A document render parameter (Light) is never stored in paint: it joins the canonical revision and cache fingerprint, so a change is a deterministic cache miss.
+- One shared perceptual curve (`bodyCurve`, sixth power) drives both the cover pass and scattering — one control moves both order and opacity.
+- Coverage lives in a persistent one-channel target pair as a probe-only instrument; the display alpha is the named darkness-only law (`visible alpha = 1 − min(RGB)`).
+- Per-bristle carriers + 5-nearest gather + a last-touch `R32F` wet gate: the acrylic deposit's physical model at bounded cost (+~103 ms bake, 0 B frame cache).
+- A machine-scoped, content-addressed brush texture library is the source of truth for tips; scripts carry metadata only (texture id + rotation).
+- Amendments and supersessions are recorded with the pivot, date and approver — never silently dropped.
+
+### Key Lessons
+
+1. Prove neutrality with pixel-buffer comparisons before believing any delta — `S = 0`, `emboss = 0`, `Body = 0`, viscosity default and `Feather = 0` all had to stay byte-identical.
+2. Record contract amendments with their authority and date as they happen — they keep the archived requirements honest when UAT changes the law.
+3. Expected-red committed baselines are fine when declared (WR-03) — never hand-edit a baseline or lower a bar to make a gate green.
+4. Quick SUMMARY frontmatter must stay YAML-safe (quote backtick-leading scalars and `: ` inside plain scalars) — four files refused the acknowledgement writer at close.
+5. A 30-day MINOR with 86 quicks works, but the close surface (archival, acknowledgement, supersession prose) grows with it — budget it.
+
+### Cost Observations
+
+- Model mix: project profile `adaptive`
+- Sessions: 30 days (2026-11-14 → 2026-12-14), 1,342 commits for 48 executed plans across 2 phases (+ 86 quick tasks)
+- Tests at close: app 492/492 files (10,431 tests) + host 78/78; package and probe suites green; typecheck and cargo green; 233/233 must-haves verified
+- Notable: Phase 64 carried 31 executed plans + 7 retired and most of the amendment/gap-closure churn; the quick arc handled the visible tuning
+
+---
+
 ## Milestone: v2.1.0 — Rail Motion, Timeline Zoom, Vector Painting & Curve Editing (MINOR)
 
 **Shipped:** 2026-11-14
@@ -750,6 +805,8 @@
 | v1.0.1 | ~3 days | 1 (+7 quicks) | 6 | Quicks-first PATCH; release as a first-class phase; override closeout (4 quick-frontmatter YAML repairs + 1 UAT row) |
 | v2.0.0 | ~20 days | 3 | 26 | Probe-first runtime bump; engine-agnostic host split with a pre-move golden; clean-room engine; late single-engine pivot; audit supersession accounting |
 | v2.0.1 | 3 days | 1 (+5 quicks) | 10 | PATCH scope law held end-to-end; live-found UX landed as post-publish quicks; the milestone audit superseded a stale phase verifier |
+| v2.1.0 | 9 days | 4 | 67 | Rail motion applied at the compositor; one pitch authority (zoom); vector strokes + curve editing; override closeout with acknowledged artifacts |
+| v2.2.0 | 30 days | 2 (+86 quicks) | 48 executed (+7 retired) | Spike-gated contracts (coverage composite, acrylic bristle); bit-identity numeric gates; machine-level texture library supersession; 86-quick UAT arc; override closeout |
 
 ### Cumulative Quality
 
@@ -769,6 +826,7 @@
 | v2.0.0 | ~175,000 source (+ ~180k test) | 1,220 changed | 14 (6 new + carried) | 0 blockers; 7 requirements superseded by approved pivots, 1 partial (paper-id undo) |
 | v2.0.1 | ~180,600 source | 276 changed | 19 (5 new + carried) | 0 new (audit: 14/14 links, 7/7 flows, 15/15 requirements) |
 | v2.1.0 | ~434k TS/TSX incl. tests (~14.3k Rust) | 1,227 changed (271 code, +75,740/−3,016) | 22 (new + carried; incl. accepted MOTN-12 deviation) | 0 blockers; 37/38 seams, 4/5 flows (MOTN-12) |
+| v2.2.0 | ~672k TS/TSX incl. tests (~22.2k Rust) | 3,350 changed (593 code, +163,719/−5,891) | 4 deferred (MED-17, WR-03, IN-06, 64-14) + retired waves 3–8 + Phase 63 info items | 0 blockers; 54/55 integration, 6/7 flows (MED-17/64-07) |
 
 ### Top Lessons (Verified Across Milestones)
 
@@ -795,3 +853,6 @@
 21. One coordinate authority per frame→pixel mapping, enforced by an executable literal audit — a partial conversion silently separates gestures from rendering (v2.1.0)
 22. UAT rows can misobserve a silent no-op; re-test negative claims live before treating a recorded pass as assurance (v2.1.0 MOTN-12)
 23. Scanner-readable quick frontmatter (`status:`, YAML-safe scalars) is cheap insurance against close-cycle friction (v2.1.0)
+24. A neutral-by-construction contract — a numeric identity gate for every new paint term — makes new laws safe to add (v2.2.0: `S = 0`, `emboss = 0`, `Body = 0`, viscosity default, `Feather = 0` all byte-identical)
+25. Record contract amendments and supersessions with authority and date as they happen — the amended law is the shipped law (v2.2.0: 13 amendments, 261116-inu supersession)
+26. Expected-red baselines are acceptable when declared; never hand-edit a baseline or lower a bar to make a gate green (v2.2.0 WR-03)
