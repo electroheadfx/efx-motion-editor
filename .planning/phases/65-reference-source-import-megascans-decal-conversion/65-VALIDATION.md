@@ -60,10 +60,17 @@ created: "2026-12-15"
 | 65-09-02 | 09 | 5 | PROJ-02 | T-65-33 | Progressbar track, fill and text styled; track wrapper | unit | `test "$(grep -cE '^\.physics-paint-background-picker-progress(-track|-fill|-text)? \{' app/src/components/physic-paint/physicsPaintStudio.css)" -ge 4 && pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 | 65-10-01 | 10 | 4 | PROJ-02 | T-65-36 | Pending cancel consumed once; clear removes only pending, never active | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
 | 65-10-02 | 10 | 4 | PROJ-01, PROJ-02 | T-65-34, T-65-35 | Bridge loop breaks on cancel; batch clear in finally; kind-aware timeout | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-11-01 | 11 | 5 | PROJ-02, PROJ-11 | T-65-37 | Cancel re-checked across move_originals and before commit_staged; reverse-restore on cancel; commit is durable | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-11-02 | 11 | 5 | PROJ-02, PROJ-11 | T-65-38 | Copy fallback removes partial destination; backup leftovers reported; case-folded duplicate preflight | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-12-01 | 12 | 6 | PROJ-01, PROJ-02 | T-65-39, T-65-40 | Pending cancels scoped to registered batch; path and folder exclusivity; identity-checked finish | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-12-02 | 12 | 6 | PROJ-01, PROJ-02 | T-65-41 | Register-before-convert with copied array; fail-closed non-ok; dead catch removed | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-13-01 | 13 | 7 | PROJ-01, PROJ-02 | T-65-42 | 60s inactivity watchdog reset only by valid progress for requested path; finally clears timer and listeners | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-13-02 | 13 | 7 | PROJ-01, PROJ-02 | T-65-43 | emitTo wrapped in try/catch; window fallback still dispatched | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-14-01 | 14 | 7 | PROJ-01, PROJ-02 | T-65-44 | Picker awaits registration before converting; Studio port throws on non-ok | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-All 22 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed).
+All 29 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed), and the final gap-closure plans 11–14 ran green (cargo decal_conversion 65 passed; full suite 10,577 passed).
 
 ---
 
@@ -88,7 +95,7 @@ All phase behaviors have automated verification.
 - [x] Feedback latency < 55s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 16/16 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
+**Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 29/29 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
 
 ## Validation Audit 2026-12-15
 
