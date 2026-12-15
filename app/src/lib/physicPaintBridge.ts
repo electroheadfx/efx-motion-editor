@@ -12,7 +12,8 @@ import {
 import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTransportPayload, sha256HexBytes, toTransportPayload } from './webpBytes';
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
-import type { MceImageRef } from '../types/project';
+import type { MceImageRef, MceLibraryImageRef } from '../types/project';
+import { convertDecalPack } from './decalConversion';
 import { GENERATED_ROTO_RENDER_ONLY_STATUS_TEMPLATE } from '../components/physic-paint/roto/physicsPaintRotoKeyController';
 import {
   buildCanonicalMoveGroupOverrideRecords,
@@ -2800,6 +2801,8 @@ export interface PhysicPaintImageLibraryStatePorts {
   readonly getProjectDir: () => string;
   /** 52.5-01a (Q2): kind 'audio' listing — package-relative `audio/` asset refs. */
   readonly getAudioAssets?: () => PhysicPaintAudioAssetRef[];
+  /** 65-05 (D-03, D-15): converted decal library refs by absolute path. */
+  readonly getDecalRefs?: () => MceLibraryImageRef[];
 }
 
 export function applyPhysicPaintImageLibraryRequest(
@@ -2816,7 +2819,7 @@ export function applyPhysicPaintImageLibraryRequest(
   if (request.kind === 'audio') {
     return { operationId, ok: true, images: [], projectDir, audioAssets: state.getAudioAssets?.() ?? [] };
   }
-  return { operationId, ok: true, images: state.getImages(), projectDir };
+  return { operationId, ok: true, images: state.getImages(), projectDir, decalRefs: state.getDecalRefs?.() ?? [] };
 }
 
 /**
@@ -2841,6 +2844,14 @@ export interface PhysicPaintImageImportStatePorts {
    * be performed at all.
    */
   readonly importAudio?: (paths: readonly string[], projectDir: string) => Promise<{ refs: PhysicPaintAudioAssetRef[]; errors: readonly string[] } | null>;
+  /**
+   * 65-05 (D-01, D-03, D-10, T-65-22): kind 'decal' conversion target inside
+   * the SAME main-realm handler — converts Quixel pack JSONs through
+   * convertDecalPack, registers them in imageStore as absolute-path refs and
+   * returns the per-file errors verbatim. Returns null when the conversion
+   * could not be performed at all.
+   */
+  readonly importDecals?: (paths: readonly string[]) => Promise<{ refs: MceLibraryImageRef[]; errors: readonly string[] } | null>;
 }
 
 export async function applyPhysicPaintImageImportRequest(
@@ -2854,6 +2865,22 @@ export async function applyPhysicPaintImageImportRequest(
   if (!request) return { operationId, ok: false, images: [], errors: [], error: 'Invalid image import request' };
   const projectDir = state.getProjectDir();
   if (!projectDir) return { operationId, ok: false, images: [], errors: [], error: 'No project directory is open.' };
+  // 65-05 (D-01, D-03, T-65-22): the decal branch mirrors audio — same
+  // validated request pair, same main-realm authority; failure modes map to
+  // named errors and per-file errors stay verbatim even when no ref is produced.
+  if (request.kind === 'decal') {
+    if (!state.importDecals) {
+      return { operationId, ok: false, images: [], errors: [], error: 'Decal import is unavailable' };
+    }
+    let imported: { refs: MceLibraryImageRef[]; errors: readonly string[] } | null;
+    try {
+      imported = await state.importDecals(request.paths);
+    } catch (error) {
+      return { operationId, ok: false, images: [], errors: [], error: `Decal import failed: ${String(error)}` };
+    }
+    if (imported === null) return { operationId, ok: false, images: [], errors: [], error: 'Decal import failed' };
+    return { operationId, ok: true, images: [], errors: [...imported.errors], decalRefs: imported.refs };
+  }
   const isAudio = request.kind === 'audio';
   // 52.5-01a (Q2, D-03, T-52.5-07): the discriminator selects the copy target
   // INSIDE this main-realm handler — audio rides the same validation and
@@ -2931,7 +2958,51 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
         return null;
       }
     },
+    importDecals: async (paths) => {
+      try {
+        const refs: MceLibraryImageRef[] = [];
+        const errors: string[] = [];
+        for (const filePath of paths) {
+          if (!/\.json$/i.test(filePath)) {
+            errors.push(`${filePath}: not a .json decal pack`);
+            continue;
+          }
+          const folder = resolveDecalPackFolder(filePath);
+          const existing = imageStore.decalSets.value.find((set) => set.folder_path === folder) ?? null;
+          const outcome = await convertDecalPack(filePath, existing);
+          if (!outcome.ok) {
+            errors.push(`${filePath}: ${outcome.error}`);
+            continue;
+          }
+          imageStore.addDecalSet(outcome.data.decal_set);
+          const ref = imageStore.toMceLibraryDecalRefs().find((candidate) => candidate.id === outcome.data.decal_set.id);
+          if (ref) refs.push(ref);
+        }
+        return { refs, errors };
+      } catch (error) {
+        console.error('Failed to convert decals:', error);
+        return null;
+      }
+    },
   };
+}
+
+/**
+ * 65-05 (D-04, T-65-22): resolve the decal pack folder — the JSON's parent
+ * directory, or the parent's parent when the JSON sits in the
+ * `original_quixel_files` re-pick folder.
+ */
+function resolveDecalPackFolder(filePath: string): string {
+  const segments = filePath.replace(/\\/g, '/').split('/');
+  segments.pop();
+  let folder = segments.join('/') || '/';
+  const directoryName = folder.split('/').filter(Boolean).pop();
+  if (directoryName === 'original_quixel_files') {
+    const parentSegments = folder.split('/');
+    parentSegments.pop();
+    folder = parentSegments.join('/') || '/';
+  }
+  return folder;
 }
 
 function failedImageImportResult(operationId: string, error: string): PhysicPaintImageImportResult {
@@ -3068,6 +3139,8 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
           sourcePath: asset.path,
         }));
     },
+    // 65-05 (D-03, D-15): converted decal library refs by absolute path.
+    getDecalRefs: () => imageStore.toMceLibraryDecalRefs(),
   };
   if (isTauriRuntime()) {
     const eventApi = await import('@tauri-apps/api/event');
@@ -3094,7 +3167,7 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
  * (T-260921-bjm-02). The request carries `operationId` + `paths` only — the
  * destination directory is never named by the child.
  */
-export async function requestImageImport(paths: readonly string[], kind?: 'image' | 'audio'): Promise<PhysicPaintImageImportResult> {
+export async function requestImageImport(paths: readonly string[], kind?: 'image' | 'audio' | 'decal'): Promise<PhysicPaintImageImportResult> {
   const eventApi = await import('@tauri-apps/api/event');
   if (typeof eventApi.emitTo !== 'function' || typeof eventApi.listen !== 'function') {
     return failedImageImportResult('invalid-operation', 'Image import bridge is unavailable');

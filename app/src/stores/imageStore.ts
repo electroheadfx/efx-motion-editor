@@ -1,6 +1,7 @@
 import {signal, computed, batch} from '@preact/signals';
 import type {ImportResult, ImportedImage} from '../types/image';
-import type {MceAudioAssetRef, MceImageRef, MceVideoAssetRef} from '../types/project';
+import type {MceAudioAssetRef, MceDecalSet, MceImageRef, MceLibraryImageRef, MceVideoAssetRef} from '../types/project';
+import {isMceLibraryImageRef} from '../types/physicPaint';
 import {importImages as ipcImportImages, assetUrl} from '../lib/ipc';
 import {readMceAudioSourcePath, readMceVideoAssetSourcePath} from '../lib/mceAudioSourcePath';
 
@@ -36,6 +37,39 @@ const videoAssets = signal<VideoAsset[]>([]);
 /** All imported audio assets */
 const audioAssets = signal<AudioAsset[]>([]);
 
+/** 65-05 (D-10, D-15): converted Quixel decal sets referenced by absolute path (disk reference — never copied). */
+const decalSets = signal<MceDecalSet[]>([]);
+
+/** 65-05 (D-15): decal library image refs exposed to consumers (the Diffuse tile). */
+const libraryDecalRefs = signal<MceLibraryImageRef[]>([]);
+
+/** 65-05 (D-14, D-15): project a decal set to its library image ref (Diffuse + thumbnail by absolute path). */
+function decalSetToLibraryRef(set: MceDecalSet): MceLibraryImageRef {
+  const diffusePath = set.maps.diffuse.path;
+  return {
+    id: set.id,
+    original_filename: diffusePath.replace(/\\/g, '/').split('/').pop() ?? diffusePath,
+    source_path: diffusePath,
+    thumbnail_path: set.thumbnail_path,
+    width: set.width,
+    height: set.height,
+    format: 'webp',
+  };
+}
+
+/** 65-05 (T-65-23): synthetic ImportedImage over a decal library ref — only ref fields are exposed. */
+function libraryRefToImportedImage(ref: MceLibraryImageRef): ImportedImage {
+  return {
+    id: ref.id,
+    original_path: ref.original_filename,
+    project_path: ref.source_path,
+    thumbnail_path: ref.thumbnail_path,
+    width: ref.width,
+    height: ref.height,
+    format: ref.format,
+  };
+}
+
 /** IDs of images currently loaded at full resolution in the DOM */
 const fullResLoaded = signal<Map<string, number>>(new Map()); // id -> lastAccessed timestamp
 
@@ -67,6 +101,8 @@ export const imageStore = {
   videoAssetCount,
   audioAssets,
   audioAssetCount,
+  decalSets,
+  libraryDecalRefs,
 
   /**
    * Import images from file paths via Rust backend.
@@ -122,6 +158,36 @@ export const imageStore = {
     if (audioAssets.value.some((existing) => existing.id === asset.id)) return;
     audioAssets.value = [...audioAssets.value, asset];
     _markDirty?.();
+  },
+
+  /** Register a converted decal set (idempotent by id). 65-05 (D-15). */
+  addDecalSet(set: MceDecalSet) {
+    if (decalSets.value.some((existing) => existing.id === set.id)) return;
+    decalSets.value = [...decalSets.value, set];
+    libraryDecalRefs.value = decalSets.value.map(decalSetToLibraryRef);
+    _markDirty?.();
+  },
+
+  /** Convert current decal sets to library image refs by absolute path (65-05, D-15). */
+  toMceLibraryDecalRefs(): MceLibraryImageRef[] {
+    return decalSets.value.map(decalSetToLibraryRef);
+  },
+
+  /**
+   * Restore decal library refs from a saved project (65-05, T-65-23). Every
+   * entry is validated with isMceLibraryImageRef before any write; the first
+   * malformed entry throws an error naming its index.
+   */
+  loadFromLibraryDecalRefs(refs: readonly unknown[]) {
+    const valid = refs.map((ref, index) => {
+      if (!isMceLibraryImageRef(ref)) {
+        throw new Error(`libraryDecalRefs[${index}]: invalid decal library ref`);
+      }
+      return ref;
+    });
+    batch(() => {
+      libraryDecalRefs.value = valid;
+    });
   },
 
   /** Remove a video asset from the store */
@@ -197,9 +263,15 @@ export const imageStore = {
     });
   },
 
-  /** Get an image by ID */
+  /** Get an image by ID (65-05: falls through to decal library refs / decal sets as a synthetic record). */
   getById(id: string): ImportedImage | undefined {
-    return images.value.find((img) => img.id === id);
+    const image = images.value.find((img) => img.id === id);
+    if (image) return image;
+    const ref = libraryDecalRefs.value.find((candidate) => candidate.id === id);
+    if (ref) return libraryRefToImportedImage(ref);
+    const set = decalSets.value.find((candidate) => candidate.id === id);
+    if (set) return libraryRefToImportedImage(decalSetToLibraryRef(set));
+    return undefined;
   },
 
   /** Load images from MceImageRef array (for project open hydration).
@@ -314,6 +386,8 @@ export const imageStore = {
       images.value = [];
       videoAssets.value = [];
       audioAssets.value = [];
+      decalSets.value = [];
+      libraryDecalRefs.value = [];
       fullResLoaded.value = new Map();
       isImporting.value = false;
       importErrors.value = [];
