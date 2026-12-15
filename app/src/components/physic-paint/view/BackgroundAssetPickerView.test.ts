@@ -23,12 +23,60 @@ import { assetUrl } from '../../../lib/ipc';
  * covered by the source-level contract tests in PhysicsPaintStudio.test.ts.
  */
 
+/**
+ * 65-09 (CR-01): hook-slot store emulating a mounted Preact component's hook
+ * state across re-renders. Each hook call takes the next slot index; a fresh
+ * mount (beginRender(true)) clears the slot arrays, a re-render
+ * (beginRender(false)) resets the indexes and hands back the same signal,
+ * computed and ref slot objects in call order.
+ */
+const hookSlots = vi.hoisted(() => {
+  const signals: unknown[] = [];
+  const computeds: unknown[] = [];
+  const refs: unknown[] = [];
+  let signalIndex = 0;
+  let computedIndex = 0;
+  let refIndex = 0;
+  return {
+    beginRender(fresh: boolean) {
+      signalIndex = 0;
+      computedIndex = 0;
+      refIndex = 0;
+      if (fresh) {
+        signals.length = 0;
+        computeds.length = 0;
+        refs.length = 0;
+      }
+    },
+    nextSignal<T>(create: () => T): T {
+      if (signalIndex >= signals.length) signals.push(create());
+      return signals[signalIndex++] as T;
+    },
+    nextComputed<T>(create: () => T): T {
+      if (computedIndex >= computeds.length) computeds.push(create());
+      return computeds[computedIndex++] as T;
+    },
+    nextRef<T>(initial: T): { current: T } {
+      if (refIndex >= refs.length) refs.push({ current: initial });
+      return refs[refIndex++] as { current: T };
+    },
+  };
+});
+
 vi.mock('@preact/signals', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@preact/signals')>();
   return {
     ...actual,
-    useSignal: <Value>(value: Value) => actual.signal(value),
-    useComputed: <Value>(compute: () => Value) => actual.computed(compute),
+    useSignal: <Value>(value: Value) => hookSlots.nextSignal(() => actual.signal(value)),
+    useComputed: <Value>(compute: () => Value) => hookSlots.nextComputed(() => actual.computed(compute)),
+  };
+});
+
+vi.mock('preact/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('preact/hooks')>();
+  return {
+    ...actual,
+    useRef: <Value>(initial: Value) => hookSlots.nextRef(initial),
   };
 });
 
@@ -59,7 +107,12 @@ function createPorts(overrides: Partial<BackgroundAssetPickerPorts> = {}): Backg
 }
 
 function createHarness(ports: BackgroundAssetPickerPorts) {
-  const render = () => useBackgroundAssetPickerController(ports);
+  let rendered = false;
+  const render = () => {
+    hookSlots.beginRender(!rendered);
+    rendered = true;
+    return useBackgroundAssetPickerController(ports);
+  };
   return { render };
 }
 
@@ -242,10 +295,16 @@ type AudioPickerController = ReturnType<typeof useBackgroundAssetPickerControlle
   audioAssets?: { value: PhysicPaintAudioAssetRef[] };
 };
 
-const renderAudioPicker = useBackgroundAssetPickerController as unknown as (
+function renderAudioPicker(
   ports: BackgroundAssetPickerPorts,
   kind?: 'image' | 'audio',
-) => AudioPickerController;
+): AudioPickerController {
+  hookSlots.beginRender(true);
+  return (useBackgroundAssetPickerController as unknown as (
+    ports: BackgroundAssetPickerPorts,
+    kind?: 'image' | 'audio',
+  ) => AudioPickerController)(ports, kind);
+}
 
 function audioPorts(assets: readonly PhysicPaintAudioAssetRef[]): BackgroundAssetPickerPorts {
   return createPorts({
@@ -342,10 +401,29 @@ type ReferencePickerController = ReturnType<typeof useBackgroundAssetPickerContr
   decalRefs?: { value: MceLibraryImageRef[] };
 };
 
-const renderReferencePicker = useBackgroundAssetPickerController as unknown as (
+function renderReferencePicker(
   ports: ReferencePickerPorts,
   kind?: 'image' | 'audio' | 'reference',
-) => ReferencePickerController;
+): ReferencePickerController {
+  hookSlots.beginRender(true);
+  return (useBackgroundAssetPickerController as unknown as (
+    ports: ReferencePickerPorts,
+    kind?: 'image' | 'audio' | 'reference',
+  ) => ReferencePickerController)(ports, kind);
+}
+
+function createReferenceHarness(ports: ReferencePickerPorts) {
+  let rendered = false;
+  const render = (): ReferencePickerController => {
+    hookSlots.beginRender(!rendered);
+    rendered = true;
+    return (useBackgroundAssetPickerController as unknown as (
+      ports: ReferencePickerPorts,
+      kind?: 'image' | 'audio' | 'reference',
+    ) => ReferencePickerController)(ports, 'reference');
+  };
+  return { render };
+}
 
 function referencePorts(
   refs: readonly MceLibraryImageRef[],
@@ -753,10 +831,22 @@ function conversionPorts(
   return { ...referencePorts(refs), ...overrides };
 }
 
-const renderConversionPicker = useBackgroundAssetPickerController as unknown as (
+function renderConversionPicker(
   ports: ConversionPickerPorts,
   kind?: 'image' | 'audio' | 'reference',
-) => ConversionPickerController;
+): ConversionPickerController {
+  hookSlots.beginRender(true);
+  return (useBackgroundAssetPickerController as unknown as (
+    ports: ConversionPickerPorts,
+    kind?: 'image' | 'audio' | 'reference',
+  ) => ConversionPickerController)(ports, kind);
+}
+
+async function flushUntil(predicate: () => boolean): Promise<void> {
+  for (let i = 0; i < 50 && !predicate(); i += 1) {
+    await Promise.resolve();
+  }
+}
 
 function progressPort() {
   let listener: ((progress: unknown) => void) | null = null;
@@ -1064,6 +1154,142 @@ describe('BackgroundAssetPickerView reference conversion progress and cancel (65
     if (missing.length > 0) {
       throw new Error(`controller source missing conversion markers: ${missing.join(' | ')}`);
     }
+  });
+
+  it('(c11) cancel after a simulated Studio re-render reaches the active run and discards the late conversion', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    let resolveImport: (value: { decalIds: string[] }) => void = () => undefined;
+    const importDecalPacks = vi.fn(
+      () => new Promise<{ decalIds: string[] }>((resolve) => {
+        resolveImport = resolve;
+      }),
+    );
+    const cancelDecalImport = vi.fn(async (_paths: readonly string[]): Promise<void> => undefined);
+    const progress = progressPort();
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const refreshLibrary = vi.fn(async (): Promise<MceImageRef[]> => [image('img-a', 'shot_1.png')]);
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const harness = createReferenceHarness(
+      conversionPorts(refs, {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/packs/Other.json', '/images/shot_1.png']),
+        importDecalPacks,
+        cancelDecalImport,
+        subscribeConversionProgress: progress.subscribeConversionProgress,
+        importFiles,
+        refreshLibrary,
+        refreshDecalLibrary,
+      }),
+    );
+    const controller = harness.render();
+    await controller.openPicker();
+    const importing = controller.importImages();
+    await flushUntil(() => statusOf(controller).kind === 'converting');
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 0 }));
+    const rerendered = harness.render();
+    expect(rerendered.status === controller.status).toBe(true);
+    rerendered.cancel();
+    expect(cancelDecalImport).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((cancelDecalImport.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/packs/Ground02.json', '/packs/Other.json']),
+    );
+    expect(progress.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(controller.open.value).toBe(true);
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(controller.importing.value).toBe(false);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    resolveImport({ decalIds: ['decal-ground02'] });
+    await importing;
+    expect(refreshLibrary).toHaveBeenCalledTimes(0);
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(0);
+    expect(importFiles).toHaveBeenCalledTimes(0);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(controller.importing.value).toBe(false);
+  });
+
+  it('(c12) cancel during the post-conversion refresh window discards the late refresh without re-issuing cancelDecalImport', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    let resolveRefresh: (value: MceImageRef[]) => void = () => undefined;
+    const refreshLibrary = vi.fn(
+      () => new Promise<MceImageRef[]>((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const cancelDecalImport = vi.fn(async (_paths: readonly string[]): Promise<void> => undefined);
+    const controller = renderConversionPicker(
+      conversionPorts(refs, {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json']),
+        importDecalPacks: vi.fn(async () => ({ decalIds: ['decal-ground02'] })),
+        cancelDecalImport,
+        refreshLibrary,
+        refreshDecalLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    const importing = controller.importImages();
+    await flushUntil(() => refreshLibrary.mock.calls.length > 0);
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 0 }));
+    controller.cancel();
+    expect(controller.open.value).toBe(true);
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(controller.importing.value).toBe(false);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(cancelDecalImport).toHaveBeenCalledTimes(0);
+    resolveRefresh([image('img-a', 'shot_1.png')]);
+    await importing;
+    expect(JSON.stringify(controller.images.value)).toBe(JSON.stringify([]));
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(0);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(controller.importing.value).toBe(false);
+  });
+
+  it('(c13) cancel clears importing and a stale earlier import resolving later never clears a newer import flag', async () => {
+    let resolveFirst: (value: { decalIds: string[] }) => void = () => undefined;
+    const importDecalPacks = vi.fn(
+      () => new Promise<{ decalIds: string[] }>((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+    let resolveSecondImport: () => void = () => undefined;
+    const importFiles = vi.fn(
+      () => new Promise<void>((resolve) => {
+        resolveSecondImport = resolve;
+      }),
+    );
+    const refreshLibrary = vi.fn(async (): Promise<MceImageRef[]> => []);
+    let dialogCall = 0;
+    const openDialog = vi.fn(async () => {
+      dialogCall += 1;
+      return dialogCall === 1 ? ['/packs/Ground02.json'] : ['/images/shot_2.png'];
+    });
+    const controller = renderConversionPicker(
+      conversionPorts([], {
+        openDialog,
+        importDecalPacks,
+        importFiles,
+        refreshLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    const firstImport = controller.importImages();
+    await flushUntil(() => statusOf(controller).kind === 'converting');
+    controller.cancel();
+    expect(controller.importing.value).toBe(false);
+    const secondImport = controller.importImages();
+    await flushUntil(() => importFiles.mock.calls.length > 0);
+    expect(controller.importing.value).toBe(true);
+    resolveFirst({ decalIds: ['decal-ground02'] });
+    await firstImport;
+    expect(controller.importing.value).toBe(true);
+    expect(refreshLibrary).toHaveBeenCalledTimes(0);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    resolveSecondImport();
+    await secondImport;
+    expect(controller.importing.value).toBe(false);
   });
 });
 
