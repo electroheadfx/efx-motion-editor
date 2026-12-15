@@ -657,6 +657,7 @@ fn preflight_originals_move(
 
 /// Move every accepted source into `original_quixel_files`, restoring the
 /// already-moved pairs in reverse order when any move fails.
+#[allow(dead_code)]
 fn move_originals(
     to_move: &[PathBuf],
     originals_dir: &Path,
@@ -678,11 +679,15 @@ fn restore_moved_originals(moved: &[(PathBuf, PathBuf)]) {
 fn move_originals_with(
     to_move: &[PathBuf],
     originals_dir: &Path,
-    _cancel: Option<&AtomicBool>,
-    _on_moved: &mut dyn FnMut(u32),
+    cancel: Option<&AtomicBool>,
+    on_moved: &mut dyn FnMut(u32),
 ) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for source in to_move {
+        if is_cancelled(cancel) {
+            restore_moved_originals(&moved);
+            return Err(CANCELLED_ERROR.to_string());
+        }
         let file_name = match source.file_name() {
             Some(file_name) => file_name,
             None => {
@@ -695,18 +700,24 @@ fn move_originals_with(
         };
         let destination = originals_dir.join(file_name);
         match move_file(source, &destination) {
-            Ok(()) => moved.push((source.clone(), destination)),
+            Ok(()) => {
+                moved.push((source.clone(), destination));
+                on_moved(moved.len() as u32);
+            }
             Err(error) => {
                 restore_moved_originals(&moved);
                 return Err(error);
             }
         }
     }
+    if is_cancelled(cancel) {
+        restore_moved_originals(&moved);
+        return Err(CANCELLED_ERROR.to_string());
+    }
     Ok(moved)
 }
 
 /// Post-finalize tail: check cancel, move originals, commit, report 100.
-#[allow(dead_code)]
 fn complete_after_finalize(
     staged: &[StagedOutput],
     to_move: &[PathBuf],
@@ -735,6 +746,11 @@ fn complete_after_finalize_with(
     progress: &mut Option<&mut dyn FnMut(u32)>,
     on_moved: &mut dyn FnMut(u32),
 ) -> Result<(), String> {
+    if is_cancelled(cancel) {
+        cleanup_staged(staged);
+        return Err(CANCELLED_ERROR.to_string());
+    }
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     if !to_move.is_empty() {
         if let Err(error) = fs::create_dir_all(originals_dir) {
             cleanup_staged(staged);
@@ -743,10 +759,18 @@ fn complete_after_finalize_with(
                 originals_dir.display()
             ));
         }
-        if let Err(error) = move_originals_with(to_move, originals_dir, cancel, on_moved) {
-            cleanup_staged(staged);
-            return Err(error);
+        match move_originals_with(to_move, originals_dir, cancel, on_moved) {
+            Ok(moved_pairs) => moved = moved_pairs,
+            Err(error) => {
+                cleanup_staged(staged);
+                return Err(error);
+            }
         }
+    }
+    if is_cancelled(cancel) {
+        restore_moved_originals(&moved);
+        cleanup_staged(staged);
+        return Err(CANCELLED_ERROR.to_string());
     }
     commit_staged(staged);
     report_progress(progress, 100);
@@ -1141,31 +1165,10 @@ pub(crate) fn convert_pack_with_cancel(
         }
     }
 
-    if is_cancelled(cancel) {
-        cleanup_staged(&staged);
-        return Err(CANCELLED_ERROR.to_string());
-    }
-
-    // Outputs are in place; only now move the originals (D-05, D-10). A move
-    // failure restores any moved originals and rolls back the staged outputs.
-    if !to_move.is_empty() {
-        if let Err(error) = fs::create_dir_all(&originals_dir) {
-            cleanup_staged(&staged);
-            return Err(format!(
-                "decal pack: failed to create {}: {error}",
-                originals_dir.display()
-            ));
-        }
-        if let Err(error) = move_originals(&to_move, &originals_dir, cancel) {
-            cleanup_staged(&staged);
-            return Err(error);
-        }
-    }
-
-    // Outputs and originals are in their final place; delete the backups.
-    commit_staged(&staged);
-
-    report_progress(&mut progress, 100);
+    // Outputs are in place; only now move the originals (D-05, D-10). The
+    // post-finalize tail honors cancellation through the originals move and
+    // stops accepting cancel only at commit_staged (the durable commit point).
+    complete_after_finalize(&staged, &to_move, &originals_dir, cancel, &mut progress)?;
 
     let ValidatedPack {
         id,
