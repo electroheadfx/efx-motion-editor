@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Payload-size floor below which libwebp took its trivial single-colour
 /// shortcut (Apple ImageIO rejects it — see frame_codec.rs).
@@ -405,9 +406,16 @@ fn build_thumbnail(
     Ok((resized.into_raw(), resized_width, resized_height))
 }
 
-/// project_io.rs atomic write idiom: uuid-suffixed temp sibling, sync_all,
-/// rename, sync the parent directory; a failed write removes its temp file.
-fn write_atomically(dest: &Path, bytes: &[u8]) -> Result<(), String> {
+/// One output staged as a uuid-suffixed temp sibling in the pack folder. All
+/// seven temps are written and synced before any is renamed into place, so a
+/// failure or cancel leaves zero new files (D-03, D-05).
+struct StagedOutput {
+    temp_path: PathBuf,
+    dest_path: PathBuf,
+    renamed: bool,
+}
+
+fn stage_output(dest: &Path, bytes: &[u8]) -> Result<StagedOutput, String> {
     let parent = dest
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -437,13 +445,6 @@ fn write_atomically(dest: &Path, bytes: &[u8]) -> Result<(), String> {
                 temp_path.display()
             )
         })?;
-        fs::rename(&temp_path, dest).map_err(|e| {
-            format!(
-                "decal pack: failed to rename {} to {}: {e}",
-                temp_path.display(),
-                dest.display()
-            )
-        })?;
         Ok(())
     })();
 
@@ -451,11 +452,131 @@ fn write_atomically(dest: &Path, bytes: &[u8]) -> Result<(), String> {
         let _ = fs::remove_file(&temp_path);
         return Err(error);
     }
+    Ok(StagedOutput {
+        temp_path,
+        dest_path: dest.to_path_buf(),
+        renamed: false,
+    })
+}
 
+/// Rename a staged temp to its final name: sync the temp file, rename, then
+/// sync the parent directory (project_io.rs atomic-write idiom).
+fn finalize_staged(staged: &mut StagedOutput) -> Result<(), String> {
+    let parent = staged
+        .dest_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .ok_or_else(|| {
+            format!(
+                "decal pack: output has no parent folder: {}",
+                staged.dest_path.display()
+            )
+        })?;
+    fs::File::open(&staged.temp_path)
+        .and_then(|file| file.sync_all())
+        .map_err(|e| {
+            format!(
+                "decal pack: failed to sync temp file {}: {e}",
+                staged.temp_path.display()
+            )
+        })?;
+    fs::rename(&staged.temp_path, &staged.dest_path).map_err(|e| {
+        format!(
+            "decal pack: failed to rename {} to {}: {e}",
+            staged.temp_path.display(),
+            staged.dest_path.display()
+        )
+    })?;
+    staged.renamed = true;
     fs::File::open(parent)
         .and_then(|directory| directory.sync_all())
         .map_err(|e| format!("decal pack: failed to sync folder {}: {e}", parent.display()))?;
     Ok(())
+}
+
+fn cleanup_staged(staged: &[StagedOutput]) {
+    for item in staged {
+        let path = if item.renamed {
+            &item.dest_path
+        } else {
+            &item.temp_path
+        };
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// project_io.rs move_file idiom: rename, else copy then remove.
+fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
+    match fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            fs::copy(src, dst).map_err(|e| {
+                format!(
+                    "decal pack: failed to copy {} to {}: {e}",
+                    src.display(),
+                    dst.display()
+                )
+            })?;
+            fs::remove_file(src).map_err(|e| {
+                format!(
+                    "decal pack: failed to remove {} after copy: {e}",
+                    src.display()
+                )
+            })?;
+            Ok(())
+        }
+    }
+}
+
+const CANCELLED_ERROR: &str = "decal conversion cancelled";
+
+fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel
+        .map(|flag| flag.load(Ordering::SeqCst))
+        .unwrap_or(false)
+}
+
+fn report_progress(progress: &mut Option<&mut dyn FnMut(u32)>, percent: u32) {
+    if let Some(callback) = progress.as_deref_mut() {
+        callback(percent);
+    }
+}
+
+fn all_seven_outputs_exist(decal_set: &MceDecalSet) -> bool {
+    let entries = [
+        &decal_set.maps.diffuse,
+        &decal_set.maps.specular,
+        &decal_set.maps.gloss,
+        &decal_set.maps.ao,
+        &decal_set.maps.normal,
+        &decal_set.maps.height,
+    ];
+    entries
+        .iter()
+        .all(|entry| Path::new(&entry.path).is_file())
+        && Path::new(&decal_set.thumbnail_path).is_file()
+}
+
+fn push_unique_path(paths: &mut Vec<PathBuf>, path: &Path) {
+    if !paths.iter().any(|existing| existing == path) {
+        paths.push(path.to_path_buf());
+    }
+}
+
+fn stage_named_map(
+    role: &str,
+    source_path: &Path,
+    opacity: &image::GrayImage,
+    width: u32,
+    height: u32,
+    dest: &Path,
+) -> Result<StagedOutput, String> {
+    let source = decode_map(source_path, role)?.to_rgba8();
+    let rgba = build_map_rgba(&source, opacity, role, width, height)?;
+    drop(source);
+    let bytes = encode_lossless_webp(&rgba, width, height)?;
+    drop(rgba);
+    stage_output(dest, &bytes)
 }
 
 fn dimension_mismatch(role: &str, got: (u32, u32), expected: (u32, u32)) -> String {
@@ -585,10 +706,28 @@ fn build_height_rgba(
     Ok(rgba)
 }
 
+/// 65-01 wrapper: conversion with no cancellation and no progress callback.
+#[allow(dead_code)]
 pub fn convert_pack(
     json_path: &str,
     existing: Option<&MceDecalSet>,
 ) -> Result<DecalConversionOutcome, String> {
+    convert_pack_with_cancel(json_path, existing, None, None)
+}
+
+/// Convert a pack with cancellation and progress (D-02, D-03, D-04, D-05,
+/// D-10). All seven outputs are staged as temp siblings and renamed into place
+/// only after every encode succeeded; the original JSON and map files move
+/// into `original_quixel_files` only on success; any failure or cancel removes
+/// every temp and renamed output and leaves the originals untouched.
+pub(crate) fn convert_pack_with_cancel(
+    json_path: &str,
+    existing: Option<&MceDecalSet>,
+    cancel: Option<&AtomicBool>,
+    mut progress: Option<&mut dyn FnMut(u32)>,
+) -> Result<DecalConversionOutcome, String> {
+    report_progress(&mut progress, 0);
+
     let json_file = Path::new(json_path);
     if !json_file.is_file() {
         return Err(format!("decal pack: JSON file not found: {json_path}"));
@@ -596,21 +735,25 @@ pub fn convert_pack(
     let json_parent = json_parent_dir(json_file)?;
     let pack_folder = resolve_pack_folder(&json_parent)?;
 
-    // D-04 shape: a re-pick whose existing record matches this pack folder
-    // and whose Diffuse + thumbnail both exist skips without writing.
+    if is_cancelled(cancel) {
+        return Err(CANCELLED_ERROR.to_string());
+    }
+
+    let pack = parse_pack(json_file)?;
+
+    // D-04: a re-pick whose existing record matches this pack folder and whose
+    // six maps plus thumbnail all exist skips with zero writes and zero moves.
     if let Some(existing_set) = existing {
         if Path::new(&existing_set.folder_path) == pack_folder
-            && Path::new(&existing_set.maps.diffuse.path).is_file()
-            && Path::new(&existing_set.thumbnail_path).is_file()
+            && all_seven_outputs_exist(existing_set)
         {
+            report_progress(&mut progress, 100);
             return Ok(DecalConversionOutcome {
                 converted: false,
                 decal_set: existing_set.clone(),
             });
         }
     }
-
-    let pack = parse_pack(json_file)?;
 
     // Resolve every required role (and any present height source) before any
     // write so an incomplete pack fails closed with zero new files (D-03).
@@ -628,6 +771,61 @@ pub fn convert_pack(
         Some(row) => Some(resolve_map_path("displacement", row, &json_parent)?),
         None => None,
     };
+
+    // Pre-flight the originals move before any staging write (D-05, D-10): the
+    // source list is the JSON plus every resolved map file, deduplicated and
+    // sorted by file name; a source already inside original_quixel_files stays
+    // in place, and a destination collision fails closed with a named error.
+    let originals_dir = pack_folder.join("original_quixel_files");
+    let json_source = match json_file.file_name() {
+        Some(file_name) => json_parent.join(file_name),
+        None => return Err(format!("decal pack: invalid JSON path: {json_path}")),
+    };
+    let mut sources: Vec<PathBuf> = vec![json_source];
+    for path in [
+        &basecolor_path,
+        &opacity_path,
+        &specular_path,
+        &gloss_path,
+        &ao_path,
+        &normal_path,
+    ] {
+        push_unique_path(&mut sources, path);
+    }
+    if let Some(path) = &bump_path {
+        push_unique_path(&mut sources, path);
+    }
+    if let Some(path) = &displacement_path {
+        push_unique_path(&mut sources, path);
+    }
+    sources.sort_by(|a, b| {
+        a.file_name()
+            .cmp(&b.file_name())
+            .then_with(|| a.cmp(b))
+    });
+
+    let mut to_move: Vec<PathBuf> = Vec::new();
+    for source in &sources {
+        if source.parent() == Some(originals_dir.as_path()) {
+            continue;
+        }
+        let file_name = source
+            .file_name()
+            .ok_or_else(|| format!("decal pack: invalid source file path: {}", source.display()))?;
+        let destination = originals_dir.join(file_name);
+        if destination.exists() {
+            return Err(format!(
+                "decal pack: original_quixel_files already contains {}",
+                file_name.to_string_lossy()
+            ));
+        }
+        to_move.push(source.clone());
+    }
+
+    report_progress(&mut progress, 10);
+    if is_cancelled(cancel) {
+        return Err(CANCELLED_ERROR.to_string());
+    }
 
     let prefix = output_prefix(&pack);
 
@@ -655,34 +853,49 @@ pub fn convert_pack(
     let thumb_bytes = encode_lossless_webp(&thumb_rgba, thumb_width, thumb_height)?;
 
     let output_file = |name: &str| pack_folder.join(format!("{prefix}_{name}"));
-    let diffuse_path = output_file("Diffuse.webp");
-    let thumb_path = output_file("Diffuse_thumb.webp");
+    let diffuse_dest = output_file("Diffuse.webp");
+    let thumb_dest = output_file("Diffuse_thumb.webp");
 
-    // Write the seven outputs one at a time; any failure removes everything
-    // already renamed into place so the pack folder gains zero files (D-03).
-    let mut written: Vec<PathBuf> = Vec::new();
-    let build_result: Result<(), String> = (|| {
-        write_atomically(&diffuse_path, &diffuse_bytes)?;
-        written.push(diffuse_path.clone());
-        write_atomically(&thumb_path, &thumb_bytes)?;
-        written.push(thumb_path.clone());
+    // Stage all seven outputs as temp siblings; rename only after every encode
+    // succeeded (D-03, D-05).
+    let mut staged: Vec<StagedOutput> = Vec::new();
+    let first_stage: Result<(), String> = (|| {
+        staged.push(stage_output(&diffuse_dest, &diffuse_bytes)?);
+        staged.push(stage_output(&thumb_dest, &thumb_bytes)?);
+        Ok(())
+    })();
+    if let Err(error) = first_stage {
+        cleanup_staged(&staged);
+        return Err(error);
+    }
+    report_progress(&mut progress, 20);
 
-        for (role, source_path, file_name) in [
-            ("specular", &specular_path, "Specular.webp"),
-            ("gloss", &gloss_path, "Gloss.webp"),
-            ("ao", &ao_path, "AO.webp"),
-            ("normal", &normal_path, "Normal.webp"),
-        ] {
-            let source = decode_map(source_path, role)?.to_rgba8();
-            let rgba = build_map_rgba(&source, &opacity_image, role, width, height)?;
-            drop(source);
-            let bytes = encode_lossless_webp(&rgba, width, height)?;
-            drop(rgba);
-            let dest = output_file(file_name);
-            write_atomically(&dest, &bytes)?;
-            written.push(dest);
+    for (role, source_path, file_name, percent) in [
+        ("specular", &specular_path, "Specular.webp", 35u32),
+        ("gloss", &gloss_path, "Gloss.webp", 50u32),
+        ("ao", &ao_path, "AO.webp", 65u32),
+        ("normal", &normal_path, "Normal.webp", 80u32),
+    ] {
+        if is_cancelled(cancel) {
+            cleanup_staged(&staged);
+            return Err(CANCELLED_ERROR.to_string());
         }
+        let dest = output_file(file_name);
+        match stage_named_map(role, source_path, &opacity_image, width, height, &dest) {
+            Ok(item) => staged.push(item),
+            Err(error) => {
+                cleanup_staged(&staged);
+                return Err(error);
+            }
+        }
+        report_progress(&mut progress, percent);
+    }
 
+    if is_cancelled(cancel) {
+        cleanup_staged(&staged);
+        return Err(CANCELLED_ERROR.to_string());
+    }
+    let height_stage: Result<StagedOutput, String> = (|| {
         let bump_luma = match &bump_path {
             Some(path) => Some(decode_map(path, "bump")?.to_luma8()),
             None => None,
@@ -702,18 +915,71 @@ pub fn convert_pack(
         drop(displacement_luma);
         let height_bytes = encode_lossless_webp(&height_rgba, width, height)?;
         drop(height_rgba);
-        let dest = output_file("Height.webp");
-        write_atomically(&dest, &height_bytes)?;
-        written.push(dest);
-        Ok(())
+        stage_output(&output_file("Height.webp"), &height_bytes)
     })();
-
-    if let Err(error) = build_result {
-        for path in &written {
-            let _ = fs::remove_file(path);
+    match height_stage {
+        Ok(item) => staged.push(item),
+        Err(error) => {
+            cleanup_staged(&staged);
+            return Err(error);
         }
-        return Err(error);
     }
+
+    for item in &mut staged {
+        if let Err(error) = finalize_staged(item) {
+            cleanup_staged(&staged);
+            return Err(error);
+        }
+    }
+
+    if is_cancelled(cancel) {
+        cleanup_staged(&staged);
+        return Err(CANCELLED_ERROR.to_string());
+    }
+
+    // Outputs are in place; only now move the originals (D-05, D-10). A move
+    // failure restores any moved originals and removes the renamed outputs.
+    if !to_move.is_empty() {
+        if let Err(error) = fs::create_dir_all(&originals_dir) {
+            cleanup_staged(&staged);
+            return Err(format!(
+                "decal pack: failed to create {}: {error}",
+                originals_dir.display()
+            ));
+        }
+        let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for source in &to_move {
+            let file_name = match source.file_name() {
+                Some(file_name) => file_name,
+                None => {
+                    for (from, to) in moved.iter().rev() {
+                        let _ = move_file(to, from);
+                    }
+                    cleanup_staged(&staged);
+                    return Err(format!(
+                        "decal pack: invalid source file path: {}",
+                        source.display()
+                    ));
+                }
+            };
+            let destination = originals_dir.join(file_name);
+            match move_file(source, &destination) {
+                Ok(()) => moved.push((source.clone(), destination)),
+                Err(error) => {
+                    for (from, to) in moved.iter().rev() {
+                        let _ = move_file(to, from);
+                    }
+                    if source.is_file() && destination.is_file() {
+                        let _ = fs::remove_file(&destination);
+                    }
+                    cleanup_staged(&staged);
+                    return Err(error);
+                }
+            }
+        }
+    }
+
+    report_progress(&mut progress, 100);
 
     let ValidatedPack {
         id,
@@ -768,7 +1034,7 @@ pub fn convert_pack(
                 color_space: height_color_space,
             },
         },
-        thumbnail_path: thumb_path.to_string_lossy().into_owned(),
+        thumbnail_path: thumb_dest.to_string_lossy().into_owned(),
         width,
         height,
     };
@@ -962,6 +1228,42 @@ mod tests {
 
     fn expected_height_byte(signed: f64) -> u8 {
         (((0.5 + 0.5 * signed.clamp(-1.0, 1.0)) * 255.0).round()).clamp(0.0, 255.0) as u8
+    }
+
+    fn directory_entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn tree_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
+        fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+            let mut entries: Vec<_> = fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            entries.sort();
+            for path in entries {
+                let relative = path
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                if path.is_dir() {
+                    out.push((format!("{relative}/"), Vec::new()));
+                    walk(base, &path, out);
+                } else {
+                    out.push((relative, fs::read(&path).unwrap()));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(root, root, &mut out);
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
     }
 
     #[test]
@@ -1192,16 +1494,21 @@ mod tests {
             Some("Bunker Concrete Damage"),
         );
         let first = convert_pack(&pack.json_str(), None).expect("first conversion should succeed");
+        let originals = pack.dir.join("original_quixel_files");
+        let moved_json = originals.join("xflqebws.json");
+        assert!(moved_json.is_file(), "the JSON should have moved with the originals");
         let diffuse_path = pack.dir.join("xflqebws_4K_Diffuse.webp");
         let thumb_path = pack.dir.join("xflqebws_4K_Diffuse_thumb.webp");
         let first_diffuse = fs::read(&diffuse_path).unwrap();
         let first_thumb = fs::read(&thumb_path).unwrap();
 
-        // Mutate the source so a real re-conversion would change the Diffuse bytes.
+        // Mutate the moved source so a real re-conversion would change the Diffuse bytes.
         let other = RgbImage::from_pixel(W, H, Rgb([1, 2, 3]));
-        other.save(pack.dir.join("xflqebws_4K_Basecolor.png")).unwrap();
+        other
+            .save(originals.join("xflqebws_4K_Basecolor.png"))
+            .unwrap();
 
-        let second = convert_pack(&pack.json_str(), Some(&first.decal_set))
+        let second = convert_pack(&moved_json.to_string_lossy(), Some(&first.decal_set))
             .expect("re-pick should skip instead of failing");
         assert!(!second.converted);
         assert_eq!(second.decal_set.id, first.decal_set.id);
@@ -1241,7 +1548,8 @@ mod tests {
 
         convert_pack(&pack.json_str(), None).expect("conversion should succeed");
 
-        let opacity = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.png"));
+        let originals = pack.dir.join("original_quixel_files");
+        let opacity = decoded_luma(&originals.join("xflqebws_4K_Opacity.png"));
         assert_eq!(opacity.len(), (W * H) as usize);
         for (role, source_file, output_file) in [
             ("specular", "xflqebws_4K_Specular.png", "xflqebws_4K_Specular.webp"),
@@ -1249,7 +1557,7 @@ mod tests {
             ("ao", "xflqebws_4K_AO.png", "xflqebws_4K_AO.webp"),
             ("normal", "xflqebws_4K_Normal.png", "xflqebws_4K_Normal.webp"),
         ] {
-            let (source_width, source_height, source) = decoded_source_rgba(&pack.dir.join(source_file));
+            let (source_width, source_height, source) = decoded_source_rgba(&originals.join(source_file));
             assert_eq!((source_width, source_height), (W, H));
             let (w, h, rgba) = decode_webp(&pack.dir.join(output_file));
             assert_eq!((w, h), (W, H), "{role} output dimensions");
@@ -1310,8 +1618,9 @@ mod tests {
 
         convert_pack(&pack.json_str(), None).expect("JPEG source pack should convert");
 
-        let (_, _, base_rgba) = decoded_source_rgba(&pack.dir.join("xflqebws_4K_Basecolor.jpg"));
-        let opacity_luma = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.jpg"));
+        let originals = pack.dir.join("original_quixel_files");
+        let (_, _, base_rgba) = decoded_source_rgba(&originals.join("xflqebws_4K_Basecolor.jpg"));
+        let opacity_luma = decoded_luma(&originals.join("xflqebws_4K_Opacity.jpg"));
         let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
         for i in 0..(W * H) as usize {
             assert_eq!(
@@ -1330,7 +1639,7 @@ mod tests {
             ("xflqebws_4K_AO.jpg", "xflqebws_4K_AO.webp"),
             ("xflqebws_4K_Normal.jpg", "xflqebws_4K_Normal.webp"),
         ] {
-            let (_, _, source) = decoded_source_rgba(&pack.dir.join(source_file));
+            let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
             let (w, h, rgba) = decode_webp(&pack.dir.join(output_file));
             assert_eq!((w, h), (W, H));
             for i in 0..(W * H) as usize {
@@ -1360,7 +1669,8 @@ mod tests {
 
         convert_pack(&pack.json_str(), None).expect("conversion should succeed");
 
-        let (_, _, source) = decoded_source_rgba(&pack.dir.join("xflqebws_4K_Normal.png"));
+        let originals = pack.dir.join("original_quixel_files");
+        let (_, _, source) = decoded_source_rgba(&originals.join("xflqebws_4K_Normal.png"));
         let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Normal.webp"));
         assert_eq!((w, h), (W, H));
         for y in 0..H {
@@ -1447,7 +1757,9 @@ mod tests {
                 );
             }
         }
-        let (_, _, specular_source) = decoded_source_rgba(&pack.dir.join("xflqebws_4K_Specular.png"));
+        let originals = pack.dir.join("original_quixel_files");
+        let (_, _, specular_source) =
+            decoded_source_rgba(&originals.join("xflqebws_4K_Specular.png"));
         let (_, _, specular) = decode_webp(&pack.dir.join("xflqebws_4K_Specular.webp"));
         assert_eq!(&specular[0..3], &specular_source[0..3]);
         assert_eq!(specular[3], 0);
@@ -1521,9 +1833,10 @@ mod tests {
 
         convert_pack(&pack.json_str(), None).expect("conversion should succeed");
 
-        let opacity = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.png"));
-        let bump = decoded_luma(&pack.dir.join("xflqebws_4K_Bump.png"));
-        let displacement = decoded_luma(&pack.dir.join("xflqebws_4K_Displacement.png"));
+        let originals = pack.dir.join("original_quixel_files");
+        let opacity = decoded_luma(&originals.join("xflqebws_4K_Opacity.png"));
+        let bump = decoded_luma(&originals.join("xflqebws_4K_Bump.png"));
+        let displacement = decoded_luma(&originals.join("xflqebws_4K_Displacement.png"));
         assert!(opacity.iter().any(|&a| a == 0), "fixture has transparent pixels");
         assert!(opacity.iter().any(|&a| a > 0), "fixture has opaque pixels");
         let p_d = |byte: u8| 0.306 + 7.0359 * (byte as f64 / 255.0);
@@ -1582,8 +1895,9 @@ mod tests {
         let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
         assert_eq!(outcome.decal_set.maps.height.color_space, "DisplacementLinear");
 
-        let opacity = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.png"));
-        let displacement = decoded_luma(&pack.dir.join("xflqebws_4K_Displacement.png"));
+        let originals = pack.dir.join("original_quixel_files");
+        let opacity = decoded_luma(&originals.join("xflqebws_4K_Opacity.png"));
+        let displacement = decoded_luma(&originals.join("xflqebws_4K_Displacement.png"));
         let p_d = |byte: u8| 0.306 + 7.0359 * (byte as f64 / 255.0);
         let mut sum = 0.0f64;
         let mut count = 0usize;
@@ -1614,5 +1928,257 @@ mod tests {
             );
             assert_eq!(rgba[i * 4 + 3], opacity[i], "Height A = opacity luma at pixel {i}");
         }
+    }
+
+    #[test]
+    fn cancel_from_progress_callback_after_first_stage_leaves_zero_files_and_originals_unmoved() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let before = tree_snapshot(&pack.dir);
+
+        let cancel = AtomicBool::new(false);
+        let mut seen: Vec<u32> = Vec::new();
+        let result = {
+            let mut callback = |percent: u32| {
+                seen.push(percent);
+                if percent == 20 {
+                    cancel.store(true, Ordering::SeqCst);
+                }
+            };
+            convert_pack_with_cancel(&pack.json_str(), None, Some(&cancel), Some(&mut callback))
+        };
+
+        let err = result.expect_err("cancel after the first stage must fail");
+        assert!(err.contains("cancel"), "error should name cancellation: {err}");
+        assert_eq!(seen, vec![0, 10, 20]);
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "cancel leaves zero new files and originals in place"
+        );
+        assert!(webp_entries(&pack.dir).is_empty());
+        assert!(!pack.dir.join("original_quixel_files").exists());
+    }
+
+    #[test]
+    fn corrupt_map_returns_named_error_with_zero_new_files_and_originals_unmoved() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        fs::write(pack.dir.join("xflqebws_4K_Normal.png"), b"not an image").unwrap();
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&pack.json_str(), None).unwrap_err();
+        assert!(err.contains("normal"), "error should name the role: {err}");
+        assert_eq!(tree_snapshot(&pack.dir), before);
+        assert!(webp_entries(&pack.dir).is_empty());
+        assert!(!pack.dir.join("original_quixel_files").exists());
+    }
+
+    #[test]
+    fn rejects_originals_collision_before_writing_anything() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let originals = pack.dir.join("original_quixel_files");
+        fs::create_dir_all(&originals).unwrap();
+        fs::write(originals.join("xflqebws_4K_Basecolor.png"), b"existing").unwrap();
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&pack.json_str(), None).unwrap_err();
+        assert!(
+            err.contains("original_quixel_files"),
+            "error should name the collision: {err}"
+        );
+        assert_eq!(tree_snapshot(&pack.dir), before);
+        assert!(webp_entries(&pack.dir).is_empty());
+    }
+
+    #[test]
+    fn successful_conversion_moves_json_and_maps_into_original_quixel_files() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        // The standard rows carry bump only; drop the unreferenced displacement fixture.
+        fs::remove_file(pack.dir.join("xflqebws_4K_Displacement.png")).unwrap();
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        assert!(outcome.converted);
+
+        let originals = pack.dir.join("original_quixel_files");
+        assert_eq!(
+            directory_entries(&originals),
+            vec![
+                "xflqebws.json".to_string(),
+                "xflqebws_4K_AO.png".to_string(),
+                "xflqebws_4K_Basecolor.png".to_string(),
+                "xflqebws_4K_Bump.png".to_string(),
+                "xflqebws_4K_Gloss.png".to_string(),
+                "xflqebws_4K_Normal.png".to_string(),
+                "xflqebws_4K_Opacity.png".to_string(),
+                "xflqebws_4K_Specular.png".to_string(),
+            ]
+        );
+        let mut root_entries = directory_entries(&pack.dir);
+        root_entries.retain(|name| name != "original_quixel_files");
+        assert_eq!(root_entries, seven_webp_entries());
+        assert!(Path::new(&outcome.decal_set.thumbnail_path).is_file());
+        assert!(Path::new(&outcome.decal_set.maps.diffuse.path).is_file());
+    }
+
+    #[test]
+    fn tier_uris_move_flat_root_jpg_files_into_original_quixel_files() {
+        let pack = PackDir::new();
+        RgbImage::from_fn(W, H, |x, y| Rgb(base_pixel(x, y)))
+            .save(pack.dir.join("xflqebws_4K_Basecolor.jpg"))
+            .unwrap();
+        GrayImage::from_fn(W, H, |x, y| Luma([opacity_pixel(x, y)]))
+            .save(pack.dir.join("xflqebws_4K_Opacity.jpg"))
+            .unwrap();
+        for (name, seed) in [
+            ("xflqebws_4K_Specular.jpg", 1u8),
+            ("xflqebws_4K_Gloss.jpg", 2u8),
+            ("xflqebws_4K_AO.jpg", 3u8),
+            ("xflqebws_4K_Normal.jpg", 4u8),
+            ("xflqebws_4K_Bump.jpg", 5u8),
+        ] {
+            RgbImage::from_fn(W, H, |x, y| {
+                Rgb([
+                    ((x + seed as u32) % 256) as u8,
+                    ((y + seed as u32) % 256) as u8,
+                    seed,
+                ])
+            })
+            .save(pack.dir.join(name))
+            .unwrap();
+        }
+        let rows = vec![
+            map_row(&pack.dir, "basecolor", "xflqebws_4K_Basecolor.jpg", "sRGB", true),
+            map_row(&pack.dir, "specular", "xflqebws_4K_Specular.jpg", "sRGB", true),
+            map_row(&pack.dir, "gloss", "xflqebws_4K_Gloss.jpg", "Linear", true),
+            map_row(&pack.dir, "opacity", "xflqebws_4K_Opacity.jpg", "Linear", true),
+            map_row(&pack.dir, "ao", "xflqebws_4K_AO.jpg", "sRGB", true),
+            map_row(&pack.dir, "normal", "xflqebws_4K_Normal.jpg", "Linear", true),
+            map_row(&pack.dir, "bump", "xflqebws_4K_Bump.jpg", "Linear", true),
+        ];
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+
+        let outcome = convert_pack(&pack.json_str(), None).expect("tier uri pack should convert");
+        assert!(outcome.converted);
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+        assert!(!pack.dir.join("tier_1").exists(), "no tier_N folder is created");
+        let originals = pack.dir.join("original_quixel_files");
+        assert_eq!(
+            directory_entries(&originals),
+            vec![
+                "xflqebws.json".to_string(),
+                "xflqebws_4K_AO.jpg".to_string(),
+                "xflqebws_4K_Basecolor.jpg".to_string(),
+                "xflqebws_4K_Bump.jpg".to_string(),
+                "xflqebws_4K_Gloss.jpg".to_string(),
+                "xflqebws_4K_Normal.jpg".to_string(),
+                "xflqebws_4K_Opacity.jpg".to_string(),
+                "xflqebws_4K_Specular.jpg".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn second_call_with_existing_decal_set_is_a_noop_and_emits_100() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let first = convert_pack(&pack.json_str(), None).expect("first conversion should succeed");
+        let moved_json = pack.dir.join("original_quixel_files").join("xflqebws.json");
+        let before = tree_snapshot(&pack.dir);
+
+        let mut seen: Vec<u32> = Vec::new();
+        let second = {
+            let mut callback = |percent: u32| seen.push(percent);
+            convert_pack_with_cancel(
+                &moved_json.to_string_lossy(),
+                Some(&first.decal_set),
+                None,
+                Some(&mut callback),
+            )
+            .expect("second call should skip")
+        };
+
+        assert!(!second.converted);
+        assert_eq!(second.decal_set.id, first.decal_set.id);
+        assert_eq!(seen, vec![0, 100]);
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "the skip leaves every file and directory entry unchanged"
+        );
+    }
+
+    #[test]
+    fn reconverts_when_any_of_the_seven_outputs_is_missing() {
+        for missing in [
+            "xflqebws_4K_Height.webp",
+            "xflqebws_4K_Diffuse_thumb.webp",
+        ] {
+            let pack = PackDir::new();
+            save_standard_maps(&pack.dir);
+            write_pack_json(
+                &pack.json(),
+                standard_rows(&pack.dir, false),
+                Some("Bunker Concrete Damage"),
+            );
+            let first = convert_pack(&pack.json_str(), None).expect("first conversion should succeed");
+            let moved_json = pack.dir.join("original_quixel_files").join("xflqebws.json");
+            fs::remove_file(pack.dir.join(missing)).unwrap();
+
+            let second = convert_pack(&moved_json.to_string_lossy(), Some(&first.decal_set))
+                .expect("a missing output should trigger a full conversion");
+            assert!(second.converted, "missing {missing} must not skip");
+            assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+            assert!(pack.dir.join(missing).is_file());
+        }
+    }
+
+    #[test]
+    fn progress_callback_sees_monotonic_ladder_ending_at_100() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        let mut seen: Vec<u32> = Vec::new();
+        {
+            let mut callback = |percent: u32| seen.push(percent);
+            convert_pack_with_cancel(&pack.json_str(), None, None, Some(&mut callback))
+                .expect("conversion should succeed");
+        }
+
+        assert_eq!(seen, vec![0, 10, 20, 35, 50, 65, 80, 100]);
+        assert!(seen.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(seen.last().copied(), Some(100));
     }
 }

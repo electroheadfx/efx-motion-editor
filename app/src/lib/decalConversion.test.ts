@@ -1,14 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MceDecalSet } from '../types/project';
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+const { invoke, listen, unlisten } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  listen: vi.fn(),
+  unlisten: vi.fn(),
+}));
 
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => true,
   invoke,
 }));
 
-import { convertDecalPack } from './decalConversion';
+vi.mock('@tauri-apps/api/event', () => ({
+  listen,
+}));
+
+import {
+  DECAL_CONVERSION_PROGRESS_EVENT,
+  cancelDecalConversion,
+  convertDecalPack,
+  isDecalConversionProgress,
+  subscribeDecalConversionProgress,
+} from './decalConversion';
 
 const decalSet: MceDecalSet = {
   id: 'xflqebws',
@@ -26,6 +40,8 @@ const decalSet: MceDecalSet = {
   width: 4096,
   height: 4096,
 };
+
+type ProgressHandler = (event: { payload: unknown }) => void;
 
 describe('convertDecalPack (Phase 65 decal conversion seam)', () => {
   beforeEach(() => {
@@ -66,6 +82,104 @@ describe('convertDecalPack (Phase 65 decal conversion seam)', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toContain('decal pack: missing map basecolor');
+    }
+  });
+});
+
+describe('isDecalConversionProgress (Phase 65 progress guard)', () => {
+  it('accepts the exact payload shape with percent 0..100 integers', () => {
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: 0 })).toBe(true);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: 100 })).toBe(true);
+  });
+
+  it('rejects extra or missing keys, empty paths, and out-of-range percents', () => {
+    expect(isDecalConversionProgress(null)).toBe(false);
+    expect(isDecalConversionProgress([])).toBe(false);
+    expect(isDecalConversionProgress('nope')).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json' })).toBe(false);
+    expect(isDecalConversionProgress({ percent: 10 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: 10, extra: 1 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '', percent: 10 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: 7, percent: 10 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: 10.5 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: -1 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: 101 })).toBe(false);
+    expect(isDecalConversionProgress({ jsonPath: '/tmp/a.json', percent: '10' })).toBe(false);
+  });
+});
+
+describe('subscribeDecalConversionProgress (Phase 65 progress seam)', () => {
+  let handler: ProgressHandler | null;
+
+  beforeEach(() => {
+    listen.mockReset();
+    unlisten.mockReset();
+    handler = null;
+    listen.mockImplementation(async (_eventName: string, next: ProgressHandler) => {
+      handler = next;
+      return unlisten;
+    });
+  });
+
+  it('delivers valid payloads, ignores invalid ones, and disposes unlisten once', async () => {
+    const received: unknown[] = [];
+    const dispose = subscribeDecalConversionProgress((payload) => received.push(payload));
+    await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(1));
+    expect(listen).toHaveBeenCalledWith(DECAL_CONVERSION_PROGRESS_EVENT, expect.any(Function));
+    expect(handler).not.toBeNull();
+
+    const deliver = handler as ProgressHandler;
+    deliver({ payload: { jsonPath: '/tmp/a.json', percent: 35 } });
+    deliver({ payload: { jsonPath: '/tmp/a.json', percent: 101 } });
+    deliver({ payload: { jsonPath: '/tmp/a.json', percent: 50, extra: true } });
+    deliver({ payload: { jsonPath: '', percent: 50 } });
+    deliver({ payload: { jsonPath: '/tmp/a.json', percent: 12.5 } });
+    deliver({ payload: null });
+    expect(received).toEqual([{ jsonPath: '/tmp/a.json', percent: 35 }]);
+
+    dispose();
+    dispose();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it('unlistens immediately when disposed before listen resolves', async () => {
+    let resolveListen!: (dispose: () => void) => void;
+    listen.mockImplementationOnce(
+      () => new Promise<() => void>((resolve) => {
+        resolveListen = resolve;
+      }),
+    );
+    const dispose = subscribeDecalConversionProgress(() => {});
+    await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(1));
+    dispose();
+    expect(unlisten).not.toHaveBeenCalled();
+
+    resolveListen(unlisten);
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
+    dispose();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cancelDecalConversion (Phase 65 cancel seam)', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('invokes cancel_decal_conversion with jsonPath and surfaces errors', async () => {
+    invoke.mockResolvedValueOnce(null);
+    const ok = await cancelDecalConversion('/tmp/a.json');
+    expect(invoke.mock.calls.length).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('cancel_decal_conversion', {
+      jsonPath: '/tmp/a.json',
+    });
+    expect(ok).toEqual({ ok: true, data: null });
+
+    invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
+    const failed = await cancelDecalConversion('/tmp/a.json');
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error).toContain('decal conversion: registry error');
     }
   });
 });

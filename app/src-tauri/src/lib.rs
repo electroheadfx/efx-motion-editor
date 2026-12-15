@@ -962,6 +962,7 @@ pub fn run() {
             image::image_get_info,
             image::import_images,
             decal_conversion::convert_decal_pack,
+            decal_conversion::cancel_decal_conversion,
             physic_paint_cache_commands::resolve_physic_paint_cache_root,
             physic_paint_cache_commands::publish_physic_paint_cache_generation,
             physic_paint_cache_commands::settle_physic_paint_cache_generation,
