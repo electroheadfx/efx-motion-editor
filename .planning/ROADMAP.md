@@ -154,7 +154,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
   4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans:** 7/7 plans executed
+**Plans:** 10 plans (7 executed, 3 gap-closure)
 **Wave 1**
 - [x] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
 
@@ -165,10 +165,15 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 65-06-PLAN.md — Reference hydration fallback, picker Diffuse tile/JSON routing, projectStore manifest emit/hydrate
+- [ ] 65-08-PLAN.md — Rust decal rollback restores pre-existing outputs and the originals preflight fails closed on duplicate basenames
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 65-03-PLAN.md — Reference picker hardening, inline progress bar/cancel, Diffuse auto-select, listing/JSON/source-facts contract
 - [x] 65-04-PLAN.md — Reopen loads decal refs, manifest resolver order, missing state, integrity pins
+- [ ] 65-10-PLAN.md — Queued-pack cancel stops the bridge loop with pending cancels and decal requests drop the 15 s timeout
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 65-09-PLAN.md — Render-stable picker conversion cancel across the refresh window and styled inline progressbar
 
 **Design questions open for discuss (§5)**: q6 converted image home (library asset name, thumbnail, re-runnable) · q7 modal/picker UX for importing a decal pack.
 
