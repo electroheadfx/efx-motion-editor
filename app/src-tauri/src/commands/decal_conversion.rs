@@ -96,8 +96,8 @@ fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str, batch: Op
     if let Some((flag, owner)) = registry.active.get(json_path) {
         if batch.is_none() || *owner == batch {
             flag.store(true, Ordering::SeqCst);
+            return;
         }
-        return;
     }
     if let Some(id) = batch {
         if registry
@@ -548,6 +548,35 @@ mod tests {
             !registry.pending.contains_key("/tmp/queued.json"),
             "finishing the owning batch clears its pending entry"
         );
+    }
+
+    #[test]
+    fn cancel_for_a_queued_batch_path_active_under_another_batch_records_pending() {
+        let mut registry = DecalCancelRegistry::default();
+        let first = register_batch(&mut registry, &["/tmp/queued.json".to_string()]);
+        let second = register_batch(&mut registry, &["/tmp/queued.json".to_string()]);
+        let flag = begin_conversion(&mut registry, "/tmp/queued.json", "/tmp/pack-q", Some(first))
+            .unwrap()
+            .unwrap();
+        request_cancel(&mut registry, "/tmp/queued.json", Some(second));
+        assert!(
+            !flag.load(Ordering::SeqCst),
+            "another batch's cancel must not flag the active conversion"
+        );
+        assert_eq!(
+            registry.pending.get("/tmp/queued.json"),
+            Some(&second),
+            "the cancel falls through to a pending entry for its own batch"
+        );
+        finish_conversion(&mut registry, "/tmp/queued.json", &flag);
+        assert!(
+            begin_conversion(&mut registry, "/tmp/queued.json", "/tmp/pack-q", Some(second))
+                .expect("a pending cancel is consumed as Ok(None)")
+                .is_none(),
+            "the queued batch starts cancelled once the active batch finishes"
+        );
+        assert!(!registry.pending.contains_key("/tmp/queued.json"));
+        assert!(registry.active.is_empty());
     }
 
     #[test]
