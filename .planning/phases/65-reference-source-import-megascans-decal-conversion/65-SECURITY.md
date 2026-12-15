@@ -38,11 +38,11 @@ created: "2026-12-15"
 
 ## Threat Register
 
-Executed register: 7 plans (65-01…65-07), 34 rows — 27 numbered `T-65-xx` rows (3 high, 15 medium, 9 low — all `mitigate`) plus `T-65-SC` ×7. Verified at ASVS level 1 against the implementation; every row CLOSED.
+Executed register: 10 plans (65-01…65-10), 45 rows — 35 numbered `T-65-xx` rows (8 high, 17 medium, 10 low — all `mitigate`) plus `T-65-SC` ×10. Verified at ASVS level 1 against the implementation; every row CLOSED.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 |-----------|----------|-----------|----------|-------------|------------|--------|
-| T-65-SC ×7 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` | closed |
+| T-65-SC ×10 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` | closed |
 | T-65-01 | Tampering | `services/decal_conversion.rs` pack JSON parser | medium | mitigate | Strict typed parse: six roles once each + bump-or-displacement, rejects `..`/absolute uri segments, `contentLength` checks (11 hits), resolves only under the JSON parent; names role+path in the error and writes nothing on failure | closed |
 | T-65-02 | Tampering | `lib.rs` `mime_for_efxasset_path` | low | mitigate | `lib.rs:483-490` explicit `webp => Some("image/webp")` arm; pinned by the MIME test | closed |
 | T-65-04 | Tampering | dual-language manifest model | medium | mitigate | `types/project.ts:280-328` + `models/project.rs` declare `MceDecalSet`/`MceDecalMaps`/`MceDecalMapEntry`/`MceLibraryImageRef` with identical snake_case keys; `mceFieldContract.test.ts` pins (no ALLOWED_ONE_LANGUAGE addition) | closed |
@@ -70,6 +70,14 @@ Executed register: 7 plans (65-01…65-07), 34 rows — 27 numbered `T-65-xx` ro
 | T-65-26 | Tampering | manifest `decal_sets` emit and hydrate | medium | mitigate | `imageStore.ts:196-217` `loadFromMceDecalSets` validates via `readMceDecalSets` before any write, `toMceDecalSets` emits fresh copies; `projectStore.ts:461` emits; `updateProjectPaths` leaves decal paths untouched | closed |
 | T-65-27 | Tampering | `mceDecalSets.ts` reader | high | mitigate | Fail-closed reader checks exact key sets at every level, absolute paths, non-empty `color_space`, positive integer dimensions; every failure throws a named error naming label + key/path | closed |
 | T-65-28 | Tampering | dual-language manifest model | medium | mitigate | `models/project.rs:41` + `types/project.ts:34` `decal_sets` with serde default/skip; `mceFieldContract.test.ts:430` pins; round-trip test proves absolute paths byte-equal | closed |
+| T-65-29 | Tampering | `services/decal_conversion.rs` staged output finalize and rollback | high | mitigate | `StagedOutput.backup_path` (:419) + `restore_backup` (:469); finalize moves an existing destination to a dot-prefixed uuid `.bak` sibling (:525-532); rollback restores every backup (:579-580); backups deleted only after originals move; byte-identical restore tests | closed |
+| T-65-30 | Tampering | `services/decal_conversion.rs` originals preflight and move rollback | high | mitigate | `preflight_originals_move` fails closed on duplicate basenames and existing destinations before any write; `move_file` refuses an existing destination; `move_originals` restores moved pairs in reverse and never deletes a pre-existing file | closed |
+| T-65-31 | Tampering | `BackgroundAssetPickerView.tsx` conversion run holder and cancel branch | high | mitigate | `ConversionRun` held in `useRef` (:144) survives re-renders; `cancel()` flags the run, unsubscribes, clears importing, bumps `importAttemptRef` (:223); c11 re-render cancel test | closed |
+| T-65-32 | Tampering | `BackgroundAssetPickerView.tsx` post-conversion refresh window | medium | mitigate | `conversionInFlight` gate (:98, :209) keeps cancel from re-issuing `cancelDecalImport`; cancelled checks after every await; c12/c13 tests | closed |
+| T-65-33 | Denial of Service | `physicsPaintStudio.css` inline conversion progressbar | low | mitigate | four `.physics-paint-background-picker-progress*` CSS rules (grep count 4) plus the track wrapper in the view; c9 CSS assertions | closed |
+| T-65-34 | Tampering | `physicPaintBridge.ts` importDecals loop and batch clear | high | mitigate | `outcome.error === DECAL_CONVERSION_CANCELLED_ERROR` breaks the loop (:2974); `await clearDecalConversionCancels(paths)` in finally (:2987); bridge tests cover cancel loop and throw | closed |
+| T-65-35 | Tampering | `physicPaintBridge.ts` requestImageImport timeout | high | mitigate | `timeoutMs = kind === 'decal' ? 0 : 15_000` (:3179); timer armed only when `timeoutMs > 0` (:3189-3190); timeout test spies | closed |
+| T-65-36 | Tampering | `commands/decal_conversion.rs` pending-cancel registry and clear command | medium | mitigate | `DecalCancelRegistry` with `pending` HashSet (:14-16); `begin_conversion` consumes a pending cancel once (:24-28); `clear_pending_cancels` removes only named pending paths (:48-50), never active flags; unit tests | closed |
 
 *Status: open · closed · open — below {block_on} threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -104,3 +112,11 @@ No accepted risks.
 - [x] `status: verified` set in frontmatter
 
 **Approval:** verified 2026-12-15
+
+## Security Audit 2026-12-15
+
+| Metric | Count |
+|---|---|
+| Threats found | 45 |
+| Closed | 45 |
+| Open | 0 |
