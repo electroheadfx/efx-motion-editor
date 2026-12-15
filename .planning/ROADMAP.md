@@ -154,7 +154,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
   4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans:** 8/10 plans executed (7 executed, 3 gap-closure)
+**Plans:** 9/10 plans executed (7 executed, 3 gap-closure)
 **Wave 1**
 - [x] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
 
@@ -170,7 +170,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 65-03-PLAN.md — Reference picker hardening, inline progress bar/cancel, Diffuse auto-select, listing/JSON/source-facts contract
 - [x] 65-04-PLAN.md — Reopen loads decal refs, manifest resolver order, missing state, integrity pins
-- [ ] 65-10-PLAN.md — Queued-pack cancel stops the bridge loop with pending cancels and decal requests drop the 15 s timeout
+- [x] 65-10-PLAN.md — Queued-pack cancel stops the bridge loop with pending cancels and decal requests drop the 15 s timeout
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 65-09-PLAN.md — Render-stable picker conversion cancel across the refresh window and styled inline progressbar
@@ -248,7 +248,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Reference Source Import & Megascans Decal Conversion | 8/10 | In Progress | - |
+| 65. Reference Source Import & Megascans Decal Conversion | 9/10 | In Progress | - |
 | 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |

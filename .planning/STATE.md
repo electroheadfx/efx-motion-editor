@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-08-PLAN.md
-last_updated: "2026-12-15T13:19:42.054Z"
+stopped_at: Completed 65-10-PLAN.md
+last_updated: "2026-12-15T13:30:52.515Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 2d613d2bc34a2cc5ca17349ea6ef1308c07ec088
+state_head: bb41a06b019825d8d8884f3aef6bf794ed1e4054
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 10
-  completed_plans: 8
+  completed_plans: 9
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 ## Current Position
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
-Plan: 9 of 10
+Plan: 10 of 10
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -183,6 +183,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P03 | 8min | 3 tasks | 4 files |
 | Phase 65 P04 | 8min | 2 tasks | 8 files |
 | Phase 65 P08 | 7min | 2 tasks | 1 files |
+| Phase 65 P10 | 6min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -631,6 +632,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Disk-reference reopen pin asserts byte-equal decal_sets manifest paths, no image bytes, manifest-alone reopen resolution through resolveReferenceSourceAssetUrls([assetUrl(diffuse)]), updateProjectPaths no-rewrite, plus Rust serde absent-key default, omitted-empty key and byte-equal round-trip (D-10, D-13, PROJ-11).
 - [Phase 65]: StagedOutput.backup_path backs a pre-existing output up to a hidden uuid .bak sibling; cleanup_staged restores backups byte-for-byte and removes only outputs this run renamed, and commit_staged deletes backups only after the originals move succeeds.
 - [Phase 65]: preflight_originals_move fails closed on duplicate destination basenames before any write; move_file refuses existing destinations and move_originals restores already-moved originals in reverse on failure.
+- [Phase 65]: Promoted service CANCELLED_ERROR to pub(crate) with the literal decal conversion cancelled unchanged so the command layer returns it and the TS test pins the Rust source declaration.
+- [Phase 65]: DecalCancelRegistry (active HashMap<String, Arc<AtomicBool>> + pending HashSet<String>) behind OnceLock<Mutex<...>>; pure helpers take &mut registry so tests use a fresh local registry and begin_conversion consumes a pending cancel once (None) without registering a flag.
+- [Phase 65]: clear_decal_conversion_cancels(paths: Vec<String>) registered immediately after cancel_decal_conversion; TS clearDecalConversionCancels invokes with a copied [...paths] array.
+- [Phase 65]: Bridge importDecals breaks the loop on DECAL_CONVERSION_CANCELLED_ERROR without an error entry and awaits clearDecalConversionCancels(paths) in finally (failures ignored); non-cancel failures keep the path-prefixed error and continue.
+- [Phase 65]: requestImageImport arms its 15 s timeout only when timeoutMs > 0 (kind decal = 0) so decal requests resolve from their result event while image requests keep the 15 000 ms deadline and cleanup.
 
 ### Pending Todos
 
@@ -736,8 +742,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T13:19:41.714Z
-Stopped at: Completed 65-08-PLAN.md
+Last session: 2026-12-15T13:30:52.163Z
+Stopped at: Completed 65-10-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
