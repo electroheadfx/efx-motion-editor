@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 27
+open_count: 28
 waived_count: 18
 fixed_count: 92
-total_count: 137
-last_updated: 2026-11-28T10:25:24.557Z
+total_count: 138
+last_updated: 2026-12-15T10:58:56.715Z
 ---
 
 # Broken Windows Ledger
@@ -152,6 +152,7 @@ last_updated: 2026-11-28T10:25:24.557Z
 | 135 | 261126-hgl | unrun-verify | packages/efx-watercolor/src/playground/shaders.ts |  | 261126-hgl Task 2 (occupancy-normalized layer film) intentionally not executed: the RED STOP gate tripped (Pickup-0 Under fringe dip 1.32 < 3/255); the Pickup-100 arm reads 6.89-11.23/255. Re-plan required. | open |  | 2026-11-26T12:12:15.511Z |  |
 | 136 | 261128-fm3 | deviation | packages/efx-watercolor/src/playground/emboss.test.ts |  | Plan pin 'exactly one normalize' in the emboss slice contradicted the shipped block (2 existing normalizes); pinned 'keeps 2, sheen adds none' instead | open |  | 2026-11-28T10:25:24.409Z |  |
 | 137 | 261128-fm3 | deviation | packages/efx-watercolor/src/playground/shaders.ts |  | Deferred-gloss note reworded to avoid the literal banned by the scattering gouache pin | open |  | 2026-11-28T10:25:24.557Z |  |
+| 138 | 65 | deviation | app/src-tauri/src/services/decal_conversion.rs |  | 65-02 uniform-map sips test asserts the retry guard fired and stored bytes equal the method-1 encode instead of an unachievable >= 64-byte encoded length (320x200: method-6 38 B, method-1 44 B; sips accepts). | open |  | 2026-12-15T10:58:56.715Z |  |
 
 ````json
 [
@@ -1863,6 +1864,19 @@ last_updated: 2026-11-28T10:25:24.557Z
     "recorded_at": "2026-11-28T10:25:24.557Z",
     "resolved_at": null,
     "milestone": "v2.2.0"
+  },
+  {
+    "id": 138,
+    "kind": "deviation",
+    "phase": "65",
+    "file": "app/src-tauri/src/services/decal_conversion.rs",
+    "line": null,
+    "description": "65-02 uniform-map sips test asserts the retry guard fired and stored bytes equal the method-1 encode instead of an unachievable >= 64-byte encoded length (320x200: method-6 38 B, method-1 44 B; sips accepts).",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-15T10:58:56.715Z",
+    "resolved_at": null,
+    "milestone": "v2.2.1"
   }
 ]
 ````
