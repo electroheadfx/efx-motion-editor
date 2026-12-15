@@ -184,7 +184,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 - [x] 65-14-PLAN.md — Picker awaits batch registration before converting; Studio wires the registration port
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 65-15-PLAN.md — Batch-id-scoped cancel registry, normalized pack-folder identity, guarded dispatch, abort-safe registration await and encode-progress watchdog
+- [x] 65-15-PLAN.md — Batch-id-scoped cancel registry, normalized pack-folder identity, guarded dispatch, abort-safe registration await and encode-progress watchdog
 
 **Design questions open for discuss (§5)**: q6 converted image home (library asset name, thumbnail, re-runnable) · q7 modal/picker UX for importing a decal pack.
 
@@ -259,7 +259,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Reference Source Import & Megascans Decal Conversion | 14/14 | In Progress | - |
+| 65. Reference Source Import & Megascans Decal Conversion | 15/15 | In Progress | - |
 | 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |

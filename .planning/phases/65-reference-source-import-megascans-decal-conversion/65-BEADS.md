@@ -1,18 +1,21 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 epic: efx-motion-editor-8iq
-open: 29
+open: 32
 closed: 0
-blocking_open: 29
+blocking_open: 32
 diverged: 29
 generated_from: "bd list --parent efx-motion-editor-8iq --all --json -n 0"
-generated_at: 2026-12-15T15:45:46Z
+generated_at: 2026-12-15T16:41:29Z
 ---
 
 # BEADS.md: 65-reference-source-import-megascans-decal-conversion
 
 | Issue | Title | Status | Task Status | Plan Task | Blocked By |
 |-------|-------|--------|-------------|-----------|------------|
+| efx-motion-editor-8iq.32 | 65-15.3 Picker registration-abort guard with batch cleanup; Studio batch-id ports and finally finish | open | incomplete | 65-15 | efx-motion-editor-8iq.31 |
+| efx-motion-editor-8iq.31 | 65-15.2 Batch-id seams, guarded emitTo dispatch, timeout cancel and normalized folder lookup in the TS bridge and wire types | open | incomplete | 65-15 | efx-motion-editor-8iq.30 |
+| efx-motion-editor-8iq.30 | 65-15.1 Batch-scoped cancel registry, normalized pack-folder identity and encode progress milestones in Rust | open | incomplete | 65-15 | efx-motion-editor-8iq.29, efx-motion-editor-8iq.28, efx-motion-editor-8iq.24, efx-motion-editor-8iq.26 |
 | efx-motion-editor-8iq.29 | 65-14.1 Picker awaits batch registration before converting; Studio wires the registration port | open | done | 65-14 | efx-motion-editor-8iq.26 |
 | efx-motion-editor-8iq.28 | 65-13.2 Guard the main-realm import result emit and pin the window fallback | open | done | 65-13 | efx-motion-editor-8iq.27 |
 | efx-motion-editor-8iq.27 | 65-13.1 Progress-driven decal inactivity watchdog in requestImageImport | open | done | 65-13 | efx-motion-editor-8iq.22, efx-motion-editor-8iq.26 |

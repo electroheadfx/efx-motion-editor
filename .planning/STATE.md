@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
-status: executing
-stopped_at: Completed 65-14-PLAN.md
-last_updated: "2026-12-15T16:37:40.791Z"
+status: verifying
+stopped_at: Completed 65-15-PLAN.md
+last_updated: "2026-12-15T16:59:47.115Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 5f994afe9a6a32decdea59ba865e64392c456b32
+state_head: 04c0b5271336b0e7f7d5f2e42ce1b183a5e80f12
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 15
-  completed_plans: 14
+  completed_plans: 15
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 ## Current Position
 
-Phase: 65 (Reference Source Import & Megascans Decal Conversion) — READY TO EXECUTE
-Plan: 14 of 14
-Status: Ready to execute
+Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
+Plan: 15 of 15
+Status: Phase complete — ready for verification
 Last activity: 2026-12-15 — Phase 65 execution started
 
 
@@ -189,6 +189,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P12 | 9min | 2 tasks | 7 files |
 | Phase 65 P13 | 5min | 2 tasks | 2 files |
 | Phase 65 P14 | 3min | 1 tasks | 4 files |
+| Phase 65 P15 | 18min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -663,6 +664,14 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: 65-14: Picker beginDecalConversionBatch is an optional port so existing 65-03 conversion tests without the port keep passing
 - [Phase 65]: 65-14: The picker awaits beginDecalConversionBatch with the json paths after the importDecalPacks availability check and before creating the conversion run; a rejected registration falls into the existing outer catch as error status
 - [Phase 65]: 65-14: PhysicsPaintStudio wires beginDecalConversionBatch to registerDecalConversionBatch and throws new Error(result.error) on non-ok; port placed after importDecalPacks to keep the refreshDecalLibrary source-pin block intact
+- [Phase 65]: DecalCancelRegistry assigns strictly increasing batch ids from 1 and scopes begin_conversion, request_cancel and finish_batch to the owning batch; finish_batch is idempotent and never touches active flags or folder ownership.
+- [Phase 65]: Legacy clear_pending_cancels removes only orphan pending entries whose owning batch is absent, and legacy request_cancel without a batch flags any matching active conversion without recording a pending cancel.
+- [Phase 65]: Pack-folder identity is normalized once in Rust (fs::canonicalize when resolvable, else absolute lexical normalization resolving . and .. and collapsing separators; lowercased only on macOS/Windows) and reused for active_folders, the D-04 existing-set compare, MceDecalSet.folder_path, resolve_decal_pack_folder and the bridge decalFolderMatchKey.
+- [Phase 65]: The bridge importDecals port resolves each pack folder through resolve_decal_pack_folder and matches stored decalSets with decalFolderMatchKey; it never registers or clears a batch in the main realm.
+- [Phase 65]: requestImageImport includes batchId only when defined, resets the decal watchdog only on valid progress for requested paths, sends cancelDecalConversionInBatch(path, batchId) for every requested path on timeout (legacy cancel when no batch), and catches a rejected emitTo by finishing the batch and returning a failed result.
+- [Phase 65]: Progress milestones 15/18 around the diffuse encode, 90/95 around the Height encode and 98 after the finalize loop complete the ladder 0, 10, 15, 18, 20, 35, 50, 65, 80, 90, 95, 98, 100.
+- [Phase 65]: The picker re-checks open.value and importAttemptRef after the openDialog and beginDecalConversionBatch awaits, clears importing and bumps the attempt token on close, finishes a late-resolved batch via finishDecalConversionBatch, stores batchId on ConversionRun and passes it to importDecalPacks and cancelDecalImport.
+- [Phase 65]: PhysicsPaintStudio importDecalPacks wraps requestImageImport(paths, decal, batchId) in try/finally finishing the batch and logging Failed to finish decal conversion batch; the finish port logs non-ok without throwing and cancelDecalImport falls back to legacy cancelDecalConversion when no batch id is present.
 
 ### Pending Todos
 
@@ -768,8 +777,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T15:44:17.782Z
-Stopped at: Completed 65-14-PLAN.md
+Last session: 2026-12-15T16:59:46.688Z
+Stopped at: Completed 65-15-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
