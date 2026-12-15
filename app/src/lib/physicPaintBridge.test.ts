@@ -19,6 +19,9 @@ vi.mock('./webpFrameCodec', () => ({
     return bytes;
   }),
 }));
+
+const convertDecalPackMock = vi.hoisted(() => vi.fn());
+vi.mock('./decalConversion', () => ({ convertDecalPack: convertDecalPackMock }));
 import { defaultTransform, type Layer } from '../types/layer';
 import type { AudioTrack } from '../types/audio';
 import { audioStore } from '../stores/audioStore';
@@ -117,7 +120,12 @@ import { encodeSourceBytesForDocumentSync,
   publishPhysicPaintAudioPlaybackState,
   resetPhysicPaintDocumentSyncFrameState,
   createPhysicPaintImageImportStatePorts,
+  applyPhysicPaintImageImportRequest,
+  applyPhysicPaintImageLibraryRequest,
+  requestImageImport,
 } from './physicPaintBridge';
+import { imageStore, _setImageMarkDirtyCallback } from '../stores/imageStore';
+import type { MceDecalSet, MceLibraryImageRef } from '../types/project';
 // 46-01: runtime state is per-track; tests exercise the document's ACTIVE track.
 const TEST_TRACK_ID = 'track-1';
 
@@ -9547,5 +9555,250 @@ describe('quick 261202-m70 saved brush-response wire', () => {
     expect(source).toContain('installPhysicPaintBrushResponseMutationListener');
     expect(source).toContain('buildBrushResponsesPayload');
     expect(source).toContain('replaceSavedBrushResponses(result.data)');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 65-05 (D-01, D-03, D-10, D-14, D-15, T-65-21/22/23): the decal result crosses
+// the bridge decal branch and the importDecals port into imageStore decal sets
+// and library refs by absolute path.
+// ---------------------------------------------------------------------------
+
+describe('65-05 decal bridge branch, importDecals port and imageStore decal refs', () => {
+  const decalSet: MceDecalSet = {
+    id: 'xflqebws',
+    name: 'Bunker Concrete Damage',
+    folder_path: '/tmp/decal-pack',
+    maps: {
+      diffuse: { path: '/tmp/decal-pack/xflqebws_4K_Diffuse.webp', color_space: 'sRGB' },
+      specular: { path: '/tmp/decal-pack/xflqebws_4K_Specular.webp', color_space: 'sRGB' },
+      gloss: { path: '/tmp/decal-pack/xflqebws_4K_Gloss.webp', color_space: 'Linear' },
+      ao: { path: '/tmp/decal-pack/xflqebws_4K_AO.webp', color_space: 'sRGB' },
+      normal: { path: '/tmp/decal-pack/xflqebws_4K_Normal.webp', color_space: 'Linear' },
+      height: { path: '/tmp/decal-pack/xflqebws_4K_Height.webp', color_space: 'Linear' },
+    },
+    thumbnail_path: '/tmp/decal-pack/xflqebws_4K_Diffuse_thumb.webp',
+    width: 4096,
+    height: 4096,
+  };
+  const decalRef: MceLibraryImageRef = {
+    id: 'xflqebws',
+    original_filename: 'xflqebws_4K_Diffuse.webp',
+    source_path: '/tmp/decal-pack/xflqebws_4K_Diffuse.webp',
+    thumbnail_path: '/tmp/decal-pack/xflqebws_4K_Diffuse_thumb.webp',
+    width: 4096,
+    height: 4096,
+    format: 'webp',
+  };
+
+  beforeEach(() => {
+    imageStore.reset();
+    convertDecalPackMock.mockReset();
+  });
+
+  afterEach(() => {
+    imageStore.reset();
+    _setImageMarkDirtyCallback(() => {});
+  });
+
+  it('LIBRARY: the image branch returns decalRefs from getDecalRefs and defaults to [] when the port is absent', () => {
+    const withRefs = applyPhysicPaintImageLibraryRequest(
+      { operationId: 'op-decal-lib-1' },
+      { getImages: () => [], getProjectDir: () => '/project', getDecalRefs: () => [decalRef] },
+    );
+    expect(withRefs.ok).toBe(true);
+    expect(Array.isArray(withRefs.decalRefs)).toBe(true);
+    expect(withRefs.decalRefs).toEqual([decalRef]);
+    const withoutPort = applyPhysicPaintImageLibraryRequest(
+      { operationId: 'op-decal-lib-2' },
+      { getImages: () => [], getProjectDir: () => '/project' },
+    );
+    expect(withoutPort.decalRefs).toEqual([]);
+  });
+
+  it('IMPORT DECAL HANDLER: missing port, throw and null each answer ok false with a named error', async () => {
+    const importImages = vi.fn(async () => [] as readonly string[]);
+    const missingPort = await applyPhysicPaintImageImportRequest(
+      { operationId: 'op-decal-1', paths: ['/tmp/decal-pack/xflqebws.json'], kind: 'decal' },
+      { getImages: () => [], getProjectDir: () => '/project', importImages },
+    );
+    expect(missingPort.ok).toBe(false);
+    expect(missingPort.error).toBe('Decal import is unavailable');
+    expect(importImages).not.toHaveBeenCalled();
+
+    const thrown = await applyPhysicPaintImageImportRequest(
+      { operationId: 'op-decal-2', paths: ['/tmp/decal-pack/xflqebws.json'], kind: 'decal' },
+      { getImages: () => [], getProjectDir: () => '/project', importImages, importDecals: async () => { throw new Error('boom'); } },
+    );
+    expect(thrown.ok).toBe(false);
+    expect(thrown.error).toBe('Decal import failed: Error: boom');
+
+    const nullResult = await applyPhysicPaintImageImportRequest(
+      { operationId: 'op-decal-3', paths: ['/tmp/decal-pack/xflqebws.json'], kind: 'decal' },
+      { getImages: () => [], getProjectDir: () => '/project', importImages, importDecals: async () => null },
+    );
+    expect(nullResult.ok).toBe(false);
+    expect(nullResult.error).toBe('Decal import failed');
+  });
+
+  it('IMPORT DECAL HANDLER: success returns decalRefs and preserves per-file errors verbatim even when decalRefs is empty', async () => {
+    const paths = ['/tmp/decal-pack/xflqebws.json'];
+    const importDecals = vi.fn(async () => ({ refs: [decalRef], errors: [] as readonly string[] }));
+    const state = {
+      getImages: () => [],
+      getProjectDir: () => '/project',
+      importImages: vi.fn(async () => [] as readonly string[]),
+      importDecals,
+    };
+    const ok = await applyPhysicPaintImageImportRequest({ operationId: 'op-decal-4', paths, kind: 'decal' }, state);
+    expect(ok.ok).toBe(true);
+    expect(ok.images).toEqual([]);
+    expect(ok.errors).toEqual([]);
+    expect(Array.isArray(ok.decalRefs)).toBe(true);
+    expect(ok.decalRefs).toEqual([decalRef]);
+    expect(importDecals).toHaveBeenCalledWith(paths);
+
+    const failedErrors = ['/tmp/decal-pack/bad.json: decal pack: missing map basecolor'];
+    const emptyRefs = await applyPhysicPaintImageImportRequest(
+      { operationId: 'op-decal-5', paths: ['/tmp/decal-pack/bad.json'], kind: 'decal' },
+      { ...state, importDecals: async () => ({ refs: [], errors: failedErrors }) },
+    );
+    expect(emptyRefs.ok).toBe(true);
+    expect(emptyRefs.decalRefs).toEqual([]);
+    expect(emptyRefs.errors).toEqual(failedErrors);
+  });
+
+  it('IMPORT DECALS PORT: rejects non-json paths, resolves original_quixel_files folders, passes the existing set and adds each converted set', async () => {
+    const ports = createPhysicPaintImageImportStatePorts();
+    expect(typeof ports.importDecals).toBe('function');
+
+    const rejected = await ports.importDecals!(['/tmp/decal-pack/readme.txt']);
+    expect(rejected).not.toBeNull();
+    expect(rejected!.errors).toEqual(['/tmp/decal-pack/readme.txt: not a .json decal pack']);
+    expect(convertDecalPackMock).not.toHaveBeenCalled();
+
+    convertDecalPackMock.mockResolvedValueOnce({ ok: true, data: { converted: true, decal_set: decalSet } });
+    const converted = await ports.importDecals!(['/tmp/decal-pack/xflqebws.json']);
+    expect(converted!.errors).toEqual([]);
+    expect(converted!.refs).toEqual([decalRef]);
+    expect(convertDecalPackMock).toHaveBeenLastCalledWith('/tmp/decal-pack/xflqebws.json', null);
+    expect(imageStore.decalSets.value.map((set) => set.id)).toEqual([decalSet.id]);
+
+    convertDecalPackMock.mockResolvedValueOnce({ ok: true, data: { converted: false, decal_set: decalSet } });
+    const repick = await ports.importDecals!(['/tmp/decal-pack/original_quixel_files/xflqebws.json']);
+    expect(convertDecalPackMock).toHaveBeenLastCalledWith('/tmp/decal-pack/original_quixel_files/xflqebws.json', decalSet);
+    expect(repick!.refs).toEqual([decalRef]);
+    expect(imageStore.decalSets.value).toHaveLength(1);
+
+    convertDecalPackMock.mockResolvedValueOnce({ ok: false, error: 'decal pack: missing map basecolor' });
+    const failed = await ports.importDecals!(['/tmp/decal-pack/bad.json']);
+    expect(failed!.refs).toEqual([]);
+    expect(failed!.errors).toEqual(['/tmp/decal-pack/bad.json: decal pack: missing map basecolor']);
+
+    convertDecalPackMock.mockRejectedValueOnce(new Error('ipc down'));
+    const thrown = await ports.importDecals!(['/tmp/decal-pack/xflqebws.json']);
+    expect(thrown).toBeNull();
+  });
+
+  it('REQUEST IMPORT: requestImageImport forwards kind decal and defaults to image', async () => {
+    const emitTo = vi.fn(async (..._args: unknown[]) => undefined);
+    let handler: ((event: { payload: unknown }) => void) | undefined;
+    const unlisten = vi.fn();
+    vi.doMock('@tauri-apps/api/event', () => ({
+      emitTo,
+      listen: vi.fn(async (_event: string, cb: (event: { payload: unknown }) => void) => {
+        handler = cb;
+        return unlisten;
+      }),
+    }));
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    try {
+      const pending = requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal');
+      await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(1); });
+      expect(emitTo.mock.calls[0][0]).toBe('main');
+      expect(emitTo.mock.calls[0][1]).toBe('physic-paint:image-import-request');
+      const payload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string; paths: string[] };
+      expect(payload.kind).toBe('decal');
+      expect(payload.paths).toEqual(['/tmp/decal-pack/xflqebws.json']);
+      handler?.({ payload: { operationId: payload.operationId, ok: true, images: [], errors: [], decalRefs: [decalRef] } });
+      const result = await pending;
+      expect(result.ok).toBe(true);
+      expect(result.decalRefs).toEqual([decalRef]);
+
+      const pendingImage = requestImageImport(['/tmp/shot.png']);
+      await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(2); });
+      const imagePayload = emitTo.mock.calls[1][2] as { operationId: string; kind?: string };
+      expect(imagePayload.kind).toBe('image');
+      handler?.({ payload: { operationId: imagePayload.operationId, ok: true, images: [], errors: [] } });
+      await pendingImage;
+    } finally {
+      vi.doUnmock('@tauri-apps/api/event');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('IMAGE STORE: addDecalSet is idempotent by id and marks dirty; toMceLibraryDecalRefs maps the Diffuse path', () => {
+    expect(typeof imageStore.addDecalSet).toBe('function');
+    expect(typeof imageStore.toMceLibraryDecalRefs).toBe('function');
+    let dirty = 0;
+    _setImageMarkDirtyCallback(() => { dirty += 1; });
+    imageStore.addDecalSet(decalSet);
+    imageStore.addDecalSet(decalSet);
+    expect(imageStore.decalSets.value.map((set) => set.id)).toEqual([decalSet.id]);
+    expect(dirty).toBe(1);
+    expect(imageStore.libraryDecalRefs.value).toEqual([decalRef]);
+    expect(imageStore.toMceLibraryDecalRefs()).toEqual([decalRef]);
+  });
+
+  it('IMAGE STORE: loadFromLibraryDecalRefs validates every entry before writing and throws a named error on a malformed ref', () => {
+    expect(typeof imageStore.loadFromLibraryDecalRefs).toBe('function');
+    imageStore.addDecalSet(decalSet);
+    const before = imageStore.libraryDecalRefs.value;
+    expect(() => imageStore.loadFromLibraryDecalRefs([decalRef, { ...decalRef, width: 0 }])).toThrow('libraryDecalRefs[1]: invalid decal library ref');
+    expect(imageStore.libraryDecalRefs.value).toBe(before);
+    const loaded = { ...decalRef, id: 'loaded-decal-ref' };
+    imageStore.loadFromLibraryDecalRefs([loaded]);
+    expect(imageStore.libraryDecalRefs.value).toEqual([loaded]);
+  });
+
+  it('IMAGE STORE: getById resolves a decal ref and decal set to a synthetic ImportedImage and prefers an image match', () => {
+    expect(typeof imageStore.addDecalSet).toBe('function');
+    imageStore.addDecalSet(decalSet);
+    const synthetic = {
+      id: decalSet.id,
+      original_path: 'xflqebws_4K_Diffuse.webp',
+      project_path: '/tmp/decal-pack/xflqebws_4K_Diffuse.webp',
+      thumbnail_path: '/tmp/decal-pack/xflqebws_4K_Diffuse_thumb.webp',
+      width: 4096,
+      height: 4096,
+      format: 'webp',
+    };
+    expect(imageStore.getById(decalSet.id)).toEqual(synthetic);
+    imageStore.libraryDecalRefs.value = [];
+    expect(imageStore.getById(decalSet.id)).toEqual(synthetic);
+    const imageRow = {
+      id: decalSet.id,
+      original_path: 'shot.png',
+      project_path: '/project/images/shot.png',
+      thumbnail_path: '/project/images/.thumbs/shot.png',
+      width: 10,
+      height: 20,
+      format: 'png',
+    };
+    imageStore.images.value = [imageRow];
+    expect(imageStore.getById(decalSet.id)).toEqual(imageRow);
+  });
+
+  it('IMAGE STORE: reset clears decalSets and libraryDecalRefs', () => {
+    expect(imageStore.decalSets).toBeDefined();
+    expect(imageStore.libraryDecalRefs).toBeDefined();
+    imageStore.reset();
+    imageStore.addDecalSet(decalSet);
+    imageStore.loadFromLibraryDecalRefs([decalRef]);
+    expect(imageStore.decalSets.value).toHaveLength(1);
+    expect(imageStore.libraryDecalRefs.value).toHaveLength(1);
+    imageStore.reset();
+    expect(imageStore.decalSets.value).toEqual([]);
+    expect(imageStore.libraryDecalRefs.value).toEqual([]);
   });
 });

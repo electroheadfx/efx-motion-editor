@@ -113,7 +113,7 @@ describe('image-library bridge pair (49-04, Task 1)', () => {
       { operationId: 'op-1' },
       { getImages: () => sampleImages, getProjectDir: () => '/project/dir' },
     );
-    expect(result).toEqual({ operationId: 'op-1', ok: true, images: sampleImages, projectDir: '/project/dir' });
+    expect(result).toEqual({ operationId: 'op-1', ok: true, images: sampleImages, projectDir: '/project/dir', decalRefs: [] });
     // The result is the exact event payload the consumer correlates on.
     expect(result.operationId).toBe('op-1');
   });
