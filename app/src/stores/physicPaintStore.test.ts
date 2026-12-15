@@ -11,7 +11,7 @@ import {
   parsePhysicPaintRotoPhysicalDocument,
 } from '../components/physic-paint/roto/physicsPaintRotoPhysicalModel';
 import * as physicPaintStoreModule from './physicPaintStore';
-import { physicPaintRotoPhysicalOperationLeaseVersion, physicPaintStore, physicPaintVersion, resolveContentToken, _setPhysicPaintMarkDirtyCallback, registerRotoAlphaCanvasFrame, hasRotoAlphaCanvasFrame, renderBlendedRotoInterpolationFrame, _setPhysicPaintCompositorSizeProvider, _setPhysicPaintPackageDirProvider, getFrameMediaVerdict, hasFrameMediaBytes, installFrameMediaBytes, registerBackgroundSourceImage, registerReferenceSourceImage, hydrateBackgroundSourceImages, hydrateReferenceSourceImages, prefetchNeighborFrames } from './physicPaintStore';
+import { physicPaintRotoPhysicalOperationLeaseVersion, physicPaintStore, physicPaintVersion, resolveContentToken, _setPhysicPaintMarkDirtyCallback, registerRotoAlphaCanvasFrame, hasRotoAlphaCanvasFrame, renderBlendedRotoInterpolationFrame, _setPhysicPaintCompositorSizeProvider, _setPhysicPaintPackageDirProvider, getFrameMediaVerdict, hasFrameMediaBytes, installFrameMediaBytes, registerBackgroundSourceImage, registerReferenceSourceImage, hydrateBackgroundSourceImages, hydrateReferenceSourceImages, hydrateReferenceSourceImagesFromLibrary, prefetchNeighborFrames } from './physicPaintStore';
 import { buildEfxPaintDocumentRevision } from '../efx-paint/document/efxPaintDocumentRevision';
 import { getDocument as getEfxPaintDocument, registerDocument, reset as resetEfxPaintStore, setBackgroundFallback, setActiveTrackId, setTrackVisible, setPhotoReferenceSource } from './efxPaintStore';
 import { imageStore } from './imageStore';
@@ -2991,6 +2991,162 @@ describe('physicPaintStore', () => {
       expect(record).not.toBeNull();
       expect(record!.missing).toEqual([]);
     });
+    });
+
+    describe('65-06 reference hydration: fallback decalRefs (D-15)', () => {
+      const sourcePath = '/decal-library/Ground02/maps/Ground02_diffuse.webp';
+      const decalSet = {
+        id: 'decal-ground02',
+        name: 'Ground02',
+        folder_path: '/decal-library/Ground02',
+        maps: {
+          diffuse: { path: sourcePath, color_space: 'sRGB' },
+          specular: { path: '/decal-library/Ground02/maps/Ground02_specular.webp', color_space: 'Linear' },
+          gloss: { path: '/decal-library/Ground02/maps/Ground02_gloss.webp', color_space: 'Linear' },
+          ao: { path: '/decal-library/Ground02/maps/Ground02_ao.webp', color_space: 'Linear' },
+          normal: { path: '/decal-library/Ground02/maps/Ground02_normal.webp', color_space: 'Linear' },
+          height: { path: '/decal-library/Ground02/maps/Ground02_height.webp', color_space: 'Linear' },
+        },
+        thumbnail_path: '/decal-library/Ground02/maps/Ground02_thumbnail.webp',
+        width: 2048,
+        height: 2048,
+      };
+      const decalRef = {
+        id: decalSet.id,
+        original_filename: 'Ground02_diffuse.webp',
+        source_path: sourcePath,
+        thumbnail_path: decalSet.thumbnail_path,
+        width: decalSet.width,
+        height: decalSet.height,
+        format: 'webp',
+      };
+
+      afterEach(() => {
+        imageStore.reset();
+      });
+
+      /**
+       * Mirrors the production `_decodeEfxAssetBytes` contract: the `<img>`
+       * loads the URL and rasterizes into a canvas whose `log()` seeds the
+       * mocked `encodeCanvasAsWebp`. Returns the requested src list so the
+       * candidate URL ORDER is observable.
+       */
+      function installDecodeStubs(): { requestedSrcs: string[] } {
+        const requestedSrcs: string[] = [];
+        class HydrationTestImage {
+          onload: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          crossOrigin = '';
+          naturalWidth = 4;
+          naturalHeight = 3;
+          private currentSrc = '';
+          remove(): void {}
+          set src(value: string) {
+            this.currentSrc = value;
+            requestedSrcs.push(value);
+            queueMicrotask(() => { this.onload?.(); });
+          }
+          get src(): string { return this.currentSrc; }
+        }
+        vi.stubGlobal('Image', HydrationTestImage);
+        vi.stubGlobal('document', {
+          createElement: (tag: string) => {
+            if (tag === 'canvas') return new FlatTestCanvas([]);
+            return { style: {}, remove(): void {}, appendChild(): void {} };
+          },
+          body: { appendChild(): void {} },
+        });
+        return { requestedSrcs };
+      }
+
+      function decodedBytesFor(url: string): Uint8Array {
+        const seed = `draw(${url},1,source-over)`;
+        const bytes = new Uint8Array(32 + seed.length);
+        bytes.set([0x52, 0x49, 0x46, 0x46], 0);
+        bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+        bytes.set([0x56, 0x50, 0x38, 0x4c], 12);
+        for (let index = 0; index < seed.length; index += 1) bytes[32 + index] = seed.charCodeAt(index) & 0xff;
+        return bytes;
+      }
+
+      it('FALLBACK DECAL LEG: a decal ref supplied only through fallback.decalRefs resolves its absolute source_path and registers bytes', async () => {
+        imageStore.reset();
+        registerDocument(flatDocument([]));
+        setPhotoReferenceSource(FLAT_LAYER, ['decal-ground02']);
+        const { requestedSrcs } = installDecodeStubs();
+
+        const result = await hydrateReferenceSourceImagesFromLibrary(getEfxPaintDocument(FLAT_LAYER)!, {
+          images: [{
+            id: 'decal-ground02',
+            original_filename: 'decal-ground02.png',
+            relative_path: 'images/decal-ground02.png',
+            thumbnail_relative_path: 'images/.thumbs/decal-ground02.png',
+            width: 10,
+            height: 10,
+            format: 'png',
+          }],
+          projectDir: '/projects/fallback',
+          decalRefs: [decalRef],
+        });
+
+        expect(result.registered.join('|')).toBe('decal-ground02');
+        expect(result.missing.length).toBe(0);
+        expect(result).toEqual({ registered: ['decal-ground02'], missing: [] });
+        // The decal source_path leg comes BEFORE the fallback image path join.
+        expect(requestedSrcs.join('|')).toBe(assetUrl(sourcePath));
+        expect(requestedSrcs).toEqual([assetUrl(sourcePath)]);
+        const verdict = physicPaintStore.getReferenceSourceFrameVerdict(FLAT_LAYER, 0);
+        expect(verdict?.ref).toBe('decal-ground02');
+        expect(verdict?.clamped).toBe(false);
+        expect(buildFrameBytesToken(verdict!.bytes)).toBe(buildFrameBytesToken(decodedBytesFor(assetUrl(sourcePath))));
+        expect(verdict).toEqual({
+          ref: 'decal-ground02',
+          bytes: decodedBytesFor(assetUrl(sourcePath)),
+          clamped: false,
+        });
+      });
+
+      it('IMAGE STORE LEG: the getById synthetic record supplies source_path as project_path and original_filename as original_path, resolved first', async () => {
+        imageStore.reset();
+        imageStore.addDecalSet(decalSet);
+        const synthetic = imageStore.getById('decal-ground02');
+        expect(synthetic).toBeDefined();
+        expect(synthetic!.project_path).toBe(sourcePath);
+        expect(synthetic!.original_path).toBe('Ground02_diffuse.webp');
+        expect(synthetic!.thumbnail_path).toBe(decalSet.thumbnail_path);
+
+        registerDocument(flatDocument([]));
+        setPhotoReferenceSource(FLAT_LAYER, ['decal-ground02']);
+        const { requestedSrcs } = installDecodeStubs();
+        const storeSourceOverride = '/decal-library/StoreOverride_diffuse.webp';
+        imageStore.reset();
+        imageStore.addDecalSet({
+          ...decalSet,
+          maps: { ...decalSet.maps, diffuse: { path: storeSourceOverride, color_space: 'sRGB' } },
+        });
+
+        const result = await hydrateReferenceSourceImagesFromLibrary(getEfxPaintDocument(FLAT_LAYER)!, {
+          images: [],
+          projectDir: '/projects/fallback',
+          decalRefs: [decalRef],
+        });
+
+        expect(result.registered.join('|')).toBe('decal-ground02');
+        expect(result.missing.length).toBe(0);
+        expect(result).toEqual({ registered: ['decal-ground02'], missing: [] });
+        // The imageStore lookup wins over the fallback decalRef's source_path.
+        expect(requestedSrcs.join('|')).toBe(assetUrl(storeSourceOverride));
+        expect(requestedSrcs).toEqual([assetUrl(storeSourceOverride)]);
+        const verdict = physicPaintStore.getReferenceSourceFrameVerdict(FLAT_LAYER, 0);
+        expect(verdict?.ref).toBe('decal-ground02');
+        expect(verdict?.clamped).toBe(false);
+        expect(buildFrameBytesToken(verdict!.bytes)).toBe(buildFrameBytesToken(decodedBytesFor(assetUrl(storeSourceOverride))));
+        expect(verdict).toEqual({
+          ref: 'decal-ground02',
+          bytes: decodedBytesFor(assetUrl(storeSourceOverride)),
+          clamped: false,
+        });
+      });
     });
 
     // 52.1-04 (D-10): neighbor prewarm — decode the adjacent frames (N+1, N+2,
