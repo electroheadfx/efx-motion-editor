@@ -3,6 +3,30 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
+  - id: WR-14
+    severity: warning
+    disposition: open
+    title: "`request_cancel` early return drops a batch-scoped pending cancel when the path is active under another batch"
+  - id: WR-15
+    severity: warning
+    disposition: open
+    title: "Platform-based case folding collapses distinct folders on case-sensitive macOS/Windows volumes"
+  - id: WR-16
+    severity: warning
+    disposition: open
+    title: "WR-10 picker abort guard does not cover the post-import/refresh awaits"
+  - id: WR-17
+    severity: warning
+    disposition: open
+    title: "`folder_path` is normalized but persisted map and thumbnail paths keep the raw `pack_folder`"
+  - id: IN-11
+    severity: info
+    disposition: open
+    title: "Dead `clear_decal_conversion_cancels` machinery and stale doc comment"
+  - id: IN-12
+    severity: info
+    disposition: open
+    title: "Duplicate `finishDecalConversionBatch` on the emit-rejection path"
   - id: CR-08
     severity: critical
     disposition: open
@@ -127,25 +151,31 @@ findings:
     severity: info
     disposition: open
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
-open: 31
-total: 31
-recorded: 2026-12-15T16:00:47.947Z
+open: 37
+total: 37
+recorded: 2026-12-15T17:12:06.659Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-08 | critical | open | - |
-| WR-10 | warning | open | - |
-| WR-11 | warning | open | - |
-| WR-12 | warning | open | - |
-| WR-13 | warning | open | - |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
-| IN-08 | info | open | - |
-| IN-09 | info | open | - |
-| IN-10 | info | open | - |
+| WR-14 | warning | open | - |
+| WR-15 | warning | open | - |
+| WR-16 | warning | open | - |
+| WR-17 | warning | open | - |
+| IN-11 | info | open | - |
+| IN-12 | info | open | - |
+| CR-08 | critical | open | - (not in the current review) |
+| WR-10 | warning | open | - (not in the current review) |
+| WR-11 | warning | open | - (not in the current review) |
+| WR-12 | warning | open | - (not in the current review) |
+| WR-13 | warning | open | - (not in the current review) |
+| IN-06 | info | open | - (not in the current review) |
+| IN-07 | info | open | - (not in the current review) |
+| IN-08 | info | open | - (not in the current review) |
+| IN-09 | info | open | - (not in the current review) |
+| IN-10 | info | open | - (not in the current review) |
 | CR-06 | critical | open | - (not in the current review) |
 | CR-07 | critical | open | - (not in the current review) |
 | WR-06 | warning | open | - (not in the current review) |
