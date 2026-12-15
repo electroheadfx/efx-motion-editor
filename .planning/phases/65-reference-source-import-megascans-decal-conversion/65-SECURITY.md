@@ -38,11 +38,11 @@ created: "2026-12-15"
 
 ## Threat Register
 
-Executed register: 10 plans (65-01…65-10), 45 rows — 35 numbered `T-65-xx` rows (8 high, 17 medium, 10 low — all `mitigate`) plus `T-65-SC` ×10. Verified at ASVS level 1 against the implementation; every row CLOSED.
+Executed register: 14 plans (65-01…65-14), 57 rows — 43 numbered `T-65-xx` rows (11 high, 22 medium, 10 low — all `mitigate`) plus `T-65-SC` ×14. Verified at ASVS level 1 against the implementation; every row CLOSED.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 |-----------|----------|-----------|----------|-------------|------------|--------|
-| T-65-SC ×10 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` | closed |
+| T-65-SC ×14 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` | closed |
 | T-65-01 | Tampering | `services/decal_conversion.rs` pack JSON parser | medium | mitigate | Strict typed parse: six roles once each + bump-or-displacement, rejects `..`/absolute uri segments, `contentLength` checks (11 hits), resolves only under the JSON parent; names role+path in the error and writes nothing on failure | closed |
 | T-65-02 | Tampering | `lib.rs` `mime_for_efxasset_path` | low | mitigate | `lib.rs:483-490` explicit `webp => Some("image/webp")` arm; pinned by the MIME test | closed |
 | T-65-04 | Tampering | dual-language manifest model | medium | mitigate | `types/project.ts:280-328` + `models/project.rs` declare `MceDecalSet`/`MceDecalMaps`/`MceDecalMapEntry`/`MceLibraryImageRef` with identical snake_case keys; `mceFieldContract.test.ts` pins (no ALLOWED_ONE_LANGUAGE addition) | closed |
@@ -78,6 +78,14 @@ Executed register: 10 plans (65-01…65-10), 45 rows — 35 numbered `T-65-xx` r
 | T-65-34 | Tampering | `physicPaintBridge.ts` importDecals loop and batch clear | high | mitigate | `outcome.error === DECAL_CONVERSION_CANCELLED_ERROR` breaks the loop (:2974); `await clearDecalConversionCancels(paths)` in finally (:2987); bridge tests cover cancel loop and throw | closed |
 | T-65-35 | Tampering | `physicPaintBridge.ts` requestImageImport timeout | high | mitigate | `timeoutMs = kind === 'decal' ? 0 : 15_000` (:3179); timer armed only when `timeoutMs > 0` (:3189-3190); timeout test spies | closed |
 | T-65-36 | Tampering | `commands/decal_conversion.rs` pending-cancel registry and clear command | medium | mitigate | `DecalCancelRegistry` with `pending` HashSet (:14-16); `begin_conversion` consumes a pending cancel once (:24-28); `clear_pending_cancels` removes only named pending paths (:48-50), never active flags; unit tests | closed |
+| T-65-37 | Tampering | `services/decal_conversion.rs` post-finalize cancel boundary (`complete_after_finalize`, `move_originals`, `commit_staged`) | high | mitigate | `is_cancelled` re-checks in `move_originals_with` (:718, :744) restore moved pairs in reverse; `complete_after_finalize_with` re-checks cancel (:780, :801) and rolls back outputs and originals before `commit_staged`; commit is the durable point after which cancel is no longer accepted; cancel-boundary tests (:2253, :2667, :2887) | closed |
+| T-65-38 | Tampering | `services/decal_conversion.rs` `move_file`, `commit_staged`, `preflight_originals_move` | medium | mitigate | `copy_file_with_cleanup` removes a partial destination on failure (:612-620); `commit_staged` retries backup removal once and returns leftovers (:596-603); `preflight_originals_move` compares basenames lowercased (:680-682); tests inject a failing copy, a directory-blocked backup removal and a case-only duplicate (:2521) | closed |
+| T-65-39 | Tampering | `commands/decal_conversion.rs` batch registration and pending-cancel set | high | mitigate | `register_decal_conversion_batch` records `batch_paths` (:29); pending cancels only for registered paths (:77-78); `clear_pending_cancels` removes named paths from `pending` and `batch_paths` (:84-87); bridge registers before the loop and clears in finally; tests | closed |
+| T-65-40 | Tampering | `commands/decal_conversion.rs` begin/finish exclusivity | high | mitigate | `begin_conversion` refuses an active json path or an active pack folder key with a named error (:47-49); `finish_conversion` removes only the pointer-equal flag and its folder entry (:63-70); folder key from `pack_folder_key` (:108) | closed |
+| T-65-41 | Tampering | `lib/decalConversion.ts` and `lib/physicPaintBridge.ts` batch registration seam | medium | mitigate | `registerDecalConversionBatch` invokes the registered command with a copied array (`decalConversion.ts:105`); bridge awaits registration before the first conversion (:2965) and fails closed on non-ok; dead catch removed; tests assert order, copied args and error path | closed |
+| T-65-42 | Tampering | `lib/physicPaintBridge.ts` decal inactivity watchdog in `requestImageImport` | medium | mitigate | `DECAL_IMPORT_PROGRESS_WATCHDOG_MS = 60_000` (:3181) armed at request start (:3204) and reset only on progress passing `isDecalConversionProgress` whose `jsonPath` is in the requested paths (:3210); expiry resolves failed `Decal conversion timed out` (:3205); finally clears timer and unlistens (:3225); image 15s timeout unchanged (:3216) | closed |
+| T-65-43 | Denial of Service | `lib/physicPaintBridge.ts` `emitResult` in `installPhysicPaintImageImportListener` | medium | mitigate | awaited `emitTo` wrapped in try/catch that logs and continues (:3236-3241) to the window `CustomEvent` fallback (:3245); test rejects `emitTo` and asserts no throw and dispatched fallback | closed |
+| T-65-44 | Tampering | `BackgroundAssetPickerView.tsx` and `PhysicsPaintStudio.tsx` batch registration port | medium | mitigate | picker awaits the optional `beginDecalConversionBatch` port with the json paths before creating the conversion run (:268), setting converting status or calling `importDecalPacks`; Studio's port awaits `registerDecalConversionBatch` and throws the result error on non-ok (:12292-12293); tests pin pending-registration state and Studio wiring | closed |
 
 *Status: open · closed · open — below {block_on} threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -119,4 +127,12 @@ No accepted risks.
 |---|---|
 | Threats found | 45 |
 | Closed | 45 |
+| Open | 0 |
+
+## Security Audit 2026-12-15
+
+| Metric | Count |
+|---|---|
+| Threats found | 57 |
+| Closed | 57 |
 | Open | 0 |
