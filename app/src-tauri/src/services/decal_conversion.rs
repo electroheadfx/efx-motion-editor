@@ -657,15 +657,36 @@ fn preflight_originals_move(
 
 /// Move every accepted source into `original_quixel_files`, restoring the
 /// already-moved pairs in reverse order when any move fails.
-fn move_originals(to_move: &[PathBuf], originals_dir: &Path) -> Result<(), String> {
+fn move_originals(
+    to_move: &[PathBuf],
+    originals_dir: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+    move_originals_with(to_move, originals_dir, cancel, &mut |_| {})
+}
+
+/// Restore already-moved originals back to their source paths in reverse
+/// order, ignoring individual restore errors.
+fn restore_moved_originals(moved: &[(PathBuf, PathBuf)]) {
+    for (from, to) in moved.iter().rev() {
+        let _ = move_file(to, from);
+    }
+}
+
+/// Testable originals-move seam: same behavior as `move_originals` plus an
+/// `on_moved` hook invoked with the moved count after each successful move.
+fn move_originals_with(
+    to_move: &[PathBuf],
+    originals_dir: &Path,
+    _cancel: Option<&AtomicBool>,
+    _on_moved: &mut dyn FnMut(u32),
+) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for source in to_move {
         let file_name = match source.file_name() {
             Some(file_name) => file_name,
             None => {
-                for (from, to) in moved.iter().rev() {
-                    let _ = move_file(to, from);
-                }
+                restore_moved_originals(&moved);
                 return Err(format!(
                     "decal pack: invalid source file path: {}",
                     source.display()
@@ -676,13 +697,59 @@ fn move_originals(to_move: &[PathBuf], originals_dir: &Path) -> Result<(), Strin
         match move_file(source, &destination) {
             Ok(()) => moved.push((source.clone(), destination)),
             Err(error) => {
-                for (from, to) in moved.iter().rev() {
-                    let _ = move_file(to, from);
-                }
+                restore_moved_originals(&moved);
                 return Err(error);
             }
         }
     }
+    Ok(moved)
+}
+
+/// Post-finalize tail: check cancel, move originals, commit, report 100.
+#[allow(dead_code)]
+fn complete_after_finalize(
+    staged: &[StagedOutput],
+    to_move: &[PathBuf],
+    originals_dir: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: &mut Option<&mut dyn FnMut(u32)>,
+) -> Result<(), String> {
+    complete_after_finalize_with(
+        staged,
+        to_move,
+        originals_dir,
+        cancel,
+        progress,
+        &mut |_| {},
+    )
+}
+
+/// Testable post-finalize seam: same as `complete_after_finalize` plus the
+/// `on_moved` hook forwarded to `move_originals_with`.
+#[allow(dead_code)]
+fn complete_after_finalize_with(
+    staged: &[StagedOutput],
+    to_move: &[PathBuf],
+    originals_dir: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: &mut Option<&mut dyn FnMut(u32)>,
+    on_moved: &mut dyn FnMut(u32),
+) -> Result<(), String> {
+    if !to_move.is_empty() {
+        if let Err(error) = fs::create_dir_all(originals_dir) {
+            cleanup_staged(staged);
+            return Err(format!(
+                "decal pack: failed to create {}: {error}",
+                originals_dir.display()
+            ));
+        }
+        if let Err(error) = move_originals_with(to_move, originals_dir, cancel, on_moved) {
+            cleanup_staged(staged);
+            return Err(error);
+        }
+    }
+    commit_staged(staged);
+    report_progress(progress, 100);
     Ok(())
 }
 
@@ -1089,7 +1156,7 @@ pub(crate) fn convert_pack_with_cancel(
                 originals_dir.display()
             ));
         }
-        if let Err(error) = move_originals(&to_move, &originals_dir) {
+        if let Err(error) = move_originals(&to_move, &originals_dir, cancel) {
             cleanup_staged(&staged);
             return Err(error);
         }
@@ -2473,7 +2540,7 @@ mod tests {
         let missing = pack.dir.join("missing.png");
         fs::write(&valid, b"valid original bytes").unwrap();
 
-        let err = move_originals(&[valid.clone(), missing], &originals_dir)
+        let err = move_originals(&[valid.clone(), missing], &originals_dir, None)
             .expect_err("a missing source must fail the originals move");
 
         assert!(
@@ -2493,6 +2560,246 @@ mod tests {
             directory_entries(&originals_dir).is_empty(),
             "originals_dir must hold no file after rollback"
         );
+    }
+
+    fn stage_and_finalize_seven_sentinels(pack: &PackDir) -> Vec<StagedOutput> {
+        seed_sentinel_outputs(&pack.dir);
+        let mut staged: Vec<StagedOutput> = Vec::new();
+        for name in seven_webp_entries() {
+            let dest = pack.dir.join(&name);
+            staged.push(
+                stage_output(&dest, format!("new bytes for {name}").as_bytes()).unwrap(),
+            );
+        }
+        for item in &mut staged {
+            finalize_staged(item).unwrap();
+        }
+        staged
+    }
+
+    #[test]
+    fn cancel_after_finalize_restores_sentinel_outputs_and_leaves_originals_unmoved() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let staged = stage_and_finalize_seven_sentinels(&pack);
+        let originals_dir = pack.dir.join("original_quixel_files");
+        let original = pack.dir.join("xflqebws_4K_Basecolor.png");
+        let original_bytes = fs::read(&original).unwrap();
+        let to_move = vec![original.clone()];
+        let cancel = AtomicBool::new(true);
+
+        let mut seen: Vec<u32> = Vec::new();
+        let err = {
+            let mut callback = |percent: u32| seen.push(percent);
+            let mut progress: Option<&mut dyn FnMut(u32)> = Some(&mut callback);
+            complete_after_finalize_with(
+                &staged,
+                &to_move,
+                &originals_dir,
+                Some(&cancel),
+                &mut progress,
+                &mut |_| {},
+            )
+            .expect_err("a cancel after finalize must fail before moving originals")
+        };
+
+        assert!(err.contains("cancel"), "error should name cancellation: {err}");
+        for name in seven_webp_entries() {
+            assert_eq!(
+                fs::read(pack.dir.join(&name)).unwrap(),
+                sentinel_output_bytes(&name),
+                "{name} must be restored byte-for-byte"
+            );
+        }
+        assert_eq!(fs::read(&original).unwrap(), original_bytes);
+        assert!(
+            !originals_dir.exists(),
+            "no original_quixel_files directory may be created on cancel"
+        );
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "cancel after finalize must leave no backup or temp files: {leftovers:?}"
+        );
+        assert!(
+            !seen.contains(&100),
+            "a cancelled conversion must not report 100: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn cancel_before_first_move_leaves_every_original_in_place() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        fs::create_dir_all(&originals_dir).unwrap();
+        let a = pack.dir.join("a.png");
+        let b = pack.dir.join("b.png");
+        fs::write(&a, b"a bytes").unwrap();
+        fs::write(&b, b"b bytes").unwrap();
+        let cancel = AtomicBool::new(true);
+
+        let err = move_originals_with(
+            &[a.clone(), b.clone()],
+            &originals_dir,
+            Some(&cancel),
+            &mut |_| {},
+        )
+        .expect_err("a cancel before the first move must fail");
+
+        assert!(err.contains("cancel"), "error should name cancellation: {err}");
+        assert_eq!(fs::read(&a).unwrap(), b"a bytes");
+        assert_eq!(fs::read(&b).unwrap(), b"b bytes");
+        assert!(
+            directory_entries(&originals_dir).is_empty(),
+            "no original may move after a cancel"
+        );
+    }
+
+    #[test]
+    fn cancel_mid_move_restores_already_moved_originals() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        fs::create_dir_all(&originals_dir).unwrap();
+        let first = pack.dir.join("a.png");
+        let second = pack.dir.join("b.png");
+        fs::write(&first, b"first bytes").unwrap();
+        fs::write(&second, b"second bytes").unwrap();
+        let cancel = AtomicBool::new(false);
+
+        let err = move_originals_with(
+            &[first.clone(), second.clone()],
+            &originals_dir,
+            Some(&cancel),
+            &mut |moved| {
+                if moved == 1 {
+                    cancel.store(true, Ordering::SeqCst);
+                }
+            },
+        )
+        .expect_err("a cancel after the first move must fail");
+
+        assert!(err.contains("cancel"), "error should name cancellation: {err}");
+        assert_eq!(fs::read(&first).unwrap(), b"first bytes");
+        assert_eq!(fs::read(&second).unwrap(), b"second bytes");
+        assert!(
+            directory_entries(&originals_dir).is_empty(),
+            "every moved original must be restored"
+        );
+    }
+
+    #[test]
+    fn cancel_after_last_move_before_commit_restores_all_outputs_and_originals() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let staged = stage_and_finalize_seven_sentinels(&pack);
+        let originals_dir = pack.dir.join("original_quixel_files");
+        let original = pack.dir.join("xflqebws_4K_Basecolor.png");
+        let original_bytes = fs::read(&original).unwrap();
+        let to_move = vec![original.clone()];
+        let cancel = AtomicBool::new(false);
+
+        let mut seen: Vec<u32> = Vec::new();
+        let err = {
+            let mut callback = |percent: u32| seen.push(percent);
+            let mut progress: Option<&mut dyn FnMut(u32)> = Some(&mut callback);
+            complete_after_finalize_with(
+                &staged,
+                &to_move,
+                &originals_dir,
+                Some(&cancel),
+                &mut progress,
+                &mut |moved| {
+                    if moved as usize == to_move.len() {
+                        cancel.store(true, Ordering::SeqCst);
+                    }
+                },
+            )
+            .expect_err("a cancel after the last move must fail before commit")
+        };
+
+        assert!(err.contains("cancel"), "error should name cancellation: {err}");
+        assert_eq!(fs::read(&original).unwrap(), original_bytes);
+        assert!(
+            directory_entries(&originals_dir).is_empty(),
+            "every moved original must be restored"
+        );
+        for name in seven_webp_entries() {
+            assert_eq!(
+                fs::read(pack.dir.join(&name)).unwrap(),
+                sentinel_output_bytes(&name),
+                "{name} must be restored byte-for-byte"
+            );
+        }
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "cancel after the last move must leave no backup or temp files: {leftovers:?}"
+        );
+        assert!(
+            !seen.contains(&100),
+            "a cancelled conversion must not report 100: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn complete_after_finalize_success_moves_originals_commits_and_reports_100() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let staged = stage_and_finalize_seven_sentinels(&pack);
+        let originals_dir = pack.dir.join("original_quixel_files");
+        let original = pack.dir.join("xflqebws_4K_Basecolor.png");
+        let original_bytes = fs::read(&original).unwrap();
+        let to_move = vec![original.clone()];
+
+        let mut seen: Vec<u32> = Vec::new();
+        {
+            let mut callback = |percent: u32| seen.push(percent);
+            let mut progress: Option<&mut dyn FnMut(u32)> = Some(&mut callback);
+            complete_after_finalize_with(
+                &staged,
+                &to_move,
+                &originals_dir,
+                None,
+                &mut progress,
+                &mut |_| {},
+            )
+            .expect("a successful post-finalize tail should commit");
+        }
+
+        let moved = originals_dir.join("xflqebws_4K_Basecolor.png");
+        assert_eq!(fs::read(&moved).unwrap(), original_bytes);
+        assert!(
+            !original.exists(),
+            "the original must move into original_quixel_files"
+        );
+        for name in seven_webp_entries() {
+            assert_eq!(
+                fs::read(pack.dir.join(&name)).unwrap(),
+                format!("new bytes for {name}").as_bytes(),
+                "{name} must hold the new bytes"
+            );
+        }
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "a successful commit must leave no backup or temp files: {leftovers:?}"
+        );
+        assert_eq!(seen, vec![100]);
     }
 
     #[test]
