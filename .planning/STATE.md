@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-06-PLAN.md
-last_updated: "2026-12-15T11:30:08.953Z"
+stopped_at: Completed 65-03-PLAN.md
+last_updated: "2026-12-15T11:41:54.187Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 7b611f87143ea4a10ea4eeb183ba34dcda488c63
+state_head: 1085dd91b4e7bea13b339b07ac5a0d6eabbcb22f
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 7
-  completed_plans: 5
+  completed_plans: 6
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 ## Current Position
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
-Plan: 6 of 7
+Plan: 7 of 7
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -180,6 +180,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P05 | 10min | 2 tasks | 6 files |
 | Phase 65 P07 | 6min | 2 tasks | 8 files |
 | Phase 65 P06 | 9min | 3 tasks | 9 files |
+| Phase 65 P03 | 8min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -614,6 +615,13 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Studio importDecalPacks throws the joined per-file errors only when result.decalRefs is empty and errors is non-empty so the named conversion error reaches the picker status (D-03); a partial result with decalRefs loads them via loadFromLibraryDecalRefs and returns ids without throwing.
 - [Phase 65]: json is offered only by the reference picker's dialog filter; background and audio filters stay unchanged.
 - [Phase 65]: loadFromMceDecalSets validates through readMceDecalSets before any write and batch-replaces decalSets plus derived libraryDecalRefs; toMceDecalSets returns fresh copies; updateProjectPaths leaves decal absolute paths untouched (D-13, T-65-26).
+- [Phase 65]: isSingleSelectKind marks audio and reference single-select (replace-or-clear) while image stays multi-select; isDecalPackJsonPath splits reference paths case-insensitively so JSON routes to importDecalPacks and PNG/JPEG verbatim to importFiles (D-01, D-16, T-65-14).
+- [Phase 65]: openPicker resets selectedIds, decalRefs and status loading on every open; a failed requestLibrary clears decalRefs so stale decal tiles never survive an error or reopen; buildConfirmedReferenceIds returns at most one listed id (D-15, D-16, T-65-11).
+- [Phase 65]: The reference conversion run object (active json path set, cancelled flag, one-shot unsubscribe) is shared by importImages and cancel(); progress accepts only valid isDecalConversionProgress payloads for active paths with non-decreasing percent (D-02, T-65-12).
+- [Phase 65]: cancel() while converting keeps the picker open at idle, clears selection, calls cancelDecalImport with active json paths only and ignores the cancelled outcome; idle cancel still closes (D-04, D-05).
+- [Phase 65]: Total-failure conversion sets status error with the joined named per-file errors and selects nothing; partial multi-pack results and re-run skips auto-select the first decal id and settle idle (D-03, D-17).
+- [Phase 65]: buildGalleryEntries lists image entries then one Diffuse tile per decal ref from assetUrl(ref.thumbnail_path); companion maps never appear; the view renders tiles from entry.thumbnailUrl (D-12, D-14, T-65-13).
+- [Phase 65]: refreshDecalLibrary returns the current refs on a failed requestImageLibrary without throwing; the decal conversion ports (subscribeConversionProgress, cancelDecalImport) are wired only on the referencePicker controller (D-15).
 
 ### Pending Todos
 
@@ -719,8 +727,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T11:30:08.921Z
-Stopped at: Completed 65-06-PLAN.md
+Last session: 2026-12-15T11:41:54.156Z
+Stopped at: Completed 65-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
