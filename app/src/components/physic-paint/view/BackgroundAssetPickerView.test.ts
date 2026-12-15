@@ -521,6 +521,202 @@ describe("BackgroundAssetPickerView kind='reference' (65-06 Task 2 RED)", () => 
   });
 });
 
+/* ----------------------------------------------------------------------------
+ * 65-03 Task 1 RED — reference single-select hardening and the PNG/JPEG alpha
+ * route (D-01, D-08, D-15, D-16, PROJ-01). Controller rows use the duck-typed
+ * reference harness above; the two new helpers are imported dynamically so the
+ * pre-GREEN file still type-checks. Failures assert on scalars / JSON strings
+ * to keep the TAP diagnostic on one line.
+ * ------------------------------------------------------------------------- */
+
+describe('BackgroundAssetPickerView reference hardening and PNG/JPEG route (65-03 Task 1 RED)', () => {
+  it('(h1) reopening the picker clears a previous selection and status; a failed reopen clears decalRefs and selection', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    let libraryOk = true;
+    const requestLibrary = vi.fn(async (): Promise<PhysicPaintImageLibraryResult> =>
+      libraryOk
+        ? {
+            ok: true,
+            images: [image('img-a', 'shot_1.png')],
+            projectDir: '/proj',
+            operationId: 'op-1',
+            decalRefs: [...refs],
+          }
+        : { ok: false, images: [], projectDir: '', operationId: 'op-1', error: 'Library unavailable.' },
+    );
+    const controller = renderReferencePicker(referencePorts(refs, { requestLibrary }), 'reference');
+    await controller.openPicker();
+    controller.toggleSelect('img-a');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['img-a']));
+    await controller.openPicker();
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    controller.toggleSelect('decal-ground02');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    libraryOk = false;
+    await controller.openPicker();
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify([]));
+    expect(controller.status.value.kind).toBe('error');
+  });
+
+  it('(h2) reference toggle replaces across image and decal tiles and Confirm is disabled at zero selection', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp'), decalRef('decal-rock03', 'Rock03_diffuse.webp')];
+    const controller = renderReferencePicker(referencePorts(refs), 'reference');
+    await controller.openPicker();
+    expect(controller.confirmDisabled.value).toBe(true);
+    controller.toggleSelect('decal-ground02');
+    expect(controller.confirmDisabled.value).toBe(false);
+    controller.toggleSelect('img-a');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['img-a']));
+    controller.toggleSelect('decal-rock03');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-rock03']));
+    expect(controller.confirmDisabled.value).toBe(false);
+    controller.toggleSelect('decal-rock03');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(controller.confirmDisabled.value).toBe(true);
+  });
+
+  it('(h3) buildConfirmedReferenceIds collapses duplicate selections and ignores ids absent from both lists', async () => {
+    const mod = (await import('./BackgroundAssetPickerView')) as {
+      buildConfirmedReferenceIds?: (
+        images: readonly MceImageRef[],
+        decalRefs: readonly MceLibraryImageRef[],
+        selectedIds: readonly string[],
+      ) => string[];
+    };
+    const images = [image('img-a', 'shot_1.png')];
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const build = (...args: [readonly MceImageRef[], readonly MceLibraryImageRef[], readonly string[]]) =>
+      mod.buildConfirmedReferenceIds?.(...args) ?? [];
+    expect(JSON.stringify(build(images, refs, ['img-a', 'img-a', 'decal-ground02']))).toBe(JSON.stringify(['img-a']));
+    expect(JSON.stringify(build(images, refs, ['ghost', 'decal-ground02', 'decal-ground02']))).toBe(
+      JSON.stringify(['decal-ground02']),
+    );
+    expect(JSON.stringify(build(images, refs, ['ghost-a', 'ghost-b']))).toBe(JSON.stringify([]));
+  });
+
+  it('(h4) isSingleSelectKind marks audio and reference as single-select and image as multi-select', async () => {
+    const mod = (await import('./BackgroundAssetPickerView')) as {
+      isSingleSelectKind?: (kind: 'image' | 'audio' | 'reference') => boolean;
+    };
+    expect(typeof mod.isSingleSelectKind).toBe('function');
+    const isSingle = mod.isSingleSelectKind ?? (() => false);
+    expect(isSingle('audio')).toBe(true);
+    expect(isSingle('reference')).toBe(true);
+    expect(isSingle('image')).toBe(false);
+  });
+
+  it('(h5) isDecalPackJsonPath detects .json suffixes case-insensitively and no other path', async () => {
+    const mod = (await import('./BackgroundAssetPickerView')) as {
+      isDecalPackJsonPath?: (path: string) => boolean;
+    };
+    expect(typeof mod.isDecalPackJsonPath).toBe('function');
+    const check = mod.isDecalPackJsonPath ?? (() => false);
+    for (const path of ['/packs/Ground02.json', '/packs/Ground02.JSON', '/packs/Ground02.Json']) {
+      expect(check(path)).toBe(true);
+    }
+    for (const path of ['/packs/Ground02.png', '/packs/json/Ground02.png', '/packs/Ground02.jpeg', '']) {
+      expect(check(path)).toBe(false);
+    }
+  });
+
+  it('(h6) PNG and JPEG reference picks route verbatim to importFiles, never importDecalPacks, and refresh the library', async () => {
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const importDecalPacks = vi.fn(async (): Promise<{ decalIds: string[] }> => ({ decalIds: [] }));
+    const afterImages = [image('img-a', 'alpha.png')];
+    const refreshLibrary = vi.fn(async (): Promise<MceImageRef[]> => afterImages);
+    const controller = renderReferencePicker(
+      referencePorts([], {
+        openDialog: vi.fn(async () => ['/proj/assets/alpha.PNG', '/proj/assets/photo.JPEG']),
+        importFiles,
+        importDecalPacks,
+        refreshLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importFiles.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/proj/assets/alpha.PNG', '/proj/assets/photo.JPEG']),
+    );
+    expect(importDecalPacks).toHaveBeenCalledTimes(0);
+    expect(refreshLibrary).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(controller.images.value)).toBe(JSON.stringify(afterImages));
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+  });
+
+  it('(h7) a dialog holding one pack JSON and one PNG routes each path to its own port', async () => {
+    const importDecalPacks = vi.fn(async (): Promise<{ decalIds: string[] }> => ({ decalIds: ['decal-ground02'] }));
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const controller = renderReferencePicker(
+      referencePorts([], {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/images/shot_1.png']),
+        importDecalPacks,
+        importFiles,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(importDecalPacks).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importDecalPacks.mock.calls[0] as unknown[])[0])).toBe(JSON.stringify(['/packs/Ground02.json']));
+    expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importFiles.mock.calls[0] as unknown[])[0])).toBe(JSON.stringify(['/images/shot_1.png']));
+  });
+
+  it('(h8) audio stays single-select and image stays multi-select (D-16 regression)', async () => {
+    const audioController = renderReferencePicker(
+      referencePorts([], {
+        requestLibrary: vi.fn(async () => ({
+          ok: true,
+          images: [],
+          audioAssets: [audioAsset('audio-a', 'wind.wav'), audioAsset('audio-b', 'rain.wav')],
+          projectDir: '/proj',
+          operationId: 'op-1',
+        })),
+      }),
+      'audio',
+    );
+    await audioController.openPicker();
+    audioController.toggleSelect('audio-a');
+    audioController.toggleSelect('audio-b');
+    expect(JSON.stringify(audioController.selectedIds.value)).toBe(JSON.stringify(['audio-b']));
+    audioController.toggleSelect('audio-b');
+    expect(JSON.stringify(audioController.selectedIds.value)).toBe(JSON.stringify([]));
+    const imageController = renderReferencePicker(
+      referencePorts([], {
+        requestLibrary: vi.fn(async () => ({
+          ok: true,
+          images: [image('a', 'shot_1.png'), image('b', 'shot_2.png')],
+          projectDir: '/proj',
+          operationId: 'op-1',
+        })),
+      }),
+      'image',
+    );
+    await imageController.openPicker();
+    imageController.toggleSelect('a');
+    imageController.toggleSelect('b');
+    expect(JSON.stringify(imageController.selectedIds.value)).toBe(JSON.stringify(['a', 'b']));
+  });
+
+  it('(h9) controller source uses the isSingleSelectKind helper in toggleSelect and the isDecalPackJsonPath helper in importImages', () => {
+    const code = source();
+    const missing = [
+      'export function isSingleSelectKind(',
+      'if (isSingleSelectKind(kind)) {',
+      'export function isDecalPackJsonPath(',
+      'isDecalPackJsonPath(path)',
+    ].filter((needle) => !code.includes(needle));
+    if (missing.length > 0) {
+      throw new Error(`view source missing helper markers: ${missing.join(' | ')}`);
+    }
+  });
+});
+
 describe('BackgroundAssetPickerView surface contract', () => {
   it('is a signal-driven controller with no useState in the new picker code (efx-preact-reactivity)', () => {
     const code = source();

@@ -1956,6 +1956,92 @@ describe('65-06 reference picker decal wiring (D-01/D-03/D-12/D-14/D-15/D-16/D-1
   });
 });
 
+describe('65-03 reference picker hardening source contract (D-01, D-08, D-15, D-16)', () => {
+  function requireMarkers(source: string, markers: string[], label: string): void {
+    const missing = markers.filter((needle) => !source.includes(needle));
+    if (missing.length > 0) throw new Error(`${label} missing markers: ${missing.join(' | ')}`);
+  }
+  function forbidMarkers(source: string, markers: string[], label: string): void {
+    const present = markers.filter((needle) => source.includes(needle));
+    if (present.length > 0) throw new Error(`${label} forbidden markers present: ${present.join(' | ')}`);
+  }
+
+  const sharedPortsBlock = studio.slice(
+    studio.indexOf('const sharedPickerPorts = {'),
+    studio.indexOf('const backgroundPicker = useBackgroundAssetPickerController({'),
+  );
+  const referencePickerBlock = studio.slice(
+    studio.indexOf('const referencePicker = useBackgroundAssetPickerController('),
+    studio.indexOf('// 49-04 (Task 2): temporary dev hook'),
+  );
+  const efxPaintStore = readFileSync(fileURLToPath(new URL('../../stores/efxPaintStore.ts', import.meta.url)), 'utf8');
+
+  it('sharedPickerPorts.importFiles still calls requestImageImport(paths) with no decal kind and no json filter', () => {
+    requireMarkers(
+      sharedPortsBlock,
+      [
+        'importFiles: async (paths: string[], _projectDir: string) => {',
+        'const result = await requestImageImport(paths);',
+        "if (!result.ok) throw new Error(result.error ?? 'Image import failed');",
+      ],
+      'sharedPickerPorts',
+    );
+    forbidMarkers(
+      sharedPortsBlock,
+      ["requestImageImport(paths, 'decal')", "requestImageImport(paths, 'image')", "'json'"],
+      'sharedPickerPorts',
+    );
+  });
+
+  it('referencePicker is created with kind reference and image extensions ordered ahead of json, background/audio carry no json', () => {
+    requireMarkers(
+      referencePickerBlock,
+      ["}, 'reference');", "name: 'Images and decal packs'", "extensions: ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif', 'json']"],
+      'referencePicker',
+    );
+    const ordered = ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif', 'json'].map((ext) =>
+      referencePickerBlock.indexOf(`'${ext}'`),
+    );
+    if (!ordered.every((pos, index) => pos >= 0 && (index === 0 || pos > ordered[index - 1]))) {
+      throw new Error(`reference dialog extension order wrong: ${ordered.join(',')}`);
+    }
+    const audioBlock = studio.slice(
+      studio.indexOf('const audioPicker = useBackgroundAssetPickerController('),
+      studio.indexOf('const handleConfirmAudioPicker'),
+    );
+    forbidMarkers(sharedPortsBlock, ["'json'"], 'sharedPickerPorts');
+    forbidMarkers(audioBlock, ["'json'"], 'audioPicker');
+  });
+
+  it('handleConfirmReferencePicker passes sortedIds to setPhotoReferenceSource and nothing trims the sourceFrameRefs sequence', () => {
+    const confirmBlock = studio.slice(
+      studio.indexOf('const handleConfirmReferencePicker = (sortedIds: string[]) => {'),
+      studio.indexOf('const handleCancelReferencePicker = () => {'),
+    );
+    requireMarkers(
+      confirmBlock,
+      [
+        'const result = setPhotoReferenceSource(layerId, sortedIds);',
+        'decalRefs: referencePicker.decalRefs.peek()',
+      ],
+      'handleConfirmReferencePicker',
+    );
+    forbidMarkers(confirmBlock, ['.slice(', '.trim(', 'sourceFrameRefs'], 'handleConfirmReferencePicker');
+    const setStart = efxPaintStore.indexOf('export function setPhotoReferenceSource(');
+    const setBlock = efxPaintStore.slice(setStart, efxPaintStore.indexOf('\n}\n', setStart));
+    if (setStart < 0) throw new Error('setPhotoReferenceSource not found in efxPaintStore');
+    requireMarkers(setBlock, ['sourceFrameRefs: Object.freeze([...sourceFrameRefs]),'], 'setPhotoReferenceSource');
+    forbidMarkers(setBlock, ['sourceFrameRefs.slice', 'sourceFrameRefs.filter', '.trim('], 'setPhotoReferenceSource');
+  });
+
+  it('the store source keeps enumerating sourceFrameRefs as a Set for sequence hydration', () => {
+    const hydrateStart = store.indexOf('export async function hydrateReferenceSourceImages(');
+    if (hydrateStart < 0) throw new Error('hydrateReferenceSourceImages not found in physicPaintStore');
+    const hydrateBlock = store.slice(hydrateStart, store.indexOf('\n}\n', hydrateStart));
+    requireMarkers(hydrateBlock, ['const distinctRefs = new Set(track.sourceFrameRefs);'], 'hydrateReferenceSourceImages');
+  });
+});
+
 describe('Physics Paint Background Clip section (49-06, S5 right-panel properties)', () => {
   it('builds the backgroundClipSection prop with the selection signal and identity-stable ports', () => {
     // The Studio assembles the section props: the 49-05 selection signal (read
