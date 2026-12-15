@@ -1890,24 +1890,25 @@ describe('65-06 reference picker decal wiring (D-01/D-03/D-12/D-14/D-15/D-16/D-1
     forbidReferenceMarkers(audioBlock, ["'json'"], 'audioPicker');
   });
 
-  it("wires importDecalPacks to requestImageImport(paths, 'decal'), throws joined errors only on a total failure and loads partial decalRefs", () => {
-    const importBlock = studio.slice(
-      studio.indexOf('importDecalPacks: async (paths: string[]) => {'),
-      studio.indexOf(
-        'refreshLibrary: async () => {',
-        studio.indexOf('importDecalPacks: async (paths: string[]) => {'),
-      ),
-    );
+  it("wires importDecalPacks to requestImageImport(paths, 'decal', batchId) inside try/finally, throws joined errors only on a total failure, loads partial decalRefs and finishes the batch", () => {
+    const importStart = studio.indexOf('importDecalPacks: async (paths: string[], batchId?: number) => {');
+    if (importStart < 0) throw new Error('importDecalPacks new signature not found');
+    const importBlock = studio.slice(importStart, studio.indexOf('refreshLibrary: async () => {', importStart));
     requireReferenceMarkers(
       importBlock,
       [
-        "const result = await requestImageImport(paths, 'decal');",
+        'try {',
+        "const result = await requestImageImport(paths, 'decal', batchId);",
         "if (!result.ok) throw new Error(result.error ?? 'Decal import failed');",
         'if (result.error) throw new Error(result.error);',
         'const decalRefs = result.decalRefs ?? [];',
         "if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\\n'));",
         'if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);',
         'return { decalIds: decalRefs.map((ref) => ref.id) };',
+        '} finally {',
+        'if (batchId !== undefined) {',
+        'const finished = await finishDecalConversionBatch(batchId);',
+        "if (!finished.ok) console.error('Failed to finish decal conversion batch', finished.error);",
       ],
       'importDecalPacks',
     );
@@ -1956,20 +1957,34 @@ describe('65-06 reference picker decal wiring (D-01/D-03/D-12/D-14/D-15/D-16/D-1
     );
   });
 
-  it('wires beginDecalConversionBatch to registerDecalConversionBatch and throws a non-ok registration', () => {
+  it('wires beginDecalConversionBatch to registerDecalConversionBatch returning the batch id and adds the finish port', () => {
     requireReferenceMarkers(
       referencePickerBlock,
       [
         'beginDecalConversionBatch: async (paths: readonly string[]) => {',
         'await registerDecalConversionBatch(paths)',
         'if (!result.ok) throw new Error(result.error);',
+        'return result.data;',
+        'finishDecalConversionBatch: async (batchId: number) => {',
+        'const result = await finishDecalConversionBatch(batchId);',
+        "if (!result.ok) console.error('Failed to finish decal conversion batch', result.error);",
       ],
       'referencePicker',
     );
     const decalImportLine = studio
       .split('\n')
       .find((line) => line.includes("from '../../lib/decalConversion'")) ?? '';
-    requireReferenceMarkers(decalImportLine, ['registerDecalConversionBatch'], 'decalConversion import');
+    requireReferenceMarkers(
+      decalImportLine,
+      [
+        'cancelDecalConversion',
+        'cancelDecalConversionInBatch',
+        'finishDecalConversionBatch',
+        'registerDecalConversionBatch',
+        'subscribeDecalConversionProgress',
+      ],
+      'decalConversion import',
+    );
   });
 });
 
@@ -2089,15 +2104,15 @@ describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', (
   it('wires subscribeConversionProgress and cancelDecalImport ONLY on the referencePicker controller', () => {
     requireMarkers(
       studio,
-      ["import { cancelDecalConversion, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';"],
+      ["import { cancelDecalConversion, cancelDecalConversionInBatch, finishDecalConversionBatch, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';"],
       'studio decalConversion import',
     );
     requireMarkers(
       referencePickerBlock,
       [
         'subscribeConversionProgress: subscribeDecalConversionProgress,',
-        'cancelDecalImport: (paths: readonly string[]) =>',
-        'Promise.all(paths.map((path) => cancelDecalConversion(path))).then(() => undefined)',
+        'cancelDecalImport: (paths: readonly string[], batchId?: number) =>',
+        'Promise.all(paths.map((path) => batchId !== undefined ? cancelDecalConversionInBatch(path, batchId) : cancelDecalConversion(path))).then(() => undefined)',
       ],
       'referencePicker',
     );
@@ -2106,6 +2121,10 @@ describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', (
       'cancelDecalImport',
       'subscribeDecalConversionProgress',
       'cancelDecalConversion',
+      'cancelDecalConversionInBatch',
+      'beginDecalConversionBatch',
+      'finishDecalConversionBatch',
+      'registerDecalConversionBatch',
     ];
     forbidMarkers(sharedPortsBlock, decalPortMarkers, 'sharedPickerPorts');
     forbidMarkers(backgroundPickerBlock, decalPortMarkers, 'backgroundPicker');
@@ -2115,7 +2134,7 @@ describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', (
   it('reference JSON routing calls importDecalPacks while image routing calls importFiles and decal routing stays reference-only', () => {
     requireMarkers(
       referencePickerBlock,
-      ["importDecalPacks: async (paths: string[]) => {", "const result = await requestImageImport(paths, 'decal');"],
+      ["importDecalPacks: async (paths: string[], batchId?: number) => {", "const result = await requestImageImport(paths, 'decal', batchId);"],
       'referencePicker',
     );
     requireMarkers(
@@ -2132,7 +2151,8 @@ describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', (
   });
 
   it('keeps the 65-06 importDecalPacks total-failure throw and partial non-throw branches', () => {
-    const importStart = studio.indexOf('importDecalPacks: async (paths: string[]) => {');
+    const importStart = studio.indexOf('importDecalPacks: async (paths: string[], batchId?: number) => {');
+    if (importStart < 0) throw new Error('importDecalPacks new signature not found');
     const importBlock = studio.slice(importStart, studio.indexOf('refreshLibrary: async () => {', importStart));
     requireMarkers(
       importBlock,
