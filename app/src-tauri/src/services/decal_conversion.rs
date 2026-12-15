@@ -1527,7 +1527,13 @@ mod tests {
         let set = &outcome.decal_set;
         assert_eq!(set.id, "xflqebws");
         assert_eq!(set.name, "Bunker Concrete Damage");
-        assert_eq!(set.folder_path, pack.dir.to_string_lossy().into_owned());
+        assert_eq!(
+            set.folder_path,
+            fs::canonicalize(&pack.dir)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        );
         assert_eq!(set.width, W);
         assert_eq!(set.height, H);
 
@@ -1777,7 +1783,13 @@ mod tests {
 
         let outcome = convert_pack(&moved_json.to_string_lossy(), None)
             .expect("conversion from original_quixel_files should succeed");
-        assert_eq!(outcome.decal_set.folder_path, pack.dir.to_string_lossy().into_owned());
+        assert_eq!(
+            outcome.decal_set.folder_path,
+            fs::canonicalize(&pack.dir)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        );
         assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
         assert!(webp_entries(&moved).is_empty());
     }
@@ -2201,7 +2213,7 @@ mod tests {
 
         let err = result.expect_err("cancel after the first stage must fail");
         assert!(err.contains("cancel"), "error should name cancellation: {err}");
-        assert_eq!(seen, vec![0, 10, 20]);
+        assert_eq!(seen, vec![0, 10, 15, 18, 20]);
         assert_eq!(
             tree_snapshot(&pack.dir),
             before,
@@ -3104,7 +3116,7 @@ mod tests {
                 .expect("conversion should succeed");
         }
 
-        assert_eq!(seen, vec![0, 10, 20, 35, 50, 65, 80, 100]);
+        assert_eq!(seen, vec![0, 10, 15, 18, 20, 35, 50, 65, 80, 90, 95, 98, 100]);
         assert!(seen.windows(2).all(|pair| pair[0] <= pair[1]));
         assert_eq!(seen.last().copied(), Some(100));
     }
@@ -3379,6 +3391,113 @@ mod tests {
             pack_folder_key("/tmp/decal-pack/xflqebws.json")
                 .expect("a json directly in the pack folder resolves that folder"),
             "/tmp/decal-pack"
+        );
+        assert_eq!(
+            pack_folder_key("/tmp/decal-pack/./sub/../xflqebws.json")
+                .expect("a dot-segment spelling resolves the normalized pack folder"),
+            "/tmp/decal-pack"
+        );
+    }
+
+    #[test]
+    fn folder_identity_key_normalizes_dot_segments_and_repeated_separators() {
+        let name = format!("gsd65-pack-{}", uuid::Uuid::new_v4());
+        let base = format!("/tmp/{name}");
+        let plain = folder_identity_key(Path::new(&base));
+        assert_eq!(
+            folder_identity_key(Path::new(&format!("{base}/./sub/.."))),
+            plain,
+            "dot segments resolve to the same folder identity"
+        );
+        assert_eq!(
+            folder_identity_key(Path::new(&format!("/tmp//{name}///"))),
+            plain,
+            "repeated and trailing separators collapse to the same folder identity"
+        );
+        assert_eq!(
+            normalize_pack_folder(Path::new(&format!("{base}/./sub/.."))),
+            PathBuf::from(&base)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_identity_key_resolves_a_symlink_alias_to_the_same_folder() {
+        let base = PackDir::new();
+        let alias = base.dir.join("pack-alias");
+        std::os::unix::fs::symlink(&base.dir, &alias).unwrap();
+        assert_eq!(
+            folder_identity_key(&alias),
+            folder_identity_key(&base.dir),
+            "a symlink alias shares the canonical folder identity"
+        );
+    }
+
+    #[test]
+    fn folder_identity_key_folds_case_only_on_macos_and_windows() {
+        let name = format!("gsd65-case-pack-{}", uuid::Uuid::new_v4());
+        let lower = folder_identity_key(Path::new(&format!("/tmp/{name}")));
+        let upper = folder_identity_key(Path::new(&format!("/tmp/{}", name.to_uppercase())));
+        if cfg!(any(target_os = "macos", target_os = "windows")) {
+            assert_eq!(
+                lower, upper,
+                "case variants share one identity on macOS/Windows"
+            );
+        } else {
+            assert_ne!(
+                lower, upper,
+                "case variants stay distinct on case-sensitive platforms"
+            );
+        }
+    }
+
+    #[test]
+    fn repick_with_dot_segment_existing_folder_path_skips_conversion() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let first = convert_pack(&pack.json_str(), None).expect("first conversion should succeed");
+        let moved_json = pack.dir.join("original_quixel_files").join("xflqebws.json");
+        assert!(moved_json.is_file(), "the JSON should have moved with the originals");
+        let mut dotted = first.decal_set.clone();
+        dotted.folder_path = format!("{}/./sub/..", first.decal_set.folder_path);
+        let second = convert_pack(&moved_json.to_string_lossy(), Some(&dotted))
+            .expect("a dot-segment spelling of the stored folder should still skip");
+        assert!(
+            !second.converted,
+            "the D-04 compare uses the normalized folder identity"
+        );
+        assert_eq!(second.decal_set.folder_path, dotted.folder_path);
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+    }
+
+    #[test]
+    fn conversion_from_a_dot_segment_json_path_stores_the_normalized_folder_path() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let pack_name = pack.dir.file_name().unwrap().to_string_lossy().into_owned();
+        let dotted_json = format!(
+            "{}/../{pack_name}/xflqebws.json",
+            pack.dir.to_string_lossy()
+        );
+        let outcome = convert_pack(&dotted_json, None)
+            .expect("conversion through a dot-segment json path should succeed");
+        assert!(outcome.converted);
+        assert_eq!(
+            outcome.decal_set.folder_path,
+            fs::canonicalize(&pack.dir)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
         );
     }
 }
