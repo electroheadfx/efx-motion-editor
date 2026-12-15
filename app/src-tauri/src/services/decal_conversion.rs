@@ -686,7 +686,7 @@ fn move_originals(to_move: &[PathBuf], originals_dir: &Path) -> Result<(), Strin
     Ok(())
 }
 
-const CANCELLED_ERROR: &str = "decal conversion cancelled";
+pub(crate) const CANCELLED_ERROR: &str = "decal conversion cancelled";
 
 fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
     cancel
