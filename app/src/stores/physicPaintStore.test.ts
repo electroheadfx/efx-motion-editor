@@ -3149,6 +3149,186 @@ describe('physicPaintStore', () => {
       });
     });
 
+    describe('65-04 reference resolver and reopen hydration (D-13, D-15)', () => {
+      const sourcePath = '/decal-library/Ground02/maps/Ground02_diffuse.webp';
+      const decalSet = {
+        id: 'decal-ground02',
+        name: 'Ground02',
+        folder_path: '/decal-library/Ground02',
+        maps: {
+          diffuse: { path: sourcePath, color_space: 'sRGB' },
+          specular: { path: '/decal-library/Ground02/maps/Ground02_specular.webp', color_space: 'Linear' },
+          gloss: { path: '/decal-library/Ground02/maps/Ground02_gloss.webp', color_space: 'Linear' },
+          ao: { path: '/decal-library/Ground02/maps/Ground02_ao.webp', color_space: 'Linear' },
+          normal: { path: '/decal-library/Ground02/maps/Ground02_normal.webp', color_space: 'Linear' },
+          height: { path: '/decal-library/Ground02/maps/Ground02_height.webp', color_space: 'Linear' },
+        },
+        thumbnail_path: '/decal-library/Ground02/maps/Ground02_thumbnail.webp',
+        width: 2048,
+        height: 2048,
+      };
+      const decalRef = {
+        id: decalSet.id,
+        original_filename: 'Ground02_diffuse.webp',
+        source_path: sourcePath,
+        thumbnail_path: decalSet.thumbnail_path,
+        width: decalSet.width,
+        height: decalSet.height,
+        format: 'webp',
+      };
+
+      afterEach(() => {
+        imageStore.reset();
+      });
+
+      interface ResolverFallback {
+        images: readonly {
+          id: string;
+          original_filename: string;
+          relative_path: string;
+          thumbnail_relative_path: string;
+          width: number;
+          height: number;
+          format: string;
+        }[];
+        projectDir: string;
+        decalRefs?: readonly typeof decalRef[];
+      }
+
+      async function loadResolver() {
+        const mod = await import('./physicPaintStore') as {
+          resolveReferenceSourceAssetUrls?: (ref: string, fallback?: ResolverFallback) => string[];
+        };
+        expect(typeof mod.resolveReferenceSourceAssetUrls).toBe('function');
+        return mod.resolveReferenceSourceAssetUrls!;
+      }
+
+      it('resolveReferenceSourceAssetUrls returns the decal source_path assetUrl for a fallback-only decal ref with an empty imageStore', async () => {
+        const resolveReferenceSourceAssetUrls = await loadResolver();
+        imageStore.reset();
+
+        const urls = resolveReferenceSourceAssetUrls(decalRef.id, {
+          images: [],
+          projectDir: '/projects/fallback',
+          decalRefs: [decalRef],
+        });
+
+        expect(urls.length).toBe(1);
+        expect(urls[0]).toBe(assetUrl(sourcePath));
+        expect(urls).toEqual([assetUrl(sourcePath)]);
+      });
+
+      it('resolveReferenceSourceAssetUrls returns the imageStore project_path URL first when both exist', async () => {
+        const resolveReferenceSourceAssetUrls = await loadResolver();
+        imageStore.reset();
+        const storeSourceOverride = '/decal-library/StoreOverride_diffuse.webp';
+        imageStore.addDecalSet({
+          ...decalSet,
+          maps: { ...decalSet.maps, diffuse: { path: storeSourceOverride, color_space: 'sRGB' } },
+        });
+
+        const urls = resolveReferenceSourceAssetUrls(decalRef.id, {
+          images: [],
+          projectDir: '/projects/fallback',
+          decalRefs: [decalRef],
+        });
+
+        expect(urls.length).toBe(2);
+        expect(urls[0]).toBe(assetUrl(storeSourceOverride));
+        expect(urls).toEqual([assetUrl(storeSourceOverride), assetUrl(sourcePath)]);
+      });
+
+      it('resolveReferenceSourceAssetUrls returns the projectDir join URL for a fallback image', async () => {
+        const resolveReferenceSourceAssetUrls = await loadResolver();
+        imageStore.reset();
+        const image = {
+          id: 'img-fallback',
+          original_filename: 'shot.png',
+          relative_path: 'images/shot.png',
+          thumbnail_relative_path: 'images/.thumbs/shot.png',
+          width: 10,
+          height: 10,
+          format: 'png',
+        };
+
+        const urls = resolveReferenceSourceAssetUrls('img-fallback', {
+          images: [image],
+          projectDir: '/projects/fallback',
+        });
+
+        expect(urls.length).toBe(1);
+        expect(urls[0]).toBe(assetUrl('/projects/fallback/images/shot.png'));
+      });
+
+      it('resolveReferenceSourceAssetUrls returns an empty array for an unknown ref', async () => {
+        const resolveReferenceSourceAssetUrls = await loadResolver();
+        imageStore.reset();
+
+        const urls = resolveReferenceSourceAssetUrls('unknown-ref', {
+          images: [],
+          projectDir: '/projects/fallback',
+          decalRefs: [decalRef],
+        });
+
+        expect(Array.isArray(urls)).toBe(true);
+        expect(urls.length).toBe(0);
+      });
+
+      it('REOPEN: a manifest decal ref restored through loadFromLibraryDecalRefs hydrates and reports content', async () => {
+        const resolveReferenceSourceAssetUrls = await loadResolver();
+        imageStore.reset();
+        imageStore.loadFromLibraryDecalRefs([decalRef]);
+        registerDocument(flatDocument([]));
+        setPhotoReferenceSource(FLAT_LAYER, [decalRef.id]);
+
+        const result = await hydrateReferenceSourceImages(getEfxPaintDocument(FLAT_LAYER)!, {
+          resolveAssetUrls: (ref) => resolveReferenceSourceAssetUrls(ref),
+          decodeBytes: async (url) => testWebpBytes(url),
+          register: registerReferenceSourceImage,
+        });
+
+        expect(result.registered.join('|')).toBe(decalRef.id);
+        expect(result.missing.length).toBe(0);
+        expect(result).toEqual({ registered: [decalRef.id], missing: [] });
+        const verdict = physicPaintStore.getReferenceSourceFrameVerdict(FLAT_LAYER, 0);
+        expect(verdict?.ref).toBe(decalRef.id);
+        expect(verdict?.clamped).toBe(false);
+        expect(verdict).toEqual({
+          ref: decalRef.id,
+          bytes: testWebpBytes(assetUrl(sourcePath)),
+          clamped: false,
+        });
+      });
+
+      it('FALLBACK-ONLY HYDRATION: an empty imageStore resolves the ref through fallback.decalRefs and registers bytes', async () => {
+        const resolveReferenceSourceAssetUrls = await loadResolver();
+        imageStore.reset();
+        registerDocument(flatDocument([]));
+        setPhotoReferenceSource(FLAT_LAYER, [decalRef.id]);
+
+        const result = await hydrateReferenceSourceImages(getEfxPaintDocument(FLAT_LAYER)!, {
+          resolveAssetUrls: (ref) => resolveReferenceSourceAssetUrls(ref, {
+            images: [],
+            projectDir: '/projects/fallback',
+            decalRefs: [decalRef],
+          }),
+          decodeBytes: async (url) => testWebpBytes(url),
+          register: registerReferenceSourceImage,
+        });
+
+        expect(result.registered.join('|')).toBe(decalRef.id);
+        expect(result.missing.length).toBe(0);
+        expect(result).toEqual({ registered: [decalRef.id], missing: [] });
+        const verdict = physicPaintStore.getReferenceSourceFrameVerdict(FLAT_LAYER, 0);
+        expect(verdict?.ref).toBe(decalRef.id);
+        expect(verdict).toEqual({
+          ref: decalRef.id,
+          bytes: testWebpBytes(assetUrl(sourcePath)),
+          clamped: false,
+        });
+      });
+    });
+
     // 52.1-04 (D-10): neighbor prewarm — decode the adjacent frames (N+1, N+2,
     // N-1) through the existing decode path into the SAME 512 MB LRU. One
     // budget, one eviction policy; the just-drawn frame is most-recently-used

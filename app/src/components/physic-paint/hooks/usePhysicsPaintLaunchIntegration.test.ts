@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompletedPaintMutation, PaintStroke } from '../types/paintCore';
-import type { PhysicPaintLaunchContext } from '../../../types/physicPaint';
+import type { PhysicPaintImageLibraryResult, PhysicPaintLaunchContext } from '../../../types/physicPaint';
+import type { MceImageRef, MceLibraryImageRef } from '../../../types/project';
 import { createEfxPaintDocument, type EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import { createRotoScriptClipboardController, type RecordedStrokeGroup } from '../roto/physicsPaintRotoScriptClipboard';
 import { buildPhysicPaintRotoPhysicalRevision, type PhysicPaintRotoPhysicalDocument } from '../roto/physicsPaintRotoPhysicalModel';
@@ -365,5 +366,135 @@ describe('quick 261202-m70 saved brush responses — Studio hook wiring', () => 
     expect(hook).toContain('applyBrushResponsesPayload(value)');
     expect(hook).toContain('_setBrushResponsesMutationPort');
     expect(hook).toContain('requestPhysicPaintBrushResponseMutation');
+  });
+});
+
+// 65-04 (D-13, D-15): the launch path loads the manifest's decal library refs
+// into the Studio realm's imageStore and hands the same launchLibrary (images,
+// projectDir, decalRefs) to both hydrations so a reopened decal Diffuse
+// reference hydrates through its absolute source_path.
+describe('65-04 launch library decal refs (D-13, D-15)', () => {
+  const imageRef: MceImageRef = {
+    id: 'img-reopen',
+    original_filename: 'shot.png',
+    relative_path: 'images/shot.png',
+    thumbnail_relative_path: 'images/.thumbs/shot.png',
+    width: 10,
+    height: 10,
+    format: 'png',
+  };
+  const decalRef: MceLibraryImageRef = {
+    id: 'decal-ground02',
+    original_filename: 'Ground02_diffuse.webp',
+    source_path: '/decal-library/Ground02/maps/Ground02_diffuse.webp',
+    thumbnail_path: '/decal-library/Ground02/maps/Ground02_thumbnail.webp',
+    width: 2048,
+    height: 2048,
+    format: 'webp',
+  };
+
+  function libraryResult(overrides: Partial<PhysicPaintImageLibraryResult> = {}): PhysicPaintImageLibraryResult {
+    return {
+      operationId: 'launch-op',
+      ok: true,
+      images: [],
+      projectDir: '/projects/reopen',
+      ...overrides,
+    };
+  }
+
+  interface LaunchLibrary {
+    images: MceImageRef[];
+    projectDir: string;
+    decalRefs: MceLibraryImageRef[];
+  }
+
+  async function loadBuildLaunchLibrary() {
+    const mod = await import('./usePhysicsPaintLaunchIntegration') as {
+      buildLaunchLibrary?: (library: PhysicPaintImageLibraryResult) => LaunchLibrary | undefined;
+    };
+    expect(typeof mod.buildLaunchLibrary).toBe('function');
+    return mod.buildLaunchLibrary!;
+  }
+
+  it('buildLaunchLibrary returns undefined when the library result is not ok', async () => {
+    const buildLaunchLibrary = await loadBuildLaunchLibrary();
+
+    const result = buildLaunchLibrary(libraryResult({ ok: false, decalRefs: [decalRef] }));
+
+    expect(result).toBeUndefined();
+  });
+
+  it('buildLaunchLibrary carries images, projectDir and decalRefs when ok', async () => {
+    const buildLaunchLibrary = await loadBuildLaunchLibrary();
+
+    const result = buildLaunchLibrary(libraryResult({ images: [imageRef], decalRefs: [decalRef] }));
+
+    expect(Array.isArray(result?.images)).toBe(true);
+    expect(Array.isArray(result?.decalRefs)).toBe(true);
+    expect(result).toEqual({
+      images: [imageRef],
+      projectDir: '/projects/reopen',
+      decalRefs: [decalRef],
+    });
+  });
+
+  it('buildLaunchLibrary defaults absent decalRefs to an empty array', async () => {
+    const buildLaunchLibrary = await loadBuildLaunchLibrary();
+
+    const result = buildLaunchLibrary(libraryResult({ images: [imageRef] }));
+
+    expect(Array.isArray(result?.decalRefs)).toBe(true);
+    expect(result?.decalRefs?.length).toBe(0);
+    expect(result).toEqual({
+      images: [imageRef],
+      projectDir: '/projects/reopen',
+      decalRefs: [],
+    });
+  });
+
+  it('buildLaunchLibrary keeps decalRefs with an empty images array when projectDir is empty', async () => {
+    const buildLaunchLibrary = await loadBuildLaunchLibrary();
+
+    const result = buildLaunchLibrary(libraryResult({ projectDir: '', decalRefs: [decalRef] }));
+
+    expect(Array.isArray(result?.images)).toBe(true);
+    expect(result?.images?.length).toBe(0);
+    expect(result).toEqual({
+      images: [],
+      projectDir: '',
+      decalRefs: [decalRef],
+    });
+  });
+
+  it('buildLaunchLibrary returns undefined when projectDir is empty and decalRefs is empty', async () => {
+    const buildLaunchLibrary = await loadBuildLaunchLibrary();
+
+    expect(buildLaunchLibrary(libraryResult({ projectDir: '' }))).toBeUndefined();
+    expect(buildLaunchLibrary(libraryResult({ projectDir: '', decalRefs: [] }))).toBeUndefined();
+  });
+
+  it('loads decal refs after project images and before both hydrations', () => {
+    const source = readFileSync(new URL('./usePhysicsPaintLaunchIntegration.ts', import.meta.url), 'utf8');
+    const loadImagesAt = source.indexOf('imageStore.loadFromMceImages(');
+    const loadDecalsAt = source.indexOf('imageStore.loadFromLibraryDecalRefs(library.decalRefs ?? [])');
+    const backgroundAt = source.indexOf('hydrateBackgroundSourceImagesFromLibrary(hydration.context.document, launchLibrary)');
+    const referenceAt = source.indexOf('hydrateReferenceSourceImagesFromLibrary(hydration.context.document, launchLibrary)');
+
+    expect(loadImagesAt > 0).toBe(true);
+    expect(loadDecalsAt > 0).toBe(true);
+    expect(backgroundAt > 0).toBe(true);
+    expect(referenceAt > 0).toBe(true);
+    expect(loadDecalsAt > loadImagesAt).toBe(true);
+    expect(loadDecalsAt < backgroundAt).toBe(true);
+    expect(loadDecalsAt < referenceAt).toBe(true);
+  });
+
+  it('builds launchLibrary through buildLaunchLibrary and passes it to both hydrations', () => {
+    const source = readFileSync(new URL('./usePhysicsPaintLaunchIntegration.ts', import.meta.url), 'utf8');
+
+    expect(source.includes('const launchLibrary = buildLaunchLibrary(library);')).toBe(true);
+    expect(source.includes('hydrateBackgroundSourceImagesFromLibrary(hydration.context.document, launchLibrary)')).toBe(true);
+    expect(source.includes('hydrateReferenceSourceImagesFromLibrary(hydration.context.document, launchLibrary)')).toBe(true);
   });
 });
