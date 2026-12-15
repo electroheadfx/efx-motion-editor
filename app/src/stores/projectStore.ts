@@ -458,6 +458,7 @@ function buildMceProject(): RuntimeMceProject {
     images: imageStore.toMceImages(projectRoot),
     audio_assets: imageStore.toMceAudioAssets(),
     video_assets: imageStore.toMceVideoAssets(),
+    decal_sets: imageStore.toMceDecalSets(),
     audio_tracks: audioStore.tracks.value.map((track, index): MceAudioTrack => ({
       id: track.id,
       audio_asset_id: track.audioAssetId,
@@ -532,6 +533,9 @@ function hydrateFromMce(
     // 261012-d6q: the wholesale gallery set runs BEFORE the sequence loop, so
     // the layer re-discovery below dedupes against rows already in place.
     imageStore.loadFromMceVideoAssets(project.video_assets ?? []);
+    // 65-06 (D-13/D-15): converted decal sets restore verbatim by absolute
+    // path — fail-closed through readMceDecalSets before any store write.
+    imageStore.loadFromMceDecalSets(project.decal_sets ?? []);
 
     // 3. Convert MceSequences to frontend Sequence type and load into sequenceStore
     sequenceStore.reset();

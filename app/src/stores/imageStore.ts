@@ -4,6 +4,7 @@ import type {MceAudioAssetRef, MceDecalSet, MceImageRef, MceLibraryImageRef, Mce
 import {isMceLibraryImageRef} from '../types/physicPaint';
 import {importImages as ipcImportImages, assetUrl} from '../lib/ipc';
 import {readMceAudioSourcePath, readMceVideoAssetSourcePath} from '../lib/mceAudioSourcePath';
+import {readMceDecalSets} from '../lib/mceDecalSets';
 
 const POOL_MAX = 50;
 
@@ -188,6 +189,45 @@ export const imageStore = {
     batch(() => {
       libraryDecalRefs.value = valid;
     });
+  },
+
+  /**
+   * Restore converted decal sets from a saved project (65-06, D-13/T-65-26).
+   * Validates through readMceDecalSets before ANY write — a malformed entry
+   * throws the reader's named error and leaves the store untouched. Absolute
+   * paths stay verbatim (no projectRoot join); batch-replaces decalSets and
+   * the derived libraryDecalRefs.
+   */
+  loadFromMceDecalSets(refs: readonly unknown[]) {
+    const valid = readMceDecalSets(refs);
+    batch(() => {
+      decalSets.value = valid;
+      libraryDecalRefs.value = valid.map(decalSetToLibraryRef);
+    });
+  },
+
+  /**
+   * Convert current decal sets to manifest copies (65-06, D-13/T-65-26):
+   * fresh sets and fresh six-map entries so callers never share mutable
+   * objects with the live store.
+   */
+  toMceDecalSets(): MceDecalSet[] {
+    return decalSets.value.map((set) => ({
+      id: set.id,
+      name: set.name,
+      folder_path: set.folder_path,
+      maps: {
+        diffuse: {...set.maps.diffuse},
+        specular: {...set.maps.specular},
+        gloss: {...set.maps.gloss},
+        ao: {...set.maps.ao},
+        normal: {...set.maps.normal},
+        height: {...set.maps.height},
+      },
+      thumbnail_path: set.thumbnail_path,
+      width: set.width,
+      height: set.height,
+    }));
   },
 
   /** Remove a video asset from the store */
