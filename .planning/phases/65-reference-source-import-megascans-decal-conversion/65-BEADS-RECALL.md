@@ -1,7 +1,7 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-12-15T14:08:59Z
+generated_at: 2026-12-15T16:20:26Z
 recall_status: ok
 ---
 
@@ -11,6 +11,10 @@ recall_status: ok
 
 | Issue | Title | Status | Matched via |
 |-------|-------|--------|--------------|
+| efx-motion-editor-8iq.29 | 65-14.1 Picker awaits batch registration before converting; Studio wires the registration port | open | matched via: files |
+| efx-motion-editor-8iq.28 | 65-13.2 Guard the main-realm import result emit and pin the window fallback | open | matched via: files |
+| efx-motion-editor-8iq.27 | 65-13.1 Progress-driven decal inactivity watchdog in requestImageImport | open | matched via: files |
+| efx-motion-editor-8iq.26 | 65-12.2 TS batch registration seam, bridge register-before-convert and dead-catch removal | open | matched via: files |
 | efx-motion-editor-8iq.22 | 65-10.2 Bridge loop break, batch cancel clear and kind-aware request timeout | open | matched via: files |
 | efx-motion-editor-8iq.20 | 65-09.2 Progressbar track, fill and text styled in picker CSS | open | matched via: files |
 | efx-motion-editor-8iq.19 | 65-09.1 Render-stable conversion run with cancel across the refresh window | open | matched via: files |
@@ -33,6 +37,9 @@ recall_status: ok
 
 | Issue | Title | Status |
 |-------|-------|--------|
+| efx-motion-editor-8iq.25 | 65-12.1 Batch-scoped pending cancels, per-pack exclusivity and identity-checked finish in the Rust registry | open |
+| efx-motion-editor-8iq.24 | 65-11.2 Clean up failed move_file copies, report backup leftovers and fold duplicate basenames | open |
+| efx-motion-editor-8iq.23 | 65-11.1 Honor cancellation through the originals move and before commit_staged | open |
 | efx-motion-editor-8iq.21 | 65-10.1 Rust pending-cancel registry and clear command for queued decal packs | open |
 | efx-motion-editor-8iq.18 | 65-08.2 Originals preflight duplicate-basename guard and non-destructive move | open |
 | efx-motion-editor-8iq.17 | 65-08.1 Staging rollback preserves pre-existing outputs across re-conversion failure or cancel | open |
