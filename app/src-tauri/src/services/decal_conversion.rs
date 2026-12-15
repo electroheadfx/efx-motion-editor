@@ -336,6 +336,15 @@ fn resolve_pack_folder(json_parent: &Path) -> Result<PathBuf, String> {
     Ok(json_parent.to_path_buf())
 }
 
+/// Phase 65 (CR-07): resolve a pack JSON path to the pack folder key used for
+/// per-folder conversion exclusivity. No I/O; the folder does not have to exist.
+pub(crate) fn pack_folder_key(json_path: &str) -> Result<String, String> {
+    let json_file = Path::new(json_path);
+    let json_parent = json_parent_dir(json_file)?;
+    let pack_folder = resolve_pack_folder(&json_parent)?;
+    Ok(pack_folder.to_string_lossy().into_owned())
+}
+
 fn decode_map(path: &Path, role: &str) -> Result<image::DynamicImage, String> {
     ImageReader::open(path)
         .map_err(|e| format!("decal pack: failed to open map {role} at {}: {e}", path.display()))?

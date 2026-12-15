@@ -964,6 +964,7 @@ pub fn run() {
             decal_conversion::convert_decal_pack,
             decal_conversion::cancel_decal_conversion,
             decal_conversion::clear_decal_conversion_cancels,
+            decal_conversion::register_decal_conversion_batch,
             physic_paint_cache_commands::resolve_physic_paint_cache_root,
             physic_paint_cache_commands::publish_physic_paint_cache_generation,
             physic_paint_cache_commands::settle_physic_paint_cache_generation,
