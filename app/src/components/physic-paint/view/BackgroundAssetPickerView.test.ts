@@ -6,9 +6,11 @@ import type { MceImageRef, MceLibraryImageRef } from '../../../types/project';
 import type { PhysicPaintAudioAssetRef, PhysicPaintImageLibraryResult } from '../../../types/physicPaint';
 import {
   buildConfirmedImageIds,
+  buildGalleryEntries,
   useBackgroundAssetPickerController,
   type BackgroundAssetPickerPorts,
 } from './BackgroundAssetPickerView';
+import { assetUrl } from '../../../lib/ipc';
 
 /**
  * 49-04 (Task 2) controller tests. The picker controller is signal-driven
@@ -1062,6 +1064,133 @@ describe('BackgroundAssetPickerView reference conversion progress and cancel (65
     if (missing.length > 0) {
       throw new Error(`controller source missing conversion markers: ${missing.join(' | ')}`);
     }
+  });
+});
+
+/* ----------------------------------------------------------------------------
+ * 65-03 Task 3 — reference listing contract: one Diffuse tile per pack, JSON
+ * boundary and source facts (D-01, D-12, D-14, D-15, D-17).
+ * ------------------------------------------------------------------------- */
+
+describe('BackgroundAssetPickerView reference listing contract (65-03 Task 3)', () => {
+  it('(t1) buildGalleryEntries for reference lists image entries then one Diffuse entry per decal ref with the absolute thumbnail URL', () => {
+    const images = [image('img-a', 'shot_1.png')];
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp'), decalRef('decal-rock03', 'Rock03_diffuse.webp')];
+    const entries = buildGalleryEntries('reference', images, '/proj', refs);
+    expect(JSON.stringify(entries)).toBe(
+      JSON.stringify([
+        { id: 'img-a', name: 'shot_1.png', thumbnailUrl: assetUrl('/proj/thumbs/shot_1.png') },
+        {
+          id: 'decal-ground02',
+          name: 'Ground02_diffuse.webp',
+          thumbnailUrl: assetUrl('/decal-library/decal-ground02/maps/decal-ground02_thumbnail.webp'),
+        },
+        {
+          id: 'decal-rock03',
+          name: 'Rock03_diffuse.webp',
+          thumbnailUrl: assetUrl('/decal-library/decal-rock03/maps/decal-rock03_thumbnail.webp'),
+        },
+      ]),
+    );
+  });
+
+  it('(t2) buildGalleryEntries never lists companion map paths as tiles', () => {
+    const withMaps = {
+      ...decalRef('decal-ground02', 'Ground02_diffuse.webp'),
+      maps: {
+        albedo: '/decal-library/decal-ground02/maps/decal-ground02_albedo.webp',
+        normal: '/decal-library/decal-ground02/maps/decal-ground02_normal.webp',
+        roughness: '/decal-library/decal-ground02/maps/decal-ground02_roughness.webp',
+      },
+    } as MceLibraryImageRef;
+    const entries = buildGalleryEntries('reference', [], '/proj', [withMaps]);
+    expect(entries.length).toBe(1);
+    expect(JSON.stringify(entries.map((entry) => entry.name))).toBe(JSON.stringify(['Ground02_diffuse.webp']));
+    expect(JSON.stringify(entries)).not.toContain('albedo');
+    expect(JSON.stringify(entries)).not.toContain('normal');
+    expect(JSON.stringify(entries)).not.toContain('roughness');
+  });
+
+  it('(t3) buildGalleryEntries for kind image keeps the projectDir thumbnail join and ignores decal refs', () => {
+    const images = [image('img-a', 'shot_1.png')];
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const entries = buildGalleryEntries('image', images, '/proj', refs);
+    expect(entries.length).toBe(1);
+    expect(JSON.stringify(entries)).toBe(
+      JSON.stringify([
+        { id: 'img-a', name: 'shot_1.png', thumbnailUrl: assetUrl('/proj/thumbs/shot_1.png') },
+      ]),
+    );
+  });
+
+  it('(t4) openPicker populates decalRefs only for kind reference', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const reference = renderConversionPicker(conversionPorts(refs), 'reference');
+    await reference.openPicker();
+    expect(JSON.stringify(reference.decalRefs?.value ?? null)).toBe(JSON.stringify(refs));
+    const imageController = renderConversionPicker(conversionPorts(refs), 'image');
+    await imageController.openPicker();
+    expect(JSON.stringify(imageController.decalRefs?.value ?? null)).toBe(JSON.stringify([]));
+  });
+
+  it('(t5) json paths in kind image stay on the legacy importFiles path and never call importDecalPacks', async () => {
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const importDecalPacks = vi.fn(async (): Promise<{ decalIds: string[] }> => ({ decalIds: ['decal-ground02'] }));
+    const controller = renderConversionPicker(
+      conversionPorts([], {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/proj/assets/shot_1.png']),
+        importFiles,
+        importDecalPacks,
+      }),
+      'image',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(importDecalPacks).toHaveBeenCalledTimes(0);
+    expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importFiles.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/packs/Ground02.json', '/proj/assets/shot_1.png']),
+    );
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+  });
+
+  it('(t6) a library error clears decalRefs and the status alert renders the named error', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    let libraryOk = true;
+    const requestLibrary = vi.fn(async (): Promise<PhysicPaintImageLibraryResult> =>
+      libraryOk
+        ? { ok: true, images: [], projectDir: '/proj', operationId: 'op-1', decalRefs: [...refs] }
+        : { ok: false, images: [], projectDir: '', operationId: 'op-1', error: 'Decal library unavailable.' },
+    );
+    const controller = renderConversionPicker(conversionPorts(refs, { requestLibrary }), 'reference');
+    await controller.openPicker();
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify(refs));
+    libraryOk = false;
+    await controller.openPicker();
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.status.value)).toBe(
+      JSON.stringify({ kind: 'error', message: 'Decal library unavailable.' }),
+    );
+    const code = source();
+    const missing = [
+      "props.status.kind === 'error' ? props.status.message : null",
+      'role="alert"',
+      '{error}',
+    ].filter((needle) => !code.includes(needle));
+    if (missing.length > 0) throw new Error(`view source missing status alert markers: ${missing.join(' | ')}`);
+  });
+
+  it('(t7) the view builds gallery entries through buildGalleryEntries and renders tiles from entry.thumbnailUrl', () => {
+    const code = source();
+    const required = [
+      'export function buildGalleryEntries(',
+      "buildGalleryEntries(props.kind ?? 'image', props.images, props.projectDir, props.decalRefs ?? [])",
+      'thumbnailUrl: assetUrl(ref.thumbnail_path)',
+      'src={entry.thumbnailUrl}',
+      'title={entry.name}',
+    ];
+    const missing = required.filter((needle) => !code.includes(needle));
+    if (missing.length > 0) throw new Error(`view source missing gallery listing markers: ${missing.join(' | ')}`);
   });
 });
 

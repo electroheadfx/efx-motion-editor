@@ -1930,7 +1930,8 @@ describe('65-06 reference picker decal wiring (D-01/D-03/D-12/D-14/D-15/D-16/D-1
       refreshBlock,
       [
         'const result = await requestImageLibrary();',
-        'const decalRefs = result.ok ? result.decalRefs ?? [] : [];',
+        'if (!result.ok) return referencePicker.decalRefs.peek();',
+        'const decalRefs = result.decalRefs ?? [];',
         'imageStore.loadFromLibraryDecalRefs(decalRefs);',
         'return decalRefs;',
       ],
@@ -2125,6 +2126,97 @@ describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', (
         'return { decalIds: decalRefs.map((ref) => ref.id) };',
       ],
       'importDecalPacks',
+    );
+  });
+});
+
+describe('65-03 reference listing, refresh and source facts contract (Task 3)', () => {
+  function requireMarkers(source: string, markers: string[], label: string): void {
+    const missing = markers.filter((needle) => !source.includes(needle));
+    if (missing.length > 0) throw new Error(`${label} missing markers: ${missing.join(' | ')}`);
+  }
+  function forbidMarkers(source: string, markers: string[], label: string): void {
+    const present = markers.filter((needle) => source.includes(needle));
+    if (present.length > 0) throw new Error(`${label} forbidden markers present: ${present.join(' | ')}`);
+  }
+
+  const sharedPortsBlock = studio.slice(
+    studio.indexOf('const sharedPickerPorts = {'),
+    studio.indexOf('const backgroundPicker = useBackgroundAssetPickerController({'),
+  );
+  const referencePickerBlock = studio.slice(
+    studio.indexOf('const referencePicker = useBackgroundAssetPickerController('),
+    studio.indexOf('// 49-04 (Task 2): temporary dev hook'),
+  );
+  const audioBlock = studio.slice(
+    studio.indexOf('const audioPicker = useBackgroundAssetPickerController('),
+    studio.indexOf('const handleConfirmAudioPicker'),
+  );
+
+  it('refreshDecalLibrary loads and returns the decal refs on ok and falls back to the current refs without throwing on failure', () => {
+    const start = studio.indexOf('refreshDecalLibrary: async () => {');
+    if (start < 0) throw new Error('refreshDecalLibrary not found in studio');
+    const refreshBlock = studio.slice(start, studio.indexOf("}, 'reference');", start));
+    requireMarkers(
+      refreshBlock,
+      [
+        'const result = await requestImageLibrary();',
+        'if (!result.ok) return referencePicker.decalRefs.peek();',
+        'const decalRefs = result.decalRefs ?? [];',
+        'imageStore.loadFromLibraryDecalRefs(decalRefs);',
+        'return decalRefs;',
+      ],
+      'refreshDecalLibrary',
+    );
+    forbidMarkers(refreshBlock, ['throw new', 'throw Error'], 'refreshDecalLibrary');
+    const okGuard = refreshBlock.indexOf('if (!result.ok) return referencePicker.decalRefs.peek();');
+    const loadIndex = refreshBlock.indexOf('imageStore.loadFromLibraryDecalRefs(decalRefs);');
+    if (!(okGuard >= 0 && loadIndex > okGuard)) {
+      throw new Error(`refreshDecalLibrary order wrong: guard=${okGuard} load=${loadIndex}`);
+    }
+  });
+
+  it('the reference dialog extensions include json while backgroundPicker and audioPicker dialog filters do not', () => {
+    requireMarkers(
+      referencePickerBlock,
+      ["extensions: ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif', 'json']"],
+      'referencePicker',
+    );
+    requireMarkers(
+      sharedPortsBlock,
+      ["extensions: ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif']"],
+      'sharedPickerPorts',
+    );
+    forbidMarkers(sharedPortsBlock, ["'json'"], 'sharedPickerPorts');
+    requireMarkers(
+      audioBlock,
+      ["extensions: ['wav', 'mp3', 'aac', 'flac', 'm4a', 'aif', 'aiff']"],
+      'audioPicker',
+    );
+    forbidMarkers(audioBlock, ["'json'"], 'audioPicker');
+  });
+
+  it('both Photo Reference source-facts resolveFilename call sites read imageStore.getById(sourceRef)?.original_path', () => {
+    const marker = 'resolveFilename: (sourceRef: string) => imageStore.getById(sourceRef)?.original_path,';
+    const count = studio.split(marker).length - 1;
+    if (count !== 2) throw new Error(`resolveFilename source-fact call sites: expected 2, got ${count}`);
+  });
+
+  it('the decal tile thumbnail source is entry.thumbnailUrl built from assetUrl of the absolute thumbnail path', () => {
+    requireMarkers(
+      backgroundPickerView,
+      [
+        'export function buildGalleryEntries(',
+        'thumbnailUrl: assetUrl(ref.thumbnail_path)',
+        'src={entry.thumbnailUrl}',
+        'title={entry.name}',
+      ],
+      'BackgroundAssetPickerView',
+    );
+    forbidMarkers(
+      backgroundPickerView,
+      ['`${projectDir}/${ref.thumbnail_path}`', '`${props.projectDir}/${ref.thumbnail_path}`', 'ref.maps'],
+      'BackgroundAssetPickerView',
     );
   });
 });

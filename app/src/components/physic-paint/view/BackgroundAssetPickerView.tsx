@@ -373,6 +373,42 @@ export function buildConfirmedReferenceIds(
   return [];
 }
 
+export interface BackgroundGalleryEntry {
+  id: string;
+  name: string;
+  thumbnailUrl: string | null;
+}
+
+/**
+ * 65-03 (D-12/D-14): the gallery listing shape consumed by the tiles. Image
+ * entries come first (projectDir thumbnail join); for kind 'reference' one
+ * Diffuse tile per converted decal ref follows, its thumbnail built from the
+ * absolute thumbnail_path through assetUrl. Only the validated refs list
+ * supplies decal entries — companion maps never appear. Image/audio rows are
+ * preserved (audio tiles stay filename-only in the view).
+ */
+export function buildGalleryEntries(
+  kind: BackgroundAssetPickerKind,
+  images: readonly MceImageRef[],
+  projectDir: string,
+  decalRefs: readonly MceLibraryImageRef[],
+): BackgroundGalleryEntry[] {
+  const imageEntries = images.map((image) => ({
+    id: image.id,
+    name: image.original_filename,
+    thumbnailUrl: assetUrl(`${projectDir}/${image.thumbnail_relative_path}`),
+  }));
+  if (kind !== 'reference') return imageEntries;
+  return [
+    ...imageEntries,
+    ...decalRefs.map((ref) => ({
+      id: ref.id,
+      name: ref.original_filename,
+      thumbnailUrl: assetUrl(ref.thumbnail_path),
+    })),
+  ];
+}
+
 export interface BackgroundAssetPickerViewProps {
   open: boolean;
   images: MceImageRef[];
@@ -448,22 +484,9 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
   // filename-only tiles (no thumbnails — D-03 keeps the gallery ONE surface);
   // reference rows list image entries first then one Diffuse tile per decal
   // ref, its thumbnail built from the absolute thumbnail_path (D-12/D-14).
-  const entries = props.kind === 'audio'
-    ? (props.audioAssets ?? []).map((asset) => ({ id: asset.id, name: asset.name, thumbnailUrl: null as string | null }))
-    : [
-        ...props.images.map((image) => ({
-          id: image.id,
-          name: image.original_filename,
-          thumbnailUrl: assetUrl(`${props.projectDir}/${image.thumbnail_relative_path}`),
-        })),
-        ...(props.kind === 'reference'
-          ? (props.decalRefs ?? []).map((ref) => ({
-              id: ref.id,
-              name: ref.original_filename,
-              thumbnailUrl: assetUrl(ref.thumbnail_path),
-            }))
-          : []),
-      ];
+  const entries: BackgroundGalleryEntry[] = props.kind === 'audio'
+    ? (props.audioAssets ?? []).map((asset) => ({ id: asset.id, name: asset.name, thumbnailUrl: null }))
+    : buildGalleryEntries(props.kind ?? 'image', props.images, props.projectDir, props.decalRefs ?? []);
 
   const empty = entries.length === 0;
   const error = props.status.kind === 'error' ? props.status.message : null;

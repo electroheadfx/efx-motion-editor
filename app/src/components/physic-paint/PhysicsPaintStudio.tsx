@@ -12294,7 +12294,10 @@ export function PhysicsPaintStudio() {
     },
     refreshDecalLibrary: async () => {
       const result = await requestImageLibrary();
-      const decalRefs = result.ok ? result.decalRefs ?? [] : [];
+      // 65-03 (D-15): a failed refresh keeps the controller's current refs and
+      // never throws — stale tiles clear on the next successful listing/error.
+      if (!result.ok) return referencePicker.decalRefs.peek();
+      const decalRefs = result.decalRefs ?? [];
       imageStore.loadFromLibraryDecalRefs(decalRefs);
       return decalRefs;
     },
