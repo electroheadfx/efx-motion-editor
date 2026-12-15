@@ -25,6 +25,9 @@ fn begin_conversion(
     registry: &mut DecalCancelRegistry,
     json_path: &str,
 ) -> Option<Arc<AtomicBool>> {
+    if registry.pending.remove(json_path) {
+        return None;
+    }
     let flag = Arc::new(AtomicBool::new(false));
     registry.active.insert(json_path.to_string(), Arc::clone(&flag));
     Some(flag)
@@ -42,9 +45,10 @@ fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str) {
     }
 }
 
-#[allow(dead_code)]
 fn clear_pending_cancels(registry: &mut DecalCancelRegistry, paths: &[String]) {
-    let _ = (registry, paths);
+    for path in paths {
+        registry.pending.remove(path);
+    }
 }
 
 /// Progress payload of the `decal-conversion-progress` event (Phase 65 D-02).
@@ -105,6 +109,16 @@ pub fn convert_decal_pack(
 pub fn cancel_decal_conversion(json_path: String) -> Result<(), String> {
     if let Ok(mut registry) = cancel_registry().lock() {
         request_cancel(&mut registry, &json_path);
+    }
+    Ok(())
+}
+
+/// Clear pending cancels recorded for paths of a finished batch without
+/// touching active cancel flags (Phase 65 D-02 / CR-02).
+#[tauri::command(async)]
+pub fn clear_decal_conversion_cancels(paths: Vec<String>) -> Result<(), String> {
+    if let Ok(mut registry) = cancel_registry().lock() {
+        clear_pending_cancels(&mut registry, &paths);
     }
     Ok(())
 }
