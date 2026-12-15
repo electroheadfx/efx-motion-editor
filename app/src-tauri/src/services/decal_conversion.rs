@@ -583,31 +583,39 @@ fn cleanup_staged(staged: &[StagedOutput]) {
 }
 
 /// Commit a successful re-conversion: delete every backup made during finalize.
+/// A backup whose removal fails is retried once and returned as a leftover.
 fn commit_staged(staged: &[StagedOutput]) -> Vec<PathBuf> {
+    let mut leftovers: Vec<PathBuf> = Vec::new();
     for item in staged {
         if let Some(backup_path) = &item.backup_path {
-            let _ = fs::remove_file(backup_path);
+            if fs::remove_file(backup_path).is_err()
+                && fs::remove_file(backup_path).is_err()
+            {
+                leftovers.push(backup_path.clone());
+            }
         }
     }
-    Vec::new()
+    leftovers
 }
 
 /// Run the copy fallback and remove the partial destination when the copy
 /// fails, returning the named failed-to-copy error.
-#[allow(dead_code)]
 fn copy_file_with_cleanup(
     src: &Path,
     dst: &Path,
     copy: impl FnOnce(&Path, &Path) -> std::io::Result<u64>,
 ) -> Result<(), String> {
-    copy(src, dst).map_err(|e| {
-        format!(
-            "decal pack: failed to copy {} to {}: {e}",
-            src.display(),
-            dst.display()
-        )
-    })?;
-    Ok(())
+    match copy(src, dst) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            let _ = fs::remove_file(dst);
+            Err(format!(
+                "decal pack: failed to copy {} to {}: {e}",
+                src.display(),
+                dst.display()
+            ))
+        }
+    }
 }
 
 /// project_io.rs move_file idiom: rename, else copy then remove. Refuses to
@@ -622,13 +630,7 @@ fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
     match fs::rename(src, dst) {
         Ok(()) => Ok(()),
         Err(_) => {
-            fs::copy(src, dst).map_err(|e| {
-                format!(
-                    "decal pack: failed to copy {} to {}: {e}",
-                    src.display(),
-                    dst.display()
-                )
-            })?;
+            copy_file_with_cleanup(src, dst, |from, to| fs::copy(from, to))?;
             if let Err(e) = fs::remove_file(src) {
                 let _ = fs::remove_file(dst);
                 return Err(format!(
@@ -666,7 +668,8 @@ fn preflight_originals_move(
             ));
         }
         let name = file_name.to_string_lossy().into_owned();
-        if !destination_names.insert(name.clone()) {
+        let key = name.to_lowercase();
+        if !destination_names.insert(key) {
             return Err(format!("decal pack: duplicate original basename {name}"));
         }
         to_move.push(source.clone());
@@ -791,7 +794,13 @@ fn complete_after_finalize_with(
         cleanup_staged(staged);
         return Err(CANCELLED_ERROR.to_string());
     }
-    commit_staged(staged);
+    let leftovers = commit_staged(staged);
+    for backup_path in leftovers {
+        eprintln!(
+            "decal pack: failed to remove backup {}",
+            backup_path.display()
+        );
+    }
     report_progress(progress, 100);
     Ok(())
 }
