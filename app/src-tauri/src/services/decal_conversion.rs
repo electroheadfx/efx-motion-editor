@@ -1230,6 +1230,26 @@ mod tests {
         (((0.5 + 0.5 * signed.clamp(-1.0, 1.0)) * 255.0).round()).clamp(0.0, 255.0) as u8
     }
 
+    fn decoded_gray_map(path: &Path) -> GrayImage {
+        ImageReader::open(path)
+            .unwrap()
+            .with_guessed_format()
+            .unwrap()
+            .decode()
+            .unwrap()
+            .to_luma8()
+    }
+
+    fn copy_pack_files(from: &Path, to: &Path) {
+        for entry in fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                let name = path.file_name().unwrap();
+                fs::copy(&path, to.join(name)).unwrap();
+            }
+        }
+    }
+
     fn directory_entries(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(dir)
             .unwrap()
@@ -2180,5 +2200,264 @@ mod tests {
         assert_eq!(seen, vec![0, 10, 20, 35, 50, 65, 80, 100]);
         assert!(seen.windows(2).all(|pair| pair[0] <= pair[1]));
         assert_eq!(seen.last().copied(), Some(100));
+    }
+
+    #[test]
+    fn two_conversions_of_identical_pack_bytes_are_byte_identical() {
+        let source = PackDir::new();
+        save_standard_maps(&source.dir);
+        write_pack_json(
+            &source.json(),
+            standard_rows(&source.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        let pack_a = PackDir::new();
+        let pack_b = PackDir::new();
+        copy_pack_files(&source.dir, &pack_a.dir);
+        copy_pack_files(&source.dir, &pack_b.dir);
+
+        let outcome_a =
+            convert_pack(&pack_a.json_str(), None).expect("conversion A should succeed");
+        let outcome_b =
+            convert_pack(&pack_b.json_str(), None).expect("conversion B should succeed");
+        assert!(outcome_a.converted && outcome_b.converted);
+
+        for name in seven_webp_entries() {
+            let bytes_a = fs::read(pack_a.dir.join(&name)).unwrap();
+            let bytes_b = fs::read(pack_b.dir.join(&name)).unwrap();
+            assert!(!bytes_a.is_empty(), "{name} should not be empty");
+            assert_eq!(
+                bytes_a, bytes_b,
+                "{name} must be byte-identical across two conversions of the same pack bytes"
+            );
+        }
+    }
+
+    #[test]
+    fn pixel_veracity_preserves_rgb_values_including_10_and_200() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let originals = pack.dir.join("original_quixel_files");
+
+        for (source_file, output_file) in [
+            ("xflqebws_4K_Basecolor.png", "xflqebws_4K_Diffuse.webp"),
+            ("xflqebws_4K_Specular.png", "xflqebws_4K_Specular.webp"),
+            ("xflqebws_4K_Gloss.png", "xflqebws_4K_Gloss.webp"),
+            ("xflqebws_4K_AO.png", "xflqebws_4K_AO.webp"),
+            ("xflqebws_4K_Normal.png", "xflqebws_4K_Normal.webp"),
+        ] {
+            let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
+            let (w, h, output) = decode_webp(&pack.dir.join(output_file));
+            assert_eq!((w, h), (W, H));
+            let mut saw_10 = false;
+            let mut saw_200 = false;
+            for i in 0..(W * H) as usize {
+                assert_eq!(
+                    &output[i * 4..i * 4 + 3],
+                    &source[i * 4..i * 4 + 3],
+                    "{output_file} RGB differs from decoded source at pixel {i}"
+                );
+                for channel in &source[i * 4..i * 4 + 3] {
+                    if *channel == 10 {
+                        saw_10 = true;
+                    }
+                    if *channel == 200 {
+                        saw_200 = true;
+                    }
+                }
+            }
+            assert!(
+                saw_10 && saw_200,
+                "{source_file} fixture should cover source values 10 and 200"
+            );
+        }
+    }
+
+    #[test]
+    fn webp_round_trip_matches_encoder_input_for_all_seven_outputs() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let originals = pack.dir.join("original_quixel_files");
+        let opacity = decoded_gray_map(&originals.join("xflqebws_4K_Opacity.png"));
+
+        let mut expectations: Vec<(String, u32, u32, Vec<u8>)> = Vec::new();
+
+        let (_, _, basecolor) = decoded_source_rgba(&originals.join("xflqebws_4K_Basecolor.png"));
+        let mut diffuse_input = Vec::with_capacity((W * H * 4) as usize);
+        for (pixel, luma) in basecolor.chunks_exact(4).zip(opacity.pixels()) {
+            diffuse_input.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
+        }
+        let (thumb_input, thumb_w, thumb_h) =
+            build_thumbnail(diffuse_input.clone(), W, H).unwrap();
+        expectations.push((
+            "xflqebws_4K_Diffuse.webp".to_string(),
+            W,
+            H,
+            diffuse_input,
+        ));
+        expectations.push((
+            "xflqebws_4K_Diffuse_thumb.webp".to_string(),
+            thumb_w,
+            thumb_h,
+            thumb_input,
+        ));
+
+        for (source_file, output_file) in [
+            ("xflqebws_4K_Specular.png", "xflqebws_4K_Specular.webp"),
+            ("xflqebws_4K_Gloss.png", "xflqebws_4K_Gloss.webp"),
+            ("xflqebws_4K_AO.png", "xflqebws_4K_AO.webp"),
+            ("xflqebws_4K_Normal.png", "xflqebws_4K_Normal.webp"),
+        ] {
+            let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
+            let mut rgba = Vec::with_capacity((W * H * 4) as usize);
+            for (pixel, luma) in source.chunks_exact(4).zip(opacity.pixels()) {
+                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
+            }
+            expectations.push((output_file.to_string(), W, H, rgba));
+        }
+
+        let bump_gray = decoded_gray_map(&originals.join("xflqebws_4K_Bump.png"));
+        let height_input = build_height_rgba(Some(&bump_gray), None, &opacity, W, H).unwrap();
+        expectations.push((
+            "xflqebws_4K_Height.webp".to_string(),
+            W,
+            H,
+            height_input,
+        ));
+
+        assert_eq!(expectations.len(), 7);
+        for (file_name, expected_width, expected_height, expected_rgba) in expectations {
+            let bytes = fs::read(pack.dir.join(&file_name)).unwrap();
+            let decoded = image::load_from_memory(&bytes)
+                .unwrap_or_else(|e| {
+                    panic!("{file_name} should decode with image::load_from_memory: {e}")
+                })
+                .to_rgba8();
+            assert_eq!(
+                decoded.dimensions(),
+                (expected_width, expected_height),
+                "{file_name} decoded dimensions"
+            );
+            assert_eq!(
+                decoded.into_raw(),
+                expected_rgba,
+                "{file_name} decoded RGBA equals the encoder input buffer"
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn apple_imageio_sips_accepts_all_seven_outputs_including_uniform_map() {
+        use std::process::Command;
+
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        // Uniform single-colour Diffuse so the trivial-payload guard is exercised.
+        RgbImage::from_pixel(W, H, Rgb([120, 130, 140]))
+            .save(pack.dir.join("xflqebws_4K_Basecolor.png"))
+            .unwrap();
+        GrayImage::from_pixel(W, H, Luma([255]))
+            .save(pack.dir.join("xflqebws_4K_Opacity.png"))
+            .unwrap();
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+
+        let diffuse_path = pack.dir.join("xflqebws_4K_Diffuse.webp");
+        let diffuse_bytes = fs::read(&diffuse_path).unwrap();
+        // The 320x200 uniform map lands below the 64-byte floor under the
+        // method-6 primary profile, and libwebp's method-1 output for this
+        // minimal payload is 44 bytes — still below the floor but accepted by
+        // Apple ImageIO (proven by the sips loop below). Assert the guard fired
+        // and that the stored stream is exactly the method-1 retry encode.
+        let uniform_rgba: Vec<u8> = std::iter::repeat([120u8, 130, 140, 255])
+            .take((W * H) as usize)
+            .flatten()
+            .collect();
+        let encode_uniform = |retry: bool| -> Vec<u8> {
+            let mut config = webp::WebPConfig::new().unwrap();
+            config.lossless = 1;
+            config.exact = 1;
+            config.alpha_compression = 0;
+            config.quality = 100.0;
+            config.method = if retry { 1 } else { 6 };
+            webp::Encoder::from_rgba(&uniform_rgba, W, H)
+                .encode_advanced(&config)
+                .unwrap()
+                .to_vec()
+        };
+        let method6 = encode_uniform(false);
+        let method1 = encode_uniform(true);
+        assert!(
+            method6.len() < TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR,
+            "method-6 uniform Diffuse must land below the {TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR}-byte floor to exercise the retry, got {}",
+            method6.len()
+        );
+        assert_eq!(
+            diffuse_bytes, method1,
+            "stored uniform Diffuse must be served through the method-1 retry path"
+        );
+        let (dw, dh, rgba) = decode_webp(&diffuse_path);
+        assert_eq!((dw, dh), (W, H));
+        assert!(rgba
+            .chunks_exact(4)
+            .all(|pixel| pixel == [120, 130, 140, 255]));
+
+        let expected: Vec<(&str, u32, u32)> = vec![
+            ("xflqebws_4K_Diffuse.webp", W, H),
+            ("xflqebws_4K_Diffuse_thumb.webp", 256, 160),
+            ("xflqebws_4K_Specular.webp", W, H),
+            ("xflqebws_4K_Gloss.webp", W, H),
+            ("xflqebws_4K_AO.webp", W, H),
+            ("xflqebws_4K_Normal.webp", W, H),
+            ("xflqebws_4K_Height.webp", W, H),
+        ];
+        for (file_name, width, height) in expected {
+            let path = pack.dir.join(file_name);
+            let output = match Command::new("/usr/bin/sips")
+                .args(["-g", "pixelWidth", "-g", "pixelHeight"])
+                .arg(&path)
+                .output()
+            {
+                Ok(output) => output,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    println!("skipping sips oracle: /usr/bin/sips not found: {error}");
+                    return;
+                }
+                Err(error) => panic!("failed to spawn sips for {file_name}: {error}"),
+            };
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success(),
+                "sips failed for {file_name}: {stdout} {stderr}"
+            );
+            assert!(
+                stdout.contains(&format!("pixelWidth: {width}")),
+                "{file_name} sips stdout missing pixelWidth {width}: {stdout}"
+            );
+            assert!(
+                stdout.contains(&format!("pixelHeight: {height}")),
+                "{file_name} sips stdout missing pixelHeight {height}: {stdout}"
+            );
+        }
     }
 }
