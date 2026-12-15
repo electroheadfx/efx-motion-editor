@@ -20,7 +20,9 @@ import {
   isPhysicPaintActionTransactionPrepareRequest,
   isPhysicPaintActionTransactionResult,
   isPhysicPaintActionTransactionTokenRequest,
+  isMceLibraryImageRef,
   isPhysicPaintImageImportRequest,
+  isPhysicPaintImageImportResult,
   isPhysicPaintImageLibraryRequest,
   isPhysicPaintImageLibraryResult,
   isPhysicPaintRotoRealKeyTransferEntry,
@@ -1349,5 +1351,104 @@ describe('shared gallery kind discriminator (52.5-01a, Q2, D-03)', () => {
     expect(isPhysicPaintImageImportRequest({ operationId: 'op-1', paths: ['/tmp/image.png'] })).toBe(true);
     expect(isPhysicPaintImageImportRequest({ operationId: 'op-1', paths: ['/tmp/sound.wav'], kind: 'video' })).toBe(false);
     expect(isPhysicPaintImageImportRequest({ operationId: 'op-1', paths: ['/tmp/sound.wav'], kind: 'audio', bogus: 1 })).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 65-05 Task 1 (D-03, D-12, D-15, T-65-21): decal library refs ride the gallery
+// kind discriminator and both result guards under a total isMceLibraryImageRef
+// guard. The decal is a library-style ref by absolute path (D-15).
+// ---------------------------------------------------------------------------
+
+const validDecalRef = {
+  id: 'xflqebws',
+  original_filename: 'xflqebws_4K_Diffuse.webp',
+  source_path: '/tmp/decal-pack/xflqebws_4K_Diffuse.webp',
+  thumbnail_path: '/tmp/decal-pack/xflqebws_4K_Diffuse_thumb.webp',
+  width: 4096,
+  height: 4096,
+  format: 'webp',
+};
+
+describe('decal library ref guards (65-05, D-03, D-12, D-15, T-65-21)', () => {
+  it('accepts a valid decal ref with exactly the seven wire keys', () => {
+    expect(isMceLibraryImageRef(validDecalRef)).toBe(true);
+  });
+
+  it('rejects non-records, missing keys, extra keys and empty strings', () => {
+    expect(isMceLibraryImageRef(null)).toBe(false);
+    expect(isMceLibraryImageRef([])).toBe(false);
+    expect(isMceLibraryImageRef('nope')).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, extra: 1 })).toBe(false);
+    const { id: _id, ...missingId } = validDecalRef;
+    expect(isMceLibraryImageRef(missingId)).toBe(false);
+    const { original_filename: _original, ...missingOriginal } = validDecalRef;
+    expect(isMceLibraryImageRef(missingOriginal)).toBe(false);
+    const { source_path: _source, ...missingSource } = validDecalRef;
+    expect(isMceLibraryImageRef(missingSource)).toBe(false);
+    const { thumbnail_path: _thumbnail, ...missingThumbnail } = validDecalRef;
+    expect(isMceLibraryImageRef(missingThumbnail)).toBe(false);
+    const { format: _format, ...missingFormat } = validDecalRef;
+    expect(isMceLibraryImageRef(missingFormat)).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, id: '' })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, original_filename: '' })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, source_path: '' })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, thumbnail_path: '' })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, format: '' })).toBe(false);
+  });
+
+  it('rejects zero, negative, fractional and string dimensions', () => {
+    expect(isMceLibraryImageRef({ ...validDecalRef, width: 0 })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, height: 0 })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, width: -1 })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, height: -1 })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, width: 12.5 })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, height: 12.5 })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, width: '4096' })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, height: '4096' })).toBe(false);
+    expect(isMceLibraryImageRef({ ...validDecalRef, width: undefined })).toBe(false);
+  });
+
+  it('library result guard accepts decalRefs valid or absent and rejects invalid entries or unknown keys', () => {
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalRefs: [validDecalRef] }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p' }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalRefs: [{ ...validDecalRef, width: 0 }] }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalRefs: 'nope' }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalRefs: [validDecalRef], bogus: 1 }),
+    ).toBe(false);
+  });
+
+  it('import result guard accepts decalRefs valid or absent and rejects invalid entries or unknown keys', () => {
+    expect(
+      isPhysicPaintImageImportResult({ operationId: 'op-1', ok: true, images: [], errors: [], decalRefs: [validDecalRef] }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintImageImportResult({ operationId: 'op-1', ok: true, images: [], errors: [] }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintImageImportResult({ operationId: 'op-1', ok: true, images: [], errors: [], decalRefs: [{ ...validDecalRef, thumbnail_path: '' }] }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintImageImportResult({ operationId: 'op-1', ok: true, images: [], errors: [], decalRefs: null }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintImageImportResult({ operationId: 'op-1', ok: true, images: [], errors: [], decalRefs: [validDecalRef], bogus: 1 }),
+    ).toBe(false);
+  });
+
+  it('accepts decal as the shared gallery kind on both requests', () => {
+    expect(isPhysicPaintImageLibraryRequest({ operationId: 'op-1', kind: 'decal' })).toBe(true);
+    expect(isPhysicPaintImageImportRequest({ operationId: 'op-1', paths: ['/tmp/xflqebws.json'], kind: 'decal' })).toBe(true);
+    expect(isPhysicPaintImageLibraryRequest({ operationId: 'op-1', kind: 'decal', bogus: 1 })).toBe(false);
+    expect(isPhysicPaintImageImportRequest({ operationId: 'op-1', paths: ['/tmp/xflqebws.json'], kind: 'decal', bogus: 1 })).toBe(false);
   });
 });

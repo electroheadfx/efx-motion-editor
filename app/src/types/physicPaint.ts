@@ -2,7 +2,7 @@ import type { EfxPaintDocument as EfxPaintDocumentPayload } from '../efx-paint/d
 import { isGrainScaleValue } from '../efx-paint/document/efxPaintDocument';
 import { parseEfxPaintDocument } from '../efx-paint/document/efxPaintDocumentParsers';
 import type { FadeCurve } from './audio';
-import type { MceImageRef } from './project';
+import type { MceImageRef, MceLibraryImageRef } from './project';
 import type { PersistedRotoScriptAnyV1, RotoScriptLibraryRow } from '../components/physic-paint/roto/physicsPaintRotoScriptSchema';
 import { isCanonicalRotoScriptId, isPersistedRotoScriptV1, normalizeRotoScriptName } from '../components/physic-paint/roto/physicsPaintRotoScriptSchema';
 import { getPhysicsPaintRotoSourceCycleId } from '../components/physic-paint/roto/physicsPaintRotoSpacingSelection';
@@ -3016,6 +3016,11 @@ export function isMceImageRef(value: unknown): value is MceImageRef {
       isNonNegativeInteger(value.height) &&
       isNonEmptyString(value.format)
   );
+}
+
+/** 65-05: total guard for the decal library ref wire shape (RED stub). */
+export function isMceLibraryImageRef(_value: unknown): _value is MceLibraryImageRef {
+  return false;
 }
 
 /** 52.5-01a (Q2): the shared gallery discriminator — absent means 'image'. */
