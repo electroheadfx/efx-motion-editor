@@ -67,10 +67,13 @@ created: "2026-12-15"
 | 65-13-01 | 13 | 7 | PROJ-01, PROJ-02 | T-65-42 | 60s inactivity watchdog reset only by valid progress for requested path; finally clears timer and listeners | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 | 65-13-02 | 13 | 7 | PROJ-01, PROJ-02 | T-65-43 | emitTo wrapped in try/catch; window fallback still dispatched | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 | 65-14-01 | 14 | 7 | PROJ-01, PROJ-02 | T-65-44 | Picker awaits registration before converting; Studio port throws on non-ok | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-15-01 | 15 | 8 | PROJ-01, PROJ-02, PROJ-11 | T-65-45, T-65-46, T-65-49 | Batch-scoped cancel registry, normalized pack-folder identity and encode progress milestones | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-15-02 | 15 | 8 | PROJ-01, PROJ-02, PROJ-11 | T-65-46, T-65-47, T-65-49 | Batch-id seams, guarded emitTo dispatch, timeout cancel and normalized folder lookup | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts src/types/physicPaint.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-15-03 | 15 | 8 | PROJ-01, PROJ-02, PROJ-11 | T-65-47, T-65-48 | Picker registration-abort guard, Studio batch-id ports and finally finish | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-All 29 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed), and the final gap-closure plans 11–14 ran green (cargo decal_conversion 65 passed; full suite 10,577 passed).
+All 32 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed), and the final gap-closure plans 11–14 ran green (cargo decal_conversion 65 passed; full suite 10,577 passed), and gap-closure plan 15 ran green (cargo decal_conversion 79 passed; Task 2 vitest files 297 passed, 1 skipped; Task 3 vitest files 533 passed; `tsc --noEmit` exit 0; full suite 10,586 passed on the post-merge rerun).
 
 ---
 
@@ -95,7 +98,7 @@ All phase behaviors have automated verification.
 - [x] Feedback latency < 55s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 29/29 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
+**Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 32/32 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
 
 ## Validation Audit 2026-12-15
 
