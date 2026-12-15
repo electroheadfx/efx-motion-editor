@@ -574,7 +574,7 @@ pub fn convert_pack(
 mod tests {
     use super::*;
     use crate::services::frame_codec::{FrameCodec, WebPLosslessCodec};
-    use image::{GrayImage, Luma, Rgb, RgbImage};
+    use image::{GrayImage, ImageReader, Luma, Rgb, RgbImage};
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -705,6 +705,56 @@ mod tests {
         names
     }
 
+    fn seven_webp_entries() -> Vec<String> {
+        vec![
+            "xflqebws_4K_AO.webp".to_string(),
+            "xflqebws_4K_Diffuse.webp".to_string(),
+            "xflqebws_4K_Diffuse_thumb.webp".to_string(),
+            "xflqebws_4K_Gloss.webp".to_string(),
+            "xflqebws_4K_Height.webp".to_string(),
+            "xflqebws_4K_Normal.webp".to_string(),
+            "xflqebws_4K_Specular.webp".to_string(),
+        ]
+    }
+
+    fn decode_webp(path: &Path) -> (u32, u32, Vec<u8>) {
+        WebPLosslessCodec
+            .decode_rgba(&fs::read(path).unwrap())
+            .unwrap_or_else(|e| panic!("{} should decode as RGBA WebP: {e}", path.display()))
+    }
+
+    fn decoded_source_rgba(path: &Path) -> (u32, u32, Vec<u8>) {
+        let image = ImageReader::open(path)
+            .unwrap()
+            .with_guessed_format()
+            .unwrap()
+            .decode()
+            .unwrap()
+            .to_rgba8();
+        (image.width(), image.height(), image.into_raw())
+    }
+
+    fn decoded_luma(path: &Path) -> Vec<u8> {
+        ImageReader::open(path)
+            .unwrap()
+            .with_guessed_format()
+            .unwrap()
+            .decode()
+            .unwrap()
+            .to_luma8()
+            .into_raw()
+    }
+
+    fn save_gray_map(path: &Path, pixel: impl Fn(u32, u32) -> u8) {
+        GrayImage::from_fn(W, H, |x, y| Luma([pixel(x, y)]))
+            .save(path)
+            .unwrap();
+    }
+
+    fn expected_height_byte(signed: f64) -> u8 {
+        (((0.5 + 0.5 * signed.clamp(-1.0, 1.0)) * 255.0).round()).clamp(0.0, 255.0) as u8
+    }
+
     #[test]
     fn converts_pack_to_diffuse_thumbnail_and_typed_decal_set() {
         let pack = PackDir::new();
@@ -726,13 +776,7 @@ mod tests {
 
         let diffuse_path = pack.dir.join("xflqebws_4K_Diffuse.webp");
         let thumb_path = pack.dir.join("xflqebws_4K_Diffuse_thumb.webp");
-        assert_eq!(
-            webp_entries(&pack.dir),
-            vec![
-                "xflqebws_4K_Diffuse.webp".to_string(),
-                "xflqebws_4K_Diffuse_thumb.webp".to_string(),
-            ]
-        );
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
         assert_eq!(set.thumbnail_path, thumb_path.to_string_lossy().into_owned());
         assert_eq!(set.maps.diffuse.path, diffuse_path.to_string_lossy().into_owned());
         assert_eq!(set.maps.diffuse.color_space, "sRGB");
@@ -800,13 +844,7 @@ mod tests {
         let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
         assert!(outcome.converted);
         assert_eq!(outcome.decal_set.id, "xflqebws");
-        assert_eq!(
-            webp_entries(&pack.dir),
-            vec![
-                "xflqebws_4K_Diffuse.webp".to_string(),
-                "xflqebws_4K_Diffuse_thumb.webp".to_string(),
-            ]
-        );
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
     }
 
     #[test]
@@ -962,7 +1000,7 @@ mod tests {
         assert_eq!(second.decal_set.thumbnail_path, first.decal_set.thumbnail_path);
         assert_eq!(fs::read(&diffuse_path).unwrap(), first_diffuse);
         assert_eq!(fs::read(&thumb_path).unwrap(), first_thumb);
-        assert_eq!(webp_entries(&pack.dir).len(), 2);
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
     }
 
     #[test]
@@ -978,13 +1016,394 @@ mod tests {
         let outcome = convert_pack(&moved_json.to_string_lossy(), None)
             .expect("conversion from original_quixel_files should succeed");
         assert_eq!(outcome.decal_set.folder_path, pack.dir.to_string_lossy().into_owned());
-        assert_eq!(
-            webp_entries(&pack.dir),
-            vec![
-                "xflqebws_4K_Diffuse.webp".to_string(),
-                "xflqebws_4K_Diffuse_thumb.webp".to_string(),
-            ]
-        );
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
         assert!(webp_entries(&moved).is_empty());
+    }
+
+    #[test]
+    fn writes_specular_gloss_ao_and_normal_with_opacity_alpha() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+
+        let opacity = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.png"));
+        assert_eq!(opacity.len(), (W * H) as usize);
+        for (role, source_file, output_file) in [
+            ("specular", "xflqebws_4K_Specular.png", "xflqebws_4K_Specular.webp"),
+            ("gloss", "xflqebws_4K_Gloss.png", "xflqebws_4K_Gloss.webp"),
+            ("ao", "xflqebws_4K_AO.png", "xflqebws_4K_AO.webp"),
+            ("normal", "xflqebws_4K_Normal.png", "xflqebws_4K_Normal.webp"),
+        ] {
+            let (source_width, source_height, source) = decoded_source_rgba(&pack.dir.join(source_file));
+            assert_eq!((source_width, source_height), (W, H));
+            let (w, h, rgba) = decode_webp(&pack.dir.join(output_file));
+            assert_eq!((w, h), (W, H), "{role} output dimensions");
+            assert_eq!(rgba.len(), (W * H * 4) as usize);
+            for y in 0..H {
+                for x in 0..W {
+                    let i = ((y * W + x) * 4) as usize;
+                    assert_eq!(
+                        &rgba[i..i + 3],
+                        &source[i..i + 3],
+                        "{role} RGB verbatim at ({x},{y})"
+                    );
+                    assert_eq!(
+                        rgba[i + 3], opacity[(y * W + x) as usize],
+                        "{role} A = opacity luma at ({x},{y})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn decodes_jpeg_source_maps_verbatim() {
+        let pack = PackDir::new();
+        RgbImage::from_fn(W, H, |x, y| Rgb(base_pixel(x, y)))
+            .save(pack.dir.join("xflqebws_4K_Basecolor.jpg"))
+            .unwrap();
+        GrayImage::from_fn(W, H, |x, y| Luma([opacity_pixel(x, y)]))
+            .save(pack.dir.join("xflqebws_4K_Opacity.jpg"))
+            .unwrap();
+        for (name, seed) in [
+            ("xflqebws_4K_Specular.jpg", 1u8),
+            ("xflqebws_4K_Gloss.jpg", 2u8),
+            ("xflqebws_4K_AO.jpg", 3u8),
+            ("xflqebws_4K_Normal.jpg", 4u8),
+            ("xflqebws_4K_Bump.jpg", 5u8),
+        ] {
+            RgbImage::from_fn(W, H, |x, y| {
+                Rgb([
+                    ((x + seed as u32) % 256) as u8,
+                    ((y + seed as u32) % 256) as u8,
+                    seed,
+                ])
+            })
+            .save(pack.dir.join(name))
+            .unwrap();
+        }
+        let rows = vec![
+            map_row(&pack.dir, "basecolor", "xflqebws_4K_Basecolor.jpg", "sRGB", false),
+            map_row(&pack.dir, "specular", "xflqebws_4K_Specular.jpg", "sRGB", false),
+            map_row(&pack.dir, "gloss", "xflqebws_4K_Gloss.jpg", "Linear", false),
+            map_row(&pack.dir, "opacity", "xflqebws_4K_Opacity.jpg", "Linear", false),
+            map_row(&pack.dir, "ao", "xflqebws_4K_AO.jpg", "sRGB", false),
+            map_row(&pack.dir, "normal", "xflqebws_4K_Normal.jpg", "Linear", false),
+            map_row(&pack.dir, "bump", "xflqebws_4K_Bump.jpg", "Linear", false),
+        ];
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+
+        convert_pack(&pack.json_str(), None).expect("JPEG source pack should convert");
+
+        let (_, _, base_rgba) = decoded_source_rgba(&pack.dir.join("xflqebws_4K_Basecolor.jpg"));
+        let opacity_luma = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.jpg"));
+        let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
+        for i in 0..(W * H) as usize {
+            assert_eq!(
+                &diffuse[i * 4..i * 4 + 3],
+                &base_rgba[i * 4..i * 4 + 3],
+                "Diffuse RGB verbatim from JPEG at pixel {i}"
+            );
+            assert_eq!(
+                diffuse[i * 4 + 3], opacity_luma[i],
+                "Diffuse A = opacity JPEG luma at pixel {i}"
+            );
+        }
+        for (source_file, output_file) in [
+            ("xflqebws_4K_Specular.jpg", "xflqebws_4K_Specular.webp"),
+            ("xflqebws_4K_Gloss.jpg", "xflqebws_4K_Gloss.webp"),
+            ("xflqebws_4K_AO.jpg", "xflqebws_4K_AO.webp"),
+            ("xflqebws_4K_Normal.jpg", "xflqebws_4K_Normal.webp"),
+        ] {
+            let (_, _, source) = decoded_source_rgba(&pack.dir.join(source_file));
+            let (w, h, rgba) = decode_webp(&pack.dir.join(output_file));
+            assert_eq!((w, h), (W, H));
+            for i in 0..(W * H) as usize {
+                assert_eq!(
+                    &rgba[i * 4..i * 4 + 3],
+                    &source[i * 4..i * 4 + 3],
+                    "{output_file} RGB verbatim at pixel {i}"
+                );
+                assert_eq!(
+                    rgba[i * 4 + 3], opacity_luma[i],
+                    "{output_file} A = opacity luma at pixel {i}"
+                );
+            }
+        }
+        assert!(pack.dir.join("xflqebws_4K_Height.webp").is_file());
+    }
+
+    #[test]
+    fn normal_map_is_stored_verbatim_with_green_up_sign() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+
+        let (_, _, source) = decoded_source_rgba(&pack.dir.join("xflqebws_4K_Normal.png"));
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Normal.webp"));
+        assert_eq!((w, h), (W, H));
+        for y in 0..H {
+            for x in 0..W {
+                let i = ((y * W + x) * 4) as usize;
+                assert_eq!(
+                    &rgba[i..i + 3],
+                    &source[i..i + 3],
+                    "normal RGB stored verbatim at ({x},{y})"
+                );
+            }
+        }
+        let green_at = |bytes: &[u8], x: u32, y: u32| bytes[((y * W + x) * 4 + 1) as usize] as i32;
+        let source_rise = green_at(&source, 10, 20) - green_at(&source, 10, 5);
+        let stored_rise = green_at(&rgba, 10, 20) - green_at(&rgba, 10, 5);
+        assert!(source_rise > 0, "fixture green rises with the row");
+        assert_eq!(stored_rise, source_rise, "stored G keeps the green-up sign verbatim");
+    }
+
+    #[test]
+    fn rejects_specular_dimension_mismatch_and_writes_nothing() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        RgbImage::from_pixel(8, 8, Rgb([10, 20, 30]))
+            .save(pack.dir.join("xflqebws_4K_Specular.png"))
+            .unwrap();
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        let err = convert_pack(&pack.json_str(), None).unwrap_err();
+        assert!(err.contains("specular"), "error should name the role: {err}");
+        assert!(webp_entries(&pack.dir).is_empty());
+    }
+
+    #[test]
+    fn rejects_bump_dimension_mismatch_and_writes_nothing() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        GrayImage::from_pixel(8, 8, Luma([128]))
+            .save(pack.dir.join("xflqebws_4K_Bump.png"))
+            .unwrap();
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        let err = convert_pack(&pack.json_str(), None).unwrap_err();
+        assert!(err.contains("bump"), "error should name the role: {err}");
+        assert!(webp_entries(&pack.dir).is_empty());
+    }
+
+    #[test]
+    fn keeps_basecolor_rgb_under_zero_opacity() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        save_gray_map(&pack.dir.join("xflqebws_4K_Opacity.png"), |x, _| {
+            if x < W / 2 { 0 } else { 200 }
+        });
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+
+        let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
+        for y in 0..H {
+            for x in 0..W {
+                let i = ((y * W + x) * 4) as usize;
+                assert_eq!(
+                    &diffuse[i..i + 3],
+                    &base_pixel(x, y),
+                    "RGB preserved at ({x},{y})"
+                );
+                assert_eq!(
+                    diffuse[i + 3],
+                    if x < W / 2 { 0 } else { 200 },
+                    "A equals opacity luma at ({x},{y})"
+                );
+            }
+        }
+        let (_, _, specular_source) = decoded_source_rgba(&pack.dir.join("xflqebws_4K_Specular.png"));
+        let (_, _, specular) = decode_webp(&pack.dir.join("xflqebws_4K_Specular.webp"));
+        assert_eq!(&specular[0..3], &specular_source[0..3]);
+        assert_eq!(specular[3], 0);
+    }
+
+    #[test]
+    fn height_with_bump_only_maps_the_byte_table() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        save_gray_map(&pack.dir.join("xflqebws_4K_Opacity.png"), |_, _| 255);
+        save_gray_map(&pack.dir.join("xflqebws_4K_Bump.png"), |x, _| {
+            if x < 100 {
+                0
+            } else if x < 200 {
+                128
+            } else {
+                255
+            }
+        });
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        let pixel = |x: u32| {
+            let i = ((10 * W + x) * 4) as usize;
+            [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+        };
+        assert_eq!(pixel(0), [0, 0, 0, 255]);
+        assert_eq!(pixel(150), [128, 128, 128, 255]);
+        assert_eq!(pixel(319), [255, 255, 255, 255]);
+        for x in 0..W {
+            let bump_byte = if x < 100 {
+                0
+            } else if x < 200 {
+                128
+            } else {
+                255
+            };
+            let s_b = 2.0 * (bump_byte as f64 / 255.0) - 1.0;
+            let expected = expected_height_byte(s_b);
+            assert_eq!(pixel(x)[0], expected, "bump-only Height at x={x}");
+        }
+    }
+
+    #[test]
+    fn height_with_both_maps_follows_the_documented_mix_formula() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        save_gray_map(&pack.dir.join("xflqebws_4K_Opacity.png"), |x, y| opacity_pixel(x, y));
+        save_gray_map(&pack.dir.join("xflqebws_4K_Bump.png"), |x, y| {
+            ((x * 3 + y * 5) % 256) as u8
+        });
+        save_gray_map(&pack.dir.join("xflqebws_4K_Displacement.png"), |x, y| {
+            ((x * 7 + y * 11 + 17) % 256) as u8
+        });
+        let mut rows = standard_rows(&pack.dir, false);
+        rows.push(map_row(
+            &pack.dir,
+            "displacement",
+            "xflqebws_4K_Displacement.png",
+            "Linear",
+            false,
+        ));
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+
+        convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+
+        let opacity = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.png"));
+        let bump = decoded_luma(&pack.dir.join("xflqebws_4K_Bump.png"));
+        let displacement = decoded_luma(&pack.dir.join("xflqebws_4K_Displacement.png"));
+        assert!(opacity.iter().any(|&a| a == 0), "fixture has transparent pixels");
+        assert!(opacity.iter().any(|&a| a > 0), "fixture has opaque pixels");
+        let p_d = |byte: u8| 0.306 + 7.0359 * (byte as f64 / 255.0);
+        let mut sum = 0.0f64;
+        let mut count = 0usize;
+        for (i, &byte) in displacement.iter().enumerate() {
+            if opacity[i] > 0 {
+                sum += p_d(byte);
+                count += 1;
+            }
+        }
+        let mean = if count > 0 { sum / count as f64 } else { 0.0 };
+        let mut d_max = 0.0f64;
+        for (i, &byte) in displacement.iter().enumerate() {
+            if opacity[i] > 0 {
+                d_max = d_max.max((p_d(byte) - mean).abs());
+            }
+        }
+        let denominator = if d_max == 0.0 || count == 0 { 1.0 } else { d_max };
+
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        for i in 0..(W * H) as usize {
+            let s_b = 2.0 * (bump[i] as f64 / 255.0) - 1.0;
+            let s_d = ((p_d(displacement[i]) - mean) / denominator).clamp(-1.0, 1.0);
+            let s_h = (0.5 * s_b + 0.5 * s_d).clamp(-1.0, 1.0);
+            let expected = expected_height_byte(s_h);
+            assert_eq!(
+                &rgba[i * 4..i * 4 + 3],
+                &[expected, expected, expected],
+                "Height RGB at pixel {i}"
+            );
+            assert_eq!(rgba[i * 4 + 3], opacity[i], "Height A = opacity luma at pixel {i}");
+        }
+    }
+
+    #[test]
+    fn height_with_displacement_only_uses_normalized_displacement() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        save_gray_map(&pack.dir.join("xflqebws_4K_Opacity.png"), |x, y| opacity_pixel(x, y));
+        save_gray_map(&pack.dir.join("xflqebws_4K_Displacement.png"), |x, y| {
+            ((x * 13 + y * 17 + 5) % 256) as u8
+        });
+        let mut rows = standard_rows(&pack.dir, false);
+        rows.retain(|row| row["type"].as_str() != Some("bump"));
+        rows.push(map_row(
+            &pack.dir,
+            "displacement",
+            "xflqebws_4K_Displacement.png",
+            "DisplacementLinear",
+            false,
+        ));
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        assert_eq!(outcome.decal_set.maps.height.color_space, "DisplacementLinear");
+
+        let opacity = decoded_luma(&pack.dir.join("xflqebws_4K_Opacity.png"));
+        let displacement = decoded_luma(&pack.dir.join("xflqebws_4K_Displacement.png"));
+        let p_d = |byte: u8| 0.306 + 7.0359 * (byte as f64 / 255.0);
+        let mut sum = 0.0f64;
+        let mut count = 0usize;
+        for (i, &byte) in displacement.iter().enumerate() {
+            if opacity[i] > 0 {
+                sum += p_d(byte);
+                count += 1;
+            }
+        }
+        let mean = if count > 0 { sum / count as f64 } else { 0.0 };
+        let mut d_max = 0.0f64;
+        for (i, &byte) in displacement.iter().enumerate() {
+            if opacity[i] > 0 {
+                d_max = d_max.max((p_d(byte) - mean).abs());
+            }
+        }
+        let denominator = if d_max == 0.0 || count == 0 { 1.0 } else { d_max };
+
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        for i in 0..(W * H) as usize {
+            let s_d = ((p_d(displacement[i]) - mean) / denominator).clamp(-1.0, 1.0);
+            let expected = expected_height_byte(s_d);
+            assert_eq!(
+                &rgba[i * 4..i * 4 + 3],
+                &[expected, expected, expected],
+                "displacement-only Height at pixel {i}"
+            );
+            assert_eq!(rgba[i * 4 + 3], opacity[i], "Height A = opacity luma at pixel {i}");
+        }
     }
 }
