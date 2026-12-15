@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MceDecalSet } from '../types/project';
 
@@ -17,8 +19,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import {
+  DECAL_CONVERSION_CANCELLED_ERROR,
   DECAL_CONVERSION_PROGRESS_EVENT,
   cancelDecalConversion,
+  clearDecalConversionCancels,
   convertDecalPack,
   isDecalConversionProgress,
   subscribeDecalConversionProgress,
@@ -177,6 +181,44 @@ describe('cancelDecalConversion (Phase 65 cancel seam)', () => {
 
     invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
     const failed = await cancelDecalConversion('/tmp/a.json');
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error).toContain('decal conversion: registry error');
+    }
+  });
+});
+
+describe('DECAL_CONVERSION_CANCELLED_ERROR (Phase 65 CR-02 shared cancelled literal)', () => {
+  it('equals decal conversion cancelled and matches the Rust CANCELLED_ERROR declaration', () => {
+    expect(DECAL_CONVERSION_CANCELLED_ERROR).toBe('decal conversion cancelled');
+    const rustSource = readFileSync(
+      fileURLToPath(new URL('../../src-tauri/src/services/decal_conversion.rs', import.meta.url)),
+      'utf8',
+    );
+    expect(rustSource).toContain(
+      'pub(crate) const CANCELLED_ERROR: &str = "decal conversion cancelled";',
+    );
+  });
+});
+
+describe('clearDecalConversionCancels (Phase 65 CR-02 pending cancel clear seam)', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('invokes clear_decal_conversion_cancels with a copied paths array and maps rejections', async () => {
+    const paths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
+    invoke.mockResolvedValueOnce(null);
+    const ok = await clearDecalConversionCancels(paths);
+    expect(invoke.mock.calls.length).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('clear_decal_conversion_cancels', { paths });
+    const args = invoke.mock.calls[0][1] as { paths: string[] };
+    expect(args.paths).not.toBe(paths);
+    expect(args.paths).toEqual(paths);
+    expect(ok).toEqual({ ok: true, data: null });
+
+    invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
+    const failed = await clearDecalConversionCancels(paths);
     expect(failed.ok).toBe(false);
     if (!failed.ok) {
       expect(failed.error).toContain('decal conversion: registry error');

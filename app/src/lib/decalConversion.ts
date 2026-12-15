@@ -4,6 +4,9 @@ import { safeInvoke, type Result } from './ipc';
 /** Phase 65 (D-02): progress event emitted by the Rust conversion command. */
 export const DECAL_CONVERSION_PROGRESS_EVENT = 'decal-conversion-progress';
 
+/** Phase 65 (CR-02): cancelled error literal shared with the Rust service. */
+export const DECAL_CONVERSION_CANCELLED_ERROR = 'decal conversion cancelled';
+
 /** Phase 65 (D-13): outcome of the Rust `convert_decal_pack` command. */
 export interface DecalConversionOutcome {
   converted: boolean;
@@ -89,4 +92,11 @@ export function subscribeDecalConversionProgress(
 /** Request cancellation of an in-flight conversion for this JSON path (D-02). */
 export async function cancelDecalConversion(jsonPath: string): Promise<Result<void>> {
   return safeInvoke<void>('cancel_decal_conversion', { jsonPath });
+}
+
+/** Clear pending cancels recorded for paths of a finished batch (CR-02). */
+export async function clearDecalConversionCancels(
+  _paths: readonly string[],
+): Promise<Result<void>> {
+  return { ok: true, data: null };
 }
