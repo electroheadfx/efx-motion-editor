@@ -100,3 +100,10 @@ export async function clearDecalConversionCancels(
 ): Promise<Result<void>> {
   return safeInvoke<void>('clear_decal_conversion_cancels', { paths: [...paths] });
 }
+
+/** Register the paths of a batch about to be converted (CR-06). */
+export async function registerDecalConversionBatch(
+  paths: readonly string[],
+): Promise<Result<void>> {
+  return safeInvoke<void>('register_decal_conversion_batch', { paths: [...paths] });
+}

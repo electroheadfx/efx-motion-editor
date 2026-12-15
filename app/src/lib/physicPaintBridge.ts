@@ -13,7 +13,7 @@ import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTranspor
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
 import type { MceImageRef, MceLibraryImageRef } from '../types/project';
-import { DECAL_CONVERSION_CANCELLED_ERROR, clearDecalConversionCancels, convertDecalPack } from './decalConversion';
+import { DECAL_CONVERSION_CANCELLED_ERROR, clearDecalConversionCancels, convertDecalPack, registerDecalConversionBatch } from './decalConversion';
 import { GENERATED_ROTO_RENDER_ONLY_STATUS_TEMPLATE } from '../components/physic-paint/roto/physicsPaintRotoKeyController';
 import {
   buildCanonicalMoveGroupOverrideRecords,
@@ -2962,6 +2962,11 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
       try {
         const refs: MceLibraryImageRef[] = [];
         const errors: string[] = [];
+        const registration = await registerDecalConversionBatch(paths);
+        if (!registration.ok) {
+          errors.push(`decal batch registration failed: ${registration.error}`);
+          return { refs, errors };
+        }
         for (const filePath of paths) {
           if (!/\.json$/i.test(filePath)) {
             errors.push(`${filePath}: not a .json decal pack`);
@@ -2984,7 +2989,7 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
         console.error('Failed to convert decals:', error);
         return null;
       } finally {
-        await clearDecalConversionCancels(paths).catch(() => undefined);
+        await clearDecalConversionCancels(paths);
       }
     },
   };
