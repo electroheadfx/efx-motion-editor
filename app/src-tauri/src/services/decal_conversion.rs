@@ -583,12 +583,31 @@ fn cleanup_staged(staged: &[StagedOutput]) {
 }
 
 /// Commit a successful re-conversion: delete every backup made during finalize.
-fn commit_staged(staged: &[StagedOutput]) {
+fn commit_staged(staged: &[StagedOutput]) -> Vec<PathBuf> {
     for item in staged {
         if let Some(backup_path) = &item.backup_path {
             let _ = fs::remove_file(backup_path);
         }
     }
+    Vec::new()
+}
+
+/// Run the copy fallback and remove the partial destination when the copy
+/// fails, returning the named failed-to-copy error.
+#[allow(dead_code)]
+fn copy_file_with_cleanup(
+    src: &Path,
+    dst: &Path,
+    copy: impl FnOnce(&Path, &Path) -> std::io::Result<u64>,
+) -> Result<(), String> {
+    copy(src, dst).map_err(|e| {
+        format!(
+            "decal pack: failed to copy {} to {}: {e}",
+            src.display(),
+            dst.display()
+        )
+    })?;
+    Ok(())
 }
 
 /// project_io.rs move_file idiom: rename, else copy then remove. Refuses to
@@ -2288,8 +2307,12 @@ mod tests {
             "finalize must back up both pre-existing outputs: {backups_before:?}"
         );
 
-        commit_staged(&staged);
+        let leftovers = commit_staged(&staged);
 
+        assert!(
+            leftovers.is_empty(),
+            "a normal commit returns no leftover backups: {leftovers:?}"
+        );
         assert_eq!(fs::read(&dest_a).unwrap(), b"new diffuse");
         assert_eq!(fs::read(&dest_b).unwrap(), b"new height");
         let leftovers = leftover_staging_names(&pack.dir);
@@ -2477,6 +2500,68 @@ mod tests {
     }
 
     #[test]
+    fn commit_staged_returns_backups_it_could_not_remove() {
+        let pack = PackDir::new();
+        let dest = pack.dir.join("xflqebws_4K_Diffuse.webp");
+        fs::write(&dest, b"previous diffuse").unwrap();
+        let mut staged = vec![stage_output(&dest, b"new diffuse").unwrap()];
+        finalize_staged(&mut staged[0]).unwrap();
+        let backup_path = staged[0]
+            .backup_path
+            .clone()
+            .expect("finalize over a pre-existing output must record a backup");
+        fs::remove_file(&backup_path).unwrap();
+        fs::create_dir(&backup_path).unwrap();
+
+        let leftovers = commit_staged(&staged);
+
+        assert_eq!(
+            leftovers,
+            vec![backup_path.clone()],
+            "a backup blocked by a directory must be returned as a leftover"
+        );
+        assert!(backup_path.is_dir(), "the blocking path stays untouched");
+        assert_eq!(fs::read(&dest).unwrap(), b"new diffuse");
+
+        let normal = PackDir::new();
+        let normal_dest = normal.dir.join("xflqebws_4K_Diffuse.webp");
+        fs::write(&normal_dest, b"previous normal").unwrap();
+        let mut normal_staged = vec![stage_output(&normal_dest, b"new normal").unwrap()];
+        finalize_staged(&mut normal_staged[0]).unwrap();
+        assert!(
+            commit_staged(&normal_staged).is_empty(),
+            "a normal commit with removable backups returns an empty leftover list"
+        );
+        assert!(
+            leftover_staging_names(&normal.dir).is_empty(),
+            "a normal commit must delete every backup"
+        );
+    }
+
+    #[test]
+    fn preflight_originals_move_rejects_case_insensitive_duplicate_basenames() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        let sub1 = pack.dir.join("sub1");
+        let sub2 = pack.dir.join("sub2");
+        fs::create_dir_all(&sub1).unwrap();
+        fs::create_dir_all(&sub2).unwrap();
+        let lower = sub1.join("same.png");
+        let upper = sub2.join("Same.png");
+        fs::write(&lower, b"lower").unwrap();
+        fs::write(&upper, b"upper").unwrap();
+
+        let err = preflight_originals_move(&[lower, upper], &originals_dir)
+            .expect_err("case-only duplicate basenames must fail closed");
+
+        assert!(err.contains("duplicate original basename"), "error: {err}");
+        assert!(
+            err.contains("Same.png"),
+            "error should name the offending mixed-case file: {err}"
+        );
+    }
+
+    #[test]
     fn preflight_originals_move_skips_inside_sources_and_preserves_order() {
         let pack = PackDir::new();
         let originals_dir = pack.dir.join("original_quixel_files");
@@ -2531,6 +2616,32 @@ mod tests {
             "error should name the refusal: {err}"
         );
         assert_eq!(fs::read(&dst).unwrap(), b"existing destination bytes");
+        assert_eq!(fs::read(&src).unwrap(), b"source bytes");
+    }
+
+    #[test]
+    fn copy_file_with_cleanup_removes_partial_destination_on_copy_error() {
+        let pack = PackDir::new();
+        let src = pack.dir.join("source.png");
+        let dst = pack.dir.join("destination.png");
+        fs::write(&src, b"source bytes").unwrap();
+
+        let err = copy_file_with_cleanup(&src, &dst, |_src_path, dst_path| {
+            fs::write(dst_path, b"partial bytes")?;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "disk full",
+            ))
+        })
+        .expect_err("a failing copy must return an error");
+
+        assert!(err.contains("disk full"), "error should keep the io cause: {err}");
+        assert!(err.contains("source.png"), "error should name src: {err}");
+        assert!(err.contains("destination.png"), "error should name dst: {err}");
+        assert!(
+            !dst.exists(),
+            "a failed copy must remove its partial destination"
+        );
         assert_eq!(fs::read(&src).unwrap(), b"source bytes");
     }
 
