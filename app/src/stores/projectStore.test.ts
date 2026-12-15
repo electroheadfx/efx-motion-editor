@@ -10,7 +10,7 @@ import {imageStore} from './imageStore';
 import {audioEngine} from '../lib/audioEngine';
 import {applyPhysicPaintImageImportRequest, createPhysicPaintImageImportStatePorts} from '../lib/physicPaintBridge';
 import type {AudioTrack} from '../types/audio';
-import type {RuntimeMceProject} from '../types/project';
+import type {MceDecalSet, RuntimeMceProject} from '../types/project';
 import { testWebpBytes } from '../testUtils/testWebpBytes';
 
 // 260918-ovi: spy on the projectCreate IPC wrapper so createProject threading
@@ -615,6 +615,183 @@ describe('261012-d6q video disk-reference law', () => {
 
     expect(mockMkdir).not.toHaveBeenCalled();
     expect(mockCopyFile).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 65-06: decal_sets manifest emit, hydrate and store mapper pair (D-13/D-15,
+// T-65-26) — absolute paths round-trip byte-equal, malformed entries fail
+// closed through readMceDecalSets before any write, and project moves never
+// rewrite decal paths.
+// ---------------------------------------------------------------------------
+describe('65-06 decal_sets manifest emit, hydrate and store mapper pair (D-13/D-15)', () => {
+  beforeEach(() => {
+    audioStore.reset();
+    sequenceStore.reset();
+    physicPaintStore.reset();
+    imageStore.reset();
+  });
+
+  function makeMinimalMceProject(overrides: Record<string, unknown> = {}): RuntimeMceProject {
+    return {
+      version: 16,
+      name: 'Test Project',
+      fps: 24,
+      width: 1920,
+      height: 1080,
+      created_at: '2026-01-01',
+      modified_at: '2026-01-01',
+      sequences: [],
+      images: [],
+      ...overrides,
+    } as unknown as RuntimeMceProject;
+  }
+
+  function makeDecalSet(): MceDecalSet {
+    const folder = '/Users/test/Decals/Ground02';
+    const entry = (name: string, colorSpace: string) => ({
+      path: `${folder}/maps/Ground02_${name}.webp`,
+      color_space: colorSpace,
+    });
+    return {
+      id: 'decal-ground02',
+      name: 'Ground02',
+      folder_path: folder,
+      maps: {
+        diffuse: entry('diffuse', 'sRGB'),
+        specular: entry('specular', 'Linear'),
+        gloss: entry('gloss', 'Linear'),
+        ao: entry('ao', 'Linear'),
+        normal: entry('normal', 'Linear'),
+        height: entry('height', 'Linear'),
+      },
+      thumbnail_path: `${folder}/maps/Ground02_thumbnail.webp`,
+      width: 2048,
+      height: 2048,
+    };
+  }
+
+  it('emit: buildMceProject carries decal_sets with absolute paths byte-equal and no relative_path key', () => {
+    const set = makeDecalSet();
+    imageStore.addDecalSet(set);
+
+    const project = projectStore.buildMceProject();
+    const emitted = project.decal_sets ?? [];
+
+    expect(Array.isArray(project.decal_sets)).toBe(true);
+    expect(JSON.stringify(emitted)).toBe(JSON.stringify([set]));
+    expect(JSON.stringify(emitted).includes('relative_path')).toBe(false);
+    // T-65-26: emitted rows are fresh copies — mutating the manifest never
+    // mutates the live store.
+    emitted[0].maps.diffuse.path = '/tampered';
+    emitted[0].folder_path = '/tampered';
+    expect(imageStore.decalSets.value[0]?.maps.diffuse.path).toBe(set.maps.diffuse.path);
+    expect(imageStore.decalSets.value[0]?.folder_path).toBe(set.folder_path);
+  });
+
+  it('hydrate: hydrateFromMce restores decal sets from decal_sets with no projectRoot join', () => {
+    const set = makeDecalSet();
+    const project = makeMinimalMceProject({decal_sets: [set]});
+
+    projectStore.hydrateFromMce(project, '/test/project');
+
+    expect(imageStore.decalSets.value).toHaveLength(1);
+    expect(JSON.stringify(imageStore.decalSets.value)).toBe(JSON.stringify([set]));
+    expect(imageStore.libraryDecalRefs.value).toHaveLength(1);
+    expect(imageStore.libraryDecalRefs.value[0]?.thumbnail_path).toBe(set.thumbnail_path);
+    expect(JSON.stringify(imageStore.decalSets.value).includes('/test/project')).toBe(false);
+  });
+
+  it('round-trip: buildMceProject decal_sets hydrates back into decalSets and libraryDecalRefs', () => {
+    const set = makeDecalSet();
+    imageStore.addDecalSet(set);
+
+    const project = projectStore.buildMceProject();
+    imageStore.reset();
+    projectStore.hydrateFromMce(project, '/test/project');
+
+    expect(JSON.stringify(imageStore.decalSets.value)).toBe(JSON.stringify([set]));
+    expect(imageStore.libraryDecalRefs.value[0]?.source_path).toBe(set.maps.diffuse.path);
+  });
+
+  it('no-remap: updateProjectPaths leaves every decal absolute path untouched', () => {
+    const set = makeDecalSet();
+    imageStore.addDecalSet(set);
+
+    imageStore.updateProjectPaths('/Users/test/Decals', '/Users/other');
+
+    expect(imageStore.decalSets.value[0]?.folder_path).toBe(set.folder_path);
+    expect(JSON.stringify(imageStore.decalSets.value[0])).toBe(JSON.stringify(set));
+    expect(imageStore.libraryDecalRefs.value[0]?.source_path).toBe(set.maps.diffuse.path);
+    expect(imageStore.libraryDecalRefs.value[0]?.thumbnail_path).toBe(set.thumbnail_path);
+  });
+
+  it('mapper pair: loadFromMceDecalSets replaces decalSets and derived libraryDecalRefs; toMceDecalSets returns fresh copies', () => {
+    const set = makeDecalSet();
+    const store = imageStore as unknown as {
+      loadFromMceDecalSets?: (refs: readonly unknown[]) => void;
+      toMceDecalSets?: () => MceDecalSet[];
+    };
+    expect(typeof store.loadFromMceDecalSets).toBe('function');
+    expect(typeof store.toMceDecalSets).toBe('function');
+
+    store.loadFromMceDecalSets!([set]);
+    expect(JSON.stringify(imageStore.decalSets.value)).toBe(JSON.stringify([set]));
+    expect(imageStore.libraryDecalRefs.value).toHaveLength(1);
+    expect(imageStore.libraryDecalRefs.value[0]?.source_path).toBe(set.maps.diffuse.path);
+    expect(imageStore.libraryDecalRefs.value[0]?.thumbnail_path).toBe(set.thumbnail_path);
+
+    const copy = store.toMceDecalSets!();
+    expect(JSON.stringify(copy)).toBe(JSON.stringify([set]));
+    copy[0].maps.diffuse.path = '/tampered';
+    copy[0].maps.height.color_space = 'tampered';
+    copy[0].folder_path = '/tampered';
+    expect(imageStore.decalSets.value[0]?.maps.diffuse.path).toBe(set.maps.diffuse.path);
+    expect(imageStore.decalSets.value[0]?.maps.height.color_space).toBe('Linear');
+    expect(imageStore.decalSets.value[0]?.folder_path).toBe(set.folder_path);
+    expect(copy[0] === imageStore.decalSets.value[0]).toBe(false);
+    expect(copy[0].maps.diffuse === imageStore.decalSets.value[0]?.maps.diffuse).toBe(false);
+
+    const other = {...makeDecalSet(), id: 'decal-other', name: 'Other'};
+    store.loadFromMceDecalSets!([other]);
+    expect(imageStore.decalSets.value).toHaveLength(1);
+    expect(imageStore.decalSets.value[0]?.id).toBe('decal-other');
+  });
+
+  it('fail-closed: loadFromMceDecalSets throws the reader named error and writes nothing on a malformed entry', () => {
+    const set = makeDecalSet();
+    imageStore.addDecalSet(set);
+    const before = JSON.stringify(imageStore.decalSets.value);
+    const refsBefore = JSON.stringify(imageStore.libraryDecalRefs.value);
+    const store = imageStore as unknown as {
+      loadFromMceDecalSets?: (refs: readonly unknown[]) => void;
+    };
+    expect(typeof store.loadFromMceDecalSets).toBe('function');
+    const malformed = {
+      ...makeDecalSet(),
+      id: 'decal-broken',
+      maps: {
+        ...makeDecalSet().maps,
+        diffuse: {path: 'relative/diffuse.webp', color_space: 'sRGB'},
+      },
+    };
+
+    expect(() => store.loadFromMceDecalSets!([set, malformed])).toThrow(/decal_sets\[\]/);
+    expect(JSON.stringify(imageStore.decalSets.value)).toBe(before);
+    expect(JSON.stringify(imageStore.libraryDecalRefs.value)).toBe(refsBefore);
+  });
+
+  it('fail-closed: hydrateFromMce throws on a malformed decal_sets entry', () => {
+    const malformed = {
+      ...makeDecalSet(),
+      maps: {
+        ...makeDecalSet().maps,
+        diffuse: {path: 'relative/diffuse.webp', color_space: 'sRGB'},
+      },
+    };
+    const project = makeMinimalMceProject({decal_sets: [malformed]});
+
+    expect(() => projectStore.hydrateFromMce(project, '/test/project')).toThrow(/decal_sets\[\]/);
   });
 });
 
