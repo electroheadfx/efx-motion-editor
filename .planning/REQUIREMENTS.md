@@ -9,8 +9,8 @@
 
 ### Image Projection (PROJ)
 
-- [x] **PROJ-01**: **Import.** Pick/import a PNG or JPEG image as the reference source through the existing picker; it becomes the placed image (alpha honored when RGBA).
-- [x] **PROJ-02**: **Megascans conversion on import.** A Quixel decal pack (`<id>.json` + maps) is converted on import into its PBR decal set — Specular/Glossiness: Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — honouring the JSON `colorSpace` per map and the OpenGL (green-up) normal convention. Deterministic, pure, re-runnable; converted assets are library references by path, never copied into the `.mce`.
+- [ ] **PROJ-01**: **Import.** Pick/import a PNG or JPEG image as the reference source through the existing picker; it becomes the placed image (alpha honored when RGBA).
+- [ ] **PROJ-02**: **Megascans conversion on import.** A Quixel decal pack (`<id>.json` + maps) is converted on import into its PBR decal set — Specular/Glossiness: Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — honouring the JSON `colorSpace` per map and the OpenGL (green-up) normal convention. Deterministic, pure, re-runnable; converted assets are library references by path, never copied into the `.mce`.
 - [ ] **PROJ-03**: **Placement.** Place the source with the existing reference tools: move, resize, rotate (handles), transparency (overlay opacity). Preview = render: the ghost shows exactly what Paint will stamp.
 - [ ] **PROJ-04**: **Paint.** A Paint button in the modal stamps the placed image into the current track's current key image, honoring the transform, the overlay opacity and the image alpha.
 - [ ] **PROJ-05**: **Repeat.** After a Paint the placement stays usable: move it and Paint again, or pick another image — projections accumulate on the same key.
@@ -19,7 +19,7 @@
 - [ ] **PROJ-08**: **Undo / redo.** Each Paint is one discrete undoable edit; undo restores the key image exactly; redo re-applies.
 - [ ] **PROJ-09**: **Key script interplay.** After a Paint the key image is the committed projection: reopening, re-render and subsequent strokes keep it (durable-base / script rules — settle in discuss).
 - [ ] **PROJ-10**: **Cache / live = committed.** The key's sheet signature/cache invalidates on Paint so live, playback and re-render agree.
-- [x] **PROJ-11**: **Source reference.** The source stays a library reference by absolute path (never copied into the project); image bytes never enter a script; a missing asset shows the existing missing state.
+- [ ] **PROJ-11**: **Source reference.** The source stays a library reference by absolute path (never copied into the project); image bytes never enter a script; a missing asset shows the existing missing state.
 - [ ] **PROJ-12**: **No brush path.** The image is never a brush tip or a stroke tool: no engine dab/deposit, no tip changes (`deriveMask`/tip import untouched), no RGBA tip management.
 - [ ] **PROJ-13**: **Relief / bump with paper grain.** The decal's height (`bump` or `displacement`) feeds the relief map, **mixed with the document's paper texture**: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`, the document paper height) so the existing Light/emboss shades decal relief and paper grain together. Depth 0 leaves the relief field untouched (exact neutral).
 
@@ -50,8 +50,8 @@ Which phases cover which requirements. Populated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PROJ-01 | Phase 65 | Complete |
-| PROJ-02 | Phase 65 | Complete |
+| PROJ-01 | Phase 65 | Gaps Found |
+| PROJ-02 | Phase 65 | Gaps Found |
 | PROJ-03 | Phase 66 | Pending |
 | PROJ-04 | Phase 66 | Pending |
 | PROJ-05 | Phase 66 | Pending |
@@ -60,7 +60,7 @@ Which phases cover which requirements. Populated during roadmap creation.
 | PROJ-08 | Phase 67 | Pending |
 | PROJ-09 | Phase 67 | Pending |
 | PROJ-10 | Phase 67 | Pending |
-| PROJ-11 | Phase 65 | Complete |
+| PROJ-11 | Phase 65 | Gaps Found |
 | PROJ-12 | Phase 66 | Pending |
 | PROJ-13 | Phase 68 | Pending |
 
