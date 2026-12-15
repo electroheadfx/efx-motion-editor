@@ -18,6 +18,7 @@ use commands::brush_library;
 use commands::brush_responses;
 use commands::config;
 use commands::debug_capture;
+use commands::decal_conversion;
 use commands::efx_paint_media as efx_paint_media_commands;
 use commands::export;
 use commands::frame_codec as frame_codec_commands;
@@ -486,6 +487,7 @@ fn mime_for_efxasset_path(path: &str) -> Option<&'static str> {
         "png" => Some("image/png"),
         "tiff" | "tif" => Some("image/tiff"),
         "heic" | "heif" => Some("image/heic"),
+        "webp" => Some("image/webp"),
         "mp4" | "m4v" => Some("video/mp4"),
         "mov" => Some("video/quicktime"),
         "webm" => Some("video/webm"),
@@ -959,6 +961,7 @@ pub fn run() {
             script_library::script_library_encode_thumbnail_webp,
             image::image_get_info,
             image::import_images,
+            decal_conversion::convert_decal_pack,
             physic_paint_cache_commands::resolve_physic_paint_cache_root,
             physic_paint_cache_commands::publish_physic_paint_cache_generation,
             physic_paint_cache_commands::settle_physic_paint_cache_generation,
@@ -1366,11 +1369,24 @@ mod tests {
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.tif"), Some("image/tiff"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.heic"), Some("image/heic"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.heif"), Some("image/heic"));
+        assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.webp"), Some("image/webp"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.mp4"), Some("video/mp4"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.m4v"), Some("video/mp4"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.mov"), Some("video/quicktime"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.webm"), Some("video/webm"));
         assert_eq!(mime_for_efxasset_path("/tmp/fixture/a.avi"), Some("video/x-msvideo"));
+    }
+
+    #[test]
+    fn mime_for_efxasset_path_serves_decal_conversion_webp() {
+        assert_eq!(
+            mime_for_efxasset_path("/tmp/fixture/xflqebws_4K_Diffuse.webp"),
+            Some("image/webp")
+        );
+        assert_eq!(
+            mime_for_efxasset_path("/tmp/fixture/xflqebws_4K_Diffuse_thumb.WEBP"),
+            Some("image/webp")
+        );
     }
 
     #[test]

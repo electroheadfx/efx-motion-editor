@@ -1,5 +1,5 @@
 import type { MceDecalSet } from '../types/project';
-import type { Result } from './ipc';
+import { safeInvoke, type Result } from './ipc';
 
 /** Phase 65 (D-13): outcome of the Rust `convert_decal_pack` command. */
 export interface DecalConversionOutcome {
@@ -13,8 +13,11 @@ export interface DecalConversionOutcome {
  * returns the typed decal_set record (D-13).
  */
 export async function convertDecalPack(
-  _jsonPath: string,
-  _existing?: MceDecalSet | null,
+  jsonPath: string,
+  existing?: MceDecalSet | null,
 ): Promise<Result<DecalConversionOutcome>> {
-  return { ok: false, error: 'convertDecalPack not implemented' };
+  return safeInvoke<DecalConversionOutcome>('convert_decal_pack', {
+    jsonPath,
+    existing: existing ?? null,
+  });
 }
