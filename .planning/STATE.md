@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
-status: executing
-stopped_at: Completed 65-13-PLAN.md
-last_updated: "2026-12-15T15:37:38.447Z"
+status: verifying
+stopped_at: Completed 65-14-PLAN.md
+last_updated: "2026-12-15T15:44:18.193Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: d428a9a555b949190f3af808991450264d583961
+state_head: 7d9c5cd1b4c5b92fd976d8fccb1489341eb3ffde
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 14
-  completed_plans: 13
+  completed_plans: 14
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
 Plan: 14 of 14
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-15 — Phase 65 execution started
 
 
@@ -188,6 +188,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P11 | 8min | 2 tasks | 1 files |
 | Phase 65 P12 | 9min | 2 tasks | 7 files |
 | Phase 65 P13 | 5min | 2 tasks | 2 files |
+| Phase 65 P14 | 3min | 1 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -659,6 +660,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: 65-13: the decal progress listener is registered before emitTo and finally clears the timeout/watchdog timers and releases both unlistens; non-decal requests keep the fixed 15 000 ms timeout and 'Image import request timed out' error.
 - [Phase 65]: 65-13: installPhysicPaintImageImportListener emitResult wraps the awaited eventApi.emitTo in try/catch with console.error logging and no rethrow so the window CustomEvent/postMessage fallbacks still run.
 - [Phase 65]: 65-13: the listener test's listen mock resolves undefined so install falls through to its window-listener registration path and the returned cleanup removes the request-event and message listeners.
+- [Phase 65]: 65-14: Picker beginDecalConversionBatch is an optional port so existing 65-03 conversion tests without the port keep passing
+- [Phase 65]: 65-14: The picker awaits beginDecalConversionBatch with the json paths after the importDecalPacks availability check and before creating the conversion run; a rejected registration falls into the existing outer catch as error status
+- [Phase 65]: 65-14: PhysicsPaintStudio wires beginDecalConversionBatch to registerDecalConversionBatch and throws new Error(result.error) on non-ok; port placed after importDecalPacks to keep the refreshDecalLibrary source-pin block intact
 
 ### Pending Todos
 
@@ -764,8 +768,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T15:37:38.039Z
-Stopped at: Completed 65-13-PLAN.md
+Last session: 2026-12-15T15:44:17.782Z
+Stopped at: Completed 65-14-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
