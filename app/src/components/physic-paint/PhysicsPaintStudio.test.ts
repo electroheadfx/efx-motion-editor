@@ -2042,6 +2042,93 @@ describe('65-03 reference picker hardening source contract (D-01, D-08, D-15, D-
   });
 });
 
+describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', () => {
+  function requireMarkers(source: string, markers: string[], label: string): void {
+    const missing = markers.filter((needle) => !source.includes(needle));
+    if (missing.length > 0) throw new Error(`${label} missing markers: ${missing.join(' | ')}`);
+  }
+  function forbidMarkers(source: string, markers: string[], label: string): void {
+    const present = markers.filter((needle) => source.includes(needle));
+    if (present.length > 0) throw new Error(`${label} forbidden markers present: ${present.join(' | ')}`);
+  }
+
+  const sharedPortsBlock = studio.slice(
+    studio.indexOf('const sharedPickerPorts = {'),
+    studio.indexOf('const backgroundPicker = useBackgroundAssetPickerController({'),
+  );
+  const backgroundPickerBlock = studio.slice(
+    studio.indexOf('const backgroundPicker = useBackgroundAssetPickerController({'),
+    studio.indexOf('const referencePicker = useBackgroundAssetPickerController('),
+  );
+  const referencePickerBlock = studio.slice(
+    studio.indexOf('const referencePicker = useBackgroundAssetPickerController('),
+    studio.indexOf('// 49-04 (Task 2): temporary dev hook'),
+  );
+  const audioBlock = studio.slice(
+    studio.indexOf('const audioPicker = useBackgroundAssetPickerController('),
+    studio.indexOf('const handleConfirmAudioPicker'),
+  );
+
+  it('wires subscribeConversionProgress and cancelDecalImport ONLY on the referencePicker controller', () => {
+    requireMarkers(
+      studio,
+      ["import { cancelDecalConversion, subscribeDecalConversionProgress } from '../../lib/decalConversion';"],
+      'studio decalConversion import',
+    );
+    requireMarkers(
+      referencePickerBlock,
+      [
+        'subscribeConversionProgress: subscribeDecalConversionProgress,',
+        'cancelDecalImport: (paths: readonly string[]) =>',
+        'Promise.all(paths.map((path) => cancelDecalConversion(path))).then(() => undefined)',
+      ],
+      'referencePicker',
+    );
+    const decalPortMarkers = [
+      'subscribeConversionProgress',
+      'cancelDecalImport',
+      'subscribeDecalConversionProgress',
+      'cancelDecalConversion',
+    ];
+    forbidMarkers(sharedPortsBlock, decalPortMarkers, 'sharedPickerPorts');
+    forbidMarkers(backgroundPickerBlock, decalPortMarkers, 'backgroundPicker');
+    forbidMarkers(audioBlock, decalPortMarkers, 'audioPicker');
+  });
+
+  it('reference JSON routing calls importDecalPacks while image routing calls importFiles and decal routing stays reference-only', () => {
+    requireMarkers(
+      referencePickerBlock,
+      ["importDecalPacks: async (paths: string[]) => {", "const result = await requestImageImport(paths, 'decal');"],
+      'referencePicker',
+    );
+    requireMarkers(
+      sharedPortsBlock,
+      [
+        'importFiles: async (paths: string[], _projectDir: string) => {',
+        'const result = await requestImageImport(paths);',
+      ],
+      'sharedPickerPorts',
+    );
+    forbidMarkers(sharedPortsBlock, ['importDecalPacks'], 'sharedPickerPorts');
+    forbidMarkers(backgroundPickerBlock, ['importDecalPacks'], 'backgroundPicker');
+    forbidMarkers(audioBlock, ['importDecalPacks'], 'audioPicker');
+  });
+
+  it('keeps the 65-06 importDecalPacks total-failure throw and partial non-throw branches', () => {
+    const importStart = studio.indexOf('importDecalPacks: async (paths: string[]) => {');
+    const importBlock = studio.slice(importStart, studio.indexOf('refreshLibrary: async () => {', importStart));
+    requireMarkers(
+      importBlock,
+      [
+        "if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\\n'));",
+        'if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);',
+        'return { decalIds: decalRefs.map((ref) => ref.id) };',
+      ],
+      'importDecalPacks',
+    );
+  });
+});
+
 describe('Physics Paint Background Clip section (49-06, S5 right-panel properties)', () => {
   it('builds the backgroundClipSection prop with the selection signal and identity-stable ports', () => {
     // The Studio assembles the section props: the 49-05 selection signal (read

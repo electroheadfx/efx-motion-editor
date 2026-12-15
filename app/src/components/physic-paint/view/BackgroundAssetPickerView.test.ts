@@ -717,6 +717,354 @@ describe('BackgroundAssetPickerView reference hardening and PNG/JPEG route (65-0
   });
 });
 
+/* ----------------------------------------------------------------------------
+ * 65-03 Task 2 RED — inline conversion progress, cancel during conversion and
+ * Diffuse auto-select (D-02, D-04, D-05, D-12, D-17). The controller shape and
+ * the two new ports are duck-typed so the pre-GREEN file still type-checks.
+ * ------------------------------------------------------------------------- */
+
+type ConversionStatus = { kind: string; percent?: number; message?: string };
+
+type ConversionPickerController = {
+  open: { value: boolean };
+  images: { value: MceImageRef[] };
+  decalRefs?: { value: MceLibraryImageRef[] };
+  selectedIds: { value: string[] };
+  status: { value: unknown };
+  importing: { value: boolean };
+  converting?: { value: boolean };
+  openPicker: () => Promise<void>;
+  toggleSelect: (imageId: string) => void;
+  cancel: () => void;
+  importImages: () => Promise<void>;
+};
+
+type ConversionPickerPorts = ReferencePickerPorts & {
+  subscribeConversionProgress?: (listener: (progress: { jsonPath: string; percent: number }) => void) => () => void;
+  cancelDecalImport?: (paths: readonly string[]) => Promise<void>;
+};
+
+function conversionPorts(
+  refs: readonly MceLibraryImageRef[],
+  overrides: Partial<ConversionPickerPorts> = {},
+): ConversionPickerPorts {
+  return { ...referencePorts(refs), ...overrides };
+}
+
+const renderConversionPicker = useBackgroundAssetPickerController as unknown as (
+  ports: ConversionPickerPorts,
+  kind?: 'image' | 'audio' | 'reference',
+) => ConversionPickerController;
+
+function progressPort() {
+  let listener: ((progress: unknown) => void) | null = null;
+  let active = true;
+  const unsubscribe = vi.fn(() => {
+    active = false;
+  });
+  const subscribeConversionProgress = vi.fn(
+    (callback: (progress: { jsonPath: string; percent: number }) => void) => {
+      listener = callback as (progress: unknown) => void;
+      return unsubscribe;
+    },
+  );
+  return {
+    subscribeConversionProgress,
+    unsubscribe,
+    emit: (progress: unknown) => {
+      if (active) listener?.(progress);
+    },
+    emitIgnoringUnsubscribe: (progress: unknown) => {
+      listener?.(progress);
+    },
+  };
+}
+
+const statusOf = (controller: ConversionPickerController) => controller.status.value as ConversionStatus;
+
+describe('BackgroundAssetPickerView reference conversion progress and cancel (65-03 Task 2 RED)', () => {
+  it('(c1) reference conversion drives converting status from 0 through active-path progress and settles idle with the first decal auto-selected', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const afterImages = [image('img-a', 'shot_1.png')];
+    let resolveImport: (value: { decalIds: string[] }) => void = () => undefined;
+    const importDecalPacks = vi.fn(
+      () => new Promise<{ decalIds: string[] }>((resolve) => {
+        resolveImport = resolve;
+      }),
+    );
+    const progress = progressPort();
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const refreshLibrary = vi.fn(async (): Promise<MceImageRef[]> => afterImages);
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const controller = renderConversionPicker(
+      conversionPorts(refs, {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/images/shot_1.png']),
+        importDecalPacks,
+        importFiles,
+        refreshLibrary,
+        refreshDecalLibrary,
+        subscribeConversionProgress: progress.subscribeConversionProgress,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    const importing = controller.importImages();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 0 }));
+    expect(controller.converting?.value).toBe(true);
+    expect(progress.subscribeConversionProgress).toHaveBeenCalledTimes(1);
+    progress.emit({ jsonPath: '/packs/Ground02.json', percent: 25 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 25 }));
+    // Foreign jsonPath ignored.
+    progress.emit({ jsonPath: '/packs/Other.json', percent: 90 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 25 }));
+    // Decreasing percent ignored.
+    progress.emit({ jsonPath: '/packs/Ground02.json', percent: 10 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 25 }));
+    // Invalid payload events ignored.
+    progress.emit({ jsonPath: '/packs/Ground02.json', percent: 150 });
+    progress.emit({ jsonPath: '', percent: 40 });
+    progress.emit(null);
+    progress.emit({ jsonPath: '/packs/Ground02.json', percent: '50' });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 25 }));
+    progress.emit({ jsonPath: '/packs/Ground02.json', percent: 100 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 100 }));
+    resolveImport({ decalIds: ['decal-ground02'] });
+    await importing;
+    expect(progress.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(controller.converting?.value).toBe(false);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify(refs));
+    expect(JSON.stringify(controller.images.value)).toBe(JSON.stringify(afterImages));
+    expect(refreshLibrary).toHaveBeenCalledTimes(1);
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(1);
+    expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importFiles.mock.calls[0] as unknown[])[0])).toBe(JSON.stringify(['/images/shot_1.png']));
+    expect(controller.importing.value).toBe(false);
+    // Events after unsubscribe never change the status.
+    progress.emitIgnoringUnsubscribe({ jsonPath: '/packs/Ground02.json', percent: 50 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+  });
+
+  it('(c2) cancel during conversion keeps the picker open at idle, clears selection, cancels active json paths only and ignores the late result', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    let resolveImport: (value: { decalIds: string[] }) => void = () => undefined;
+    const importDecalPacks = vi.fn(
+      () => new Promise<{ decalIds: string[] }>((resolve) => {
+        resolveImport = resolve;
+      }),
+    );
+    const cancelDecalImport = vi.fn(async (_paths: readonly string[]): Promise<void> => undefined);
+    const progress = progressPort();
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const refreshLibrary = vi.fn(async (): Promise<MceImageRef[]> => [image('img-a', 'shot_1.png')]);
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const controller = renderConversionPicker(
+      conversionPorts(refs, {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/packs/Other.json', '/images/shot_1.png']),
+        importDecalPacks,
+        cancelDecalImport,
+        subscribeConversionProgress: progress.subscribeConversionProgress,
+        importFiles,
+        refreshLibrary,
+        refreshDecalLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    controller.toggleSelect('img-a');
+    const importing = controller.importImages();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(controller.open.value).toBe(true);
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 0 }));
+    progress.emit({ jsonPath: '/packs/Other.json', percent: 60 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'converting', percent: 60 }));
+    controller.cancel();
+    expect(controller.open.value).toBe(true);
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(progress.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(cancelDecalImport).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((cancelDecalImport.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/packs/Ground02.json', '/packs/Other.json']),
+    );
+    progress.emitIgnoringUnsubscribe({ jsonPath: '/packs/Ground02.json', percent: 99 });
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    resolveImport({ decalIds: ['decal-ground02'] });
+    await importing;
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(refreshLibrary).toHaveBeenCalledTimes(0);
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(0);
+    expect(importFiles).toHaveBeenCalledTimes(0);
+    expect(controller.importing.value).toBe(false);
+  });
+
+  it('(c3) cancel during conversion swallows a late rejection without an error status', async () => {
+    let rejectImport: (reason: unknown) => void = () => undefined;
+    const importDecalPacks = vi.fn(
+      () => new Promise<{ decalIds: string[] }>((_resolve, reject) => {
+        rejectImport = reject;
+      }),
+    );
+    const cancelDecalImport = vi.fn(async (_paths: readonly string[]): Promise<void> => undefined);
+    const progress = progressPort();
+    const refreshLibrary = vi.fn(async (): Promise<MceImageRef[]> => []);
+    const controller = renderConversionPicker(
+      conversionPorts([], {
+        openDialog: vi.fn(async () => ['/packs/Broken.json']),
+        importDecalPacks,
+        cancelDecalImport,
+        subscribeConversionProgress: progress.subscribeConversionProgress,
+        refreshLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    const importing = controller.importImages();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(statusOf(controller).kind).toBe('converting');
+    controller.cancel();
+    expect(JSON.stringify((cancelDecalImport.mock.calls[0] as unknown[])[0])).toBe(JSON.stringify(['/packs/Broken.json']));
+    rejectImport(new Error('cancelled'));
+    await importing;
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(controller.open.value).toBe(true);
+    expect(progress.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(refreshLibrary).toHaveBeenCalledTimes(0);
+  });
+
+  it('(c4) cancel while idle closes the picker as before', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const controller = renderConversionPicker(conversionPorts(refs), 'reference');
+    await controller.openPicker();
+    controller.toggleSelect('decal-ground02');
+    controller.cancel();
+    expect(controller.open.value).toBe(false);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+  });
+
+  it('(c5) a re-run skip returning the existing decal id still auto-selects that id', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const controller = renderConversionPicker(
+      conversionPorts(refs, {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json']),
+        importDecalPacks: vi.fn(async () => ({ decalIds: ['decal-ground02'] })),
+        refreshDecalLibrary: vi.fn(async () => refs),
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify(refs));
+  });
+
+  it('(c6) a total conversion failure surfaces the joined named error, selects nothing and unsubscribes', async () => {
+    const namedError = "/packs/Broken.json: decal_sets[]: missing key 'maps'.";
+    const progress = progressPort();
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const controller = renderConversionPicker(
+      conversionPorts([], {
+        openDialog: vi.fn(async () => ['/packs/Broken.json']),
+        importDecalPacks: vi.fn(async () => {
+          throw new Error(namedError);
+        }),
+        subscribeConversionProgress: progress.subscribeConversionProgress,
+        importFiles,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    const status = statusOf(controller);
+    expect(status.kind).toBe('error');
+    expect(status.message).toBe(`Error: ${namedError}`);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+    expect(progress.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(controller.importing.value).toBe(false);
+    expect(importFiles).toHaveBeenCalledTimes(0);
+    progress.emitIgnoringUnsubscribe({ jsonPath: '/packs/Broken.json', percent: 50 });
+    expect(statusOf(controller).kind).toBe('error');
+  });
+
+  it('(c7) a partial multi-pack result auto-selects the first decal id, refreshes the listing and settles idle', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp'), decalRef('decal-rock03', 'Rock03_diffuse.webp')];
+    const progress = progressPort();
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const controller = renderConversionPicker(
+      conversionPorts(refs, {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/packs/Rock03.json']),
+        importDecalPacks: vi.fn(async () => ({ decalIds: ['decal-ground02', 'decal-rock03'] })),
+        subscribeConversionProgress: progress.subscribeConversionProgress,
+        refreshDecalLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify(refs));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(1);
+    expect(progress.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('(c8) the reference decal listing carries exactly one entry per converted decal ref', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp'), decalRef('decal-rock03', 'Rock03_diffuse.webp')];
+    const controller = renderConversionPicker(conversionPorts(refs), 'reference');
+    await controller.openPicker();
+    expect((controller.decalRefs?.value ?? []).length).toBe(refs.length);
+    expect(JSON.stringify((controller.decalRefs?.value ?? []).map((ref) => ref.id))).toBe(
+      JSON.stringify(['decal-ground02', 'decal-rock03']),
+    );
+  });
+
+  it('(c9) the view renders an inline progressbar bound to the converting percent while the grid stays visible', () => {
+    const code = source();
+    const required = [
+      "kind: 'converting'",
+      'role="progressbar"',
+      'aria-label="Decal conversion progress"',
+      'aria-valuemin={0}',
+      'aria-valuemax={100}',
+      'aria-valuenow={props.status.percent}',
+      'style={{ width: `${props.status.percent}%` }}',
+      'onClick={props.onCancel}',
+    ];
+    const missing = required.filter((needle) => !code.includes(needle));
+    if (missing.length > 0) {
+      throw new Error(`view source missing conversion progress markers: ${missing.join(' | ')}`);
+    }
+    if (code.includes("if (props.status.kind === 'converting') return")) {
+      throw new Error('view source returns early for converting status');
+    }
+  });
+
+  it('(c10) controller source defines the converting status variant, computed, ports and cancel branch', () => {
+    const code = source();
+    const required = [
+      "| { kind: 'converting'; percent: number }",
+      "const converting = useComputed(() => status.value.kind === 'converting');",
+      'subscribeConversionProgress?: (listener: (progress: DecalConversionProgress) => void) => () => void;',
+      'cancelDecalImport?: (paths: readonly string[]) => Promise<void>;',
+      "from '../../../lib/decalConversion'",
+      'activeConversion',
+      'run.cancelled',
+    ];
+    const missing = required.filter((needle) => !code.includes(needle));
+    if (missing.length > 0) {
+      throw new Error(`controller source missing conversion markers: ${missing.join(' | ')}`);
+    }
+  });
+});
+
 describe('BackgroundAssetPickerView surface contract', () => {
   it('is a signal-driven controller with no useState in the new picker code (efx-preact-reactivity)', () => {
     const code = source();
