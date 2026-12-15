@@ -1,11 +1,27 @@
 //! Phase 65: Quixel Megascans decal pack conversion (D-01, D-03..D-11, D-14).
 //!
 //! Parses a Megascans pack JSON, validates its map rows fail-closed, decodes
-//! the basecolor and opacity maps, and writes a lossless WebP Diffuse (RGB
-//! from basecolor, A = opacity luma byte, straight alpha, source resolution)
-//! plus its `_Diffuse_thumb.webp` thumbnail into the pack folder. The returned
-//! `MceDecalSet` carries absolute paths and each JSON row's `colorSpace`
-//! verbatim (recorded, never baked — D-08).
+//! the basecolor and opacity maps, and writes the lossless WebP PBR set
+//! (Diffuse, Specular, Gloss, AO, Normal, Height) plus the
+//! `_Diffuse_thumb.webp` thumbnail into the pack folder. Every map is RGBA at
+//! the source resolution: RGB is the decoded source map bytes verbatim
+//! (normal stored OpenGL green-up, never flipped or rescaled) and A is the
+//! opacity luma byte as straight alpha, with RGB kept even under alpha 0
+//! (D-06, D-08, D-09). The returned `MceDecalSet` carries absolute paths and
+//! each JSON row's `colorSpace` verbatim (recorded, never baked — D-08).
+//!
+//! Height asset formula (D-07):
+//!   s_b = 2 * (bump_byte / 255) - BUMP_SIGNED_OFFSET          (offset 1.0)
+//!   p_d = DISPLACEMENT_TRUE_OFFSET + DISPLACEMENT_TRUE_GAIN * (displacement_byte / 255)
+//!         = 0.306 + 7.0359 * v
+//!   opaque pixels = opacity luma byte > 0
+//!   m_d = mean(p_d over opaque pixels)
+//!   d_max = max |p_d - m_d| over opaque pixels (denominator 1.0 when 0 or no opaque pixels)
+//!   s_d = clamp((p_d - m_d) / d_max, -1, 1)
+//!   both maps:   s_h = clamp(HEIGHT_MIX_WEIGHT * s_b + HEIGHT_MIX_WEIGHT * s_d, -1, 1)
+//!   bump only:   s_h = s_b
+//!   displacement only: s_h = s_d
+//!   height_byte = clamp(round((0.5 + 0.5 * s_h) * 255), 0, 255)
 
 use crate::models::project::{MceDecalMapEntry, MceDecalMaps, MceDecalSet};
 use image::imageops::FilterType;
@@ -21,6 +37,19 @@ pub const TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR: usize = 64;
 
 /// Longest side of the `_Diffuse_thumb.webp` thumbnail.
 pub const THUMBNAIL_MAX_SIDE: u32 = 256;
+
+/// Offset subtracted from `2 * (bump_byte / 255)` to sign the bump map around
+/// its 0.5 centre (D-07).
+pub const BUMP_SIGNED_OFFSET: f64 = 1.0;
+
+/// Low end of the normalized displacement range (D-07, sample measurement).
+pub const DISPLACEMENT_TRUE_OFFSET: f64 = 0.306;
+
+/// Gain of the normalized displacement range (D-07, sample measurement).
+pub const DISPLACEMENT_TRUE_GAIN: f64 = 7.0359;
+
+/// Equal weight of each signed height source in the mixed Height asset (D-07).
+pub const HEIGHT_MIX_WEIGHT: f64 = 0.5;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DecalConversionOutcome {
@@ -429,6 +458,133 @@ fn write_atomically(dest: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+fn dimension_mismatch(role: &str, got: (u32, u32), expected: (u32, u32)) -> String {
+    format!(
+        "decal pack: {role} dimensions {}x{} do not match basecolor {}x{}",
+        got.0, got.1, expected.0, expected.1
+    )
+}
+
+fn bump_signed(byte: u8) -> f64 {
+    2.0 * (byte as f64 / 255.0) - BUMP_SIGNED_OFFSET
+}
+
+fn displacement_true(byte: u8) -> f64 {
+    DISPLACEMENT_TRUE_OFFSET + DISPLACEMENT_TRUE_GAIN * (byte as f64 / 255.0)
+}
+
+fn signed_to_height_byte(signed: f64) -> u8 {
+    let clamped = signed.clamp(-1.0, 1.0);
+    (((0.5 + 0.5 * clamped) * 255.0).round()).clamp(0.0, 255.0) as u8
+}
+
+/// Build one PBR map RGBA at the source resolution: RGB from the decoded
+/// source bytes verbatim and A from the opacity luma byte (D-06).
+fn build_map_rgba(
+    source: &image::RgbaImage,
+    opacity: &image::GrayImage,
+    role: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    if source.dimensions() != (width, height) {
+        return Err(dimension_mismatch(role, source.dimensions(), (width, height)));
+    }
+    let mut rgba = Vec::with_capacity((width as usize) * (height as usize) * 4);
+    for (pixel, luma) in source.pixels().zip(opacity.pixels()) {
+        rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
+    }
+    Ok(rgba)
+}
+
+/// Combine the optional bump and displacement luma maps into the single
+/// Height asset RGBA (D-07 — formula in the module docs).
+fn build_height_rgba(
+    bump: Option<&image::GrayImage>,
+    displacement: Option<&image::GrayImage>,
+    opacity: &image::GrayImage,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    if let Some(image) = bump {
+        if image.dimensions() != (width, height) {
+            return Err(dimension_mismatch("bump", image.dimensions(), (width, height)));
+        }
+    }
+    if let Some(image) = displacement {
+        if image.dimensions() != (width, height) {
+            return Err(dimension_mismatch(
+                "displacement",
+                image.dimensions(),
+                (width, height),
+            ));
+        }
+    }
+    if bump.is_none() && displacement.is_none() {
+        return Err("decal pack: missing required map role bump or displacement".to_string());
+    }
+
+    let displacement_normalization = displacement.map(|image| {
+        let mut sum = 0.0f64;
+        let mut count = 0u64;
+        for (pixel, luma) in image.pixels().zip(opacity.pixels()) {
+            if luma[0] > 0 {
+                sum += displacement_true(pixel[0]);
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return (0.0f64, 1.0f64);
+        }
+        let mean = sum / count as f64;
+        let mut max_deviation = 0.0f64;
+        for (pixel, luma) in image.pixels().zip(opacity.pixels()) {
+            if luma[0] > 0 {
+                let deviation = (displacement_true(pixel[0]) - mean).abs();
+                if deviation > max_deviation {
+                    max_deviation = deviation;
+                }
+            }
+        }
+        if max_deviation == 0.0 {
+            (mean, 1.0)
+        } else {
+            (mean, max_deviation)
+        }
+    });
+
+    let mut rgba = Vec::with_capacity((width as usize) * (height as usize) * 4);
+    for y in 0..height {
+        for x in 0..width {
+            let alpha = opacity.get_pixel(x, y)[0];
+            let signed_bump = bump.map(|image| bump_signed(image.get_pixel(x, y)[0]));
+            let signed_displacement = match (displacement, displacement_normalization) {
+                (Some(image), Some((mean, max_deviation))) => {
+                    let true_value = displacement_true(image.get_pixel(x, y)[0]);
+                    Some(((true_value - mean) / max_deviation).clamp(-1.0, 1.0))
+                }
+                _ => None,
+            };
+            let signed_height = match (signed_bump, signed_displacement) {
+                (Some(bump_value), Some(displacement_value)) => {
+                    (HEIGHT_MIX_WEIGHT * bump_value + HEIGHT_MIX_WEIGHT * displacement_value)
+                        .clamp(-1.0, 1.0)
+                }
+                (Some(bump_value), None) => bump_value,
+                (None, Some(displacement_value)) => displacement_value,
+                (None, None) => {
+                    return Err(
+                        "decal pack: missing required map role bump or displacement".to_string(),
+                    )
+                }
+            };
+            let value = signed_to_height_byte(signed_height);
+            rgba.extend_from_slice(&[value, value, value, alpha]);
+        }
+    }
+    Ok(rgba)
+}
+
 pub fn convert_pack(
     json_path: &str,
     existing: Option<&MceDecalSet>,
@@ -460,16 +616,18 @@ pub fn convert_pack(
     // write so an incomplete pack fails closed with zero new files (D-03).
     let basecolor_path = resolve_map_path("basecolor", &pack.basecolor, &json_parent)?;
     let opacity_path = resolve_map_path("opacity", &pack.opacity, &json_parent)?;
-    resolve_map_path("specular", &pack.specular, &json_parent)?;
-    resolve_map_path("gloss", &pack.gloss, &json_parent)?;
-    resolve_map_path("ao", &pack.ao, &json_parent)?;
-    resolve_map_path("normal", &pack.normal, &json_parent)?;
-    if let Some(row) = &pack.bump {
-        resolve_map_path("bump", row, &json_parent)?;
-    }
-    if let Some(row) = &pack.displacement {
-        resolve_map_path("displacement", row, &json_parent)?;
-    }
+    let specular_path = resolve_map_path("specular", &pack.specular, &json_parent)?;
+    let gloss_path = resolve_map_path("gloss", &pack.gloss, &json_parent)?;
+    let ao_path = resolve_map_path("ao", &pack.ao, &json_parent)?;
+    let normal_path = resolve_map_path("normal", &pack.normal, &json_parent)?;
+    let bump_path = match &pack.bump {
+        Some(row) => Some(resolve_map_path("bump", row, &json_parent)?),
+        None => None,
+    };
+    let displacement_path = match &pack.displacement {
+        Some(row) => Some(resolve_map_path("displacement", row, &json_parent)?),
+        None => None,
+    };
 
     let prefix = output_prefix(&pack);
 
@@ -477,12 +635,10 @@ pub fn convert_pack(
     let opacity_image = decode_map(&opacity_path, "opacity")?.to_luma8();
     let (width, height) = basecolor_image.dimensions();
     if opacity_image.dimensions() != (width, height) {
-        return Err(format!(
-            "decal pack: opacity dimensions {}x{} do not match basecolor {}x{}",
-            opacity_image.width(),
-            opacity_image.height(),
-            width,
-            height
+        return Err(dimension_mismatch(
+            "opacity",
+            opacity_image.dimensions(),
+            (width, height),
         ));
     }
 
@@ -492,17 +648,70 @@ pub fn convert_pack(
     for (rgb, luma) in basecolor_image.pixels().zip(opacity_image.pixels()) {
         diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], luma[0]]);
     }
+    drop(basecolor_image);
 
     let diffuse_bytes = encode_lossless_webp(&diffuse, width, height)?;
     let (thumb_rgba, thumb_width, thumb_height) = build_thumbnail(diffuse, width, height)?;
     let thumb_bytes = encode_lossless_webp(&thumb_rgba, thumb_width, thumb_height)?;
 
-    let diffuse_path = pack_folder.join(format!("{prefix}_Diffuse.webp"));
-    let thumb_path = pack_folder.join(format!("{prefix}_Diffuse_thumb.webp"));
-    write_atomically(&diffuse_path, &diffuse_bytes)?;
-    if let Err(error) = write_atomically(&thumb_path, &thumb_bytes) {
-        // No partial output: the Diffuse was already renamed into place.
-        let _ = fs::remove_file(&diffuse_path);
+    let output_file = |name: &str| pack_folder.join(format!("{prefix}_{name}"));
+    let diffuse_path = output_file("Diffuse.webp");
+    let thumb_path = output_file("Diffuse_thumb.webp");
+
+    // Write the seven outputs one at a time; any failure removes everything
+    // already renamed into place so the pack folder gains zero files (D-03).
+    let mut written: Vec<PathBuf> = Vec::new();
+    let build_result: Result<(), String> = (|| {
+        write_atomically(&diffuse_path, &diffuse_bytes)?;
+        written.push(diffuse_path.clone());
+        write_atomically(&thumb_path, &thumb_bytes)?;
+        written.push(thumb_path.clone());
+
+        for (role, source_path, file_name) in [
+            ("specular", &specular_path, "Specular.webp"),
+            ("gloss", &gloss_path, "Gloss.webp"),
+            ("ao", &ao_path, "AO.webp"),
+            ("normal", &normal_path, "Normal.webp"),
+        ] {
+            let source = decode_map(source_path, role)?.to_rgba8();
+            let rgba = build_map_rgba(&source, &opacity_image, role, width, height)?;
+            drop(source);
+            let bytes = encode_lossless_webp(&rgba, width, height)?;
+            drop(rgba);
+            let dest = output_file(file_name);
+            write_atomically(&dest, &bytes)?;
+            written.push(dest);
+        }
+
+        let bump_luma = match &bump_path {
+            Some(path) => Some(decode_map(path, "bump")?.to_luma8()),
+            None => None,
+        };
+        let displacement_luma = match &displacement_path {
+            Some(path) => Some(decode_map(path, "displacement")?.to_luma8()),
+            None => None,
+        };
+        let height_rgba = build_height_rgba(
+            bump_luma.as_ref(),
+            displacement_luma.as_ref(),
+            &opacity_image,
+            width,
+            height,
+        )?;
+        drop(bump_luma);
+        drop(displacement_luma);
+        let height_bytes = encode_lossless_webp(&height_rgba, width, height)?;
+        drop(height_rgba);
+        let dest = output_file("Height.webp");
+        write_atomically(&dest, &height_bytes)?;
+        written.push(dest);
+        Ok(())
+    })();
+
+    if let Err(error) = build_result {
+        for path in &written {
+            let _ = fs::remove_file(path);
+        }
         return Err(error);
     }
 
