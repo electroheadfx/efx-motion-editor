@@ -22,10 +22,13 @@ import {
   DECAL_CONVERSION_CANCELLED_ERROR,
   DECAL_CONVERSION_PROGRESS_EVENT,
   cancelDecalConversion,
+  cancelDecalConversionInBatch,
   clearDecalConversionCancels,
   convertDecalPack,
+  finishDecalConversionBatch,
   isDecalConversionProgress,
   registerDecalConversionBatch,
+  resolveDecalPackFolder,
   subscribeDecalConversionProgress,
 } from './decalConversion';
 
@@ -63,11 +66,12 @@ describe('convertDecalPack (Phase 65 decal conversion seam)', () => {
     expect(invoke).toHaveBeenCalledWith('convert_decal_pack', {
       jsonPath: '/tmp/decal-pack/xflqebws.json',
       existing: null,
+      batchId: null,
     });
     expect(result).toEqual({ ok: true, data: outcome });
   });
 
-  it('passes an existing decal_set through for re-run detection', async () => {
+  it('passes an existing decal_set and optional batch id through for re-run detection', async () => {
     invoke.mockResolvedValueOnce({ converted: false, decal_set: decalSet });
 
     await convertDecalPack('/tmp/decal-pack/xflqebws.json', decalSet);
@@ -76,6 +80,15 @@ describe('convertDecalPack (Phase 65 decal conversion seam)', () => {
     expect(invoke).toHaveBeenCalledWith('convert_decal_pack', {
       jsonPath: '/tmp/decal-pack/xflqebws.json',
       existing: decalSet,
+      batchId: null,
+    });
+
+    invoke.mockResolvedValueOnce({ converted: false, decal_set: decalSet });
+    await convertDecalPack('/tmp/decal-pack/xflqebws.json', decalSet, 3);
+    expect(invoke).toHaveBeenLastCalledWith('convert_decal_pack', {
+      jsonPath: '/tmp/decal-pack/xflqebws.json',
+      existing: decalSet,
+      batchId: 3,
     });
   });
 
@@ -234,20 +247,88 @@ describe('registerDecalConversionBatch (Phase 65 CR-06 batch registration seam)'
 
   it('invokes register_decal_conversion_batch with a copied paths array and maps rejections', async () => {
     const paths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
-    invoke.mockResolvedValueOnce(null);
+    invoke.mockResolvedValueOnce(7);
     const ok = await registerDecalConversionBatch(paths);
     expect(invoke.mock.calls.length).toBe(1);
     expect(invoke).toHaveBeenCalledWith('register_decal_conversion_batch', { paths });
     const args = invoke.mock.calls[0][1] as { paths: string[] };
     expect(args.paths).not.toBe(paths);
     expect(args.paths).toEqual(paths);
-    expect(ok).toEqual({ ok: true, data: null });
+    expect(ok).toEqual({ ok: true, data: 7 });
 
     invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
     const failed = await registerDecalConversionBatch(paths);
     expect(failed.ok).toBe(false);
     if (!failed.ok) {
       expect(failed.error).toContain('decal conversion: registry error');
+    }
+  });
+});
+
+describe('cancelDecalConversionInBatch (Phase 65 CR-08 batch-scoped cancel seam)', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('invokes cancel_decal_conversion_in_batch with jsonPath and batchId and maps rejections', async () => {
+    invoke.mockResolvedValueOnce(null);
+    const ok = await cancelDecalConversionInBatch('/tmp/a.json', 4);
+    expect(invoke.mock.calls.length).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('cancel_decal_conversion_in_batch', {
+      jsonPath: '/tmp/a.json',
+      batchId: 4,
+    });
+    expect(ok).toEqual({ ok: true, data: null });
+
+    invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
+    const failed = await cancelDecalConversionInBatch('/tmp/a.json', 4);
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error).toContain('decal conversion: registry error');
+    }
+  });
+});
+
+describe('finishDecalConversionBatch (Phase 65 CR-08 batch finish seam)', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('invokes finish_decal_conversion_batch with batchId and maps rejections', async () => {
+    invoke.mockResolvedValueOnce(null);
+    const ok = await finishDecalConversionBatch(9);
+    expect(invoke.mock.calls.length).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('finish_decal_conversion_batch', { batchId: 9 });
+    expect(ok).toEqual({ ok: true, data: null });
+
+    invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
+    const failed = await finishDecalConversionBatch(9);
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error).toContain('decal conversion: registry error');
+    }
+  });
+});
+
+describe('resolveDecalPackFolder (Phase 65 WR-13 normalized folder seam)', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('invokes resolve_decal_pack_folder with jsonPath, returns the folder and maps rejections', async () => {
+    invoke.mockResolvedValueOnce('/private/tmp/decal-pack');
+    const resolved = await resolveDecalPackFolder('/tmp/decal-pack/original_quixel_files/xflqebws.json');
+    expect(invoke.mock.calls.length).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('resolve_decal_pack_folder', {
+      jsonPath: '/tmp/decal-pack/original_quixel_files/xflqebws.json',
+    });
+    expect(resolved).toEqual({ ok: true, data: '/private/tmp/decal-pack' });
+
+    invoke.mockRejectedValueOnce(new Error('decal pack: JSON file not found'));
+    const failed = await resolveDecalPackFolder('/tmp/decal-pack/missing.json');
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error).toContain('decal pack: JSON file not found');
     }
   });
 });

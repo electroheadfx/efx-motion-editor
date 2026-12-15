@@ -21,15 +21,19 @@ vi.mock('./webpFrameCodec', () => ({
 }));
 
 const convertDecalPackMock = vi.hoisted(() => vi.fn());
-const clearDecalConversionCancelsMock = vi.hoisted(() => vi.fn());
-const registerDecalConversionBatchMock = vi.hoisted(() => vi.fn());
+const cancelDecalConversionMock = vi.hoisted(() => vi.fn());
+const cancelDecalConversionInBatchMock = vi.hoisted(() => vi.fn());
+const finishDecalConversionBatchMock = vi.hoisted(() => vi.fn());
+const resolveDecalPackFolderMock = vi.hoisted(() => vi.fn());
 vi.mock('./decalConversion', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./decalConversion')>();
   return {
     ...actual,
     convertDecalPack: convertDecalPackMock,
-    clearDecalConversionCancels: clearDecalConversionCancelsMock,
-    registerDecalConversionBatch: registerDecalConversionBatchMock,
+    cancelDecalConversion: cancelDecalConversionMock,
+    cancelDecalConversionInBatch: cancelDecalConversionInBatchMock,
+    finishDecalConversionBatch: finishDecalConversionBatchMock,
+    resolveDecalPackFolder: resolveDecalPackFolderMock,
   };
 });
 import { defaultTransform, type Layer } from '../types/layer';
@@ -135,6 +139,7 @@ import { encodeSourceBytesForDocumentSync,
   createPhysicPaintImageImportStatePorts,
   applyPhysicPaintImageImportRequest,
   applyPhysicPaintImageLibraryRequest,
+  decalFolderMatchKey,
   requestImageImport,
 } from './physicPaintBridge';
 import { imageStore, _setImageMarkDirtyCallback } from '../stores/imageStore';
@@ -9604,13 +9609,22 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     format: 'webp',
   };
 
+  const folderForPath = (filePath: string): string => {
+    const folder = filePath.replace(/\\/g, '/').split('/').slice(0, -1).join('/') || '/';
+    return folder.endsWith('/original_quixel_files') ? folder.slice(0, -'/original_quixel_files'.length) || '/' : folder;
+  };
+
   beforeEach(() => {
     imageStore.reset();
     convertDecalPackMock.mockReset();
-    clearDecalConversionCancelsMock.mockReset();
-    clearDecalConversionCancelsMock.mockResolvedValue({ ok: true, data: null });
-    registerDecalConversionBatchMock.mockReset();
-    registerDecalConversionBatchMock.mockResolvedValue({ ok: true, data: null });
+    cancelDecalConversionMock.mockReset();
+    cancelDecalConversionMock.mockResolvedValue({ ok: true, data: null });
+    cancelDecalConversionInBatchMock.mockReset();
+    cancelDecalConversionInBatchMock.mockResolvedValue({ ok: true, data: null });
+    finishDecalConversionBatchMock.mockReset();
+    finishDecalConversionBatchMock.mockResolvedValue({ ok: true, data: null });
+    resolveDecalPackFolderMock.mockReset();
+    resolveDecalPackFolderMock.mockImplementation(async (filePath: string) => ({ ok: true, data: folderForPath(filePath) }));
   });
 
   afterEach(() => {
@@ -9673,7 +9687,7 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(ok.errors).toEqual([]);
     expect(Array.isArray(ok.decalRefs)).toBe(true);
     expect(ok.decalRefs).toEqual([decalRef]);
-    expect(importDecals).toHaveBeenCalledWith(paths);
+    expect(importDecals).toHaveBeenCalledWith(paths, undefined);
 
     const failedErrors = ['/tmp/decal-pack/bad.json: decal pack: missing map basecolor'];
     const emptyRefs = await applyPhysicPaintImageImportRequest(
@@ -9685,7 +9699,24 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(emptyRefs.errors).toEqual(failedErrors);
   });
 
-  it('IMPORT DECALS PORT: rejects non-json paths, resolves original_quixel_files folders, passes the existing set and adds each converted set', async () => {
+  it('IMPORT DECAL HANDLER: forwards a valid batchId to importDecals', async () => {
+    const paths = ['/tmp/decal-pack/xflqebws.json'];
+    const importDecals = vi.fn(async () => ({ refs: [decalRef], errors: [] as readonly string[] }));
+    const batched = await applyPhysicPaintImageImportRequest(
+      { operationId: 'op-decal-6', paths, kind: 'decal', batchId: 7 },
+      {
+        getImages: () => [],
+        getProjectDir: () => '/project',
+        importImages: vi.fn(async () => [] as readonly string[]),
+        importDecals,
+      },
+    );
+    expect(batched.ok).toBe(true);
+    expect(batched.decalRefs).toEqual([decalRef]);
+    expect(importDecals).toHaveBeenCalledWith(paths, 7);
+  });
+
+  it('IMPORT DECALS PORT: rejects non-json paths, resolves original_quixel_files folders, matches the existing set through decalFolderMatchKey and adds each converted set', async () => {
     const ports = createPhysicPaintImageImportStatePorts();
     expect(typeof ports.importDecals).toBe('function');
 
@@ -9693,20 +9724,24 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(rejected).not.toBeNull();
     expect(rejected!.errors).toEqual(['/tmp/decal-pack/readme.txt: not a .json decal pack']);
     expect(convertDecalPackMock).not.toHaveBeenCalled();
-    expect(registerDecalConversionBatchMock).toHaveBeenLastCalledWith(['/tmp/decal-pack/readme.txt']);
+    expect(resolveDecalPackFolderMock).not.toHaveBeenCalled();
 
     convertDecalPackMock.mockResolvedValueOnce({ ok: true, data: { converted: true, decal_set: decalSet } });
     const converted = await ports.importDecals!(['/tmp/decal-pack/xflqebws.json']);
     expect(converted!.errors).toEqual([]);
     expect(converted!.refs).toEqual([decalRef]);
-    expect(convertDecalPackMock).toHaveBeenLastCalledWith('/tmp/decal-pack/xflqebws.json', null);
-    expect(registerDecalConversionBatchMock).toHaveBeenLastCalledWith(['/tmp/decal-pack/xflqebws.json']);
+    expect(resolveDecalPackFolderMock).toHaveBeenLastCalledWith('/tmp/decal-pack/xflqebws.json');
+    expect(convertDecalPackMock).toHaveBeenLastCalledWith('/tmp/decal-pack/xflqebws.json', null, null);
     expect(imageStore.decalSets.value.map((set) => set.id)).toEqual([decalSet.id]);
 
     convertDecalPackMock.mockResolvedValueOnce({ ok: true, data: { converted: false, decal_set: decalSet } });
     const repick = await ports.importDecals!(['/tmp/decal-pack/original_quixel_files/xflqebws.json']);
-    expect(convertDecalPackMock).toHaveBeenLastCalledWith('/tmp/decal-pack/original_quixel_files/xflqebws.json', decalSet);
-    expect(registerDecalConversionBatchMock).toHaveBeenLastCalledWith(['/tmp/decal-pack/original_quixel_files/xflqebws.json']);
+    expect(resolveDecalPackFolderMock).toHaveBeenLastCalledWith('/tmp/decal-pack/original_quixel_files/xflqebws.json');
+    expect(convertDecalPackMock).toHaveBeenLastCalledWith(
+      '/tmp/decal-pack/original_quixel_files/xflqebws.json',
+      decalSet,
+      null,
+    );
     expect(repick!.refs).toEqual([decalRef]);
     expect(imageStore.decalSets.value).toHaveLength(1);
 
@@ -9714,78 +9749,53 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     const failed = await ports.importDecals!(['/tmp/decal-pack/bad.json']);
     expect(failed!.refs).toEqual([]);
     expect(failed!.errors).toEqual(['/tmp/decal-pack/bad.json: decal pack: missing map basecolor']);
-    expect(registerDecalConversionBatchMock).toHaveBeenLastCalledWith(['/tmp/decal-pack/bad.json']);
 
     convertDecalPackMock.mockRejectedValueOnce(new Error('ipc down'));
     const thrown = await ports.importDecals!(['/tmp/decal-pack/xflqebws.json']);
     expect(thrown).toBeNull();
-    expect(registerDecalConversionBatchMock).toHaveBeenLastCalledWith(['/tmp/decal-pack/xflqebws.json']);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
   });
 
-  it('IMPORT DECALS PORT: registers the batch once with the same paths before the first conversion', async () => {
+  it('IMPORT DECALS PORT: a failed folder resolution pushes the path-prefixed error and continues to the next path', async () => {
     const ports = createPhysicPaintImageImportStatePorts();
-    const paths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
-    const order: string[] = [];
-    registerDecalConversionBatchMock.mockImplementationOnce(async () => {
-      order.push('register');
-      return { ok: true, data: null };
-    });
-    convertDecalPackMock.mockImplementation(async () => {
-      order.push('convert');
-      return { ok: true, data: { converted: true, decal_set: decalSet } };
-    });
-
-    const result = await ports.importDecals!(paths);
-
-    expect(result!.errors).toEqual([]);
-    expect(registerDecalConversionBatchMock).toHaveBeenCalledTimes(1);
-    expect(registerDecalConversionBatchMock).toHaveBeenCalledWith(paths);
-    expect(registerDecalConversionBatchMock.mock.calls[0][0]).toBe(paths);
-    expect(convertDecalPackMock).toHaveBeenCalledTimes(2);
-    expect(order).toEqual(['register', 'convert', 'convert']);
-  });
-
-  it('IMPORT DECALS PORT: a failed batch registration fails closed with the registration error and converts nothing', async () => {
-    const ports = createPhysicPaintImageImportStatePorts();
-    const paths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
-    registerDecalConversionBatchMock.mockResolvedValueOnce({
-      ok: false,
-      error: 'decal conversion: registry error',
-    });
-
-    const result = await ports.importDecals!(paths);
-
-    expect(result).toEqual({
-      refs: [],
-      errors: ['decal batch registration failed: decal conversion: registry error'],
-    });
-    expect(convertDecalPackMock).not.toHaveBeenCalled();
-    expect(clearDecalConversionCancelsMock).toHaveBeenCalledWith(paths);
-  });
-
-  it('IMPORT DECALS PORT: awaits the finally clear before importDecals resolves', async () => {
-    const ports = createPhysicPaintImageImportStatePorts();
-    const paths = ['/tmp/decal-pack/a.json'];
-    let resolveClear!: (value: { ok: true; data: null }) => void;
-    clearDecalConversionCancelsMock.mockImplementationOnce(
-      () => new Promise<{ ok: true; data: null }>((resolve) => { resolveClear = resolve; }),
-    );
+    const paths = ['/tmp/decal-pack/missing.json', '/tmp/decal-pack/good.json'];
+    resolveDecalPackFolderMock
+      .mockResolvedValueOnce({ ok: false, error: 'decal pack: JSON file not found' })
+      .mockResolvedValueOnce({ ok: true, data: '/tmp/decal-pack' });
     convertDecalPackMock.mockResolvedValueOnce({ ok: true, data: { converted: true, decal_set: decalSet } });
 
-    let settled = false;
-    const pending = ports.importDecals!(paths).then((result) => {
-      settled = true;
-      return result;
-    });
-    await vi.waitFor(() => expect(clearDecalConversionCancelsMock).toHaveBeenCalledTimes(1));
-    expect(settled).toBe(false);
-    resolveClear({ ok: true, data: null });
-    const result = await pending;
-    expect(settled).toBe(true);
-    expect(result!).toEqual({ refs: [decalRef], errors: [] });
+    const result = await ports.importDecals!(paths);
+
+    expect(result!.errors).toEqual(['/tmp/decal-pack/missing.json: decal pack: JSON file not found']);
+    expect(result!.refs).toEqual([decalRef]);
+    expect(resolveDecalPackFolderMock).toHaveBeenCalledTimes(2);
+    expect(convertDecalPackMock).toHaveBeenCalledTimes(1);
+    expect(convertDecalPackMock).toHaveBeenCalledWith('/tmp/decal-pack/good.json', null, null);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
   });
 
-  it('IMPORT DECALS PORT: a cancelled first outcome breaks the loop with no errors and clears every requested path', async () => {
+  it('IMPORT DECALS PORT: matches the existing set through decalFolderMatchKey on a dot-segment stored folder_path and forwards the batch id', async () => {
+    const ports = createPhysicPaintImageImportStatePorts();
+    const dottedSet = { ...decalSet, folder_path: '/tmp/decal-pack/./sub/..' };
+    imageStore.addDecalSet(dottedSet);
+    resolveDecalPackFolderMock.mockResolvedValueOnce({ ok: true, data: '/tmp//decal-pack/' });
+    convertDecalPackMock.mockResolvedValueOnce({ ok: true, data: { converted: false, decal_set: dottedSet } });
+
+    const result = await ports.importDecals!(['/tmp/decal-pack/xflqebws.json'], 12);
+
+    expect(result!.refs).toEqual([decalRef]);
+    expect(convertDecalPackMock).toHaveBeenCalledWith('/tmp/decal-pack/xflqebws.json', dottedSet, 12);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
+  });
+
+  it('decalFolderMatchKey normalizes separators and dot segments and folds case only when asked', () => {
+    expect(decalFolderMatchKey('/tmp//decal-pack/./sub/../', false)).toBe('/tmp/decal-pack');
+    expect(decalFolderMatchKey('C:\\Packs\\\\decal-pack\\', false)).toBe('C:/Packs/decal-pack');
+    expect(decalFolderMatchKey('/', false)).toBe('/');
+    expect(decalFolderMatchKey('/TMP//Decal-Pack/', true)).toBe('/tmp/decal-pack');
+  });
+
+  it('IMPORT DECALS PORT: a cancelled first outcome breaks the loop with no errors and never finishes the batch', async () => {
     const ports = createPhysicPaintImageImportStatePorts();
     const paths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
     convertDecalPackMock.mockResolvedValueOnce({ ok: false, error: 'decal conversion cancelled' });
@@ -9794,10 +9804,9 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
 
     expect(result).toEqual({ refs: [], errors: [] });
     expect(convertDecalPackMock).toHaveBeenCalledTimes(1);
-    expect(convertDecalPackMock).toHaveBeenCalledWith('/tmp/decal-pack/a.json', null);
-    expect(registerDecalConversionBatchMock).toHaveBeenCalledWith(paths);
-    expect(clearDecalConversionCancelsMock).toHaveBeenCalledTimes(1);
-    expect(clearDecalConversionCancelsMock).toHaveBeenCalledWith(paths);
+    expect(convertDecalPackMock).toHaveBeenCalledWith('/tmp/decal-pack/a.json', null, null);
+    expect(resolveDecalPackFolderMock).toHaveBeenCalledTimes(1);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
   });
 
   it('IMPORT DECALS PORT: a success then a cancelled outcome keeps the first ref and stops before the third path', async () => {
@@ -9816,8 +9825,8 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       '/tmp/decal-pack/a.json',
       '/tmp/decal-pack/b.json',
     ]);
-    expect(registerDecalConversionBatchMock).toHaveBeenCalledWith(paths);
-    expect(clearDecalConversionCancelsMock).toHaveBeenCalledWith(paths);
+    expect(convertDecalPackMock.mock.calls.map(([, , batchId]) => batchId)).toEqual([null, null]);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
   });
 
   it('IMPORT DECALS PORT: a non-cancel failure pushes the path-prefixed error and converts the next path', async () => {
@@ -9832,11 +9841,10 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(result!.errors).toEqual(['/tmp/decal-pack/bad.json: decal pack: missing map basecolor']);
     expect(result!.refs).toEqual([decalRef]);
     expect(convertDecalPackMock).toHaveBeenCalledTimes(2);
-    expect(registerDecalConversionBatchMock).toHaveBeenCalledWith(paths);
-    expect(clearDecalConversionCancelsMock).toHaveBeenCalledWith(paths);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
   });
 
-  it('IMPORT DECALS PORT: a thrown conversion returns null and still clears the batch', async () => {
+  it('IMPORT DECALS PORT: a thrown conversion returns null and never finishes the batch in the main realm', async () => {
     const ports = createPhysicPaintImageImportStatePorts();
     const paths = ['/tmp/decal-pack/a.json'];
     convertDecalPackMock.mockRejectedValueOnce(new Error('ipc down'));
@@ -9844,11 +9852,10 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     const result = await ports.importDecals!(paths);
 
     expect(result).toBeNull();
-    expect(registerDecalConversionBatchMock).toHaveBeenCalledWith(paths);
-    expect(clearDecalConversionCancelsMock).toHaveBeenCalledWith(paths);
+    expect(finishDecalConversionBatchMock).not.toHaveBeenCalled();
   });
 
-  it('REQUEST IMPORT TIMEOUT: decal arms a 60 000 ms progress watchdog reset only by valid requested-path progress; image keeps 15 000 ms', async () => {
+  it('REQUEST IMPORT TIMEOUT: decal arms a 60 000 ms progress watchdog reset only by valid requested-path progress, and timeout cancels server work; image keeps 15 000 ms', async () => {
     const emitTo = vi.fn(async (..._args: unknown[]) => undefined);
     const handlers = new Map<string, (event: { payload: unknown }) => void>();
     const unlisteners: ReturnType<typeof vi.fn>[] = [];
@@ -9867,7 +9874,7 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     vi.stubGlobal('window', { setTimeout: setTimeoutSpy, clearTimeout: clearTimeoutSpy });
     try {
       const decalPaths = ['/tmp/decal-pack/xflqebws.json'];
-      const decalPending = requestImageImport(decalPaths, 'decal');
+      const decalPending = requestImageImport(decalPaths, 'decal', 5);
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(1); });
       // A decal request listens twice — result + progress — and arms one 60 000 ms watchdog.
       expect(listen).toHaveBeenCalledTimes(2);
@@ -9879,8 +9886,9 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       expect(setTimeoutSpy.mock.calls[0][1]).toBe(60_000);
       const firstWatchdogId = 1001;
       expect(clearTimeoutSpy).not.toHaveBeenCalled();
-      const decalPayload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string };
+      const decalPayload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string; batchId?: number };
       expect(decalPayload.kind).toBe('decal');
+      expect(decalPayload.batchId).toBe(5);
       const progressHandler = handlers.get('decal-conversion-progress')!;
       const resultHandler = handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)!;
 
@@ -9909,28 +9917,58 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       expect(unlisteners).toHaveLength(2);
       expect(unlisteners[0]).toHaveBeenCalledTimes(1);
       expect(unlisteners[1]).toHaveBeenCalledTimes(1);
+      expect(cancelDecalConversionInBatchMock).not.toHaveBeenCalled();
+      expect(cancelDecalConversionMock).not.toHaveBeenCalled();
 
-      // A second decal request whose watchdog fires resolves the named timeout and cleans up.
-      const timedOutPending = requestImageImport(decalPaths, 'decal');
+      // A batched decal request whose watchdog fires cancels every requested path in its batch.
+      const batchPaths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
+      const batchPending = requestImageImport(batchPaths, 'decal', 5);
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(2); });
-      const timedOutPayload = emitTo.mock.calls[1][2] as { operationId: string };
-      const timedOutTimerCall = setTimeoutSpy.mock.calls[setTimeoutSpy.mock.calls.length - 1];
-      expect(timedOutTimerCall[1]).toBe(60_000);
-      (timedOutTimerCall[0] as () => void)();
-      const timedOutResult = await timedOutPending;
-      expect(timedOutResult).toMatchObject({
-        operationId: timedOutPayload.operationId,
+      const batchPayload = emitTo.mock.calls[1][2] as { operationId: string; batchId?: number };
+      expect(batchPayload.batchId).toBe(5);
+      const batchTimerCall = setTimeoutSpy.mock.calls[setTimeoutSpy.mock.calls.length - 1];
+      expect(batchTimerCall[1]).toBe(60_000);
+      (batchTimerCall[0] as () => void)();
+      const batchResult = await batchPending;
+      expect(batchResult).toMatchObject({
+        operationId: batchPayload.operationId,
         ok: false,
         error: 'Decal conversion timed out',
       });
+      expect(cancelDecalConversionInBatchMock.mock.calls).toEqual([
+        ['/tmp/decal-pack/a.json', 5],
+        ['/tmp/decal-pack/b.json', 5],
+      ]);
+      expect(cancelDecalConversionMock).not.toHaveBeenCalled();
       expect(clearTimeoutSpy).toHaveBeenLastCalledWith(1003);
       expect(unlisteners[2]).toHaveBeenCalledTimes(1);
       expect(unlisteners[3]).toHaveBeenCalledTimes(1);
 
+      // A legacy decal request without a batch id omits batchId and cancels each path through the legacy seam.
+      const legacyPending = requestImageImport(decalPaths, 'decal');
+      await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(3); });
+      const legacyPayload = emitTo.mock.calls[2][2] as { operationId: string; kind?: string; batchId?: number };
+      expect(Object.prototype.hasOwnProperty.call(legacyPayload, 'batchId')).toBe(false);
+      const legacyTimerCall = setTimeoutSpy.mock.calls[setTimeoutSpy.mock.calls.length - 1];
+      expect(legacyTimerCall[1]).toBe(60_000);
+      (legacyTimerCall[0] as () => void)();
+      const legacyResult = await legacyPending;
+      expect(legacyResult).toMatchObject({
+        operationId: legacyPayload.operationId,
+        ok: false,
+        error: 'Decal conversion timed out',
+      });
+      expect(cancelDecalConversionMock).toHaveBeenCalledTimes(1);
+      expect(cancelDecalConversionMock).toHaveBeenCalledWith('/tmp/decal-pack/xflqebws.json');
+      expect(cancelDecalConversionInBatchMock).toHaveBeenCalledTimes(2);
+      expect(clearTimeoutSpy).toHaveBeenLastCalledWith(1004);
+      expect(unlisteners[4]).toHaveBeenCalledTimes(1);
+      expect(unlisteners[5]).toHaveBeenCalledTimes(1);
+
       // Image requests keep the fixed 15 000 ms timeout and register no progress listener.
       const listenCallsBeforeImage = listen.mock.calls.length;
       const imagePending = requestImageImport(['/tmp/shot.png']);
-      await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(3); });
+      await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(4); });
       expect(listen.mock.calls.length - listenCallsBeforeImage).toBe(1);
       const imageTimerCall = setTimeoutSpy.mock.calls[setTimeoutSpy.mock.calls.length - 1];
       expect(imageTimerCall[1]).toBe(15_000);
@@ -9938,14 +9976,16 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       const imageResult = await imagePending;
       expect(imageResult.ok).toBe(false);
       expect(imageResult.error).toBe('Image import request timed out');
-      expect(unlisteners[4]).toHaveBeenCalledTimes(1);
+      expect(cancelDecalConversionMock).toHaveBeenCalledTimes(1);
+      expect(cancelDecalConversionInBatchMock).toHaveBeenCalledTimes(2);
+      expect(unlisteners[6]).toHaveBeenCalledTimes(1);
     } finally {
       vi.doUnmock('@tauri-apps/api/event');
       vi.unstubAllGlobals();
     }
   });
 
-  it('REQUEST IMPORT: requestImageImport forwards kind decal and defaults to image', async () => {
+  it('REQUEST IMPORT: requestImageImport forwards kind decal and batchId on a decal request, defaults to image without batchId', async () => {
     const emitTo = vi.fn(async (..._args: unknown[]) => undefined);
     const handlers = new Map<string, (event: { payload: unknown }) => void>();
     const listen = vi.fn(async (eventName: string, cb: (event: { payload: unknown }) => void) => {
@@ -9955,13 +9995,14 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     vi.doMock('@tauri-apps/api/event', () => ({ emitTo, listen }));
     vi.stubGlobal('window', { setTimeout, clearTimeout });
     try {
-      const pending = requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal');
+      const pending = requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal', 12);
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(1); });
       expect(emitTo.mock.calls[0][0]).toBe('main');
       expect(emitTo.mock.calls[0][1]).toBe('physic-paint:image-import-request');
-      const payload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string; paths: string[] };
+      const payload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string; paths: string[]; batchId?: number };
       expect(payload.kind).toBe('decal');
       expect(payload.paths).toEqual(['/tmp/decal-pack/xflqebws.json']);
+      expect(payload.batchId).toBe(12);
       handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)?.({ payload: { operationId: payload.operationId, ok: true, images: [], errors: [], decalRefs: [decalRef] } });
       const result = await pending;
       expect(result.ok).toBe(true);
@@ -9971,9 +10012,39 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(2); });
       const imagePayload = emitTo.mock.calls[1][2] as { operationId: string; kind?: string };
       expect(imagePayload.kind).toBe('image');
+      expect(Object.prototype.hasOwnProperty.call(imagePayload, 'batchId')).toBe(false);
       handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)?.({ payload: { operationId: imagePayload.operationId, ok: true, images: [], errors: [] } });
       await pendingImage;
     } finally {
+      vi.doUnmock('@tauri-apps/api/event');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('REQUEST IMPORT DISPATCH: a rejected emitTo resolves a failed result, finishes the batch and logs a non-ok finish', async () => {
+    const emitTo = vi.fn(async () => { throw new Error('emit rejected'); });
+    const listen = vi.fn(async () => vi.fn());
+    vi.doMock('@tauri-apps/api/event', () => ({ emitTo, listen }));
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const first = await requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal', 9);
+      expect(first.ok).toBe(false);
+      expect(first.error).toBe('Image import request failed: Error: emit rejected');
+      expect(finishDecalConversionBatchMock).toHaveBeenCalledTimes(1);
+      expect(finishDecalConversionBatchMock).toHaveBeenCalledWith(9);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(cancelDecalConversionInBatchMock).not.toHaveBeenCalled();
+
+      finishDecalConversionBatchMock.mockResolvedValueOnce({ ok: false, error: 'registry poisoned' });
+      const second = await requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal', 9);
+      expect(second.ok).toBe(false);
+      expect(second.error).toBe('Image import request failed: Error: emit rejected');
+      expect(finishDecalConversionBatchMock).toHaveBeenCalledTimes(2);
+      expect(finishDecalConversionBatchMock).toHaveBeenLastCalledWith(9);
+      expect(consoleError).toHaveBeenCalledWith('Failed to finish decal conversion batch', 'registry poisoned');
+    } finally {
+      consoleError.mockRestore();
       vi.doUnmock('@tauri-apps/api/event');
       vi.unstubAllGlobals();
     }

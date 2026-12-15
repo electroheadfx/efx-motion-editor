@@ -1451,4 +1451,15 @@ describe('decal library ref guards (65-05, D-03, D-12, D-15, T-65-21)', () => {
     expect(isPhysicPaintImageLibraryRequest({ operationId: 'op-1', kind: 'decal', bogus: 1 })).toBe(false);
     expect(isPhysicPaintImageImportRequest({ operationId: 'op-1', paths: ['/tmp/xflqebws.json'], kind: 'decal', bogus: 1 })).toBe(false);
   });
+
+  it('accepts an optional positive-integer batchId on a decal import request and rejects invalid values', () => {
+    const base = { operationId: 'op-1', paths: ['/tmp/xflqebws.json'], kind: 'decal' };
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: 7 })).toBe(true);
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: undefined })).toBe(true);
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: 0 })).toBe(false);
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: -1 })).toBe(false);
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: 1.5 })).toBe(false);
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: '7' })).toBe(false);
+    expect(isPhysicPaintImageImportRequest({ ...base, batchId: null })).toBe(false);
+  });
 });
