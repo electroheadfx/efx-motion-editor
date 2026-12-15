@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-05-PLAN.md
-last_updated: "2026-12-15T11:11:18.897Z"
+stopped_at: Completed 65-07-PLAN.md
+last_updated: "2026-12-15T11:18:38.777Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: ab731ab4efe2fe539187b6b1567802d04b1f1035
+state_head: 36710083fb6aff73d2de50acd19651114d71b036
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 7
-  completed_plans: 3
+  completed_plans: 4
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 ## Current Position
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -178,6 +178,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P01 | 7 min | 1 tasks | 9 files |
 | Phase 65 P02 | 32 min | 3 tasks | 5 files |
 | Phase 65 P05 | 10min | 2 tasks | 6 files |
+| Phase 65 P07 | 6min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -602,6 +603,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: importDecals resolves the pack folder as the JSON parent (or grandparent for original_quixel_files) and passes the existing decal_set matching folder_path to convertDecalPack.
 - [Phase 65]: Import decal branch mirrors audio: missing port -> 'Decal import is unavailable', throw -> 'Decal import failed: <error>', null -> 'Decal import failed', success -> images [] with verbatim errors and decalRefs.
 - [Phase 65]: requestImageImport kind widened to 'image' | 'audio' | 'decal' and forwards kind ?? 'image'; requestImageLibrary kind stays 'image' | 'audio'.
+- [Phase 65]: decal_sets uses serde default plus skip_serializing_if Vec::is_empty and decal_sets?: MceDecalSet[] in TS, matching audio_assets/video_assets so empty lists stay omitted and absent keys parse.
+- [Phase 65]: The Rust round-trip test asserts equality on serde_json::Value for saved and reopened manifests, proving absolute folder_path, thumbnail_path and six map paths stay byte-equal with no rewriting (D-10, D-13).
+- [Phase 65]: readMceDecalSet rejects unknown keys before missing keys at set, maps and map-entry levels with errors naming the label and offending key or path; readMceDecalSets requires an array and labels entries decal_sets[] (D-13, D-15, T-65-27).
+- [Phase 65]: mceFieldContract pins decal_sets on MceProject and the four 65-01 Mce* wire types in both languages with ALLOWED_ONE_LANGUAGE unchanged (still only MceSequence.fps) (T-65-28).
 
 ### Pending Todos
 
@@ -707,8 +712,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T11:11:18.864Z
-Stopped at: Completed 65-05-PLAN.md
+Last session: 2026-12-15T11:18:38.746Z
+Stopped at: Completed 65-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
