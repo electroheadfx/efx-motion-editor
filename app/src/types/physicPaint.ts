@@ -2396,8 +2396,8 @@ export interface PhysicPaintScriptLibraryResultMessage {
  */
 export interface PhysicPaintImageLibraryRequest {
   operationId: string;
-  /** 52.5-01a (Q2, D-03): selects the listing/filter target only — no parallel import path. */
-  kind?: 'image' | 'audio';
+  /** 52.5-01a (Q2, D-03): selects the listing/filter target only — no parallel import path. 65-05 (D-01): decal joins the gallery kinds. */
+  kind?: 'image' | 'audio' | 'decal';
 }
 
 /** 261009-ofk: an audio library ref carried as the absolute on-disk path (disk reference — never copied into the package). */
@@ -2414,6 +2414,8 @@ export interface PhysicPaintImageLibraryResult {
   projectDir: string;
   /** 52.5-01a: present only for `kind: 'audio'` listings. */
   audioAssets?: PhysicPaintAudioAssetRef[];
+  /** 65-05 (D-03, D-15): decal library refs by absolute path, present for the image/decal listing. */
+  decalRefs?: MceLibraryImageRef[];
   error?: string;
 }
 
@@ -2450,8 +2452,8 @@ export interface PhysicPaintImageLibraryResultMessage {
 export interface PhysicPaintImageImportRequest {
   operationId: string;
   paths: string[];
-  /** 52.5-01a (Q2, D-03): selects the copy target (images/ vs audio/) inside the MAIN-realm handler. */
-  kind?: 'image' | 'audio';
+  /** 52.5-01a (Q2, D-03): selects the copy target (images/ vs audio/) inside the MAIN-realm handler. 65-05 (D-01): decal selects the pack conversion path. */
+  kind?: 'image' | 'audio' | 'decal';
 }
 
 export interface PhysicPaintImageImportResult {
@@ -2461,6 +2463,8 @@ export interface PhysicPaintImageImportResult {
   errors: string[];
   /** 52.5-01a: present only for `kind: 'audio'` imports (the copied asset refs). */
   audioAssets?: PhysicPaintAudioAssetRef[];
+  /** 65-05 (D-03, D-15): converted decal library refs by absolute path, present for decal imports. */
+  decalRefs?: MceLibraryImageRef[];
   error?: string;
 }
 
@@ -3018,14 +3022,24 @@ export function isMceImageRef(value: unknown): value is MceImageRef {
   );
 }
 
-/** 65-05: total guard for the decal library ref wire shape (RED stub). */
-export function isMceLibraryImageRef(_value: unknown): _value is MceLibraryImageRef {
-  return false;
+/** 65-05 (D-03, D-15, T-65-21): total guard for the decal library ref wire shape. */
+export function isMceLibraryImageRef(value: unknown): value is MceLibraryImageRef {
+  return Boolean(
+    isRecord(value) &&
+      hasOnlyKeys(value, ['id', 'original_filename', 'source_path', 'thumbnail_path', 'width', 'height', 'format']) &&
+      isNonEmptyString(value.id) &&
+      isNonEmptyString(value.original_filename) &&
+      isNonEmptyString(value.source_path) &&
+      isNonEmptyString(value.thumbnail_path) &&
+      isPositiveInteger(value.width) &&
+      isPositiveInteger(value.height) &&
+      isNonEmptyString(value.format)
+  );
 }
 
-/** 52.5-01a (Q2): the shared gallery discriminator — absent means 'image'. */
+/** 52.5-01a (Q2): the shared gallery discriminator — absent means 'image'. 65-05 (D-01): decal joins the kinds. */
 function isGalleryKind(value: unknown): boolean {
-  return value === undefined || value === 'image' || value === 'audio';
+  return value === undefined || value === 'image' || value === 'audio' || value === 'decal';
 }
 
 export function isPhysicPaintAudioAssetRef(value: unknown): value is PhysicPaintAudioAssetRef {
@@ -3046,11 +3060,12 @@ export function isPhysicPaintImageLibraryRequest(value: unknown): value is Physi
 }
 
 export function isPhysicPaintImageLibraryResult(value: unknown): value is PhysicPaintImageLibraryResult {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'images', 'projectDir', 'audioAssets', 'error'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'images', 'projectDir', 'audioAssets', 'decalRefs', 'error'])) return false;
   if (!isBoundedOperationId(value.operationId) || typeof value.ok !== 'boolean') return false;
   if (!Array.isArray(value.images) || !value.images.every(isMceImageRef)) return false;
   if (typeof value.projectDir !== 'string' || value.projectDir.length === 0) return false;
   if (value.audioAssets !== undefined && !(Array.isArray(value.audioAssets) && value.audioAssets.every(isPhysicPaintAudioAssetRef))) return false;
+  if (value.decalRefs !== undefined && !(Array.isArray(value.decalRefs) && value.decalRefs.every(isMceLibraryImageRef))) return false;
   return value.error === undefined || typeof value.error === 'string';
 }
 
@@ -3083,11 +3098,12 @@ export function isPhysicPaintImageImportRequest(value: unknown): value is Physic
 }
 
 export function isPhysicPaintImageImportResult(value: unknown): value is PhysicPaintImageImportResult {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'images', 'errors', 'audioAssets', 'error'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'images', 'errors', 'audioAssets', 'decalRefs', 'error'])) return false;
   if (!isBoundedOperationId(value.operationId) || typeof value.ok !== 'boolean') return false;
   if (!Array.isArray(value.images) || !value.images.every(isMceImageRef)) return false;
   if (!Array.isArray(value.errors) || !value.errors.every((entry: unknown) => typeof entry === 'string')) return false;
   if (value.audioAssets !== undefined && !(Array.isArray(value.audioAssets) && value.audioAssets.every(isPhysicPaintAudioAssetRef))) return false;
+  if (value.decalRefs !== undefined && !(Array.isArray(value.decalRefs) && value.decalRefs.every(isMceLibraryImageRef))) return false;
   return value.error === undefined || typeof value.error === 'string';
 }
 
@@ -3657,6 +3673,11 @@ function isBoundedOperationId(value: unknown): value is string {
 
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** 65-05: decal ref dimensions are positive integers (>= 1, matching readMceDecalSet). */
+function isPositiveInteger(value: unknown): value is number {
+  return isNonNegativeInteger(value) && value >= 1;
 }
 
 function optionalNumber(value: unknown): boolean {
