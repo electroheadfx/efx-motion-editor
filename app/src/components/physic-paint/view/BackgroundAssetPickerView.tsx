@@ -2,7 +2,7 @@ import { useComputed, useSignal, type ReadonlySignal, type Signal } from '@preac
 import { useEffect, useRef } from 'preact/hooks';
 import { assetUrl } from '../../../lib/ipc';
 import { sortImagesByOriginalFilename } from '../../../efx-paint/utils/naturalFilenameSort';
-import type { MceImageRef } from '../../../types/project';
+import type { MceImageRef, MceLibraryImageRef } from '../../../types/project';
 import type { PhysicPaintAudioAssetRef, PhysicPaintImageLibraryResult } from '../../../types/physicPaint';
 import { AUDIO_EMPTY_BODY } from './PhysicsPaintAudioModalView';
 
@@ -32,7 +32,7 @@ export type BackgroundAssetPickerStatus =
   | { kind: 'loading' }
   | { kind: 'error'; message: string };
 
-export type BackgroundAssetPickerKind = 'image' | 'audio';
+export type BackgroundAssetPickerKind = 'image' | 'audio' | 'reference';
 
 export interface BackgroundAssetPickerPorts {
   /** Bridge consumer port: request { images, projectDir } from the main webview. */
@@ -50,6 +50,16 @@ export interface BackgroundAssetPickerPorts {
    * audio refs (kind 'audio' instances only; the image mode never calls it).
    */
   refreshAudioLibrary?: () => Promise<PhysicPaintAudioAssetRef[]>;
+  /**
+   * 65-06 (D-01): reference-mode pack conversion — .json paths route here and
+   * the converted decal ids feed the Diffuse auto-select (D-17).
+   */
+  importDecalPacks?: (paths: string[]) => Promise<{ decalIds: string[] }>;
+  /**
+   * 65-06 (D-15): reference-mode post-import decal-ref refresh — returns the
+   * absolute-path decal library refs (the image/audio modes never call it).
+   */
+  refreshDecalLibrary?: () => Promise<MceLibraryImageRef[]>;
 }
 
 export interface BackgroundAssetPickerController {
@@ -57,6 +67,8 @@ export interface BackgroundAssetPickerController {
   images: Signal<MceImageRef[]>;
   /** 52.5-01b: the kind 'audio' listing (empty in image mode). */
   audioAssets: Signal<PhysicPaintAudioAssetRef[]>;
+  /** 65-06 (D-12/D-15): the kind 'reference' decal listing (empty otherwise). */
+  decalRefs: Signal<MceLibraryImageRef[]>;
   projectDir: Signal<string>;
   selectedIds: Signal<string[]>;
   status: Signal<BackgroundAssetPickerStatus>;
@@ -76,6 +88,7 @@ export function useBackgroundAssetPickerController(
   const open = useSignal(false);
   const images = useSignal<MceImageRef[]>([]);
   const audioAssets = useSignal<PhysicPaintAudioAssetRef[]>([]);
+  const decalRefs = useSignal<MceLibraryImageRef[]>([]);
   const projectDir = useSignal('');
   const selectedIds = useSignal<string[]>([]);
   const status = useSignal<BackgroundAssetPickerStatus>({ kind: 'idle' });
@@ -90,6 +103,7 @@ export function useBackgroundAssetPickerController(
     // Closed while the request was in flight — never populate a closed picker.
     if (!open.value) return;
     if (!result.ok) {
+      decalRefs.value = [];
       status.value = { kind: 'error', message: result.error ?? 'Failed to load the project library.' };
       return;
     }
@@ -97,6 +111,8 @@ export function useBackgroundAssetPickerController(
     // Audio listings carry their refs separately (01a result shape); image
     // mode never sees an audio row.
     audioAssets.value = kind === 'audio' ? result.audioAssets ?? [] : [];
+    // 65-06 (D-15): only the reference picker lists converted decal refs.
+    decalRefs.value = kind === 'reference' ? result.decalRefs ?? [] : [];
     projectDir.value = result.projectDir;
     status.value = { kind: 'idle' };
   };
@@ -106,7 +122,9 @@ export function useBackgroundAssetPickerController(
     // 52.5-01b D-01 singleton: the audio gallery is SINGLE-select — a second
     // pick REPLACES the selection (one sound clip per document); it never
     // accumulates the way the image multi-select does.
-    if (kind === 'audio') {
+    // 65-06 D-16: the reference gallery is SINGLE-select too (over images and
+    // decal refs alike) — one reference source per document.
+    if (kind === 'audio' || kind === 'reference') {
       selectedIds.value = current.length === 1 && current[0] === imageId ? [] : [imageId];
       return;
     }
@@ -132,6 +150,34 @@ export function useBackgroundAssetPickerController(
           status.value = { kind: 'error', message: 'No project directory is open.' };
           return;
         }
+        if (kind === 'reference') {
+          // 65-06 (D-01/D-12/D-14/D-17): reference mode splits the dialog
+          // selection — .json decal packs convert through importDecalPacks,
+          // the rest stay on the image import path; then refresh both listings
+          // and auto-select the first converted Diffuse.
+          const lowered = paths.map((path) => path.toLowerCase());
+          const jsonPaths = paths.filter((_, index) => lowered[index].endsWith('.json'));
+          const imagePaths = paths.filter((_, index) => !lowered[index].endsWith('.json'));
+          let decalIds: string[] = [];
+          if (jsonPaths.length > 0) {
+            if (!ports.importDecalPacks) {
+              status.value = { kind: 'error', message: 'Decal import is unavailable' };
+              return;
+            }
+            const converted = await ports.importDecalPacks(jsonPaths);
+            decalIds = converted.decalIds;
+          }
+          if (imagePaths.length > 0) {
+            await ports.importFiles(imagePaths, dir);
+          }
+          images.value = await ports.refreshLibrary();
+          decalRefs.value = await ports.refreshDecalLibrary?.() ?? [];
+          if (decalIds.length > 0) {
+            selectedIds.value = [decalIds[0]];
+          }
+          status.value = { kind: 'idle' };
+          return;
+        }
         await ports.importFiles(paths, dir);
         // Refresh the library so newly imported images appear without closing
         // the picker; prior selection is preserved (error state keeps it too).
@@ -153,6 +199,7 @@ export function useBackgroundAssetPickerController(
     open,
     images,
     audioAssets,
+    decalRefs,
     projectDir,
     selectedIds,
     status,
@@ -196,6 +243,26 @@ export function buildConfirmedAudioIds(
     .map((asset) => asset.id);
 }
 
+/**
+ * 65-06 (D-16): the reference-picker Confirm emit — at most ONE id, the first
+ * selected id that is actually present in the listed images or decal refs
+ * (stale ids emit nothing). The reference source stays single-select.
+ */
+export function buildConfirmedReferenceIds(
+  images: readonly MceImageRef[],
+  decalRefs: readonly MceLibraryImageRef[],
+  selectedIds: readonly string[],
+): string[] {
+  const known = new Set<string>([
+    ...images.map((image) => image.id),
+    ...decalRefs.map((ref) => ref.id),
+  ]);
+  for (const id of selectedIds) {
+    if (known.has(id)) return [id];
+  }
+  return [];
+}
+
 export interface BackgroundAssetPickerViewProps {
   open: boolean;
   images: MceImageRef[];
@@ -212,10 +279,15 @@ export interface BackgroundAssetPickerViewProps {
    *  "Import reference images" (D-01 region swap reuse). */
   title?: string;
   /** 52.5-01b (D-02/D-03): gallery mode — 'image' (default) lists thumbnails,
-   *  'audio' lists filename tiles and single-selects (D-01 singleton). */
-  kind?: 'image' | 'audio';
+   *  'audio' lists filename tiles and single-selects (D-01 singleton);
+   *  65-06 adds 'reference' (image rows + one Diffuse tile per decal ref,
+   *  single-select). */
+  kind?: 'image' | 'audio' | 'reference';
   /** kind 'audio' listing (absent in image mode). */
   audioAssets?: PhysicPaintAudioAssetRef[];
+  /** 65-06 (D-12/D-14): kind 'reference' decal listing (one Diffuse tile per
+   *  converted decal pack, thumbnail from the absolute thumbnail_path). */
+  decalRefs?: MceLibraryImageRef[];
 }
 
 /**
@@ -251,6 +323,10 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
       props.onConfirm(buildConfirmedAudioIds(props.audioAssets ?? [], props.selectedIds));
       return;
     }
+    if (props.kind === 'reference') {
+      props.onConfirm(buildConfirmedReferenceIds(props.images, props.decalRefs ?? [], props.selectedIds));
+      return;
+    }
     props.onConfirm(
       buildConfirmedImageIds(props.images, props.selectedIds, (images) =>
         sortImagesByOriginalFilename(images, (image) => image.original_filename),
@@ -259,10 +335,25 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
   };
 
   // Unified listing shape: image rows carry a thumbnail, audio rows are
-  // filename-only tiles (no thumbnails — D-03 keeps the gallery ONE surface).
+  // filename-only tiles (no thumbnails — D-03 keeps the gallery ONE surface);
+  // reference rows list image entries first then one Diffuse tile per decal
+  // ref, its thumbnail built from the absolute thumbnail_path (D-12/D-14).
   const entries = props.kind === 'audio'
-    ? (props.audioAssets ?? []).map((asset) => ({ id: asset.id, name: asset.name }))
-    : props.images.map((image) => ({ id: image.id, name: image.original_filename }));
+    ? (props.audioAssets ?? []).map((asset) => ({ id: asset.id, name: asset.name, thumbnailUrl: null as string | null }))
+    : [
+        ...props.images.map((image) => ({
+          id: image.id,
+          name: image.original_filename,
+          thumbnailUrl: assetUrl(`${props.projectDir}/${image.thumbnail_relative_path}`),
+        })),
+        ...(props.kind === 'reference'
+          ? (props.decalRefs ?? []).map((ref) => ({
+              id: ref.id,
+              name: ref.original_filename,
+              thumbnailUrl: assetUrl(ref.thumbnail_path),
+            }))
+          : []),
+      ];
 
   const empty = entries.length === 0;
   const error = props.status.kind === 'error' ? props.status.message : null;
@@ -301,9 +392,6 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
           <div class="physics-paint-background-picker-grid">
             {entries.map((entry) => {
               const selected = props.selectedIds.includes(entry.id);
-              const image = props.kind === 'audio'
-                ? null
-                : props.images.find((candidate) => candidate.id === entry.id) ?? null;
               return (
                 <div
                   key={entry.id}
@@ -315,9 +403,9 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
                   {props.kind === 'audio' ? (
                     // Filename-only audio tile — no thumbnail, no image decode.
                     <span class="physics-paint-background-picker-tile-wave" aria-hidden="true" />
-                  ) : image ? (
+                  ) : entry.thumbnailUrl ? (
                     <img
-                      src={assetUrl(`${props.projectDir}/${image.thumbnail_relative_path}`)}
+                      src={entry.thumbnailUrl}
                       alt={entry.name}
                       loading="lazy"
                       draggable={false}

@@ -12264,13 +12264,40 @@ export function PhysicsPaintStudio() {
   });
   const referencePicker = useBackgroundAssetPickerController({
     ...sharedPickerPorts,
+    // 65-06 (D-01/D-14/D-16/D-17): the reference gallery also accepts pack
+    // JSONs — the dialog offers json only here (background/audio filters stay
+    // unchanged), .json paths route to importDecalPacks (kind 'decal'), the
+    // rest to importFiles, and the converted Diffuse auto-selects.
+    openDialog: async () => {
+      const selected = await openNativeImageDialog({
+        multiple: true,
+        filters: [{ name: 'Images and decal packs', extensions: ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif', 'json'] }],
+      });
+      if (!selected) return null;
+      return Array.isArray(selected) ? selected : [selected];
+    },
+    importDecalPacks: async (paths: string[]) => {
+      const result = await requestImageImport(paths, 'decal');
+      if (!result.ok) throw new Error(result.error ?? 'Decal import failed');
+      if (result.error) throw new Error(result.error);
+      const decalRefs = result.decalRefs ?? [];
+      if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\n'));
+      if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);
+      return { decalIds: decalRefs.map((ref) => ref.id) };
+    },
     refreshLibrary: async () => {
       const result = await requestImageLibrary();
       const dir = referencePicker.projectDir.peek();
       const studioImages = dir ? imageStore.toMceImages(dir) : [];
       return mergeImageLibraries(result.ok ? result.images : [], studioImages);
     },
-  });
+    refreshDecalLibrary: async () => {
+      const result = await requestImageLibrary();
+      const decalRefs = result.ok ? result.decalRefs ?? [] : [];
+      imageStore.loadFromLibraryDecalRefs(decalRefs);
+      return decalRefs;
+    },
+  }, 'reference');
   // 49-04 (Task 2): temporary dev hook for the native checkpoint (Task 3) —
   // the S1 Import control lands in 49-05 and becomes the real opener. Exposed
   // as window.__openBackgroundPicker() so the user can invoke the picker from
@@ -12409,7 +12436,7 @@ export function PhysicsPaintStudio() {
       const pickerDir = referencePicker.projectDir.peek();
       void hydrateReferenceSourceImagesFromLibrary(
         accepted,
-        pickerDir ? { images: pickerImages, projectDir: pickerDir } : undefined,
+        pickerDir ? { images: pickerImages, projectDir: pickerDir, decalRefs: referencePicker.decalRefs.peek() } : undefined,
       );
     }
     publishOperationResult('Reference source replaced.');
@@ -13118,6 +13145,8 @@ export function PhysicsPaintStudio() {
       onCancel: handleCancelReferencePicker,
       onImport: referencePicker.importImages,
       title: 'Import reference images',
+      kind: 'reference' as const,
+      decalRefs: referencePicker.decalRefs.value,
     },
     // 52.5-01b (D-02/D-03): the SAME shared gallery opened with kind 'audio'
     // for the Document sound modal — single Confirm emit, audio dialog filter,
