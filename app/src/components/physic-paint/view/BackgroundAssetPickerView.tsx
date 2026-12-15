@@ -90,6 +90,14 @@ export interface BackgroundAssetPickerPorts {
   cancelDecalImport?: (paths: readonly string[]) => Promise<void>;
 }
 
+interface ConversionRun {
+  jsonPaths: Set<string>;
+  cancelled: boolean;
+  subscribed: boolean;
+  unsubscribe: (() => void) | null;
+  conversionInFlight: boolean;
+}
+
 export interface BackgroundAssetPickerController {
   open: Signal<boolean>;
   images: Signal<MceImageRef[]>;
@@ -127,20 +135,16 @@ export function useBackgroundAssetPickerController(
   const confirmDisabled = useComputed(() => selectedIds.value.length === 0);
   const converting = useComputed(() => status.value.kind === 'converting');
 
-  // 65-03 (D-02/D-04/D-05): the in-flight reference conversion run. cancel()
-  // and importImages() share it so a cancel atomically stops progress, flags
-  // the late outcome as ignored and cancels only the active json paths.
-  let activeConversion: {
-    jsonPaths: Set<string>;
-    cancelled: boolean;
-    subscribed: boolean;
-    unsubscribe: (() => void) | null;
-  } | null = null;
+  // 65-09 (CR-01): the in-flight reference conversion run lives in a hook-stable
+  // ref so a Studio re-render (which re-runs the hook body) never drops the
+  // handle. cancel() and importImages() share it so a cancel atomically stops
+  // progress, flags the late outcome as ignored and cancels only the active
+  // json paths. The import attempt token isolates a stale import's teardown
+  // from a newer import started after a cancel (CR-02).
+  const activeConversionRef = useRef<ConversionRun | null>(null);
+  const importAttemptRef = useRef(0);
 
-  const stopConversionSubscription = (run: {
-    subscribed: boolean;
-    unsubscribe: (() => void) | null;
-  }) => {
+  const stopConversionSubscription = (run: ConversionRun) => {
     const unsubscribe = run.unsubscribe;
     run.unsubscribe = null;
     run.subscribed = false;
@@ -189,25 +193,34 @@ export function useBackgroundAssetPickerController(
   };
 
   const cancel = () => {
+    // 65-09 (CR-01): read the run through the render-stable ref so cancel
+    // reaches the active conversion even after a Studio re-render.
     // 65-03 (D-05): a cancel while converting abandons the conversion and keeps
     // the picker open at idle so the gallery stays available (never closed).
     if (status.value.kind === 'converting') {
-      const run = activeConversion;
-      activeConversion = null;
+      const run = activeConversionRef.current;
+      activeConversionRef.current = null;
       if (run) {
         run.cancelled = true;
         stopConversionSubscription(run);
-        const paths = [...run.jsonPaths];
-        // Fire-and-forget: a failed cancel command must never trap the picker
-        // in the converting state.
-        try {
-          void Promise.resolve(ports.cancelDecalImport?.(paths)).catch(() => undefined);
-        } catch {
-          // Ignore synchronous cancel failures — the picker already settled.
+        // 65-09 (T-65-32): only the in-flight convert call gets a cancel
+        // command — re-issuing it during the post-conversion refresh window
+        // would leave a stale pending cancel in the Rust registry.
+        if (run.conversionInFlight) {
+          const paths = [...run.jsonPaths];
+          // Fire-and-forget: a failed cancel command must never trap the picker
+          // in the converting state.
+          try {
+            void Promise.resolve(ports.cancelDecalImport?.(paths)).catch(() => undefined);
+          } catch {
+            // Ignore synchronous cancel failures — the picker already settled.
+          }
         }
       }
       selectedIds.value = [];
       status.value = { kind: 'idle' };
+      importing.value = false;
+      importAttemptRef.current += 1;
       return;
     }
     open.value = false;
@@ -218,6 +231,8 @@ export function useBackgroundAssetPickerController(
   const importImages = async () => {
     if (importing.value) return;
     importing.value = true;
+    const attempt = importAttemptRef.current;
+    let conversionRun: ConversionRun | null = null;
     try {
       const paths = await ports.openDialog();
       if (paths && paths.length > 0) {
@@ -244,13 +259,15 @@ export function useBackgroundAssetPickerController(
             // driven only by valid payloads for the active json paths in
             // non-decreasing order; a cancel flags the run so its late
             // resolution/rejection never refreshes, selects or errors.
-            const run = {
+            const run: ConversionRun = {
               jsonPaths: new Set(jsonPaths),
               cancelled: false,
               subscribed: true,
-              unsubscribe: null as (() => void) | null,
+              unsubscribe: null,
+              conversionInFlight: true,
             };
-            activeConversion = run;
+            conversionRun = run;
+            activeConversionRef.current = run;
             status.value = { kind: 'converting', percent: 0 };
             if (ports.subscribeConversionProgress) {
               run.unsubscribe = ports.subscribeConversionProgress((progress) => {
@@ -271,16 +288,21 @@ export function useBackgroundAssetPickerController(
               }
               return;
             } finally {
+              run.conversionInFlight = false;
               stopConversionSubscription(run);
-              if (activeConversion === run) activeConversion = null;
             }
             if (run.cancelled) return;
           }
           if (imagePaths.length > 0) {
             await ports.importFiles(imagePaths, dir);
+            if (conversionRun?.cancelled) return;
           }
-          images.value = await ports.refreshLibrary();
-          decalRefs.value = await ports.refreshDecalLibrary?.() ?? [];
+          const nextImages = await ports.refreshLibrary();
+          if (conversionRun?.cancelled) return;
+          images.value = nextImages;
+          const nextDecalRefs = (await ports.refreshDecalLibrary?.()) ?? [];
+          if (conversionRun?.cancelled) return;
+          decalRefs.value = nextDecalRefs;
           if (decalIds.length > 0) {
             selectedIds.value = [decalIds[0]];
           }
@@ -298,9 +320,19 @@ export function useBackgroundAssetPickerController(
         status.value = { kind: 'idle' };
       }
     } catch (error) {
-      status.value = { kind: 'error', message: String(error) };
+      if (!conversionRun?.cancelled) {
+        status.value = { kind: 'error', message: String(error) };
+      }
     } finally {
-      importing.value = false;
+      if (conversionRun) {
+        stopConversionSubscription(conversionRun);
+        if (activeConversionRef.current === conversionRun) {
+          activeConversionRef.current = null;
+        }
+      }
+      if (importAttemptRef.current === attempt) {
+        importing.value = false;
+      }
     }
   };
 
