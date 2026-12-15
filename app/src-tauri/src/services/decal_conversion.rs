@@ -505,6 +505,11 @@ fn cleanup_staged(staged: &[StagedOutput]) {
     }
 }
 
+#[allow(dead_code)]
+fn commit_staged(staged: &[StagedOutput]) {
+    let _ = staged;
+}
+
 /// project_io.rs move_file idiom: rename, else copy then remove.
 fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
     match fs::rename(src, dst) {
@@ -2002,6 +2007,195 @@ mod tests {
         assert_eq!(tree_snapshot(&pack.dir), before);
         assert!(webp_entries(&pack.dir).is_empty());
         assert!(!pack.dir.join("original_quixel_files").exists());
+    }
+
+    fn leftover_staging_names(dir: &Path) -> Vec<String> {
+        directory_entries(dir)
+            .into_iter()
+            .filter(|name| {
+                name.starts_with('.') || name.ends_with(".bak") || name.ends_with(".tmp")
+            })
+            .collect()
+    }
+
+    fn sentinel_output_bytes(name: &str) -> Vec<u8> {
+        format!("sentinel bytes for {name}").into_bytes()
+    }
+
+    fn seed_sentinel_outputs(dir: &Path) {
+        for name in seven_webp_entries() {
+            fs::write(dir.join(&name), sentinel_output_bytes(&name)).unwrap();
+        }
+    }
+
+    #[test]
+    fn rollback_restores_preexisting_outputs_after_finalize() {
+        let pack = PackDir::new();
+        let dest_a = pack.dir.join("xflqebws_4K_Diffuse.webp");
+        let dest_b = pack.dir.join("xflqebws_4K_Height.webp");
+        fs::write(&dest_a, b"previous diffuse bytes").unwrap();
+        fs::write(&dest_b, b"previous height bytes").unwrap();
+
+        let mut staged = Vec::new();
+        staged.push(stage_output(&dest_a, b"new diffuse bytes").unwrap());
+        staged.push(stage_output(&dest_b, b"new height bytes").unwrap());
+        for item in &mut staged {
+            finalize_staged(item).unwrap();
+        }
+        assert_eq!(fs::read(&dest_a).unwrap(), b"new diffuse bytes");
+        assert_eq!(fs::read(&dest_b).unwrap(), b"new height bytes");
+
+        cleanup_staged(&staged);
+
+        assert_eq!(fs::read(&dest_a).unwrap(), b"previous diffuse bytes");
+        assert_eq!(fs::read(&dest_b).unwrap(), b"previous height bytes");
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "rollback must leave no backup or temp files: {leftovers:?}"
+        );
+    }
+
+    #[test]
+    fn rollback_handles_partial_finalize_and_removes_unfinalized_temps() {
+        let pack = PackDir::new();
+        let finalized_dest = pack.dir.join("xflqebws_4K_Diffuse.webp");
+        let unfinalized_dest = pack.dir.join("xflqebws_4K_Height.webp");
+        fs::write(&finalized_dest, b"previous diffuse").unwrap();
+        fs::write(&unfinalized_dest, b"previous height").unwrap();
+
+        let mut staged = Vec::new();
+        staged.push(stage_output(&finalized_dest, b"new diffuse").unwrap());
+        staged.push(stage_output(&unfinalized_dest, b"new height").unwrap());
+        finalize_staged(&mut staged[0]).unwrap();
+
+        cleanup_staged(&staged);
+
+        assert_eq!(fs::read(&finalized_dest).unwrap(), b"previous diffuse");
+        assert_eq!(fs::read(&unfinalized_dest).unwrap(), b"previous height");
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "partial rollback must leave no temp or backup files: {leftovers:?}"
+        );
+    }
+
+    #[test]
+    fn commit_staged_keeps_new_destinations_and_deletes_backups() {
+        let pack = PackDir::new();
+        let dest_a = pack.dir.join("xflqebws_4K_Diffuse.webp");
+        let dest_b = pack.dir.join("xflqebws_4K_Height.webp");
+        fs::write(&dest_a, b"previous diffuse").unwrap();
+        fs::write(&dest_b, b"previous height").unwrap();
+
+        let mut staged = Vec::new();
+        staged.push(stage_output(&dest_a, b"new diffuse").unwrap());
+        staged.push(stage_output(&dest_b, b"new height").unwrap());
+        for item in &mut staged {
+            finalize_staged(item).unwrap();
+        }
+        let backups_before: Vec<String> = directory_entries(&pack.dir)
+            .into_iter()
+            .filter(|name| name.ends_with(".bak"))
+            .collect();
+        assert_eq!(
+            backups_before.len(),
+            2,
+            "finalize must back up both pre-existing outputs: {backups_before:?}"
+        );
+
+        commit_staged(&staged);
+
+        assert_eq!(fs::read(&dest_a).unwrap(), b"new diffuse");
+        assert_eq!(fs::read(&dest_b).unwrap(), b"new height");
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "commit must delete every backup: {leftovers:?}"
+        );
+    }
+
+    #[test]
+    fn failed_reconversion_restores_preexisting_outputs_and_leaves_originals_unmoved() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        seed_sentinel_outputs(&pack.dir);
+        let originals_blocker = pack.dir.join("original_quixel_files");
+        fs::write(&originals_blocker, b"not a directory").unwrap();
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&pack.json_str(), None)
+            .expect_err("a blocked originals directory must fail after finalize");
+
+        assert!(
+            err.contains("original_quixel_files"),
+            "error should name the blocked originals directory: {err}"
+        );
+        for name in seven_webp_entries() {
+            assert_eq!(
+                fs::read(pack.dir.join(&name)).unwrap(),
+                sentinel_output_bytes(&name),
+                "{name} must be restored byte-for-byte"
+            );
+        }
+        assert_eq!(
+            fs::read(&originals_blocker).unwrap(),
+            b"not a directory",
+            "the pre-existing originals path must be untouched"
+        );
+        assert!(pack.json().is_file(), "the pack JSON must stay in place");
+        assert!(
+            pack.dir.join("xflqebws_4K_Basecolor.png").is_file(),
+            "originals must stay in place"
+        );
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "failed re-conversion must leave no backup or temp files: {leftovers:?}"
+        );
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "failed re-conversion leaves the pack tree unchanged"
+        );
+    }
+
+    #[test]
+    fn successful_reconversion_replaces_sentinels_and_deletes_backups() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        fs::remove_file(pack.dir.join("xflqebws_4K_Displacement.png")).unwrap();
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        seed_sentinel_outputs(&pack.dir);
+
+        let outcome = convert_pack(&pack.json_str(), None)
+            .expect("re-conversion over pre-existing outputs should succeed");
+        assert!(outcome.converted);
+
+        for name in seven_webp_entries() {
+            let bytes = fs::read(pack.dir.join(&name)).unwrap();
+            assert_ne!(
+                bytes,
+                sentinel_output_bytes(&name),
+                "{name} must hold the converted bytes"
+            );
+            decode_webp(&pack.dir.join(&name));
+        }
+        let leftovers = leftover_staging_names(&pack.dir);
+        assert!(
+            leftovers.is_empty(),
+            "successful re-conversion must leave no backup or temp files: {leftovers:?}"
+        );
+        assert!(pack.dir.join("original_quixel_files").is_dir());
     }
 
     #[test]
