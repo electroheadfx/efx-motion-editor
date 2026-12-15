@@ -613,6 +613,42 @@ fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
     }
 }
 
+#[allow(dead_code)]
+fn preflight_originals_move(
+    sources: &[PathBuf],
+    originals_dir: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    let mut to_move: Vec<PathBuf> = Vec::new();
+    for source in sources {
+        if source.parent() == Some(originals_dir) {
+            continue;
+        }
+        let file_name = source
+            .file_name()
+            .ok_or_else(|| format!("decal pack: invalid source file path: {}", source.display()))?;
+        let destination = originals_dir.join(file_name);
+        if destination.exists() {
+            return Err(format!(
+                "decal pack: original_quixel_files already contains {}",
+                file_name.to_string_lossy()
+            ));
+        }
+        to_move.push(source.clone());
+    }
+    Ok(to_move)
+}
+
+#[allow(dead_code)]
+fn move_originals(to_move: &[PathBuf], originals_dir: &Path) -> Result<(), String> {
+    for source in to_move {
+        let file_name = source
+            .file_name()
+            .ok_or_else(|| format!("decal pack: invalid source file path: {}", source.display()))?;
+        move_file(source, &originals_dir.join(file_name))?;
+    }
+    Ok(())
+}
+
 const CANCELLED_ERROR: &str = "decal conversion cancelled";
 
 fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
@@ -2302,6 +2338,166 @@ mod tests {
         );
         assert_eq!(tree_snapshot(&pack.dir), before);
         assert!(webp_entries(&pack.dir).is_empty());
+    }
+
+    #[test]
+    fn duplicate_original_basenames_fail_closed_before_any_write() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        let sub1 = pack.dir.join("sub1");
+        let sub2 = pack.dir.join("sub2");
+        fs::create_dir_all(&sub1).unwrap();
+        fs::create_dir_all(&sub2).unwrap();
+        RgbImage::from_fn(W, H, |x, y| Rgb(base_pixel(x, y)))
+            .save(sub1.join("same.png"))
+            .unwrap();
+        RgbImage::from_fn(W, H, |x, y| Rgb(base_pixel(y, x)))
+            .save(sub2.join("same.png"))
+            .unwrap();
+
+        let mut rows: Vec<serde_json::Value> = standard_rows(&pack.dir, false)
+            .into_iter()
+            .filter(|row| {
+                row["type"].as_str() != Some("basecolor")
+                    && row["type"].as_str() != Some("specular")
+            })
+            .collect();
+        let mut basecolor = map_row(&sub1, "basecolor", "same.png", "sRGB", false);
+        basecolor["uri"] = serde_json::json!("sub1/same.png");
+        let mut specular = map_row(&sub2, "specular", "same.png", "sRGB", false);
+        specular["uri"] = serde_json::json!("sub2/same.png");
+        rows.push(basecolor);
+        rows.push(specular);
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&pack.json_str(), None)
+            .expect_err("duplicate original basenames must fail closed");
+
+        assert!(
+            err.contains("duplicate original basename"),
+            "error should name the duplicate basename failure: {err}"
+        );
+        assert!(
+            err.contains("same.png"),
+            "error should name the duplicate file: {err}"
+        );
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "no write may happen before the preflight passes"
+        );
+        assert!(webp_entries(&pack.dir).is_empty());
+        assert!(!pack.dir.join("original_quixel_files").exists());
+    }
+
+    #[test]
+    fn preflight_originals_move_rejects_duplicate_basenames_across_folders() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        let sub1 = pack.dir.join("sub1");
+        let sub2 = pack.dir.join("sub2");
+        fs::create_dir_all(&sub1).unwrap();
+        fs::create_dir_all(&sub2).unwrap();
+        let a = sub1.join("same.png");
+        let b = sub2.join("same.png");
+        fs::write(&a, b"a").unwrap();
+        fs::write(&b, b"b").unwrap();
+
+        let err = preflight_originals_move(&[a, b], &originals_dir)
+            .expect_err("duplicate destination names must fail closed");
+
+        assert!(err.contains("duplicate original basename"), "error: {err}");
+        assert!(err.contains("same.png"), "error should name the file: {err}");
+    }
+
+    #[test]
+    fn preflight_originals_move_skips_inside_sources_and_preserves_order() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        fs::create_dir_all(&originals_dir).unwrap();
+        let inside = originals_dir.join("inside.png");
+        fs::write(&inside, b"inside").unwrap();
+        let b = pack.dir.join("b.png");
+        let a = pack.dir.join("a.png");
+        fs::write(&b, b"b").unwrap();
+        fs::write(&a, b"a").unwrap();
+
+        let to_move =
+            preflight_originals_move(&[inside, b.clone(), a.clone()], &originals_dir)
+                .expect("a valid source list should pass preflight");
+
+        assert_eq!(
+            to_move,
+            vec![b, a],
+            "accepted sources keep their order; inside sources are skipped"
+        );
+    }
+
+    #[test]
+    fn preflight_originals_move_rejects_existing_destination() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        fs::create_dir_all(&originals_dir).unwrap();
+        fs::write(originals_dir.join("taken.png"), b"existing").unwrap();
+        let source = pack.dir.join("taken.png");
+        fs::write(&source, b"source").unwrap();
+
+        let err = preflight_originals_move(&[source], &originals_dir)
+            .expect_err("an existing destination must fail closed");
+
+        assert!(err.contains("original_quixel_files"), "error: {err}");
+        assert!(err.contains("taken.png"), "error should name the file: {err}");
+    }
+
+    #[test]
+    fn move_file_refuses_to_overwrite_existing_destination() {
+        let pack = PackDir::new();
+        let src = pack.dir.join("source.png");
+        let dst = pack.dir.join("destination.png");
+        fs::write(&src, b"source bytes").unwrap();
+        fs::write(&dst, b"existing destination bytes").unwrap();
+
+        let err = move_file(&src, &dst)
+            .expect_err("move_file must refuse an existing destination");
+
+        assert!(
+            err.contains("refusing to overwrite"),
+            "error should name the refusal: {err}"
+        );
+        assert_eq!(fs::read(&dst).unwrap(), b"existing destination bytes");
+        assert_eq!(fs::read(&src).unwrap(), b"source bytes");
+    }
+
+    #[test]
+    fn move_originals_failure_restores_already_moved_sources() {
+        let pack = PackDir::new();
+        let originals_dir = pack.dir.join("original_quixel_files");
+        fs::create_dir_all(&originals_dir).unwrap();
+        let valid = pack.dir.join("valid.png");
+        let missing = pack.dir.join("missing.png");
+        fs::write(&valid, b"valid original bytes").unwrap();
+
+        let err = move_originals(&[valid.clone(), missing], &originals_dir)
+            .expect_err("a missing source must fail the originals move");
+
+        assert!(
+            err.contains("missing"),
+            "error should name the missing source: {err}"
+        );
+        assert_eq!(
+            fs::read(&valid).unwrap(),
+            b"valid original bytes",
+            "the already-moved original must be restored"
+        );
+        assert!(
+            !originals_dir.join("valid.png").exists(),
+            "no partial destination may remain"
+        );
+        assert!(
+            directory_entries(&originals_dir).is_empty(),
+            "originals_dir must hold no file after rollback"
+        );
     }
 
     #[test]
