@@ -1,0 +1,85 @@
+---
+phase: "65"
+slug: "reference-source-import-megascans-decal-conversion"
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
+created: "2026-12-15"
+---
+
+# Phase 65 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution.
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | vitest 2.1.9 (app) + cargo test (Rust, `app/src-tauri`) |
+| **Config file** | `app/vitest.config.ts` |
+| **Quick run command** | `pnpm --filter efx-motion-editor exec vitest run <file>` |
+| **Full suite command** | `pnpm --filter efx-motion-editor exec vitest run` |
+| **Estimated runtime** | ~3 min full app suite (collect + run); single test file 3–5 s; `cargo test … decal` ~55 s |
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** Run the task's `<automated>` verify command (targeted test file + `tsc --noEmit`, or `cargo test … decal_conversion`)
+- **After every plan wave:** Run `pnpm run build` and the full suite `pnpm --filter efx-motion-editor exec vitest run`
+- **Before `/gsd-verify-work`:** Full suite must be green
+- **Max feedback latency:** 55 seconds
+
+---
+
+## Per-Task Verification Map
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+| 65-01-01 | 01 | 1 | PROJ-02, PROJ-11 | T-65-01, T-65-02, T-65-04, T-65-05 | Fail-closed pack parse; webp mime arm; dual-language wire types; atomic temp+rename outputs | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-02-01 | 02 | 2 | PROJ-02 | — | N/A | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-02-02 | 02 | 2 | PROJ-02 | — | N/A | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-02-03 | 02 | 2 | PROJ-02 | — | N/A | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-03-01 | 03 | 4 | PROJ-01, PROJ-02 | T-65-11, T-65-14 | Single-select Confirm; json only from the reference picker; PNG/JPEG route unchanged | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-03-02 | 03 | 4 | PROJ-01, PROJ-02 | T-65-12, T-65-13 | Progress filtered to active json paths; atomic cancel; URLs only from manifest paths | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-03-03 | 03 | 4 | PROJ-01, PROJ-02 | T-65-13, T-65-15 | Tile and source facts derive only from validated manifest/library payloads | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-04-01 | 04 | 4 | PROJ-11, PROJ-02 | T-65-16, T-65-17, T-65-18 | Fail-closed reader; wire-guard decalRefs; no arbitrary path fallback | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/hooks/usePhysicsPaintLaunchIntegration.test.ts src/stores/physicPaintStore.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-04-02 | 04 | 4 | PROJ-11, PROJ-02 | T-65-19, T-65-20 | Absolute decal paths untouched by updateProjectPaths; efxasset roots unchanged | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_sets && pnpm --filter efx-motion-editor exec vitest run src/stores/physicPaintStore.test.ts src/lib/mceDecalSets.test.ts src/stores/projectStore.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-05-01 | 05 | 2 | PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/types/physicPaint.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-05-02 | 05 | 2 | PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/physicPaintBridge.test.ts src/components/physic-paint/bridge/physicsPaintBridgeTransport.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-06-01 | 06 | 3 | PROJ-01, PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/stores/physicPaintStore.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-06-02 | 06 | 3 | PROJ-01, PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-06-03 | 06 | 3 | PROJ-01, PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/stores/projectStore.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-07-01 | 07 | 2 | PROJ-02, PROJ-11 | — | N/A | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_sets && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-07-02 | 07 | 2 | PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/mceDecalSets.test.ts src/lib/mceFieldContract.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+All 16 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed).
+
+---
+
+## Wave 0 Requirements
+
+Existing infrastructure covers all phase requirements — no stubs, fixtures or framework installs were needed.
+
+---
+
+## Manual-Only Verifications
+
+All phase behaviors have automated verification.
+
+---
+
+## Validation Sign-Off
+
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references (none were MISSING)
+- [x] No watch-mode flags
+- [x] Feedback latency < 55s
+- [x] `nyquist_compliant: true` set in frontmatter
+
+**Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 16/16 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
