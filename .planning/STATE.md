@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-01-PLAN.md
-last_updated: "2026-12-15T10:25:01.088Z"
+stopped_at: Completed 65-02-PLAN.md
+last_updated: "2026-12-15T10:58:21.169Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 233071328fd6a9453b6001bcc06fd1cff04237d3
+state_head: 6eacb718a416428f47f76a46f5a659a4901db9e2
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 7
-  completed_plans: 1
+  completed_plans: 2
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 ## Current Position
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -176,6 +176,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 64 P30 | 3 min | 2 tasks | 5 files |
 | Phase 261210-rfv P01 | 14 | 3 tasks | 29 files |
 | Phase 65 P01 | 7 min | 1 tasks | 9 files |
+| Phase 65 P02 | 32 min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -592,6 +593,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Converted decal_set map paths are absolute (pack_folder.join); per-map color_space stored verbatim from JSON rows; height takes bump's colorSpace else displacement's.
 - [Phase 65]: Re-run guard returns converted:false with the existing set and writes nothing when folder matches and Diffuse+thumbnail exist.
 - [Phase 65]: RED evidence recorded from Vitest TAP (no cargo adapter); Rust in-module tests committed in the same RED against a stub.
+- [Phase 65]: Full PBR set + single Height: all seven outputs are RGBA lossless WebP at source resolution with RGB verbatim and A = opacity luma; Height follows the D-07 bump/displacement mix formula.
+- [Phase 65]: Atomic staging: all seven outputs staged as uuid temp siblings and renamed only after every encode succeeds; cancel/error cleans everything and originals move last into original_quixel_files with pre-flight collision rejection.
+- [Phase 65]: Progress ladder 0/10/20/35/50/65/80/100 is emitted by the service and forwarded as decal-conversion-progress keyed by jsonPath; re-run skip requires folder equality plus all seven outputs existing.
+- [Phase 65]: Uniform-map sips test asserts the retry guard was exercised and the stored bytes equal the method-1 encode (320x200: method-6 38 B, method-1 44 B, under the 64 B floor yet sips accepts).
 
 ### Pending Todos
 
@@ -697,8 +702,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T10:25:01.057Z
-Stopped at: Completed 65-01-PLAN.md
+Last session: 2026-12-15T10:58:21.138Z
+Stopped at: Completed 65-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
