@@ -10,13 +10,13 @@ use crate::models::project::MceDecalSet;
 use crate::services::decal_conversion::{self, DecalConversionOutcome};
 
 /// Phase 65 (CR-02, CR-06, CR-07, CR-08): cancel registry holding active
-/// per-path (flag, owning batch id) entries, pending cancels owned by a batch
-/// id, registered batch paths keyed by unique batch id and per-folder
-/// ownership for active runs.
+/// per-path (flag, owning batch id) entries, pending cancels keyed per path
+/// with every owning batch id (WR-18), registered batch paths keyed by unique
+/// batch id and per-folder ownership for active runs.
 #[derive(Default)]
 struct DecalCancelRegistry {
     active: HashMap<String, (Arc<AtomicBool>, Option<u64>)>,
-    pending: HashMap<String, u64>,
+    pending: HashMap<String, HashSet<u64>>,
     batches: HashMap<u64, HashSet<String>>,
     active_folders: HashMap<String, String>,
     next_batch: u64,
@@ -50,8 +50,18 @@ fn begin_conversion(
         if !registered {
             return Ok(None);
         }
-        if registry.pending.get(json_path) == Some(&id) {
+        let cancelled = registry
+            .pending
+            .get_mut(json_path)
+            .is_some_and(|owners| owners.remove(&id));
+        let empty = registry
+            .pending
+            .get(json_path)
+            .is_some_and(HashSet::is_empty);
+        if empty {
             registry.pending.remove(json_path);
+        }
+        if cancelled {
             return Ok(None);
         }
     }
@@ -105,7 +115,11 @@ fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str, batch: Op
             .get(&id)
             .is_some_and(|paths| paths.contains(json_path))
         {
-            registry.pending.insert(json_path.to_string(), id);
+            registry
+                .pending
+                .entry(json_path.to_string())
+                .or_default()
+                .insert(id);
         }
     }
     // A late cancel for an unregistered path or a batch that already ended is
@@ -114,19 +128,20 @@ fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str, batch: Op
 
 fn finish_batch(registry: &mut DecalCancelRegistry, batch_id: u64) {
     registry.batches.remove(&batch_id);
-    registry.pending.retain(|_, owner| *owner != batch_id);
+    registry.pending.retain(|_, owners| {
+        owners.remove(&batch_id);
+        !owners.is_empty()
+    });
 }
 
 fn clear_pending_cancels(registry: &mut DecalCancelRegistry, paths: &[String]) {
+    let live: HashSet<u64> = registry.batches.keys().copied().collect();
     for path in paths {
-        let owned_by_live_batch = registry
-            .pending
-            .get(path)
-            .is_some_and(|owner| registry.batches.contains_key(owner));
-        if !owned_by_live_batch {
-            registry.pending.remove(path);
+        if let Some(owners) = registry.pending.get_mut(path) {
+            owners.retain(|owner| live.contains(owner));
         }
     }
+    registry.pending.retain(|_, owners| !owners.is_empty());
 }
 
 /// Progress payload of the `decal-conversion-progress` event (Phase 65 D-02).
@@ -451,7 +466,12 @@ mod tests {
         let old = register_batch(&mut registry, &["/tmp/old.json".to_string()]);
         let new = register_batch(&mut registry, &["/tmp/new.json".to_string()]);
         request_cancel(&mut registry, "/tmp/new.json", Some(new));
-        assert_eq!(registry.pending.get("/tmp/new.json"), Some(&new));
+        assert!(
+            registry
+                .pending
+                .get("/tmp/new.json")
+                .is_some_and(|owners| owners.contains(&new))
+        );
         finish_batch(&mut registry, old);
         assert_eq!(
             registry
@@ -461,9 +481,11 @@ mod tests {
             Some(true),
             "finishing the old batch must not remove the new batch registration"
         );
-        assert_eq!(
-            registry.pending.get("/tmp/new.json"),
-            Some(&new),
+        assert!(
+            registry
+                .pending
+                .get("/tmp/new.json")
+                .is_some_and(|owners| owners.contains(&new)),
             "finishing the old batch must not cancel the new batch pending"
         );
     }
@@ -533,7 +555,7 @@ mod tests {
         assert!(!flag.load(Ordering::SeqCst));
         assert_eq!(
             registry.pending.get("/tmp/queued.json"),
-            Some(&owner),
+            Some(&HashSet::from([owner])),
             "the pending entry owned by the other batch survives"
         );
         assert_eq!(
@@ -565,7 +587,7 @@ mod tests {
         );
         assert_eq!(
             registry.pending.get("/tmp/queued.json"),
-            Some(&second),
+            Some(&HashSet::from([second])),
             "the cancel falls through to a pending entry for its own batch"
         );
         finish_conversion(&mut registry, "/tmp/queued.json", &flag);
@@ -574,6 +596,39 @@ mod tests {
                 .expect("a pending cancel is consumed as Ok(None)")
                 .is_none(),
             "the queued batch starts cancelled once the active batch finishes"
+        );
+        assert!(!registry.pending.contains_key("/tmp/queued.json"));
+        assert!(registry.active.is_empty());
+    }
+
+    #[test]
+    fn cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners() {
+        let mut registry = DecalCancelRegistry::default();
+        let first = register_batch(&mut registry, &["/tmp/queued.json".to_string()]);
+        let second = register_batch(&mut registry, &["/tmp/queued.json".to_string()]);
+        request_cancel(&mut registry, "/tmp/queued.json", Some(first));
+        request_cancel(&mut registry, "/tmp/queued.json", Some(second));
+        assert_eq!(
+            registry.pending.get("/tmp/queued.json"),
+            Some(&HashSet::from([first, second])),
+            "a second batch's cancel must not overwrite the first batch's pending owner"
+        );
+        assert!(
+            begin_conversion(&mut registry, "/tmp/queued.json", "/tmp/pack-q", Some(first))
+                .expect("the first batch's pending cancel is consumed as Ok(None)")
+                .is_none(),
+            "the first batch's own pending cancel survives the second batch's cancel"
+        );
+        assert_eq!(
+            registry.pending.get("/tmp/queued.json"),
+            Some(&HashSet::from([second])),
+            "consuming the first batch's owner leaves the second batch's owner"
+        );
+        assert!(
+            begin_conversion(&mut registry, "/tmp/queued.json", "/tmp/pack-q", Some(second))
+                .expect("the second batch's pending cancel is consumed as Ok(None)")
+                .is_none(),
+            "the second batch is cancelled by its own pending owner"
         );
         assert!(!registry.pending.contains_key("/tmp/queued.json"));
         assert!(registry.active.is_empty());
@@ -617,7 +672,10 @@ mod tests {
             Some(2),
             "another batch's registration survives"
         );
-        assert_eq!(registry.pending.get("/tmp/b.json"), Some(&second));
+        assert_eq!(
+            registry.pending.get("/tmp/b.json"),
+            Some(&HashSet::from([second]))
+        );
     }
 
     #[test]
