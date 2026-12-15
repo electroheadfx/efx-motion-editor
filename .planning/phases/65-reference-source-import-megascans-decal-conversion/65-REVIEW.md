@@ -1,13 +1,14 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
-reviewed: 2026-12-15T13:55:41Z
+reviewed: 2026-12-15T15:59:06Z
 depth: deep
-files_reviewed: 10
+files_reviewed: 11
 files_reviewed_list:
   - app/src-tauri/src/commands/decal_conversion.rs
   - app/src-tauri/src/lib.rs
   - app/src-tauri/src/services/decal_conversion.rs
-  - app/src/components/physic-paint/physicsPaintStudio.css
+  - app/src/components/physic-paint/PhysicsPaintStudio.test.ts
+  - app/src/components/physic-paint/PhysicsPaintStudio.tsx
   - app/src/components/physic-paint/view/BackgroundAssetPickerView.test.ts
   - app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx
   - app/src/lib/decalConversion.test.ts
@@ -15,28 +16,28 @@ files_reviewed_list:
   - app/src/lib/physicPaintBridge.test.ts
   - app/src/lib/physicPaintBridge.ts
 findings:
-  critical: 2
+  critical: 1
   warning: 4
-  info: 2
-  total: 8
-  necessity: 1
+  info: 5
+  total: 10
+  necessity: 0
 status: issues_found
 ---
 
 # Phase 65: Code Review Report
 
-**Reviewed:** 2026-12-15T13:55:41Z
+**Reviewed:** 2026-12-15T15:59:06Z
 **Depth:** deep
-**Files Reviewed:** 10
+**Files Reviewed:** 11
 **Status:** issues_found
 
 ## Summary
 
-Incremental deep adversarial review of the 10 files changed since the previous review commit `e280d04a82293fcf4d39619426351b9cd8fa0c2` (gap-closure plans 65-08, 65-09, 65-10). No structural-findings payload or external-reviewer evidence was provided; every finding below comes from direct source review.
+Incremental deep adversarial review of the 11 files changed since the previous review commit `4039c513748b9cea4015f5e4a51ccef59ceca20d` (gap-closure plans 65-11, 65-12, 65-13, 65-14). No structural-findings payload or external-reviewer evidence was provided; every finding below comes from direct source review. The necessity rubric (`necessity-review.md`) was read; no necessity findings remain in this diff, and prior open findings tracked in `65-REVIEW-DISPOSITION.md` are not re-counted here.
 
-The gap-closure diff addresses all five prior Critical findings (CR-01..CR-05): the conversion run and import attempt token now live in `useRef` slots, cancelled continuations are discarded after every await, the Rust cancel registry has a pending half with a registered clear command, the decal request arms no fixed timeout, rollback restores `.bak`'d pre-existing outputs, and duplicate original basenames / overwrite-refusing `move_file` are in place. The new tests (`c11`-`c13`, bridge cancel/timeout rows, Rust registry and rollback rows) exercise each fix.
+The gap-closure diff closes the previous round's eight findings: WR-06 (`copy_file_with_cleanup` removes the partial destination), WR-07 (cancel is checked through the originals move and before `commit_staged` via `complete_after_finalize_with`), IN-04 (`commit_staged` returns unremovable backups), IN-05 (`preflight_originals_move` folds names with `to_lowercase`), WR-09 (dead `.catch` removed), CR-06 (batch registration command plus clear in `importDecals`), CR-07 (path and pack-folder exclusivity in `begin_conversion`, pointer-identity `finish_conversion`), and WR-08 (60 s progress-driven watchdog plus guarded main-realm result emit).
 
-Two new Critical defects remain in the cancellation contract itself: the pending-cancel lifecycle is not batch-scoped, so a cancel arriving after a batch's one-shot clear (or after a pack's convert has already settled) leaves a stale pending entry that silently cancels the next import of that pack; and two conversions of the same path can overlap after cancel-then-retry, corrupting the active-flag registry and interleaving finalize/rollback on the same output files. Four warnings cover a partial-file leak in `move_file`'s copy fallback, cancellation being ignored once `move_originals` starts, an unbounded wait with no progress watchdog, and one necessity finding (a dead `.catch` on a non-rejecting promise). Prior WR-01..WR-05 and IN-01..IN-03 remain tracked in `65-REVIEW-DISPOSITION.md` (IN-02 sits in a scoped file, `decalConversion.ts`, but that function is unchanged by this diff) and are not re-counted here.
+One Critical defect remains in the cancellation contract: the new batch registration has no batch identity, so the global path-keyed registry lets an overlapping retry's batch be cleared or cancelled by the previous run — the CR-06 invariant still fails across batch boundaries. Four warnings cover a cancel-during-registration race where the picker closes but the conversion still starts, stale registration/pending cancels when a request never reaches the main realm (the reverse `emitTo` is still unguarded), a watchdog that can expire during a healthy long method-6 lossless encode without cancelling the Rust work, and unnormalized path-string folder keys that undermine CR-07 exclusivity. Five info items cover registry and rollback cleanup details.
 
 ## Narrative Findings (AI reviewer)
 
@@ -44,155 +45,162 @@ All findings below are narrative findings from direct source review; no structur
 
 ## Critical Issues
 
-### CR-06: Stale pending cancel survives the batch and silently cancels the next import of a pack
+### CR-08: Batch registration has no batch identity — an overlapping retry's batch is cleared or cancelled by the previous run
 
-**File:** `app/src-tauri/src/commands/decal_conversion.rs:24-52`, `71-102`; `app/src/lib/physicPaintBridge.ts:2961-2989`; `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:200-224`, `262-293`; `app/src/components/physic-paint/PhysicsPaintStudio.tsx:12308-12309`
-**Issue:** The pending half of the cancel registry is cleared exactly once per batch in `importDecals`'s `finally` (`physicPaintBridge.ts:2986-2988`), but there are two ways a `cancel_decal_conversion` command for the same path arrives after that clear; in both cases `request_cancel` (`commands/decal_conversion.rs:40-46`) sees no active flag and inserts the path into `pending`, leaving it registered after the batch ends:
+**File:** `app/src-tauri/src/commands/decal_conversion.rs:27-31`, `38-41`, `74-89`; `app/src/lib/physicPaintBridge.ts:2965-2969`, `2991-2993`; `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:219-229`
+**Issue:** `register_decal_conversion_batch` inserts raw path strings into one global `batch_paths: HashSet<String>` (`commands/decal_conversion.rs:27-31`), and `request_cancel` / `clear_pending_cancels` operate on the same raw path key with no batch generation or token (`:74-89`). The registry therefore cannot tell which batch a path, a pending cancel, or a clear belongs to. The picker deliberately allows an overlapping retry after a cancel: `cancel()` sets `importing.value = false` and bumps `importAttemptRef` immediately (`BackgroundAssetPickerView.tsx:226-229`) while the old `importDecalPacks` request is still settling in the main realm, and `importDecals` only clears the batch in its `finally` (`physicPaintBridge.ts:2991-2993`). Two concrete wrong outcomes follow:
 
-1. The picker tracks only a batch-level flag: `run.conversionInFlight` stays `true` until the whole `importDecalPacks(jsonPaths)` promise settles (`BackgroundAssetPickerView.tsx:267`, cleared at `291` after `await importDecalPacks` resolves). But in the main realm the per-pack `convert_decal_pack` call settles earlier: `finish_conversion` removes the active entry (`commands/decal_conversion.rs:98-100`), then `importDecals` breaks/finishes the loop and awaits `clearDecalConversionCancels(paths)` before returning (`physicPaintBridge.ts:2982-2988`), and only afterwards does the main listener emit the result (`physicPaintBridge.ts:3204-3208`) for the picker to resolve its promise. While that round trip is in flight the picker still shows `{ kind: 'converting', percent: 100 }` (Rust emits `100` at `services/decal_conversion.rs:1101` before returning) and `run.conversionInFlight` is still `true`, so a Cancel click enters the converting branch and fires `cancelDecalImport(paths)` (`BackgroundAssetPickerView.tsx:209-214`). The batch clear has already run (it precedes the result emit), so this late cancel inserts `pending` entries that nothing will ever clear. The same window exists for a single-pack conversion and for a failed pack (status stays `converting` until the result arrives).
-2. `cancelDecalImport` fires all path cancels in parallel and is not awaited by the picker (`PhysicsPaintStudio.tsx:12308-12309`; `BackgroundAssetPickerView.tsx:214`). The Rust commands are `#[tauri::command(async)]` tasks on a multi-threaded runtime, so a cancel for a queued path can be processed after the main realm's clear even if its IPC message was posted earlier.
+1. **Old clear wipes the new batch's registration.** The old main-realm conversion only observes the cancel flag at its next checkpoint (a map loop boundary at `services/decal_conversion.rs:1149`, or before the originals move at `:1164`, `:780`; an in-flight method-6 lossless encode can take seconds). The user cancels, reopens the dialog, and re-picks the same pack; the picker's `beginDecalConversionBatch` registers the path and the picker enters `converting`. The old conversion then sees the flag, unwinds, and its `importDecals` `finally` calls `clearDecalConversionCancels(paths)`, whose `clear_pending_cancels` removes the path from both `pending` **and `batch_paths`** (`commands/decal_conversion.rs:84-89`) — deleting the new batch's registration. A Cancel clicked during the new conversion's pre-`begin_conversion` window then calls `request_cancel`, which finds neither an active flag nor a `batch_paths` entry and silently drops it (`:74-82`). The new `convert_decal_pack` starts with a fresh false flag and runs to completion even though the user cancelled: outputs are written, originals moved, the main-realm store mutated. This violates 65-12's must-have "Never retain a pending cancel for a path that is not registered in a batch or whose batch has ended" in the inverse direction — a live batch's registration is destroyed by a dead batch's clear.
+2. **Old cancel records a pending cancel against the new batch.** `cancelDecalImport` is fire-and-forget (`BackgroundAssetPickerView.tsx:219-220`; `PhysicsPaintStudio.tsx:12315-12316`) and the Rust commands are `#[tauri::command(async)]` tasks. A cancel IPC from the old attempt that is processed after the new batch registered finds the path in `batch_paths` (no active flag yet) and inserts `pending` (`commands/decal_conversion.rs:77-78`). The new conversion's `begin_conversion` consumes that pending entry (`:38-40`) and returns `Ok(None)`; `convert_decal_pack` returns `CANCELLED_ERROR` (`:115`); the new `importDecals` breaks on the cancelled outcome with `errors: []` (`physicPaintBridge.ts:2979`) and `applyPhysicPaintImageImportRequest` reports `ok: true` (`:2882`); Studio's `importDecalPacks` only throws when `errors.length > 0` (`PhysicsPaintStudio.tsx:12285`) and resolves `{ decalIds: [] }`. The user sees a silent no-op import with no error — the same symptom CR-06 was opened to remove, now reachable across batches.
 
-Consequence: the next time that pack is imported, `begin_conversion` consumes the leaked pending entry (`commands/decal_conversion.rs:28-30`) and `convert_decal_pack` returns `Err(CANCELLED_ERROR)` before running (`75-77`); `importDecals` breaks on the cancelled outcome without recording an error (`physicPaintBridge.ts:2973-2974`) and returns `{ refs: [], errors: [] }`; `applyPhysicPaintImageImportRequest` reports `ok: true` (`2882`); `importDecalPacks` in Studio (`PhysicsPaintStudio.tsx:12280-12288`) only throws when `errors.length > 0`, so it resolves `{ decalIds: [] }`; the picker refreshes and settles idle having converted nothing and shown no error. The entry was consumed, so a second retry works — the user sees a silent no-op import. This directly violates 65-10's must-have "Never leave a pending cancel registered after a batch ends".
-**Fix:** Scope pending cancels to a live batch instead of a global path set, so a cancel arriving after the batch closes is dropped rather than remembered:
+The shared global registry is also mutated by two callers per import (the picker's Studio-realm registration and the main realm's `registerDecalConversionBatch` at `physicPaintBridge.ts:2965-2969`), both landing in the same `HashSet`, which makes the lack of ownership explicit.
+**Fix:** Give every registration a batch id and scope `pending`/`batch_paths`/clear/cancel to it; thread the id from the picker through the request payload into the main-realm `importDecals` instead of registering a second anonymous batch:
 ```rust
-#[derive(Default)]
 struct DecalCancelRegistry {
     active: HashMap<String, Arc<AtomicBool>>,
-    pending: HashSet<String>,
-    /// Paths of the batch(es) currently being imported; closed by clear.
-    batch_paths: HashSet<String>,
+    pending: HashMap<String, u64>,          // path -> batch id that recorded the cancel
+    batches: HashMap<u64, HashSet<String>>, // batch id -> registered paths
+    active_folders: HashMap<String, String>,
+    next_batch: u64,
 }
-fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str) {
+
+fn register_batch(registry: &mut DecalCancelRegistry, paths: &[String]) -> u64 {
+    let id = registry.next_batch;
+    registry.next_batch += 1;
+    registry.batches.insert(id, paths.iter().cloned().collect());
+    id
+}
+
+fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str, batch: u64) {
     if let Some(flag) = registry.active.get(json_path) {
         flag.store(true, Ordering::SeqCst);
-    } else if registry.batch_paths.contains(json_path) {
-        registry.pending.insert(json_path.to_string());
+    } else if registry.batches.get(&batch).is_some_and(|paths| paths.contains(json_path)) {
+        registry.pending.insert(json_path.to_string(), batch);
     }
-    // Late cancel for a closed/finished batch: ignore instead of leaking pending.
-}
-```
-Register the batch (e.g., a `begin_decal_batch(paths)` command called from `importDecals`, or the request `operationId` threaded through `applyPhysicPaintImageImportRequest` into `importDecals` and into cancel/clear commands) and have `clear_decal_conversion_cancels` remove the paths from both `pending` and `batch_paths`. Alternatively, move cancellation ownership into the main realm keyed by `operationId`: Studio posts `cancelImageImport(operationId)` to main; main marks the batch cancelled, stops the loop between packs, and forwards `cancel_decal_conversion` only for the currently active Rust path — then no cross-realm pending set exists to go stale. In addition, the picker should not fire a per-path cancel once the batch is already settling; a batch token would make that explicit.
-
-### CR-07: Overlapping conversions of the same pack overwrite the active cancel flag, break cancel, and interleave finalize/rollback on the same outputs
-
-**File:** `app/src-tauri/src/commands/decal_conversion.rs:24-38`, `71-102`; `app/src-tauri/src/services/decal_conversion.rs:572-583`, `1070-1099`; `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:220-224`, `231-234`
-**Issue:** `cancel()` resets `importing.value = false` immediately (`BackgroundAssetPickerView.tsx:222`, required by 65-09) so the user can start a new import while the previous `convert_decal_pack` is still running in Rust. The cache of cancel checkpoints is sparse: `is_cancelled` is polled only at `services/decal_conversion.rs:896, 968, 1021, 1036, 1077` — a cancel that lands during the map decode/encode (`974-995`) or during finalize (`1070-1075`) is noticed late, and any cancel arriving after the `1077` check is never observed at all because the originals move + commit + `report_progress(100)` (`1084-1101`) have no cancel check. After a cancel, the JSON file is still at its original path (originals move only at the end), so the natural cancel-then-retry of the same pack starts a second `convert_decal_pack` for the same `json_path` while the first is still active.
-
-Then, in `commands/decal_conversion.rs`:
-- `begin_conversion` (`31-32`) unconditionally inserts the new flag, overwriting the old `Arc<AtomicBool>` in `active[path]`.
-- When the old conversion returns, `finish_conversion` (`36-38`, called at `98-100`) unconditionally removes `active[path]`, deleting the **new** conversion's flag. A subsequent `request_cancel` for the new conversion finds no active entry and inserts a pending cancel that never stops the running conversion (and leaks per CR-06), so Cancel silently fails and the conversion continues to move originals and write outputs.
-
-Concurrently, both runs operate on identical `dest_path`s for the same pack folder: each has its own uuid temp/backup, but `cleanup_staged` (`services/decal_conversion.rs:572-583`) deletes `item.dest_path` whenever its own `renamed` is true and restores its own `.bak`. The old run's rollback (e.g., triggered by the late cancel) can therefore remove the new run's just-finalized output and restore the old backup over it, and `commit_staged` (`586-592`) can delete the backup belonging to the other run. The result can be a returned `MceDecalSet` whose files were exchanged/removed or a mix of old and new maps, plus two `move_originals` passes racing on the same originals directory (`dst.exists()` refusal / rollback). The registry is also keyed only by raw `json_path`, while the actual output destination is derived from `output_prefix(&pack)` / pack folder (`services/decal_conversion.rs:972, 997`), so two JSON files resolving to the same pack folder can overlap the same outputs while both are considered distinct active entries.
-**Fix:** Make `begin_conversion` refuse a second active conversion for the same path and make `finish_conversion` verify it is removing its own flag; reject overlapping pack-folder targets too:
-```rust
-fn begin_conversion(
-    registry: &mut DecalCancelRegistry,
-    json_path: &str,
-) -> Result<Option<Arc<AtomicBool>>, String> {
-    if registry.pending.remove(json_path) {
-        return Ok(None);
-    }
-    if registry.active.contains_key(json_path) {
-        return Err(format!("decal pack: conversion already running for {json_path}"));
-    }
-    let flag = Arc::new(AtomicBool::new(false));
-    registry.active.insert(json_path.to_string(), Arc::clone(&flag));
-    Ok(Some(flag))
 }
 
-fn finish_conversion(registry: &mut DecalCancelRegistry, json_path: &str, flag: &Arc<AtomicBool>) {
-    if registry.active.get(json_path).is_some_and(|active| Arc::ptr_eq(active, flag)) {
-        registry.active.remove(json_path);
+fn clear_pending_cancels(registry: &mut DecalCancelRegistry, batch: u64) {
+    if let Some(paths) = registry.batches.remove(&batch) {
+        for path in paths {
+            if registry.pending.get(&path) == Some(&batch) {
+                registry.pending.remove(&path);
+            }
+        }
     }
 }
 ```
-Propagate the busy error from `convert_decal_pack` (it becomes a per-file error in `importDecals`, so the user sees "conversion already running" and retries once the first finishes). Key exclusivity by the resolved pack folder/output prefix (or serialize conversions per folder) so two JSONs targeting one folder cannot interleave `finalize_staged`/`cleanup_staged`. On the TypeScript side, consider keeping the import button disabled for the same paths until the previous request settles, or surface the busy error instead of a silent retry.
+`begin_conversion` should consume only a pending entry whose owning batch is still live (or tag each cancel with the batch id it applies to) and `finish_conversion`/`clear` must be idempotent per batch id. Because 65-12's must-have keeps the existing `cancel_decal_conversion` / `clear_decal_conversion_cancels` argument shapes, add batch-scoped sibling commands (e.g., `cancel_decal_conversion_in_batch`, `finish_decal_conversion_batch`) and have the new ports/request payload carry the id; `beginDecalConversionBatch` must return it and the picker stores it in `ConversionRun`. As belt-and-braces, the picker can also gate a new `importDecalPacks` start until the previous request promise settles.
 
 ## Warnings
 
-### WR-06: `move_file` copy fallback leaks a partial destination when `fs::copy` fails
+### WR-10: Cancel during the batch-registration await closes the picker but the conversion still starts and runs uncancelled
 
-**File:** `app/src-tauri/src/services/decal_conversion.rs:603-621`
-**Issue:** In the rename-fails copy fallback, `fs::copy(src, dst)` creates `dst` and writes into it; if it fails midway (disk full, read error, permission), `map_err(...)?` returns without removing the partially written `dst`. The caller `move_originals` restores previously moved pairs and `cleanup_staged` rolls back the outputs, but the partial file stays in `original_quixel_files`. Every later conversion of this pack then fails `preflight_originals_move`'s `destination.exists()` check (`:643-648`) with `decal pack: original_quixel_files already contains <name>` until the user manually deletes the partial file — the pack is permanently stuck. The `move_file` cleanup is only on the `remove_file(src)` failure branch (`613-619`), not on the `copy` failure branch.
-**Fix:** Remove the destination created by this call when the copy fails (placement is safe because `dst.exists()` was already refused at `:597-601`):
-```rust
-if let Err(e) = fs::copy(src, dst) {
-    let _ = fs::remove_file(dst);
-    return Err(format!(
-        "decal pack: failed to copy {} to {}: {e}",
-        src.display(),
-        dst.display()
-    ));
+**File:** `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:268`, `232-235`, `243`, `273-304`, `313-320`
+**Issue:** The new `await ports.beginDecalConversionBatch?.(jsonPaths)` at line `268` runs while `status` is still not `converting` (it becomes `converting` at `282`) and before `activeConversionRef` is assigned (`281`). A Cancel click during that IPC await takes the non-converting branch of `cancel()` (`:232-235`), which closes the picker and resets status/selection but neither bumps `importAttemptRef` nor flags any run. When the registration promise resolves, `importImages` continues unconditionally: it creates the run, sets `activeConversionRef`, sets status to `{ kind: 'converting' }` on a closed picker, subscribes, and calls `importDecalPacks(jsonPaths)`. The conversion runs to completion with no cancel path available (`run.cancelled` is false and the picker is closed), mutates the main-realm store and moves originals, and later the continuation overwrites `selectedIds`, `decalRefs`, `status` and possibly `images` (`:313-320`) — clobbering a reopened picker's fresh `loading`/library state (if the user reopened while the conversion was running). The same missing `open.value` check exists on the pre-existing `openDialog` await at `:243`; `openPicker` at `:169` already models the guard `if (!open.value) return;`. This is a direct residual of the 65-14 plan's own statement that while registration is pending the picker is not converting, and `cancel()` has no way to target a pending registration.
+**Fix:** Re-check the picker state after the registration await (and after the dialog await) and clean up the just-recorded batch when aborting; also make the close branch of `cancel()` invalidate the in-flight attempt:
+```ts
+await ports.beginDecalConversionBatch?.(jsonPaths);
+if (!open.value || importAttemptRef.current !== attempt) {
+  // Nothing was started; release the batch registered above (new port or batch id finish).
+  await ports.finishDecalConversionBatch?.(jsonPaths);
+  return;
 }
 ```
+```ts
+// cancel(), non-converting branch
+open.value = false;
+selectedIds.value = [];
+status.value = { kind: 'idle' };
+importAttemptRef.current += 1;
+```
+Alternatively set a pending-run record before awaiting registration so a Cancel during the await marks it cancelled and prevents the post-await start. The cleanup call avoids leaving the batch in `batch_paths` (see WR-11).
 
-### WR-07: Cancel is ignored after the post-finalize checkpoint while originals are moved and committed
+### WR-11: Batch registration and pending cancels leak when a decal request never reaches the main realm
 
-**File:** `app/src-tauri/src/services/decal_conversion.rs:1077-1099`, `660-687`
-**Issue:** The last `is_cancelled(cancel)` check is at line `1077`, immediately before the originals move. `move_originals` (`660-687`) performs no cancel check, and after it returns `commit_staged(&staged)` (`1099`) and `report_progress(100)` (`1101`) run unconditionally. A Cancel clicked while the status still shows converting (the ladder is at `80` until the very end) and landing after the `1077` check — during `move_originals` (which can fall back to copy+remove for large originals) or during `commit_staged` — is never observed: the conversion completes, moves every original into `original_quixel_files`, and returns `Ok`. The picker discards the outcome as cancelled (`BackgroundAssetPickerView.tsx:294`), so the UI returns to idle with nothing selected while the main realm has already registered the decal set and moved the files — UI and store diverge — and 65-08's must-have "A failure or cancel after outputs were finalized ... leaves ... every original unmoved" is violated.
-**Fix:** Thread the cancel flag into `move_originals` and check it before each move and once after the loop; on cancellation restore the moved pairs in reverse and return `CANCELLED_ERROR`, letting the caller's `cleanup_staged` restore the outputs:
-```rust
-fn move_originals(
-    to_move: &[PathBuf],
-    originals_dir: &Path,
-    cancel: Option<&AtomicBool>,
-) -> Result<(), String> {
-    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let restore = |moved: &[(PathBuf, PathBuf)]| {
-        for (from, to) in moved.iter().rev() {
-            let _ = move_file(to, from);
-        }
-    };
-    for source in to_move {
-        if is_cancelled(cancel) {
-            restore(&moved);
-            return Err(CANCELLED_ERROR.to_string());
-        }
-        // ... existing move_file + push ...
-    }
-    if is_cancelled(cancel) {
-        restore(&moved);
-        return Err(CANCELLED_ERROR.to_string());
-    }
-    Ok(())
+**File:** `app/src/lib/physicPaintBridge.ts:2965-2969`, `2991-2993`, `3221`; `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:219-224`; `app/src-tauri/src/commands/decal_conversion.rs:33-41`, `74-82`; `app/src/components/physic-paint/PhysicsPaintStudio.tsx:12280-12288`
+**Issue:** Batch registration is owned by the picker/Studio (via `beginDecalConversionBatch`, `PhysicsPaintStudio.tsx:12292-12295`), but cleanup exists only in the main-realm `importDecals` `finally` (`physicPaintBridge.ts:2991-2993`). If `requestImageImport` fails before the main handler executes, nothing clears the registration. The concrete trigger is line `3221`: `await eventApi.emitTo('main', ...)` is still unguarded (65-13 guarded only the main→Studio emit at `:3237-3241`). A rejected `emitTo` rejects out of `requestImageImport` and `importDecalPacks`, so the main listener never runs `importDecals`; the picker-registered `batch_paths` entry stays. If the user clicked Cancel while that request was settling, `cancelDecalImport` is fire-and-forget (`BackgroundAssetPickerView.tsx:219-220`) and `request_cancel` sees the path in `batch_paths` with no active flag and inserts `pending` (`commands/decal_conversion.rs:77-78`). Nothing ever calls `clear_pending_cancels`. The next import of the same pack then hits `begin_conversion`'s pending consumption (`:38-40`) → `CANCELLED_ERROR` → main loop breaks with `errors: []` (`physicPaintBridge.ts:2979`) → `applyPhysicPaintImageImportRequest` returns `ok: true` (`:2882`) → Studio's `importDecalPacks` does not throw with empty errors (`PhysicsPaintStudio.tsx:12285`) → picker settles idle having converted nothing and shown no error (a second retry works). The same leak occurs if the main listener is not installed and the watchdog times out (then a later cancel or retry interacts with stale `batch_paths`), or after the WR-10 fix bails out right after registering. Additionally, the `finally` ignores the `Result` of `clearDecalConversionCancels` (`physicPaintBridge.ts:2992`; `safeInvoke` resolves `{ ok: false, error }` rather than rejecting), so a failed clear is silent.
+**Fix:** Make dispatch failure non-throwing and give the batch lifecycle a single owner that always cleans up. At minimum:
+```ts
+// requestImageImport, replacing the unguarded await at physicPaintBridge.ts:3221
+try {
+  await eventApi.emitTo('main', PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT, { operationId, paths: [...paths], kind: kind ?? 'image' });
+} catch (error) {
+  return failedImageImportResult(operationId, `Image import request failed: ${String(error)}`);
 }
 ```
+and call `clearDecalConversionCancels(paths)` (or the batch-id finish from CR-08) from the Studio-side `importDecalPacks`/picker path whenever the request fails before the main handler could run — e.g., in the Studio port's `finally` after `requestImageImport` settles with a dispatch error, and when the registration-abort path in WR-10 returns. With batch ids, main-side and Studio-side cleanup can both be idempotent and safe. Also inspect/log a non-ok `clearDecalConversionCancels` result instead of discarding it.
 
-### WR-08: Decal import request has no bounded wait and no progress watchdog; a lost or rejected result event hangs the picker in `converting` forever
+### WR-12: Progress watchdog can expire during a healthy long lossless encode and does not cancel the conversion it abandons
 
-**File:** `app/src/lib/physicPaintBridge.ts:3179`, `3185-3196`; `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:271`, `283`
-**Issue:** `timeoutMs = kind === 'decal' ? 0 : 15_000` removes the fixed deadline (fixing CR-03) but puts no other bound on the request. The promise resolves only from a result event that matches `operationId` and passes `isPhysicPaintImageImportResult` (`:3185-3188`); an event that is never delivered or fails the guard leaves `requestImageImport` pending forever. Reachable loss paths: the main listener is not installed; the main listener's `emitResult` awaits `eventApi.emitTo` (`:3204-3208`) with no `try/catch`, so an `emitTo` rejection inside the async event callback produces no result and no response; the Studio-side event is dropped by the transport. Because the picker sets `status = { kind: 'converting', percent: 0 }` before awaiting and only the result resolves it (`BackgroundAssetPickerView.tsx:271-283`), the UI stays converting at 0% with no error until the user finds Cancel — and cancelling in that state re-enters the CR-06 stale-pending path because `conversionInFlight` is still true.
-**Fix:** Add a progress-driven inactivity watchdog rather than a fixed total deadline: in `requestImageImport` for `kind === 'decal'`, subscribe to `decal-conversion-progress` (or pass the progress listener into the request) and reset a timer on each matching `jsonPath` progress event; on timeout resolve `failedImageImportResult(operationId, 'Decal conversion timed out')` and clean up. Also make the main-realm `emitResult` resilient: wrap `emitTo` in `try/catch` and always emit a failed result (or fall back to the window channels) so a transport failure still answers the caller.
+**File:** `app/src/lib/physicPaintBridge.ts:3178-3216`; `app/src-tauri/src/services/decal_conversion.rs:362-370`, `1015`, `1095-1208`; `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx:293-304`
+**Issue:** The 60 000 ms inactivity watchdog is reset only by `decal-conversion-progress` events whose payload passes `isDecalConversionProgress` and whose `jsonPath` is requested (`physicPaintBridge.ts:3200-3213`). The Rust converter emits only at fixed milestones — 0 (`services/decal_conversion.rs:1015`), 10 (`:1095`), 20 (`:1141`), 35/50/65/80 (one per map at `:1161`), and 100 (`:813`) — and `encode_lossless_webp` runs lossless WebP with `method = 6`, `quality = 100`, `exact = 1` (`:362-370`), libwebp's slowest lossless profile, once per full-resolution map. There is no progress event during the entire 10→20 stretch (basecolor+opacity decode, full-res diffuse encode, thumbnail build/encode, staging) nor during the 80→100 stretch (bump+displacement decode, height build, full-res height encode, staging, finalize renames, originals move, commit). A single 8K method-6 lossless encode can exceed 60 s, so the watchdog fires `Decal conversion timed out` on a healthy conversion. Worse, the watchdog only resolves the local promise (`physicPaintBridge.ts:3204-3207`); it never sends `cancel_decal_conversion`, so the main realm keeps encoding, writes outputs, moves originals into `original_quixel_files` and updates its `imageStore` for a request the picker already failed and whose result listener is removed in `finally` (`:3223-3228`). The user sees an error while files were changed and the main store registered the decal (Studio store/server divergence until a later refresh or retry, where D-04 may then skip and recover).
+**Fix:** Emit progress inside the long phases so the watchdog measures real inactivity — e.g., report 15 before the diffuse encode / 18 after it, 90 before the height encode / 95 after it and 98 after the finalize loop — and lower the risk further by raising the threshold for large packs. On timeout, also cancel the server-side work for the requested paths before resolving the failed result:
+```ts
+const armWatchdog = () => {
+  if (watchdog) window.clearTimeout(watchdog);
+  watchdog = window.setTimeout(() => {
+    for (const path of paths) void cancelDecalConversion(path);
+    resolveResult(failedImageImportResult(operationId, 'Decal conversion timed out'));
+  }, DECAL_IMPORT_PROGRESS_WATCHDOG_MS);
+};
+```
+(Import `cancelDecalConversion` from `./decalConversion`; the command returns a `Result` and never rejects.)
 
-### WR-09: Already-defended-elsewhere — unreachable `.catch` on the non-rejecting `clearDecalConversionCancels` promise
+### WR-13: Pack-folder exclusivity and existing-set lookup key on unnormalized path strings
 
-**File:** `app/src/lib/physicPaintBridge.ts:2987`
-**Category:** necessity
-**Issue:** `clearDecalConversionCancels` (`app/src/lib/decalConversion.ts:98-102`) is an `async` wrapper that directly returns `safeInvoke<void>(...)`, and `safeInvoke` (`app/src/lib/ipc.ts:24-31`) wraps the `invoke` call in `try/catch` and always resolves `{ ok: false, error }` — its promise cannot reject. The `.catch(() => undefined)` callback at `physicPaintBridge.ts:2987` therefore can never run; the "ignore failures" requirement is already satisfied because the bridge ignores the returned `Result`'s `ok` field. The guarded rejection state cannot occur in this stack.
-**Fix:** Drop the dead handler (`await clearDecalConversionCancels(paths);`), or if the intent is to future-proof against a throwing implementation, note that contract in a comment. The failures the bridge cares about are already represented in the `Result`.
+**File:** `app/src-tauri/src/services/decal_conversion.rs:312-346`, `1032-1033`; `app/src-tauri/src/commands/decal_conversion.rs:47-51`, `57-59`; `app/src/lib/physicPaintBridge.ts:2975-2976`, `3003-3014`
+**Issue:** `pack_folder_key` (`services/decal_conversion.rs:339-346`) returns `resolve_pack_folder(json_parent_dir(...)).to_string_lossy()` with no canonicalization or lexical component normalization, and the registry keys `active_folders` by that raw string and `active` by the raw `json_path` (`commands/decal_conversion.rs:47-59`). Two spellings of the same folder are distinct keys: macOS `/tmp/pack` vs `/private/tmp/pack` (symlink), case variants on case-insensitive APFS, `..` segments (`Path` comparison does not resolve parent dirs; `json_parent_dir` only joins relative paths to cwd at `:318-320`), repeated separators or trailing forms in the raw string map, and `to_string_lossy` maps distinct non-UTF-8 path bytes to U+FFFD (collision). Because CR-07 exclusivity is enforced purely by these string keys, two concurrent conversions of the same folder through different spellings both pass `begin_conversion` and interleave `finalize_staged`/`cleanup_staged`/`commit_staged` on the same output and `.bak` names and race on the same `original_quixel_files` — the exact corruption CR-07 exists to prevent. On the D-04 skip path, the frontend derives the folder with a naive slash split (`resolveDecalPackFolder`, `physicPaintBridge.ts:3003-3014`) and compares `set.folder_path === folder` (`:2976`), while Rust compares `Path::new(&existing_set.folder_path) == pack_folder` (`services/decal_conversion.rs:1033`), which also does not resolve symlinks, case, or `..`; an existing set can therefore be missed and the pack unnecessarily reconverted (with originals already in `original_quixel_files`, the reconversion takes the "skips inside sources" path).
+**Fix:** Compute one canonical folder identity in Rust and use it everywhere: canonicalize with `fs::canonicalize(pack_folder)` when the directory resolves (the JSON exists at conversion time), falling back to component-based lexical normalization (resolve `.` and `..`, collapse separators, make absolute) when it does not; store and compare that normalized string in `active_folders`, the registry keys, and `MceDecalSet.folder_path`, and pass it through `pack_folder_key`. On the TypeScript side, avoid re-deriving folder identities with a different algorithm — normalize `resolveDecalPackFolder` with the same rules (or have the conversion/request return the canonical `folder_path` and compare against it, case-insensitively only where the filesystem is case-insensitive).
 
 ## Info
 
-### IN-04: `commit_staged` silently ignores backup removal failures, leaving hidden `.bak` files
+### IN-06: Stale `#[allow(dead_code)]` on `complete_after_finalize_with`
 
-**File:** `app/src-tauri/src/services/decal_conversion.rs:586-592`
-**Issue:** After a successful re-conversion the backups are removed with `let _ = fs::remove_file(backup_path);`. A removal failure (locked file on Windows, permissions) is silently swallowed, leaving hidden `.<name>.<uuid>.bak` files in the pack folder containing the previous outputs and violating the "no `.bak` remains after success" guarantee that the tests assert on the happy path. Outputs and originals are already committed at that point, so this is non-fatal, but the caller is told cleanup succeeded.
-**Fix:** Return the names of backups that could not be removed (or log them) so the leftover is observable, e.g. `fn commit_staged(staged: &[StagedOutput]) -> Vec<PathBuf>` and report the leftovers; keep the conversion result unchanged.
+**File:** `app/src-tauri/src/services/decal_conversion.rs:769-779`
+**Issue:** `complete_after_finalize_with` carries `#[allow(dead_code)]` at line `771`, but it is called from `complete_after_finalize` (`:759`), which is called from `convert_pack_with_cancel` (`:1208`) — it is reachable in non-test builds. The attribute is unnecessary and misleading (unlike `move_originals` at `:691-698`, which is genuinely test-only and needs it).
+**Fix:** Delete the `#[allow(dead_code)]` line at `:771`.
 
-### IN-05: Duplicate-basename preflight is case-sensitive and misses collisions on case-insensitive filesystems
+### IN-07: Case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps
 
-**File:** `app/src-tauri/src/services/decal_conversion.rs:629-656`
-**Issue:** `preflight_originals_move` tracks destination names in a `HashSet<String>` using the original case (`to_string_lossy`). On macOS (default case-insensitive APFS) and Windows, a pack whose sources include `sub1/same.png` and `sub2/Same.png` passes preflight (both names distinct in the set and neither destination exists yet). The converter then encodes and finalizes all seven outputs before `move_originals` fails at `move_file`'s `dst.exists()` refusal (`:597-601`) — a rollback still restores everything safely, but the user sees a misleading `refusing to overwrite existing file .../original_quixel_files/Same.png` error after the full conversion instead of the named `duplicate original basename` error, and the wasted work/re-finalize churns the pack outputs.
-**Fix:** Fold destination names for the collision set (conservative across platforms):
+**File:** `app/src-tauri/src/services/decal_conversion.rs:679-683`
+**Issue:** Folding destination basenames with `name.to_lowercase()` unconditionally rejects `sub1/same.png` + `sub2/Same.png` even on case-sensitive filesystems (Linux ext4), where both are distinct legitimate originals — a false preflight error introduced by the IN-05 fix. Conversely, `to_lowercase` is not full Unicode case folding/normalization: names differing by Unicode normalization (`é` NFC vs NFD) on normalization-insensitive APFS are still not detected in preflight (the `move_file` `dst.exists()` refusal at `:633-638` catches them during the move and rolls back, so the result is a late, misleading error rather than corruption).
+**Fix:** Keep the conservative fold if cross-platform simplicity is preferred, but document the Linux false-rejection and consider limiting the case-insensitive comparison to case-insensitive targets (`cfg!(any(target_os = "macos", target_os = "windows"))` or a filesystem probe) and normalizing Unicode (NFC) before folding when practical.
+
+### IN-08: `restore_moved_originals` silently swallows restore failures
+
+**File:** `app/src-tauri/src/services/decal_conversion.rs:702-706`
+**Issue:** `restore_moved_originals` calls `let _ = move_file(to, from);` for every moved pair and ignores the error. If restoring an original fails (e.g., something recreated the source path, or permissions changed), the file stays under `original_quixel_files` while the caller returns only `CANCELLED_ERROR` or the original move error; the user is not told that an original was left in the staging folder, and the pack's source files appear missing from the pack folder.
+**Fix:** Return the failed restore pairs (or collect them into the error string) so the caller can report exactly which originals remain under `original_quixel_files`; e.g., `fn restore_moved_originals(moved: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, PathBuf)>` and append a message naming them to the returned error.
+
+### IN-09: Empty `original_quixel_files` directory is left behind on a mid-move cancel
+
+**File:** `app/src-tauri/src/services/decal_conversion.rs:784-804`
+**Issue:** `create_dir_all(originals_dir)` runs at `:786` before `move_originals_with`, whose first cancel check (`:718-721`) can immediately abort. A cancel arriving in that window restores all files (none moved) but leaves the newly created empty `original_quixel_files` directory. The existing cancel tests pre-create the directory (`:2768-2771`) or cancel before `create_dir_all` (`cancel_after_finalize_...`), so they do not catch it. Harmless to conversion, but it mutates the user's pack folder on a cancelled run.
+**Fix:** After restoring on cancellation/rollback in `complete_after_finalize_with`, attempt `let _ = fs::remove_dir(originals_dir);` (it only removes the directory when empty), or create the directory lazily inside the first successful move.
+
+### IN-10: A panic inside conversion leaks the active path and folder entries in the global registry
+
+**File:** `app/src-tauri/src/commands/decal_conversion.rs:109-141`
+**Issue:** `convert_decal_pack` calls `finish_conversion` only after `convert_pack_with_cancel` returns (`:137-139`). A panic while converting (e.g., inside an image decoder or an arithmetic/indexing path) unwinds past that call and leaves `active[json_path]` and `active_folders[folder_key]` in the process-global `OnceLock<Mutex<DecalCancelRegistry>>` forever. Every later conversion of that pack errors with `decal pack: conversion already running for <path>` (or `in <folder>`), and only an app restart clears it. The registry lock itself is not held during conversion, so it is not poisoned; the entries are simply never removed.
+**Fix:** Make cleanup unwind-safe with a guard whose `Drop` calls `finish_conversion`:
 ```rust
-let key = name.to_lowercase();
-if !destination_names.insert(key) {
-    return Err(format!("decal pack: duplicate original basename {name}"));
+struct ActiveConversionGuard<'a> {
+    registry: &'static Mutex<DecalCancelRegistry>,
+    json_path: String,
+    flag: Arc<AtomicBool>,
+}
+impl Drop for ActiveConversionGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut registry) = self.registry.lock() {
+            finish_conversion(&mut registry, &self.json_path, &self.flag);
+        }
+    }
 }
 ```
+Construct it right after `begin_conversion` succeeds in `convert_decal_pack` and remove the manual `finish_conversion` call.
 
 ---
 
-_Reviewed: 2026-12-15T13:55:41Z_
+_Reviewed: 2026-12-15T15:59:06Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
