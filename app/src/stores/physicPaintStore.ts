@@ -60,7 +60,7 @@ import {
 } from '../efx-paint/compositor/efxPaintBackgroundResolution';
 import { backgroundParticipates, participatingPaintTracks } from '../efx-paint/compositor/efxPaintHideSolo';
 import type { EfxPaintDocument } from '../efx-paint/document/efxPaintDocument';
-import type { MceImageRef } from '../types/project';
+import type { MceImageRef, MceLibraryImageRef } from '../types/project';
 import {
   PHYSIC_PAINT_ROTO_RAIL_MOTIONS_EMPTY,
   parsePhysicPaintRotoRailMotions,
@@ -993,11 +993,14 @@ export async function hydrateReferenceSourceImages(
  * Production ports for the reference source hydration: library asset id →
  * efxasset:// URL → decoded bytes → reference registry. Mirrors
  * `hydrateBackgroundSourceImagesFromLibrary` (imageStore primary, picker list
- * fallback) but registers into `_referenceSourceImages`.
+ * fallback) but registers into `_referenceSourceImages`. 65-06 (D-15): the
+ * fallback also carries converted decal library refs whose absolute
+ * `source_path` is pushed after the imageStore lookup and before the fallback
+ * image path join.
  */
 export function hydrateReferenceSourceImagesFromLibrary(
   document: EfxPaintDocument,
-  fallback?: { images: readonly MceImageRef[]; projectDir: string },
+  fallback?: { images: readonly MceImageRef[]; projectDir: string; decalRefs?: readonly MceLibraryImageRef[] },
 ): Promise<BackgroundSourceHydrationResult> {
   return hydrateReferenceSourceImages(document, {
     resolveAssetUrls: (ref) => {
@@ -1005,6 +1008,8 @@ export function hydrateReferenceSourceImagesFromLibrary(
       const image = imageStore.getById(ref);
       if (image) urls.push(assetUrl(image.project_path));
       if (fallback) {
+        const decalRef = fallback.decalRefs?.find((candidate) => candidate.id === ref);
+        if (decalRef) urls.push(assetUrl(decalRef.source_path));
         const pickerImage = fallback.images.find((candidate) => candidate.id === ref);
         if (pickerImage) urls.push(assetUrl(`${fallback.projectDir}/${pickerImage.relative_path}`));
       }
