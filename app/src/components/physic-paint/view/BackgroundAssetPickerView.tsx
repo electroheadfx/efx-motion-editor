@@ -34,6 +34,22 @@ export type BackgroundAssetPickerStatus =
 
 export type BackgroundAssetPickerKind = 'image' | 'audio' | 'reference';
 
+/**
+ * 65-03 (D-16): audio and reference galleries are single-select — a second
+ * pick replaces the selection and tapping the selected tile clears it.
+ */
+export function isSingleSelectKind(kind: BackgroundAssetPickerKind): boolean {
+  return kind === 'audio' || kind === 'reference';
+}
+
+/**
+ * 65-03 (D-01/PROJ-01): a Megascans decal pack is a `.json` file; the suffix
+ * check is case-insensitive so `.JSON` / `.Json` route to the converter too.
+ */
+export function isDecalPackJsonPath(path: string): boolean {
+  return path.toLowerCase().endsWith('.json');
+}
+
 export interface BackgroundAssetPickerPorts {
   /** Bridge consumer port: request { images, projectDir } from the main webview. */
   requestLibrary: () => Promise<PhysicPaintImageLibraryResult>;
@@ -98,6 +114,10 @@ export function useBackgroundAssetPickerController(
 
   const openPicker = async () => {
     open.value = true;
+    // 65-03 (D-16): every open starts from a clean slate — a previous
+    // selection, status or decal listing never survives a reopen.
+    selectedIds.value = [];
+    decalRefs.value = [];
     status.value = { kind: 'loading' };
     const result = await ports.requestLibrary();
     // Closed while the request was in flight — never populate a closed picker.
@@ -124,7 +144,7 @@ export function useBackgroundAssetPickerController(
     // accumulates the way the image multi-select does.
     // 65-06 D-16: the reference gallery is SINGLE-select too (over images and
     // decal refs alike) — one reference source per document.
-    if (kind === 'audio' || kind === 'reference') {
+    if (isSingleSelectKind(kind)) {
       selectedIds.value = current.length === 1 && current[0] === imageId ? [] : [imageId];
       return;
     }
@@ -155,9 +175,8 @@ export function useBackgroundAssetPickerController(
           // selection — .json decal packs convert through importDecalPacks,
           // the rest stay on the image import path; then refresh both listings
           // and auto-select the first converted Diffuse.
-          const lowered = paths.map((path) => path.toLowerCase());
-          const jsonPaths = paths.filter((_, index) => lowered[index].endsWith('.json'));
-          const imagePaths = paths.filter((_, index) => !lowered[index].endsWith('.json'));
+          const jsonPaths = paths.filter((path) => isDecalPackJsonPath(path));
+          const imagePaths = paths.filter((path) => !isDecalPackJsonPath(path));
           let decalIds: string[] = [];
           if (jsonPaths.length > 0) {
             if (!ports.importDecalPacks) {
