@@ -2089,7 +2089,7 @@ describe('65-03 reference conversion progress and cancel wiring (Task 2 RED)', (
   it('wires subscribeConversionProgress and cancelDecalImport ONLY on the referencePicker controller', () => {
     requireMarkers(
       studio,
-      ["import { cancelDecalConversion, subscribeDecalConversionProgress } from '../../lib/decalConversion';"],
+      ["import { cancelDecalConversion, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';"],
       'studio decalConversion import',
     );
     requireMarkers(

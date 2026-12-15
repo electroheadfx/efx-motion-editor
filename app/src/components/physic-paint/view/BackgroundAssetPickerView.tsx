@@ -88,6 +88,12 @@ export interface BackgroundAssetPickerPorts {
    * active json paths.
    */
   cancelDecalImport?: (paths: readonly string[]) => Promise<void>;
+  /**
+   * 65-14 (gap T03.4 / CR-06): register the json paths of the batch about to
+   * convert before the picker enters converting, so a cancel can only land on
+   * a path already registered in the Rust cancel registry.
+   */
+  beginDecalConversionBatch?: (paths: readonly string[]) => Promise<void>;
 }
 
 interface ConversionRun {
@@ -255,6 +261,11 @@ export function useBackgroundAssetPickerController(
               status.value = { kind: 'error', message: 'Decal import is unavailable' };
               return;
             }
+            // 65-14 (gap T03.4 / CR-06): register the batch of json paths in the
+            // Rust cancel registry before the picker enters converting, so a
+            // cancel can only land on paths of the current batch. A rejected
+            // registration falls into the outer catch and shows the error.
+            await ports.beginDecalConversionBatch?.(jsonPaths);
             // 65-03 (D-02/D-04/D-05): the conversion shows inline progress
             // driven only by valid payloads for the active json paths in
             // non-decreasing order; a cancel flags the run so its late

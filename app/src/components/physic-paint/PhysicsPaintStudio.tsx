@@ -235,7 +235,7 @@ import { getPlayScriptDialogDefaults, setPlayScriptDialogDefaults } from '../../
 import type { PlayScriptDialogDefaults } from '../../lib/playScriptDialogDefaults';
 import { efxPaintDocumentAudioStore } from './audio/efxPaintDocumentAudioStore';
 import { encodeSourceBytesForDocumentSync, requestImageImport, requestImageLibrary, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
-import { cancelDecalConversion, subscribeDecalConversionProgress } from '../../lib/decalConversion';
+import { cancelDecalConversion, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';
 import { sortImagesByOriginalFilename } from '../../efx-paint/utils/naturalFilenameSort';
 import { imageStore } from '../../stores/imageStore';
 import { open as openNativeImageDialog } from '@tauri-apps/plugin-dialog';
@@ -12285,6 +12285,13 @@ export function PhysicsPaintStudio() {
       if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\n'));
       if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);
       return { decalIds: decalRefs.map((ref) => ref.id) };
+    },
+    // 65-14 (gap T03.4 / CR-06): register the batch of json paths in the Rust
+    // cancel registry before the picker enters converting; a non-ok result
+    // throws so the picker shows the error and never starts converting.
+    beginDecalConversionBatch: async (paths: readonly string[]) => {
+      const result = await registerDecalConversionBatch(paths);
+      if (!result.ok) throw new Error(result.error);
     },
     refreshLibrary: async () => {
       const result = await requestImageLibrary();
