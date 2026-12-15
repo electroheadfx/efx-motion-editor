@@ -10189,6 +10189,33 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   line-height: 1.4;
 }
 
+.physics-paint-background-picker-progress {
+  margin-bottom: 12px;
+}
+
+.physics-paint-background-picker-progress-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.physics-paint-background-picker-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-accent, #2d5be3);
+  transition: width 160ms ease;
+}
+
+.physics-paint-background-picker-progress-text {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-dim, #8a9199);
+  font-variant-numeric: tabular-nums;
+}
+
 .physics-paint-background-picker-empty {
   display: flex;
   align-items: center;

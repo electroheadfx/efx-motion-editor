@@ -1128,6 +1128,7 @@ describe('BackgroundAssetPickerView reference conversion progress and cancel (65
       'aria-valuemax={100}',
       'aria-valuenow={props.status.percent}',
       'style={{ width: `${props.status.percent}%` }}',
+      'physics-paint-background-picker-progress-track',
       'onClick={props.onCancel}',
     ];
     const missing = required.filter((needle) => !code.includes(needle));
@@ -1136,6 +1137,33 @@ describe('BackgroundAssetPickerView reference conversion progress and cancel (65
     }
     if (code.includes("if (props.status.kind === 'converting') return")) {
       throw new Error('view source returns early for converting status');
+    }
+    const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), '../physicsPaintStudio.css');
+    const css = readFileSync(cssPath, 'utf8');
+    const selectors = [
+      '.physics-paint-background-picker-progress {',
+      '.physics-paint-background-picker-progress-track {',
+      '.physics-paint-background-picker-progress-fill {',
+      '.physics-paint-background-picker-progress-text {',
+    ];
+    const missingCss = selectors.filter((needle) => !css.includes(needle));
+    if (missingCss.length > 0) {
+      throw new Error(`picker CSS missing progress selectors: ${missingCss.join(' | ')}`);
+    }
+    const ruleBody = (selector: string) => {
+      const start = css.indexOf(selector);
+      if (start < 0) return '';
+      const open = css.indexOf('{', start);
+      const close = css.indexOf('}', open);
+      return open < 0 || close < 0 ? '' : css.slice(open + 1, close);
+    };
+    const trackRule = ruleBody('.physics-paint-background-picker-progress-track {');
+    const fillRule = ruleBody('.physics-paint-background-picker-progress-fill {');
+    if (!/height\s*:/.test(trackRule)) {
+      throw new Error('picker CSS progress-track rule missing a height declaration');
+    }
+    if (!fillRule.includes('var(--color-accent, #2d5be3)')) {
+      throw new Error('picker CSS progress-fill rule missing the accent token background');
     }
   });
 

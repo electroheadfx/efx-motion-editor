@@ -552,10 +552,12 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
             aria-valuemax={100}
             aria-valuenow={props.status.percent}
           >
-            <div
-              class="physics-paint-background-picker-progress-fill"
-              style={{ width: `${props.status.percent}%` }}
-            />
+            <div class="physics-paint-background-picker-progress-track">
+              <div
+                class="physics-paint-background-picker-progress-fill"
+                style={{ width: `${props.status.percent}%` }}
+              />
+            </div>
             <span class="physics-paint-background-picker-progress-text">
               {`Converting decal pack… ${props.status.percent}%`}
             </span>
