@@ -126,6 +126,7 @@ import { encodeSourceBytesForDocumentSync,
   PHYSIC_PAINT_AUDIO_OWNERSHIP_EVENT,
   PHYSIC_PAINT_AUDIO_PLAYBACK_STATE_EVENT,
   PHYSIC_PAINT_EFX_PAINT_DOCUMENT_EVENT,
+  PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT,
   PHYSIC_PAINT_LAUNCH_EVENT,
   publishPhysicPaintAudioPlaybackState,
   resetPhysicPaintDocumentSyncFrameState,
@@ -9845,48 +9846,97 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(clearDecalConversionCancelsMock).toHaveBeenCalledWith(paths);
   });
 
-  it('REQUEST IMPORT TIMEOUT: decal arms no timer and resolves from its result; image arms 15000 ms, times out and clears the timer', async () => {
+  it('REQUEST IMPORT TIMEOUT: decal arms a 60 000 ms progress watchdog reset only by valid requested-path progress; image keeps 15 000 ms', async () => {
     const emitTo = vi.fn(async (..._args: unknown[]) => undefined);
-    let handler: ((event: { payload: unknown }) => void) | undefined;
-    const unlisten = vi.fn();
-    vi.doMock('@tauri-apps/api/event', () => ({
-      emitTo,
-      listen: vi.fn(async (_event: string, cb: (event: { payload: unknown }) => void) => {
-        handler = cb;
-        return unlisten;
-      }),
-    }));
+    const handlers = new Map<string, (event: { payload: unknown }) => void>();
+    const unlisteners: ReturnType<typeof vi.fn>[] = [];
+    const listen = vi.fn(async (eventName: string, cb: (event: { payload: unknown }) => void) => {
+      handlers.set(eventName, cb);
+      const unlisten = vi.fn();
+      unlisteners.push(unlisten);
+      return unlisten;
+    });
+    vi.doMock('@tauri-apps/api/event', () => ({ emitTo, listen }));
+    let nextTimerId = 1000;
     const setTimeoutSpy = vi.fn(
-      (..._args: unknown[]) => 4242 as unknown as ReturnType<typeof setTimeout>,
+      (..._args: unknown[]) => (nextTimerId += 1) as unknown as ReturnType<typeof setTimeout>,
     );
     const clearTimeoutSpy = vi.fn();
     vi.stubGlobal('window', { setTimeout: setTimeoutSpy, clearTimeout: clearTimeoutSpy });
     try {
-      const decalPending = requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal');
+      const decalPaths = ['/tmp/decal-pack/xflqebws.json'];
+      const decalPending = requestImageImport(decalPaths, 'decal');
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(1); });
-      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      // A decal request listens twice — result + progress — and arms one 60 000 ms watchdog.
+      expect(listen).toHaveBeenCalledTimes(2);
+      expect(listen.mock.calls.map(([eventName]) => eventName)).toEqual([
+        PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT,
+        'decal-conversion-progress',
+      ]);
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(setTimeoutSpy.mock.calls[0][1]).toBe(60_000);
+      const firstWatchdogId = 1001;
+      expect(clearTimeoutSpy).not.toHaveBeenCalled();
       const decalPayload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string };
       expect(decalPayload.kind).toBe('decal');
-      handler?.({
+      const progressHandler = handlers.get('decal-conversion-progress')!;
+      const resultHandler = handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)!;
+
+      // An invalid payload and a valid progress event for a foreign path leave the watchdog alone.
+      progressHandler({ payload: { jsonPath: decalPaths[0], percent: 200 } });
+      progressHandler({ payload: { jsonPath: '/tmp/decal-pack/other.json', percent: 50 } });
+      expect(clearTimeoutSpy).not.toHaveBeenCalled();
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+
+      // Valid progress for the requested path clears the current timer and re-arms it.
+      progressHandler({ payload: { jsonPath: decalPaths[0], percent: 25 } });
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(firstWatchdogId);
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(2);
+      expect(setTimeoutSpy.mock.calls[1][1]).toBe(60_000);
+      const latestWatchdogId = 1002;
+
+      // A matching result resolves ok true; finally clears the latest watchdog and both unlistens.
+      resultHandler({
         payload: { operationId: decalPayload.operationId, ok: true, images: [], errors: [], decalRefs: [decalRef] },
       });
       const decalResult = await decalPending;
       expect(decalResult.ok).toBe(true);
       expect(decalResult.decalRefs).toEqual([decalRef]);
-      expect(setTimeoutSpy).not.toHaveBeenCalled();
-      expect(unlisten).toHaveBeenCalledTimes(1);
+      expect(clearTimeoutSpy).toHaveBeenLastCalledWith(latestWatchdogId);
+      expect(unlisteners).toHaveLength(2);
+      expect(unlisteners[0]).toHaveBeenCalledTimes(1);
+      expect(unlisteners[1]).toHaveBeenCalledTimes(1);
 
-      const imagePending = requestImageImport(['/tmp/shot.png']);
+      // A second decal request whose watchdog fires resolves the named timeout and cleans up.
+      const timedOutPending = requestImageImport(decalPaths, 'decal');
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(2); });
-      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
-      expect(setTimeoutSpy.mock.calls[0][1]).toBe(15_000);
-      const fireTimeout = setTimeoutSpy.mock.calls[0][0] as () => void;
-      fireTimeout();
+      const timedOutPayload = emitTo.mock.calls[1][2] as { operationId: string };
+      const timedOutTimerCall = setTimeoutSpy.mock.calls[setTimeoutSpy.mock.calls.length - 1];
+      expect(timedOutTimerCall[1]).toBe(60_000);
+      (timedOutTimerCall[0] as () => void)();
+      const timedOutResult = await timedOutPending;
+      expect(timedOutResult).toMatchObject({
+        operationId: timedOutPayload.operationId,
+        ok: false,
+        error: 'Decal conversion timed out',
+      });
+      expect(clearTimeoutSpy).toHaveBeenLastCalledWith(1003);
+      expect(unlisteners[2]).toHaveBeenCalledTimes(1);
+      expect(unlisteners[3]).toHaveBeenCalledTimes(1);
+
+      // Image requests keep the fixed 15 000 ms timeout and register no progress listener.
+      const listenCallsBeforeImage = listen.mock.calls.length;
+      const imagePending = requestImageImport(['/tmp/shot.png']);
+      await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(3); });
+      expect(listen.mock.calls.length - listenCallsBeforeImage).toBe(1);
+      const imageTimerCall = setTimeoutSpy.mock.calls[setTimeoutSpy.mock.calls.length - 1];
+      expect(imageTimerCall[1]).toBe(15_000);
+      (imageTimerCall[0] as () => void)();
       const imageResult = await imagePending;
       expect(imageResult.ok).toBe(false);
       expect(imageResult.error).toBe('Image import request timed out');
-      expect(clearTimeoutSpy).toHaveBeenCalledWith(4242);
-      expect(unlisten).toHaveBeenCalledTimes(2);
+      expect(unlisteners[4]).toHaveBeenCalledTimes(1);
     } finally {
       vi.doUnmock('@tauri-apps/api/event');
       vi.unstubAllGlobals();
@@ -9895,15 +9945,12 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
 
   it('REQUEST IMPORT: requestImageImport forwards kind decal and defaults to image', async () => {
     const emitTo = vi.fn(async (..._args: unknown[]) => undefined);
-    let handler: ((event: { payload: unknown }) => void) | undefined;
-    const unlisten = vi.fn();
-    vi.doMock('@tauri-apps/api/event', () => ({
-      emitTo,
-      listen: vi.fn(async (_event: string, cb: (event: { payload: unknown }) => void) => {
-        handler = cb;
-        return unlisten;
-      }),
-    }));
+    const handlers = new Map<string, (event: { payload: unknown }) => void>();
+    const listen = vi.fn(async (eventName: string, cb: (event: { payload: unknown }) => void) => {
+      handlers.set(eventName, cb);
+      return vi.fn();
+    });
+    vi.doMock('@tauri-apps/api/event', () => ({ emitTo, listen }));
     vi.stubGlobal('window', { setTimeout, clearTimeout });
     try {
       const pending = requestImageImport(['/tmp/decal-pack/xflqebws.json'], 'decal');
@@ -9913,7 +9960,7 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       const payload = emitTo.mock.calls[0][2] as { operationId: string; kind?: string; paths: string[] };
       expect(payload.kind).toBe('decal');
       expect(payload.paths).toEqual(['/tmp/decal-pack/xflqebws.json']);
-      handler?.({ payload: { operationId: payload.operationId, ok: true, images: [], errors: [], decalRefs: [decalRef] } });
+      handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)?.({ payload: { operationId: payload.operationId, ok: true, images: [], errors: [], decalRefs: [decalRef] } });
       const result = await pending;
       expect(result.ok).toBe(true);
       expect(result.decalRefs).toEqual([decalRef]);
@@ -9922,7 +9969,7 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       await vi.waitFor(() => { expect(emitTo).toHaveBeenCalledTimes(2); });
       const imagePayload = emitTo.mock.calls[1][2] as { operationId: string; kind?: string };
       expect(imagePayload.kind).toBe('image');
-      handler?.({ payload: { operationId: imagePayload.operationId, ok: true, images: [], errors: [] } });
+      handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)?.({ payload: { operationId: imagePayload.operationId, ok: true, images: [], errors: [] } });
       await pendingImage;
     } finally {
       vi.doUnmock('@tauri-apps/api/event');
