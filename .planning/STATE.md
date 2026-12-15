@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-04-PLAN.md
-last_updated: "2026-12-15T12:46:17.106Z"
+stopped_at: Completed 65-08-PLAN.md
+last_updated: "2026-12-15T13:19:42.054Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 29863dcaa96c6b5e9e9234252884cd31f202e492
+state_head: 2d613d2bc34a2cc5ca17349ea6ef1308c07ec088
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 10
-  completed_plans: 7
+  completed_plans: 8
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 ## Current Position
 
-Phase: 65 (Reference Source Import & Megascans Decal Conversion) — READY TO EXECUTE
-Plan: 7 of 7
+Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
+Plan: 9 of 10
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -182,6 +182,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P06 | 9min | 3 tasks | 9 files |
 | Phase 65 P03 | 8min | 3 tasks | 4 files |
 | Phase 65 P04 | 8min | 2 tasks | 8 files |
+| Phase 65 P08 | 7min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -628,6 +629,8 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Missing decal state is pinned as existing behavior: decode null yields one decode-failed missing entry with empty registered and null verdict; unknown ref yields asset-not-found with no decode call; a manifest decal ref resolves exactly one declared source_path URL (PROJ-11, D-15).
 - [Phase 65]: readNonEmptyString in mceDecalSets now rejects whitespace-only id/name/color_space while returning valid strings verbatim (Rule 2 auto-fix); negative matrix adds companion roles roughness/cavity, bare-filename paths and blank strings (D-13, T-65-16).
 - [Phase 65]: Disk-reference reopen pin asserts byte-equal decal_sets manifest paths, no image bytes, manifest-alone reopen resolution through resolveReferenceSourceAssetUrls([assetUrl(diffuse)]), updateProjectPaths no-rewrite, plus Rust serde absent-key default, omitted-empty key and byte-equal round-trip (D-10, D-13, PROJ-11).
+- [Phase 65]: StagedOutput.backup_path backs a pre-existing output up to a hidden uuid .bak sibling; cleanup_staged restores backups byte-for-byte and removes only outputs this run renamed, and commit_staged deletes backups only after the originals move succeeds.
+- [Phase 65]: preflight_originals_move fails closed on duplicate destination basenames before any write; move_file refuses existing destinations and move_originals restores already-moved originals in reverse on failure.
 
 ### Pending Todos
 
@@ -733,8 +736,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T11:51:00.750Z
-Stopped at: Completed 65-04-PLAN.md
+Last session: 2026-12-15T13:19:41.714Z
+Stopped at: Completed 65-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
