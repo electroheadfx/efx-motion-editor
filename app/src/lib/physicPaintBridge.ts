@@ -3232,7 +3232,13 @@ export async function installPhysicPaintImageImportListener(): Promise<() => voi
   const emitResult = async (result: PhysicPaintImageImportResult, source?: Pick<Window, 'postMessage'> | null) => {
     if (isTauriRuntime()) {
       const eventApi = await import('@tauri-apps/api/event');
-      await eventApi.emitTo?.(PHYSIC_PAINT_WINDOW_LABEL, PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT, result);
+      // 65-13 (WR-08, T-65-43): a rejected emit must never throw out of the
+      // request handler or skip the window fallbacks below.
+      try {
+        await eventApi.emitTo?.(PHYSIC_PAINT_WINDOW_LABEL, PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT, result);
+      } catch (error) {
+        console.error('Failed to emit physic-paint image import result to main', error);
+      }
     }
     if (typeof window !== 'undefined') {
       const message = { type: PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT, payload: result };
