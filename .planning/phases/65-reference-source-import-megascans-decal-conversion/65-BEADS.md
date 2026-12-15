@@ -6,7 +6,7 @@ closed: 0
 blocking_open: 32
 diverged: 32
 generated_from: "bd list --parent efx-motion-editor-8iq --all --json -n 0"
-generated_at: 2026-12-15T17:35:34Z
+generated_at: 2026-12-15T17:51:56Z
 ---
 
 # BEADS.md: 65-reference-source-import-megascans-decal-conversion
