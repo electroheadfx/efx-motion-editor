@@ -1955,6 +1955,22 @@ describe('65-06 reference picker decal wiring (D-01/D-03/D-12/D-14/D-15/D-16/D-1
       'referencePicker view model',
     );
   });
+
+  it('wires beginDecalConversionBatch to registerDecalConversionBatch and throws a non-ok registration', () => {
+    requireReferenceMarkers(
+      referencePickerBlock,
+      [
+        'beginDecalConversionBatch: async (paths: readonly string[]) => {',
+        'await registerDecalConversionBatch(paths)',
+        'if (!result.ok) throw new Error(result.error);',
+      ],
+      'referencePicker',
+    );
+    const decalImportLine = studio
+      .split('\n')
+      .find((line) => line.includes("from '../../lib/decalConversion'")) ?? '';
+    requireReferenceMarkers(decalImportLine, ['registerDecalConversionBatch'], 'decalConversion import');
+  });
 });
 
 describe('65-03 reference picker hardening source contract (D-01, D-08, D-15, D-16)', () => {

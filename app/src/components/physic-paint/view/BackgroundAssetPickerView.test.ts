@@ -822,6 +822,7 @@ type ConversionPickerController = {
 type ConversionPickerPorts = ReferencePickerPorts & {
   subscribeConversionProgress?: (listener: (progress: { jsonPath: string; percent: number }) => void) => () => void;
   cancelDecalImport?: (paths: readonly string[]) => Promise<void>;
+  beginDecalConversionBatch?: (paths: readonly string[]) => Promise<void>;
 };
 
 function conversionPorts(
@@ -1317,6 +1318,70 @@ describe('BackgroundAssetPickerView reference conversion progress and cancel (65
     expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
     resolveSecondImport();
     await secondImport;
+    expect(controller.importing.value).toBe(false);
+  });
+
+  it('(c14) awaits beginDecalConversionBatch with the json paths before converting and calling importDecalPacks', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    let resolveRegistration: () => void = () => undefined;
+    const beginDecalConversionBatch = vi.fn(
+      () => new Promise<void>((resolve) => {
+        resolveRegistration = resolve;
+      }),
+    );
+    const importDecalPacks = vi.fn(async () => ({ decalIds: ['decal-ground02'] }));
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const controller = renderConversionPicker(
+      conversionPorts([], {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json', '/images/shot_1.png']),
+        beginDecalConversionBatch,
+        importDecalPacks,
+        refreshDecalLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    const importing = controller.importImages();
+    await flushUntil(() => beginDecalConversionBatch.mock.calls.length > 0);
+    expect(beginDecalConversionBatch).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((beginDecalConversionBatch.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/packs/Ground02.json']),
+    );
+    expect(statusOf(controller).kind).not.toBe('converting');
+    expect(controller.converting?.value).toBe(false);
+    expect(importDecalPacks).toHaveBeenCalledTimes(0);
+    resolveRegistration();
+    await flushUntil(() => statusOf(controller).kind === 'converting');
+    expect(statusOf(controller).kind).toBe('converting');
+    expect(controller.converting?.value).toBe(true);
+    expect(importDecalPacks).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importDecalPacks.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/packs/Ground02.json']),
+    );
+    await importing;
+  });
+
+  it('(c15) a rejected beginDecalConversionBatch falls into the outer catch and shows the error status', async () => {
+    const beginDecalConversionBatch = vi.fn(async () => {
+      throw new Error('decal pack: conversion already running in /packs');
+    });
+    const importDecalPacks = vi.fn(async () => ({ decalIds: [] }));
+    const controller = renderConversionPicker(
+      conversionPorts([], {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json']),
+        beginDecalConversionBatch,
+        importDecalPacks,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    const status = statusOf(controller);
+    expect(status.kind).toBe('error');
+    expect(status.message).toContain('conversion already running');
+    expect(beginDecalConversionBatch).toHaveBeenCalledTimes(1);
+    expect(importDecalPacks).toHaveBeenCalledTimes(0);
+    expect(controller.converting?.value).toBe(false);
     expect(controller.importing.value).toBe(false);
   });
 });
