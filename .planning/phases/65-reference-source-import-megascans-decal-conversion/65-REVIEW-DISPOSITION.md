@@ -3,10 +3,6 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
-  - id: WR-18
-    severity: warning
-    disposition: open
-    title: "Second batch-scoped cancel overwrites another live batch's pending cancel for the same path"
   - id: WR-19
     severity: warning
     disposition: open
@@ -19,6 +15,10 @@ findings:
     severity: info
     disposition: open
     title: "A panic inside conversion leaks the active path and folder entries in the global registry"
+  - id: WR-18
+    severity: warning
+    disposition: open
+    title: "Second batch-scoped cancel overwrites another live batch's pending cancel for the same path"
   - id: WR-14
     severity: warning
     disposition: open
@@ -165,17 +165,17 @@ findings:
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
 open: 40
 total: 40
-recorded: 2026-12-15T17:41:24.937Z
+recorded: 2026-12-15T18:01:33.604Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-18 | warning | open | - |
 | WR-19 | warning | open | - |
 | IN-13 | info | open | - |
 | IN-10 | info | open | - |
+| WR-18 | warning | open | - (not in the current review) |
 | WR-14 | warning | open | - (not in the current review) |
 | WR-15 | warning | open | - (not in the current review) |
 | WR-16 | warning | open | - (not in the current review) |
