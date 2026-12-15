@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
-status: executing
-stopped_at: Completed 65-10-PLAN.md
-last_updated: "2026-12-15T13:30:52.515Z"
+status: verifying
+stopped_at: Completed 65-09-PLAN.md
+last_updated: "2026-12-15T13:38:36.816Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: bb41a06b019825d8d8884f3aef6bf794ed1e4054
+state_head: a291cd09abb40c8ab59c44c2f9c31d610cefc8dc
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
 Plan: 10 of 10
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-15 — Phase 65 execution started
 
 
@@ -184,6 +184,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P04 | 8min | 2 tasks | 8 files |
 | Phase 65 P08 | 7min | 2 tasks | 1 files |
 | Phase 65 P10 | 6min | 2 tasks | 7 files |
+| Phase 65 P09 | 3min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -637,6 +638,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: clear_decal_conversion_cancels(paths: Vec<String>) registered immediately after cancel_decal_conversion; TS clearDecalConversionCancels invokes with a copied [...paths] array.
 - [Phase 65]: Bridge importDecals breaks the loop on DECAL_CONVERSION_CANCELLED_ERROR without an error entry and awaits clearDecalConversionCancels(paths) in finally (failures ignored); non-cancel failures keep the path-prefixed error and continue.
 - [Phase 65]: requestImageImport arms its 15 s timeout only when timeoutMs > 0 (kind decal = 0) so decal requests resolve from their result event while image requests keep the 15 000 ms deadline and cleanup.
+- [Phase 65]: The conversion run lives in useRef<ConversionRun | null> with jsonPaths/cancelled/subscribed/unsubscribe/conversionInFlight and stays referenced through the post-conversion refresh window until importImages finally clears it.
+- [Phase 65]: cancel() marks the run cancelled, stops the subscription, calls cancelDecalImport only while conversionInFlight is true, clears selection, sets idle and importing false, increments importAttemptRef and keeps the picker open.
+- [Phase 65]: importImages captures importAttemptRef.current and only clears importing in the outer finally when the token still matches; cancelled checks after every reference await discard late refresh, auto-select and error state.
+- [Phase 65]: Picker tests emulate Preact hook state across re-renders with a vi.hoisted hook-slot store backing useSignal/useComputed/useRef mocks, plus rows c11-c13 and the c9 CSS rule assertions.
 
 ### Pending Todos
 
@@ -742,8 +747,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T13:30:52.163Z
-Stopped at: Completed 65-10-PLAN.md
+Last session: 2026-12-15T13:38:36.460Z
+Stopped at: Completed 65-09-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
