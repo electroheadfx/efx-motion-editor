@@ -4,21 +4,21 @@ epic: efx-motion-editor-8iq
 open: 22
 closed: 0
 blocking_open: 22
-diverged: 16
+diverged: 22
 generated_from: "bd list --parent efx-motion-editor-8iq --all --json -n 0"
-generated_at: 2026-12-15T13:07:11Z
+generated_at: 2026-12-15T13:40:13Z
 ---
 
 # BEADS.md: 65-reference-source-import-megascans-decal-conversion
 
 | Issue | Title | Status | Task Status | Plan Task | Blocked By |
 |-------|-------|--------|-------------|-----------|------------|
-| efx-motion-editor-8iq.22 | 65-10.2 Bridge loop break, batch cancel clear and kind-aware request timeout | open | incomplete | 65-10 | efx-motion-editor-8iq.21 |
-| efx-motion-editor-8iq.21 | 65-10.1 Rust pending-cancel registry and clear command for queued decal packs | open | incomplete | 65-10 | efx-motion-editor-8iq.18, efx-motion-editor-8iq.4, efx-motion-editor-8iq.11 |
-| efx-motion-editor-8iq.20 | 65-09.2 Progressbar track, fill and text styled in picker CSS | open | incomplete | 65-09 | efx-motion-editor-8iq.19 |
-| efx-motion-editor-8iq.19 | 65-09.1 Render-stable conversion run with cancel across the refresh window | open | incomplete | 65-09 | efx-motion-editor-8iq.7 |
-| efx-motion-editor-8iq.18 | 65-08.2 Originals preflight duplicate-basename guard and non-destructive move | open | incomplete | 65-08 | efx-motion-editor-8iq.17 |
-| efx-motion-editor-8iq.17 | 65-08.1 Staging rollback preserves pre-existing outputs across re-conversion failure or cancel | open | incomplete | 65-08 | efx-motion-editor-8iq.4 |
+| efx-motion-editor-8iq.22 | 65-10.2 Bridge loop break, batch cancel clear and kind-aware request timeout | open | done | 65-10 | efx-motion-editor-8iq.21 |
+| efx-motion-editor-8iq.21 | 65-10.1 Rust pending-cancel registry and clear command for queued decal packs | open | done | 65-10 | efx-motion-editor-8iq.18, efx-motion-editor-8iq.4, efx-motion-editor-8iq.11 |
+| efx-motion-editor-8iq.20 | 65-09.2 Progressbar track, fill and text styled in picker CSS | open | done | 65-09 | efx-motion-editor-8iq.19 |
+| efx-motion-editor-8iq.19 | 65-09.1 Render-stable conversion run with cancel across the refresh window | open | done | 65-09 | efx-motion-editor-8iq.7 |
+| efx-motion-editor-8iq.18 | 65-08.2 Originals preflight duplicate-basename guard and non-destructive move | open | done | 65-08 | efx-motion-editor-8iq.17 |
+| efx-motion-editor-8iq.17 | 65-08.1 Staging rollback preserves pre-existing outputs across re-conversion failure or cancel | open | done | 65-08 | efx-motion-editor-8iq.4 |
 | efx-motion-editor-8iq.16 | 65-07.2 Fail-closed decal-set reader and dual-language field contract pins | open | done | 65-07 | efx-motion-editor-8iq.15 |
 | efx-motion-editor-8iq.15 | 65-07.1 decal_sets manifest key on MceProject in both languages and serde round-trip | open | done | 65-07 | efx-motion-editor-8iq.1 |
 | efx-motion-editor-8iq.14 | 65-06.3 Manifest decal_sets emit, hydrate and store mapper pair | open | done | 65-06 | efx-motion-editor-8iq.13 |

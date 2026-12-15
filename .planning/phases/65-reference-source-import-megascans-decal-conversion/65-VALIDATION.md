@@ -54,10 +54,16 @@ created: "2026-12-15"
 | 65-06-03 | 06 | 3 | PROJ-01, PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/stores/projectStore.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 | 65-07-01 | 07 | 2 | PROJ-02, PROJ-11 | — | N/A | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_sets && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 | 65-07-02 | 07 | 2 | PROJ-02, PROJ-11 | — | N/A | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/mceDecalSets.test.ts src/lib/mceFieldContract.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-08-01 | 08 | 3 | PROJ-02, PROJ-11 | T-65-29 | Backup-aware rollback restores pre-existing outputs; commit deletes backups | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-08-02 | 08 | 3 | PROJ-02, PROJ-11 | T-65-30 | Duplicate-basename fail-closed preflight; non-destructive originals move | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-09-01 | 09 | 5 | PROJ-01, PROJ-02 | T-65-31, T-65-32 | Render-stable run holder; refresh-window cancel; attempt-token isolation | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-09-02 | 09 | 5 | PROJ-02 | T-65-33 | Progressbar track, fill and text styled; track wrapper | unit | `test "$(grep -cE '^\.physics-paint-background-picker-progress(-track|-fill|-text)? \{' app/src/components/physic-paint/physicsPaintStudio.css)" -ge 4 && pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-10-01 | 10 | 4 | PROJ-02 | T-65-36 | Pending cancel consumed once; clear removes only pending, never active | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-10-02 | 10 | 4 | PROJ-01, PROJ-02 | T-65-34, T-65-35 | Bridge loop breaks on cancel; batch clear in finally; kind-aware timeout | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-All 16 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed).
+All 22 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed).
 
 ---
 
@@ -83,3 +89,11 @@ All phase behaviors have automated verification.
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 16/16 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
+
+## Validation Audit 2026-12-15
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
