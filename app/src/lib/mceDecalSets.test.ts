@@ -165,6 +165,36 @@ describe('readMceDecalSet (Phase 65 D-13/D-15 fail-closed reader)', () => {
     expectReaderRejects({...validSet(), maps}, 'albedo');
   });
 
+  it('rejects maps carrying an extra companion role key such as roughness or cavity', () => {
+    for (const key of ['roughness', 'cavity']) {
+      const maps = {
+        ...validMaps(),
+        [key]: {path: `${FOLDER}/xflqebws_4K_${key}.webp`, color_space: 'Linear'},
+      };
+      expectReaderRejects({...validSet(), maps}, key);
+    }
+  });
+
+  it('rejects blank (whitespace-only) id and name', () => {
+    expectReaderRejects({...validSet(), id: '   '}, 'id');
+    expectReaderRejects({...validSet(), name: '\t\n'}, 'name');
+  });
+
+  it('rejects a bare-filename path without a leading slash at every path position', () => {
+    expectReaderRejects({...validSet(), folder_path: 'xflqebws_4k'}, 'folder_path', 'xflqebws_4k');
+    expectReaderRejects(
+      {...validSet(), thumbnail_path: 'xflqebws_4K_Diffuse_thumb.webp'},
+      'thumbnail_path',
+      'xflqebws_4K_Diffuse_thumb.webp',
+    );
+    const bare = 'xflqebws_4K_Diffuse.webp';
+    expectReaderRejects(
+      {...validSet(), maps: {...validMaps(), diffuse: {path: bare, color_space: 'sRGB'}}},
+      'diffuse',
+      bare,
+    );
+  });
+
   it('rejects a map entry that is not a record', () => {
     const maps = {...validMaps(), diffuse: `${FOLDER}/xflqebws_4K_Diffuse.webp`};
     expectReaderRejects({...validSet(), maps}, 'diffuse');

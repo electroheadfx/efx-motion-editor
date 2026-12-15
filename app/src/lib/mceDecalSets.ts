@@ -51,7 +51,7 @@ function expectExactKeys(
 }
 
 function readNonEmptyString(value: unknown, key: string, label: string): string {
-  if (typeof value !== 'string' || value.length === 0) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
     throw new Error(`${label}: ${key} must be a non-empty string.`);
   }
   return value;

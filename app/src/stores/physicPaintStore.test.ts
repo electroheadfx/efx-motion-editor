@@ -11,7 +11,7 @@ import {
   parsePhysicPaintRotoPhysicalDocument,
 } from '../components/physic-paint/roto/physicsPaintRotoPhysicalModel';
 import * as physicPaintStoreModule from './physicPaintStore';
-import { physicPaintRotoPhysicalOperationLeaseVersion, physicPaintStore, physicPaintVersion, resolveContentToken, _setPhysicPaintMarkDirtyCallback, registerRotoAlphaCanvasFrame, hasRotoAlphaCanvasFrame, renderBlendedRotoInterpolationFrame, _setPhysicPaintCompositorSizeProvider, _setPhysicPaintPackageDirProvider, getFrameMediaVerdict, hasFrameMediaBytes, installFrameMediaBytes, registerBackgroundSourceImage, registerReferenceSourceImage, hydrateBackgroundSourceImages, hydrateReferenceSourceImages, hydrateReferenceSourceImagesFromLibrary, prefetchNeighborFrames } from './physicPaintStore';
+import { physicPaintRotoPhysicalOperationLeaseVersion, physicPaintStore, physicPaintVersion, resolveContentToken, _setPhysicPaintMarkDirtyCallback, registerRotoAlphaCanvasFrame, hasRotoAlphaCanvasFrame, renderBlendedRotoInterpolationFrame, _setPhysicPaintCompositorSizeProvider, _setPhysicPaintPackageDirProvider, getFrameMediaVerdict, hasFrameMediaBytes, installFrameMediaBytes, registerBackgroundSourceImage, registerReferenceSourceImage, hydrateBackgroundSourceImages, hydrateReferenceSourceImages, hydrateReferenceSourceImagesFromLibrary, prefetchNeighborFrames, resolveReferenceSourceAssetUrls } from './physicPaintStore';
 import { buildEfxPaintDocumentRevision } from '../efx-paint/document/efxPaintDocumentRevision';
 import { getDocument as getEfxPaintDocument, registerDocument, reset as resetEfxPaintStore, setBackgroundFallback, setActiveTrackId, setTrackVisible, setPhotoReferenceSource } from './efxPaintStore';
 import { imageStore } from './imageStore';
@@ -3326,6 +3326,66 @@ describe('physicPaintStore', () => {
           bytes: testWebpBytes(assetUrl(sourcePath)),
           clamped: false,
         });
+      });
+
+      it('MISSING DECAL FILE: a missing decal Diffuse decodes null -> one decode-failed entry, registered empty and null verdict', async () => {
+        imageStore.reset();
+        imageStore.loadFromLibraryDecalRefs([decalRef]);
+        registerDocument(flatDocument([]));
+        setPhotoReferenceSource(FLAT_LAYER, [decalRef.id]);
+
+        const requested: string[] = [];
+        const result = await hydrateReferenceSourceImages(getEfxPaintDocument(FLAT_LAYER)!, {
+          resolveAssetUrls: (ref) => resolveReferenceSourceAssetUrls(ref),
+          decodeBytes: async (url) => {
+            requested.push(url);
+            return url === assetUrl(sourcePath) ? null : testWebpBytes(url);
+          },
+          register: registerReferenceSourceImage,
+        });
+
+        expect(requested.length).toBe(1);
+        expect(requested[0]).toBe(assetUrl(sourcePath));
+        expect(result.registered.length).toBe(0);
+        expect(result.missing.length).toBe(1);
+        expect(result.missing[0]?.reason).toBe('decode-failed');
+        expect(result).toEqual({ registered: [], missing: [{ ref: decalRef.id, reason: 'decode-failed' }] });
+        expect(physicPaintStore.getReferenceSourceFrameVerdict(FLAT_LAYER, 0)).toBeNull();
+      });
+
+      it('ASSET NOT FOUND: a reference ref present in no source yields one asset-not-found entry and a null verdict', async () => {
+        imageStore.reset();
+        registerDocument(flatDocument([]));
+        setPhotoReferenceSource(FLAT_LAYER, ['unknown-ref']);
+        const decode = vi.fn(async () => testWebpBytes('never'));
+
+        const result = await hydrateReferenceSourceImages(getEfxPaintDocument(FLAT_LAYER)!, {
+          resolveAssetUrls: (ref) => resolveReferenceSourceAssetUrls(ref, {
+            images: [],
+            projectDir: '/projects/fallback',
+            decalRefs: [decalRef],
+          }),
+          decodeBytes: decode,
+          register: registerReferenceSourceImage,
+        });
+
+        expect(result.registered.length).toBe(0);
+        expect(result.missing.length).toBe(1);
+        expect(result.missing[0]?.reason).toBe('asset-not-found');
+        expect(result).toEqual({ registered: [], missing: [{ ref: 'unknown-ref', reason: 'asset-not-found' }] });
+        expect(decode).not.toHaveBeenCalled();
+        expect(physicPaintStore.getReferenceSourceFrameVerdict(FLAT_LAYER, 0)).toBeNull();
+      });
+
+      it('CONTROL: a manifest decal ref resolves exactly one URL (its declared absolute source_path), never a guessed second path', async () => {
+        imageStore.reset();
+        imageStore.loadFromLibraryDecalRefs([decalRef]);
+
+        const urls = resolveReferenceSourceAssetUrls(decalRef.id);
+
+        expect(urls.length).toBe(1);
+        expect(urls[0]).toBe(assetUrl(sourcePath));
+        expect(urls).toEqual([assetUrl(sourcePath)]);
       });
     });
 

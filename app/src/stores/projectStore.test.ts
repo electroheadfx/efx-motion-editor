@@ -5,9 +5,14 @@ import {effect} from '@preact/signals';
 import {projectStore} from './projectStore';
 import {audioStore} from './audioStore';
 import {sequenceStore} from './sequenceStore';
-import {physicPaintStore} from './physicPaintStore';
+import {physicPaintStore, resolveReferenceSourceAssetUrls} from './physicPaintStore';
+import {getDocument as getEfxPaintDocument} from './efxPaintStore';
 import {imageStore} from './imageStore';
 import {audioEngine} from '../lib/audioEngine';
+import {assetUrl} from '../lib/ipc';
+import {createEfxPaintDocument} from '../efx-paint/document/efxPaintDocument';
+import type {EfxPaintDocument} from '../efx-paint/document/efxPaintDocument';
+import type {EfxPaintLoadedDocument} from '../lib/efxPaintPersistence';
 import {applyPhysicPaintImageImportRequest, createPhysicPaintImageImportStatePorts} from '../lib/physicPaintBridge';
 import type {AudioTrack} from '../types/audio';
 import type {MceDecalSet, RuntimeMceProject} from '../types/project';
@@ -712,6 +717,74 @@ describe('65-06 decal_sets manifest emit, hydrate and store mapper pair (D-13/D-
 
     expect(JSON.stringify(imageStore.decalSets.value)).toBe(JSON.stringify([set]));
     expect(imageStore.libraryDecalRefs.value[0]?.source_path).toBe(set.maps.diffuse.path);
+  });
+
+  it('disk-reference reopen: manifest decal_sets carry byte-equal absolute paths and no image bytes, and the restored reference resolves from the manifest alone', () => {
+    const set = makeDecalSet();
+    imageStore.addDecalSet(set);
+    const layerId = 'layer-decal-ref';
+    const referenceDocument: EfxPaintDocument = {
+      ...createEfxPaintDocument(layerId),
+      photoReference: {
+        id: 'photo-ref-decal',
+        sourceFrameRefs: [set.id],
+        revision: 0,
+        visibleInStudio: true,
+        opacity: 0.5,
+        transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+        transformLocked: true,
+      },
+    };
+    const loadedDocuments: Map<string, EfxPaintLoadedDocument> = new Map([
+      [layerId, { document: referenceDocument, frames: new Map(), cacheLocations: new Map() }],
+    ]);
+
+    const project = projectStore.buildMceProject();
+    const manifestJson = JSON.stringify(project);
+
+    // The manifest carries the decal paths byte-equal and the photoReference
+    // source refs stay bare ids — never bytes, never a data URL.
+    expect(JSON.stringify(project.decal_sets)).toBe(JSON.stringify([set]));
+    expect(manifestJson.includes(set.maps.diffuse.path)).toBe(true);
+    expect(manifestJson.includes('data:')).toBe(false);
+    expect(manifestJson.includes('base64')).toBe(false);
+    expect(/\[\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}/.test(manifestJson)).toBe(false);
+    expect(JSON.stringify(referenceDocument.photoReference?.sourceFrameRefs)).toBe(JSON.stringify([set.id]));
+
+    // Reopen from the manifest alone: no picker fallback, no projectRoot join.
+    imageStore.reset();
+    class StubImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      crossOrigin = '';
+      set src(_value: string) {
+        const onerror = this.onerror;
+        queueMicrotask(() => onerror?.());
+      }
+      remove(): void {}
+    }
+    vi.stubGlobal('Image', StubImage);
+    vi.stubGlobal('document', {
+      createElement: () => ({style: {}, remove(): void {}, appendChild(): void {}}),
+      body: {appendChild(): void {}},
+    });
+    try {
+      projectStore.hydrateFromMce(project, '/test/project', loadedDocuments);
+
+      expect(JSON.stringify(imageStore.decalSets.value)).toBe(JSON.stringify([set]));
+      expect(imageStore.libraryDecalRefs.value[0]?.source_path).toBe(set.maps.diffuse.path);
+      expect(imageStore.libraryDecalRefs.value[0]?.thumbnail_path).toBe(set.thumbnail_path);
+      expect(getEfxPaintDocument(layerId)?.photoReference?.sourceFrameRefs).toEqual([set.id]);
+      expect(resolveReferenceSourceAssetUrls(set.id)).toEqual([assetUrl(set.maps.diffuse.path)]);
+
+      // Project move: every decal absolute path stays byte-equal.
+      imageStore.updateProjectPaths('/Users/test/Decals', '/Users/other');
+      expect(JSON.stringify(imageStore.decalSets.value)).toBe(JSON.stringify([set]));
+      expect(imageStore.libraryDecalRefs.value[0]?.source_path).toBe(set.maps.diffuse.path);
+      expect(imageStore.libraryDecalRefs.value[0]?.thumbnail_path).toBe(set.thumbnail_path);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('no-remap: updateProjectPaths leaves every decal absolute path untouched', () => {

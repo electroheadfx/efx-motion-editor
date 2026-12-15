@@ -188,8 +188,8 @@ fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::models::project::{
-        MceImageRef, MceKeyframe, MceKeyframeValues, MceLayer, MceLayerSource, MceLayerTransform,
-        MceMotionBlur, MceSequence, MceVideoAssetRef,
+        MceDecalSet, MceImageRef, MceKeyframe, MceKeyframeValues, MceLayer, MceLayerSource,
+        MceLayerTransform, MceMotionBlur, MceSequence, MceVideoAssetRef,
     };
 
     #[test]
@@ -570,6 +570,129 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&test_dir);
+    }
+
+    /// Phase 65 D-13 / D-15 (65-04): the `decal_sets` serde contract — an
+    /// absent key deserializes to an empty vec (older manifests load clean), an
+    /// empty vec serializes with the key omitted (manifests stay
+    /// byte-identical), and a set with absolute folder, thumbnail and six map
+    /// paths round-trips byte-equal through both MceDecalSet and MceProject
+    /// with no path rewriting.
+    #[test]
+    fn test_decal_sets_absent_key_empty_vec_and_absolute_path_roundtrip() {
+        // Absent key: a manifest without `decal_sets` loads with an empty vec.
+        let absent_payload = serde_json::json!({
+            "version": 1,
+            "name": "Legacy Manifest",
+            "fps": 24,
+            "width": 1920,
+            "height": 1080,
+            "created_at": "2026-03-03T10:00:00Z",
+            "modified_at": "2026-03-03T10:00:00Z",
+            "sequences": [],
+            "images": [],
+        });
+        let absent: MceProject = serde_json::from_value(absent_payload).unwrap();
+        assert!(absent.decal_sets.is_empty());
+
+        // Empty vec: serializing omits the key entirely.
+        let empty_project = MceProject {
+            version: 1,
+            name: "Empty Decal Sets".into(),
+            fps: 24,
+            width: 1920,
+            height: 1080,
+            created_at: "2026-03-03T10:00:00Z".into(),
+            modified_at: "2026-03-03T10:00:00Z".into(),
+            sequences: vec![],
+            images: vec![],
+            audio_assets: vec![],
+            video_assets: vec![],
+            decal_sets: vec![],
+            audio_tracks: vec![],
+            efx_paint_documents: std::collections::HashMap::new(),
+            format_version: None,
+            project_id: None,
+            efx_paint: std::collections::HashMap::new(),
+            motion_blur: None,
+            brush_responses: vec![],
+        };
+        let empty_json = serde_json::to_value(&empty_project).unwrap();
+        assert!(
+            empty_json.get("decal_sets").is_none(),
+            "an empty decal_sets vec must omit the key from the manifest"
+        );
+
+        // Round-trip: every absolute path stays byte-equal.
+        let folder_path = "/Users/test/Decals/xflqebws_4k";
+        let diffuse = format!("{folder_path}/xflqebws_4K_Diffuse.webp");
+        let specular = format!("{folder_path}/xflqebws_4K_Specular.webp");
+        let gloss = format!("{folder_path}/xflqebws_4K_Gloss.webp");
+        let ao = format!("{folder_path}/xflqebws_4K_AO.webp");
+        let normal = format!("{folder_path}/xflqebws_4K_Normal.webp");
+        let height = format!("{folder_path}/xflqebws_4K_Height.webp");
+        let thumbnail = format!("{folder_path}/xflqebws_4K_Diffuse_thumb.webp");
+        let set_payload = serde_json::json!({
+            "id": "xflqebws",
+            "name": "Concrete Damage",
+            "folder_path": folder_path,
+            "maps": {
+                "diffuse": {"path": &diffuse, "color_space": "sRGB"},
+                "specular": {"path": &specular, "color_space": "sRGB"},
+                "gloss": {"path": &gloss, "color_space": "Linear"},
+                "ao": {"path": &ao, "color_space": "sRGB"},
+                "normal": {"path": &normal, "color_space": "Linear"},
+                "height": {"path": &height, "color_space": "Linear"},
+            },
+            "thumbnail_path": &thumbnail,
+            "width": 4096,
+            "height": 4096,
+        });
+
+        let set: MceDecalSet = serde_json::from_value(set_payload.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&set).unwrap(), set_payload);
+        assert_eq!(set.folder_path, folder_path);
+        assert_eq!(set.thumbnail_path, thumbnail);
+        assert_eq!(set.maps.diffuse.path, diffuse);
+        assert_eq!(set.maps.specular.path, specular);
+        assert_eq!(set.maps.gloss.path, gloss);
+        assert_eq!(set.maps.ao.path, ao);
+        assert_eq!(set.maps.normal.path, normal);
+        assert_eq!(set.maps.height.path, height);
+        for path in [
+            &set.folder_path,
+            &set.thumbnail_path,
+            &set.maps.diffuse.path,
+            &set.maps.specular.path,
+            &set.maps.gloss.path,
+            &set.maps.ao.path,
+            &set.maps.normal.path,
+            &set.maps.height.path,
+        ] {
+            assert!(path.starts_with('/'), "decal paths stay absolute: {path}");
+            assert!(!path.contains("//"), "decal paths stay unrewritten: {path}");
+        }
+
+        // Project round-trip: the MceProject field emits the set byte-equal.
+        let mut project_payload = serde_json::json!({
+            "version": 1,
+            "name": "Decal Project",
+            "fps": 24,
+            "width": 1920,
+            "height": 1080,
+            "created_at": "2026-03-03T10:00:00Z",
+            "modified_at": "2026-03-03T10:00:00Z",
+            "sequences": [],
+            "images": [],
+        });
+        project_payload["decal_sets"] = serde_json::json!([set_payload]);
+        let project: MceProject = serde_json::from_value(project_payload.clone()).unwrap();
+        let reopened = serde_json::to_value(&project).unwrap();
+        assert_eq!(
+            reopened.get("decal_sets"),
+            project_payload.get("decal_sets"),
+            "decal_sets must round-trip byte-equal through MceProject"
+        );
     }
 
     #[test]
