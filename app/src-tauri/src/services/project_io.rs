@@ -498,6 +498,79 @@ mod tests {
         let _ = std::fs::remove_dir_all(&test_dir);
     }
 
+    /// Phase 65 D-13 / D-15: the additive `decal_sets` root key carries the
+    /// converted-pack metadata records (declared in both TS and Rust). Every
+    /// path is absolute and must stay byte-equal through save -> open with no
+    /// rewriting (disk-reference law, D-10): an undeclared key would be
+    /// silently dropped by serde on open and erased on every save.
+    #[test]
+    fn test_decal_sets_roundtrip_preserves_absolute_paths() {
+        let test_dir = std::env::temp_dir().join("efx_test_decal_sets_roundtrip");
+        let _ = std::fs::remove_dir_all(&test_dir);
+        std::fs::create_dir_all(&test_dir).unwrap();
+
+        let folder_path = "/Users/test/Decals/xflqebws_4k";
+        let expected_decal_sets = serde_json::json!([{
+            "id": "xflqebws",
+            "name": "Concrete Damage",
+            "folder_path": folder_path,
+            "maps": {
+                "diffuse": {"path": format!("{folder_path}/xflqebws_4K_Diffuse.webp"), "color_space": "sRGB"},
+                "specular": {"path": format!("{folder_path}/xflqebws_4K_Specular.webp"), "color_space": "sRGB"},
+                "gloss": {"path": format!("{folder_path}/xflqebws_4K_Gloss.webp"), "color_space": "Linear"},
+                "ao": {"path": format!("{folder_path}/xflqebws_4K_AO.webp"), "color_space": "sRGB"},
+                "normal": {"path": format!("{folder_path}/xflqebws_4K_Normal.webp"), "color_space": "Linear"},
+                "height": {"path": format!("{folder_path}/xflqebws_4K_Height.webp"), "color_space": "Linear"},
+            },
+            "thumbnail_path": format!("{folder_path}/xflqebws_4K_Diffuse_thumb.webp"),
+            "width": 4096,
+            "height": 4096,
+        }]);
+        let mut payload = serde_json::json!({
+            "version": 1,
+            "name": "Decal Project",
+            "fps": 24,
+            "width": 1920,
+            "height": 1080,
+            "created_at": "2026-03-03T10:00:00Z",
+            "modified_at": "2026-03-03T10:00:00Z",
+            "sequences": [],
+            "images": [],
+        });
+        payload["decal_sets"] = expected_decal_sets.clone();
+
+        // Save: the payload deserializes into MceProject and the declared key
+        // must be emitted byte-equal (serde drops undeclared keys).
+        let project: MceProject = serde_json::from_value(payload).unwrap();
+        let mce_path = test_dir.join("decal_sets.mce");
+        save_project(
+            &project,
+            mce_path.to_str().unwrap(),
+            test_dir.to_str().unwrap(),
+        )
+        .unwrap();
+
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&mce_path).unwrap()).unwrap();
+        assert_eq!(
+            saved.get("decal_sets"),
+            Some(&expected_decal_sets),
+            "saved manifest must carry decal_sets byte-equal with no path rewriting"
+        );
+
+        // Open: the declared field survives the serde boundary and re-emits
+        // every absolute path unchanged.
+        let loaded = open_project(mce_path.to_str().unwrap()).unwrap();
+        let reopened = serde_json::to_value(&loaded).unwrap();
+        assert_eq!(
+            reopened.get("decal_sets"),
+            Some(&expected_decal_sets),
+            "reopen must preserve every absolute decal path byte-equal"
+        );
+
+        let _ = std::fs::remove_dir_all(&test_dir);
+    }
+
     #[test]
     fn test_save_payload_without_sequence_fps_parses() {
         // 53.1-01 (a46aa5a1) retired per-sequence fps on the TS side — project
