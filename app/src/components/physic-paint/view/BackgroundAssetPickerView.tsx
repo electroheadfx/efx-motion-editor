@@ -1,6 +1,7 @@
 import { useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { assetUrl } from '../../../lib/ipc';
+import { isDecalConversionProgress, type DecalConversionProgress } from '../../../lib/decalConversion';
 import { sortImagesByOriginalFilename } from '../../../efx-paint/utils/naturalFilenameSort';
 import type { MceImageRef, MceLibraryImageRef } from '../../../types/project';
 import type { PhysicPaintAudioAssetRef, PhysicPaintImageLibraryResult } from '../../../types/physicPaint';
@@ -30,6 +31,7 @@ import { AUDIO_EMPTY_BODY } from './PhysicsPaintAudioModalView';
 export type BackgroundAssetPickerStatus =
   | { kind: 'idle' }
   | { kind: 'loading' }
+  | { kind: 'converting'; percent: number }
   | { kind: 'error'; message: string };
 
 export type BackgroundAssetPickerKind = 'image' | 'audio' | 'reference';
@@ -76,6 +78,16 @@ export interface BackgroundAssetPickerPorts {
    * absolute-path decal library refs (the image/audio modes never call it).
    */
   refreshDecalLibrary?: () => Promise<MceLibraryImageRef[]>;
+  /**
+   * 65-03 (D-02): reference conversion progress subscription — receives
+   * DecalConversionProgress events and returns an unsubscribe function.
+   */
+  subscribeConversionProgress?: (listener: (progress: DecalConversionProgress) => void) => () => void;
+  /**
+   * 65-03 (D-04/D-05): cancel the in-flight reference conversion for the given
+   * active json paths.
+   */
+  cancelDecalImport?: (paths: readonly string[]) => Promise<void>;
 }
 
 export interface BackgroundAssetPickerController {
@@ -88,6 +100,8 @@ export interface BackgroundAssetPickerController {
   projectDir: Signal<string>;
   selectedIds: Signal<string[]>;
   status: Signal<BackgroundAssetPickerStatus>;
+  /** 65-03 (D-02): true while the reference decal conversion is running. */
+  converting: ReadonlySignal<boolean>;
   importing: Signal<boolean>;
   selectedCount: ReadonlySignal<number>;
   confirmDisabled: ReadonlySignal<boolean>;
@@ -111,6 +125,27 @@ export function useBackgroundAssetPickerController(
   const importing = useSignal(false);
   const selectedCount = useComputed(() => selectedIds.value.length);
   const confirmDisabled = useComputed(() => selectedIds.value.length === 0);
+  const converting = useComputed(() => status.value.kind === 'converting');
+
+  // 65-03 (D-02/D-04/D-05): the in-flight reference conversion run. cancel()
+  // and importImages() share it so a cancel atomically stops progress, flags
+  // the late outcome as ignored and cancels only the active json paths.
+  let activeConversion: {
+    jsonPaths: Set<string>;
+    cancelled: boolean;
+    subscribed: boolean;
+    unsubscribe: (() => void) | null;
+  } | null = null;
+
+  const stopConversionSubscription = (run: {
+    subscribed: boolean;
+    unsubscribe: (() => void) | null;
+  }) => {
+    const unsubscribe = run.unsubscribe;
+    run.unsubscribe = null;
+    run.subscribed = false;
+    unsubscribe?.();
+  };
 
   const openPicker = async () => {
     open.value = true;
@@ -154,6 +189,27 @@ export function useBackgroundAssetPickerController(
   };
 
   const cancel = () => {
+    // 65-03 (D-05): a cancel while converting abandons the conversion and keeps
+    // the picker open at idle so the gallery stays available (never closed).
+    if (status.value.kind === 'converting') {
+      const run = activeConversion;
+      activeConversion = null;
+      if (run) {
+        run.cancelled = true;
+        stopConversionSubscription(run);
+        const paths = [...run.jsonPaths];
+        // Fire-and-forget: a failed cancel command must never trap the picker
+        // in the converting state.
+        try {
+          void Promise.resolve(ports.cancelDecalImport?.(paths)).catch(() => undefined);
+        } catch {
+          // Ignore synchronous cancel failures — the picker already settled.
+        }
+      }
+      selectedIds.value = [];
+      status.value = { kind: 'idle' };
+      return;
+    }
     open.value = false;
     selectedIds.value = [];
     status.value = { kind: 'idle' };
@@ -179,12 +235,46 @@ export function useBackgroundAssetPickerController(
           const imagePaths = paths.filter((path) => !isDecalPackJsonPath(path));
           let decalIds: string[] = [];
           if (jsonPaths.length > 0) {
-            if (!ports.importDecalPacks) {
+            const importDecalPacks = ports.importDecalPacks;
+            if (!importDecalPacks) {
               status.value = { kind: 'error', message: 'Decal import is unavailable' };
               return;
             }
-            const converted = await ports.importDecalPacks(jsonPaths);
-            decalIds = converted.decalIds;
+            // 65-03 (D-02/D-04/D-05): the conversion shows inline progress
+            // driven only by valid payloads for the active json paths in
+            // non-decreasing order; a cancel flags the run so its late
+            // resolution/rejection never refreshes, selects or errors.
+            const run = {
+              jsonPaths: new Set(jsonPaths),
+              cancelled: false,
+              subscribed: true,
+              unsubscribe: null as (() => void) | null,
+            };
+            activeConversion = run;
+            status.value = { kind: 'converting', percent: 0 };
+            if (ports.subscribeConversionProgress) {
+              run.unsubscribe = ports.subscribeConversionProgress((progress) => {
+                if (!run.subscribed || run.cancelled) return;
+                if (status.value.kind !== 'converting') return;
+                if (!isDecalConversionProgress(progress)) return;
+                if (!run.jsonPaths.has(progress.jsonPath)) return;
+                if (progress.percent < status.value.percent) return;
+                status.value = { kind: 'converting', percent: progress.percent };
+              });
+            }
+            try {
+              const converted = await importDecalPacks(jsonPaths);
+              decalIds = converted.decalIds;
+            } catch (error) {
+              if (!run.cancelled) {
+                status.value = { kind: 'error', message: String(error) };
+              }
+              return;
+            } finally {
+              stopConversionSubscription(run);
+              if (activeConversion === run) activeConversion = null;
+            }
+            if (run.cancelled) return;
           }
           if (imagePaths.length > 0) {
             await ports.importFiles(imagePaths, dir);
@@ -222,6 +312,7 @@ export function useBackgroundAssetPickerController(
     projectDir,
     selectedIds,
     status,
+    converting,
     importing,
     selectedCount,
     confirmDisabled,
@@ -395,6 +486,26 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
       </div>
 
       <div class="physics-paint-background-picker-body">
+        {props.status.kind === 'converting' ? (
+          // 65-03 (D-02): inline conversion progress — the picker and its grid
+          // stay visible while the reference decal pack converts.
+          <div
+            class="physics-paint-background-picker-progress"
+            role="progressbar"
+            aria-label="Decal conversion progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={props.status.percent}
+          >
+            <div
+              class="physics-paint-background-picker-progress-fill"
+              style={{ width: `${props.status.percent}%` }}
+            />
+            <span class="physics-paint-background-picker-progress-text">
+              {`Converting decal pack… ${props.status.percent}%`}
+            </span>
+          </div>
+        ) : null}
         {error ? (
           <div class="physics-paint-background-picker-status" role="alert">
             {error}

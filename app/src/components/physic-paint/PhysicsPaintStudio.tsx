@@ -235,6 +235,7 @@ import { getPlayScriptDialogDefaults, setPlayScriptDialogDefaults } from '../../
 import type { PlayScriptDialogDefaults } from '../../lib/playScriptDialogDefaults';
 import { efxPaintDocumentAudioStore } from './audio/efxPaintDocumentAudioStore';
 import { encodeSourceBytesForDocumentSync, requestImageImport, requestImageLibrary, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
+import { cancelDecalConversion, subscribeDecalConversionProgress } from '../../lib/decalConversion';
 import { sortImagesByOriginalFilename } from '../../efx-paint/utils/naturalFilenameSort';
 import { imageStore } from '../../stores/imageStore';
 import { open as openNativeImageDialog } from '@tauri-apps/plugin-dialog';
@@ -12297,6 +12298,12 @@ export function PhysicsPaintStudio() {
       imageStore.loadFromLibraryDecalRefs(decalRefs);
       return decalRefs;
     },
+    // 65-03 (D-02/D-04/D-05): the reference picker alone receives the decal
+    // conversion progress and cancel seam — the shared ports and the
+    // background/audio controllers never see them.
+    subscribeConversionProgress: subscribeDecalConversionProgress,
+    cancelDecalImport: (paths: readonly string[]) =>
+      Promise.all(paths.map((path) => cancelDecalConversion(path))).then(() => undefined),
   }, 'reference');
   // 49-04 (Task 2): temporary dev hook for the native checkpoint (Task 3) —
   // the S1 Import control lands in 49-05 and becomes the real opener. Exposed
