@@ -38,11 +38,11 @@ created: "2026-12-15"
 
 ## Threat Register
 
-Executed register: 14 plans (65-01…65-14), 57 rows — 43 numbered `T-65-xx` rows (11 high, 22 medium, 10 low — all `mitigate`) plus `T-65-SC` ×14. Verified at ASVS level 1 against the implementation; every row CLOSED.
+Executed register: 15 plans (65-01…65-15), 63 rows — 48 numbered `T-65-xx` rows (13 high, 25 medium, 10 low — all `mitigate`) plus `T-65-SC` ×15. Verified at ASVS level 1 against the implementation; every row CLOSED.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 |-----------|----------|-----------|----------|-------------|------------|--------|
-| T-65-SC ×14 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` | closed |
+| T-65-SC ×15 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` (plan 65-15 changed none across `2e1d4a6bd..HEAD`) | closed |
 | T-65-01 | Tampering | `services/decal_conversion.rs` pack JSON parser | medium | mitigate | Strict typed parse: six roles once each + bump-or-displacement, rejects `..`/absolute uri segments, `contentLength` checks (11 hits), resolves only under the JSON parent; names role+path in the error and writes nothing on failure | closed |
 | T-65-02 | Tampering | `lib.rs` `mime_for_efxasset_path` | low | mitigate | `lib.rs:483-490` explicit `webp => Some("image/webp")` arm; pinned by the MIME test | closed |
 | T-65-04 | Tampering | dual-language manifest model | medium | mitigate | `types/project.ts:280-328` + `models/project.rs` declare `MceDecalSet`/`MceDecalMaps`/`MceDecalMapEntry`/`MceLibraryImageRef` with identical snake_case keys; `mceFieldContract.test.ts` pins (no ALLOWED_ONE_LANGUAGE addition) | closed |
@@ -86,6 +86,11 @@ Executed register: 14 plans (65-01…65-14), 57 rows — 43 numbered `T-65-xx` r
 | T-65-42 | Tampering | `lib/physicPaintBridge.ts` decal inactivity watchdog in `requestImageImport` | medium | mitigate | `DECAL_IMPORT_PROGRESS_WATCHDOG_MS = 60_000` (:3181) armed at request start (:3204) and reset only on progress passing `isDecalConversionProgress` whose `jsonPath` is in the requested paths (:3210); expiry resolves failed `Decal conversion timed out` (:3205); finally clears timer and unlistens (:3225); image 15s timeout unchanged (:3216) | closed |
 | T-65-43 | Denial of Service | `lib/physicPaintBridge.ts` `emitResult` in `installPhysicPaintImageImportListener` | medium | mitigate | awaited `emitTo` wrapped in try/catch that logs and continues (:3236-3241) to the window `CustomEvent` fallback (:3245); test rejects `emitTo` and asserts no throw and dispatched fallback | closed |
 | T-65-44 | Tampering | `BackgroundAssetPickerView.tsx` and `PhysicsPaintStudio.tsx` batch registration port | medium | mitigate | picker awaits the optional `beginDecalConversionBatch` port with the json paths before creating the conversion run (:268), setting converting status or calling `importDecalPacks`; Studio's port awaits `registerDecalConversionBatch` and throws the result error on non-ok (:12292-12293); tests pin pending-registration state and Studio wiring | closed |
+| T-65-45 | Tampering | `commands/decal_conversion.rs` `DecalCancelRegistry` | high | mitigate | `next_batch` assigns strictly increasing batch ids from 1 (`:22,30-32`); registration, pending cancels, cancel-in-batch and `finish_batch` (`:115`) are scoped to the owning batch; tests pin that an old batch's finish or late cancel cannot remove or cancel a new batch | closed |
+| T-65-46 | Tampering | `services/decal_conversion.rs` folder identity and `physicPaintBridge.ts` folder lookup | high | mitigate | `normalize_pack_folder` (`:344`) canonicalizes when resolvable else lexical normalisation and `folder_identity_key` (`:371`) folds case only on macOS/Windows; `pack_folder_key` (`:385`), `resolve_decal_pack_folder` (`commands:231`) and `decalFolderMatchKey` (`physicPaintBridge.ts:3008`) serve exclusivity, the D-04 compare, `folder_path` and the bridge match; tests cover dot segments, symlinks and case folding | closed |
+| T-65-47 | Tampering | `physicPaintBridge.ts` `requestImageImport` emitTo dispatch and Studio `importDecalPacks` cleanup | medium | mitigate | rejected `emitTo('main')` caught and mapped to `Image import request failed: ...` (`physicPaintBridge.ts:3265`) with the batch finished; Studio `importDecalPacks` finishes in `finally` and logs non-ok (`PhysicsPaintStudio.tsx:12293-12294,12309-12311`) | closed |
+| T-65-48 | Tampering | `BackgroundAssetPickerView.tsx` importImages registration and dialog awaits | medium | mitigate | re-checks `open.value` and `importAttemptRef` after the `openDialog` and `beginDecalConversionBatch` awaits (`:252-288`); a late-resolved batch calls `finishDecalConversionBatch` (`:288`); close bumps the attempt token and clears importing (`:238-246`) | closed |
+| T-65-49 | Denial of Service | decal progress watchdog and Rust progress emissions | medium | mitigate | encode-bracketing milestones 15/18/90/95/98 (`services/decal_conversion.rs:1168-1255`); on 60s expiry the bridge sends a batch-scoped cancel for every requested path before resolving the timeout result | closed |
 
 *Status: open · closed · open — below {block_on} threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -135,4 +140,12 @@ No accepted risks.
 |---|---|
 | Threats found | 57 |
 | Closed | 57 |
+| Open | 0 |
+
+## Security Audit 2026-12-15
+
+| Metric | Count |
+|---|---|
+| Threats found | 63 |
+| Closed | 63 |
 | Open | 0 |
