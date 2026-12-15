@@ -3,6 +3,22 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
+  - id: WR-18
+    severity: warning
+    disposition: open
+    title: "Second batch-scoped cancel overwrites another live batch's pending cancel for the same path"
+  - id: WR-19
+    severity: warning
+    disposition: open
+    title: "Impossible-state guard — orphan-batch branch in `clear_pending_cancels` cannot occur (and its doc claims a registration clear it does not perform)"
+  - id: IN-13
+    severity: info
+    disposition: open
+    title: "Stale doc comment on `cancel_decal_conversion` promises a pending cancel it never records"
+  - id: IN-10
+    severity: info
+    disposition: open
+    title: "A panic inside conversion leaks the active path and folder entries in the global registry"
   - id: WR-14
     severity: warning
     disposition: open
@@ -63,10 +79,6 @@ findings:
     severity: info
     disposition: open
     title: "Empty `original_quixel_files` directory is left behind on a mid-move cancel"
-  - id: IN-10
-    severity: info
-    disposition: open
-    title: "A panic inside conversion leaks the active path and folder entries in the global registry"
   - id: CR-06
     severity: critical
     disposition: open
@@ -151,21 +163,25 @@ findings:
     severity: info
     disposition: open
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
-open: 37
-total: 37
-recorded: 2026-12-15T17:12:06.659Z
+open: 40
+total: 40
+recorded: 2026-12-15T17:41:24.937Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-14 | warning | open | - |
-| WR-15 | warning | open | - |
-| WR-16 | warning | open | - |
-| WR-17 | warning | open | - |
-| IN-11 | info | open | - |
-| IN-12 | info | open | - |
+| WR-18 | warning | open | - |
+| WR-19 | warning | open | - |
+| IN-13 | info | open | - |
+| IN-10 | info | open | - |
+| WR-14 | warning | open | - (not in the current review) |
+| WR-15 | warning | open | - (not in the current review) |
+| WR-16 | warning | open | - (not in the current review) |
+| WR-17 | warning | open | - (not in the current review) |
+| IN-11 | info | open | - (not in the current review) |
+| IN-12 | info | open | - (not in the current review) |
 | CR-08 | critical | open | - (not in the current review) |
 | WR-10 | warning | open | - (not in the current review) |
 | WR-11 | warning | open | - (not in the current review) |
@@ -175,7 +191,6 @@ recorded: 2026-12-15T17:12:06.659Z
 | IN-07 | info | open | - (not in the current review) |
 | IN-08 | info | open | - (not in the current review) |
 | IN-09 | info | open | - (not in the current review) |
-| IN-10 | info | open | - (not in the current review) |
 | CR-06 | critical | open | - (not in the current review) |
 | CR-07 | critical | open | - (not in the current review) |
 | WR-06 | warning | open | - (not in the current review) |
