@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MceImageRef } from '../../../types/project';
+import type { MceImageRef, MceLibraryImageRef } from '../../../types/project';
 import type { PhysicPaintAudioAssetRef, PhysicPaintImageLibraryResult } from '../../../types/physicPaint';
 import {
   buildConfirmedImageIds,
@@ -307,6 +307,216 @@ describe("BackgroundAssetPickerView kind='audio' (52.5-01b Task 2 RED)", () => {
     const missing = required.filter((needle) => !code.includes(needle));
     if (missing.length > 0) {
       throw new Error(`view source missing audio-mode markers: ${missing.join(' | ')}`);
+    }
+  });
+});
+
+/* ----------------------------------------------------------------------------
+ * 65-06 Task 2 RED — kind 'reference' decal gallery mode (D-01/D-12/D-14/D-15/
+ * D-16/D-17). The controller shape is duck-typed loosely so the pre-GREEN file
+ * still type-checks (01a/52.5-01b idiom): `decalRefs`, the two reference ports
+ * and the 'reference' kind exist only after GREEN. Failures assert on scalars
+ * and JSON strings so the TAP diagnostic stays one line (evidence pitfall).
+ * ------------------------------------------------------------------------- */
+
+function decalRef(id: string, filename: string): MceLibraryImageRef {
+  return {
+    id,
+    original_filename: filename,
+    source_path: `/decal-library/${id}/maps/${id}_diffuse.webp`,
+    thumbnail_path: `/decal-library/${id}/maps/${id}_thumbnail.webp`,
+    width: 2048,
+    height: 2048,
+    format: 'webp',
+  };
+}
+
+type ReferencePickerPorts = BackgroundAssetPickerPorts & {
+  importDecalPacks?: (paths: string[]) => Promise<{ decalIds: string[] }>;
+  refreshDecalLibrary?: () => Promise<MceLibraryImageRef[]>;
+};
+
+type ReferencePickerController = ReturnType<typeof useBackgroundAssetPickerController> & {
+  decalRefs?: { value: MceLibraryImageRef[] };
+};
+
+const renderReferencePicker = useBackgroundAssetPickerController as unknown as (
+  ports: ReferencePickerPorts,
+  kind?: 'image' | 'audio' | 'reference',
+) => ReferencePickerController;
+
+function referencePorts(
+  refs: readonly MceLibraryImageRef[],
+  overrides: Partial<ReferencePickerPorts> = {},
+): ReferencePickerPorts {
+  const base: ReferencePickerPorts = createPorts({
+    requestLibrary: vi.fn(async () => ({
+      ok: true,
+      images: [],
+      projectDir: '/proj',
+      operationId: 'op-1',
+      decalRefs: [...refs],
+    })),
+  });
+  return { ...base, ...overrides };
+}
+
+describe("BackgroundAssetPickerView kind='reference' (65-06 Task 2 RED)", () => {
+  it("(r1) kind='reference' fills the decalRefs signal from result.decalRefs and clears it for other kinds", async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const controller = renderReferencePicker(referencePorts(refs), 'reference');
+    await controller.openPicker();
+    expect(Array.isArray(controller.decalRefs?.value)).toBe(true);
+    expect(JSON.stringify(controller.decalRefs?.value)).toBe(JSON.stringify(refs));
+    const imageController = renderReferencePicker(referencePorts(refs), 'image');
+    await imageController.openPicker();
+    expect(JSON.stringify(imageController.decalRefs?.value ?? null)).toBe('[]');
+    const audioController = renderReferencePicker(referencePorts(refs), 'audio');
+    await audioController.openPicker();
+    expect(JSON.stringify(audioController.decalRefs?.value ?? null)).toBe('[]');
+    const failed = renderReferencePicker(
+      referencePorts(refs, {
+        requestLibrary: vi.fn(async () => ({
+          ok: false,
+          images: [],
+          projectDir: '',
+          operationId: 'op-1',
+          error: 'Library unavailable.',
+        })),
+      }),
+      'reference',
+    );
+    await failed.openPicker();
+    expect(JSON.stringify(failed.decalRefs?.value ?? null)).toBe('[]');
+  });
+
+  it('(r2) reference selection is single-select — a second pick replaces, tapping the selected id clears', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const controller = renderReferencePicker(referencePorts(refs), 'reference');
+    await controller.openPicker();
+    controller.toggleSelect('img-a');
+    controller.toggleSelect('decal-ground02');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    controller.toggleSelect('img-b');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['img-b']));
+    controller.toggleSelect('img-b');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+  });
+
+  it('(r3) buildConfirmedReferenceIds returns at most one id — the first selected id present in the listing', async () => {
+    const mod = (await import('./BackgroundAssetPickerView')) as {
+      buildConfirmedReferenceIds?: (
+        images: readonly MceImageRef[],
+        decalRefs: readonly MceLibraryImageRef[],
+        selectedIds: readonly string[],
+      ) => string[];
+    };
+    const images = [image('img-a', 'shot_1.png')];
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const build = (...args: [readonly MceImageRef[], readonly MceLibraryImageRef[], readonly string[]]) =>
+      mod.buildConfirmedReferenceIds?.(...args) ?? [];
+    expect(typeof mod.buildConfirmedReferenceIds).toBe('function');
+    expect(JSON.stringify(build(images, refs, ['stale-id', 'decal-ground02']))).toBe(
+      JSON.stringify(['decal-ground02']),
+    );
+    expect(JSON.stringify(build(images, refs, ['img-a', 'decal-ground02']))).toBe(JSON.stringify(['img-a']));
+    expect(JSON.stringify(build(images, refs, ['stale-id']))).toBe(JSON.stringify([]));
+    expect(JSON.stringify(build(images, refs, []))).toBe(JSON.stringify([]));
+  });
+
+  it('(r4) reference import routes .json paths (case-insensitive) to importDecalPacks, images to importFiles, and auto-selects the first decal id', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const importDecalPacks = vi.fn(async (): Promise<{ decalIds: string[] }> => ({ decalIds: ['decal-ground02'] }));
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const refreshDecalLibrary = vi.fn(async (): Promise<MceLibraryImageRef[]> => refs);
+    const afterImages = [image('img-a', 'shot_1.png')];
+    const controller = renderReferencePicker(
+      referencePorts(refs, {
+        openDialog: vi.fn(async () => [
+          '/packs/Ground02.json',
+          '/packs/Other.JSON',
+          '/images/shot_1.png',
+          '/images/shot_2.JPEG',
+        ]),
+        importDecalPacks,
+        importFiles,
+        refreshLibrary: vi.fn(async (): Promise<MceImageRef[]> => afterImages),
+        refreshDecalLibrary,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(importDecalPacks).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importDecalPacks.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/packs/Ground02.json', '/packs/Other.JSON']),
+    );
+    expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((importFiles.mock.calls[0] as unknown[])[0])).toBe(
+      JSON.stringify(['/images/shot_1.png', '/images/shot_2.JPEG']),
+    );
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe(JSON.stringify(refs));
+    expect(JSON.stringify(controller.images.value)).toBe(JSON.stringify(afterImages));
+    expect(JSON.stringify(controller.status.value)).toBe(JSON.stringify({ kind: 'idle' }));
+  });
+
+  it("(r5) a reference JSON import without the importDecalPacks port fails closed with 'Decal import is unavailable'", async () => {
+    const importFiles = vi.fn(async (): Promise<void> => undefined);
+    const controller = renderReferencePicker(
+      referencePorts([], {
+        openDialog: vi.fn(async () => ['/packs/Ground02.json']),
+        importFiles,
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(JSON.stringify(controller.status.value)).toBe(
+      JSON.stringify({ kind: 'error', message: 'Decal import is unavailable' }),
+    );
+    expect(importFiles).toHaveBeenCalledTimes(0);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+  });
+
+  it('(r6) a rejected importDecalPacks sets status error with the rejection message and selects nothing', async () => {
+    const namedError = "decal_sets[]: missing key 'maps'.";
+    const controller = renderReferencePicker(
+      referencePorts([], {
+        openDialog: vi.fn(async () => ['/packs/Broken.json']),
+        importDecalPacks: vi.fn(async () => {
+          throw new Error(namedError);
+        }),
+      }),
+      'reference',
+    );
+    await controller.openPicker();
+    await controller.importImages();
+    expect(controller.status.value.kind).toBe('error');
+    expect(controller.status.value.kind === 'error' ? controller.status.value.message : '').toContain(namedError);
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify([]));
+  });
+
+  it('(r7) the reference tile renders its thumbnail from the absolute thumbnail_path and lists decalRefs', () => {
+    const code = source();
+    const required = [
+      "export type BackgroundAssetPickerKind = 'image' | 'audio' | 'reference'",
+      'decalRefs',
+      'importDecalPacks',
+      'refreshDecalLibrary',
+      'buildConfirmedReferenceIds',
+      'assetUrl(ref.thumbnail_path)',
+      'src={entry.thumbnailUrl}',
+    ];
+    const missing = required.filter((needle) => !code.includes(needle));
+    if (missing.length > 0) {
+      throw new Error(`view source missing reference-mode markers: ${missing.join(' | ')}`);
+    }
+    const forbidden = ['`${props.projectDir}/${ref.thumbnail_path}`', 'ref.maps'];
+    const present = forbidden.filter((needle) => code.includes(needle));
+    if (present.length > 0) {
+      throw new Error(`view source forbidden decal-thumbnail markers: ${present.join(' | ')}`);
     }
   });
 });

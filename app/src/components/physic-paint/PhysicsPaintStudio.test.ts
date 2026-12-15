@@ -1839,6 +1839,123 @@ describe('Physics Paint Photo row reference picker swap (50-03, S2/D-01/D-02/D-0
   });
 });
 
+describe('65-06 reference picker decal wiring (D-01/D-03/D-12/D-14/D-15/D-16/D-17)', () => {
+  // Custom short-message check: `expect(studio).toContain(...)` on a failing
+  // 13k-line source prints the whole file into the TAP diagnostic, which breaks
+  // the RED evidence parser. Throw short missing/present marker lists instead.
+  function requireReferenceMarkers(source: string, markers: string[], label: string): void {
+    const missing = markers.filter((needle) => !source.includes(needle));
+    if (missing.length > 0) throw new Error(`${label} missing markers: ${missing.join(' | ')}`);
+  }
+  function forbidReferenceMarkers(source: string, markers: string[], label: string): void {
+    const present = markers.filter((needle) => source.includes(needle));
+    if (present.length > 0) throw new Error(`${label} forbidden markers present: ${present.join(' | ')}`);
+  }
+
+  const referencePickerBlock = studio.slice(
+    studio.indexOf('const referencePicker = useBackgroundAssetPickerController('),
+    studio.indexOf('// 49-04 (Task 2): temporary dev hook'),
+  );
+
+  it("creates the referencePicker with kind 'reference' and a json-enabled dialog filter only there", () => {
+    requireReferenceMarkers(
+      referencePickerBlock,
+      [
+        "}, 'reference');",
+        "extensions: ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif', 'json']",
+        'openDialog: async () => {',
+      ],
+      'referencePicker',
+    );
+    // Background and audio dialog filters stay unchanged (no json).
+    const sharedPortsBlock = studio.slice(
+      studio.indexOf('const sharedPickerPorts = {'),
+      studio.indexOf('const backgroundPicker = useBackgroundAssetPickerController({'),
+    );
+    requireReferenceMarkers(
+      sharedPortsBlock,
+      ["filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'heic', 'heif'] }]"],
+      'sharedPickerPorts',
+    );
+    forbidReferenceMarkers(sharedPortsBlock, ["'json'"], 'sharedPickerPorts');
+    const audioBlock = studio.slice(
+      studio.indexOf('const audioPicker = useBackgroundAssetPickerController('),
+      studio.indexOf('const handleConfirmAudioPicker'),
+    );
+    requireReferenceMarkers(
+      audioBlock,
+      ["filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'aac', 'flac', 'm4a', 'aif', 'aiff'] }]"],
+      'audioPicker',
+    );
+    forbidReferenceMarkers(audioBlock, ["'json'"], 'audioPicker');
+  });
+
+  it("wires importDecalPacks to requestImageImport(paths, 'decal'), throws joined errors only on a total failure and loads partial decalRefs", () => {
+    const importBlock = studio.slice(
+      studio.indexOf('importDecalPacks: async (paths: string[]) => {'),
+      studio.indexOf(
+        'refreshLibrary: async () => {',
+        studio.indexOf('importDecalPacks: async (paths: string[]) => {'),
+      ),
+    );
+    requireReferenceMarkers(
+      importBlock,
+      [
+        "const result = await requestImageImport(paths, 'decal');",
+        "if (!result.ok) throw new Error(result.error ?? 'Decal import failed');",
+        'if (result.error) throw new Error(result.error);',
+        'const decalRefs = result.decalRefs ?? [];',
+        "if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\\n'));",
+        'if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);',
+        'return { decalIds: decalRefs.map((ref) => ref.id) };',
+      ],
+      'importDecalPacks',
+    );
+    // Total failure throws BEFORE any load; a partial result loads then returns ids.
+    const throwIndex = importBlock.indexOf("throw new Error(result.errors.join('\\n'))");
+    const loadIndex = importBlock.indexOf('imageStore.loadFromLibraryDecalRefs(decalRefs)');
+    const returnIndex = importBlock.indexOf('return { decalIds: decalRefs.map((ref) => ref.id) };');
+    if (!(throwIndex >= 0 && loadIndex > throwIndex && returnIndex > loadIndex)) {
+      throw new Error(`importDecalPacks order wrong: throw=${throwIndex} load=${loadIndex} return=${returnIndex}`);
+    }
+  });
+
+  it('wires refreshDecalLibrary to requestImageLibrary and loads the returned decalRefs', () => {
+    const start = studio.indexOf('refreshDecalLibrary: async () => {');
+    const refreshBlock = studio.slice(
+      start,
+      studio.indexOf("}, 'reference');", start),
+    );
+    requireReferenceMarkers(
+      refreshBlock,
+      [
+        'const result = await requestImageLibrary();',
+        'const decalRefs = result.ok ? result.decalRefs ?? [] : [];',
+        'imageStore.loadFromLibraryDecalRefs(decalRefs);',
+        'return decalRefs;',
+      ],
+      'refreshDecalLibrary',
+    );
+  });
+
+  it('passes referencePicker.decalRefs into the hydrate fallback and renders kind reference with decalRefs', () => {
+    const confirmBlock = studio.slice(
+      studio.indexOf('const handleConfirmReferencePicker = (sortedIds: string[]) => {'),
+      studio.indexOf('const handleCancelReferencePicker = () => {'),
+    );
+    requireReferenceMarkers(confirmBlock, ['decalRefs: referencePicker.decalRefs.peek()'], 'handleConfirmReferencePicker');
+    const viewModelBlock = studio.slice(
+      studio.indexOf('referencePicker: {'),
+      studio.indexOf('audioPicker: {'),
+    );
+    requireReferenceMarkers(
+      viewModelBlock,
+      ["kind: 'reference' as const,", 'decalRefs: referencePicker.decalRefs.value,'],
+      'referencePicker view model',
+    );
+  });
+});
+
 describe('Physics Paint Background Clip section (49-06, S5 right-panel properties)', () => {
   it('builds the backgroundClipSection prop with the selection signal and identity-stable ports', () => {
     // The Studio assembles the section props: the 49-05 selection signal (read
