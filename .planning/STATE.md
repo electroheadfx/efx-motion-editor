@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-09-PLAN.md
-last_updated: "2026-12-15T14:31:35.342Z"
+stopped_at: Completed 65-11-PLAN.md
+last_updated: "2026-12-15T15:15:21.591Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 94c839b7df6ebf4389f32a2a37bfa337e3b5e684
+state_head: 7f94d493e7b13bda19163c80e37629853b973854
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 14
-  completed_plans: 10
+  completed_plans: 11
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 ## Current Position
 
-Phase: 65 (Reference Source Import & Megascans Decal Conversion) — READY TO EXECUTE
-Plan: 10 of 10
+Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
+Plan: 12 of 14
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -185,6 +185,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P08 | 7min | 2 tasks | 1 files |
 | Phase 65 P10 | 6min | 2 tasks | 7 files |
 | Phase 65 P09 | 3min | 2 tasks | 3 files |
+| Phase 65 P11 | 8min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -642,6 +643,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: cancel() marks the run cancelled, stops the subscription, calls cancelDecalImport only while conversionInFlight is true, clears selection, sets idle and importing false, increments importAttemptRef and keeps the picker open.
 - [Phase 65]: importImages captures importAttemptRef.current and only clears importing in the outer finally when the token still matches; cancelled checks after every reference await discard late refresh, auto-select and error state.
 - [Phase 65]: Picker tests emulate Preact hook state across re-renders with a vi.hoisted hook-slot store backing useSignal/useComputed/useRef mocks, plus rows c11-c13 and the c9 CSS rule assertions.
+- [Phase 65]: complete_after_finalize re-checks is_cancelled before commit_staged: on cancel it restores moved originals in reverse and calls cleanup_staged, so pre-existing outputs survive byte-for-byte and no original stays in original_quixel_files.
+- [Phase 65]: commit_staged is the durable commit point: once it runs, cancel is no longer accepted, backups are removed (retried once on failure) and progress 100 is reported; leftover backup paths are logged with eprintln without failing the conversion.
+- [Phase 65]: Test seams move_originals_with and complete_after_finalize_with take an on_moved hook; production move_originals and complete_after_finalize pass a no-op hook.
+- [Phase 65]: copy_file_with_cleanup takes a FnOnce copy closure (fs::copy does not coerce to fn(&Path, &Path) -> io::Result<u64>); a failed copy removes its partial destination and returns the unchanged named failed-to-copy error.
+- [Phase 65]: preflight_originals_move lowercases the destination file name as the duplicate key while the error names the actual offending mixed-case file.
 
 ### Pending Todos
 
@@ -747,8 +753,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T13:38:36.460Z
-Stopped at: Completed 65-09-PLAN.md
+Last session: 2026-12-15T15:15:21.203Z
+Stopped at: Completed 65-11-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
