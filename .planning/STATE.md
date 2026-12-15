@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: executing
-stopped_at: Completed 65-11-PLAN.md
-last_updated: "2026-12-15T15:15:21.591Z"
+stopped_at: Completed 65-12-PLAN.md
+last_updated: "2026-12-15T15:30:14.140Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 7f94d493e7b13bda19163c80e37629853b973854
+state_head: 354fa8499d1b9374e96047fcc1674fb76d90f0c7
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 14
-  completed_plans: 11
+  completed_plans: 12
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 ## Current Position
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
-Plan: 12 of 14
+Plan: 13 of 14
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 65 execution started
 
@@ -186,6 +186,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P10 | 6min | 2 tasks | 7 files |
 | Phase 65 P09 | 3min | 2 tasks | 3 files |
 | Phase 65 P11 | 8min | 2 tasks | 1 files |
+| Phase 65 P12 | 9min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -648,6 +649,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Test seams move_originals_with and complete_after_finalize_with take an on_moved hook; production move_originals and complete_after_finalize pass a no-op hook.
 - [Phase 65]: copy_file_with_cleanup takes a FnOnce copy closure (fs::copy does not coerce to fn(&Path, &Path) -> io::Result<u64>); a failed copy removes its partial destination and returns the unchanged named failed-to-copy error.
 - [Phase 65]: preflight_originals_move lowercases the destination file name as the duplicate key while the error names the actual offending mixed-case file.
+- [Phase 65]: 65-12: pending cancels are batch-scoped — register_decal_conversion_batch records batch paths, request_cancel inserts pending only for registered batch paths and drops late cancels, clear_pending_cancels removes pending and batch registration without touching active flags or folders.
+- [Phase 65]: 65-12: begin_conversion refuses an active JSON path or an active pack folder key with named busy errors and consumes a registered pending cancel once as Ok(None); finish_conversion removes active and folder entries only for the pointer-equal owning flag; pack_folder_key derives the folder key without I/O.
+- [Phase 65]: 65-12: registerDecalConversionBatch copies the paths array before safeInvoke; importDecals awaits registration before the loop, fails closed with 'decal batch registration failed: <error>' and zero conversions, and awaits clearDecalConversionCancels in finally with no dead catch.
+- [Phase 65]: 65-12: the bridge test mock spreads the real decalConversion exports through importOriginal while overriding convertDecalPack, clearDecalConversionCancels and registerDecalConversionBatch.
+- [Phase 65]: 65-12: Task 1 RED was a compile-cycle RED on the new registry API (plan-permitted; Rust has no tdd-red-evidence adapter); Task 2 RED used a narrowed tap-flat target rerun for a classifier-valid RED_EVIDENCE_OK.
 
 ### Pending Todos
 
@@ -753,8 +759,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T15:15:21.203Z
-Stopped at: Completed 65-11-PLAN.md
+Last session: 2026-12-15T15:30:07.218Z
+Stopped at: Completed 65-12-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
