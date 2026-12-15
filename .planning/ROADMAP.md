@@ -154,9 +154,9 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
   4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans:** 7 plans
+**Plans:** 1/7 plans executed
 **Wave 1**
-- [ ] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
+- [x] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 65-02-PLAN.md — Rust decal converter: full PBR set + `_Height`, staging/cancel/progress events, determinism and sips oracle
@@ -243,7 +243,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Reference Source Import & Megascans Decal Conversion | 0/4 | Not started | - |
+| 65. Reference Source Import & Megascans Decal Conversion | 1/7 | In Progress | - |
 | 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |

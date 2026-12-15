@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
-status: planning
-stopped_at: Phase 65 context gathered
-last_updated: "2026-12-15T07:36:55.435Z"
-last_activity: 2026-12-14
-last_activity_desc: "v2.2.1 roadmap created: Phases 65-68, 13 requirements mapped (PROJ-01..13); v2.3.0 placeholder renumbered to Phase 69"
-state_head: fa44c84a10cbdf6515ff0691567ac4419d14db6b
+status: executing
+stopped_at: Completed 65-01-PLAN.md
+last_updated: "2026-12-15T10:25:01.088Z"
+last_activity: 2026-12-15
+last_activity_desc: Phase 65 execution started
+state_head: 233071328fd6a9453b6001bcc06fd1cff04237d3
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 7
-  completed_plans: 0
+  completed_plans: 1
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -24,14 +24,14 @@ milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 **Core value:** Users can import key photographs, arrange them into timed sequences with FX layers, preview in real-time, and export as PNG image sequences — the complete stop-motion-to-cinema pipeline must work end-to-end.
-**Current focus:** v2.2.1 Image Projection (Reference Overlay) & Megascans Decals — roadmap created (Phases 65-68, 13 requirements mapped); next: plan Phase 65.
+**Current focus:** Phase 65 — Reference Source Import & Megascans Decal Conversion
 
 ## Current Position
 
-Phase: 65 (Reference Source Import & Megascans Decal Conversion) — READY TO EXECUTE
-Plan: — (not planned)
-Status: Roadmap created — ready to plan Phase 65
-Last activity: 2026-12-14 — v2.2.1 roadmap created: Phases 65-68, 13 requirements mapped (PROJ-01..13); v2.3.0 placeholder renumbered to Phase 69
+Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
+Last activity: 2026-12-15 — Phase 65 execution started
 
 
 ## Performance Metrics
@@ -175,6 +175,7 @@ Last activity: 2026-12-14 — v2.2.1 roadmap created: Phases 65-68, 13 requireme
 | Phase 64 P29 | 24min | 3 tasks | 4 files |
 | Phase 64 P30 | 3 min | 2 tasks | 5 files |
 | Phase 261210-rfv P01 | 14 | 3 tasks | 29 files |
+| Phase 65 P01 | 7 min | 1 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -588,6 +589,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 64]: Sheet-cache presence lives beside the digest: hasCacheableScript is the one predicate both remember sites and restoreCachedSheet ask, so the cache can no longer park a script it would refuse to restore (IN-02).
 - [Phase 64]: IN-06 stays as shipped; the deferral records the dead seed function, the adapter's injected engine/clock seam and the 8 ms yield constant, the test-only caller, and the reopen trigger.
 - [Phase 261210-rfv]: Wireframe suppression (261210-rfv): whole-feature cascade deletion in module-graph order (seams a2cda4601, view leaves e5e3fb0e8, Studio dac56e67a); surviving pins re-targeted to the shipped laws, never left stale; the repo token gate keeps only PaintOverlay.tsx (D-35)
+- [Phase 65]: Converted decal_set map paths are absolute (pack_folder.join); per-map color_space stored verbatim from JSON rows; height takes bump's colorSpace else displacement's.
+- [Phase 65]: Re-run guard returns converted:false with the existing set and writes nothing when folder matches and Diffuse+thumbnail exist.
+- [Phase 65]: RED evidence recorded from Vitest TAP (no cargo adapter); Rust in-module tests committed in the same RED against a stub.
 
 ### Pending Todos
 
@@ -693,9 +697,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-14T21:43:22.021Z
-Stopped at: Phase 65 context gathered
-Resume file: /Users/lmarques/Dev/efx-motion-editor/.planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md
+Last session: 2026-12-15T10:25:01.057Z
+Stopped at: Completed 65-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
