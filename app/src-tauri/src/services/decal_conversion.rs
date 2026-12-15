@@ -336,13 +336,59 @@ fn resolve_pack_folder(json_parent: &Path) -> Result<PathBuf, String> {
     Ok(json_parent.to_path_buf())
 }
 
-/// Phase 65 (CR-07): resolve a pack JSON path to the pack folder key used for
-/// per-folder conversion exclusivity. No I/O; the folder does not have to exist.
+/// Phase 65 (WR-13): normalize a pack folder before it is used as an identity.
+/// `fs::canonicalize` resolves symlinks and dot segments when the folder
+/// exists; otherwise an absolute lexical pass resolves `.` away, resolves `..`
+/// by popping and collapses repeated separators so a folder does not have to
+/// exist for identity checks.
+fn normalize_pack_folder(folder: &Path) -> PathBuf {
+    if let Ok(canonical) = fs::canonicalize(folder) {
+        return canonical;
+    }
+    let absolute = if folder.is_absolute() {
+        folder.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(folder))
+            .unwrap_or_else(|_| folder.to_path_buf())
+    };
+    let mut normalized = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
+}
+
+/// Phase 65 (WR-13): one normalized folder identity for exclusivity, the D-04
+/// existing-set compare and the stored `MceDecalSet.folder_path`; case-folded
+/// only on case-insensitive macOS/Windows filesystems.
+pub(crate) fn folder_identity_key(folder: &Path) -> String {
+    let display = normalize_pack_folder(folder)
+        .to_string_lossy()
+        .into_owned();
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        display.to_lowercase()
+    } else {
+        display
+    }
+}
+
+/// Phase 65 (CR-07, WR-13): resolve a pack JSON path to the normalized pack
+/// folder key used for per-folder conversion exclusivity, existing-set lookup
+/// and the stored folder path.
 pub(crate) fn pack_folder_key(json_path: &str) -> Result<String, String> {
     let json_file = Path::new(json_path);
     let json_parent = json_parent_dir(json_file)?;
     let pack_folder = resolve_pack_folder(&json_parent)?;
-    Ok(pack_folder.to_string_lossy().into_owned())
+    Ok(normalize_pack_folder(&pack_folder)
+        .to_string_lossy()
+        .into_owned())
 }
 
 fn decode_map(path: &Path, role: &str) -> Result<image::DynamicImage, String> {
@@ -1030,7 +1076,8 @@ pub(crate) fn convert_pack_with_cancel(
     // D-04: a re-pick whose existing record matches this pack folder and whose
     // six maps plus thumbnail all exist skips with zero writes and zero moves.
     if let Some(existing_set) = existing {
-        if Path::new(&existing_set.folder_path) == pack_folder
+        if folder_identity_key(Path::new(&existing_set.folder_path))
+            == folder_identity_key(&pack_folder)
             && all_seven_outputs_exist(existing_set)
         {
             report_progress(&mut progress, 100);
@@ -1118,7 +1165,9 @@ pub(crate) fn convert_pack_with_cancel(
     }
     drop(basecolor_image);
 
+    report_progress(&mut progress, 15);
     let diffuse_bytes = encode_lossless_webp(&diffuse, width, height)?;
+    report_progress(&mut progress, 18);
     let (thumb_rgba, thumb_width, thumb_height) = build_thumbnail(diffuse, width, height)?;
     let thumb_bytes = encode_lossless_webp(&thumb_rgba, thumb_width, thumb_height)?;
 
@@ -1183,7 +1232,9 @@ pub(crate) fn convert_pack_with_cancel(
         )?;
         drop(bump_luma);
         drop(displacement_luma);
+        report_progress(&mut progress, 90);
         let height_bytes = encode_lossless_webp(&height_rgba, width, height)?;
+        report_progress(&mut progress, 95);
         drop(height_rgba);
         stage_output(&output_file("Height.webp"), &height_bytes)
     })();
@@ -1201,6 +1252,7 @@ pub(crate) fn convert_pack_with_cancel(
             return Err(error);
         }
     }
+    report_progress(&mut progress, 98);
 
     // Outputs are in place; only now move the originals (D-05, D-10). The
     // post-finalize tail honors cancellation through the originals move and
@@ -1233,7 +1285,9 @@ pub(crate) fn convert_pack_with_cancel(
     let decal_set = MceDecalSet {
         id,
         name,
-        folder_path: pack_folder.to_string_lossy().into_owned(),
+        folder_path: normalize_pack_folder(&pack_folder)
+            .to_string_lossy()
+            .into_owned(),
         maps: MceDecalMaps {
             diffuse: MceDecalMapEntry {
                 path: map_path("Diffuse.webp"),

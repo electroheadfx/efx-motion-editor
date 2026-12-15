@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -8,15 +9,17 @@ use tauri::Emitter;
 use crate::models::project::MceDecalSet;
 use crate::services::decal_conversion::{self, DecalConversionOutcome};
 
-/// Phase 65 (CR-02, CR-06, CR-07): cancel registry holding active per-path
-/// flags, the pending cancel set scoped to paths registered in a live batch,
-/// the registered batch paths and per-folder ownership for active runs.
+/// Phase 65 (CR-02, CR-06, CR-07, CR-08): cancel registry holding active
+/// per-path (flag, owning batch id) entries, pending cancels owned by a batch
+/// id, registered batch paths keyed by unique batch id and per-folder
+/// ownership for active runs.
 #[derive(Default)]
 struct DecalCancelRegistry {
-    active: HashMap<String, Arc<AtomicBool>>,
-    pending: HashSet<String>,
-    batch_paths: HashSet<String>,
+    active: HashMap<String, (Arc<AtomicBool>, Option<u64>)>,
+    pending: HashMap<String, u64>,
+    batches: HashMap<u64, HashSet<String>>,
     active_folders: HashMap<String, String>,
+    next_batch: u64,
 }
 
 fn cancel_registry() -> &'static Mutex<DecalCancelRegistry> {
@@ -24,39 +27,57 @@ fn cancel_registry() -> &'static Mutex<DecalCancelRegistry> {
     CANCEL_REGISTRY.get_or_init(|| Mutex::new(DecalCancelRegistry::default()))
 }
 
-fn register_batch(registry: &mut DecalCancelRegistry, paths: &[String]) {
-    for path in paths {
-        registry.batch_paths.insert(path.clone());
-    }
+fn register_batch(registry: &mut DecalCancelRegistry, paths: &[String]) -> u64 {
+    registry.next_batch += 1;
+    let batch_id = registry.next_batch;
+    registry
+        .batches
+        .insert(batch_id, paths.iter().cloned().collect());
+    batch_id
 }
 
 fn begin_conversion(
     registry: &mut DecalCancelRegistry,
     json_path: &str,
-    folder_key: &str,
+    folder: &str,
+    batch_id: Option<u64>,
 ) -> Result<Option<Arc<AtomicBool>>, String> {
-    if registry.pending.remove(json_path) {
-        registry.batch_paths.remove(json_path);
-        return Ok(None);
+    if let Some(id) = batch_id {
+        let registered = registry
+            .batches
+            .get(&id)
+            .is_some_and(|paths| paths.contains(json_path));
+        if !registered {
+            return Ok(None);
+        }
+        if registry.pending.get(json_path) == Some(&id) {
+            registry.pending.remove(json_path);
+            return Ok(None);
+        }
     }
     if registry.active.contains_key(json_path) {
         return Err(format!(
             "decal pack: conversion already running for {json_path}"
         ));
     }
-    if registry.active_folders.contains_key(folder_key) {
+    let folder_key = decal_conversion::folder_identity_key(Path::new(folder));
+    if registry.active_folders.contains_key(&folder_key) {
         return Err(format!(
-            "decal pack: conversion already running in {folder_key}"
+            "decal pack: conversion already running in {folder}"
         ));
     }
-    registry.batch_paths.remove(json_path);
+    if let Some(id) = batch_id {
+        if let Some(paths) = registry.batches.get_mut(&id) {
+            paths.remove(json_path);
+        }
+    }
     let flag = Arc::new(AtomicBool::new(false));
     registry
         .active
-        .insert(json_path.to_string(), Arc::clone(&flag));
+        .insert(json_path.to_string(), (Arc::clone(&flag), batch_id));
     registry
         .active_folders
-        .insert(folder_key.to_string(), json_path.to_string());
+        .insert(folder_key, json_path.to_string());
     Ok(Some(flag))
 }
 
@@ -64,27 +85,47 @@ fn finish_conversion(registry: &mut DecalCancelRegistry, json_path: &str, flag: 
     let owns_active = registry
         .active
         .get(json_path)
-        .is_some_and(|active| Arc::ptr_eq(active, flag));
+        .is_some_and(|(active, _)| Arc::ptr_eq(active, flag));
     if owns_active {
         registry.active.remove(json_path);
         registry.active_folders.retain(|_, path| path != json_path);
     }
 }
 
-fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str) {
-    if let Some(flag) = registry.active.get(json_path) {
-        flag.store(true, Ordering::SeqCst);
-    } else if registry.batch_paths.contains(json_path) {
-        registry.pending.insert(json_path.to_string());
+fn request_cancel(registry: &mut DecalCancelRegistry, json_path: &str, batch: Option<u64>) {
+    if let Some((flag, owner)) = registry.active.get(json_path) {
+        if batch.is_none() || *owner == batch {
+            flag.store(true, Ordering::SeqCst);
+        }
+        return;
+    }
+    if let Some(id) = batch {
+        if registry
+            .batches
+            .get(&id)
+            .is_some_and(|paths| paths.contains(json_path))
+        {
+            registry.pending.insert(json_path.to_string(), id);
+        }
     }
     // A late cancel for an unregistered path or a batch that already ended is
     // dropped instead of being remembered for the next import (CR-06).
 }
 
+fn finish_batch(registry: &mut DecalCancelRegistry, batch_id: u64) {
+    registry.batches.remove(&batch_id);
+    registry.pending.retain(|_, owner| *owner != batch_id);
+}
+
 fn clear_pending_cancels(registry: &mut DecalCancelRegistry, paths: &[String]) {
     for path in paths {
-        registry.pending.remove(path);
-        registry.batch_paths.remove(path);
+        let owned_by_live_batch = registry
+            .pending
+            .get(path)
+            .is_some_and(|owner| registry.batches.contains_key(owner));
+        if !owned_by_live_batch {
+            registry.pending.remove(path);
+        }
     }
 }
 
@@ -104,13 +145,14 @@ pub fn convert_decal_pack(
     app: tauri::AppHandle,
     json_path: String,
     existing: Option<MceDecalSet>,
+    batch_id: Option<u64>,
 ) -> Result<DecalConversionOutcome, String> {
-    let folder_key = decal_conversion::pack_folder_key(&json_path)?;
+    let folder = decal_conversion::pack_folder_key(&json_path)?;
     let flag = {
         let mut registry = cancel_registry()
             .lock()
             .map_err(|_| "decal conversion: cancel registry lock poisoned".to_string())?;
-        match begin_conversion(&mut registry, &json_path, &folder_key) {
+        match begin_conversion(&mut registry, &json_path, &folder, batch_id) {
             Ok(Some(flag)) => flag,
             Ok(None) => return Err(decal_conversion::CANCELLED_ERROR.to_string()),
             Err(error) => return Err(error),
@@ -141,15 +183,15 @@ pub fn convert_decal_pack(
     result
 }
 
-/// Register the paths of a batch about to be converted so pending cancels are
-/// scoped to live batches (Phase 65 CR-06).
+/// Register the paths of a batch about to be converted and return its unique
+/// batch id so pending cancels are scoped to live batches (Phase 65 CR-06,
+/// CR-08).
 #[tauri::command(async)]
-pub fn register_decal_conversion_batch(paths: Vec<String>) -> Result<(), String> {
+pub fn register_decal_conversion_batch(paths: Vec<String>) -> Result<u64, String> {
     let mut registry = cancel_registry()
         .lock()
         .map_err(|_| "decal conversion: cancel registry lock poisoned".to_string())?;
-    register_batch(&mut registry, &paths);
-    Ok(())
+    Ok(register_batch(&mut registry, &paths))
 }
 
 /// Request cancellation of an in-flight conversion for this JSON path, or
@@ -158,9 +200,36 @@ pub fn register_decal_conversion_batch(paths: Vec<String>) -> Result<(), String>
 #[tauri::command(async)]
 pub fn cancel_decal_conversion(json_path: String) -> Result<(), String> {
     if let Ok(mut registry) = cancel_registry().lock() {
-        request_cancel(&mut registry, &json_path);
+        request_cancel(&mut registry, &json_path, None);
     }
     Ok(())
+}
+
+/// Request cancellation scoped to one batch: flag only the active conversion
+/// owned by that batch and record a pending cancel only for its registered
+/// paths (Phase 65 CR-08).
+#[tauri::command(async)]
+pub fn cancel_decal_conversion_in_batch(json_path: String, batch_id: u64) -> Result<(), String> {
+    if let Ok(mut registry) = cancel_registry().lock() {
+        request_cancel(&mut registry, &json_path, Some(batch_id));
+    }
+    Ok(())
+}
+
+/// Release one batch's registration and pending cancels without touching
+/// active flags or folder ownership; idempotent (Phase 65 CR-08).
+#[tauri::command(async)]
+pub fn finish_decal_conversion_batch(batch_id: u64) -> Result<(), String> {
+    if let Ok(mut registry) = cancel_registry().lock() {
+        finish_batch(&mut registry, batch_id);
+    }
+    Ok(())
+}
+
+/// Resolve a pack JSON path to its normalized pack folder (Phase 65 WR-13).
+#[tauri::command(async)]
+pub fn resolve_decal_pack_folder(json_path: String) -> Result<String, String> {
+    decal_conversion::pack_folder_key(&json_path)
 }
 
 /// Clear pending cancels and batch registration recorded for paths of a
