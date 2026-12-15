@@ -408,11 +408,14 @@ fn build_thumbnail(
 
 /// One output staged as a uuid-suffixed temp sibling in the pack folder. All
 /// seven temps are written and synced before any is renamed into place, so a
-/// failure or cancel leaves zero new files (D-03, D-05).
+/// failure or cancel leaves zero new files (D-03, D-05). When the destination
+/// already exists (re-conversion), finalize moves it to a hidden `.bak`
+/// sibling first so rollback can restore it byte-for-byte.
 struct StagedOutput {
     temp_path: PathBuf,
     dest_path: PathBuf,
     renamed: bool,
+    backup_path: Option<PathBuf>,
 }
 
 fn stage_output(dest: &Path, bytes: &[u8]) -> Result<StagedOutput, String> {
@@ -456,11 +459,37 @@ fn stage_output(dest: &Path, bytes: &[u8]) -> Result<StagedOutput, String> {
         temp_path,
         dest_path: dest.to_path_buf(),
         renamed: false,
+        backup_path: None,
     })
 }
 
-/// Rename a staged temp to its final name: sync the temp file, rename, then
-/// sync the parent directory (project_io.rs atomic-write idiom).
+/// Move a pre-existing output aside to its hidden backup and restore it if the
+/// new output cannot be finalized. Uses the same move idiom as `move_file`.
+fn restore_backup(dest: &Path, backup: &Path) -> Result<(), String> {
+    match fs::rename(backup, dest) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            fs::copy(backup, dest).map_err(|e| {
+                format!(
+                    "decal pack: failed to restore backup {} to {}: {e}",
+                    backup.display(),
+                    dest.display()
+                )
+            })?;
+            fs::remove_file(backup).map_err(|e| {
+                format!(
+                    "decal pack: failed to remove restored backup {}: {e}",
+                    backup.display()
+                )
+            })?;
+            Ok(())
+        }
+    }
+}
+
+/// Rename a staged temp to its final name: sync the temp file, back up any
+/// pre-existing destination to a hidden sibling, rename, then sync the parent
+/// directory (project_io.rs atomic-write idiom).
 fn finalize_staged(staged: &mut StagedOutput) -> Result<(), String> {
     let parent = staged
         .dest_path
@@ -480,34 +509,85 @@ fn finalize_staged(staged: &mut StagedOutput) -> Result<(), String> {
                 staged.temp_path.display()
             )
         })?;
-    fs::rename(&staged.temp_path, &staged.dest_path).map_err(|e| {
-        format!(
+
+    if staged.dest_path.exists() {
+        let file_name = staged
+            .dest_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| {
+                format!(
+                    "decal pack: invalid output file name: {}",
+                    staged.dest_path.display()
+                )
+            })?;
+        let backup_path = parent.join(format!(".{file_name}.{}.bak", uuid::Uuid::new_v4()));
+        fs::rename(&staged.dest_path, &backup_path).map_err(|e| {
+            format!(
+                "decal pack: failed to back up pre-existing output {}: {e}",
+                staged.dest_path.display()
+            )
+        })?;
+        staged.backup_path = Some(backup_path);
+    }
+
+    let restore_after_failure = |staged: &mut StagedOutput, error: String| -> String {
+        if let Some(backup_path) = staged.backup_path.clone() {
+            match restore_backup(&staged.dest_path, &backup_path) {
+                Ok(()) => {
+                    staged.backup_path = None;
+                    staged.renamed = false;
+                }
+                Err(restore_error) => {
+                    return format!("{error}; {restore_error}");
+                }
+            }
+        }
+        error
+    };
+
+    if let Err(e) = fs::rename(&staged.temp_path, &staged.dest_path) {
+        let error = format!(
             "decal pack: failed to rename {} to {}: {e}",
             staged.temp_path.display(),
             staged.dest_path.display()
-        )
-    })?;
+        );
+        return Err(restore_after_failure(staged, error));
+    }
     staged.renamed = true;
-    fs::File::open(parent)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|e| format!("decal pack: failed to sync folder {}: {e}", parent.display()))?;
+    if let Err(e) = fs::File::open(parent).and_then(|directory| directory.sync_all()) {
+        let error = format!(
+            "decal pack: failed to sync folder {}: {e}",
+            parent.display()
+        );
+        return Err(restore_after_failure(staged, error));
+    }
     Ok(())
 }
 
+/// Roll back every staged output: remove only outputs this run renamed into
+/// place, remove every unfinalized temp, and restore each pre-existing output
+/// from its backup. Individual IO errors are ignored, matching the old cleanup.
 fn cleanup_staged(staged: &[StagedOutput]) {
     for item in staged {
-        let path = if item.renamed {
-            &item.dest_path
+        if item.renamed {
+            let _ = fs::remove_file(&item.dest_path);
         } else {
-            &item.temp_path
-        };
-        let _ = fs::remove_file(path);
+            let _ = fs::remove_file(&item.temp_path);
+        }
+        if let Some(backup_path) = &item.backup_path {
+            let _ = restore_backup(&item.dest_path, backup_path);
+        }
     }
 }
 
-#[allow(dead_code)]
+/// Commit a successful re-conversion: delete every backup made during finalize.
 fn commit_staged(staged: &[StagedOutput]) {
-    let _ = staged;
+    for item in staged {
+        if let Some(backup_path) = &item.backup_path {
+            let _ = fs::remove_file(backup_path);
+        }
+    }
 }
 
 /// project_io.rs move_file idiom: rename, else copy then remove.
@@ -983,6 +1063,9 @@ pub(crate) fn convert_pack_with_cancel(
             }
         }
     }
+
+    // Outputs and originals are in their final place; delete the backups.
+    commit_staged(&staged);
 
     report_progress(&mut progress, 100);
 
