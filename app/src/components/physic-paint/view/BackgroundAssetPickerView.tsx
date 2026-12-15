@@ -70,9 +70,10 @@ export interface BackgroundAssetPickerPorts {
   refreshAudioLibrary?: () => Promise<PhysicPaintAudioAssetRef[]>;
   /**
    * 65-06 (D-01): reference-mode pack conversion — .json paths route here and
-   * the converted decal ids feed the Diffuse auto-select (D-17).
+   * the converted decal ids feed the Diffuse auto-select (D-17). 65-15 (CR-08):
+   * the registered batch id rides along to the conversion request.
    */
-  importDecalPacks?: (paths: string[]) => Promise<{ decalIds: string[] }>;
+  importDecalPacks?: (paths: string[], batchId?: number) => Promise<{ decalIds: string[] }>;
   /**
    * 65-06 (D-15): reference-mode post-import decal-ref refresh — returns the
    * absolute-path decal library refs (the image/audio modes never call it).
@@ -85,19 +86,27 @@ export interface BackgroundAssetPickerPorts {
   subscribeConversionProgress?: (listener: (progress: DecalConversionProgress) => void) => () => void;
   /**
    * 65-03 (D-04/D-05): cancel the in-flight reference conversion for the given
-   * active json paths.
+   * active json paths. 65-15 (CR-08): when the run has a batch id the cancel is
+   * scoped to that batch.
    */
-  cancelDecalImport?: (paths: readonly string[]) => Promise<void>;
+  cancelDecalImport?: (paths: readonly string[], batchId?: number) => Promise<void>;
   /**
    * 65-14 (gap T03.4 / CR-06): register the json paths of the batch about to
    * convert before the picker enters converting, so a cancel can only land on
-   * a path already registered in the Rust cancel registry.
+   * a path already registered in the Rust cancel registry. 65-15 (CR-08):
+   * resolves the unique batch id stored on the run.
    */
-  beginDecalConversionBatch?: (paths: readonly string[]) => Promise<void>;
+  beginDecalConversionBatch?: (paths: readonly string[]) => Promise<number>;
+  /**
+   * 65-15 (CR-08): release a batch registration when a cancel lands during the
+   * registration await and the picker aborts before converting.
+   */
+  finishDecalConversionBatch?: (batchId: number) => Promise<void>;
 }
 
 interface ConversionRun {
   jsonPaths: Set<string>;
+  batchId: number | null;
   cancelled: boolean;
   subscribed: boolean;
   unsubscribe: (() => void) | null;
@@ -215,9 +224,9 @@ export function useBackgroundAssetPickerController(
         if (run.conversionInFlight) {
           const paths = [...run.jsonPaths];
           // Fire-and-forget: a failed cancel command must never trap the picker
-          // in the converting state.
+          // in the converting state. 65-15 (CR-08): batch-scoped when known.
           try {
-            void Promise.resolve(ports.cancelDecalImport?.(paths)).catch(() => undefined);
+            void Promise.resolve(ports.cancelDecalImport?.(paths, run.batchId ?? undefined)).catch(() => undefined);
           } catch {
             // Ignore synchronous cancel failures — the picker already settled.
           }
@@ -232,6 +241,9 @@ export function useBackgroundAssetPickerController(
     open.value = false;
     selectedIds.value = [];
     status.value = { kind: 'idle' };
+    // 65-15 (WR-10): closing the picker aborts any in-flight import await.
+    importing.value = false;
+    importAttemptRef.current += 1;
   };
 
   const importImages = async () => {
@@ -241,6 +253,9 @@ export function useBackgroundAssetPickerController(
     let conversionRun: ConversionRun | null = null;
     try {
       const paths = await ports.openDialog();
+      // 65-15 (WR-10): a cancel during the dialog await aborts before any
+      // registration or import side effect.
+      if (!open.value || importAttemptRef.current !== attempt) return;
       if (paths && paths.length > 0) {
         const dir = projectDir.value;
         if (!dir) {
@@ -265,13 +280,22 @@ export function useBackgroundAssetPickerController(
             // Rust cancel registry before the picker enters converting, so a
             // cancel can only land on paths of the current batch. A rejected
             // registration falls into the outer catch and shows the error.
-            await ports.beginDecalConversionBatch?.(jsonPaths);
+            // 65-15 (WR-10): a cancel during the registration await releases
+            // the late batch id and aborts before creating the run.
+            const batchId = await ports.beginDecalConversionBatch?.(jsonPaths);
+            if (!open.value || importAttemptRef.current !== attempt) {
+              if (batchId !== undefined) {
+                await ports.finishDecalConversionBatch?.(batchId);
+              }
+              return;
+            }
             // 65-03 (D-02/D-04/D-05): the conversion shows inline progress
             // driven only by valid payloads for the active json paths in
             // non-decreasing order; a cancel flags the run so its late
             // resolution/rejection never refreshes, selects or errors.
             const run: ConversionRun = {
               jsonPaths: new Set(jsonPaths),
+              batchId: batchId ?? null,
               cancelled: false,
               subscribed: true,
               unsubscribe: null,
@@ -291,7 +315,7 @@ export function useBackgroundAssetPickerController(
               });
             }
             try {
-              const converted = await importDecalPacks(jsonPaths);
+              const converted = await importDecalPacks(jsonPaths, batchId);
               decalIds = converted.decalIds;
             } catch (error) {
               if (!run.cancelled) {
@@ -331,7 +355,7 @@ export function useBackgroundAssetPickerController(
         status.value = { kind: 'idle' };
       }
     } catch (error) {
-      if (!conversionRun?.cancelled) {
+      if (importAttemptRef.current === attempt && !conversionRun?.cancelled) {
         status.value = { kind: 'error', message: String(error) };
       }
     } finally {

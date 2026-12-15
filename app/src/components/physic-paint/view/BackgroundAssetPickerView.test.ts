@@ -1176,7 +1176,7 @@ describe('BackgroundAssetPickerView reference conversion progress and cancel (65
       "| { kind: 'converting'; percent: number }",
       "const converting = useComputed(() => status.value.kind === 'converting');",
       'subscribeConversionProgress?: (listener: (progress: DecalConversionProgress) => void) => () => void;',
-      'cancelDecalImport?: (paths: readonly string[]) => Promise<void>;',
+      'cancelDecalImport?: (paths: readonly string[], batchId?: number) => Promise<void>;',
       "from '../../../lib/decalConversion'",
       'activeConversion',
       'run.cancelled',

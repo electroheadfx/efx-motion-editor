@@ -235,7 +235,7 @@ import { getPlayScriptDialogDefaults, setPlayScriptDialogDefaults } from '../../
 import type { PlayScriptDialogDefaults } from '../../lib/playScriptDialogDefaults';
 import { efxPaintDocumentAudioStore } from './audio/efxPaintDocumentAudioStore';
 import { encodeSourceBytesForDocumentSync, requestImageImport, requestImageLibrary, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
-import { cancelDecalConversion, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';
+import { cancelDecalConversion, cancelDecalConversionInBatch, finishDecalConversionBatch, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';
 import { sortImagesByOriginalFilename } from '../../efx-paint/utils/naturalFilenameSort';
 import { imageStore } from '../../stores/imageStore';
 import { open as openNativeImageDialog } from '@tauri-apps/plugin-dialog';
@@ -12277,21 +12277,38 @@ export function PhysicsPaintStudio() {
       if (!selected) return null;
       return Array.isArray(selected) ? selected : [selected];
     },
-    importDecalPacks: async (paths: string[]) => {
-      const result = await requestImageImport(paths, 'decal');
-      if (!result.ok) throw new Error(result.error ?? 'Decal import failed');
-      if (result.error) throw new Error(result.error);
-      const decalRefs = result.decalRefs ?? [];
-      if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\n'));
-      if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);
-      return { decalIds: decalRefs.map((ref) => ref.id) };
+    importDecalPacks: async (paths: string[], batchId?: number) => {
+      try {
+        const result = await requestImageImport(paths, 'decal', batchId);
+        if (!result.ok) throw new Error(result.error ?? 'Decal import failed');
+        if (result.error) throw new Error(result.error);
+        const decalRefs = result.decalRefs ?? [];
+        if (decalRefs.length === 0 && result.errors.length > 0) throw new Error(result.errors.join('\n'));
+        if (decalRefs.length > 0) imageStore.loadFromLibraryDecalRefs(decalRefs);
+        return { decalIds: decalRefs.map((ref) => ref.id) };
+      } finally {
+        // 65-15 (WR-11): release the batch registration even when the request
+        // throws or returns a total failure; a non-ok finish is logged.
+        if (batchId !== undefined) {
+          const finished = await finishDecalConversionBatch(batchId);
+          if (!finished.ok) console.error('Failed to finish decal conversion batch', finished.error);
+        }
+      }
     },
     // 65-14 (gap T03.4 / CR-06): register the batch of json paths in the Rust
     // cancel registry before the picker enters converting; a non-ok result
     // throws so the picker shows the error and never starts converting.
+    // 65-15 (CR-08): resolves the numeric batch id for the picker run.
     beginDecalConversionBatch: async (paths: readonly string[]) => {
       const result = await registerDecalConversionBatch(paths);
       if (!result.ok) throw new Error(result.error);
+      return result.data;
+    },
+    // 65-15 (WR-10): release a late-registered batch when the picker aborts
+    // during the registration await; a non-ok finish is logged, never thrown.
+    finishDecalConversionBatch: async (batchId: number) => {
+      const result = await finishDecalConversionBatch(batchId);
+      if (!result.ok) console.error('Failed to finish decal conversion batch', result.error);
     },
     refreshLibrary: async () => {
       const result = await requestImageLibrary();
@@ -12312,8 +12329,8 @@ export function PhysicsPaintStudio() {
     // conversion progress and cancel seam — the shared ports and the
     // background/audio controllers never see them.
     subscribeConversionProgress: subscribeDecalConversionProgress,
-    cancelDecalImport: (paths: readonly string[]) =>
-      Promise.all(paths.map((path) => cancelDecalConversion(path))).then(() => undefined),
+    cancelDecalImport: (paths: readonly string[], batchId?: number) =>
+      Promise.all(paths.map((path) => batchId !== undefined ? cancelDecalConversionInBatch(path, batchId) : cancelDecalConversion(path))).then(() => undefined),
   }, 'reference');
   // 49-04 (Task 2): temporary dev hook for the native checkpoint (Task 3) —
   // the S1 Import control lands in 49-05 and becomes the real opener. Exposed
