@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
-status: executing
-stopped_at: Completed 65-03-PLAN.md
-last_updated: "2026-12-15T11:41:54.187Z"
+status: verifying
+stopped_at: Completed 65-04-PLAN.md
+last_updated: "2026-12-15T11:51:00.781Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 65 execution started
-state_head: 1085dd91b4e7bea13b339b07ac5a0d6eabbcb22f
+state_head: d9f0250971ac1ef216336207dcdf6eeb304e9247
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
 Plan: 7 of 7
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-15 — Phase 65 execution started
 
 
@@ -181,6 +181,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P07 | 6min | 2 tasks | 8 files |
 | Phase 65 P06 | 9min | 3 tasks | 9 files |
 | Phase 65 P03 | 8min | 3 tasks | 4 files |
+| Phase 65 P04 | 8min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -622,6 +623,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Total-failure conversion sets status error with the joined named per-file errors and selects nothing; partial multi-pack results and re-run skips auto-select the first decal id and settle idle (D-03, D-17).
 - [Phase 65]: buildGalleryEntries lists image entries then one Diffuse tile per decal ref from assetUrl(ref.thumbnail_path); companion maps never appear; the view renders tiles from entry.thumbnailUrl (D-12, D-14, T-65-13).
 - [Phase 65]: refreshDecalLibrary returns the current refs on a failed requestImageLibrary without throwing; the decal conversion ports (subscribeConversionProgress, cancelDecalImport) are wired only on the referencePicker controller (D-15).
+- [Phase 65]: buildLaunchLibrary returns undefined unless the library result is ok and carries projectDir or decalRefs; when ok it carries images (empty when projectDir is empty), projectDir and decalRefs (?? []); the launch hook loads decal refs via imageStore.loadFromLibraryDecalRefs(library.decalRefs ?? []) after loadFromMceImages and passes the same launchLibrary to both hydrations (D-13, D-15).
+- [Phase 65]: resolveReferenceSourceAssetUrls returns every matching URL in order: imageStore project_path assetUrl, fallback decalRef source_path assetUrl (absolute, never projectRoot-joined), fallback image projectDir/relative_path assetUrl, [] for unknown; hydrateReferenceSourceImagesFromLibrary delegates to it (D-15).
+- [Phase 65]: Missing decal state is pinned as existing behavior: decode null yields one decode-failed missing entry with empty registered and null verdict; unknown ref yields asset-not-found with no decode call; a manifest decal ref resolves exactly one declared source_path URL (PROJ-11, D-15).
+- [Phase 65]: readNonEmptyString in mceDecalSets now rejects whitespace-only id/name/color_space while returning valid strings verbatim (Rule 2 auto-fix); negative matrix adds companion roles roughness/cavity, bare-filename paths and blank strings (D-13, T-65-16).
+- [Phase 65]: Disk-reference reopen pin asserts byte-equal decal_sets manifest paths, no image bytes, manifest-alone reopen resolution through resolveReferenceSourceAssetUrls([assetUrl(diffuse)]), updateProjectPaths no-rewrite, plus Rust serde absent-key default, omitted-empty key and byte-equal round-trip (D-10, D-13, PROJ-11).
 
 ### Pending Todos
 
@@ -727,8 +733,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T11:41:54.156Z
-Stopped at: Completed 65-03-PLAN.md
+Last session: 2026-12-15T11:51:00.750Z
+Stopped at: Completed 65-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
