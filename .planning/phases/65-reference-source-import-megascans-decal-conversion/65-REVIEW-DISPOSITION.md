@@ -3,6 +3,46 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
+  - id: CR-08
+    severity: critical
+    disposition: open
+    title: "Batch registration has no batch identity — an overlapping retry's batch is cleared or cancelled by the previous run"
+  - id: WR-10
+    severity: warning
+    disposition: open
+    title: "Cancel during the batch-registration await closes the picker but the conversion still starts and runs uncancelled"
+  - id: WR-11
+    severity: warning
+    disposition: open
+    title: "Batch registration and pending cancels leak when a decal request never reaches the main realm"
+  - id: WR-12
+    severity: warning
+    disposition: open
+    title: "Progress watchdog can expire during a healthy long lossless encode and does not cancel the conversion it abandons"
+  - id: WR-13
+    severity: warning
+    disposition: open
+    title: "Pack-folder exclusivity and existing-set lookup key on unnormalized path strings"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "Stale `#[allow(dead_code)]` on `complete_after_finalize_with`"
+  - id: IN-07
+    severity: info
+    disposition: open
+    title: "Case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps"
+  - id: IN-08
+    severity: info
+    disposition: open
+    title: "`restore_moved_originals` silently swallows restore failures"
+  - id: IN-09
+    severity: info
+    disposition: open
+    title: "Empty `original_quixel_files` directory is left behind on a mid-move cancel"
+  - id: IN-10
+    severity: info
+    disposition: open
+    title: "A panic inside conversion leaks the active path and folder entries in the global registry"
   - id: CR-06
     severity: critical
     disposition: open
@@ -87,23 +127,33 @@ findings:
     severity: info
     disposition: open
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
-open: 21
-total: 21
-recorded: 2026-12-15T13:57:02.415Z
+open: 31
+total: 31
+recorded: 2026-12-15T16:00:47.947Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-06 | critical | open | - |
-| CR-07 | critical | open | - |
-| WR-06 | warning | open | - |
-| WR-07 | warning | open | - |
-| WR-08 | warning | open | - |
-| WR-09 | warning | open | - |
-| IN-04 | info | open | - |
-| IN-05 | info | open | - |
+| CR-08 | critical | open | - |
+| WR-10 | warning | open | - |
+| WR-11 | warning | open | - |
+| WR-12 | warning | open | - |
+| WR-13 | warning | open | - |
+| IN-06 | info | open | - |
+| IN-07 | info | open | - |
+| IN-08 | info | open | - |
+| IN-09 | info | open | - |
+| IN-10 | info | open | - |
+| CR-06 | critical | open | - (not in the current review) |
+| CR-07 | critical | open | - (not in the current review) |
+| WR-06 | warning | open | - (not in the current review) |
+| WR-07 | warning | open | - (not in the current review) |
+| WR-08 | warning | open | - (not in the current review) |
+| WR-09 | warning | open | - (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
+| IN-05 | info | open | - (not in the current review) |
 | CR-01 | critical | open | - (not in the current review) |
 | CR-02 | critical | open | - (not in the current review) |
 | CR-03 | critical | open | - (not in the current review) |
