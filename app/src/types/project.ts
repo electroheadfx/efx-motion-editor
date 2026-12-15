@@ -281,6 +281,53 @@ export interface MceImageRef {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 65 .mce decal-set wire types (D-13 / D-14, dual-language law with Rust).
+//
+// Every member rides its own line so the field-diff contract parser sees each
+// snake_case wire key. Converted decal media stays on disk at absolute paths
+// (disk-reference law, D-10); these records only carry path metadata plus
+// each JSON row's colorSpace verbatim (D-08, never baked).
+// ---------------------------------------------------------------------------
+
+/** One converted decal map file reference: absolute path + colorSpace verbatim. */
+export interface MceDecalMapEntry {
+  path: string;
+  color_space: string;
+}
+
+/** The six converted maps of a decal set (Diffuse, Specular, Gloss, AO, Normal, Height). */
+export interface MceDecalMaps {
+  diffuse: MceDecalMapEntry;
+  specular: MceDecalMapEntry;
+  gloss: MceDecalMapEntry;
+  ao: MceDecalMapEntry;
+  normal: MceDecalMapEntry;
+  height: MceDecalMapEntry;
+}
+
+/** A converted Quixel Megascans decal pack record persisted on the manifest. */
+export interface MceDecalSet {
+  id: string;
+  name: string;
+  folder_path: string;
+  maps: MceDecalMaps;
+  thumbnail_path: string;
+  width: number;
+  height: number;
+}
+
+/** A decal library image reference exposed to consumers (the Diffuse tile). */
+export interface MceLibraryImageRef {
+  id: string;
+  original_filename: string;
+  source_path: string;
+  thumbnail_path: string;
+  width: number;
+  height: number;
+  format: string;
+}
+
+// ---------------------------------------------------------------------------
 // Phase 56 .mce field set (DATA-04 / D-27 / F1 co-change with Rust).
 //
 // Every new field this phase persists joins BOTH declaration surfaces in the

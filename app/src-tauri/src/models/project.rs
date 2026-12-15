@@ -413,6 +413,61 @@ pub struct MceImageRef {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 65 .mce decal-set wire types (D-13 / D-14, dual-language law with TS).
+//
+// Declared in BOTH languages in the same change set: serde drops undeclared
+// keys on open. Converted decal media stays on disk at absolute paths
+// (disk-reference law, D-10); these records only carry path metadata plus
+// each JSON row's colorSpace verbatim (D-08, never baked).
+// ---------------------------------------------------------------------------
+
+/// One converted decal map file reference: absolute path + colorSpace verbatim.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MceDecalMapEntry {
+    pub path: String,
+    pub color_space: String,
+}
+
+/// The six converted maps of a decal set (Diffuse, Specular, Gloss, AO,
+/// Normal, Height), each an absolute-path entry (D-13 / D-14).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MceDecalMaps {
+    pub diffuse: MceDecalMapEntry,
+    pub specular: MceDecalMapEntry,
+    pub gloss: MceDecalMapEntry,
+    pub ao: MceDecalMapEntry,
+    pub normal: MceDecalMapEntry,
+    pub height: MceDecalMapEntry,
+}
+
+/// A converted Quixel Megascans decal pack record persisted on the manifest
+/// (D-13): metadata only, media stays at absolute paths in the pack folder.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MceDecalSet {
+    pub id: String,
+    pub name: String,
+    pub folder_path: String,
+    pub maps: MceDecalMaps,
+    pub thumbnail_path: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// A decal library image reference exposed to consumers (D-13 / D-14): the
+/// Diffuse tile with its thumbnail and source facts.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MceLibraryImageRef {
+    pub id: String,
+    pub original_filename: String,
+    pub source_path: String,
+    pub thumbnail_path: String,
+    pub width: u32,
+    pub height: u32,
+    pub format: String,
+}
+
+// ---------------------------------------------------------------------------
 // Phase 56 .mce field set (DATA-04 / D-27 / F1 co-change with TS).
 //
 // serde silently drops any key these structs do not name, so every new field
