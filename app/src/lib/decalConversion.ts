@@ -96,7 +96,7 @@ export async function cancelDecalConversion(jsonPath: string): Promise<Result<vo
 
 /** Clear pending cancels recorded for paths of a finished batch (CR-02). */
 export async function clearDecalConversionCancels(
-  _paths: readonly string[],
+  paths: readonly string[],
 ): Promise<Result<void>> {
-  return { ok: true, data: null };
+  return safeInvoke<void>('clear_decal_conversion_cancels', { paths: [...paths] });
 }

@@ -13,7 +13,7 @@ import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTranspor
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
 import type { MceImageRef, MceLibraryImageRef } from '../types/project';
-import { convertDecalPack } from './decalConversion';
+import { DECAL_CONVERSION_CANCELLED_ERROR, clearDecalConversionCancels, convertDecalPack } from './decalConversion';
 import { GENERATED_ROTO_RENDER_ONLY_STATUS_TEMPLATE } from '../components/physic-paint/roto/physicsPaintRotoKeyController';
 import {
   buildCanonicalMoveGroupOverrideRecords,
@@ -2971,6 +2971,7 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
           const existing = imageStore.decalSets.value.find((set) => set.folder_path === folder) ?? null;
           const outcome = await convertDecalPack(filePath, existing);
           if (!outcome.ok) {
+            if (outcome.error === DECAL_CONVERSION_CANCELLED_ERROR) break;
             errors.push(`${filePath}: ${outcome.error}`);
             continue;
           }
@@ -2982,6 +2983,8 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
       } catch (error) {
         console.error('Failed to convert decals:', error);
         return null;
+      } finally {
+        await clearDecalConversionCancels(paths).catch(() => undefined);
       }
     },
   };
@@ -3173,6 +3176,7 @@ export async function requestImageImport(paths: readonly string[], kind?: 'image
     return failedImageImportResult('invalid-operation', 'Image import bridge is unavailable');
   }
   const operationId = `physics-paint-image-import-${Date.now()}-${crypto.randomUUID()}`;
+  const timeoutMs = kind === 'decal' ? 0 : 15_000;
   let timeout = 0;
   let unlisten: (() => void) | undefined;
   try {
@@ -3182,7 +3186,9 @@ export async function requestImageImport(paths: readonly string[], kind?: 'image
       if (!isPhysicPaintImageImportResult(event.payload) || event.payload.operationId !== operationId) return;
       resolveResult(event.payload);
     });
-    timeout = window.setTimeout(() => resolveResult(failedImageImportResult(operationId, 'Image import request timed out')), 15_000);
+    if (timeoutMs > 0) {
+      timeout = window.setTimeout(() => resolveResult(failedImageImportResult(operationId, 'Image import request timed out')), timeoutMs);
+    }
     // 52.5-01b (Rule 3): same forwarder gap as requestImageLibrary — the 01a
     // `kind` selects the copy target (images/ vs audio/) inside the MAIN-realm
     // handler; without forwarding it every import lands in images/.
