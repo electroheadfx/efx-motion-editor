@@ -1,7 +1,7 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-12-15T12:27:17Z
+generated_at: 2026-12-15T14:08:59Z
 recall_status: ok
 ---
 
@@ -9,11 +9,34 @@ recall_status: ok
 
 ## Open issues touching this phase's scope
 
-None matched this phase's scope.
+| Issue | Title | Status | Matched via |
+|-------|-------|--------|--------------|
+| efx-motion-editor-8iq.22 | 65-10.2 Bridge loop break, batch cancel clear and kind-aware request timeout | open | matched via: files |
+| efx-motion-editor-8iq.20 | 65-09.2 Progressbar track, fill and text styled in picker CSS | open | matched via: files |
+| efx-motion-editor-8iq.19 | 65-09.1 Render-stable conversion run with cancel across the refresh window | open | matched via: files |
+| efx-motion-editor-8iq.16 | 65-07.2 Fail-closed decal-set reader and dual-language field contract pins | open | matched via: files |
+| efx-motion-editor-8iq.15 | 65-07.1 decal_sets manifest key on MceProject in both languages and serde round-trip | open | matched via: files |
+| efx-motion-editor-8iq.14 | 65-06.3 Manifest decal_sets emit, hydrate and store mapper pair | open | matched via: files |
+| efx-motion-editor-8iq.13 | 65-06.2 Reference picker Diffuse tile, JSON routing, Studio wiring and Diffuse auto-select | open | matched via: files |
+| efx-motion-editor-8iq.12 | 65-06.1 Reference hydration resolves a fallback decalRef by absolute source_path | open | matched via: files |
+| efx-motion-editor-8iq.11 | 65-05.2 Bridge decal branch, importDecals port and imageStore decal refs | open | matched via: files |
+| efx-motion-editor-8iq.9 | 65-04.2 Missing decal file shows the existing missing state and manifest integrity stays fail-closed | open | matched via: description |
+| efx-motion-editor-8iq.8 | 65-04.1 Reopen loads decal library refs and resolves the reference through the manifest | open | matched via: files |
+| efx-motion-editor-8iq.7 | 65-03.3 Reference listing contract: one Diffuse tile per pack, JSON boundary and source facts | open | matched via: files |
+| efx-motion-editor-8iq.6 | 65-03.2 Inline conversion progress bar, Cancel during conversion and Diffuse auto-select | open | matched via: files |
+| efx-motion-editor-8iq.5 | 65-03.1 Reference picker single-select hardening and the PNG/JPEG alpha route | open | matched via: files |
+| efx-motion-editor-8iq.4 | 65-02.3 Determinism gate and Apple ImageIO oracle | open | matched via: description |
+| efx-motion-editor-8iq.2 | 65-02.1 The full PBR map set and the single _Height asset | open | matched via: description |
+| efx-motion-editor-8iq.1 | 65-01.1 End-to-end: a Quixel decal pack JSON converts to a lossless WebP Diffuse and a typed decal_set over the IPC seam | open | matched via: files |
 
 ## Unscoped
 
 | Issue | Title | Status |
 |-------|-------|--------|
+| efx-motion-editor-8iq.21 | 65-10.1 Rust pending-cancel registry and clear command for queued decal packs | open |
+| efx-motion-editor-8iq.18 | 65-08.2 Originals preflight duplicate-basename guard and non-destructive move | open |
+| efx-motion-editor-8iq.17 | 65-08.1 Staging rollback preserves pre-existing outputs across re-conversion failure or cancel | open |
+| efx-motion-editor-8iq.10 | 65-05.1 Decal result wire guards and the decal gallery kind | open |
+| efx-motion-editor-8iq.3 | 65-02.2 Fail-closed staging, cancel, originals move, re-run skip and progress events | open |
 | efx-motion-editor-i6a | Studio: a corrupt paint key renders partially and refuses applies with no detection or repair path | open |
 | efx-motion-editor-9zz | probe(medium-engine): re-capture stale neutral-identity baseline | open |
