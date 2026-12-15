@@ -27,6 +27,7 @@ use crate::models::project::{MceDecalMapEntry, MceDecalMaps, MceDecalSet};
 use image::imageops::FilterType;
 use image::ImageReader;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -590,8 +591,15 @@ fn commit_staged(staged: &[StagedOutput]) {
     }
 }
 
-/// project_io.rs move_file idiom: rename, else copy then remove.
+/// project_io.rs move_file idiom: rename, else copy then remove. Refuses to
+/// overwrite an existing destination so a move can never destroy a user file.
 fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
+    if dst.exists() {
+        return Err(format!(
+            "decal pack: refusing to overwrite existing file {}",
+            dst.display()
+        ));
+    }
     match fs::rename(src, dst) {
         Ok(()) => Ok(()),
         Err(_) => {
@@ -602,23 +610,28 @@ fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
                     dst.display()
                 )
             })?;
-            fs::remove_file(src).map_err(|e| {
-                format!(
+            if let Err(e) = fs::remove_file(src) {
+                let _ = fs::remove_file(dst);
+                return Err(format!(
                     "decal pack: failed to remove {} after copy: {e}",
                     src.display()
-                )
-            })?;
+                ));
+            }
             Ok(())
         }
     }
 }
 
-#[allow(dead_code)]
+/// Walk the sorted source list, skip sources already inside
+/// `original_quixel_files`, fail closed on an existing destination or a
+/// duplicate destination file name among distinct sources, and return the
+/// accepted sources to move.
 fn preflight_originals_move(
     sources: &[PathBuf],
     originals_dir: &Path,
 ) -> Result<Vec<PathBuf>, String> {
     let mut to_move: Vec<PathBuf> = Vec::new();
+    let mut destination_names: HashSet<String> = HashSet::new();
     for source in sources {
         if source.parent() == Some(originals_dir) {
             continue;
@@ -633,18 +646,42 @@ fn preflight_originals_move(
                 file_name.to_string_lossy()
             ));
         }
+        let name = file_name.to_string_lossy().into_owned();
+        if !destination_names.insert(name.clone()) {
+            return Err(format!("decal pack: duplicate original basename {name}"));
+        }
         to_move.push(source.clone());
     }
     Ok(to_move)
 }
 
-#[allow(dead_code)]
+/// Move every accepted source into `original_quixel_files`, restoring the
+/// already-moved pairs in reverse order when any move fails.
 fn move_originals(to_move: &[PathBuf], originals_dir: &Path) -> Result<(), String> {
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for source in to_move {
-        let file_name = source
-            .file_name()
-            .ok_or_else(|| format!("decal pack: invalid source file path: {}", source.display()))?;
-        move_file(source, &originals_dir.join(file_name))?;
+        let file_name = match source.file_name() {
+            Some(file_name) => file_name,
+            None => {
+                for (from, to) in moved.iter().rev() {
+                    let _ = move_file(to, from);
+                }
+                return Err(format!(
+                    "decal pack: invalid source file path: {}",
+                    source.display()
+                ));
+            }
+        };
+        let destination = originals_dir.join(file_name);
+        match move_file(source, &destination) {
+            Ok(()) => moved.push((source.clone(), destination)),
+            Err(error) => {
+                for (from, to) in moved.iter().rev() {
+                    let _ = move_file(to, from);
+                }
+                return Err(error);
+            }
+        }
     }
     Ok(())
 }
@@ -925,23 +962,7 @@ pub(crate) fn convert_pack_with_cancel(
             .then_with(|| a.cmp(b))
     });
 
-    let mut to_move: Vec<PathBuf> = Vec::new();
-    for source in &sources {
-        if source.parent() == Some(originals_dir.as_path()) {
-            continue;
-        }
-        let file_name = source
-            .file_name()
-            .ok_or_else(|| format!("decal pack: invalid source file path: {}", source.display()))?;
-        let destination = originals_dir.join(file_name);
-        if destination.exists() {
-            return Err(format!(
-                "decal pack: original_quixel_files already contains {}",
-                file_name.to_string_lossy()
-            ));
-        }
-        to_move.push(source.clone());
-    }
+    let to_move = preflight_originals_move(&sources, &originals_dir)?;
 
     report_progress(&mut progress, 10);
     if is_cancelled(cancel) {
@@ -1059,7 +1080,7 @@ pub(crate) fn convert_pack_with_cancel(
     }
 
     // Outputs are in place; only now move the originals (D-05, D-10). A move
-    // failure restores any moved originals and removes the renamed outputs.
+    // failure restores any moved originals and rolls back the staged outputs.
     if !to_move.is_empty() {
         if let Err(error) = fs::create_dir_all(&originals_dir) {
             cleanup_staged(&staged);
@@ -1068,35 +1089,9 @@ pub(crate) fn convert_pack_with_cancel(
                 originals_dir.display()
             ));
         }
-        let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-        for source in &to_move {
-            let file_name = match source.file_name() {
-                Some(file_name) => file_name,
-                None => {
-                    for (from, to) in moved.iter().rev() {
-                        let _ = move_file(to, from);
-                    }
-                    cleanup_staged(&staged);
-                    return Err(format!(
-                        "decal pack: invalid source file path: {}",
-                        source.display()
-                    ));
-                }
-            };
-            let destination = originals_dir.join(file_name);
-            match move_file(source, &destination) {
-                Ok(()) => moved.push((source.clone(), destination)),
-                Err(error) => {
-                    for (from, to) in moved.iter().rev() {
-                        let _ = move_file(to, from);
-                    }
-                    if source.is_file() && destination.is_file() {
-                        let _ = fs::remove_file(&destination);
-                    }
-                    cleanup_staged(&staged);
-                    return Err(error);
-                }
-            }
+        if let Err(error) = move_originals(&to_move, &originals_dir) {
+            cleanup_staged(&staged);
+            return Err(error);
         }
     }
 
