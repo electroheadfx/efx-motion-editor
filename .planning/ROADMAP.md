@@ -154,7 +154,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
   4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans:** 12/14 plans executed (7 executed, 7 gap-closure)
+**Plans:** 13/14 plans executed (7 executed, 7 gap-closure)
 **Wave 1**
 - [x] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
 
@@ -180,7 +180,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 - [x] 65-12-PLAN.md — Batch-scoped pending cancels, per-pack exclusivity and identity-checked finish; bridge registers the batch before converting
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 65-13-PLAN.md — Decal inactivity watchdog with progress reset and guarded main-realm result emit
+- [x] 65-13-PLAN.md — Decal inactivity watchdog with progress reset and guarded main-realm result emit
 - [ ] 65-14-PLAN.md — Picker awaits batch registration before converting; Studio wires the registration port
 
 **Design questions open for discuss (§5)**: q6 converted image home (library asset name, thumbnail, re-runnable) · q7 modal/picker UX for importing a decal pack.
@@ -256,7 +256,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Reference Source Import & Megascans Decal Conversion | 12/14 | In Progress | - |
+| 65. Reference Source Import & Megascans Decal Conversion | 13/14 | In Progress | - |
 | 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |

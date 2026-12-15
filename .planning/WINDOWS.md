@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 28
+open_count: 29
 waived_count: 18
 fixed_count: 92
-total_count: 138
-last_updated: 2026-12-15T10:58:56.715Z
+total_count: 139
+last_updated: 2026-12-15T15:37:21.155Z
 ---
 
 # Broken Windows Ledger
@@ -153,6 +153,7 @@ last_updated: 2026-12-15T10:58:56.715Z
 | 136 | 261128-fm3 | deviation | packages/efx-watercolor/src/playground/emboss.test.ts |  | Plan pin 'exactly one normalize' in the emboss slice contradicted the shipped block (2 existing normalizes); pinned 'keeps 2, sheen adds none' instead | open |  | 2026-11-28T10:25:24.409Z |  |
 | 137 | 261128-fm3 | deviation | packages/efx-watercolor/src/playground/shaders.ts |  | Deferred-gloss note reworded to avoid the literal banned by the scattering gouache pin | open |  | 2026-11-28T10:25:24.557Z |  |
 | 138 | 65 | deviation | app/src-tauri/src/services/decal_conversion.rs |  | 65-02 uniform-map sips test asserts the retry guard fired and stored bytes equal the method-1 encode instead of an unachievable >= 64-byte encoded length (320x200: method-6 38 B, method-1 44 B; sips accepts). | open |  | 2026-12-15T10:58:56.715Z |  |
+| 139 | 65 | deviation | app/src/lib/physicPaintBridge.test.ts |  | Task 2 listener test listen mock resolves undefined rather than an unlisten mock so install falls through to window-listener registration and cleanup removal is proven (acceptance criteria vs plan text). | open |  | 2026-12-15T15:37:21.155Z |  |
 
 ````json
 [
@@ -1875,6 +1876,19 @@ last_updated: 2026-12-15T10:58:56.715Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-12-15T10:58:56.715Z",
+    "resolved_at": null,
+    "milestone": "v2.2.1"
+  },
+  {
+    "id": 139,
+    "kind": "deviation",
+    "phase": "65",
+    "file": "app/src/lib/physicPaintBridge.test.ts",
+    "line": null,
+    "description": "Task 2 listener test listen mock resolves undefined rather than an unlisten mock so install falls through to window-listener registration and cleanup removal is proven (acceptance criteria vs plan text).",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-15T15:37:21.155Z",
     "resolved_at": null,
     "milestone": "v2.2.1"
   }
