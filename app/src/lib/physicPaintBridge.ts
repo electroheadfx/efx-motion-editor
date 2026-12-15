@@ -13,7 +13,7 @@ import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTranspor
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
 import type { MceImageRef, MceLibraryImageRef } from '../types/project';
-import { DECAL_CONVERSION_CANCELLED_ERROR, clearDecalConversionCancels, convertDecalPack, registerDecalConversionBatch } from './decalConversion';
+import { DECAL_CONVERSION_CANCELLED_ERROR, DECAL_CONVERSION_PROGRESS_EVENT, clearDecalConversionCancels, convertDecalPack, isDecalConversionProgress, registerDecalConversionBatch } from './decalConversion';
 import { GENERATED_ROTO_RENDER_ONLY_STATUS_TEMPLATE } from '../components/physic-paint/roto/physicsPaintRotoKeyController';
 import {
   buildCanonicalMoveGroupOverrideRecords,
@@ -3175,15 +3175,21 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
  * (T-260921-bjm-02). The request carries `operationId` + `paths` only — the
  * destination directory is never named by the child.
  */
+// 65-13 (WR-08, T-65-42): a decal conversion request has no fixed total deadline
+// (CR-03) — it is bounded instead by a progress-driven inactivity watchdog that
+// only validated progress for one of the requested paths resets.
+const DECAL_IMPORT_PROGRESS_WATCHDOG_MS = 60_000;
+
 export async function requestImageImport(paths: readonly string[], kind?: 'image' | 'audio' | 'decal'): Promise<PhysicPaintImageImportResult> {
   const eventApi = await import('@tauri-apps/api/event');
   if (typeof eventApi.emitTo !== 'function' || typeof eventApi.listen !== 'function') {
     return failedImageImportResult('invalid-operation', 'Image import bridge is unavailable');
   }
   const operationId = `physics-paint-image-import-${Date.now()}-${crypto.randomUUID()}`;
-  const timeoutMs = kind === 'decal' ? 0 : 15_000;
   let timeout = 0;
+  let watchdog = 0;
   let unlisten: (() => void) | undefined;
+  let progressUnlisten: (() => void) | undefined;
   try {
     let resolveResult: (result: PhysicPaintImageImportResult) => void = () => {};
     const resultPromise = new Promise<PhysicPaintImageImportResult>((resolve) => { resolveResult = resolve; });
@@ -3191,8 +3197,23 @@ export async function requestImageImport(paths: readonly string[], kind?: 'image
       if (!isPhysicPaintImageImportResult(event.payload) || event.payload.operationId !== operationId) return;
       resolveResult(event.payload);
     });
-    if (timeoutMs > 0) {
-      timeout = window.setTimeout(() => resolveResult(failedImageImportResult(operationId, 'Image import request timed out')), timeoutMs);
+    if (kind === 'decal') {
+      const requestedPaths = new Set(paths);
+      const armWatchdog = () => {
+        if (watchdog) window.clearTimeout(watchdog);
+        watchdog = window.setTimeout(
+          () => resolveResult(failedImageImportResult(operationId, 'Decal conversion timed out')),
+          DECAL_IMPORT_PROGRESS_WATCHDOG_MS,
+        );
+      };
+      progressUnlisten = await eventApi.listen(DECAL_CONVERSION_PROGRESS_EVENT, (event) => {
+        if (!isDecalConversionProgress(event.payload)) return;
+        if (!requestedPaths.has(event.payload.jsonPath)) return;
+        armWatchdog();
+      });
+      armWatchdog();
+    } else {
+      timeout = window.setTimeout(() => resolveResult(failedImageImportResult(operationId, 'Image import request timed out')), 15_000);
     }
     // 52.5-01b (Rule 3): same forwarder gap as requestImageLibrary — the 01a
     // `kind` selects the copy target (images/ vs audio/) inside the MAIN-realm
@@ -3201,6 +3222,8 @@ export async function requestImageImport(paths: readonly string[], kind?: 'image
     return await resultPromise;
   } finally {
     if (timeout) window.clearTimeout(timeout);
+    if (watchdog) window.clearTimeout(watchdog);
+    progressUnlisten?.();
     unlisten?.();
   }
 }
