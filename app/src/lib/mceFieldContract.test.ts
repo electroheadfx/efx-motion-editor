@@ -426,6 +426,8 @@ describe('Phase 63 brush-tip carrier — retired with the project pack (quick 26
       'motion_blur', 'efx_paint_documents', 'formatVersion', 'projectId', 'efxPaint',
       // quick 261202-m70: the Studio's saved user responses travel in the .mce.
       'brushResponses',
+      // Phase 65 D-13: converted Quixel Megascans decal sets ride the manifest.
+      'decal_sets',
     ]);
     expect(ts.get('MceProject')!.has('brushPack')).toBe(false);
     expect(rust.get('MceProject')!.has('brush_pack')).toBe(false);
@@ -507,5 +509,46 @@ describe('Phase 64-21 document sheet seed (MED-02)', () => {
       expect(entry.toLowerCase()).not.toContain('paper_seed');
       expect(entry.toLowerCase()).not.toContain('paperseed');
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 65 decal-set field set (D-13 / D-15)
+//
+// The additive `decal_sets` root key carries converted Quixel Megascans decal
+// records; every path inside stays absolute and byte-equal (D-10). The four
+// wire types are declared in both languages with identical snake_case keys, so
+// they join the dual-language contract with no one-language exception.
+// ---------------------------------------------------------------------------
+
+describe('Phase 65 decal-set field set (D-13 / D-15)', () => {
+  it('declares MceDecalSet in both languages', () => {
+    expectMemberKeys('MceDecalSet', [
+      'id', 'name', 'folder_path', 'maps', 'thumbnail_path', 'width', 'height',
+    ]);
+  });
+
+  it('declares MceDecalMaps in both languages', () => {
+    expectMemberKeys('MceDecalMaps', ['diffuse', 'specular', 'gloss', 'ao', 'normal', 'height']);
+  });
+
+  it('declares MceDecalMapEntry in both languages', () => {
+    expectMemberKeys('MceDecalMapEntry', ['path', 'color_space']);
+  });
+
+  it('declares MceLibraryImageRef in both languages', () => {
+    expectMemberKeys('MceLibraryImageRef', [
+      'id', 'original_filename', 'source_path', 'thumbnail_path', 'width', 'height', 'format',
+    ]);
+  });
+
+  it('did not claim a one-language exception for any decal field', () => {
+    for (const entry of ALLOWED_ONE_LANGUAGE) {
+      expect(entry.toLowerCase()).not.toContain('decal');
+    }
+  });
+
+  it('the one-language exception list is unchanged by this plan (literal snapshot)', () => {
+    expect([...ALLOWED_ONE_LANGUAGE]).toEqual(['MceSequence.fps']);
   });
 });
