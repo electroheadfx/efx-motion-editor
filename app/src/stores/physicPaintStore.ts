@@ -990,31 +990,45 @@ export async function hydrateReferenceSourceImages(
 }
 
 /**
+ * 65-04 (D-13, D-15): the shared reference-source URL resolver. Priority
+ * order: the Studio realm's imageStore record (project_path), then a matching
+ * fallback decal library ref's absolute source_path (manifest-backed, never
+ * joined onto a project root), then a matching picker image's
+ * projectDir/relative_path join. Every matching URL is returned in that order
+ * (the hydration tries each until one decodes); an unknown ref returns [].
+ */
+export function resolveReferenceSourceAssetUrls(
+  ref: string,
+  fallback?: { images: readonly MceImageRef[]; projectDir: string; decalRefs?: readonly MceLibraryImageRef[] },
+): string[] {
+  const urls: string[] = [];
+  const image = imageStore.getById(ref);
+  if (image) urls.push(assetUrl(image.project_path));
+  if (fallback) {
+    const decalRef = fallback.decalRefs?.find((candidate) => candidate.id === ref);
+    if (decalRef) urls.push(assetUrl(decalRef.source_path));
+    const pickerImage = fallback.images.find((candidate) => candidate.id === ref);
+    if (pickerImage) urls.push(assetUrl(`${fallback.projectDir}/${pickerImage.relative_path}`));
+  }
+  return urls;
+}
+
+/**
  * Production ports for the reference source hydration: library asset id →
  * efxasset:// URL → decoded bytes → reference registry. Mirrors
  * `hydrateBackgroundSourceImagesFromLibrary` (imageStore primary, picker list
  * fallback) but registers into `_referenceSourceImages`. 65-06 (D-15): the
  * fallback also carries converted decal library refs whose absolute
  * `source_path` is pushed after the imageStore lookup and before the fallback
- * image path join.
+ * image path join. 65-04 (D-15): resolution goes through the exported
+ * `resolveReferenceSourceAssetUrls` so production and tests share one order.
  */
 export function hydrateReferenceSourceImagesFromLibrary(
   document: EfxPaintDocument,
   fallback?: { images: readonly MceImageRef[]; projectDir: string; decalRefs?: readonly MceLibraryImageRef[] },
 ): Promise<BackgroundSourceHydrationResult> {
   return hydrateReferenceSourceImages(document, {
-    resolveAssetUrls: (ref) => {
-      const urls: string[] = [];
-      const image = imageStore.getById(ref);
-      if (image) urls.push(assetUrl(image.project_path));
-      if (fallback) {
-        const decalRef = fallback.decalRefs?.find((candidate) => candidate.id === ref);
-        if (decalRef) urls.push(assetUrl(decalRef.source_path));
-        const pickerImage = fallback.images.find((candidate) => candidate.id === ref);
-        if (pickerImage) urls.push(assetUrl(`${fallback.projectDir}/${pickerImage.relative_path}`));
-      }
-      return urls;
-    },
+    resolveAssetUrls: (ref) => resolveReferenceSourceAssetUrls(ref, fallback),
     decodeBytes: _decodeEfxAssetBytes,
     register: registerReferenceSourceImage,
   });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import type { PhysicPaintLaunchContext, PhysicPaintRotoPlaybackSettings } from '../../../types/physicPaint';
+import type { PhysicPaintImageLibraryResult, PhysicPaintLaunchContext, PhysicPaintRotoPlaybackSettings } from '../../../types/physicPaint';
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import type { PendingPhysicPaintApply } from './usePhysicsPaintApplyResultController';
 import {
@@ -112,6 +112,31 @@ export function createPhysicsPaintLaunchReplacementCoordinator(input: {
   };
 }
 
+/**
+ * 65-04 (D-13, D-15): build the shared launch library fallback from the
+ * manifest-backed image-library result. Returns undefined when the result is
+ * not ok. When ok: `images` come from the manifest's project images (or an
+ * empty array when no projectDir was resolved), `projectDir` is carried
+ * verbatim, and `decalRefs` default to an empty array. A result with neither a
+ * projectDir nor decal refs yields undefined. The SAME object feeds both
+ * hydrations so a reopened decal Diffuse reference resolves through its
+ * absolute manifest source_path.
+ */
+export function buildLaunchLibrary(library: PhysicPaintImageLibraryResult): {
+  images: PhysicPaintImageLibraryResult['images'];
+  projectDir: string;
+  decalRefs: NonNullable<PhysicPaintImageLibraryResult['decalRefs']>;
+} | undefined {
+  if (!library.ok) return undefined;
+  const decalRefs = library.decalRefs ?? [];
+  if (!library.projectDir && decalRefs.length === 0) return undefined;
+  return {
+    images: library.projectDir ? library.images : [],
+    projectDir: library.projectDir,
+    decalRefs,
+  };
+}
+
 interface LaunchLifecyclePorts {
   pendingFrameSyncRef: RefObject<number | null>;
   pendingApplyRef: RefObject<PendingPhysicPaintApply | null>;
@@ -202,6 +227,12 @@ export function usePhysicsPaintLaunchIntegration(input: {
     if (library.ok && library.projectDir) {
       imageStore.loadFromMceImages(library.images, library.projectDir);
     }
+    // 65-04 (D-13, D-15): a converted decal Diffuse is a manifest-backed
+    // library reference by absolute path; load the decal refs after the
+    // project images so a reopened document naming a decal id resolves it.
+    if (library.ok) {
+      imageStore.loadFromLibraryDecalRefs(library.decalRefs ?? []);
+    }
     // The carried v1.0 document IS the session: install it into the child's
     // efxPaintStore so the session-file save path resolves the document.
     if (hydration.context.document) {
@@ -213,9 +244,7 @@ export function usePhysicsPaintLaunchIntegration(input: {
       // "re-open → Bg rails did NOT render; creating a new bg rail worked for
       // all"). The library was loaded above; run the hydration WITH the
       // library fallback so EXISTING refs register and the render is restored.
-      const launchLibrary = library.ok && library.projectDir
-        ? { images: library.images, projectDir: library.projectDir }
-        : undefined;
+      const launchLibrary = buildLaunchLibrary(library);
       void hydrateBackgroundSourceImagesFromLibrary(hydration.context.document, launchLibrary);
       // 50-UAT (round-2 report): the SAME reopen gap existed for the photo
       // reference — registerDocument alone leaves `_referenceSourceImages`
