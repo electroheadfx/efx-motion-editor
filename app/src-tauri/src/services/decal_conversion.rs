@@ -3358,4 +3358,18 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn pack_folder_key_resolves_original_quixel_files_json_to_parent_folder() {
+        assert_eq!(
+            pack_folder_key("/tmp/decal-pack/original_quixel_files/xflqebws.json")
+                .expect("a json inside original_quixel_files resolves its parent pack folder"),
+            "/tmp/decal-pack"
+        );
+        assert_eq!(
+            pack_folder_key("/tmp/decal-pack/xflqebws.json")
+                .expect("a json directly in the pack folder resolves that folder"),
+            "/tmp/decal-pack"
+        );
+    }
 }
