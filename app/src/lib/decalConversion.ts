@@ -49,10 +49,12 @@ export function isDecalConversionProgress(value: unknown): value is DecalConvers
 export async function convertDecalPack(
   jsonPath: string,
   existing?: MceDecalSet | null,
+  batchId?: number | null,
 ): Promise<Result<DecalConversionOutcome>> {
   return safeInvoke<DecalConversionOutcome>('convert_decal_pack', {
     jsonPath,
     existing: existing ?? null,
+    batchId: batchId ?? null,
   });
 }
 
@@ -101,9 +103,27 @@ export async function clearDecalConversionCancels(
   return safeInvoke<void>('clear_decal_conversion_cancels', { paths: [...paths] });
 }
 
-/** Register the paths of a batch about to be converted (CR-06). */
+/** Register the paths of a batch about to be converted (CR-06, CR-08: returns the batch id). */
 export async function registerDecalConversionBatch(
   paths: readonly string[],
+): Promise<Result<number>> {
+  return safeInvoke<number>('register_decal_conversion_batch', { paths: [...paths] });
+}
+
+/** Request cancellation of an in-flight conversion scoped to a batch (CR-08). */
+export async function cancelDecalConversionInBatch(
+  jsonPath: string,
+  batchId: number,
 ): Promise<Result<void>> {
-  return safeInvoke<void>('register_decal_conversion_batch', { paths: [...paths] });
+  return safeInvoke<void>('cancel_decal_conversion_in_batch', { jsonPath, batchId });
+}
+
+/** Release a finished batch registration and its pending cancels (CR-08). */
+export async function finishDecalConversionBatch(batchId: number): Promise<Result<void>> {
+  return safeInvoke<void>('finish_decal_conversion_batch', { batchId });
+}
+
+/** Resolve the normalized pack folder of a decal JSON through Rust (WR-13). */
+export async function resolveDecalPackFolder(jsonPath: string): Promise<Result<string>> {
+  return safeInvoke<string>('resolve_decal_pack_folder', { jsonPath });
 }

@@ -13,7 +13,7 @@ import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTranspor
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
 import type { MceImageRef, MceLibraryImageRef } from '../types/project';
-import { DECAL_CONVERSION_CANCELLED_ERROR, DECAL_CONVERSION_PROGRESS_EVENT, clearDecalConversionCancels, convertDecalPack, isDecalConversionProgress, registerDecalConversionBatch } from './decalConversion';
+import { DECAL_CONVERSION_CANCELLED_ERROR, DECAL_CONVERSION_PROGRESS_EVENT, cancelDecalConversion, cancelDecalConversionInBatch, convertDecalPack, finishDecalConversionBatch, isDecalConversionProgress, resolveDecalPackFolder } from './decalConversion';
 import { GENERATED_ROTO_RENDER_ONLY_STATUS_TEMPLATE } from '../components/physic-paint/roto/physicsPaintRotoKeyController';
 import {
   buildCanonicalMoveGroupOverrideRecords,
@@ -2849,9 +2849,13 @@ export interface PhysicPaintImageImportStatePorts {
    * the SAME main-realm handler — converts Quixel pack JSONs through
    * convertDecalPack, registers them in imageStore as absolute-path refs and
    * returns the per-file errors verbatim. Returns null when the conversion
-   * could not be performed at all.
+   * could not be performed at all. 65-15 (CR-08): the batch id registered by
+   * the picker rides along for batch-scoped cancellation and finish cleanup.
    */
-  readonly importDecals?: (paths: readonly string[]) => Promise<{ refs: MceLibraryImageRef[]; errors: readonly string[] } | null>;
+  readonly importDecals?: (
+    paths: readonly string[],
+    batchId?: number,
+  ) => Promise<{ refs: MceLibraryImageRef[]; errors: readonly string[] } | null>;
 }
 
 export async function applyPhysicPaintImageImportRequest(
@@ -2874,7 +2878,7 @@ export async function applyPhysicPaintImageImportRequest(
     }
     let imported: { refs: MceLibraryImageRef[]; errors: readonly string[] } | null;
     try {
-      imported = await state.importDecals(request.paths);
+      imported = await state.importDecals(request.paths, request.batchId);
     } catch (error) {
       return { operationId, ok: false, images: [], errors: [], error: `Decal import failed: ${String(error)}` };
     }
@@ -2958,23 +2962,26 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
         return null;
       }
     },
-    importDecals: async (paths) => {
+    importDecals: async (paths, batchId) => {
       try {
         const refs: MceLibraryImageRef[] = [];
         const errors: string[] = [];
-        const registration = await registerDecalConversionBatch(paths);
-        if (!registration.ok) {
-          errors.push(`decal batch registration failed: ${registration.error}`);
-          return { refs, errors };
-        }
         for (const filePath of paths) {
           if (!/\.json$/i.test(filePath)) {
             errors.push(`${filePath}: not a .json decal pack`);
             continue;
           }
-          const folder = resolveDecalPackFolder(filePath);
-          const existing = imageStore.decalSets.value.find((set) => set.folder_path === folder) ?? null;
-          const outcome = await convertDecalPack(filePath, existing);
+          const resolved = await resolveDecalPackFolder(filePath);
+          if (!resolved.ok) {
+            errors.push(`${filePath}: ${resolved.error}`);
+            continue;
+          }
+          const folder = resolved.data;
+          const existing =
+            imageStore.decalSets.value.find(
+              (set) => decalFolderMatchKey(set.folder_path) === decalFolderMatchKey(folder),
+            ) ?? null;
+          const outcome = await convertDecalPack(filePath, existing, batchId ?? null);
           if (!outcome.ok) {
             if (outcome.error === DECAL_CONVERSION_CANCELLED_ERROR) break;
             errors.push(`${filePath}: ${outcome.error}`);
@@ -2988,29 +2995,38 @@ export function createPhysicPaintImageImportStatePorts(): PhysicPaintImageImport
       } catch (error) {
         console.error('Failed to convert decals:', error);
         return null;
-      } finally {
-        await clearDecalConversionCancels(paths);
       }
     },
   };
 }
 
 /**
- * 65-05 (D-04, T-65-22): resolve the decal pack folder — the JSON's parent
- * directory, or the parent's parent when the JSON sits in the
- * `original_quixel_files` re-pick folder.
+ * 65-15 (WR-13): normalize a decal pack folder for Rust/TS identity matching —
+ * forward slashes, collapsed separators, resolved `.`/`..` segments, no
+ * trailing slash and an optional (platform-guarded) case fold.
  */
-function resolveDecalPackFolder(filePath: string): string {
-  const segments = filePath.replace(/\\/g, '/').split('/');
-  segments.pop();
-  let folder = segments.join('/') || '/';
-  const directoryName = folder.split('/').filter(Boolean).pop();
-  if (directoryName === 'original_quixel_files') {
-    const parentSegments = folder.split('/');
-    parentSegments.pop();
-    folder = parentSegments.join('/') || '/';
+export function decalFolderMatchKey(folder: string, caseInsensitive?: boolean): string {
+  const slashed = folder.replace(/\\/g, '/');
+  const absolute = slashed.startsWith('/');
+  const segments: string[] = [];
+  for (const segment of slashed.split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') {
+      segments.pop();
+      continue;
+    }
+    segments.push(segment);
   }
-  return folder;
+  const normalized = `${absolute ? '/' : ''}${segments.join('/')}` || '/';
+  const fold = caseInsensitive ?? isMacOrWindowsPlatform();
+  return fold ? normalized.toLowerCase() : normalized;
+}
+
+function isMacOrWindowsPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const platform = navigator.platform ?? '';
+  const userAgent = navigator.userAgent ?? '';
+  return /mac|win/i.test(platform) || /mac|win/i.test(userAgent);
 }
 
 function failedImageImportResult(operationId: string, error: string): PhysicPaintImageImportResult {
@@ -3180,7 +3196,11 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
 // only validated progress for one of the requested paths resets.
 const DECAL_IMPORT_PROGRESS_WATCHDOG_MS = 60_000;
 
-export async function requestImageImport(paths: readonly string[], kind?: 'image' | 'audio' | 'decal'): Promise<PhysicPaintImageImportResult> {
+export async function requestImageImport(
+  paths: readonly string[],
+  kind?: 'image' | 'audio' | 'decal',
+  batchId?: number,
+): Promise<PhysicPaintImageImportResult> {
   const eventApi = await import('@tauri-apps/api/event');
   if (typeof eventApi.emitTo !== 'function' || typeof eventApi.listen !== 'function') {
     return failedImageImportResult('invalid-operation', 'Image import bridge is unavailable');
@@ -3198,17 +3218,24 @@ export async function requestImageImport(paths: readonly string[], kind?: 'image
       resolveResult(event.payload);
     });
     if (kind === 'decal') {
-      const requestedPaths = new Set(paths);
+      const requestedPaths = [...paths];
+      const requestedPathSet = new Set(requestedPaths);
       const armWatchdog = () => {
         if (watchdog) window.clearTimeout(watchdog);
-        watchdog = window.setTimeout(
-          () => resolveResult(failedImageImportResult(operationId, 'Decal conversion timed out')),
-          DECAL_IMPORT_PROGRESS_WATCHDOG_MS,
-        );
+        watchdog = window.setTimeout(() => {
+          // 65-15 (WR-12): a watchdog expiry must cancel the Rust conversion
+          // before resolving so abandoned work does not keep running.
+          if (batchId !== undefined) {
+            for (const path of requestedPaths) void cancelDecalConversionInBatch(path, batchId);
+          } else {
+            for (const path of requestedPaths) void cancelDecalConversion(path);
+          }
+          resolveResult(failedImageImportResult(operationId, 'Decal conversion timed out'));
+        }, DECAL_IMPORT_PROGRESS_WATCHDOG_MS);
       };
       progressUnlisten = await eventApi.listen(DECAL_CONVERSION_PROGRESS_EVENT, (event) => {
         if (!isDecalConversionProgress(event.payload)) return;
-        if (!requestedPaths.has(event.payload.jsonPath)) return;
+        if (!requestedPathSet.has(event.payload.jsonPath)) return;
         armWatchdog();
       });
       armWatchdog();
@@ -3218,7 +3245,25 @@ export async function requestImageImport(paths: readonly string[], kind?: 'image
     // 52.5-01b (Rule 3): same forwarder gap as requestImageLibrary — the 01a
     // `kind` selects the copy target (images/ vs audio/) inside the MAIN-realm
     // handler; without forwarding it every import lands in images/.
-    await eventApi.emitTo('main', PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT, { operationId, paths: [...paths], kind: kind ?? 'image' });
+    // 65-15 (CR-08): batchId rides the payload only when defined.
+    const payload: {
+      operationId: string;
+      paths: string[];
+      kind: 'image' | 'audio' | 'decal';
+      batchId?: number;
+    } = { operationId, paths: [...paths], kind: kind ?? 'image' };
+    if (batchId !== undefined) payload.batchId = batchId;
+    try {
+      await eventApi.emitTo('main', PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT, payload);
+    } catch (error) {
+      // 65-15 (WR-11): a rejected emit must resolve a failed result and
+      // release the batch registration instead of throwing out of the request.
+      if (batchId !== undefined) {
+        const finished = await finishDecalConversionBatch(batchId);
+        if (!finished.ok) console.error('Failed to finish decal conversion batch', finished.error);
+      }
+      return failedImageImportResult(operationId, `Image import request failed: ${String(error)}`);
+    }
     return await resultPromise;
   } finally {
     if (timeout) window.clearTimeout(timeout);

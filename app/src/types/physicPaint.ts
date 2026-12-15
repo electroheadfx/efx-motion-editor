@@ -2454,6 +2454,8 @@ export interface PhysicPaintImageImportRequest {
   paths: string[];
   /** 52.5-01a (Q2, D-03): selects the copy target (images/ vs audio/) inside the MAIN-realm handler. 65-05 (D-01): decal selects the pack conversion path. */
   kind?: 'image' | 'audio' | 'decal';
+  /** 65-15 (CR-08): optional batch id registered by the picker for a decal conversion batch. */
+  batchId?: number;
 }
 
 export interface PhysicPaintImageImportResult {
@@ -3087,9 +3089,12 @@ export function isPhysicPaintImageImportRequest(value: unknown): value is Physic
       // `projectDir` is structurally forbidden: the destination directory is
       // the MAIN realm's own resolved dir, never a child-supplied one.
       // 52.5-01a (Q2): `kind` selects the copy target inside that same handler.
-      hasOnlyKeys(value, ['operationId', 'paths', 'kind']) &&
+      // 65-15 (CR-08): optional batch id for a decal conversion batch.
+      hasOnlyKeys(value, ['operationId', 'paths', 'kind', 'batchId']) &&
       isBoundedOperationId(value.operationId) &&
       isGalleryKind(value.kind) &&
+      (value.batchId === undefined ||
+        (typeof value.batchId === 'number' && Number.isSafeInteger(value.batchId) && value.batchId > 0)) &&
       Array.isArray(value.paths) &&
       value.paths.length > 0 &&
       value.paths.length <= PHYSIC_PAINT_IMAGE_IMPORT_MAX_PATHS &&
