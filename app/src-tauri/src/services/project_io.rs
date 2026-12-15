@@ -386,6 +386,7 @@ mod tests {
                 name: "clip.mp4".into(),
                 source_path: "/Users/test/Movies/clip.mp4".into(),
             }],
+            decal_sets: vec![],
             audio_tracks: vec![],
             efx_paint_documents: std::collections::HashMap::from([(
                 "layer-1".to_string(),
@@ -695,6 +696,7 @@ mod tests {
             images: vec![],
             audio_assets: vec![],
             video_assets: vec![],
+            decal_sets: vec![],
             audio_tracks: vec![],
             efx_paint_documents: std::collections::HashMap::new(),
             format_version: None,
@@ -723,6 +725,9 @@ mod tests {
         // quick 261202-m70: an empty response list emits no key at all, so old
         // projects and fresh ones keep byte-identical empty manifests.
         assert!(!saved.contains("brushResponses"));
+        // Phase 65 D-13: an empty decal set list is omitted from the manifest
+        // (serde skip_serializing_if), keeping old manifests byte-identical.
+        assert!(!saved.contains("decal_sets"));
 
         let _ = std::fs::remove_dir_all(&test_dir);
     }
@@ -746,6 +751,7 @@ mod tests {
             images: vec![],
             audio_assets: vec![],
             video_assets: vec![],
+            decal_sets: vec![],
             audio_tracks: vec![],
             efx_paint_documents: std::collections::HashMap::new(),
             format_version: Some(1),
@@ -802,6 +808,7 @@ mod tests {
             images: vec![],
             audio_assets: vec![],
             video_assets: vec![],
+            decal_sets: vec![],
             audio_tracks: vec![],
             efx_paint_documents: std::collections::HashMap::new(),
             format_version: Some(1),
@@ -1018,6 +1025,7 @@ mod tests {
             images: vec![],
             audio_assets: vec![],
             video_assets: vec![],
+            decal_sets: vec![],
             audio_tracks: vec![],
             efx_paint_documents: std::collections::HashMap::new(),
             format_version: Some(1),

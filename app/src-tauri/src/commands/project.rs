@@ -68,6 +68,7 @@ pub fn project_create(
         images: vec![],
         audio_assets: vec![],
         video_assets: vec![],
+        decal_sets: vec![],
         audio_tracks: vec![],
         efx_paint_documents: std::collections::HashMap::new(),
         // A brand-new project carries no package keys yet: the first save

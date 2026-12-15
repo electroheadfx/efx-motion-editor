@@ -33,6 +33,12 @@ pub struct MceProject {
     /// the gallery rows, same hole as `audio_assets` above.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub video_assets: Vec<MceVideoAssetRef>,
+    /// Phase 65 D-13: converted Quixel Megascans decal sets (additive root
+    /// key, like `audio_assets`). Declared here because serde drops undeclared
+    /// keys — without this field every save would erase the decal-set rows.
+    /// Paths inside stay absolute and byte-equal (disk-reference law, D-10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decal_sets: Vec<MceDecalSet>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio_tracks: Vec<MceAudioTrack>,
     /// v1.0 EFX Paint documents keyed by parent layer id (F1). Carried

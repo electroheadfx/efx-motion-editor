@@ -1269,6 +1269,7 @@ fn manifest_project(name: &str) -> MceProject {
         images: vec![],
         audio_assets: vec![],
         video_assets: vec![],
+        decal_sets: vec![],
         audio_tracks: vec![],
         efx_paint_documents: std::collections::HashMap::new(),
         format_version: None,

@@ -28,6 +28,10 @@ export interface MceProject {
    *  Declared here because serde drops undeclared keys — without this member
    *  every save erases the gallery video rows (same hole class as audio). */
   video_assets?: MceVideoAssetRef[];
+  /** Phase 65 D-13: converted Quixel Megascans decal sets (additive root key,
+   *  mirrored in Rust `MceProject` — serde drops undeclared keys). Every path
+   *  inside is absolute and stays byte-equal (disk-reference law, D-10). */
+  decal_sets?: MceDecalSet[];
   audio_tracks?: MceAudioTrack[];  // Optional for backward compat with v7
   /** Motion-blur prefs (N2). MUST be declared in Rust `MceProject` too —
    *  serde drops undeclared keys, so a one-language field resets on reopen. */
