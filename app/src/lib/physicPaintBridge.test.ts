@@ -116,6 +116,7 @@ import { encodeSourceBytesForDocumentSync,
   installPhysicPaintAudioOwnershipListener,
   installPhysicPaintEfxPaintDocumentListener,
   installPhysicPaintFrameSyncListener,
+  installPhysicPaintImageImportListener,
   isPhysicPaintChildAudioClaimed,
   openPhysicPaintCanvas,
   preserveMirroredInlineBytes,
@@ -126,6 +127,7 @@ import { encodeSourceBytesForDocumentSync,
   PHYSIC_PAINT_AUDIO_OWNERSHIP_EVENT,
   PHYSIC_PAINT_AUDIO_PLAYBACK_STATE_EVENT,
   PHYSIC_PAINT_EFX_PAINT_DOCUMENT_EVENT,
+  PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT,
   PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT,
   PHYSIC_PAINT_LAUNCH_EVENT,
   publishPhysicPaintAudioPlaybackState,
@@ -9972,6 +9974,57 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
       handlers.get(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT)?.({ payload: { operationId: imagePayload.operationId, ok: true, images: [], errors: [] } });
       await pendingImage;
     } finally {
+      vi.doUnmock('@tauri-apps/api/event');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('IMAGE IMPORT LISTENER: a rejected main-realm emitTo is caught, logged and the window CustomEvent fallback still dispatches', async () => {
+    const emitTo = vi.fn(async () => { throw new Error('emit rejected'); });
+    let capturedHandler: ((event: { payload: unknown }) => unknown) | undefined;
+    const listen = vi.fn(async (eventName: string, cb: (event: { payload: unknown }) => unknown) => {
+      if (eventName === PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT) capturedHandler = cb;
+      return undefined;
+    });
+    vi.doMock('@tauri-apps/api/event', () => ({ emitTo, listen }));
+    const dispatchEvent = vi.fn();
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    vi.stubGlobal('window', {
+      __TAURI__: {},
+      location: { origin: 'http://localhost:1420' },
+      addEventListener,
+      removeEventListener,
+      dispatchEvent,
+    });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const cleanup = await installPhysicPaintImageImportListener();
+      expect(listen).toHaveBeenCalledWith(PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT, expect.any(Function));
+      expect(capturedHandler).toBeTypeOf('function');
+      // Unknown kind fails the wire guard -> invalid-operation result, no store touched.
+      await expect(
+        Promise.resolve(capturedHandler!({ payload: { operationId: 'op', paths: ['/tmp/shot.png'], kind: 'bogus' } })),
+      ).resolves.toBeUndefined();
+      await vi.waitFor(() => { expect(dispatchEvent).toHaveBeenCalledTimes(1); });
+      const expected = {
+        operationId: 'invalid-operation',
+        ok: false,
+        images: [],
+        errors: [],
+        error: 'Invalid image import request',
+      };
+      expect(emitTo).toHaveBeenCalledWith('efx-physic-paint', PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT, expected);
+      const dispatched = dispatchEvent.mock.calls[0][0] as CustomEvent;
+      expect(dispatched).toBeInstanceOf(CustomEvent);
+      expect(dispatched.type).toBe(PHYSIC_PAINT_IMAGE_IMPORT_RESULT_EVENT);
+      expect(dispatched.detail).toEqual(expected);
+      expect(consoleError).toHaveBeenCalled();
+      cleanup();
+      expect(removeEventListener).toHaveBeenCalledWith(PHYSIC_PAINT_IMAGE_IMPORT_REQUEST_EVENT, expect.any(Function));
+      expect(removeEventListener).toHaveBeenCalledWith('message', expect.any(Function));
+    } finally {
+      consoleError.mockRestore();
       vi.doUnmock('@tauri-apps/api/event');
       vi.unstubAllGlobals();
     }
