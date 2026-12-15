@@ -25,6 +25,7 @@ import {
   clearDecalConversionCancels,
   convertDecalPack,
   isDecalConversionProgress,
+  registerDecalConversionBatch,
   subscribeDecalConversionProgress,
 } from './decalConversion';
 
@@ -219,6 +220,31 @@ describe('clearDecalConversionCancels (Phase 65 CR-02 pending cancel clear seam)
 
     invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
     const failed = await clearDecalConversionCancels(paths);
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error).toContain('decal conversion: registry error');
+    }
+  });
+});
+
+describe('registerDecalConversionBatch (Phase 65 CR-06 batch registration seam)', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('invokes register_decal_conversion_batch with a copied paths array and maps rejections', async () => {
+    const paths = ['/tmp/decal-pack/a.json', '/tmp/decal-pack/b.json'];
+    invoke.mockResolvedValueOnce(null);
+    const ok = await registerDecalConversionBatch(paths);
+    expect(invoke.mock.calls.length).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('register_decal_conversion_batch', { paths });
+    const args = invoke.mock.calls[0][1] as { paths: string[] };
+    expect(args.paths).not.toBe(paths);
+    expect(args.paths).toEqual(paths);
+    expect(ok).toEqual({ ok: true, data: null });
+
+    invoke.mockRejectedValueOnce(new Error('decal conversion: registry error'));
+    const failed = await registerDecalConversionBatch(paths);
     expect(failed.ok).toBe(false);
     if (!failed.ok) {
       expect(failed.error).toContain('decal conversion: registry error');
