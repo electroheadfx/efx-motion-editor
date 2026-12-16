@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
 status: executing
-stopped_at: Phase 66 context gathered
-last_updated: "2026-12-16T15:46:32.279Z"
+stopped_at: Completed 66-01-PLAN.md
+last_updated: "2026-12-16T16:04:46.889Z"
 last_activity: 2026-12-16
-last_activity_desc: Phase 65 complete, transitioned to Phase 66
-state_head: 8c0fa62a47cc8613dacbb8ae898e6ee008d464d7
+last_activity_desc: Phase 66 execution started
+state_head: 9a1e456e42695fd4b0ceec15f4105df5134e52ee
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 17
+  completed_plans: 18
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 
 ## Current Position
 
-Phase: 66 (Reference Placement & Paint Stamp) — READY TO EXECUTE
-Plan: Not started
+Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-12-16 — Phase 65 complete, transitioned to Phase 66
+Last activity: 2026-12-16 — Phase 66 execution started
 
 
 ## Performance Metrics
@@ -193,6 +193,7 @@ Last activity: 2026-12-16 — Phase 65 complete, transitioned to Phase 66
 | Phase 65 P15 | 18min | 3 tasks | 13 files |
 | Phase 65 P16 | 9min | 2 tasks | 2 files |
 | Phase 65 P17 | 13min | 1 tasks | 1 files |
+| Phase 66 P01 | 10min | 1 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -681,6 +682,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: All seven output destinations are computed right after output_prefix(&pack)? and checked against every source (the JSON file and all resolved map paths) before the first decode or staging write; the output_file containment check and output_prefix validation moved up unchanged
 - [Phase 65]: Both sides of the destination-vs-source comparison are canonicalized (fs::canonicalize, normalize_pack_folder fallback for sources, canonical_pack_folder.join(file_name) for a not-yet-existing destination), so symlink and dot-segment aliases are rejected
 - [Phase 65]: A collision fails closed with decal pack: output {dest} collides with a pack source file and zero writes; precomputed destinations are reused for staging and persisted MceDecalSet paths so non-colliding packs are unchanged
+- [Phase 66]: composeStampPixels accepts StampPixelBuffer (Uint8Array | Uint8ClampedArray) and returns Uint8Array so decodedKey.rgba and renderReferenceStampPixels output both compose and flow into encodeWebpFrame without a cast.
+- [Phase 66]: renderReferenceStampPixels rasterizes at opacity 1 on a key-sized canvas; overlay opacity is applied once by composeStampPixels.
+- [Phase 66]: selectReferencePrefilterSize uses halving mip (never upsizes, floor 1, 1x1 fail-closed on invalid dims); shared resolveReferenceDrawPlacement feeds transformBoundsCore, the Paint stamp and (66-04) the ghost draw.
+- [Phase 66]: Studio reference Paint handler snapshots physicPaintStore.getRotoPhysicalContentRevision before async decode, re-validates keyId + canonical revision after encode, and CAS-writes through upsertCachedFrame(..., keyId, canonicalContentRevision, trackId).
+- [Phase 66]: Photo Reference dialog Paint button uses native disabled with PHOTO_REFERENCE_EMPTY_SOURCE title; Cmd/Ctrl+Enter routes through the same requestPaint guard and Escape returns early unchanged.
 
 ### Pending Todos
 
@@ -786,9 +792,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T15:07:21.698Z
-Stopped at: Phase 66 context gathered
-Resume file: /Users/lmarques/Dev/efx-motion-editor/.planning/phases/66-reference-placement-paint-stamp/66-CONTEXT.md
+Last session: 2026-12-16T16:04:46.464Z
+Stopped at: Completed 66-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
