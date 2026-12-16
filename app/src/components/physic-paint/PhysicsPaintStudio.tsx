@@ -11227,6 +11227,12 @@ export function PhysicsPaintStudio() {
         loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes);
         physicPaintVersion.value++;
       }
+      // The stamp is now the key's own paint: hide the reference overlay so
+      // the ghost stops drawing ABOVE the canvas — it sat at the overlay
+      // opacity over every stroke painted on the stamped key, which read as
+      // a transparent layer. Source and placement stay untouched; Visible
+      // brings the ghost (Paint's preview) back for another Paint.
+      setPhotoReferenceVisible(layerId, false);
       setLastError(null);
       setApplyMessage('');
       setApplyStatus('idle');

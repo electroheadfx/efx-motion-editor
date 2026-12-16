@@ -2897,11 +2897,10 @@ describe('66-03 scripted-key Paint purge ordering (D-08, D-09, D-15, PROJ-04)', 
     expect(referencePaintHandler).not.toContain('.contentRevision');
   });
 
-  it('never mutates the reference placement state from the paint path', () => {
+  it('never mutates the reference placement state from the paint path (visibility is hidden after the commit only)', () => {
     for (const mutation of [
       'setPhotoReferenceOpacity',
       'setPhotoReferenceTransform',
-      'setPhotoReferenceVisible',
       'setPhotoReferenceTransformLocked',
       'setPhotoReferenceSource',
       'clearPhotoReference',
@@ -3075,11 +3074,16 @@ describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () =
     expect(referencePaintHandler).not.toContain('renderSourceRef');
   });
 
-  it('never calls setOpacity, setTransformLocked or setVisible from the paint path', () => {
+  it('never mutates the reference placement from the paint path; only hides the overlay after the commit', () => {
     expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
-    for (const mutation of ['setOpacity', 'setTransformLocked', 'setVisible']) {
+    for (const mutation of ['setOpacity', 'setTransformLocked']) {
       expect(referencePaintHandler, `Unexpected placement call ${mutation}`).not.toContain(mutation);
     }
+    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+    const hide = referencePaintHandler.indexOf('setPhotoReferenceVisible(layerId, false)');
+    const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
+    expect(hide).toBeGreaterThan(upsert);
+    expect(capsule).toBeGreaterThan(hide);
   });
 
   it('leaves the reference transform untouched (read-only placement input, never assigned)', () => {
