@@ -13,6 +13,18 @@ import {
 } from './physicsPaintPhotoReferenceController';
 import type { EfxPaintDocument, PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
 import type { PhotoReferenceDisplayResult, PhotoReferenceMutationResult } from '../../../stores/efxPaintStore';
+import {
+  HIDDEN_REASON,
+  INTERPOLATED_CELL_REASON,
+  KEY_IMAGE_UNAVAILABLE_REASON,
+  MUTATION_PAINT_REASON,
+  NO_KEY_REASON,
+  NO_SOURCE_REASON,
+  PLAYBACK_PAINT_REASON,
+  READY_PAINT_REASON,
+  SOURCE_MISSING_REASON,
+  ZERO_OPACITY_REASON,
+} from './referencePaintPresentation';
 
 /**
  * 50-UAT (modal redesign) contract tests for the floating Photo Reference
@@ -582,5 +594,103 @@ describe('PhysicsPaintPhotoReferenceDialog Paint footer button + shortcut (66-01
     expect(onPaint).not.toHaveBeenCalled();
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(event.stopPropagation).toHaveBeenCalled();
+  });
+});
+
+describe('PhysicsPaintPhotoReferenceDialog Paint availability matrix (66-02 D-04, D-05, D-06, D-07, D-14, PROJ-06)', () => {
+  const LOCKED_REASONS = [
+    NO_SOURCE_REASON,
+    SOURCE_MISSING_REASON,
+    NO_KEY_REASON,
+    INTERPOLATED_CELL_REASON,
+    KEY_IMAGE_UNAVAILABLE_REASON,
+    HIDDEN_REASON,
+    ZERO_OPACITY_REASON,
+    PLAYBACK_PAINT_REASON,
+    READY_PAINT_REASON,
+    MUTATION_PAINT_REASON,
+  ] as const;
+
+  it('pins the ten locked reason strings in resolver order', () => {
+    expect([...LOCKED_REASONS]).toEqual([
+      'No source imported',
+      'Source missing',
+      'No key at this frame',
+      'Interpolated cell — select a real key',
+      'Key image not loaded',
+      'Reference hidden in studio',
+      'Overlay opacity is 0%',
+      'Stop playback before painting a key.',
+      'The engine is not ready yet.',
+      'A timeline edit is in progress.',
+    ]);
+  });
+
+  it.each([...LOCKED_REASONS])(
+    'disables natively with the exact title %s and ignores click + Cmd/Ctrl+Enter',
+    (reason) => {
+      const harness = createHarness(makeTrack());
+      const onPaint = vi.fn();
+      const tree = renderDialog({
+        ports: harness.ports,
+        onPaint,
+        paintAvailability: { disabled: true, reason },
+      });
+      const button = findPaintButton(tree);
+      expect(button.props.disabled).toBe(true);
+      expect(button.props.title).toBe(reason);
+      expect(button.props['aria-disabled']).toBeUndefined();
+      expect(button.props['aria-pressed']).toBeUndefined();
+      fireClick(button);
+      fireKeyDown(findRootDialog(tree), { key: 'Enter', metaKey: true });
+      fireKeyDown(findRootDialog(tree), { key: 'Enter', ctrlKey: true });
+      expect(onPaint).not.toHaveBeenCalled();
+    },
+  );
+
+  it('enables natively with no title when availability is enabled and routes click + Cmd/Ctrl+Enter to onPaint', () => {
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const tree = renderDialog({
+      ports: harness.ports,
+      onPaint,
+      paintAvailability: { disabled: false, reason: null },
+    });
+    const button = findPaintButton(tree);
+    expect(Boolean(button.props.disabled)).toBe(false);
+    expect(button.props.title).toBeUndefined();
+    expect(button.props['aria-disabled']).toBeUndefined();
+    fireClick(button);
+    expect(onPaint).toHaveBeenCalledTimes(1);
+    const event = fireKeyDown(findRootDialog(tree), { key: 'Enter', metaKey: true });
+    expect(onPaint).toHaveBeenCalledTimes(2);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the provided availability over the 66-01 source fallback', () => {
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const tree = renderDialog({
+      ports: harness.ports,
+      onPaint,
+      paintAvailability: { disabled: true, reason: HIDDEN_REASON },
+    });
+    const button = findPaintButton(tree);
+    expect(button.props.disabled).toBe(true);
+    expect(button.props.title).toBe(HIDDEN_REASON);
+    fireClick(button);
+    fireKeyDown(findRootDialog(tree), { key: 'Enter', metaKey: true });
+    expect(onPaint).not.toHaveBeenCalled();
+  });
+
+  it('keeps the 66-01 empty-source fallback when paintAvailability is omitted', () => {
+    const noSource = createHarness(null);
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: noSource.ports, onPaint });
+    const button = findPaintButton(tree);
+    expect(button.props.disabled).toBe(true);
+    expect(button.props.title).toBe(PHOTO_REFERENCE_EMPTY_SOURCE);
+    fireClick(button);
+    expect(onPaint).not.toHaveBeenCalled();
   });
 });

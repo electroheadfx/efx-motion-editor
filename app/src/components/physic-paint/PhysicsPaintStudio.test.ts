@@ -2633,7 +2633,23 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   // physicsPaintRotoPlayScriptController.test.ts.
   it('feeds the photo reference dialog from a memo whose input list carries no reveal term', () => {
     expect(studio).toContain(`const referenceDialog = referenceDialogPropsMemo.resolve(
-    [referenceDialogOpen.value, launchContext?.layerId, efxPaintVersion.value, photoReferenceSectionPortsRef.current, referencePicker],
+    [
+      referenceDialogOpen.value,
+      launchContext?.layerId,
+      efxPaintVersion.value,
+      photoReferenceSectionPortsRef.current,
+      referencePicker,
+      currentFrame,
+      currentFrameSelectionKind,
+      referencePaintHasSource,
+      referencePaintSourceMissing,
+      referencePaintKeyPixelsAvailable,
+      referencePaintVisibleInStudio,
+      referencePaintOpacityPercent,
+      isPlaying,
+      readyToApply,
+      referencePaintMutationLocked,
+    ],
     () => ({
       open: referenceDialogOpen.value,
       layerId: launchContext?.layerId ?? null,
@@ -2641,9 +2657,11 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       onClose: () => { referenceDialogOpen.value = false; },
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
+      paintAvailability: referencePaintAvailability,
     }),`);
     // The dialog's prop surface is exactly { open, layerId, ports, onClose,
-    // onImportSource, onPaint } — there is no reveal input to receive reveal state.
+    // onImportSource, onPaint, paintAvailability } — there is no reveal input
+    // to receive reveal state.
     expect(photoReferenceDialog).toContain(`export interface PhysicsPaintPhotoReferenceDialogProps {
   /** Dialog visibility (owned by the Studio — set from the strip camera icon). */
   open: boolean;
@@ -2657,6 +2675,8 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onImportSource: () => void;
   /** Paint the placed source into the current real key. */
   onPaint?: () => void;
+  /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
+  paintAvailability?: ReferencePaintPresentation;
 }`);
     // The dialog's receipt surface — the destructured props — carries no reveal
     // member either, so no call site can hand it reveal state.
@@ -2667,6 +2687,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onClose,
   onImportSource,
   onPaint,
+  paintAvailability,
 }: PhysicsPaintPhotoReferenceDialogProps) {`);
     // Every reference to "reveal" in this file is prose asserting the ABSENCE
     // of the flow (the 52-05 comment), never code.
@@ -2687,12 +2708,18 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     ? ''
     : studio.slice(referencePaintStart, referencePaintEnd);
 
-  it('wires onPaint through the ref-mirrored handler without changing the memo input list', () => {
+  it('wires onPaint through the ref-mirrored handler into the referenceDialog bundle', () => {
     expect(studio).toContain('const referencePaintInFlightRef = useRef(false);');
     expect(studio).toContain('const referencePaintImplRef = useRef<() => Promise<void>>(async () => {});');
     expect(studio).toContain('onPaint: () => { void referencePaintImplRef.current(); },');
     expect(studio).toContain(`const referenceDialog = referenceDialogPropsMemo.resolve(
-    [referenceDialogOpen.value, launchContext?.layerId, efxPaintVersion.value, photoReferenceSectionPortsRef.current, referencePicker],`);
+    [
+      referenceDialogOpen.value,
+      launchContext?.layerId,
+      efxPaintVersion.value,
+      photoReferenceSectionPortsRef.current,
+      referencePicker,
+      currentFrame,`);
   });
 
   it('guards fail closed before any mutation', () => {
@@ -2764,6 +2791,110 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(studio).toContain("import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';");
     expect(studio).toContain("import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
     expect(studio).toContain("import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';");
+  });
+});
+
+describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06)', () => {
+  const availabilityStart = studio.indexOf('const referencePaintAvailability = resolveReferencePaintPresentation({');
+  const availabilityEnd = availabilityStart === -1
+    ? -1
+    : studio.indexOf('const referenceDialog = referenceDialogPropsMemo.resolve(', availabilityStart);
+  const availabilityBlock = availabilityStart === -1 || availabilityEnd === -1
+    ? ''
+    : studio.slice(availabilityStart, availabilityEnd);
+  const referenceDialogStart = studio.indexOf('const referenceDialog = referenceDialogPropsMemo.resolve(');
+  const referenceDialogEnd = referenceDialogStart === -1
+    ? -1
+    : studio.indexOf('// 261022-o2a', referenceDialogStart);
+  const referenceDialogBlock = referenceDialogStart === -1 || referenceDialogEnd === -1
+    ? ''
+    : studio.slice(referenceDialogStart, referenceDialogEnd);
+  const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
+  const referencePaintEnd = referencePaintStart === -1
+    ? -1
+    : studio.indexOf('// quick-261101-f5v (D-01/D-06): the rail-scoped Raster run.', referencePaintStart);
+  const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
+    ? ''
+    : studio.slice(referencePaintStart, referencePaintEnd);
+
+  it('imports the resolver and computes paintAvailability from live Studio state', () => {
+    expect(studio).toContain("import { resolveReferencePaintPresentation } from './view/referencePaintPresentation';");
+    expect(availabilityBlock, 'Missing referencePaintAvailability block').not.toBe('');
+    expect(availabilityBlock).toContain('getEfxPaintDocument(referenceDialogLayerId)?.photoReference');
+    expect(availabilityBlock).toContain('(referenceDialogPhotoReference?.sourceFrameRefs.length ?? 0) > 0');
+    expect(availabilityBlock).toContain('physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame) === null');
+    expect(availabilityBlock).toContain('cellKind: currentFrameSelectionKind,');
+    expect(availabilityBlock).toContain('physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)');
+    expect(availabilityBlock).toContain("referencePaintRenderSource?.kind === 'real'");
+    expect(availabilityBlock).toContain('referencePaintRenderSource.renderedFrame.bytes !== undefined');
+    expect(availabilityBlock).toContain('visibleInStudio: referencePaintVisibleInStudio,');
+    expect(availabilityBlock).toContain('opacityPercent: referencePaintOpacityPercent,');
+    expect(availabilityBlock).toContain('Math.round((referenceDialogPhotoReference?.opacity ?? 0) * 100)');
+    expect(availabilityBlock).toContain('isPlaying,');
+    expect(availabilityBlock).toContain('readyToApply,');
+    expect(availabilityBlock).toContain('mutationLocked: referencePaintMutationLocked,');
+  });
+
+  it('locks availability on the same handler lock set (physical lock, script apply/lock, cached playback)', () => {
+    expect(availabilityBlock).toContain(`const referencePaintMutationLocked = isPhysicalMutationLocked()
+    || rotoScript.applying.peek()
+    || rotoScript.mutationLocked.peek()
+    || rotoCachedPlayback.isActive;`);
+  });
+
+  it('passes paintAvailability through the referenceDialog bundle and re-resolves on every availability input', () => {
+    expect(referenceDialogBlock, 'Missing referenceDialog bundle block').not.toBe('');
+    expect(referenceDialogBlock).toContain('      paintAvailability: referencePaintAvailability,');
+    for (const dep of [
+      'referenceDialogOpen.value',
+      'launchContext?.layerId',
+      'efxPaintVersion.value',
+      'photoReferenceSectionPortsRef.current',
+      'currentFrame',
+      'currentFrameSelectionKind',
+      'referencePaintHasSource',
+      'referencePaintSourceMissing',
+      'referencePaintKeyPixelsAvailable',
+      'referencePaintVisibleInStudio',
+      'referencePaintOpacityPercent',
+      'isPlaying',
+      'readyToApply',
+      'referencePaintMutationLocked',
+    ]) {
+      expect(referenceDialogBlock, `Missing memo dep ${dep}`).toContain(`      ${dep},`);
+    }
+  });
+
+  it('keeps the Studio handler call-time fail-closed guards intact (T-66-05)', () => {
+    expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
+    expect(referencePaintHandler).toContain('if (isPhysicalMutationLocked()) return;');
+    expect(referencePaintHandler).toContain('if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return;');
+    expect(referencePaintHandler).toContain('if (rotoCachedPlayback.isActive) return;');
+    expect(referencePaintHandler).toContain('if (!readyToApply) return;');
+    expect(referencePaintHandler).toContain('if (isPlaying) return;');
+    expect(referencePaintHandler).toContain("if (!liveCell || liveCell.kind !== 'real' || !liveCell.keyId)");
+    expect(referencePaintHandler).toContain('if (keyBytes === undefined)');
+    expect(referencePaintHandler).toContain('referenceTrack.visibleInStudio');
+    expect(referencePaintHandler).toContain('referenceTrack.opacity <= 0');
+  });
+
+  it('binds the Paint button natively and carries the disabled reason only in its title (no modal warning line)', () => {
+    const buttonStart = photoReferenceDialog.indexOf('class="physics-paint-photo-reference-paint"');
+    const buttonEnd = buttonStart === -1 ? -1 : photoReferenceDialog.indexOf('</button>', buttonStart);
+    expect(buttonStart, 'Missing Paint button markup').toBeGreaterThan(-1);
+    expect(buttonEnd).toBeGreaterThan(buttonStart);
+    const paintButton = photoReferenceDialog.slice(buttonStart, buttonEnd);
+    expect(paintButton).toContain('disabled={paintDisabled}');
+    expect(paintButton).toContain('title={paintReason ?? undefined}');
+    expect(paintButton).not.toContain('aria-disabled');
+    expect(paintButton).not.toContain('aria-pressed');
+    expect(photoReferenceDialog).not.toContain('aria-disabled');
+    // The disabled reason is never rendered as a standing warning line: no
+    // element outside the Paint button's title binding reads paintReason.
+    const returnStart = photoReferenceDialog.indexOf('  return (');
+    const otherMarkup = photoReferenceDialog.slice(returnStart, buttonStart)
+      + photoReferenceDialog.slice(buttonEnd);
+    expect(otherMarkup).not.toContain('paintReason');
   });
 });
 
