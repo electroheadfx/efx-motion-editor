@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { Camera, Eye, EyeOff, Image, ImageUp, Lock, LockOpen, Trash2, X } from 'lucide-preact';
+import { Camera, Eye, EyeOff, Image, ImageUp, Lock, LockOpen, Stamp, Trash2, X } from 'lucide-preact';
 import {
   usePhysicsPaintPhotoReferenceController,
   PHOTO_REFERENCE_EMPTY_SOURCE,
@@ -50,6 +50,8 @@ export interface PhysicsPaintPhotoReferenceDialogProps {
   onClose: () => void;
   /** Import/Replace source intent — opens the full-area reference picker. */
   onImportSource: () => void;
+  /** Paint the placed source into the current real key. */
+  onPaint?: () => void;
 }
 
 export function PhysicsPaintPhotoReferenceDialog({
@@ -58,6 +60,7 @@ export function PhysicsPaintPhotoReferenceDialog({
   ports,
   onClose,
   onImportSource,
+  onPaint,
 }: PhysicsPaintPhotoReferenceDialogProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number; rect: { left: number; top: number; width: number } | null } | null>(null);
@@ -133,6 +136,12 @@ export function PhysicsPaintPhotoReferenceDialog({
     previewOpacity, commitOpacity, toggleTransformLocked, toggleVisible, removeReference,
   } = controller;
 
+  const paintDisabled = !hasSource || !onPaint;
+  const requestPaint = () => {
+    if (paintDisabled) return;
+    onPaint?.();
+  };
+
   return (
     <div
       class={`physics-paint-photo-reference-dialog${draggingRef.current ? ' physics-paint-photo-reference-dragging' : ''}`}
@@ -143,6 +152,12 @@ export function PhysicsPaintPhotoReferenceDialog({
         if (event.key === 'Escape') {
           event.preventDefault();
           handleClose();
+          return;
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !paintDisabled) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestPaint();
         }
       }}
     >
@@ -268,6 +283,16 @@ export function PhysicsPaintPhotoReferenceDialog({
               </button>
             ) : null}
           </div>
+          <button
+            type="button"
+            class="physics-paint-photo-reference-paint"
+            disabled={paintDisabled}
+            title={paintDisabled ? PHOTO_REFERENCE_EMPTY_SOURCE : undefined}
+            onClick={requestPaint}
+          >
+            <Stamp size={13} aria-hidden="true" />
+            <span>Paint</span>
+          </button>
         </div>
       </div>
     </div>

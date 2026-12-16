@@ -81,6 +81,9 @@ import { applyAquarelleEventsToKey, bakeAquarelleEventsToFrame, mapRevealRailRej
 import type { RailKeyScriptResult } from './roto/physicsPaintRotoRailKeyScripts';
 import type { RotoPaintScript } from './roto/physicsPaintRotoScriptClipboard';
 import { PhysicsPaintStudioView } from './view/PhysicsPaintStudioView';
+import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';
+import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';
+import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';
 import type { EfxPaintProgramMonitorMissingSummary } from './view/PhysicsPaintProgramMonitor';
 import {
   openRailMotionExpansion,
@@ -11003,6 +11006,111 @@ export function PhysicsPaintStudio() {
     void rasterKeyImplRef.current(frame);
   }, []);
 
+  // 66-01 (D-01, D-02, D-03, D-14): the reference Paint handler. The Photo
+  // Reference dialog's Paint button (and Cmd/Ctrl+Enter) reach it through a
+  // ref-mirrored callback, so the implementation is reassigned every render
+  // and always reads the latest cell, reference track and canonical content
+  // revision at call time. Every guard fails closed with nothing changed.
+  const referencePaintInFlightRef = useRef(false);
+  const referencePaintImplRef = useRef<() => Promise<void>>(async () => {});
+  referencePaintImplRef.current = async () => {
+    if (referencePaintInFlightRef.current) return;
+    if (isPhysicalMutationLocked()) return;
+    if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return;
+    if (rotoCachedPlayback.isActive) return;
+    if (!readyToApply) return;
+    if (isPlaying) return;
+    const reportNothingChanged = (message: string) => {
+      setLastError(message);
+      setApplyMessage(message);
+      setApplyStatus('error');
+    };
+    const launch = launchContextRef.current;
+    if (launch === null) return;
+    const layerId = launch.layerId;
+    const frame = launch.startFrame ?? -1;
+    if (frame < 0) return;
+    const trackId = studioActiveTrackId();
+    const liveCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
+    if (!liveCell || liveCell.kind !== 'real' || !liveCell.keyId) {
+      reportNothingChanged('No current key to paint — nothing changed.');
+      return;
+    }
+    const scriptCell = resolveStudioScriptCell(frame);
+    if (resolveFrameScriptOwner(frame, scriptCell) !== null) {
+      reportNothingChanged('This key has a script — nothing changed.');
+      return;
+    }
+    const referenceTrack = getEfxPaintDocument(layerId)?.photoReference ?? null;
+    if (referenceTrack === null || !referenceTrack.visibleInStudio || referenceTrack.opacity <= 0) {
+      reportNothingChanged('The reference is not visible — nothing changed.');
+      return;
+    }
+    const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
+    const image = verdict === null ? null : physicPaintStore.getDecodedImage(verdict.bytes);
+    if (verdict === null || image === null) {
+      reportNothingChanged('The reference image is not ready — nothing changed.');
+      return;
+    }
+    const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);
+    if (renderSource === null || renderSource.kind !== 'real') {
+      reportNothingChanged('No current key to paint — nothing changed.');
+      return;
+    }
+    const keyId = renderSource.keyId;
+    const keyBytes = renderSource.renderedFrame.bytes;
+    if (keyBytes === undefined) {
+      reportNothingChanged('Key image not loaded — nothing changed.');
+      return;
+    }
+    const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
+    if (canonicalContentRevision === null) {
+      reportNothingChanged('The current key is no longer editable — nothing changed.');
+      return;
+    }
+    referencePaintInFlightRef.current = true;
+    try {
+      const decodedKey = await decodeWebpFrame({ bytes: keyBytes });
+      const keyWidth = decodedKey.width;
+      const keyHeight = decodedKey.height;
+      const zoom = keyWidth / projectCanvasWidth;
+      const placement = resolveReferenceDrawPlacement(
+        referenceTrack.transform,
+        image.width,
+        image.height,
+        zoom,
+        keyWidth,
+        keyHeight,
+      );
+      const sourcePixels = renderReferenceStampPixels(image, placement, keyWidth, keyHeight);
+      const stampedPixels = composeStampPixels(decodedKey.rgba, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity);
+      const bytes = await encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight });
+      const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };
+      const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
+      const currentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
+      if (
+        !currentCell
+        || currentCell.kind !== 'real'
+        || currentCell.keyId !== keyId
+        || currentRevision !== canonicalContentRevision
+      ) {
+        reportNothingChanged('The current key changed — nothing changed.');
+        return;
+      }
+      const committed = await rotoPersistenceRef.current.upsertCachedFrame(payload, false, undefined, undefined, layerId, undefined, undefined, undefined, keyId, canonicalContentRevision, trackId);
+      if (!committed) {
+        reportNothingChanged('Painting the key failed — nothing changed.');
+        return;
+      }
+      applyFrameModuleState(frame);
+      publishOperationResult('Painted to key');
+    } catch {
+      reportNothingChanged('Painting the key failed — nothing changed.');
+    } finally {
+      referencePaintInFlightRef.current = false;
+    }
+  };
+
   // quick-261101-f5v (D-01/D-06): the rail-scoped Raster run. The strip gets a
   // stable callback; the implementation is reassigned every render so the rail
   // selection, the physical projection and every session guard are re-resolved
@@ -12772,6 +12880,7 @@ export function PhysicsPaintStudio() {
       ports: photoReferenceSectionPortsRef.current,
       onClose: () => { referenceDialogOpen.value = false; },
       onImportSource: () => referencePicker.openPicker(),
+      onPaint: () => { void referencePaintImplRef.current(); },
     }),
   );
   // 261022-o2a: the floating Script picker bundle. `open` is derived from the

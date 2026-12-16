@@ -7762,6 +7762,43 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   outline-offset: 1px;
 }
 
+/* 66-01 (D-01, D-02, D-04): full-width primary Paint footer button mirroring
+   the Import/Replace button chrome, with the disabled treatment of the other
+   dialog controls. */
+.physics-paint-photo-reference-paint {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #5a87ff;
+  border-radius: 8px;
+  background: #2f67e8;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.physics-paint-photo-reference-paint:hover:not(:disabled) {
+  background: #3a75f0;
+}
+
+.physics-paint-photo-reference-paint:focus-visible {
+  outline: 2px solid #5a87ff;
+  outline-offset: 1px;
+}
+
+.physics-paint-photo-reference-paint:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #111827;
+  color: #6b7280;
+}
+
 /* 52.5 UAT round 2 (Document sound modal): title case, padded actions, and a
    two-column field grid for Fade in/out and In/Out. Opt out of the global
    `button { text-transform: uppercase }` and the photo-ref label uppercase

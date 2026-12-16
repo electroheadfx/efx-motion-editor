@@ -26,8 +26,8 @@ import type { LayerBounds } from '../../canvas/transformHandles';
 
 /**
  * 66-01 (D-11, D-13): the shared reference draw placement — center, scaled
- * draw size and rotation degrees. STUB seam — the transformBoundsCore refactor
- * lands in the GREEN step.
+ * draw size and rotation degrees. The ghost draw (66-04) and the Paint stamp
+ * consume this ONE formula so preview = render at any zoom.
  */
 export interface ReferenceDrawPlacement {
   readonly centerX: number;
@@ -38,14 +38,20 @@ export interface ReferenceDrawPlacement {
 }
 
 export function resolveReferenceDrawPlacement(
-  _transform: PhotoReferenceTransform,
-  _sourceWidth: number,
-  _sourceHeight: number,
-  _zoom: number,
-  _targetWidth: number,
-  _targetHeight: number,
+  transform: PhotoReferenceTransform,
+  sourceWidth: number,
+  sourceHeight: number,
+  zoom: number,
+  targetWidth: number,
+  targetHeight: number,
 ): ReferenceDrawPlacement {
-  return { centerX: 0, centerY: 0, drawWidth: 0, drawHeight: 0, rotationDegrees: 0 };
+  return {
+    centerX: targetWidth / 2 + transform.x * zoom,
+    centerY: targetHeight / 2 + transform.y * zoom,
+    drawWidth: sourceWidth * zoom * transform.scaleX,
+    drawHeight: sourceHeight * zoom * transform.scaleY,
+    rotationDegrees: transform.rotation,
+  };
 }
 
 /**
@@ -63,12 +69,11 @@ function transformBoundsCore(
   canvasWidth: number,
   canvasHeight: number,
 ): LayerBounds {
+  const placement = resolveReferenceDrawPlacement(transform, baseWidth, baseHeight, zoom, canvasWidth, canvasHeight);
   const w = baseWidth * zoom;
   const h = baseHeight * zoom;
-  const cx = canvasWidth / 2 + transform.x * zoom;
-  const cy = canvasHeight / 2 + transform.y * zoom;
-  const hw = (w / 2) * transform.scaleX;
-  const hh = (h / 2) * transform.scaleY;
+  const hw = placement.drawWidth / 2;
+  const hh = placement.drawHeight / 2;
 
   const localCorners = [
     { x: -hw, y: -hh }, // TL
@@ -77,15 +82,20 @@ function transformBoundsCore(
     { x: -hw, y: hh }, // BL
   ];
 
-  const rad = (transform.rotation * Math.PI) / 180;
+  const rad = (placement.rotationDegrees * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
   const corners = localCorners.map((p) => ({
-    x: cx + p.x * cos - p.y * sin,
-    y: cy + p.x * sin + p.y * cos,
+    x: placement.centerX + p.x * cos - p.y * sin,
+    y: placement.centerY + p.x * sin + p.y * cos,
   }));
 
-  return { corners, center: { x: cx, y: cy }, drawW: w, drawH: h };
+  return {
+    corners,
+    center: { x: placement.centerX, y: placement.centerY },
+    drawW: w,
+    drawH: h,
+  };
 }
 
 /**

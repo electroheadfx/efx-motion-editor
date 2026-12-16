@@ -245,7 +245,7 @@ class FakeContext {
   readonly ops: StampOp[] = [];
   readonly getImageDataCalls: number[][] = [];
   readonly canvas: FakeCanvas;
-  readonly readback: Uint8ClampedArray;
+  readback: Uint8ClampedArray;
   globalAlpha = 1;
   globalCompositeOperation = 'source-over';
   imageSmoothingEnabled = false;
@@ -255,7 +255,18 @@ class FakeContext {
   constructor(canvas: FakeCanvas) {
     this.canvas = canvas;
     this.readback = new Uint8ClampedArray(Math.max(0, canvas.width * canvas.height * 4));
+    this.fillReadback();
+  }
+
+  private fillReadback(): void {
     for (let i = 0; i < this.readback.length; i += 1) this.readback[i] = (i * 7 + 3) & 0xff;
+  }
+
+  private resizeReadback(width: number, height: number): void {
+    const length = Math.max(0, width * height * 4);
+    if (this.readback.length === length) return;
+    this.readback = new Uint8ClampedArray(length);
+    this.fillReadback();
   }
 
   save(): void {
@@ -299,6 +310,7 @@ class FakeContext {
 
   getImageData(x: number, y: number, width: number, height: number): { data: Uint8ClampedArray; width: number; height: number } {
     this.getImageDataCalls.push([x, y, width, height]);
+    this.resizeReadback(width, height);
     return { data: this.readback, width, height };
   }
 }
