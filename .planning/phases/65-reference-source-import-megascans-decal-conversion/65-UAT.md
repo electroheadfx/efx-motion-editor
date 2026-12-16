@@ -3,7 +3,7 @@ status: diagnosed
 phase: 65-reference-source-import-megascans-decal-conversion
 source: [65-VERIFICATION.md]
 started: 2026-12-15T18:15:49Z
-updated: 2026-12-16T07:58:34.727Z
+updated: 2026-12-16T12:25:37Z
 ---
 
 ## Current Test
@@ -42,12 +42,16 @@ result: pass
 expected: Tiles are focusable and selectable with Enter/Space; initial focus lands on a control in the picker; focus returns to the dialog opener
 result: pass
 
+### 8. Live re-UAT of G-65-4: convert the real 8K no-opacity Quixel pack (/Volumes/T7/Téléchargements/forest_nordic_rock_mossy_rough_05_xiembdz_8k/xiembdz.json) in the Photo Reference picker, then Confirm the auto-selected Diffuse tile
+expected: Conversion completes instead of failing with 'decal pack: missing required map role opacity': inline progressbar shows the milestones (15/18/90/95/98), no 60 s watchdog timeout during the long lossless encodes, the Diffuse tile appears and auto-selects, and one Confirm sets the reference source with no error status
+result: [pending]
+
 ## Summary
 
-total: 7
+total: 8
 passed: 6
 issues: 1
-pending: 0
+pending: 1
 skipped: 0
 blocked: 0
 
