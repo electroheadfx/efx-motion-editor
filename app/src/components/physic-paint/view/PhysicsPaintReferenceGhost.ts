@@ -1,5 +1,7 @@
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import { physicPaintStore, type ReferenceSourceFrameVerdict } from '../../../stores/physicPaintStore';
+import { resolveReferenceDrawPlacement } from './PhysicsPaintReferenceTransform';
+import { drawReferencePlacement } from '../roto/physicsPaintReferenceStamp';
 
 /**
  * 50-04 (S3): the reference ghost draw decision. A pure function — no signal
@@ -50,6 +52,12 @@ export function shouldDrawReferenceGhost(
  * the default transform (x:0, y:0, scaleX:1, scaleY:1, rotation:0) draws the
  * reference centered and unscaled.
  *
+ * 66-04 (D-11, D-13): the geometry comes from the shared
+ * `resolveReferenceDrawPlacement` and the draw goes through the shared
+ * prefiltered sampler `drawReferencePlacement` — the same formula and
+ * prefiltered mip the Paint stamp uses, so preview and render agree at any
+ * zoom and the ghost never re-derives the mapping.
+ *
  * G-52-5: the image comes from the shared decode-once cache
  * (`physicPaintStore.getDecodedImage`) — never a per-draw `new Image()`
  * decode. A pending decode draws nothing this tick; the cache's onload bump
@@ -72,16 +80,13 @@ export function drawReferenceGhost(
   const image = physicPaintStore.getDecodedImage(decision.verdict.bytes);
   if (image === null) return;
   const canvas = ctx.canvas;
-  const w = image.width * zoom;
-  const h = image.height * zoom;
-  ctx.save();
-  ctx.globalAlpha = track.opacity;
-  ctx.translate(
-    canvas.width / 2 + track.transform.x * zoom,
-    canvas.height / 2 + track.transform.y * zoom,
+  const placement = resolveReferenceDrawPlacement(
+    track.transform,
+    image.width,
+    image.height,
+    zoom,
+    canvas.width,
+    canvas.height,
   );
-  ctx.rotate(track.transform.rotation * Math.PI / 180);
-  ctx.scale(track.transform.scaleX, track.transform.scaleY);
-  ctx.drawImage(image, -w / 2, -h / 2, w, h);
-  ctx.restore();
+  drawReferencePlacement(ctx, image, placement, track.opacity);
 }
