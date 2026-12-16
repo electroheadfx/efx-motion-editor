@@ -214,7 +214,6 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   5. The composite law holds: source-over at the key's resolution with `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched, same source bytes + transform + opacity ⇒ identical pixels — and with no Paint the key image is byte-identical to the baseline.
 
 **Plans:** 4 plans
-
 **Wave 1**
 - [ ] 66-01-PLAN.md — Reference Paint stamp core (tracer): shared placement + prefiltered sampler, straight-alpha compositor, dialog Paint button + Cmd/Ctrl+Enter, Studio key write
 
