@@ -305,7 +305,15 @@ fn strip_basecolor_suffix(stem: &str) -> &str {
     }
 }
 
-fn output_prefix(pack: &ValidatedPack) -> String {
+fn is_safe_file_component(part: &str) -> bool {
+    !part.trim().is_empty()
+        && part != "."
+        && part != ".."
+        && !part.contains(['/', '\\', '\0', ':'])
+        && !part.starts_with('.')
+}
+
+fn output_prefix(pack: &ValidatedPack) -> Result<String, String> {
     let basename = uri_basename(&pack.basecolor.uri);
     let stem = Path::new(basename)
         .file_stem()
@@ -313,12 +321,23 @@ fn output_prefix(pack: &ValidatedPack) -> String {
         .unwrap_or("");
     let stripped = strip_basecolor_suffix(stem);
     if !stripped.trim().is_empty() {
-        return stripped.to_string();
+        if !is_safe_file_component(stripped) {
+            return Err(format!(
+                "decal pack: invalid output prefix from basecolor uri: {stripped:?}"
+            ));
+        }
+        return Ok(stripped.to_string());
     }
-    match pack.basecolor.resolution.as_deref() {
+    let candidate = match pack.basecolor.resolution.as_deref() {
         Some(resolution) => format!("{}_{}", pack.id, resolution),
         None => pack.id.clone(),
+    };
+    if !is_safe_file_component(&candidate) {
+        return Err(format!(
+            "decal pack: invalid output prefix from pack id/resolution: {candidate:?}"
+        ));
     }
+    Ok(candidate)
 }
 
 fn resolve_map_path(
@@ -1235,7 +1254,7 @@ pub(crate) fn convert_pack_with_cancel(
         return Err(CANCELLED_ERROR.to_string());
     }
 
-    let prefix = output_prefix(&pack);
+    let prefix = output_prefix(&pack)?;
 
     let basecolor_image = decode_map(&basecolor_path, "basecolor")?.to_rgba8();
     let (width, height) = basecolor_image.dimensions();
@@ -1278,9 +1297,18 @@ pub(crate) fn convert_pack_with_cancel(
     let (thumb_rgba, thumb_width, thumb_height) = build_thumbnail(diffuse, width, height)?;
     let thumb_bytes = encode_lossless_webp(&thumb_rgba, thumb_width, thumb_height)?;
 
-    let output_file = |name: &str| pack_folder.join(format!("{prefix}_{name}"));
-    let diffuse_dest = output_file("Diffuse.webp");
-    let thumb_dest = output_file("Diffuse_thumb.webp");
+    let output_file = |name: &str| -> Result<PathBuf, String> {
+        let dest = pack_folder.join(format!("{prefix}_{name}"));
+        if dest.parent() != Some(pack_folder.as_path()) {
+            return Err(format!(
+                "decal pack: output escapes pack folder: {}",
+                dest.display()
+            ));
+        }
+        Ok(dest)
+    };
+    let diffuse_dest = output_file("Diffuse.webp")?;
+    let thumb_dest = output_file("Diffuse_thumb.webp")?;
 
     // Stage all seven outputs as temp siblings; rename only after every encode
     // succeeded (D-03, D-05).
@@ -1306,7 +1334,7 @@ pub(crate) fn convert_pack_with_cancel(
             cleanup_staged(&staged);
             return Err(CANCELLED_ERROR.to_string());
         }
-        let dest = output_file(file_name);
+        let dest = output_file(file_name)?;
         match stage_named_map(role, source_path, opacity_image.as_ref(), width, height, &dest) {
             Ok(item) => staged.push(item),
             Err(error) => {
@@ -1343,7 +1371,7 @@ pub(crate) fn convert_pack_with_cancel(
         let height_bytes = encode_lossless_webp(&height_rgba, width, height)?;
         report_progress(&mut progress, 95);
         drop(height_rgba);
-        stage_output(&output_file("Height.webp"), &height_bytes)
+        stage_output(&output_file("Height.webp")?, &height_bytes)
     })();
     match height_stage {
         Ok(item) => staged.push(item),
@@ -1383,11 +1411,8 @@ pub(crate) fn convert_pack_with_cancel(
         .map(|row| row.color_space.clone())
         .or_else(|| displacement.as_ref().map(|row| row.color_space.clone()))
         .unwrap_or_default();
-    let map_path = |file_name: &str| {
-        pack_folder
-            .join(format!("{prefix}_{file_name}"))
-            .to_string_lossy()
-            .into_owned()
+    let map_path = |file_name: &str| -> Result<String, String> {
+        Ok(output_file(file_name)?.to_string_lossy().into_owned())
     };
     let decal_set = MceDecalSet {
         id,
@@ -1397,27 +1422,27 @@ pub(crate) fn convert_pack_with_cancel(
             .into_owned(),
         maps: MceDecalMaps {
             diffuse: MceDecalMapEntry {
-                path: map_path("Diffuse.webp"),
+                path: map_path("Diffuse.webp")?,
                 color_space: basecolor.color_space,
             },
             specular: MceDecalMapEntry {
-                path: map_path("Specular.webp"),
+                path: map_path("Specular.webp")?,
                 color_space: specular.color_space,
             },
             gloss: MceDecalMapEntry {
-                path: map_path("Gloss.webp"),
+                path: map_path("Gloss.webp")?,
                 color_space: gloss.color_space,
             },
             ao: MceDecalMapEntry {
-                path: map_path("AO.webp"),
+                path: map_path("AO.webp")?,
                 color_space: ao.color_space,
             },
             normal: MceDecalMapEntry {
-                path: map_path("Normal.webp"),
+                path: map_path("Normal.webp")?,
                 color_space: normal.color_space,
             },
             height: MceDecalMapEntry {
-                path: map_path("Height.webp"),
+                path: map_path("Height.webp")?,
                 color_space: height_color_space,
             },
         },
@@ -1905,6 +1930,47 @@ mod tests {
         let err = convert_pack(&pack.json_str(), None).unwrap_err();
         assert!(err.contains("basecolor"), "absolute-uri error should name the role: {err}");
         assert!(webp_entries(&pack.dir).is_empty());
+    }
+
+    #[test]
+    fn unsafe_output_prefix_fallback_fails_closed_before_any_write() {
+        for id in ["/tmp/evil", "../../evil"] {
+            let pack = PackDir::new();
+            save_standard_maps(&pack.dir);
+            let mut rows = standard_rows(&pack.dir, false);
+            fs::rename(
+                pack.dir.join("xflqebws_4K_Basecolor.png"),
+                pack.dir.join("_basecolor.png"),
+            )
+            .unwrap();
+            rows[0]["uri"] = serde_json::json!("_basecolor.png");
+            let root = serde_json::json!({
+                "id": id,
+                "maps": rows,
+                "semanticTags": { "name": "Evil Pack" },
+            });
+            fs::write(pack.json(), serde_json::to_string_pretty(&root).unwrap()).unwrap();
+
+            let err = convert_pack(&pack.json_str(), None)
+                .expect_err("an escaping id/resolution prefix is refused");
+            assert!(
+                err.contains("output prefix"),
+                "error should name the output prefix: {err}"
+            );
+            assert!(
+                err.contains("pack id/resolution"),
+                "error should name the fallback source: {err}"
+            );
+            assert!(webp_entries(&pack.dir).is_empty(), "no output may be staged");
+            assert!(
+                pack.dir.join("_basecolor.png").is_file(),
+                "the original stays in place"
+            );
+            assert!(
+                !pack.dir.join("original_quixel_files").exists(),
+                "originals are not moved on a refused prefix"
+            );
+        }
     }
 
     #[test]
