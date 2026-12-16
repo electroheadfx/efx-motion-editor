@@ -1153,10 +1153,15 @@ pub fn convert_pack(
 }
 
 /// Convert a pack with cancellation and progress (D-02, D-03, D-04, D-05,
-/// D-10). All seven outputs are staged as temp siblings and renamed into place
-/// only after every encode succeeded; the original JSON and map files move
-/// into `original_quixel_files` only on success; any failure or cancel removes
-/// every temp and renamed output and leaves the originals untouched.
+/// D-10). All seven output destinations are computed right after the output
+/// prefix and checked against every pack source (the JSON file and each
+/// resolved map path) before the first decode or staging write, so a
+/// destination that resolves to a source fails closed with a named collision
+/// error (CR-10, SRC-DEST-DISTINCT). All seven outputs are staged as temp
+/// siblings and renamed into place only after every encode succeeded; the
+/// original JSON and map files move into `original_quixel_files` only on
+/// success; any failure or cancel removes every temp and renamed output and
+/// leaves the originals untouched.
 pub(crate) fn convert_pack_with_cancel(
     json_path: &str,
     existing: Option<&MceDecalSet>,
@@ -1256,6 +1261,57 @@ pub(crate) fn convert_pack_with_cancel(
 
     let prefix = output_prefix(&pack)?;
 
+    // CR-10 (SRC-DEST-DISTINCT): compute all seven derived destinations and
+    // fail closed if any of them resolves to a pack source before the first
+    // decode or staging write. Both sides are canonicalized so a symlink alias
+    // or dot-segment path resolves to the same file; a destination that does
+    // not exist yet is compared inside the canonical pack folder.
+    let output_file = |name: &str| -> Result<PathBuf, String> {
+        let dest = pack_folder.join(format!("{prefix}_{name}"));
+        if dest.parent() != Some(pack_folder.as_path()) {
+            return Err(format!(
+                "decal pack: output escapes pack folder: {}",
+                dest.display()
+            ));
+        }
+        Ok(dest)
+    };
+    let diffuse_dest = output_file("Diffuse.webp")?;
+    let thumb_dest = output_file("Diffuse_thumb.webp")?;
+    let specular_dest = output_file("Specular.webp")?;
+    let gloss_dest = output_file("Gloss.webp")?;
+    let ao_dest = output_file("AO.webp")?;
+    let normal_dest = output_file("Normal.webp")?;
+    let height_dest = output_file("Height.webp")?;
+    let canonical_pack_folder = normalize_pack_folder(&pack_folder);
+    let source_keys: Vec<PathBuf> = sources
+        .iter()
+        .map(|source| fs::canonicalize(source).unwrap_or_else(|_| normalize_pack_folder(source)))
+        .collect();
+    for dest in [
+        &diffuse_dest,
+        &thumb_dest,
+        &specular_dest,
+        &gloss_dest,
+        &ao_dest,
+        &normal_dest,
+        &height_dest,
+    ] {
+        let dest_key = match fs::canonicalize(dest) {
+            Ok(canonical) => canonical,
+            Err(_) => match dest.file_name() {
+                Some(file_name) => canonical_pack_folder.join(file_name),
+                None => normalize_pack_folder(dest),
+            },
+        };
+        if source_keys.contains(&dest_key) {
+            return Err(format!(
+                "decal pack: output {} collides with a pack source file",
+                dest.display()
+            ));
+        }
+    }
+
     let basecolor_image = decode_map(&basecolor_path, "basecolor")?.to_rgba8();
     let (width, height) = basecolor_image.dimensions();
     let opacity_image: Option<image::GrayImage> = match &opacity_path {
@@ -1297,19 +1353,6 @@ pub(crate) fn convert_pack_with_cancel(
     let (thumb_rgba, thumb_width, thumb_height) = build_thumbnail(diffuse, width, height)?;
     let thumb_bytes = encode_lossless_webp(&thumb_rgba, thumb_width, thumb_height)?;
 
-    let output_file = |name: &str| -> Result<PathBuf, String> {
-        let dest = pack_folder.join(format!("{prefix}_{name}"));
-        if dest.parent() != Some(pack_folder.as_path()) {
-            return Err(format!(
-                "decal pack: output escapes pack folder: {}",
-                dest.display()
-            ));
-        }
-        Ok(dest)
-    };
-    let diffuse_dest = output_file("Diffuse.webp")?;
-    let thumb_dest = output_file("Diffuse_thumb.webp")?;
-
     // Stage all seven outputs as temp siblings; rename only after every encode
     // succeeded (D-03, D-05).
     let mut staged: Vec<StagedOutput> = Vec::new();
@@ -1324,18 +1367,17 @@ pub(crate) fn convert_pack_with_cancel(
     }
     report_progress(&mut progress, 20);
 
-    for (role, source_path, file_name, percent) in [
-        ("specular", &specular_path, "Specular.webp", 35u32),
-        ("gloss", &gloss_path, "Gloss.webp", 50u32),
-        ("ao", &ao_path, "AO.webp", 65u32),
-        ("normal", &normal_path, "Normal.webp", 80u32),
+    for (role, source_path, dest, percent) in [
+        ("specular", &specular_path, &specular_dest, 35u32),
+        ("gloss", &gloss_path, &gloss_dest, 50u32),
+        ("ao", &ao_path, &ao_dest, 65u32),
+        ("normal", &normal_path, &normal_dest, 80u32),
     ] {
         if is_cancelled(cancel) {
             cleanup_staged(&staged);
             return Err(CANCELLED_ERROR.to_string());
         }
-        let dest = output_file(file_name)?;
-        match stage_named_map(role, source_path, opacity_image.as_ref(), width, height, &dest) {
+        match stage_named_map(role, source_path, opacity_image.as_ref(), width, height, dest) {
             Ok(item) => staged.push(item),
             Err(error) => {
                 cleanup_staged(&staged);
@@ -1371,7 +1413,7 @@ pub(crate) fn convert_pack_with_cancel(
         let height_bytes = encode_lossless_webp(&height_rgba, width, height)?;
         report_progress(&mut progress, 95);
         drop(height_rgba);
-        stage_output(&output_file("Height.webp")?, &height_bytes)
+        stage_output(&height_dest, &height_bytes)
     })();
     match height_stage {
         Ok(item) => staged.push(item),
@@ -1411,9 +1453,7 @@ pub(crate) fn convert_pack_with_cancel(
         .map(|row| row.color_space.clone())
         .or_else(|| displacement.as_ref().map(|row| row.color_space.clone()))
         .unwrap_or_default();
-    let map_path = |file_name: &str| -> Result<String, String> {
-        Ok(output_file(file_name)?.to_string_lossy().into_owned())
-    };
+    let map_path = |dest: &Path| -> String { dest.to_string_lossy().into_owned() };
     let decal_set = MceDecalSet {
         id,
         name,
@@ -1422,27 +1462,27 @@ pub(crate) fn convert_pack_with_cancel(
             .into_owned(),
         maps: MceDecalMaps {
             diffuse: MceDecalMapEntry {
-                path: map_path("Diffuse.webp")?,
+                path: map_path(&diffuse_dest),
                 color_space: basecolor.color_space,
             },
             specular: MceDecalMapEntry {
-                path: map_path("Specular.webp")?,
+                path: map_path(&specular_dest),
                 color_space: specular.color_space,
             },
             gloss: MceDecalMapEntry {
-                path: map_path("Gloss.webp")?,
+                path: map_path(&gloss_dest),
                 color_space: gloss.color_space,
             },
             ao: MceDecalMapEntry {
-                path: map_path("AO.webp")?,
+                path: map_path(&ao_dest),
                 color_space: ao.color_space,
             },
             normal: MceDecalMapEntry {
-                path: map_path("Normal.webp")?,
+                path: map_path(&normal_dest),
                 color_space: normal.color_space,
             },
             height: MceDecalMapEntry {
-                path: map_path("Height.webp")?,
+                path: map_path(&height_dest),
                 color_space: height_color_space,
             },
         },
