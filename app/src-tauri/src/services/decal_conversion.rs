@@ -489,8 +489,9 @@ fn encode_webp(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> 
     config.lossless = 0;
     // `exact`: keep RGB bytes even where alpha is 0 (D-06/D-09).
     config.exact = 1;
-    // Best quality (losslessly coded) alpha plane for lossy WebP.
-    config.alpha_compression = 0;
+    // Losslessly compress the alpha plane for lossy WebP (1 = ALPHA_LOSSLESS_COMPRESSION).
+    config.alpha_compression = 1;
+    config.alpha_quality = 100;
     config.quality = LOSSY_WEBP_QUALITY;
     config.method = 4;
 
@@ -4016,7 +4017,8 @@ mod tests {
         let mut expected_config = webp::WebPConfig::new().unwrap();
         expected_config.lossless = 0;
         expected_config.exact = 1;
-        expected_config.alpha_compression = 0;
+        expected_config.alpha_compression = 1;
+        expected_config.alpha_quality = 100;
         expected_config.quality = 80.0;
         expected_config.method = 4;
         let expected = webp::Encoder::from_rgba(&rgba, w, h)
@@ -4025,7 +4027,7 @@ mod tests {
             .to_vec();
         assert_eq!(
             bytes, expected,
-            "encode_webp must emit the lossy q80 / method 4 / exact profile"
+            "encode_webp must emit the lossy q80 / method 4 / exact / lossless-alpha profile"
         );
         let (dw, dh, decoded) = WebPLosslessCodec
             .decode_rgba(&bytes)
