@@ -146,6 +146,92 @@ describe('quick-261023-ors purgeAquarelleFrameScript', () => {
   });
 });
 
+describe('66-05 key-scoped purgeAquarelleFrameScript', () => {
+  it('removes only events anchored to the requested key or unanchored, leaving other keys and frames untouched', () => {
+    recordAquarelleStroke(1, stroke(1, 10), 'key-a');
+    recordAquarelleStroke(2, stroke(2, 10), 'key-b');
+    recordAquarelleStroke(3, stroke(3, 10));
+    recordAquarelleStroke(4, stroke(4, 11), 'key-a');
+
+    const timelineBefore = [...getRecordedAquarellePayloadTimeline()];
+    const keyBEntry = timelineBefore[1]!;
+    const otherFrameEntry = timelineBefore[3]!;
+    const revisionBefore = aquarelleStrokesRevision.value;
+
+    // The key-a anchored event AND the unanchored same-frame event leave;
+    // the key-b anchored event and the other frame's key-a event survive.
+    expect(purgeAquarelleFrameScript(10, 'key-a')).toBe(2);
+
+    const timelineAfter = getRecordedAquarellePayloadTimeline();
+    expect(timelineAfter).toHaveLength(2);
+    // Survivors keep object identity — no re-creation.
+    expect(timelineAfter[0]).toBe(keyBEntry);
+    expect(timelineAfter[1]).toBe(otherFrameEntry);
+    expect(nonDryIds()).toEqual([2, 4]);
+
+    // Registry: the purged identities are gone entirely; survivors stay.
+    expect(getRecordedAquarelleStroke(1)).toBeUndefined();
+    expect(getRecordedAquarelleStroke(3)).toBeUndefined();
+    expect(isAquarelleStrokeDeleted(1)).toBe(false);
+    expect(isAquarelleStrokeDeleted(3)).toBe(false);
+    expect(getRecordedAquarelleStroke(2)).toBeDefined();
+    expect(getRecordedAquarelleStroke(4)).toBeDefined();
+    expect(getRecordedAquarelleStrokeEntries().has(1)).toBe(false);
+    expect(getRecordedAquarelleStrokeEntries().has(3)).toBe(false);
+    expect(getRecordedAquarelleStrokeEntries().has(2)).toBe(true);
+    expect(getRecordedAquarelleStrokeEntries().has(4)).toBe(true);
+    // Exactly one revision bump for the whole scoped purge.
+    expect(aquarelleStrokesRevision.value).toBe(revisionBefore + 1);
+  });
+
+  it('returns 0, never bumps and never clears the frame serial counter when the scoped call matches nothing', () => {
+    recordAquarelleStroke(2, stroke(2, 10), 'key-b');
+    const revisionBefore = aquarelleStrokesRevision.value;
+    const timelineBefore = [...getRecordedAquarellePayloadTimeline()];
+
+    // No key-a anchored and no unanchored event on frame 10: nothing removes.
+    expect(purgeAquarelleFrameScript(10, 'key-a')).toBe(0);
+    expect(aquarelleStrokesRevision.value).toBe(revisionBefore);
+    expect(getRecordedAquarellePayloadTimeline()).toEqual(timelineBefore);
+
+    // The frame's serial counter survived: the next stroke on frame 10 is serial 2.
+    recordAquarelleStroke(5, stroke(5, 10), 'key-a');
+    expect(aquarelleStrokeSerial(5, 10)).toBe(2);
+  });
+
+  it('returns 0 on a second identical scoped call and lets the unscoped purge remove the rest', () => {
+    recordAquarelleStroke(1, stroke(1, 10), 'key-a');
+    recordAquarelleStroke(2, stroke(2, 10), 'key-b');
+    recordAquarelleStroke(4, stroke(4, 11), 'key-a');
+
+    expect(purgeAquarelleFrameScript(10, 'key-a')).toBe(1);
+    const revisionAfterFirst = aquarelleStrokesRevision.value;
+
+    expect(purgeAquarelleFrameScript(10, 'key-a')).toBe(0);
+    expect(aquarelleStrokesRevision.value).toBe(revisionAfterFirst);
+
+    // The unscoped purge removes the remaining frame-10 event regardless of anchor.
+    expect(purgeAquarelleFrameScript(10)).toBe(1);
+    expect(nonDryIds()).toEqual([4]);
+    expect(getRecordedAquarelleStroke(2)).toBeUndefined();
+    expect(getRecordedAquarelleStroke(4)).toBeDefined();
+  });
+
+  it('keeps Dry events out of the scoped purge and never touches other frames', () => {
+    recordAquarelleStroke(1, stroke(1, 10), 'key-a');
+    emitAquarelleDry(77);
+    recordAquarelleStroke(2, stroke(2, 10), 'key-b');
+    recordAquarelleStroke(3, stroke(3, 10));
+
+    expect(purgeAquarelleFrameScript(10, 'key-a')).toBe(2);
+
+    const timeline = getRecordedAquarellePayloadTimeline();
+    expect(timeline).toHaveLength(2);
+    expect((timeline[0] as { kind?: string }).kind).toBe('dry');
+    expect(nonDryIds()).toEqual([2]);
+  });
+});
+
 describe('quick-261025-awl hasAquarelleScriptForFrame', () => {
   it('is true only for a recorded, non-deleted stroke on that frame', () => {
     recordAquarelleStroke(9301, stroke(9301, 100));
