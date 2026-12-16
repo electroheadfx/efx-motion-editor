@@ -154,7 +154,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
   4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans:** 15/15 plans executed (7 executed, 8 gap-closure)
+**Plans:** 15/16 plans executed (7 executed, 8 gap-closure)
 **Wave 1**
 - [x] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
 
@@ -185,6 +185,9 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [x] 65-15-PLAN.md — Batch-id-scoped cancel registry, normalized pack-folder identity, guarded dispatch, abort-safe registration await and encode-progress watchdog
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 65-16-PLAN.md — Optional decal opacity: packs without an opacity map convert as opaque (G-65-4)
 
 **Design questions open for discuss (§5)**: q6 converted image home (library asset name, thumbnail, re-runnable) · q7 modal/picker UX for importing a decal pack.
 
