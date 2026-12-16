@@ -12991,8 +12991,13 @@ export function PhysicsPaintStudio() {
     ? null
     : getEfxPaintDocument(referenceDialogLayerId)?.photoReference ?? null;
   const referencePaintHasSource = (referenceDialogPhotoReference?.sourceFrameRefs.length ?? 0) > 0;
+  const referencePaintSourceVerdict = referenceDialogLayerId === null
+    ? null
+    : physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame);
   const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
-    && physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame) === null;
+    && referencePaintSourceVerdict === null;
+  const referencePaintReferenceDecoded = referencePaintSourceVerdict !== null
+    && physicPaintStore.getDecodedImage(referencePaintSourceVerdict.bytes) !== null;
   const referencePaintRenderSource = referenceDialogLayerId !== null && currentFrameSelectionKind === 'real-key'
     ? physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)
     : null;
@@ -13012,6 +13017,7 @@ export function PhysicsPaintStudio() {
   const referencePaintAvailability = resolveReferencePaintPresentation({
     hasSource: referencePaintHasSource,
     sourceMissing: referencePaintSourceMissing,
+    referenceDecoded: referencePaintReferenceDecoded,
     cellKind: currentFrameSelectionKind,
     keyPixelsAvailable: referencePaintKeyPixelsAvailable,
     visibleInStudio: referencePaintVisibleInStudio,
@@ -13036,6 +13042,7 @@ export function PhysicsPaintStudio() {
       currentFrameSelectionKind,
       referencePaintHasSource,
       referencePaintSourceMissing,
+      referencePaintReferenceDecoded,
       referencePaintKeyPixelsAvailable,
       referencePaintVisibleInStudio,
       referencePaintOpacityPercent,

@@ -4,9 +4,9 @@
 //  stays a render-only shell (rasterKeyPresentation.ts role).
 //
 //  The reasons are ordered by what the artist can act on first:
-//  the source itself, then the current cell and its key image,
-//  then the overlay's studio visibility and opacity, then
-//  playback, engine readiness and the mutation lock.
+//  the source itself, then its decode readiness, then the current
+//  cell and its key image, then the overlay's studio visibility and
+//  opacity, then playback, engine readiness and the mutation lock.
 // ============================================================
 
 import { MUTATION_REASON, READY_REASON } from './rasterKeyPresentation';
@@ -19,6 +19,7 @@ export interface ReferencePaintPresentation {
 export interface ReferencePaintAvailabilityInput {
   readonly hasSource: boolean;
   readonly sourceMissing: boolean;
+  readonly referenceDecoded: boolean;
   readonly cellKind: 'real-key' | 'generated-interpolation' | 'empty';
   readonly keyPixelsAvailable: boolean;
   readonly visibleInStudio: boolean;
@@ -30,6 +31,7 @@ export interface ReferencePaintAvailabilityInput {
 
 export const NO_SOURCE_REASON = 'No source imported';
 export const SOURCE_MISSING_REASON = 'Source missing';
+export const REFERENCE_DECODE_REASON = 'Reference image is still decoding';
 export const NO_KEY_REASON = 'No key at this frame';
 export const INTERPOLATED_CELL_REASON = 'Interpolated cell — select a real key';
 export const KEY_IMAGE_UNAVAILABLE_REASON = 'Key image not loaded';
@@ -50,6 +52,7 @@ export function resolveReferencePaintPresentation(
 ): ReferencePaintPresentation {
   if (!input.hasSource) return disabledWith(NO_SOURCE_REASON);
   if (input.sourceMissing) return disabledWith(SOURCE_MISSING_REASON);
+  if (!input.referenceDecoded) return disabledWith(REFERENCE_DECODE_REASON);
   if (input.cellKind === 'empty') return disabledWith(NO_KEY_REASON);
   if (input.cellKind === 'generated-interpolation') return disabledWith(INTERPOLATED_CELL_REASON);
   if (!input.keyPixelsAvailable) return disabledWith(KEY_IMAGE_UNAVAILABLE_REASON);
