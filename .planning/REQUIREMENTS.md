@@ -11,7 +11,7 @@
 
 - [x] **PROJ-01**: **Import.** Pick/import a PNG or JPEG image as the reference source through the existing picker; it becomes the placed image (alpha honored when RGBA).
 - [x] **PROJ-02**: **Megascans conversion on import.** A Quixel decal pack (`<id>.json` + maps) is converted on import into its PBR decal set — Specular/Glossiness: Diffuse (`basecolor`), Specular, Glossiness (`gloss`), Opacity (alpha), AO, Normal — honouring the JSON `colorSpace` per map and the OpenGL (green-up) normal convention. Deterministic, pure, re-runnable; converted assets are library references by path, never copied into the `.mce`.
-- [ ] **PROJ-03**: **Placement.** Place the source with the existing reference tools: move, resize, rotate (handles), transparency (overlay opacity). Preview = render: the ghost shows exactly what Paint will stamp.
+- [x] **PROJ-03**: **Placement.** Place the source with the existing reference tools: move, resize, rotate (handles), transparency (overlay opacity). Preview = render: the ghost shows exactly what Paint will stamp.
 - [ ] **PROJ-04**: **Paint.** A Paint button in the modal stamps the placed image into the current track's current key image, honoring the transform, the overlay opacity and the image alpha.
 - [ ] **PROJ-05**: **Repeat.** After a Paint the placement stays usable: move it and Paint again, or pick another image — projections accumulate on the same key.
 - [x] **PROJ-06**: **Target.** Always the current track and the current key (the selected real key of the active track); disabled with a visible reason when there is no current key.
@@ -52,7 +52,7 @@ Which phases cover which requirements. Populated during roadmap creation.
 |-------------|-------|--------|
 | PROJ-01 | Phase 65 | Complete |
 | PROJ-02 | Phase 65 | Complete |
-| PROJ-03 | Phase 66 | Pending |
+| PROJ-03 | Phase 66 | Complete |
 | PROJ-04 | Phase 66 | Pending |
 | PROJ-05 | Phase 66 | Pending |
 | PROJ-06 | Phase 66 | Complete |
