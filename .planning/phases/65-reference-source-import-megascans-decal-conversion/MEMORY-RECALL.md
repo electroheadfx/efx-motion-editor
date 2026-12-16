@@ -14,8 +14,10 @@ _Wing: efx_motion_editor · Mode: augment · Transport: mcp_
 - Shared picker ports (`requestLibrary`, `importFiles`, `openDialog`, `sortImages`, `refreshLibrary`) + main-realm library/import handlers (`applyPhysicPaintImageLibraryRequest`, `applyPhysicPaintImageImportRequest`) are the established import seam. — phase 50/52.5 drawers, room `decisions`
 - `kind: 'audio'` branch in the picker is the single-select precedent (Confirm emits one id). — CONTEXT.md canonical refs (cross-checked against `BackgroundAssetPickerView.tsx`)
 - Disk-reference law: heavy media lives on disk with absolute paths; missing file = existing missing state. — `52.5-CONTEXT.md`
+- Path-confinement precedent (outside this wing, idea only): "paths must stay inside the declared exchange/session folder" — `.efx-planning/research/roto-data-contract.md`, room `planning`
 
 ## Surprises / gotchas
 - **MemPalace vector search is disabled** — HNSW index holds 45,708 elements vs 46,477 embeddings (769 drawers missing, 2% > threshold). Results this run are BM25-only (`fallback: bm25_only_via_sqlite`); recall quality is limited until `mempalace repair`. — `mempalace_search` fallback metadata
-- **Knowledge graph has no v2.2.1 / Megascans facts yet** — `mempalace_kg_query("decal conversion")` and `mempalace_kg_query("reference source")` both returned 0 facts. — `mempalace_kg_query`
+- **KG now records Phase 65 delivered** — `Phase 65 —delivered→ "Reference source import & Megascans decal conversion complete (65-15 gap closure)"`, valid_from 2026-12-15. — `mempalace_kg_query("decal conversion")`
+- No palace drawer or KG fact covers decal-pack output-path confinement / CR-09 specifically (gap-closure recall 2026-12-16 returned only unrelated older-phase items).
 - No prior phase covered decal-pack conversion or WebP PBR map conversion; Phase 65 is new ground beyond the picker/reference-overlay reuse above.

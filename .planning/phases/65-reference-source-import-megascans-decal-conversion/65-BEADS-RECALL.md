@@ -1,7 +1,7 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-12-15T16:20:26Z
+generated_at: 2026-12-16T10:47:53Z
 recall_status: ok
 ---
 
@@ -11,6 +11,8 @@ recall_status: ok
 
 | Issue | Title | Status | Matched via |
 |-------|-------|--------|--------------|
+| efx-motion-editor-8iq.32 | 65-15.3 Picker registration-abort guard with batch cleanup; Studio batch-id ports and finally finish | open | matched via: files |
+| efx-motion-editor-8iq.31 | 65-15.2 Batch-id seams, guarded emitTo dispatch, timeout cancel and normalized folder lookup in the TS bridge and wire types | open | matched via: files |
 | efx-motion-editor-8iq.29 | 65-14.1 Picker awaits batch registration before converting; Studio wires the registration port | open | matched via: files |
 | efx-motion-editor-8iq.28 | 65-13.2 Guard the main-realm import result emit and pin the window fallback | open | matched via: files |
 | efx-motion-editor-8iq.27 | 65-13.1 Progress-driven decal inactivity watchdog in requestImageImport | open | matched via: files |
@@ -37,6 +39,7 @@ recall_status: ok
 
 | Issue | Title | Status |
 |-------|-------|--------|
+| efx-motion-editor-8iq.30 | 65-15.1 Batch-scoped cancel registry, normalized pack-folder identity and encode progress milestones in Rust | open |
 | efx-motion-editor-8iq.25 | 65-12.1 Batch-scoped pending cancels, per-pack exclusivity and identity-checked finish in the Rust registry | open |
 | efx-motion-editor-8iq.24 | 65-11.2 Clean up failed move_file copies, report backup leftovers and fold duplicate basenames | open |
 | efx-motion-editor-8iq.23 | 65-11.1 Honor cancellation through the originals move and before commit_staged | open |
