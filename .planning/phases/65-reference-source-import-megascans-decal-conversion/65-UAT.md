@@ -1,14 +1,18 @@
 ---
-status: diagnosed
+status: testing
 phase: 65-reference-source-import-megascans-decal-conversion
 source: [65-VERIFICATION.md]
 started: 2026-12-15T18:15:49Z
-updated: 2026-12-16T12:25:37Z
+updated: 2026-12-16T12:27:05Z
 ---
 
 ## Current Test
 
-[testing complete]
+number: 8
+name: Live re-UAT of G-65-4: convert the real 8K no-opacity Quixel pack (/Volumes/T7/Téléchargements/forest_nordic_rock_mossy_rough_05_xiembdz_8k/xiembdz.json) in the Photo Reference picker, then Confirm the auto-selected Diffuse tile
+expected: |
+  Conversion completes instead of failing with 'decal pack: missing required map role opacity': inline progressbar shows the milestones (15/18/90/95/98), no 60 s watchdog timeout during the long lossless encodes, the Diffuse tile appears and auto-selects, and one Confirm sets the reference source with no error status
+awaiting: user response
 
 ## Tests
 
@@ -59,7 +63,9 @@ blocked: 0
 
 - gap_id: G-65-4
   truth: "A real high-resolution decal pack converts through the milestone progress with no 15 s timeout; decal packs without an opacity (alpha) map are accepted and convert as opaque"
-  status: failed
+  status: resolved
+  resolved_by: 65-16-PLAN.md
+  resolved_at: 2026-12-16
   reason: "User reported: work but I need to make work with decals without alpha: \"Error: /Volumes/T7/Téléchargements/forest_nordic_rock_mossy_rough_05_xiembdz_8k/xiembdz.json: decal pack: missing required map role opacity\""
   severity: major
   test: 4
