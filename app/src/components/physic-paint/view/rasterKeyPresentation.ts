@@ -19,9 +19,9 @@ export interface RasterKeyPresentationInput {
   mutationLocked: boolean;
 }
 
-const READY_REASON = 'The engine is not ready yet.';
+export const READY_REASON = 'The engine is not ready yet.';
 const PLAYBACK_REASON = 'Stop cached playback before rastering a key.';
-const MUTATION_REASON = 'A timeline edit is in progress.';
+export const MUTATION_REASON = 'A timeline edit is in progress.';
 const NO_SCRIPT_REASON = 'This key has no script to raster.';
 
 const ENABLED: RasterKeyPresentation = { disabled: false, reason: null };
