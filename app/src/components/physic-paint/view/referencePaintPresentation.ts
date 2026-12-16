@@ -3,9 +3,10 @@
 //  ordered availability matrix, kept pure so the dialog leaf
 //  stays a render-only shell (rasterKeyPresentation.ts role).
 //
-//  STUB SEAM (TDD RED): exports the contract shape and the
-//  locked reason constants; the resolver body is implemented in
-//  the GREEN commit.
+//  The reasons are ordered by what the artist can act on first:
+//  the source itself, then the current cell and its key image,
+//  then the overlay's studio visibility and opacity, then
+//  playback, engine readiness and the mutation lock.
 // ============================================================
 
 import { MUTATION_REASON, READY_REASON } from './rasterKeyPresentation';
@@ -40,9 +41,22 @@ export const MUTATION_PAINT_REASON = MUTATION_REASON;
 
 const ENABLED: ReferencePaintPresentation = { disabled: false, reason: null };
 
+function disabledWith(reason: string): ReferencePaintPresentation {
+  return { disabled: true, reason };
+}
+
 export function resolveReferencePaintPresentation(
   input: ReferencePaintAvailabilityInput,
 ): ReferencePaintPresentation {
-  void input;
+  if (!input.hasSource) return disabledWith(NO_SOURCE_REASON);
+  if (input.sourceMissing) return disabledWith(SOURCE_MISSING_REASON);
+  if (input.cellKind === 'empty') return disabledWith(NO_KEY_REASON);
+  if (input.cellKind === 'generated-interpolation') return disabledWith(INTERPOLATED_CELL_REASON);
+  if (!input.keyPixelsAvailable) return disabledWith(KEY_IMAGE_UNAVAILABLE_REASON);
+  if (!input.visibleInStudio) return disabledWith(HIDDEN_REASON);
+  if (!(input.opacityPercent > 0)) return disabledWith(ZERO_OPACITY_REASON);
+  if (input.isPlaying) return disabledWith(PLAYBACK_PAINT_REASON);
+  if (!input.readyToApply) return disabledWith(READY_PAINT_REASON);
+  if (input.mutationLocked) return disabledWith(MUTATION_PAINT_REASON);
   return ENABLED;
 }
