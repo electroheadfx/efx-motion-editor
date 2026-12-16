@@ -182,14 +182,14 @@ findings:
 open: 44
 total: 44
 unparsed: 9
-recorded: 2026-12-16T11:13:21.031Z
+recorded: 2026-12-16T12:16:41.475Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-10 | critical | open | - |
+| CR-10 | critical | open | - (not in the current review) |
 | CR-09 | critical | open | - (not in the current review) |
 | WR-20 | warning | open | - (not in the current review) |
 | WR-21 | warning | open | - (not in the current review) |
