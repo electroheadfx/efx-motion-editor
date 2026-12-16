@@ -2640,9 +2640,10 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       ports: photoReferenceSectionPortsRef.current,
       onClose: () => { referenceDialogOpen.value = false; },
       onImportSource: () => referencePicker.openPicker(),
+      onPaint: () => { void referencePaintImplRef.current(); },
     }),`);
     // The dialog's prop surface is exactly { open, layerId, ports, onClose,
-    // onImportSource } — there is no reveal input to receive reveal state.
+    // onImportSource, onPaint } — there is no reveal input to receive reveal state.
     expect(photoReferenceDialog).toContain(`export interface PhysicsPaintPhotoReferenceDialogProps {
   /** Dialog visibility (owned by the Studio — set from the strip camera icon). */
   open: boolean;
@@ -2654,6 +2655,8 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onClose: () => void;
   /** Import/Replace source intent — opens the full-area reference picker. */
   onImportSource: () => void;
+  /** Paint the placed source into the current real key. */
+  onPaint?: () => void;
 }`);
     // The dialog's receipt surface — the destructured props — carries no reveal
     // member either, so no call site can hand it reveal state.
@@ -2663,6 +2666,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   ports,
   onClose,
   onImportSource,
+  onPaint,
 }: PhysicsPaintPhotoReferenceDialogProps) {`);
     // Every reference to "reveal" in this file is prose asserting the ABSENCE
     // of the flow (the 52-05 comment), never code.
@@ -2671,6 +2675,95 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
     // escape the memo-input lock. 260923-fhn: the render line additionally
     // requires !pickerOpen (parents step aside while a gallery picker is open).
     expect(studioView).toContain('{referenceDialog && !pickerOpen ? <PhysicsPaintPhotoReferenceDialog {...referenceDialog} /> : null}');
+  });
+});
+
+describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-04)', () => {
+  const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
+  const referencePaintEnd = referencePaintStart === -1
+    ? -1
+    : studio.indexOf('// quick-261101-f5v (D-01/D-06): the rail-scoped Raster run.', referencePaintStart);
+  const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
+    ? ''
+    : studio.slice(referencePaintStart, referencePaintEnd);
+
+  it('wires onPaint through the ref-mirrored handler without changing the memo input list', () => {
+    expect(studio).toContain('const referencePaintInFlightRef = useRef(false);');
+    expect(studio).toContain('const referencePaintImplRef = useRef<() => Promise<void>>(async () => {});');
+    expect(studio).toContain('onPaint: () => { void referencePaintImplRef.current(); },');
+    expect(studio).toContain(`const referenceDialog = referenceDialogPropsMemo.resolve(
+    [referenceDialogOpen.value, launchContext?.layerId, efxPaintVersion.value, photoReferenceSectionPortsRef.current, referencePicker],`);
+  });
+
+  it('guards fail closed before any mutation', () => {
+    expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
+    expect(referencePaintHandler).toContain('if (referencePaintInFlightRef.current) return;');
+    expect(referencePaintHandler).toContain('if (isPhysicalMutationLocked()) return;');
+    expect(referencePaintHandler).toContain('if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) return;');
+    expect(referencePaintHandler).toContain('if (rotoCachedPlayback.isActive) return;');
+    expect(referencePaintHandler).toContain('if (!readyToApply) return;');
+    expect(referencePaintHandler).toContain('if (isPlaying) return;');
+    expect(referencePaintHandler).toContain("liveCell.kind !== 'real'");
+    expect(referencePaintHandler).toContain('referenceTrack.visibleInStudio');
+    expect(referencePaintHandler).toContain('referenceTrack.opacity <= 0');
+    expect(referencePaintHandler).toContain('getReferenceSourceFrameVerdict(layerId, frame)');
+    expect(referencePaintHandler).toContain('getDecodedImage(verdict.bytes)');
+    expect(referencePaintHandler).toContain('renderedFrame.bytes');
+    expect(referencePaintHandler).toContain('referencePaintInFlightRef.current = false;');
+  });
+
+  it('rejects scripted keys with nothing changed (66-03 owns rasterize-and-purge)', () => {
+    expect(referencePaintHandler).toContain('resolveFrameScriptOwner(frame, scriptCell)');
+    expect(referencePaintHandler).toContain('This key has a script — nothing changed.');
+  });
+
+  it('snapshots the canonical content revision from getRotoPhysicalContentRevision before decoding', () => {
+    const revisionSnapshot = referencePaintHandler.indexOf(
+      'const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);',
+    );
+    const decode = referencePaintHandler.indexOf('decodeWebpFrame(');
+    expect(revisionSnapshot).toBeGreaterThan(-1);
+    expect(decode).toBeGreaterThan(revisionSnapshot);
+    expect(referencePaintHandler).toContain('upsertCachedFrame(');
+    // The CAS argument is the canonical content revision — never the render
+    // source's contentRevision field (which carries rasterRevision).
+    expect(referencePaintHandler).toContain('keyId, canonicalContentRevision, trackId)');
+    expect(referencePaintHandler).not.toContain('.contentRevision');
+  });
+
+  it('runs the ordered happy path: scripted guard → decode → compose → encode → CAS write → frame refresh → capsule', () => {
+    const scriptedGuard = referencePaintHandler.indexOf('resolveFrameScriptOwner(frame, scriptCell)');
+    const decode = referencePaintHandler.indexOf('decodeWebpFrame(');
+    const compose = referencePaintHandler.indexOf('composeStampPixels(');
+    const encode = referencePaintHandler.indexOf('encodeWebpFrame(');
+    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+    const refresh = referencePaintHandler.indexOf('applyFrameModuleState(frame)');
+    const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
+    expect(scriptedGuard).toBeGreaterThan(-1);
+    expect(scriptedGuard).toBeLessThan(decode);
+    expect(decode).toBeLessThan(compose);
+    expect(compose).toBeLessThan(encode);
+    expect(encode).toBeLessThan(upsert);
+    expect(upsert).toBeLessThan(refresh);
+    expect(refresh).toBeLessThan(capsule);
+  });
+
+  it('uses the shared placement + prefiltered sampler at key resolution and re-validates keyId + revision after encode', () => {
+    expect(referencePaintHandler).toContain('resolveReferenceDrawPlacement(');
+    expect(referencePaintHandler).toContain('renderReferenceStampPixels(');
+    expect(referencePaintHandler).toContain('const zoom = keyWidth / projectCanvasWidth;');
+    expect(referencePaintHandler).toContain('composeStampPixels(decodedKey.rgba, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity)');
+    expect(referencePaintHandler).toContain('encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight })');
+    expect(referencePaintHandler).toContain('const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];');
+    expect(referencePaintHandler).toContain('currentCell.keyId !== keyId');
+    expect(referencePaintHandler).toContain('currentRevision !== canonicalContentRevision');
+    expect(referencePaintHandler).toContain('applyFrameModuleState(frame)');
+  });
+
+  it('imports the shared placement, stamp helpers and codec into the Studio', () => {
+    expect(studio).toContain("import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';");
+    expect(studio).toContain("import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
+    expect(studio).toContain("import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';");
   });
 });
 

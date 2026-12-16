@@ -25,6 +25,30 @@ import type { LayerBounds } from '../../canvas/transformHandles';
  */
 
 /**
+ * 66-01 (D-11, D-13): the shared reference draw placement — center, scaled
+ * draw size and rotation degrees. STUB seam — the transformBoundsCore refactor
+ * lands in the GREEN step.
+ */
+export interface ReferenceDrawPlacement {
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly drawWidth: number;
+  readonly drawHeight: number;
+  readonly rotationDegrees: number;
+}
+
+export function resolveReferenceDrawPlacement(
+  _transform: PhotoReferenceTransform,
+  _sourceWidth: number,
+  _sourceHeight: number,
+  _zoom: number,
+  _targetWidth: number,
+  _targetHeight: number,
+): ReferenceDrawPlacement {
+  return { centerX: 0, centerY: 0, drawWidth: 0, drawHeight: 0, rotationDegrees: 0 };
+}
+
+/**
  * The shared rotation/offset bounds core (260922-rd4 STEP A). `baseWidth` /
  * `baseHeight` are PROJECT-space dimensions of the untransformed draw rect
  * (photo: natural source size; background: contain-fit × clip scale); the

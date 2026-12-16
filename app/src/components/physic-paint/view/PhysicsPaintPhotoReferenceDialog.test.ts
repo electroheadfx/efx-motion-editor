@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { VNode } from 'preact';
+import { Stamp } from 'lucide-preact';
 import {
   PhysicsPaintPhotoReferenceDialog,
   type PhysicsPaintPhotoReferenceDialogProps,
@@ -189,6 +190,46 @@ function renderDialog(props: Partial<PhysicsPaintPhotoReferenceDialogProps> & { 
     onImportSource: () => {},
     ...props,
   }) as AnyVNode;
+}
+
+function findByClass(tree: unknown, className: string): AnyVNode | undefined {
+  return childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function'
+      && String(vnode.props?.class ?? '').split(/\s+/).includes(className);
+  }) as AnyVNode | undefined;
+}
+
+function findPaintButton(tree: unknown): AnyVNode {
+  const match = findByClass(tree, 'physics-paint-photo-reference-paint');
+  expect(match, 'Missing Paint button').toBeDefined();
+  return match!;
+}
+
+function findRootDialog(tree: AnyVNode): AnyVNode {
+  const dialog = childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function' && vnode.props?.['role'] === 'dialog';
+  }) as AnyVNode | undefined;
+  expect(dialog, 'Missing role=dialog').toBeDefined();
+  return dialog!;
+}
+
+function fireKeyDown(
+  node: AnyVNode,
+  init: { key: string; metaKey?: boolean; ctrlKey?: boolean },
+): { preventDefault: ReturnType<typeof vi.fn>; stopPropagation: ReturnType<typeof vi.fn> } {
+  const onKeyDown = (node.props as unknown as { onKeyDown?: (event: unknown) => void }).onKeyDown;
+  expect(onKeyDown, 'Missing onKeyDown handler').toBeDefined();
+  const event = {
+    key: init.key,
+    metaKey: init.metaKey ?? false,
+    ctrlKey: init.ctrlKey ?? false,
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+  };
+  onKeyDown?.(event);
+  return event;
 }
 
 describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)', () => {
@@ -432,5 +473,114 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
       onImportSource: () => {},
     }) as unknown;
     expect(tree).toBeNull();
+  });
+});
+
+describe('PhysicsPaintPhotoReferenceDialog Paint footer button + shortcut (66-01 D-01, D-02, D-04)', () => {
+  it('renders a full-width Paint button after the actions row with the Stamp icon and label Paint (D-01)', () => {
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: harness.ports, onPaint });
+    const nodes = childrenOf(tree);
+    const actionsIndex = nodes.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-actions');
+    });
+    const paintButton = findPaintButton(tree);
+    const paintIndex = nodes.findIndex((node) => node === paintButton);
+    expect(actionsIndex).toBeGreaterThan(-1);
+    expect(paintIndex).toBeGreaterThan(actionsIndex);
+    expect(textContent(paintButton)).toContain('Paint');
+    const icon = childrenOf(paintButton).find((node) => {
+      const vnode = node as AnyVNode;
+      return vnode.type === Stamp;
+    }) as AnyVNode | undefined;
+    expect(icon, 'Missing Stamp icon on the Paint button').toBeDefined();
+    expect(icon!.props['aria-hidden']).toBe('true');
+  });
+
+  it('uses the native disabled attribute with the empty-source title when there is no source or no onPaint', () => {
+    const noSource = createHarness(null);
+    const noSourceTree = renderDialog({ ports: noSource.ports, onPaint: vi.fn() });
+    const noSourceButton = findPaintButton(noSourceTree);
+    expect(noSourceButton.props.disabled).toBe(true);
+    expect(noSourceButton.props.title).toBe(PHOTO_REFERENCE_EMPTY_SOURCE);
+    expect(noSourceButton.props['aria-disabled']).toBeUndefined();
+    expect(noSourceButton.props['aria-pressed']).toBeUndefined();
+
+    const noCallback = createHarness(makeTrack());
+    const noCallbackTree = renderDialog({ ports: noCallback.ports });
+    const noCallbackButton = findPaintButton(noCallbackTree);
+    expect(noCallbackButton.props.disabled).toBe(true);
+    expect(noCallbackButton.props.title).toBe(PHOTO_REFERENCE_EMPTY_SOURCE);
+    expect(noCallbackButton.props['aria-disabled']).toBeUndefined();
+  });
+
+  it('enables the Paint button natively when a source exists and onPaint is provided', () => {
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: harness.ports, onPaint });
+    const paintButton = findPaintButton(tree);
+    expect(Boolean(paintButton.props.disabled)).toBe(false);
+    expect(paintButton.props.title).toBeUndefined();
+    expect(paintButton.props['aria-disabled']).toBeUndefined();
+    expect(paintButton.props['aria-pressed']).toBeUndefined();
+  });
+
+  it('routes the Paint button click to onPaint when enabled and never when disabled', () => {
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: harness.ports, onPaint });
+    fireClick(findPaintButton(tree));
+    expect(onPaint).toHaveBeenCalledTimes(1);
+
+    const noSource = createHarness(null);
+    const disabledOnPaint = vi.fn();
+    const disabledTree = renderDialog({ ports: noSource.ports, onPaint: disabledOnPaint });
+    fireClick(findPaintButton(disabledTree));
+    expect(disabledOnPaint).not.toHaveBeenCalled();
+  });
+
+  it('fires onPaint on Cmd/Ctrl+Enter only when Paint is enabled (D-02)', () => {
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: harness.ports, onPaint });
+    const dialog = findRootDialog(tree);
+
+    const meta = fireKeyDown(dialog, { key: 'Enter', metaKey: true });
+    expect(onPaint).toHaveBeenCalledTimes(1);
+    expect(meta.preventDefault).toHaveBeenCalledTimes(1);
+    expect(meta.stopPropagation).toHaveBeenCalled();
+
+    const ctrl = fireKeyDown(dialog, { key: 'Enter', ctrlKey: true });
+    expect(onPaint).toHaveBeenCalledTimes(2);
+    expect(ctrl.preventDefault).toHaveBeenCalledTimes(1);
+
+    // Plain Enter never paints.
+    fireKeyDown(dialog, { key: 'Enter' });
+    expect(onPaint).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores Cmd/Ctrl+Enter while Paint is disabled', () => {
+    const noSource = createHarness(null);
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: noSource.ports, onPaint });
+    const dialog = findRootDialog(tree);
+    fireKeyDown(dialog, { key: 'Enter', metaKey: true });
+    fireKeyDown(dialog, { key: 'Enter', ctrlKey: true });
+    expect(onPaint).not.toHaveBeenCalled();
+  });
+
+  it('keeps Escape handling unchanged', () => {
+    const harness = createHarness(makeTrack());
+    const onClose = vi.fn();
+    const onPaint = vi.fn();
+    const tree = renderDialog({ ports: harness.ports, onClose, onPaint });
+    const event = fireKeyDown(findRootDialog(tree), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onPaint).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(event.stopPropagation).toHaveBeenCalled();
   });
 });
