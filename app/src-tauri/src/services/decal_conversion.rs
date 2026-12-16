@@ -27,7 +27,7 @@ use crate::models::project::{MceDecalMapEntry, MceDecalMaps, MceDecalSet};
 use image::imageops::FilterType;
 use image::ImageReader;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -82,6 +82,7 @@ struct PackMapRow {
     resolution: Option<serde_json::Value>,
     #[serde(rename = "contentLength")]
     content_length: Option<u64>,
+    tier: Option<serde_json::Value>,
 }
 
 struct ValidatedRow {
@@ -89,6 +90,22 @@ struct ValidatedRow {
     color_space: String,
     resolution: Option<String>,
     content_length: Option<u64>,
+    tier: i64,
+}
+
+fn tier_rank(value: &Option<serde_json::Value>) -> i64 {
+    match value {
+        Some(serde_json::Value::Number(number)) => number.as_i64().unwrap_or(i64::MAX),
+        Some(serde_json::Value::String(text)) => {
+            let trimmed = text.trim();
+            trimmed
+                .strip_prefix("tier_")
+                .unwrap_or(trimmed)
+                .parse::<i64>()
+                .unwrap_or(i64::MAX)
+        }
+        _ => i64::MAX,
+    }
 }
 
 struct ValidatedPack {
@@ -164,15 +181,7 @@ fn parse_pack(json_path: &Path) -> Result<ValidatedPack, String> {
         .maps
         .ok_or_else(|| "decal pack: missing maps array".to_string())?;
 
-    let mut basecolor: Option<ValidatedRow> = None;
-    let mut specular: Option<ValidatedRow> = None;
-    let mut gloss: Option<ValidatedRow> = None;
-    let mut opacity: Option<ValidatedRow> = None;
-    let mut ao: Option<ValidatedRow> = None;
-    let mut normal: Option<ValidatedRow> = None;
-    let mut bump: Option<ValidatedRow> = None;
-    let mut displacement: Option<ValidatedRow> = None;
-
+    let mut role_rows: HashMap<&'static str, Vec<ValidatedRow>> = HashMap::new();
     for raw in raw_rows {
         let map_type = raw.map_type.unwrap_or_default().trim().to_string();
         if map_type.is_empty() {
@@ -188,38 +197,43 @@ fn parse_pack(json_path: &Path) -> Result<ValidatedPack, String> {
         }
         validate_uri(&map_type, &uri)?;
 
-        let row = ValidatedRow {
-            uri,
-            color_space,
-            resolution: resolution_label(&raw.resolution),
-            content_length: raw.content_length,
-        };
-
-        let slot: Option<&mut Option<ValidatedRow>> = match map_type.as_str() {
-            "basecolor" => Some(&mut basecolor),
-            "specular" => Some(&mut specular),
-            "gloss" => Some(&mut gloss),
-            "opacity" => Some(&mut opacity),
-            "ao" => Some(&mut ao),
-            "normal" => Some(&mut normal),
-            "bump" => Some(&mut bump),
-            "displacement" => Some(&mut displacement),
+        let role = match map_type.as_str() {
+            "basecolor" => Some("basecolor"),
+            "specular" => Some("specular"),
+            "gloss" => Some("gloss"),
+            "opacity" => Some("opacity"),
+            "ao" => Some("ao"),
+            "normal" => Some("normal"),
+            "bump" => Some("bump"),
+            "displacement" => Some("displacement"),
             _ => None,
         };
-        if let Some(slot) = slot {
-            if slot.is_some() {
-                return Err(format!("decal pack: duplicate map role {map_type}"));
-            }
-            *slot = Some(row);
+        if let Some(role) = role {
+            role_rows.entry(role).or_default().push(ValidatedRow {
+                uri,
+                color_space,
+                resolution: resolution_label(&raw.resolution),
+                content_length: raw.content_length,
+                tier: tier_rank(&raw.tier),
+            });
         }
     }
 
-    let basecolor = require_role("basecolor", basecolor)?;
-    let specular = require_role("specular", specular)?;
-    let gloss = require_role("gloss", gloss)?;
-    let opacity = require_role("opacity", opacity)?;
-    let ao = require_role("ao", ao)?;
-    let normal = require_role("normal", normal)?;
+    let json_parent = json_parent_dir(json_path)?;
+    let mut take = |role: &'static str| -> Option<ValidatedRow> {
+        role_rows
+            .remove(role)
+            .map(|candidates| select_candidate(candidates, &json_parent))
+    };
+
+    let basecolor = require_role("basecolor", take("basecolor"))?;
+    let specular = require_role("specular", take("specular"))?;
+    let gloss = require_role("gloss", take("gloss"))?;
+    let opacity = require_role("opacity", take("opacity"))?;
+    let ao = require_role("ao", take("ao"))?;
+    let normal = require_role("normal", take("normal"))?;
+    let bump = take("bump");
+    let displacement = take("displacement");
     if bump.is_none() && displacement.is_none() {
         return Err("decal pack: missing required map role bump or displacement".to_string());
     }
@@ -236,6 +250,41 @@ fn parse_pack(json_path: &Path) -> Result<ValidatedPack, String> {
         bump,
         displacement,
     })
+}
+
+/// A Quixel JSON lists every tier × format variant per map type (e.g. eight
+/// `ao` rows: tiers 0..3 as EXR and JPEG). Pick one row deterministically: the
+/// flat-root file the pack ships (basename + contentLength match, the tier_1
+/// JPEG entry) first, then a directly resolvable tier uri, then the lowest
+/// tier as the representative for a missing-map error.
+fn select_candidate(mut candidates: Vec<ValidatedRow>, json_parent: &Path) -> ValidatedRow {
+    candidates.sort_by(|a, b| a.tier.cmp(&b.tier).then_with(|| a.uri.cmp(&b.uri)));
+    let flat_root = candidates
+        .iter()
+        .position(|row| flat_root_matches(row, json_parent));
+    if let Some(index) = flat_root {
+        return candidates.remove(index);
+    }
+    let direct = candidates
+        .iter()
+        .position(|row| json_parent.join(&row.uri).is_file());
+    if let Some(index) = direct {
+        return candidates.remove(index);
+    }
+    candidates.remove(0)
+}
+
+fn flat_root_matches(row: &ValidatedRow, json_parent: &Path) -> bool {
+    let flat = json_parent.join(uri_basename(&row.uri));
+    if !flat.is_file() {
+        return false;
+    }
+    match row.content_length {
+        Some(expected) => fs::metadata(&flat)
+            .map(|meta| meta.len() == expected)
+            .unwrap_or(false),
+        None => true,
+    }
 }
 
 fn uri_basename(uri: &str) -> &str {
@@ -1439,6 +1488,48 @@ mod tests {
         ]
     }
 
+    /// A real Quixel JSON carries every tier × format variant per role: tiers
+    /// 0..3 as EXR and PNG/JPEG siblings, with the flat-root pack file matching
+    /// only the tier_1 entry by basename and contentLength.
+    fn multi_tier_rows(dir: &Path) -> Vec<serde_json::Value> {
+        let mut rows = Vec::new();
+        for base in standard_rows(dir, false) {
+            let map_type = base["type"].as_str().unwrap();
+            let file = base["uri"].as_str().unwrap();
+            let color_space = base["colorSpace"].as_str().unwrap();
+            let content_length = base["contentLength"].as_u64().unwrap();
+            let stem = file.strip_suffix(".png").unwrap();
+            for tier in 0..=3u32 {
+                rows.push(serde_json::json!({
+                    "name": map_type,
+                    "type": map_type,
+                    "uri": format!("tier_{tier}/{stem}.exr"),
+                    "resolution": "4096x4096",
+                    "mimeType": "image/x-exr",
+                    "colorSpace": color_space,
+                    "tier": tier,
+                    "contentLength": content_length + 1,
+                }));
+                let res_stem = match tier {
+                    0 | 1 => stem.to_string(),
+                    2 => stem.replace("_4K_", "_2K_"),
+                    _ => stem.replace("_4K_", "_1K_"),
+                };
+                rows.push(serde_json::json!({
+                    "name": map_type,
+                    "type": map_type,
+                    "uri": format!("tier_{tier}/{res_stem}.png"),
+                    "resolution": "4096x4096",
+                    "mimeType": "image/png",
+                    "colorSpace": color_space,
+                    "tier": tier,
+                    "contentLength": if tier == 1 { content_length } else { content_length + 7 },
+                }));
+            }
+        }
+        rows
+    }
+
     fn write_pack_json(json_path: &Path, rows: Vec<serde_json::Value>, name: Option<&str>) {
         let mut root = serde_json::json!({
             "id": "xflqebws",
@@ -1659,6 +1750,23 @@ mod tests {
         );
 
         let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        assert!(outcome.converted);
+        assert_eq!(outcome.decal_set.id, "xflqebws");
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+    }
+
+    #[test]
+    fn selects_the_flat_root_entry_among_all_tier_and_format_variants() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            multi_tier_rows(&pack.dir),
+            Some("Bunker Concrete Damage"),
+        );
+
+        let outcome = convert_pack(&pack.json_str(), None)
+            .expect("a pack listing every tier and format variant still converts");
         assert!(outcome.converted);
         assert_eq!(outcome.decal_set.id, "xflqebws");
         assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
