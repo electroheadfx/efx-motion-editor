@@ -1974,6 +1974,107 @@ mod tests {
     }
 
     #[test]
+    fn rejects_specular_uri_colliding_with_diffuse_output() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        fs::copy(
+            pack.dir.join("xflqebws_4K_Specular.png"),
+            pack.dir.join("xflqebws_4K_Diffuse.webp"),
+        )
+        .unwrap();
+        let mut rows = standard_rows(&pack.dir, false);
+        rows[1]["uri"] = serde_json::json!("xflqebws_4K_Diffuse.webp");
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&pack.json_str(), None)
+            .expect_err("a specular URI resolving to a derived output destination must fail closed");
+        assert!(err.contains("collides"), "error should name the collision: {err}");
+        assert!(
+            err.contains("xflqebws_4K_Diffuse.webp"),
+            "error should name the offending destination: {err}"
+        );
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "a refused conversion leaves the pack tree byte-identical"
+        );
+        assert!(
+            !pack.dir.join("original_quixel_files").exists(),
+            "originals are not moved on a refused conversion"
+        );
+    }
+
+    #[test]
+    fn rejects_json_file_named_like_an_output() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        let json_path = pack.dir.join("xflqebws_4K_Diffuse.webp");
+        write_pack_json(
+            &json_path,
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&json_path.to_string_lossy(), None)
+            .expect_err("a JSON file named like a derived output must fail closed");
+        assert!(err.contains("collides"), "error should name the collision: {err}");
+        assert!(
+            err.contains("xflqebws_4K_Diffuse.webp"),
+            "error should name the offending destination: {err}"
+        );
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "a refused conversion leaves the pack tree byte-identical"
+        );
+        assert!(
+            !pack.dir.join("original_quixel_files").exists(),
+            "originals are not moved on a refused conversion"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_alias_colliding_with_output() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        fs::copy(
+            pack.dir.join("xflqebws_4K_Specular.png"),
+            pack.dir.join("xflqebws_4K_Diffuse.webp"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            "xflqebws_4K_Diffuse.webp",
+            pack.dir.join("alias_specular.png"),
+        )
+        .unwrap();
+        let mut rows = standard_rows(&pack.dir, false);
+        rows[1]["uri"] = serde_json::json!("alias_specular.png");
+        write_pack_json(&pack.json(), rows, Some("Bunker Concrete Damage"));
+        let before = tree_snapshot(&pack.dir);
+
+        let err = convert_pack(&pack.json_str(), None).expect_err(
+            "a symlink alias resolving to a derived output destination must fail closed",
+        );
+        assert!(err.contains("collides"), "error should name the collision: {err}");
+        assert!(
+            err.contains("xflqebws_4K_Diffuse.webp"),
+            "error should name the offending destination: {err}"
+        );
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "a refused conversion leaves the pack tree byte-identical"
+        );
+        assert!(
+            !pack.dir.join("original_quixel_files").exists(),
+            "originals are not moved on a refused conversion"
+        );
+    }
+
+    #[test]
     fn rejects_content_length_mismatch_on_flat_root_candidate() {
         let pack = PackDir::new();
         save_standard_maps(&pack.dir);
