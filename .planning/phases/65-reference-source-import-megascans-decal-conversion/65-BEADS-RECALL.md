@@ -1,7 +1,7 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-12-16T10:47:53Z
+generated_at: 2026-12-16T11:25:39Z
 recall_status: ok
 ---
 
@@ -39,6 +39,8 @@ recall_status: ok
 
 | Issue | Title | Status |
 |-------|-------|--------|
+| efx-motion-editor-8iq.34 | 65-16.2 Supersede D-03 strict opacity wording in 65-CONTEXT.md | open |
+| efx-motion-editor-8iq.33 | 65-16.1 Make decal opacity optional end-to-end with a constant 255 opaque fallback | open |
 | efx-motion-editor-8iq.30 | 65-15.1 Batch-scoped cancel registry, normalized pack-folder identity and encode progress milestones in Rust | open |
 | efx-motion-editor-8iq.25 | 65-12.1 Batch-scoped pending cancels, per-pack exclusivity and identity-checked finish in the Rust registry | open |
 | efx-motion-editor-8iq.24 | 65-11.2 Clean up failed move_file copies, report backup leftovers and fold duplicate basenames | open |

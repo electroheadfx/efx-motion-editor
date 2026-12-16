@@ -20,4 +20,5 @@ _Wing: efx_motion_editor · Mode: augment · Transport: mcp_
 - **MemPalace vector search is disabled** — HNSW index holds 45,708 elements vs 46,477 embeddings (769 drawers missing, 2% > threshold). Results this run are BM25-only (`fallback: bm25_only_via_sqlite`); recall quality is limited until `mempalace repair`. — `mempalace_search` fallback metadata
 - **KG now records Phase 65 delivered** — `Phase 65 —delivered→ "Reference source import & Megascans decal conversion complete (65-15 gap closure)"`, valid_from 2026-12-15. — `mempalace_kg_query("decal conversion")`
 - No palace drawer or KG fact covers decal-pack output-path confinement / CR-09 specifically (gap-closure recall 2026-12-16 returned only unrelated older-phase items).
+- Re-recall for the CR-10 gap-closure round (2026-12-16, output-destination vs pack-source collision) returned the same unrelated older-phase items and the same two Phase 65 KG facts — nothing new in the palace.
 - No prior phase covered decal-pack conversion or WebP PBR map conversion; Phase 65 is new ground beyond the picker/reference-overlay reuse above.
