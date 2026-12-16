@@ -1,18 +1,21 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 epic: efx-motion-editor-8iq
-open: 32
+open: 35
 closed: 0
-blocking_open: 32
-diverged: 32
+blocking_open: 35
+diverged: 34
 generated_from: "bd list --parent efx-motion-editor-8iq --all --json -n 0"
-generated_at: 2026-12-15T17:51:56Z
+generated_at: 2026-12-16T11:51:04Z
 ---
 
 # BEADS.md: 65-reference-source-import-megascans-decal-conversion
 
 | Issue | Title | Status | Task Status | Plan Task | Blocked By |
 |-------|-------|--------|-------------|-----------|------------|
+| efx-motion-editor-8iq.35 | 65-17.1 Fail closed when a decal output destination collides with a pack source (CR-10) | open | incomplete | 65-17 | efx-motion-editor-8iq.34 |
+| efx-motion-editor-8iq.34 | 65-16.2 Supersede D-03 strict opacity wording in 65-CONTEXT.md | open | done | 65-16 | efx-motion-editor-8iq.33 |
+| efx-motion-editor-8iq.33 | 65-16.1 Make decal opacity optional end-to-end with a constant 255 opaque fallback | open | done | 65-16 | efx-motion-editor-8iq.32 |
 | efx-motion-editor-8iq.32 | 65-15.3 Picker registration-abort guard with batch cleanup; Studio batch-id ports and finally finish | open | done | 65-15 | efx-motion-editor-8iq.31 |
 | efx-motion-editor-8iq.31 | 65-15.2 Batch-id seams, guarded emitTo dispatch, timeout cancel and normalized folder lookup in the TS bridge and wire types | open | done | 65-15 | efx-motion-editor-8iq.30 |
 | efx-motion-editor-8iq.30 | 65-15.1 Batch-scoped cancel registry, normalized pack-folder identity and encode progress milestones in Rust | open | done | 65-15 | efx-motion-editor-8iq.29, efx-motion-editor-8iq.28, efx-motion-editor-8iq.24, efx-motion-editor-8iq.26 |

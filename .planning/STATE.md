@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
-status: executing
-stopped_at: Completed 65-16-PLAN.md
-last_updated: "2026-12-16T11:35:17.164Z"
+status: verifying
+stopped_at: Completed 65-17-PLAN.md
+last_updated: "2026-12-16T12:05:03.453Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 65 execution started
-state_head: 41b36f7bbf88016eb0ad1a0bef23daf87a166368
+state_head: 1e7d6e9242fbf0f52d2015bdcc7d408d3e29673d
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 
 ## Current Position
 
-Phase: 65 (Reference Source Import & Megascans Decal Conversion) — READY TO EXECUTE
-Plan: 16 of 16
-Status: Ready to execute
+Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
+Plan: 17 of 17
+Status: Phase complete — ready for verification
 Last activity: 2026-12-16 — Phase 65 execution started
 
 
@@ -191,6 +191,7 @@ Last activity: 2026-12-16 — Phase 65 execution started
 | Phase 65 P14 | 3min | 1 tasks | 4 files |
 | Phase 65 P15 | 18min | 3 tasks | 13 files |
 | Phase 65 P16 | 9min | 2 tasks | 2 files |
+| Phase 65 P17 | 13min | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -676,6 +677,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: 65-16: opacity map role is optional in parse_pack (take instead of require_role); basecolor/specular/gloss/ao/normal stay strict and bump-or-displacement stays required
 - [Phase 65]: 65-16: absent opacity is a constant 255 opaque mask at every alpha site (Diffuse loop, build_map_rgba, stage_named_map, build_height_rgba) with full-pixel displacement normalization; no opacity file fabricated or moved
 - [Phase 65]: 65-16: a present opacity row that is missing, unreadable or dimension-mismatched still fails closed before any write; Phase 65 D-03 superseded 2026-12-16 by UAT gap G-65-4
+- [Phase 65]: All seven output destinations are computed right after output_prefix(&pack)? and checked against every source (the JSON file and all resolved map paths) before the first decode or staging write; the output_file containment check and output_prefix validation moved up unchanged
+- [Phase 65]: Both sides of the destination-vs-source comparison are canonicalized (fs::canonicalize, normalize_pack_folder fallback for sources, canonical_pack_folder.join(file_name) for a not-yet-existing destination), so symlink and dot-segment aliases are rejected
+- [Phase 65]: A collision fails closed with decal pack: output {dest} collides with a pack source file and zero writes; precomputed destinations are reused for staging and persisted MceDecalSet paths so non-colliding packs are unchanged
 
 ### Pending Todos
 
@@ -781,8 +785,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T10:24:15.761Z
-Stopped at: Completed 65-16-PLAN.md
+Last session: 2026-12-16T12:05:02.969Z
+Stopped at: Completed 65-17-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
