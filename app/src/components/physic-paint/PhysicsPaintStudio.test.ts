@@ -2643,6 +2643,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       currentFrameSelectionKind,
       referencePaintHasSource,
       referencePaintSourceMissing,
+      referencePaintReferenceDecoded,
       referencePaintKeyPixelsAvailable,
       referencePaintVisibleInStudio,
       referencePaintOpacityPercent,
@@ -3086,7 +3087,18 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     expect(availabilityBlock, 'Missing referencePaintAvailability block').not.toBe('');
     expect(availabilityBlock).toContain('getEfxPaintDocument(referenceDialogLayerId)?.photoReference');
     expect(availabilityBlock).toContain('(referenceDialogPhotoReference?.sourceFrameRefs.length ?? 0) > 0');
-    expect(availabilityBlock).toContain('physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame) === null');
+    expect(availabilityBlock).toContain(`const referencePaintSourceVerdict = referenceDialogLayerId === null
+    ? null
+    : physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame);`);
+    expect(availabilityBlock).toContain(`const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
+    && referencePaintSourceVerdict === null;`);
+    expect(availabilityBlock).toContain(`const referencePaintReferenceDecoded = referencePaintSourceVerdict !== null
+    && physicPaintStore.getDecodedImage(referencePaintSourceVerdict.bytes) !== null;`);
+    expect(availabilityBlock).toContain(`    hasSource: referencePaintHasSource,
+    sourceMissing: referencePaintSourceMissing,
+    referenceDecoded: referencePaintReferenceDecoded,`);
+    expect(availabilityBlock.match(/getReferenceSourceFrameVerdict/g)?.length, 'the verdict is read once').toBe(1);
+    expect(availabilityBlock.match(/getDecodedImage/g)?.length, 'the shared decode cache is read once').toBe(1);
     expect(availabilityBlock).toContain('cellKind: currentFrameSelectionKind,');
     expect(availabilityBlock).toContain('physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)');
     expect(availabilityBlock).toContain("referencePaintRenderSource?.kind === 'real'");
@@ -3118,6 +3130,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
       'currentFrameSelectionKind',
       'referencePaintHasSource',
       'referencePaintSourceMissing',
+      'referencePaintReferenceDecoded',
       'referencePaintKeyPixelsAvailable',
       'referencePaintVisibleInStudio',
       'referencePaintOpacityPercent',

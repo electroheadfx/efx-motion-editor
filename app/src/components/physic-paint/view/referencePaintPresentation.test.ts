@@ -9,6 +9,7 @@ import {
   NO_KEY_REASON,
   NO_SOURCE_REASON,
   PLAYBACK_PAINT_REASON,
+  REFERENCE_DECODE_REASON,
   SOURCE_MISSING_REASON,
   ZERO_OPACITY_REASON,
   resolveReferencePaintPresentation,
@@ -23,6 +24,7 @@ const moduleSource = readFileSync(
 const VALID: ReferencePaintAvailabilityInput = {
   hasSource: true,
   sourceMissing: false,
+  referenceDecoded: true,
   cellKind: 'real-key',
   keyPixelsAvailable: true,
   visibleInStudio: true,
@@ -51,6 +53,14 @@ describe('resolveReferencePaintPresentation (66-02 D-04, D-05, D-06, D-07, D-14,
   it('disables with Source missing when the source asset is missing', () => {
     expect(resolve({ sourceMissing: true })).toEqual({ disabled: true, reason: 'Source missing' });
     expect(SOURCE_MISSING_REASON).toBe('Source missing');
+  });
+
+  it('disables with Reference image is still decoding while the shared decode cache is empty', () => {
+    expect(resolve({ referenceDecoded: false })).toEqual({
+      disabled: true,
+      reason: 'Reference image is still decoding',
+    });
+    expect(REFERENCE_DECODE_REASON).toBe('Reference image is still decoding');
   });
 
   it('disables with No key at this frame on an empty cell', () => {
@@ -100,8 +110,12 @@ describe('resolveReferencePaintPresentation (66-02 D-04, D-05, D-06, D-07, D-14,
 
   it('resolves precedence pairs to the earlier check in the documented order', () => {
     const pairs: Array<[Partial<ReferencePaintAvailabilityInput>, string]> = [
+      [{ hasSource: false, referenceDecoded: false }, 'No source imported'],
       [{ hasSource: false, sourceMissing: true, cellKind: 'empty' }, 'No source imported'],
+      [{ sourceMissing: true, referenceDecoded: false, cellKind: 'empty' }, 'Source missing'],
       [{ sourceMissing: true, cellKind: 'empty', keyPixelsAvailable: false }, 'Source missing'],
+      [{ referenceDecoded: false, cellKind: 'empty', keyPixelsAvailable: false }, 'Reference image is still decoding'],
+      [{ referenceDecoded: false, visibleInStudio: false }, 'Reference image is still decoding'],
       [{ cellKind: 'empty', keyPixelsAvailable: false }, 'No key at this frame'],
       [{ cellKind: 'generated-interpolation', keyPixelsAvailable: false, visibleInStudio: false }, 'Interpolated cell — select a real key'],
       [{ keyPixelsAvailable: false, visibleInStudio: false, opacityPercent: 0 }, 'Key image not loaded'],
