@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 65
 current_phase_name: Reference Source Import & Megascans Decal Conversion
 status: verifying
-stopped_at: Completed 65-15-PLAN.md
-last_updated: "2026-12-15T16:59:47.115Z"
-last_activity: 2026-12-15
+stopped_at: Completed 65-16-PLAN.md
+last_updated: "2026-12-16T10:24:16.188Z"
+last_activity: 2026-12-16
 last_activity_desc: Phase 65 execution started
-state_head: 04c0b5271336b0e7f7d5f2e42ce1b183a5e80f12
+state_head: fce7b032ec7b185be9896d622a2ff3e8c78d66ab
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 15
-  completed_plans: 15
+  total_plans: 16
+  completed_plans: 16
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-14 when v2.2.1 started)
 ## Current Position
 
 Phase: 65 (Reference Source Import & Megascans Decal Conversion) — EXECUTING
-Plan: 15 of 15
+Plan: 16 of 16
 Status: Phase complete — ready for verification
-Last activity: 2026-12-15 — Phase 65 execution started
+Last activity: 2026-12-16 — Phase 65 execution started
 
 
 ## Performance Metrics
@@ -190,6 +190,7 @@ Last activity: 2026-12-15 — Phase 65 execution started
 | Phase 65 P13 | 5min | 2 tasks | 2 files |
 | Phase 65 P14 | 3min | 1 tasks | 4 files |
 | Phase 65 P15 | 18min | 3 tasks | 13 files |
+| Phase 65 P16 | 9min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -672,6 +673,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 65]: Progress milestones 15/18 around the diffuse encode, 90/95 around the Height encode and 98 after the finalize loop complete the ladder 0, 10, 15, 18, 20, 35, 50, 65, 80, 90, 95, 98, 100.
 - [Phase 65]: The picker re-checks open.value and importAttemptRef after the openDialog and beginDecalConversionBatch awaits, clears importing and bumps the attempt token on close, finishes a late-resolved batch via finishDecalConversionBatch, stores batchId on ConversionRun and passes it to importDecalPacks and cancelDecalImport.
 - [Phase 65]: PhysicsPaintStudio importDecalPacks wraps requestImageImport(paths, decal, batchId) in try/finally finishing the batch and logging Failed to finish decal conversion batch; the finish port logs non-ok without throwing and cancelDecalImport falls back to legacy cancelDecalConversion when no batch id is present.
+- [Phase 65]: 65-16: opacity map role is optional in parse_pack (take instead of require_role); basecolor/specular/gloss/ao/normal stay strict and bump-or-displacement stays required
+- [Phase 65]: 65-16: absent opacity is a constant 255 opaque mask at every alpha site (Diffuse loop, build_map_rgba, stage_named_map, build_height_rgba) with full-pixel displacement normalization; no opacity file fabricated or moved
+- [Phase 65]: 65-16: a present opacity row that is missing, unreadable or dimension-mismatched still fails closed before any write; Phase 65 D-03 superseded 2026-12-16 by UAT gap G-65-4
 
 ### Pending Todos
 
@@ -777,8 +781,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T16:59:46.688Z
-Stopped at: Completed 65-15-PLAN.md
+Last session: 2026-12-16T10:24:15.761Z
+Stopped at: Completed 65-16-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
