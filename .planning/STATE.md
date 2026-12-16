@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
 status: executing
-stopped_at: Completed 66-03-PLAN.md
-last_updated: "2026-12-16T17:47:54.080Z"
+stopped_at: Completed 66-05-PLAN.md
+last_updated: "2026-12-16T17:59:48.578Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 66 execution started
-state_head: 8cedd671f37139905b0d58ef5c4715b9bde5bc65
+state_head: 3dccb6997107f04a4e1c024604bb62a49b508fc8
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 23
-  completed_plans: 21
+  completed_plans: 22
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 
 ## Current Position
 
-Phase: 66 (Reference Placement & Paint Stamp) — READY TO EXECUTE
-Plan: 4 of 4
+Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 66 execution started
 
@@ -197,6 +197,7 @@ Last activity: 2026-12-16 — Phase 66 execution started
 | Phase 66 P02 | 6min | 2 tasks | 7 files |
 | Phase 66 P04 | 2 min | 1 tasks | 2 files |
 | Phase 66 P03 | 9 | 3 tasks | 6 files |
+| Phase 66 P05 | 5 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -703,6 +704,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: Scripted purge failure copy: unavailable -> "The key's painted pixels are not available — nothing changed.", reload-failed -> "The key's painted pixels could not be reloaded — nothing changed.", 0 purge -> "The key's script changed — nothing changed." (stale, no durable-base delete, no write)
 - [Phase 66]: persistAfterPurge runs only for the scripted path after applyFrameModuleState(frame); scriptless keys write with the snapshotted canonical revision and skip flush/reload/purge/durable-base steps
 - [Phase 66]: Task 3 is a test-locking task: the repeat/determinism/no-brush invariants were already delivered by 66-01 pure functions and the Task 2 handler, so the new tests were green on first run and no production file changed
+- [Phase 66]: 66-05: purgeAquarelleFrameScript(frame, keyId?) skips events anchored to a different key, removes same-key anchored and unanchored same-frame events, keeps unscoped behavior and single revision bump.
+- [Phase 66]: 66-05: Task 1 spec conflict resolved per behavior/must_haves — scoped purge returns 2 (removes key-a anchored id 1 and unanchored id 3), key-b anchored id 2 survives until unscoped purge.
+- [Phase 66]: 66-05: Paint handler stillValid() is semantic (layerId/operationId/startFrame/stillOnTrack/real cell keyId/canonical revision) and re-checked after flush, decode, encode and inside the scripted branch before purge; stillOnTrack checks studioActiveTrackId and aquarelleSessionTrackIdRef.
+- [Phase 66]: 66-05: Key snapshot is read only after flushAquarellePixels; script ownership is re-resolved on a fresh resolveStudioScriptCell(frame) before purge; post-purge phase sets paintPhase='purged' with applyFrameModuleState/persistAfterPurge before revision re-read, durable-base deletes only after commit, success resets capsule before publish.
 
 ### Pending Todos
 
@@ -808,8 +813,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T16:37:01.853Z
-Stopped at: Completed 66-03-PLAN.md
+Last session: 2026-12-16T17:59:47.904Z
+Stopped at: Completed 66-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

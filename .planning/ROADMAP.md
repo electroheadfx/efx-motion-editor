@@ -213,7 +213,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   4. Paint always targets the current track and the current key (the selected real key of the active track) and is disabled with a visible reason when there is no current key (including a generated/interpolated cell).
   5. The composite law holds: source-over at the key's resolution with `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched, same source bytes + transform + opacity ⇒ identical pixels — and with no Paint the key image is byte-identical to the baseline.
 
-**Plans:** 6/6 plans (4 executed, 2 gap-closure)
+**Plans:** 5/6 plans executed (4 executed, 2 gap-closure)
 **Wave 1**
 - [x] 66-01-PLAN.md — Reference Paint stamp core (tracer): shared placement + prefiltered sampler, straight-alpha compositor, dialog Paint button + Cmd/Ctrl+Enter, Studio key write
 
@@ -225,7 +225,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 - [x] 66-03-PLAN.md — Scripted-key confirmation + rasterize/purge ordering, repeat accumulation and no-brush contract
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 66-05-PLAN.md — Gap closure: Paint handler race and failure-state integrity (CR-01, CR-02, CR-03, CR-05, WR-02, IN-01, IN-02)
+- [x] 66-05-PLAN.md — Gap closure: Paint handler race and failure-state integrity (CR-01, CR-02, CR-03, CR-05, WR-02, IN-01, IN-02)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 66-06-PLAN.md — Gap closure: Paint decode-readiness availability and confirmation disable gating (WR-01, IN-03)
@@ -281,7 +281,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
-| 66. Reference Placement & Paint Stamp | 4/4 | In Progress | - |
+| 66. Reference Placement & Paint Stamp | 5/6 | In Progress | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |
 | 69. Studio API/MCP | 0/0 | Planned | — |
