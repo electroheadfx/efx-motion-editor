@@ -11205,6 +11205,15 @@ export function PhysicsPaintStudio() {
         aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
       }
       applyFrameModuleState(frame);
+      // CR-02 follow-up: the live aquarelle sheet session (and its pinned
+      // capture merge base, aquarelleMergeBaseRef) were composed against the
+      // PRE-stamp base — without ending it, the next stroke capture merges the
+      // sheet over that stale base and commits it over the key payload,
+      // overwriting the stamp (the image looks like a separate layer until a
+      // Raster key reloads this same state). Same precedent as the Trash /
+      // lift rollback: reset the sheet session so the next stroke re-reads
+      // the stamped key as its base.
+      aquarelleResetSheetRef.current?.();
       // CR-02: a cache-only publish never reaches the display — mirror
       // Apply/lift: reload the displayed base and the repaint merge base from
       // the committed stamped bytes so the canvas shows the stamp and the next

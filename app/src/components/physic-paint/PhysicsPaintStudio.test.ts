@@ -3044,6 +3044,14 @@ describe('CR-02 Paint success reloads the displayed base and the repaint merge b
     expect(capsule).toBeGreaterThan(reload);
     expect(capsule).toBeGreaterThan(bump);
   });
+
+  it('ends the live aquarelle sheet session after the commit so the next stroke re-reads the stamped base', () => {
+    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+    const sheetReset = referencePaintHandler.indexOf('aquarelleResetSheetRef.current?.();');
+    const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
+    expect(sheetReset).toBeGreaterThan(upsert);
+    expect(capsule).toBeGreaterThan(sheetReset);
+  });
 });
 
 describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () => {
