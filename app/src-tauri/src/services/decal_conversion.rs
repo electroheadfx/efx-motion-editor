@@ -1,20 +1,22 @@
 //! Phase 65: Quixel Megascans decal pack conversion (D-01, D-03..D-11, D-14).
 //!
 //! Parses a Megascans pack JSON, validates its map rows fail-closed, decodes
-//! the basecolor and opacity maps, and writes the lossless WebP PBR set
-//! (Diffuse, Specular, Gloss, AO, Normal, Height) plus the
+//! the basecolor and optional opacity maps, and writes the lossless WebP PBR
+//! set (Diffuse, Specular, Gloss, AO, Normal, Height) plus the
 //! `_Diffuse_thumb.webp` thumbnail into the pack folder. Every map is RGBA at
 //! the source resolution: RGB is the decoded source map bytes verbatim
 //! (normal stored OpenGL green-up, never flipped or rescaled) and A is the
 //! opacity luma byte as straight alpha, with RGB kept even under alpha 0
-//! (D-06, D-08, D-09). The returned `MceDecalSet` carries absolute paths and
+//! (D-06, D-08, D-09). The opacity map is optional (G-65-4 supersedes D-03):
+//! when the pack has no opacity row, every alpha byte is a constant 255 opaque
+//! mask. The returned `MceDecalSet` carries absolute paths and
 //! each JSON row's `colorSpace` verbatim (recorded, never baked — D-08).
 //!
 //! Height asset formula (D-07):
 //!   s_b = 2 * (bump_byte / 255) - BUMP_SIGNED_OFFSET          (offset 1.0)
 //!   p_d = DISPLACEMENT_TRUE_OFFSET + DISPLACEMENT_TRUE_GAIN * (displacement_byte / 255)
 //!         = 0.306 + 7.0359 * v
-//!   opaque pixels = opacity luma byte > 0
+//!   opaque pixels = opacity luma byte > 0 (every pixel when opacity is absent)
 //!   m_d = mean(p_d over opaque pixels)
 //!   d_max = max |p_d - m_d| over opaque pixels (denominator 1.0 when 0 or no opaque pixels)
 //!   s_d = clamp((p_d - m_d) / d_max, -1, 1)
@@ -114,7 +116,7 @@ struct ValidatedPack {
     basecolor: ValidatedRow,
     specular: ValidatedRow,
     gloss: ValidatedRow,
-    opacity: ValidatedRow,
+    opacity: Option<ValidatedRow>,
     ao: ValidatedRow,
     normal: ValidatedRow,
     bump: Option<ValidatedRow>,
@@ -229,7 +231,7 @@ fn parse_pack(json_path: &Path) -> Result<ValidatedPack, String> {
     let basecolor = require_role("basecolor", take("basecolor"))?;
     let specular = require_role("specular", take("specular"))?;
     let gloss = require_role("gloss", take("gloss"))?;
-    let opacity = require_role("opacity", take("opacity"))?;
+    let opacity = take("opacity");
     let ao = require_role("ao", take("ao"))?;
     let normal = require_role("normal", take("normal"))?;
     let bump = take("bump");
@@ -947,7 +949,7 @@ fn push_unique_path(paths: &mut Vec<PathBuf>, path: &Path) {
 fn stage_named_map(
     role: &str,
     source_path: &Path,
-    opacity: &image::GrayImage,
+    opacity: Option<&image::GrayImage>,
     width: u32,
     height: u32,
     dest: &Path,
@@ -981,10 +983,11 @@ fn signed_to_height_byte(signed: f64) -> u8 {
 }
 
 /// Build one PBR map RGBA at the source resolution: RGB from the decoded
-/// source bytes verbatim and A from the opacity luma byte (D-06).
+/// source bytes verbatim and A from the opacity luma byte (D-06), or 255 when
+/// the pack has no opacity map (G-65-4).
 fn build_map_rgba(
     source: &image::RgbaImage,
-    opacity: &image::GrayImage,
+    opacity: Option<&image::GrayImage>,
     role: &str,
     width: u32,
     height: u32,
@@ -993,8 +996,17 @@ fn build_map_rgba(
         return Err(dimension_mismatch(role, source.dimensions(), (width, height)));
     }
     let mut rgba = Vec::with_capacity((width as usize) * (height as usize) * 4);
-    for (pixel, luma) in source.pixels().zip(opacity.pixels()) {
-        rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
+    match opacity {
+        Some(opacity) => {
+            for (pixel, luma) in source.pixels().zip(opacity.pixels()) {
+                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
+            }
+        }
+        None => {
+            for pixel in source.pixels() {
+                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+            }
+        }
     }
     Ok(rgba)
 }
@@ -1004,7 +1016,7 @@ fn build_map_rgba(
 fn build_height_rgba(
     bump: Option<&image::GrayImage>,
     displacement: Option<&image::GrayImage>,
-    opacity: &image::GrayImage,
+    opacity: Option<&image::GrayImage>,
     width: u32,
     height: u32,
 ) -> Result<Vec<u8>, String> {
@@ -1029,10 +1041,20 @@ fn build_height_rgba(
     let displacement_normalization = displacement.map(|image| {
         let mut sum = 0.0f64;
         let mut count = 0u64;
-        for (pixel, luma) in image.pixels().zip(opacity.pixels()) {
-            if luma[0] > 0 {
-                sum += displacement_true(pixel[0]);
-                count += 1;
+        match opacity {
+            Some(opacity) => {
+                for (pixel, luma) in image.pixels().zip(opacity.pixels()) {
+                    if luma[0] > 0 {
+                        sum += displacement_true(pixel[0]);
+                        count += 1;
+                    }
+                }
+            }
+            None => {
+                for pixel in image.pixels() {
+                    sum += displacement_true(pixel[0]);
+                    count += 1;
+                }
             }
         }
         if count == 0 {
@@ -1040,11 +1062,23 @@ fn build_height_rgba(
         }
         let mean = sum / count as f64;
         let mut max_deviation = 0.0f64;
-        for (pixel, luma) in image.pixels().zip(opacity.pixels()) {
-            if luma[0] > 0 {
-                let deviation = (displacement_true(pixel[0]) - mean).abs();
-                if deviation > max_deviation {
-                    max_deviation = deviation;
+        match opacity {
+            Some(opacity) => {
+                for (pixel, luma) in image.pixels().zip(opacity.pixels()) {
+                    if luma[0] > 0 {
+                        let deviation = (displacement_true(pixel[0]) - mean).abs();
+                        if deviation > max_deviation {
+                            max_deviation = deviation;
+                        }
+                    }
+                }
+            }
+            None => {
+                for pixel in image.pixels() {
+                    let deviation = (displacement_true(pixel[0]) - mean).abs();
+                    if deviation > max_deviation {
+                        max_deviation = deviation;
+                    }
                 }
             }
         }
@@ -1058,7 +1092,10 @@ fn build_height_rgba(
     let mut rgba = Vec::with_capacity((width as usize) * (height as usize) * 4);
     for y in 0..height {
         for x in 0..width {
-            let alpha = opacity.get_pixel(x, y)[0];
+            let alpha = match opacity {
+                Some(opacity) => opacity.get_pixel(x, y)[0],
+                None => 255,
+            };
             let signed_bump = bump.map(|image| bump_signed(image.get_pixel(x, y)[0]));
             let signed_displacement = match (displacement, displacement_normalization) {
                 (Some(image), Some((mean, max_deviation))) => {
@@ -1140,7 +1177,10 @@ pub(crate) fn convert_pack_with_cancel(
     // Resolve every required role (and any present height source) before any
     // write so an incomplete pack fails closed with zero new files (D-03).
     let basecolor_path = resolve_map_path("basecolor", &pack.basecolor, &json_parent)?;
-    let opacity_path = resolve_map_path("opacity", &pack.opacity, &json_parent)?;
+    let opacity_path = match &pack.opacity {
+        Some(row) => Some(resolve_map_path("opacity", row, &json_parent)?),
+        None => None,
+    };
     let specular_path = resolve_map_path("specular", &pack.specular, &json_parent)?;
     let gloss_path = resolve_map_path("gloss", &pack.gloss, &json_parent)?;
     let ao_path = resolve_map_path("ao", &pack.ao, &json_parent)?;
@@ -1166,12 +1206,14 @@ pub(crate) fn convert_pack_with_cancel(
     let mut sources: Vec<PathBuf> = vec![json_source];
     for path in [
         &basecolor_path,
-        &opacity_path,
         &specular_path,
         &gloss_path,
         &ao_path,
         &normal_path,
     ] {
+        push_unique_path(&mut sources, path);
+    }
+    if let Some(path) = &opacity_path {
         push_unique_path(&mut sources, path);
     }
     if let Some(path) = &bump_path {
@@ -1196,21 +1238,37 @@ pub(crate) fn convert_pack_with_cancel(
     let prefix = output_prefix(&pack);
 
     let basecolor_image = decode_map(&basecolor_path, "basecolor")?.to_rgba8();
-    let opacity_image = decode_map(&opacity_path, "opacity")?.to_luma8();
     let (width, height) = basecolor_image.dimensions();
-    if opacity_image.dimensions() != (width, height) {
-        return Err(dimension_mismatch(
-            "opacity",
-            opacity_image.dimensions(),
-            (width, height),
-        ));
-    }
+    let opacity_image: Option<image::GrayImage> = match &opacity_path {
+        Some(path) => {
+            let image = decode_map(path, "opacity")?.to_luma8();
+            if image.dimensions() != (width, height) {
+                return Err(dimension_mismatch(
+                    "opacity",
+                    image.dimensions(),
+                    (width, height),
+                ));
+            }
+            Some(image)
+        }
+        None => None,
+    };
 
     // Diffuse RGBA: basecolor RGB verbatim + opacity luma byte as straight
-    // alpha, at the source resolution (D-06, D-09).
+    // alpha (255 when the pack has no opacity map), at the source resolution
+    // (D-06, D-09, G-65-4).
     let mut diffuse = Vec::with_capacity((width as usize) * (height as usize) * 4);
-    for (rgb, luma) in basecolor_image.pixels().zip(opacity_image.pixels()) {
-        diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], luma[0]]);
+    match &opacity_image {
+        Some(opacity) => {
+            for (rgb, luma) in basecolor_image.pixels().zip(opacity.pixels()) {
+                diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], luma[0]]);
+            }
+        }
+        None => {
+            for rgb in basecolor_image.pixels() {
+                diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+        }
     }
     drop(basecolor_image);
 
@@ -1249,7 +1307,7 @@ pub(crate) fn convert_pack_with_cancel(
             return Err(CANCELLED_ERROR.to_string());
         }
         let dest = output_file(file_name);
-        match stage_named_map(role, source_path, &opacity_image, width, height, &dest) {
+        match stage_named_map(role, source_path, opacity_image.as_ref(), width, height, &dest) {
             Ok(item) => staged.push(item),
             Err(error) => {
                 cleanup_staged(&staged);
@@ -1275,7 +1333,7 @@ pub(crate) fn convert_pack_with_cancel(
         let height_rgba = build_height_rgba(
             bump_luma.as_ref(),
             displacement_luma.as_ref(),
-            &opacity_image,
+            opacity_image.as_ref(),
             width,
             height,
         )?;
@@ -3574,7 +3632,7 @@ mod tests {
         }
 
         let bump_gray = decoded_gray_map(&originals.join("xflqebws_4K_Bump.png"));
-        let height_input = build_height_rgba(Some(&bump_gray), None, &opacity, W, H).unwrap();
+        let height_input = build_height_rgba(Some(&bump_gray), None, Some(&opacity), W, H).unwrap();
         expectations.push((
             "xflqebws_4K_Height.webp".to_string(),
             W,
