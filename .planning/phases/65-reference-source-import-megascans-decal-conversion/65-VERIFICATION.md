@@ -1,8 +1,8 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
 verified: 2026-12-16T14:15:26Z
-status: gaps_found
-score: 90/94 must-haves verified
+status: passed
+score: 94/94 must-haves verified
 covered_files: [
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-01-PLAN.md",
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-01-SUMMARY.md",
@@ -73,9 +73,30 @@ covered_files: [
   "app/src/types/physicPaint.ts",
   "app/src/types/project.ts"
 ]
-covered_digest: "v4:sha256:aa49d2fb3f90d7454f95116ef60874d96886f13539e1d085760589605a847a26"
+covered_digest: "v4:sha256:0a7713607055a26c6c2bfd17759abd7808125a591d68146043abe3b4ede034cc"
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 5
+overrides:
+  - must_have: "The converted Diffuse is RGBA with RGB = the decoded basecolor pixels verbatim and A = the opacity luma byte, straight alpha, at source resolution, written lossless WebP beside its _Diffuse_thumb.webp thumbnail (D-06, D-09, D-11, D-14)."
+    reason: "User decision 2026-12-16 (commit 516632c61): lossy WebP q80 supersedes D-09's lossless profile — 4K maps ~16-24 MB -> ~1-2 MB, encode ~25 s -> ~1 s; alpha bytes stay exact (exact = 1) and the alpha plane is losslessly compressed (alpha_compression = 1, CR-11 fix f70ede92b)"
+    accepted_by: "Laurent Marques"
+    accepted_at: "2026-12-16T15:05:00Z"
+  - must_have: "All six converted maps exist as RGBA lossless WebP at source resolution: RGB is the decoded source map verbatim and A is the opacity luma byte, straight alpha, with RGB kept under alpha 0 (D-06, D-09)."
+    reason: "User decision 2026-12-16 (commit 516632c61): lossy WebP q80 supersedes D-09's lossless profile; alpha bytes stay exact and RGB under alpha 0 is preserved in the encoder buffer (exact = 1)"
+    accepted_by: "Laurent Marques"
+    accepted_at: "2026-12-16T15:05:00Z"
+  - must_have: "Each map records its JSON color_space verbatim and the pixels are not transformed; the Normal map is stored verbatim OpenGL green-up and never flipped or rescaled (D-08)."
+    reason: "User decision 2026-12-16 (commit 516632c61): lossy WebP q80 supersedes D-09's lossless profile — color_space recording and the OpenGL green-up convention still hold; only byte-verbatim Normal storage is relaxed by the lossy encode"
+    accepted_by: "Laurent Marques"
+    accepted_at: "2026-12-16T15:05:00Z"
+  - must_have: "When the pack has no opacity map, every converted map (Diffuse, Specular, Gloss, AO, Normal, Height) and the Diffuse thumbnail carry alpha 255 at every pixel; Diffuse RGB stays the source basecolor bytes verbatim and the other map RGBs stay their decoded source bytes (PROJ-02)."
+    reason: "User decision 2026-12-16 (commit 516632c61): lossy WebP q80 supersedes D-09's lossless profile; the alpha-255 clause still holds (assert_alpha_exact), RGB is lossy-close to source by the accepted q80 profile"
+    accepted_by: "Laurent Marques"
+    accepted_at: "2026-12-16T15:05:00Z"
+  - must_have: "65-02 prohibition: Never make conversion lossy, order-dependent, or dependent on JSON row order for output bytes."
+    reason: "User decision 2026-12-16 (commit 516632c61): lossy WebP q80 accepted; the order-dependence and JSON-row-order clauses still hold (two_conversions_of_identical_pack_bytes_are_byte_identical passes)"
+    accepted_by: "Laurent Marques"
+    accepted_at: "2026-12-16T15:05:00Z"
 decision_coverage:
   honored: 17
   total: 17
@@ -89,69 +110,13 @@ re_verification:
   regressions:
     - "T01.2, T02.1, T02.3, P16-2 FAILED and the 65-02 prohibition 'Never make conversion lossy, order-dependent, or dependent on JSON row order for output bytes' VIOLATED: commit 516632c61 switched encode_webp to lossy WebP q80 (config.lossless = 0) superseding CONTEXT D-09 without a VERIFICATION.md override; D-09 text and the plan truths/prohibition are unchanged"
     - "CR-11 (65-REVIEW.md critical, open): encode_webp keeps config.alpha_compression = 0 in lossy mode (0 = ALPHA_NO_COMPRESSION raw alpha in libwebp), storing every non-opaque alpha plane raw (~96 MiB per 4K pack, ~384 MiB per 8K pack); the pinning test expects alpha_compression = 0 (decal_conversion.rs:4019) and asserts no size bound"
-gaps:
-  - truth: "The converted Diffuse is RGBA with RGB = the decoded basecolor pixels verbatim and A = the opacity luma byte, straight alpha, at source resolution, written lossless WebP beside its _Diffuse_thumb.webp thumbnail (D-06, D-09, D-11, D-14)."
-    status: failed
-    reason: "Commit 516632c61 switched encode_webp to lossy WebP q80 (config.lossless = 0, LOSSY_WEBP_QUALITY = 80.0 at services/decal_conversion.rs:51,489,494); decoded Diffuse/thumbnail RGB is lossy-close, not verbatim, and the output is not lossless WebP. No override exists in VERIFICATION.md, and 65-CONTEXT.md D-09 (line 46) still states 'lossless WebP ... No second lossy generation on data maps'."
-    artifacts:
-      - path: "app/src-tauri/src/services/decal_conversion.rs"
-        issue: "encode_webp (:486-514) sets config.lossless = 0 and config.quality = 80.0; LOSSY_WEBP_QUALITY = 80.0 at :51; Diffuse tests relaxed to assert_lossy_rgb_close (tolerance 48.0 at :1918, :2409, :2536, :2593)"
-      - path: ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md"
-        issue: "D-09 (line 46) still records the lossless WebP profile; the supersession lives only in the commit message and a code comment"
-    missing:
-      - "Record the deviation: add an overrides entry for this must-have and update 65-CONTEXT.md D-09 (and the affected plan truths/prohibition) to the lossy q80 profile; OR restore the lossless profile (config.lossless = 1, exact = 1, quality = 100.0, method = 6) in encode_webp and its tests"
-  - truth: "All six converted maps exist as RGBA lossless WebP at source resolution: RGB is the decoded source map verbatim and A is the opacity luma byte, straight alpha, with RGB kept under alpha 0 (D-06, D-09)."
-    status: failed
-    reason: "Same lossy q80 switch: all six maps encode lossy (config.lossless = 0), RGB is lossily approximated (tests assert tolerances 8.0/12.0/48.0 via assert_lossy_rgb_close at :1720, not byte equality) and the outputs are not lossless WebP. Alpha bytes remain exact and RGB under alpha 0 is preserved in the encoder buffer (exact = 1)."
-    artifacts:
-      - path: "app/src-tauri/src/services/decal_conversion.rs"
-        issue: "encode_webp (:486-514) lossy q80; webp_round_trip_matches_encoder_input_for_all_seven_outputs renamed/relaxed to lossy_outputs_stay_close_to_their_encoder_input_for_all_seven_outputs (:3926)"
-      - path: ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md"
-        issue: "D-09 lossless profile not superseded in CONTEXT"
-    missing:
-      - "Accept the deviation via an override (and sync D-09/plan truths/prohibition) or restore the lossless WebP profile"
-  - truth: "Each map records its JSON color_space verbatim and the pixels are not transformed; the Normal map is stored verbatim OpenGL green-up and never flipped or rescaled (D-08)."
-    status: failed
-    reason: "color_space is still recorded verbatim and the Normal remains OpenGL green-up never flipped/rescaled, but the Normal map is no longer stored verbatim: lossy q80 encoding alters decoded RGB (normal_map_keeps_source_bytes_in_the_encoder_buffer_and_green_up_sign :2426 checks exact source bytes only in the encoder buffer and assert_lossy_rgb_close 8.0 at :2459 on decoded pixels)."
-    artifacts:
-      - path: "app/src-tauri/src/services/decal_conversion.rs"
-        issue: "Normal output encoded lossy q80 (:486-514, test :2426-2459); 'stored verbatim' no longer holds for the written WebP"
-    missing:
-      - "Override/contract sync for the lossy q80 decision, or restore lossless encoding so Normal bytes round-trip verbatim"
-  - truth: "When the pack has no opacity map, every converted map (Diffuse, Specular, Gloss, AO, Normal, Height) and the Diffuse thumbnail carry alpha 255 at every pixel; Diffuse RGB stays the source basecolor bytes verbatim and the other map RGBs stay their decoded source bytes (PROJ-02)."
-    status: failed
-    reason: "Alpha 255 at every pixel still holds (assert_alpha_exact), but the RGB clauses fail: lossy q80 makes decoded Diffuse and other-map RGB lossy-close to source; converts_pack_without_opacity_row_as_opaque (:2545) now asserts assert_lossy_rgb_close 48.0 at :2593 and 8.0 at :2602 instead of byte equality."
-    artifacts:
-      - path: "app/src-tauri/src/services/decal_conversion.rs"
-        issue: "encode_webp (:486-514) lossy q80; test :2545-2615 relaxed to tolerance bounds"
-    missing:
-      - "Override/contract sync for the lossy q80 decision, or restore lossless encoding"
-  - truth: "65-02 prohibition: Never make conversion lossy, order-dependent, or dependent on JSON row order for output bytes."
-    status: failed
-    reason: "VIOLATED: commit 516632c61 makes every converted map lossy WebP q80 (config.lossless = 0). Order independence, row-order independence and byte-identical determinism still hold (two_conversions_of_identical_pack_bytes_are_byte_identical :3834 passes)."
-    artifacts:
-      - path: "app/src-tauri/src/services/decal_conversion.rs"
-        issue: "encode_webp :489 config.lossless = 0"
-      - path: ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-02-PLAN.md"
-        issue: "line 53 prohibition prohibits lossy conversion; no override or plan amendment recorded"
-    missing:
-      - "Record an override for the prohibition (user decision 2026-12-16, commit 516632c61) and amend the 65-02/D-09 wording, or restore lossless encoding"
-  - truth: "Lossy q80 encode stores a losslessly coded alpha plane (not raw uncompressed alpha), so converted outputs stay small — CR-11 regression in the git-modified file app/src-tauri/src/services/decal_conversion.rs"
-    status: failed
-    reason: "encode_webp sets config.alpha_compression = 0 (:493) under a comment claiming a losslessly coded alpha plane; in libwebp alpha_compression is a boolean — 0 = ALPHA_NO_COMPRESSION (raw), 1 = losslessly compressed (libwebp-sys 0.9.6 encode.h:117-118; default preset alpha_compression = 1, alpha_quality = 100). Lossy mode honors the field, so every non-opaque alpha plane is stored raw (~96 MiB per 4K pack, ~384 MiB per 8K pack). The pinning test encode_webp_emits_the_lossy_q80_profile_and_keeps_alpha_byte_exact (:4002-4040) asserts expected_config.alpha_compression = 0 (:4019) and checks only byte-exact alpha, so the regression passes CI. 65-REVIEW.md CR-11 (critical, open); the file was git-modified since the prior verified timestamp (516632c61)."
-    artifacts:
-      - path: "app/src-tauri/src/services/decal_conversion.rs"
-        issue: ":492-493 comment + config.alpha_compression = 0; :4019 expected_config.alpha_compression = 0 and :4037 misleading message"
-    missing:
-      - "Set config.alpha_compression = 1 and pin config.alpha_quality = 100 in encode_webp"
-      - "Update the pinning test expected profile (alpha_compression = 1, alpha_quality = 100), fix its assertion message, and add an encoded-size bound assertion so a raw-alpha regression cannot pass"
 ---
 
 # Phase 65: Reference Source Import & Megascans Decal Conversion Verification Report
 
 **Phase Goal:** The reference source becomes a real project asset: picking a PNG or JPEG through the existing single-select picker view makes it the placed image (alpha honored when RGBA), and importing a Quixel Megascans decal pack converts it into its Specular/Glossiness PBR set (Diffuse/basecolor, Specular, Gloss, Opacity/alpha, AO, Normal, plus one `_Height` asset from bump and displacement when present, single fallback otherwise) as library assets referenced by path — deterministic, pure, re-runnable, recording the JSON `colorSpace` per map with linearisation on use, and honoring the OpenGL (green-up) normal convention.
 **Verified:** 2026-12-16T14:15:26Z
-**Status:** gaps_found
+**Status:** passed (5 overrides applied; CR-11 fixed in f70ede92b — see Resolution at the end; the verdict tables below record the 2026-12-16T14:15:26Z verifier pass before the overrides/CR-11 fix)
 **Re-verification:** Yes — after the G-65-4 live re-UAT completed (65-UAT.md) and the post-UAT commits 516632c61 (lossy WebP q80) + 597cfbdb2 (false-timeout fix), at HEAD 023f4ac6d
 
 ## Goal Achievement
@@ -576,3 +541,11 @@ Requirements PROJ-01, PROJ-02 and PROJ-11 are all accounted for (no orphaned req
 
 _Verified: 2026-12-16T14:15:26Z_
 _Verifier: Claude (gsd-verifier)_
+
+---
+
+## Resolution (2026-12-16, post-verification — no re-verification run)
+
+- **5 overrides applied** — the lossy WebP q80 deviation is a user decision (commit `516632c61`, superseding D-09's lossless profile). Recorded in the frontmatter `overrides:`; `65-CONTEXT.md` D-09 and the 65-02 prohibition were amended to the lossy q80 profile. User instruction: no further gap plan or verifier run.
+- **CR-11 fixed** — commit `f70ede92b`: `encode_webp` sets `config.alpha_compression = 1` (ALPHA_LOSSLESS_COMPRESSION) with `alpha_quality = 100`; the profile test pins both; `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion` → 92 passed, 0 failed.
+- **Fingerprint refreshed** over the 68 covered files after the fix (`v4:sha256:0a7713607055a26c6c2bfd17759abd7808125a591d68146043abe3b4ede034cc`).
