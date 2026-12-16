@@ -82,6 +82,7 @@ import type { RailKeyScriptResult } from './roto/physicsPaintRotoRailKeyScripts'
 import type { RotoPaintScript } from './roto/physicsPaintRotoScriptClipboard';
 import { PhysicsPaintStudioView } from './view/PhysicsPaintStudioView';
 import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';
+import { resolveReferencePaintPresentation } from './view/referencePaintPresentation';
 import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';
 import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';
 import type { EfxPaintProgramMonitorMissingSummary } from './view/PhysicsPaintProgramMonitor';
@@ -12867,13 +12868,63 @@ export function PhysicsPaintStudio() {
       nonce: (previous?.nonce ?? 0) + 1,
     };
   };
+  // 66-02 (D-04, D-05, D-06, D-07, D-14): the Paint button's availability matrix
+  // resolved from live Studio state — the dialog binds it to the native
+  // disabled attribute and title, and the handler keeps its own call-time
+  // fail-closed guards.
+  const referenceDialogLayerId = launchContext?.layerId ?? null;
+  const referenceDialogTrackId = studioActiveTrackId();
+  const referenceDialogPhotoReference = referenceDialogLayerId === null
+    ? null
+    : getEfxPaintDocument(referenceDialogLayerId)?.photoReference ?? null;
+  const referencePaintHasSource = (referenceDialogPhotoReference?.sourceFrameRefs.length ?? 0) > 0;
+  const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
+    && physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame) === null;
+  const referencePaintRenderSource = referenceDialogLayerId !== null && currentFrameSelectionKind === 'real-key'
+    ? physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)
+    : null;
+  const referencePaintKeyPixelsAvailable = referencePaintRenderSource?.kind === 'real'
+    && referencePaintRenderSource.renderedFrame.bytes !== undefined;
+  const referencePaintVisibleInStudio = referenceDialogPhotoReference?.visibleInStudio ?? false;
+  const referencePaintOpacityPercent = Math.round((referenceDialogPhotoReference?.opacity ?? 0) * 100);
+  const referencePaintMutationLocked = isPhysicalMutationLocked()
+    || rotoScript.applying.peek()
+    || rotoScript.mutationLocked.peek()
+    || rotoCachedPlayback.isActive;
+  const referencePaintAvailability = resolveReferencePaintPresentation({
+    hasSource: referencePaintHasSource,
+    sourceMissing: referencePaintSourceMissing,
+    cellKind: currentFrameSelectionKind,
+    keyPixelsAvailable: referencePaintKeyPixelsAvailable,
+    visibleInStudio: referencePaintVisibleInStudio,
+    opacityPercent: referencePaintOpacityPercent,
+    isPlaying,
+    readyToApply,
+    mutationLocked: referencePaintMutationLocked,
+  });
   // 50-UAT (modal redesign): the floating Photo Reference dialog bundle — the
   // dialog reads the document through the SAME identity-stable store ports and
   // re-resolves on every document mutation (efxPaintVersion) so its controls
   // always reflect accepted state. The camera icon opens it; Escape/X close it;
   // the Import/Replace source button opens the reference picker behind it.
   const referenceDialog = referenceDialogPropsMemo.resolve(
-    [referenceDialogOpen.value, launchContext?.layerId, efxPaintVersion.value, photoReferenceSectionPortsRef.current, referencePicker],
+    [
+      referenceDialogOpen.value,
+      launchContext?.layerId,
+      efxPaintVersion.value,
+      photoReferenceSectionPortsRef.current,
+      referencePicker,
+      currentFrame,
+      currentFrameSelectionKind,
+      referencePaintHasSource,
+      referencePaintSourceMissing,
+      referencePaintKeyPixelsAvailable,
+      referencePaintVisibleInStudio,
+      referencePaintOpacityPercent,
+      isPlaying,
+      readyToApply,
+      referencePaintMutationLocked,
+    ],
     () => ({
       open: referenceDialogOpen.value,
       layerId: launchContext?.layerId ?? null,
@@ -12881,6 +12932,7 @@ export function PhysicsPaintStudio() {
       onClose: () => { referenceDialogOpen.value = false; },
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
+      paintAvailability: referencePaintAvailability,
     }),
   );
   // 261022-o2a: the floating Script picker bundle. `open` is derived from the

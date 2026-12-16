@@ -6,6 +6,7 @@ import {
   PHOTO_REFERENCE_UNLOCKED_TOOLTIP,
   type PhysicsPaintPhotoReferencePorts,
 } from './physicsPaintPhotoReferenceController';
+import type { ReferencePaintPresentation } from './referencePaintPresentation';
 
 /**
  * 50-UAT (modal redesign): the floating `Photo Reference` dialog — a MOVABLE
@@ -52,6 +53,8 @@ export interface PhysicsPaintPhotoReferenceDialogProps {
   onImportSource: () => void;
   /** Paint the placed source into the current real key. */
   onPaint?: () => void;
+  /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
+  paintAvailability?: ReferencePaintPresentation;
 }
 
 export function PhysicsPaintPhotoReferenceDialog({
@@ -61,6 +64,7 @@ export function PhysicsPaintPhotoReferenceDialog({
   onClose,
   onImportSource,
   onPaint,
+  paintAvailability,
 }: PhysicsPaintPhotoReferenceDialogProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number; rect: { left: number; top: number; width: number } | null } | null>(null);
@@ -136,7 +140,10 @@ export function PhysicsPaintPhotoReferenceDialog({
     previewOpacity, commitOpacity, toggleTransformLocked, toggleVisible, removeReference,
   } = controller;
 
-  const paintDisabled = !hasSource || !onPaint;
+  const paintDisabled = paintAvailability ? paintAvailability.disabled : (!hasSource || !onPaint);
+  const paintReason = paintDisabled
+    ? (paintAvailability?.reason ?? PHOTO_REFERENCE_EMPTY_SOURCE)
+    : null;
   const requestPaint = () => {
     if (paintDisabled) return;
     onPaint?.();
@@ -287,7 +294,7 @@ export function PhysicsPaintPhotoReferenceDialog({
             type="button"
             class="physics-paint-photo-reference-paint"
             disabled={paintDisabled}
-            title={paintDisabled ? PHOTO_REFERENCE_EMPTY_SOURCE : undefined}
+            title={paintReason ?? undefined}
             onClick={requestPaint}
           >
             <Stamp size={13} aria-hidden="true" />

@@ -2795,7 +2795,7 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
 });
 
 describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06)', () => {
-  const availabilityStart = studio.indexOf('const referencePaintAvailability = resolveReferencePaintPresentation({');
+  const availabilityStart = studio.indexOf('const referenceDialogLayerId = launchContext?.layerId ?? null;');
   const availabilityEnd = availabilityStart === -1
     ? -1
     : studio.indexOf('const referenceDialog = referenceDialogPropsMemo.resolve(', availabilityStart);
@@ -2891,7 +2891,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     expect(photoReferenceDialog).not.toContain('aria-disabled');
     // The disabled reason is never rendered as a standing warning line: no
     // element outside the Paint button's title binding reads paintReason.
-    const returnStart = photoReferenceDialog.indexOf('  return (');
+    const returnStart = photoReferenceDialog.indexOf('  return (\n    <div');
     const otherMarkup = photoReferenceDialog.slice(returnStart, buttonStart)
       + photoReferenceDialog.slice(buttonEnd);
     expect(otherMarkup).not.toContain('paintReason');
