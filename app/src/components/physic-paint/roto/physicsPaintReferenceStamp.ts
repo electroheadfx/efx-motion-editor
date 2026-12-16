@@ -137,6 +137,41 @@ export function composeStampPixels(
   return out;
 }
 
+/**
+ * Read a decoded key payload as the aquarelle sheet's OPAQUE TRANSMITTANCE
+ * (white = no pigment; every stored pixel alpha 255 — the storage law). A
+ * blank key decodes all-transparent, and a payload written before this guard
+ * carries real alpha: white-matte the payload over the paper — t = c·a +
+ * 255·(1−a), alpha 255 — so an opaque sheet passes through byte-identical and
+ * a blank key reads as the paper-white identity. Feeding the raw decode to
+ * composeStampPixels instead let the photo's own alpha (and the blank's
+ * alpha 0) survive into the stored payload: the result was a real-alpha image,
+ * not a transmittance sheet, so `isFullyOpaqueRaster` rejected it, the live
+ * underlay never bound and strokes over the stamped key read as a transparent
+ * layer until a capture merge rewrote the sheet opaque.
+ */
+export function keyPixelsToTransmittance(rgba: StampPixelBuffer): Uint8Array {
+  if (rgba.length % 4 !== 0) {
+    throw new RangeError('keyPixelsToTransmittance: buffer length must be a multiple of 4.');
+  }
+  const out = new Uint8Array(rgba.length);
+  for (let i = 0; i < rgba.length; i += 4) {
+    const alpha = rgba[i + 3] / 255;
+    if (alpha >= 1) {
+      out[i] = rgba[i];
+      out[i + 1] = rgba[i + 1];
+      out[i + 2] = rgba[i + 2];
+    } else {
+      const paper = 255 * (1 - alpha);
+      out[i] = clampByte(rgba[i] * alpha + paper);
+      out[i + 1] = clampByte(rgba[i + 1] * alpha + paper);
+      out[i + 2] = clampByte(rgba[i + 2] * alpha + paper);
+    }
+    out[i + 3] = 255;
+  }
+  return out;
+}
+
 function createCanvas(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;

@@ -83,7 +83,7 @@ import type { RotoPaintScript } from './roto/physicsPaintRotoScriptClipboard';
 import { PhysicsPaintStudioView } from './view/PhysicsPaintStudioView';
 import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';
 import { resolveReferencePaintPresentation } from './view/referencePaintPresentation';
-import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';
+import { composeStampPixels, keyPixelsToTransmittance, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';
 import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';
 import type { EfxPaintProgramMonitorMissingSummary } from './view/PhysicsPaintProgramMonitor';
 import {
@@ -11127,7 +11127,14 @@ export function PhysicsPaintStudio() {
         keyHeight,
       );
       const sourcePixels = renderReferenceStampPixels(image, placement, keyWidth, keyHeight);
-      const stampedPixels = composeStampPixels(decodedKey.rgba, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity);
+      // The key payload is the aquarelle sheet's OPAQUE transmittance (white =
+      // no pigment). A blank key decodes all-transparent; composing straight
+      // alpha over that raw decode wrote a real-alpha photo into the sheet —
+      // not fully opaque, so the underlay never bound and later strokes read
+      // as a transparent layer until a merge rewrote the sheet opaque. Read
+      // the decode as transmittance (white-matted, alpha 255) first.
+      const keyTransmittance = keyPixelsToTransmittance(decodedKey.rgba);
+      const stampedPixels = composeStampPixels(keyTransmittance, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity);
       const bytes = await encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight });
       if (!stillValid()) {
         reportFailure('The current key changed — nothing changed.');
@@ -11227,12 +11234,6 @@ export function PhysicsPaintStudio() {
         loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes);
         physicPaintVersion.value++;
       }
-      // The stamp is now the key's own paint: hide the reference overlay so
-      // the ghost stops drawing ABOVE the canvas — it sat at the overlay
-      // opacity over every stroke painted on the stamped key, which read as
-      // a transparent layer. Source and placement stay untouched; Visible
-      // brings the ghost (Paint's preview) back for another Paint.
-      setPhotoReferenceVisible(layerId, false);
       setLastError(null);
       setApplyMessage('');
       setApplyStatus('idle');

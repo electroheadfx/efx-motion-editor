@@ -2790,7 +2790,11 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('resolveReferenceDrawPlacement(');
     expect(referencePaintHandler).toContain('renderReferenceStampPixels(');
     expect(referencePaintHandler).toContain('const zoom = keyWidth / projectCanvasWidth;');
-    expect(referencePaintHandler).toContain('composeStampPixels(decodedKey.rgba, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity)');
+    // The stamp composes onto the sheet's OPAQUE transmittance (the storage
+    // law): the raw decode is white-matted first, so a blank key's
+    // all-transparent payload cannot leak real alpha into the key.
+    expect(referencePaintHandler).toContain('const keyTransmittance = keyPixelsToTransmittance(decodedKey.rgba);');
+    expect(referencePaintHandler).toContain('composeStampPixels(keyTransmittance, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity)');
     expect(referencePaintHandler).toContain('encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight })');
     expect(referencePaintHandler).toContain('const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];');
     expect(referencePaintHandler).toContain('currentCell.keyId !== keyId');
@@ -2800,7 +2804,7 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
 
   it('imports the shared placement, stamp helpers and codec into the Studio', () => {
     expect(studio).toContain("import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';");
-    expect(studio).toContain("import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
+    expect(studio).toContain("import { composeStampPixels, keyPixelsToTransmittance, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
     expect(studio).toContain("import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';");
   });
 });
@@ -2897,10 +2901,11 @@ describe('66-03 scripted-key Paint purge ordering (D-08, D-09, D-15, PROJ-04)', 
     expect(referencePaintHandler).not.toContain('.contentRevision');
   });
 
-  it('never mutates the reference placement state from the paint path (visibility is hidden after the commit only)', () => {
+  it('never mutates the reference placement state from the paint path', () => {
     for (const mutation of [
       'setPhotoReferenceOpacity',
       'setPhotoReferenceTransform',
+      'setPhotoReferenceVisible',
       'setPhotoReferenceTransformLocked',
       'setPhotoReferenceSource',
       'clearPhotoReference',
@@ -3074,16 +3079,11 @@ describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () =
     expect(referencePaintHandler).not.toContain('renderSourceRef');
   });
 
-  it('never mutates the reference placement from the paint path; only hides the overlay after the commit', () => {
+  it('never calls setOpacity, setTransformLocked or setVisible from the paint path', () => {
     expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
-    for (const mutation of ['setOpacity', 'setTransformLocked']) {
+    for (const mutation of ['setOpacity', 'setTransformLocked', 'setVisible']) {
       expect(referencePaintHandler, `Unexpected placement call ${mutation}`).not.toContain(mutation);
     }
-    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
-    const hide = referencePaintHandler.indexOf('setPhotoReferenceVisible(layerId, false)');
-    const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
-    expect(hide).toBeGreaterThan(upsert);
-    expect(capsule).toBeGreaterThan(hide);
   });
 
   it('leaves the reference transform untouched (read-only placement input, never assigned)', () => {

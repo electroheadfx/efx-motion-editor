@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   composeStampPixels,
   drawReferencePlacement,
+  keyPixelsToTransmittance,
   renderReferenceStampPixels,
   selectReferencePrefilterSize,
   type ReferenceStampSource,
@@ -224,6 +225,50 @@ describe('composeStampPixels (66-01 D-12, PROJ-07 straight-alpha source-over)', 
     // Alpha accumulates: sa + da*(1-sa) = 191.5/255 -> 192.
     expect(Array.from(second)).toEqual([255, 255, 255, 192]);
     expect(second[3]).toBeGreaterThan(first[3]);
+  });
+});
+
+describe('keyPixelsToTransmittance: the stamp writes onto the opaque transmittance sheet (storage law)', () => {
+  it('white-mattes an all-transparent blank-key decode to the paper-white identity', () => {
+    const blank = new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Array.from(keyPixelsToTransmittance(blank))).toEqual([
+      255, 255, 255, 255, 255, 255, 255, 255,
+    ]);
+  });
+
+  it('leaves an opaque transmittance payload byte-identical', () => {
+    const opaque = new Uint8ClampedArray([10, 20, 30, 255, 200, 100, 40, 255]);
+    expect(Array.from(keyPixelsToTransmittance(opaque))).toEqual(Array.from(opaque));
+  });
+
+  it('white-mattes a real-alpha decode over the paper and forces alpha 255', () => {
+    const half = new Uint8ClampedArray([0, 0, 0, 128]);
+    const out = keyPixelsToTransmittance(half);
+    expect(out[3]).toBe(255);
+    const paper = Math.round(255 * (1 - 128 / 255));
+    expect(out[0]).toBe(paper);
+    expect(out[1]).toBe(paper);
+    expect(out[2]).toBe(paper);
+  });
+
+  it('throws on a buffer length that is not a multiple of 4', () => {
+    expect(() => keyPixelsToTransmittance(new Uint8Array(7))).toThrow();
+  });
+
+  it('a stamp over a blank key stays an opaque transmittance sheet', () => {
+    const blank = new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 0]);
+    const photo = new Uint8ClampedArray([200, 100, 40, 255, 0, 0, 0, 0]);
+    const out = composeStampPixels(keyPixelsToTransmittance(blank), photo, 2, 1, 1);
+    // Opaque photo texel keeps its colour with alpha 255; a transparent photo
+    // texel leaves the paper-white transmittance (no pigment) with alpha 255.
+    expect(Array.from(out)).toEqual([200, 100, 40, 255, 255, 255, 255, 255]);
+  });
+
+  it('a half-opacity stamp over a blank key white-mattes and stays opaque', () => {
+    const blank = new Uint8ClampedArray([0, 0, 0, 0]);
+    const photo = new Uint8ClampedArray([200, 100, 40, 255]);
+    const out = composeStampPixels(keyPixelsToTransmittance(blank), photo, 1, 1, 0.5);
+    expect(Array.from(out)).toEqual([228, 178, 148, 255]);
   });
 });
 
