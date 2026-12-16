@@ -12891,6 +12891,11 @@ export function PhysicsPaintStudio() {
     || rotoScript.applying.peek()
     || rotoScript.mutationLocked.peek()
     || rotoCachedPlayback.isActive;
+  // 66-03 (D-09): a scripted current key asks for a Cancel-first confirmation
+  // before Paint clears its script; the target key id scopes that confirmation
+  // so it never carries across keys.
+  const referencePaintScripted = resolveFrameScriptOwner(currentFrame, resolveStudioScriptCell(currentFrame)) !== null;
+  const referencePaintTargetKeyId = currentPhysicalCell.kind === 'real' ? currentPhysicalCell.keyId : null;
   const referencePaintAvailability = resolveReferencePaintPresentation({
     hasSource: referencePaintHasSource,
     sourceMissing: referencePaintSourceMissing,
@@ -12924,6 +12929,8 @@ export function PhysicsPaintStudio() {
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
+      referencePaintScripted,
+      referencePaintTargetKeyId,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -12933,6 +12940,8 @@ export function PhysicsPaintStudio() {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      paintScripted: referencePaintScripted,
+      paintTargetKeyId: referencePaintTargetKeyId,
     }),
   );
   // 261022-o2a: the floating Script picker bundle. `open` is derived from the

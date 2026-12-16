@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { signal, type Signal } from '@preact/signals';
 import { Camera, Eye, EyeOff, Image, ImageUp, Lock, LockOpen, Stamp, Trash2, X } from 'lucide-preact';
 import {
   usePhysicsPaintPhotoReferenceController,
@@ -55,6 +56,10 @@ export interface PhysicsPaintPhotoReferenceDialogProps {
   onPaint?: () => void;
   /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
   paintAvailability?: ReferencePaintPresentation;
+  /** 66-03 (D-09): the current key carries a script — Paint confirms before clearing it. */
+  paintScripted?: boolean;
+  /** 66-03 (D-09): the current real key id — a confirmation never carries across keys. */
+  paintTargetKeyId?: string | null;
 }
 
 export function PhysicsPaintPhotoReferenceDialog({
@@ -65,6 +70,8 @@ export function PhysicsPaintPhotoReferenceDialog({
   onImportSource,
   onPaint,
   paintAvailability,
+  paintScripted,
+  paintTargetKeyId,
 }: PhysicsPaintPhotoReferenceDialogProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number; rect: { left: number; top: number; width: number } | null } | null>(null);
@@ -72,6 +79,17 @@ export function PhysicsPaintPhotoReferenceDialog({
   const draggingRef = useRef(false);
   const previousActiveElement = useRef<Element | null>(null);
   const previousOpen = useRef(false);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+  // 66-03 (D-09): one confirmation signal for the lifetime of the dialog —
+  // created lazily in a ref (never a fresh signal per render, never useState).
+  const confirmationOpenRef = useRef<Signal<boolean> | null>(null);
+  if (confirmationOpenRef.current === null) confirmationOpenRef.current = signal(false);
+  const confirmationOpenSignal = confirmationOpenRef.current;
+  const confirmationOpenTargetRef = useRef<string | null>(null);
+  const confirmationOpen = confirmationOpenSignal.value
+    && paintScripted === true
+    && confirmationOpenTargetRef.current === (paintTargetKeyId ?? null);
 
   // Focus follows the visible dialog state: on open capture the opening element
   // and focus the dialog; on close restore focus to it (Play Script pattern).
@@ -89,7 +107,26 @@ export function PhysicsPaintPhotoReferenceDialog({
     return undefined;
   }, [open]);
 
+  // Cancel is the quiet default (Raster action precedent): focus it whenever
+  // the scripted-key confirmation opens.
+  useEffect(() => {
+    if (!confirmationOpen) return;
+    const target = cancelRef.current;
+    if (target && typeof target.focus === 'function') target.focus();
+  }, [confirmationOpen]);
+
+  // 66-03 (D-09): a confirmation opened for one key never carries over to
+  // another key or to a scriptless key — close the latched signal when the
+  // script flag or the target key changes, or when the dialog closes.
+  useEffect(() => {
+    if (!confirmationOpenSignal.peek()) return;
+    if (!open || paintScripted !== true || confirmationOpenTargetRef.current !== (paintTargetKeyId ?? null)) {
+      confirmationOpenSignal.value = false;
+    }
+  }, [open, paintScripted, paintTargetKeyId]);
+
   const handleClose = () => {
+    confirmationOpenSignal.value = false;
     draggingRef.current = false;
     dragStart.current = null;
     dragOffsetRef.current = { x: 0, y: 0 };
@@ -144,8 +181,24 @@ export function PhysicsPaintPhotoReferenceDialog({
   const paintReason = paintDisabled
     ? (paintAvailability?.reason ?? PHOTO_REFERENCE_EMPTY_SOURCE)
     : null;
+  const closeConfirmation = () => {
+    confirmationOpenSignal.value = false;
+  };
+  const confirmPaint = () => {
+    confirmationOpenSignal.value = false;
+    onPaint?.();
+  };
+  const openConfirmation = () => {
+    confirmationOpenTargetRef.current = paintTargetKeyId ?? null;
+    confirmationOpenSignal.value = true;
+  };
   const requestPaint = () => {
     if (paintDisabled) return;
+    if (paintScripted === true) {
+      if (confirmationOpen) return;
+      openConfirmation();
+      return;
+    }
     onPaint?.();
   };
 
@@ -161,7 +214,7 @@ export function PhysicsPaintPhotoReferenceDialog({
           handleClose();
           return;
         }
-        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !paintDisabled) {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !paintDisabled && !confirmationOpen) {
           event.preventDefault();
           event.stopPropagation();
           requestPaint();
@@ -169,6 +222,54 @@ export function PhysicsPaintPhotoReferenceDialog({
       }}
     >
       <div ref={surfaceRef} class="physics-paint-photo-reference-surface" tabIndex={-1}>
+        {confirmationOpen ? (
+          <div
+            class="physics-paint-memory-confirmation physics-paint-photo-reference-confirmation"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="physics-photo-reference-confirm-title"
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeConfirmation();
+                return;
+              }
+              if (event.key !== 'Tab') return;
+              const cancelButton = cancelRef.current;
+              const confirmButton = confirmButtonRef.current;
+              if (!cancelButton || !confirmButton) return;
+              if (event.shiftKey && document.activeElement === cancelButton) {
+                event.preventDefault();
+                confirmButton.focus();
+              } else if (!event.shiftKey && document.activeElement === confirmButton) {
+                event.preventDefault();
+                cancelButton.focus();
+              }
+            }}
+          >
+            <strong id="physics-photo-reference-confirm-title">Paint over script?</strong>
+            <p class="physics-paint-memory-confirm-copy">This key carries a script. Painting will clear the script and stamp the reference into the key image.</p>
+            <div class="physics-paint-memory-confirm-actions">
+              <button
+                ref={cancelRef}
+                type="button"
+                class="physics-paint-memory-confirm-cancel"
+                onClick={closeConfirmation}
+              >
+                Cancel
+              </button>
+              <button
+                ref={confirmButtonRef}
+                type="button"
+                class="physics-paint-memory-confirm-ok destructive"
+                onClick={confirmPaint}
+              >
+                Paint key
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div
           class="physics-paint-photo-reference-header"
           onPointerDown={onHeaderPointerDown}

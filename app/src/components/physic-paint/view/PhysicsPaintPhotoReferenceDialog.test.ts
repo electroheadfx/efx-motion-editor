@@ -758,6 +758,12 @@ describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-0
     return match!;
   }
 
+  function refOf(node: AnyVNode): { current: unknown } {
+    const ref = ((node as AnyVNode & { ref?: unknown }).ref ?? node.props?.ref) as { current: unknown } | undefined;
+    expect(ref, 'Missing element ref').toBeDefined();
+    return ref!;
+  }
+
   function stubFocusGlobals() {
     vi.stubGlobal('document', { activeElement: null });
     vi.stubGlobal('window', {
@@ -903,8 +909,8 @@ describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-0
     const confirm = findConfirmButton(confirmation);
     const cancelElement = { focus: vi.fn() };
     const confirmElement = { focus: vi.fn() };
-    (cancel.props.ref as { current: unknown } | undefined)!.current = cancelElement;
-    (confirm.props.ref as { current: unknown } | undefined)!.current = confirmElement;
+    refOf(cancel).current = cancelElement;
+    refOf(confirm).current = confirmElement;
     const documentStub = { activeElement: confirmElement as unknown };
     vi.stubGlobal('document', documentStub);
 
@@ -937,7 +943,7 @@ describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-0
     const confirmation = findConfirmation(tree)!;
     const cancel = findCancelButton(confirmation);
     const cancelFocus = vi.fn();
-    (cancel.props.ref as { current: unknown } | undefined)!.current = { focus: cancelFocus };
+    refOf(cancel).current = { focus: cancelFocus };
     hooks.flushEffects();
     expect(cancelFocus).toHaveBeenCalledTimes(1);
 
@@ -1045,7 +1051,8 @@ describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-0
       fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
       'utf8',
     );
-    expect(dialogSource).not.toContain('useState');
+    expect(dialogSource).not.toContain('useState(');
+    expect(dialogSource).toContain("import { useEffect, useRef } from 'preact/hooks';");
     expect(dialogSource).toContain('useRef<Signal<boolean> | null>(null)');
     expect(dialogSource).toContain('if (confirmationOpenRef.current === null) confirmationOpenRef.current = signal(false);');
     expect(dialogSource).toContain('}, [confirmationOpen]);');
