@@ -66,19 +66,19 @@ All findings below are narrative findings from direct source review; no structur
 
 ## Warnings
 
-### WR-15 (existing): Platform-based case folding collapses distinct folders on case-sensitive macOS/Windows volumes
+### WR-15: Platform-based case folding collapses distinct folders on case-sensitive macOS/Windows volumes
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:449-458` (test `:4189-4204`)
 **Issue:** `folder_identity_key` unconditionally applies `.to_lowercase()` on macOS and Windows (453-457). On case-sensitive APFS (user-formatted volumes such as an external drive) `/Volumes/T7/Packs/Foo` and `/Volumes/T7/Packs/foo` are distinct folders but produce one key: `begin_conversion` in `commands/decal_conversion.rs:73-78` refuses the second as "conversion already running in ...", and the D-04 existing-set lookup (`services/decal_conversion.rs:1221-1224`) uses the same folded key, so a re-pick from the case-distinct sibling folder can be treated as the same set. `to_lowercase` is also full Unicode lowercasing, so distinct names can fold to one key beyond simple ASCII case. The test `folder_identity_key_folds_case_only_on_macos_and_windows` (4189-4204) encodes the platform-wide assumption.
 **Fix:** Do not fold by platform; either compare canonicalized paths exactly, or fold only when a runtime probe of the specific folder shows the volume is case-insensitive. At minimum restrict folding to ASCII and only when the directory exists and resolves case-insensitively.
 
-### WR-17 (existing): `folder_path` is normalized but persisted map and thumbnail paths keep the raw `pack_folder`
+### WR-17: `folder_path` is normalized but persisted map and thumbnail paths keep the raw `pack_folder`
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:1302-1318, 1474-1507`
 **Issue:** `MceDecalSet.folder_path` uses `normalize_pack_folder(&pack_folder)` (1478-1480), while each `maps.*.path` is built from destinations derived from the raw `pack_folder` (`output_file` closure 1302-1311, dests 1312-1318, `map_path` 1474, entries 1482-1506) and `thumbnail_path` is the raw `thumb_dest` (1507). A JSON picked via `/pack/./sub/../x.json` persists `/pack/./sub/../x_4K_Diffuse.webp` map/thumbnail paths next to the normalized `folder_path: /pack`; the persisted manifest then carries non-canonical paths that disagree with `folder_path` and with the Rust/TS folder identity matching (`folder_identity_key` / `decalFolderMatchKey`).
 **Fix:** Compute `let persisted_folder = normalize_pack_folder(&pack_folder);` once and build the destinations (or at least the persisted `map_path`/`thumbnail_path` values) from `persisted_folder`, keeping `folder_path: persisted_folder.to_string_lossy().into_owned()`.
 
-### WR-20 (existing): `validate_uri` accepts Windows root-relative and drive-relative URIs, escaping the pack folder on Windows
+### WR-20: `validate_uri` accepts Windows root-relative and drive-relative URIs, escaping the pack folder on Windows
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:149-167` (impact `:356-380`, `:784-808`)
 **Issue:** `validate_uri` rejects only `path.is_absolute() || uri.starts_with('/')` (151) and `Component::ParentDir` (154-158). On Windows, `Path::is_absolute()` is false for a root-without-prefix path (`\evil.png`) and for a prefix-without-root path (`C:evil.png`); neither starts with `/`, neither has a `ParentDir` component, and both pass validation. `PathBuf::join` replaces the base for a rooted or prefixed path (`json_parent.join("\\evil.png")` -> `C:\evil.png`), so `resolve_map_path` (356, 362) can open a file outside the pack folder, and `preflight_originals_move` (784-808) / `move_file` (757-778) will then move that file into `original_quixel_files` (removing the user's original from its location). The final-segment check (160-165) also uses `uri.rsplit('/')`, missing backslash-separated Windows paths. The project currently targets macOS, so this is latent, but the module already carries Windows-only branches (`folder_identity_key` 453), and on a Windows build this is a path-escape/data-loss vulnerability.
@@ -108,7 +108,7 @@ if final_segment.is_empty() || final_segment == "." || final_segment == ".." {
 ```
 (The existing `uri.starts_with('/')` check becomes redundant once `RootDir` is rejected.)
 
-### WR-21 (existing): Impossible-state guard — `build_height_rgba`'s "missing bump or displacement" return and `(None, None)` arm are unreachable from any caller
+### WR-21: Impossible-state guard — `build_height_rgba`'s "missing bump or displacement" return and `(None, None)` arm are unreachable from any caller
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:1089-1091, 1166-1170`
 **Category:** necessity
@@ -166,37 +166,37 @@ In `importDecals`, dedupe `paths` (`const unique = [...new Set(paths)]`) before 
 
 ## Info
 
-### IN-04 (existing): Leftover hidden `.bak` files from re-conversion are silently left behind (stderr log only)
+### IN-04: Leftover hidden `.bak` files from re-conversion are silently left behind (stderr log only)
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:721-733, 931-937`
 **Issue:** `commit_staged` retries a failed backup removal once and returns the remaining leftovers; `complete_after_finalize_with` prints them with `eprintln!` (931-937) and still reports success / progress 100. Hidden `.{name}.{uuid}.bak` files remain in the user's pack folder with no surfaced notice and are never cleaned up later.
 **Fix:** Surface the leftovers in the conversion outcome/log the caller can inspect, or retry removal on the next conversion of the same folder (or delete stale `.{prefix}_*.bak` siblings during preflight).
 
-### IN-06 (existing): Stale `#[allow(dead_code)]` on `complete_after_finalize_with`
+### IN-06: Stale `#[allow(dead_code)]` on `complete_after_finalize_with`
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:896-897`
 **Issue:** `complete_after_finalize_with` is called by production `complete_after_finalize` at 884-891 (invoked at 1455), so it is live code; the attribute suppresses dead-code diagnostics for the function and its `on_moved` seam even though they are used. (`move_originals` at line 816 and `convert_pack` at line 1180 are genuinely test-only wrappers, so their `#[allow(dead_code)]` is accurate.)
 **Fix:** Remove `#[allow(dead_code)]` from line 896.
 
-### IN-07 (existing): Case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps
+### IN-07: Case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:805-808`
 **Issue:** `let key = name.to_lowercase();` (line 805) treats `A.png` and `a.png` as a duplicate pair on every platform, rejecting a valid pack whose originals contain case-distinct basenames on case-sensitive APFS/Linux. Conversely, Unicode normalization differences between names that the filesystem treats as the same (e.g. precomposed vs decomposed on macOS) are not detected by `to_lowercase` alone, so collisions can still slip through there (caught later by `move_file`'s exists refusal, not by preflight).
 **Fix:** Compare destination names using the filesystem's own semantics: exact comparison on case-sensitive volumes, case-fold only when the destination volume is verified case-insensitive at runtime, and apply Unicode NFC normalization before comparing.
 
-### IN-08 (existing): `restore_moved_originals` silently swallows restore failures
+### IN-08: `restore_moved_originals` silently swallows restore failures
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:827-831`
 **Issue:** `let _ = move_file(to, from);` (line 829) discards every restore error. If a restore fails after a mid-move cancel or a later move error, the user's originals stay trapped in `original_quixel_files` while the conversion only reports `CANCELLED_ERROR` or the triggering move error, with no indication that originals were left moved.
 **Fix:** Have `restore_moved_originals` collect failures and return them (e.g. `Result<(), String>`), and append the restore error detail to the cancel/failure message returned to the caller; or at minimum log the failed paths with `eprintln!` before returning.
 
-### IN-09 (existing): Empty `original_quixel_files` directory is left behind on a mid-move cancel or move failure
+### IN-09: Empty `original_quixel_files` directory is left behind on a mid-move cancel or move failure
 
 **File:** `app/src-tauri/src/services/decal_conversion.rs:911-929`
 **Issue:** `fs::create_dir_all(originals_dir)` runs at line 911 before `move_originals_with`; if a move fails (918-923) or a cancel arrives during/after the moves (926-929), `restore_moved_originals` restores the already-moved files but the newly created (possibly empty) `original_quixel_files` directory stays behind, contradicting the "zero new files" fail-closed contract in the module docs and the `original_quixel_files` absence assertions used by the failure tests.
 **Fix:** Track whether this run created `originals_dir`, and after a failed/cancelled move attempt remove it when empty (`let _ = fs::remove_dir(originals_dir);`), leaving a pre-existing directory untouched.
 
-### IN-10 (existing): A panic inside conversion leaks the active path and folder entries in the global registry
+### IN-10: A panic inside conversion leaks the active path and folder entries in the global registry
 
 **File:** `app/src-tauri/src/commands/decal_conversion.rs:187-196`
 **Issue:** The active path entry (`registry.active`) and folder ownership (`registry.active_folders`) added by `begin_conversion` are released only by the plain `finish_conversion` call after `convert_pack_with_cancel` returns (194-196). If the conversion unwinds (panic) the cleanup never runs, and if the registry mutex is poisoned at line 194 `if let Ok(...)` skips cleanup too. In either case the path and its folder stay claimed for the life of the process: every later conversion for that path returns `Err("already running")` (69-72) and any sibling JSON in the same folder is refused as `"already running in ..."` (74-78); `finish_decal_conversion_batch` never touches `active`/`active_folders` (129-135).
