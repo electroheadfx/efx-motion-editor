@@ -70,10 +70,12 @@ created: "2026-12-15"
 | 65-15-01 | 15 | 8 | PROJ-01, PROJ-02, PROJ-11 | T-65-45, T-65-46, T-65-49 | Batch-scoped cancel registry, normalized pack-folder identity and encode progress milestones | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
 | 65-15-02 | 15 | 8 | PROJ-01, PROJ-02, PROJ-11 | T-65-46, T-65-47, T-65-49 | Batch-id seams, guarded emitTo dispatch, timeout cancel and normalized folder lookup | unit | `pnpm --filter efx-motion-editor exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts src/types/physicPaint.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
 | 65-15-03 | 15 | 8 | PROJ-01, PROJ-02, PROJ-11 | T-65-47, T-65-48 | Picker registration-abort guard, Studio batch-id ports and finally finish | unit | `pnpm --filter efx-motion-editor exec vitest run src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts && pnpm --filter efx-motion-editor exec tsc --noEmit` | ✅ | ✅ green |
+| 65-16-01 | 16 | 9 | PROJ-01, PROJ-02 | T-65-50 | Optional opacity role; absent = constant 255 opaque mask across Diffuse, named maps and Height; full-pixel displacement normalisation; present-but-broken opacity still fails closed | unit | `cargo test --manifest-path app/src-tauri/Cargo.toml decal_conversion && cargo check --manifest-path app/src-tauri/Cargo.toml` | ✅ | ✅ green |
+| 65-16-02 | 16 | 9 | PROJ-01 | — | N/A | other | `grep -qF "opacity map is optional" .planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md && grep -qF "G-65-4" .planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md && ! grep -qF "six PBR maps (basecolor, specular, gloss, opacity, ao, normal) are strict" .planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-All 32 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed), and the final gap-closure plans 11–14 ran green (cargo decal_conversion 65 passed; full suite 10,577 passed), and gap-closure plan 15 ran green (cargo decal_conversion 79 passed; Task 2 vitest files 297 passed, 1 skipped; Task 3 vitest files 533 passed; `tsc --noEmit` exit 0; full suite 10,586 passed on the post-merge rerun).
+All 34 tasks carry an `<automated>` verify block. Every block was executed at GREEN during its plan; at validation time the phase-65 test files run green (11 files / 1111 passed) and `cargo test … decal` runs green (36 passed), and the three gap-closure plans ran their suites green (cargo decal_conversion 45→51 passed; BackgroundAssetPickerView 53 passed; decalConversion + physicPaintBridge 216 passed, 1 skipped; full suite 10,569 passed), and the final gap-closure plans 11–14 ran green (cargo decal_conversion 65 passed; full suite 10,577 passed), and gap-closure plan 15 ran green (cargo decal_conversion 79 passed; Task 2 vitest files 297 passed, 1 skipped; Task 3 vitest files 533 passed; `tsc --noEmit` exit 0; full suite 10,586 passed on the post-merge rerun), and gap-closure plan 16 ran green (cargo decal_conversion 85 passed, 0 failed; `cargo check` exit 0; Task 2 grep verify exit 0; full suite 494 files / 10,586 passed, 1 skipped, 96 todo on the post-merge gate).
 
 ---
 
@@ -98,7 +100,7 @@ All phase behaviors have automated verification.
 - [x] Feedback latency < 55s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-15 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 32/32 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
+**Approval:** validated 2026-12-16 (automated reconstruction from PLAN/SUMMARY artifacts; 3/3 requirement IDs mapped, 34/34 tasks carry automated verify, all phase-65 test files and cargo decal suites green)
 
 ## Validation Audit 2026-12-15
 
