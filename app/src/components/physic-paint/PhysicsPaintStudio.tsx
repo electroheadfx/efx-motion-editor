@@ -11021,54 +11021,100 @@ export function PhysicsPaintStudio() {
     if (rotoCachedPlayback.isActive) return;
     if (!readyToApply) return;
     if (isPlaying) return;
-    const reportNothingChanged = (message: string) => {
+    let paintPhase: 'pre-flush' | 'flushed' | 'purged' = 'pre-flush';
+    const reportFailure = (message: string) => {
       setLastError(message);
       setApplyMessage(message);
       setApplyStatus('error');
     };
-    const launch = launchContextRef.current;
-    if (launch === null) return;
+    // IN-02: the Photo Reference dialog renders Paint only while a launch
+    // context exists (its layerId comes from this ref), so the ref is non-null
+    // for every dialog-triggered invocation.
+    const launch = launchContextRef.current!;
     const layerId = launch.layerId;
     const frame = launch.startFrame ?? -1;
     if (frame < 0) return;
     const trackId = studioActiveTrackId();
+    // 66-05 (CR-02, D-14): the document is the routing authority and the
+    // aquarelle session pin lags a track switch by one effect — both must agree.
+    const stillOnTrack = () => {
+      if (studioActiveTrackId() !== trackId) return false;
+      const sessionTrack = aquarelleSessionTrackIdRef.current;
+      return sessionTrack === null || sessionTrack === trackId;
+    };
     const liveCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
     if (!liveCell || liveCell.kind !== 'real' || !liveCell.keyId) {
-      reportNothingChanged('No current key to paint — nothing changed.');
+      reportFailure('No current key to paint — nothing changed.');
       return;
     }
     const scriptCell = resolveStudioScriptCell(frame);
     const scripted = resolveFrameScriptOwner(frame, scriptCell) !== null;
     const referenceTrack = getEfxPaintDocument(layerId)?.photoReference ?? null;
     if (referenceTrack === null || !referenceTrack.visibleInStudio || referenceTrack.opacity <= 0) {
-      reportNothingChanged('The reference is not visible — nothing changed.');
+      reportFailure('The reference is not visible — nothing changed.');
       return;
     }
     const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
     const image = verdict === null ? null : physicPaintStore.getDecodedImage(verdict.bytes);
     if (verdict === null || image === null) {
-      reportNothingChanged('The reference image is not ready — nothing changed.');
+      reportFailure('The reference image is not ready — nothing changed.');
       return;
     }
-    const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);
-    if (renderSource === null || renderSource.kind !== 'real') {
-      reportNothingChanged('No current key to paint — nothing changed.');
-      return;
-    }
-    const keyId = renderSource.keyId;
-    const keyBytes = renderSource.renderedFrame.bytes;
-    if (keyBytes === undefined) {
-      reportNothingChanged('Key image not loaded — nothing changed.');
-      return;
-    }
-    const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
-    if (canonicalContentRevision === null) {
-      reportNothingChanged('The current key is no longer editable — nothing changed.');
-      return;
-    }
-    referencePaintInFlightRef.current = true;
     try {
+      referencePaintInFlightRef.current = true;
+      paintPhase = 'flushed';
+      await flushAquarellePixels(frame);
+      if (!stillOnTrack()) {
+        reportFailure('The current key changed — nothing changed.');
+        return;
+      }
+      const postFlushScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;
+      if (postFlushScripted !== scripted) {
+        reportFailure("The key's script changed — nothing changed.");
+        return;
+      }
+      // 66-05 (CR-05, D-12): the key snapshot is read AFTER the flush so the
+      // scripted branch composes from flushed pixels and the scriptless branch
+      // includes pending live pixels.
+      const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);
+      if (renderSource === null || renderSource.kind !== 'real') {
+        reportFailure('No current key to paint — nothing changed.');
+        return;
+      }
+      const keyId = renderSource.keyId;
+      const keyBytes = renderSource.renderedFrame.bytes;
+      if (keyBytes === undefined) {
+        reportFailure('Key image not loaded — nothing changed.');
+        return;
+      }
+      const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
+      if (canonicalContentRevision === null) {
+        reportFailure('The current key is no longer editable — nothing changed.');
+        return;
+      }
+      let expectedContentRevision = canonicalContentRevision;
+      // 66-05 (CR-01, CR-02, D-08, D-14): semantic re-validation across awaits —
+      // no launch object identity comparison; the active track, real cell and
+      // canonical content revision must still match.
+      const stillValid = () => {
+        const liveLaunch = launchContextRef.current;
+        if (liveLaunch === null) return false;
+        if (liveLaunch.layerId !== layerId || liveLaunch.operationId !== launch.operationId) return false;
+        if ((liveLaunch.startFrame ?? -1) !== frame) return false;
+        if (!stillOnTrack()) return false;
+        const activeCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
+        if (activeCell === undefined || activeCell.kind !== 'real' || activeCell.keyId !== keyId) return false;
+        return physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId) === expectedContentRevision;
+      };
+      if (!stillValid()) {
+        reportFailure('The current key changed — nothing changed.');
+        return;
+      }
       const decodedKey = await decodeWebpFrame({ bytes: keyBytes });
+      if (!stillValid()) {
+        reportFailure('The current key changed — nothing changed.');
+        return;
+      }
       const keyWidth = decodedKey.width;
       const keyHeight = decodedKey.height;
       const zoom = keyWidth / projectCanvasWidth;
@@ -11083,26 +11129,23 @@ export function PhysicsPaintStudio() {
       const sourcePixels = renderReferenceStampPixels(image, placement, keyWidth, keyHeight);
       const stampedPixels = composeStampPixels(decodedKey.rgba, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity);
       const bytes = await encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight });
+      if (!stillValid()) {
+        reportFailure('The current key changed — nothing changed.');
+        return;
+      }
       const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };
-      let expectedContentRevision = canonicalContentRevision;
-      // 66-03 (D-08, D-09, D-15): a scripted key follows the rasterOneKeyCore
-      // ordering — flush, retained-raster check, live preview reload, purge,
-      // then durable-base deletes for the owned keyId — all AFTER the pure
-      // stamp work above. Every pre-purge failure leaves both stores untouched
-      // and reports nothing changed.
+      // 66-03 (D-08, D-09, D-15) + 66-05 (CR-02, CR-03): a scripted key follows
+      // the rasterOneKeyCore ordering — retained-raster check, live preview
+      // reload, key-scoped purge, refresh + persist. The purge is irreversible:
+      // every failing arm after it never claims nothing changed, and the
+      // durable-base markers are deleted only after the commit succeeds.
       if (scripted) {
-        const stillValid = () => {
-          if (launchContextRef.current !== launch) return false;
-          const activeCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
-          return activeCell !== undefined && activeCell.kind === 'real' && activeCell.keyId === keyId;
-        };
-        await flushAquarellePixels(frame);
-        if (!stillValid()) {
-          reportNothingChanged('The current key changed — nothing changed.');
+        if (resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) === null) {
+          reportFailure("The key's script changed — nothing changed.");
           return;
         }
         if (findCachedRotoDisplayFrameRef.current(frame) === null) {
-          reportNothingChanged("The key's painted pixels are not available — nothing changed.");
+          reportFailure("The key's painted pixels are not available — nothing changed.");
           return;
         }
         if (frame === (launchContextRef.current?.startFrame ?? -1)) {
@@ -11110,19 +11153,24 @@ export function PhysicsPaintStudio() {
           previewBasePort.resetBackground(true);
           previewBasePort.clear();
           if (!loadCachedRotoReferenceFrame(frame, previewBasePort)) {
-            reportNothingChanged("The key's painted pixels could not be reloaded — nothing changed.");
+            reportFailure("The key's painted pixels could not be reloaded — nothing changed.");
             return;
           }
         }
-        if (purgeAquarelleFrameScript(frame) === 0) {
-          reportNothingChanged("The key's script changed — nothing changed.");
+        if (!stillValid()) {
+          reportFailure('The current key changed — nothing changed.');
           return;
         }
-        aquarelleDurableBaseByKeyRef.current.delete(keyId);
-        aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
+        if (purgeAquarelleFrameScript(frame, keyId) === 0) {
+          reportFailure("The key's script changed — nothing changed.");
+          return;
+        }
+        paintPhase = 'purged';
+        applyFrameModuleState(frame);
+        void studioScriptSnapshot.persistAfterPurge();
         const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
         if (postPurgeContentRevision === null) {
-          reportNothingChanged('The current key is no longer editable — nothing changed.');
+          reportFailure('The script was cleared but the key could not be painted.');
           return;
         }
         expectedContentRevision = postPurgeContentRevision;
@@ -11130,24 +11178,48 @@ export function PhysicsPaintStudio() {
       const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
       const currentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
       if (
-        !currentCell
+        !stillValid()
+        || !currentCell
         || currentCell.kind !== 'real'
         || currentCell.keyId !== keyId
         || currentRevision !== expectedContentRevision
       ) {
-        reportNothingChanged('The current key changed — nothing changed.');
+        reportFailure(
+          scripted
+            ? 'The script was cleared but the key could not be painted.'
+            : 'The current key changed — nothing changed.',
+        );
         return;
       }
       const committed = await rotoPersistenceRef.current.upsertCachedFrame(payload, false, undefined, undefined, layerId, undefined, undefined, undefined, keyId, expectedContentRevision, trackId);
       if (!committed) {
-        reportNothingChanged('Painting the key failed — nothing changed.');
+        reportFailure(
+          scripted
+            ? 'The script was cleared but the key could not be painted.'
+            : 'Painting the key failed — nothing changed.',
+        );
         return;
       }
+      if (scripted) {
+        aquarelleDurableBaseByKeyRef.current.delete(keyId);
+        aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
+      }
       applyFrameModuleState(frame);
-      if (scripted) void studioScriptSnapshot.persistAfterPurge();
+      setLastError(null);
+      setApplyMessage('');
+      setApplyStatus('idle');
       publishOperationResult('Painted to key');
-    } catch {
-      reportNothingChanged('Painting the key failed — nothing changed.');
+    } catch (error) {
+      const message = error instanceof Error && error.message.length > 0 ? error.message : null;
+      if (message !== null) {
+        reportFailure(message);
+      } else if (paintPhase === 'purged') {
+        reportFailure('The script was cleared but the key could not be painted.');
+      } else if (paintPhase === 'flushed') {
+        reportFailure('Painting was interrupted while saving the last strokes — check the key before retrying.');
+      } else {
+        reportFailure('Painting the key failed — nothing changed.');
+      }
     } finally {
       referencePaintInFlightRef.current = false;
     }
