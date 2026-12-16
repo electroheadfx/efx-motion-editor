@@ -6,7 +6,7 @@ closed: 7
 blocking_open: 0
 diverged: 0
 generated_from: "bd list --parent efx-motion-editor-0yf --all --json -n 0"
-generated_at: 2026-12-16T18:01:48Z
+generated_at: 2026-12-16T18:09:30Z
 ---
 
 # BEADS.md: 66-reference-placement-paint-stamp
