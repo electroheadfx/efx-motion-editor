@@ -6075,10 +6075,12 @@ describe('261026 watercolor-loop-render-split final regression pins', () => {
     // rewrite, the 261028-k03c D4 recovery's TWO writes (the validated seed,
     // then the single punched base), and the 261028-k03e recoverBase
     // known-empty adoption (`adoptKnownEmpty` — a `null` entry proves there is
-    // no pre-script pigment to preserve). TWO invalidations stay: Raster
-    // replaces the key's content, and the explicit Trash full reset
+    // no pre-script pigment to preserve). THREE invalidations stay: Raster
+    // replaces the key's content, the explicit Trash full reset
     // (261027-gh9c) drops the key's cached pixels AND both scripts, so its
-    // pinned base is stale as well. The map is NEVER advanced to the composed
+    // pinned base is stale as well, and the 66-03 scripted-key Paint purge
+    // replaces the key's content with the stamped reference, so its pinned
+    // base is stale too. The map is NEVER advanced to the composed
     // output — advancing would compound the already-baked script on the next
     // bake.
     //
@@ -6094,7 +6096,7 @@ describe('261026 watercolor-loop-render-split final regression pins', () => {
     // rail key's picture is ENTIRELY its script while its baked cache already
     // holds the strokes — replaying over that cache duplicated every stroke.
     expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.set(')).toBe(10);
-    expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.delete(')).toBe(2);
+    expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.delete(')).toBe(3);
     const publishBlock = between(studio, 'publish: async (frame) => {', 'onFirstAcceptedBrush');
     expect(publishBlock).not.toContain('aquarelleDurableBaseByKeyRef');
 

@@ -11038,10 +11038,7 @@ export function PhysicsPaintStudio() {
       return;
     }
     const scriptCell = resolveStudioScriptCell(frame);
-    if (resolveFrameScriptOwner(frame, scriptCell) !== null) {
-      reportNothingChanged('This key has a script — nothing changed.');
-      return;
-    }
+    const scripted = resolveFrameScriptOwner(frame, scriptCell) !== null;
     const referenceTrack = getEfxPaintDocument(layerId)?.photoReference ?? null;
     if (referenceTrack === null || !referenceTrack.visibleInStudio || referenceTrack.opacity <= 0) {
       reportNothingChanged('The reference is not visible — nothing changed.');
@@ -11087,23 +11084,67 @@ export function PhysicsPaintStudio() {
       const stampedPixels = composeStampPixels(decodedKey.rgba, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity);
       const bytes = await encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight });
       const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };
+      let expectedContentRevision = canonicalContentRevision;
+      // 66-03 (D-08, D-09, D-15): a scripted key follows the rasterOneKeyCore
+      // ordering — flush, retained-raster check, live preview reload, purge,
+      // then durable-base deletes for the owned keyId — all AFTER the pure
+      // stamp work above. Every pre-purge failure leaves both stores untouched
+      // and reports nothing changed.
+      if (scripted) {
+        const stillValid = () => {
+          if (launchContextRef.current !== launch) return false;
+          const activeCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
+          return activeCell !== undefined && activeCell.kind === 'real' && activeCell.keyId === keyId;
+        };
+        await flushAquarellePixels(frame);
+        if (!stillValid()) {
+          reportNothingChanged('The current key changed — nothing changed.');
+          return;
+        }
+        if (findCachedRotoDisplayFrameRef.current(frame) === null) {
+          reportNothingChanged("The key's painted pixels are not available — nothing changed.");
+          return;
+        }
+        if (frame === (launchContextRef.current?.startFrame ?? -1)) {
+          previewBasePort.clearPreviewBaseImage(true);
+          previewBasePort.resetBackground(true);
+          previewBasePort.clear();
+          if (!loadCachedRotoReferenceFrame(frame, previewBasePort)) {
+            reportNothingChanged("The key's painted pixels could not be reloaded — nothing changed.");
+            return;
+          }
+        }
+        if (purgeAquarelleFrameScript(frame) === 0) {
+          reportNothingChanged("The key's script changed — nothing changed.");
+          return;
+        }
+        aquarelleDurableBaseByKeyRef.current.delete(keyId);
+        aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
+        const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
+        if (postPurgeContentRevision === null) {
+          reportNothingChanged('The current key is no longer editable — nothing changed.');
+          return;
+        }
+        expectedContentRevision = postPurgeContentRevision;
+      }
       const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
       const currentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
       if (
         !currentCell
         || currentCell.kind !== 'real'
         || currentCell.keyId !== keyId
-        || currentRevision !== canonicalContentRevision
+        || currentRevision !== expectedContentRevision
       ) {
         reportNothingChanged('The current key changed — nothing changed.');
         return;
       }
-      const committed = await rotoPersistenceRef.current.upsertCachedFrame(payload, false, undefined, undefined, layerId, undefined, undefined, undefined, keyId, canonicalContentRevision, trackId);
+      const committed = await rotoPersistenceRef.current.upsertCachedFrame(payload, false, undefined, undefined, layerId, undefined, undefined, undefined, keyId, expectedContentRevision, trackId);
       if (!committed) {
         reportNothingChanged('Painting the key failed — nothing changed.');
         return;
       }
       applyFrameModuleState(frame);
+      if (scripted) void studioScriptSnapshot.persistAfterPurge();
       publishOperationResult('Painted to key');
     } catch {
       reportNothingChanged('Painting the key failed — nothing changed.');
