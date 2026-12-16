@@ -1,8 +1,8 @@
 ---
 phase: 65-reference-source-import-megascans-decal-conversion
-verified: 2026-12-15T18:14:13Z
-status: human_needed
-score: 49/49 must-haves verified
+verified: 2026-12-16T10:43:41Z
+status: gaps_found
+score: 88/89 must-haves verified
 covered_files: [
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-01-PLAN.md",
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-01-SUMMARY.md",
@@ -34,6 +34,8 @@ covered_files: [
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-14-SUMMARY.md",
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-15-PLAN.md",
   ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-15-SUMMARY.md",
+  ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-16-PLAN.md",
+  ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-16-SUMMARY.md",
   "app/src-tauri/src/commands/decal_conversion.rs",
   "app/src-tauri/src/commands/mod.rs",
   "app/src-tauri/src/commands/project.rs",
@@ -67,82 +69,68 @@ covered_files: [
   "app/src/types/physicPaint.ts",
   "app/src/types/project.ts",
 ]
-covered_digest: "v4:sha256:86e850b4366d46abb23fe6ca9219806eb9f218283a88afdf80ba62656ca60c39"
+covered_digest: "v4:sha256:a671a627975fb48782b213a0aae041cd5dbdb0a02b76ec2267a6866bad958b7f"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 47/49
+  previous_status: human_needed
+  previous_score: 49/49
   gaps_closed:
-    - "65-02 T02.5: A failure or cancel leaves zero new or partial files and leaves every original in place; on success the pack JSON and its map files move into original_quixel_files inside the pack folder — WR-18 closed by 437932ee7 (per-path per-batch pending owner set; begin_conversion consumes only the calling batch's pending owner; finish_batch removes only its own owners) with regression test cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners passing"
-    - "65-03 T03.4: Cancel during conversion calls cancelDecalImport for the active paths, keeps the picker open at idle, unsubscribes, and ignores the cancelled outcome; after success the Diffuse tile is auto-selected and one Confirm sets the reference source — WR-18 closed; picker cancel flow tests c11..c18 pass; WR-16 caveat unchanged"
-    - "65-02 prohibition: Never leave a partial output, a moved original or a manifest record after a cancel or failure — WR-18 closed by 437932ee7; WR-15/WR-17 remain separate normalized-identity warnings"
-    - "65-15 truth 1: Every decal batch registration returns a unique positive batch id; registration, pending cancels, cancel and finish are scoped to that id — WR-18 closed by 437932ee7 (pending is now path -> set of batch ids; every live batch's pending cancel is preserved)"
+    - "UAT gap G-65-4 / plan 65-16: all 5 truths verified — no-opacity Quixel packs parse and convert end-to-end as opaque (alpha 255 at every pixel of the six maps + Diffuse thumbnail, full-pixel Height displacement normalization, present-but-broken opacity still fails closed before any write), and Phase 65 D-03 is superseded in 65-CONTEXT.md"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Open the Photo Reference picker, pick a PNG and separately an RGBA PNG/JPEG, confirm; also close the picker while a pending image import is still running, then reopen it"
-    expected: "Tile imports into the project image library and becomes the placed reference with alpha honored; Confirm emits exactly one id; a second pick replaces the first; tap clears; after the close-during-import test, the reopened picker listing and status are not clobbered by the stale import (WR-16 still allows the stale write)"
-    why_human: "Visual placement, alpha appearance and live picker flow cannot be verified programmatically"
-  - test: "Pick a Quixel pack JSON in the reference dialog, observe conversion progress, wait for the Diffuse tile to appear and auto-select, then Confirm"
-    expected: "A styled inline progressbar (track, accent fill, percent text) is visible during conversion and progresses through the milestones (15/18/90/95/98); after success the Diffuse tile is auto-selected and one Confirm sets the reference source"
-    why_human: "Visual progressbar appearance and live picker flow cannot be verified programmatically (CSS presence and auto-select are verified in code and tests)"
-  - test: "Start a single-pack and a multi-pack decal conversion and press Cancel while it runs; press Cancel during the short window before the converting state appears; re-import the same pack right after cancelling a still-running conversion and cancel the retry; run two overlapping cancelled imports of the same pack and cancel both before either conversion starts"
-    expected: "Picker returns to idle with no refresh, auto-select or error status; conversion stops; queued packs do not convert; picker is never stuck importing or converting. Fixed: cancel during the registration await (WR-10), failed request dispatch releases the batch (WR-11), cancel after the post-finalize checkpoint is honored, batch ids isolate overlapping retries (CR-08), the watchdog cancels server work (WR-12), cancel for a queued path active under another batch records pending (WR-14), and two live batches cancelling the same queued path keep both pending owners so each queued conversion starts cancelled with no outputs written and originals unmoved (WR-18)"
-    why_human: "Real-time cancellation, queue drain and timing windows cannot be checked with grep"
-  - test: "Convert a real high-resolution pack whose lossless encode stages take longer than 60 s (8K)"
-    expected: "No 15 s timeout (CR-03); progress at 15/18/90/95/98 during the long encodes resets the 60 s watchdog so a healthy conversion completes; if the watchdog fires, the picker shows 'Decal conversion timed out' and the Rust conversion is cancelled with no outputs or originals moved"
-    why_human: "Timing depends on real hardware and pack size"
-  - test: "Save the project, reopen it, remove one converted decal Diffuse file on disk, then reopen again"
-    expected: "The reopened doc shows the reference from the manifest by absolute path; the missing file shows the existing missing state with no crash and no fallback path"
-    why_human: "Reopen and missing-state presentation are visual"
-  - test: "Re-convert a pack with pre-existing outputs and cancel after finalize, mid-move and after the last move; convert a pack whose sources share a case-folded basename; simulate a failed copy fallback; attempt two overlapping conversions of the same pack via a symlinked or dot-segment path spelling; try two distinct pack folders that differ only by letter case on a case-sensitive APFS volume"
-    expected: "Pre-existing converted outputs are restored byte-for-byte and originals are never overwritten or deleted (CR-04/CR-05/WR-06/WR-07/CR-07/CR-08 closed for identical normalized folder keys); duplicate case-folded basenames are rejected up front; a failed copy leaves no partial file; dot-segment/symlink spellings resolve to one identity (WR-13 closed). Known pending edge cases: WR-15 (case-differing folders on a case-sensitive APFS volume collapse to one key) and WR-17 (dot-segment/symlink JSON path stores canonical folder_path but raw-spelled maps.*.path/thumbnail_path)"
-    why_human: "Destructive filesystem edge cases and timing cannot be exercised without a live run"
-  - test: "Navigate the reference picker with the keyboard only; close it and check focus restoration"
-    expected: "Tiles are focusable and selectable with Enter/Space; initial focus lands on a control in the picker; focus returns to the dialog opener"
-    why_human: "Visual and keyboard behavior; the UI-review BLOCKER pre-dates Phase 65"
+gaps:
+  - truth: "Converted maps and thumbnail are always written inside the pack folder; an untrusted pack JSON cannot steer an output path outside it (65-01 D-10 prohibition; fail-closed untrusted-input contract)"
+    status: failed
+    reason: "CR-09: output_prefix falls back to unvalidated pack.id/resolution when the basecolor URI stem strips to empty (e.g. uri _basecolor.png); pack_folder.join(prefix) then escapes the pack folder on absolute or ..-containing ids and can write or overwrite files outside the pack folder (65-REVIEW.md CR-09; code trace + rustc Path::join probe)"
+    artifacts:
+      - path: "app/src-tauri/src/services/decal_conversion.rs"
+        issue: "parse_pack accepts any non-empty id (:171-174) and resolution_label any non-empty value (:126-139); output_prefix fallback formats {id}_{resolution} or id (:308-322) into pack_folder.join at :1281, :1309, :1346, :1386-1391, :1424; stage_output/finalize_staged write and overwrite at dest.parent() (:528-571, :600-670)"
+    missing:
+      - "Validate output prefix components (reject empty, '.', '..', path separators, NUL, ':', and leading '.' on the stripped stem, id and resolution) and make output_prefix return Result<String, String>, propagating before any staging write"
+      - "Enforce destination containment (dest.parent() == pack_folder) before stage_output and for the persisted map_path/thumbnail_path values"
+      - "Add a regression test: a crafted pack with basecolor uri _basecolor.png and an absolute or ..-escaping id/resolution fails closed with a named error, writes zero files and leaves originals unmoved"
 ---
 
 # Phase 65: Reference Source Import & Megascans Decal Conversion Verification Report
 
 **Phase Goal:** The reference source becomes a real project asset: picking a PNG or JPEG through the existing single-select picker view makes it the placed image (alpha honored when RGBA), and importing a Quixel Megascans decal pack converts it into its Specular/Glossiness PBR set (Diffuse/basecolor, Specular, Gloss, Opacity/alpha, AO, Normal, plus one `_Height` asset from bump and displacement when present, single fallback otherwise) as library assets referenced by path — deterministic, pure, re-runnable, recording the JSON `colorSpace` per map with linearisation on use, and honoring the OpenGL (green-up) normal convention.
-**Verified:** 2026-12-15T18:14:13Z
-**Status:** human_needed
-**Re-verification:** Yes — after the WR-18 gap-closure commit 437932ee7
+**Verified:** 2026-12-16T10:43:41Z
+**Status:** gaps_found
+**Re-verification:** Yes — after UAT gap G-65-4 gap-closure plan 65-16 (commits 7e177a333, c1fec188f, fce7b032e) and flat-root selection fix f63e7f79a; phase review updated at HEAD 530ebfee4 (CR-09)
 
 ## Goal Achievement
 
 ### Observable Truths
 
-Roadmap success criteria (contract) plus PLAN frontmatter truths. Prefix `R-` = ROADMAP SC; `Txx.y` = plan truth. The 49-truth baseline is unchanged; the gap-closure plan contracts (65-08/09/10 and 65-11/12/13/14 verified previously and regression-checked this round; 65-15 re-verified this round) are listed separately below.
+Roadmap success criteria (contract) plus PLAN frontmatter truths. Prefix `R-` = ROADMAP SC; `Txx.y` = plan truth. The 49-truth baseline is unchanged; re-checked this round against HEAD after `f63e7f79a` and 65-16 (only `app/src-tauri/src/services/decal_conversion.rs` changed since the previous verification — `git diff --name-only 437932ee7..HEAD -- . ':!.planning'`). Line references below are to the current file.
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| R-SC1 | Picking a PNG or JPEG image through the existing single-select picker view imports it into the project image library and shows it as the placed reference image, honoring alpha when RGBA; Confirm emits exactly one id, and after a decal conversion the Diffuse tile is auto-selected | ✓ VERIFIED | PNG/JPEG path, single-select, Confirm one id and RGBA alpha verified (T03.1, T03.2, T03.7, T03.8, T04.2, T06.1, T06.2). Picker auto-selects the first decal id (`BackgroundAssetPickerView.tsx:341-343`); picker/Studio tests pass. WR-18 closed (T02.5/T03.4 now verified); caveat WR-16 |
-| R-SC2 | Importing a Quixel Megascans decal pack converts it on import into its PBR set — Diffuse (basecolor), Specular, Gloss, Opacity (alpha), AO, Normal — referenced by path, each map recording the JSON colorSpace (linearised on use), normal OpenGL green-up, one _Height from BOTH bump and displacement (single fallback) | ✓ VERIFIED | `decal_conversion.rs` stages Diffuse/Specular/Gloss/AO/Normal/Height as RGBA lossless WebP with A=opacity luma, per-map color_space recorded verbatim, normal stored verbatim green-up never flipped/rescaled; Height = equal-weight clamped mean of signed bump (2b−1) and displacement (0.306+7.0359b), recentred, single-map fallback; Rust tests pass (81 `decal_conversion`-filtered tests). Caveat WR-17 |
+| R-SC1 | Picking a PNG or JPEG image through the existing single-select picker view imports it into the project image library and shows it as the placed reference image, honoring alpha when RGBA; Confirm emits exactly one id, and after a decal conversion the Diffuse tile is auto-selected | ✓ VERIFIED | PNG/JPEG path, single-select, Confirm one id and RGBA alpha verified (T03.1, T03.2, T03.7, T03.8, T04.2, T06.1, T06.2); picker auto-selects the first decal id; picker/Studio tests pass; caveat WR-16 |
+| R-SC2 | Importing a Quixel Megascans decal pack converts it on import into its PBR set — Diffuse (basecolor), Specular, Gloss, Opacity (alpha), AO, Normal — referenced by path, each map recording the JSON colorSpace (linearised on use), normal OpenGL green-up, one _Height from BOTH bump and displacement (single fallback) | ✓ VERIFIED | `decal_conversion.rs` stages Diffuse/Specular/Gloss/AO/Normal/Height as RGBA lossless WebP; per-map color_space recorded verbatim; normal stored verbatim green-up never flipped/rescaled; Height = equal-weight clamped mean of signed bump (2b−1) and displacement (0.306+7.0359b), recentred, single-map fallback; opacity alpha is opacity luma when present, constant 255 when absent (G-65-4 supersedes D-03); 85 `decal_conversion`-filtered Rust tests pass; caveat WR-17 |
 | R-SC3 | Conversion is deterministic, pure and re-runnable: same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged | ✓ VERIFIED | `two_conversions_of_identical_pack_bytes_are_byte_identical`, `second_call_with_existing_decal_set_is_a_noop_and_emits_100`, `reconverts_when_any_of_the_seven_outputs_is_missing`; bridge matches existing decal_set through `decalFolderMatchKey`; `addDecalSet` idempotent by id |
-| R-SC4 | The source remains a library reference by absolute path (never copied into `.mce`), image bytes never enter a script, missing asset shows the existing missing state | ✓ VERIFIED | `buildMceProject` emits `decal_sets` with absolute paths byte-equal; no bytes in manifest; fail-closed reader; `resolveReferenceSourceAssetUrls` + `hydrateReferenceSourceImagesFromLibrary` missing-state tests. Note WR-04 (Windows paths; app is macOS-only) |
-| T01.1 | Converted decal_set shape: id, name, absolute folder_path/thumbnail_path, width/height, six maps entries with per-map color_space (height from bump else displacement) | ✓ VERIFIED | `parse_pack` + `convert_pack_with_cancel` build `MceDecalSet` (`services/decal_conversion.rs:1285-1320`) |
-| T01.2 | Diffuse RGBA: RGB = decoded basecolor verbatim, A = opacity luma byte, straight alpha, source resolution, lossless WebP + `_Diffuse_thumb.webp` | ✓ VERIFIED | basecolor/opacity stage; `webp_round_trip_matches_encoder_input_for_all_seven_outputs`; thumbnails at 256 max side |
+| R-SC4 | The source remains a library reference by absolute path (never copied into `.mce`), image bytes never enter a script, missing asset shows the existing missing state | ✓ VERIFIED | `buildMceProject` emits `decal_sets` with absolute paths byte-equal; no bytes in manifest; fail-closed reader; `resolveReferenceSourceAssetUrls` + `hydrateReferenceSourceImagesFromLibrary` missing-state tests; caveat WR-04 (Windows paths; app is macOS-only) |
+| T01.1 | Converted decal_set shape: id, name, absolute folder_path/thumbnail_path, width/height, six maps entries with per-map color_space (height from bump else displacement) | ✓ VERIFIED | `parse_pack` + `convert_pack_with_cancel` build `MceDecalSet` (`services/decal_conversion.rs:1373-1426`); 65-16 left MceDecalSet unchanged |
+| T01.2 | Diffuse RGBA: RGB = decoded basecolor verbatim, A = opacity luma byte, straight alpha, source resolution, lossless WebP + `_Diffuse_thumb.webp` | ✓ VERIFIED | Diffuse loop (`:1260-1272`): luma alpha when opacity present, alpha 255 when absent (G-65-4); `webp_round_trip_matches_encoder_input_for_all_seven_outputs`; thumbnails at 256 max side |
 | T01.3 | `convertDecalPack` invokes registered `convert_decal_pack` through safeInvoke with camelCase args; ok false + error on rejection | ✓ VERIFIED | `app/src/lib/decalConversion.ts:49-59` (sends `batchId: batchId ?? null`) + tests; registered in `lib.rs:964` |
-| T01.4 | tier_N uri resolves to flat pack-folder sibling matched by basename (contentLength checked) | ✓ VERIFIED | `resolve_map_path` (`services/decal_conversion.rs:273`); `tier_uris_move_flat_root_jpg_files_into_original_quixel_files` |
-| T01.5 | Malformed/incomplete pack fails closed with named error naming role or path, writes nothing | ✓ VERIFIED | `parse_pack`/`validate_uri` reject missing roles, unreadable maps, dot-dot/absolute uris; tests |
+| T01.4 | tier_N uri resolves to flat pack-folder sibling matched by basename (contentLength checked) | ✓ VERIFIED | `resolve_map_path` (`services/decal_conversion.rs:324-361`); `select_candidate`/`flat_root_matches` (`:262-287`) picks the flat-root entry among tier/format variants deterministically; `tier_uris_move_flat_root_jpg_files_into_original_quixel_files`, `selects_the_flat_root_entry_among_all_tier_and_format_variants` pass |
+| T01.5 | Malformed/incomplete pack (bad JSON, missing required role, missing map file, uri escaping the pack folder) fails closed with a named error naming role or path and writes nothing (D-03) | ✓ VERIFIED | `parse_pack`/`validate_uri` reject missing roles, unreadable maps, dot-dot/absolute uris; tests; note: a separate vector from the untrusted `id`/`resolution` fallback is recorded as the failed D-10 confinement truth below (CR-09) |
 | T01.6 | Converted webp maps/thumb resolve through asset URL path (image/webp served) and renderer invokes converter through registered handler | ✓ VERIFIED | efxasset protocol webp MIME; `lib.rs:964-970` registers all seven decal commands |
 | T01.7 | Decal set record round-trips TS ↔ Rust manifest models snake_case, no field dropped | ✓ VERIFIED | `mceFieldContract.test.ts` pins; `projectStore` tests; Rust `decal_sets` round-trip tests |
 | T01.8 | Re-pick same pack JSON with existing decal_set for same folder keeps same decal id and writes no files | ✓ VERIFIED | `second_call_with_existing_decal_set_is_a_noop_and_emits_100`; `repick_with_dot_segment_existing_folder_path_skips_conversion`; caveat WR-15 |
-| T02.1 | All six converted maps exist as RGBA lossless WebP at source resolution, RGB verbatim, A = opacity luma, straight alpha, RGB kept under alpha 0 | ✓ VERIFIED | `decal_conversion.rs` per-map stage; round-trip tests |
-| T02.2 | Height formula: signed bump 2*(byte/255)−1, displacement 0.306+7.0359*(byte/255), recentred on opaque mean / max deviation, equal-weight clamped mean, single fallback, neither = named error | ✓ VERIFIED | Constants `BUMP_SIGNED_OFFSET 1.0`, `DISPLACEMENT_TRUE_OFFSET 0.306`, `DISPLACEMENT_TRUE_GAIN 7.0359`, `HEIGHT_MIX_WEIGHT 0.5` (`services/decal_conversion.rs:45-54`); `build_height_rgba` (`:955`) |
+| T02.1 | All six converted maps exist as RGBA lossless WebP at source resolution, RGB verbatim, A = opacity luma, straight alpha, RGB kept under alpha 0 | ✓ VERIFIED | `build_map_rgba` (`:988-1015`) Some zip luma / None alpha 255 (G-65-4); `stage_named_map` (`:949-963`); round-trip tests |
+| T02.2 | Height formula: signed bump 2*(byte/255)−1, displacement 0.306+7.0359*(byte/255), recentred on opaque mean / max deviation, equal-weight clamped mean, single fallback, neither = named error | ✓ VERIFIED | Constants `BUMP_SIGNED_OFFSET 1.0`, `DISPLACEMENT_TRUE_OFFSET 0.306`, `DISPLACEMENT_TRUE_GAIN 7.0359`, `HEIGHT_MIX_WEIGHT 0.5`; `build_height_rgba` (`:1016-1125`); normalization uses opaque pixels when opacity present, all pixels when absent (G-65-4) |
 | T02.3 | Each map records JSON color_space verbatim, pixels untransformed; Normal stored verbatim OpenGL green-up, never flipped or rescaled | ✓ VERIFIED | No pixel transform in converter; normal stage copies bytes verbatim; color_space from JSON rows |
-| T02.4 | Deterministic: same pack bytes twice → byte-identical output for all seven files; re-pick with matching decal_set and all seven present → converted false, zero writes/moves | ✓ VERIFIED | `two_conversions_of_identical_pack_bytes_are_byte_identical`; `second_call_with_existing_decal_set_is_a_noop_and_emits_100` |
-| T02.5 | A failure or cancel leaves zero new or partial files and leaves every original in place; success moves JSON and maps into original_quixel_files | ✓ VERIFIED | WR-14 closed by 3758add80; WR-18 closed by 437932ee7: `pending` is `HashMap<String, HashSet<u64>>` (`commands/decal_conversion.rs:19`), `request_cancel` inserts the calling batch id without overwriting other live owners (`:118-122`), `begin_conversion` consumes only the calling batch's owner and returns `Ok(None)` when present (`:53-66`), `finish_batch` removes only its own owners (`:129-135`); regression test `cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` (`:605-635`) and cancel boundary tests pass. IN-06..IN-13 informational |
-| T02.6 | Originals source list uses resolved map paths: tier_N uris move flat-root files into original_quixel_files | ✓ VERIFIED | `tier_uris_move_flat_root_jpg_files_into_original_quixel_files`; `original_quixel_files` folder resolution |
-| T02.7 | Progress events keyed by jsonPath with monotonic integer percent; cancel_decal_conversion halts at next stage boundary with named cancellation error | ✓ VERIFIED | `DecalConversionProgress` camelCase; ladder 0, 10, 15, 18, 20, 35, 50, 65, 80, 90, 95, 98, 100 (`progress_callback_sees_monotonic_ladder_ending_at_100`); `cancel_from_progress_callback_after_first_stage...`. Cross-batch cancel ownership verified via per-batch pending owner sets (WR-18 closed) |
+| T02.4 | Deterministic: same pack bytes twice → byte-identical output for all seven files; re-pick with matching decal_set and all seven present → converted false, zero writes/moves | ✓ VERIFIED | `two_conversions_of_identical_pack_bytes_are_byte_identical`; `second_call_with_existing_decal_set_is_a_noop_and_emits_100`; candidate selection deterministic (`select_candidate` sorts tier then uri) |
+| T02.5 | A failure or cancel leaves zero new or partial files and leaves every original in place; success moves JSON and maps into original_quixel_files | ✓ VERIFIED | WR-14 closed by 3758add80; WR-18 closed by 437932ee7: per-path per-batch pending owner set; regression test `cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` and cancel boundary tests pass; IN-06..IN-13 informational |
+| T02.6 | Originals source list uses resolved map paths: tier_N uris move flat-root files into original_quixel_files | ✓ VERIFIED | `tier_uris_move_flat_root_jpg_files_into_original_quixel_files`; `original_quixel_files` folder resolution; 65-16 omits opacity from the source list only when absent (only referenced maps move) |
+| T02.7 | Progress events keyed by jsonPath with monotonic integer percent; cancel_decal_conversion halts at next stage boundary with named cancellation error | ✓ VERIFIED | `DecalConversionProgress` camelCase; ladder 0, 10, 15, 18, 20, 35, 50, 65, 80, 90, 95, 98, 100 (`progress_callback_sees_monotonic_ladder_ending_at_100`); cross-batch cancel ownership verified via per-batch pending owner sets |
 | T02.8 | Every output decodes in Apple ImageIO (sips success + dimensions), including a uniform single-colour map | ✓ VERIFIED | `apple_imageio_sips_accepts_all_seven_outputs_including_uniform_map` passes; deviation ledger WINDOWS.md #138 |
-| T03.1 | Reference picker single-select across images and decal refs: second pick replaces, tap clears, Confirm disabled at 0, buildConfirmedReferenceIds emits at most one id | ✓ VERIFIED | `BackgroundAssetPickerView.tsx` selection handlers + passing r/h/c picker tests; `PhysicsPaintStudio.test.ts` Confirm tests |
+| T03.1 | Reference picker single-select across images and decal refs: second pick replaces, tap clears, Confirm disabled at 0, buildConfirmedReferenceIds emits at most one id | ✓ VERIFIED | `BackgroundAssetPickerView.tsx` selection handlers + passing picker tests; `PhysicsPaintStudio.test.ts` Confirm tests |
 | T03.2 | PNG/JPEG in reference picker travels unchanged through importFiles to the existing import/hydrate byte path, never converter; RGBA alpha honored | ✓ VERIFIED | Reference branch routes non-JSON to `importFiles`; Studio maps to `requestImageImport` kind image; tests |
 | T03.3 | During decal conversion the picker shows an inline progressbar (role progressbar, aria-valuenow percent) while visible, driven only by active json paths, non-decreasing | ✓ VERIFIED | Four CSS rules at `physicsPaintStudio.css:10192-10217`; view keeps role=progressbar/aria-valuenow/percent width; picker tests pass |
-| T03.4 | Cancel during conversion calls cancelDecalImport for the active paths, keeps picker open at idle, unsubscribes, ignores cancelled outcome; after success Diffuse auto-selected and one Confirm sets reference source | ✓ VERIFIED | WR-18 closed by 437932ee7 (per-batch pending owner set; two live batches cancelling the same queued path both start cancelled); picker cancel flow tests c11..c18 pass; 533 picker+Studio tests pass. Caveat WR-16: post-import/refresh awaits lack the attempt/open guard |
+| T03.4 | Cancel during conversion calls cancelDecalImport for the active paths, keeps picker open at idle, unsubscribes, ignores cancelled outcome; after success Diffuse auto-selected and one Confirm sets reference source | ✓ VERIFIED | WR-18 closed by 437932ee7; picker cancel flow tests c11..c18 pass; 533 picker+Studio tests pass; caveat WR-16 |
 | T03.5 | Total-failure decal import throws joined errors → status error, selects nothing; partial multi-pack result auto-selects first decal id, returns idle | ✓ VERIFIED | `PhysicsPaintStudio.tsx:12280-12288`; picker tests for error and partial branch |
 | T03.6 | Reference gallery lists one Diffuse tile per pack (thumbnail/name from manifest ref through assetUrl); JSON only reference dialog routed kind reference; source facts filename via imageStore.getById | ✓ VERIFIED | `buildGalleryEntries`; `resolveFilename`; picker + Studio tests |
 | T03.7 | Existing saved multi-ref photoReference sequences still render; setPhotoReferenceSource accepts sequence refs; hydrate enumerates every sourceFrameRefs | ✓ VERIFIED | `physicPaintStore.test.ts` sequence tests |
@@ -169,169 +157,147 @@ Roadmap success criteria (contract) plus PLAN frontmatter truths. Prefix `R-` = 
 | T07.3 | readMceDecalSet/readMceDecalSets fail closed on any malformed input, Error message names label and offending key or path | ✓ VERIFIED | `mceDecalSets.ts` + 32 tests |
 | T07.4 | mceFieldContract.test.ts pins decal_sets and the four Mce* types in both languages without changing ALLOWED_ONE_LANGUAGE | ✓ VERIFIED | `mceFieldContract.test.ts` passes |
 
-**Score:** 49/49 baseline truths verified (0 present, behavior-unverified); 0 failed.
+**Baseline truths:** 49/49 verified (0 present, behavior-unverified; 0 failed).
 
-### Gap-Closure Plan Contract (65-08, 65-09, 65-10)
-
-Regression-checked this round (only `commands/decal_conversion.rs` changed since prior verification; Rust `decal_conversion` filter 81 tests and targeted vitest 830 tests pass; `tsc --noEmit` and `cargo check` exit 0).
+### Failed Must-Have Truth (Blocker) — 65-01 D-10 Pack-Folder Confinement (CR-09)
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| G08-1 | A failure or cancel after outputs were finalized restores every pre-existing output byte-for-byte and removes only outputs this run created, leaving no temp or backup files and every original unmoved | ✓ VERIFIED | `complete_after_finalize_with` cancel checks (`services/decal_conversion.rs:828, 850`); `move_originals_with` (`:766, 792`); cancel boundary tests pass; caveat WR-15 |
-| G08-2 | A successful re-conversion replaces all seven outputs with the new bytes and deletes every backup it made, leaving no backup or temp files in the pack folder | ✓ VERIFIED | `commit_staged` retries a failed backup removal once (`:642-656`); tests pass |
-| G08-3 | The originals preflight rejects a duplicate destination basename among the sources to move before any staging write or move, with a named duplicate-original-basename error | ✓ VERIFIED | `preflight_originals_move` (`:705-747`); test passes; caveat IN-07 |
-| G08-4 | An existing file inside original_quixel_files still fails closed with the existing named collision error, and a source already inside original_quixel_files stays in place | ✓ VERIFIED | Preflight checks destination exists; skips inside sources; tests pass |
-| G08-5 | move_file refuses to overwrite an existing destination with a named error, and the move rollback restores every already-moved original without ever deleting a pre-existing file | ✓ VERIFIED | `move_file` (`:678-704`); `copy_file_with_cleanup` (`:658-676`); tests pass |
-| G09-1 | A Studio re-render between the start of a reference decal conversion and Cancel leaves the active run reachable: cancel flags the run, unsubscribes, calls cancelDecalImport for the converted json paths, clears the selection, sets importing false, sets status idle and keeps the picker open | ✓ VERIFIED | `activeConversionRef`; cancel (`BackgroundAssetPickerView.tsx:210-240`); c11 test passes |
-| G09-2 | A cancelled conversion never refreshes the library or decal listing, never auto-selects a Diffuse tile and never shows an error status, including when cancel lands during the post-conversion refresh window or when the conversion resolves or rejects late | ✓ VERIFIED | `if (run.cancelled) return` after conversion (`:329`) and guarded refresh checks (`:333, 336, 339`); c12/c13 tests pass |
-| G09-3 | Cancel during conversion clears the importing flag immediately; starting a new import sets importing true again and the stale earlier import resolving later never clears the new import's importing flag | ✓ VERIFIED | `importAttemptRef` token; outer finally token-gated (`:368-370`); tests pass |
-| G09-4 | Cancel during the post-conversion refresh window does not re-issue cancelDecalImport, because the convert call already settled and a re-issued cancel would leave a stale pre-cancel in the Rust pending registry | ✓ VERIFIED | `run.conversionInFlight` set false in finally (`:326`); cancel gates on it (`:224`); tests pass |
-| G09-5 | The inline conversion progressbar has a visible track, accent fill and styled text defined in physicsPaintStudio.css, and the view wraps the fill in the track element while keeping role=progressbar, aria-valuenow and the percent width binding | ✓ VERIFIED | Four CSS rules at `physicsPaintStudio.css:10192-10217`; track wrapper + ARIA kept; tests pass |
-| G10-1 | A cancelled conversion outcome breaks the bridge importDecals loop: queued packs are not converted, the cancellation is not recorded as a per-file error, refs already converted are kept, and clearDecalConversionCancels is awaited for every requested path in finally, including on throw | ✓ VERIFIED (mechanism superseded) | Bridge breaks on `DECAL_CONVERSION_CANCELLED_ERROR` before `errors.push` (`physicPaintBridge.ts:2986`); Studio finally finishes the batch (`PhysicsPaintStudio.tsx:12289-12296`); tests pass |
-| G10-2 | cancel_decal_conversion flags an active conversion and records a pending cancel for a path not yet registered; convert_decal_pack consumes a pending cancel once and returns the named cancelled error before any conversion work; clear_decal_conversion_cancels removes only named pending entries and never clears an active flag | ✓ VERIFIED (mechanism superseded) | Legacy cancel flags active only; `cancel_decal_conversion_in_batch` records pending for registered paths; `begin_conversion` consumes the calling batch's owned pending once (`commands/decal_conversion.rs:53-66`); `clear_pending_cancels` orphan-only (`:137-145`); tests pass; WR-18 closed (per-path pending owner set `:19`) |
-| G10-3 | requestImageImport arms its 15 s timeout only for non-decal imports; a decal request resolves through its result event with no fixed deadline so a long conversion still returns and auto-selects the Diffuse tile | ✓ VERIFIED | `physicPaintBridge.ts:3242-3244` arms 15 000 ms only in non-decal branch; decal 60 000 ms progress watchdog (`:3197, 3220-3241`); timeout tests pass |
-| G10-4 | The cancelled error literal 'decal conversion cancelled' is identical in TS and Rust, pinned by a cross-language test that reads the Rust source, and the bridge compares the outcome error to the TS constant | ✓ VERIFIED | `services/decal_conversion.rs:863` and `decalConversion.ts:8`; cross-language pin test and `cancelled_error_constant_equals_the_shared_literal` pass; bridge compares at `:2986` |
+| D10-CONFINE | Converted maps and the thumbnail are always written inside the pack folder; an untrusted pack JSON cannot steer an output path outside it (65-01 D-10 prohibition "files live in the pack folder"; fail-closed untrusted-input contract) | ✗ FAILED | CR-09 (see below): `output_prefix` falls back to unvalidated `pack.id`/`resolution`; `pack_folder.join(prefix...)` escapes on absolute or `..`-containing ids; seven WebP outputs + thumbnail can be written/overwritten outside the pack folder |
 
-**Gap-closure truths (65-08..65-10):** 14/14 verified.
+**Details (code trace, `app/src-tauri/src/services/decal_conversion.rs` at HEAD):**
 
-### Gap-Closure Plan Contract (65-11, 65-12, 65-13, 65-14)
+- `parse_pack` accepts any non-empty `id` (`:171-174`: only `id.trim().is_empty()` rejected) and `resolution_label` accepts any non-empty string or number (`:126-139`).
+- `validate_uri` (`:141-159`) validates map URIs, but a basecolor row with `"uri": "_basecolor.png"` passes (relative, no ParentDir, non-empty final segment); `strip_basecolor_suffix` turns the stem `_basecolor` into `""`, so `output_prefix` (`:308-322`) falls back to `format!("{}_{}", pack.id, resolution)` or `pack.id.clone()` with no character validation.
+- The prefix is joined onto the pack folder at `:1281` (`output_file = |name| pack_folder.join(format!("{prefix}_{name}"))`), `:1309` (named maps), `:1346` (Height), `:1386-1391` (persisted `map_path` values) and `:1424` (`thumbnail_path`). `PathBuf::join` replaces the base when the joined part is absolute and resolves `..` lexically — a local rustc probe confirmed `pack.id = "/tmp/evil"` yields `/tmp/evil_4096x4096_Diffuse.webp` and `pack.id = "../../evil"` escapes the pack folder.
+- `stage_output` (`:528-571`) creates its temp in `dest.parent()` (now outside the pack folder); `finalize_staged` (`:600-670`) renames it into place and moves any pre-existing file at that path to a hidden `.bak` (deleted by `commit_staged`). A crafted pack JSON therefore writes seven WebP files plus a thumbnail outside the pack folder, can overwrite a matching user-writable file, and persists out-of-folder paths in the returned `MceDecalSet`.
+- This violates the 65-01 prohibition "Never write converted maps or the thumbnail into the project folder … files live in the pack folder (D-10)" and contradicts the 65-SECURITY T-65-01 assurance ("resolves only under the JSON parent … closed"). The updated phase review (`65-REVIEW.md`, reviewed 2026-12-16T10:34:36Z at HEAD `530ebfee4`) records it as **CR-09 (critical, open)**.
+- Convergence evidence gate (#3304): the flagged file `services/decal_conversion.rs` was git-modified since the previous `verified:` timestamp (commits `f63e7f79a`, `7e177a333`, `c1fec188f`), so the blocker is in-contract and blocks unconditionally; deterministic evidence exists (phase review + code trace + Rust `Path::join` probe). The `output_prefix` fallback code itself dates from 65-01 (`233071328`) and was surfaced now by the review.
 
-Regression-checked this round (unchanged code; tests pass).
+**Missing (fix scope):** reject unsafe `id`/`resolution`/prefix components (safe single path component: non-empty, not `.`/`..`, no `/ \ \0 :`, not leading `.`), make `output_prefix` return `Result<String, String>` and propagate with `?` before any staging write; assert `dest.parent() == Some(pack_folder)` for every staged and persisted output path; add a regression test with `_basecolor.png` + absolute/`..` id proving a named error, zero files written and originals unmoved.
+
+### Gap-Closure Plan Contract (65-16 — UAT gap G-65-4)
+
+Verified this round against HEAD (`7e177a333`, `c1fec188f`, `fce7b032e`).
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| 65-11.1 | A cancel arriving after the finalize loop restores every pre-existing output byte-for-byte, removes this run's new outputs and leaves no temp or backup files, and no original moves into original_quixel_files | ✓ VERIFIED | `complete_after_finalize_with` (`:828`) runs `cleanup_staged`; `cleanup_staged` (`:627-640`); test `cancel_after_finalize_restores_sentinel_outputs_and_leaves_originals_unmoved` passes |
-| 65-11.2 | A cancel arriving during the originals move restores every already-moved original and rolls back every finalized output; a cancel arriving after all originals moved but before commit_staged restores the originals and the outputs; commit_staged is the durable commit point after which cancel is no longer accepted and progress 100 is reported | ✓ VERIFIED | `move_originals_with` (`:766, 792`); `complete_after_finalize_with` (`:844, 850-857`); cancel boundary tests pass |
-| 65-11.3 | A failed copy fallback in move_file removes the partial destination it created so original_quixel_files never keeps a partial copy | ✓ VERIFIED | `copy_file_with_cleanup` (`:658-676`); test passes |
-| 65-11.4 | commit_staged retries a failed backup removal once and returns the backup paths it could not remove; the conversion logs each leftover backup without failing | ✓ VERIFIED | `commit_staged` (`:642-656`); test `commit_staged_returns_backups_it_could_not_remove` passes |
-| 65-11.5 | preflight_originals_move rejects duplicate destination basenames case-insensitively before any staging write or move with the named duplicate-original-basename error | ✓ VERIFIED | `:705-747`; test passes; caveat IN-07 |
-| 65-12.1 | A cancel request for a path that is neither active nor registered in the current batch records nothing, and clear_decal_conversion_cancels removes each named path from both the pending set and the registered batch set without touching active flags, so a late cancel after a batch ends cannot survive and silently cancel the next import | ✓ VERIFIED (mechanism superseded) | 65-15's batch-id-scoped `finish_decal_conversion_batch` superseded the literal clear-registration clause; `request_cancel` records nothing for unregistered/finished paths (`late_cancel_scoped_to_an_old_batch_never_cancels_a_new_batch_start`, `late_cancel_after_batch_finish_cannot_recreate_a_pending_cancel`, `request_cancel_for_an_unregistered_path_records_no_pending` pass); `finish_batch` removes only its own batch pending owners (`:129-135`); `clear_pending_cancels` orphan-only (`:137-145`); per-path pending owner set keeps every live batch's cancel (`:19`, `:118-122`; WR-18 closed) |
-| 65-12.2 | register_decal_conversion_batch registers the requested paths for the batch; the bridge awaits registerDecalConversionBatch before first convertDecalPack, fails closed on non-ok, and awaits clearDecalConversionCancels in finally without the dead catch | ✓ VERIFIED (mechanism superseded) | 65-15 moved registration to the picker/Studio: `register_decal_conversion_batch` returns the batch id (`commands/decal_conversion.rs:205-210`, `lib.rs:967`); Studio `beginDecalConversionBatch` (`PhysicsPaintStudio.tsx:12302-12306`); picker awaits it and finishes the late batch (`BackgroundAssetPickerView.tsx:285-291`); tests pass |
-| 65-12.3 | Overlapping conversions of the same pack are refused: begin_conversion returns a named error when the same JSON path is already active or when another active conversion owns the same pack folder; finish_conversion removes the active entry only when the flag pointer matches | ✓ VERIFIED | `begin_conversion` (`:39-92`); `finish_conversion` (`:94-103`); tests pass; caveat WR-15 |
-| 65-12.4 | The cancelled error literal stays decal conversion cancelled and the existing cancel and clear commands keep their argument and result shapes | ✓ VERIFIED | `CANCELLED_ERROR` in Rust and TS; `cancel_decal_conversion`/`clear_decal_conversion_cancels` shapes unchanged (`:216-221`, `:254-259`); tests pass; caveat IN-11 |
-| 65-13.1 | A decal import request has a progress-driven inactivity watchdog (60 000 ms) cleared and re-armed by validated requested-path progress; expiry resolves the failed effort 'Decal conversion timed out' | ✓ VERIFIED | `DECAL_IMPORT_PROGRESS_WATCHDOG_MS = 60_000` (`physicPaintBridge.ts:3197`); `armWatchdog` (`:3223-3235`); expiry sends batch-scoped cancel for every requested path before resolving (`:3228-3233`); tests pass |
-| 65-13.2 | Non-decal requests keep their fixed 15 000 ms timeout and message Image import request timed out; a decal watchdog does not reset on invalid payloads or out-of-request paths; timer/listeners released in finally | ✓ VERIFIED | Non-decal branch (`:3242-3244`); guards (`:3237-3238`); finally clears timeout/watchdog/listeners (`:3268-3273`); tests pass |
-| 65-13.3 | The main-realm result emitter wraps the Tauri emitTo in try/catch so a rejected emit never throws out of the request handler, and the window CustomEvent fallback still dispatches | ✓ VERIFIED | Result emitter try/catch (`:3282-3286`); child→main request `emitTo` guarded (`:3256-3266`); tests pass |
-| 65-14.1 | In the picker reference branch with json paths, the controller awaits ports.beginDecalConversionBatch with the json paths before converting/subscribing/importDecalPacks; a rejected registration falls into the outer catch and shows error status | ✓ VERIFIED | `BackgroundAssetPickerView.tsx:274-318`; tests (c14), (c15) pass |
-| 65-14.2 | While registration is pending the picker is not converting, converting is false and importDecalPacks has not been called; after resolution converting appears and importDecalPacks receives the json paths; tests without the port keep passing | ✓ VERIFIED | Optional port (`:95-97`); (c14) assertions; 533 picker+Studio tests pass; (c15) covers rejection |
-| 65-14.3 | PhysicsPaintStudio imports registerDecalConversionBatch and passes beginDecalConversionBatch in the referencePicker ports, awaiting registerDecalConversionBatch and throwing the result error when not ok | ✓ VERIFIED | `PhysicsPaintStudio.tsx:238, 12302-12306`; Studio wiring test passes |
+| P16-1 | A Quixel pack JSON with no opacity map row (real 72-row `xiembdz.json` shape) parses and converts end-to-end instead of failing with "decal pack: missing required map role opacity"; six converted RGBA WebP maps + Diffuse thumbnail produced; JSON plus every referenced map move into `original_quixel_files` | ✓ VERIFIED | `parse_pack` `let opacity = take("opacity");` (`:234`) with basecolor/specular/gloss/ao/normal still `require_role` (`:231-236`) and bump-or-displacement required (`:239-241`); `convert_pack_with_cancel` skips opacity path/originals source/decode when absent (`:1180-1183`, `:1216-1218`, `:1242-1255`); test `converts_pack_without_opacity_row_as_opaque` passes (fresh) |
+| P16-2 | With no opacity map, every converted map (Diffuse, Specular, Gloss, AO, Normal, Height) and the Diffuse thumbnail carry alpha 255 at every pixel; Diffuse RGB is the source basecolor bytes verbatim and the other map RGBs their decoded source bytes | ✓ VERIFIED | Diffuse None branch writes 255 (`:1268-1271`); `build_map_rgba` None branch writes 255 (`:998-1011`); `build_height_rgba` alpha None → 255 (`:1096-1099`); thumbnail built from the diffuse RGBA; `converts_pack_without_opacity_row_as_opaque` asserts alpha 255 at every pixel for all seven outputs, Diffuse RGB == basecolor bytes, named-map RGB == decoded source bytes |
+| P16-3 | When opacity is absent, the Height displacement normalization (mean and max deviation) is computed over all pixels; Height RGB follows the D-07 formula with an all-opaque mask and alpha 255 | ✓ VERIFIED | `build_height_rgba` opacity `None` branches iterate every pixel for mean and max deviation (`:1055-1105`); test `height_normalizes_displacement_over_all_pixels_when_opacity_absent` passes (fresh) |
+| P16-4 | Packs that include an opacity row are unchanged: resolved, decoded, dimension-checked and moved with the originals, its luma is the alpha channel; a present opacity row whose file is missing or dimension-mismatched still fails closed with a named error and zero new files | ✓ VERIFIED | Resolve/decode/dim-check only when `Some` (`:1180-1183`, `:1242-1255`), originals source includes it when `Some` (`:1216-1218`); tests `opacity_row_present_but_file_missing_still_fails_closed` (fresh, 1 passed), `rejects_opacity_dimension_mismatch_and_writes_nothing`, `keeps_basecolor_rgb_under_zero_opacity`, `height_with_both_maps_follows_the_documented_mix_formula`, `height_with_displacement_only_uses_normalized_displacement`, `webp_round_trip_matches_encoder_input_for_all_seven_outputs`, `writes_specular_gloss_ao_and_normal_with_opacity_alpha` all pass |
+| P16-5 | Phase 65 D-03 is superseded: strict required roles are basecolor, specular, gloss, ao, normal (five maps) plus at least one of bump or displacement; the opacity map is optional — absent means a constant 255 opaque mask (G-65-4) | ✓ VERIFIED | `65-CONTEXT.md` D-03 rewritten with the optional-opacity contract and the `G-65-4` / 2026-12-16 marker; the plan's verify grep exited 0; old strict-six wording gone |
 
-**Gap-closure truths (65-11..65-14):** 15/15 verified.
+**Plan 65-16 truths:** 5/5 verified.
 
-### Gap-Closure Plan Contract (65-15)
+### Changes Since Prior Verification (in-contract)
 
-Re-verified this round after commit 437932ee7 (WR-18 fix).
+- `f63e7f79a` (fix): real Quixel JSON carries every tier × format variant per role (8 rows), so `parse_pack` now groups rows per role and picks one deterministically via `select_candidate`/`flat_root_matches` (`services/decal_conversion.rs:262-287`, `tier_rank` `:98-111`) — flat-root file by basename + contentLength first, else a directly resolvable tier uri, else lowest tier. Test `selects_the_flat_root_entry_among_all_tier_and_format_variants` passes (fresh). This supersedes the earlier one-row-per-role/duplicate-rejection wording of the 65-01 task text and the 65-02 `PROJ-02.ordering` assumption ("a duplicate required role is rejected rather than first-wins") for real packs; no must-have truth pinned duplicate-role rejection, and T01.4/T02.4 (flat-root resolution, determinism) remain verified.
+- `7e177a333` (test RED), `c1fec188f` (fix GREEN), `fce7b032e` (docs): plan 65-16 optional opacity. `65-16-SUMMARY.md` claims match the code and fresh test results; D-03 verify grep exits 0.
+- Phase artifacts updated at HEAD: `65-REVIEW.md` (reviewed 2026-12-16T10:34:36Z at `530ebfee4`; 1 critical, 4 warning, 5 info; status `issues_found`), `65-REVIEW-DISPOSITION.md` (all 43 rows `open`, 7 unparsed, including CR-09 open), `65-SECURITY.md`, `65-VALIDATION.md`, `65-UAT.md` (7 tests: 6 pass, 1 issue G-65-4 → code-fixed by 65-16, live re-UAT pending).
 
-| # | Truth | Status | Evidence |
+### Gap-Closure Plan Contracts (65-08 .. 65-15) — Regression-Checked
+
+Only `app/src-tauri/src/services/decal_conversion.rs` changed in implementation since the prior verification (`git diff --name-only 437932ee7..HEAD -- . ':!.planning'`). The full Rust `decal_conversion` filter (85 passed, 0 failed), 22 command-registry tests, 5 targeted vitest files (830 passed, 1 skipped), `tsc --noEmit` exit 0 and `cargo check` exit 0 all pass. The 34 previously verified gap-closure truths remain verified; the 65-16 opacity edits preserve their code paths (verified by the same tests and by reading the changed diffs).
+
+| Plan | Truths | Status | Note |
 | --- | --- | --- | --- |
-| 65-15.1 | Every decal batch registration returns a unique positive batch id (first id 1, strictly increasing); registration, pending cancels, cancel and finish are scoped to that id so an old batch's finish never removes a new batch's registration and a late cancel from an old batch never cancels a new batch's conversion (CR-08, PROJ-02) | ✓ VERIFIED | Batch ids unique/increasing from 1 (`register_batch` `:30-37`); id-scoped finish (`finish_batch` `:129-135`); WR-14 closed — `request_cancel` (`:105-127`) returns only after flagging an owned active conversion and otherwise falls through to the `batches[id]` pending insertion (regression test `cancel_for_a_queued_batch_path_active_under_another_batch_records_pending` `:576-602` passes); WR-18 closed by 437932ee7 — per-path pending owner set (`pending: HashMap<String, HashSet<u64>>` `:19`), `request_cancel` inserts the calling batch id without overwriting other live owners (`:118-122`), `begin_conversion` consumes only the calling batch's owner and returns `Ok(None)` when present (`:53-66`), `finish_batch` removes only its own owners (`:129-135`); regression test `cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` (`:605-635`) passes |
-| 65-15.2 | Pack-folder exclusivity, existing-set lookup and MceDecalSet.folder_path use one normalized folder identity; bridge resolves via resolve_decal_pack_folder and compares with decalFolderMatchKey (WR-13) | ✓ VERIFIED | `normalize_pack_folder`/`folder_identity_key`/`pack_folder_key` (`services/decal_conversion.rs:344-392`); `active_folders` key (`commands/decal_conversion.rs:73-78, 88-90`); D-04 compare; stored `folder_path` (`:1288-1290`); bridge `resolveDecalPackFolder` (`physicPaintBridge.ts:2974`) + `decalFolderMatchKey` (`:3008-3023`); tests pass; caveats WR-15/WR-17 |
-| 65-15.3 | Progress milestones 15/18/90/95/98 and watchdog expiry sends a batch-scoped cancel for every requested path before resolving 'Decal conversion timed out' (WR-12) | ✓ VERIFIED | Progress calls (`services/decal_conversion.rs:1168, 1170, 1235, 1237, 1255`); ladder test passes; watchdog cancel loop (`physicPaintBridge.ts:3223-3235`); timeout tests pass |
-| 65-15.4 | requestImageImport catches a rejected emitTo('main') and returns a failed result, finishing the registered batch; Studio importDecalPacks finishes its batch in finally and logs non-ok finish (WR-11) | ✓ VERIFIED | `physicPaintBridge.ts:3256-3266`; Studio `try/finally` (`PhysicsPaintStudio.tsx:12280-12297`); tests pass; caveat IN-12 |
-| 65-15.5 | Cancel during beginDecalConversionBatch/openDialog awaits aborts the import; resolved registration after abort finishes the late batch and returns without creating a run; converting cancel passes the run's batch id (WR-10) | ✓ VERIFIED | Close branch (`BackgroundAssetPickerView.tsx:241-247`); guards (`:258, :286-291`); run `batchId` (`:298`); Studio ports (`:12302-12312`); tests (c16)/(c17)/(c18) pass; caveat WR-16 |
+| 65-08 | G08-1..G08-5 | ✓ VERIFIED (regression-checked) | rollback/backup/replace/duplicate-basename/move-refusal; caveat WR-15, IN-07 |
+| 65-09 | G09-1..G09-5 | ✓ VERIFIED (regression-checked) | picker cancel/progressbar/importing; caveat WR-16 |
+| 65-10 | G10-1..G10-4 | ✓ VERIFIED (regression-checked, mechanism superseded) | bridge cancel break, batch-scoped commands, 15 s non-decal timeout, shared cancelled literal |
+| 65-11 | 65-11.1..65-11.5 | ✓ VERIFIED (regression-checked) | post-finalize cancel, mid-move rollback, copy cleanup, backup removal retry, case-insensitive duplicate preflight |
+| 65-12 | 65-12.1..65-12.4 | ✓ VERIFIED (regression-checked, mechanism superseded) | late cancel scoping, batch registration, overlap refusal, literal/shapes |
+| 65-13 | 65-13.1..65-13.3 | ✓ VERIFIED (regression-checked) | 60 s progress watchdog, non-decal timeout, guarded emitTo |
+| 65-14 | 65-14.1..65-14.3 | ✓ VERIFIED (regression-checked) | picker awaits batch registration before converting; Studio port |
+| 65-15 | 65-15.1..65-15.5 | ✓ VERIFIED (regression-checked) | batch ids, normalized folder identity, progress milestones/watchdog cancel, emit rejection finishes batch, abort-during-registration guards |
 
-**Gap-closure truths (65-15):** 5/5 verified.
+**Gap-closure truths (65-08..65-15):** 34/34 verified.
 
 ### Deferred Items
 
-None. Phases 66-68 (reference placement/stamp, projection commit integrity, decal relief/paper grain) do not cover the remaining open warnings (WR-15/WR-16/WR-17, WR-19, IN-10/11/12/13); nothing was marked deferred.
+None. Phases 66-68 (reference placement/stamp, projection commit integrity, decal relief/paper grain) do not cover CR-09 or the remaining open warnings (WR-15/WR-16/WR-17/WR-20/WR-21, IN-04..IN-13); nothing was marked deferred.
 
 ### Advisory (New Scope, Unevidenced)
 
-None. Re-verification ran the convergence evidence gate (#3304): the prior blocking finding WR-18 is closed in commit 437932ee7 and the post-fix review `65-REVIEW.md` (reviewed 2026-12-15T18:01:05Z at head 437932ee7) reports zero critical findings and confirms the fix is correct and complete. The remaining Step 7 findings (WR-19, IN-13, IN-10, plus the carried-forward WR-15/16/17, IN-11/12) are non-blocking warnings/info on the same phase files; no carried-forward debt marker exists and nothing is recorded as advisory.
+None. Re-verification ran the convergence evidence gate (#3304). CR-09 is not advisory: it is code-confirmed with deterministic evidence (updated phase review CR-09 + code trace + local Rust `Path::join` probe) and its file was git-modified since the previous verification, so the gate treats it as in-contract and blocking. The remaining findings are non-blocking warnings/info.
 
 ### Required Artifacts
 
-The `verify artifacts` verb parses zero artifacts from the 15 plans because the frontmatter stores `artifacts` as bare strings rather than objects; artifacts were verified manually at Levels 1-4 (exists, substantive, wired, data flowing).
+The `verify artifacts` verb parses zero artifacts from the plans because the frontmatter stores `artifacts` as bare strings rather than objects (same as prior rounds); artifacts were verified manually at Levels 1-4 (exists, substantive, wired, data flowing).
 
 | Artifact | Expected | Status | Details |
 | -------- | -------- | ------ | ------- |
-| `app/src-tauri/src/services/decal_conversion.rs` | Rust decal conversion service | ✓ VERIFIED (caveats) | Substantive; wired; normalization + encode milestones; residual WR-15/WR-17, IN-06..IN-09 informational |
-| `app/src-tauri/src/commands/decal_conversion.rs` | Tauri commands + cancel registry | ✓ VERIFIED | 7 commands registered in `lib.rs:964-970`; per-path per-batch pending owner set (`:19`), consume-own-owner `begin_conversion` (`:53-66`), insert-only `request_cancel` (`:118-122`), owner-removing `finish_batch` (`:129-135`) — WR-18 closed in 437932ee7; regression test `:605-635`; 22 command-registry tests and 81 `decal_conversion`-filtered tests pass; IN-10 panic-leak info |
+| `app/src-tauri/src/services/decal_conversion.rs` | Rust decal conversion service | ✗ FAILED (blocker CR-09) | Exists, substantive, wired, data flowing; 65-16 optional opacity verified (5/5); but CR-09 lets untrusted `id`/`resolution` steer writes outside the pack folder (`:171-174`, `:308-322`, `:1281-1424`) — violates 65-01 D-10 prohibition |
+| `.planning/phases/65-.../65-CONTEXT.md` | D-03 decision text | ✓ VERIFIED | D-03 superseded 2026-12-16 by G-65-4 (optional opacity; 5 strict maps + bump-or-displacement; present-but-broken opacity fails closed); verify grep exits 0 |
+| `app/src-tauri/src/commands/decal_conversion.rs` | Tauri commands + cancel registry | ✓ VERIFIED | 7 commands registered in `lib.rs:964-970`; per-path per-batch pending owner set; 22 command-registry tests pass; unchanged by 65-16 |
 | `app/src-tauri/src/lib.rs` | Command registration | ✓ VERIFIED | Registers all seven decal commands (`:964-970`) |
-| `app/src-tauri/src/models/project.rs` | `decal_sets` serde field | ✓ VERIFIED | `default` + `skip_serializing_if` |
+| `app/src-tauri/src/models/project.rs` | `decal_sets` serde field | ✓ VERIFIED | unchanged by 65-16; `default` + `skip_serializing_if` |
 | `app/src-tauri/src/services/project_io.rs` | Manifest round-trip | ✓ VERIFIED | Round-trip tests pass |
 | `app/src-tauri/src/commands/project.rs`, mod files | Wiring | ✓ VERIFIED | Handler registered |
 | `app/src/types/project.ts` | Manifest wire types | ✓ VERIFIED | Mce* types |
 | `app/src/types/physicPaint.ts` | Result guards + request batchId | ✓ VERIFIED | `batchId?` guard; `isMceLibraryImageRef`, decalRefs guards; tests pass |
-| `app/src/lib/decalConversion.ts` | IPC seam | ✓ VERIFIED | `convertDecalPack` sends `batchId ?? null`; `registerDecalConversionBatch`, `cancelDecalConversionInBatch`, `finishDecalConversionBatch`, `resolveDecalPackFolder`; tests pass; IN-11 info |
+| `app/src/lib/decalConversion.ts` | IPC seam | ✓ VERIFIED | `convertDecalPack` sends `batchId ?? null`; batch register/cancel/finish + resolve folder helpers; IN-11 info |
 | `app/src/lib/mceDecalSets.ts` | Fail-closed reader | ✓ VERIFIED | Exact-key parser; relative path rejection |
 | `app/src/lib/physicPaintBridge.ts` | Import/library/cancel/registration/watchdog | ✓ VERIFIED (caveats) | `importDecals` folder resolution + batchId; decal progress watchdog; guarded `emitTo('main')`; residual WR-15, IN-12, WR-01/03/04 caveats |
 | `app/src/components/physic-paint/physicsPaintStudio.css` | Inline progressbar styles | ✓ VERIFIED | Four progress rules |
-| `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx` | Picker controller + progressbar + batch id + abort guards | ✓ VERIFIED (caveats) | `ConversionRun.batchId`; guards after openDialog and beginDecalConversionBatch; late batch finish; tests c11-c18 pass; caveats WR-16, WR-02 |
+| `app/src/components/physic-paint/view/BackgroundAssetPickerView.tsx` | Picker controller + progressbar + batch id + abort guards | ✓ VERIFIED (caveats) | `ConversionRun.batchId`; abort guards; late batch finish; tests c11-c18 pass; caveats WR-16, WR-02 |
 | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` | Studio wiring | ✓ VERIFIED | begin/finish/cancel ports; `importDecalPacks` try/finally; WR-01/WR-05/IN-12 caveats |
 | `app/src/stores/imageStore.ts` | Decal signals + refs | ✓ VERIFIED | decalSets, libraryDecalRefs, addDecalSet, loadFromMceDecalSets |
 | `app/src/stores/projectStore.ts` | Manifest emit/hydrate | ✓ VERIFIED | buildMceProject / hydrateFromMce |
-| `app/src/stores/physicPaintStore.ts` | Hydrate + resolver | ✓ VERIFIED | Resolver order + missing state (IN-01 duplicate URL note) |
+| `app/src/stores/physicPaintStore.ts` | Hydrate + resolver | ✓ VERIFIED | Resolver order + missing state (IN-01 note) |
 | `app/src/components/physic-paint/hooks/usePhysicsPaintLaunchIntegration.ts` | Launch load | ✓ VERIFIED | Loads decal refs after images; passes to both hydrations |
 | `app/src-tauri/tests/physic_paint_cache_publication.rs` | Cache publication test touch | ✓ VERIFIED | Existing harness extended |
 
 ### Key Link Verification
 
-The `verify key-links` verb returns zero verified because the plan frontmatter `key_links` lack a literal `pattern:` and cross the Rust↔TS seam (the verb does a literal substring check of `to` against the `from` source); wiring was verified manually by code tracing, consistent with prior rounds.
+The `verify key-links` verb returns 0/3 verified for 65-16 because the plan frontmatter `key_links` lack a literal `pattern:` and cross the Rust service ↔ command ↔ doc seams (the verb does a literal substring check of `to` against the `from` source); wiring was verified manually by code tracing, consistent with prior rounds. The 27 previously verified links remain WIRED (no TS/Rust IPC or consumer files changed since the prior verification except `services/decal_conversion.rs`, whose public signatures are unchanged).
 
 | From | To | Via | Status | Details |
 | ---- | -- | --- | ------ | ------- |
-| `lib/decalConversion.ts` | `commands/decal_conversion.rs` | safeInvoke `convert_decal_pack` with `batchId: batchId ?? null` | ✓ WIRED | Registered in `lib.rs:964`; tests pass |
-| `lib/decalConversion.ts` | `commands/decal_conversion.rs` | safeInvoke `register_decal_conversion_batch` returning `Result<number>` | ✓ WIRED | Registered `lib.rs:967`; tests pass |
-| `lib/decalConversion.ts` | `commands/decal_conversion.rs` | safeInvoke `cancel_decal_conversion_in_batch` and `finish_decal_conversion_batch` | ✓ WIRED | Registered `lib.rs:968-969`; picker/Studio wiring tests pass |
-| `lib/decalConversion.ts` | `commands/decal_conversion.rs` | safeInvoke `resolve_decal_pack_folder` | ✓ WIRED | Registered `lib.rs:970`; bridge importDecals uses it |
-| `lib/decalConversion.ts` | `commands/decal_conversion.rs` | legacy `cancel_decal_conversion` / `clear_decal_conversion_cancels` | ✓ WIRED (legacy) | Shapes unchanged; clear has no production caller (IN-11); IN-13 stale doc |
-| `commands/decal_conversion.rs` | `services/decal_conversion.rs` | `convert_pack_with_cancel` + `CANCELLED_ERROR` + `pack_folder_key` + `folder_identity_key` | ✓ WIRED | Service call + shared literal pin |
-| `commands/decal_conversion.rs` | `lib.rs` | generate_handler all seven decal commands | ✓ WIRED | Compiles; handler list updated (`:964-970`) |
-| `lib/decalConversion.ts` | Rust service | subscribe `decal-conversion-progress` | ✓ WIRED | Event payload validated; progress ladder tests pass |
-| `lib/physicPaintBridge.ts` | `PhysicsPaintStudio.tsx` → main realm | `requestImageImport(paths, 'decal', batchId)` → `importDecals(paths, batchId)` → `convertDecalPack(filePath, existing, batchId ?? null)` | ✓ WIRED | `:3249-3255`, `:2965-2999`; tests pass |
-| `lib/physicPaintBridge.ts` | `lib/decalConversion.ts` | guarded `emitTo('main')` catch awaits `finishDecalConversionBatch(batchId)` | ✓ WIRED | `:3256-3266`; test passes |
-| `lib/physicPaintBridge.ts` | `lib/decalConversion.ts` | watchdog expiry cancels every requested path before resolving timeout | ✓ WIRED | `:3223-3235`; tests pass |
-| `BackgroundAssetPickerView.tsx` | `PhysicsPaintStudio.tsx` | `beginDecalConversionBatch` awaited before converting/subscribing/importDecalPacks; late batch finish | ✓ WIRED | `:285-291`, Studio ports `:12302-12312`; tests c14-c18 pass |
-| `BackgroundAssetPickerView.tsx` | `PhysicsPaintStudio.tsx` | `importDecalPacks(jsonPaths, batchId)` → Studio try/finally finish | ✓ WIRED | `:318`, Studio `:12280-12297`; cancel passes batch id (`:229`) |
-| `PhysicsPaintStudio.tsx` | `lib/decalConversion.ts` | `referencePicker` begin/finish/cancel ports | ✓ WIRED | Import line `:238`; cancel port `:12332-12333` |
-| `PhysicsPaintStudio.tsx` | main realm | `requestImageImport(paths, 'decal', batchId)` → watchdog timeout error thrown | ✓ WIRED | `:12282-12284` |
-| `services/decal_conversion.rs` | `services/frame_codec.rs` | lossless WebP profile + trivial-payload retry | ✓ WIRED | `encode_lossless_webp` method 6 primary, method 1 retry |
-| `BackgroundAssetPickerView.tsx` | `physicsPaintStudio.css` | progress classes styled by four rules | ✓ WIRED | CSS rules verified |
-| `BackgroundAssetPickerView.tsx` | `lib/physicPaintBridge.ts` | importDecalPacks vs importFiles routing | ✓ WIRED | JSON → decal kind, image → importFiles |
-| `PhysicsPaintStudio.tsx` | `stores/physicPaintStore.ts` | handleConfirmReferencePicker decalRefs fallback | ✓ WIRED | decalRefs passed |
-| `usePhysicsPaintLaunchIntegration.ts` | `stores/imageStore.ts` | loadFromLibraryDecalRefs then both hydrations | ✓ WIRED | Load order tests pass |
-| `stores/physicPaintStore.ts` | `stores/imageStore.ts` | resolveReferenceSourceAssetUrls getById + fallback decalRefs | ✓ WIRED | IN-01 duplicate URL note |
-| `stores/projectStore.ts` | `stores/imageStore.ts` | buildMceProject / hydrateFromMce | ✓ WIRED | Tests pass |
-| `services/project_io.rs` | `models/project.rs` | serde round-trip `decal_sets` | ✓ WIRED | Tests pass |
-| `stores/imageStore.ts` | `lib/mceDecalSets.ts` | loadFromMceDecalSets → readMceDecalSets | ✓ WIRED | Fail closed |
-| `types/project.ts` | `models/project.rs` | mirror + mceFieldContract pins | ✓ WIRED | Test passes |
-| `types/physicPaint.ts` | `lib/physicPaintBridge.ts` | result shapes + decal port guards + request batchId guard | ✓ WIRED | Tests pass |
-| `lib/physicPaintBridge.ts` | `stores/imageStore.ts` | addDecalSet / toMceLibraryDecalRefs | ✓ WIRED | Tests pass |
+| `services/decal_conversion.rs` (`parse_pack`, `convert_pack_with_cancel`) | `commands/decal_conversion.rs` (`convert_decal_pack`) | `parse_pack` accepts a missing opacity row; `convert_pack_with_cancel` keeps its existing signature, so the command and IPC wire are unchanged | ✓ WIRED | Signatures unchanged; `convert_decal_pack` compiles and 22 command-registry tests pass |
+| `services/decal_conversion.rs` | `models/project.rs` (`MceDecalSet`/`MceDecalMaps`) | Six-map MceDecalSet contract unchanged; absent opacity bakes alpha 255 into the same six WebP outputs | ✓ WIRED | `git diff 437932ee7..HEAD` shows `models/project.rs` untouched; six-entry MceDecalSet built at `:1373-1426`; tests pass |
+| `65-CONTEXT.md` (D-03) | `services/decal_conversion.rs` | Superseded D-03 wording matches the optional-opacity contract in `parse_pack` / `convert_pack_with_cancel` | ✓ WIRED | D-03 text and code agree; verify grep exits 0 |
+| `lib/decalConversion.ts` | `commands/decal_conversion.rs` | safeInvoke `convert_decal_pack` / `register_decal_conversion_batch` / `cancel_decal_conversion_in_batch` / `finish_decal_conversion_batch` / `resolve_decal_pack_folder` / legacy cancel+clear | ✓ WIRED | Registered `lib.rs:964-970`; tests pass |
+| `commands/decal_conversion.rs` | `services/decal_conversion.rs` | `convert_pack_with_cancel` + `CANCELLED_ERROR` + folder identity | ✓ WIRED | Service call + shared literal pin |
+| `lib/physicPaintBridge.ts` | `lib/decalConversion.ts` / `PhysicsPaintStudio.tsx` | decal import, batch registration, watchdog cancel, emit-rejection finish, picker/Studio ports | ✓ WIRED | All prior links still wired; targeted vitest 830 passed |
+| `services/decal_conversion.rs` | `services/frame_codec.rs` | lossless WebP profile + trivial-payload retry | ✓ WIRED | Unchanged |
+| `types/project.ts` ↔ `models/project.rs`, `stores/*`, `lib/mceDecalSets.ts`, `BackgroundAssetPickerView.tsx` ↔ `physicsPaintStudio.css` | — | all prior phase key links (manifest round-trip, hydration, resolver, routing, CSS progress) | ✓ WIRED | unchanged files; tests pass |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data Variable | Source | Produces Real Data | Status |
 | -------- | ------------- | ------ | ------------------ | ------ |
 | Decal set result after conversion | `decal_set` from Rust service | File decode + WebP encode of pack maps | Yes | ✓ FLOWING |
+| No-opacity alpha channel | `opacity_image: Option<GrayImage>` = `None` when pack has no opacity row | Absent opacity row → constant 255 in Diffuse loop, `build_map_rgba`, `build_height_rgba` | Yes (255 constant by contract) | ✓ FLOWING |
+| Height displacement normalization (no opacity) | `displacement_normalization` | `None` opacity branch iterates all W*H pixels for mean/max deviation | Yes | ✓ FLOWING |
+| Output path prefix | `prefix` from `output_prefix` | Basecolor URI stem, else `pack.id` / `resolution` from pack JSON | Yes — but unvalidated attacker-controlled input | ✗ UNSAFE (CR-09): no containment check before `pack_folder.join` |
 | `imageStore.decalSets` / `libraryDecalRefs` | addDecalSet from bridge importDecals | Rust `MceDecalSet` | Yes | ✓ FLOWING |
 | Picker reference gallery | `buildGalleryEntries(decalRefs)` | manifest/library decal refs via assetUrl | Yes | ✓ FLOWING |
-| Batch registration | picker `beginDecalConversionBatch(jsonPaths)` → Studio → Rust `batches[batch_id]` | IPC through typed safeInvoke | Yes | ✓ FLOWING |
-| Batch id propagation | picker `run.batchId` → `importDecalPacks` → `requestImageImport` → main realm → bridge `convertDecalPack(..., batchId)` | End-to-end typed chain | Yes | ✓ FLOWING |
-| Progress percent | `decal-conversion-progress` events → `status.percent` → track/fill width | Rust emit + TS listener + encode milestones | Yes | ✓ FLOWING |
-| Cancel signal | `cancel()` → `cancelDecalImport(paths, batchId)` → `cancel_decal_conversion_in_batch` → `request_cancel` | UI event | Yes | ✓ FLOWING — flags the owned active conversion or records a batch-scoped pending owner; per-path owner set keeps every live batch's cancel (`:19`, `:105-127`); WR-18 closed in 437932ee7 |
-| Watchdog timeout cancel | watchdog expiry → `cancelDecalConversionInBatch(path, batchId)` for every requested path → `request_cancel` | Timer in requestImageImport | Yes | ✓ FLOWING |
-| Manifest `decal_sets` | `imageStore.toMceDecalSets()` → `buildMceProject` | store decal states | Yes | ✓ FLOWING |
-| Reopen hydration | `project.decal_sets` → `readMceDecalSets` → `loadFromMceDecalSets` | manifest JSON | Yes | ✓ FLOWING |
-| Reference source URL | `resolveReferenceSourceAssetUrls(ref)` | getById → fallback decalRefs → projectDir join | Yes (IN-01 duplicate URL) | ✓ FLOWING |
-| Stored map/thumbnail paths | `map_path` / `thumb_dest` from raw `pack_folder` | filesystem resolution | Yes (raw spelling) | ✓ FLOWING (WR-17 caveat) |
+| Batch registration / batch id propagation | `run.batchId` → `importDecalPacks` → `requestImageImport` → bridge `convertDecalPack` | End-to-end typed chain | Yes | ✓ FLOWING |
+| Progress percent / cancel signal / watchdog cancel | progress events, `cancelDecalImport`, watchdog | Rust emit + TS listener + encode milestones | Yes | ✓ FLOWING |
+| Manifest `decal_sets` / reopen hydration | `toMceDecalSets` → `buildMceProject`; `project.decal_sets` → `readMceDecalSets` → `loadFromMceDecalSets` | store/manifest JSON | Yes | ✓ FLOWING |
+| Reference source URL | `resolveReferenceSourceAssetUrls(ref)` | getById → fallback decalRefs → projectDir join | Yes (IN-01 note) | ✓ FLOWING |
+| Stored map/thumbnail paths | `map_path` / `thumb_dest` from raw `pack_folder` | filesystem resolution | Yes (raw spelling; and CR-09 escape when prefix malicious) | ⚠️ FLOWING (WR-17 caveat; CR-09 blocker) |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 | -------- | ------- | ------ | ------ |
-| WR-18 regression test | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` | 1 passed, 0 failed (287 filtered out, 0.01s) | ✓ PASS |
-| Command-registry tests (all 22) | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib commands::decal_conversion::tests` | 22 passed, 0 failed (266 filtered out) | ✓ PASS |
-| Rust decal converter + rollback + cancel boundary + batch registry + folder identity + progress ladder + sips + determinism | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib decal_conversion` | 81 passed, 0 failed (207 filtered out, 54.22s) | ✓ PASS |
-| Targeted vitest (decalConversion, physicPaintBridge, types/physicPaint, picker, Studio) | `cd app && pnpm exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts src/types/physicPaint.test.ts src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts` | 5 files; 830 passed, 1 skipped (831), 4.73s | ✓ PASS |
+| 65-16 no-opacity conversion | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib converts_pack_without_opacity_row_as_opaque` | 1 passed, 0 failed (291 filtered, 9.00s) | ✓ PASS |
+| 65-16 full-pixel displacement normalization | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib height_normalizes_displacement_over_all_pixels_when_opacity_absent` | 1 passed, 0 failed (291 filtered, 8.60s) | ✓ PASS |
+| 65-16 present-but-missing opacity fail-closed | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib opacity_row_present_but_file_missing_still_fails_closed` | 1 passed, 0 failed (291 filtered, 0.15s) | ✓ PASS |
+| f63e7f79a flat-root variant selection | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib selects_the_flat_root_entry_among_all_tier_and_format_variants` | 1 passed, 0 failed (291 filtered, 12.38s) | ✓ PASS |
+| Rust decal converter suite | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib decal_conversion` | 85 passed, 0 failed (207 filtered, 63.87s) | ✓ PASS |
+| Command-registry tests | `cargo test --manifest-path app/src-tauri/Cargo.toml --lib commands::decal_conversion::tests` | 22 passed, 0 failed | ✓ PASS |
+| Targeted vitest (decalConversion, physicPaintBridge, types/physicPaint, picker, Studio) | `cd app && pnpm exec vitest run src/lib/decalConversion.test.ts src/lib/physicPaintBridge.test.ts src/types/physicPaint.test.ts src/components/physic-paint/view/BackgroundAssetPickerView.test.ts src/components/physic-paint/PhysicsPaintStudio.test.ts` | 5 files; 830 passed, 1 skipped (831) | ✓ PASS |
 | Type check | `cd app && pnpm exec tsc --noEmit` | exit 0 | ✓ PASS |
 | Rust check | `cargo check --manifest-path app/src-tauri/Cargo.toml` | exit 0 | ✓ PASS |
-| Decision coverage gate | `node .claude/gsd-core/bin/gsd-tools.cjs check decision-coverage-verify <phaseDir> 65-CONTEXT.md` | exit 0; skipped false, blocking false, 17/17 honored, not_honored [] | ✓ PASS |
-| Diff scope since prior verification | `git diff --name-only 293ecf0a4..HEAD -- . ':!.planning'` | only `app/src-tauri/src/commands/decal_conversion.rs` | ✓ PASS |
-| Debt-marker scan on modified file | `grep -nE "TBD\|FIXME\|XXX\|TODO\|HACK\|PLACEHOLDER" app/src-tauri/src/commands/decal_conversion.rs` | none | ✓ PASS |
-| Disabled test / stub scan on modified file | `grep -nE "it\.skip\|describe\.skip\|test\.skip\|#\[ignore\]\|unimplemented!\|todo!" app/src-tauri/src/commands/decal_conversion.rs` | none | ✓ PASS |
-| Fingerprint | `node .claude/gsd-core/bin/gsd-tools.cjs verification fingerprint <phaseDir> <32 implementation files>` | exit 0; 62 covered files; covered_digest v4:sha256:86e850b4… | ✓ PASS |
+| Decision coverage gate | `node .claude/gsd-core/bin/gsd-tools.cjs check decision-coverage-verify .planning/phases/65-... .planning/phases/65-.../65-CONTEXT.md` | exit 0; skipped false, blocking false, 17/17 honored, not_honored [] | ✓ PASS |
+| D-03 supersession grep | plan 65-16 verify command (opacity map is optional + G-65-4 + no old strict-six sentence) | exit 0 | ✓ PASS |
+| Diff scope since prior verification | `git diff --name-only 437932ee7..HEAD -- . ':!.planning'` | only `app/src-tauri/src/services/decal_conversion.rs` | ✓ PASS |
+| Debt-marker scan on modified file | `grep -nE "TBD\|FIXME\|XXX\|TODO\|HACK\|PLACEHOLDER" app/src-tauri/src/services/decal_conversion.rs` | none | ✓ PASS |
+| Disabled test / stub scan on modified file | `grep -nE "it\.skip\|describe\.skip\|test\.skip\|#\[ignore\]\|unimplemented!\|todo!" app/src-tauri/src/services/decal_conversion.rs` | none | ✓ PASS |
+| Fingerprint | `node .claude/gsd-core/bin/gsd-tools.cjs query verification.fingerprint <phaseDir> --files=<32 implementation files>` | exit 0; 64 covered files (32 phase plan/summary + 32 implementation); `v4:sha256:a671a627…` | ✓ PASS |
 | Probe discovery | `find scripts -path '*/tests/probe-*.sh' -type f` | none | N/A |
 
 ### Probe Execution
@@ -342,55 +308,53 @@ None — no migration/tooling probe scripts are declared in the phase plans or p
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ----------- | ----------- | ------ | -------- |
-| PROJ-01 | 65-03, 65-06, 65-09, 65-10, 65-12, 65-13, 65-14, 65-15 | Pick/import PNG or JPEG as reference source through existing picker; placed image; alpha honored when RGBA | ✓ SATISFIED | T03.1, T03.2, T03.4, T03.7, T03.8, T04.2, T06.1, T06.2 verified (WR-18 closed; T03.4 now verified); routing never through converter; R-SC1 auto-select verified; WR-16 warning noted |
-| PROJ-02 | 65-01..65-15 | Quixel decal pack converted on import into PBR set (Diffuse, Specular, Gloss, Opacity, AO, Normal + Height), colorSpace per map, OpenGL green-up, deterministic/pure/re-runnable, library refs by path, never copied into .mce | ✓ SATISFIED | R-SC2, R-SC3 and T01/T02/T05/T06/T07 verified; the cancel/pending contract (T02.5, 65-15.1) is verified after WR-18 closure in 437932ee7; WR-15/WR-17 warnings noted |
+| PROJ-01 | 65-03, 65-06, 65-09, 65-10, 65-12, 65-13, 65-14, 65-15, 65-16 | Pick/import PNG or JPEG as reference source through existing picker; placed image; alpha honored when RGBA | ✓ SATISFIED | T03.1, T03.2, T03.4, T03.7, T03.8, T04.2, T06.1, T06.2 verified; routing never through converter; R-SC1 auto-select verified; WR-16 warning noted |
+| PROJ-02 | 65-01..65-16 | Quixel decal pack converted on import into PBR set (Diffuse, Specular, Gloss, Opacity/alpha, AO, Normal + Height), colorSpace per map, OpenGL green-up, deterministic/pure/re-runnable, library refs by path, never copied into .mce | ✗ BLOCKED (functional contract verified; blocker CR-09 open) | R-SC2, R-SC3 and T01/T02/T05/T06/T07 verified (85 decal_conversion tests pass; G-65-4/65-16 all 5 truths verified); however the 65-01 D-10 pack-folder confinement must-have is FAILED by CR-09 (untrusted `id`/`resolution` can write outputs outside the pack folder), so PROJ-02 cannot pass verification until CR-09 is fixed; WR-15/WR-17 warnings noted |
 | PROJ-11 | 65-01, 65-04, 65-05, 65-06, 65-07, 65-08, 65-11, 65-15 | Source stays library reference by absolute path; image bytes never in script; missing asset shows existing missing state | ✓ SATISFIED | R-SC4, T04.*, T06.5, T06.6 verified; manifest carries absolute paths only |
 
-**Orphaned requirements:** None. REQUIREMENTS.md maps only PROJ-01, PROJ-02, PROJ-11 to Phase 65; all three are claimed by PLAN `requirements:` frontmatter across 65-01..65-15.
+**Orphaned requirements:** None. REQUIREMENTS.md maps only PROJ-01, PROJ-02, PROJ-11 to Phase 65; all three are claimed by PLAN `requirements:` frontmatter across 65-01..65-16 (65-16 declares PROJ-01, PROJ-02).
 
 ### Decision Coverage
 
 Gate result: `skipped: false, blocking: false, total: 17, honored: 17, not_honored: []`.
 Handler message: "All trackable CONTEXT.md decisions are honored by shipped artifacts."
 
-Note: the gate checks decision coverage, not behavioral correctness; remaining open warnings (WR-15/WR-16/WR-17, WR-19, IN-10/11/12/13) are non-blocking.
+Note: D-03 was superseded in `65-CONTEXT.md` by G-65-4 and the gate still reports 17/17 honored (the superseded decision text matches the implemented optional-opacity contract). The gate checks decision coverage, not behavioral correctness; the CR-09 blocker is a must-have prohibition failure, not a decision-coverage miss.
 
 ### Test Quality Audit
 
 | Dimension | Result |
 | --------- | ------ |
-| Active tests | Rust `decal_conversion` filter 81 passed (includes the WR-18 regression test; 22 command-registry tests); vitest 5 phase test files 830 passed, 1 skipped |
+| Active tests | Rust `decal_conversion` filter 85 passed (22 command-registry tests; includes 65-16's 3 new tests and f63e7f79a's variant test); targeted vitest 5 files 830 passed, 1 skipped |
 | Skipped / todo added by phase | None added; pre-existing `it.skip` (1) at `physicPaintBridge.test.ts:4191` unrelated |
 | Circular tests | None found; tests exercise Rust service functions, bridge ports, stores and picker controllers |
-| Assertion level | Behavioral / value assertions (byte equality, sips dimensions, event payloads, selection state, error names, timer scheduling, id scoping) |
+| Assertion level | Behavioral / value assertions (byte equality, per-pixel alpha 255 assertions, sips dimensions, event payloads, selection state, error names, timer scheduling, id scoping) |
 | Flaky | None observed in the targeted runs |
-| Provenance | VALID for phase tests; one deviation ledger entry (WINDOWS.md #138) for the uniform-map sips payload floor |
-| Coverage gap | No test exercises case-sensitive-volume folder collisions (WR-15), close-during-post-import awaits (WR-16) or canonical map/thumbnail paths (WR-17); the two-live-batch cancel path is now covered by `cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` |
-| Verdict | PASS (with noted coverage gaps) |
+| Provenance | VALID for phase tests; one deviation ledger entry (WINDOWS.md #138) for the uniform-map sips payload floor; 65-16 TDD RED record `.gsd/tdd-evidence/65-16/task1-red.json` classified `RED_EVIDENCE_OK` (`target_test_failed`) — adapted JUnit from real cargo output because no cargo adapter exists |
+| Coverage gap | No test exercises an unsafe/escaping output prefix (CR-09) — the missing adversarial test is part of the fix scope; no test for case-sensitive-volume folder collisions (WR-15), close-during-post-import awaits (WR-16), canonical map/thumbnail paths (WR-17), or Windows root-/drive-relative URIs (WR-20) |
+| Verdict | PASS (with gaps; the suite is green on implemented behavior but does not cover the CR-09 escape vector) |
 
 ### Must-Not Prohibitions
 
-All prohibitions are verified. Re-checked this round after commit 437932ee7 (WR-18 fix): only `commands/decal_conversion.rs` changed since prior verification, and the full phase test suite passes.
-
 | Plan | Prohibition | Status | Evidence |
 | ---- | ----------- | ------ | -------- |
-| 65-01 | Never write converted maps/thumb into project folder or copy decal media into .mce | ✓ VERIFIED | Outputs written in pack folder; manifest absolute paths only |
+| 65-01 | Never write converted maps/thumb into project folder or copy decal media into .mce; files live in the pack folder (D-10) | ✗ FAILED | CR-09: `output_prefix` fallback uses unvalidated `id`/`resolution`; `pack_folder.join(prefix...)` can escape via absolute or `..` id (rustc probe confirmed); stage/finalize writes outside pack folder (`:1281-1424`, `:528-571`, `:600-670`) |
 | 65-01 | Never bake colour-space transform or rescale source in converted Diffuse/thumbnail | ✓ VERIFIED | Diffuse at source resolution RGB verbatim; thumbnail 256 max side preview per D-14 |
 | 65-01 | Never route PNG/JPEG through decal converter | ✓ VERIFIED | importDecals rejects non-.json; converter is JSON pack-only |
-| 65-01 | Never accept pack with missing required role, unreadable map, dot-dot uri | ✓ VERIFIED | parse_pack / validate_uri; tests |
+| 65-01 | Never accept pack with missing required role, unreadable map, dot-dot uri | ✓ VERIFIED | parse_pack / validate_uri; tests (note: WR-20 Windows root-/drive-relative URIs latent, macOS-only app) |
 | 65-01 | No new npm/pip/cargo dependency | ✓ VERIFIED | No manifest changes in phase diff |
-| 65-02 | Never leave a partial output, a moved original or a manifest record after a cancel or failure | ✓ VERIFIED | WR-14 closed by 3758add80 and WR-18 closed by 437932ee7 (per-path per-batch pending owner sets; `begin_conversion` consumes only the calling batch's owner; `finish_batch` removes only its own owners); regression test `cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` and cancel boundary tests pass; WR-15/WR-17 caveats |
-| 65-02 | Never silently substitute missing map / default required role | ✓ VERIFIED | parse_pack named errors; no defaults |
-| 65-02 | Never make conversion lossy, order-dependent, or depend on JSON row order | ✓ VERIFIED | Lossless WebP profile; byte-identical tests; fixed per-role output names |
+| 65-02 | Never leave a partial output, a moved original or a manifest record after a cancel or failure | ✓ VERIFIED | WR-14 closed by 3758add80; WR-18 closed by 437932ee7; regression test and cancel boundary tests pass; WR-15/WR-17 caveats |
+| 65-02 | Never silently substitute missing map / default required role | ✓ VERIFIED | parse_pack named errors; no defaults (opacity optionality is an explicit supersession of D-03 via G-65-4, not a silent substitution) |
+| 65-02 | Never make conversion lossy, order-dependent, or depend on JSON row order | ✓ VERIFIED | Lossless WebP profile; byte-identical tests; fixed per-role output names; deterministic candidate selection |
 | 65-02 | Never delete or modify originals beyond moving into original_quixel_files | ✓ VERIFIED | Duplicate basenames rejected at preflight, move_file refuses existing dst, rollback restores without deleting |
 | 65-02 | Never skip conversion when any of the seven files missing | ✓ VERIFIED | `reconverts_when_any_of_the_seven_outputs_is_missing` |
 | 65-02 | No new dependency | ✓ VERIFIED | manifests unchanged |
 | 65-03 | Never route PNG/JPEG through converter or send JSON to importFiles in reference | ✓ VERIFIED | `BackgroundAssetPickerView.tsx` routing + tests |
 | 65-03 | Never let Confirm emit more than one id | ✓ VERIFIED | `buildConfirmedReferenceIds` at most one; tests |
 | 65-03 | Never list companion maps as tiles or expose hidden map paths | ✓ VERIFIED | `buildGalleryEntries` one Diffuse tile per ref; tests |
-| 65-03 | Never let a cancelled conversion refresh library, select a tile or show error status | ✓ VERIFIED | `run.cancelled` set on the run and checked after every await (`:329, 333, 336, 339`); c12/c13 tests pass; WR-16 caveat non-conversion imports |
+| 65-03 | Never let a cancelled conversion refresh library, select a tile or show error status | ✓ VERIFIED | `run.cancelled` checks after every await; c12/c13 tests pass; WR-16 caveat non-conversion imports |
 | 65-03 | Never accept progress from non-active path or lower percent | ✓ VERIFIED | Active-path filter + monotonic guard; tests |
-| 65-03 | Never close picker on cancel during conversion and never leave it stuck converting | ✓ VERIFIED | Cancel keeps picker open at idle, unsubscribes, clears importing; WR-10 and WR-18 closed; caveat WR-16 |
+| 65-03 | Never close picker on cancel during conversion and never leave it stuck converting | ✓ VERIFIED | Cancel keeps picker open at idle, unsubscribes, clears importing; WR-10 and WR-18 closed; WR-16 caveat |
 | 65-03 | No new dependency | ✓ VERIFIED | manifests unchanged |
 | 65-04 | Never copy decal media into .mce or encode image bytes in manifest/script | ✓ VERIFIED | Manifest path-only; tests |
 | 65-04 | Never rewrite/relativize/join projectRoot onto decal paths | ✓ VERIFIED | save/reopen/updateProjectPaths tests |
@@ -413,65 +377,74 @@ All prohibitions are verified. Re-checked this round after commit 437932ee7 (WR-
 | 65-07 | Never default/drop malformed decal_sets entry in reader | ✓ VERIFIED | Reader tests |
 | 65-07 | Never rewrite/relativize decal paths in serde | ✓ VERIFIED | Round-trip tests |
 | 65-07 | No new dependency | ✓ VERIFIED | manifests unchanged |
-| 65-08 | Never delete or overwrite a pre-existing output or original during rollback after a failed or cancelled conversion | ✓ VERIFIED | Single-run exclusivity and backup-aware rollback; cancel boundary tests pass; caveat WR-15 |
-| 65-08 | Never overwrite an existing file inside original_quixel_files | ✓ VERIFIED | Preflight fails closed; move_file refuses existing dst; tests pass |
-| 65-08 | Never write any staging temp or renamed output when the originals preflight fails | ✓ VERIFIED | Preflight runs before any staging; tests pass |
-| 65-08 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-09 | Never let a render body re-execution reset the active conversion run handle to null | ✓ VERIFIED | `useRef` holder survives re-renders; c11 test passes |
-| 65-09 | Never let a cancelled conversion refresh the library, assign listings, select a tile or show an error status | ✓ VERIFIED | `run.cancelled` checks after awaits; tests pass |
-| 65-09 | Never leave importing true after cancel during conversion | ✓ VERIFIED | cancel sets importing false; outer finally token-gated; tests pass |
-| 65-09 | Never re-issue cancelDecalImport after the convert call has settled | ✓ VERIFIED | `conversionInFlight` false after settle gates re-issue; tests pass |
-| 65-09 | Never change the role=progressbar ARIA attributes or the percent width binding | ✓ VERIFIED | role, aria-valuemin/max/now and percent width preserved; tests pass |
-| 65-09 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-10 | Never record a cancelled pack as a per-file error or continue to the next queued path | ✓ VERIFIED | Bridge breaks on cancelled error before `errors.push` (`physicPaintBridge.ts:2986`); tests pass |
-| 65-10 | Never leave a pending cancel registered after a batch ends | ✓ VERIFIED | Guarded dispatch + picker abort + Studio finally finish release the batch (`finish_batch` `:129-135`); tests pass |
-| 65-10 | Never arm a fixed timeout for a decal import request | ✓ VERIFIED | No fixed decal deadline; 60 s progress watchdog (65-13) |
-| 65-10 | Never let clear_decal_conversion_cancels clear an active cancel flag | ✓ VERIFIED | `clear_pending_cancels` only removes orphan pending (`:137-145`); registry tests pass |
-| 65-10 | Never consume a pending cancel more than once | ✓ VERIFIED | `owners.remove(&id)` consumes only the calling batch's owner (`:53-56`) and drops the empty set (`:57-63`); regression test proves each batch consumes its own; registry tests pass |
-| 65-10 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-11 | Never let a cancel after the finalize checkpoint leave originals moved, backups deleted or pre-existing outputs overwritten | ✓ VERIFIED | `complete_after_finalize_with` cancel checks + rollback; tests pass; caveat WR-15 |
-| 65-11 | Never leave a partial destination in original_quixel_files when fs::copy fails | ✓ VERIFIED | `copy_file_with_cleanup` removes dst; test passes |
-| 65-11 | Never treat a cancel accepted after commit_staged as a rollback | ✓ VERIFIED | No cancel check after commit_staged (`:855-857`); success test passes |
-| 65-11 | Never remove or overwrite a pre-existing output during rollback | ✓ VERIFIED | `cleanup_staged` restores backups; sentinel assertions pass; caveat WR-15 |
-| 65-11 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-12 | Never retain a pending cancel for a path that is not registered in a batch or whose batch has ended | ✓ VERIFIED | Pending inserted only for `batches[id]`-registered paths (`:112-124`) and removed with its batch (`finish_batch` `:129-135`); tests pass; WR-18 closed — per-path pending owner set keeps every live batch's id (`:19`) |
-| 65-12 | Never let two conversions of the same pack path or pack folder run at the same time | ✓ VERIFIED | `begin_conversion` refuses active path/folder (`:68-78`); tests pass; caveat WR-15 |
-| 65-12 | Never let a finished conversion remove another run's active flag | ✓ VERIFIED | `finish_conversion` `Arc::ptr_eq` (`:94-103`); test passes |
-| 65-12 | Never let clear_decal_conversion_cancels clear an active flag or an active folder entry | ✓ VERIFIED | `clear_pending_cancels` orphan-only pending (`:137-145`); test passes |
-| 65-12 | Never swallow a clearDecalConversionCancels rejection with a dead catch | ✓ VERIFIED | Bridge no longer calls clear; Studio finally awaits `finishDecalConversionBatch` and logs non-ok; no dead catch exists |
-| 65-12 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-13 | Never let a decal import request wait without a bounded inactivity watchdog | ✓ VERIFIED | 60 000 ms watchdog armed/re-armed on validated requested-path progress; tests pass |
-| 65-13 | Never reset the decal watchdog on an invalid progress payload or a path outside the requested paths | ✓ VERIFIED | Guards at `physicPaintBridge.ts:3237-3238`; tests pass |
-| 65-13 | Never change the image request 15 000 ms timeout or its error message | ✓ VERIFIED | Non-decal branch `:3242-3244`; test passes |
-| 65-13 | Never let a rejected emitTo reject the request handler or skip the window fallback event | ✓ VERIFIED | Result emitter try/catch (`:3282-3286`), fallback dispatches; test passes; child→main request emitTo guarded (`:3256-3266`) |
-| 65-13 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-14 | Never set converting status or call importDecalPacks before beginDecalConversionBatch resolves | ✓ VERIFIED | Await `:285` precedes converting `:306` and importDecalPacks `:318`; (c14) passes |
-| 65-14 | Never call beginDecalConversionBatch without the json paths only | ✓ VERIFIED | Passes `jsonPaths` (`:270-271`, `:285`); (c14) verifies json paths only |
-| 65-14 | Never ignore a non-ok registerDecalConversionBatch result in the Studio port | ✓ VERIFIED | Throws `new Error(result.error)` at `PhysicsPaintStudio.tsx:12304`; Studio wiring test passes |
-| 65-14 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
-| 65-15 | Never let an unnamed clear or a legacy cancel remove a live batch's registration or record a pending cancel for a batch it does not own | ✓ VERIFIED | `clear_pending_cancels` orphan-only and never removes `batches` entries (`:137-145`; tests pass); legacy `cancel_decal_conversion` passes `None` and never records pending (`:216-221`, `:112`); `request_cancel(Some(id))` flags only the owner matching Some(id) |
-| 65-15 | Never key active_folders, the D-04 existing-set compare or MceDecalSet.folder_path on an unnormalized raw path string | ✓ VERIFIED | `active_folders` keyed by `folder_identity_key` (`:73-78, 88-90`); D-04 compare uses `folder_identity_key` (`services/decal_conversion.rs:1079-1081`); `folder_path` stores normalized `:1288-1290`; tests pass; caveats WR-15/WR-17 |
-| 65-15 | Never leave a decal batch registered when requestImageImport dispatch fails or when the picker aborts during the registration await | ✓ VERIFIED | Guarded emitTo catch finishes batch; picker post-registration abort finishes late batch; Studio finish port; Studio finally finishes; tests pass |
-| 65-15 | Never resolve the decal watchdog timeout without sending a cancel for every requested path | ✓ VERIFIED | Timeout callback loops batch-scoped (or legacy) cancel for every path before `resolveResult`; tests pass |
-| 65-15 | Never start a conversion run from a closed picker or after the attempt token was bumped | ✓ VERIFIED | Guards after `openDialog` (`:258`) and `beginDecalConversionBatch` (`:286-291`); close branch bumps `importAttemptRef` (`:246`); tests (c16)/(c17) pass |
-| 65-15 | Never add a new npm, pip or cargo dependency in this phase | ✓ VERIFIED | manifests unchanged |
+| 65-08 | Never delete or overwrite a pre-existing output or original during rollback after a failed or cancelled conversion | ✓ VERIFIED | Backup-aware rollback; cancel boundary tests pass; caveat WR-15 |
+| 65-08 | Never overwrite an existing file inside original_quixel_files | ✓ VERIFIED | Preflight fails closed; move_file refuses existing dst |
+| 65-08 | Never write any staging temp or renamed output when the originals preflight fails | ✓ VERIFIED | Preflight runs before any staging |
+| 65-08 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-09 | Never let a render body re-execution reset the active conversion run handle | ✓ VERIFIED | `useRef` holder survives re-renders |
+| 65-09 | Never let a cancelled conversion refresh/assign listings/select/show error | ✓ VERIFIED | `run.cancelled` checks after awaits |
+| 65-09 | Never leave importing true after cancel during conversion | ✓ VERIFIED | cancel sets importing false; outer finally token-gated |
+| 65-09 | Never re-issue cancelDecalImport after the convert call settled | ✓ VERIFIED | `conversionInFlight` gate |
+| 65-09 | Never change the role=progressbar ARIA attributes or percent width binding | ✓ VERIFIED | preserved; tests pass |
+| 65-09 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-10 | Never record a cancelled pack as per-file error or continue queued paths | ✓ VERIFIED | Bridge breaks on cancelled error before `errors.push` |
+| 65-10 | Never leave a pending cancel registered after a batch ends | ✓ VERIFIED | finish_batch removes its own owners; tests pass |
+| 65-10 | Never arm a fixed timeout for a decal import request | ✓ VERIFIED | 60 s progress watchdog (65-13) |
+| 65-10 | Never let clear_decal_conversion_cancels clear an active cancel flag | ✓ VERIFIED | `clear_pending_cancels` orphan-only |
+| 65-10 | Never consume a pending cancel more than once | ✓ VERIFIED | `owners.remove(&id)` consumes only calling batch's owner |
+| 65-10 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-11 | Never let a cancel after the finalize checkpoint leave originals moved, backups deleted or pre-existing outputs overwritten | ✓ VERIFIED | `complete_after_finalize_with` cancel checks + rollback; caveat WR-15 |
+| 65-11 | Never leave a partial destination in original_quixel_files when fs::copy fails | ✓ VERIFIED | `copy_file_with_cleanup` removes dst |
+| 65-11 | Never treat a cancel accepted after commit_staged as a rollback | ✓ VERIFIED | No cancel check after commit_staged |
+| 65-11 | Never remove or overwrite a pre-existing output during rollback | ✓ VERIFIED | `cleanup_staged` restores backups; caveat WR-15 |
+| 65-11 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-12 | Never retain a pending cancel for a path not registered or whose batch ended | ✓ VERIFIED | per-path pending owner set; tests pass |
+| 65-12 | Never let two conversions of the same pack path/folder run at once | ✓ VERIFIED | `begin_conversion` refuses active path/folder; caveat WR-15 |
+| 65-12 | Never let a finished conversion remove another run's active flag | ✓ VERIFIED | `finish_conversion` `Arc::ptr_eq` |
+| 65-12 | Never let clear_decal_conversion_cancels clear an active flag/folder entry | ✓ VERIFIED | `clear_pending_cancels` orphan-only |
+| 65-12 | Never swallow a clearDecalConversionCancels rejection with a dead catch | ✓ VERIFIED | No dead catch; Studio finally awaits finish |
+| 65-12 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-13 | Never let a decal import request wait without a bounded inactivity watchdog | ✓ VERIFIED | 60 000 ms watchdog armed/re-armed on validated progress |
+| 65-13 | Never reset the decal watchdog on an invalid payload or unrequested path | ✓ VERIFIED | Guards; tests pass |
+| 65-13 | Never change the image request 15 000 ms timeout or its error message | ✓ VERIFIED | Non-decal branch unchanged |
+| 65-13 | Never let a rejected emitTo reject the request handler or skip window fallback | ✓ VERIFIED | Result emitter try/catch; fallback dispatches |
+| 65-13 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-14 | Never set converting status or call importDecalPacks before batch registration resolves | ✓ VERIFIED | Await precedes converting/importDecalPacks; (c14) passes |
+| 65-14 | Never call beginDecalConversionBatch without the json paths only | ✓ VERIFIED | Passes `jsonPaths`; (c14) verifies |
+| 65-14 | Never ignore a non-ok registerDecalConversionBatch result in the Studio port | ✓ VERIFIED | Throws `new Error(result.error)` |
+| 65-14 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-15 | Never let an unnamed clear or a legacy cancel remove a live batch's registration or record a pending cancel for a batch it does not own | ✓ VERIFIED | orphan-only clear; legacy cancel passes None; `request_cancel(Some(id))` flags only owner matching Some(id) |
+| 65-15 | Never key active_folders, the D-04 compare or folder_path on an unnormalized raw path | ✓ VERIFIED | `folder_identity_key`; caveats WR-15/WR-17 |
+| 65-15 | Never leave a decal batch registered when requestImageImport dispatch fails or the picker aborts during the registration await | ✓ VERIFIED | Guarded emitTo catch finishes batch; picker late-batch finish; Studio finally |
+| 65-15 | Never resolve the decal watchdog timeout without sending a cancel for every requested path | ✓ VERIFIED | Timeout callback loops batch-scoped cancel for every path |
+| 65-15 | Never start a conversion run from a closed picker or after the attempt token was bumped | ✓ VERIFIED | Guards after openDialog and beginDecalConversionBatch; (c16)/(c17) pass |
+| 65-15 | No new dependency | ✓ VERIFIED | manifests unchanged |
+| 65-16 | Never make basecolor, specular, gloss, ao or normal optional, and never drop the bump-or-displacement requirement | ✓ VERIFIED | `require_role` for the five PBR maps (`:231-236`) and `bump.is_none() && displacement.is_none()` error (`:239-241`); only `opacity` uses bare `take("opacity")` (`:234`) |
+| 65-16 | Never silently ignore an opacity row that is present but missing, unreadable or dimension-mismatched — it still fails closed before any write | ✓ VERIFIED | `resolve_map_path("opacity", ...)` on `Some` (`:1180-1183`), decode + dimension check on `Some` (`:1242-1255`); tests `opacity_row_present_but_file_missing_still_fails_closed`, `rejects_opacity_dimension_mismatch_and_writes_nothing` pass |
+| 65-16 | Never fabricate an opacity map file or add a phantom opacity source to the originals move; only referenced maps move | ✓ VERIFIED | Opacity source pushed only when `Some` (`:1216-1218`); `converts_pack_without_opacity_row_as_opaque` asserts originals hold the JSON + referenced maps with no opacity entry; no fabricated file |
+| 65-16 | Never change MceDecalSet, the decal_sets manifest key or any TS consumer — the opaque fallback is alpha 255 in the existing six WebP maps | ✓ VERIFIED | 65-16 commits (7e177a333, c1fec188f, fce7b032e) touch only `services/decal_conversion.rs` (+ one line of `65-CONTEXT.md`); `models/project.rs` and all TS consumers unchanged; `git diff 437932ee7..HEAD -- . ':!.planning'` is only that one file |
+| 65-16 | Never add a new npm, pip or cargo dependency | ✓ VERIFIED | `Cargo.toml`/`package.json` untouched in 65-16 commits (`git show --stat`) |
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 | ---- | ---- | ------- | -------- | ------ |
-| `commands/decal_conversion.rs` | 137-145, 250-259 | WR-19: impossible orphan-batch branch in `clear_pending_cancels` and stale doc comment (review disposition open) | ⚠️ Warning | Dead legacy seam with misleading doc (same machinery as IN-11); not a must-have violation |
-| `commands/decal_conversion.rs` | 212-221 | IN-13: stale doc comment on `cancel_decal_conversion` promises a pending cancel it never records | ℹ️ Info | Misleading doc comment only |
-| `commands/decal_conversion.rs` | 187-196 | IN-10: panic inside conversion leaks active path/folder entries in the global registry | ℹ️ Info | Later conversions refused until restart after an unwind |
-| `services/decal_conversion.rs` + `lib/physicPaintBridge.ts` | 368-380; 3004-3030 | WR-15: platform-based case folding collapses distinct folders on case-sensitive macOS/Windows volumes | ⚠️ Warning | False exclusivity refusal or wrong existing-set match on case-sensitive volumes |
-| `BackgroundAssetPickerView.tsx` | 331-355 | WR-16: picker abort guard does not cover the post-import/refresh awaits | ⚠️ Warning | Stale state write after close during image-only / non-reference imports |
-| `services/decal_conversion.rs` | 1068, 1174-1176, 1279-1284, 1317 | WR-17: `folder_path` normalized but persisted map and thumbnail paths keep the raw `pack_folder` | ⚠️ Warning | Identity/path inconsistency for dot-segment/symlink JSON paths |
-| `lib/decalConversion.ts` + `commands/decal_conversion.rs` + `lib.rs` | 99-104; 137-145, 250-259; 966 | IN-11: dead `clear_decal_conversion_cancels` machinery and stale doc comment | ℹ️ Info | Dead seam and misleading doc comment |
-| `lib/physicPaintBridge.ts` + `PhysicsPaintStudio.tsx` | 3256-3265; 12289-12296 | IN-12: duplicate `finishDecalConversionBatch` on the emit-rejection path | ℹ️ Info | Harmless idempotent double IPC |
+| `services/decal_conversion.rs` | 171-174, 308-322; dests 1281-1283, 1309, 1346, 1386-1391, 1424; writes 528-571, 600-670 | **CR-09** (critical, review open): `output_prefix` fallback builds output paths from unvalidated `pack.id`/`resolution`, escaping the pack folder | 🛑 BLOCKER | Arbitrary-file-write outside the pack folder; overwrites pre-existing matching files; violates 65-01 D-10 prohibition; fails the D10-CONFINE truth |
+| `services/decal_conversion.rs` | 141-159; impact 324-361, 756-784 | WR-20 (new warning): `validate_uri` accepts Windows root-/drive-relative URIs; on Windows `join` escapes and originals could move user files | ⚠️ Warning | Latent on macOS-only app; path escape/data loss on a Windows build |
+| `services/decal_conversion.rs` | 1037-1039, 1114-1118 | WR-21 (new warning): impossible-state guard in `build_height_rgba` (`(None, None)` arm and early error unreachable from production callers) | ⚠️ Warning | Dead defensive branch duplicating `parse_pack:239-241` |
+| `services/decal_conversion.rs` + `lib/physicPaintBridge.ts` | 368-380; 3004-3030 | WR-15: platform-based case folding collapses distinct folders on case-sensitive volumes | ⚠️ Warning | False exclusivity refusal or wrong existing-set match on case-sensitive volumes |
+| `BackgroundAssetPickerView.tsx` | 331-355 | WR-16: picker abort guard does not cover post-import/refresh awaits | ⚠️ Warning | Stale state write after close during image-only / non-reference imports |
+| `services/decal_conversion.rs` | 1386-1391, 1424 | WR-17: `folder_path` normalized but persisted map and thumbnail paths keep the raw `pack_folder` | ⚠️ Warning | Identity/path inconsistency for dot-segment/symlink JSON paths |
+| `services/decal_conversion.rs` | ~642-656, 693-705 | IN-04 (existing): leftover hidden `.bak` files from re-conversion are left behind (stderr log only) | ℹ️ Info | Stray backup files in pack folder |
 | `services/decal_conversion.rs` | `#[allow(dead_code)]` on `complete_after_finalize_with` | IN-06 stale attribute | ℹ️ Info | Misleading attribute |
 | `services/decal_conversion.rs` | 705-747 | IN-07 case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps | ℹ️ Info | False preflight error on Linux; NFD collision caught later |
 | `services/decal_conversion.rs` | 748-754 | IN-08 `restore_moved_originals` silently swallows restore failures | ℹ️ Info | Left-behind originals unreported |
-| `services/decal_conversion.rs` | `original_quixel_files` dir on mid-move cancel | IN-09 empty `original_quixel_files` directory left behind on a mid-move cancel | ℹ️ Info | Empty folder left on cancel |
+| `services/decal_conversion.rs` | original_quixel_files dir on mid-move cancel | IN-09 empty `original_quixel_files` directory left behind on a mid-move cancel | ℹ️ Info | Empty folder left on cancel |
+| `commands/decal_conversion.rs` | 137-145, 250-259 | WR-19: impossible orphan-batch branch in `clear_pending_cancels` and stale doc comment | ⚠️ Warning | Dead legacy seam with misleading doc (same machinery as IN-11) |
+| `commands/decal_conversion.rs` | 212-221 | IN-13: stale doc comment on `cancel_decal_conversion` promises a pending cancel it never records | ℹ️ Info | Misleading doc comment only |
+| `commands/decal_conversion.rs` | 187-196 | IN-10: panic inside conversion leaks active path/folder entries in the global registry | ℹ️ Info | Later conversions refused until restart after an unwind |
+| `lib/decalConversion.ts` + `commands/decal_conversion.rs` + `lib.rs` | 99-104; 137-145, 250-259; 966 | IN-11: dead `clear_decal_conversion_cancels` machinery and stale doc comment | ℹ️ Info | Dead seam and misleading doc comment |
+| `lib/physicPaintBridge.ts` + `PhysicsPaintStudio.tsx` | 3256-3265; 12289-12296 | IN-12: duplicate `finishDecalConversionBatch` on the emit-rejection path | ℹ️ Info | Harmless idempotent double IPC |
 | `PhysicsPaintStudio.tsx` | 12280-12288 | WR-01 per-file decal errors discarded when any pack succeeds | ⚠️ Warning | Partial failure silent |
 | `BackgroundAssetPickerView.tsx` | 283-307 | WR-02 multi-pack progress monotonic per run and sticks at 100% after the first pack | ⚠️ Warning | Misleading progress |
 | `physicPaintBridge.ts` + `decal_conversion.rs` | 2970-2979 | WR-03 folder-only lookup / id-only registration | ⚠️ Warning | Stale/dropped sets |
@@ -483,60 +456,28 @@ All prohibitions are verified. Re-checked this round after commit 437932ee7 (WR-
 | `BackgroundAssetPickerView.tsx` | 490, 583-589 | UI review BLOCKER: tiles mouse-only, focus lands on disabled Confirm, return focus detached (pre-existing at phase base commit) | ⚠️ Warning | Keyboard users cannot select/confirm tiles |
 | `PhysicsPaintStudio.tsx` | 12452-12453 | UI review WARNING: Confirm during conversion publishes success then calls `referencePicker.cancel()` | ⚠️ Warning | Misleading success + aborted conversion |
 | `physicsPaintStudio.css` + copy | 10181-10217 | UI review WARNING: dim text contrast 2.27:1, raw Diffuse basenames, `Error: ` prefix, multi-pack newlines collapse, loading state has no visual | ⚠️ Warning | UI quality |
-| `commands/decal_conversion.rs` tests | tests | Coverage gap: no test exercises case-sensitive-volume folder collisions (WR-15), close-during-post-import awaits (WR-16) or canonical map/thumbnail paths (WR-17) | ⚠️ Warning | Remaining edge cases uncaught by tests |
+| `services/decal_conversion.rs` tests | tests | Coverage gap: no test exercises unsafe output prefix / escaping id (CR-09), WR-15, WR-16, WR-17 or WR-20 | ⚠️ Warning | Remaining edge cases uncaught by tests |
 
-Debt markers: zero `TBD`/`FIXME`/`XXX`/`TODO`/`HACK`/`PLACEHOLDER` in `app/src-tauri/src/commands/decal_conversion.rs`; no stub implementations (`unimplemented!`, `todo!`, `#[ignore]`). No dependency manifest changes. Prior findings CR-01..CR-08, WR-06..WR-14 and IN-04/IN-05 are fixed in code and tests (WR-14 closed by 3758add80; WR-18 closed by 437932ee7). The current review `65-REVIEW.md` (reviewed 2026-12-15T18:01:05Z at the WR-18 fix head `437932ee7`, reviewing only `commands/decal_conversion.rs`) confirms the WR-18 fix is correct and complete and reports only WR-19 (warning), IN-13 (info) and IN-10 (info); WR-15/WR-16/WR-17 (warnings) and IN-11/IN-12 (info) remain open from the prior review round. `65-REVIEW-DISPOSITION.md` still records all 40 rows as `open` (rows preserved by the disposition gate and not re-triaged after the edits).
+Debt markers: zero `TBD`/`FIXME`/`XXX`/`TODO`/`HACK`/`PLACEHOLDER` in `app/src-tauri/src/services/decal_conversion.rs`; no stub implementations (`unimplemented!`, `todo!`, `#[ignore]`). No dependency manifest changes. Prior findings CR-01..CR-08, WR-06..WR-14 and IN-05 are fixed in code and tests. The current review `65-REVIEW.md` (reviewed 2026-12-16T10:34:36Z at HEAD `530ebfee4`) confirms the 65-16 optional-opacity change and f63e7f79a flat-root selection are implemented correctly, and raises the **CR-09 critical** plus WR-20/WR-21 (new warnings), re-reporting WR-15/WR-17/IN-04/IN-06/IN-07/IN-08/IN-09 with current line numbers. `65-REVIEW-DISPOSITION.md` records all 43 rows `open` (7 unparsed), including CR-09 `open`.
 
 ### Human Verification Required
 
-Status is `human_needed`: all automated must-haves are verified (49/49 baseline, 34/34 gap-closure) and no blockers remain — the following live UI checks are outstanding for this UI-hinted phase:
+Status is `gaps_found` (Step 9 rule 1), so the frontmatter `human_verification` list is omitted; the live UAT state is recorded here and in `65-UAT.md`.
 
-1. **Reference picker PNG/JPEG import**
-   **Test:** Open the Photo Reference picker, pick a PNG and separately an RGBA PNG/JPEG, confirm. Also close the picker while a pending image import is still running, then reopen it.
-   **Expected:** Tile imports into project image library, becomes the placed reference, alpha honored; Confirm emits exactly one id; a second pick replaces the first; tap clears. After the close-during-import test, the reopened picker's listings/status must not be clobbered by the stale import (WR-16 currently allows the stale write).
-   **Why human:** Visual placement, alpha appearance and live picker flow cannot be verified programmatically.
-
-2. **Decal conversion live flow**
-   **Test:** Pick a Quixel pack JSON in the reference dialog; observe conversion progress; wait for the Diffuse tile to appear and auto-select; Confirm.
-   **Expected:** A styled inline progressbar (track, accent fill, percent text) is visible during conversion and progresses through the milestones (15/18/90/95/98); after success the Diffuse tile is auto-selected and one Confirm sets the reference source.
-   **Why human:** Visual progressbar appearance and live picker flow cannot be verified programmatically (CSS presence and auto-select are verified in code/tests).
-
-3. **Cancel during conversion and repeat-cancel**
-   **Test:** Start a decal conversion (single and multi-pack), press Cancel while it runs; also press Cancel during the short window after confirming before the converting state appears; then re-import the same pack right after cancelling a still-running conversion and cancel the retry. Also try two overlapping cancelled imports of the same pack in quick succession (cancel both before either conversion starts).
-   **Expected:** Picker returns to idle, no refresh/auto-select/error status, conversion stops, queued packs do not convert, picker never stuck importing/converting. Fixed: cancel during the registration await (WR-10); failed request dispatch releases the batch (WR-11); cancel after the post-finalize checkpoint is honored; batch ids isolate overlapping retries (CR-08); the watchdog cancels server work (WR-12); cancel for a queued path active under another batch records pending (WR-14); two live batches cancelling the same queued path keep both pending owners so each queued conversion starts cancelled with no outputs written and originals unmoved (WR-18, fixed in 437932ee7).
-   **Why human:** Real-time cancellation, queue drain and timing windows cannot be checked with grep.
-
-4. **Long conversion**
-   **Test:** Convert a real high-resolution pack whose lossless encode stages take longer than 60 s (8K).
-   **Expected:** CR-03 closed: no 15 s timeout. WR-12 closed: progress at 15/18/90/95/98 during the long encodes resets the 60 s watchdog so a healthy conversion completes; if the watchdog does fire, the picker shows "Decal conversion timed out" and the Rust conversion is cancelled (no outputs/originals moved).
-   **Why human:** Timing depends on real hardware/pack.
-
-5. **Reopen and missing asset**
-   **Test:** Save the project, reopen, and remove one converted decal Diffuse file on disk, then reopen again.
-   **Expected:** Reopened doc shows the reference from the manifest by absolute path; missing file shows the existing missing state (no crash, no fallback path).
-   **Why human:** Reopen and missing-state presentation are visual.
-
-6. **Re-conversion and cancel boundary safety**
-   **Test:** Re-convert a pack with pre-existing outputs and cancel after finalize / mid-move / after the last move; convert a pack whose sources share a case-folded basename; simulate a failed copy fallback; attempt two overlapping conversions of the same pack via a symlinked/dot-segment path spelling; try two distinct pack folders that differ only by letter case on a case-sensitive APFS volume.
-   **Expected:** Pre-existing converted outputs are restored byte-for-byte and originals are never overwritten/deleted (CR-04/CR-05/WR-06/WR-07/CR-07/CR-08 closed for identical normalized folder keys); duplicate case-folded basenames are rejected up front; a failed copy leaves no partial file; dot-segment/symlink spellings resolve to one identity (WR-13 closed). Expected to FAIL edge cases: WR-15 (case-differing folders on a case-sensitive APFS volume collapse to one key); WR-17 (dot-segment/symlink JSON path stores canonical `folder_path` but raw-spelled `maps.*.path`/`thumbnail_path`).
-   **Why human:** Destructive filesystem edge cases and timing.
-
-7. **Picker keyboard and focus (pre-existing)**
-   **Test:** Navigate the reference picker with the keyboard only; close it and check focus restoration.
-   **Expected:** Tiles are focusable/selectable with Enter/Space, initial focus lands on a control in the picker, focus returns to the dialog opener.
-   **Why human:** Visual/keyboard behavior; UI-review BLOCKER pre-dates Phase 65.
+- `65-UAT.md` (run 2026-12-15/16): 7 tests — 6 passed, 1 issue (G-65-4, test 4). The issue was the no-opacity decal pack failure (`decal pack: missing required map role opacity`); 65-16 fixes it in code and the Rust tests pass, but the live re-UAT of the real 8K no-alpha pack (`xiembdz.json`) is still pending — convert a real high-resolution pack with no opacity map in the app, confirm the Diffuse tile appears/auto-selects, the picker shows the progressbar milestones (15/18/90/95/98), no 60 s watchdog timeout, and Confirm sets the reference source.
+- The prior report's 7 human verification items were superseded by the UAT run above (6 passed). The remaining known pending edge cases from the human list (WR-15 case-differing folders on a case-sensitive APFS volume, WR-17 canonical map/thumbnail paths, WR-16 close-during-post-import awaits) are unchanged.
 
 ### Gaps Summary
 
-No automated gaps remain. Phase 65 delivers the full conversion pipeline and reference-import plumbing: Rust decal conversion with Diffuse/Specular/Gloss/AO/Normal/Height, colorSpace recording, OpenGL green-up storage, deterministic lossless WebP output, fail-closed parsing, dual-language manifest `decal_sets`, absolute-path library references, reopening hydration and missing state, picker single-select and one-id Confirm. All 3 requirements are satisfied and decision coverage is 17/17. Fresh evidence this round: Rust `decal_conversion` filter 81 passed (including the new WR-18 regression test; 22 command-registry tests), 0 failed; the single WR-18 regression test passed; targeted vitest 830 passed, 1 skipped across the 5 phase test files; `tsc --noEmit` exit 0; `cargo check` exit 0; debt-marker and disabled-test scans empty; decision coverage 17/17; fingerprint recomputed over the 62 covered files (`v4:sha256:86e850b4…`).
+The UAT gap **G-65-4** is closed in code by plan 65-16: a Quixel pack JSON with no opacity map row now parses and converts end-to-end as opaque — `ValidatedPack.opacity` is `Option<ValidatedRow>` (`take("opacity")`, `services/decal_conversion.rs:234`) while basecolor/specular/gloss/ao/normal stay strict `require_role` (`:231-236`) and bump-or-displacement stays required (`:239-241`); opacity path resolution, originals source, decode and dimension check run only when `Some` (`:1180-1183`, `:1216-1218`, `:1242-1255`); every alpha site writes constant 255 when `None` (Diffuse loop `:1260-1272`, `build_map_rgba` `:998-1011`, `build_height_rgba` `:1096-1099`) and displacement normalization iterates all pixels (`:1055-1105`); a present-but-missing or dimension-mismatched opacity row still fails closed before any write; D-03 is superseded in `65-CONTEXT.md`. All 5 plan 65-16 truths verified with fresh tests (`converts_pack_without_opacity_row_as_opaque`, `height_normalizes_displacement_over_all_pixels_when_opacity_absent`, `opacity_row_present_but_file_missing_still_fails_closed`; full `decal_conversion` filter 85 passed). The `f63e7f79a` flat-root variant selection (real 80-row packs) is also verified.
 
-The gap-closure commit `437932ee7` closed **WR-18**: `pending` changed from a single-owner `HashMap<String, u64>` to `HashMap<String, HashSet<u64>>` mapping each path to every owning batch id (`app/src-tauri/src/commands/decal_conversion.rs:19`); `request_cancel` inserts the calling batch id without overwriting another live batch's owner (`:118-122`); `begin_conversion` consumes only the calling batch's pending owner and returns `Ok(None)` when present, removing the entry only when its set becomes empty (`:53-66`); `finish_batch` removes only its own batch id and drops empty sets (`:129-135`). The added regression test `cancels_from_two_live_batches_on_a_queued_path_keep_both_pending_owners` (`:605-635`) exercises two live batches cancelling the same queued path and proves both `begin_conversion` calls return `Ok(None)` with pending and active cleaned up. The post-fix review `65-REVIEW.md` confirms the fix is correct and complete with no new critical defects. All 4 prior gaps are closed (T02.5, T03.4, the 65-02 prohibition and 65-15 truth 1); the baseline is 49/49 and the gap-closure contracts 34/34, with no regressions.
+However, **one blocker blocks goal achievement**: **CR-09** (critical, `65-REVIEW.md` at HEAD, open in `65-REVIEW-DISPOSITION.md`). When the basecolor URI stem strips to empty (e.g. a row `"uri": "_basecolor.png"` passes `validate_uri`), `output_prefix` (`:308-322`) falls back to the unvalidated `pack.id`/`resolution` strings; `pack_folder.join(prefix...)` at `:1281`, `:1309`, `:1346`, `:1386-1391`, `:1424` escapes the pack folder for an absolute or `..`-containing id (confirmed by a local rustc `Path::join` probe), and `stage_output`/`finalize_staged` (`:528-571`, `:600-670`) then create/modify files outside the pack folder (and can overwrite pre-existing matching files). This fails the 65-01 D-10 prohibition ("files live in the pack folder") and the derived D10-CONFINE truth and contradicts the 65-SECURITY T-65-01 assurance. The convergence evidence gate (#3304) makes it in-contract: `services/decal_conversion.rs` was git-modified since the previous `verified:` timestamp (`f63e7f79a`, `7e177a333`, `c1fec188f`) and the finding has deterministic evidence.
 
-Non-blocking findings remain open: WR-19 (impossible orphan-batch branch in `clear_pending_cancels` + stale doc comment), IN-13 (stale doc comment on `cancel_decal_conversion`), IN-10 (panic leaks active registry entries), plus the previously open WR-15, WR-16, WR-17, IN-11, IN-12 and the earlier WR-01..WR-05, IN-01..IN-03, IN-06..IN-09 and UI-review warnings. None of these fails a must-have truth or prohibition.
+Fix scope: validate the output prefix as one safe path component (reject empty, `.`/`..`, `/ \ \0 :`, leading `.`) for the stripped stem, `id` and `resolution`; make `output_prefix` return `Result<String, String>` and propagate with `?` before any staging write; assert `dest.parent() == Some(pack_folder)` for every staged and persisted output path; add a regression test (`_basecolor.png` + absolute/`..` id → named error, zero files written, originals unmoved).
 
-Status is `human_needed` (Step 9 rule 2) because seven live UI verification items above remain outstanding for this user-facing phase; there are no blocking findings and no structured gaps.
+Non-blocking findings remain open: CR-09 aside, WR-20 (Windows root-/drive-relative URIs — latent), WR-21 (impossible-state guard), WR-15, WR-16, WR-17, WR-19, IN-01..IN-04, IN-06..IN-13, and the earlier WR-01..WR-05 and UI-review warnings. Requirements PROJ-01 and PROJ-11 are satisfied; PROJ-02's functional contract is verified but is blocked by CR-09. Decision coverage is 17/17. Fresh evidence this round: Rust decal filter 85 passed / 0 failed; 22 command-registry tests passed; targeted vitest 830 passed, 1 skipped; `tsc --noEmit` exit 0; `cargo check` exit 0; debt-marker and disabled-test scans empty; fingerprint recomputed over 64 covered files (`v4:sha256:a671a627…`).
 
 ---
 
-_Verified: 2026-12-15T18:14:13Z_
+_Verified: 2026-12-16T10:43:41Z_
 _Verifier: Claude (gsd-verifier)_
