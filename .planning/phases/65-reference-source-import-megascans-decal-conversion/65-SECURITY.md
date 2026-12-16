@@ -38,11 +38,11 @@ created: "2026-12-15"
 
 ## Threat Register
 
-Executed register: 16 plans (65-01…65-16), 65 rows — 49 numbered `T-65-xx` rows (13 high, 26 medium, 10 low — all `mitigate`) plus `T-65-SC` ×16. Verified at ASVS level 1 against the implementation; every row CLOSED.
+Executed register: 17 plans (65-01…65-17), 67 rows — 50 numbered `T-65-xx` rows (1 critical, 13 high, 26 medium, 10 low — all `mitigate`) plus `T-65-SC` ×17. Verified at ASVS level 1 against the implementation; every row CLOSED.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 |-----------|----------|-----------|----------|-------------|------------|--------|
-| T-65-SC ×16 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` (plan 65-15 changed none across `2e1d4a6bd..HEAD`; plan 65-16 changed none across `0a684a02b..HEAD`) | closed |
+| T-65-SC ×17 (all executed plans) | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `8e9f3540b..HEAD` (plan 65-15 changed none across `2e1d4a6bd..HEAD`; plan 65-16 changed none across `0a684a02b..HEAD`; plan 65-17 changed none across `77de96926..HEAD`) | closed |
 | T-65-01 | Tampering | `services/decal_conversion.rs` pack JSON parser | medium | mitigate | Strict typed parse: six roles once each + bump-or-displacement, rejects `..`/absolute uri segments, `contentLength` checks (11 hits), resolves only under the JSON parent; names role+path in the error and writes nothing on failure | closed |
 | T-65-02 | Tampering | `lib.rs` `mime_for_efxasset_path` | low | mitigate | `lib.rs:483-490` explicit `webp => Some("image/webp")` arm; pinned by the MIME test | closed |
 | T-65-04 | Tampering | dual-language manifest model | medium | mitigate | `types/project.ts:280-328` + `models/project.rs` declare `MceDecalSet`/`MceDecalMaps`/`MceDecalMapEntry`/`MceLibraryImageRef` with identical snake_case keys; `mceFieldContract.test.ts` pins (no ALLOWED_ONE_LANGUAGE addition) | closed |
@@ -92,6 +92,7 @@ Executed register: 16 plans (65-01…65-16), 65 rows — 49 numbered `T-65-xx` r
 | T-65-48 | Tampering | `BackgroundAssetPickerView.tsx` importImages registration and dialog awaits | medium | mitigate | re-checks `open.value` and `importAttemptRef` after the `openDialog` and `beginDecalConversionBatch` awaits (`:252-288`); a late-resolved batch calls `finishDecalConversionBatch` (`:288`); close bumps the attempt token and clears importing (`:238-246`) | closed |
 | T-65-49 | Denial of Service | decal progress watchdog and Rust progress emissions | medium | mitigate | encode-bracketing milestones 15/18/90/95/98 (`services/decal_conversion.rs:1168-1255`); on 60s expiry the bridge sends a batch-scoped cancel for every requested path before resolving the timeout result | closed |
 | T-65-50 | Tampering | `services/decal_conversion.rs` optional opacity validation (`parse_pack`, `convert_pack_with_cancel`, `build_map_rgba`, `build_height_rgba`) | medium | mitigate | `parse_pack` takes opacity optionally (`take("opacity")` :234) while basecolor/specular/gloss/ao/normal stay `require_role` strict (:231-236) and bump-or-displacement stays required; a present opacity row still resolves, decodes and dimension-checks through the existing named-error fail-closed paths (pinned by `opacity_row_present_but_file_missing_still_fails_closed` and `rejects_opacity_dimension_mismatch_and_writes_nothing`); absence maps to a constant 255 alpha at every site (`stage_named_map` :952, `build_map_rgba` :990, `build_height_rgba` :1019) | closed |
+| T-65-51 | Tampering | `services/decal_conversion.rs` output destination vs pack source path (`convert_pack_with_cancel`) | critical | mitigate | All seven destinations computed right after `output_prefix` (:1279-1285) and compared canonicalized against every source (JSON file plus resolved map paths) at :1286-1313 before the first decode (:1315) and first staging write (:1360); collision fails closed with `decal pack: output {} collides with a pack source file` (:1309); regression tests `rejects_specular_uri_colliding_with_diffuse_output` (:2017), `rejects_json_file_named_like_an_output` (:2049), `rejects_symlink_alias_colliding_with_output` (:2080) assert the named error, byte-identical `tree_snapshot` and no `original_quixel_files` | closed |
 
 *Status: open · closed · open — below {block_on} threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -157,4 +158,12 @@ No accepted risks.
 |---|---|
 | Threats found | 65 |
 | Closed | 65 |
+| Open | 0 |
+
+## Security Audit 2026-12-16
+
+| Metric | Count |
+|---|---|
+| Threats found | 67 |
+| Closed | 67 |
 | Open | 0 |
