@@ -2749,9 +2749,9 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('referencePaintInFlightRef.current = false;');
   });
 
-  it('rejects scripted keys with nothing changed (66-03 owns rasterize-and-purge)', () => {
-    expect(referencePaintHandler).toContain('resolveFrameScriptOwner(frame, scriptCell)');
-    expect(referencePaintHandler).toContain('This key has a script — nothing changed.');
+  it('detects scripted keys for the rasterize-then-stamp path and drops the temporary 66-01 refusal', () => {
+    expect(referencePaintHandler).toContain('const scripted = resolveFrameScriptOwner(frame, scriptCell) !== null;');
+    expect(referencePaintHandler).not.toContain('This key has a script — nothing changed.');
   });
 
   it('snapshots the canonical content revision from getRotoPhysicalContentRevision before decoding', () => {
@@ -2764,7 +2764,7 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('upsertCachedFrame(');
     // The CAS argument is the canonical content revision — never the render
     // source's contentRevision field (which carries rasterRevision).
-    expect(referencePaintHandler).toContain('keyId, canonicalContentRevision, trackId)');
+    expect(referencePaintHandler).toContain('keyId, expectedContentRevision, trackId)');
     expect(referencePaintHandler).not.toContain('.contentRevision');
   });
 
@@ -2793,7 +2793,7 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight })');
     expect(referencePaintHandler).toContain('const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];');
     expect(referencePaintHandler).toContain('currentCell.keyId !== keyId');
-    expect(referencePaintHandler).toContain('currentRevision !== canonicalContentRevision');
+    expect(referencePaintHandler).toContain('currentRevision !== expectedContentRevision');
     expect(referencePaintHandler).toContain('applyFrameModuleState(frame)');
   });
 
@@ -2801,6 +2801,114 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(studio).toContain("import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';");
     expect(studio).toContain("import { composeStampPixels, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
     expect(studio).toContain("import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';");
+  });
+});
+
+describe('66-03 scripted-key Paint purge ordering (D-08, D-09, D-15, PROJ-04)', () => {
+  const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
+  const referencePaintEnd = referencePaintStart === -1
+    ? -1
+    : studio.indexOf('// quick-261101-f5v (D-01/D-06): the rail-scoped Raster run.', referencePaintStart);
+  const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
+    ? ''
+    : studio.slice(referencePaintStart, referencePaintEnd);
+
+  function expectOrder(...tokens: string[]) {
+    const positions = tokens.map((token) => referencePaintHandler.indexOf(token));
+    positions.forEach((position, index) => {
+      expect(position, `Missing handler token ${tokens[index]}`).toBeGreaterThan(-1);
+    });
+    for (let index = 1; index < positions.length; index += 1) {
+      expect(
+        positions[index],
+        `Expected ${tokens[index - 1]} before ${tokens[index]}`,
+      ).toBeGreaterThan(positions[index - 1]!);
+    }
+  }
+
+  it('prepares all pure work before any scripted-key side effect', () => {
+    expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
+    expectOrder(
+      'decodeWebpFrame(',
+      'composeStampPixels(',
+      'encodeWebpFrame(',
+      'await flushAquarellePixels(frame);',
+      'purgeAquarelleFrameScript(frame)',
+      'upsertCachedFrame(',
+    );
+  });
+
+  it('follows the rasterOneKeyCore ordering: flush, retained-raster check, preview reload, purge, durable-base deletes, post-purge revision, CAS write, refresh, persist, capsule', () => {
+    expectOrder(
+      'await flushAquarellePixels(frame);',
+      'if (!stillValid())',
+      'findCachedRotoDisplayFrameRef.current(frame) === null',
+      'if (frame === (launchContextRef.current?.startFrame ?? -1)) {',
+      'previewBasePort.clearPreviewBaseImage(true);',
+      'previewBasePort.resetBackground(true);',
+      'previewBasePort.clear();',
+      'loadCachedRotoReferenceFrame(frame, previewBasePort)',
+      'purgeAquarelleFrameScript(frame) === 0',
+      'aquarelleDurableBaseByKeyRef.current.delete(keyId);',
+      'aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);',
+      'const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);',
+      'upsertCachedFrame(',
+      'applyFrameModuleState(frame);',
+      'void studioScriptSnapshot.persistAfterPurge();',
+      "publishOperationResult('Painted to key');",
+    );
+  });
+
+  it('reports pre-purge failures before any purge and treats a 0 purge result as stale with nothing changed', () => {
+    expect(referencePaintHandler).toContain("The key's painted pixels are not available — nothing changed.");
+    expect(referencePaintHandler).toContain("The key's painted pixels could not be reloaded — nothing changed.");
+    expect(referencePaintHandler).toContain("The key's script changed — nothing changed.");
+    expect(referencePaintHandler).not.toContain('This key has a script — nothing changed.');
+    expectOrder(
+      "The key's painted pixels are not available — nothing changed.",
+      "The key's painted pixels could not be reloaded — nothing changed.",
+      'purgeAquarelleFrameScript(frame) === 0',
+      "The key's script changed — nothing changed.",
+      'aquarelleDurableBaseByKeyRef.current.delete(keyId);',
+    );
+    const unavailableGuard = `        if (findCachedRotoDisplayFrameRef.current(frame) === null) {
+          reportNothingChanged("The key's painted pixels are not available — nothing changed.");
+          return;
+        }`;
+    expect(referencePaintHandler).toContain(unavailableGuard);
+    const reloadGuard = `          if (!loadCachedRotoReferenceFrame(frame, previewBasePort)) {
+            reportNothingChanged("The key's painted pixels could not be reloaded — nothing changed.");
+            return;
+          }`;
+    expect(referencePaintHandler).toContain(reloadGuard);
+    const stalePurgeGuard = `        if (purgeAquarelleFrameScript(frame) === 0) {
+          reportNothingChanged("The key's script changed — nothing changed.");
+          return;
+        }
+        aquarelleDurableBaseByKeyRef.current.delete(keyId);`;
+    expect(referencePaintHandler).toContain(stalePurgeGuard);
+  });
+
+  it('sources the CAS expected revision from getRotoPhysicalContentRevision after the purge, never the render source contentRevision field', () => {
+    expect(referencePaintHandler).toContain('const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);');
+    expect(referencePaintHandler).toContain('expectedContentRevision = postPurgeContentRevision;');
+    expect(referencePaintHandler).toContain('const currentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);');
+    expect(referencePaintHandler).toContain('currentRevision !== expectedContentRevision');
+    expect(referencePaintHandler).toContain('keyId, expectedContentRevision, trackId)');
+    expect(referencePaintHandler).not.toContain('.contentRevision');
+  });
+
+  it('never mutates the reference placement state from the paint path', () => {
+    for (const mutation of [
+      'setPhotoReferenceOpacity',
+      'setPhotoReferenceTransform',
+      'setPhotoReferenceVisible',
+      'setPhotoReferenceTransformLocked',
+      'setPhotoReferenceSource',
+      'clearPhotoReference',
+    ]) {
+      expect(referencePaintHandler, `Unexpected placement mutation ${mutation}`).not.toContain(mutation);
+    }
   });
 });
 
