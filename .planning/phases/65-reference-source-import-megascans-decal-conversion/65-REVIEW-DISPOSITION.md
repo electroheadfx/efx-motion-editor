@@ -3,6 +3,30 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
+  - id: CR-11
+    severity: critical
+    disposition: open
+    title: "Lossy q80 profile sets `alpha_compression = 0`, storing every non-opaque alpha plane raw (uncompressed)"
+  - id: WR-22
+    severity: warning
+    disposition: open
+    title: "Cancel/finish/clear commands silently skip their work on a poisoned registry mutex and still return `Ok(())`"
+  - id: WR-23
+    severity: warning
+    disposition: open
+    title: "`begin_conversion` reports a batch-membership miss as \"cancelled\", aborting the rest of the selection on a duplicate path"
+  - id: WR-24
+    severity: warning
+    disposition: open
+    title: "Already-defended-elsewhere — `clear_decal_conversion_cancels` command, `clear_pending_cancels` helper and TS export have no production callers and duplicate `finish_batch`"
+  - id: IN-14
+    severity: info
+    disposition: open
+    title: "`subscribeDecalConversionProgress` silently swallows dynamic-import and `listen` failures"
+  - id: IN-15
+    severity: info
+    disposition: open
+    title: "`select_candidate` prefers the flat-root file while `resolve_map_path` prefers the tier uri path, and the direct uri path skips the `contentLength` check"
   - id: CR-10
     severity: critical
     disposition: open
@@ -179,16 +203,22 @@ findings:
     severity: info
     disposition: open
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
-open: 44
-total: 44
-unparsed: 9
-recorded: 2026-12-16T12:16:41.475Z
+open: 50
+total: 50
+unparsed: 10
+recorded: 2026-12-16T14:08:05.861Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
+| CR-11 | critical | open | - |
+| WR-22 | warning | open | - |
+| WR-23 | warning | open | - |
+| WR-24 | warning | open | - |
+| IN-14 | info | open | - |
+| IN-15 | info | open | - |
 | CR-10 | critical | open | - (not in the current review) |
 | CR-09 | critical | open | - (not in the current review) |
 | WR-20 | warning | open | - (not in the current review) |
