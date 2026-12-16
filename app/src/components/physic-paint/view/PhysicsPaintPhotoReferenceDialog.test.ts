@@ -1009,6 +1009,35 @@ describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-0
     expect(onPaint).toHaveBeenCalledTimes(1);
   });
 
+  it('closes the confirmation when paintAvailability flips disabled and never resurrects it', () => {
+    stubFocusGlobals();
+    const harness = createHarness(makeTrack());
+    const onPaint = vi.fn();
+    const base = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
+    const enabled = { ...base, paintAvailability: { disabled: false, reason: null } };
+    const disabled = { ...base, paintAvailability: { disabled: true, reason: HIDDEN_REASON } };
+    let tree = renderDialog(enabled);
+    fireClick(findPaintButton(tree));
+    tree = renderDialog(enabled);
+    const confirmation = findConfirmation(tree);
+    expect(confirmation).toBeDefined();
+    const confirm = findConfirmButton(confirmation!);
+    expect(confirm.props.disabled).toBe(false);
+    expect(confirm.props.title).toBeUndefined();
+
+    tree = renderDialog(disabled);
+    expect(findConfirmation(tree)).toBeUndefined();
+    hooks.flushEffects();
+    tree = renderDialog(enabled);
+    expect(findConfirmation(tree)).toBeUndefined();
+
+    // A fresh Paint opens a new confirmation.
+    fireClick(findPaintButton(tree));
+    tree = renderDialog(enabled);
+    expect(findConfirmation(tree)).toBeDefined();
+    expect(onPaint).not.toHaveBeenCalled();
+  });
+
   it('never opens the confirmation when Paint is disabled', () => {
     const harness = createHarness(makeTrack());
     const onPaint = vi.fn();
@@ -1056,7 +1085,22 @@ describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-0
     expect(dialogSource).toContain('useRef<Signal<boolean> | null>(null)');
     expect(dialogSource).toContain('if (confirmationOpenRef.current === null) confirmationOpenRef.current = signal(false);');
     expect(dialogSource).toContain('}, [confirmationOpen]);');
-    expect(dialogSource).toContain('}, [open, paintScripted, paintTargetKeyId]);');
+    expect(dialogSource).toContain('}, [open, paintScripted, paintDisabled, paintTargetKeyId]);');
+    expect(dialogSource).toContain(`const confirmationOpen = confirmationOpenSignal.value
+    && paintScripted === true
+    && !paintDisabled
+    && confirmationOpenTargetRef.current === (paintTargetKeyId ?? null);`);
+    expect(dialogSource).toContain('if (!open || paintScripted !== true || paintDisabled || confirmationOpenTargetRef.current !== (paintTargetKeyId ?? null)) {');
+    expect(dialogSource).toContain(`const confirmPaint = () => {
+    if (paintDisabled) return;
+    confirmationOpenSignal.value = false;
+    onPaint?.();
+  };`);
+    expect(dialogSource).toContain('const paintDisabled = paintAvailability ? paintAvailability.disabled : (!controller.hasSource || !onPaint);');
+    expect(dialogSource.match(/const paintDisabled = /g)?.length).toBe(1);
+    expect(dialogSource).toContain(`                class="physics-paint-memory-confirm-ok destructive"
+                disabled={paintDisabled}
+                onClick={confirmPaint}`);
     expect(dialogSource).toContain('class="physics-paint-memory-confirm-cancel"');
     expect(dialogSource).toContain('class="physics-paint-memory-confirm-ok destructive"');
   });
