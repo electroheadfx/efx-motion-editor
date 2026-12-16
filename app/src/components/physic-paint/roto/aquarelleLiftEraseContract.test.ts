@@ -618,7 +618,10 @@ describe('Lift copy and untouched laws (261028-k03)', () => {
     // 261030-np9: the Create Rail per-key script recorder pins `null` for each
     // rail key — its picture is entirely its script, so the baked cache must
     // never seed the replay.
+    // 66-03 (D-08): the scripted-key reference Paint purge deletes the durable
+    // base for the owned keyId after `purgeAquarelleFrameScript` clears the
+    // script ledger — a third delete site beside the two pre-existing clears.
     expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.set(')).toBe(10);
-    expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.delete(')).toBe(2);
+    expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.delete(')).toBe(3);
   });
 });
