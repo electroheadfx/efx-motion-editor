@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
-status: executing
-stopped_at: Completed 66-04-PLAN.md
-last_updated: "2026-12-16T16:22:54.114Z"
+status: verifying
+stopped_at: Completed 66-03-PLAN.md
+last_updated: "2026-12-16T16:37:02.285Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 66 execution started
-state_head: b90611b41ae2a568308bfcf48813e764aef95a82
+state_head: 46177ee3ae21e0ea9367d427817c42231cc25a81
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 20
+  completed_plans: 21
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 
 Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-16 — Phase 66 execution started
 
 
@@ -196,6 +196,7 @@ Last activity: 2026-12-16 — Phase 66 execution started
 | Phase 66 P01 | 10min | 1 tasks | 8 files |
 | Phase 66 P02 | 6min | 2 tasks | 7 files |
 | Phase 66 P04 | 2 min | 1 tasks | 2 files |
+| Phase 66 P03 | 9 | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -696,6 +697,12 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: Studio lock term mirrors the handler guard expression with no new per-tick signal read; reactivity from existing render-body mutationLocked subscription plus memo deps
 - [Phase 66]: No CSS edit needed: physicsPaintStudio.css already had .physics-paint-photo-reference-paint:disabled from 66-01
 - [Phase 66]: Ghost draw now computes placement via resolveReferenceDrawPlacement and draws through drawReferencePlacement (no ctx.scale op; scale folded into drawWidth/drawHeight); source-string pin rejects hand-rolled mapping/degree constants in the ghost file
+- [Phase 66]: Scripted-key confirmation uses one lazily created signal latched in a ref plus a target-key ref; confirmationOpen requires paintScripted === true and the target key id to match, and an effect resets the latch when the dialog closes, paintScripted flips or the target key changes
+- [Phase 66]: Escape inside the confirmation closes only the confirmation (preventDefault + stopPropagation on the confirmation keydown) so the floating Photo Reference dialog stays open; Tab wraps between Cancel and Paint key using document.activeElement; Cmd/Ctrl+Enter is ignored while the confirmation is open
+- [Phase 66]: Studio handler snapshots the pre-purge canonical content revision with physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId) (never getRotoPhysicalRenderSource(...).contentRevision, which is rasterRevision), and re-reads it after the purge for the CAS write; the stillValid closure checks launch identity and live cell kind/keyId after the flush
+- [Phase 66]: Scripted purge failure copy: unavailable -> "The key's painted pixels are not available — nothing changed.", reload-failed -> "The key's painted pixels could not be reloaded — nothing changed.", 0 purge -> "The key's script changed — nothing changed." (stale, no durable-base delete, no write)
+- [Phase 66]: persistAfterPurge runs only for the scripted path after applyFrameModuleState(frame); scriptless keys write with the snapshotted canonical revision and skip flush/reload/purge/durable-base steps
+- [Phase 66]: Task 3 is a test-locking task: the repeat/determinism/no-brush invariants were already delivered by 66-01 pure functions and the Task 2 handler, so the new tests were green on first run and no production file changed
 
 ### Pending Todos
 
@@ -801,8 +808,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T16:22:53.695Z
-Stopped at: Completed 66-04-PLAN.md
+Last session: 2026-12-16T16:37:01.853Z
+Stopped at: Completed 66-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
