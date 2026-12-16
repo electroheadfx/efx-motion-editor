@@ -42,7 +42,7 @@ export function isDecalConversionProgress(value: unknown): value is DecalConvers
 }
 
 /**
- * Convert a Quixel Megascans pack JSON into its lossless WebP decal set
+ * Convert a Quixel Megascans pack JSON into its lossy WebP (q80) decal set
  * (D-01). The Rust command writes the converted maps into the pack folder and
  * returns the typed decal_set record (D-13).
  */

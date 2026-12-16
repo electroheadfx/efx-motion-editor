@@ -1,16 +1,18 @@
 //! Phase 65: Quixel Megascans decal pack conversion (D-01, D-03..D-11, D-14).
 //!
 //! Parses a Megascans pack JSON, validates its map rows fail-closed, decodes
-//! the basecolor and optional opacity maps, and writes the lossless WebP PBR
-//! set (Diffuse, Specular, Gloss, AO, Normal, Height) plus the
+//! the basecolor and optional opacity maps, and writes the WebP PBR set
+//! (Diffuse, Specular, Gloss, AO, Normal, Height) plus the
 //! `_Diffuse_thumb.webp` thumbnail into the pack folder. Every map is RGBA at
-//! the source resolution: RGB is the decoded source map bytes verbatim
-//! (normal stored OpenGL green-up, never flipped or rescaled) and A is the
-//! opacity luma byte as straight alpha, with RGB kept even under alpha 0
-//! (D-06, D-08, D-09). The opacity map is optional (G-65-4 supersedes D-03):
-//! when the pack has no opacity row, every alpha byte is a constant 255 opaque
-//! mask. The returned `MceDecalSet` carries absolute paths and
-//! each JSON row's `colorSpace` verbatim (recorded, never baked — D-08).
+//! the source resolution, encoded as lossy WebP at quality 80 (user decision
+//! 2026-12-16, supersedes D-09's lossless profile): RGB is the decoded source
+//! map (normal stored OpenGL green-up, never flipped or rescaled) and A is
+//! the opacity luma byte as straight alpha, with RGB kept even under alpha 0
+//! (`exact`). WebP codes the alpha plane losslessly, so alpha bytes stay
+//! exact. The opacity map is optional (G-65-4 supersedes D-03): when the pack
+//! has no opacity row, every alpha byte is a constant 255 opaque mask. The
+//! returned `MceDecalSet` carries absolute paths and each JSON row's
+//! `colorSpace` verbatim (recorded, never baked — D-08).
 //!
 //! Height asset formula (D-07):
 //!   s_b = 2 * (bump_byte / 255) - BUMP_SIGNED_OFFSET          (offset 1.0)
@@ -41,6 +43,12 @@ pub const TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR: usize = 64;
 
 /// Longest side of the `_Diffuse_thumb.webp` thumbnail.
 pub const THUMBNAIL_MAX_SIDE: u32 = 256;
+
+/// Lossy WebP quality for every converted map (user decision 2026-12-16:
+/// q80 for all outputs — ~5–7× smaller files and ~3× faster to encode than
+/// lossless, superseding D-09's lossless profile). WebP codes the alpha plane
+/// losslessly, so opacity alpha bytes stay exact.
+pub const LOSSY_WEBP_QUALITY: f32 = 80.0;
 
 /// Offset subtracted from `2 * (bump_byte / 255)` to sign the bump map around
 /// its 0.5 centre (D-07).
@@ -475,15 +483,16 @@ fn decode_map(path: &Path, role: &str) -> Result<image::DynamicImage, String> {
         .map_err(|e| format!("decal pack: failed to decode map {role} at {}: {e}", path.display()))
 }
 
-fn encode_lossless_webp(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
+fn encode_webp(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
     let mut config =
         webp::WebPConfig::new().map_err(|_| "failed to init WebP config".to_string())?;
-    config.lossless = 1;
-    // `exact`: keep RGB bytes verbatim even where alpha is 0 (D-06/D-09).
+    config.lossless = 0;
+    // `exact`: keep RGB bytes even where alpha is 0 (D-06/D-09).
     config.exact = 1;
+    // Best quality (losslessly coded) alpha plane for lossy WebP.
     config.alpha_compression = 0;
-    config.quality = 100.0;
-    config.method = 6;
+    config.quality = LOSSY_WEBP_QUALITY;
+    config.method = 4;
 
     let encoder = webp::Encoder::from_rgba(rgba, width, height);
     let encode = |config: &webp::WebPConfig| {
@@ -976,7 +985,7 @@ fn stage_named_map(
     let source = decode_map(source_path, role)?.to_rgba8();
     let rgba = build_map_rgba(&source, opacity, role, width, height)?;
     drop(source);
-    let bytes = encode_lossless_webp(&rgba, width, height)?;
+    let bytes = encode_webp(&rgba, width, height)?;
     drop(rgba);
     stage_output(dest, &bytes)
 }
@@ -999,6 +1008,30 @@ fn displacement_true(byte: u8) -> f64 {
 fn signed_to_height_byte(signed: f64) -> u8 {
     let clamped = signed.clamp(-1.0, 1.0);
     (((0.5 + 0.5 * clamped) * 255.0).round()).clamp(0.0, 255.0) as u8
+}
+
+/// Build the Diffuse RGBA buffer at the source resolution: basecolor RGB
+/// verbatim + opacity luma byte as straight alpha (255 when the pack has no
+/// opacity map) (D-06, G-65-4).
+fn build_diffuse_rgba(
+    basecolor: &image::RgbaImage,
+    opacity: Option<&image::GrayImage>,
+) -> Vec<u8> {
+    let (width, height) = basecolor.dimensions();
+    let mut diffuse = Vec::with_capacity((width as usize) * (height as usize) * 4);
+    match opacity {
+        Some(opacity) => {
+            for (rgb, luma) in basecolor.pixels().zip(opacity.pixels()) {
+                diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], luma[0]]);
+            }
+        }
+        None => {
+            for rgb in basecolor.pixels() {
+                diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+        }
+    }
+    diffuse
 }
 
 /// Build one PBR map RGBA at the source resolution: RGB from the decoded
@@ -1329,29 +1362,14 @@ pub(crate) fn convert_pack_with_cancel(
         None => None,
     };
 
-    // Diffuse RGBA: basecolor RGB verbatim + opacity luma byte as straight
-    // alpha (255 when the pack has no opacity map), at the source resolution
-    // (D-06, D-09, G-65-4).
-    let mut diffuse = Vec::with_capacity((width as usize) * (height as usize) * 4);
-    match &opacity_image {
-        Some(opacity) => {
-            for (rgb, luma) in basecolor_image.pixels().zip(opacity.pixels()) {
-                diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], luma[0]]);
-            }
-        }
-        None => {
-            for rgb in basecolor_image.pixels() {
-                diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
-            }
-        }
-    }
+    let diffuse = build_diffuse_rgba(&basecolor_image, opacity_image.as_ref());
     drop(basecolor_image);
 
     report_progress(&mut progress, 15);
-    let diffuse_bytes = encode_lossless_webp(&diffuse, width, height)?;
+    let diffuse_bytes = encode_webp(&diffuse, width, height)?;
     report_progress(&mut progress, 18);
     let (thumb_rgba, thumb_width, thumb_height) = build_thumbnail(diffuse, width, height)?;
-    let thumb_bytes = encode_lossless_webp(&thumb_rgba, thumb_width, thumb_height)?;
+    let thumb_bytes = encode_webp(&thumb_rgba, thumb_width, thumb_height)?;
 
     // Stage all seven outputs as temp siblings; rename only after every encode
     // succeeded (D-03, D-05).
@@ -1410,7 +1428,7 @@ pub(crate) fn convert_pack_with_cancel(
         drop(bump_luma);
         drop(displacement_luma);
         report_progress(&mut progress, 90);
-        let height_bytes = encode_lossless_webp(&height_rgba, width, height)?;
+        let height_bytes = encode_webp(&height_rgba, width, height)?;
         report_progress(&mut progress, 95);
         drop(height_rgba);
         stage_output(&height_dest, &height_bytes)
@@ -1562,11 +1580,13 @@ mod tests {
             ("xflqebws_4K_Bump.png", 5u8),
             ("xflqebws_4K_Displacement.png", 6u8),
         ] {
+            // Distinct constant B per role (seed * 40) so a swapped output map
+            // is caught by the lossy RGB bound, not just by byte equality.
             let img = RgbImage::from_fn(W, H, |x, y| {
                 Rgb([
                     ((x + seed as u32) % 256) as u8,
                     ((y + seed as u32) % 256) as u8,
-                    seed,
+                    seed * 40,
                 ])
             });
             img.save(dir.join(name)).unwrap();
@@ -1690,6 +1710,50 @@ mod tests {
         WebPLosslessCodec
             .decode_rgba(&fs::read(path).unwrap())
             .unwrap_or_else(|e| panic!("{} should decode as RGBA WebP: {e}", path.display()))
+    }
+
+    /// Lossy q80 RGB drifts from the encoder input (and subsamples chroma), so
+    /// end-to-end checks bound the mean absolute RGB error instead of asserting
+    /// byte equality. Measured on the fixtures: ~30 on the sawtooth basecolor,
+    /// ~1.5 on the smooth map ramps. Alpha is coded losslessly by WebP and is
+    /// asserted byte-exact separately.
+    fn assert_lossy_rgb_close(
+        actual_rgba: &[u8],
+        expected_rgba: &[u8],
+        max_mean: f64,
+        context: &str,
+    ) {
+        assert_eq!(actual_rgba.len(), expected_rgba.len(), "{context}: buffer length");
+        let pixels = actual_rgba.len() / 4;
+        assert!(pixels > 0, "{context}: empty buffer");
+        let mut total = 0u64;
+        for i in 0..pixels {
+            for c in 0..3 {
+                total += (actual_rgba[i * 4 + c] as i64 - expected_rgba[i * 4 + c] as i64)
+                    .unsigned_abs();
+            }
+        }
+        let mean = total as f64 / (pixels * 3) as f64;
+        assert!(
+            mean <= max_mean,
+            "{context}: mean RGB error {mean:.2} exceeds the lossy q80 bound of {max_mean}"
+        );
+    }
+
+    /// Assert the alpha bytes of a decoded RGBA buffer equal the expected
+    /// straight alpha (WebP codes the alpha plane losslessly).
+    fn assert_alpha_exact(
+        actual_rgba: &[u8],
+        expected_alpha: impl Fn(usize) -> u8,
+        context: &str,
+    ) {
+        for i in 0..(actual_rgba.len() / 4) {
+            assert_eq!(
+                actual_rgba[i * 4 + 3],
+                expected_alpha(i),
+                "{context}: alpha byte at pixel {i} must stay exact"
+            );
+        }
     }
 
     fn decoded_source_rgba(path: &Path) -> (u32, u32, Vec<u8>) {
@@ -1843,17 +1907,15 @@ mod tests {
             .expect("Diffuse should decode as RGBA WebP");
         assert_eq!((w, h), (W, H));
         assert_eq!(rgba.len(), (W * H * 4) as usize);
+        let mut expected_diffuse = Vec::with_capacity((W * H * 4) as usize);
         for y in 0..H {
             for x in 0..W {
-                let i = ((y * W + x) * 4) as usize;
-                assert_eq!(
-                    [rgba[i], rgba[i + 1], rgba[i + 2]],
-                    base_pixel(x, y),
-                    "RGB verbatim at ({x},{y})"
-                );
-                assert_eq!(rgba[i + 3], opacity_pixel(x, y), "A = opacity luma at ({x},{y})");
+                let rgb = base_pixel(x, y);
+                expected_diffuse.extend_from_slice(&[rgb[0], rgb[1], rgb[2], opacity_pixel(x, y)]);
             }
         }
+        assert_alpha_exact(&rgba, |i| opacity_pixel((i as u32) % W, (i as u32) / W), "Diffuse");
+        assert_lossy_rgb_close(&rgba, &expected_diffuse, 48.0, "Diffuse (sawtooth fixture)");
 
         let (tw, th, _) = codec
             .decode_rgba(&fs::read(&thumb_path).unwrap())
@@ -2247,25 +2309,61 @@ mod tests {
             let (w, h, rgba) = decode_webp(&pack.dir.join(output_file));
             assert_eq!((w, h), (W, H), "{role} output dimensions");
             assert_eq!(rgba.len(), (W * H * 4) as usize);
-            for y in 0..H {
-                for x in 0..W {
-                    let i = ((y * W + x) * 4) as usize;
-                    assert_eq!(
-                        &rgba[i..i + 3],
-                        &source[i..i + 3],
-                        "{role} RGB verbatim at ({x},{y})"
-                    );
-                    assert_eq!(
-                        rgba[i + 3], opacity[(y * W + x) as usize],
-                        "{role} A = opacity luma at ({x},{y})"
-                    );
-                }
+            assert_alpha_exact(&rgba, |i| opacity[i], &format!("{role} output"));
+            assert_lossy_rgb_close(&rgba, &source, 8.0, &format!("{role} lossy RGB"));
+        }
+    }
+
+    #[test]
+    fn build_diffuse_rgba_is_basecolor_rgb_plus_opacity_alpha_exact() {
+        let basecolor =
+            image::RgbaImage::from_fn(4, 3, |x, y| image::Rgba([x as u8 * 10, y as u8 * 20, 7, 255]));
+        let opacity = GrayImage::from_fn(4, 3, |x, y| Luma([((x + y * 4) * 5) as u8]));
+
+        let with_opacity = build_diffuse_rgba(&basecolor, Some(&opacity));
+        for y in 0..3 {
+            for x in 0..4 {
+                let i = ((y * 4 + x) * 4) as usize;
+                assert_eq!(&with_opacity[i..i + 3], &[x as u8 * 10, y as u8 * 20, 7]);
+                assert_eq!(with_opacity[i + 3], ((x + y * 4) * 5) as u8);
+            }
+        }
+        let opaque = build_diffuse_rgba(&basecolor, None);
+        for y in 0..3 {
+            for x in 0..4 {
+                let i = ((y * 4 + x) * 4) as usize;
+                assert_eq!(&opaque[i..i + 3], &[x as u8 * 10, y as u8 * 20, 7]);
+                assert_eq!(opaque[i + 3], 255, "no opacity map means a constant 255 alpha");
             }
         }
     }
 
     #[test]
-    fn decodes_jpeg_source_maps_verbatim() {
+    fn build_map_rgba_is_source_rgb_plus_opacity_alpha_exact() {
+        let source =
+            image::RgbaImage::from_fn(4, 3, |x, y| image::Rgba([x as u8 * 10, y as u8 * 20, 7, 255]));
+        let opacity = GrayImage::from_fn(4, 3, |x, y| Luma([((x + y * 4) * 5) as u8]));
+
+        let with_opacity = build_map_rgba(&source, Some(&opacity), "specular", 4, 3).unwrap();
+        for y in 0..3 {
+            for x in 0..4 {
+                let i = ((y * 4 + x) * 4) as usize;
+                assert_eq!(&with_opacity[i..i + 3], &[x as u8 * 10, y as u8 * 20, 7]);
+                assert_eq!(with_opacity[i + 3], ((x + y * 4) * 5) as u8);
+            }
+        }
+        let opaque = build_map_rgba(&source, None, "specular", 4, 3).unwrap();
+        for y in 0..3 {
+            for x in 0..4 {
+                let i = ((y * 4 + x) * 4) as usize;
+                assert_eq!(&opaque[i..i + 3], &[x as u8 * 10, y as u8 * 20, 7]);
+                assert_eq!(opaque[i + 3], 255);
+            }
+        }
+    }
+
+    #[test]
+    fn decodes_jpeg_source_maps_into_lossy_outputs() {
         let pack = PackDir::new();
         RgbImage::from_fn(W, H, |x, y| Rgb(base_pixel(x, y)))
             .save(pack.dir.join("xflqebws_4K_Basecolor.jpg"))
@@ -2284,7 +2382,7 @@ mod tests {
                 Rgb([
                     ((x + seed as u32) % 256) as u8,
                     ((y + seed as u32) % 256) as u8,
-                    seed,
+                    seed * 40,
                 ])
             })
             .save(pack.dir.join(name))
@@ -2307,17 +2405,8 @@ mod tests {
         let (_, _, base_rgba) = decoded_source_rgba(&originals.join("xflqebws_4K_Basecolor.jpg"));
         let opacity_luma = decoded_luma(&originals.join("xflqebws_4K_Opacity.jpg"));
         let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
-        for i in 0..(W * H) as usize {
-            assert_eq!(
-                &diffuse[i * 4..i * 4 + 3],
-                &base_rgba[i * 4..i * 4 + 3],
-                "Diffuse RGB verbatim from JPEG at pixel {i}"
-            );
-            assert_eq!(
-                diffuse[i * 4 + 3], opacity_luma[i],
-                "Diffuse A = opacity JPEG luma at pixel {i}"
-            );
-        }
+        assert_alpha_exact(&diffuse, |i| opacity_luma[i], "Diffuse JPEG");
+        assert_lossy_rgb_close(&diffuse, &base_rgba, 48.0, "Diffuse JPEG (sawtooth)");
         for (source_file, output_file) in [
             ("xflqebws_4K_Specular.jpg", "xflqebws_4K_Specular.webp"),
             ("xflqebws_4K_Gloss.jpg", "xflqebws_4K_Gloss.webp"),
@@ -2327,23 +2416,14 @@ mod tests {
             let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
             let (w, h, rgba) = decode_webp(&pack.dir.join(output_file));
             assert_eq!((w, h), (W, H));
-            for i in 0..(W * H) as usize {
-                assert_eq!(
-                    &rgba[i * 4..i * 4 + 3],
-                    &source[i * 4..i * 4 + 3],
-                    "{output_file} RGB verbatim at pixel {i}"
-                );
-                assert_eq!(
-                    rgba[i * 4 + 3], opacity_luma[i],
-                    "{output_file} A = opacity luma at pixel {i}"
-                );
-            }
+            assert_alpha_exact(&rgba, |i| opacity_luma[i], output_file);
+            assert_lossy_rgb_close(&rgba, &source, 8.0, output_file);
         }
         assert!(pack.dir.join("xflqebws_4K_Height.webp").is_file());
     }
 
     #[test]
-    fn normal_map_is_stored_verbatim_with_green_up_sign() {
+    fn normal_map_keeps_source_bytes_in_the_encoder_buffer_and_green_up_sign() {
         let pack = PackDir::new();
         save_standard_maps(&pack.dir);
         write_pack_json(
@@ -2356,23 +2436,27 @@ mod tests {
 
         let originals = pack.dir.join("original_quixel_files");
         let (_, _, source) = decoded_source_rgba(&originals.join("xflqebws_4K_Normal.png"));
-        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Normal.webp"));
-        assert_eq!((w, h), (W, H));
-        for y in 0..H {
-            for x in 0..W {
-                let i = ((y * W + x) * 4) as usize;
-                assert_eq!(
-                    &rgba[i..i + 3],
-                    &source[i..i + 3],
-                    "normal RGB stored verbatim at ({x},{y})"
-                );
-            }
+        let opacity = decoded_gray_map(&originals.join("xflqebws_4K_Opacity.png"));
+        let source_image = image::RgbaImage::from_raw(W, H, source.clone()).unwrap();
+        let built = build_map_rgba(&source_image, Some(&opacity), "normal", W, H).unwrap();
+        for i in 0..(W * H) as usize {
+            assert_eq!(
+                &built[i * 4..i * 4 + 3],
+                &source[i * 4..i * 4 + 3],
+                "normal RGB stored verbatim in the encoder buffer at pixel {i}"
+            );
+            assert_eq!(built[i * 4 + 3], opacity.as_raw()[i]);
         }
         let green_at = |bytes: &[u8], x: u32, y: u32| bytes[((y * W + x) * 4 + 1) as usize] as i32;
         let source_rise = green_at(&source, 10, 20) - green_at(&source, 10, 5);
-        let stored_rise = green_at(&rgba, 10, 20) - green_at(&rgba, 10, 5);
+        let built_rise = green_at(&built, 10, 20) - green_at(&built, 10, 5);
         assert!(source_rise > 0, "fixture green rises with the row");
-        assert_eq!(stored_rise, source_rise, "stored G keeps the green-up sign verbatim");
+        assert_eq!(built_rise, source_rise, "the encoder buffer keeps the green-up sign verbatim");
+
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Normal.webp"));
+        assert_eq!((w, h), (W, H));
+        assert_alpha_exact(&rgba, |i| opacity.as_raw()[i], "Normal output");
+        assert_lossy_rgb_close(&rgba, &built, 8.0, "Normal lossy RGB");
     }
 
     #[test]
@@ -2426,28 +2510,35 @@ mod tests {
 
         convert_pack(&pack.json_str(), None).expect("conversion should succeed");
 
-        let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
+        let originals = pack.dir.join("original_quixel_files");
+        let (_, _, base_rgba) = decoded_source_rgba(&originals.join("xflqebws_4K_Basecolor.png"));
+        let opacity = decoded_gray_map(&originals.join("xflqebws_4K_Opacity.png"));
+        let basecolor_image = image::RgbaImage::from_raw(W, H, base_rgba).unwrap();
+        let built = build_diffuse_rgba(&basecolor_image, Some(&opacity));
         for y in 0..H {
             for x in 0..W {
                 let i = ((y * W + x) * 4) as usize;
                 assert_eq!(
-                    &diffuse[i..i + 3],
+                    &built[i..i + 3],
                     &base_pixel(x, y),
-                    "RGB preserved at ({x},{y})"
+                    "encoder buffer keeps RGB under alpha 0 at ({x},{y})"
                 );
                 assert_eq!(
-                    diffuse[i + 3],
+                    built[i + 3],
                     if x < W / 2 { 0 } else { 200 },
-                    "A equals opacity luma at ({x},{y})"
+                    "encoder buffer A equals opacity luma at ({x},{y})"
                 );
             }
         }
-        let originals = pack.dir.join("original_quixel_files");
+        let half_alpha = |i: usize| if (i as u32) % W < W / 2 { 0 } else { 200 };
+        let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
+        assert_alpha_exact(&diffuse, half_alpha, "Diffuse with zero-opacity region");
+        assert_lossy_rgb_close(&diffuse, &built, 48.0, "Diffuse with zero-opacity region");
         let (_, _, specular_source) =
             decoded_source_rgba(&originals.join("xflqebws_4K_Specular.png"));
         let (_, _, specular) = decode_webp(&pack.dir.join("xflqebws_4K_Specular.webp"));
-        assert_eq!(&specular[0..3], &specular_source[0..3]);
-        assert_eq!(specular[3], 0);
+        assert_alpha_exact(&specular, half_alpha, "Specular with zero-opacity region");
+        assert_lossy_rgb_close(&specular, &specular_source, 8.0, "Specular with zero-opacity region");
     }
 
     #[test]
@@ -2499,13 +2590,7 @@ mod tests {
         let originals = pack.dir.join("original_quixel_files");
         let (_, _, basecolor) = decoded_source_rgba(&originals.join("xflqebws_4K_Basecolor.png"));
         let (_, _, diffuse) = decode_webp(&pack.dir.join("xflqebws_4K_Diffuse.webp"));
-        for i in 0..(W * H) as usize {
-            assert_eq!(
-                &diffuse[i * 4..i * 4 + 3],
-                &basecolor[i * 4..i * 4 + 3],
-                "Diffuse RGB verbatim from basecolor at pixel {i}"
-            );
-        }
+        assert_lossy_rgb_close(&diffuse, &basecolor, 48.0, "opaque Diffuse");
         for (source_file, output_file) in [
             ("xflqebws_4K_Specular.png", "xflqebws_4K_Specular.webp"),
             ("xflqebws_4K_Gloss.png", "xflqebws_4K_Gloss.webp"),
@@ -2514,13 +2599,7 @@ mod tests {
         ] {
             let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
             let (_, _, rgba) = decode_webp(&pack.dir.join(output_file));
-            for i in 0..(W * H) as usize {
-                assert_eq!(
-                    &rgba[i * 4..i * 4 + 3],
-                    &source[i * 4..i * 4 + 3],
-                    "{output_file} RGB verbatim at pixel {i}"
-                );
-            }
+            assert_lossy_rgb_close(&rgba, &source, 8.0, output_file);
         }
 
         assert_eq!(
@@ -2575,18 +2654,22 @@ mod tests {
             .fold(0.0f64, f64::max);
         let denominator = if d_max == 0.0 { 1.0 } else { d_max };
 
-        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
-        assert_eq!((w, h), (W, H));
+        let displacement_image = GrayImage::from_raw(W, H, displacement.clone()).unwrap();
+        let expected_rgba = build_height_rgba(None, Some(&displacement_image), None, W, H).unwrap();
         for i in 0..(W * H) as usize {
             let s_d = ((p_d(displacement[i]) - mean) / denominator).clamp(-1.0, 1.0);
             let expected = expected_height_byte(s_d);
             assert_eq!(
-                &rgba[i * 4..i * 4 + 3],
+                &expected_rgba[i * 4..i * 4 + 3],
                 &[expected, expected, expected],
-                "displacement-only Height RGB over all pixels at pixel {i}"
+                "displacement-only Height encoder buffer over all pixels at pixel {i}"
             );
-            assert_eq!(rgba[i * 4 + 3], 255, "Height A = 255 at pixel {i}");
+            assert_eq!(expected_rgba[i * 4 + 3], 255, "Height encoder buffer A = 255 at pixel {i}");
         }
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        assert_alpha_exact(&rgba, |_| 255, "Height (no opacity)");
+        assert_lossy_rgb_close(&rgba, &expected_rgba, 12.0, "Height lossy RGB");
     }
 
     #[test]
@@ -2635,11 +2718,18 @@ mod tests {
 
         convert_pack(&pack.json_str(), None).expect("conversion should succeed");
 
-        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
-        assert_eq!((w, h), (W, H));
+        let originals = pack.dir.join("original_quixel_files");
+        let bump = decoded_gray_map(&originals.join("xflqebws_4K_Bump.png"));
+        let opacity = decoded_gray_map(&originals.join("xflqebws_4K_Opacity.png"));
+        let expected_rgba = build_height_rgba(Some(&bump), None, Some(&opacity), W, H).unwrap();
         let pixel = |x: u32| {
             let i = ((10 * W + x) * 4) as usize;
-            [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+            [
+                expected_rgba[i],
+                expected_rgba[i + 1],
+                expected_rgba[i + 2],
+                expected_rgba[i + 3],
+            ]
         };
         assert_eq!(pixel(0), [0, 0, 0, 255]);
         assert_eq!(pixel(150), [128, 128, 128, 255]);
@@ -2654,8 +2744,12 @@ mod tests {
             };
             let s_b = 2.0 * (bump_byte as f64 / 255.0) - 1.0;
             let expected = expected_height_byte(s_b);
-            assert_eq!(pixel(x)[0], expected, "bump-only Height at x={x}");
+            assert_eq!(pixel(x)[0], expected, "bump-only Height encoder buffer at x={x}");
         }
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        assert_alpha_exact(&rgba, |_| 255, "bump-only Height");
+        assert_lossy_rgb_close(&rgba, &expected_rgba, 12.0, "bump-only Height lossy RGB");
     }
 
     #[test]
@@ -2705,20 +2799,36 @@ mod tests {
         }
         let denominator = if d_max == 0.0 || count == 0 { 1.0 } else { d_max };
 
-        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
-        assert_eq!((w, h), (W, H));
+        let bump_image = GrayImage::from_raw(W, H, bump.clone()).unwrap();
+        let displacement_image = GrayImage::from_raw(W, H, displacement.clone()).unwrap();
+        let opacity_image = GrayImage::from_raw(W, H, opacity.clone()).unwrap();
+        let expected_rgba = build_height_rgba(
+            Some(&bump_image),
+            Some(&displacement_image),
+            Some(&opacity_image),
+            W,
+            H,
+        )
+        .unwrap();
         for i in 0..(W * H) as usize {
             let s_b = 2.0 * (bump[i] as f64 / 255.0) - 1.0;
             let s_d = ((p_d(displacement[i]) - mean) / denominator).clamp(-1.0, 1.0);
             let s_h = (0.5 * s_b + 0.5 * s_d).clamp(-1.0, 1.0);
             let expected = expected_height_byte(s_h);
             assert_eq!(
-                &rgba[i * 4..i * 4 + 3],
+                &expected_rgba[i * 4..i * 4 + 3],
                 &[expected, expected, expected],
-                "Height RGB at pixel {i}"
+                "Height encoder buffer RGB at pixel {i}"
             );
-            assert_eq!(rgba[i * 4 + 3], opacity[i], "Height A = opacity luma at pixel {i}");
+            assert_eq!(
+                expected_rgba[i * 4 + 3], opacity[i],
+                "Height encoder buffer A = opacity luma at pixel {i}"
+            );
         }
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        assert_alpha_exact(&rgba, |i| opacity[i], "Height (both maps)");
+        assert_lossy_rgb_close(&rgba, &expected_rgba, 12.0, "Height (both maps) lossy RGB");
     }
 
     #[test]
@@ -2764,18 +2874,27 @@ mod tests {
         }
         let denominator = if d_max == 0.0 || count == 0 { 1.0 } else { d_max };
 
-        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
-        assert_eq!((w, h), (W, H));
+        let displacement_image = GrayImage::from_raw(W, H, displacement.clone()).unwrap();
+        let opacity_image = GrayImage::from_raw(W, H, opacity.clone()).unwrap();
+        let expected_rgba =
+            build_height_rgba(None, Some(&displacement_image), Some(&opacity_image), W, H).unwrap();
         for i in 0..(W * H) as usize {
             let s_d = ((p_d(displacement[i]) - mean) / denominator).clamp(-1.0, 1.0);
             let expected = expected_height_byte(s_d);
             assert_eq!(
-                &rgba[i * 4..i * 4 + 3],
+                &expected_rgba[i * 4..i * 4 + 3],
                 &[expected, expected, expected],
-                "displacement-only Height at pixel {i}"
+                "displacement-only Height encoder buffer at pixel {i}"
             );
-            assert_eq!(rgba[i * 4 + 3], opacity[i], "Height A = opacity luma at pixel {i}");
+            assert_eq!(
+                expected_rgba[i * 4 + 3], opacity[i],
+                "Height encoder buffer A = opacity luma at pixel {i}"
+            );
         }
+        let (w, h, rgba) = decode_webp(&pack.dir.join("xflqebws_4K_Height.webp"));
+        assert_eq!((w, h), (W, H));
+        assert_alpha_exact(&rgba, |i| opacity[i], "displacement-only Height");
+        assert_lossy_rgb_close(&rgba, &expected_rgba, 12.0, "displacement-only Height lossy RGB");
     }
 
     #[test]
@@ -3744,7 +3863,7 @@ mod tests {
     }
 
     #[test]
-    fn pixel_veracity_preserves_rgb_values_including_10_and_200() {
+    fn encoder_buffers_keep_every_source_rgb_value_including_10_and_200() {
         let pack = PackDir::new();
         save_standard_maps(&pack.dir);
         write_pack_json(
@@ -3754,6 +3873,7 @@ mod tests {
         );
         convert_pack(&pack.json_str(), None).expect("conversion should succeed");
         let originals = pack.dir.join("original_quixel_files");
+        let opacity = decoded_gray_map(&originals.join("xflqebws_4K_Opacity.png"));
 
         for (source_file, output_file) in [
             ("xflqebws_4K_Basecolor.png", "xflqebws_4K_Diffuse.webp"),
@@ -3763,15 +3883,20 @@ mod tests {
             ("xflqebws_4K_Normal.png", "xflqebws_4K_Normal.webp"),
         ] {
             let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
-            let (w, h, output) = decode_webp(&pack.dir.join(output_file));
-            assert_eq!((w, h), (W, H));
+            let source_image = image::RgbaImage::from_raw(W, H, source.clone()).unwrap();
+            let is_diffuse = output_file.contains("Diffuse");
+            let input = if is_diffuse {
+                build_diffuse_rgba(&source_image, Some(&opacity))
+            } else {
+                build_map_rgba(&source_image, Some(&opacity), source_file, W, H).unwrap()
+            };
             let mut saw_10 = false;
             let mut saw_200 = false;
             for i in 0..(W * H) as usize {
                 assert_eq!(
-                    &output[i * 4..i * 4 + 3],
+                    &input[i * 4..i * 4 + 3],
                     &source[i * 4..i * 4 + 3],
-                    "{output_file} RGB differs from decoded source at pixel {i}"
+                    "{output_file} encoder buffer RGB must equal the decoded source at pixel {i}"
                 );
                 for channel in &source[i * 4..i * 4 + 3] {
                     if *channel == 10 {
@@ -3786,11 +3911,19 @@ mod tests {
                 saw_10 && saw_200,
                 "{source_file} fixture should cover source values 10 and 200"
             );
+            let (w, h, output) = decode_webp(&pack.dir.join(output_file));
+            assert_eq!((w, h), (W, H));
+            assert_lossy_rgb_close(
+                &output,
+                &input,
+                if is_diffuse { 48.0 } else { 8.0 },
+                output_file,
+            );
         }
     }
 
     #[test]
-    fn webp_round_trip_matches_encoder_input_for_all_seven_outputs() {
+    fn lossy_outputs_stay_close_to_their_encoder_input_for_all_seven_outputs() {
         let pack = PackDir::new();
         save_standard_maps(&pack.dir);
         write_pack_json(
@@ -3802,13 +3935,11 @@ mod tests {
         let originals = pack.dir.join("original_quixel_files");
         let opacity = decoded_gray_map(&originals.join("xflqebws_4K_Opacity.png"));
 
-        let mut expectations: Vec<(String, u32, u32, Vec<u8>)> = Vec::new();
+        let mut expectations: Vec<(String, u32, u32, Vec<u8>, f64)> = Vec::new();
 
         let (_, _, basecolor) = decoded_source_rgba(&originals.join("xflqebws_4K_Basecolor.png"));
-        let mut diffuse_input = Vec::with_capacity((W * H * 4) as usize);
-        for (pixel, luma) in basecolor.chunks_exact(4).zip(opacity.pixels()) {
-            diffuse_input.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
-        }
+        let basecolor_image = image::RgbaImage::from_raw(W, H, basecolor).unwrap();
+        let diffuse_input = build_diffuse_rgba(&basecolor_image, Some(&opacity));
         let (thumb_input, thumb_w, thumb_h) =
             build_thumbnail(diffuse_input.clone(), W, H).unwrap();
         expectations.push((
@@ -3816,12 +3947,14 @@ mod tests {
             W,
             H,
             diffuse_input,
+            48.0,
         ));
         expectations.push((
             "xflqebws_4K_Diffuse_thumb.webp".to_string(),
             thumb_w,
             thumb_h,
             thumb_input,
+            48.0,
         ));
 
         for (source_file, output_file) in [
@@ -3831,11 +3964,9 @@ mod tests {
             ("xflqebws_4K_Normal.png", "xflqebws_4K_Normal.webp"),
         ] {
             let (_, _, source) = decoded_source_rgba(&originals.join(source_file));
-            let mut rgba = Vec::with_capacity((W * H * 4) as usize);
-            for (pixel, luma) in source.chunks_exact(4).zip(opacity.pixels()) {
-                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], luma[0]]);
-            }
-            expectations.push((output_file.to_string(), W, H, rgba));
+            let source_image = image::RgbaImage::from_raw(W, H, source).unwrap();
+            let rgba = build_map_rgba(&source_image, Some(&opacity), source_file, W, H).unwrap();
+            expectations.push((output_file.to_string(), W, H, rgba, 8.0));
         }
 
         let bump_gray = decoded_gray_map(&originals.join("xflqebws_4K_Bump.png"));
@@ -3845,10 +3976,11 @@ mod tests {
             W,
             H,
             height_input,
+            12.0,
         ));
 
         assert_eq!(expectations.len(), 7);
-        for (file_name, expected_width, expected_height, expected_rgba) in expectations {
+        for (file_name, expected_width, expected_height, expected_rgba, bound) in expectations {
             let bytes = fs::read(pack.dir.join(&file_name)).unwrap();
             let decoded = image::load_from_memory(&bytes)
                 .unwrap_or_else(|e| {
@@ -3860,10 +3992,49 @@ mod tests {
                 (expected_width, expected_height),
                 "{file_name} decoded dimensions"
             );
+            let raw = decoded.into_raw();
+            assert_alpha_exact(&raw, |i| expected_rgba[i * 4 + 3], &file_name);
+            assert_lossy_rgb_close(&raw, &expected_rgba, bound, &file_name);
+        }
+    }
+
+    #[test]
+    fn encode_webp_emits_the_lossy_q80_profile_and_keeps_alpha_byte_exact() {
+        let (w, h) = (64u32, 32u32);
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                rgba.extend_from_slice(&[
+                    ((x * 7 + y * 3) % 256) as u8,
+                    ((x * 5 + y * 11) % 256) as u8,
+                    ((x + y * 13) % 256) as u8,
+                    if (x + y) % 5 == 0 { 0 } else { 255 },
+                ]);
+            }
+        }
+        let bytes = encode_webp(&rgba, w, h).expect("lossy q80 encode should succeed");
+        let mut expected_config = webp::WebPConfig::new().unwrap();
+        expected_config.lossless = 0;
+        expected_config.exact = 1;
+        expected_config.alpha_compression = 0;
+        expected_config.quality = 80.0;
+        expected_config.method = 4;
+        let expected = webp::Encoder::from_rgba(&rgba, w, h)
+            .encode_advanced(&expected_config)
+            .unwrap()
+            .to_vec();
+        assert_eq!(
+            bytes, expected,
+            "encode_webp must emit the lossy q80 / method 4 / exact profile"
+        );
+        let (dw, dh, decoded) = WebPLosslessCodec
+            .decode_rgba(&bytes)
+            .expect("lossy q80 output must decode as RGBA WebP");
+        assert_eq!((dw, dh), (w, h));
+        for (i, pixel) in rgba.chunks_exact(4).enumerate() {
             assert_eq!(
-                decoded.into_raw(),
-                expected_rgba,
-                "{file_name} decoded RGBA equals the encoder input buffer"
+                decoded[i * 4 + 3], pixel[3],
+                "alpha byte at pixel {i} must stay exact — WebP codes the alpha plane losslessly"
             );
         }
     }
@@ -3892,43 +4063,34 @@ mod tests {
 
         let diffuse_path = pack.dir.join("xflqebws_4K_Diffuse.webp");
         let diffuse_bytes = fs::read(&diffuse_path).unwrap();
-        // The 320x200 uniform map lands below the 64-byte floor under the
-        // method-6 primary profile, and libwebp's method-1 output for this
-        // minimal payload is 44 bytes — still below the floor but accepted by
-        // Apple ImageIO (proven by the sips loop below). Assert the guard fired
-        // and that the stored stream is exactly the method-1 retry encode.
+        // A uniform map encodes as a lossy q80 stream above the trivial-payload
+        // floor, so the method-1 retry never fires and the stored stream is
+        // exactly the lossy q80 encode.
         let uniform_rgba: Vec<u8> = std::iter::repeat([120u8, 130, 140, 255])
             .take((W * H) as usize)
             .flatten()
             .collect();
-        let encode_uniform = |retry: bool| -> Vec<u8> {
-            let mut config = webp::WebPConfig::new().unwrap();
-            config.lossless = 1;
-            config.exact = 1;
-            config.alpha_compression = 0;
-            config.quality = 100.0;
-            config.method = if retry { 1 } else { 6 };
-            webp::Encoder::from_rgba(&uniform_rgba, W, H)
-                .encode_advanced(&config)
-                .unwrap()
-                .to_vec()
-        };
-        let method6 = encode_uniform(false);
-        let method1 = encode_uniform(true);
+        let expected_uniform = encode_webp(&uniform_rgba, W, H).unwrap();
         assert!(
-            method6.len() < TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR,
-            "method-6 uniform Diffuse must land below the {TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR}-byte floor to exercise the retry, got {}",
-            method6.len()
+            expected_uniform.len() >= TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR,
+            "uniform lossy q80 Diffuse must clear the {TRIVIAL_SINGLE_COLOUR_PAYLOAD_FLOOR}-byte floor, got {}",
+            expected_uniform.len()
         );
         assert_eq!(
-            diffuse_bytes, method1,
-            "stored uniform Diffuse must be served through the method-1 retry path"
+            diffuse_bytes, expected_uniform,
+            "stored uniform Diffuse must be the lossy q80 encode"
         );
         let (dw, dh, rgba) = decode_webp(&diffuse_path);
         assert_eq!((dw, dh), (W, H));
-        assert!(rgba
-            .chunks_exact(4)
-            .all(|pixel| pixel == [120, 130, 140, 255]));
+        for pixel in rgba.chunks_exact(4) {
+            assert_eq!(pixel[3], 255, "uniform alpha stays exact");
+            for (got, want) in pixel[..3].iter().zip([120i32, 130, 140]) {
+                assert!(
+                    (*got as i32 - want).abs() <= 4,
+                    "uniform lossy pixel {pixel:?} drifts more than 4 from [120, 130, 140]"
+                );
+            }
+        }
 
         let expected: Vec<(&str, u32, u32)> = vec![
             ("xflqebws_4K_Diffuse.webp", W, H),

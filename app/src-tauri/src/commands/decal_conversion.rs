@@ -152,7 +152,7 @@ pub struct DecalConversionProgress {
     pub percent: u32,
 }
 
-/// Convert a Quixel Megascans pack JSON into its lossless WebP decal set
+/// Convert a Quixel Megascans pack JSON into its lossy WebP (q80) decal set
 /// (Phase 65 D-01 / D-13). `async` runs the decode/encode/write work on a
 /// thread pool instead of the main thread.
 #[tauri::command(async)]
