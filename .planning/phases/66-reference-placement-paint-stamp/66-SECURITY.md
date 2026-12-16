@@ -26,13 +26,20 @@ created: "2026-12-16"
 | dialog confirmation -> Studio paint handler | a stale or bypassed confirmation could target the wrong key or clear a script without consent (T-66-07) | confirmation target keyId |
 | paint path -> brush/tip/engine pipeline | the stamp must stay a pure raster composite and never touch tip or engine code (T-66-08) | (module import boundary) |
 | reference source dimensions/transform -> ghost canvas draw | an independent mapping or sampler in the ghost would drift from the stamp and break preview = render (T-66-09) | placement geometry, prefiltered sampler |
+| launch context / track state -> async Paint handler | awaits let the launch, track or key change between validation and commit; identity-based staleness checks fail open or abort wrongly (T-66-10, T-66-12) | launch layerId/operationId/startFrame, active track id, real cell keyId |
+| flush commit -> key snapshot | composing from a pre-flush snapshot overwrites flushed pixels or drops pending live pixels (T-66-10) | post-flush render source, key bytes, canonical revision |
+| script purge -> post-purge failure copy and durable-base state | a purge that really ran must never be reported as "nothing changed", and durable bases must not be destroyed before the write commits (T-66-11) | paintPhase, durable-base markers, key payload |
+| error surface -> capsule state | a thrown refusal message swallowed by a catch-all hides the real reason and leaves stale error state (T-66-11, T-66-13) | error message, capsule state |
+| decoded source cache -> Paint availability | availability claiming ready before the shared decode resolves invites a doomed first click (T-66-14) | decoded image cache state |
+| availability flips -> open scripted-key confirmation | a confirmation opened under enabled availability must not stay actionable when Paint becomes disabled (T-66-15) | Paint availability, confirmation latch |
+| availability UI state -> handler call-time guards | the button state is a reflection only; the handler still validates at call time | Paint intent |
 | package installs -> build | no new dependency may enter the tree without legitimacy verification (T-66-SC) | package/lockfile diffs |
 
 ---
 
 ## Threat Register
 
-Executed register: 4 plans (66-01…66-04), 9 numbered `T-66-xx` rows plus `T-66-SC` — all `mitigate`, all CLOSED. Verified at ASVS level 1 against the implementation.
+Executed register: 6 plans (66-01…66-06), 15 numbered `T-66-xx` rows plus `T-66-SC` — all `mitigate`, all CLOSED. Verified at ASVS level 1 against the implementation (gap-closure plans 66-05/66-06 rows T-66-10…T-66-15 re-audited 2026-12-16).
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 |-----------|----------|-----------|----------|-------------|------------|--------|
@@ -45,6 +52,12 @@ Executed register: 4 plans (66-01…66-04), 9 numbered `T-66-xx` rows plus `T-66
 | T-66-07 | Spoofing | scripted-key Paint confirmation and target identity | medium | mitigate | Confirmation opens only from a gated Paint click or Cmd/Ctrl+Enter when `paintScripted` is true (`PhysicsPaintPhotoReferenceDialog.tsx:91,123`); Cancel first and focused (`:82,114`); Cmd/Ctrl+Enter ignored while open (`:217`); confirmation resets when `paintScripted` flips or the target keyId changes (`:123-126`); Studio handler re-reads the live cell/keyId at call time | closed |
 | T-66-08 | Tampering | paint path crossing into brush, tip or engine modules | medium | mitigate | `physicsPaintReferenceStampContract.test.ts` enforces the import allowlist (`:24`) and scans the Studio reference-paint handler region for forbidden tip/brush/dab/deposit/watercolor identifiers (`:46-66`) while requiring the named compositor and encoder calls | closed |
 | T-66-09 | Tampering | drawReferenceGhost in PhysicsPaintReferenceGhost.ts | medium | mitigate | Hand-rolled transform removed; placement via `resolveReferenceDrawPlacement` (`PhysicsPaintReferenceGhost.ts:83`), draw via the shared prefiltered sampler `drawReferencePlacement` (`:91`); parity tests prove preview = render | closed |
+| T-66-10 | Tampering | referencePaintImplRef handler async validation and snapshot in app/src/components/physic-paint/PhysicsPaintStudio.tsx | high | mitigate | Semantic `stillValid()` (`:11099`) compares live launch layerId/operationId/startFrame, the real cell keyId and `getRotoPhysicalContentRevision`; `stillOnTrack()` (`:11040`) guards `studioActiveTrackId()` and `aquarelleSessionTrackIdRef`; `flushAquarellePixels` runs before the post-flush key snapshot; `stillValid` re-checked after flush, after decode, after encode and before the CAS write (`:11109,:11114,:11132,:11160,:11181`); source pins in PhysicsPaintStudio.test.ts 66-05 describe | closed |
+| T-66-11 | Tampering | post-purge failure state and copy in the reference-paint handler | high | mitigate | `paintPhase` (`:11024` — 'pre-flush' | 'flushed' | 'purged') drives phase-specific failure copy; after the purge every failing arm reports 'The script was cleared but the key could not be painted.' (`:11173,:11189,:11198,:11217`); durable-base markers are deleted only after a committed upsertCachedFrame (`:11204-11205`); the catch reports a thrown non-empty error message verbatim (`:11212-11213`) | closed |
+| T-66-12 | Tampering | script purge cross-key scope in app/src/components/physic-paint/view/aquarelleRecordState.ts | high | mitigate | `purgeAquarelleFrameScript(frame, keyId?)` (`:2933`) reads the anchor map `aquarelleStrokeKeyIds` (`:2941`) and skips events anchored to a DIFFERENT keyId; the handler passes the current keyId; `stillOnTrack()` guards track switches; unit tests in aquarelleRecordState.purge.test.ts prove anchored-to-another-key events survive while same-key and unanchored events are removed | closed |
+| T-66-13 | Spoofing | success capsule state and impossible launch guard | low | mitigate | Success path resets `setLastError(null)`, `setApplyMessage('')`, `setApplyStatus('idle')` before `publishOperationResult('Painted to key')` (`:11208-11211`); the launch-null early return is replaced by `const launch = launchContextRef.current!;` with an invariant comment (`:11033`); source pins in PhysicsPaintStudio.test.ts assert both | closed |
+| T-66-14 | Spoofing | resolveReferencePaintPresentation in app/src/components/physic-paint/view/referencePaintPresentation.ts and the Studio availability block | medium | mitigate | `referenceDecoded` is a required input (`:22`); the decode check runs right after sourceMissing and before the cell checks with the exported `REFERENCE_DECODE_REASON` (`:34,:55`); Studio derives `referencePaintSourceMissing` and `referencePaintReferenceDecoded` from one `referencePaintSourceVerdict` read (`PhysicsPaintStudio.tsx:12994-13000`) and adds `referencePaintReferenceDecoded` to the memo deps (`:13045`); precedence-pair tests pin the order | closed |
+| T-66-15 | Tampering | scripted-key Paint confirmation in app/src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.tsx | medium | mitigate | `confirmationOpen` requires `!paintDisabled` (`:92-95`); the reset effect closes the latch when `paintDisabled` becomes true (`:125-129`); `confirmPaint` early-returns when disabled (`:188`); the confirm button carries `disabled={paintDisabled}` (`:267`); runtime and source pins cover the close, non-resurrection and re-open behavior | closed |
 | T-66-SC | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `2cdb10e97..HEAD` — this phase added no dependency | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
@@ -80,3 +93,11 @@ No accepted risks.
 - [x] `status: verified` set in frontmatter
 
 **Approval:** verified 2026-12-16
+
+## Security Audit 2026-12-16
+
+| Metric | Count |
+|---|---|
+| Threats found | 16 |
+| Closed | 16 |
+| Open | 0 |
