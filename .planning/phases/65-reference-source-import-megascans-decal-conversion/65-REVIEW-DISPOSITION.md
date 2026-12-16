@@ -7,6 +7,22 @@ findings:
     severity: critical
     disposition: open
     title: "Lossy q80 profile sets `alpha_compression = 0`, storing every non-opaque alpha plane raw (uncompressed)"
+  - id: WR-15
+    severity: warning
+    disposition: open
+    title: "Platform-based case folding collapses distinct folders on case-sensitive macOS/Windows volumes"
+  - id: WR-17
+    severity: warning
+    disposition: open
+    title: "`folder_path` is normalized but persisted map and thumbnail paths keep the raw `pack_folder`"
+  - id: WR-20
+    severity: warning
+    disposition: open
+    title: "`validate_uri` accepts Windows root-relative and drive-relative URIs, escaping the pack folder on Windows"
+  - id: WR-21
+    severity: warning
+    disposition: open
+    title: "Impossible-state guard — `build_height_rgba`'s \"missing bump or displacement\" return and `(None, None)` arm are unreachable from any caller"
   - id: WR-22
     severity: warning
     disposition: open
@@ -19,6 +35,30 @@ findings:
     severity: warning
     disposition: open
     title: "Already-defended-elsewhere — `clear_decal_conversion_cancels` command, `clear_pending_cancels` helper and TS export have no production callers and duplicate `finish_batch`"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "Leftover hidden `.bak` files from re-conversion are silently left behind (stderr log only)"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "Stale `#[allow(dead_code)]` on `complete_after_finalize_with`"
+  - id: IN-07
+    severity: info
+    disposition: open
+    title: "Case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps"
+  - id: IN-08
+    severity: info
+    disposition: open
+    title: "`restore_moved_originals` silently swallows restore failures"
+  - id: IN-09
+    severity: info
+    disposition: open
+    title: "Empty `original_quixel_files` directory is left behind on a mid-move cancel or move failure"
+  - id: IN-10
+    severity: info
+    disposition: open
+    title: "A panic inside conversion leaks the active path and folder entries in the global registry"
   - id: IN-14
     severity: info
     disposition: open
@@ -35,14 +75,6 @@ findings:
     severity: critical
     disposition: open
     title: "`output_prefix` fallback builds output paths from unvalidated `pack.id`/`resolution`, escaping the pack folder"
-  - id: WR-20
-    severity: warning
-    disposition: open
-    title: "`validate_uri` accepts Windows root-relative and drive-relative URIs, escaping the pack folder on Windows"
-  - id: WR-21
-    severity: warning
-    disposition: open
-    title: "Impossible-state guard — `build_height_rgba`'s \"missing bump or displacement\" return and `(None, None)` arm are unreachable from any caller"
   - id: WR-19
     severity: warning
     disposition: open
@@ -51,10 +83,6 @@ findings:
     severity: info
     disposition: open
     title: "Stale doc comment on `cancel_decal_conversion` promises a pending cancel it never records"
-  - id: IN-10
-    severity: info
-    disposition: open
-    title: "A panic inside conversion leaks the active path and folder entries in the global registry"
   - id: WR-18
     severity: warning
     disposition: open
@@ -63,18 +91,10 @@ findings:
     severity: warning
     disposition: open
     title: "`request_cancel` early return drops a batch-scoped pending cancel when the path is active under another batch"
-  - id: WR-15
-    severity: warning
-    disposition: open
-    title: "Platform-based case folding collapses distinct folders on case-sensitive macOS/Windows volumes"
   - id: WR-16
     severity: warning
     disposition: open
     title: "WR-10 picker abort guard does not cover the post-import/refresh awaits"
-  - id: WR-17
-    severity: warning
-    disposition: open
-    title: "`folder_path` is normalized but persisted map and thumbnail paths keep the raw `pack_folder`"
   - id: IN-11
     severity: info
     disposition: open
@@ -103,22 +123,6 @@ findings:
     severity: warning
     disposition: open
     title: "Pack-folder exclusivity and existing-set lookup key on unnormalized path strings"
-  - id: IN-06
-    severity: info
-    disposition: open
-    title: "Stale `#[allow(dead_code)]` on `complete_after_finalize_with`"
-  - id: IN-07
-    severity: info
-    disposition: open
-    title: "Case-insensitive basename preflight over-rejects on case-sensitive filesystems and has Unicode gaps"
-  - id: IN-08
-    severity: info
-    disposition: open
-    title: "`restore_moved_originals` silently swallows restore failures"
-  - id: IN-09
-    severity: info
-    disposition: open
-    title: "Empty `original_quixel_files` directory is left behind on a mid-move cancel"
   - id: CR-06
     severity: critical
     disposition: open
@@ -143,10 +147,6 @@ findings:
     severity: warning
     disposition: open
     title: "Already-defended-elsewhere — unreachable `.catch` on the non-rejecting `clearDecalConversionCancels` promise"
-  - id: IN-04
-    severity: info
-    disposition: open
-    title: "`commit_staged` silently ignores backup removal failures, leaving hidden `.bak` files"
   - id: IN-05
     severity: info
     disposition: open
@@ -205,8 +205,7 @@ findings:
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
 open: 50
 total: 50
-unparsed: 10
-recorded: 2026-12-16T14:08:05.861Z
+recorded: 2026-12-16T14:08:26.844Z
 ---
 
 # Phase 65: Code Review Disposition
@@ -214,23 +213,28 @@ recorded: 2026-12-16T14:08:05.861Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-11 | critical | open | - |
+| WR-15 | warning | open | - |
+| WR-17 | warning | open | - |
+| WR-20 | warning | open | - |
+| WR-21 | warning | open | - |
 | WR-22 | warning | open | - |
 | WR-23 | warning | open | - |
 | WR-24 | warning | open | - |
+| IN-04 | info | open | - |
+| IN-06 | info | open | - |
+| IN-07 | info | open | - |
+| IN-08 | info | open | - |
+| IN-09 | info | open | - |
+| IN-10 | info | open | - |
 | IN-14 | info | open | - |
 | IN-15 | info | open | - |
 | CR-10 | critical | open | - (not in the current review) |
 | CR-09 | critical | open | - (not in the current review) |
-| WR-20 | warning | open | - (not in the current review) |
-| WR-21 | warning | open | - (not in the current review) |
 | WR-19 | warning | open | - (not in the current review) |
 | IN-13 | info | open | - (not in the current review) |
-| IN-10 | info | open | - (not in the current review) |
 | WR-18 | warning | open | - (not in the current review) |
 | WR-14 | warning | open | - (not in the current review) |
-| WR-15 | warning | open | - (not in the current review) |
 | WR-16 | warning | open | - (not in the current review) |
-| WR-17 | warning | open | - (not in the current review) |
 | IN-11 | info | open | - (not in the current review) |
 | IN-12 | info | open | - (not in the current review) |
 | CR-08 | critical | open | - (not in the current review) |
@@ -238,17 +242,12 @@ recorded: 2026-12-16T14:08:05.861Z
 | WR-11 | warning | open | - (not in the current review) |
 | WR-12 | warning | open | - (not in the current review) |
 | WR-13 | warning | open | - (not in the current review) |
-| IN-06 | info | open | - (not in the current review) |
-| IN-07 | info | open | - (not in the current review) |
-| IN-08 | info | open | - (not in the current review) |
-| IN-09 | info | open | - (not in the current review) |
 | CR-06 | critical | open | - (not in the current review) |
 | CR-07 | critical | open | - (not in the current review) |
 | WR-06 | warning | open | - (not in the current review) |
 | WR-07 | warning | open | - (not in the current review) |
 | WR-08 | warning | open | - (not in the current review) |
 | WR-09 | warning | open | - (not in the current review) |
-| IN-04 | info | open | - (not in the current review) |
 | IN-05 | info | open | - (not in the current review) |
 | CR-01 | critical | open | - (not in the current review) |
 | CR-02 | critical | open | - (not in the current review) |
