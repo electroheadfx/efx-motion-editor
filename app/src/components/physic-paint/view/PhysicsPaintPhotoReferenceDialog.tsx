@@ -87,8 +87,11 @@ export function PhysicsPaintPhotoReferenceDialog({
   if (confirmationOpenRef.current === null) confirmationOpenRef.current = signal(false);
   const confirmationOpenSignal = confirmationOpenRef.current;
   const confirmationOpenTargetRef = useRef<string | null>(null);
+  const controller = usePhysicsPaintPhotoReferenceController({ layerId: layerId ?? '', ports });
+  const paintDisabled = paintAvailability ? paintAvailability.disabled : (!controller.hasSource || !onPaint);
   const confirmationOpen = confirmationOpenSignal.value
     && paintScripted === true
+    && !paintDisabled
     && confirmationOpenTargetRef.current === (paintTargetKeyId ?? null);
 
   // Focus follows the visible dialog state: on open capture the opening element
@@ -120,10 +123,10 @@ export function PhysicsPaintPhotoReferenceDialog({
   // script flag or the target key changes, or when the dialog closes.
   useEffect(() => {
     if (!confirmationOpenSignal.peek()) return;
-    if (!open || paintScripted !== true || confirmationOpenTargetRef.current !== (paintTargetKeyId ?? null)) {
+    if (!open || paintScripted !== true || paintDisabled || confirmationOpenTargetRef.current !== (paintTargetKeyId ?? null)) {
       confirmationOpenSignal.value = false;
     }
-  }, [open, paintScripted, paintTargetKeyId]);
+  }, [open, paintScripted, paintDisabled, paintTargetKeyId]);
 
   const handleClose = () => {
     confirmationOpenSignal.value = false;
@@ -168,8 +171,6 @@ export function PhysicsPaintPhotoReferenceDialog({
     draggingRef.current = false;
   };
 
-  const controller = usePhysicsPaintPhotoReferenceController({ layerId: layerId ?? '', ports });
-
   if (!open || !layerId) return null;
 
   const {
@@ -177,7 +178,6 @@ export function PhysicsPaintPhotoReferenceDialog({
     previewOpacity, commitOpacity, toggleTransformLocked, toggleVisible, removeReference,
   } = controller;
 
-  const paintDisabled = paintAvailability ? paintAvailability.disabled : (!hasSource || !onPaint);
   const paintReason = paintDisabled
     ? (paintAvailability?.reason ?? PHOTO_REFERENCE_EMPTY_SOURCE)
     : null;
@@ -185,6 +185,7 @@ export function PhysicsPaintPhotoReferenceDialog({
     confirmationOpenSignal.value = false;
   };
   const confirmPaint = () => {
+    if (paintDisabled) return;
     confirmationOpenSignal.value = false;
     onPaint?.();
   };
@@ -263,6 +264,7 @@ export function PhysicsPaintPhotoReferenceDialog({
                 ref={confirmButtonRef}
                 type="button"
                 class="physics-paint-memory-confirm-ok destructive"
+                disabled={paintDisabled}
                 onClick={confirmPaint}
               >
                 Paint key
