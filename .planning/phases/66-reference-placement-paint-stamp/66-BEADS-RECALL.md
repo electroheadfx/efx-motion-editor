@@ -1,7 +1,7 @@
 ---
 phase: 66-reference-placement-paint-stamp
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-12-16T15:08:25Z
+generated_at: 2026-12-16T18:31:22Z
 recall_status: ok
 ---
 
