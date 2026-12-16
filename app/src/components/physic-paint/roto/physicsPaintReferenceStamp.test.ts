@@ -227,6 +227,154 @@ describe('composeStampPixels (66-01 D-12, PROJ-07 straight-alpha source-over)', 
   });
 });
 
+const stampWidth = 8;
+const stampHeight = 8;
+
+function patternedTarget(): Uint8ClampedArray {
+  const target = new Uint8ClampedArray(stampWidth * stampHeight * 4);
+  for (let i = 0; i < target.length; i += 4) {
+    target[i] = (i * 3) & 0xff;
+    target[i + 1] = (i * 5 + 7) & 0xff;
+    target[i + 2] = (i * 11 + 13) & 0xff;
+    target[i + 3] = 128 + ((i / 4) % 100);
+  }
+  return target;
+}
+
+function layerPixelsAtPlacement(
+  placement: ReferenceDrawPlacement,
+  rgba: readonly [number, number, number, number],
+): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(stampWidth * stampHeight * 4);
+  const x = Math.min(stampWidth - 1, Math.max(0, Math.round(placement.centerX)));
+  const y = Math.min(stampHeight - 1, Math.max(0, Math.round(placement.centerY)));
+  const index = (y * stampWidth + x) * 4;
+  pixels[index] = rgba[0];
+  pixels[index + 1] = rgba[1];
+  pixels[index + 2] = rgba[2];
+  pixels[index + 3] = rgba[3];
+  return pixels;
+}
+
+// Independent spelling of the D-12 straight-alpha source-over law, used to
+// check that a repeat Paint equals the law applied twice in order.
+function straightAlphaOver(
+  target: Uint8Array | Uint8ClampedArray,
+  source: Uint8Array | Uint8ClampedArray,
+  opacity: number,
+): Uint8ClampedArray {
+  const clampedOpacity = Math.min(1, Math.max(0, opacity));
+  const out = new Uint8ClampedArray(target.length);
+  for (let i = 0; i < target.length; i += 4) {
+    const sa = (source[i + 3] / 255) * clampedOpacity;
+    if (sa === 0) {
+      out[i] = target[i];
+      out[i + 1] = target[i + 1];
+      out[i + 2] = target[i + 2];
+      out[i + 3] = target[i + 3];
+      continue;
+    }
+    const da = target[i + 3] / 255;
+    const outAlpha = sa + da * (1 - sa);
+    const dstWeight = da * (1 - sa);
+    out[i] = Math.round((source[i] * sa + target[i] * dstWeight) / outAlpha);
+    out[i + 1] = Math.round((source[i + 1] * sa + target[i + 1] * dstWeight) / outAlpha);
+    out[i + 2] = Math.round((source[i + 2] * sa + target[i + 2] * dstWeight) / outAlpha);
+    out[i + 3] = Math.round(outAlpha * 255);
+  }
+  return out;
+}
+
+describe('66-03 repeat accumulation, determinism identities and no cross-call state (D-12, D-15, PROJ-05, PROJ-07)', () => {
+  it('accumulates layer A at P1 then layer B at P2 exactly as the straight-alpha law applied twice', () => {
+    const transformA = Object.freeze({ x: -2, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
+    const transformB = Object.freeze({ x: 2, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
+    const transformSnapshot = JSON.stringify([transformA, transformB]);
+    const placementA = Object.freeze(
+      resolveReferenceDrawPlacement(transformA, stampWidth, stampHeight, 1, stampWidth, stampHeight),
+    );
+    const placementB = Object.freeze(
+      resolveReferenceDrawPlacement(transformB, stampWidth, stampHeight, 1, stampWidth, stampHeight),
+    );
+    const placementSnapshot = JSON.stringify([placementA, placementB]);
+    expect(placementA.centerX).not.toBe(placementB.centerX);
+
+    const target = patternedTarget();
+    const layerA = layerPixelsAtPlacement(placementA, [200, 60, 30, 255]);
+    const layerB = layerPixelsAtPlacement(placementB, [20, 150, 240, 200]);
+
+    const afterA = composeStampPixels(target, layerA, stampWidth, stampHeight, 0.5);
+    const repeat = composeStampPixels(afterA, layerB, stampWidth, stampHeight, 0.6);
+
+    const expected = straightAlphaOver(
+      straightAlphaOver(target, layerA, 0.5),
+      layerB,
+      0.6,
+    );
+    expect(Array.from(repeat)).toEqual(Array.from(expected));
+    expect(Array.from(afterA)).not.toEqual(Array.from(target));
+    expect(Array.from(repeat)).not.toEqual(Array.from(afterA));
+
+    // A moved transform changes the second result.
+    const movedTransform = Object.freeze({ ...transformB, x: transformB.x + 1 });
+    const movedPlacement = Object.freeze(
+      resolveReferenceDrawPlacement(movedTransform, stampWidth, stampHeight, 1, stampWidth, stampHeight),
+    );
+    const movedLayerB = layerPixelsAtPlacement(movedPlacement, [20, 150, 240, 200]);
+    const movedRepeat = composeStampPixels(afterA, movedLayerB, stampWidth, stampHeight, 0.6);
+    expect(Array.from(movedRepeat)).not.toEqual(Array.from(repeat));
+
+    // Frozen transform / placement inputs and the target are never mutated.
+    expect(JSON.stringify([transformA, transformB])).toBe(transformSnapshot);
+    expect(JSON.stringify([placementA, placementB])).toBe(placementSnapshot);
+    expect(Array.from(target)).toEqual(Array.from(patternedTarget()));
+  });
+
+  it('is deterministic across repeated calls and keeps no cross-call state', () => {
+    const target = patternedTarget();
+    const sourceA = layerPixelsAtPlacement(
+      { centerX: 2, centerY: 4, drawWidth: 4, drawHeight: 4, rotationDegrees: 0 },
+      [240, 10, 90, 255],
+    );
+    const sourceB = layerPixelsAtPlacement(
+      { centerX: 6, centerY: 4, drawWidth: 4, drawHeight: 4, rotationDegrees: 0 },
+      [10, 200, 250, 180],
+    );
+    const first = composeStampPixels(target, sourceA, stampWidth, stampHeight, 0.7);
+    const between = composeStampPixels(target, sourceB, stampWidth, stampHeight, 0.7);
+    const again = composeStampPixels(target, sourceA, stampWidth, stampHeight, 0.7);
+    expect(Array.from(between)).not.toEqual(Array.from(first));
+    expect(Array.from(again)).toEqual(Array.from(first));
+    for (let i = 0; i < first.length; i += 1) {
+      expect(again[i]).toBe(first[i]);
+    }
+    const repeat = composeStampPixels(target, sourceA, stampWidth, stampHeight, 0.7);
+    expect(repeat).not.toBe(first);
+    expect(Array.from(repeat)).toEqual(Array.from(first));
+    expect(Array.from(target)).toEqual(Array.from(patternedTarget()));
+  });
+
+  it('opacity 0 and a fully transparent source return byte-identical copies of the target', () => {
+    const target = patternedTarget();
+    const opaqueSource = new Uint8ClampedArray(stampWidth * stampHeight * 4).fill(255);
+    const zeroOpacity = composeStampPixels(target, opaqueSource, stampWidth, stampHeight, 0);
+    expect(zeroOpacity).not.toBe(target);
+    expect(Array.from(zeroOpacity)).toEqual(Array.from(target));
+
+    const transparentSource = new Uint8ClampedArray(stampWidth * stampHeight * 4);
+    for (let i = 0; i < transparentSource.length; i += 4) {
+      transparentSource[i] = 255;
+      transparentSource[i + 1] = 128;
+      transparentSource[i + 2] = 64;
+      transparentSource[i + 3] = 0;
+    }
+    const transparent = composeStampPixels(target, transparentSource, stampWidth, stampHeight, 1);
+    expect(transparent).not.toBe(target);
+    expect(Array.from(transparent)).toEqual(Array.from(target));
+    expect(Array.from(target)).toEqual(Array.from(patternedTarget()));
+  });
+});
+
 type StampOp =
   | { type: 'save' }
   | { type: 'restore' }

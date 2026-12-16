@@ -2912,6 +2912,43 @@ describe('66-03 scripted-key Paint purge ordering (D-08, D-09, D-15, PROJ-04)', 
   });
 });
 
+describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () => {
+  const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
+  const referencePaintEnd = referencePaintStart === -1
+    ? -1
+    : studio.indexOf('// quick-261101-f5v (D-01/D-06): the rail-scoped Raster run.', referencePaintStart);
+  const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
+    ? ''
+    : studio.slice(referencePaintStart, referencePaintEnd);
+
+  it('re-reads getRotoPhysicalRenderSource inside the handler on every Paint (fresh bytes, no cached key bytes)', () => {
+    expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
+    expect(referencePaintHandler).toContain('const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);');
+    expect(referencePaintHandler).toContain('const keyBytes = renderSource.renderedFrame.bytes;');
+    // One call site inside the handler — re-executed on every Paint invocation,
+    // never stashed in a ref or module-level cache.
+    expect(referencePaintHandler.split('getRotoPhysicalRenderSource(')).toHaveLength(2);
+    expect(referencePaintHandler).not.toContain('useRef');
+    expect(referencePaintHandler).not.toContain('keyBytesRef');
+    expect(referencePaintHandler).not.toContain('renderSourceRef');
+  });
+
+  it('never calls setOpacity, setTransformLocked or setVisible from the paint path', () => {
+    expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
+    for (const mutation of ['setOpacity', 'setTransformLocked', 'setVisible']) {
+      expect(referencePaintHandler, `Unexpected placement call ${mutation}`).not.toContain(mutation);
+    }
+  });
+
+  it('leaves the reference transform untouched (read-only placement input, never assigned)', () => {
+    expect(referencePaintHandler).toContain(`resolveReferenceDrawPlacement(
+        referenceTrack.transform,`);
+    expect(referencePaintHandler).not.toMatch(/referenceTrack\.transform\s*=/);
+    expect(referencePaintHandler).not.toMatch(/\.transform\s*=\s*[^=]/);
+    expect(referencePaintHandler).not.toMatch(/\.photoReference\s*=/);
+  });
+});
+
 describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06)', () => {
   const availabilityStart = studio.indexOf('const referenceDialogLayerId = launchContext?.layerId ?? null;');
   const availabilityEnd = availabilityStart === -1
