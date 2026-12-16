@@ -117,7 +117,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 **Source of truth:** `SPECS/v2.2.1/image-projection-decals.md` (index `SPECS/v2.2.1/README.md`) — requirements PROJ-01..13, design questions (§5), guardrails (§7). No research phase: the spec is this milestone's research; its §5 design questions stay open for discuss/planning and the spec is frozen once discuss engages.
 
-- [ ] **Phase 65: Reference Source Import & Megascans Decal Conversion** - A PNG/JPEG pick or a Quixel Megascans decal pack becomes the project reference source, the pack converted on import into its Specular/Glossiness PBR set in the project image library
+- [x] **Phase 65: Reference Source Import & Megascans Decal Conversion** - A PNG/JPEG pick or a Quixel Megascans decal pack becomes the project reference source, the pack converted on import into its Specular/Glossiness PBR set in the project image library (completed 2026-12-16)
 - [ ] **Phase 66: Reference Placement & Paint Stamp** - The existing reference tools place the source and the Photo Reference modal's Paint button stamps it into the current track's current key — source-over, straight alpha, repeatable, no brush path
 - [ ] **Phase 67: Projection Commit Integrity** - Each Paint is one discrete undoable edit committed as the key's image with the sheet cache invalidated, so reopen, re-render, playback and subsequent strokes agree
 - [ ] **Phase 68: Decal Relief & Paper Grain** - A decal's height feeds the relief field mixed with the document paper tooth so the existing Light/emboss shades both together; depth 0 is an exact neutral
@@ -154,7 +154,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   3. Conversion is deterministic, pure and re-runnable: the same pack bytes produce identical converted maps, and a re-run leaves the project image library unchanged.
   4. The source remains a library reference by absolute path (never copied into the `.mce`): image bytes never enter a script, and a missing asset shows the existing missing state.
 
-**Plans:** 17/17 plans executed (7 executed, 8 gap-closure)
+**Plans:** 17/17 plans complete (7 executed, 8 gap-closure)
 **Wave 1**
 - [x] 65-01-PLAN.md — Rust decal conversion service (Diffuse, thumbnail, fail-closed validation), IPC seam types and the four `.mce` wire types
 
@@ -265,7 +265,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 65. Reference Source Import & Megascans Decal Conversion | 17/17 | In Progress | - |
+| 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
 | 66. Reference Placement & Paint Stamp | 0/TBD | Not started | - |
 | 67. Projection Commit Integrity | 0/TBD | Not started | - |
 | 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |

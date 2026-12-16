@@ -410,6 +410,7 @@ Known technical debt:
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
+| Decal outputs = lossy WebP q80 (D-09 lossless superseded) | User decision 2026-12-16 (Phase 65): 4K maps ~16–24 MB → ~1–2 MB, encode ~25 s → ~1 s; alpha plane losslessly compressed (alpha_compression = 1, CR-11 fix); determinism kept | ✓ Good — Phase 65 UAT approved |
 | Preact over React | 3KB bundle, fastest rendering, Signals built-in | ✓ Good — reactive stores clean, zero perf issues |
 | Tailwind v4 + Custom over UI library | No heavy overhead (~500KB saved), full control over editor UI | ✓ Good — dark theme with 28+ CSS variables |
 | pnpm as package manager | User preference, fast installs, strict dependency resolution | ✓ Good — overrides fixed Motion Canvas workspace:* bug |
@@ -557,4 +558,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-14 after starting milestone v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) — driven by `SPECS/v2.2.1/image-projection-decals.md` (PROJ-01..13). Previous: v2.2.0 closed 2026-12-14 (2 phases, 48 executed plans, 55/55 requirements satisfied, audit verdict `tech_debt` with zero blocking gaps).*
+*Last updated: 2026-12-16 after Phase 65 completed (17/17 plans); milestone v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) in progress — driven by `SPECS/v2.2.1/image-projection-decals.md` (PROJ-01..13). Previous: v2.2.0 closed 2026-12-14 (2 phases, 48 executed plans, 55/55 requirements satisfied, audit verdict `tech_debt` with zero blocking gaps).*
