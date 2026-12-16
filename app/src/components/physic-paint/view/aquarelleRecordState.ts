@@ -2921,17 +2921,27 @@ export function deleteAquarelleStrokeFromScript(mutationId: number): boolean {
  * `deleteAquarelleStrokeFromScript`: the script (record state) is what the
  * purge removes, never the painted pixels.
  *
+ * 66-05 (CR-02, D-08): the optional `keyId` scopes the purge to ONE key's
+ * script. An event anchored (aquarelleStrokeKeyIds) to a DIFFERENT keyId
+ * stays in the timeline with its registry entries untouched; same-key
+ * anchored events and unanchored events still match by frame. Without
+ * `keyId` the purge removes every non-Dry same-frame event (unchanged).
+ *
  * Walks the timeline backwards so each splice is stable. Returns the number
  * of events removed and bumps the revision ONCE, only when something left.
  */
-export function purgeAquarelleFrameScript(frame: number): number {
+export function purgeAquarelleFrameScript(frame: number, keyId?: string): number {
   let removed = 0;
   for (let index = payloadTimeline.length - 1; index >= 0; index -= 1) {
     const event = payloadTimeline[index]!;
     if (isAquarelleDryEvent(event)) continue;
     if (event.playFrame !== frame) continue;
-    payloadTimeline.splice(index, 1);
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
+    if (keyId !== undefined && mutationId !== undefined) {
+      const anchor = aquarelleStrokeKeyIds.get(mutationId);
+      if (anchor !== undefined && anchor !== keyId) continue;
+    }
+    payloadTimeline.splice(index, 1);
     if (mutationId !== undefined) {
       recordedStrokes.delete(mutationId);
       recordedStrokeEntries.delete(mutationId);
