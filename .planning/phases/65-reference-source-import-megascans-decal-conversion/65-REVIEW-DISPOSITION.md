@@ -3,6 +3,10 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
+  - id: CR-10
+    severity: critical
+    disposition: open
+    title: "Output destination colliding with a pack source file destroys the original and returns success with a dangling map path"
   - id: CR-09
     severity: critical
     disposition: open
@@ -175,19 +179,20 @@ findings:
     severity: info
     disposition: open
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
-open: 43
-total: 43
-unparsed: 7
-recorded: 2026-12-16T10:35:25.921Z
+open: 44
+total: 44
+unparsed: 9
+recorded: 2026-12-16T11:13:21.031Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-09 | critical | open | - |
-| WR-20 | warning | open | - |
-| WR-21 | warning | open | - |
+| CR-10 | critical | open | - |
+| CR-09 | critical | open | - (not in the current review) |
+| WR-20 | warning | open | - (not in the current review) |
+| WR-21 | warning | open | - (not in the current review) |
 | WR-19 | warning | open | - (not in the current review) |
 | IN-13 | info | open | - (not in the current review) |
 | IN-10 | info | open | - (not in the current review) |
