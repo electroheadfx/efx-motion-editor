@@ -3022,6 +3022,30 @@ describe('66-05 reference Paint handler semantic re-validation (CR-01, CR-02, CR
   });
 });
 
+describe('CR-02 Paint success reloads the displayed base and the repaint merge base', () => {
+  const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
+  const referencePaintEnd = referencePaintStart === -1
+    ? -1
+    : studio.indexOf('// quick-261101-f5v (D-01/D-06): the rail-scoped Raster run.', referencePaintStart);
+  const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
+    ? ''
+    : studio.slice(referencePaintStart, referencePaintEnd);
+
+  it('reloads display + repaint base from the committed stamped bytes after the CAS write, before the capsule', () => {
+    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+    const reload = referencePaintHandler.indexOf(
+      'loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes)',
+    );
+    const bump = referencePaintHandler.indexOf('physicPaintVersion.value++');
+    const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
+    expect(upsert).toBeGreaterThan(-1);
+    expect(reload).toBeGreaterThan(upsert);
+    expect(bump).toBeGreaterThan(upsert);
+    expect(capsule).toBeGreaterThan(reload);
+    expect(capsule).toBeGreaterThan(bump);
+  });
+});
+
 describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () => {
   const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
   const referencePaintEnd = referencePaintStart === -1

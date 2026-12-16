@@ -11205,6 +11205,19 @@ export function PhysicsPaintStudio() {
         aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
       }
       applyFrameModuleState(frame);
+      // CR-02: a cache-only publish never reaches the display — mirror
+      // Apply/lift: reload the displayed base and the repaint merge base from
+      // the committed stamped bytes so the canvas shows the stamp and the next
+      // stroke's capture merge starts FROM the stamped key, never over the
+      // stale pre-stamp base (which would overwrite the stamp).
+      if (frame === (launchContextRef.current?.startFrame ?? -1)) {
+        const generation = Math.max(
+          rotoPreviewBaseContentToken(),
+          previewBasePort.getAppliedPreviewBaseContentToken() ?? 0,
+        );
+        loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes);
+        physicPaintVersion.value++;
+      }
       setLastError(null);
       setApplyMessage('');
       setApplyStatus('idle');
