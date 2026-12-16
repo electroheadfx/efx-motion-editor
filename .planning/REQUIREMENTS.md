@@ -14,7 +14,7 @@
 - [ ] **PROJ-03**: **Placement.** Place the source with the existing reference tools: move, resize, rotate (handles), transparency (overlay opacity). Preview = render: the ghost shows exactly what Paint will stamp.
 - [ ] **PROJ-04**: **Paint.** A Paint button in the modal stamps the placed image into the current track's current key image, honoring the transform, the overlay opacity and the image alpha.
 - [ ] **PROJ-05**: **Repeat.** After a Paint the placement stays usable: move it and Paint again, or pick another image — projections accumulate on the same key.
-- [ ] **PROJ-06**: **Target.** Always the current track and the current key (the selected real key of the active track); disabled with a visible reason when there is no current key.
+- [x] **PROJ-06**: **Target.** Always the current track and the current key (the selected real key of the active track); disabled with a visible reason when there is no current key.
 - [ ] **PROJ-07**: **Composite law.** Source-over at the key's resolution: `alpha = source alpha × overlay opacity`; straight (non-premultiplied) alpha; transparent texels leave the key pixels untouched. Same source bytes + transform + opacity ⇒ identical pixels.
 - [ ] **PROJ-08**: **Undo / redo.** Each Paint is one discrete undoable edit; undo restores the key image exactly; redo re-applies.
 - [ ] **PROJ-09**: **Key script interplay.** After a Paint the key image is the committed projection: reopening, re-render and subsequent strokes keep it (durable-base / script rules — settle in discuss).
@@ -55,7 +55,7 @@ Which phases cover which requirements. Populated during roadmap creation.
 | PROJ-03 | Phase 66 | Pending |
 | PROJ-04 | Phase 66 | Pending |
 | PROJ-05 | Phase 66 | Pending |
-| PROJ-06 | Phase 66 | Pending |
+| PROJ-06 | Phase 66 | Complete |
 | PROJ-07 | Phase 66 | Pending |
 | PROJ-08 | Phase 67 | Pending |
 | PROJ-09 | Phase 67 | Pending |

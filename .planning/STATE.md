@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
 status: executing
-stopped_at: Completed 66-01-PLAN.md
-last_updated: "2026-12-16T16:04:46.889Z"
+stopped_at: Completed 66-02-PLAN.md
+last_updated: "2026-12-16T16:18:12.829Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 66 execution started
-state_head: 9a1e456e42695fd4b0ceec15f4105df5134e52ee
+state_head: a09ab0a7c248428508b8fb4c19490426c3f1b5f5
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 18
+  completed_plans: 19
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 ## Current Position
 
 Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 66 execution started
 
@@ -194,6 +194,7 @@ Last activity: 2026-12-16 — Phase 66 execution started
 | Phase 65 P16 | 9min | 2 tasks | 2 files |
 | Phase 65 P17 | 13min | 1 tasks | 1 files |
 | Phase 66 P01 | 10min | 1 tasks | 8 files |
+| Phase 66 P02 | 6min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -687,6 +688,12 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: selectReferencePrefilterSize uses halving mip (never upsizes, floor 1, 1x1 fail-closed on invalid dims); shared resolveReferenceDrawPlacement feeds transformBoundsCore, the Paint stamp and (66-04) the ghost draw.
 - [Phase 66]: Studio reference Paint handler snapshots physicPaintStore.getRotoPhysicalContentRevision before async decode, re-validates keyId + canonical revision after encode, and CAS-writes through upsertCachedFrame(..., keyId, canonicalContentRevision, trackId).
 - [Phase 66]: Photo Reference dialog Paint button uses native disabled with PHOTO_REFERENCE_EMPTY_SOURCE title; Cmd/Ctrl+Enter routes through the same requestPaint guard and Escape returns early unchanged.
+- [Phase 66]: resolveReferencePaintPresentation returns a shared ENABLED constant and fresh disabled objects; order source presence -> source asset -> cell kind -> key inline bytes -> hidden -> opacity -> playback -> engine readiness -> mutation lock
+- [Phase 66]: READY_REASON and MUTATION_REASON exported from rasterKeyPresentation.ts and re-exported as READY_PAINT_REASON / MUTATION_PAINT_REASON; no duplicated locked literals
+- [Phase 66]: keyPixelsAvailable computed only for real-key cells via getRotoPhysicalRenderSource and requires inline renderedFrame.bytes; reference-only media carriers disable with 'Key image not loaded'
+- [Phase 66]: paintAvailability overrides the 66-01 (!hasSource || !onPaint) fallback when provided; disabled-with-null-reason falls back to PHOTO_REFERENCE_EMPTY_SOURCE
+- [Phase 66]: Studio lock term mirrors the handler guard expression with no new per-tick signal read; reactivity from existing render-body mutationLocked subscription plus memo deps
+- [Phase 66]: No CSS edit needed: physicsPaintStudio.css already had .physics-paint-photo-reference-paint:disabled from 66-01
 
 ### Pending Todos
 
@@ -792,8 +799,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T16:04:46.464Z
-Stopped at: Completed 66-01-PLAN.md
+Last session: 2026-12-16T16:18:12.406Z
+Stopped at: Completed 66-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
