@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
-status: executing
-stopped_at: Completed 66-05-PLAN.md
-last_updated: "2026-12-16T17:59:48.578Z"
+status: verifying
+stopped_at: Completed 66-06-PLAN.md
+last_updated: "2026-12-16T18:07:42.663Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 66 execution started
-state_head: 3dccb6997107f04a4e1c024604bb62a49b508fc8
+state_head: 32d21409f2d8b6eda846de5eaafa0aab57a7e69d
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 23
-  completed_plans: 22
+  completed_plans: 23
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 
 Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-16 — Phase 66 execution started
 
 
@@ -198,6 +198,7 @@ Last activity: 2026-12-16 — Phase 66 execution started
 | Phase 66 P04 | 2 min | 1 tasks | 2 files |
 | Phase 66 P03 | 9 | 3 tasks | 6 files |
 | Phase 66 P05 | 5 min | 2 tasks | 4 files |
+| Phase 66 P06 | 3 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -708,6 +709,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: 66-05: Task 1 spec conflict resolved per behavior/must_haves — scoped purge returns 2 (removes key-a anchored id 1 and unanchored id 3), key-b anchored id 2 survives until unscoped purge.
 - [Phase 66]: 66-05: Paint handler stillValid() is semantic (layerId/operationId/startFrame/stillOnTrack/real cell keyId/canonical revision) and re-checked after flush, decode, encode and inside the scripted branch before purge; stillOnTrack checks studioActiveTrackId and aquarelleSessionTrackIdRef.
 - [Phase 66]: 66-05: Key snapshot is read only after flushAquarellePixels; script ownership is re-resolved on a fresh resolveStudioScriptCell(frame) before purge; post-purge phase sets paintPhase='purged' with applyFrameModuleState/persistAfterPurge before revision re-read, durable-base deletes only after commit, success resets capsule before publish.
+- [Phase 66]: REFERENCE_DECODE_REASON is a local exported constant in referencePaintPresentation.ts keeping the single ./rasterKeyPresentation import; the decode guard runs right after sourceMissing and outranks the cell/key/visibility/opacity/playback/ready/lock checks.
+- [Phase 66]: Studio computes referencePaintSourceVerdict once (null when referenceDialogLayerId is null), derives referencePaintSourceMissing and referencePaintReferenceDecoded from it via physicPaintStore.getDecodedImage(verdict.bytes), feeds referenceDecoded into the resolver and adds referencePaintReferenceDecoded to the referenceDialogPropsMemo deps.
+- [Phase 66]: PhysicsPaintPhotoReferenceDialog computes paintDisabled before confirmationOpen from paintAvailability ?? (!controller.hasSource || !onPaint); confirmationOpen requires !paintDisabled, the reset effect depends on paintDisabled and closes the latch, confirmPaint early-returns when disabled, and the Paint key confirm button renders disabled with no title.
 
 ### Pending Todos
 
@@ -813,8 +817,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T17:59:47.904Z
-Stopped at: Completed 66-05-PLAN.md
+Last session: 2026-12-16T18:07:41.975Z
+Stopped at: Completed 66-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
