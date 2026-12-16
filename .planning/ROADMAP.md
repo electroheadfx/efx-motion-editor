@@ -213,7 +213,16 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   4. Paint always targets the current track and the current key (the selected real key of the active track) and is disabled with a visible reason when there is no current key (including a generated/interpolated cell).
   5. The composite law holds: source-over at the key's resolution with `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched, same source bytes + transform + opacity ⇒ identical pixels — and with no Paint the key image is byte-identical to the baseline.
 
-**Plans**: TBD
+**Plans:** 3 plans
+
+**Wave 1**
+- [ ] 66-01-PLAN.md — Reference Paint stamp core (tracer): shared placement + prefiltered sampler, straight-alpha compositor, dialog Paint button + Cmd/Ctrl+Enter, Studio key write, ghost parity
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 66-02-PLAN.md — Paint availability resolver and native disabled matrix wired through the dialog and Studio
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 66-03-PLAN.md — Scripted-key confirmation + rasterize/purge ordering, repeat accumulation and no-brush contract
 
 **Design questions open for discuss (§5)**: q1 stamp seam (with Phase 67) · q2 preview = render parity · q3 resampling (scale/rotation sampling) · q4 composite space (straight alpha; source larger/smaller than the key) · q7 modal UX (Paint button placement, disabled reasons, keyboard) · q8 generated/interpolated cells.
 
