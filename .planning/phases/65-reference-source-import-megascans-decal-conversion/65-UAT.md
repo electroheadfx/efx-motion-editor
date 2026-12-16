@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 65-reference-source-import-megascans-decal-conversion
 source: [65-VERIFICATION.md]
 started: 2026-12-15T18:15:49Z
@@ -59,8 +59,14 @@ blocked: 0
   reason: "User reported: work but I need to make work with decals without alpha: \"Error: /Volumes/T7/Téléchargements/forest_nordic_rock_mossy_rough_05_xiembdz_8k/xiembdz.json: decal pack: missing required map role opacity\""
   severity: major
   test: 4
+  root_cause: "decal_conversion.rs makes the Quixel opacity map role mandatory in parse_pack (require_role(\"opacity\", take(\"opacity\")) at :232 raises at :160) and convert_pack_with_cancel threads a non-optional opacity GrayImage through the pipeline (:1143, :1169, :1199-1207, :1212, :1252, :1278). The real pack xiembdz.json has 72 map rows (ao, basecolor, bump, cavity, displacement, gloss, normal, roughness, specular) and zero opacity rows, so it fails at parse time. Nothing downstream requires an opacity channel: MceDecalMaps is six RGBA maps + thumbnail (opacity baked into alpha in project.rs:432-456 / types/project.ts:297-317), and every TS consumer reads paths/dimensions only — an all-255 alpha needs no consumer change. Phase 65 D-03 (strict six maps incl. opacity) is superseded by this gap."
   artifacts:
     - path: "app/src-tauri/src/services/decal_conversion.rs"
-      issue: "parse_pack requires map role opacity via require_role(\"opacity\", ...) at line 232; line 160 raises 'missing required map role opacity'"
+      issue: "ValidatedPack.opacity non-optional (:117); require_role(\"opacity\", ...) (:232); resolve_map_path(\"opacity\", ...) (:1143); opacity in originals source list (:1169); decode/dimension check (:1199-1207); Diffuse alpha (:1212); build_map_rgba alpha (:1252, :985-1000); build_height_rgba alpha + opaque mask (:1278, :1032-1061)"
+    - path: ".planning/phases/65-reference-source-import-megascans-decal-conversion/65-CONTEXT.md"
+      issue: "D-03 strict-six-maps decision (opacity mandatory) to supersede"
   missing:
-    - "Make the opacity map role optional in parse_pack (opaque fallback when absent) and carry the no-alpha pack through the conversion"
+    - "Make opacity optional in parse_pack (Option<ValidatedRow>, drop require_role(\"opacity\", ...))"
+    - "Carry Option through convert_pack_with_cancel: skip resolve_map_path/originals-source/decode/dimension-check when absent; treat absence as a constant 255 mask in Diffuse alpha, build_map_rgba and build_height_rgba opaque mask/normalization"
+    - "Add tests: pack with no opacity row converts (all six output alphas = 255, displacement normalization over all pixels); existing opacity-present tests stay valid"
+  debug_session: .planning/debug/decal-pack-without-alpha.md
