@@ -43,6 +43,20 @@ reqwest = { version = "0.12", features = ["rustls-tls"] }
 tokio = { version = "1", features = ["fs"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
+# Dev builds: libwebp (C, built by libwebp-sys's build script) and the JPEG
+# decoder otherwise inherit the dev profile's opt-level 0 — a 4K decal WebP
+# encode then takes ~25 s instead of ~1 s, so an 8K pack conversion runs
+# minutes and trips the 60 s conversion watchdog. Keep these deps optimized;
+# the workspace crate itself stays at 0.
+[profile.dev.package.libwebp-sys]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 libc = "0.2"

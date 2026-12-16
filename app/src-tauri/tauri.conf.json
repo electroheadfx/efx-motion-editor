@@ -31,7 +31,8 @@
         "height": 900,
         "minWidth": 1024,
         "minHeight": 680,
-        "backgroundColor": "#0F0F0F"
+        "backgroundColor": "#0F0F0F",
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {
