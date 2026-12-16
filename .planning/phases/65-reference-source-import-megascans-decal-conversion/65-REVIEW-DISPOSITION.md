@@ -3,6 +3,18 @@ phase: 65
 review: 65-REVIEW.md
 titles: json
 findings:
+  - id: CR-09
+    severity: critical
+    disposition: open
+    title: "`output_prefix` fallback builds output paths from unvalidated `pack.id`/`resolution`, escaping the pack folder"
+  - id: WR-20
+    severity: warning
+    disposition: open
+    title: "`validate_uri` accepts Windows root-relative and drive-relative URIs, escaping the pack folder on Windows"
+  - id: WR-21
+    severity: warning
+    disposition: open
+    title: "Impossible-state guard — `build_height_rgba`'s \"missing bump or displacement\" return and `(None, None)` arm are unreachable from any caller"
   - id: WR-19
     severity: warning
     disposition: open
@@ -163,18 +175,22 @@ findings:
     severity: info
     disposition: open
     title: "Library failure results are rejected by the result guard, turning named errors into a 15 s timeout (pre-existing, newly load-bearing for decal refresh)"
-open: 40
-total: 40
-recorded: 2026-12-15T18:01:33.604Z
+open: 43
+total: 43
+unparsed: 7
+recorded: 2026-12-16T10:35:25.921Z
 ---
 
 # Phase 65: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-19 | warning | open | - |
-| IN-13 | info | open | - |
-| IN-10 | info | open | - |
+| CR-09 | critical | open | - |
+| WR-20 | warning | open | - |
+| WR-21 | warning | open | - |
+| WR-19 | warning | open | - (not in the current review) |
+| IN-13 | info | open | - (not in the current review) |
+| IN-10 | info | open | - (not in the current review) |
 | WR-18 | warning | open | - (not in the current review) |
 | WR-14 | warning | open | - (not in the current review) |
 | WR-15 | warning | open | - (not in the current review) |
