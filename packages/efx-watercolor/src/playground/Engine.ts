@@ -823,6 +823,17 @@ export class WatercolorEngine {
    * render (no export target), so the stored sheet stays stroke-only.
    */
   private underlayTex: WebGLTexture | null = null;
+  /**
+   * 261217-h8y: the converted underlay pair — two HALF_FLOAT_RGBA attachments
+   * in the sheet's inkA/inkB coefficient layout (A = c0..c3, B.rgb = c4..c6,
+   * B.a = the display darkness alpha 1 − min(t)). The pickup canvas source,
+   * owned beside underlayTex. NOT a docTargets() entry: clear()/resetSheet()
+   * wipe docTargets, and the pair must survive them — the document lifecycle
+   * releases or nulls it explicitly and re-converts after allocateTargets.
+   */
+  private underlayBase: Target | null = null;
+  private baseCanvasProg: Program | null = null;
+  private bristleCarrierBase: Program | null = null;
   private fitPadding = FIT_PADDING;             // CSS px around the sheet when fitted
   private pan: [number, number] = [0, 0];       // sheet centre from canvas centre (canvas px, y up)
   private fitMode = true;                       // keep the sheet fitted as the window changes
@@ -1808,10 +1819,12 @@ export class WatercolorEngine {
     // just deleted (a deleted texture samples as 0, which would mix the emboss
     // toward zero and erase it). Null ONLY here; disposeTargets() performs the
     // free — never clear or dispose a target about to be freed.
+    this.underlayBase = null;
     this.forgetLayer();
     this.reliefScratch = null;
     this.g.disposeTargets();
     this.allocateTargets();
+    if (this.underlayTex !== null) this.convertUnderlay();
     this.allocateHistory();
 
     // 64-21: a pinned seed makes the sheet a recorded constant across replays;
@@ -1860,9 +1873,13 @@ export class WatercolorEngine {
     const old = { targets: this.docTargets(), ink: this.ink.read, fixed: this.fixed, wet: this.wet.read, relief: this.relief, cover: this.cover.read, lastTouch: this.lastTouch.read, marker: this.marker.read };
     // 261125-kvl: the old set (layer targets included) is disposed at the end
     // of this method; null the fields BEFORE anything can bind them again.
+    // 261217-h8y: the converted base pair is document-sized and outside
+    // docTargets() — release it before the size change, re-convert after.
+    this.releaseUnderlayBase();
     this.forgetLayer();
     this.dw = w; this.dh = h;
     this.allocateTargets();
+    if (this.underlayTex !== null) this.convertUnderlay();
     this.history.beginBoundary({ kind: 'resize', label: `Resize ${w} × ${h}` }, meta, w, h);
 
     // the overlap of the old sheet (shifted by ox, oy) and the new one
@@ -1987,9 +2004,12 @@ export class WatercolorEngine {
   private applyWhole(whole: WholeDoc, paperOrigin: [number, number]) {
     const old = this.docTargets();
     // 261125-kvl: same rule as resize — the old layer set is freed below.
+    // 261217-h8y: the converted base pair follows the document size.
+    this.releaseUnderlayBase();
     this.forgetLayer();
     this.dw = whole.w; this.dh = whole.h;
     this.allocateTargets();
+    if (this.underlayTex !== null) this.convertUnderlay();
     old.forEach(t => this.g.disposeTarget(t));
     this.history.resize(this.dw, this.dh);
     this.paperOrigin = [...paperOrigin];
@@ -2118,11 +2138,13 @@ export class WatercolorEngine {
     // dw/dh, so ensureReliefScratch's dimension check cannot catch a stale
     // field — null it here or the next smoothing dab would blit into a deleted
     // framebuffer and mix the emboss toward zero.
+    this.underlayBase = null;
     this.forgetLayer();
     this.reliefScratch = null;
     this.g.disposeTargets();
     this.dw = w; this.dh = h;
     this.allocateTargets();
+    if (this.underlayTex !== null) this.convertUnderlay();
     this.allocateHistory();
     this.resetPaintState();
 
@@ -2255,10 +2277,49 @@ export class WatercolorEngine {
    * Render-only: exports never sample it. The image is uploaded with the same
    * y-flip as the reference so document uv (y up) matches.
    */
+  /**
+   * 261217-h8y: true while a committed underlay is bound and converted — the
+   * pickup canvas is live. Nullish on purpose (`!= null`, not `!== null`): the
+   * prototype-created test harnesses (Object.create(WatercolorEngine.prototype))
+   * have undefined fields and must read false, staying on the neutral set.
+   */
+  private basePickupActive(): boolean {
+    return this.underlayTex != null && this.underlayBase != null;
+  }
+
+  /**
+   * 261217-h8y: one full-screen pass converts the uploaded underlay into the
+   * coefficient pair (half-float, LINEAR + CLAMP_TO_EDGE). The pass samples the
+   * uploaded texture at document uv, exactly like displayFS; the pair is
+   * allocated at the current document size and re-converted on every re-upload
+   * and document (re)allocation.
+   */
+  private convertUnderlay(): void {
+    if (this.underlayTex === null) return;
+    const { gl, g } = this;
+    if (this.underlayBase === null) {
+      this.underlayBase = this.g.target(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
+    }
+    const p = (this.baseCanvasProg ??= this.g.program(S.baseCanvasFS));
+    p.bind();
+    gl.disable(gl.BLEND);
+    gl.uniform1i(p.u.uUnderlay!, g.bindTex(0, this.underlayTex));
+    g.draw(this.underlayBase);
+  }
+
+  /** 261217-h8y: free the converted underlay pair (dropped underlay / destroy). */
+  private releaseUnderlayBase(): void {
+    if (this.underlayBase !== null) {
+      this.g.disposeTarget(this.underlayBase);
+      this.underlayBase = null;
+    }
+  }
+
   setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null): void {
     const { gl } = this;
     if (!source) {
       if (this.underlayTex === null) return;
+      this.releaseUnderlayBase();
       gl.deleteTexture(this.underlayTex);
       this.underlayTex = null;
       this.redraw();
@@ -2275,6 +2336,7 @@ export class WatercolorEngine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.underlayTex = tex;
+    this.convertUnderlay();
     this.redraw();
   }
 
@@ -3415,6 +3477,7 @@ export class WatercolorEngine {
     this.ref = null;
     if (this.underlayTex) this.gl.deleteTexture(this.underlayTex);
     this.underlayTex = null;
+    this.releaseUnderlayBase();
     this.g.disposeTargets();
   }
 
@@ -5064,7 +5127,7 @@ export class WatercolorEngine {
    */
   private carrierPass(x: number, y: number, r: number, angle: number, travel: number, travelPx: number, alongPx: number, pr: number): void {
     const { gl, g } = this;
-    const p = this.programs.bristleCarrier!;
+    const p = this.basePickupActive() ? (this.bristleCarrierBase ??= this.g.program(S.bristleCarrierBaseFS)) : this.programs.bristleCarrier!;
     p.bind();
     // The carrier REPLACES all three attachments outright: never blend.
     gl.disable(gl.BLEND);
@@ -5154,6 +5217,12 @@ export class WatercolorEngine {
     // 261119-pod FIX 1: the cover gate tops at this floor at Body 0, so the
     // carrier normalises its READ by it — the same ceiling the gather uses.
     gl.uniform1f(p.u.uBodyFloor!, BRISTLE_BODY_ALPHA_FLOOR);
+    // 261217-h8y: the converted underlay pair feeds the base carrier — the
+    // committed cache is the pickup canvas (only while a base is bound).
+    if (this.basePickupActive()) {
+      gl.uniform1i(p.u.uBaseA!, g.bindTex(11, this.underlayBase!.tex[0]!));
+      gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));
+    }
     g.draw(this.bristles.write, { x0: 0, y0: 0, x1: 1, y1: this.bristleCount });
     this.bristles.swap();
   }

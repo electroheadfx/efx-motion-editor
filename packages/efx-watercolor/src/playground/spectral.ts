@@ -205,3 +205,62 @@ export function displayBasisGLSL(): string {
     '  }',
   ].join('\n');
 }
+
+/**
+ * GPU mirror of `pigmentFromHex` (quick 261217-h8y): the committed-underlay
+ * conversion pass.
+ *
+ * The display underlay is an opaque sRGB transmittance raster (white = no
+ * pigment). The pickup canvas reads the sheet's 7-absorbance-coefficient
+ * space, so `Engine.convertUnderlay` runs this full-screen pass ONCE at
+ * setUnderlay time and stores, per texel:
+ *
+ *   attachment 0 (oA)  = absorbance coefficients c0..c3 (the sheet's inkA layout)
+ *   attachment 1 (oB)  = coefficients c4..c6 in rgb, and in .a the display
+ *                        darkness alpha 1 − min(t) on the RAW sRGB sample
+ *                        (the same law as rasterAlpha.ts / displayFS mode 4)
+ *
+ * The math is `pigmentFromHex`'s: sRGB -> uncompand -> spectral.js 38-band
+ * upsampling -> -ln -> BASIS projection onto 7 coefficients. The tables come
+ * from PRIMARIES / BASIS / SPECTRAL_EPSILON — one source, the same generated
+ * data `pigmentFromHex` reads — formatted by the same number formatter as
+ * `displayBasisGLSL`.
+ */
+export function pigmentFromDisplayGLSL(): string {
+  const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : v.toPrecision(7));
+  const lines: string[] = [
+    'uniform sampler2D uUnderlay;',
+    'layout(location=0) out vec4 oA;',
+    'layout(location=1) out vec4 oB;',
+    'void main(){',
+    '  vec3 t = texture(uUnderlay, vUv).rgb;',
+    '  vec3 lin = vec3(',
+    '    t.r < 0.04045 ? t.r / 12.92 : pow((t.r + 0.055) / 1.055, 2.4),',
+    '    t.g < 0.04045 ? t.g / 12.92 : pow((t.g + 0.055) / 1.055, 2.4),',
+    '    t.b < 0.04045 ? t.b / 12.92 : pow((t.b + 0.055) / 1.055, 2.4));',
+    '  float w = min(lin.r, min(lin.g, lin.b));',
+    '  vec3 q = lin - vec3(w);',
+    '  float c = min(q.g, q.b);',
+    '  float m = min(q.r, q.b);',
+    '  float y = min(q.r, q.g);',
+    '  float rr = min(max(0.0, q.r - q.b), max(0.0, q.r - q.g));',
+    '  float gg = min(max(0.0, q.g - q.b), max(0.0, q.g - q.r));',
+    '  float bb = min(max(0.0, q.b - q.g), max(0.0, q.b - q.r));',
+  ];
+  for (let i = 0; i < PRIMARIES.length; i += 1) {
+    const p = PRIMARIES[i]!;
+    lines.push(
+      `  float a${i} = -log(max(${f(SPECTRAL_EPSILON)}, w + c * ${f(p[0]!)} + m * ${f(p[1]!)} + y * ${f(p[2]!)} + rr * ${f(p[3]!)} + gg * ${f(p[4]!)} + bb * ${f(p[5]!)}));`,
+    );
+  }
+  for (let k = 0; k < BASIS.length; k += 1) {
+    const terms = BASIS[k]!.map((v, i) => `${f(v)} * a${i}`);
+    lines.push(`  float c${k} = ${terms.join(' + ')};`);
+  }
+  lines.push(
+    '  oA = vec4(c0, c1, c2, c3);',
+    '  oB = vec4(c4, c5, c6, clamp(1.0 - min(t.r, min(t.g, t.b)), 0.0, 1.0));',
+    '}',
+  );
+  return lines.join('\n');
+}

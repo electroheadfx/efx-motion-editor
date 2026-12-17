@@ -1,4 +1,4 @@
-import { displayBasisGLSL } from './spectral';
+import { displayBasisGLSL, pigmentFromDisplayGLSL } from './spectral';
 // Solid Bristle Q2 (261206-dui) / live tuning (quick 261207-hnq): the DISPLAY
 // arm of the one calibration-delivery rule. Since quick 261207-hnq the seven
 // tuning values ship as SURFACE-program uniforms (defaults in
@@ -4022,4 +4022,80 @@ export const bristleCoverLayerSurfaceOffsetCornerFS = bristleCoverLayerFS.replac
 export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+);
+
+// ============================================================
+//  quick 261217-h8y — the committed key cache as the pickup canvas.
+//
+//  On a key opened on its committed cache (blank live sheet) the display
+//  underlay IS the canvas the paint crosses. One GPU pass converts the sRGB
+//  underlay into the sheet's 7-absorbance-coefficient pair; the base
+//  permutations read that pair with the display seam's own gate
+//  (Engine.basePickupActive(): underlayTex != null), never moving a neutral
+//  byte.
+//
+//  Canvas law (one source, preview = pickup): where the sheet has paint the
+//  sheet wins; where it has none the base is the canvas —
+//    c_eff = c_sheet + c_base * (1 - cs)     union weight w = cs + ba * (1 - cs)
+//  where cs is the sheet cover and ba the base darkness alpha 1 - min(t)
+//  (stored in the conversion pair's oB.a). The conversion runs once at
+//  setUnderlay time; the pickup shaders sample the converted pair — no
+//  per-tap conversion.
+// ============================================================
+
+/** The GPU conversion pass: sRGB underlay -> 7 absorbance coefficients + darkness alpha. */
+export const baseCanvasFS = `${HEADER}${pigmentFromDisplayGLSL()}`;
+
+// The base carrier's wetAt block: the sheet keeps its last-touch decay; a
+// committed-base texel is ALWAYS WET (age 0) — its wetness is the normalized
+// union weight only, `min(ba * (1 - cs) / uBodyFloor, 1)`.
+const CARRIER_BASE_WETAT = `float wetAt(vec2 uv){
+  float cs = clamp(texture(uCover, uv).x, 0.0, 1.0);
+  float sheet;
+  if (uWetMode == 1) {
+    float age = max(uNow - texture(uTimes, uv).r, 0.0);
+    sheet = exp(-age / max(uWetSeconds, 1.0)) * clamp(cs / uBodyFloor, 0.0, 1.0);
+  } else {
+    sheet = texture(uWet, uv).x * cs;
+  }
+  float baseWet = min(texture(uBaseB, uv).a * (1.0 - cs) / uBodyFloor, 1.0);
+  return clamp(sheet + baseWet, 0.0, 1.0);
+}`;
+
+/** Replace the wetAt function block (from `float wetAt(vec2 uv){` to its `\n}`). */
+function replaceWetAt(source: string, replacement: string): string {
+  const start = source.indexOf('float wetAt(vec2 uv){');
+  if (start < 0) return source;
+  const end = source.indexOf('\n}', start);
+  if (end < 0) return source;
+  return source.slice(0, start) + replacement + source.slice(end + 2);
+}
+
+/**
+ * The base-aware carrier, derived from the evaluated neutral carrier by
+ * `.replace()` calls only (the surrounding program text can never drift).
+ * Transforms: the base pair uniforms; the three union cover weights
+ * w_i = a_i + ba_i * (1 - a_i); the effective canvas c_sheet + c_base *
+ * (1 - cs) per tap; and the always-wet base wetAt block. liftGate,
+ * samePaint, pickup and the carried mix stay verbatim.
+ */
+export const bristleCarrierBaseFS = replaceWetAt(
+  bristleCarrierFS
+    .replace(
+      'uniform sampler2D uInkA, uInkB, uFixedA, uFixedB, uWet, uCover;',
+      'uniform sampler2D uInkA, uInkB, uFixedA, uFixedB, uWet, uCover;\nuniform sampler2D uBaseA, uBaseB;',
+    )
+    .replace(
+      'float w0 = a0;\n  float w1 = a1;\n  float w2 = a2;',
+      'float w0 = a0 + texture(uBaseB, pos - tapUv).a * (1.0 - a0);\n  float w1 = a1 + texture(uBaseB, pos).a * (1.0 - a1);\n  float w2 = a2 + texture(uBaseB, pos + tapUv).a * (1.0 - a2);',
+    )
+    .replace(
+      'canvasA = (canvasAt(pos - tapUv) * w0 + canvasAt(pos) * w1 + canvasAt(pos + tapUv) * w2) / wSum;',
+      'canvasA = ((canvasAt(pos - tapUv) + texture(uBaseA, pos - tapUv) * (1.0 - a0)) * w0 + (canvasAt(pos) + texture(uBaseA, pos) * (1.0 - a1)) * w1 + (canvasAt(pos + tapUv) + texture(uBaseA, pos + tapUv) * (1.0 - a2)) * w2) / wSum;',
+    )
+    .replace(
+      'canvasB = (canvasAtB(pos - tapUv) * w0 + canvasAtB(pos) * w1 + canvasAtB(pos + tapUv) * w2) / wSum;',
+      'canvasB = ((canvasAtB(pos - tapUv) + texture(uBaseB, pos - tapUv).rgb * (1.0 - a0)) * w0 + (canvasAtB(pos) + texture(uBaseB, pos).rgb * (1.0 - a1)) * w1 + (canvasAtB(pos + tapUv) + texture(uBaseB, pos + tapUv).rgb * (1.0 - a2)) * w2) / wSum;',
+    ),
+  CARRIER_BASE_WETAT,
 );
