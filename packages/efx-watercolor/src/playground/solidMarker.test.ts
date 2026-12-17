@@ -893,6 +893,8 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     // v6.4 adds the corner parameter: a third, inert-by-default permutation.
     // quick 261213-tpo adds the offset parameter: a fourth, inert-by-default
     // permutation (offset 1 never compiles an offset program).
+    // 261217-h8y adds the base parameter: a fifth, inert-by-default
+    // permutation (no underlay bound never compiles a base program).
     expectContains(
       SHADERS,
       [
@@ -901,6 +903,7 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
         '  surface = false,',
         '  corner = false,',
         '  offset = false,',
+        '  base = false,',
         '): string {',
       ].join('\n'),
     )

@@ -1071,6 +1071,7 @@ export function bristleGatherSource(
   surface = false,
   corner = false,
   offset = false,
+  base = false,
 ): string {
   // The law fragments live INSIDE the generator — one source, two variants.
 // Spec 11 — the law's uniforms, declared ONLY by the extended variant.
@@ -2045,8 +2046,9 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
   return g;
 }
 `;
+  const out = base ? applyGatherBase(source) : source;
   return surface
-    ? source.replace(
+    ? out.replace(
         STUDY_TIP_MASK_PATTERN,
         offset
           ? corner
@@ -2056,7 +2058,7 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
             ? STUDY_TIP_MASK_CORNER
             : STUDY_TIP_MASK,
       )
-    : source;
+    : out;
 }
 
 /** The law-bearing gather — the extended variant. */
@@ -4099,3 +4101,121 @@ export const bristleCarrierBaseFS = replaceWetAt(
     ),
   CARRIER_BASE_WETAT,
 );
+
+// ============================================================
+//  quick 261217-h8y (Task 2) — the base snapshot and the base gather
+//  permutations. Same law as the base carrier: the effective canvas
+//  c_sheet + c_base * (1 - cs) and the union cover weight cs + ba * (1 - cs);
+//  the base texel is ALWAYS WET (age 0), the sheet keeps its decay. Neutral
+//  exports stay byte-identical — these are separate constants selected only
+//  while Engine.basePickupActive().
+// ============================================================
+
+/** The gather consumer keys the Engine selects over (one shared union). */
+export type BristleConsumer = 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker';
+
+/**
+ * The base-aware gather transform: adds the base cover uniform and swaps the
+ * gather wetAt block for the always-wet union law. A hoisted function
+ * declaration with inline literals only — it runs at module evaluation
+ * (BRISTLE_GATHER_BASE is built beside the other gather constants), so it
+ * must not reference a top-level `const` declared later.
+ */
+function applyGatherBase(source: string): string {
+  const withUniform = source.replace(
+    'uniform sampler2D uSnapB;',
+    'uniform sampler2D uSnapB;\nuniform sampler2D uBaseB;',
+  );
+  const wetAt = `float wetAt(vec2 uv){
+  float age = max(uNow - texture(uTimes, uv).r, 0.0);
+  float cs = clamp(texture(uSnapB, uv).a, 0.0, 1.0);
+  float sheetWet = exp(-age / max(uWetSeconds, 1.0)) * min(cs / uBodyFloor, 1.0);
+  float baseWet = min(texture(uBaseB, uv).a * (1.0 - cs) / uBodyFloor, 1.0);
+  return clamp(sheetWet + baseWet, 0.0, 1.0);
+}`;
+  const start = withUniform.indexOf('float wetAt(vec2 uv){');
+  if (start < 0) return withUniform;
+  const end = withUniform.indexOf('\n}', start);
+  if (end < 0) return withUniform;
+  return withUniform.slice(0, start) + wetAt + withUniform.slice(end + 2);
+}
+
+/** The six base gather constants — one generator, the fifth parameter true. */
+export const BRISTLE_GATHER_BASE = bristleGatherSource(true, false, false, false, true);
+export const BRISTLE_GATHER_BASE_NEUTRAL = bristleGatherSource(false, false, false, false, true);
+export const BRISTLE_GATHER_BASE_SURFACE = bristleGatherSource(true, true, false, false, true);
+export const BRISTLE_GATHER_BASE_SURFACE_CORNER = bristleGatherSource(true, true, true, false, true);
+export const BRISTLE_GATHER_BASE_SURFACE_OFFSET = bristleGatherSource(true, true, false, true, true);
+export const BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER = bristleGatherSource(true, true, true, true, true);
+
+// The base snapshot: oA/oB.rgb carry the effective canvas c_sheet + c_base *
+// (1 - cs); oB.a stays the SHEET cover (the gather derives the union from it
+// plus uBaseB.a).
+export const bristleCanvasBaseFS = bristleCanvasFS
+  .replace(
+    'uniform sampler2D uInkA, uInkB, uFixedA, uFixedB, uCover;',
+    'uniform sampler2D uInkA, uInkB, uFixedA, uFixedB, uCover;\nuniform sampler2D uBaseA, uBaseB;',
+  )
+  .replace(
+    'oA = texture(uInkA, vUv) + texture(uFixedA, vUv);',
+    'float share = 1.0 - clamp(texture(uCover, vUv).x, 0.0, 1.0);\n  oA = texture(uInkA, vUv) + texture(uFixedA, vUv) + texture(uBaseA, vUv) * share;',
+  )
+  .replace(
+    'vec3 b = (texture(uInkB, vUv) + texture(uFixedB, vUv)).rgb;',
+    'vec3 b = (texture(uInkB, vUv) + texture(uFixedB, vUv)).rgb + texture(uBaseB, vUv).rgb * share;',
+  );
+
+/** Union solid gate: the cover weight is cs + ba * (1 - cs), ba = uBaseB.a. */
+function baseUnionGate(source: string): string {
+  return source.replace(
+    'smear *= smoothstep(0.55, 0.85, clamp(snapB.a / uBodyFloor, 0.0, 1.0));',
+    'smear *= smoothstep(0.55, 0.85, clamp((snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)) / uBodyFloor, 0.0, 1.0));',
+  );
+}
+
+/** Union cover target: the cover drags toward cs + ba * (1 - cs). */
+function baseUnionTarget(source: string): string {
+  return source.replace(
+    'target = mix(target, a * uCoverTarget * snapB.a, smear);',
+    'target = mix(target, a * uCoverTarget * (snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)), smear);',
+  );
+}
+
+// 30 base consumers = 5 consumers x 6 flavors, each derived by ONE replace of
+// the SAME consumer string (the derivation shape of the neutral/surface
+// consumers above), so the surrounding program text can never drift.
+export const bristleDepositBaseFS = baseUnionGate(bristleDepositFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE));
+export const bristleCoverBaseFS = baseUnionTarget(bristleCoverFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE));
+export const bristleReliefBaseFS = bristleReliefFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE);
+export const bristleCoverLayerBaseFS = baseUnionTarget(bristleCoverLayerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE));
+export const bristleMarkerBaseFS = bristleMarkerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE);
+
+export const bristleDepositBaseNeutralFS = baseUnionGate(bristleDepositFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_NEUTRAL));
+export const bristleCoverBaseNeutralFS = baseUnionTarget(bristleCoverFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_NEUTRAL));
+export const bristleReliefBaseNeutralFS = bristleReliefFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_NEUTRAL);
+export const bristleCoverLayerBaseNeutralFS = baseUnionTarget(bristleCoverLayerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_NEUTRAL));
+export const bristleMarkerBaseNeutralFS = bristleMarkerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_NEUTRAL);
+
+export const bristleDepositBaseSurfaceFS = baseUnionGate(bristleDepositFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE));
+export const bristleCoverBaseSurfaceFS = baseUnionTarget(bristleCoverFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE));
+export const bristleReliefBaseSurfaceFS = bristleReliefFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE);
+export const bristleCoverLayerBaseSurfaceFS = baseUnionTarget(bristleCoverLayerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE));
+export const bristleMarkerBaseSurfaceFS = bristleMarkerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE);
+
+export const bristleDepositBaseSurfaceCornerFS = baseUnionGate(bristleDepositFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_CORNER));
+export const bristleCoverBaseSurfaceCornerFS = baseUnionTarget(bristleCoverFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_CORNER));
+export const bristleReliefBaseSurfaceCornerFS = bristleReliefFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_CORNER);
+export const bristleCoverLayerBaseSurfaceCornerFS = baseUnionTarget(bristleCoverLayerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_CORNER));
+export const bristleMarkerBaseSurfaceCornerFS = bristleMarkerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_CORNER);
+
+export const bristleDepositBaseSurfaceOffsetFS = baseUnionGate(bristleDepositFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET));
+export const bristleCoverBaseSurfaceOffsetFS = baseUnionTarget(bristleCoverFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET));
+export const bristleReliefBaseSurfaceOffsetFS = bristleReliefFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET);
+export const bristleCoverLayerBaseSurfaceOffsetFS = baseUnionTarget(bristleCoverLayerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET));
+export const bristleMarkerBaseSurfaceOffsetFS = bristleMarkerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET);
+
+export const bristleDepositBaseSurfaceOffsetCornerFS = baseUnionGate(bristleDepositFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER));
+export const bristleCoverBaseSurfaceOffsetCornerFS = baseUnionTarget(bristleCoverFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER));
+export const bristleReliefBaseSurfaceOffsetCornerFS = bristleReliefFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER);
+export const bristleCoverLayerBaseSurfaceOffsetCornerFS = baseUnionTarget(bristleCoverLayerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER));
+export const bristleMarkerBaseSurfaceOffsetCornerFS = bristleMarkerFS.replace(BRISTLE_GATHER, () => BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER);

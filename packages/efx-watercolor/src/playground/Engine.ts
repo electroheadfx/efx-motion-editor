@@ -803,6 +803,21 @@ export class WatercolorEngine {
     Program
   > | null = null;
   /**
+   * 261217-h8y: the base-pickup gather permutations (the same five consumers
+   * x the neutral/extended/surface/corner/offset flavors) and the base
+   * snapshot — compiled lazily ONLY while a committed base is bound
+   * (basePickupActive()), so a session with no underlay compiles none of them
+   * and the neutral program bytes stay untouched. The consumer union type is
+   * imported from shaders.ts (S.BristleConsumer) — never repeated here.
+   */
+  private gatherBaseNeutral: Record<S.BristleConsumer, Program> | null = null;
+  private gatherBaseLaw: Record<S.BristleConsumer, Program> | null = null;
+  private gatherBaseSurface: Record<S.BristleConsumer, Program> | null = null;
+  private gatherBaseSurfaceCorner: Record<S.BristleConsumer, Program> | null = null;
+  private gatherBaseSurfaceOffset: Record<S.BristleConsumer, Program> | null = null;
+  private gatherBaseSurfaceOffsetCorner: Record<S.BristleConsumer, Program> | null = null;
+  private bristleCanvasBase: Program | null = null;
+  /**
    * Solid Bristle Q2 (261206-dui) + quick 261209-fze: the two study surface
    * display programs, compiled on first use inside drawDisplay and never at
    * construction — a session that never paints a surface bristle response
@@ -5319,6 +5334,7 @@ export class WatercolorEngine {
     // non-surface callers (Pen 1B included) and for the permutation source
     // pins; no surface bristle response reaches it.
     if (isSurfaceBristleResponse(this.brush)) {
+      if (this.basePickupActive()) return this.baseGatherProgram(which, true);
       // quick 261213-tpo (UAT follow-up rev 2): a stroke whose recorded tip
       // offset is not the shipped 1 draws the OFFSET permutation — the
       // whole-tip dab-frame impression the ENGINE's dab schedule repeats
@@ -5349,6 +5365,7 @@ export class WatercolorEngine {
       };
       return this.gatherSurface[which];
     }
+    if (this.basePickupActive()) return this.baseGatherProgram(which, false);
     if (!this.featherLawActive()) return this.programs[which]!;
     this.gatherLaw ??= {
       bristleDeposit: this.g.program(S.bristleDepositExtendedFS),
@@ -5371,6 +5388,74 @@ export class WatercolorEngine {
       featherEdgeClean(this.params.featherNoise) < 1 ||
       this.params.featherFalloff !== 0.5
     );
+  }
+
+  /**
+   * 261217-h8y: the base-aware gather selection — mirror of gatherProgram's
+   * order over the committed-base permutations (the effective canvas and the
+   * union cover weight). Takes the surface flag as a parameter so gatherProgram
+   * consults isSurfaceBristleResponse exactly once; the consumer union comes
+   * from S.BristleConsumer (never repeated here).
+   */
+  private baseGatherProgram(which: S.BristleConsumer, surface: boolean): Program {
+    if (surface) {
+      if ((this.brush.tipOffset ?? 1) !== 1) {
+        if (this.tipCornerFade > 0) {
+          this.gatherBaseSurfaceOffsetCorner ??= {
+            bristleDeposit: this.g.program(S.bristleDepositBaseSurfaceOffsetCornerFS),
+            bristleCover: this.g.program(S.bristleCoverBaseSurfaceOffsetCornerFS),
+            bristleRelief: this.g.program(S.bristleReliefBaseSurfaceOffsetCornerFS),
+            bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseSurfaceOffsetCornerFS),
+            bristleMarker: this.g.program(S.bristleMarkerBaseSurfaceOffsetCornerFS),
+          };
+          return this.gatherBaseSurfaceOffsetCorner[which];
+        }
+        this.gatherBaseSurfaceOffset ??= {
+          bristleDeposit: this.g.program(S.bristleDepositBaseSurfaceOffsetFS),
+          bristleCover: this.g.program(S.bristleCoverBaseSurfaceOffsetFS),
+          bristleRelief: this.g.program(S.bristleReliefBaseSurfaceOffsetFS),
+          bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseSurfaceOffsetFS),
+          bristleMarker: this.g.program(S.bristleMarkerBaseSurfaceOffsetFS),
+        };
+        return this.gatherBaseSurfaceOffset[which];
+      }
+      if (this.tipCornerFade > 0) {
+        this.gatherBaseSurfaceCorner ??= {
+          bristleDeposit: this.g.program(S.bristleDepositBaseSurfaceCornerFS),
+          bristleCover: this.g.program(S.bristleCoverBaseSurfaceCornerFS),
+          bristleRelief: this.g.program(S.bristleReliefBaseSurfaceCornerFS),
+          bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseSurfaceCornerFS),
+          bristleMarker: this.g.program(S.bristleMarkerBaseSurfaceCornerFS),
+        };
+        return this.gatherBaseSurfaceCorner[which];
+      }
+      this.gatherBaseSurface ??= {
+        bristleDeposit: this.g.program(S.bristleDepositBaseSurfaceFS),
+        bristleCover: this.g.program(S.bristleCoverBaseSurfaceFS),
+        bristleRelief: this.g.program(S.bristleReliefBaseSurfaceFS),
+        bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseSurfaceFS),
+        bristleMarker: this.g.program(S.bristleMarkerBaseSurfaceFS),
+      };
+      return this.gatherBaseSurface[which];
+    }
+    if (!this.featherLawActive()) {
+      this.gatherBaseNeutral ??= {
+        bristleDeposit: this.g.program(S.bristleDepositBaseNeutralFS),
+        bristleCover: this.g.program(S.bristleCoverBaseNeutralFS),
+        bristleRelief: this.g.program(S.bristleReliefBaseNeutralFS),
+        bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseNeutralFS),
+        bristleMarker: this.g.program(S.bristleMarkerBaseNeutralFS),
+      };
+      return this.gatherBaseNeutral[which];
+    }
+    this.gatherBaseLaw ??= {
+      bristleDeposit: this.g.program(S.bristleDepositBaseFS),
+      bristleCover: this.g.program(S.bristleCoverBaseFS),
+      bristleRelief: this.g.program(S.bristleReliefBaseFS),
+      bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseFS),
+      bristleMarker: this.g.program(S.bristleMarkerBaseFS),
+    };
+    return this.gatherBaseLaw[which];
   }
 
   private bindGather(p: Program, x: number, y: number, r: number, angle: number, pr: number, alongPx: number, endCap = false): void {
@@ -5520,6 +5605,11 @@ export class WatercolorEngine {
     // unconditionally like every other gather uniform — the neutral/extended
     // programs do not declare them (missing locations are null).
     gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));
+    // 261217-h8y: the committed base's coefficient attachment B on the free
+    // unit 12 (base gathers only — the base wetAt reads its .a as the always-
+    // wet cover weight and the union gates read it too). Absent from every
+    // neutral gather, so the neutral path pays one prototype-safe check.
+    if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));
     gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
     gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
     // Solid Bristle corrective (261206-gjh): the study stamp's contact
@@ -5699,7 +5789,9 @@ export class WatercolorEngine {
    */
   private bristleSnapshot(rect: Rect): void {
     const { gl, g } = this;
-    const p = this.programs.bristleCanvas!;
+    const p = this.basePickupActive()
+      ? (this.bristleCanvasBase ??= this.g.program(S.bristleCanvasBaseFS))
+      : this.programs.bristleCanvas!;
     p.bind();
     gl.disable(gl.BLEND);
     gl.uniform1i(p.u.uInkA!, g.bindTex(0, this.ink.read.tex[0]!));
@@ -5707,6 +5799,12 @@ export class WatercolorEngine {
     gl.uniform1i(p.u.uFixedA!, g.bindTex(2, this.fixed.tex[0]!));
     gl.uniform1i(p.u.uFixedB!, g.bindTex(3, this.fixed.tex[1]!));
     gl.uniform1i(p.u.uCover!, g.bindTex(4, this.cover.read.tex[0]!));
+    // 261217-h8y: the converted base pair on the free units 5/6 — the base
+    // snapshot adds c_base * (1 - cs) to the effective canvas.
+    if (this.basePickupActive()) {
+      gl.uniform1i(p.u.uBaseA!, g.bindTex(5, this.underlayBase!.tex[0]!));
+      gl.uniform1i(p.u.uBaseB!, g.bindTex(6, this.underlayBase!.tex[1]!));
+    }
     g.draw(this.smearCanvas, rect);
   }
 
