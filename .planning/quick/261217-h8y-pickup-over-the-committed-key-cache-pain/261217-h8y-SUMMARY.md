@@ -62,7 +62,7 @@ coverage:
         ref: "node packages/efx-watercolor/probe/pickup-collapse/run.mjs --label h8y-live-b100 --scene app-live --gap 20000 --body 100 -> PICKUP-COLLAPSE CAPTURED, texels 13435, greenShift 8.09 > h8y-zero-b100 -28.03"
         status: pass
     human_judgment: true
-    rationale: "Live UAT row 1 is user-side and PENDING: the visible blend of a yellow stroke over the stamped image in the app is the acceptance authority"
+    rationale: "Live UAT row 1 APPROVED (artist) 2026-12-17: the visible blend of a yellow stroke over the stamped image in the app is the acceptance authority"
   - id: D2
     description: "Same-session blue -> yellow pickup unchanged: the neutral programs stay byte-identical and the neutral-identity baseline holds exactly with no underlay bound"
     requirement: h8y-02
@@ -74,7 +74,7 @@ coverage:
         ref: "pnpm --filter @efxlab/efx-watercolor exec vitest run (59 files, 1504 passed); pnpm --filter efx-motion-editor exec vitest run (497 passed files, 10714 passed)"
         status: pass
     human_judgment: true
-    rationale: "Live UAT row 2 is user-side and PENDING: same-session blue -> yellow pickup unchanged on screen"
+    rationale: "Live UAT row 2 APPROVED (artist) 2026-12-17: same-session blue -> yellow pickup unchanged on screen"
   - id: D3
     description: "A key re-opened on its committed cache (first visit, blank sheet) picks up the base on its first stroke: the underlay is converted once at setUnderlay and read as always wet (no age term)"
     requirement: h8y-03
@@ -86,7 +86,7 @@ coverage:
         ref: "packages/efx-watercolor/src/playground/underlayPickup.test.ts#runs ONE conversion pass at setUnderlay time into the HALF_FLOAT_RGBA pair"
         status: pass
     human_judgment: true
-    rationale: "Live UAT row 3 is user-side and PENDING: the first stroke on a re-opened committed-cache key in the app"
+    rationale: "Live UAT row 3 APPROVED (artist) 2026-12-17: the first stroke on a re-opened committed-cache key in the app"
   - id: D4
     description: "Capture merge / reload / re-render keep the stamped image; exports stay stroke-only; probe baselines green"
     requirement: h8y-04
@@ -95,7 +95,7 @@ coverage:
         ref: "neutral-identity baseline PASS; app-seeded metrics equal app-bake metrics (texels 13674, greenShift -7.95, greenOverBlue 114.06); full app suite 10714 passed"
         status: pass
     human_judgment: true
-    rationale: "Live UAT row 4 is user-side and PENDING: capture merge / reload / re-render keep the stamp in the app; export unchanged"
+    rationale: "Live UAT row 4 APPROVED (artist) 2026-12-17: capture merge / reload / re-render keep the stamp in the app; export unchanged"
 ---
 
 # Quick 261217-h8y: Pickup over the committed key cache Summary
@@ -202,16 +202,16 @@ The dev server was never started; `vitest run` only.
 
 - **Flaky full-suite timeout on the first verify attempt (app suite):** `src/lib/physicPaintBridge.test.ts` → `63-05 brush-tip realm channels > import round trip through the main realm > answers with the same operationId and publishes the catalog before the answer` timed out at 20000ms under full-suite load (run: 1 failed | 10713 passed). The file passes in isolation (`pnpm --filter efx-motion-editor exec vitest run src/lib/physicPaintBridge.test.ts`: 213 tests, 212 passed, 1 skipped, ~3s) and the verbatim re-run of the whole amended verify passed (497 passed files, 10714 passed). Unrelated to the efx-watercolor changes — the test's own comment notes it re-imports the bridge graph under full-suite CPU contention.
 
-## Live UAT (user-side, PENDING)
+## Live UAT (APPROVED 2026-12-17 — artist's live pass)
 
 | # | Acceptance item (user-side live UAT) | Status |
 |---|---|---|
-| 1 | Reference stamped on a key, then a yellow stroke painted over the stamped image picks up the image colours (blend), same as yellow over blue strokes | PENDING — user-side live UAT |
-| 2 | Same-session blue → yellow pickup unchanged | PENDING — user-side live UAT |
-| 3 | A key re-opened on its committed cache (first visit, blank sheet) picks up the base on its first stroke | PENDING — user-side live UAT |
-| 4 | Capture merge / reload / re-render keep the stamped image; export unchanged; probe baselines green | PENDING — user-side live UAT (automation: neutral-identity PASS, seeded == bake) |
+| 1 | Reference stamped on a key, then a yellow stroke painted over the stamped image picks up the image colours (blend), same as yellow over blue strokes | APPROVED |
+| 2 | Same-session blue → yellow pickup unchanged | APPROVED |
+| 3 | A key re-opened on its committed cache (first visit, blank sheet) picks up the base on its first stroke | APPROVED |
+| 4 | Capture merge / reload / re-render keep the stamped image; export unchanged; probe baselines green | APPROVED (automation: neutral-identity PASS, seeded == bake) |
 
-These rows are not claimed complete by automation — live visible UAT is the acceptance authority.
+Artist approved live UAT 2026-12-17.
 
 ## Known Stubs
 
