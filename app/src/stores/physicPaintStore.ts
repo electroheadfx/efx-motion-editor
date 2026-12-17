@@ -635,6 +635,15 @@ const EMPTY_APPLIED_TRACK_TRANSFORMS: ReadonlyMap<string, EfxPaintTrackMotionTra
 const _compositorDecodeLoading = new Set<string>();
 /** In-flight decode promises (52.1-05 D-13): lets the export preload await completion. */
 const _compositorDecodePromises = new Map<string, Promise<ImageBitmap | null>>();
+/**
+ * 66-07 (CR-01): terminal decode-failure latch keyed by bytes token. A failed
+ * decode stays failed until reset or the source is re-registered with new
+ * bytes — a reactive availability probe can never re-arm a decode/re-render
+ * loop (a failed token is deliberately left uncached by _compositorDecode).
+ */
+const _compositorDecodeFailed = new Set<string>();
+/** 66-07 (CR-01): pure-read decode readiness reported by getDecodedImageStatus. */
+export type DecodedImageStatus = 'ready' | 'pending' | 'failed';
 
 /**
  * 52.2-09 Task 3 (D-13, T-52.2-29/32): the terminal NON-bitmap outcome recorded
@@ -753,6 +762,9 @@ const _referenceSourceImages = new Map<string, Uint8Array>();
 export function registerReferenceSourceImage(sourceRef: string, bytes: Uint8Array): void {
   const existing = _referenceSourceImages.get(sourceRef);
   if (existing && buildFrameBytesToken(existing) === buildFrameBytesToken(bytes)) return;
+  // 66-07 (CR-01): new bytes for a source clear the previous token's failure
+  // latch, so a re-imported/replaced reference gets a fresh decode attempt.
+  if (existing) _compositorDecodeFailed.delete(buildFrameBytesToken(existing));
   _referenceSourceImages.set(sourceRef, bytes);
   physicPaintVersion.value++;
 }
@@ -1760,6 +1772,7 @@ function _compositorDecode(bytes: Uint8Array): ImageBitmap | null {
     recordPhysicsPaintPerformanceCounter('decode.lruHit');
     return cached;
   }
+  if (_compositorDecodeFailed.has(token)) return null;
   if (_compositorDecodeLoading.has(token)) {
     recordPhysicsPaintPerformanceCounter('decode.inflightSkip');
     return null;
@@ -1773,7 +1786,9 @@ function _compositorDecode(bytes: Uint8Array): ImageBitmap | null {
       frameLru.put(token, bitmap, bitmap.width, bitmap.height);
       return bitmap;
     } catch {
-      // Decode failed — leave the token uncached so a later query retries.
+      // Decode failed — leave the token uncached but LATCH it terminal (66-07
+      // CR-01): a reactive probe must never re-arm a decode/re-render loop.
+      _compositorDecodeFailed.add(token);
       recordPhysicsPaintPerformanceCounter('decode.fail');
       return null;
     } finally {
@@ -4204,6 +4219,18 @@ export const physicPaintStore = {
     return _compositorDecode(bytes);
   },
 
+  /**
+   * 66-07 (CR-01): pure-read decode readiness for a bytes token — never starts
+   * a decode and never bumps physicPaintVersion. 'ready' when the LRU holds the
+   * bitmap, 'failed' when the token is terminally latched, else 'pending'.
+   */
+  getDecodedImageStatus(bytes: Uint8Array): DecodedImageStatus {
+    const token = buildFrameBytesToken(bytes);
+    if (frameLru.get(token)) return 'ready';
+    if (_compositorDecodeFailed.has(token)) return 'failed';
+    return 'pending';
+  },
+
   getRotoFrame(layerId: string, trackId: string, frame: number): PhysicPaintRotoCacheFrame | null {
     const displayFrame = _getRotoDisplayFrame(layerId, trackId, frame);
     if (!displayFrame) return null;
@@ -4762,7 +4789,7 @@ export const physicPaintStore = {
 
   reset(options?: { preserveRotoAlphaCanvases?: boolean }): void {
     const resetAlphaCanvases = options?.preserveRotoAlphaCanvases !== true;
-    if (_frames.size === 0 && _rotoBackgroundMetadata.size === 0 && _rotoCacheMetadata.size === 0 && _rotoGeneratedCacheMetadata.size === 0 && _generatedRenderSourceCache.size === 0 && _rotoInterpolationSettings.size === 0 && _rotoInterpolationFailureStatus.size === 0 && (!resetAlphaCanvases || rotoAlphaCanvasRegistry.size === 0) && _rotoRealKeyRecords.size === 0 && _rotoGroupOverrideRecords.size === 0 && _rotoPhysicalInterpolationState.size === 0 && _rotoPhysicalScriptMotion.size === 0 && _rotoPhysicalLoopClips.size === 0 && _rotoPhysicalRailMotions.size === 0 && _rotoPhysicalSelectedKeyId.size === 0 && _rotoPhysicalCursorAppFrame.size === 0 && _rotoPhysicalCapacity.size === 0 && _rotoPlaybackSettings.size === 0 && _rotoPhysicalOperationLeases.size === 0 && _settledRotoPhysicalOperationLeases.size === 0 && _flattenedMemo.size === 0 && _trackRasterMemo.size === 0 && _flattenedFondSignatures.size === 0 && _compositorDecodeLoading.size === 0 && _compositorDecodePromises.size === 0 && _frameMediaVerdicts.size === 0 && _frameMediaResolutionPromises.size === 0 && _frameMediaBytes.size === 0 && frameLru.byteTotal === 0 && _backgroundSourceImages.size === 0 && _referenceSourceImages.size === 0 && trackRevisions.size === 0) return;
+    if (_frames.size === 0 && _rotoBackgroundMetadata.size === 0 && _rotoCacheMetadata.size === 0 && _rotoGeneratedCacheMetadata.size === 0 && _generatedRenderSourceCache.size === 0 && _rotoInterpolationSettings.size === 0 && _rotoInterpolationFailureStatus.size === 0 && (!resetAlphaCanvases || rotoAlphaCanvasRegistry.size === 0) && _rotoRealKeyRecords.size === 0 && _rotoGroupOverrideRecords.size === 0 && _rotoPhysicalInterpolationState.size === 0 && _rotoPhysicalScriptMotion.size === 0 && _rotoPhysicalLoopClips.size === 0 && _rotoPhysicalRailMotions.size === 0 && _rotoPhysicalSelectedKeyId.size === 0 && _rotoPhysicalCursorAppFrame.size === 0 && _rotoPhysicalCapacity.size === 0 && _rotoPlaybackSettings.size === 0 && _rotoPhysicalOperationLeases.size === 0 && _settledRotoPhysicalOperationLeases.size === 0 && _flattenedMemo.size === 0 && _trackRasterMemo.size === 0 && _flattenedFondSignatures.size === 0 && _compositorDecodeLoading.size === 0 && _compositorDecodePromises.size === 0 && _compositorDecodeFailed.size === 0 && _frameMediaVerdicts.size === 0 && _frameMediaResolutionPromises.size === 0 && _frameMediaBytes.size === 0 && frameLru.byteTotal === 0 && _backgroundSourceImages.size === 0 && _referenceSourceImages.size === 0 && trackRevisions.size === 0) return;
     _frames.clear();
     _rotoBackgroundMetadata.clear();
     _rotoCacheMetadata.clear();
@@ -4801,6 +4828,7 @@ export const physicPaintStore = {
     _flattenedFondSignatures.clear();
     _compositorDecodeLoading.clear();
     _compositorDecodePromises.clear();
+    _compositorDecodeFailed.clear();
     // 52.2-09 Task 3: the media verdicts are per-session runtime state too — a
     // verdict recorded for a previous project's digest must not silence a read
     // in the next one.
