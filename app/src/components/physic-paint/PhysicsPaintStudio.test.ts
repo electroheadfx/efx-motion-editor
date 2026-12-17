@@ -2650,6 +2650,10 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
+      aquarelleStrokesRevision.value,
+      aquarellePhotoDesignation.value,
+      handleDesignatePhotoObject,
+      handleDeletePhotoPlacement,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -2659,6 +2663,11 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      photoObjectFrame: currentFrame,
+      photoObjectRows: listPhotoObjectRows(currentFrame),
+      designatedPhotoId: getDesignatedAquarellePhotoEvent(currentFrame)?.photoId ?? null,
+      onDesignatePhotoObject: handleDesignatePhotoObject,
+      onDeletePhotoObject: handleDeletePhotoPlacement,
     }),`);
     // The dialog's prop surface is exactly { open, layerId, ports, onClose,
     // onImportSource, onPaint, paintAvailability } — there is no reveal input
@@ -2678,6 +2687,16 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onPaint?: () => void;
   /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
   paintAvailability?: ReferencePaintPresentation;
+  /** quick 261217-s2u: the frame whose photo placements list as colour references. */
+  photoObjectFrame?: number | null;
+  /** quick 261217-s2u: the frame's photo-object rows, in timeline order. */
+  photoObjectRows?: readonly PhotoObjectRow[];
+  /** quick 261217-s2u (D-05): the designated photo placement id (null = document photo default). */
+  designatedPhotoId?: number | null;
+  /** quick 261217-s2u (D-05/D-06): select the colour reference photo placement; null = document photo. */
+  onDesignatePhotoObject?: (photoId: number | null) => void;
+  /** quick 261217-s2u: delete one photo placement from the frame's timeline. */
+  onDeletePhotoObject?: (photoId: number) => void;
 }`);
     // The dialog's receipt surface — the destructured props — carries no reveal
     // member either, so no call site can hand it reveal state.
@@ -2689,6 +2708,11 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onImportSource,
   onPaint,
   paintAvailability,
+  photoObjectFrame,
+  photoObjectRows,
+  designatedPhotoId,
+  onDesignatePhotoObject,
+  onDeletePhotoObject,
 }: PhysicsPaintPhotoReferenceDialogProps) {`);
     // Every reference to "reveal" in this file is prose asserting the ABSENCE
     // of the flow (the 52-05 comment), never code.
@@ -3601,8 +3625,10 @@ describe('quick-260922-al1 explicit Action-apply refusal on the status capsule',
     // handleAquarelleVisibilityStrokes — same mapper, same capsule.
     // quick 261217-s2u: a seventeenth site — the reference Paint append apply
     // failure in the reference Paint handler — same mapper, same capsule.
+    // quick 261217-s2u: an eighteenth site — the photo-placement delete
+    // re-bake failure in handleDeletePhotoPlacement — same mapper, same capsule.
     const mentions = studio.split('buildRotoScriptApplyRefusalMessage').length - 1;
-    expect(mentions).toBe(17); // one import + sixteen call sites
+    expect(mentions).toBe(18); // one import + seventeen call sites
     expect(studio).toContain("import { buildRotoScriptApplyRefusalMessage } from './roto/physicsPaintRotoScriptApplyRefusal';");
   });
 
@@ -7014,8 +7040,9 @@ describe('quick 261028-k03d — key-payload recovery and non-blanking failures',
     // quick 261116-u63: the Stroke Settings duplicate joins them.
     // quick 261130-rvr: the Stroke Settings visibility eye joins them.
     // quick 261217-s2u: the Reference Paint photo append joins them.
-    expect(calls, 'delete + move + appearance + curve mode + duplicate + transform + apply + rebake target + draft arm + draft settle + path edit + visibility + photo paint').toBe(13);
-    for (const handler of ['handleAquarelleDeleteStrokes', 'handleAquarelleMoveStrokes', 'handleAquarelleAppearanceStrokes', 'handleAquarelleCurveModeStrokes', 'handleAquarelleDuplicateStrokes', 'handleAquarelleVisibilityStrokes', 'handleAquarelleTransformStrokes', 'commitAquarelleVectorPathEdit']) {
+    // quick 261217-s2u: the photo-placement delete joins them.
+    expect(calls, 'delete + move + appearance + curve mode + duplicate + transform + apply + rebake target + draft arm + draft settle + path edit + visibility + photo paint + photo placement delete').toBe(14);
+    for (const handler of ['handleAquarelleDeleteStrokes', 'handleAquarelleMoveStrokes', 'handleAquarelleAppearanceStrokes', 'handleAquarelleCurveModeStrokes', 'handleAquarelleDuplicateStrokes', 'handleAquarelleVisibilityStrokes', 'handleAquarelleTransformStrokes', 'commitAquarelleVectorPathEdit', 'handleDeletePhotoPlacement']) {
       const start = studio.indexOf(`const ${handler} = useCallback`);
       expect(start, `${handler} exists`).toBeGreaterThan(-1);
       const call = studio.indexOf('await ensureAquarelleDurableBaseRef.current(', start);
@@ -10132,5 +10159,157 @@ describe('v2.2.0 vector-rebake-flush-race — the flush serializes with the scri
     // reports unavailable, the requested flush reports the refusal — the ONE
     // law for every surface.
     expect(flushBlock).toContain('if (!settled)');
+  });
+});
+
+// ============================================================
+//  quick 261217-s2u — photo placement as a script event, Studio
+//  wiring: designated Auto-color sampler (only), the strokes-list
+//  photo rows, the reference modal's Colour reference list, the
+//  per-key designation handler and the photo-placement delete.
+// ============================================================
+
+describe('quick 261217-s2u — Studio photo placement wiring', () => {
+  const pickSourceStart = studio.indexOf('const buildAquarellePickSource = useCallback(() => {');
+  const pickSourceEnd = pickSourceStart === -1 ? -1 : studio.indexOf('}, [currentFrame]);', pickSourceStart);
+  const pickSource = pickSourceStart === -1 || pickSourceEnd === -1 ? '' : studio.slice(pickSourceStart, pickSourceEnd);
+
+  const designateStart = studio.indexOf('const handleDesignatePhotoObject = useCallback(');
+  const designateEnd = designateStart === -1 ? -1 : studio.indexOf('// quick 261217-s2u: delete one photo placement', designateStart);
+  const designateHandler = designateStart === -1 || designateEnd === -1 ? '' : studio.slice(designateStart, designateEnd);
+
+  const deleteStart = studio.indexOf('const handleDeletePhotoPlacement = useCallback(');
+  const deleteEnd = deleteStart === -1 ? -1 : studio.indexOf('// 261022-tv1 / 261024-mz5: Cmd+drag stroke move', deleteStart);
+  const deleteHandler = deleteStart === -1 || deleteEnd === -1 ? '' : studio.slice(deleteStart, deleteEnd);
+
+  const referenceMemoStart = studio.indexOf('const referenceDialog = referenceDialogPropsMemo.resolve(');
+  const referenceMemoEnd = referenceMemoStart === -1 ? -1 : studio.indexOf('const scriptPickerDialog = scriptPickerDialogPropsMemo.resolve(', referenceMemoStart);
+  const referenceMemo = referenceMemoStart === -1 || referenceMemoEnd === -1 ? '' : studio.slice(referenceMemoStart, referenceMemoEnd);
+
+  const strokeMemoStart = studio.indexOf('const strokeSettingsDialog = strokeSettingsDialogPropsMemo.resolve(');
+  const strokeMemoEnd = strokeMemoStart === -1 ? -1 : studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel({', strokeMemoStart);
+  const strokeMemo = strokeMemoStart === -1 || strokeMemoEnd === -1 ? '' : studio.slice(strokeMemoStart, strokeMemoEnd);
+
+  it('buildAquarellePickSource passes designatedPhoto ONLY into the Auto-color photo sampler', () => {
+    expect(pickSource, 'Missing buildAquarellePickSource block').not.toBe('');
+    expect(pickSource).toContain('designatedPhoto: getDesignatedAquarellePhotoEvent(currentFrame),');
+    expect(pickSource).toContain('includeHiddenReference: true,');
+    // The eyedropper photoSampler line stays byte-identical (no options).
+    const eyedropperAt = pickSource.indexOf(
+      'photoSampler = createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight);',
+    );
+    expect(eyedropperAt).toBeGreaterThan(-1);
+    const photoSourceAt = pickSource.indexOf('photoSourceSampler = createPhotoPickSampler(');
+    expect(photoSourceAt).toBeGreaterThan(eyedropperAt);
+    const designatedAt = pickSource.indexOf('designatedPhoto:');
+    expect(designatedAt).toBeGreaterThan(photoSourceAt);
+    // Exactly ONE designatedPhoto occurrence — never shared with the eyedropper.
+    expect(countOccurrences(pickSource, 'designatedPhoto')).toBe(1);
+    expect(pickSource.slice(eyedropperAt, photoSourceAt)).not.toContain('designatedPhoto');
+  });
+
+  it('the strokes-settings bundle carries the photo rows, designation and delete seams', () => {
+    expect(strokeMemo, 'Missing strokeSettingsDialog memo block').not.toBe('');
+    expect(strokeMemo).toContain('aquarellePhotoDesignation.value,');
+    expect(strokeMemo).toContain('handleDesignatePhotoObject,');
+    expect(strokeMemo).toContain('handleDeletePhotoPlacement,');
+    expect(strokeMemo).toContain('listPhotoObjects: (playFrame) => listPhotoObjectRows(playFrame),');
+    expect(strokeMemo).toContain('designatePhotoObject: (photoId) => handleDesignatePhotoObject(photoId),');
+    expect(strokeMemo).toContain('deletePhotoObject: (photoId) => handleDeletePhotoPlacement(photoId),');
+  });
+
+  it('the reference dialog memo passes the photo list, designation and callbacks', () => {
+    expect(referenceMemo, 'Missing referenceDialog memo block').not.toBe('');
+    expect(referenceMemo).toContain('aquarellePhotoDesignation.value,');
+    expect(referenceMemo).toContain('handleDesignatePhotoObject,');
+    expect(referenceMemo).toContain('handleDeletePhotoPlacement,');
+    expect(referenceMemo).toContain('photoObjectFrame: currentFrame,');
+    expect(referenceMemo).toContain('photoObjectRows: listPhotoObjectRows(currentFrame),');
+    expect(referenceMemo).toContain('designatedPhotoId: getDesignatedAquarellePhotoEvent(currentFrame)?.photoId ?? null,');
+    expect(referenceMemo).toContain('onDesignatePhotoObject: handleDesignatePhotoObject,');
+    expect(referenceMemo).toContain('onDeletePhotoObject: handleDeletePhotoPlacement,');
+  });
+
+  it('handleDesignatePhotoObject designates the frame key and clears on null', () => {
+    expect(designateHandler, 'Missing handleDesignatePhotoObject block').not.toBe('');
+    expect(designateHandler).toContain('const playFrame = launchContextRef.current?.startFrame ?? 0;');
+    expect(designateHandler).toContain('const events = getAquarellePhotoEventsForFrame(playFrame);');
+    expect(designateHandler).toContain('const keyId = events[0]?.keyId ?? null;');
+    expect(designateHandler).toContain('if (keyId === null) return;');
+    expect(designateHandler).toContain('designateAquarellePhoto(keyId, photoId);');
+    const eventsAt = designateHandler.indexOf('getAquarellePhotoEventsForFrame(playFrame)');
+    const designateAt = designateHandler.indexOf('designateAquarellePhoto(keyId, photoId)');
+    expect(designateAt).toBeGreaterThan(eventsAt);
+  });
+
+  it('handleDeletePhotoPlacement guards in order before any mutation', () => {
+    expect(deleteHandler, 'Missing handleDeletePhotoPlacement block').not.toBe('');
+    let cursor = -1;
+    for (const guard of [
+      'if (isPhysicalMutationLocked()) {',
+      'if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) {',
+      "if (rotoTimelineModel.currentCell.peek().kind !== 'real') {",
+      'if (isAquarelleDeleteInFlight()) {',
+    ]) {
+      const at = deleteHandler.indexOf(guard);
+      expect(at, `guard missing or out of order: ${guard}`).toBeGreaterThan(cursor);
+      cursor = at;
+    }
+    expect(deleteHandler).toContain('Delete blocked — the frame is locked while another edit is in flight.');
+    expect(deleteHandler).toContain('Delete blocked — a script apply is still running.');
+    expect(deleteHandler).toContain('Delete blocked — frame ${playFrame} is not a real key.');
+    expect(deleteHandler).toContain('Delete blocked — a delete is already in progress.');
+    expect(deleteHandler).toContain('Delete blocked — no photo placement matches photo ${photoId} on edit frame ${playFrame}.');
+    expect(deleteHandler).toContain('scriptApplyRefusalOwnedRef.current = true;');
+    expect(deleteHandler).toContain('setLastError(reason);');
+    expect(deleteHandler).toContain('setApplyMessage(reason);');
+    expect(deleteHandler).toContain("setApplyStatus('error');");
+    // The event lookup is frame-scoped and identity-matched by photoId.
+    expect(deleteHandler).toContain('const photoEvent = getAquarellePhotoEventsForFrame(playFrame).find(');
+    expect(deleteHandler).toContain('(event) => event.photoId === photoId,');
+    expect(deleteHandler).toContain('setAquarelleDeleteInFlight(true);');
+  });
+
+  it('handleDeletePhotoPlacement runs durable base → remove → clear designation → sheet reset → apply, restores on refusal', () => {
+    const baseAt = deleteHandler.indexOf('const baseOk = await ensureAquarelleDurableBaseRef.current(playFrame);');
+    const removedAt = deleteHandler.indexOf('const removed = removeAquarellePhotoPlacement(photoId);');
+    const clearAt = deleteHandler.indexOf('clearAquarellePhotoDesignation(photoId);');
+    const sheetAt = deleteHandler.indexOf('aquarelleResetSheetRef.current?.();');
+    const applyAt = deleteHandler.indexOf('const ok = await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(playFrame));');
+    const restoreAt = deleteHandler.indexOf('restoreAquarellePhotoPlacement(removed);');
+    const finallyAt = deleteHandler.indexOf('setAquarelleDeleteInFlight(false);');
+    expect(baseAt).toBeGreaterThan(-1);
+    expect(removedAt).toBeGreaterThan(baseAt);
+    expect(clearAt).toBeGreaterThan(removedAt);
+    expect(sheetAt).toBeGreaterThan(clearAt);
+    expect(applyAt).toBeGreaterThan(sheetAt);
+    expect(restoreAt).toBeGreaterThan(applyAt);
+    expect(finallyAt).toBeGreaterThan(restoreAt);
+    // The success arm refreshes the frame module and clears the refusal.
+    const successArm = deleteHandler.slice(deleteHandler.indexOf('if (ok) {'), restoreAt);
+    expect(successArm).toContain('setLastError(null);');
+    expect(successArm).toContain('clearOwnedScriptApplyRefusal();');
+    expect(successArm).toContain('applyFrameModuleState(playFrame);');
+    // The failure arm derives the refusal message from the apply error.
+    expect(deleteHandler).toContain('const error = rotoScript.error.peek();');
+    expect(deleteHandler).toContain('buildRotoScriptApplyRefusalMessage(error)');
+    expect(deleteHandler).toContain('Could not re-apply the watercolor script — the photo placement was restored.');
+    // Frame re-check after the durable base await guards a mid-await frame switch.
+    expect(deleteHandler).toContain('if ((launchContextRef.current?.startFrame ?? 0) !== playFrame) {');
+    expect(deleteHandler).toContain('Could not prepare the key for the edit — nothing changed.');
+    expect(deleteHandler).toContain('Delete blocked — the edit frame changed.');
+  });
+
+  it('imports the designation helpers and the record-state photo delete helpers from their modules', () => {
+    expect(studio).toMatch(/import \{[^}]*aquarellePhotoDesignation,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*clearAquarellePhotoDesignation,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*designateAquarellePhoto,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*getDesignatedAquarellePhotoEvent,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*listPhotoObjectRows,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*getAquarellePhotoEventsForFrame,[^}]*\} from '\.\/view\/aquarelleRecordState';/);
+    expect(studio).toMatch(/import \{[^}]*restoreAquarellePhotoPlacement,[^}]*\} from '\.\/view\/aquarelleRecordState';/);
+    // The Studio never imports the stamp placement resolver (Phase-66 stamp law).
+    expect(countOccurrences(studio, 'resolveReferenceDrawPlacement')).toBe(0);
+    expect(countOccurrences(studio, 'ensureAquarelleDurableBaseRef.current(playFrame);')).toBeGreaterThanOrEqual(12);
   });
 });

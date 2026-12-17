@@ -19,6 +19,7 @@ import { computeEfxPaintBackgroundBaseDrawSize } from '../../../efx-paint/compos
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import { getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
+import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { PICK_MIN_ALPHA, rgbaToHex } from './aquarelleColorPicker';
 
 /** One photo's draw placement in normalized sheet space. */
@@ -101,14 +102,19 @@ export function readImagePixelHex(
   }
 }
 
-function referencePlacement(
+/**
+ * Build a placement from one transform (the payload placement shape, the
+ * document Photo Reference transform or the Background transform) in
+ * normalized sheet space. Position is a project-pixel offset from the
+ * centre; extents are the image's own pixel size over the project size.
+ */
+export function placementFromTransform(
+  transform: { readonly x: number; readonly y: number; readonly scaleX: number; readonly scaleY: number; readonly rotation: number },
   imageWidth: number,
   imageHeight: number,
-  document: EfxPaintDocument,
   projectWidth: number,
   projectHeight: number,
 ): PhotoPickPlacement {
-  const transform = document.photoReference?.transform ?? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
   return {
     imageWidth,
     imageHeight,
@@ -120,6 +126,17 @@ function referencePlacement(
     scaleX: transform.scaleX,
     scaleY: transform.scaleY,
   };
+}
+
+function referencePlacement(
+  imageWidth: number,
+  imageHeight: number,
+  document: EfxPaintDocument,
+  projectWidth: number,
+  projectHeight: number,
+): PhotoPickPlacement {
+  const transform = document.photoReference?.transform ?? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
+  return placementFromTransform(transform, imageWidth, imageHeight, projectWidth, projectHeight);
 }
 
 function backgroundPlacement(
@@ -138,15 +155,9 @@ function backgroundPlacement(
   );
   const transform = document.background.transform;
   return {
-    imageWidth,
-    imageHeight,
-    centerU: 0.5 + transform.x / projectWidth,
-    centerV: 0.5 + transform.y / projectHeight,
+    ...placementFromTransform(transform, imageWidth, imageHeight, projectWidth, projectHeight),
     widthU: base.width / projectWidth,
     heightV: base.height / projectHeight,
-    rotationDeg: transform.rotation,
-    scaleX: transform.scaleX,
-    scaleY: transform.scaleY,
   };
 }
 
@@ -160,24 +171,51 @@ function backgroundPlacement(
  * the ghost's `visibleInStudio` is a placement-aid toggle — with it OFF the
  * placed Photo Reference source is still the document's photo (a stamped key
  * has no other photo source), so the explicit Photo source reads it anyway.
+ *
+ * `options.designatedPhoto` (quick 261217-s2u, D-05/D-06): the Auto-color
+ * `photo` source samples the designated timeline photo placement FIRST, at
+ * its own placement (offset, scale, rotation) and at full strength — never
+ * dimmed by the placement opacity. A point outside the placement (or a
+ * missing source) falls through to the document Photo Reference, then the
+ * visible Background.
  */
 export function createPhotoPickSampler(
   layerId: string,
   frame: number,
   projectWidth: number,
   projectHeight: number,
-  options?: { readonly includeHiddenReference?: boolean },
+  options?: {
+    readonly includeHiddenReference?: boolean;
+    readonly designatedPhoto?: AquarellePhotoEvent | null;
+  },
 ): ((u: number, v: number) => string | null) | null {
   const document = getDocument(layerId);
   if (!document) return null;
   if (!(projectWidth > 0) || !(projectHeight > 0)) return null;
   const includeHiddenReference = options?.includeHiddenReference === true;
+  const designatedPhoto = options?.designatedPhoto ?? null;
+  const hasDesignated = designatedPhoto !== null && designatedPhoto.sourceRef.length > 0;
   const referenceSampled =
     document.photoReference !== null
     && (document.photoReference.visibleInStudio || includeHiddenReference);
   const backgroundVisible = document.background.visible === true;
-  if (!referenceSampled && !backgroundVisible) return null;
+  if (!hasDesignated && !referenceSampled && !backgroundVisible) return null;
   return (u: number, v: number): string | null => {
+    if (designatedPhoto !== null && hasDesignated) {
+      const bytes = physicPaintStore.getReferenceSourceBytes(designatedPhoto.sourceRef);
+      const image = bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+      if (image) {
+        const pixel = photoPixelAt(
+          placementFromTransform(designatedPhoto.transform, image.width, image.height, projectWidth, projectHeight),
+          u,
+          v,
+        );
+        if (pixel) {
+          const hex = readImagePixelHex(image, pixel.x, pixel.y);
+          if (hex !== null) return hex;
+        }
+      }
+    }
     if (referenceSampled) {
       const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
       const image = verdict ? physicPaintStore.getDecodedImage(verdict.bytes) : null;

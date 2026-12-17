@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { signal, type Signal } from '@preact/signals';
 import { memo } from 'preact/compat';
 import type { CSSProperties, TargetedPointerEvent } from 'preact';
-import { CopyPlus, Eye, EyeOff, ListChecks, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';
+import { CopyPlus, Eye, EyeOff, Image, ListChecks, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';
 import { SliderStepper } from '../../shared/SliderStepper';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import { StrokeColorFilterSelect } from './StrokeColorFilterSelect';
@@ -712,6 +712,8 @@ export function PhysicsPaintStrokeSettingsDialog({
   // from the rendered rows (never from the selection's insertion order).
   const displayedIds = listRows.map((stroke) => stroke.mutationId);
   const listSummary = strokeListSummary(bundle.playFrame, strokes);
+  // quick 261217-s2u: the frame's photo placements list above the strokes.
+  const photoRows = bundle.listPhotoObjects?.(bundle.playFrame) ?? [];
   // 261112-lq4: the tab law. List is watercolor-only (brush has no list
   // surface); Stack needs the bundle's `reorderStroke` seam; Curve needs one
   // selected VECTOR stroke — the same `selectedVectorAnchors` read the Edit
@@ -1348,6 +1350,56 @@ export function PhysicsPaintStrokeSettingsDialog({
               <span data-testid="stroke-settings-list-summary" style={LIST_SUMMARY_STYLE}>
                 {listSummary}
               </span>
+              {photoRows.map((photo) => (
+                <div
+                  key={`photo-${photo.photoId}`}
+                  data-testid={`stroke-settings-photo-row-${photo.photoId}`}
+                  class={`physics-paint-stroke-settings-list-item physics-paint-stroke-settings-photo-row${photo.designated ? ' is-selected' : ''}`}
+                >
+                  <button
+                    type="button"
+                    data-testid={`stroke-settings-photo-${photo.photoId}`}
+                    class="physics-paint-stroke-settings-list-row"
+                    aria-pressed={photo.designated}
+                    aria-label={`${photo.label}, opacity ${photo.opacityPercent}%`}
+                    style={{ textTransform: 'none' }}
+                    onClick={() => bundle.designatePhotoObject?.(
+                      photo.designated ? null : photo.photoId,
+                    )}
+                  >
+                    <Image size={13} aria-hidden="true" />
+                    <span
+                      data-testid="stroke-settings-photo-title"
+                      class="physics-paint-stroke-settings-list-title"
+                    >
+                      {photo.label}
+                    </span>
+                    <span class="physics-paint-stroke-settings-list-meta">
+                      <span
+                        data-testid="stroke-settings-photo-opacity"
+                        class="physics-paint-stroke-settings-list-position"
+                      >
+                        {`${photo.opacityPercent}%`}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`stroke-settings-photo-delete-${photo.photoId}`}
+                    class="physics-paint-stroke-settings-list-row-delete"
+                    aria-label="Delete photo placement"
+                    title="Delete photo placement"
+                    disabled={bundle.deletePhotoObject === undefined}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      bundle.deletePhotoObject?.(photo.photoId);
+                    }}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
               {strokes.length === 0 ? (
                 <span data-testid="stroke-settings-list-empty-frame" style={PAINT_ROW_LABEL_STYLE}>
                   No strokes on this frame.

@@ -113,6 +113,13 @@ import {
 import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { createPhotoPickSampler } from './view/aquarellePhotoPick';
+import {
+  aquarellePhotoDesignation,
+  clearAquarellePhotoDesignation,
+  designateAquarellePhoto,
+  getDesignatedAquarellePhotoEvent,
+  listPhotoObjectRows,
+} from './view/aquarellePhotoDesignation';
 import { isSoloArmed } from './view/physicsPaintSoloArm';
 import { aquarelleWaterAvailable } from './view/aquarelleWetPaintGate';
 import * as vectorPathSession from './view/vectorPathSession';
@@ -264,6 +271,7 @@ import {
   setAquarelleSolidTuning,
   emitAquarelleDry,
   getAquarelleEventsForFrame,
+  getAquarellePhotoEventsForFrame,
   getAquarelleStrokeKeyAnchors,
   getRecordedAquarellePayloadTimeline,
   getRecordedAquarelleStroke,
@@ -280,6 +288,7 @@ import {
   removeAquarellePhotoPlacement,
   resetAquarelleRecordState,
   resetAquarelleScriptRecording,
+  restoreAquarellePhotoPlacement,
   setAquarelleParam,
   setAquarelleScriptRecordingEnabled,
   setAquarelleStrokeDiffusionFrames,
@@ -2871,7 +2880,10 @@ export function PhysicsPaintStudio() {
           currentFrame,
           projectCanvasWidth,
           projectCanvasHeight,
-          { includeHiddenReference: true },
+          {
+            includeHiddenReference: true,
+            designatedPhoto: getDesignatedAquarellePhotoEvent(currentFrame),
+          },
         );
       }
     } catch {
@@ -9801,6 +9813,99 @@ export function PhysicsPaintStudio() {
     settleDraftScript,
   ]);
 
+  // quick 261217-s2u (D-05): per-key photo designation. The frame's events
+  // carry the key the photo was painted on; `null` releases the designation
+  // so Auto-color `photo` falls back to the document Photo Reference (D-06).
+  const handleDesignatePhotoObject = useCallback((photoId: number | null) => {
+    const playFrame = launchContextRef.current?.startFrame ?? 0;
+    const events = getAquarellePhotoEventsForFrame(playFrame);
+    const keyId = events[0]?.keyId ?? null;
+    if (keyId === null) return;
+    designateAquarellePhoto(keyId, photoId);
+  }, []);
+
+  // quick 261217-s2u: delete one photo placement from the frame's timeline —
+  // the stroke delete's guards and shared Apply pipeline: durable base first,
+  // remove + clear the designation + reset the sheet, re-apply the frame's
+  // timeline, restore the removed event when the apply refuses.
+  const handleDeletePhotoPlacement = useCallback((photoId: number) => {
+    const refuseDelete = (reason: string) => {
+      setLastError(reason);
+      setApplyMessage(reason);
+      setApplyStatus('error');
+      scriptApplyRefusalOwnedRef.current = true;
+    };
+    const playFrame = launchContextRef.current?.startFrame ?? 0;
+    if (isPhysicalMutationLocked()) {
+      refuseDelete('Delete blocked — the frame is locked while another edit is in flight.');
+      return;
+    }
+    if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) {
+      refuseDelete('Delete blocked — a script apply is still running.');
+      return;
+    }
+    if (rotoTimelineModel.currentCell.peek().kind !== 'real') {
+      refuseDelete(`Delete blocked — frame ${playFrame} is not a real key.`);
+      return;
+    }
+    if (isAquarelleDeleteInFlight()) {
+      refuseDelete('Delete blocked — a delete is already in progress.');
+      return;
+    }
+    const photoEvent = getAquarellePhotoEventsForFrame(playFrame).find(
+      (event) => event.photoId === photoId,
+    );
+    if (photoEvent === undefined) {
+      refuseDelete(`Delete blocked — no photo placement matches photo ${photoId} on edit frame ${playFrame}.`);
+      return;
+    }
+    setAquarelleDeleteInFlight(true);
+    void (async () => {
+      try {
+        const baseOk = await ensureAquarelleDurableBaseRef.current(playFrame);
+        if (!baseOk) {
+          refuseDelete('Could not prepare the key for the edit — nothing changed.');
+          return;
+        }
+        if ((launchContextRef.current?.startFrame ?? 0) !== playFrame) {
+          refuseDelete('Delete blocked — the edit frame changed.');
+          return;
+        }
+        const removed = removeAquarellePhotoPlacement(photoId);
+        if (removed === null) {
+          refuseDelete(`Delete blocked — no photo placement matches photo ${photoId} on edit frame ${playFrame}.`);
+          return;
+        }
+        clearAquarellePhotoDesignation(photoId);
+        aquarelleResetSheetRef.current?.();
+        const ok = await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(playFrame));
+        if (ok) {
+          setLastError(null);
+          clearOwnedScriptApplyRefusal();
+          applyFrameModuleState(playFrame);
+          return;
+        }
+        restoreAquarellePhotoPlacement(removed);
+        const error = rotoScript.error.peek();
+        const message = buildRotoScriptApplyRefusalMessage(error)
+          ?? (error instanceof Error && error.message.length > 0 ? error.message : null)
+          ?? 'Could not re-apply the watercolor script — the photo placement was restored.';
+        refuseDelete(message);
+      } finally {
+        setAquarelleDeleteInFlight(false);
+      }
+    })();
+  }, [
+    applyFrameModuleState,
+    isPhysicalMutationLocked,
+    rotoScript,
+    rotoTimelineModel,
+    setLastError,
+    setApplyMessage,
+    setApplyStatus,
+    clearOwnedScriptApplyRefusal,
+  ]);
+
   // 261022-tv1 / 261024-mz5: Cmd+drag stroke move of the whole selection. The
   // overlay wrote only the ghost drag signal during the gesture; this release
   // path translates every recorded stroke + its payload-timeline entry, resets
@@ -13082,6 +13187,10 @@ export function PhysicsPaintStudio() {
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
+      aquarelleStrokesRevision.value,
+      aquarellePhotoDesignation.value,
+      handleDesignatePhotoObject,
+      handleDeletePhotoPlacement,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -13091,6 +13200,11 @@ export function PhysicsPaintStudio() {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      photoObjectFrame: currentFrame,
+      photoObjectRows: listPhotoObjectRows(currentFrame),
+      designatedPhotoId: getDesignatedAquarellePhotoEvent(currentFrame)?.photoId ?? null,
+      onDesignatePhotoObject: handleDesignatePhotoObject,
+      onDeletePhotoObject: handleDeletePhotoPlacement,
     }),
   );
   // 261022-o2a: the floating Script picker bundle. `open` is derived from the
@@ -13144,6 +13258,9 @@ export function PhysicsPaintStudio() {
       // its lazy entry action — both stable useCallbacks.
       readCurveEntry,
       enterPaintedCurve,
+      aquarellePhotoDesignation.value,
+      handleDesignatePhotoObject,
+      handleDeletePhotoPlacement,
     ],
     () => {
       const playFrame = launchContextRef.current?.startFrame ?? 0;
@@ -13266,6 +13383,11 @@ export function PhysicsPaintStudio() {
         // Backspace/Delete — one undoable edit, one re-bake, the frame guards
         // intact. The dialog never touches the engine.
         deleteStrokes: (ids) => handleAquarelleDeleteStrokes(ids),
+        // quick 261217-s2u: the List tab's photo-object rows, designation and
+        // delete route through the frame-scoped handlers (D-05/D-06).
+        listPhotoObjects: (playFrame) => listPhotoObjectRows(playFrame),
+        designatePhotoObject: (photoId) => handleDesignatePhotoObject(photoId),
+        deletePhotoObject: (photoId) => handleDeletePhotoPlacement(photoId),
         // quick 261116-u63: Duplicate shares the trash's row/header call shape
         // — the row passes its own id, the header the whole selection — and
         // mints ONE undoable edit + ONE re-bake. The dialog never touches the

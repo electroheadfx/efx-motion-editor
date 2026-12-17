@@ -487,10 +487,15 @@ describe('studioScriptSnapshotCodec', () => {
       'version 3',
     ).toBe('watercolor');
 
-    // The CURRENT v7 body is not retired: the unpatched fixture decodes
-    // normally, and patching it to its own version 7 is a no-op.
+    // The CURRENT v8 body is not retired: the unpatched fixture decodes
+    // normally, and patching it to its own version 8 is a no-op.
     const current = decodeStudioScriptSnapshot(bytes, IDENTITY);
     expect(current.watercolorEvents).toHaveLength(2);
+    expect(
+      decodeStudioScriptSnapshot(writeVersion(8), IDENTITY).watercolorEvents,
+      'version 8',
+    ).toHaveLength(2);
+    // v7 is still read (the rotation/presence-era predecessor — no photo tags).
     expect(
       decodeStudioScriptSnapshot(writeVersion(7), IDENTITY).watercolorEvents,
       'version 7',
@@ -498,18 +503,18 @@ describe('studioScriptSnapshotCodec', () => {
 
     // WR-01: retirement is versions 1 and 2 ONLY. The inner codec raises
     // `unsupported-version` for every version it does not read (v1, v2 and
-    // anything above v7), so a wholesale mapping would mislabel a future body,
+    // anything above v8), so a wholesale mapping would mislabel a future body,
     // a pre-format body and a bit-flipped version word as a deliberate
     // retirement — and "predates the texture format" is factually backwards for
-    // a v8 body, while "the frame pixels are unchanged" steers the user away
+    // a v9 body, while "the frame pixels are unchanged" steers the user away
     // from genuine corruption.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(0), IDENTITY))).toBe('watercolor');
-    // Reading the v7 body as an older READABLE version is corruption, not a
+    // Reading the v8 body as an older READABLE version is corruption, not a
     // retirement: v5/v6 stop before the v7 tipOffset marker and misread the
     // point header.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(5), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(6), IDENTITY))).toBe('watercolor');
-    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(8), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(9), IDENTITY))).toBe('watercolor');
 
     // A genuinely corrupt body keeps the watercolor tag, and the container
     // retirement stays distinct from the body retirement.

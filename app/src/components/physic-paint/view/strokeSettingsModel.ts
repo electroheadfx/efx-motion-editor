@@ -33,6 +33,9 @@ import type {
   ScriptStrokeTool,
 } from './scriptStrokeEdition';
 import type { ScriptStrokeTransform } from './scriptStrokeTransform';
+import type { PhotoObjectRow } from './aquarellePhotoDesignation';
+
+export type { PhotoObjectRow };
 
 export type StrokeSettingsModule = 'brush' | 'watercolor';
 
@@ -834,6 +837,23 @@ export interface StrokeSettingsDialogBundle {
     ids: readonly number[],
     state: AnchorCornerState,
   ) => boolean | Promise<boolean>;
+  /**
+   * quick 261217-s2u: the List tab's photo-object rows for one frame, in
+   * timeline order. Absent keeps today's strokes-only list.
+   */
+  readonly listPhotoObjects?: (playFrame: number) => readonly PhotoObjectRow[];
+  /**
+   * quick 261217-s2u (D-05): designate the Auto-color `photo` source for the
+   * frame's key — `null` releases it (D-06 fallback). Absent leaves the rows
+   * display-only.
+   */
+  readonly designatePhotoObject?: (photoId: number | null) => void;
+  /**
+   * quick 261217-s2u: delete one photo placement from the frame's timeline
+   * (one re-bake, restored on a refused apply). Absent natively disables the
+   * photo row's trash button.
+   */
+  readonly deletePhotoObject?: (photoId: number) => void;
 }
 
 // ============================================================

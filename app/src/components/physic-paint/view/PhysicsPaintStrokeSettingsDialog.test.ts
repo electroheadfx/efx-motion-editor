@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
+import { Image } from 'lucide-preact';
 import { ANCHOR_WIDTH_MAX } from '@efxlab/efx-watercolor/payload';
 import {
   ANCHOR_CORNER_OPTIONS,
@@ -30,6 +31,7 @@ import {
   AQUARELLE_ANCHOR_WIDTH_STEP,
   CURVE_MODE_OPTIONS,
   WATERCOLOR_SETTINGS_FIELDS,
+  type PhotoObjectRow,
   type ScriptStrokeAppearance,
   type StrokeSettingsDialogBundle,
 } from './strokeSettingsModel';
@@ -1654,5 +1656,182 @@ describe('quick 261211-gp1 — the pending Spline in the Curve tab', () => {
     expect(findByTestId(tree, 'stroke-settings-tab-curve')).toBeUndefined();
     expect(findByTestId(tree, 'stroke-settings-tab-list')!.props['aria-selected']).toBe(true);
     expect(findByTestId(tree, 'stroke-settings-curve-mode-block')).toBeUndefined();
+  });
+});
+
+// ============================================================
+//  quick 261217-s2u — the List tab's photo-object rows.
+//
+//  One row per photo placement above the stroke rows: Image icon,
+//  label, opacity percent, designated state (aria-pressed + title
+//  click releases), and a trash button natively disabled when the
+//  bundle has no deletePhotoObject seam. With no photo rows the
+//  strokes list is today's list.
+// ============================================================
+
+function photoRowFixture(photoId: number, overrides: Partial<PhotoObjectRow> = {}): PhotoObjectRow {
+  return {
+    photoId,
+    label: `Photo ${photoId}`,
+    designated: false,
+    opacityPercent: 50,
+    ...overrides,
+  };
+}
+
+function strokeRowFixture(mutationId: number) {
+  return {
+    mutationId,
+    pointsPx: [],
+    bounds: { x: 0, y: 0, width: 10, height: 10 },
+    serial: mutationId,
+    stackPosition: 1,
+    stackTotal: 1,
+    color: '#ff0000',
+    kind: 'paint' as const,
+    tool: 'brush' as const,
+    vector: false,
+    vectorDrawn: false,
+    brushId: 'wc/round-medium',
+    customResponse: false,
+  };
+}
+
+function testIdsOf(tree: unknown): string[] {
+  return withTraversalRefs(() => childrenOf(tree)
+    .map((node) => (node as AnyVNode).props?.['data-testid'])
+    .filter((id): id is string => typeof id === 'string'));
+}
+
+describe('quick 261217-s2u — photo-object rows in the List tab', () => {
+  beforeEach(() => {
+    // The sheet opens from Select mode (surfaceActive) — the file-level reset
+    // clears it before every test.
+    setAquarelleSelectMode(true);
+  });
+
+  // ── Source pins ──────────────────────────────────────────────────
+
+  it('pins the single row testid, the bundle read and the Image icon import', () => {
+    expect(countOf(dialogSource, 'stroke-settings-photo-row-')).toBe(1);
+    expect(dialogSource).toContain('const photoRows = bundle.listPhotoObjects?.(bundle.playFrame) ?? [];');
+    expect(dialogSource).toContain(
+      "import { CopyPlus, Eye, EyeOff, Image, ListChecks, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';",
+    );
+    // The photo rows render above the stroke rows.
+    const summaryAt = dialogSource.indexOf('data-testid="stroke-settings-list-summary"');
+    const photoRowAt = dialogSource.indexOf('stroke-settings-photo-row-');
+    const strokeRowAt = dialogSource.indexOf('data-testid={`stroke-settings-row-${stroke.mutationId}`}');
+    expect(summaryAt).toBeGreaterThan(-1);
+    expect(photoRowAt).toBeGreaterThan(summaryAt);
+    expect(strokeRowAt).toBeGreaterThan(photoRowAt);
+  });
+
+  it('renders one row per photo object above the stroke rows with its icon, label and opacity', () => {
+    const rows: readonly PhotoObjectRow[] = [
+      photoRowFixture(1, { designated: true, opacityPercent: 80 }),
+      photoRowFixture(2, { opacityPercent: 40 }),
+    ];
+    const { bundle } = paintedBundle({
+      listStrokes: () => [strokeRowFixture(7)],
+      listPhotoObjects: () => rows,
+    });
+    const tree = renderDialog(bundle);
+
+    expect(findByTestId(tree, 'stroke-settings-photo-row-1')).toBeDefined();
+    expect(findByTestId(tree, 'stroke-settings-photo-row-2')).toBeDefined();
+    const ids = testIdsOf(tree);
+    const photoAt = ids.indexOf('stroke-settings-photo-row-1');
+    const strokeAt = ids.indexOf('stroke-settings-row-7');
+    expect(photoAt).toBeGreaterThan(-1);
+    expect(strokeAt).toBeGreaterThan(photoAt);
+
+    // The Image icon sits inside each photo row.
+    const row = findByTestId(tree, 'stroke-settings-photo-row-1')!;
+    const icon = withTraversalRefs(() => childrenOf(row).find((node) => (node as AnyVNode).type === Image));
+    expect(icon, 'Missing lucide Image icon on the photo row').toBeDefined();
+    expect((icon as AnyVNode).props['aria-hidden']).toBe('true');
+
+    // The row button carries the label + opacity sentence and the pressed state.
+    const selectOne = findByTestId(tree, 'stroke-settings-photo-1')!;
+    expect(selectOne.props['aria-label']).toBe('Photo 1, opacity 80%');
+    expect(selectOne.props['aria-pressed']).toBe(true);
+    expect(String(findByTestId(tree, 'stroke-settings-photo-row-1')!.props.class)).toContain('is-selected');
+    const selectTwo = findByTestId(tree, 'stroke-settings-photo-2')!;
+    expect(selectTwo.props['aria-label']).toBe('Photo 2, opacity 40%');
+    expect(selectTwo.props['aria-pressed']).toBe(false);
+    expect(String(findByTestId(tree, 'stroke-settings-photo-row-2')!.props.class)).not.toContain('is-selected');
+
+    const title = findByTestId(tree, 'stroke-settings-photo-title')!;
+    const opacity = findByTestId(tree, 'stroke-settings-photo-opacity')!;
+    expect(title.props.children).toBe('Photo 1');
+    expect(opacity.props.children).toBe('80%');
+  });
+
+  it('a row click designates that photo; clicking the designated row releases it (null)', () => {
+    const designatePhotoObject = vi.fn();
+    const rows: readonly PhotoObjectRow[] = [
+      photoRowFixture(1, { designated: true }),
+      photoRowFixture(2),
+    ];
+    const { bundle } = paintedBundle({
+      listPhotoObjects: () => rows,
+      designatePhotoObject,
+    });
+    const tree = renderDialog(bundle);
+
+    (findByTestId(tree, 'stroke-settings-photo-2')!.props.onClick as () => void)();
+    expect(designatePhotoObject).toHaveBeenLastCalledWith(2);
+    (findByTestId(tree, 'stroke-settings-photo-1')!.props.onClick as () => void)();
+    expect(designatePhotoObject).toHaveBeenLastCalledWith(null);
+    expect(designatePhotoObject).toHaveBeenCalledTimes(2);
+  });
+
+  it('the trash button stops propagation and routes deletePhotoObject(photoId)', () => {
+    const deletePhotoObject = vi.fn();
+    const { bundle } = paintedBundle({
+      listPhotoObjects: () => [photoRowFixture(3)],
+      deletePhotoObject,
+    });
+    const tree = renderDialog(bundle);
+    const trash = findByTestId(tree, 'stroke-settings-photo-delete-3')!;
+    expect(trash.props['aria-label']).toBe('Delete photo placement');
+    expect(trash.props.disabled).toBe(false);
+    const stopPropagation = vi.fn();
+    (trash.props.onClick as (event: { stopPropagation: () => void }) => void)({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(deletePhotoObject).toHaveBeenCalledWith(3);
+    const pointerStop = vi.fn();
+    (trash.props.onPointerDown as (event: { stopPropagation: () => void }) => void)({ stopPropagation: pointerStop });
+    expect(pointerStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('natively disables the trash button when deletePhotoObject is absent', () => {
+    const { bundle } = paintedBundle({
+      listPhotoObjects: () => [photoRowFixture(4)],
+    });
+    const tree = renderDialog(bundle);
+    const trash = findByTestId(tree, 'stroke-settings-photo-delete-4')!;
+    expect(trash.props.disabled).toBe(true);
+    expect(trash.props['aria-disabled']).toBeUndefined();
+    // Clicking a natively disabled trash must be inert.
+    const stopPropagation = vi.fn();
+    (trash.props.onClick as (event: { stopPropagation: () => void }) => void)({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+  });
+
+  it('with listPhotoObjects absent no photo rows render and the strokes list is unchanged', () => {
+    const { bundle } = paintedBundle({ listStrokes: () => [strokeRowFixture(7)] });
+    const tree = renderDialog(bundle);
+    const ids = testIdsOf(tree);
+    expect(ids.some((id) => id.startsWith('stroke-settings-photo-row-'))).toBe(false);
+    expect(ids).toContain('stroke-settings-row-7');
+  });
+
+  it('with an empty listPhotoObjects list no photo rows render', () => {
+    const { bundle } = paintedBundle({ listPhotoObjects: () => [] });
+    const tree = renderDialog(bundle);
+    expect(findByTestId(tree, 'stroke-settings-photo-row-1')).toBeUndefined();
+    expect(testIdsOf(tree).some((id) => id.startsWith('stroke-settings-photo-row-'))).toBe(false);
   });
 });

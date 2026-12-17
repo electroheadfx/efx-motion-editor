@@ -84,6 +84,16 @@ import {
   type ScriptStrokeTransform,
   type ScriptStrokeTransformHandle,
 } from '../view/scriptStrokeTransform';
+import { getAquarellePhotoEventsForFrame } from '../view/aquarelleRecordState';
+import { getDesignatedAquarellePhotoEvent } from '../view/aquarellePhotoDesignation';
+import { resolveReferenceDrawPlacement } from '../view/PhysicsPaintReferenceTransform';
+import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
+import {
+  PHOTO_PLACEHOLDER_COLOR,
+  PHOTO_PLACEHOLDER_DESIGNATED_COLOR,
+  PHOTO_PLACEHOLDER_OUTLINE_DARK,
+  photoPlaceholderGeometry,
+} from './scriptPhotoPlaceholder';
 
 const SELECTED_STROKE_COLOR = '#38bdf8';
 const OUTLINE_DARK = '#111111';
@@ -590,6 +600,40 @@ export function ScriptStrokeOverlay(props: {
     onStrokeDoubleClick(hit);
   };
 
+  // quick 261217-s2u: each resolvable photo placement draws as a wireframe
+  // rectangle with a diagonal bar above the stroke outlines. A pending source
+  // decode repaints through physicPaintVersion; a missing source skips the
+  // placement (D-03), never throws.
+  void physicPaintVersion.value;
+  const designatedPhoto = getDesignatedAquarellePhotoEvent(playFrame);
+  const photoPlaceholders = getAquarellePhotoEventsForFrame(playFrame).flatMap((event) => {
+    const bytes = physicPaintStore.getReferenceSourceBytes(event.sourceRef);
+    const image = bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+    if (image === null || !(image.width > 0) || !(image.height > 0)) return [];
+    const zoom = props.width / event.projectWidth;
+    if (!Number.isFinite(zoom) || zoom <= 0) return [];
+    const placement = resolveReferenceDrawPlacement(
+      event.transform,
+      image.width,
+      image.height,
+      zoom,
+      props.width,
+      props.height,
+    );
+    const geometry = photoPlaceholderGeometry(
+      placement.centerX,
+      placement.centerY,
+      placement.drawWidth,
+      placement.drawHeight,
+      placement.rotationDegrees,
+    );
+    return [{
+      photoId: event.photoId,
+      designated: designatedPhoto !== null && designatedPhoto.photoId === event.photoId,
+      geometry,
+    }];
+  });
+
   const svg = (
       <svg
         width="100%"
@@ -910,6 +954,56 @@ export function ScriptStrokeOverlay(props: {
             )}
           </g>
         ) : null}
+        {photoPlaceholders.map((placeholder) => {
+          const { corners, diagonalStart, diagonalEnd } = placeholder.geometry;
+          const points = corners.map((corner) => `${corner.x},${corner.y}`).join(' ');
+          const color = placeholder.designated
+            ? PHOTO_PLACEHOLDER_DESIGNATED_COLOR
+            : PHOTO_PLACEHOLDER_COLOR;
+          return (
+            <g
+              key={placeholder.photoId}
+              data-photo-id={placeholder.photoId}
+              data-testid="photo-placement-placeholder"
+              style={{ pointerEvents: 'none' }}
+            >
+              <polygon
+                points={points}
+                fill="none"
+                stroke={PHOTO_PLACEHOLDER_OUTLINE_DARK}
+                strokeWidth={3.5}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+              <polygon
+                points={points}
+                fill="none"
+                stroke={color}
+                strokeWidth={1.5}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1={diagonalStart.x}
+                y1={diagonalStart.y}
+                x2={diagonalEnd.x}
+                y2={diagonalEnd.y}
+                stroke={PHOTO_PLACEHOLDER_OUTLINE_DARK}
+                strokeWidth={3.5}
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1={diagonalStart.x}
+                y1={diagonalStart.y}
+                x2={diagonalEnd.x}
+                y2={diagonalEnd.y}
+                stroke={color}
+                strokeWidth={1.5}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
+          );
+        })}
       </svg>
   );
 

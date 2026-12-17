@@ -7,6 +7,7 @@ import {
   type PhysicsPaintPhotoReferencePorts,
 } from './physicsPaintPhotoReferenceController';
 import type { ReferencePaintPresentation } from './referencePaintPresentation';
+import type { PhotoObjectRow } from './aquarellePhotoDesignation';
 
 /**
  * 50-UAT (modal redesign): the floating `Photo Reference` dialog — a MOVABLE
@@ -55,6 +56,16 @@ export interface PhysicsPaintPhotoReferenceDialogProps {
   onPaint?: () => void;
   /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
   paintAvailability?: ReferencePaintPresentation;
+  /** quick 261217-s2u: the frame whose photo placements list as colour references. */
+  photoObjectFrame?: number | null;
+  /** quick 261217-s2u: the frame's photo-object rows, in timeline order. */
+  photoObjectRows?: readonly PhotoObjectRow[];
+  /** quick 261217-s2u (D-05): the designated photo placement id (null = document photo default). */
+  designatedPhotoId?: number | null;
+  /** quick 261217-s2u (D-05/D-06): select the colour reference photo placement; null = document photo. */
+  onDesignatePhotoObject?: (photoId: number | null) => void;
+  /** quick 261217-s2u: delete one photo placement from the frame's timeline. */
+  onDeletePhotoObject?: (photoId: number) => void;
 }
 
 export function PhysicsPaintPhotoReferenceDialog({
@@ -65,6 +76,11 @@ export function PhysicsPaintPhotoReferenceDialog({
   onImportSource,
   onPaint,
   paintAvailability,
+  photoObjectFrame,
+  photoObjectRows,
+  designatedPhotoId,
+  onDesignatePhotoObject,
+  onDeletePhotoObject,
 }: PhysicsPaintPhotoReferenceDialogProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number; rect: { left: number; top: number; width: number } | null } | null>(null);
@@ -271,6 +287,49 @@ export function PhysicsPaintPhotoReferenceDialog({
               <span class="physics-paint-photo-reference-empty">{PHOTO_REFERENCE_EMPTY_SOURCE}</span>
             )}
           </div>
+
+          {typeof photoObjectFrame === 'number'
+            && photoObjectRows !== undefined
+            && photoObjectRows.length > 0 ? (
+            <details class="physics-paint-photo-reference-refs">
+              <summary>Colour reference</summary>
+              <div class="physics-paint-photo-reference-refs-list">
+                {photoObjectRows.map((photo) => (
+                  <div key={photo.photoId} class="physics-paint-photo-reference-ref-row">
+                    <button
+                      type="button"
+                      data-testid={`photo-reference-ref-${photo.photoId}`}
+                      class="physics-paint-photo-reference-ref-select"
+                      aria-pressed={photo.photoId === designatedPhotoId}
+                      onClick={() => onDesignatePhotoObject?.(photo.photoId)}
+                    >
+                      <span>{photo.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`photo-reference-ref-delete-${photo.photoId}`}
+                      class="physics-paint-photo-reference-ref-delete"
+                      aria-label="Delete photo placement"
+                      title="Delete photo placement"
+                      disabled={onDeletePhotoObject === undefined}
+                      onClick={() => onDeletePhotoObject?.(photo.photoId)}
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  data-testid="photo-reference-ref-default"
+                  class="physics-paint-photo-reference-ref-select"
+                  aria-pressed={designatedPhotoId === null}
+                  onClick={() => onDesignatePhotoObject?.(null)}
+                >
+                  <span>Document photo (default)</span>
+                </button>
+              </div>
+            </details>
+          ) : null}
 
           <div class="physics-paint-photo-reference-actions">
             <button type="button" class="physics-paint-photo-reference-import" onClick={onImportSource}>

@@ -7,6 +7,7 @@ import {
   PhysicsPaintPhotoReferenceDialog,
   type PhysicsPaintPhotoReferenceDialogProps,
 } from './PhysicsPaintPhotoReferenceDialog';
+import type { PhotoObjectRow } from './aquarellePhotoDesignation';
 import {
   usePhysicsPaintPhotoReferenceController,
   PHOTO_REFERENCE_EMPTY_SOURCE,
@@ -776,5 +777,177 @@ describe('PhysicsPaintPhotoReferenceDialog direct Paint — no scripted-key conf
     if (paintDisabled) return;
     onPaint?.();
   };`);
+  });
+});
+
+// ============================================================
+//  quick 261217-s2u — the collapsible "Colour reference" list.
+//
+//  A native <details> element inside the dialog content, after the
+//  source row and before the actions row: one row per photo object
+//  (select designates, trash deletes) plus the "Document photo
+//  (default)" row. With the new props absent the dialog renders
+//  today's tree.
+// ============================================================
+
+const PHOTO_ROWS: readonly PhotoObjectRow[] = [
+  { photoId: 1, label: 'Photo 1', designated: false, opacityPercent: 80 },
+  { photoId: 2, label: 'Photo 2', designated: true, opacityPercent: 40 },
+];
+
+function findHostByTestId(tree: unknown, testId: string): AnyVNode | undefined {
+  return childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId;
+  }) as AnyVNode | undefined;
+}
+
+function findHostByType(tree: unknown, tag: string): AnyVNode | undefined {
+  return childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function' && vnode.type === tag;
+  }) as AnyVNode | undefined;
+}
+
+describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference list', () => {
+  it('renders a native <details> collapsible labelled "Colour reference" between source and actions', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: 2,
+    });
+    const details = findHostByType(tree, 'details');
+    expect(details, 'Missing native <details> list').toBeDefined();
+    expect(String(details!.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-refs');
+    const summary = findHostByType(details, 'summary');
+    expect(summary, 'Missing <summary>').toBeDefined();
+    expect(textContent(summary)).toBe('Colour reference');
+    // Position: after the source row, before the actions row.
+    const nodes = childrenOf(tree);
+    const detailsAt = nodes.findIndex((node) => node === details);
+    const sourceAt = nodes.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-source');
+    });
+    const actionsAt = nodes.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-actions');
+    });
+    expect(detailsAt).toBeGreaterThan(sourceAt);
+    expect(actionsAt).toBeGreaterThan(detailsAt);
+  });
+
+  it('marks the designated row and the default row via aria-pressed', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: 2,
+    });
+    expect(findHostByTestId(tree, 'photo-reference-ref-1')!.props['aria-pressed']).toBe(false);
+    expect(findHostByTestId(tree, 'photo-reference-ref-2')!.props['aria-pressed']).toBe(true);
+    expect(findHostByTestId(tree, 'photo-reference-ref-default')!.props['aria-pressed']).toBe(false);
+
+    const defaultTree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: null,
+    });
+    expect(findHostByTestId(defaultTree, 'photo-reference-ref-default')!.props['aria-pressed']).toBe(true);
+    expect(findHostByTestId(defaultTree, 'photo-reference-ref-1')!.props['aria-pressed']).toBe(false);
+  });
+
+  it('row selects call onDesignatePhotoObject(photoId) and the default row calls with null', () => {
+    const harness = createHarness(makeTrack());
+    const onDesignatePhotoObject = vi.fn();
+    const tree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: 2,
+      onDesignatePhotoObject,
+    });
+    fireClick(findHostByTestId(tree, 'photo-reference-ref-1')!);
+    expect(onDesignatePhotoObject).toHaveBeenLastCalledWith(1);
+    fireClick(findHostByTestId(tree, 'photo-reference-ref-2')!);
+    expect(onDesignatePhotoObject).toHaveBeenLastCalledWith(2);
+    fireClick(findHostByTestId(tree, 'photo-reference-ref-default')!);
+    expect(onDesignatePhotoObject).toHaveBeenLastCalledWith(null);
+    expect(onDesignatePhotoObject).toHaveBeenCalledTimes(3);
+    // The rows display their labels.
+    expect(textContent(findHostByTestId(tree, 'photo-reference-ref-1'))).toContain('Photo 1');
+    expect(textContent(findHostByTestId(tree, 'photo-reference-ref-default'))).toContain('Document photo (default)');
+  });
+
+  it('the trash button deletes the row and is natively disabled when onDeletePhotoObject is absent', () => {
+    const harness = createHarness(makeTrack());
+    const onDeletePhotoObject = vi.fn();
+    const tree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: null,
+      onDeletePhotoObject,
+    });
+    const trash = findHostByTestId(tree, 'photo-reference-ref-delete-1')!;
+    expect(trash.props['aria-label']).toBe('Delete photo placement');
+    expect(trash.props.disabled).toBe(false);
+    fireClick(trash);
+    expect(onDeletePhotoObject).toHaveBeenCalledWith(1);
+
+    const noCallbackTree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: null,
+    });
+    const disabledTrash = findHostByTestId(noCallbackTree, 'photo-reference-ref-delete-1')!;
+    expect(disabledTrash.props.disabled).toBe(true);
+    expect(disabledTrash.props['aria-disabled']).toBeUndefined();
+  });
+
+  it('renders no list when the new props are absent, the frame is not a number, or the rows are empty', () => {
+    const harness = createHarness(makeTrack());
+    const bare = renderDialog({ ports: harness.ports });
+    expect(findHostByType(bare, 'details')).toBeUndefined();
+    expect(childrenOf(bare).some((node) => String((node as AnyVNode).props?.['data-testid'] ?? '').startsWith('photo-reference-ref-'))).toBe(false);
+
+    const rowsWithoutFrame = renderDialog({
+      ports: harness.ports,
+      photoObjectRows: PHOTO_ROWS,
+      photoObjectFrame: null,
+    });
+    expect(findHostByType(rowsWithoutFrame, 'details')).toBeUndefined();
+
+    const frameWithoutRows = renderDialog({ ports: harness.ports, photoObjectFrame: 1 });
+    expect(findHostByType(frameWithoutRows, 'details')).toBeUndefined();
+
+    const emptyRows = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: [],
+    });
+    expect(findHostByType(emptyRows, 'details')).toBeUndefined();
+  });
+
+  it('keeps the dialog source free of state hooks and renders the details natively', () => {
+    const dialogSource = readFileSync(
+      fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(dialogSource).not.toContain('useState(');
+    expect(dialogSource).not.toContain('physics-paint-photo-reference-refs" role');
+    expect(dialogSource).toContain('<details class="physics-paint-photo-reference-refs">');
+    expect(dialogSource).toContain('<summary>Colour reference</summary>');
+    expect(dialogSource).toContain('data-testid="photo-reference-ref-default"');
+    expect(dialogSource).toContain('<span>Document photo (default)</span>');
+    expect(dialogSource).toContain('aria-label="Delete photo placement"');
+    expect(dialogSource).toContain('disabled={onDeletePhotoObject === undefined}');
   });
 });

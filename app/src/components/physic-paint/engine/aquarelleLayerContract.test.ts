@@ -329,7 +329,10 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
     expect(layer).toContain('if (!engine.restoreSheet(sheet)) return false;');
     expect(layer).toContain('onAdoptSheetReadyRef.current?.(null);');
     expect(mount).toContain('onAdoptSheetReady={(adopt) => onAquarelleAdoptSheetReadyRef.current?.(adopt)}');
-    expect(studio).toContain('onSheet: (sheet) => aquarelleAdoptSheetRef.current?.(target.appFrame, sheet)');
+    // quick 261217-s2u (acceptance 8): a frame holding a photo placement
+    // re-renders from the script; skip the live sheet adoption so the next
+    // capture merge starts from the baked key (pickup parity).
+    expect(studio).toContain('if (!events.some(isAquarellePhotoEvent)) aquarelleAdoptSheetRef.current?.(target.appFrame, sheet);');
     expect(studio).toContain('onAquarelleAdoptSheetReady: handleAquarelleAdoptSheetReady,');
   });
 
