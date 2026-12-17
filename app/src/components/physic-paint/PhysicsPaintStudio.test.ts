@@ -2643,7 +2643,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       currentFrameSelectionKind,
       referencePaintHasSource,
       referencePaintSourceMissing,
-      referencePaintReferenceDecoded,
+      referencePaintReferenceDecode,
       referencePaintKeyPixelsAvailable,
       referencePaintVisibleInStudio,
       referencePaintOpacityPercent,
@@ -3109,7 +3109,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     : studio.slice(referencePaintStart, referencePaintEnd);
 
   it('imports the resolver and computes paintAvailability from live Studio state', () => {
-    expect(studio).toContain("import { resolveReferencePaintPresentation } from './view/referencePaintPresentation';");
+    expect(studio).toContain("import { resolveReferencePaintPresentation, type ReferenceDecodeStatus } from './view/referencePaintPresentation';");
     expect(availabilityBlock, 'Missing referencePaintAvailability block').not.toBe('');
     expect(availabilityBlock).toContain('getEfxPaintDocument(referenceDialogLayerId)?.photoReference');
     expect(availabilityBlock).toContain('(referenceDialogPhotoReference?.sourceFrameRefs.length ?? 0) > 0');
@@ -3118,13 +3118,21 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     : physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame);`);
     expect(availabilityBlock).toContain(`const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
     && referencePaintSourceVerdict === null;`);
-    expect(availabilityBlock).toContain(`const referencePaintReferenceDecoded = referencePaintSourceVerdict !== null
-    && physicPaintStore.getDecodedImage(referencePaintSourceVerdict.bytes) !== null;`);
+    expect(availabilityBlock).toContain('const referencePaintDecodeGate = referenceDialogOpen.value && referencePaintVisibleInStudio;');
+    expect(availabilityBlock).toContain('const referencePaintSourceBytes = referencePaintSourceVerdict?.bytes ?? null;');
+    expect(availabilityBlock).toContain(`const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus }>({
+    bytes: null,
+    status: 'pending',
+  });`);
+    expect(availabilityBlock).toContain(`const referencePaintReferenceDecode: ReferenceDecodeStatus = !referencePaintDecodeGate
+    ? 'ready'
+    : referencePaintDecodeProbe.value.bytes === referencePaintSourceBytes
+      ? referencePaintDecodeProbe.value.status
+      : 'pending';`);
     expect(availabilityBlock).toContain(`    hasSource: referencePaintHasSource,
     sourceMissing: referencePaintSourceMissing,
-    referenceDecoded: referencePaintReferenceDecoded,`);
+    referenceDecodeStatus: referencePaintReferenceDecode,`);
     expect(availabilityBlock.match(/getReferenceSourceFrameVerdict/g)?.length, 'the verdict is read once').toBe(1);
-    expect(availabilityBlock.match(/getDecodedImage/g)?.length, 'the shared decode cache is read once').toBe(1);
     expect(availabilityBlock).toContain('cellKind: currentFrameSelectionKind,');
     expect(availabilityBlock).toContain('physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)');
     expect(availabilityBlock).toContain("referencePaintRenderSource?.kind === 'real'");
@@ -3135,6 +3143,28 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     expect(availabilityBlock).toContain('isPlaying,');
     expect(availabilityBlock).toContain('readyToApply,');
     expect(availabilityBlock).toContain('mutationLocked: referencePaintMutationLocked,');
+  });
+
+  it('gates decode readiness behind a narrow leaf effect and never probes getDecodedImage in the render body', () => {
+    const gatedEffectStart = availabilityBlock.indexOf(`useEffect(() => {
+    if (!referencePaintDecodeGate || referencePaintSourceBytes === null) return;`);
+    expect(gatedEffectStart, 'Missing gated decode useEffect').toBeGreaterThan(-1);
+    const gatedEffectEnd = availabilityBlock.indexOf(
+      '}, [referencePaintDecodeGate, referencePaintSourceBytes, physicPaintVersion.value]);',
+      gatedEffectStart,
+    );
+    expect(gatedEffectEnd, 'Missing gated decode useEffect dep array').toBeGreaterThan(gatedEffectStart);
+    const gatedEffect = availabilityBlock.slice(gatedEffectStart, gatedEffectEnd);
+    const getDecodedImageIndex = availabilityBlock.indexOf('physicPaintStore.getDecodedImage(referencePaintSourceBytes);');
+    expect(getDecodedImageIndex, 'Missing gated getDecodedImage kick').toBeGreaterThan(gatedEffectStart);
+    expect(getDecodedImageIndex, 'getDecodedImage must sit inside the gated useEffect before its dep array').toBeLessThan(gatedEffectEnd);
+    expect(gatedEffect).toContain('physicPaintStore.getDecodedImageStatus(referencePaintSourceBytes);');
+    expect(gatedEffect).toContain('const probe = referencePaintDecodeProbe.peek();');
+    expect(gatedEffect).toContain('referencePaintDecodeProbe.value = { bytes: referencePaintSourceBytes, status };');
+    expect(availabilityBlock.match(/getDecodedImage\(/g)?.length, 'exactly one gated getDecodedImage( call').toBe(1);
+    expect(availabilityBlock.match(/getDecodedImageStatus\(/g)?.length, 'exactly one getDecodedImageStatus( read').toBe(1);
+    expect(availabilityBlock).not.toContain('referencePaintReferenceDecoded');
+    expect(availabilityBlock).not.toContain('getDecodedImage(referencePaintSourceVerdict.bytes)');
   });
 
   it('locks availability on the same handler lock set (physical lock, script apply/lock, cached playback)', () => {
@@ -3156,7 +3186,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
       'currentFrameSelectionKind',
       'referencePaintHasSource',
       'referencePaintSourceMissing',
-      'referencePaintReferenceDecoded',
+      'referencePaintReferenceDecode',
       'referencePaintKeyPixelsAvailable',
       'referencePaintVisibleInStudio',
       'referencePaintOpacityPercent',
