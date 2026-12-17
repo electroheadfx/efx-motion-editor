@@ -58,13 +58,22 @@ export function setAquarelleAutoColorSource(next: AutoColorSource): void {
 
 let hydration: Promise<void> | null = null;
 
-/** One-shot preference hydration — a Color-tab remount never re-reads the store. */
+/**
+ * One-shot preference hydration — a Color-tab remount never re-reads the store.
+ * A FAILED load is not latched: the next call retries (a transient store error
+ * at Studio boot must not leave the persisted toggle dead for the session).
+ */
 export function hydrateAquarelleAutoColorOnce(): Promise<void> {
-  hydration ??= loadAutoColorPreferences().then((prefs) => {
-    setAquarelleAutoColorEnabled(prefs.enabled);
-    setAquarelleAutoColorGridPx(prefs.gridPx);
-    setAquarelleAutoColorSource(prefs.source);
-  });
+  hydration ??= loadAutoColorPreferences()
+    .then((prefs) => {
+      setAquarelleAutoColorEnabled(prefs.enabled);
+      setAquarelleAutoColorGridPx(prefs.gridPx);
+      setAquarelleAutoColorSource(prefs.source);
+    })
+    .catch((loadError) => {
+      hydration = null;
+      throw loadError;
+    });
   return hydration;
 }
 

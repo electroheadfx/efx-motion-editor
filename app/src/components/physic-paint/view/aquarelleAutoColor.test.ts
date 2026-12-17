@@ -56,6 +56,23 @@ describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
     expect(aquarelleAutoColorSource.peek()).toBe('canvas');
   });
 
+  it('a failed hydration is not latched — the next call retries and applies the prefs', async () => {
+    vi.resetModules();
+    prefsBridge.load.mockReset();
+    prefsBridge.load.mockRejectedValueOnce(new Error('store offline'));
+    prefsBridge.load.mockResolvedValueOnce({ enabled: true, gridPx: 16, source: 'photo' });
+    const fresh = await import('./aquarelleAutoColor');
+
+    await expect(fresh.hydrateAquarelleAutoColorOnce()).rejects.toThrow('store offline');
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+
+    await fresh.hydrateAquarelleAutoColorOnce();
+    expect(prefsBridge.load).toHaveBeenCalledTimes(2);
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(fresh.aquarelleAutoColorGridPx.peek()).toBe(16);
+    expect(fresh.aquarelleAutoColorSource.peek()).toBe('photo');
+  });
+
   it('serializes saves — the second write starts only after the first resolves', async () => {
     const events: string[] = [];
     let releaseFirst: () => void = () => {};

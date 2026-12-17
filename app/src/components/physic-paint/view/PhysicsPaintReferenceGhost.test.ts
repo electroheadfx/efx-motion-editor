@@ -515,6 +515,18 @@ describe('drawReferenceGhost (50-04 S3 monitor-paint draw; 66-04 shared placemen
     expect(source).not.toMatch(/\.(translate|rotate|scale|drawImage)\(/);
     expect(source).not.toContain('Math.PI / 180');
   });
+
+  it('the layer effect warms the reference decode even while the ghost is hidden (quick 261217-lze)', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('./PhysicsPaintReferenceGhostLayer.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(source).toContain('physicPaintStore.getReferenceSourceFrameVerdict(layerId, props.currentFrame)');
+    const warm = source.indexOf('physicPaintStore.getDecodedImage(verdict.bytes)');
+    const draw = source.indexOf('drawReferenceGhost(ctx, document, props.currentFrame, props.zoom, props.isPlaying);');
+    expect(warm).toBeGreaterThan(-1);
+    expect(draw).toBeGreaterThan(warm);
+  });
 });
 
 describe('preview = render placement parity (66-04 D-11, D-13, PROJ-03)', () => {

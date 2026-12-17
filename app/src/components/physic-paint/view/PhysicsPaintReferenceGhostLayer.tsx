@@ -48,6 +48,15 @@ export function PhysicsPaintReferenceGhostLayer(props: PhysicsPaintReferenceGhos
     if (!layerId) return;
     const document = getDocument(layerId);
     if (!document) return;
+    // Quick 261217-lze UAT: warm the shared decode cache for the reference
+    // source even while the ghost is hidden — the Auto-color Photo source (and
+    // the pipette) read the same cache, and a press before the decode lands
+    // samples nothing (a reopened project painted without auto-color until the
+    // first stroke had kicked the decode).
+    if (document.photoReference !== null) {
+      const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, props.currentFrame);
+      if (verdict !== null) physicPaintStore.getDecodedImage(verdict.bytes);
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawReferenceGhost(ctx, document, props.currentFrame, props.zoom, props.isPlaying);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store version
