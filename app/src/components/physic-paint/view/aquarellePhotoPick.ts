@@ -19,7 +19,7 @@ import { computeEfxPaintBackgroundBaseDrawSize } from '../../../efx-paint/compos
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import { getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
-import { rgbaToHex } from './aquarelleColorPicker';
+import { PICK_MIN_ALPHA, rgbaToHex } from './aquarelleColorPicker';
 
 /** One photo's draw placement in normalized sheet space. */
 export interface PhotoPickPlacement {
@@ -72,9 +72,11 @@ export function photoPixelAt(
 let scratchCanvas: HTMLCanvasElement | null = null;
 
 /**
- * Read one opaque pixel from a decoded photo. Alpha is forced to 1: the pick
- * is the photo's full color, never its display opacity. Any unreadable source
- * yields null (fail closed, never logged).
+ * Read one opaque pixel from a decoded photo. The source pixel's OWN alpha is
+ * content transparency (a PNG cut-out's margin): below the picker's visibility
+ * floor there is no photo pixel at all → null, never #000000. An opaque pixel
+ * forces alpha to 1: the pick is the photo's full color, never its display
+ * opacity. Any unreadable source yields null (fail closed, never logged).
  */
 export function readImagePixelHex(
   image: CanvasImageSource & { width: number; height: number },
@@ -92,6 +94,7 @@ export function readImagePixelHex(
     context.clearRect(0, 0, 1, 1);
     context.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
     const data = context.getImageData(0, 0, 1, 1).data;
+    if ((data[3] ?? 0) / 255 < PICK_MIN_ALPHA) return null;
     return rgbaToHex({ r: data[0] ?? 0, g: data[1] ?? 0, b: data[2] ?? 0, a: 1 });
   } catch {
     return null;

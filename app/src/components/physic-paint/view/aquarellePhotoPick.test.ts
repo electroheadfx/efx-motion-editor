@@ -7,7 +7,7 @@
 //  Paint stamp) is still sampled as the document's photo.
 // ============================================================
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   document: null as unknown,
@@ -25,7 +25,7 @@ vi.mock('../../../stores/physicPaintStore', () => ({
   },
 }));
 
-import { createPhotoPickSampler } from './aquarellePhotoPick';
+import { createPhotoPickSampler, readImagePixelHex } from './aquarellePhotoPick';
 
 function docWith(options: { referenceVisible?: boolean | null; backgroundVisible?: boolean }) {
   const referenceVisible = options.referenceVisible ?? null;
@@ -79,5 +79,44 @@ describe('createPhotoPickSampler — hidden-reference gate (Auto-color Photo sou
   it('a visible Background still yields a sampler with no reference', () => {
     state.document = docWith({ referenceVisible: null, backgroundVisible: true });
     expect(typeof createPhotoPickSampler('layer', 0, 100, 100, { includeHiddenReference: true })).toBe('function');
+  });
+});
+
+describe('readImagePixelHex — source transparency', () => {
+  let pixel: [number, number, number, number] = [10, 20, 30, 255];
+
+  beforeEach(() => {
+    pixel = [10, 20, 30, 255];
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          clearRect: () => {},
+          drawImage: () => {},
+          getImageData: () => ({ data: new Uint8ClampedArray(pixel) }),
+        }),
+      }),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const image = { width: 1, height: 1 } as unknown as ImageBitmap;
+
+  it('an opaque source pixel reads its colour at full strength', () => {
+    expect(readImagePixelHex(image, 0, 0)).toBe('#0a141e');
+  });
+
+  it('a transparent source pixel is no photo pixel → null, never #000000', () => {
+    pixel = [0, 0, 0, 0];
+    expect(readImagePixelHex(image, 0, 0)).toBeNull();
+  });
+
+  it('a near-transparent pixel under the visibility floor is null', () => {
+    pixel = [0, 0, 0, 3];
+    expect(readImagePixelHex(image, 0, 0)).toBeNull();
   });
 });
