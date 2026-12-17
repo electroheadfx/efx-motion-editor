@@ -23,3 +23,8 @@ Out-of-scope findings from the Task 3 full-gate run (not caused by this plan's c
   should go through `reportLatchedIoFailure` / the failure dialog, or update the
   `['src/main.tsx', 3]` row in `projectIoFailureDialog.test.ts` to 4 plus a
   matching `failureSurfaceCalls` count.
+- **Resolved 2026-12-18:** `app/src/main.tsx:112` now logs the non-critical
+  preference-load failure with `console.warn` (the neighbouring startup
+  loaders' idiom — `loadBrushLibrary` / `loadBuiltinBrushTips`) — the pin is
+  back to 3/3 without a bogus project-IO dialog;
+  `projectIoFailureDialog.test.ts` green (15/15).

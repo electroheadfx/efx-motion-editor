@@ -109,7 +109,7 @@ if (window.location.pathname === '/physics-paint') {
   // leaves the surfaces to Default + imports.
   import('./components/physic-paint/PhysicsPaintStudio').then(async ({ PhysicsPaintStudio }) => {
     await loadBuiltinBrushTips();
-    await hydrateAquarelleAutoColorOnce().catch((loadError) => console.error('Failed to load auto-color preferences', loadError));
+    await hydrateAquarelleAutoColorOnce().catch((loadError) => console.warn('[autoColor] preferences load failed — using defaults for this session', loadError));
     render(<PhysicsPaintStudio />, root);
   });
 } else {
