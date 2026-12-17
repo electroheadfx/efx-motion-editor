@@ -125,6 +125,7 @@ vi.mock('lucide-preact', () => {
 
 import { PhysicsPaintRightPanel, type PhysicsPaintRightPanelProps } from './PhysicsPaintRightPanel';
 import { DEFAULT_AQUARELLE_PARAMS, aquarelleParams } from './aquarelleRecordState';
+import { aquarelleAutoColorSource, setAquarelleAutoColorSource } from './aquarelleAutoColor';
 
 const DEFAULTS = ['#103c65', '#2d5be3', '#4caf70', '#f59e0b', '#ff6633', '#ff6666', '#f8fafc', '#111827'];
 
@@ -625,5 +626,28 @@ describe('Auto-color palette controls (quick 261217-lze)', () => {
     expect(colorTab).toContain('aquarelleAutoColorSource.value');
     expect(colorTab).toContain('handleAutoColorSourceChange');
     expect(colorTab).toContain("source === 'canvas' ? 'Canvas' : 'Photo'");
+  });
+
+  it('Canvas / Photo buttons set the sample-source signal in the right direction', async () => {
+    setAquarelleAutoColorSource('canvas');
+    const props = baseProps();
+    let tree = renderPanel(props);
+    tree = await settleLoads(props);
+    const button = (label: string) =>
+      childrenOf(findByAria(tree, 'Auto-color sample source')).find(
+        (node) => (node as AnyVNode).type === 'button' && (node as AnyVNode).props?.children === label,
+      ) as AnyVNode;
+
+    expect(button('Canvas').props['aria-pressed']).toBe(true);
+    expect(button('Photo').props['aria-pressed']).toBe(false);
+
+    button('Photo').props.onClick();
+    expect(aquarelleAutoColorSource.peek()).toBe('photo');
+    tree = renderPanel(props);
+    expect(button('Photo').props['aria-pressed']).toBe(true);
+    expect(button('Canvas').props['aria-pressed']).toBe(false);
+
+    button('Canvas').props.onClick();
+    expect(aquarelleAutoColorSource.peek()).toBe('canvas');
   });
 });
