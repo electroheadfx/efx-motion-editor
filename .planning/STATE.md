@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
-status: executing
-stopped_at: Completed 66-07-PLAN.md
-last_updated: "2026-12-17T10:18:58.916Z"
+status: verifying
+stopped_at: Completed 66-08-PLAN.md
+last_updated: "2026-12-17T10:26:57.187Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 66 execution started
-state_head: 79800bf9fd733893e5e3583f4085fa6c5405901a
+state_head: 5888283836b964ccbab36f3fbbcff670f9f07f85
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 25
-  completed_plans: 24
+  completed_plans: 25
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 
 Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-17 — Phase 66 execution started
 
 
@@ -200,6 +200,7 @@ Last activity: 2026-12-17 — Phase 66 execution started
 | Phase 66 P05 | 5 min | 2 tasks | 4 files |
 | Phase 66 P06 | 3 min | 2 tasks | 6 files |
 | Phase 66 P07 | 3 min | 2 tasks | 6 files |
+| Phase 66 P08 | 5 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -716,6 +717,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: 66-07: physicPaintStore latches failed decode tokens in _compositorDecodeFailed (checked after the frameLru hit and before the in-flight guard) and exposes pure-read getDecodedImageStatus returning 'ready' | 'pending' | 'failed'; reset() and registerReferenceSourceImage with new bytes clear the latch.
 - [Phase 66]: 66-07: ReferenceDecodeStatus and exported REFERENCE_DECODE_FAILED_REASON ('Reference image could not be decoded') live in referencePaintPresentation.ts keeping the single ./rasterKeyPresentation import; failed is ordered after sourceMissing and before pending/cell/hidden checks.
 - [Phase 66]: 66-07: PhysicsPaintStudio replaces the render-body getDecodedImage probe with a gated leaf useEffect (referenceDialogOpen.value && referencePaintVisibleInStudio, physicPaintVersion in deps) publishing { bytes, status } through a useSignal probe; referencePaintReferenceDecode is 'ready' off-gate, the probe status on matching bytes, else 'pending' and feeds the resolver input and dialog memo deps.
+- [Phase 66]: 66-08: purgeAquarelleFrameScript deletes the frame serial counter only when no same-frame non-Dry event survives, so key-scoped purge survivors keep their serials and the next stroke continues above them
+- [Phase 66]: 66-08: hasAquarelleScriptForKey(playFrame, keyId) mirrors hasAquarelleScriptForFrame's Dry/deleted semantics narrowed to the key (mutationId-undefined and unanchored legacy strokes match any key; anchored strokes match only their own key)
+- [Phase 66]: 66-08: resolveFrameScriptOwner keeps the real-cell/empty-keyId early null guard and delegates to hasAquarelleScriptForKey so every Studio consumer is key-aware through the single resolver
+- [Phase 66]: 66-08: the Paint handler compares postEncodeScripted against the pre-flush scripted snapshot after the post-encode stillValid guard and before const payload in both directions; the subsumed scripted-branch pre-purge ownership guard is removed
 
 ### Pending Todos
 
@@ -821,8 +826,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-17T10:18:52.498Z
-Stopped at: Completed 66-07-PLAN.md
+Last session: 2026-12-17T10:26:56.451Z
+Stopped at: Completed 66-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
