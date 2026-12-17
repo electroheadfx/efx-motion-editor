@@ -160,3 +160,16 @@ None - plan executed exactly as written.
 - Files exist: `aquarelleColorPicker.ts`, `aquarelleAutoColor.ts`, `aquarelleRecordState.ts`, `AquarelleCanvasLayer.tsx`, `PhysicsPaintStudioView.tsx`, `PhysicsPaintStudio.tsx`, `RightPanelColorTab.tsx`, `paintPreferences.ts`, new tests — verified below.
 - Commits exist and are ancestors of HEAD: `027ad0277`, `1b1acb1d6`, `05bb88920` — verified below.
 - Plan commits measured from ledger: `plan_head_before=add0b07c3b71367dcb7d4be4a02d66ce6f3fd24d`, `plan_head_after=05bb88920a3e14e19a5cd1369a0d9c1801f68961`, `commits=3`.
+
+## UAT follow-up — Auto-color sample source (commit 879dc9bbf)
+
+User decision 2026-12-17: Auto-color gets a sample-source choice, persisted with the toggle and grid size:
+
+- **Canvas** (default) — the visible composite bottom→top (photo, beneath, cached base, live paint, ghost): paint on top of the photo is read.
+- **Photo** — the photo source only (Photo Reference, then Background): no photo cell → the cell contributes nothing; off-photo → empty sample keeps the current colour.
+
+`sampleAquarelleStackColorGrid` gained `source?: 'canvas' | 'photo'` (default `canvas`); `autoColorSource` joins `autoColorEnabled` / `autoColorGridPx` in `paintPreferences` (`canvas | photo`, clamped to default `canvas`); `RightPanelColorTab` renders a `Canvas` / `Photo` segmented control (`aria-label="Auto-color sample source"`).
+
+Gates: vitest 6 files / 643 tests passed; `tsc --noEmit` clean.
+
+Code-review fixes (WR-01 one-shot hydration + serialized saves; IN-01 grid union single-sourced; IN-02 sampler clamp) landed in commit 30b5237c4.
