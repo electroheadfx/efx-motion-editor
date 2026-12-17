@@ -3016,6 +3016,61 @@ describe('66-05 reference Paint handler semantic re-validation (CR-01, CR-02, CR
   });
 });
 
+describe('66-08 Paint handler post-encode script ownership re-check (WR-02)', () => {
+  const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
+  const referencePaintEnd = referencePaintStart === -1
+    ? -1
+    : studio.indexOf('// quick-261101-f5v (D-01/D-06): the rail-scoped Raster run.', referencePaintStart);
+  const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
+    ? ''
+    : studio.slice(referencePaintStart, referencePaintEnd);
+  const postEncodeDeclaration = 'const postEncodeScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;';
+  const postEncodeGuard = `      if (postEncodeScripted !== scripted) {
+        reportFailure("The key's script changed — nothing changed.");
+        return;
+      }`;
+  const prePurgeOwnershipGuard = `        if (resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) === null) {
+          reportFailure("The key's script changed — nothing changed.");
+          return;
+        }`;
+
+  it('re-checks script ownership after encode in both directions before payload/purge/commit (WR-02)', () => {
+    expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
+    expect(referencePaintHandler).toContain(postEncodeDeclaration);
+    expect(referencePaintHandler).toContain(postEncodeGuard);
+    const encode = referencePaintHandler.indexOf('await encodeWebpFrame(');
+    const stillValidAfterEncode = referencePaintHandler.indexOf('if (!stillValid())', encode);
+    const postEncode = referencePaintHandler.indexOf(postEncodeDeclaration);
+    const guard = referencePaintHandler.indexOf(postEncodeGuard);
+    const payload = referencePaintHandler.indexOf('const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };');
+    const scriptedBranch = referencePaintHandler.indexOf('if (scripted) {');
+    const purge = referencePaintHandler.indexOf('purgeAquarelleFrameScript(frame, keyId) === 0');
+    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+    expect(encode).toBeGreaterThan(-1);
+    expect(stillValidAfterEncode).toBeGreaterThan(encode);
+    expect(postEncode).toBeGreaterThan(stillValidAfterEncode);
+    expect(guard).toBeGreaterThan(postEncode);
+    expect(payload).toBeGreaterThan(guard);
+    expect(scriptedBranch).toBeGreaterThan(guard);
+    expect(purge).toBeGreaterThan(guard);
+    expect(upsert).toBeGreaterThan(guard);
+  });
+
+  it('keeps exactly the post-flush and post-encode key-aware ownership checks (WR-02)', () => {
+    expect(referencePaintHandler.split('resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame))')).toHaveLength(3);
+    expect(referencePaintHandler.split('resolveFrameScriptOwner(frame, scriptCell)')).toHaveLength(2);
+    expect(referencePaintHandler.split("The key's script changed — nothing changed.")).toHaveLength(4);
+  });
+
+  it('removes the subsumed scripted-branch pre-purge ownership guard but keeps the purge-zero stale guard', () => {
+    expect(referencePaintHandler).not.toContain(prePurgeOwnershipGuard);
+    expect(referencePaintHandler).toContain(`        if (purgeAquarelleFrameScript(frame, keyId) === 0) {
+          reportFailure("The key's script changed — nothing changed.");
+          return;
+        }`);
+  });
+});
+
 describe('CR-02 Paint success reloads the displayed base and the repaint merge base', () => {
   const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
   const referencePaintEnd = referencePaintStart === -1
