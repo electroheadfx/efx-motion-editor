@@ -46,7 +46,8 @@ const SPECTRAL_SOURCE = readFileSync(resolve(HERE, 'spectral.ts'), 'utf8')
 // Source pins report the missing LITERAL, never the whole source: a raw
 // `toContain` would dump the module into the RED report and break its format.
 function expectContains(source: string, needle: string): void {
-  expect(source.includes(needle), `missing source text: ${needle}`).toBe(true)
+  // JSON-quoted so a multi-line needle stays ONE line in the TAP YAML report.
+  expect(source.includes(needle), `missing source text: ${JSON.stringify(needle)}`).toBe(true)
 }
 
 function expectNotContains(source: string, needle: string): void {
@@ -361,5 +362,258 @@ describe('261217-h8y — Engine underlayBase lifecycle and carrier selection', (
     expectContains(pass, 'gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));')
     // The neutral default stays registered, untouched.
     expectContains(ENGINE_SOURCE, 'this.programs.bristleCarrier = this.g.program(S.bristleCarrierFS);')
+  })
+})
+
+// ============================================================
+//  Task 2 — the base snapshot, the base gather permutations and the
+//  Engine selection/binding
+// ============================================================
+
+const SHADERS_T2 = shadersModule as unknown as {
+  bristleGatherSource?: (
+    extended: boolean,
+    surface?: boolean,
+    corner?: boolean,
+    offset?: boolean,
+    base?: boolean,
+  ) => string
+  BRISTLE_GATHER?: string
+  BRISTLE_GATHER_NEUTRAL?: string
+  BRISTLE_GATHER_BASE?: string
+  BRISTLE_GATHER_BASE_NEUTRAL?: string
+  BRISTLE_GATHER_BASE_SURFACE?: string
+  BRISTLE_GATHER_BASE_SURFACE_CORNER?: string
+  BRISTLE_GATHER_BASE_SURFACE_OFFSET?: string
+  BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER?: string
+  bristleCanvasBaseFS?: string
+}
+
+const ALL_SHADERS = shadersModule as unknown as Record<string, string | undefined>
+
+const GATHER_SIGNATURE = [
+  'export function bristleGatherSource(',
+  '  extended: boolean,',
+  '  surface = false,',
+  '  corner = false,',
+  '  offset = false,',
+  '  base = false,',
+  '): string {',
+].join('\n')
+
+describe('261217-h8y — the base gather permutations', () => {
+  it('carries the fifth base parameter on the one generator and six base constants', () => {
+    expectContains(SHADERS_SOURCE, GATHER_SIGNATURE)
+    // Six base gather constants [HEAD=0 EXPECT==6].
+    expect(
+      countOf(SHADERS_SOURCE, /export const BRISTLE_GATHER_BASE\w* = /g),
+      'six base gather constants [HEAD=0 EXPECT==6 GUARD MUTATION: removing or renaming a base gather constant]',
+    ).toBe(6)
+    expectContains(SHADERS_SOURCE, 'export const BRISTLE_GATHER_BASE = bristleGatherSource(true, false, false, false, true);')
+    expectContains(SHADERS_SOURCE, 'export const BRISTLE_GATHER_BASE_NEUTRAL = bristleGatherSource(false, false, false, false, true);')
+    expectContains(SHADERS_SOURCE, 'export const BRISTLE_GATHER_BASE_SURFACE = bristleGatherSource(true, true, false, false, true);')
+    expectContains(SHADERS_SOURCE, 'export const BRISTLE_GATHER_BASE_SURFACE_CORNER = bristleGatherSource(true, true, true, false, true);')
+    expectContains(SHADERS_SOURCE, 'export const BRISTLE_GATHER_BASE_SURFACE_OFFSET = bristleGatherSource(true, true, false, true, true);')
+    expectContains(SHADERS_SOURCE, 'export const BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER = bristleGatherSource(true, true, true, true, true);')
+    // The neutral gather is untouched: it still carries the shipped return line.
+    const neutral = SHADERS_T2.BRISTLE_GATHER ?? ''
+    expectContains(neutral, 'return exp(-age / max(uWetSeconds, 1.0)) * min(texture(uSnapB, uv).a / uBodyFloor, 1.0);')
+    expectNotContains(neutral, 'uBaseB')
+  })
+
+  it('emits the always-wet union wetAt and the base uniform in every base gather', () => {
+    const base = SHADERS_T2.BRISTLE_GATHER_BASE ?? ''
+    expect(base.length, 'BRISTLE_GATHER_BASE is exported').toBeGreaterThan(0)
+    expectContains(base, 'uniform sampler2D uBaseB;')
+    const wetAt = sliceBetween(base, 'float wetAt(vec2 uv){', '\n}')
+    expectContains(wetAt, 'float age = max(uNow - texture(uTimes, uv).r, 0.0);')
+    expectContains(wetAt, 'float cs = clamp(texture(uSnapB, uv).a, 0.0, 1.0);')
+    expectContains(wetAt, 'float sheetWet = exp(-age / max(uWetSeconds, 1.0)) * min(cs / uBodyFloor, 1.0);')
+    expectContains(wetAt, 'float baseWet = min(texture(uBaseB, uv).a * (1.0 - cs) / uBodyFloor, 1.0);')
+    expectContains(wetAt, 'return clamp(sheetWet + baseWet, 0.0, 1.0);')
+    expectNotContains(wetAt, 'return exp(-age')
+    // All six base gathers carry the uniform and the union wetAt.
+    for (const [name, value] of [
+      ['BRISTLE_GATHER_BASE_NEUTRAL', SHADERS_T2.BRISTLE_GATHER_BASE_NEUTRAL],
+      ['BRISTLE_GATHER_BASE_SURFACE', SHADERS_T2.BRISTLE_GATHER_BASE_SURFACE],
+      ['BRISTLE_GATHER_BASE_SURFACE_CORNER', SHADERS_T2.BRISTLE_GATHER_BASE_SURFACE_CORNER],
+      ['BRISTLE_GATHER_BASE_SURFACE_OFFSET', SHADERS_T2.BRISTLE_GATHER_BASE_SURFACE_OFFSET],
+      ['BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER', SHADERS_T2.BRISTLE_GATHER_BASE_SURFACE_OFFSET_CORNER],
+    ] as const) {
+      expect(typeof value, `${name} is exported`).toBe('string')
+      expectContains(value ?? '', 'uniform sampler2D uBaseB;')
+      expectContains(value ?? '', 'return clamp(sheetWet + baseWet, 0.0, 1.0);')
+    }
+    // Called directly: the fifth parameter produces the base gather.
+    const fn = SHADERS_T2.bristleGatherSource
+    expect(typeof fn, 'bristleGatherSource is exported').toBe('function')
+    const direct = fn?.(true, false, false, false, true) ?? ''
+    expectContains(direct, 'uniform sampler2D uBaseB;')
+    // base = false is byte-identical to the neutral extended gather.
+    expect(fn?.(true, false, false, false, false)).toBe(SHADERS_T2.BRISTLE_GATHER)
+  })
+
+  it('holds the shared gather count baselines', () => {
+    expect(countOf(SHADERS_SOURCE, /export function bristleGatherSource\(/g), 'one gather generator [HEAD=1 EXPECT==1 GUARD MUTATION: duplicating the bristleGatherSource generator]').toBe(1)
+    expect(countOf(SHADERS_SOURCE, /export const BRISTLE_GATHER = /g), 'one extended gather export [HEAD=1 EXPECT==1 GUARD MUTATION: renaming or duplicating the extended gather export]').toBe(1)
+    expect(countOf(SHADERS_SOURCE, /export const BRISTLE_GATHER_NEUTRAL = /g), 'one neutral gather export [HEAD=1 EXPECT==1 GUARD MUTATION: renaming or duplicating the neutral gather export]').toBe(1)
+    expect(countOf(SHADERS_SOURCE, /Gathered gatherBristle\(/g), 'one gather entry function [HEAD=1 EXPECT==1 GUARD MUTATION: duplicating the gather entry function]').toBe(1)
+    expect(countOf(SHADERS_SOURCE, /export const BRISTLE_TEXTURES/g), 'one shared texture template [HEAD=1 EXPECT==1 GUARD MUTATION: duplicating the shared texture template]').toBe(1)
+    expect(countOf(SHADERS_SOURCE, /export const bristleCanvasFS/g), 'one neutral snapshot export [HEAD=1 EXPECT==1 GUARD MUTATION: renaming or duplicating the neutral snapshot export]').toBe(1)
+    expect(countOf(SHADERS_SOURCE, /export const bristle\w+FS = `\$\{HEADER\}\$\{BRISTLE_GATHER\}/g), 'five gather-composed FS templates [HEAD=5 EXPECT==5 GUARD MUTATION: adding a sixth ${HEADER}${BRISTLE_GATHER} FS export]').toBe(5)
+    expect(countOf(SHADERS_SOURCE, /return exp\(-age \/ max\(uWetSeconds, 1\.0\)\) \*/g), 'two wetness-shape lines [HEAD=2 EXPECT==2 GUARD MUTATION: retyping the neutral wetAt return line in a base derivation]').toBe(2)
+  })
+})
+
+describe('261217-h8y — the base snapshot', () => {
+  it('derives bristleCanvasBaseFS once with the effective canvas and keeps the sheet cover', () => {
+    expect(countOf(SHADERS_SOURCE, /export const bristleCanvasBaseFS/g), 'one base snapshot export [HEAD=0 EXPECT==1]').toBe(1)
+    const base = SHADERS_T2.bristleCanvasBaseFS ?? ''
+    expect(base.length, 'bristleCanvasBaseFS is exported').toBeGreaterThan(0)
+    expectContains(base, 'uniform sampler2D uBaseA, uBaseB;')
+    expect(countOf(base, /float share = /g), 'one share declaration').toBe(1)
+    expectContains(base, 'float share = 1.0 - clamp(texture(uCover, vUv).x, 0.0, 1.0);')
+    expectContains(base, 'oA = texture(uInkA, vUv) + texture(uFixedA, vUv) + texture(uBaseA, vUv) * share;')
+    expectContains(base, 'vec3 b = (texture(uInkB, vUv) + texture(uFixedB, vUv)).rgb + texture(uBaseB, vUv).rgb * share;')
+    expectContains(base, 'oB = vec4(b, texture(uCover, vUv).x);')
+    // The neutral snapshot stays untouched.
+    const neutral = sliceBetween(SHADERS_SOURCE, 'export const bristleCanvasFS', 'export const bristleCarrierFS')
+    expectNotContains(neutral, 'uBaseA')
+    expectNotContains(neutral, 'uBaseB')
+  })
+})
+
+describe('261217-h8y — the 30 base consumer exports and union gates', () => {
+  const CONSUMERS = ['Deposit', 'Cover', 'Relief', 'CoverLayer', 'Marker'] as const
+  const FLAVORS = [
+    'Base',
+    'BaseNeutral',
+    'BaseSurface',
+    'BaseSurfaceCorner',
+    'BaseSurfaceOffset',
+    'BaseSurfaceOffsetCorner',
+  ] as const
+
+  it('exports all 30 base consumers', () => {
+    expect(
+      countOf(SHADERS_SOURCE, /export const bristle(?:Deposit|Cover|Relief|CoverLayer|Marker)Base\w*FS = /g),
+      '30 base consumer exports [HEAD=0 EXPECT==30]',
+    ).toBe(30)
+    for (const consumer of CONSUMERS) {
+      for (const flavor of FLAVORS) {
+        const name = `bristle${consumer}${flavor}FS`
+        const value = ALL_SHADERS[name]
+        expect(typeof value, `${name} is exported`).toBe('string')
+        expectContains(value ?? '', 'uniform sampler2D uBaseB;')
+        expectContains(value ?? '', 'return clamp(sheetWet + baseWet, 0.0, 1.0);')
+      }
+    }
+  })
+
+  it('opens the solid gate and drags the cover target to the union cover', () => {
+    const UNION_GATE =
+      'smear *= smoothstep(0.55, 0.85, clamp((snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)) / uBodyFloor, 0.0, 1.0));'
+    const UNION_TARGET =
+      'target = mix(target, a * uCoverTarget * (snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)), smear);'
+    for (const flavor of FLAVORS) {
+      const deposit = ALL_SHADERS[`bristleDeposit${flavor}FS`] ?? ''
+      expectContains(deposit, UNION_GATE)
+      expectNotContains(deposit, 'smear *= smoothstep(0.55, 0.85, clamp(snapB.a / uBodyFloor, 0.0, 1.0));')
+      const cover = ALL_SHADERS[`bristleCover${flavor}FS`] ?? ''
+      expectContains(cover, UNION_TARGET)
+      const layer = ALL_SHADERS[`bristleCoverLayer${flavor}FS`] ?? ''
+      expectContains(layer, UNION_TARGET)
+    }
+    // The neutral consumers stay free of the base read.
+    for (const name of ['bristleDepositFS', 'bristleCoverFS', 'bristleCoverLayerFS', 'bristleMarkerNeutralFS']) {
+      expectNotContains(ALL_SHADERS[name] ?? '', 'uBaseB')
+    }
+  })
+})
+
+describe('261217-h8y — Engine base gather selection and snapshot wiring', () => {
+  it('declares the six lazy base records, the base snapshot and the BristleConsumer type', () => {
+    expectContains(
+      SHADERS_SOURCE,
+      "export type BristleConsumer = 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker';",
+    )
+    expect(
+      countOf(ENGINE_SOURCE, /Record<S\.BristleConsumer, Program> \| null = null;/g),
+      'six lazy base records [HEAD=0 EXPECT==6]',
+    ).toBe(6)
+    for (const field of [
+      'gatherBaseNeutral',
+      'gatherBaseLaw',
+      'gatherBaseSurface',
+      'gatherBaseSurfaceCorner',
+      'gatherBaseSurfaceOffset',
+      'gatherBaseSurfaceOffsetCorner',
+    ]) {
+      expectContains(ENGINE_SOURCE, `private ${field}: Record<S.BristleConsumer, Program> | null = null;`)
+    }
+    expectContains(ENGINE_SOURCE, 'private bristleCanvasBase: Program | null = null;')
+  })
+
+  it('baseGatherProgram mirrors the gather selection order over the base exports', () => {
+    expectContains(ENGINE_SOURCE, 'private baseGatherProgram(which: S.BristleConsumer, surface: boolean): Program {')
+    const baseGather = sliceBetween(ENGINE_SOURCE, 'private baseGatherProgram(', 'private bindGather(')
+    expectContains(baseGather, 'if ((this.brush.tipOffset ?? 1) !== 1) {')
+    expectContains(baseGather, 'this.gatherBaseSurfaceOffsetCorner ??= {')
+    expectContains(baseGather, 'this.gatherBaseSurfaceOffset ??= {')
+    expectContains(baseGather, 'this.gatherBaseSurfaceCorner ??= {')
+    expectContains(baseGather, 'this.gatherBaseSurface ??= {')
+    expectContains(baseGather, 'this.gatherBaseNeutral ??= {')
+    expectContains(baseGather, 'this.gatherBaseLaw ??= {')
+    expectContains(baseGather, 'bristleDeposit: this.g.program(S.bristleDepositBaseFS),')
+    expectContains(baseGather, 'bristleMarker: this.g.program(S.bristleMarkerBaseNeutralFS),')
+    expectContains(baseGather, 'bristleCoverLayer: this.g.program(S.bristleCoverLayerBaseSurfaceCornerFS),')
+    expectContains(baseGather, 'bristleCover: this.g.program(S.bristleCoverBaseSurfaceOffsetFS),')
+    expectContains(baseGather, 'bristleRelief: this.g.program(S.bristleReliefBaseSurfaceOffsetCornerFS),')
+    expectNotContains(baseGather, 'isSurfaceBristleResponse')
+  })
+
+  it('gatherProgram routes to the base set inside the surface branch and before the feather law', () => {
+    const gather = sliceBetween(ENGINE_SOURCE, 'private gatherProgram(', 'private featherLawActive()')
+    const surfaceAt = gather.indexOf('if (isSurfaceBristleResponse(this.brush)) {')
+    const baseSurfaceAt = gather.indexOf('if (this.basePickupActive()) return this.baseGatherProgram(which, true);')
+    const featherAt = gather.indexOf('if (!this.featherLawActive())')
+    const baseNeutralAt = gather.indexOf('if (this.basePickupActive()) return this.baseGatherProgram(which, false);')
+    expect(surfaceAt, 'the literal surface branch predicate stays').toBeGreaterThan(-1)
+    expect(baseSurfaceAt, 'the surface branch routes to the base set').toBeGreaterThan(surfaceAt)
+    expect(baseSurfaceAt, 'the base surface route sits inside the surface branch').toBeLessThan(
+      gather.indexOf('this.gatherSurface ??= {'),
+    )
+    expect(baseNeutralAt, 'the neutral route exists').toBeGreaterThan(-1)
+    expect(baseNeutralAt, 'the neutral route precedes the feather-law branch').toBeLessThan(featherAt)
+    expectContains(ENGINE_SOURCE, 'if (this.basePickupActive()) return this.baseGatherProgram(which, true);')
+  })
+
+  it('binds uBaseB at unit 12 in bindGather when the base is active', () => {
+    const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    expectContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
+    expectContains(bind, 'if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));')
+    expectNotContains(bind, 'uWetMode')
+  })
+
+  it('bristleSnapshot selects the base snapshot, binds units 5/6 and draws last', () => {
+    const snap = sliceBetween(ENGINE_SOURCE, 'private bristleSnapshot(', 'private bristleTouch(')
+    expectContains(
+      snap,
+      'const p = this.basePickupActive()\n      ? (this.bristleCanvasBase ??= this.g.program(S.bristleCanvasBaseFS))\n      : this.programs.bristleCanvas!;',
+    )
+    expectContains(snap, 'gl.uniform1i(p.u.uInkA!, g.bindTex(0, this.ink.read.tex[0]!));')
+    expectContains(snap, 'gl.uniform1i(p.u.uInkB!, g.bindTex(1, this.ink.read.tex[1]!));')
+    expectContains(snap, 'gl.uniform1i(p.u.uFixedA!, g.bindTex(2, this.fixed.tex[0]!));')
+    expectContains(snap, 'gl.uniform1i(p.u.uFixedB!, g.bindTex(3, this.fixed.tex[1]!));')
+    expectContains(snap, 'gl.uniform1i(p.u.uCover!, g.bindTex(4, this.cover.read.tex[0]!));')
+    expectContains(snap, 'gl.uniform1i(p.u.uBaseA!, g.bindTex(5, this.underlayBase!.tex[0]!));')
+    expectContains(snap, 'gl.uniform1i(p.u.uBaseB!, g.bindTex(6, this.underlayBase!.tex[1]!));')
+    const drawAt = snap.indexOf('g.draw(this.smearCanvas, rect);')
+    expect(drawAt, 'the snapshot draw is present').toBeGreaterThan(-1)
+    expect(drawAt, 'the snapshot draw follows the base binds').toBeGreaterThan(snap.indexOf('uBaseB!, g.bindTex(6'))
+    expect(
+      snap.slice(drawAt + 'g.draw(this.smearCanvas, rect);'.length, snap.indexOf('\n  }', drawAt)).trim(),
+      'no GL call follows the snapshot draw',
+    ).toBe('')
   })
 })
