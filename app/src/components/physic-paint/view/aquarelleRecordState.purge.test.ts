@@ -230,6 +230,25 @@ describe('66-05 key-scoped purgeAquarelleFrameScript', () => {
     expect((timeline[0] as { kind?: string }).kind).toBe('dry');
     expect(nonDryIds()).toEqual([2]);
   });
+
+  it('keeps the frame serial counter while a same-frame survivor remains, so the next stroke continues above it (WR-01)', () => {
+    recordAquarelleStroke(1, stroke(1, 10), 'key-b');
+    recordAquarelleStroke(2, stroke(2, 10), 'key-a');
+    expect(aquarelleStrokeSerial(1, 10)).toBe(1);
+    expect(aquarelleStrokeSerial(2, 10)).toBe(2);
+
+    // Purging key-a removes only the key-a stroke; the key-b survivor stays
+    // recorded with its serial untouched.
+    expect(purgeAquarelleFrameScript(10, 'key-a')).toBe(1);
+    expect(getRecordedAquarelleStroke(1)).toBeDefined();
+    expect(getRecordedAquarelleStroke(2)).toBeUndefined();
+    expect(aquarelleStrokeSerial(1, 10)).toBe(1);
+
+    // The next stroke continues above the surviving counter — never a
+    // duplicate 1 and never a value below the survivor's own serial.
+    recordAquarelleStroke(3, stroke(3, 10), 'key-b');
+    expect(aquarelleStrokeSerial(3, 10)).toBe(3);
+  });
 });
 
 describe('quick-261025-awl hasAquarelleScriptForFrame', () => {
