@@ -9,17 +9,17 @@
 // ============================================================
 
 import { signal } from '@preact/signals';
+import {
+  AUTO_COLOR_GRID_PX_DEFAULT,
+  AUTO_COLOR_GRID_PX_VALUES,
+  loadAutoColorPreferences,
+  normalizeAutoColorGridPx,
+  saveAutoColorPreferences,
+  type AutoColorGridPx,
+} from '../../../lib/paintPreferences';
 
-export type AutoColorGridPx = 2 | 4 | 16;
-
-export const AUTO_COLOR_GRID_PX_VALUES: readonly AutoColorGridPx[] = [2, 4, 16];
-
-export const AUTO_COLOR_GRID_PX_DEFAULT: AutoColorGridPx = 4;
-
-/** Anything outside the locked `2 | 4 | 16` union clamps to the 4 px default. */
-export function normalizeAutoColorGridPx(value: unknown): AutoColorGridPx {
-  return value === 2 || value === 4 || value === 16 ? value : AUTO_COLOR_GRID_PX_DEFAULT;
-}
+export { AUTO_COLOR_GRID_PX_DEFAULT, AUTO_COLOR_GRID_PX_VALUES, normalizeAutoColorGridPx };
+export type { AutoColorGridPx };
 
 export const aquarelleAutoColorEnabled = signal(false);
 
@@ -34,4 +34,25 @@ export function setAquarelleAutoColorGridPx(next: AutoColorGridPx): void {
   const normalized = normalizeAutoColorGridPx(next);
   if (aquarelleAutoColorGridPx.peek() === normalized) return;
   aquarelleAutoColorGridPx.value = normalized;
+}
+
+let hydration: Promise<void> | null = null;
+
+/** One-shot preference hydration — a Color-tab remount never re-reads the store. */
+export function hydrateAquarelleAutoColorOnce(): Promise<void> {
+  hydration ??= loadAutoColorPreferences().then((prefs) => {
+    setAquarelleAutoColorEnabled(prefs.enabled);
+    setAquarelleAutoColorGridPx(prefs.gridPx);
+  });
+  return hydration;
+}
+
+let saveQueue: Promise<void> = Promise.resolve();
+
+/** Serialized save of the current signals — a later write is never overtaken. */
+export function persistAquarelleAutoColor(): void {
+  const prefs = { enabled: aquarelleAutoColorEnabled.peek(), gridPx: aquarelleAutoColorGridPx.peek() };
+  saveQueue = saveQueue
+    .then(() => saveAutoColorPreferences(prefs))
+    .catch((saveError) => console.error('Failed to save auto-color preferences', saveError));
 }

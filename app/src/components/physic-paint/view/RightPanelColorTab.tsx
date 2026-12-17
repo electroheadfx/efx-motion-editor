@@ -7,11 +7,9 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { hexToRgba, rgbaToHex, rgbToHsv, hsvToRgb } from '../../../lib/colorUtils';
 import {
-  loadAutoColorPreferences,
   loadFavoriteColors,
   loadHiddenPaletteColors,
   loadRecentColors,
-  saveAutoColorPreferences,
   saveFavoriteColors,
   saveHiddenPaletteColors,
   saveRecentColors,
@@ -20,6 +18,8 @@ import {
   AUTO_COLOR_GRID_PX_VALUES,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
+  hydrateAquarelleAutoColorOnce,
+  persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
   type AutoColorGridPx,
@@ -71,12 +71,7 @@ export function RightPanelColorTab(props: {
     void loadHiddenPaletteColors()
       .then((colors) => setHiddenPaletteColors(colors.map(normalizeHexInput).filter((item): item is string => item !== null)))
       .catch((loadError) => console.error('Failed to load hidden palette colors', loadError));
-    void loadAutoColorPreferences()
-      .then((prefs) => {
-        setAquarelleAutoColorEnabled(prefs.enabled);
-        setAquarelleAutoColorGridPx(prefs.gridPx);
-      })
-      .catch((loadError) => console.error('Failed to load auto-color preferences', loadError));
+    void hydrateAquarelleAutoColorOnce().catch((loadError) => console.error('Failed to load auto-color preferences', loadError));
   }, []);
 
   useEffect(() => {
@@ -270,14 +265,12 @@ export function RightPanelColorTab(props: {
 
   const handleAutoColorToggle = useCallback((next: boolean) => {
     setAquarelleAutoColorEnabled(next);
-    void saveAutoColorPreferences({ enabled: next, gridPx: aquarelleAutoColorGridPx.peek() })
-      .catch((saveError) => console.error('Failed to save auto-color preferences', saveError));
+    persistAquarelleAutoColor();
   }, []);
 
   const handleAutoColorGridChange = useCallback((next: AutoColorGridPx) => {
     setAquarelleAutoColorGridPx(next);
-    void saveAutoColorPreferences({ enabled: aquarelleAutoColorEnabled.peek(), gridPx: next })
-      .catch((saveError) => console.error('Failed to save auto-color preferences', saveError));
+    persistAquarelleAutoColor();
   }, []);
 
   const normalizedFavoriteColors = favoriteColors

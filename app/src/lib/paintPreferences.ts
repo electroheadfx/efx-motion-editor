@@ -54,16 +54,22 @@ export async function loadPaintMode(): Promise<string> {
 }
 
 // Quick 261217-lze — Auto-color toggle + grid size.
+export type AutoColorGridPx = 2 | 4 | 16;
+
+export const AUTO_COLOR_GRID_PX_VALUES: readonly AutoColorGridPx[] = [2, 4, 16];
+
+export const AUTO_COLOR_GRID_PX_DEFAULT: AutoColorGridPx = 4;
+
 export interface AutoColorPreferences {
   enabled: boolean;
-  gridPx: 2 | 4 | 16;
+  gridPx: AutoColorGridPx;
 }
 
 const AUTO_COLOR_ENABLED_KEY = 'autoColorEnabled';
 const AUTO_COLOR_GRID_PX_KEY = 'autoColorGridPx';
 
-function normalizeAutoColorGridPx(value: unknown): 2 | 4 | 16 {
-  return value === 2 || value === 4 || value === 16 ? value : 4;
+export function normalizeAutoColorGridPx(value: unknown): AutoColorGridPx {
+  return value === 2 || value === 4 || value === 16 ? value : AUTO_COLOR_GRID_PX_DEFAULT;
 }
 
 export async function loadAutoColorPreferences(): Promise<AutoColorPreferences> {

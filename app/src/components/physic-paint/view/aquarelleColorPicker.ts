@@ -401,7 +401,7 @@ export function sampleAquarelleStackColorGrid(input: {
   const shell = input.stack.querySelector<HTMLElement>('.demo-canvas-shell') ?? input.stack;
   const rect = shell.getBoundingClientRect();
   if (!(rect.width > 0) || !(rect.height > 0)) return null;
-  const n = Number.isFinite(input.gridPx) ? Math.max(1, Math.floor(input.gridPx)) : 1;
+  const n = Math.min(16, Math.max(1, Math.floor(Number.isFinite(input.gridPx) ? input.gridPx : 1)));
   const cells = gridCells(rect, input.clientX, input.clientY, n);
   const photoCells: Array<PickRgba | null> = cells.map((cell) => {
     if (!cell.inBounds) return null;

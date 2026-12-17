@@ -8,6 +8,7 @@ import {initTempProjectDir} from './lib/projectDir';
 import {loadBrushLibrary} from './lib/brushLibrary';
 import {loadBrushResponses} from './lib/brushResponsesHome';
 import {loadBuiltinBrushTips} from './stores/builtinBrushTips';
+import {hydrateAquarelleAutoColorOnce} from './components/physic-paint/view/aquarelleAutoColor';
 import {initTheme} from './lib/themeManager';
 import {guardUnsavedChanges} from './lib/unsavedGuard';
 import {startAutoSave} from './lib/autoSave';
@@ -108,6 +109,7 @@ if (window.location.pathname === '/physics-paint') {
   // leaves the surfaces to Default + imports.
   import('./components/physic-paint/PhysicsPaintStudio').then(async ({ PhysicsPaintStudio }) => {
     await loadBuiltinBrushTips();
+    await hydrateAquarelleAutoColorOnce().catch((loadError) => console.error('Failed to load auto-color preferences', loadError));
     render(<PhysicsPaintStudio />, root);
   });
 } else {

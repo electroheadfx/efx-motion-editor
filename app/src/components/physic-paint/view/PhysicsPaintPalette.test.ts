@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   saveHiddenPaletteColors: vi.fn<(colors: string[]) => Promise<void>>(),
   loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16 }>>(),
   saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16 }) => Promise<void>>(),
+  AUTO_COLOR_GRID_PX_VALUES: [2, 4, 16] as const,
+  AUTO_COLOR_GRID_PX_DEFAULT: 4 as const,
+  normalizeAutoColorGridPx: (value: unknown) => (value === 2 || value === 4 || value === 16 ? value : 4),
 }));
 
 class HookRuntime {
@@ -596,9 +599,9 @@ describe('native-approved Physics Paint palette behavior', () => {
 describe('Auto-color palette controls (quick 261217-lze)', () => {
   const colorTab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
 
-  it('hydrates and persists the Auto-color prefs through paintPreferences', () => {
-    expect(colorTab).toContain('loadAutoColorPreferences');
-    expect(colorTab).toContain('saveAutoColorPreferences');
+  it('hydrates and persists the Auto-color prefs through the one-shot module', () => {
+    expect(colorTab).toContain('hydrateAquarelleAutoColorOnce');
+    expect(colorTab).toContain('persistAquarelleAutoColor');
     expect(colorTab).toContain('handleAutoColorToggle');
     expect(colorTab).toContain('handleAutoColorGridChange');
   });

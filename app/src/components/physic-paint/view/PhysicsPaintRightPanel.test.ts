@@ -42,6 +42,9 @@ const mocks = vi.hoisted(() => ({
   saveHiddenPaletteColors: vi.fn<(colors: string[]) => Promise<void>>(),
   loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16 }>>(),
   saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16 }) => Promise<void>>(),
+  AUTO_COLOR_GRID_PX_VALUES: [2, 4, 16] as const,
+  AUTO_COLOR_GRID_PX_DEFAULT: 4 as const,
+  normalizeAutoColorGridPx: (value: unknown) => (value === 2 || value === 4 || value === 16 ? value : 4),
 }));
 
 class HookRuntime {
