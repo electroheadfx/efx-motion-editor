@@ -52,3 +52,27 @@ export async function savePaintMode(mode: string): Promise<void> {
 export async function loadPaintMode(): Promise<string> {
   return (await store.get<string>('activePaintMode')) ?? 'flat';
 }
+
+// Quick 261217-lze — Auto-color toggle + grid size.
+export interface AutoColorPreferences {
+  enabled: boolean;
+  gridPx: 2 | 4 | 16;
+}
+
+const AUTO_COLOR_ENABLED_KEY = 'autoColorEnabled';
+const AUTO_COLOR_GRID_PX_KEY = 'autoColorGridPx';
+
+function normalizeAutoColorGridPx(value: unknown): 2 | 4 | 16 {
+  return value === 2 || value === 4 || value === 16 ? value : 4;
+}
+
+export async function loadAutoColorPreferences(): Promise<AutoColorPreferences> {
+  const enabled = (await store.get<boolean>(AUTO_COLOR_ENABLED_KEY)) === true;
+  const gridPx = normalizeAutoColorGridPx(await store.get<number>(AUTO_COLOR_GRID_PX_KEY));
+  return { enabled, gridPx };
+}
+
+export async function saveAutoColorPreferences(prefs: AutoColorPreferences): Promise<void> {
+  await store.set(AUTO_COLOR_ENABLED_KEY, prefs.enabled === true);
+  await store.set(AUTO_COLOR_GRID_PX_KEY, normalizeAutoColorGridPx(prefs.gridPx));
+}

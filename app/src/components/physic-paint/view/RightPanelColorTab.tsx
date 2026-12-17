@@ -7,14 +7,23 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { hexToRgba, rgbaToHex, rgbToHsv, hsvToRgb } from '../../../lib/colorUtils';
 import {
+  loadAutoColorPreferences,
   loadFavoriteColors,
   loadHiddenPaletteColors,
   loadRecentColors,
+  saveAutoColorPreferences,
   saveFavoriteColors,
   saveHiddenPaletteColors,
   saveRecentColors,
 } from '../../../lib/paintPreferences';
-import { aquarelleAutoColorEnabled, setAquarelleAutoColorEnabled } from './aquarelleAutoColor';
+import {
+  AUTO_COLOR_GRID_PX_VALUES,
+  aquarelleAutoColorEnabled,
+  aquarelleAutoColorGridPx,
+  setAquarelleAutoColorEnabled,
+  setAquarelleAutoColorGridPx,
+  type AutoColorGridPx,
+} from './aquarelleAutoColor';
 
 const DEFAULT_PALETTE = ['#103c65', '#2d5be3', '#4caf70', '#f59e0b', '#ff6633', '#ff6666', '#f8fafc', '#111827'];
 
@@ -62,6 +71,12 @@ export function RightPanelColorTab(props: {
     void loadHiddenPaletteColors()
       .then((colors) => setHiddenPaletteColors(colors.map(normalizeHexInput).filter((item): item is string => item !== null)))
       .catch((loadError) => console.error('Failed to load hidden palette colors', loadError));
+    void loadAutoColorPreferences()
+      .then((prefs) => {
+        setAquarelleAutoColorEnabled(prefs.enabled);
+        setAquarelleAutoColorGridPx(prefs.gridPx);
+      })
+      .catch((loadError) => console.error('Failed to load auto-color preferences', loadError));
   }, []);
 
   useEffect(() => {
@@ -253,6 +268,18 @@ export function RightPanelColorTab(props: {
     swatchGridRef.current?.focus();
   }, [props.disabled, removePaletteColor, selectedSwatch]);
 
+  const handleAutoColorToggle = useCallback((next: boolean) => {
+    setAquarelleAutoColorEnabled(next);
+    void saveAutoColorPreferences({ enabled: next, gridPx: aquarelleAutoColorGridPx.peek() })
+      .catch((saveError) => console.error('Failed to save auto-color preferences', saveError));
+  }, []);
+
+  const handleAutoColorGridChange = useCallback((next: AutoColorGridPx) => {
+    setAquarelleAutoColorGridPx(next);
+    void saveAutoColorPreferences({ enabled: aquarelleAutoColorEnabled.peek(), gridPx: next })
+      .catch((saveError) => console.error('Failed to save auto-color preferences', saveError));
+  }, []);
+
   const normalizedFavoriteColors = favoriteColors
     .map(normalizeHexInput)
     .filter((item): item is string => item !== null);
@@ -377,10 +404,25 @@ export function RightPanelColorTab(props: {
           type="checkbox"
           checked={aquarelleAutoColorEnabled.value}
           disabled={props.disabled}
-          onChange={(event) => setAquarelleAutoColorEnabled((event.target as HTMLInputElement).checked)}
+          onChange={(event) => handleAutoColorToggle((event.target as HTMLInputElement).checked)}
         />
         <span>Auto-color</span>
       </label>
+
+      <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
+        {AUTO_COLOR_GRID_PX_VALUES.map((gridPx) => (
+          <button
+            type="button"
+            key={gridPx}
+            class={`physics-paint-segmented-button${aquarelleAutoColorGridPx.value === gridPx ? ' active' : ''}`}
+            aria-pressed={aquarelleAutoColorGridPx.value === gridPx}
+            disabled={props.disabled}
+            onClick={() => handleAutoColorGridChange(gridPx)}
+          >
+            {gridPx} px
+          </button>
+        ))}
+      </div>
     </>
   );
 }

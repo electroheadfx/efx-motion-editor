@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => ({
   saveFavoriteColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveRecentColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveHiddenPaletteColors: vi.fn<(colors: string[]) => Promise<void>>(),
+  loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16 }>>(),
+  saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16 }) => Promise<void>>(),
 }));
 
 class HookRuntime {
@@ -343,6 +345,8 @@ beforeEach(() => {
   mocks.saveFavoriteColors.mockResolvedValue();
   mocks.saveRecentColors.mockResolvedValue();
   mocks.saveHiddenPaletteColors.mockResolvedValue();
+  mocks.loadAutoColorPreferences.mockResolvedValue({ enabled: false, gridPx: 4 });
+  mocks.saveAutoColorPreferences.mockResolvedValue();
 });
 
 describe('Physics Paint right panel Track section (47-03, TML-04 + 47 UAT tabs)', () => {

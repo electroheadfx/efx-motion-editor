@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { ComponentChildren, VNode } from 'preact';
 
 type AnyVNode = VNode<Record<string, any>>;
@@ -10,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   saveFavoriteColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveRecentColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveHiddenPaletteColors: vi.fn<(colors: string[]) => Promise<void>>(),
+  loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16 }>>(),
+  saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16 }) => Promise<void>>(),
 }));
 
 class HookRuntime {
@@ -270,6 +274,8 @@ beforeEach(() => {
   mocks.saveFavoriteColors.mockResolvedValue();
   mocks.saveRecentColors.mockResolvedValue();
   mocks.saveHiddenPaletteColors.mockResolvedValue();
+  mocks.loadAutoColorPreferences.mockResolvedValue({ enabled: false, gridPx: 4 });
+  mocks.saveAutoColorPreferences.mockResolvedValue();
 });
 
 describe('native-approved Physics Paint palette behavior', () => {
@@ -584,5 +590,26 @@ describe('native-approved Physics Paint palette behavior', () => {
     expect(paletteColors(tree)[0]).toBe('#103c65');
     expect(mocks.saveHiddenPaletteColors).toHaveBeenLastCalledWith([]);
     expect(mocks.saveFavoriteColors).toHaveBeenLastCalledWith(['#103c65']);
+  });
+});
+
+describe('Auto-color palette controls (quick 261217-lze)', () => {
+  const colorTab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
+
+  it('hydrates and persists the Auto-color prefs through paintPreferences', () => {
+    expect(colorTab).toContain('loadAutoColorPreferences');
+    expect(colorTab).toContain('saveAutoColorPreferences');
+    expect(colorTab).toContain('handleAutoColorToggle');
+    expect(colorTab).toContain('handleAutoColorGridChange');
+  });
+
+  it('renders the Auto-color toggle and the 2/4/16 px segmented control', () => {
+    expect(colorTab).toContain('Auto-color');
+    expect(colorTab).toContain('AUTO_COLOR_GRID_PX_VALUES');
+    expect(colorTab).toContain('aria-label="Auto-color sample size"');
+    expect(colorTab).toContain('physics-paint-segmented-row');
+    expect(colorTab).toContain('physics-paint-segmented-button');
+    expect(colorTab).toContain('aria-pressed');
+    expect(colorTab).toContain('disabled={props.disabled}');
   });
 });
