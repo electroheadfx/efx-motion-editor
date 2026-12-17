@@ -4,11 +4,11 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Projection Commit Integrity
 status: planning
-stopped_at: Completed quick task 261217-lze — auto-color; UAT APPROVED (artist) 2026-12-17
-last_updated: "2026-12-17T17:33:51.000Z"
+stopped_at: Completed quick task 261217-s2u — photo placement as a script event; UAT PENDING (artist) 2026-12-17
+last_updated: "2026-12-17T21:41:34.683Z"
 last_activity: 2026-12-17
-last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-17 (quick 261217-lze): auto-color — press-time 2/4/16 px grid sampling of the visible canvas with Canvas/Photo source, persisted toggle; UAT fixes: hidden-reference Photo source (bef248cf5), transparent photo pixel = no photo pixel (2e14a7547), reference decode warmed at Studio boot + hydration retry (3af2a71b4). Previous: Phase 66 complete, transitioned to Phase 67"
-state_head: 30b5237c4dc075aa7a271cc790002693e8ee5cf3
+last_activity_desc: "Quick 261217-s2u (full pipeline): photo placement as a script event — the Reference Paint records a photo placement payload event (interleaved by tick, append no purge) that survives re-render/bake via the Phase-66 stamp law; strokes-list row + wireframe overlay; per-key Auto-color photo designation + modal collapsible list; delete + raster purge; AQTL v8 round-trip. Verification human_needed (6/6 must-haves), code review 4 advisory warnings; UAT PENDING (artist) 2026-12-17. Previous: quick 261217-lze (auto-color) UAT APPROVED"
+state_head: 97f5253b737766bc7cc390bcb711aea3237e0c3c
 progress:
   total_phases: 4
   completed_phases: 2
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 — Projection Commit Integrity
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-17 - Studio UAT APPROVED (artist): auto-color — press-time 2/4/16 px grid sampling with Canvas/Photo source, persisted toggle (quick 261217-lze)
+Last activity: 2026-12-17 - Completed quick task 261217-s2u: photo placement as a script event — Reference Paint records a photo placement event that survives re-render (UAT PENDING)
 
 
 ## Performance Metrics
@@ -814,6 +814,7 @@ Items acknowledged and carried forward from previous milestone close:
 |---|-------------|------|--------|-----------|
 | 261217-h8y | pickup over the committed key cache — painting on a reference-stamped key blends with the image; UAT APPROVED (artist) 2026-12-17 | 2026-12-17 | 1f18d8013 | [261217-h8y-pickup-over-the-committed-key-cache-pain](./quick/261217-h8y-pickup-over-the-committed-key-cache-pain/) |
 | 261217-lze | auto-color — sample the canvas color at press and paint the stroke with it; UAT APPROVED (artist) 2026-12-17 | 2026-12-17 | 30b5237c4 | [261217-lze-full-auto-color-sample-the-canvas-color-](./quick/261217-lze-full-auto-color-sample-the-canvas-color-/) |
+| 261217-s2u | photo placement as a script event — Reference Paint records a photo placement event that survives re-render (UAT PENDING) | 2026-12-17 | 97f5253b7 | [261217-s2u-photo-placement-as-a-script-event](./quick/261217-s2u-photo-placement-as-a-script-event/) |
 
 ## Roadmap Evolution
 
