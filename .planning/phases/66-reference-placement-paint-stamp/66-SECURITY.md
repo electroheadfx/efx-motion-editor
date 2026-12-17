@@ -33,13 +33,18 @@ created: "2026-12-16"
 | decoded source cache -> Paint availability | availability claiming ready before the shared decode resolves invites a doomed first click (T-66-14) | decoded image cache state |
 | availability flips -> open scripted-key confirmation | a confirmation opened under enabled availability must not stay actionable when Paint becomes disabled (T-66-15) | Paint availability, confirmation latch |
 | availability UI state -> handler call-time guards | the button state is a reflection only; the handler still validates at call time | Paint intent |
+| shared decode cache -> Paint availability | a failed or pending decode must be reported honestly and must never re-arm a decode from a reactive read (T-66-16, T-66-17) | decoded image cache state, availability status |
+| render body -> store decode path | a render-body getDecodedImage calls the async decode and bumps physicPaintVersion, so a failed decode loops (T-66-16) | (module call boundary) |
+| key-scoped purge -> shared frame serial counter | deleting the counter while same-frame other-key strokes survive breaks the never-reused serial contract (T-66-18) | frame serial counters |
+| frame-level script ownership -> key-scoped scripted branch and purge | frame-only ownership lets another key's same-frame strokes claim this key is scripted, disagreeing with the key-scoped purge (T-66-19) | aquarelle script ledger, keyId |
+| async Paint awaits -> script ownership | a stroke recorded during decode/encode IPC awaits can turn a scriptless key scripted after the pre-flush snapshot (T-66-20) | script ownership snapshot, keyId |
 | package installs -> build | no new dependency may enter the tree without legitimacy verification (T-66-SC) | package/lockfile diffs |
 
 ---
 
 ## Threat Register
 
-Executed register: 6 plans (66-01…66-06), 15 numbered `T-66-xx` rows plus `T-66-SC` — all `mitigate`, all CLOSED. Verified at ASVS level 1 against the implementation (gap-closure plans 66-05/66-06 rows T-66-10…T-66-15 re-audited 2026-12-16).
+Executed register: 8 plans (66-01…66-08), 20 numbered `T-66-xx` rows plus `T-66-SC` — all `mitigate`, all CLOSED. Verified at ASVS level 1 against the implementation (gap-closure plans 66-05/66-06 rows T-66-10…T-66-15 re-audited 2026-12-16; gap-closure plans 66-07/66-08 rows T-66-16…T-66-20 audited 2026-12-17).
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 |-----------|----------|-----------|----------|-------------|------------|--------|
@@ -58,6 +63,11 @@ Executed register: 6 plans (66-01…66-06), 15 numbered `T-66-xx` rows plus `T-6
 | T-66-13 | Spoofing | success capsule state and impossible launch guard | low | mitigate | Success path resets `setLastError(null)`, `setApplyMessage('')`, `setApplyStatus('idle')` before `publishOperationResult('Painted to key')` (`:11208-11211`); the launch-null early return is replaced by `const launch = launchContextRef.current!;` with an invariant comment (`:11033`); source pins in PhysicsPaintStudio.test.ts assert both | closed |
 | T-66-14 | Spoofing | resolveReferencePaintPresentation in app/src/components/physic-paint/view/referencePaintPresentation.ts and the Studio availability block | medium | mitigate | `referenceDecoded` is a required input (`:22`); the decode check runs right after sourceMissing and before the cell checks with the exported `REFERENCE_DECODE_REASON` (`:34,:55`); Studio derives `referencePaintSourceMissing` and `referencePaintReferenceDecoded` from one `referencePaintSourceVerdict` read (`PhysicsPaintStudio.tsx:12994-13000`) and adds `referencePaintReferenceDecoded` to the memo deps (`:13045`); precedence-pair tests pin the order | closed |
 | T-66-15 | Tampering | scripted-key Paint confirmation in app/src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.tsx | medium | mitigate | `confirmationOpen` requires `!paintDisabled` (`:92-95`); the reset effect closes the latch when `paintDisabled` becomes true (`:125-129`); `confirmPaint` early-returns when disabled (`:188`); the confirm button carries `disabled={paintDisabled}` (`:267`); runtime and source pins cover the close, non-resurrection and re-open behavior | closed |
+| T-66-16 | Denial of Service | `_compositorDecode` / `getDecodedImageStatus` in app/src/stores/physicPaintStore.ts and the availability decode probe in app/src/components/physic-paint/PhysicsPaintStudio.tsx | high | mitigate | Failed decode tokens latch in `_compositorDecodeFailed` (`physicPaintStore.ts:644`); `_compositorDecode` returns null before any decode kick (`:1775`) and adds the token in its catch (`:1791`); `getDecodedImageStatus` is a pure ready/pending/failed read (`:4227-4230`); `registerReferenceSourceImage` clears the previous token's latch (`:767`); `reset()` clears it and guards on its size (`:4792`); the Studio calls `getDecodedImage` only inside the gated leaf useEffect (`PhysicsPaintStudio.tsx:13050-13067`, gate `referenceDialogOpen.value && referencePaintVisibleInStudio`) with an idempotent probe write; behavioral tests pin the single decode after failure and the source pins assert exactly one `getDecodedImage(` call inside the effect | closed |
+| T-66-17 | Spoofing | `resolveReferencePaintPresentation` and the availability reason strings in app/src/components/physic-paint/view/referencePaintPresentation.ts | medium | mitigate | Tri-state `referenceDecodeStatus` input (`referencePaintPresentation.ts:22,32`); `failed` returns the exported `REFERENCE_DECODE_FAILED_REASON` (`:37,58`); pending returns `REFERENCE_DECODE_REASON` (`:59`); both ordered after sourceMissing and before the cell checks; precedence-pair tests pin both reasons against neighbouring checks | closed |
+| T-66-18 | Tampering | `purgeAquarelleFrameScript` in app/src/components/physic-paint/view/aquarelleRecordState.ts | medium | mitigate | `aquarelleFrameSerialCounters.delete(frame)` runs only when no same-frame non-Dry survivor remains (`aquarelleRecordState.ts:2965`, guarded by `hasSameFrameSurvivors`); the survivor-serial test records key-b then key-a, purges key-a and asserts the survivor serial is untouched and the next stroke continues above it | closed |
+| T-66-19 | Spoofing | `resolveFrameScriptOwner` in app/src/components/physic-paint/view/frameScriptOwnership.ts and `hasAquarelleScriptForKey` in app/src/components/physic-paint/view/aquarelleRecordState.ts | medium | mitigate | `hasAquarelleScriptForKey(playFrame, keyId)` (`aquarelleRecordState.ts:3572`) is true only for a non-deleted same-frame stroke unanchored or anchored to keyId; `resolveFrameScriptOwner` delegates to it (`frameScriptOwnership.ts:47`); tests prove anchored-other-key returns null while unanchored legacy strokes still own any real key | closed |
+| T-66-20 | Tampering | Paint handler post-encode ownership re-check in app/src/components/physic-paint/PhysicsPaintStudio.tsx | medium | mitigate | `postEncodeScripted` is computed after the post-encode `stillValid` guard and compared against the pre-flush scripted snapshot before the scripted branch and payload (`PhysicsPaintStudio.tsx:11152-11153`); a mismatch reports "The key's script changed — nothing changed." and returns before any purge, CAS write or durable-base delete; source pins assert the declaration, guard, ordering and the subsumed pre-purge check's absence | closed |
 | T-66-SC | Tampering | npm/pip/cargo installs | high | mitigate | No `package.json`, lockfile, `Cargo.toml` or `Cargo.lock` changed across `2cdb10e97..HEAD` — this phase added no dependency | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
@@ -100,4 +110,12 @@ No accepted risks.
 |---|---|
 | Threats found | 16 |
 | Closed | 16 |
+| Open | 0 |
+
+## Security Audit 2026-12-17
+
+| Metric | Count |
+|---|---|
+| Threats found | 21 |
+| Closed | 21 |
 | Open | 0 |
