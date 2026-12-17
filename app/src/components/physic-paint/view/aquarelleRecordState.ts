@@ -3561,6 +3561,28 @@ export function hasAquarelleScriptForFrame(playFrame: number): boolean {
 }
 
 /**
+ * 66-08 (WR-01): key-aware script presence. True when the frame holds a
+ * non-Dry, non-deleted aquarelle stroke that belongs to `keyId` — an event
+ * anchored (aquarelleStrokeKeyIds) to `keyId`, or an unanchored legacy event
+ * (and any mutationId-less event) that belongs to whichever real key occupies
+ * the frame. A stroke anchored to another key never owns this key's cell.
+ * Dry/deleted semantics mirror hasAquarelleScriptForFrame exactly. Read-only —
+ * never bumps the revision.
+ */
+export function hasAquarelleScriptForKey(playFrame: number, keyId: string): boolean {
+  if (typeof keyId !== 'string' || keyId.length === 0) return false;
+  return payloadTimeline.some((event) => {
+    if (isAquarelleDryEvent(event)) return false;
+    if (event.playFrame !== playFrame) return false;
+    const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
+    if (mutationId === undefined) return true;
+    if (deletedAquarelleStrokeIds.has(mutationId)) return false;
+    const anchor = aquarelleStrokeKeyIds.get(mutationId);
+    return anchor === undefined || anchor === keyId;
+  });
+}
+
+/**
  * 261028-k03f: true when the frame's script can actually PAINT it — at least
  * one recorded, non-deleted stroke whose tool is not `lift`. A lift-only
  * timeline carries an erase but no source paint, so its bake is a blank

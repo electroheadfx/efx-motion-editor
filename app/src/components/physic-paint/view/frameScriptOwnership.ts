@@ -10,9 +10,14 @@
  * Water color or none. Ownership is bound to the physical KEY, never to the
  * display: a Water color script only owns a REAL key cell, because the
  * aquarelle events are keyed by the live cell identity.
+ *
+ * 66-08 (WR-01) — ownership is key-bound: strokes anchored to another key
+ * never own this key's cell, while unanchored legacy strokes still own any
+ * real key. hasAquarelleScriptForKey is the single key-aware predicate, so
+ * the Paint handler's scripted checks and the key-scoped purge agree.
  */
 import type { FrameScriptOwner } from '../../shared/frameModuleLock';
-import { hasAquarelleScriptForFrame } from './aquarelleRecordState';
+import { hasAquarelleScriptForKey } from './aquarelleRecordState';
 
 export type { FrameScriptOwner };
 
@@ -30,12 +35,14 @@ export function resolveFrameScriptOwner(
   frame: number,
   cell: FrameScriptCell | null | undefined,
 ): FrameScriptOwner {
-  const realCell =
-    cell !== null
-    && cell !== undefined
-    && cell.kind === 'real'
-    && cell.keyId !== null
-    && cell.keyId.length > 0;
-  const hasWatercolor = realCell && hasAquarelleScriptForFrame(frame);
-  return hasWatercolor ? 'watercolor' : null;
+  if (
+    cell === null
+    || cell === undefined
+    || cell.kind !== 'real'
+    || cell.keyId === null
+    || cell.keyId.length === 0
+  ) {
+    return null;
+  }
+  return hasAquarelleScriptForKey(frame, cell.keyId) ? 'watercolor' : null;
 }
