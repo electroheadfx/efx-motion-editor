@@ -3883,6 +3883,30 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(studio).toContain('beginRotoFrameEditImplRef.current(event);');
   });
 
+  it('quick 261217-lze: auto-color samples after the block gate and before the intent, never consuming the press', () => {
+    // [HEAD=0 EXPECT==1] the new prop declaration and the capture call.
+    expect(countOccurrences(studioView, 'onAutoColorSample?: (event: PointerEvent, stack: HTMLElement) => void;')).toBe(1);
+    expect(countOccurrences(studioView, 'props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);')).toBe(1);
+    const blockStart = studioView.indexOf('if (props.blockPaintPointerDown?.(event)) {');
+    const autoColorStart = studioView.indexOf('props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);');
+    const intentStart = studioView.indexOf('props.onInputIntent?.(event);');
+    expect(blockStart).toBeGreaterThan(-1);
+    expect(autoColorStart).toBeGreaterThan(blockStart);
+    expect(intentStart).toBeGreaterThan(autoColorStart);
+    // [HEAD=0 EXPECT==1] the Studio wiring literal.
+    expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
+    const handlerBlock = section(
+      studio,
+      'const handleAquarelleAutoColorSample = useCallback(',
+      'const handleToggleAquarellePicker = useCallback(',
+    );
+    expect(handlerBlock).toContain('if (!aquarelleAutoColorEnabled.peek()) return;');
+    // The handler never consumes the press: no preventDefault / stopPropagation / setPointerCapture.
+    expect(handlerBlock).not.toContain('preventDefault');
+    expect(handlerBlock).not.toContain('stopPropagation');
+    expect(handlerBlock).not.toContain('setPointerCapture');
+  });
+
   it('blocks a paint press on a generated in-between at the canvas-stack capture seam', () => {
     // v2.0.1 UAT: render-only frames must not auto-create a key/override from
     // a stroke; the explicit +Key gesture owns that promotion. The press is
