@@ -2913,7 +2913,11 @@ export function deleteAquarelleStrokeFromScript(mutationId: number): boolean {
  * purge on the Memory tab). Every non-Dry timeline event whose `playFrame`
  * equals `frame` leaves the timeline together with its registry entry,
  * projected entry, deletion marker and creation serial; the frame's serial
- * counter restarts. Dry is a sheet action with no frame anchor (D-15), so it
+ * counter is dropped only when no same-frame non-Dry event survives
+ * (66-08 WR-01) — surviving other-key strokes keep their serials and the
+ * next stroke continues above the surviving counter, never reusing or
+ * undercutting a survivor's serial (aquarelleStrokeSerial's never-reused
+ * contract). Dry is a sheet action with no frame anchor (D-15), so it
  * keeps its place — and the record clock is NOT reset, so later strokes keep
  * the tick cursor the session already reached.
  *
@@ -2952,7 +2956,13 @@ export function purgeAquarelleFrameScript(frame: number, keyId?: string): number
     removed += 1;
   }
   if (removed === 0) return 0;
-  aquarelleFrameSerialCounters.delete(frame);
+  // 66-08 WR-01: keep the frame serial counter while any same-frame non-Dry
+  // event survives (a key-scoped purge can keep another key's strokes), so
+  // survivors never renumber and the next stroke continues above them.
+  const hasSameFrameSurvivors = payloadTimeline.some(
+    (event) => !isAquarelleDryEvent(event) && event.playFrame === frame,
+  );
+  if (!hasSameFrameSurvivors) aquarelleFrameSerialCounters.delete(frame);
   bumpAquarelleStrokesRevision();
   return removed;
 }
