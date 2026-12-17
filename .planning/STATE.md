@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 66
 current_phase_name: Reference Placement & Paint Stamp
 status: executing
-stopped_at: Completed 66-06-PLAN.md
-last_updated: "2026-12-16T18:45:52.730Z"
-last_activity: 2026-12-16
+stopped_at: Completed 66-07-PLAN.md
+last_updated: "2026-12-17T10:18:58.916Z"
+last_activity: 2026-12-17
 last_activity_desc: Phase 66 execution started
-state_head: 5572fdb428c675b8ba664b7ab39ea58bb9382517
+state_head: 79800bf9fd733893e5e3583f4085fa6c5405901a
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 25
-  completed_plans: 23
+  completed_plans: 24
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
 
 ## Current Position
 
-Phase: 66 (Reference Placement & Paint Stamp) — READY TO EXECUTE
-Plan: 6 of 6
+Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
+Plan: 8 of 8
 Status: Ready to execute
-Last activity: 2026-12-16 — Phase 66 execution started
+Last activity: 2026-12-17 — Phase 66 execution started
 
 
 ## Performance Metrics
@@ -199,6 +199,7 @@ Last activity: 2026-12-16 — Phase 66 execution started
 | Phase 66 P03 | 9 | 3 tasks | 6 files |
 | Phase 66 P05 | 5 min | 2 tasks | 4 files |
 | Phase 66 P06 | 3 min | 2 tasks | 6 files |
+| Phase 66 P07 | 3 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -712,6 +713,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: REFERENCE_DECODE_REASON is a local exported constant in referencePaintPresentation.ts keeping the single ./rasterKeyPresentation import; the decode guard runs right after sourceMissing and outranks the cell/key/visibility/opacity/playback/ready/lock checks.
 - [Phase 66]: Studio computes referencePaintSourceVerdict once (null when referenceDialogLayerId is null), derives referencePaintSourceMissing and referencePaintReferenceDecoded from it via physicPaintStore.getDecodedImage(verdict.bytes), feeds referenceDecoded into the resolver and adds referencePaintReferenceDecoded to the referenceDialogPropsMemo deps.
 - [Phase 66]: PhysicsPaintPhotoReferenceDialog computes paintDisabled before confirmationOpen from paintAvailability ?? (!controller.hasSource || !onPaint); confirmationOpen requires !paintDisabled, the reset effect depends on paintDisabled and closes the latch, confirmPaint early-returns when disabled, and the Paint key confirm button renders disabled with no title.
+- [Phase 66]: 66-07: physicPaintStore latches failed decode tokens in _compositorDecodeFailed (checked after the frameLru hit and before the in-flight guard) and exposes pure-read getDecodedImageStatus returning 'ready' | 'pending' | 'failed'; reset() and registerReferenceSourceImage with new bytes clear the latch.
+- [Phase 66]: 66-07: ReferenceDecodeStatus and exported REFERENCE_DECODE_FAILED_REASON ('Reference image could not be decoded') live in referencePaintPresentation.ts keeping the single ./rasterKeyPresentation import; failed is ordered after sourceMissing and before pending/cell/hidden checks.
+- [Phase 66]: 66-07: PhysicsPaintStudio replaces the render-body getDecodedImage probe with a gated leaf useEffect (referenceDialogOpen.value && referencePaintVisibleInStudio, physicPaintVersion in deps) publishing { bytes, status } through a useSignal probe; referencePaintReferenceDecode is 'ready' off-gate, the probe status on matching bytes, else 'pending' and feeds the resolver input and dialog memo deps.
 
 ### Pending Todos
 
@@ -817,8 +821,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T18:07:41.975Z
-Stopped at: Completed 66-06-PLAN.md
+Last session: 2026-12-17T10:18:52.498Z
+Stopped at: Completed 66-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
