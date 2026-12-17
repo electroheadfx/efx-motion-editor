@@ -19,7 +19,7 @@ export interface ReferencePaintPresentation {
 export interface ReferencePaintAvailabilityInput {
   readonly hasSource: boolean;
   readonly sourceMissing: boolean;
-  readonly referenceDecoded: boolean;
+  readonly referenceDecodeStatus: ReferenceDecodeStatus;
   readonly cellKind: 'real-key' | 'generated-interpolation' | 'empty';
   readonly keyPixelsAvailable: boolean;
   readonly visibleInStudio: boolean;
@@ -29,9 +29,12 @@ export interface ReferencePaintAvailabilityInput {
   readonly mutationLocked: boolean;
 }
 
+export type ReferenceDecodeStatus = 'ready' | 'pending' | 'failed';
+
 export const NO_SOURCE_REASON = 'No source imported';
 export const SOURCE_MISSING_REASON = 'Source missing';
 export const REFERENCE_DECODE_REASON = 'Reference image is still decoding';
+export const REFERENCE_DECODE_FAILED_REASON = 'Reference image could not be decoded';
 export const NO_KEY_REASON = 'No key at this frame';
 export const INTERPOLATED_CELL_REASON = 'Interpolated cell — select a real key';
 export const KEY_IMAGE_UNAVAILABLE_REASON = 'Key image not loaded';
@@ -52,7 +55,8 @@ export function resolveReferencePaintPresentation(
 ): ReferencePaintPresentation {
   if (!input.hasSource) return disabledWith(NO_SOURCE_REASON);
   if (input.sourceMissing) return disabledWith(SOURCE_MISSING_REASON);
-  if (!input.referenceDecoded) return disabledWith(REFERENCE_DECODE_REASON);
+  if (input.referenceDecodeStatus === 'failed') return disabledWith(REFERENCE_DECODE_FAILED_REASON);
+  if (input.referenceDecodeStatus !== 'ready') return disabledWith(REFERENCE_DECODE_REASON);
   if (input.cellKind === 'empty') return disabledWith(NO_KEY_REASON);
   if (input.cellKind === 'generated-interpolation') return disabledWith(INTERPOLATED_CELL_REASON);
   if (!input.keyPixelsAvailable) return disabledWith(KEY_IMAGE_UNAVAILABLE_REASON);

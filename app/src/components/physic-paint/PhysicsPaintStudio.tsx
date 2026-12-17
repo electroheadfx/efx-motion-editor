@@ -82,7 +82,7 @@ import type { RailKeyScriptResult } from './roto/physicsPaintRotoRailKeyScripts'
 import type { RotoPaintScript } from './roto/physicsPaintRotoScriptClipboard';
 import { PhysicsPaintStudioView } from './view/PhysicsPaintStudioView';
 import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';
-import { resolveReferencePaintPresentation } from './view/referencePaintPresentation';
+import { resolveReferencePaintPresentation, type ReferenceDecodeStatus } from './view/referencePaintPresentation';
 import { composeStampPixels, keyPixelsToTransmittance, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';
 import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';
 import type { EfxPaintProgramMonitorMissingSummary } from './view/PhysicsPaintProgramMonitor';
@@ -13030,8 +13030,6 @@ export function PhysicsPaintStudio() {
     : physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame);
   const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
     && referencePaintSourceVerdict === null;
-  const referencePaintReferenceDecoded = referencePaintSourceVerdict !== null
-    && physicPaintStore.getDecodedImage(referencePaintSourceVerdict.bytes) !== null;
   const referencePaintRenderSource = referenceDialogLayerId !== null && currentFrameSelectionKind === 'real-key'
     ? physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)
     : null;
@@ -13039,6 +13037,34 @@ export function PhysicsPaintStudio() {
     && referencePaintRenderSource.renderedFrame.bytes !== undefined;
   const referencePaintVisibleInStudio = referenceDialogPhotoReference?.visibleInStudio ?? false;
   const referencePaintOpacityPercent = Math.round((referenceDialogPhotoReference?.opacity ?? 0) * 100);
+  // 66-07 (CR-01): decode readiness is a gated narrow leaf probe, never a
+  // render-body getDecodedImage call. The shared store decode bumps
+  // physicPaintVersion and latches a failed token terminally (66-07 store
+  // latch), so publishing through the probe signal cannot re-arm a decode
+  // loop; gate-off surfaces report 'ready' so HIDDEN_REASON still wins.
+  const referencePaintDecodeGate = referenceDialogOpen.value && referencePaintVisibleInStudio;
+  const referencePaintSourceBytes = referencePaintSourceVerdict?.bytes ?? null;
+  const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus }>({
+    bytes: null,
+    status: 'pending',
+  });
+  useEffect(() => {
+    if (!referencePaintDecodeGate || referencePaintSourceBytes === null) return;
+    physicPaintStore.getDecodedImage(referencePaintSourceBytes);
+    const status = physicPaintStore.getDecodedImageStatus(referencePaintSourceBytes);
+    const probe = referencePaintDecodeProbe.peek();
+    if (probe.bytes !== referencePaintSourceBytes || probe.status !== status) {
+      referencePaintDecodeProbe.value = { bytes: referencePaintSourceBytes, status };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the store version
+    // clock inside the dep array re-fires the probe when the decode settles
+    // (narrow leaf subscription, never the Studio root)
+  }, [referencePaintDecodeGate, referencePaintSourceBytes, physicPaintVersion.value]);
+  const referencePaintReferenceDecode: ReferenceDecodeStatus = !referencePaintDecodeGate
+    ? 'ready'
+    : referencePaintDecodeProbe.value.bytes === referencePaintSourceBytes
+      ? referencePaintDecodeProbe.value.status
+      : 'pending';
   const referencePaintMutationLocked = isPhysicalMutationLocked()
     || rotoScript.applying.peek()
     || rotoScript.mutationLocked.peek()
@@ -13046,7 +13072,7 @@ export function PhysicsPaintStudio() {
   const referencePaintAvailability = resolveReferencePaintPresentation({
     hasSource: referencePaintHasSource,
     sourceMissing: referencePaintSourceMissing,
-    referenceDecoded: referencePaintReferenceDecoded,
+    referenceDecodeStatus: referencePaintReferenceDecode,
     cellKind: currentFrameSelectionKind,
     keyPixelsAvailable: referencePaintKeyPixelsAvailable,
     visibleInStudio: referencePaintVisibleInStudio,
@@ -13071,7 +13097,7 @@ export function PhysicsPaintStudio() {
       currentFrameSelectionKind,
       referencePaintHasSource,
       referencePaintSourceMissing,
-      referencePaintReferenceDecoded,
+      referencePaintReferenceDecode,
       referencePaintKeyPixelsAvailable,
       referencePaintVisibleInStudio,
       referencePaintOpacityPercent,
