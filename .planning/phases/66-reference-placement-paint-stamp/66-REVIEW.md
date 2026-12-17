@@ -1,21 +1,27 @@
 ---
 phase: 66-reference-placement-paint-stamp
-reviewed: 2026-12-16T18:22:14Z
+reviewed: 2026-12-17T10:42:28Z
 depth: deep
-files_reviewed: 8
+files_reviewed: 14
 files_reviewed_list:
   - app/src/components/physic-paint/PhysicsPaintStudio.test.ts
   - app/src/components/physic-paint/PhysicsPaintStudio.tsx
+  - app/src/components/physic-paint/roto/physicsPaintReferenceStamp.test.ts
+  - app/src/components/physic-paint/roto/physicsPaintReferenceStampContract.test.ts
   - app/src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.test.ts
   - app/src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.tsx
-  - app/src/components/physic-paint/view/aquarelleRecordState.purge.test.ts
-  - app/src/components/physic-paint/view/aquarelleRecordState.ts
   - app/src/components/physic-paint/view/referencePaintPresentation.test.ts
   - app/src/components/physic-paint/view/referencePaintPresentation.ts
+  - app/src/stores/physicPaintStore.test.ts
+  - app/src/stores/physicPaintStore.ts
+  - app/src/components/physic-paint/view/aquarelleRecordState.purge.test.ts
+  - app/src/components/physic-paint/view/aquarelleRecordState.ts
+  - app/src/components/physic-paint/view/frameScriptOwnership.test.ts
+  - app/src/components/physic-paint/view/frameScriptOwnership.ts
 findings:
-  critical: 2
+  critical: 0
   warning: 2
-  info: 0
+  info: 2
   total: 4
   necessity: 0
 status: issues_found
@@ -23,131 +29,103 @@ status: issues_found
 
 # Phase 66: Code Review Report
 
-**Reviewed:** 2026-12-16T18:22:14Z
+**Reviewed:** 2026-12-17T10:42:28Z
 **Depth:** deep
-**Files Reviewed:** 8
+**Files Reviewed:** 14
 **Status:** issues_found
 
 ## Summary
 
-Deep adversarial review of the 8 Phase 66 files in the 66-05/66-06 gap-closure range (`diff_base eeee6fc12c0a7cd440085e05fb16b214de935dfd`): key-scoped `purgeAquarelleFrameScript`, semantic re-validation of the reference Paint handler, decode-readiness in the Paint availability matrix, and `paintDisabled` gating of the scripted-key confirmation. Call chains were traced into the store (`physicPaintStore.ts`, `frameLru.ts`, `webpFrameCodec.ts`), the snapshot controller (`studioScriptSnapshotController.ts`), script ownership (`frameScriptOwnership.ts`), and the decode effects (`PhysicsPaintReferenceGhostLayer.tsx`, `PhysicsPaintReferenceTransformHandles.tsx`).
+Deep adversarial review of the 14 Phase 66 files in the 66-07/66-08 gap-closure range (`diff_base 8bf8ed6f7543c6e21d436a54c30f0fd2a8b22211`; 13 files changed across the 66-07/66-08 commits, `physicsPaintReferenceStampContract.test.ts` unchanged in the range and still reviewed). Call chains were traced into the store (`physicPaintStore.ts`, `frameLru`, `webpFrameCodec`), the persistence coordinator (`useRotoFramePersistenceCoordinator.ts`), the live-pixel transactions and finalization queue (`rotoLivePixelCacheTransactions.ts`, `finalizationQueue.ts`), the aquarelle canvas layer (`AquarelleCanvasLayer.tsx`), the reference controller (`useRotoReferenceController.ts`), and the decode consumers (`previewRenderer.ts`, `exportRenderer.ts`, `projectStore.ts`).
 
-The prior review's 66-05/66-06 fixes verify into the source: `stillOnTrack`/`stillValid` semantic re-validation (CR-01), cross-track guards and key-scoped purge (CR-02), honest post-purge copy + post-commit durable-base deletes + snapshot persist (CR-03), flush-first key snapshot (CR-05), decode readiness in the resolver (WR-01), thrown-message preservation and phase-specific catch copy (WR-02), capsule reset (IN-01), non-null launch assertion (IN-02), and confirmation gating on `paintDisabled` with a behavioral test (IN-03). The pure resolver and its tests are correct.
+The prior review's four findings verify into the source: CR-01 (render-body decode loop) is fixed by the terminal `_compositorDecodeFailed` latch (`physicPaintStore.ts:644,1775,1791`), the pure-read `getDecodedImageStatus` (`:4227-4232`), the gated probe effect (`PhysicsPaintStudio.tsx:13056-13067`), and the distinct failed reason (`referencePaintPresentation.ts:37,58`); CR-02 (success arm never reloads) is fixed by the sheet reset (`PhysicsPaintStudio.tsx:11233`), the displayed/merge-base reload (`:11239-11246`), and the version bump, mirroring the Apply (`:2468-2481`) and lift (`:9099-9113`) precedents; WR-01 (serial counter + frame-only ownership) is fixed by the survivor check (`aquarelleRecordState.ts:2962-2966`) and the key-aware `hasAquarelleScriptForKey`/`resolveFrameScriptOwner` (`aquarelleRecordState.ts:3572-3583`, `frameScriptOwnership.ts:34-48`); WR-02 (unscripted post-encode ownership) is fixed by the post-encode re-check in both directions (`PhysicsPaintStudio.tsx:11152-11156`), with the subsumed pre-purge guard removed. The white-matte transmittance encoding (`keyPixelsToTransmittance`), the straight-alpha source-over compose, the removal of the scripted-key confirmation modal (hooks all precede the early return; Cmd/Ctrl+Enter gated on `!paintDisabled`), the probe's loop termination (guarded probe write, terminal latch, `physicPaintVersion` dep), the key-scoped purge (backwards splice, foreign-anchor skip), and the test pins (3/2/4 ownership predicate split, availability pins, memo deps) were checked against HEAD and are correct.
 
-Two critical defects remain in the reviewed files. The 66-06 availability wiring introduces a render-body decode probe in the Studio root that has no termination condition on decode failure and runs un-gated by dialog visibility (CR-01, new). The prior CR-04 — the success arm never reloads the displayed key base or the repaint merge base — is still present in the Paint success arm; the planning artifacts explicitly defer it to Phase 67 and 66-REVIEW-DISPOSITION still lists it open, so it is re-reported here as CR-02 (carry-over of prior CR-04). Warnings cover the key-scoped purge clearing the shared frame serial counter while other-key same-frame strokes survive (WR-01, new) and the unscripted handler branch missing the post-encode script-ownership re-check that the scripted branch has (WR-02, new).
+Two warnings remain. The terminal decode-failure latch has no recovery path for re-registered same bytes and is global to every `_compositorDecode` consumer, including the export readiness gate that stalls 30 s and then exports the frame blank. The capture flush-gate reorder opens the gate against the document's active track while the capture is keyed to the session track, so the documented session/active-track divergence still hits the 6000 ms quiescence stall the fix claims to eliminate. Two info items: the "narrow leaf subscription, never the Studio root" comment/test claim is inaccurate (the Studio root is already subscribed to `physicPaintVersion` and reads the probe in its body), and several key-context script gates still call frame-only `hasAquarelleScriptForFrame` while the canonical ownership predicate is key-aware.
 
-No `<structural_findings>` or `<external_reviewer_evidence>` payload was provided. The necessity rubric was read; no necessity findings (the prior impossible-state guard, IN-02, was removed as planned). Ruled out as non-findings: the dialog's hook order after moving the controller above the early return (all hooks precede the `if (!open || !layerId) return null`), the confirmation reset effect's dependency list (it already closes on `paintDisabled`, script, key, and `open` changes and the derived `confirmationOpen` hides synchronously), `currentFrame` vs `launch.startFrame` divergence (both derive from `launchContext.startFrame`, Studio 1371), and the resolver precedence order (matches its documented contract and tests).
+No `<structural_findings>` or `<external_reviewer_evidence>` payload was provided. The necessity rubric was read; no necessity findings (the prior impossible-state guard was removed as planned). Ruled out as non-findings: the transmittance math (`t = c·a + 255·(1−a)`, opaque alpha 255), the stamp tests' expected pixels, the success reload ordering (upsert → durable-base delete → `applyFrameModuleState` → sheet reset → reload → bump) and the loader message being overwritten by `setApplyMessage('')`, the dialog keyboard handler's `preventDefault`/`stopPropagation` and `paintDisabled` gate, the probe effect's termination on failure, the purge serial-counter bump after survivors, and test reliability (all source-count and order pins match HEAD).
 
 ## Narrative Findings (AI reviewer)
 
 All findings below are narrative findings from direct source review; no structural findings or external evidence were supplied.
 
-## Critical Issues
-
-### CR-01: Render-body decode readiness probe in the Studio root spins an unbounded decode/re-render loop on decode failure and decodes un-gated
-
-**File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:12999-13000` (memo dep `:13045`; subscription `:11767`; store `app/src/stores/physicPaintStore.ts:1756-1787`; test pin `app/src/components/physic-paint/PhysicsPaintStudio.test.ts:3095-3101`)
-**Issue:** 66-06 added a decode call to the Studio root render body:
-```ts
-const referencePaintReferenceDecoded = referencePaintSourceVerdict !== null
-  && physicPaintStore.getDecodedImage(referencePaintSourceVerdict.bytes) !== null;
-```
-`getDecodedImage` → `_compositorDecode` (`physicPaintStore.ts:1756-1787`) on an LRU miss starts an async decode and returns `null`; on failure the `catch` deliberately leaves the token uncached ("so a later query retries", `:1775-1778`) and the `finally` **always** runs `physicPaintVersion.value++` (`:1779-1783`). The Studio root is already subscribed to `physicPaintVersion` through the `canvasStackPropsMemo` dep array (`PhysicsPaintStudio.tsx:11767`, evaluated in the render body). Trace of a failed decode: render calls `getDecodedImage` → miss (token was uncached; the loading entry is deleted in `finally` before the bump) → new async decode starts → rejects → `physicPaintVersion.value++` → Studio re-renders → `getDecodedImage` misses again → decode again → reject → bump → render… There is no termination condition; each failed decode schedules another full Studio-root render plus another Rust decode attempt (and a `decode.fail` counter increment). This is the render-loop/decode-storm failure class the `efx-preact-reactivity` skill (rules 7 and 8) requires to be prevented with a written termination condition and gating; the codebase's own consumers (`PhysicsPaintReferenceGhostLayer.tsx:52-57`, `PhysicsPaintReferenceTransformHandles.tsx:240-280`) deliberately call `getDecodedImage` inside narrow leaf effects with the comment "narrow leaf subscription, never the Studio root".
-The probe is also un-gated: it runs for every Studio render whenever a source is registered, regardless of `referenceDialogOpen`, `visibleInStudio`, cell kind, or playing state — the availability block is computed unconditionally. `getReferenceSourceFrameVerdict` resolves every frame (source index clamped, `physicPaintStore.ts:2354-2362`), so merely scrubbing or re-rendering the Studio decodes the current frame's reference image even with the dialog closed and the reference hidden ("never decode for a surface that renders nothing"), competing with key frames for the shared 512 MB `frameLru` (any eviction re-arms a decode on the next render). The 66-06 SUMMARY claim "shared getDecodedImage cache (no per-render decode)" is inaccurate: this is a per-render probe that re-decodes on every miss (eviction included) and re-decodes forever on failure. On a permanent failure the availability matrix also has no failure input, so the button stays disabled with the false reason "Reference image is still decoding" (`referencePaintPresentation.ts:34, 55`). The source pin at `PhysicsPaintStudio.test.ts:3095-3096` codifies the anti-pattern verbatim and will need updating with the fix.
-**Fix:** Take the probe out of the Studio root render body, gate it on the surface that consumes it, and make failure terminal until the source changes:
-```ts
-// physicPaintStore.ts — latch failed tokens so a reactive probe cannot re-arm a retry loop
-const _compositorDecodeFailed = new Set<string>(); // keyed by buildFrameBytesToken(bytes)
-// in _compositorDecode catch: _compositorDecodeFailed.add(token); return null;
-// at the top of _compositorDecode: if (_compositorDecodeFailed.has(token)) return null;
-// clear the token's entry when registerReferenceSourceImage stores different bytes
-// (or expose `getDecodedImageStatus(bytes): 'ready' | 'pending' | 'failed'`)
-
-// PhysicsPaintStudio.tsx — derive readiness in a narrow leaf effect, not in render:
-// compute `referencePaintReferenceDecoded` inside an effect (or the dialog controller)
-// subscribed to physicPaintVersion, only while referenceDialogOpen.value
-// && referencePaintVisibleInStudio, reading getDecodedImage there (the
-// PhysicsPaintReferenceTransformHandles.tsx:260-280 pattern), publish the boolean
-// through a signal/state; feed it into the resolver and memo deps as today.
-// Add a failed reason ('Reference image could not be decoded') to the matrix so a
-// permanent failure is not labelled "still decoding".
-```
-Update the pins at `PhysicsPaintStudio.test.ts:3095-3101` to assert the gated/leaf placement and the failure latch, not the render-body expression.
-
-### CR-02: Successful Paint still never refreshes the displayed key base or the repaint merge base (carry-over of prior CR-04)
-
-**File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:11203-11211` (commit at `:11194`; compare Apply `:2464-2481`, lift `:9099-9113`; `reconcileCurrentFrame` `:3416-3468`)
-**Issue:** The success arm runs only `applyFrameModuleState(frame)`, clears the error capsule, and publishes "Painted to key":
-```ts
-if (scripted) {
-  aquarelleDurableBaseByKeyRef.current.delete(keyId);
-  aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
-}
-applyFrameModuleState(frame);
-setLastError(null);
-setApplyMessage('');
-setApplyStatus('idle');
-publishOperationResult('Painted to key');
-```
-It never reloads `cachedRotoReferenceUrl` (the `AquarelleCachedBaseLayer` display base from `canvasStack`) nor `cachedRotoRepaintBaseFrame` (the next live stroke's capture merge base), and never bumps `physicPaintVersion`. After a successful Paint the canvas keeps showing the pre-stamp key while the cache stores the stamped key; the next live stroke merges over the stale `cachedRotoRepaintBaseFrame` and its committed frame overwrites the stamp — the stamp disappears visually and then from the cache. The scripted branch's pre-commit reload (`:11151-11159`) restores the *pre-stamp* base and is never repeated after the commit. Apply (`:2464-2481`, "a cache-only publish never reaches the display … Force the same content-token reconcile") and lift (`:9099-9113`) both carry this reload for exactly this reason.
-Status note: this is the previous review's CR-04. The 66-05/66-06 changes do not touch it; `66-05-SUMMARY.md:241` states CR-04 "remains owned by Phase 67 as planned", and `66-VERIFICATION.md` records it deferred, yet the defect is still live in the reviewed file and `66-REVIEW-DISPOSITION.md` still lists it open — Paint remains shipping-broken until it lands.
-**Fix:** After the commit succeeds and the owner is refreshed, mirror Apply/lift using the committed `bytes` as `explicitBytes`:
-```ts
-applyFrameModuleState(frame);
-if (frame === (launchContextRef.current?.startFrame ?? -1)) {
-  const generation = Math.max(
-    rotoPreviewBaseContentToken(),
-    previewBasePort.getAppliedPreviewBaseContentToken() ?? 0,
-  );
-  loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes);
-  physicPaintVersion.value++;
-}
-publishOperationResult('Painted to key');
-```
-(`bytes` is in scope from `:11131`; mirror the lift's `explicitBytes` argument form at `:9104-9111`.) Add a source pin asserting the reload + version bump after the commit and a behavioral/live-UAT check that the stamp survives the next stroke.
-
 ## Warnings
 
-### WR-01: Key-scoped purge unconditionally clears the shared frame serial counter when other-key same-frame strokes survive, and leaves the frame script-owned
+### WR-01: Terminal decode-failure latch cannot recover for re-registered same bytes and poisons every `_compositorDecode` consumer
 
-**File:** `app/src/components/physic-paint/view/aquarelleRecordState.ts:2933-2958` (`aquarelleFrameSerialCounters.delete(frame)` at `:2955`; serial contract `:1793-1811`; usage `aquarelleStrokeSelection.ts:550`) — with handler `PhysicsPaintStudio.tsx:11050-11051, 11164-11170`
-**Issue:** The new key-scoped path explicitly keeps same-frame events anchored to another keyId (`:2940-2943`, codified by the new tests at `aquarelleRecordState.purge.test.ts:149-233`), but when `removed > 0` it unconditionally deletes the frame's serial counter:
+**File:** `app/src/stores/physicPaintStore.ts:762-770` (early return `:764`, previous-token delete `:767`; latch declaration `:644`; terminal check `:1775`; latch add `:1791`; status `:4227-4232`; reset guard `:4792`; reset clear `:4831`; test describe `app/src/stores/physicPaintStore.test.ts:3461-3530`; consumers `app/src/lib/previewRenderer.ts:279,740`; `app/src/lib/exportRenderer.ts:535,557-568,578-589`; sole reset caller `app/src/stores/projectStore.ts:1241`)
+
+**Issue:** `_compositorDecodeFailed` is a terminal per-token latch, but `registerReferenceSourceImage` only clears the *previous* bytes' token:
+
 ```ts
-if (removed === 0) return 0;
-aquarelleFrameSerialCounters.delete(frame);
+const existing = _referenceSourceImages.get(sourceRef);
+if (existing && buildFrameBytesToken(existing) === buildFrameBytesToken(bytes)) return;
+if (existing) _compositorDecodeFailed.delete(buildFrameBytesToken(existing));
 ```
-Surviving strokes keep their `aquarelleStrokeSerials` entries (only removed mutationIds are deleted at `:2949`), so the next stroke recorded on the frame restarts at serial 1. If a survivor holds serial 1 (e.g., key-b recorded first, key-a second, then key-a purged), the next stroke receives a duplicate serial 1; in the test's own ordering (key-a serial 1 removed, key-b serial 2 survives) the next stroke gets serial 1 below the survivor's badge 2. Both violate the documented contract at `:1793-1799` ("Per edit frame and never reused — a deleted stroke keeps its number, so the survivors never renumber").
-The ownership check is also frame-only: `resolveFrameScriptOwner` → `hasAquarelleScriptForFrame` (`frameScriptOwnership.ts`, `aquarelleRecordState.ts:3544-3551`) is true for any non-Dry same-frame event. With a surviving other-key event, the handler's `purgeAquarelleFrameScript(frame, keyId)` returns > 0, then `applyFrameModuleState(frame)` (`:11169`) still resolves a script owner and `persistAfterPurge()` (`:11170`) prunes the other-key stroke from the persisted snapshot while it remains live in session — and the confirmation copy "This key carries a script" was triggered by another key's strokes. If every same-frame event belongs to another keyId, the key-scoped purge returns 0 and the handler reports "The key's script changed — nothing changed." (`:11165`), which is false — the key has no script; the key-scoped filter simply removed nothing.
-Reachability caveat: normal Studio flows keep one live key per frame and restore prunes anchors to the live key (`pruneWatercolorEventsToLiveKeys`, `studioScriptSnapshotController.ts:357-399`, with a non-null `getLiveKeyIds` whenever the snapshot identity is bound, `PhysicsPaintStudio.tsx:1463-1468`), so multi-anchor same-frame events arise mainly via legacy/test construction or the no-identity restore path. Within that state, however, the function and its new tests' own contract are violated.
-**Fix:** Only drop the counter when no same-frame non-Dry strokes survive, and keep script ownership coherent:
-```ts
-if (removed === 0) return 0;
-const hasSameFrameSurvivors = payloadTimeline.some(
-  (event) => !isAquarelleDryEvent(event) && event.playFrame === frame,
-);
-if (!hasSameFrameSurvivors) aquarelleFrameSerialCounters.delete(frame);
-bumpAquarelleStrokesRevision();
-return removed;
-```
-Add a test recording key-b then key-a, purging key-a, and asserting the survivor's serial is untouched and the next stroke continues above it. Separately, make the handler's scripted/ownership decision key-aware (or treat same-frame events of another key as a distinct pre-condition instead of reusing the "script changed" copy) so the purge/prepare arms cannot disagree about whether the frame is scripted.
 
-### WR-02: Unscripted Paint never re-checks script ownership after the decode/encode awaits
+A same-bytes re-registration (re-import or re-hydrate of the same source bytes, or a new `sourceRef` whose bytes share the token) hits the early return at `:764` and never deletes the incoming token's latch; the `if (existing)` delete at `:767` only fires when the bytes differ. The only production clear of the Set is `_compositorDecodeFailed.clear()` inside `physicPaintStore.reset` (`:4831`), reached only from `projectStore.ts:1241` (project reset/close). So one transient decode failure — a Tauri `decodeWebpFrame` invoke rejection, a `createImageBitmap` rejection under memory pressure — is permanent for the session. Because the latch is keyed by content token and not by surface, it poisons every `_compositorDecode` consumer for those bytes:
 
-**File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:11050-11051, 11071-11075, 11113-11142, 11180-11194` (interactivity: `:2771`, `:11018`, recording `:9537`; scripted branch re-check `:11143`)
-**Issue:** `scripted` is snapshotted pre-flush (`:11051`) and re-checked once immediately after `flushAquarellePixels` (`:11071-11075`). The handler then awaits `decodeWebpFrame` (`:11113`), composes, awaits `encodeWebpFrame` (`:11131`), and branches on the stale `scripted` (`:11142`). The scripted branch re-checks ownership right before the purge (`:11143`), but the unscripted (`scripted === false`) branch has no ownership re-check anywhere between the encode and the commit (`:11180-11194`). The Studio stays interactive during Paint: the handler sets only `referencePaintInFlightRef` (re-entry guard, `:11018`), not the mutation lock, and `rotoInputDisabled` depends on `mutationLocked` (`:2771`). A stroke ended during the Rust IPC awaits records immediately via `recordAquarelleStrokeWhenEnabled` (`:9537`) and does not rotate `getRotoPhysicalContentRevision` (the raster revision, `physicPaintStore.ts:5625-5629`) until a capture commits, so `stillValid()` cannot see a recorded-but-not-yet-captured script. Result in that window: the stamp is committed onto a key that now carries a script — no "Paint over script?" confirmation, no purge, and a success message while the script and the stamped raster disagree. The window is narrow (one decode + one encode round-trip), but the asymmetry is structural: the scripted branch guards post-encode ownership, the scriptless branch does not.
-**Fix:** Re-evaluate ownership after the encode for both directions and compare against the pre-flush value:
+- `previewRenderer.isPhysicPaintFrameResolved` (`previewRenderer.ts:279`) and `getPhysicPaintImageSource` (`:740`) return null forever, so the key never draws a preview;
+- `exportRenderer`'s readiness gate (`exportRenderer.ts:535` `awaitPhysicPaintDecodes()`, `:578-589` re-checks): the failed token never resolves, the gate waits out the 30 s timeout (`:557-568`) and proceeds with the frame blank;
+- the Photo Reference dialog's Paint availability shows "Reference image could not be decoded" (`referencePaintPresentation.ts:37,58`) with no recovery path other than closing the project — even after the user re-selects/re-imports the same source, which is the action the message invites. Re-selection runs `handleConfirmReferencePicker` → `hydrateReferenceSourceImagesFromLibrary` (`PhysicsPaintStudio.tsx:12732`, `efxPaintStore.ts:2258`) → `registerReferenceSourceImage` with the same bytes token → early return, latch intact.
+
+The 66-07 test describe (`physicPaintStore.test.ts:3461-3530`) pins new-bytes clearing the previous token (`:3515-3529`), terminal latch (`:3477-3499`), and `reset()` clearing (`:3501-3513`), but not same-bytes recovery — the gap is uncovered.
+
+**Fix:** Clear the incoming token's latch on every registration (bounded: a real failure re-latches on the next attempt, and the guarded probe write prevents a render loop) and bump the version so the reactive probe re-probes:
+
 ```ts
-const currentScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;
-if (currentScripted !== scripted) {
-  reportFailure("The key's script changed — nothing changed.");
-  return;
+export function registerReferenceSourceImage(sourceRef: string, bytes: Uint8Array): void {
+  const token = buildFrameBytesToken(bytes);
+  const existing = _referenceSourceImages.get(sourceRef);
+  const existingToken = existing ? buildFrameBytesToken(existing) : null;
+  if (existingToken === token) {
+    if (_compositorDecodeFailed.delete(token)) physicPaintVersion.value++;
+    return;
+  }
+  if (existingToken !== null) _compositorDecodeFailed.delete(existingToken);
+  _compositorDecodeFailed.delete(token);
+  _referenceSourceImages.set(sourceRef, bytes);
+  physicPaintVersion.value++;
 }
-if (scripted) { ... }
 ```
-This subsumes the `:11143` re-check. Update the 66-05 source pins in `PhysicsPaintStudio.test.ts` that count and position the `"The key's script changed — nothing changed."` occurrences.
+
+If a failure should not be retried on every passive hydration, scope the latch to the registration generation (clear only for refs explicitly re-confirmed by the picker) or expose an explicit retry that evicts the token.
+
+### WR-02: Capture flush gate opens against the active track, not the capture's session track — residual 6 s stall on session/active track divergence
+
+**File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:10890-10911` (`flushLivePixels(appFrame)` `:10908`; comment claim `:10903-10907`), `:10665-10678` (capture `targetTrackId`), `:8719` (lift precedent passing explicit track); `app/src/components/physic-paint/hooks/useRotoFramePersistenceCoordinator.ts:844-856` (`trackId ?? getActiveTrackId`, `:850`), `:941-943` (`flushLivePixels(appFrame?: number, trackId?: string)`); `app/src/components/physic-paint/roto/rotoLivePixelCacheTransactions.ts:241-259` (`pending.get(key)` miss `:249-250`, `release()` in `finally` `:258`); `app/src/components/physic-paint/pilot/finalizationQueue.ts:115-138` (`waitForGate`), `:145-157` (`beginFlush`); `app/src/components/physic-paint/engine/AquarelleCanvasLayer.tsx:1181-1190` (`flushCapture` invoked without a track; keyed on `lastPlayFrameRef.current`)
+
+**Issue:** The 66-07 reorder calls `flushLivePixels(appFrame)` before awaiting the capture runs so `beginFlush()` opens the flush gate (`PhysicsPaintStudio.tsx:10899-10910`). But `flushLivePixels(appFrame)` passes no `trackId`, so `resolveFrameIdentityInput` resolves `trackId ?? getActiveTrackId(layerId)` (`useRotoFramePersistenceCoordinator.ts:850`) — the document's *active* track — while the capture enqueued by `flushCapture` (`AquarelleCanvasLayer.tsx:1190`, called with no `captureTrackId`) is keyed by `targetTrackId = explicitTrackId ?? sessionTrackId ?? documentTrackId` (`PhysicsPaintStudio.tsx:10665-10670`). The divergence is a documented reachable state: the capture path logs it as `session-track-mismatch` (`:10671-10678`) and the coordinator comment calls it "the session-vs-active divergence the capture path logs" (`:847-849`). When `aquarelleSessionTrackIdRef.current` differs from `studioActiveTrackId()` (a track switch the session never followed), flush resolves a different `keyId` than the capture enqueued: `flush(identity)` hits `pending.get(key) === undefined` and returns synchronously (`rotoLivePixelCacheTransactions.ts:249-250`), releasing the gate in `finally` (`:258`) before the queued turn wakes; the turn's `waitForGate` then sees `flushDepth === 0` (`finalizationQueue.ts:117`) and waits out the full 6000 ms quiescence window (`:132`). That is the exact pre-flush stall the comment at `PhysicsPaintStudio.tsx:10903-10907` claims is eliminated. A secondary mismatch is possible because the capture key uses `lastPlayFrameRef.current` (updated only in the rAF tick, `AquarelleCanvasLayer.tsx:1185,1390-1396`) while the flush uses the caller's `appFrame` (`launch.startFrame ?? -1` at `:11040`, `currentFrame` at `:4712`); if they differ the same miss path runs. This is not a regression versus the old unconditionally-stalling order, but the fix is incomplete for a documented reachable case and the comment overstates it.
+
+**Fix:** Pass the capture's track identity to the flush — `flushLivePixels` already accepts it (`useRotoFramePersistenceCoordinator.ts:941`; lift precedent `PhysicsPaintStudio.tsx:8719`):
+
+```ts
+// PhysicsPaintStudio.tsx — flushAquarellePixels
+const captureTrackId = aquarelleSessionTrackIdRef.current ?? studioActiveTrackId();
+await rotoPersistenceRef.current.flushLivePixels(appFrame, captureTrackId);
+```
+
+Prefer having `flushCapture` record the `(playFrame, trackId)` pair it actually enqueued and flushing with that exact identity, which also closes the frame-lag mismatch.
+
+## Info
+
+### IN-01: "Narrow leaf subscription, never the Studio root" comment and test title are inaccurate
+
+**File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:13056-13067` (comment `:13064-13066`), `:13070-13071` (probe read in root body), `:11806` (root already reads `physicPaintVersion.value`); test pin `app/src/components/physic-paint/PhysicsPaintStudio.test.ts:3203-3220`
+
+**Issue:** The effect comment says the `physicPaintVersion.value` dep is a "narrow leaf subscription, never the Studio root" and the test at `PhysicsPaintStudio.test.ts:3203` is titled "gates decode readiness behind a narrow leaf effect and never probes `getDecodedImage` in the render body". Both claims are only half true: the component is the Studio root, it already reads `physicPaintVersion.value` in its render body at `:11806` (so every decode settle/fail bump re-renders the root regardless), and `referencePaintDecodeProbe.value` is read in the root render body at `:13070-13071` (so the probe write also re-renders the root). The effect *is* gated (`referencePaintDecodeGate`), the probe write is guarded, and the latch terminates retries, so this is not a functional bug — but the comments and test title encode a false invariant and would mislead a future reviewer into believing the root is insulated from the version clock.
+
+**Fix:** Correct the comment and test title to state what is actually true ("gated decode effect; probe published through a guarded signal; failure latched terminally by the store"), or move the probe subscription into a memoized child component that renders the dialog's paint reason so the leaf claim becomes real and the root avoids the probe-triggered re-render.
+
+### IN-02: Frame-only `hasAquarelleScriptForFrame` remains at key-context gates alongside the key-aware ownership predicate
+
+**File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:2074`, `:2136`, `:4029`, `:4973`, `:8470`, `:10503`, `:11312` (`resolveFrameScriptOwner` used at `:2087,2612,10933,11056,11076,11152`)
+
+**Issue:** 66-08 made ownership key-aware through `resolveFrameScriptOwner(frame, cell)` / `hasAquarelleScriptForKey` and explicitly left `hasAquarelleScriptForFrame` unchanged (66-08 SUMMARY). Several gates that already hold a key or contract context still call the frame-only predicate: `watercolorMoveAvailable` (`:2074`, has `cell.appFrame` and `resolveStudioScriptCell`), the rail `rasterRailTarget.hasScript` (`:2136`, iterates `entry.keyId` at `:11312` too), `hasRecordedStrokes` (`:4029`, closes over a record with `appFrame`), the reveal-tail `ownsRecordedStrokes` (`:4973`), the lift `resolveScriptBase` lookup (`:8470`, has `record.appFrame`), and the durable-base `script-already-present` guard (`:10503`, `target.keyId` in scope). On the multi-key same-frame anchor legacy state (two keys anchored on one frame — the case the 66-08 tests construct at `frameScriptOwnership.test.ts:126-132`), these frame-only checks report a script for the wrong key, disagreeing with the handler's key-aware pre/post checks. The state is pruned on restore/remap (`aquarelleRecordState.ts:3347-3352`), so reachability is limited to runtime-created multi-key anchors, which is why this is Info rather than a warning.
+
+**Fix:** Route the key-context gates through `resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame))` (or pass `keyId` to `hasAquarelleScriptForKey` where the key is already in hand — `:11312` `entry.keyId`, `:10503` `target.keyId`, `:8470` the record's key) so every gate agrees with the canonical key-bound predicate.
 
 ---
 
-_Reviewed: 2026-12-16T18:22:14Z_
+_Reviewed: 2026-12-17T10:42:28Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
