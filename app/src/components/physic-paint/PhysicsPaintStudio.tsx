@@ -110,8 +110,10 @@ import {
   disarmAquarellePicker,
   isAquarellePickerArmed,
   sampleAquarelleStackColor,
+  sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { createPhotoPickSampler } from './view/aquarellePhotoPick';
 import { isSoloArmed } from './view/physicsPaintSoloArm';
@@ -272,6 +274,7 @@ import {
   hasAquarelleScriptForFrame,
   purgeAllAquarelleKeyScripts,
   purgeAquarelleFrameScript,
+  pushAquarelleLivePigment,
   recordAquarelleStroke,
   recordAquarelleStrokeWhenEnabled,
   registerAquarelleBrushDefaultsColorSink,
@@ -2818,17 +2821,10 @@ export function PhysicsPaintStudio() {
     // quick 261121-mtu: the ONE tool-pick seam (same as the rail and the row).
     selectAquarellePaintTool(tool);
   }, []);
-  // 261030-cnq: the ONE pick seam — sample the visible stack and write BOTH
-  // color surfaces with the same normalized hex (the right-panel color law).
-  // Returns true whenever the picker owns the press: an empty sample must
-  // still never paint (the capture-phase consumption in the view).
-  const handleAquarelleColorPick = useCallback((event: PointerEvent, stack: HTMLElement): boolean => {
-    // The picker is inert while Move/Edit is armed — Select owns Alt (the
-    // Alt+click stroke-delete law).
-    if (!isAquarellePickerArmed() && !event.altKey) return false;
-    if (event.button !== 0) return false;
-    if (aquarelleSelectMode.peek()) return false;
-    if (isPlaying) return false;
+  // Quick 261217-lze: the shared pick plumbing — the live engine export, the
+  // store's beneath composite and the photo sampler — extracted so the 1×1
+  // picker and the Auto-color grid sampler read the same source stack.
+  const buildAquarellePickSource = useCallback(() => {
     let paintCanvas: HTMLCanvasElement | null = null;
     try {
       paintCanvas = aquarelleEnginePortRef.current?.exportCanvas('transparent', false) ?? null;
@@ -2867,6 +2863,20 @@ export function PhysicsPaintStudio() {
       beneathCanvas = null;
       photoSampler = null;
     }
+    return { paintCanvas, beneathCanvas, photoSampler };
+  }, [currentFrame]);
+  // 261030-cnq: the ONE pick seam — sample the visible stack and write BOTH
+  // color surfaces with the same normalized hex (the right-panel color law).
+  // Returns true whenever the picker owns the press: an empty sample must
+  // still never paint (the capture-phase consumption in the view).
+  const handleAquarelleColorPick = useCallback((event: PointerEvent, stack: HTMLElement): boolean => {
+    // The picker is inert while Move/Edit is armed — Select owns Alt (the
+    // Alt+click stroke-delete law).
+    if (!isAquarellePickerArmed() && !event.altKey) return false;
+    if (event.button !== 0) return false;
+    if (aquarelleSelectMode.peek()) return false;
+    if (isPlaying) return false;
+    const { paintCanvas, beneathCanvas, photoSampler } = buildAquarellePickSource();
     const hex = sampleAquarelleStackColor({
       stack,
       clientX: event.clientX,
@@ -2880,7 +2890,34 @@ export function PhysicsPaintStudio() {
       paintStore.setForeground(hex);
     }
     return true;
-  }, [handleActiveColorChanged, isPlaying, currentFrame]);
+  }, [buildAquarellePickSource, handleActiveColorChanged, isPlaying]);
+  // Quick 261217-lze: Auto-color — sample the visible composite over a 2/4/16
+  // CSS-px grid at the press and paint the whole stroke in it. Never consumes
+  // the press (returns void); OFF is the first statement so the default path is
+  // byte-identical to today (no DOM read, no exportCanvas, no color write).
+  const handleAquarelleAutoColorSample = useCallback((event: PointerEvent, stack: HTMLElement): void => {
+    if (!aquarelleAutoColorEnabled.peek()) return;
+    if (event.button !== 0) return;
+    if (aquarelleSelectMode.peek()) return;
+    if (isPlaying) return;
+    if (aquarelleActiveTool.peek() === 'lift' || (event.pointerType === 'pen' && (event.buttons & 32) === 32)) return;
+    if (vectorPathSession.vectorPenActive.peek() || vectorPathSession.pathEditMutationId.peek() !== null) return;
+    const { paintCanvas, beneathCanvas, photoSampler } = buildAquarellePickSource();
+    const hex = sampleAquarelleStackColorGrid({
+      stack,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      gridPx: aquarelleAutoColorGridPx.peek(),
+      paintCanvas,
+      beneathCanvas,
+      photoSampler,
+    });
+    if (hex !== null) {
+      handleActiveColorChanged(hex);
+      paintStore.setForeground(hex);
+      pushAquarelleLivePigment(hex);
+    }
+  }, [buildAquarellePickSource, handleActiveColorChanged, isPlaying]);
   // 261030-cnq: the `I` shortcut and the rail Picker button drive the SAME
   // latch; both leave Move/Edit first (Select owns Alt).
   const handleToggleAquarellePicker = useCallback(() => {
@@ -11803,7 +11840,7 @@ export function PhysicsPaintStudio() {
   // through the memo closure below (it changes per scrub).
   const railMotionPathForCanvas = rotoTimelineActions.railMotionPath.value;
   const railMotionPathCursorForCanvas = rotoTimelineActions.railMotionPathCursor.value;
-  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
+  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
     // 48-05 (D-05): the program monitor config — concrete values only. The
     // monitor subscribes to the store version clocks in its OWN effect; this
     // memo re-resolves on document changes (efxPaintVersion.value) so a
@@ -11897,6 +11934,7 @@ export function PhysicsPaintStudio() {
       onInputIntent: beginRotoFrameEdit,
       blockPaintPointerDown: blockGeneratedFramePaintPointerDown,
       onColorPick: handleAquarelleColorPick,
+      onAutoColorSample: handleAquarelleAutoColorSample,
       onionOverlay,
       canvasKey,
       mount: canvasMount,

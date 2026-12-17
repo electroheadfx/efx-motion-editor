@@ -26,12 +26,22 @@ import {
   disarmAquarellePicker,
   isAquarellePickerArmed,
   rgbaToHex,
+  sampleAquarelleStackColorGrid,
   setAquarellePickerAltHeld,
   setAquarellePickerLatched,
   toggleAquarellePickerLatched,
   transmittancePixelToPigment,
   type PickRgba,
 } from './aquarelleColorPicker';
+import {
+  AUTO_COLOR_GRID_PX_DEFAULT,
+  AUTO_COLOR_GRID_PX_VALUES,
+  aquarelleAutoColorEnabled,
+  aquarelleAutoColorGridPx,
+  normalizeAutoColorGridPx,
+  setAquarelleAutoColorEnabled,
+  setAquarelleAutoColorGridPx,
+} from './aquarelleAutoColor';
 import { photoPixelAt } from './aquarellePhotoPick';
 import {
   enterPathEdit,
@@ -57,8 +67,14 @@ function countRuns(read: () => unknown): { runs: () => number; dispose: () => vo
   return { runs: () => runs, dispose };
 }
 
+function countOccurrences(source: string, needle: string): number {
+  return source.split(needle).length - 1;
+}
+
 beforeEach(() => {
   disarmAquarellePicker();
+  aquarelleAutoColorEnabled.value = false;
+  aquarelleAutoColorGridPx.value = AUTO_COLOR_GRID_PX_DEFAULT;
 });
 
 describe('compositeRgbaOver — straight-alpha source-over', () => {
@@ -521,5 +537,222 @@ describe('wiring pins — UAT round 2/3 (visor, photo sampling, slider hit area)
     // rule, which left the input as an 80px stub and made the thumb undraggable.
     expect(css).toContain('input[type="range"].physics-paint-photo-reference-slider-input');
     expect(css).not.toContain('\n.physics-paint-photo-reference-slider-input {');
+  });
+});
+
+// Quick 261217-lze — Auto-color: a 2×2 / 4×4 / 16×16 CSS-px grid centred on
+// the press point, per-cell bottom→top composite (the pipette's law), then an
+// alpha-weighted (premultiplied) mean across the cells.
+describe('sampleAquarelleStackColorGrid — 2/4/16 CSS-px grid around the pointer', () => {
+  function makeFakeCanvas(
+    width: number,
+    height: number,
+    pixelAt: (x: number, y: number) => [number, number, number, number],
+  ): HTMLCanvasElement {
+    return {
+      width,
+      height,
+      getContext: () => ({
+        getImageData(x: number, y: number, w: number, h: number) {
+          const data = new Uint8ClampedArray(w * h * 4);
+          for (let j = 0; j < h; j += 1) {
+            for (let i = 0; i < w; i += 1) {
+              const [r, g, b, a] = pixelAt(x + i, y + j);
+              const offset = (j * w + i) * 4;
+              data[offset] = r;
+              data[offset + 1] = g;
+              data[offset + 2] = b;
+              data[offset + 3] = a;
+            }
+          }
+          return { data };
+        },
+      }),
+    } as unknown as HTMLCanvasElement;
+  }
+
+  function makeStack(): HTMLElement {
+    return {
+      querySelector: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    } as unknown as HTMLElement;
+  }
+
+  // 100×100 transmittance sheet: x < 40 red pigment, x >= 40 blue pigment.
+  const boundaryPaint = () =>
+    makeFakeCanvas(100, 100, (x) => (x < 40 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+
+  it('two-colour boundary: 2 px and 4 px read blue, 16 px averages to #60009f', () => {
+    const paintCanvas = boundaryPaint();
+    const stack = makeStack();
+    expect(sampleAquarelleStackColorGrid({ stack, clientX: 42, clientY: 50, gridPx: 2, paintCanvas })).toBe('#0000ff');
+    expect(sampleAquarelleStackColorGrid({ stack, clientX: 42, clientY: 50, gridPx: 4, paintCanvas })).toBe('#0000ff');
+    expect(sampleAquarelleStackColorGrid({ stack, clientX: 42, clientY: 50, gridPx: 16, paintCanvas })).toBe('#60009f');
+  });
+
+  it('premultiplied mean: transparent cells do not darken the average', () => {
+    // 8 opaque white cells + 8 transparent cells → avgA 0.5, channels stay 255.
+    // A per-channel average would give #808080.
+    const beneathCanvas = makeFakeCanvas(100, 100, (x) =>
+      x < 50 ? [255, 255, 255, 255] : [0, 0, 0, 0],
+    );
+    const hex = sampleAquarelleStackColorGrid({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      gridPx: 4,
+      paintCanvas: null,
+      beneathCanvas,
+    });
+    expect(hex).toBe('#ffffff');
+  });
+
+  it('an empty sample returns null, never #000000', () => {
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        paintCanvas: null,
+      }),
+    ).toBeNull();
+  });
+
+  it('a photo layer wins outright and a malformed photo hex is ignored', () => {
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        paintCanvas: null,
+        photoSampler: () => '#123456',
+      }),
+    ).toBe('#123456');
+    // A malformed photo hex falls through to the composite (no layers → null).
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        paintCanvas: null,
+        photoSampler: () => '#12',
+      }),
+    ).toBeNull();
+  });
+
+  it('cells outside the canvas are skipped (counted as transparent)', () => {
+    const paintCanvas = makeFakeCanvas(100, 100, () => [255, 0, 0, 255]);
+    // 10×10 of 256 cells fall inside → avgA 0.39 ≥ PICK_MIN_ALPHA.
+    expect(
+      sampleAquarelleStackColorGrid({ stack: makeStack(), clientX: 2, clientY: 2, gridPx: 16, paintCanvas }),
+    ).toBe('#ff0000');
+  });
+
+  it('the grid is centred on the pointer (not corner-anchored)', () => {
+    // A corner-anchored 16 px grid would read x 42..57 (all blue) → '#0000ff';
+    // the centred grid reaches 6 red columns 34..39.
+    const paintCanvas = boundaryPaint();
+    expect(
+      sampleAquarelleStackColorGrid({ stack: makeStack(), clientX: 42, clientY: 50, gridPx: 16, paintCanvas }),
+    ).toBe('#60009f');
+  });
+});
+
+describe('aquarelleAutoColor — defaults, normalization, compare-then-write', () => {
+  afterEach(() => {
+    aquarelleAutoColorEnabled.value = false;
+    aquarelleAutoColorGridPx.value = AUTO_COLOR_GRID_PX_DEFAULT;
+  });
+
+  it('defaults to OFF with a 4 px grid', () => {
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorGridPx.peek()).toBe(AUTO_COLOR_GRID_PX_DEFAULT);
+    expect(AUTO_COLOR_GRID_PX_DEFAULT).toBe(4);
+    expect([...AUTO_COLOR_GRID_PX_VALUES]).toEqual([2, 4, 16]);
+  });
+
+  it('normalizeAutoColorGridPx keeps 2/4/16 and clamps everything else to 4', () => {
+    expect(normalizeAutoColorGridPx(2)).toBe(2);
+    expect(normalizeAutoColorGridPx(4)).toBe(4);
+    expect(normalizeAutoColorGridPx(16)).toBe(16);
+    expect(normalizeAutoColorGridPx(undefined)).toBe(4);
+    expect(normalizeAutoColorGridPx(3)).toBe(4);
+    expect(normalizeAutoColorGridPx(99)).toBe(4);
+    expect(normalizeAutoColorGridPx(NaN)).toBe(4);
+  });
+
+  it('setAquarelleAutoColorEnabled is compare-then-write', () => {
+    const runs = countRuns(() => aquarelleAutoColorEnabled.value);
+    try {
+      setAquarelleAutoColorEnabled(true);
+      setAquarelleAutoColorEnabled(true);
+      expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+      expect(runs.runs()).toBe(2);
+      setAquarelleAutoColorEnabled(false);
+      expect(runs.runs()).toBe(3);
+    } finally {
+      runs.dispose();
+    }
+  });
+
+  it('setAquarelleAutoColorGridPx is compare-then-write', () => {
+    const runs = countRuns(() => aquarelleAutoColorGridPx.value);
+    try {
+      setAquarelleAutoColorGridPx(4);
+      expect(runs.runs()).toBe(1);
+      setAquarelleAutoColorGridPx(16);
+      expect(runs.runs()).toBe(2);
+      setAquarelleAutoColorGridPx(16);
+      expect(runs.runs()).toBe(2);
+      expect(aquarelleAutoColorGridPx.peek()).toBe(16);
+    } finally {
+      runs.dispose();
+    }
+  });
+});
+
+// Quick 261217-lze — wiring pins (readFileSync literals, repo style).
+describe('wiring pins — auto-color (quick 261217-lze)', () => {
+  it('the Studio view declares and calls onAutoColorSample between the block gate and the intent', () => {
+    const view = readFileSync(resolve(__dirname, './PhysicsPaintStudioView.tsx'), 'utf8');
+    expect(view).toContain('onAutoColorSample?: (event: PointerEvent, stack: HTMLElement) => void;');
+    expect(view).toContain('props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);');
+    const blockStart = view.indexOf('if (props.blockPaintPointerDown?.(event)) {');
+    const autoColorStart = view.indexOf('props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);');
+    const intentStart = view.indexOf('props.onInputIntent?.(event);');
+    expect(blockStart).toBeGreaterThan(-1);
+    expect(autoColorStart).toBeGreaterThan(blockStart);
+    expect(intentStart).toBeGreaterThan(autoColorStart);
+  });
+
+  it('the Studio wires the handler and the synchronous live-pigment push', () => {
+    const studio = readFileSync(resolve(__dirname, '../PhysicsPaintStudio.tsx'), 'utf8');
+    expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
+    expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(1);
+    expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(1);
+    expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
+  });
+
+  it('aquarelleRecordState exposes the live-pigment sink', () => {
+    const record = readFileSync(resolve(__dirname, './aquarelleRecordState.ts'), 'utf8');
+    expect(countOccurrences(record, 'registerAquarelleLivePigmentSink(')).toBe(1);
+    expect(countOccurrences(record, 'pushAquarelleLivePigment(')).toBe(1);
+  });
+
+  it('AquarelleCanvasLayer registers the sink that sets the engine pigment synchronously', () => {
+    const layer = readFileSync(resolve(__dirname, '../engine/AquarelleCanvasLayer.tsx'), 'utf8');
+    expect(countOccurrences(layer, 'registerAquarelleLivePigmentSink(')).toBe(1);
+    expect(countOccurrences(layer, 'engine.setPigment(pigmentFromHex(hex))')).toBe(1);
+  });
+
+  it('RightPanelColorTab renders the Auto-color toggle', () => {
+    const tab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
+    expect(tab).toContain('Auto-color');
+    expect(tab).toContain('physics-paint-onion-toggle-row');
+    expect(tab).toContain('aquarelleAutoColorEnabled.value');
+    expect(tab).toContain('setAquarelleAutoColorEnabled(');
   });
 });

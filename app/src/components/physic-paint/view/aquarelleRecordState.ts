@@ -515,6 +515,28 @@ export function registerAquarelleBrushDefaultsColorSink(
 }
 
 /**
+ * quick 261217-lze — the ONE synchronous live-pigment door for Auto-color.
+ * The press handler samples the canvas and pushes the hex here BEFORE the
+ * engine's own pointerdown completes, so the first dab reads the sampled
+ * pigment with no rAF-order race. Mirrors the sink idiom above: last
+ * registration wins, and unregister clears only if still the registered sink.
+ */
+export type AquarelleLivePigmentSink = (hex: string) => void;
+
+let livePigmentSink: AquarelleLivePigmentSink | null = null;
+
+export function registerAquarelleLivePigmentSink(sink: AquarelleLivePigmentSink): () => void {
+  livePigmentSink = sink;
+  return () => {
+    if (livePigmentSink === sink) livePigmentSink = null;
+  };
+}
+
+export function pushAquarelleLivePigment(hex: string): void {
+  livePigmentSink?.(hex);
+}
+
+/**
  * quick 261122-gys — the session family memory, studio-only, NEVER persisted.
  * `aquarelleLastTipByGroup` remembers the last preset picked in each medium
  * group; `aquarelleLastBrushFamilyTipId` remembers the Brush family's last

@@ -14,6 +14,7 @@ import {
   saveHiddenPaletteColors,
   saveRecentColors,
 } from '../../../lib/paintPreferences';
+import { aquarelleAutoColorEnabled, setAquarelleAutoColorEnabled } from './aquarelleAutoColor';
 
 const DEFAULT_PALETTE = ['#103c65', '#2d5be3', '#4caf70', '#f59e0b', '#ff6633', '#ff6666', '#f8fafc', '#111827'];
 
@@ -370,6 +371,16 @@ export function RightPanelColorTab(props: {
           </div>
         ))}
       </div>
+
+      <label class="physics-paint-onion-toggle-row">
+        <input
+          type="checkbox"
+          checked={aquarelleAutoColorEnabled.value}
+          disabled={props.disabled}
+          onChange={(event) => setAquarelleAutoColorEnabled((event.target as HTMLInputElement).checked)}
+        />
+        <span>Auto-color</span>
+      </label>
     </>
   );
 }

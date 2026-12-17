@@ -283,3 +283,177 @@ export function sampleAquarelleStackColor(input: {
   const composed = compositePickLayers(layers);
   return composed.a < PICK_MIN_ALPHA ? null : rgbaToHex(composed);
 }
+
+// ============================================================
+//  Quick 261217-lze — Auto-color grid sampling.
+//
+//  Same sampling law as the 1×1 pick above, applied to a 2×2 / 4×4 / 16×16
+//  CSS-px grid centred on the press point: per cell, the visible composite
+//  bottom→top (photo wins outright), then an alpha-weighted (premultiplied)
+//  mean across the N² cells so a transparent cell never darkens the average.
+// ============================================================
+
+interface GridCell {
+  u: number;
+  v: number;
+  inBounds: boolean;
+}
+
+/** Row-major N×N cells, each centred on its screen-px square around the point. */
+function gridCells(
+  rect: { left: number; top: number; width: number; height: number },
+  clientX: number,
+  clientY: number,
+  n: number,
+): GridCell[] {
+  const cells: GridCell[] = [];
+  for (let j = 0; j < n; j += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const cx = clientX - n / 2 + i + 0.5;
+      const cy = clientY - n / 2 + j + 0.5;
+      const u = (cx - rect.left) / rect.width;
+      const v = (cy - rect.top) / rect.height;
+      cells.push({ u, v, inBounds: u >= 0 && u <= 1 && v >= 0 && v <= 1 });
+    }
+  }
+  return cells;
+}
+
+/** Strict `#rrggbb` parse — anything malformed is ignored (threat T-261217-lze-02). */
+function hexToPickRgba(hex: string): PickRgba | null {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!match) return null;
+  const value = match[1];
+  return {
+    r: parseInt(value.slice(0, 2), 16),
+    g: parseInt(value.slice(2, 4), 16),
+    b: parseInt(value.slice(4, 6), 16),
+    a: 1,
+  };
+}
+
+/**
+ * Read the N² grid cells from one canvas with ONE bounding-box `getImageData`
+ * call (threat T-261217-lze-04). Any missing context or throw yields an
+ * all-null list — swallowed, never logged (threat T-261217-lze-01).
+ */
+function readCanvasGridAtUvs(
+  canvas: HTMLCanvasElement | null,
+  cells: ReadonlyArray<GridCell>,
+  transmittance: boolean,
+): Array<PickRgba | null> {
+  const result: Array<PickRgba | null> = cells.map(() => null);
+  if (!canvas) return result;
+  const { width, height } = canvas;
+  if (!(width > 0) || !(height > 0)) return result;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const coords: Array<{ px: number; py: number } | null> = cells.map((cell) => {
+    if (!cell.inBounds) return null;
+    const px = Math.min(width - 1, Math.max(0, Math.floor(cell.u * width)));
+    const py = Math.min(height - 1, Math.max(0, Math.floor(cell.v * height)));
+    if (px < x0) x0 = px;
+    if (px > x1) x1 = px;
+    if (py < y0) y0 = py;
+    if (py > y1) y1 = py;
+    return { px, py };
+  });
+  if (x1 < x0 || y1 < y0) return result;
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return result;
+    const bw = x1 - x0 + 1;
+    const bh = y1 - y0 + 1;
+    const data = context.getImageData(x0, y0, bw, bh).data;
+    for (let index = 0; index < cells.length; index += 1) {
+      const coord = coords[index];
+      if (!coord) continue;
+      const offset = ((coord.py - y0) * bw + (coord.px - x0)) * 4;
+      const r = data[offset] ?? 0;
+      const g = data[offset + 1] ?? 0;
+      const b = data[offset + 2] ?? 0;
+      result[index] = transmittance
+        ? transmittancePixelToPigment(r, g, b)
+        : { r, g, b, a: (data[offset + 3] ?? 0) / 255 };
+    }
+  } catch {
+    return cells.map(() => null);
+  }
+  return result;
+}
+
+/**
+ * Sample the visible composite over a CSS-px grid centred on the pointer and
+ * return the alpha-weighted mean as normalized `#rrggbb`, or null when nothing
+ * visible sits there (an empty sample keeps the current colour — never black).
+ */
+export function sampleAquarelleStackColorGrid(input: {
+  stack: HTMLElement;
+  clientX: number;
+  clientY: number;
+  gridPx: number;
+  paintCanvas: HTMLCanvasElement | null;
+  beneathCanvas?: HTMLCanvasElement | null;
+  photoSampler?: ((u: number, v: number) => string | null) | null;
+}): string | null {
+  const shell = input.stack.querySelector<HTMLElement>('.demo-canvas-shell') ?? input.stack;
+  const rect = shell.getBoundingClientRect();
+  if (!(rect.width > 0) || !(rect.height > 0)) return null;
+  const n = Number.isFinite(input.gridPx) ? Math.max(1, Math.floor(input.gridPx)) : 1;
+  const cells = gridCells(rect, input.clientX, input.clientY, n);
+  const photoCells: Array<PickRgba | null> = cells.map((cell) => {
+    if (!cell.inBounds) return null;
+    const hex = input.photoSampler?.(cell.u, cell.v) ?? null;
+    return hex === null ? null : hexToPickRgba(hex);
+  });
+  const query = (selector: string) => input.stack.querySelector<HTMLCanvasElement>(selector);
+  // Same bottom→top layer order as `sampleAquarelleStackColor`.
+  const beneathLayers = input.beneathCanvas
+    ? [readCanvasGridAtUvs(input.beneathCanvas, cells, false)]
+    : [
+        readCanvasGridAtUvs(query('.physics-paint-fond-layer canvas'), cells, false),
+        readCanvasGridAtUvs(
+          query('.physics-paint-program-monitor:not(.physics-paint-program-monitor-above) canvas'),
+          cells,
+          false,
+        ),
+        readCanvasGridAtUvs(query('.physics-paint-program-monitor-above canvas'), cells, false),
+      ];
+  const cachedBase = readCanvasGridAtUvs(
+    query('.demo-canvas-shell .aquarelle-cached-base'),
+    cells,
+    false,
+  );
+  const paint = readCanvasGridAtUvs(input.paintCanvas, cells, true);
+  const ghost = readCanvasGridAtUvs(
+    query('.physics-paint-reference-ghost canvas'),
+    cells,
+    false,
+  );
+  let sumA = 0;
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = cells[index];
+    // Out-of-bounds cells contribute 0 to sumA but stay in the N² denominator.
+    if (!cell.inBounds) continue;
+    const composed =
+      photoCells[index] ??
+      compositePickLayers([
+        ...beneathLayers.map((layer) => layer[index]),
+        cachedBase[index],
+        paint[index],
+        ghost[index],
+      ]);
+    sumA += composed.a;
+    sumR += composed.r * composed.a;
+    sumG += composed.g * composed.a;
+    sumB += composed.b * composed.a;
+  }
+  const avgA = sumA / (n * n);
+  if (!(sumA > 0) || avgA < PICK_MIN_ALPHA) return null;
+  return rgbaToHex({ r: sumR / sumA, g: sumG / sumA, b: sumB / sumA, a: avgA });
+}

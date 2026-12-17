@@ -69,6 +69,7 @@ import {
   clearAquarelleStrokeClone,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
+  registerAquarelleLivePigmentSink,
   snapshotAquarelleRecord,
 } from '../view/aquarelleRecordState';
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
@@ -943,6 +944,10 @@ export function AquarelleCanvasLayer(props: {
 
     applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current);
     engine.setPigment(pigmentFromHex(colorRef.current));
+    // quick 261217-lze: Auto-color pushes the sampled hex synchronously at the
+    // press (before the engine's pointerdown completes) so the first dab reads
+    // the sampled pigment — never a stale one from a flipped rAF order.
+    const unregisterLivePigmentSink = registerAquarelleLivePigmentSink((hex) => engine.setPigment(pigmentFromHex(hex)));
     // F3: deposit grain follows the Studio paper (R2.3) — never the vendor
     // default. 261027 UAT round 9: the STRENGTH is half of that law; the bake
     // applies it, so the live sheet must too or a re-bake changes the wash.
@@ -1453,6 +1458,8 @@ export function AquarelleCanvasLayer(props: {
     raf = requestAnimationFrame(tick);
 
     cleanupRef.current = () => {
+      // AUTO-COLOR (261217-lze): drop the live-pigment sink with the engine.
+      unregisterLivePigmentSink();
       // Unregister the flush seam: the engine is about to die, and a stale
       // closure accessing it would fail the save/close flush.
       onFlushCaptureReadyRef.current?.(null);

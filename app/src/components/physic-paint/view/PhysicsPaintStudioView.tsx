@@ -95,6 +95,12 @@ interface PhysicsPaintCanvasStackViewProps {
    */
   onColorPick?: (event: PointerEvent, stack: HTMLElement) => boolean;
   /**
+   * Quick 261217-lze: Auto-color. Samples the canvas color under the press at
+   * the capture phase (before the engine's own pointerdown) — NON-consuming:
+   * the press still paints. Returns void; never preventDefault/stopPropagation.
+   */
+  onAutoColorSample?: (event: PointerEvent, stack: HTMLElement) => void;
+  /**
    * Phase 48-05 (D-05): the program monitor config. Present when the Studio
    * has a launch layer. The monitor is mounted BELOW the engine canvas (the
    * engine supplies the active track's live pixels; the monitor draws the
@@ -293,6 +299,9 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
           event.stopPropagation();
           return;
         }
+        // Quick 261217-lze: Auto-color samples here — AFTER the block gate and
+        // BEFORE the intent, never consuming the press (the stroke still paints).
+        props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);
         props.onInputIntent?.(event);
       }}>
       {/* 48-06 (UAT-C): the paper fond lives on its OWN layer beneath the
