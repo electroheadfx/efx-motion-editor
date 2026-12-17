@@ -11145,6 +11145,15 @@ export function PhysicsPaintStudio() {
         reportFailure('The current key changed — nothing changed.');
         return;
       }
+      // 66-08 (WR-02): re-evaluate script ownership after the decode/encode
+      // awaits in BOTH directions — an unscripted key that became scripted
+      // must not stamp over its script, and a scripted key whose script
+      // vanished must not purge.
+      const postEncodeScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;
+      if (postEncodeScripted !== scripted) {
+        reportFailure("The key's script changed — nothing changed.");
+        return;
+      }
       const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };
       // 66-03 (D-08, D-09, D-15) + 66-05 (CR-02, CR-03): a scripted key follows
       // the rasterOneKeyCore ordering — retained-raster check, live preview
@@ -11152,10 +11161,6 @@ export function PhysicsPaintStudio() {
       // every failing arm after it never claims nothing changed, and the
       // durable-base markers are deleted only after the commit succeeds.
       if (scripted) {
-        if (resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) === null) {
-          reportFailure("The key's script changed — nothing changed.");
-          return;
-        }
         if (findCachedRotoDisplayFrameRef.current(frame) === null) {
           reportFailure("The key's painted pixels are not available — nothing changed.");
           return;
