@@ -1544,8 +1544,8 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
   };
 }
 
-/** 261022: Apply progress denominator — stroke events only, Dry excluded. */
-function countAquarelleStrokeEvents(events: readonly AquarellePayloadEvent[]): number {
+/** 261022: Apply progress denominator — stroke events only, Dry and photo excluded. */
+export function countAquarelleStrokeEvents(events: readonly AquarellePayloadEvent[]): number {
   let count = 0;
   for (const event of events) {
     if (!isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event)) count += 1;
@@ -1558,7 +1558,7 @@ function cloneStroke(stroke: Readonly<PaintStroke>): PaintStroke {
 }
 
 /** A copy the script may freeze without touching the live payload timeline. */
-function cloneAquarelleEventForScript(
+export function cloneAquarelleEventForScript(
   event: AquarellePayloadEvent,
 ): AquarellePayloadEvent {
   if (isAquarelleDryEvent(event)) return { ...event };
@@ -1584,7 +1584,7 @@ function cloneAquarelleEventForScript(
  * the live one, so every duplicate id collapses to its last occurrence (Dry
  * events keep their exact timeline position).
  */
-function frameCaptureEvents(playFrame: number): AquarellePayloadEvent[] {
+export function frameCaptureEvents(playFrame: number): AquarellePayloadEvent[] {
   const timeline = getAquarelleEventsForFrame(playFrame);
   const latestById = new Map<number, number>();
   timeline.forEach((event, index) => {

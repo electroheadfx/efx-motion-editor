@@ -38,8 +38,8 @@ import type { EngineAdapter, StudioStroke } from '@efxlab/efx-paint-host';
 // runtime module is still imported lazily inside createDefaultAquarelleAdapter.
 import type { LightSettings, SheetSnapshot, SolidTuning } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
-import { isAquarelleDryEvent, toStudioStroke, type AquarellePayloadEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
-import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
+import { isAquarelleDryEvent, toStudioStroke, type AquarelleDryEvent, type AquarellePayloadEvent, type AquarellePhotoEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
+import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarellePhotoEvents, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
 import {
   createAquarelleBake as defaultCreateAquarelleBake,
   type AquarelleBake,
@@ -4511,20 +4511,63 @@ async function createDefaultAquarelleAdapter(
 }
 
 /**
+ * quick 261217-s2u: the ONE fallback merge for a script without persisted
+ * aquarelleEvents — three streams ascending by recordedOrder (strokes, Dry
+ * sheet actions and photo placements). On an equal recordedOrder the order is
+ * stroke, then Dry, then photo (recordedOrder is the shared ordering key).
+ * Within-stream order is preserved; empty streams are allowed; never throws.
+ */
+export function mergeAquarelleEventsByRecordedOrder(
+  strokes: readonly StudioStroke<AquarelleStrokePayload>[],
+  drys: readonly AquarelleDryEvent[],
+  photos: readonly AquarellePhotoEvent[],
+): AquarellePayloadEvent[] {
+  const merged: AquarellePayloadEvent[] = [];
+  let strokeIndex = 0;
+  let dryIndex = 0;
+  let photoIndex = 0;
+  while (strokeIndex < strokes.length || dryIndex < drys.length || photoIndex < photos.length) {
+    const strokeOrder = strokeIndex < strokes.length
+      ? strokes[strokeIndex]!.recordedOrder
+      : Number.POSITIVE_INFINITY;
+    const dryOrder = dryIndex < drys.length
+      ? drys[dryIndex]!.recordedOrder
+      : Number.POSITIVE_INFINITY;
+    const photoOrder = photoIndex < photos.length
+      ? photos[photoIndex]!.recordedOrder
+      : Number.POSITIVE_INFINITY;
+    // Tie priority: stroke → dry → photo.
+    if (strokeOrder <= dryOrder && strokeOrder <= photoOrder) {
+      merged.push(strokes[strokeIndex]!);
+      strokeIndex += 1;
+    } else if (dryOrder <= photoOrder) {
+      merged.push(drys[dryIndex]!);
+      dryIndex += 1;
+    } else {
+      merged.push(photos[photoIndex]!);
+      photoIndex += 1;
+    }
+  }
+  return merged;
+}
+
+/**
  * Project a Roto script's recorded strokes onto the 56-06 payload union.
  * Engine-1 field names never leak into P — this is the engine-2 projection
- * seam (toStudioStroke field-mapping law). Dry events ride the same union
- * (D-16): they interleave with the strokes in recordedOrder so replay
- * re-applies each one between the strokes around it (AQUA-06).
+ * seam (toStudioStroke field-mapping law). Dry events and photo placements
+ * ride the same union (D-16, quick 261217-s2u): they interleave with the
+ * strokes in recordedOrder so replay re-applies each one between the strokes
+ * around it (AQUA-06).
  */
 function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEvent[] {
   // 261018-odm: persisted-first. A reloaded watercolor snapshot carries the
-  // complete recorded-order timeline (strokes + Dry already interleaved) —
-  // return it as-is so bake.bake has zero dependency on the in-memory map.
+  // complete recorded-order timeline (strokes + Dry + photos already
+  // interleaved) — return it as-is so bake.bake has zero dependency on the
+  // in-memory map.
   if (script.aquarelleEvents && script.aquarelleEvents.length > 0) {
     return [...script.aquarelleEvents];
   }
-  const events: AquarellePayloadEvent[] = [];
+  const events: StudioStroke<AquarelleStrokePayload>[] = [];
   const project = (stroke: RotoPaintScript['brushes'][number]['primary']): StudioStroke<AquarelleStrokePayload> => {
     const storedStroke = stroke.mutationId !== undefined
       ? getRecordedAquarelleStroke(stroke.mutationId)
@@ -4598,35 +4641,16 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       if (!isDeleted(continuation)) events.push(project(continuation));
     }
   }
-  // D-15/D-16: Dry fires in recorded order between stroke turns. Both
-  // members carry recordedOrder (the shared ordering key), so a stable
-  // merge on it places each Dry exactly where the user pressed it.
-  const drys = getRecordedAquarelleDryEvents();
-  if (drys.length === 0) return events;
-  const merged: AquarellePayloadEvent[] = [];
-  let strokeIndex = 0;
-  let dryIndex = 0;
-  while (strokeIndex < events.length && dryIndex < drys.length) {
-    const strokeOrder = events[strokeIndex]!.recordedOrder;
-    // Stroke first on a tie — a Dry pressed in the same ms as a stroke
-    // landed after it (recordedOrder is the shared ordering key).
-    if (drys[dryIndex]!.recordedOrder < strokeOrder) {
-      merged.push(drys[dryIndex]!);
-      dryIndex += 1;
-    } else {
-      merged.push(events[strokeIndex]!);
-      strokeIndex += 1;
-    }
-  }
-  while (strokeIndex < events.length) {
-    merged.push(events[strokeIndex]!);
-    strokeIndex += 1;
-  }
-  while (dryIndex < drys.length) {
-    merged.push(drys[dryIndex]!);
-    dryIndex += 1;
-  }
-  return merged;
+  // D-15/D-16, quick 261217-s2u: Dry sheet actions and photo placements fire
+  // in recorded order between stroke turns. All three carry recordedOrder
+  // (the shared ordering key), so the one three-stream merge places each
+  // Dry and each photo exactly where the user pressed it (tie: stroke, then
+  // Dry, then photo).
+  return mergeAquarelleEventsByRecordedOrder(
+    events,
+    getRecordedAquarelleDryEvents(),
+    getRecordedAquarellePhotoEvents(),
+  );
 }
 
 function parseCount(value: string, capacity: number): { count: number | null; error: string | null } {

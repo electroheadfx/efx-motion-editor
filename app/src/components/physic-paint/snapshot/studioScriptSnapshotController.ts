@@ -79,7 +79,7 @@
 // ============================================================
 
 import { signal } from '@preact/signals';
-import { isAquarelleDryEvent, isAquarellePhotoEvent, type AquarellePayloadEvent } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, isAquarellePhotoEvent, type AquarellePayloadEvent, type AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import {
   StudioScriptSnapshotCodecError,
   decodeStudioScriptSnapshot,
@@ -385,6 +385,13 @@ export function pruneWatercolorEventsToLiveKeys(
       seeded.push(event);
       continue;
     }
+    if (isAquarellePhotoEvent(event)) {
+      // quick 261217-s2u: a photo placement belongs to the live key at its
+      // frame — kept only when its keyId matches that key, never anchored in
+      // the stroke key-anchor list (photo identity is its own photoId).
+      if (liveKeyIds.get(event.playFrame) === event.keyId) seeded.push(event);
+      continue;
+    }
     if (typeof event.playFrame !== 'number') continue;
     const mutationId = eventMutationId(event);
     if (mutationId === undefined) continue;
@@ -445,11 +452,33 @@ export function mergeStudioScriptSnapshotContent(
       const id = eventMutationId(event);
       if (id !== undefined) sessionStrokesById.set(id, event);
     }
+    const sessionPhotosById = new Map<number, AquarellePhotoEvent>();
+    for (const event of sessionEvents) {
+      if (isAquarellePhotoEvent(event)) sessionPhotosById.set(event.photoId, event);
+    }
     const retainedStrokeIds = new Set<number>();
+    const retainedPhotoIds = new Set<number>();
     const retainedDryRefs = new Set<AquarellePayloadEvent>();
     for (const event of retained.watercolorEvents) {
       if (isAquarelleDryEvent(event)) {
         retainedDryRefs.add(event);
+        watercolorEvents.push(event);
+        continue;
+      }
+      if (isAquarellePhotoEvent(event)) {
+        // quick 261217-s2u: photos are keyed by photoId. A session photo with
+        // the same photoId wins (one entry in the output). A retained photo
+        // absent from the session survives on a dead / reassigned key; when
+        // its keyId equals the live key at its playFrame the user deleted it
+        // in the session — the file must lose it too.
+        retainedPhotoIds.add(event.photoId);
+        const sessionPhoto = sessionPhotosById.get(event.photoId);
+        if (sessionPhoto) {
+          watercolorEvents.push(sessionPhoto);
+          continue;
+        }
+        const liveKeyId = liveKeyIds?.get(event.playFrame);
+        if (liveKeyId !== undefined && liveKeyId === event.keyId) continue;
         watercolorEvents.push(event);
         continue;
       }
@@ -479,6 +508,10 @@ export function mergeStudioScriptSnapshotContent(
     for (const event of sessionEvents) {
       if (isAquarelleDryEvent(event)) {
         if (!retainedDryRefs.has(event)) watercolorEvents.push(event);
+        continue;
+      }
+      if (isAquarellePhotoEvent(event)) {
+        if (!retainedPhotoIds.has(event.photoId)) watercolorEvents.push(event);
         continue;
       }
       const id = eventMutationId(event);
