@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: v2.2.1
-current_phase: 66
-current_phase_name: Reference Placement & Paint Stamp
-status: verifying
-stopped_at: Completed quick task 261217-h8y — pickup over the committed key cache; UAT APPROVED (artist) 2026-12-17
-last_updated: "2026-12-17T13:52:03.000Z"
+current_phase: 67
+current_phase_name: Projection Commit Integrity
+status: planning
+stopped_at: Phase 66 complete, ready to plan Phase 67
+last_updated: "2026-12-17T14:43:12.532Z"
 last_activity: 2026-12-17
-last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-17 (quick 261217-h8y): pickup over the committed key cache — a stroke over a reference-stamped key picks up the image colours (GPU base-coefficient pass at setUnderlay, always-wet union base carrier/gather/snapshot, display law unchanged, exports stroke-only); commit 271c68f0b. Previous: Phase 66 execution started"
-state_head: 1f18d801366e652c7cb819db1b683dfbf39a995b
+last_activity_desc: Phase 66 complete, transitioned to Phase 67
+state_head: 2da0680a2c10caeafacadeb4d58e461933e159a9
 progress:
   total_phases: 4
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 25
   completed_plans: 25
+  percent: 50
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -21,17 +22,17 @@ milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-16 after Phase 65 completed)
+See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 
 **Core value:** Users can import key photographs, arrange them into timed sequences with FX layers, preview in real-time, and export as PNG image sequences — the complete stop-motion-to-cinema pipeline must work end-to-end.
-**Current focus:** Phase 66 — Reference Placement & Paint Stamp
+**Current focus:** Phase 67 — Projection Commit Integrity
 
 ## Current Position
 
-Phase: 66 (Reference Placement & Paint Stamp) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-17 - Studio UAT APPROVED (artist): pickup over the committed key cache — a stroke over a reference-stamped key picks up the image colours (quick 261217-h8y)
+Phase: 67 — Projection Commit Integrity
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-17 — Phase 66 complete, transitioned to Phase 67
 
 
 ## Performance Metrics
@@ -55,6 +56,7 @@ Last activity: 2026-12-17 - Studio UAT APPROVED (artist): pickup over the commit
 | 63 | 17 | - | - |
 | 64 | 31 | - | - |
 | 65 | 17 | - | - |
+| 66 | 8 | - | - |
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -742,6 +744,7 @@ None yet.
 - [Phase 64] The 17 committed probe baselines are expected-red by design: 64-31 added five alpha-law report fields and the re-capture authority (64-36) is deferred. Same-session gates and scenario invariants are green (neutral-256, white-over-blue 1080/100, cover-lift, cover-advect, cover-textured, red-over-blue-50). Do not lower a bar or hand-edit a baseline to make them green.
 - [Phase 64] Deferred, not gaps: the Play-Script dialog bake renders with the engine default light (64-07) and IN-06's dead seed path remains to be retired. Review IN-01 (lazy coverage export) and IN-02 (unreachable guard) remain open infos.
 - [v2.2.1] Roadmap created 2026-12-14: Phases 65-68 map PROJ-01..13 (spec `SPECS/v2.2.1/image-projection-decals.md`; §5 design questions stay open for discuss). Phase 65's Megascans conversion must honour each map's JSON colorSpace and the OpenGL green-up normal (decode `2c − 1`, masked by opacity); Phase 66's stamp must share one transform mapping with the ghost (preview = render) and stay off the brush path; Phase 67 must recover the durable base before every script mutation; Phase 68's relief must mix the decal height with `uPaper.g` and be byte-identical at depth 0. The v2.3.0 Studio API/MCP placeholder was renumbered to Phase 69 in all four places.
+- [Phase 66] Four review findings remain open advisory from the 66-07/66-08 re-review (`66-REVIEW-DISPOSITION.md`): WR-01 the terminal decode-failure latch cannot recover for re-registered same bytes; WR-02 the capture flush gate opens against the active track, not the capture's session track (residual 6 s stall on divergence); IN-01 an inaccurate comment/test title; IN-02 frame-only `hasAquarelleScriptForFrame` remains at key-context gates. Non-blocking — UAT 7/7 and verification passed.
 
 ## Deferred Items
 
@@ -827,12 +830,12 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-17T10:26:56.451Z
-Stopped at: Completed 66-08-PLAN.md
+Last session: 2026-12-17T14:44:29.000Z
+Stopped at: Phase 66 complete, ready to plan Phase 67
 Resume file: None
 
 ## Operator Next Steps
 
 
-- Phase 65 (Reference Source Import & Megascans Decal Conversion) complete — next: /gsd-discuss-phase 66 → /gsd-plan-phase 66 (v2.2.1: Reference Placement & Paint Stamp)
-- Then Phase 67 (Projection Commit Integrity), Phase 68 (Decal Relief & Paper Grain); v2.3.0 Studio API/MCP is Phase 69
+- Phase 66 (Reference Placement & Paint Stamp) complete — next: /gsd-discuss-phase 67 → /gsd-plan-phase 67 (v2.2.1: Projection Commit Integrity)
+- Then Phase 68 (Decal Relief & Paper Grain); v2.3.0 Studio API/MCP is Phase 69

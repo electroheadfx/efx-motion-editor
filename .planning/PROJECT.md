@@ -201,6 +201,11 @@ Users can import key photographs, arrange them into timed sequences with FX laye
 - ✓ Brush responses carry a compile-time `group`; the library renders one section per group in fixed order and picking a response applies the group's medium in exactly one write only when the group changes; 15 existing responses classified and 8 new ones shipped — v2.2.0 Phase 64 (MED-26..31)
 - ✓ Kubelka-Munk scattering `S` rides the existing `inkB.a`/`fixedB.a` channels with `Body` deriving it — broadband composite, `S = 0` bit-identical (`SCATTER_EPSILON = 1e-3`), white-gouache retired; replay determinism and export parity hold under the named darkness-only alpha law (`visible alpha = 1 − min(RGB)`) — v2.2.0 Phase 64 (MED-32..38)
 - ✓ Acrylic bristle deposit (Spike 002): deterministic per-bristle reservoirs and a 5-nearest gather, Body-modulated cover, `Feather`/`pickup`/`refill` globals, a document-sized last-touch `R32F` pair driving wet pickup, and a pinned paper seed; every non-bristle response stays byte-identical — v2.2.0 Phase 64 (extension 64-21..64-24)
+- ✓ Placement: the source is placed with the existing reference tools — move, resize, rotate (handles), transparency (overlay opacity) — and the ghost matches the stamped result, preview = render pinned in normalized target-space coordinates — v2.2.1 Phase 66 (PROJ-03)
+- ✓ Paint: the Photo Reference modal's Paint button stamps the placed image into the current track's current key image, honoring the transform, the overlay opacity and the image alpha; the target is always the current real key of the active track, disabled with a visible native title when unavailable — v2.2.1 Phase 66 (PROJ-04, PROJ-06)
+- ✓ Repeat: after a Paint the placement stays usable — move it and Paint again, or pick another image; projections accumulate on the same key — v2.2.1 Phase 66 (PROJ-05)
+- ✓ Composite law: source-over at the key's resolution — `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched; same source bytes + transform + opacity ⇒ identical pixels — v2.2.1 Phase 66 (PROJ-07)
+- ✓ No brush path: the image is never a brush tip or stroke tool — no engine dab/deposit, no tip changes, no RGBA tip management — v2.2.1 Phase 66 (PROJ-12)
 
 ### Active
 
@@ -410,6 +415,12 @@ Known technical debt:
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
+| Reference Paint is a pure raster composite — `composeStampPixels` (source-over, straight alpha) + `renderReferenceStampPixels` at opacity 1, one opacity multiply — no brush/tip/engine path | The stamp is a key-image edit, not a stroke: PROJ-07 composite law and PROJ-12 no-brush-path | ✓ Good — UAT 7/7 approved 2026-12-17 |
+| Ghost and stamp share ONE placement helper (`resolveReferenceDrawPlacement` + `drawReferencePlacement`); parity pinned in normalized target-space coordinates | T-66-09: an independent mapping or sampler in the ghost would drift from the stamp and break preview = render | ✓ Good — source-string pin rejects hand-rolled translate/rotate/scale/drawImage in the ghost |
+| Reference Paint availability is one ordered matrix (`resolveReferencePaintPresentation`: source → asset → cell kind → key bytes → hidden → opacity → playback → engine readiness → mutation lock); native disabled attribute + locked title only, no standing warning line | One reason authority keeps dialog and handler aligned; T-66-04/T-66-05 | ✓ Good — UAT rows 4–5 approved |
+| Studio Paint handler snapshots the canonical content revision before the async decode and CAS-checks keyId + revision after encode; stale aborts "The key's script changed — nothing changed." | Async awaits let the key change between validation and commit (T-66-10/T-66-12); identity staleness must fail closed | ✓ Good — UAT row 2 approved |
+| Scripted-key Paint stamps immediately with no confirmation modal; the key's script is silently purged (D-09 superseded, key-scoped — sibling keys' anchors and serials survive, durable-base markers deleted only after a true commit) | Key-scoped purge keeps sibling keys honest; the confirmation modal was superseded | ✓ Good — UAT row 6 approved |
+| Reference decode failure is latched per bytes token so one failed decode never re-kicks a decode/re-render loop; "Reference image could not be decoded" reason | The render-body decode probe spun an unbounded decode/re-render loop on failure (review CR-01) | ✓ Good — UAT row 4 approved |
 | Decal outputs = lossy WebP q80 (D-09 lossless superseded) | User decision 2026-12-16 (Phase 65): 4K maps ~16–24 MB → ~1–2 MB, encode ~25 s → ~1 s; alpha plane losslessly compressed (alpha_compression = 1, CR-11 fix); determinism kept | ✓ Good — Phase 65 UAT approved |
 | Preact over React | 3KB bundle, fastest rendering, Signals built-in | ✓ Good — reactive stores clean, zero perf issues |
 | Tailwind v4 + Custom over UI library | No heavy overhead (~500KB saved), full control over editor UI | ✓ Good — dark theme with 28+ CSS variables |
@@ -558,4 +569,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 after Phase 65 completed (17/17 plans); milestone v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) in progress — driven by `SPECS/v2.2.1/image-projection-decals.md` (PROJ-01..13). Previous: v2.2.0 closed 2026-12-14 (2 phases, 48 executed plans, 55/55 requirements satisfied, audit verdict `tech_debt` with zero blocking gaps).*
+*Last updated: 2026-12-17 after Phase 66 completed (8/8 plans); milestone v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH) in progress — driven by `SPECS/v2.2.1/image-projection-decals.md` (PROJ-01..13). Previous: v2.2.0 closed 2026-12-14 (2 phases, 48 executed plans, 55/55 requirements satisfied, audit verdict `tech_debt` with zero blocking gaps).*
