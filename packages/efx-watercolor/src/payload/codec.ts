@@ -1,8 +1,9 @@
 // ============================================================
 //  codec.ts — aquarelle script payload codec (AQUA-05 / AQUA-06).
 //
-//  One codec for the one payload union (D-16): strokes AND Dry
-//  events. serialize/parse are total and fail-closed (null on
+//  One codec for the one payload union (D-16): strokes, Dry and
+//  Photo placement events (quick 261217-s2u). serialize/parse are
+//  total and fail-closed (null on
 //  any malformed input, null on unknown schemaVersion — never
 //  throw). Order is preserved exactly (no sort, no dedupe).
 //
@@ -25,6 +26,11 @@ import {
   type AquarelleDryEvent,
   type AquarellePayloadEvent,
 } from './dryEvent'
+import {
+  clonePhotoEvent,
+  isAquarellePhotoEvent,
+  type AquarellePhotoEvent,
+} from './photoEvent'
 import {
   AQUARELLE_TOOLS,
   DIFFUSION_CAP,
@@ -210,9 +216,19 @@ function cloneDryForWire(dry: AquarelleDryEvent): AquarelleDryEvent {
   return { kind: 'dry', tick: dry.tick, recordedOrder: dry.recordedOrder }
 }
 
+function isPhotoEventShape(value: unknown): value is AquarellePhotoEvent {
+  // quick 261217-s2u (D-01): the photo arm runs the same total field
+  // validation as the guard — no pts, no brush fields, finite transform.
+  return isAquarellePhotoEvent(value)
+}
+
+function clonePhotoForWire(photo: AquarellePhotoEvent): AquarellePhotoEvent {
+  return clonePhotoEvent(photo)
+}
+
 /**
  * Serialize one payload event to the wire form (schemaVersion
- * stamped). Accepts strokes and Dry events. Clamps
+ * stamped). Accepts strokes, Dry and Photo placement events. Clamps
  * `diffusionFrames` / `cuisson` to DIFFUSION_CAP (D-19). Total:
  * throws only on a non-event input (caller bug).
  */
@@ -221,6 +237,12 @@ export function serialize(event: AquarellePayloadEvent): AquarelleWireEvent {
     return {
       schemaVersion: AQUARELLE_SCHEMA_VERSION,
       event: cloneDryForWire(event),
+    }
+  }
+  if (isAquarellePhotoEvent(event)) {
+    return {
+      schemaVersion: AQUARELLE_SCHEMA_VERSION,
+      event: clonePhotoForWire(event),
     }
   }
   if (!isStrokeShape(event)) {
@@ -243,6 +265,7 @@ export function parse(raw: unknown): AquarellePayloadEvent | null {
   if (raw['schemaVersion'] !== AQUARELLE_SCHEMA_VERSION) return null
   const event = raw['event']
   if (isDryEventShape(event)) return cloneDryForWire(event)
+  if (isPhotoEventShape(event)) return clonePhotoForWire(event)
   if (isStrokeShape(event)) return cloneStrokeForWire(event)
   return null
 }

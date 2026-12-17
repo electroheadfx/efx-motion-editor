@@ -29,6 +29,7 @@ import {
   type AquarellePoint,
   type AquarelleStroke,
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
 } from '@efxlab/efx-watercolor/payload';
 import {
   aquarelleStrokesRevision,
@@ -101,11 +102,11 @@ const COLOURLESS_ANCHORS: readonly AquarelleAnchor[] = [
 /** The mixed path as `toStudioStroke` projects it once every colour is gone. */
 const MIXED_PROJECTION: readonly AquarelleAnchor[] = COLOURLESS_ANCHORS;
 
-type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' }>;
+type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' } | { kind: 'photo' }>;
 
 function entryIndexOf(events: readonly AquarellePayloadEvent[], mutationId: number): number {
   return events.findIndex(
-    (event) => !isAquarelleDryEvent(event) && event.engine.mutationId === mutationId,
+    (event) => !isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event) && event.engine.mutationId === mutationId,
   );
 }
 

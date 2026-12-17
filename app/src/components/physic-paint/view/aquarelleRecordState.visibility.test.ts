@@ -25,6 +25,7 @@ import {
   type AquarellePoint,
   type AquarelleStroke,
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
 } from '@efxlab/efx-watercolor/payload';
 import { aquarelleStrokeFromScriptEvent } from '../roto/physicsPaintRotoDuplicateScript';
 import {
@@ -68,11 +69,11 @@ function stroke(
   };
 }
 
-type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' }>;
+type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' } | { kind: 'photo' }>;
 
 function entryIndexOf(events: readonly AquarellePayloadEvent[], mutationId: number): number {
   return events.findIndex(
-    (event) => !isAquarelleDryEvent(event) && event.engine.mutationId === mutationId,
+    (event) => !isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event) && event.engine.mutationId === mutationId,
   );
 }
 
@@ -216,7 +217,7 @@ describe('261130-rvr isAquarelleEventRenderVisible', () => {
 
     const events = getRecordedAquarellePayloadTimeline();
     for (const event of events) {
-      if (isAquarelleDryEvent(event)) {
+      if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) {
         expect(isAquarelleEventRenderVisible(event)).toBe(true);
         continue;
       }
@@ -254,7 +255,7 @@ describe('261130-rvr isAquarelleEventRenderVisible', () => {
     expect(entryIndexOf(events, visible)).toBeGreaterThanOrEqual(0);
     expect(events.some(isAquarelleDryEvent)).toBe(true);
     expect(getRecordedAquarellePayloadTimeline().some(
-      (event) => !isAquarelleDryEvent(event) && event.engine.mutationId === hidden,
+      (event) => !isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event) && event.engine.mutationId === hidden,
     )).toBe(true);
 
     // Render scope: only the visible stroke plus Dry survive the predicate.

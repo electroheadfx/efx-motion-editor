@@ -18,6 +18,7 @@ import {
 import {
   PAINT_SEED_SALT_PARAM,
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   paintSeedSaltOf,
   sampleVectorPath,
   type AquarelleAnchor,
@@ -208,11 +209,11 @@ function distanceToPolyline(point: CanvasPoint, polyline: readonly CanvasPoint[]
   return best;
 }
 
-type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' }>;
+type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' } | { kind: 'photo' }>;
 
 function entryIndexOf(events: readonly AquarellePayloadEvent[], mutationId: number): number {
   return events.findIndex(
-    (event) => !isAquarelleDryEvent(event) && event.engine.mutationId === mutationId,
+    (event) => !isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event) && event.engine.mutationId === mutationId,
   );
 }
 
@@ -1449,7 +1450,7 @@ describe('261029-lsr script-authoritative stroke undo edit', () => {
   function mutationIdsOf(events: readonly AquarellePayloadEvent[]): number[] {
     const out: number[] = [];
     for (const event of events) {
-      if (isAquarelleDryEvent(event)) continue;
+      if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
       out.push(event.engine.mutationId ?? -1);
     }
     return out;
@@ -3039,7 +3040,7 @@ describe('261124-0l5 paste-as-one-edit', () => {
   function liveFrameStrokeIds(playFrame: number): number[] {
     const ids: number[] = [];
     for (const event of getAquarelleEventsForFrame(playFrame)) {
-      if (isAquarelleDryEvent(event)) continue;
+      if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
       const mutationId = (event.engine as { mutationId?: number }).mutationId;
       if (mutationId !== undefined) ids.push(mutationId);
     }

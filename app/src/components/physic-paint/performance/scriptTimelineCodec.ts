@@ -4,14 +4,15 @@
 //
 //  Two formats over the SAME projected timeline
 //  (`AquarellePayloadEvent[]`: StudioStroke<AquarelleStrokePayload> |
-//  AquarelleDryEvent):
+//  AquarelleDryEvent | AquarellePhotoEvent):
 //
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v6 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v8 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
-//     stroke-anchored tip marker in quick 261203-h8x) —
+//     stroke-anchored tip marker in quick 261203-h8x; the photo placement
+//     event kind in quick 261217-s2u) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -22,8 +23,11 @@
 //  bodyByteLength counts the bytes AFTER the header, so
 //  bodyByteLength + 24 must equal the buffer length (no trailing bytes).
 //
-//  EVENT: u8 kind (1 = stroke, 2 = dry).
+//  EVENT: u8 kind (1 = stroke, 2 = dry, 3 = photo).
 //    Dry body: u32 tick, f64 recordedOrder.
+//    Photo body: u32 tick, f64 recordedOrder, u32 photoId, u32 playFrame,
+//      u16-length UTF-8 keyId, u16-length UTF-8 sourceRef, f64 x, f64 y,
+//      f64 scaleX, f64 scaleY, f64 rotation, f64 opacity, f64 projectWidth.
 //    Stroke body: u8 mutationId presence + u32 id; u8 playFrame presence
 //      + i32 frame (absence means null); u32 ticks; u32 cuisson;
 //      u32 traceSeed; f64 recordedOrder; u16-length UTF-8 brushId;
@@ -114,15 +118,17 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v7 is the ONE encoded version. The decoder reads v3..v7:
-//  v6 is the tip-offset-less predecessor whose only wire difference is the
-//  absent `engine.tipOffset` presence byte (quick 261213-tpo); v5 lacks the
-//  `engine.tipStrokeAnchored` presence byte too (quick 261203-h8x); v4 is
-//  the hidden-less predecessor whose only wire difference is the absent
-//  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
-//  and the `engine.textureRotation` presence byte (quick 261116-inu).
-//  Snapshots saved before those quicks still carry the older bodies.
-//  Reading v3..v6 is not a migration — the next save re-encodes as v7.
+//  VERSION LAW: v8 is the ONE encoded version. The decoder reads v3..v8:
+//  v7 is the photo-less predecessor (same stroke/dry bodies, no kind-3
+//  events; quick 261217-s2u); v6 is the tip-offset-less predecessor whose
+//  only wire difference is the absent `engine.tipOffset` presence byte
+//  (quick 261213-tpo); v5 lacks the `engine.tipStrokeAnchored` presence byte
+//  too (quick 261203-h8x); v4 is the hidden-less predecessor whose only wire
+//  difference is the absent `engine.hidden` presence byte (quick 261130-rvr);
+//  v3 lacks both that byte and the `engine.textureRotation` presence byte
+//  (quick 261116-inu). Snapshots saved before those quicks still carry the
+//  older bodies. Reading v3..v7 is not a migration — the next save
+//  re-encodes as v8.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -138,6 +144,7 @@ import type {
   AquarelleCurveMode,
   AquarelleDryEvent,
   AquarellePayloadEvent,
+  AquarellePhotoEvent,
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
@@ -147,17 +154,17 @@ import { TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (261213-tpo: v7). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 7;
+/** The binary version this module always encodes (261217-s2u: v8). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 8;
 
 /**
- * Versions this decoder reads. v6 differs from v7 by exactly the absent
- * tip-offset marker, v5 by the absent tip-anchored presence byte too, v4 by
- * the absent hidden presence byte and v3 by the absent rotation byte as
- * well, so version-aware branches read them; the encoder still writes v7,
- * upgrading the body on the next save.
+ * Versions this decoder reads. v7 differs from v8 by the absent photo event
+ * kind (kind 3), v6 by the absent tip-offset marker, v5 by the absent
+ * tip-anchored presence byte too, v4 by the absent hidden presence byte and
+ * v3 by the absent rotation byte as well, so version-aware branches read
+ * them; the encoder still writes v8, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8]);
 
 /** Rotation hundredths: the AQTL body's ONLY degree→wire conversion. */
 const ROTATION_HUNDREDTHS_MAX = 18000;
@@ -287,6 +294,10 @@ const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 function isDryEvent(event: AquarellePayloadEvent): event is AquarelleDryEvent {
   return (event as { kind?: unknown }).kind === 'dry';
+}
+
+function isPhotoEvent(event: AquarellePayloadEvent): event is AquarellePhotoEvent {
+  return (event as { kind?: unknown }).kind === 'photo';
 }
 
 function fail(
@@ -916,6 +927,56 @@ function encodeDry(writer: BinaryWriter, event: AquarelleDryEvent): void {
   writer.f64(assertFinite(event.recordedOrder, 'dry.recordedOrder'));
 }
 
+function encodePhoto(writer: BinaryWriter, event: AquarellePhotoEvent): void {
+  if (typeof event.keyId !== 'string' || event.keyId.length === 0) {
+    fail('invalid-value', 'photo.keyId must be a non-empty string');
+  }
+  if (typeof event.sourceRef !== 'string' || event.sourceRef.length === 0) {
+    fail('invalid-value', 'photo.sourceRef must be a non-empty string');
+  }
+  if (
+    typeof event.opacity !== 'number' ||
+    !Number.isFinite(event.opacity) ||
+    event.opacity < 0 ||
+    event.opacity > 1
+  ) {
+    fail('invalid-value', 'photo.opacity must be a finite number within 0..1');
+  }
+  if (
+    typeof event.projectWidth !== 'number' ||
+    !Number.isFinite(event.projectWidth) ||
+    event.projectWidth <= 0
+  ) {
+    fail('invalid-value', 'photo.projectWidth must be a finite positive number');
+  }
+  const transform = event.transform as unknown;
+  if (typeof transform !== 'object' || transform === null || Array.isArray(transform)) {
+    fail('invalid-value', 'photo.transform must be an object');
+  }
+  const t = transform as Record<string, unknown>;
+  const x = assertFinite(t['x'], 'photo.transform.x');
+  const y = assertFinite(t['y'], 'photo.transform.y');
+  const scaleX = assertFinite(t['scaleX'], 'photo.transform.scaleX');
+  const scaleY = assertFinite(t['scaleY'], 'photo.transform.scaleY');
+  const rotation = assertFinite(t['rotation'], 'photo.transform.rotation');
+  if (scaleX === 0 || scaleY === 0) {
+    fail('invalid-value', 'photo.transform scale must be non-zero');
+  }
+  writer.u32(assertUint(event.tick, 'photo.tick'));
+  writer.f64(assertFinite(event.recordedOrder, 'photo.recordedOrder'));
+  writer.u32(assertUint(event.photoId, 'photo.photoId'));
+  writer.u32(assertUint(event.playFrame, 'photo.playFrame'));
+  writer.string(event.keyId, 'photo.keyId');
+  writer.string(event.sourceRef, 'photo.sourceRef');
+  writer.f64(x);
+  writer.f64(y);
+  writer.f64(scaleX);
+  writer.f64(scaleY);
+  writer.f64(rotation);
+  writer.f64(event.opacity);
+  writer.f64(event.projectWidth);
+}
+
 export function encodeScriptTimelineBinary(
   events: readonly AquarellePayloadEvent[],
 ): Uint8Array {
@@ -938,6 +999,11 @@ export function encodeScriptTimelineBinary(
 
   let totalPoints = 0;
   for (const event of events) {
+    if (isPhotoEvent(event)) {
+      writer.u8(3);
+      encodePhoto(writer, event);
+      continue;
+    }
     if (isDryEvent(event)) {
       writer.u8(2);
       encodeDry(writer, event);
@@ -1291,6 +1357,49 @@ function decodeDry(reader: BinaryReader): AquarelleDryEvent {
   return { kind: 'dry', tick, recordedOrder };
 }
 
+function decodePhoto(reader: BinaryReader): AquarellePhotoEvent {
+  const tick = reader.u32();
+  const recordedOrder = assertFinite(reader.f64(), 'photo.recordedOrder');
+  const photoId = reader.u32();
+  const playFrame = reader.u32();
+  const keyId = reader.string('photo.keyId');
+  const sourceRef = reader.string('photo.sourceRef');
+  const x = assertFinite(reader.f64(), 'photo.transform.x');
+  const y = assertFinite(reader.f64(), 'photo.transform.y');
+  const scaleX = assertFinite(reader.f64(), 'photo.transform.scaleX');
+  const scaleY = assertFinite(reader.f64(), 'photo.transform.scaleY');
+  const rotation = assertFinite(reader.f64(), 'photo.transform.rotation');
+  const opacity = assertFinite(reader.f64(), 'photo.opacity');
+  const projectWidth = assertFinite(reader.f64(), 'photo.projectWidth');
+  if (keyId.length === 0) {
+    fail('invalid-value', 'photo.keyId must be a non-empty string');
+  }
+  if (sourceRef.length === 0) {
+    fail('invalid-value', 'photo.sourceRef must be a non-empty string');
+  }
+  if (scaleX === 0 || scaleY === 0) {
+    fail('invalid-value', 'photo.transform scale must be non-zero');
+  }
+  if (opacity < 0 || opacity > 1) {
+    fail('invalid-value', 'photo.opacity must be within 0..1');
+  }
+  if (projectWidth <= 0) {
+    fail('invalid-value', 'photo.projectWidth must be positive');
+  }
+  return {
+    kind: 'photo',
+    tick,
+    recordedOrder,
+    photoId,
+    playFrame,
+    keyId,
+    sourceRef,
+    transform: { x, y, scaleX, scaleY, rotation },
+    opacity,
+    projectWidth,
+  };
+}
+
 export function decodeScriptTimelineBinary(input: Uint8Array): AquarellePayloadEvent[] {
   if (!(input instanceof Uint8Array)) {
     fail('truncated', 'input must be a Uint8Array');
@@ -1356,6 +1465,10 @@ export function decodeScriptTimelineBinary(input: Uint8Array): AquarellePayloadE
       events.push(decodeDry(reader));
       continue;
     }
+    if (kind === 3) {
+      events.push(decodePhoto(reader));
+      continue;
+    }
     fail('invalid-tag', `unknown event kind ${kind}`, kindOffset);
   }
 
@@ -1415,6 +1528,61 @@ function validateJsonEvent(value: unknown): void {
     }
     if (typeof event['recordedOrder'] !== 'number' || !Number.isFinite(event['recordedOrder'])) {
       fail('json-invalid', 'dry.recordedOrder must be finite');
+    }
+    return;
+  }
+
+  if (event['kind'] === 'photo') {
+    const tick = event['tick'];
+    if (typeof tick !== 'number' || !Number.isInteger(tick) || tick < 0) {
+      fail('json-invalid', 'photo.tick must be a non-negative integer');
+    }
+    if (typeof event['recordedOrder'] !== 'number' || !Number.isFinite(event['recordedOrder'])) {
+      fail('json-invalid', 'photo.recordedOrder must be finite');
+    }
+    for (const field of ['photoId', 'playFrame']) {
+      const value = event[field];
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+        fail('json-invalid', `photo.${field} must be a non-negative integer`);
+      }
+    }
+    for (const field of ['keyId', 'sourceRef']) {
+      const value = event[field];
+      if (typeof value !== 'string' || value.length === 0) {
+        fail('json-invalid', `photo.${field} must be a non-empty string`);
+      }
+    }
+    const transform = event['transform'];
+    if (typeof transform !== 'object' || transform === null || Array.isArray(transform)) {
+      fail('json-invalid', 'photo.transform must be an object');
+    }
+    const t = transform as Record<string, unknown>;
+    for (const field of ['x', 'y', 'rotation']) {
+      if (typeof t[field] !== 'number' || !Number.isFinite(t[field])) {
+        fail('json-invalid', `photo.transform.${field} must be finite`);
+      }
+    }
+    for (const field of ['scaleX', 'scaleY']) {
+      if (typeof t[field] !== 'number' || !Number.isFinite(t[field]) || t[field] === 0) {
+        fail('json-invalid', `photo.transform.${field} must be a non-zero finite number`);
+      }
+    }
+    const opacity = event['opacity'];
+    if (
+      typeof opacity !== 'number' ||
+      !Number.isFinite(opacity) ||
+      opacity < 0 ||
+      opacity > 1
+    ) {
+      fail('json-invalid', 'photo.opacity must be a finite number within 0..1');
+    }
+    const projectWidth = event['projectWidth'];
+    if (
+      typeof projectWidth !== 'number' ||
+      !Number.isFinite(projectWidth) ||
+      projectWidth <= 0
+    ) {
+      fail('json-invalid', 'photo.projectWidth must be a finite positive number');
     }
     return;
   }

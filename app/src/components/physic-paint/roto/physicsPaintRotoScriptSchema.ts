@@ -4,9 +4,10 @@ import { classifyEnvelopeParseFailure } from '@efxlab/efx-paint-host';
 import type {
   AquarelleDryEvent,
   AquarellePayloadEvent,
+  AquarellePhotoEvent,
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
-import { AQUARELLE_TOOLS, isAquarelleDryEvent } from '@efxlab/efx-watercolor/payload';
+import { AQUARELLE_TOOLS, isAquarelleDryEvent, isAquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { buildBrushPackSnapshot, parseBrushPackSnapshot, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
 import type { PhysicPaintRotoBackgroundMetadata } from '../../../types/physicPaint';
 import { isGrainScaleValue } from '../../../efx-paint/document/efxPaintDocument';
@@ -61,11 +62,12 @@ export interface PersistedRotoScriptSourceV1 {
 
 /**
  * THE saved script shape (D-13): StudioScriptEnvelope + engineId. The engine
- * slot is `AquarelleStrokePayload` for paint strokes and `AquarelleDryEvent`
- * for the distinguished Dry markers (D-16).
+ * slot is `AquarelleStrokePayload` for paint strokes, `AquarelleDryEvent`
+ * for the distinguished Dry markers (D-16), and `AquarellePhotoEvent` for
+ * the distinguished Photo placement markers (quick 261217-s2u).
  */
 export type PersistedRotoScriptAquarelleV1 = Omit<
-  StudioScriptEnvelope<AquarelleStrokePayload | AquarelleDryEvent>,
+  StudioScriptEnvelope<AquarelleStrokePayload | AquarelleDryEvent | AquarellePhotoEvent>,
   'source' | 'engineId'
 > & {
   engineId: typeof ROTO_SCRIPT_ENGINE_ID_AQUARELLE;
@@ -155,7 +157,7 @@ export function serializeAquarelleRotoScript(input: {
    */
   brushEntries?: readonly AquarelleTip[];
 }): PersistedRotoScriptAquarelleV1 {
-  const strokes: StudioStroke<AquarelleStrokePayload | AquarelleDryEvent>[] = [];
+  const strokes: StudioStroke<AquarelleStrokePayload | AquarelleDryEvent | AquarellePhotoEvent>[] = [];
   for (const event of input.events) {
     if (isAquarelleDryEvent(event)) {
       strokes.push({
@@ -170,6 +172,33 @@ export function serializeAquarelleRotoScript(input: {
         playFrame: null,
         color: null,
         engine: { kind: 'dry', tick: event.tick, recordedOrder: event.recordedOrder },
+      });
+      continue;
+    }
+    if (isAquarellePhotoEvent(event)) {
+      strokes.push({
+        pts: [],
+        ticks: 0,
+        cuisson: 0,
+        motion: null,
+        brushId: ROTO_SCRIPT_ENGINE_ID_AQUARELLE,
+        toolOverrides: {},
+        traceSeed: 0,
+        recordedOrder: event.recordedOrder,
+        playFrame: null,
+        color: null,
+        engine: {
+          kind: 'photo',
+          tick: event.tick,
+          recordedOrder: event.recordedOrder,
+          photoId: event.photoId,
+          playFrame: event.playFrame,
+          keyId: event.keyId,
+          sourceRef: event.sourceRef,
+          transform: { ...event.transform },
+          opacity: event.opacity,
+          projectWidth: event.projectWidth,
+        },
       });
       continue;
     }
@@ -254,6 +283,30 @@ function aquarellePersistedToRuntime(document: PersistedRotoScriptAquarelleV1): 
       events.push({ kind: 'dry', tick: stroke.engine.tick, recordedOrder: stroke.engine.recordedOrder });
       continue;
     }
+    if (isAquarellePhotoMarker(stroke)) {
+      // Fail closed: a malformed photo marker never becomes a photo event.
+      if (!isEnginePayloadAquarellePhoto(stroke.engine)) continue;
+      const photo = stroke.engine;
+      events.push({
+        kind: 'photo',
+        tick: photo.tick,
+        recordedOrder: photo.recordedOrder,
+        photoId: photo.photoId,
+        playFrame: photo.playFrame,
+        keyId: photo.keyId,
+        sourceRef: photo.sourceRef,
+        transform: {
+          x: photo.transform.x,
+          y: photo.transform.y,
+          scaleX: photo.transform.scaleX,
+          scaleY: photo.transform.scaleY,
+          rotation: photo.transform.rotation,
+        },
+        opacity: photo.opacity,
+        projectWidth: photo.projectWidth,
+      });
+      continue;
+    }
     const engine = stroke.engine as AquarelleStrokePayload;
     // Project the bake window from engine.diffusionFrames (the toStudioStroke
     // law). Hardcoding cuisson:0 made the bake skip stepTick entirely — the
@@ -293,7 +346,7 @@ function aquarellePersistedToRuntime(document: PersistedRotoScriptAquarelleV1): 
 
 /** Project one aquarelle envelope stroke into a pixel-space PaintStroke. */
 function aquarelleEnvelopeToPaintStroke(
-  stroke: StudioStroke<AquarelleStrokePayload | AquarelleDryEvent>,
+  stroke: StudioStroke<AquarelleStrokePayload | AquarelleDryEvent | AquarellePhotoEvent>,
   engine: AquarelleStrokePayload,
   size: { width: number; height: number },
 ): PaintStroke {
@@ -335,7 +388,7 @@ export function rotoScriptLibraryRow(document: PersistedRotoScriptAnyV1, revisio
     updatedAt: document.updatedAt,
     source: structuredClone(document.source),
     thumbnail: { ...document.thumbnail },
-    brushCount: document.strokes.filter((stroke) => !isAquarelleDryMarker(stroke.engine)).length,
+    brushCount: document.strokes.filter((stroke) => !isAquarelleDryMarker(stroke.engine) && !isAquarellePhotoMarker(stroke)).length,
   };
 }
 
@@ -413,6 +466,7 @@ export function describePersistedRotoScriptRefusal(value: unknown): string | nul
     const stroke: unknown = value.strokes[index];
     if (!isEnvelopeStrokeAquarelle(stroke)) return `stroke ${index}: ${describeStrokeRefusal(stroke)}`;
     if (isAquarelleDryMarker(stroke.engine)) continue;
+    if (isAquarellePhotoMarker(stroke)) continue;
     brushes += 1;
     if (brushes > ROTO_SCRIPT_LIMITS.brushes) return 'brush count over the limit';
     totalPoints += stroke.pts.length;
@@ -437,6 +491,18 @@ function describeStrokeRefusal(value: unknown): string {
     if (value.playFrame !== null) return 'dry playFrame';
     if (value.color !== null) return 'dry color';
     return 'dry engine';
+  }
+  if (isAquarellePhotoMarker(value)) {
+    if (value.ticks !== 0) return 'photo ticks';
+    if (value.cuisson !== 0) return 'photo cuisson';
+    if (value.motion !== null) return 'photo motion';
+    if (value.brushId !== ROTO_SCRIPT_ENGINE_ID_AQUARELLE) return 'photo brushId';
+    if (!isRecord(value.toolOverrides) || Object.keys(value.toolOverrides).length !== 0) return 'photo toolOverrides';
+    if (value.traceSeed !== 0) return 'photo traceSeed';
+    if (!safeInteger(value.recordedOrder)) return 'photo recordedOrder';
+    if (value.playFrame !== null) return 'photo playFrame';
+    if (value.color !== null) return 'photo color';
+    return 'photo engine';
   }
   if (value.pts.length < 1 || value.pts.length > ROTO_SCRIPT_LIMITS.pointsPerBrush) return 'pts count';
   for (let index = 0; index < value.pts.length; index++) {
@@ -563,12 +629,25 @@ function isAquarelleDryMarker(value: unknown): value is AquarelleDryEvent {
 }
 
 /**
+ * Distinguish a persisted Photo placement marker from a paint stroke: a
+ * zero-point stroke whose engine slot carries `kind: 'photo'` (quick
+ * 261217-s2u). A normal stroke, a Dry marker, a raw engine and a runtime
+ * photo event are all false.
+ */
+export function isAquarellePhotoMarker(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (!Array.isArray(value.pts) || value.pts.length !== 0) return false;
+  if (!isRecord(value.engine)) return false;
+  return value.engine.kind === 'photo';
+}
+
+/**
  * Aquarelle envelope stroke. Empty pts is legal only for a Dry marker; a
  * non-Dry primary still needs >= 1 point. cuisson is 0 for every aquarelle
  * entry (diffusionFrames lives in the engine slot, never the continuation
  * grouping). brushId is the aquarelle engine id.
  */
-function isEnvelopeStrokeAquarelle(value: unknown): value is StudioStroke<AquarelleStrokePayload | AquarelleDryEvent> {
+function isEnvelopeStrokeAquarelle(value: unknown): value is StudioStroke<AquarelleStrokePayload | AquarelleDryEvent | AquarellePhotoEvent> {
   if (!isRecord(value)) return false;
   if (!Array.isArray(value.pts)) return false;
   const dry = isAquarelleDryMarker(value.engine);
@@ -584,6 +663,18 @@ function isEnvelopeStrokeAquarelle(value: unknown): value is StudioStroke<Aquare
     if (value.playFrame !== null) return false;
     if (value.color !== null) return false;
     return isEnginePayloadAquarelleDry(value.engine);
+  }
+  if (isAquarellePhotoMarker(value)) {
+    if (value.ticks !== 0) return false;
+    if (value.cuisson !== 0) return false;
+    if (value.motion !== null) return false;
+    if (value.brushId !== ROTO_SCRIPT_ENGINE_ID_AQUARELLE) return false;
+    if (!isRecord(value.toolOverrides) || Object.keys(value.toolOverrides).length !== 0) return false;
+    if (value.traceSeed !== 0) return false;
+    if (!safeInteger(value.recordedOrder)) return false;
+    if (value.playFrame !== null) return false;
+    if (value.color !== null) return false;
+    return isEnginePayloadAquarellePhoto(value.engine);
   }
   if (value.pts.length < 1 || value.pts.length > ROTO_SCRIPT_LIMITS.pointsPerBrush) return false;
   if (!value.pts.every(isEnvelopePointAquarelle)) return false;
@@ -660,6 +751,36 @@ function isEnginePayloadAquarelleDry(value: unknown): value is AquarelleDryEvent
   if (value.kind !== 'dry') return false;
   if (!nonNegativeInteger(value.tick)) return false;
   return typeof value.recordedOrder === 'number' && Number.isFinite(value.recordedOrder);
+}
+
+/**
+ * Aquarelle Photo-marker engine-slot guard (quick 261217-s2u). Full field
+ * validation mirroring `isAquarellePhotoEvent`: non-finite numbers, zero/NaN
+ * scales, empty keyId/sourceRef, opacity outside 0..1, projectWidth <= 0,
+ * non-integer tick/photoId/playFrame, missing transform and stroke-family keys
+ * are all refused.
+ */
+export function isEnginePayloadAquarellePhoto(value: unknown): value is AquarellePhotoEvent {
+  if (!isRecord(value)) return false;
+  if (value.kind !== 'photo') return false;
+  if (!nonNegativeInteger(value.tick)) return false;
+  if (typeof value.recordedOrder !== 'number' || !Number.isFinite(value.recordedOrder)) return false;
+  if (!nonNegativeInteger(value.photoId)) return false;
+  if (!nonNegativeInteger(value.playFrame)) return false;
+  if (typeof value.keyId !== 'string' || value.keyId.length === 0) return false;
+  if (typeof value.sourceRef !== 'string' || value.sourceRef.length === 0) return false;
+  if (!isRecord(value.transform)) return false;
+  const transform = value.transform;
+  if (typeof transform.x !== 'number' || !Number.isFinite(transform.x)) return false;
+  if (typeof transform.y !== 'number' || !Number.isFinite(transform.y)) return false;
+  if (typeof transform.rotation !== 'number' || !Number.isFinite(transform.rotation)) return false;
+  if (typeof transform.scaleX !== 'number' || !Number.isFinite(transform.scaleX) || transform.scaleX === 0) return false;
+  if (typeof transform.scaleY !== 'number' || !Number.isFinite(transform.scaleY) || transform.scaleY === 0) return false;
+  if (typeof value.opacity !== 'number' || !Number.isFinite(value.opacity) || value.opacity < 0 || value.opacity > 1) return false;
+  if (typeof value.projectWidth !== 'number' || !Number.isFinite(value.projectWidth) || value.projectWidth <= 0) return false;
+  // No stroke-family keys on the photo marker (same discipline as the payload guard).
+  if ('pts' in value || 'brushId' in value || 'brush' in value || 'tool' in value) return false;
+  return true;
 }
 
 /**

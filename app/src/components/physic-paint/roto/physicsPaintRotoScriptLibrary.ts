@@ -21,7 +21,7 @@ import {
   type RotoScriptLibraryRow,
 } from './physicsPaintRotoScriptSchema';
 import { customBrushTips } from '../../../stores/aquarelleBrushCatalog';
-import { isAquarelleDryEvent, type AquarellePayloadEvent } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, isAquarellePhotoEvent, type AquarellePayloadEvent } from '@efxlab/efx-watercolor/payload';
 import { RotoScriptClipboardReplacementOutcome, type PreparedRotoScriptLoadAndApply, type RotoPaintScript, type RotoScriptPersistenceCapture } from './physicsPaintRotoScriptClipboard';
 import type { PersistedRotoScriptThumbnailV1 } from './physicsPaintRotoScriptSchema';
 import type { RotoScriptThumbnailComposite } from './physicsPaintRotoScriptThumbnail';
@@ -356,7 +356,7 @@ export function referencedCustomBrushIds(events: readonly AquarellePayloadEvent[
     ids.push(id);
   };
   for (const event of events) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     collect(event.engine.brushId);
     collect(event.engine.textureId);
   }

@@ -4206,6 +4206,15 @@ export const physicPaintStore = {
   },
 
   /**
+   * quick 261217-s2u (D-04): the recorded reference source bytes for one
+   * sourceRef — a pure in-memory Map lookup (no fs/network). The bake's photo
+   * compositor resolves each placement through this + getDecodedImage.
+   */
+  getReferenceSourceBytes(sourceRef: string): Uint8Array | null {
+    return _referenceSourceImages.get(sourceRef) ?? null;
+  },
+
+  /**
    * G-52-5: the shared decode-once image cache for monitor-surface consumers
    * (reference ghost draw, reference transform handles). Keyed by dataUrl, one
    * `new Image()` decode per unique source EVER — a cached redraw is a plain

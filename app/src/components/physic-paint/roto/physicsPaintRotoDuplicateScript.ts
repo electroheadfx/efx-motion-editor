@@ -1,8 +1,10 @@
 import { effect, type ReadonlySignal } from '@preact/signals';
 import {
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   type AquarelleDryEvent,
   type AquarellePayloadEvent,
+  type AquarellePhotoEvent,
   type AquarelleStroke,
 } from '@efxlab/efx-watercolor/payload';
 
@@ -179,7 +181,7 @@ export function waitForRotoDuplicateSourceFrame(
  * form, the record seam re-projects, and nothing here writes the source.
  */
 export function aquarelleStrokeFromScriptEvent(
-  event: Exclude<AquarellePayloadEvent, AquarelleDryEvent>,
+  event: Exclude<AquarellePayloadEvent, AquarelleDryEvent | AquarellePhotoEvent>,
   destinationFrame: number,
 ): AquarelleStroke {
   const engine = event.engine;
@@ -249,7 +251,7 @@ export interface CopyAquarelleScriptToFrameInput {
 export function copyAquarelleScriptToFrame(input: CopyAquarelleScriptToFrameInput): number {
   let recordedCount = 0;
   for (const event of input.events) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     const stroke = aquarelleStrokeFromScriptEvent(event, input.destinationFrame);
     const mutationId = input.allocateMutationId(stroke);
     input.record(mutationId, { ...stroke, mutationId });

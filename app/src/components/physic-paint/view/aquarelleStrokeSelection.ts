@@ -24,6 +24,7 @@ import {
 } from '@efxlab/efx-watercolor/brushes';
 import {
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   resolveAquarelleCurveMode,
   type AquarelleAnchor,
   type AquarelleCurveMode,
@@ -516,7 +517,7 @@ export function listSelectableAquarelleStrokes(
   // registry (creation order), so the stack position is looked up here.
   const stackOrder: number[] = [];
   for (const event of getAquarelleEventsForFrame(playFrame)) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     const mutationId = (event.engine as { mutationId?: number }).mutationId;
     if (mutationId !== undefined) stackOrder.push(mutationId);
   }
@@ -1120,7 +1121,7 @@ export function beginAquarelleStrokeUndoEdit(
   const after = captureAquarelleSnapshot();
   // Dry events are global sheet actions (no frame anchor): they survive.
   const timeline = after.timeline.filter((event) =>
-    isAquarelleDryEvent(event)
+    isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)
       ? true
       : (event.engine as AquarelleStrokePayload).mutationId !== mutationId,
   );
@@ -1378,7 +1379,7 @@ export function beginAquarelleCloneEdit(
     newIds.push(newId);
     const stack: number[] = [];
     for (const event of getAquarelleEventsForFrame(frame)) {
-      if (isAquarelleDryEvent(event)) continue;
+      if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
       const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
       if (mutationId !== undefined) stack.push(mutationId);
     }

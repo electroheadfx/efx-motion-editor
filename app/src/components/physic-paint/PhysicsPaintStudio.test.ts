@@ -2736,70 +2736,83 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('referenceTrack.opacity <= 0');
     expect(referencePaintHandler).toContain('getReferenceSourceFrameVerdict(layerId, frame)');
     expect(referencePaintHandler).toContain('getDecodedImage(verdict.bytes)');
-    expect(referencePaintHandler).toContain('renderedFrame.bytes');
     expect(referencePaintHandler).toContain('referencePaintInFlightRef.current = false;');
   });
 
-  it('detects scripted keys for the rasterize-then-stamp path and drops the temporary 66-01 refusal', () => {
+  it('detects scripted keys for the append-and-re-render path and drops the temporary 66-01 refusal', () => {
     expect(referencePaintHandler).toContain('const scripted = resolveFrameScriptOwner(frame, scriptCell) !== null;');
     expect(referencePaintHandler).not.toContain('This key has a script — nothing changed.');
   });
 
-  it('snapshots the canonical content revision from getRotoPhysicalContentRevision before decoding', () => {
+  it('snapshots the canonical content revision from getRotoPhysicalContentRevision before the append', () => {
     const revisionSnapshot = referencePaintHandler.indexOf(
       'const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);',
     );
-    const decode = referencePaintHandler.indexOf('decodeWebpFrame(');
+    const append = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
     expect(revisionSnapshot).toBeGreaterThan(-1);
-    expect(decode).toBeGreaterThan(revisionSnapshot);
-    expect(referencePaintHandler).toContain('upsertCachedFrame(');
-    // The CAS argument is the canonical content revision — never the render
-    // source's contentRevision field (which carries rasterRevision).
-    expect(referencePaintHandler).toContain('keyId, expectedContentRevision, trackId)');
+    expect(append).toBeGreaterThan(revisionSnapshot);
+    // The stillValid closure reads the canonical content revision — never the
+    // render source's contentRevision field (which carries rasterRevision).
+    expect(referencePaintHandler).toContain('const expectedContentRevision = canonicalContentRevision;');
+    expect(referencePaintHandler).toContain('=== expectedContentRevision');
     expect(referencePaintHandler).not.toContain('.contentRevision');
   });
 
-  it('runs the ordered happy path: scripted guard → decode → compose → encode → CAS write → frame refresh → capsule', () => {
+  it('runs the ordered happy path: scripted guard → flush → stillValid → durable base → record → sheet reset → re-render → frame refresh → capsule', () => {
     const scriptedGuard = referencePaintHandler.indexOf('resolveFrameScriptOwner(frame, scriptCell)');
-    const decode = referencePaintHandler.indexOf('decodeWebpFrame(');
-    const compose = referencePaintHandler.indexOf('composeStampPixels(');
-    const encode = referencePaintHandler.indexOf('encodeWebpFrame(');
-    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+    const flush = referencePaintHandler.indexOf('await flushAquarellePixels(frame);');
+    const stillValid = referencePaintHandler.indexOf('if (!stillValid())');
+    const base = referencePaintHandler.indexOf('const baseOk = await ensureAquarelleDurableBaseRef.current(frame);');
+    const record = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
+    const sheetReset = referencePaintHandler.indexOf('aquarelleResetSheetRef.current?.();');
+    const apply = referencePaintHandler.indexOf('await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));');
     const refresh = referencePaintHandler.lastIndexOf('applyFrameModuleState(frame)');
     const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
     expect(scriptedGuard).toBeGreaterThan(-1);
-    expect(scriptedGuard).toBeLessThan(decode);
-    expect(decode).toBeLessThan(compose);
-    expect(compose).toBeLessThan(encode);
-    expect(encode).toBeLessThan(upsert);
-    expect(upsert).toBeLessThan(refresh);
+    expect(scriptedGuard).toBeLessThan(flush);
+    expect(flush).toBeLessThan(stillValid);
+    expect(stillValid).toBeLessThan(base);
+    expect(base).toBeLessThan(record);
+    expect(record).toBeLessThan(sheetReset);
+    expect(sheetReset).toBeLessThan(apply);
+    expect(apply).toBeLessThan(refresh);
     expect(refresh).toBeLessThan(capsule);
   });
 
-  it('uses the shared placement + prefiltered sampler at key resolution and re-validates keyId + revision after encode', () => {
-    expect(referencePaintHandler).toContain('resolveReferenceDrawPlacement(');
-    expect(referencePaintHandler).toContain('renderReferenceStampPixels(');
-    expect(referencePaintHandler).toContain('const zoom = keyWidth / projectCanvasWidth;');
-    // The stamp composes onto the sheet's OPAQUE transmittance (the storage
-    // law): the raw decode is white-matted first, so a blank key's
-    // all-transparent payload cannot leak real alpha into the key.
-    expect(referencePaintHandler).toContain('const keyTransmittance = keyPixelsToTransmittance(decodedKey.rgba);');
-    expect(referencePaintHandler).toContain('composeStampPixels(keyTransmittance, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity)');
-    expect(referencePaintHandler).toContain('encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight })');
-    expect(referencePaintHandler).toContain('const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];');
-    expect(referencePaintHandler).toContain('currentCell.keyId !== keyId');
-    expect(referencePaintHandler).toContain('currentRevision !== expectedContentRevision');
+  it('records the placement payload from the live reference track and rolls back on a failed re-render', () => {
+    expect(referencePaintHandler).toContain('recordAquarellePhotoPlacement({');
+    expect(referencePaintHandler).toContain('playFrame: frame,');
+    expect(referencePaintHandler).toContain('keyId,');
+    expect(referencePaintHandler).toContain('sourceRef: verdict.ref,');
+    expect(referencePaintHandler).toContain('x: referenceTrack.transform.x,');
+    expect(referencePaintHandler).toContain('y: referenceTrack.transform.y,');
+    expect(referencePaintHandler).toContain('scaleX: referenceTrack.transform.scaleX,');
+    expect(referencePaintHandler).toContain('scaleY: referenceTrack.transform.scaleY,');
+    expect(referencePaintHandler).toContain('rotation: referenceTrack.transform.rotation,');
+    expect(referencePaintHandler).toContain('opacity: referenceTrack.opacity,');
+    expect(referencePaintHandler).toContain('projectWidth: projectCanvasWidth,');
+    // The stillValid closure re-validates the live key cell and the canonical
+    // content revision across the awaits.
+    expect(referencePaintHandler).toContain('activeCell.keyId !== keyId');
+    expect(referencePaintHandler).toContain('physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId) === expectedContentRevision');
+    // A refused apply rolls the recorded placement back and reports the
+    // refusal through the shared capsule.
+    const apply = referencePaintHandler.indexOf('await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));');
+    const rollback = referencePaintHandler.indexOf('removeAquarellePhotoPlacement(photoEvent.photoId);');
+    expect(apply).toBeGreaterThan(-1);
+    expect(rollback).toBeGreaterThan(apply);
+    expect(referencePaintHandler).toContain('const message = buildRotoScriptApplyRefusalMessage(error)');
     expect(referencePaintHandler).toContain('applyFrameModuleState(frame)');
   });
 
-  it('imports the shared placement, stamp helpers and codec into the Studio', () => {
-    expect(studio).toContain("import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';");
-    expect(studio).toContain("import { composeStampPixels, keyPixelsToTransmittance, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
-    expect(studio).toContain("import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';");
+  it('no longer imports the direct stamp, placement or codec helpers into the Studio', () => {
+    expect(studio).not.toContain("import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';");
+    expect(studio).not.toContain("import { composeStampPixels, keyPixelsToTransmittance, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';");
+    expect(studio).not.toContain("import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';");
   });
 });
 
-describe('66-03 scripted-key Paint purge ordering (D-08, D-09, D-15, PROJ-04)', () => {
+describe('66-03 scripted-key Paint append ordering (D-08, D-09, D-15, PROJ-04; 261217-s2u D-01, D-02)', () => {
   const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
   const referencePaintEnd = referencePaintStart === -1
     ? -1
@@ -2821,74 +2834,77 @@ describe('66-03 scripted-key Paint purge ordering (D-08, D-09, D-15, PROJ-04)', 
     }
   }
 
-  it('prepares all pure work before any scripted-key side effect', () => {
+  it('prepares the durable base and appends the placement before any capsule publication', () => {
     expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
     expectOrder(
       'await flushAquarellePixels(frame);',
       'const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);',
-      'decodeWebpFrame(',
-      'composeStampPixels(',
-      'encodeWebpFrame(',
-      'purgeAquarelleFrameScript(frame, keyId)',
-      'upsertCachedFrame(',
-    );
-  });
-
-  it('follows the rasterOneKeyCore ordering: flush, stillValid, retained-raster check, preview reload, key-scoped purge, refresh, persist, post-purge revision, CAS write, post-commit durable-base deletes, capsule', () => {
-    expectOrder(
-      'await flushAquarellePixels(frame);',
-      'if (!stillValid())',
-      'findCachedRotoDisplayFrameRef.current(frame) === null',
-      'if (frame === (launchContextRef.current?.startFrame ?? -1)) {',
-      'previewBasePort.clearPreviewBaseImage(true);',
-      'previewBasePort.resetBackground(true);',
-      'previewBasePort.clear();',
-      'loadCachedRotoReferenceFrame(frame, previewBasePort)',
-      'purgeAquarelleFrameScript(frame, keyId) === 0',
-      'applyFrameModuleState(frame);',
-      'void studioScriptSnapshot.persistAfterPurge();',
-      'const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);',
-      'upsertCachedFrame(',
-      'aquarelleDurableBaseByKeyRef.current.delete(keyId);',
+      'const baseOk = await ensureAquarelleDurableBaseRef.current(frame);',
+      'recordAquarellePhotoPlacement({',
+      'aquarelleResetSheetRef.current?.();',
+      'await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));',
       "publishOperationResult('Painted to key');",
     );
   });
 
-  it('reports pre-purge failures before any purge and treats a 0 purge result as stale with nothing changed', () => {
-    expect(referencePaintHandler).toContain("The key's painted pixels are not available — nothing changed.");
-    expect(referencePaintHandler).toContain("The key's painted pixels could not be reloaded — nothing changed.");
-    expect(referencePaintHandler).toContain("The key's script changed — nothing changed.");
-    expect(referencePaintHandler).not.toContain('This key has a script — nothing changed.');
-    expectOrder(
-      "The key's painted pixels are not available — nothing changed.",
-      "The key's painted pixels could not be reloaded — nothing changed.",
-      'purgeAquarelleFrameScript(frame, keyId) === 0',
-      'applyFrameModuleState(frame);',
-    );
-    const unavailableGuard = `        if (findCachedRotoDisplayFrameRef.current(frame) === null) {
-          reportFailure("The key's painted pixels are not available — nothing changed.");
-          return;
-        }`;
-    expect(referencePaintHandler).toContain(unavailableGuard);
-    const reloadGuard = `          if (!loadCachedRotoReferenceFrame(frame, previewBasePort)) {
-            reportFailure("The key's painted pixels could not be reloaded — nothing changed.");
-            return;
-          }`;
-    expect(referencePaintHandler).toContain(reloadGuard);
-    const stalePurgeGuard = `        if (purgeAquarelleFrameScript(frame, keyId) === 0) {
-          reportFailure("The key's script changed — nothing changed.");
-          return;
-        }`;
-    expect(referencePaintHandler).toContain(stalePurgeGuard);
+  it('never purges the key script, stamps directly or writes the cache (D-02 append, no purge)', () => {
+    for (const retired of [
+      'purgeAquarelleFrameScript(',
+      'persistAfterPurge',
+      'upsertCachedFrame(',
+      'decodeWebpFrame(',
+      'encodeWebpFrame(',
+      'composeStampPixels(',
+      'paintPhase',
+      'postPurgeContentRevision',
+      'The script was cleared but the key could not be painted.',
+      'aquarelleDurableBaseByKeyRef.current.delete(',
+    ]) {
+      expect(referencePaintHandler, `Retired purge-path token ${retired}`).not.toContain(retired);
+    }
   });
 
-  it('sources the CAS expected revision from getRotoPhysicalContentRevision after the purge, never the render source contentRevision field', () => {
-    expect(referencePaintHandler).toContain('const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);');
-    expect(referencePaintHandler).toContain('expectedContentRevision = postPurgeContentRevision;');
-    expect(referencePaintHandler).toContain('const currentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);');
-    expect(referencePaintHandler).toContain('currentRevision !== expectedContentRevision');
-    expect(referencePaintHandler).toContain('keyId, expectedContentRevision, trackId)');
-    expect(referencePaintHandler).not.toContain('.contentRevision');
+  it('fails closed when the durable base cannot be prepared, before recording any placement', () => {
+    const base = referencePaintHandler.indexOf('const baseOk = await ensureAquarelleDurableBaseRef.current(frame);');
+    const baseGuard = referencePaintHandler.indexOf('if (!baseOk) {', base);
+    const refuse = referencePaintHandler.indexOf('The key could not be prepared for painting — nothing changed.', baseGuard);
+    const record = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
+    expect(base).toBeGreaterThan(-1);
+    expect(baseGuard).toBeGreaterThan(base);
+    expect(refuse).toBeGreaterThan(baseGuard);
+    expect(record).toBeGreaterThan(refuse);
+    expect(referencePaintHandler).toContain(`if (!baseOk) {
+        reportFailure('The key could not be prepared for painting — nothing changed.');
+        return;
+      }`);
+  });
+
+  it('re-validates the key cell and content revision after the base await and before recording', () => {
+    const base = referencePaintHandler.indexOf('const baseOk = await ensureAquarelleDurableBaseRef.current(frame);');
+    const blocked = referencePaintHandler.indexOf('Painting is blocked — a script apply is still running.', base);
+    const stillValid = referencePaintHandler.indexOf('if (!stillValid())', base);
+    const record = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
+    expect(base).toBeGreaterThan(-1);
+    expect(blocked).toBeGreaterThan(base);
+    expect(stillValid).toBeGreaterThan(blocked);
+    expect(record).toBeGreaterThan(stillValid);
+    expect(referencePaintHandler).toContain(`if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) {
+        reportFailure('Painting is blocked — a script apply is still running.');
+        return;
+      }`);
+  });
+
+  it('rolls back the recorded placement when the re-render refuses', () => {
+    const apply = referencePaintHandler.indexOf('const ok = await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));');
+    const refused = referencePaintHandler.indexOf('if (!ok) {', apply);
+    const rollback = referencePaintHandler.indexOf('removeAquarellePhotoPlacement(photoEvent.photoId);', refused);
+    const message = referencePaintHandler.indexOf('const message = buildRotoScriptApplyRefusalMessage(error)', rollback);
+    const fallback = referencePaintHandler.indexOf("?? 'Painting the key failed — nothing changed.';", message);
+    expect(apply).toBeGreaterThan(-1);
+    expect(refused).toBeGreaterThan(apply);
+    expect(rollback).toBeGreaterThan(refused);
+    expect(message).toBeGreaterThan(rollback);
+    expect(fallback).toBeGreaterThan(message);
   });
 
   it('never mutates the reference placement state from the paint path', () => {
@@ -2933,11 +2949,11 @@ describe('66-05 reference Paint handler semantic re-validation (CR-01, CR-02, CR
     const postFlushScripted = referencePaintHandler.indexOf('const postFlushScripted = ');
     const renderSource = referencePaintHandler.indexOf('const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);');
     const canonicalRevision = referencePaintHandler.indexOf('const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);');
-    const decode = referencePaintHandler.indexOf('await decodeWebpFrame(');
+    const append = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
     expect(postFlushScripted).toBeGreaterThan(flush);
     expect(renderSource).toBeGreaterThan(postFlushScripted);
     expect(canonicalRevision).toBeGreaterThan(renderSource);
-    expect(decode).toBeGreaterThan(canonicalRevision);
+    expect(append).toBeGreaterThan(canonicalRevision);
   });
 
   it('validates semantically across awaits instead of launch object identity (CR-01, D-08, PROJ-04)', () => {
@@ -2948,14 +2964,14 @@ describe('66-05 reference Paint handler semantic re-validation (CR-01, CR-02, CR
     expect(referencePaintHandler).toContain('physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId) === expectedContentRevision');
     expect(referencePaintHandler).not.toContain('launchContextRef.current !== launch');
     const definition = referencePaintHandler.indexOf('const stillValid = () => {');
-    const decode = referencePaintHandler.indexOf('await decodeWebpFrame(');
-    const encode = referencePaintHandler.indexOf('await encodeWebpFrame(');
+    const base = referencePaintHandler.indexOf('const baseOk = await ensureAquarelleDurableBaseRef.current(frame);');
+    const append = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
     expect(definition).toBeGreaterThan(-1);
     expect(referencePaintHandler.indexOf('if (!stillValid())', definition)).toBeGreaterThan(definition);
-    expect(referencePaintHandler.indexOf('if (!stillValid())', definition)).toBeLessThan(decode);
-    expect(referencePaintHandler.indexOf('if (!stillValid())', decode)).toBeGreaterThan(decode);
-    expect(referencePaintHandler.indexOf('if (!stillValid())', decode)).toBeLessThan(encode);
-    expect(referencePaintHandler.indexOf('if (!stillValid())', encode)).toBeGreaterThan(encode);
+    expect(referencePaintHandler.indexOf('if (!stillValid())', definition)).toBeLessThan(base);
+    const afterBase = referencePaintHandler.indexOf('if (!stillValid())', base);
+    expect(afterBase).toBeGreaterThan(base);
+    expect(afterBase).toBeLessThan(append);
   });
 
   it('replaces the impossible launch-null early return with a non-null assertion (IN-02)', () => {
@@ -2964,59 +2980,48 @@ describe('66-05 reference Paint handler semantic re-validation (CR-01, CR-02, CR
     expect(referencePaintHandler).not.toContain('if (launch === null) return;');
   });
 
-  it('purges only the key-scoped script and reports honest copy after the purge (CR-02, CR-03, D-08)', () => {
-    expect(referencePaintHandler).toContain('purgeAquarelleFrameScript(frame, keyId) === 0');
-    expect(referencePaintHandler).not.toContain('purgeAquarelleFrameScript(frame)');
-    expect(referencePaintHandler.split("The key's script changed — nothing changed.")).toHaveLength(4);
-    const purge = referencePaintHandler.indexOf('purgeAquarelleFrameScript(frame, keyId) === 0');
-    const purged = referencePaintHandler.indexOf("paintPhase = 'purged';");
-    const persist = referencePaintHandler.indexOf('void studioScriptSnapshot.persistAfterPurge();');
-    expect(purged).toBeGreaterThan(purge);
-    expect(persist).toBeGreaterThan(purged);
-    const clearedCopy = 'The script was cleared but the key could not be painted.';
-    const clearedPositions: number[] = [];
-    for (let at = referencePaintHandler.indexOf(clearedCopy); at !== -1; at = referencePaintHandler.indexOf(clearedCopy, at + 1)) {
-      clearedPositions.push(at);
-    }
-    expect(clearedPositions).toHaveLength(4);
-    expect(clearedPositions[0]).toBeGreaterThan(referencePaintHandler.indexOf('if (postPurgeContentRevision === null)'));
-    expect(clearedPositions[1]).toBeGreaterThan(referencePaintHandler.indexOf('const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];'));
-    expect(clearedPositions[2]).toBeGreaterThan(referencePaintHandler.indexOf('if (!committed)'));
-    expect(clearedPositions[3]).toBeGreaterThan(referencePaintHandler.indexOf("paintPhase === 'purged'"));
+  it('appends the placement with the refusal copy and drops the retired purge copy (261217-s2u CR-02, CR-03)', () => {
+    expect(referencePaintHandler).toContain('removeAquarellePhotoPlacement(photoEvent.photoId);');
+    expect(referencePaintHandler.split('removeAquarellePhotoPlacement(')).toHaveLength(2);
+    expect(referencePaintHandler).toContain('const message = buildRotoScriptApplyRefusalMessage(error)');
+    expect(referencePaintHandler).toContain("?? 'Painting the key failed — nothing changed.';");
+    expect(referencePaintHandler).not.toContain('purgeAquarelleFrameScript(');
+    expect(referencePaintHandler).not.toContain('The script was cleared but the key could not be painted.');
   });
 
   it('preserves thrown error messages and maps empty throws to phase-specific copy (WR-02, T-66-11)', () => {
-    expect(referencePaintHandler).toContain("let paintPhase: 'pre-flush' | 'flushed' | 'purged' = 'pre-flush';");
-    expect(referencePaintHandler).toContain("paintPhase = 'flushed';");
+    expect(referencePaintHandler).toContain('let flushed = false;');
+    expect(referencePaintHandler).toContain('flushed = true;');
     expect(referencePaintHandler).toContain('error instanceof Error && error.message.length > 0');
     expect(referencePaintHandler).toContain('reportFailure(message)');
     expect(referencePaintHandler).toContain("'Painting was interrupted while saving the last strokes — check the key before retrying.'");
-    expect(referencePaintHandler).toContain("reportFailure('The script was cleared but the key could not be painted.');");
     expect(referencePaintHandler).toContain("reportFailure('Painting the key failed — nothing changed.');");
     expect(referencePaintHandler).not.toContain('reportNothingChanged');
   });
 
-  it('deletes durable-base markers only after the commit and resets the capsule before publishing (IN-01, D-15, PROJ-05)', () => {
-    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
-    const durableBase = referencePaintHandler.indexOf('aquarelleDurableBaseByKeyRef.current.delete(keyId);');
-    const recoveredBase = referencePaintHandler.indexOf('aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);');
+  it('resets the live sheet before the re-render and the capsule before publishing; no durable-marker map delete (IN-01, D-15, PROJ-05; 261217-s2u)', () => {
+    const append = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
+    const sheetReset = referencePaintHandler.indexOf('aquarelleResetSheetRef.current?.();');
+    const apply = referencePaintHandler.indexOf('await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));');
     const refresh = referencePaintHandler.lastIndexOf('applyFrameModuleState(frame);');
     const clearLastError = referencePaintHandler.indexOf('setLastError(null);');
     const clearMessage = referencePaintHandler.indexOf("setApplyMessage('');");
     const setIdle = referencePaintHandler.indexOf("setApplyStatus('idle');");
     const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
-    expect(upsert).toBeGreaterThan(-1);
-    expect(durableBase).toBeGreaterThan(upsert);
-    expect(recoveredBase).toBeGreaterThan(durableBase);
-    expect(refresh).toBeGreaterThan(recoveredBase);
+    expect(append).toBeGreaterThan(-1);
+    expect(sheetReset).toBeGreaterThan(append);
+    expect(apply).toBeGreaterThan(sheetReset);
+    expect(refresh).toBeGreaterThan(apply);
     expect(clearLastError).toBeGreaterThan(refresh);
     expect(clearMessage).toBeGreaterThan(clearLastError);
     expect(setIdle).toBeGreaterThan(clearMessage);
     expect(capsule).toBeGreaterThan(setIdle);
+    expect(referencePaintHandler).not.toContain('aquarelleDurableBaseByKeyRef.current.delete(');
+    expect(referencePaintHandler).not.toContain('aquarelleRecoveredBaseKeyIdsRef.current.delete(');
   });
 });
 
-describe('66-08 Paint handler post-encode script ownership re-check (WR-02)', () => {
+describe('66-08 Paint handler post-flush script ownership re-check (WR-02; 261217-s2u)', () => {
   const referencePaintStart = studio.indexOf('referencePaintImplRef.current = async () => {');
   const referencePaintEnd = referencePaintStart === -1
     ? -1
@@ -3024,50 +3029,37 @@ describe('66-08 Paint handler post-encode script ownership re-check (WR-02)', ()
   const referencePaintHandler = referencePaintStart === -1 || referencePaintEnd === -1
     ? ''
     : studio.slice(referencePaintStart, referencePaintEnd);
-  const postEncodeDeclaration = 'const postEncodeScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;';
-  const postEncodeGuard = `      if (postEncodeScripted !== scripted) {
+  const postFlushDeclaration = 'const postFlushScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;';
+  const postFlushGuard = `      if (postFlushScripted !== scripted) {
         reportFailure("The key's script changed — nothing changed.");
         return;
       }`;
-  const prePurgeOwnershipGuard = `        if (resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) === null) {
-          reportFailure("The key's script changed — nothing changed.");
-          return;
-        }`;
 
-  it('re-checks script ownership after encode in both directions before payload/purge/commit (WR-02)', () => {
+  it('re-checks script ownership after the flush in both directions before the append (WR-02)', () => {
     expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
-    expect(referencePaintHandler).toContain(postEncodeDeclaration);
-    expect(referencePaintHandler).toContain(postEncodeGuard);
-    const encode = referencePaintHandler.indexOf('await encodeWebpFrame(');
-    const stillValidAfterEncode = referencePaintHandler.indexOf('if (!stillValid())', encode);
-    const postEncode = referencePaintHandler.indexOf(postEncodeDeclaration);
-    const guard = referencePaintHandler.indexOf(postEncodeGuard);
-    const payload = referencePaintHandler.indexOf('const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };');
-    const scriptedBranch = referencePaintHandler.indexOf('if (scripted) {');
-    const purge = referencePaintHandler.indexOf('purgeAquarelleFrameScript(frame, keyId) === 0');
-    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
-    expect(encode).toBeGreaterThan(-1);
-    expect(stillValidAfterEncode).toBeGreaterThan(encode);
-    expect(postEncode).toBeGreaterThan(stillValidAfterEncode);
-    expect(guard).toBeGreaterThan(postEncode);
-    expect(payload).toBeGreaterThan(guard);
-    expect(scriptedBranch).toBeGreaterThan(guard);
-    expect(purge).toBeGreaterThan(guard);
-    expect(upsert).toBeGreaterThan(guard);
+    expect(referencePaintHandler).toContain(postFlushDeclaration);
+    expect(referencePaintHandler).toContain(postFlushGuard);
+    const flush = referencePaintHandler.indexOf('await flushAquarellePixels(frame);');
+    const postFlush = referencePaintHandler.indexOf(postFlushDeclaration);
+    const guard = referencePaintHandler.indexOf(postFlushGuard);
+    const base = referencePaintHandler.indexOf('const baseOk = await ensureAquarelleDurableBaseRef.current(frame);');
+    const append = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
+    expect(flush).toBeGreaterThan(-1);
+    expect(postFlush).toBeGreaterThan(flush);
+    expect(guard).toBeGreaterThan(postFlush);
+    expect(base).toBeGreaterThan(guard);
+    expect(append).toBeGreaterThan(base);
   });
 
-  it('keeps exactly the post-flush and post-encode key-aware ownership checks (WR-02)', () => {
-    expect(referencePaintHandler.split('resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame))')).toHaveLength(3);
+  it('keeps exactly the post-flush key-aware ownership check (WR-02)', () => {
+    expect(referencePaintHandler.split('resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame))')).toHaveLength(2);
     expect(referencePaintHandler.split('resolveFrameScriptOwner(frame, scriptCell)')).toHaveLength(2);
-    expect(referencePaintHandler.split("The key's script changed — nothing changed.")).toHaveLength(4);
+    expect(referencePaintHandler.split("The key's script changed — nothing changed.")).toHaveLength(2);
   });
 
-  it('removes the subsumed scripted-branch pre-purge ownership guard but keeps the purge-zero stale guard', () => {
-    expect(referencePaintHandler).not.toContain(prePurgeOwnershipGuard);
-    expect(referencePaintHandler).toContain(`        if (purgeAquarelleFrameScript(frame, keyId) === 0) {
-          reportFailure("The key's script changed — nothing changed.");
-          return;
-        }`);
+  it('never carries the retired purge-zero stale guard (261217-s2u)', () => {
+    expect(referencePaintHandler).not.toContain('purgeAquarelleFrameScript(');
+    expect(referencePaintHandler).not.toContain('The script was cleared but the key could not be painted.');
   });
 });
 
@@ -3080,26 +3072,23 @@ describe('CR-02 Paint success reloads the displayed base and the repaint merge b
     ? ''
     : studio.slice(referencePaintStart, referencePaintEnd);
 
-  it('reloads display + repaint base from the committed stamped bytes after the CAS write, before the capsule', () => {
-    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
-    const reload = referencePaintHandler.indexOf(
-      'loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes)',
-    );
-    const bump = referencePaintHandler.indexOf('physicPaintVersion.value++');
+  it('refreshes the frame module state from the re-render before the capsule', () => {
+    const apply = referencePaintHandler.indexOf('await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));');
+    const refresh = referencePaintHandler.lastIndexOf('applyFrameModuleState(frame);');
     const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
-    expect(upsert).toBeGreaterThan(-1);
-    expect(reload).toBeGreaterThan(upsert);
-    expect(bump).toBeGreaterThan(upsert);
-    expect(capsule).toBeGreaterThan(reload);
-    expect(capsule).toBeGreaterThan(bump);
+    expect(apply).toBeGreaterThan(-1);
+    expect(refresh).toBeGreaterThan(apply);
+    expect(capsule).toBeGreaterThan(refresh);
   });
 
-  it('ends the live aquarelle sheet session after the commit so the next stroke re-reads the stamped base', () => {
-    const upsert = referencePaintHandler.indexOf('upsertCachedFrame(');
+  it('ends the live aquarelle sheet session before the re-render so the next stroke re-reads the baked base', () => {
+    const append = referencePaintHandler.indexOf('recordAquarellePhotoPlacement({');
     const sheetReset = referencePaintHandler.indexOf('aquarelleResetSheetRef.current?.();');
+    const apply = referencePaintHandler.indexOf('await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));');
     const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
-    expect(sheetReset).toBeGreaterThan(upsert);
-    expect(capsule).toBeGreaterThan(sheetReset);
+    expect(sheetReset).toBeGreaterThan(append);
+    expect(apply).toBeGreaterThan(sheetReset);
+    expect(capsule).toBeGreaterThan(apply);
   });
 });
 
@@ -3115,7 +3104,7 @@ describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () =
   it('re-reads getRotoPhysicalRenderSource inside the handler on every Paint (fresh bytes, no cached key bytes)', () => {
     expect(referencePaintHandler, 'Missing referencePaintImplRef handler block').not.toBe('');
     expect(referencePaintHandler).toContain('const renderSource = physicPaintStore.getRotoPhysicalRenderSource(layerId, trackId, frame);');
-    expect(referencePaintHandler).toContain('const keyBytes = renderSource.renderedFrame.bytes;');
+    expect(referencePaintHandler).toContain('const keyId = renderSource.keyId;');
     // One call site inside the handler — re-executed on every Paint invocation,
     // never stashed in a ref or module-level cache.
     expect(referencePaintHandler.split('getRotoPhysicalRenderSource(')).toHaveLength(2);
@@ -3132,8 +3121,8 @@ describe('66-03 repeat Paint and placement-untouched pins (D-15, PROJ-05)', () =
   });
 
   it('leaves the reference transform untouched (read-only placement input, never assigned)', () => {
-    expect(referencePaintHandler).toContain(`resolveReferenceDrawPlacement(
-        referenceTrack.transform,`);
+    expect(referencePaintHandler).toContain('x: referenceTrack.transform.x,');
+    expect(referencePaintHandler).toContain('rotation: referenceTrack.transform.rotation,');
     expect(referencePaintHandler).not.toMatch(/referenceTrack\.transform\s*=/);
     expect(referencePaintHandler).not.toMatch(/\.transform\s*=\s*[^=]/);
     expect(referencePaintHandler).not.toMatch(/\.photoReference\s*=/);
@@ -3261,7 +3250,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     expect(referencePaintHandler).toContain('if (!readyToApply) return;');
     expect(referencePaintHandler).toContain('if (isPlaying) return;');
     expect(referencePaintHandler).toContain("if (!liveCell || liveCell.kind !== 'real' || !liveCell.keyId)");
-    expect(referencePaintHandler).toContain('if (keyBytes === undefined)');
+    expect(referencePaintHandler).toContain("if (renderSource === null || renderSource.kind !== 'real')");
     expect(referencePaintHandler).toContain('referenceTrack.visibleInStudio');
     expect(referencePaintHandler).toContain('referenceTrack.opacity <= 0');
   });
@@ -3610,8 +3599,10 @@ describe('quick-260922-al1 explicit Action-apply refusal on the status capsule',
     // handleAquarelleDuplicateStrokes — same mapper, same capsule.
     // quick 261130-rvr: a sixteenth site — the visibility re-bake failure in
     // handleAquarelleVisibilityStrokes — same mapper, same capsule.
+    // quick 261217-s2u: a seventeenth site — the reference Paint append apply
+    // failure in the reference Paint handler — same mapper, same capsule.
     const mentions = studio.split('buildRotoScriptApplyRefusalMessage').length - 1;
-    expect(mentions).toBe(16); // one import + fifteen call sites
+    expect(mentions).toBe(17); // one import + sixteen call sites
     expect(studio).toContain("import { buildRotoScriptApplyRefusalMessage } from './roto/physicsPaintRotoScriptApplyRefusal';");
   });
 
@@ -6360,12 +6351,12 @@ describe('261026 watercolor-loop-render-split final regression pins', () => {
     // rewrite, the 261028-k03c D4 recovery's TWO writes (the validated seed,
     // then the single punched base), and the 261028-k03e recoverBase
     // known-empty adoption (`adoptKnownEmpty` — a `null` entry proves there is
-    // no pre-script pigment to preserve). THREE invalidations stay: Raster
-    // replaces the key's content, the explicit Trash full reset
+    // no pre-script pigment to preserve). TWO invalidations stay: Raster
+    // replaces the key's content, and the explicit Trash full reset
     // (261027-gh9c) drops the key's cached pixels AND both scripts, so its
-    // pinned base is stale as well, and the 66-03 scripted-key Paint purge
-    // replaces the key's content with the stamped reference, so its pinned
-    // base is stale too. The map is NEVER advanced to the composed
+    // pinned base is stale as well. (quick 261217-s2u: the reference Paint
+    // path appends a placement event and re-renders — no purge, no delete.)
+    // The map is NEVER advanced to the composed
     // output — advancing would compound the already-baked script on the next
     // bake.
     //
@@ -6381,7 +6372,7 @@ describe('261026 watercolor-loop-render-split final regression pins', () => {
     // rail key's picture is ENTIRELY its script while its baked cache already
     // holds the strokes — replaying over that cache duplicated every stroke.
     expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.set(')).toBe(10);
-    expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.delete(')).toBe(3);
+    expect(countOccurrences(studio, 'aquarelleDurableBaseByKeyRef.current.delete(')).toBe(2);
     const publishBlock = between(studio, 'publish: async (frame) => {', 'onFirstAcceptedBrush');
     expect(publishBlock).not.toContain('aquarelleDurableBaseByKeyRef');
 
@@ -7022,7 +7013,8 @@ describe('quick 261028-k03d — key-payload recovery and non-blanking failures',
     // 61-31: the curve-mode batch joins them.
     // quick 261116-u63: the Stroke Settings duplicate joins them.
     // quick 261130-rvr: the Stroke Settings visibility eye joins them.
-    expect(calls, 'delete + move + appearance + curve mode + duplicate + transform + apply + rebake target + draft arm + draft settle + path edit + visibility').toBe(12);
+    // quick 261217-s2u: the Reference Paint photo append joins them.
+    expect(calls, 'delete + move + appearance + curve mode + duplicate + transform + apply + rebake target + draft arm + draft settle + path edit + visibility + photo paint').toBe(13);
     for (const handler of ['handleAquarelleDeleteStrokes', 'handleAquarelleMoveStrokes', 'handleAquarelleAppearanceStrokes', 'handleAquarelleCurveModeStrokes', 'handleAquarelleDuplicateStrokes', 'handleAquarelleVisibilityStrokes', 'handleAquarelleTransformStrokes', 'commitAquarelleVectorPathEdit']) {
       const start = studio.indexOf(`const ${handler} = useCallback`);
       expect(start, `${handler} exists`).toBeGreaterThan(-1);
@@ -7973,7 +7965,7 @@ describe('61-10 vector path edit wiring in the Studio', () => {
   it('forwards the handler into the mount memo and its props object', () => {
     // quick 261121-mtu: `isAquarellePaintTool` and the five-member
     // `AquarelleTool` type join the ONE payload import line.
-    expect(studio).toContain("import { isAquarelleDryEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';");
+    expect(studio).toContain("import { isAquarelleDryEvent, isAquarellePhotoEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';");
     expect(studio).toContain('  beginAquarellePathEdit,');
     expect(studio).toContain('handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {');
     expect(studio).toContain('onAquarelleVectorPathEdit: handleAquarelleVectorPathEdit,');
@@ -8595,7 +8587,7 @@ describe('61-11 Anchor width bundle wiring in the Studio', () => {
     // guard's predicate rides its OWN same-module line beside it.
     // quick 261121-mtu: `isAquarellePaintTool` and the five-member
     // `AquarelleTool` type join the ONE payload import line.
-    expect(studio).toContain("import { isAquarelleDryEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';");
+    expect(studio).toContain("import { isAquarelleDryEvent, isAquarellePhotoEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';");
     expect(studio.split("import { anchorsEqual } from '@efxlab/efx-watercolor/payload';").length - 1)
       .toBe(1);
   });
@@ -10038,8 +10030,12 @@ describe('quick 261130-rvr — seed and reveal render scope', () => {
     // hidden stroke holds its recorded slot (hide != delete).
     expect(seed).not.toContain('.filter(');
     expect(seed).not.toContain('isAquarelleEventRenderVisible');
-    // Dry clones, vector strokes re-grid — byte-for-byte the commit's replay.
-    expect(seed).toContain('isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event)');
+    // Dry and photo clones (photo keeps its copied transform), vector strokes
+    // re-grid — byte-for-byte the commit's replay (quick 261217-s2u).
+    expect(seed).toContain('isAquarellePhotoEvent(event)');
+    expect(seed).toContain('? { ...event, transform: { ...event.transform } }');
+    expect(seed).toContain('isAquarelleDryEvent(event)');
+    expect(seed).toContain(': withAquarelleReplayGrid(event)');
   });
 
   it('the aquarelle apply port forwards onFailure and names every publish refusal', () => {

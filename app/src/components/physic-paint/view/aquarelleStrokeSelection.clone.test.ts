@@ -15,6 +15,7 @@ import {
 } from '@efxlab/efx-watercolor/brushes';
 import {
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   type AquarelleAnchor,
   type AquarelleCurveMode,
   type AquarellePoint,
@@ -109,7 +110,7 @@ function stroke(options: {
 function frameIds(frame: number): number[] {
   const ids: number[] = [];
   for (const event of getAquarelleEventsForFrame(frame)) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId !== undefined) ids.push(mutationId);
   }
@@ -119,7 +120,7 @@ function frameIds(frame: number): number[] {
 /** The recorded ordering key (`recordedOrder`) of one stroke. */
 function recordedOrderOf(mutationId: number): number {
   for (const event of getRecordedAquarellePayloadTimeline()) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     if ((event.engine as AquarelleStrokePayload).mutationId === mutationId) {
       return event.recordedOrder;
     }

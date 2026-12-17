@@ -17,9 +17,11 @@ import {
   PAINT_SEED_SALT_PARAM,
   anchorsEqual,
   createDryEvent,
+  createPhotoEvent,
   evaluateAquarellePath,
   isAquarelleCurveMode,
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   normaliseAquarelleAnchors,
   paintSeedSaltOf,
   projectVectorPath,
@@ -29,6 +31,8 @@ import {
   type AquarelleCurveMode,
   type AquarelleDryEvent,
   type AquarellePayloadEvent,
+  type AquarellePhotoEvent,
+  type AquarellePhotoTransform,
   type AquarellePoint,
   type AquarelleStroke,
   type AquarelleStrokePayload,
@@ -1786,7 +1790,7 @@ export function anchorUnownedAquarelleStrokesForFrame(
   if (typeof keyId !== 'string' || keyId.length === 0) return 0;
   let anchored = 0;
   for (const event of payloadTimeline) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     if (event.playFrame !== playFrame) continue;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId === undefined) continue;
@@ -2592,7 +2596,7 @@ export function bumpAquarellePaintSeedSaltsForFrame(playFrame: number): number {
   const ids: number[] = [];
   for (let index = 0; index < payloadTimeline.length; index += 1) {
     const event = payloadTimeline[index]!;
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     if (event.playFrame !== playFrame) continue;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId === undefined || deletedAquarelleStrokeIds.has(mutationId)) continue;
@@ -2777,7 +2781,8 @@ export function stepAquarelleStrokeInScript(
   for (let candidate = index + step; candidate >= 0 && candidate < payloadTimeline.length; candidate += step) {
     const event = payloadTimeline[candidate]!;
     // Dry is a sheet action with no frame anchor (D-15): never a swap partner.
-    if (isAquarelleDryEvent(event)) continue;
+    // quick 261217-s2u: a photo placement is never a swap partner either.
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     if (event.playFrame !== entry.playFrame) continue;
     const candidateId = (event.engine as AquarelleStrokePayload).mutationId;
     if (candidateId === undefined || deletedAquarelleStrokeIds.has(candidateId)) continue;
@@ -2788,7 +2793,7 @@ export function stepAquarelleStrokeInScript(
   if (partnerIndex < 0 || partnerId === undefined) return false;
 
   const partnerEntry = payloadTimeline[partnerIndex]!;
-  if (isAquarelleDryEvent(partnerEntry)) return false;
+  if (isAquarelleDryEvent(partnerEntry) || isAquarellePhotoEvent(partnerEntry)) return false;
   const movedSlot = entry.recordedOrder;
   const partnerSlot = partnerEntry.recordedOrder;
 
@@ -2858,7 +2863,7 @@ export function placeAquarelleStrokeInScript(
   const collected: Array<ReturnType<typeof toStudioStroke>> = [];
   for (let index = 0; index < payloadTimeline.length; index += 1) {
     const event = payloadTimeline[index]!;
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     const candidate = event as ReturnType<typeof toStudioStroke>;
     if (candidate.playFrame !== frame) continue;
     const candidateId = (candidate.engine as AquarelleStrokePayload).mutationId;
@@ -2961,6 +2966,14 @@ export function purgeAquarelleFrameScript(frame: number, keyId?: string): number
   for (let index = payloadTimeline.length - 1; index >= 0; index -= 1) {
     const event = payloadTimeline[index]!;
     if (isAquarelleDryEvent(event)) continue;
+    if (isAquarellePhotoEvent(event)) {
+      // quick 261217-s2u: a photo placement follows the same frame + key scope.
+      if (event.playFrame !== frame) continue;
+      if (keyId !== undefined && event.keyId !== keyId) continue;
+      payloadTimeline.splice(index, 1);
+      removed += 1;
+      continue;
+    }
     if (event.playFrame !== frame) continue;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (keyId !== undefined && mutationId !== undefined) {
@@ -3002,9 +3015,15 @@ export function purgeAquarelleFrameScript(frame: number, keyId?: string): number
  */
 export function purgeAllAquarelleKeyScripts(): number {
   const removedIds = new Set<number>(recordedStrokes.keys());
+  let removedPhotos = 0;
   for (let index = payloadTimeline.length - 1; index >= 0; index -= 1) {
     const event = payloadTimeline[index]!;
     if (isAquarelleDryEvent(event)) continue;
+    if (isAquarellePhotoEvent(event)) {
+      payloadTimeline.splice(index, 1);
+      removedPhotos += 1;
+      continue;
+    }
     payloadTimeline.splice(index, 1);
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId !== undefined) removedIds.add(mutationId);
@@ -3015,9 +3034,9 @@ export function purgeAllAquarelleKeyScripts(): number {
   aquarelleStrokeSerials.clear();
   aquarelleFrameSerialCounters.clear();
   aquarelleStrokeKeyIds.clear();
-  if (removedIds.size === 0) return 0;
+  if (removedIds.size === 0 && removedPhotos === 0) return 0;
   bumpAquarelleStrokesRevision();
-  return removedIds.size;
+  return removedIds.size + removedPhotos;
 }
 
 /**
@@ -3123,6 +3142,14 @@ export function restoreAquarelleRecordTimeline(
     if (isAquarelleDryEvent(event)) {
       payloadTimeline.push(event);
       recordClockTick = Math.max(recordClockTick, Math.max(0, Math.trunc(event.tick)));
+      continue;
+    }
+    if (isAquarellePhotoEvent(event)) {
+      // quick 261217-s2u: a restored photo placement stays verbatim, advances
+      // the record clock to its tick and reserves its photoId.
+      payloadTimeline.push(event);
+      recordClockTick = Math.max(recordClockTick, Math.max(0, Math.trunc(event.tick)));
+      nextPhotoId = Math.max(nextPhotoId, event.photoId + 1);
       continue;
     }
     const engine = event.engine as AquarelleStrokePayload;
@@ -3301,6 +3328,26 @@ export function remapAquarelleScriptsForRecords(
   for (const event of payloadTimeline) {
     if (isAquarelleDryEvent(event)) {
       nextTimeline.push(event);
+      continue;
+    }
+    if (isAquarellePhotoEvent(event)) {
+      // quick 261217-s2u: a photo placement follows its frame's key identity;
+      // an unmapped frame drops it, a moved frame carries a copied transform.
+      const nextFrame = frameRemap.get(event.playFrame);
+      if (nextFrame === undefined) {
+        timelineChanged = true;
+        continue;
+      }
+      if (nextFrame === event.playFrame) {
+        nextTimeline.push(event);
+        continue;
+      }
+      timelineChanged = true;
+      nextTimeline.push({
+        ...event,
+        playFrame: nextFrame,
+        transform: { ...event.transform },
+      });
       continue;
     }
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
@@ -3500,11 +3547,103 @@ function advanceRecordClock(ticks: number): void {
  */
 const payloadTimeline: AquarellePayloadEvent[] = [];
 
+/** quick 261217-s2u (D-01, D-05): module-monotonic photo identity. */
+let nextPhotoId = 1;
+
 /** Recorded Dry events on the payload timeline, in recording order. */
 export function getRecordedAquarelleDryEvents(): readonly AquarelleDryEvent[] {
   return payloadTimeline.filter(
     (event): event is AquarelleDryEvent => isAquarelleDryEvent(event),
   );
+}
+
+/** Input for one recorded photo placement (D-04). */
+export interface AquarellePhotoPlacementInput {
+  playFrame: number
+  keyId: string
+  sourceRef: string
+  transform: AquarellePhotoTransform
+  opacity: number
+  projectWidth: number
+}
+
+/**
+ * quick 261217-s2u (D-01 / D-04): record one photo placement on the ONE
+ * payload timeline. The event joins existing strokes by tick order (append,
+ * no purge — D-02) and bumps the strokes revision once.
+ */
+export function recordAquarellePhotoPlacement(
+  input: AquarellePhotoPlacementInput,
+): AquarellePhotoEvent {
+  const tick = Math.max(0, Math.trunc(aquarelleRecordClock()));
+  const recordedOrder = Date.now();
+  const event = createPhotoEvent({
+    tick,
+    recordedOrder,
+    photoId: nextPhotoId,
+    playFrame: input.playFrame,
+    keyId: input.keyId,
+    sourceRef: input.sourceRef,
+    transform: input.transform,
+    opacity: input.opacity,
+    projectWidth: input.projectWidth,
+  });
+  nextPhotoId += 1;
+  payloadTimeline.push(event);
+  bumpAquarelleStrokesRevision();
+  return event;
+}
+
+/** Recorded photo placements on the payload timeline, in recording order. */
+export function getRecordedAquarellePhotoEvents(): readonly AquarellePhotoEvent[] {
+  return payloadTimeline.filter(
+    (event): event is AquarellePhotoEvent => isAquarellePhotoEvent(event),
+  );
+}
+
+/** Photo placements anchored to one timeline frame, in timeline order. */
+export function getAquarellePhotoEventsForFrame(
+  playFrame: number,
+): readonly AquarellePhotoEvent[] {
+  return payloadTimeline.filter(
+    (event): event is AquarellePhotoEvent =>
+      isAquarellePhotoEvent(event) && event.playFrame === playFrame,
+  );
+}
+
+/**
+ * Remove one photo placement by identity (undoable). Returns the removed
+ * event and its timeline index, or null when no such placement exists.
+ */
+export function removeAquarellePhotoPlacement(
+  photoId: number,
+): { event: AquarellePhotoEvent; index: number } | null {
+  const index = payloadTimeline.findIndex(
+    (event) => isAquarellePhotoEvent(event) && event.photoId === photoId,
+  );
+  if (index < 0) return null;
+  const event = payloadTimeline[index] as AquarellePhotoEvent;
+  payloadTimeline.splice(index, 1);
+  bumpAquarelleStrokesRevision();
+  return { event, index };
+}
+
+/**
+ * Reinsert a removed photo placement at its recorded index. Returns false when
+ * a placement with the same photoId is already present (already restored).
+ */
+export function restoreAquarellePhotoPlacement(removed: {
+  event: AquarellePhotoEvent
+  index: number
+}): boolean {
+  const already = payloadTimeline.some(
+    (event) => isAquarellePhotoEvent(event) && event.photoId === removed.event.photoId,
+  );
+  if (already) return false;
+  const at = Math.max(0, Math.min(payloadTimeline.length, Math.trunc(removed.index)));
+  payloadTimeline.splice(at, 0, removed.event);
+  bumpAquarelleStrokesRevision();
+  return true;
 }
 
 /**
@@ -3533,6 +3672,7 @@ export function getAquarelleEventsForFrame(
 ): readonly AquarellePayloadEvent[] {
   return payloadTimeline.filter((event) => {
     if (isAquarelleDryEvent(event)) return true;
+    if (isAquarellePhotoEvent(event)) return event.playFrame === playFrame;
     if (event.playFrame !== playFrame) return false;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     return mutationId === undefined || !deletedAquarelleStrokeIds.has(mutationId);
@@ -3560,6 +3700,7 @@ export function getAquarelleEventsForFrame(
  */
 export function isAquarelleEventRenderVisible(event: AquarellePayloadEvent): boolean {
   if (isAquarelleDryEvent(event)) return true;
+  if (isAquarellePhotoEvent(event)) return true;
   // Total by design: the bake/diagnostic suites feed bare stroke stubs with no
   // engine block (the payload type guarantees one, the fixtures cast), and a
   // stub with no engine carries no marker — it renders rather than crashing
@@ -3576,6 +3717,7 @@ export function isAquarelleEventRenderVisible(event: AquarellePayloadEvent): boo
 export function hasAquarelleScriptForFrame(playFrame: number): boolean {
   return payloadTimeline.some((event) => {
     if (isAquarelleDryEvent(event)) return false;
+    if (isAquarellePhotoEvent(event)) return event.playFrame === playFrame;
     if (event.playFrame !== playFrame) return false;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     return mutationId === undefined || !deletedAquarelleStrokeIds.has(mutationId);
@@ -3595,6 +3737,9 @@ export function hasAquarelleScriptForKey(playFrame: number, keyId: string): bool
   if (typeof keyId !== 'string' || keyId.length === 0) return false;
   return payloadTimeline.some((event) => {
     if (isAquarelleDryEvent(event)) return false;
+    if (isAquarellePhotoEvent(event)) {
+      return event.playFrame === playFrame && event.keyId === keyId;
+    }
     if (event.playFrame !== playFrame) return false;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId === undefined) return true;
@@ -3617,6 +3762,7 @@ export function hasAquarelleScriptForKey(playFrame: number, keyId: string): bool
 export function hasAquarellePaintScriptForFrame(playFrame: number): boolean {
   return payloadTimeline.some((event) => {
     if (isAquarelleDryEvent(event)) return false;
+    if (isAquarellePhotoEvent(event)) return event.playFrame === playFrame;
     if (event.playFrame !== playFrame) return false;
     const payload = event.engine as AquarelleStrokePayload;
     if (payload.mutationId !== undefined && deletedAquarelleStrokeIds.has(payload.mutationId)) {

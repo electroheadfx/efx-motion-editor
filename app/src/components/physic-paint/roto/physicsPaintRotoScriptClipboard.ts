@@ -4,6 +4,7 @@ import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation
 import { transformRecordedStrokeForHeldPose } from '@efxlab/efx-paint-host/animation';
 import {
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   type AquarellePayloadEvent,
   type AquarelleStroke,
   type AquarelleStrokePayload,
@@ -735,7 +736,7 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
       sourceRevision: ++sourceRevision,
       brushes: script.brushes.map((brush) => ({ primary: cloneStroke(brush.primary), continuations: brush.continuations?.map(cloneStroke) })),
       ...(script.engineId !== undefined ? { engineId: script.engineId } : {}),
-      ...(script.aquarelleEvents !== undefined ? { aquarelleEvents: script.aquarelleEvents.map((event) => isAquarelleDryEvent(event) ? { ...event } : {
+      ...(script.aquarelleEvents !== undefined ? { aquarelleEvents: script.aquarelleEvents.map((event) => isAquarelleDryEvent(event) ? { ...event } : isAquarellePhotoEvent(event) ? { ...event, transform: { ...event.transform } } : {
         pts: event.pts.map((point) => ({ ...point })),
         ticks: event.ticks,
         cuisson: event.cuisson,
@@ -1079,7 +1080,9 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
       const eventsForScript = events
         .map((event) => isAquarelleDryEvent(event)
           ? { ...event }
-          : withAquarelleReplayGrid(event));
+          : isAquarellePhotoEvent(event)
+            ? { ...event, transform: { ...event.transform } }
+            : withAquarelleReplayGrid(event));
       const script = deepFreezeScript({
         provenance: provenanceFor(source),
         sourceFrame: source.appFrame,
@@ -1216,7 +1219,11 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
       // Dry is a shallow marker copy, every stroke re-grids for replay. The
       // live timeline and the clipboard must stay mutable and untouched.
       const bakeEvents = pasteSession
-        ? pasteSession.events.map((event) => isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event))
+        ? pasteSession.events.map((event) => isAquarelleDryEvent(event)
+          ? { ...event }
+          : isAquarellePhotoEvent(event)
+            ? { ...event, transform: { ...event.transform } }
+            : withAquarelleReplayGrid(event))
         : aquarelleEvents;
       let pasteSettled = false;
       // Exactly one settlement per paste, driven by the bake outcome: commit
@@ -1541,7 +1548,7 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
 function countAquarelleStrokeEvents(events: readonly AquarellePayloadEvent[]): number {
   let count = 0;
   for (const event of events) {
-    if (!isAquarelleDryEvent(event)) count += 1;
+    if (!isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event)) count += 1;
   }
   return count;
 }
@@ -1555,6 +1562,7 @@ function cloneAquarelleEventForScript(
   event: AquarellePayloadEvent,
 ): AquarellePayloadEvent {
   if (isAquarelleDryEvent(event)) return { ...event };
+  if (isAquarellePhotoEvent(event)) return { ...event, transform: { ...event.transform } };
   return {
     pts: event.pts.map((point) => ({ ...point })),
     ticks: event.ticks,
@@ -1580,13 +1588,13 @@ function frameCaptureEvents(playFrame: number): AquarellePayloadEvent[] {
   const timeline = getAquarelleEventsForFrame(playFrame);
   const latestById = new Map<number, number>();
   timeline.forEach((event, index) => {
-    if (isAquarelleDryEvent(event)) return;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) return;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId !== undefined) latestById.set(mutationId, index);
   });
   const events: AquarellePayloadEvent[] = [];
   timeline.forEach((event, index) => {
-    if (!isAquarelleDryEvent(event)) {
+    if (!isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event)) {
       const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
       if (mutationId === undefined || latestById.get(mutationId) !== index) return;
     }
@@ -1661,7 +1669,7 @@ function captureFrameScript(
   }
   const brushes: RecordedStrokeGroup[] = [];
   for (const event of aquarelleEvents) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
     if (mutationId === undefined || !Number.isInteger(mutationId)) continue;
     const live = liveGroups.get(mutationId);
@@ -1764,7 +1772,7 @@ function deepFreezeScript(script: RotoPaintScript): RotoPaintScript {
   script.brushes = freezeRecordedStrokeGroups(script.brushes);
   if (script.aquarelleEvents) {
     for (const event of script.aquarelleEvents) {
-      if (!isAquarelleDryEvent(event)) {
+      if (!isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event)) {
         Object.freeze(event.pts);
         Object.freeze(event.engine);
       }

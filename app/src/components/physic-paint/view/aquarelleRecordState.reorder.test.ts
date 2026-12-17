@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   toStudioStroke as aquarelleToStudioStroke,
   type AquarellePayloadEvent,
   type AquarellePoint,
@@ -292,6 +293,7 @@ describe('261024-vga aquarelle exact stack placement', () => {
   function frameEntryForId(playFrame: number, mutationId: number): AquarellePayloadEvent | undefined {
     return getAquarelleEventsForFrame(playFrame).find(
       (event) => !isAquarelleDryEvent(event)
+        && !isAquarellePhotoEvent(event)
         && (event.engine as { mutationId?: number }).mutationId === mutationId,
     );
   }
@@ -351,8 +353,10 @@ describe('261024-vga aquarelle exact stack placement', () => {
     expect(timelineAfter[otherIndex]).toBe(timelineBefore[otherIndex]);
     // Same-frame strokes receive the collected slots.
     const moved = asTimelineStroke(timelineAfter.find((event) => !isAquarelleDryEvent(event)
+      && !isAquarellePhotoEvent(event)
       && (event.engine as { mutationId?: number }).mutationId === 9502));
     const passed = asTimelineStroke(timelineAfter.find((event) => !isAquarelleDryEvent(event)
+      && !isAquarellePhotoEvent(event)
       && (event.engine as { mutationId?: number }).mutationId === 9501));
     expect(moved.recordedOrder).toBe(9501);
     expect(passed.recordedOrder).toBe(9502);

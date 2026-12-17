@@ -42,6 +42,7 @@ import {
   type AquarelleDryEvent,
   type AquarellePayloadEvent,
 } from '../payload/dryEvent'
+import { isAquarellePhotoEvent } from '../payload/photoEvent'
 import { payloadCodec } from '../payload/codec'
 import { WatercolorEngine, type LightSettings, type SheetSnapshot, type Tool } from '../playground/Engine'
 import type { SolidTuning } from '../playground/bristles'
@@ -144,13 +145,16 @@ export function resolveBakePaperPreset(
 }
 
 /**
- * Accept an in-memory stroke/Dry (play path) by round-tripping it
+ * Accept an in-memory stroke/Dry/photo (play path) by round-tripping it
  * through the script codec — same fail-closed validation the host
  * sees, plus the D-19 diffusion clamp.
  */
 function acceptEvent(raw: unknown): AquarellePayloadEvent | null {
   if (typeof raw !== 'object' || raw === null) return null
   if (isAquarelleDryEvent(raw)) {
+    return payloadCodec.parse(payloadCodec.serialize(raw))
+  }
+  if (isAquarellePhotoEvent(raw)) {
     return payloadCodec.parse(payloadCodec.serialize(raw))
   }
   return payloadCodec.parse(payloadCodec.serialize(raw as AquarellePayloadEvent))
@@ -679,8 +683,11 @@ export function createAquarelleEngineAdapter(
         applyDry()
         return
       }
+      // quick 261217-s2u: a Photo placement is a distinguished union member
+      // too — it never deposits as a stroke (the bake composites it app-side).
+      if (isAquarellePhotoEvent(stroke)) return
       const parsed = acceptEvent(stroke)
-      if (!parsed || isAquarelleDryEvent(parsed)) return
+      if (!parsed || isAquarelleDryEvent(parsed) || isAquarellePhotoEvent(parsed)) return
       strokes.push(parsed)
       if (!engine) return
       configure(parsed)

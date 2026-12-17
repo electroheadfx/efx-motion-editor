@@ -51,6 +51,8 @@ import {
 } from '@efxlab/efx-watercolor/bake';
 import { paperPresetForStudioId } from '../engine/AquarelleCanvasLayer';
 import { applyAquarelleSheetRigidWiggle, createAquarelleDeformPoser, drawAquarelleSheetDeform } from './aquarelleFramePose';
+import { physicPaintStore } from '../../../stores/physicPaintStore';
+import { createAquarellePhotoCompositor } from './physicsPaintPhotoPlacementBake';
 import { sliceRailKeyScripts, type RailKeyScriptResult } from './physicsPaintRotoRailKeyScripts';
 import {
   buildKeyRailStandardLoopClip,
@@ -2716,6 +2718,12 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       height: size.height,
       paper: bakePaper,
       encodeWebp: encodeAquarelleWebpFrame,
+      compositePhotoPlacements: createAquarellePhotoCompositor({
+        resolveImage: (sourceRef) => {
+          const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
+          return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+        },
+      }),
       // 261018 progressive Play: emit `count` frames with stroke growth across
       // the span. Static bakes ONE settled wash and derives `count` posed
       // copies below — the complete drawing on every frame (engine-1 static).
@@ -4327,6 +4335,12 @@ export async function bakeAquarelleEventsToFrame(input: {
     height: input.size.height,
     paper: input.paper,
     encodeWebp: encodeAquarelleWebpFrame,
+    compositePhotoPlacements: createAquarellePhotoCompositor({
+      resolveImage: (sourceRef) => {
+        const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
+        return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+      },
+    }),
     // 261019: Apply is Play's end frame. The single-frame timed bake replays
     // the recorded session clock (real gaps, true sample ticks) and cooks to
     // sleep, so the applied key lands the same settled wash the lived sheet

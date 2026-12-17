@@ -28,6 +28,7 @@ import {
 } from '@efxlab/efx-watercolor';
 import {
   isAquarelleDryEvent,
+  isAquarellePhotoEvent,
   parse,
   serialize,
   toStudioStroke,
@@ -96,7 +97,7 @@ function recordedRuntimeStroke(
 
 function parsedStroke(raw: unknown): StudioStroke<AquarelleStrokePayload> {
   const parsed = parse(raw);
-  if (parsed === null || isAquarelleDryEvent(parsed)) {
+  if (parsed === null || isAquarelleDryEvent(parsed) || isAquarellePhotoEvent(parsed)) {
     throw new Error('expected the wire form to parse as a stroke payload');
   }
   return parsed;

@@ -39,6 +39,7 @@ import {
   type AquarelleStrokePayload,
 } from '../payload/toStudioStroke'
 import { isAquarelleDryEvent, type AquarelleDryEvent, type AquarellePayloadEvent } from '../payload/dryEvent'
+import { isAquarellePhotoEvent, type AquarellePhotoEvent } from '../payload/photoEvent'
 import { aquarelleVisibleSettleTicks } from '../playground/settleCap'
 
 /** One committed WebP frame from a bake turn. */
@@ -187,6 +188,22 @@ export interface AquarelleBakeOptions {
    * its absolute start frame. Returning the input frame is allowed (identity).
    */
   poseFrame?: (frame: CanvasImageSource, frameIndex: number) => CanvasImageSource
+  /**
+   * quick 261217-s2u (D-01 / D-04): composites the active photo placements
+   * onto a produced frame. Called per produced frame AFTER the runtime
+   * width/height resolution and BEFORE encodeWebp — receives the frame, the
+   * cumulative placements active on that frame (timeline order), the output
+   * frame index, and the resolved width/height. Absent → the frame is
+   * encoded unchanged. A throw fails the produce turn (never encodes the
+   * pre-photo frame).
+   */
+  compositePhotoPlacements?: (
+    frame: CanvasImageSource,
+    placements: readonly AquarellePhotoEvent[],
+    frameIndex: number,
+    width: number,
+    height: number,
+  ) => CanvasImageSource | Promise<CanvasImageSource>
   /**
    * 261022 Apply parity: fires only during progressive replay (a bake with
    * `frameCount` set), once per FULLY FED stroke event, cumulative from 1 to
@@ -553,7 +570,8 @@ export function createAquarelleBake(
 
     const strokes: StudioStroke<AquarelleStrokePayload>[] = []
     for (const event of events) {
-      if (!isAquarelleDryEvent(event)) strokes.push(event as StudioStroke<AquarelleStrokePayload>)
+      if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue
+      strokes.push(event as StudioStroke<AquarelleStrokePayload>)
     }
     const timedBase = buildRecordedTimeline(strokes)
     diagnostics.path = timedBase ? 'timed' : 'fallback'
@@ -768,6 +786,43 @@ export function createAquarelleBake(
         const list = drysByFrame.get(frame) ?? []
         list.push(...pendingDrys)
         drysByFrame.set(frame, list)
+      }
+    }
+    // quick 261217-s2u (D-01): a photo placement joins the script like Dry —
+    // ordered by tick + recordedOrder. A placement rides with the next stroke
+    // turn (its start frame in either path); a trailing placement (no stroke
+    // after it) lands on the last frame. Active placements stay active on
+    // every later frame (cumulative, like the sheet).
+    const photosByFrame = new Map<number, AquarellePhotoEvent[]>()
+    let pendingPhotos: AquarellePhotoEvent[] = []
+    for (const event of events) {
+      if (isAquarellePhotoEvent(event)) {
+        pendingPhotos.push(event)
+        continue
+      }
+      if (isAquarelleDryEvent(event)) continue
+      const stroke = event as StudioStroke<AquarelleStrokePayload>
+      const frame = startFrameOf.get(stroke)
+      if (frame !== undefined && pendingPhotos.length > 0) {
+        const list = photosByFrame.get(frame) ?? []
+        list.push(...pendingPhotos)
+        photosByFrame.set(frame, list)
+        pendingPhotos = []
+      }
+    }
+    if (pendingPhotos.length > 0) {
+      const frame = Math.max(0, frameSpan - 1)
+      const list = photosByFrame.get(frame) ?? []
+      list.push(...pendingPhotos)
+      photosByFrame.set(frame, list)
+    }
+    const activePhotosByFrame: AquarellePhotoEvent[][] = []
+    {
+      let active: AquarellePhotoEvent[] = []
+      for (let frameIndex = 0; frameIndex < frameSpan; frameIndex += 1) {
+        const added = photosByFrame.get(frameIndex)
+        if (added && added.length > 0) active = [...active, ...added]
+        activePhotosByFrame.push(active)
       }
     }
 
@@ -1032,8 +1087,13 @@ export function createAquarelleBake(
             const fallback = readSize(frame)
             const width = options.width ?? fallback.width
             const height = options.height ?? fallback.height
+            const activePhotos = activePhotosByFrame[frameIndex] ?? []
+            let output: CanvasImageSource = frame
+            if (options.compositePhotoPlacements && activePhotos.length > 0) {
+              output = await options.compositePhotoPlacements(frame, activePhotos, frameIndex, width, height)
+            }
             const encodeStartedAt = readNow()
-            const bytes = await encodeWebp(frame, width, height)
+            const bytes = await encodeWebp(output, width, height)
             diagnostics.encodeMs += readNow() - encodeStartedAt
             return {
               eventIndex: frameIndex,
@@ -1149,6 +1209,10 @@ export function createAquarelleBake(
       // (committed OR cancelled) so a cancelled head never wedges the tail.
       let commitBarrier: Promise<void> = Promise.resolve()
       let strokeIndex = 0
+      // quick 261217-s2u: accumulated photo placements (D-01). Each stroke
+      // turn snapshots the placements active so far; a trailing placement
+      // with no following stroke never reaches a turn.
+      const activePhotos: AquarellePhotoEvent[] = []
 
       // 261017-fz3: paper feeds the engine BEFORE the first applyStroke so the
       // replayed deposit carries the Studio paper's tooth / granulation. The
@@ -1167,6 +1231,13 @@ export function createAquarelleBake(
         const event = events[eventIndex]
         if (!event) continue
 
+        if (isAquarellePhotoEvent(event)) {
+          // quick 261217-s2u (D-01): a photo placement is not a stroke turn —
+          // it accumulates and joins the next stroke's produce hook.
+          activePhotos.push(event)
+          continue
+        }
+
         if (isAquarelleDryEvent(event)) {
           // D-15: Dry fires in recorded order BETWEEN stroke turns — same
           // adapter chain, so it lands after earlier produce and before later.
@@ -1179,6 +1250,7 @@ export function createAquarelleBake(
 
         const stroke = event as StudioStroke<AquarelleStrokePayload>
         const myStrokeIndex = strokeIndex
+        const placementsAtTurn = activePhotos.slice()
         strokeIndex += 1
         // `||` not `??`: a stroke projected with cuisson 0 still falls back to
         // the engine slot's diffusionFrames, so the fluid sim runs its window.
@@ -1214,8 +1286,12 @@ export function createAquarelleBake(
               const fallback = readSize(frame)
               const width = options.width ?? fallback.width
               const height = options.height ?? fallback.height
+              let output: CanvasImageSource = frame
+              if (options.compositePhotoPlacements && placementsAtTurn.length > 0) {
+                output = await options.compositePhotoPlacements(frame, placementsAtTurn, eventIndex, width, height)
+              }
               const encodeStartedAt = readNow()
-              const bytes = await encodeWebp(frame, width, height)
+              const bytes = await encodeWebp(output, width, height)
               diagnostics.encodeMs += readNow() - encodeStartedAt
               return {
                 eventIndex,

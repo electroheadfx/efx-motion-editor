@@ -1,0 +1,257 @@
+// ============================================================
+//  photoEvent.test.ts — the Photo placement payload event kind
+//  (quick 261217-s2u, D-01 / D-04).
+//
+//  Standing pins:
+//    · createPhotoEvent builds the full event with a copied
+//      transform and named RangeError doors on every field
+//    · isAquarellePhotoEvent validates every field
+//    · payloadEventOrderKey / comparePayloadEvents order by
+//      (tick, recordedOrder), same law as Dry
+//    · the one payload codec serializes/parses the photo arm and
+//      stays total (unknown kinds refused, never throws)
+// ============================================================
+
+import { describe, expect, it } from 'vitest'
+import { toStudioStroke, type AquarelleStroke } from './toStudioStroke'
+import {
+  clonePhotoEvent,
+  createPhotoEvent,
+  isAquarellePhotoEvent,
+  type AquarellePhotoEvent,
+  type AquarellePhotoEventInput,
+  type AquarellePhotoTransform,
+} from './photoEvent'
+import {
+  comparePayloadEvents,
+  isAquarelleDryEvent,
+  payloadEventOrderKey,
+  type AquarellePayloadEvent,
+} from './dryEvent'
+import { AQUARELLE_SCHEMA_VERSION, classifyAquarellePayloadFailure, parse, serialize } from './codec'
+
+function makeTransform(overrides: Partial<AquarellePhotoTransform> = {}): AquarellePhotoTransform {
+  return { x: 12, y: -8, scaleX: 1.5, scaleY: 0.75, rotation: 30, ...overrides }
+}
+
+function makeInput(overrides: Partial<AquarellePhotoEventInput> = {}): AquarellePhotoEventInput {
+  return {
+    tick: 4,
+    recordedOrder: 1234.5,
+    photoId: 1,
+    playFrame: 2,
+    keyId: 'key-a',
+    sourceRef: 'ref-a',
+    transform: makeTransform(),
+    opacity: 0.8,
+    projectWidth: 1920,
+    ...overrides,
+  }
+}
+
+function makePhoto(overrides: Partial<AquarellePhotoEventInput> = {}): AquarellePhotoEvent {
+  return createPhotoEvent(makeInput(overrides))
+}
+
+function makeStroke(ticks: number, recordedOrder: number): AquarellePayloadEvent {
+  const pointCount = Math.max(1, ticks + 1)
+  const raw: AquarelleStroke = {
+    tool: 'brush',
+    color: '#2244aa',
+    params: { size: 8, water: 50, flow: 50 },
+    brushId: 'wc/round-medium',
+    points: Array.from({ length: pointCount }, (_, i) => ({
+      x: 10 + i * 4,
+      y: 32,
+      p: 0.5,
+      tx: 0,
+      ty: 0,
+      tw: 0,
+    })),
+    mutationId: 42,
+    timestamp: recordedOrder,
+  }
+  return toStudioStroke(raw)
+}
+
+describe('createPhotoEvent', () => {
+  it('returns the full photo event with a copied transform', () => {
+    const transform = makeTransform()
+    const event = createPhotoEvent(makeInput({ transform }))
+    expect(event).toEqual({
+      kind: 'photo',
+      tick: 4,
+      recordedOrder: 1234.5,
+      photoId: 1,
+      playFrame: 2,
+      keyId: 'key-a',
+      sourceRef: 'ref-a',
+      transform: { x: 12, y: -8, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
+      opacity: 0.8,
+      projectWidth: 1920,
+    })
+    expect(event.transform).not.toBe(transform)
+    transform.x = 999
+    expect(event.transform.x).toBe(12)
+  })
+
+  it('rejects every invalid field with a named RangeError', () => {
+    const bad: Array<[Partial<AquarellePhotoEventInput>, string]> = [
+      [{ tick: -1 }, 'tick'],
+      [{ tick: 1.5 }, 'tick'],
+      [{ tick: Number.NaN }, 'tick'],
+      [{ recordedOrder: Number.NaN }, 'recordedOrder'],
+      [{ recordedOrder: Number.POSITIVE_INFINITY }, 'recordedOrder'],
+      [{ photoId: -1 }, 'photoId'],
+      [{ photoId: 1.5 }, 'photoId'],
+      [{ playFrame: -1 }, 'playFrame'],
+      [{ playFrame: 1.5 }, 'playFrame'],
+      [{ keyId: '' }, 'keyId'],
+      [{ sourceRef: '' }, 'sourceRef'],
+      [{ transform: makeTransform({ x: Number.NaN }) }, 'transform.x'],
+      [{ transform: makeTransform({ rotation: Number.POSITIVE_INFINITY }) }, 'transform.rotation'],
+      [{ transform: makeTransform({ scaleX: 0 }) }, 'transform.scaleX'],
+      [{ transform: makeTransform({ scaleY: Number.NaN }) }, 'transform.scaleY'],
+      [{ opacity: -0.1 }, 'opacity'],
+      [{ opacity: 1.1 }, 'opacity'],
+      [{ opacity: Number.NaN }, 'opacity'],
+      [{ projectWidth: 0 }, 'projectWidth'],
+      [{ projectWidth: -5 }, 'projectWidth'],
+      [{ projectWidth: Number.NaN }, 'projectWidth'],
+    ]
+    for (const [override, field] of bad) {
+      let thrown: unknown
+      try {
+        createPhotoEvent(makeInput(override))
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown, `expected RangeError for ${field}`).toBeInstanceOf(RangeError)
+      expect((thrown as Error).message, `message names ${field}`).toContain('createPhotoEvent')
+      expect((thrown as Error).message).toContain(field)
+    }
+  })
+
+  it('clonePhotoEvent copies the transform and keeps every field', () => {
+    const event = makePhoto()
+    const clone = clonePhotoEvent(event)
+    expect(clone).toEqual(event)
+    expect(clone).not.toBe(event)
+    expect(clone.transform).not.toBe(event.transform)
+    clone.transform.rotation = 90
+    expect(event.transform.rotation).toBe(30)
+  })
+})
+
+describe('isAquarellePhotoEvent', () => {
+  it('accepts a created event and rejects non-photo values', () => {
+    const photo = makePhoto()
+    expect(isAquarellePhotoEvent(photo)).toBe(true)
+    expect(isAquarellePhotoEvent({ kind: 'dry', tick: 1, recordedOrder: 2 })).toBe(false)
+    expect(isAquarellePhotoEvent(makeStroke(2, 3))).toBe(false)
+    expect(isAquarellePhotoEvent(null)).toBe(false)
+    expect(isAquarellePhotoEvent(undefined)).toBe(false)
+    expect(isAquarellePhotoEvent('photo')).toBe(false)
+    expect(isAquarellePhotoEvent({ kind: 'photo' })).toBe(false)
+    // Every required field is validated.
+    const valid = makePhoto() as unknown as Record<string, unknown>
+    for (const field of [
+      'tick',
+      'recordedOrder',
+      'photoId',
+      'playFrame',
+      'keyId',
+      'sourceRef',
+      'transform',
+      'opacity',
+      'projectWidth',
+    ]) {
+      const missing = { ...valid }
+      delete missing[field]
+      expect(isAquarellePhotoEvent(missing), `missing ${field}`).toBe(false)
+    }
+    expect(isAquarellePhotoEvent({ ...valid, opacity: 1.5 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, sourceRef: '' })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, transform: { ...photo.transform, scaleX: 0 } })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, transform: { ...photo.transform, rotation: Number.NaN } })).toBe(false)
+  })
+})
+
+describe('photo ordering (tick, recordedOrder)', () => {
+  it('payloadEventOrderKey returns the explicit tick and recordedOrder', () => {
+    const photo = makePhoto({ tick: 3, recordedOrder: 5 })
+    expect(payloadEventOrderKey(photo)).toEqual({ tick: 3, recordedOrder: 5 })
+  })
+
+  it('comparePayloadEvents orders strokes, dry and photo by tick then recordedOrder', () => {
+    const stroke = makeStroke(5, 10)
+    const dry = { kind: 'dry', tick: 3, recordedOrder: 20 } as const
+    const photoEarly = makePhoto({ tick: 3, recordedOrder: 5, photoId: 1 })
+    const photoLate = makePhoto({ tick: 7, recordedOrder: 1, photoId: 2 })
+    const events: AquarellePayloadEvent[] = [photoLate, stroke, photoEarly, dry]
+    const sorted = [...events].sort(comparePayloadEvents)
+    expect(sorted[0]).toBe(photoEarly)
+    expect(sorted[1]).toBe(dry)
+    expect(sorted[2]).toBe(stroke)
+    expect(sorted[3]).toBe(photoLate)
+    expect(payloadEventOrderKey(sorted[0]!)).toEqual({ tick: 3, recordedOrder: 5 })
+    expect(payloadEventOrderKey(sorted[1]!)).toEqual({ tick: 3, recordedOrder: 20 })
+  })
+
+  it('equal keys compare 0 and never throws on any union member', () => {
+    const a = makePhoto({ tick: 2, recordedOrder: 9 })
+    const b = makePhoto({ tick: 2, recordedOrder: 9, photoId: 2 })
+    expect(comparePayloadEvents(a, b)).toBe(0)
+    expect(comparePayloadEvents(a, a)).toBe(0)
+    expect(() => comparePayloadEvents(makeStroke(1, 1), a)).not.toThrow()
+    expect(isAquarelleDryEvent(a)).toBe(false)
+  })
+})
+
+describe('payload codec photo arm', () => {
+  it('serialize stamps schemaVersion 1 with a copied transform; parse round-trips', () => {
+    const photo = makePhoto()
+    const wire = serialize(photo)
+    expect(wire.schemaVersion).toBe(AQUARELLE_SCHEMA_VERSION)
+    expect(wire.schemaVersion).toBe(1)
+    expect(wire.event).toEqual(photo)
+    expect(wire.event).not.toBe(photo)
+    ;(wire.event as AquarellePhotoEvent).transform.x = 777
+    expect(photo.transform.x).toBe(12)
+    const parsed = parse(serialize(photo))
+    expect(parsed).toEqual(photo)
+    if (parsed && isAquarellePhotoEvent(parsed)) {
+      expect(parsed.transform).not.toBe(photo.transform)
+    }
+  })
+
+  it('parse refuses malformed photo shapes without throwing', () => {
+    const photo = makePhoto() as unknown as Record<string, unknown>
+    const reject: unknown[] = [
+      { ...photo, pts: [] },
+      { ...photo, brushId: 'wc/round-medium' },
+      { ...photo, brush: {} },
+      { ...photo, tool: 'brush' },
+      { ...photo, opacity: Number.NaN },
+      { ...photo, opacity: 1.5 },
+      { ...photo, sourceRef: '' },
+      { ...photo, transform: { ...(photo['transform'] as object), scaleX: 0 } },
+      { ...photo, transform: undefined },
+      { schemaVersion: 2, event: photo },
+      { schemaVersion: 1, event: { kind: 'gamma', tick: 1, recordedOrder: 2 } },
+    ]
+    for (const raw of reject) {
+      expect(() => parse(raw)).not.toThrow()
+      expect(parse(raw)).toBeNull()
+    }
+  })
+
+  it('classifyAquarellePayloadFailure: null for a serialized photo, named refusal for malformed input', () => {
+    const photo = makePhoto()
+    expect(classifyAquarellePayloadFailure(serialize(photo))).toBeNull()
+    expect(classifyAquarellePayloadFailure({ schemaVersion: 1, event: { kind: 'gamma' } })).toBe(
+      'malformed-engine-payload',
+    )
+    expect(classifyAquarellePayloadFailure(null)).toBe('malformed-engine-payload')
+  })
+})

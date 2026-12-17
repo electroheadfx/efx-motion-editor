@@ -11,7 +11,7 @@ import {
 import { buildPhysicPaintRotoPhysicalRevision, type PhysicPaintRotoPhysicalDocument } from './physicsPaintRotoPhysicalModel';
 import { RotoScriptClipboardReplacementOutcome, type PreparedRotoScriptLoadAndApply, type RotoScriptPersistenceCapture } from './physicsPaintRotoScriptClipboard';
 import { parseRotoScript, serializeAquarelleRotoScript, type PersistedRotoScriptThumbnailV1 } from './physicsPaintRotoScriptSchema';
-import { isAquarelleDryEvent, type AquarellePayloadEvent, type AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, isAquarellePhotoEvent, type AquarellePayloadEvent, type AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
 import { testWebpBytes } from '../../../testUtils/testWebpBytes';
 
 const context = (): PhysicPaintLaunchContext => ({ operationId: 'launch', layerId: 'layer-1', layerName: 'Ink', startFrame: 4, width: 1600, height: 900, project: { name: 'Project', saved: true, contextId: 'context-1' } });
@@ -890,7 +890,9 @@ describe('script brush carrier (63-08 / TIP-14, metadata only)', () => {
   /** Replace ONLY the non-dry events' engine brush id; dry ticks pass through. */
   function captureWithEngineBrushId(id: string): readonly AquarellePayloadEvent[] {
     return aquarelleEvents().map((event) => (
-      isAquarelleDryEvent(event) ? event : { ...event, engine: { ...event.engine, brushId: id } }
+      isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)
+        ? event
+        : { ...event, engine: { ...event.engine, brushId: id } }
     ));
   }
 
@@ -934,7 +936,7 @@ describe('script brush carrier (63-08 / TIP-14, metadata only)', () => {
   it('references custom texture ids beside response ids, first-seen and unique', () => {
     const withEngine = (brushId: string, textureId?: string): AquarellePayloadEvent => {
       const [event] = aquarelleEvents();
-      if (!event || isAquarelleDryEvent(event)) throw new Error('expected a stroke event');
+      if (!event || isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) throw new Error('expected a stroke event');
       return {
         ...event,
         engine: {
@@ -960,7 +962,7 @@ describe('script brush carrier (63-08 / TIP-14, metadata only)', () => {
 
   it('never reports a non-custom texture id', () => {
     const [event] = aquarelleEvents();
-    if (!event || isAquarelleDryEvent(event)) throw new Error('expected a stroke event');
+    if (!event || isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) throw new Error('expected a stroke event');
     const events: AquarellePayloadEvent[] = [
       { ...event, engine: { ...event.engine, textureId: 'wc/legacy-chalk' } },
     ];
@@ -972,7 +974,7 @@ describe('script brush carrier (63-08 / TIP-14, metadata only)', () => {
     const library = await import('./physicsPaintRotoScriptLibrary');
     const test = harness(true, {}, library.createRotoScriptLibraryController);
     test.capture.script.aquarelleEvents = aquarelleEvents().map((event) =>
-      isAquarelleDryEvent(event)
+      isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)
         ? event
         : { ...event, engine: { ...event.engine, textureId: 'wc/custom-texture-missing' } },
     );
@@ -986,7 +988,7 @@ describe('script brush carrier (63-08 / TIP-14, metadata only)', () => {
     const library = await import('./physicsPaintRotoScriptLibrary');
     const test = harness(true, {}, library.createRotoScriptLibraryController);
     test.capture.script.aquarelleEvents = aquarelleEvents().map((event) =>
-      isAquarelleDryEvent(event)
+      isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)
         ? event
         : { ...event, engine: { ...event.engine, textureId: 'wc/legacy-chalk' } },
     );
@@ -996,7 +998,7 @@ describe('script brush carrier (63-08 / TIP-14, metadata only)', () => {
 
   it('serialize → parse keeps engine.textureId (the engine spread is the carrier)', () => {
     const [event] = aquarelleEvents();
-    if (!event || isAquarelleDryEvent(event)) throw new Error('expected a stroke event');
+    if (!event || isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) throw new Error('expected a stroke event');
     const script = serializeAquarelleRotoScript({
       id: scriptIds.a,
       name: 'Textured',

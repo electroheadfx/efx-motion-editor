@@ -80,7 +80,7 @@ function stroke(mutationId: number, overrides: Partial<AquarelleStroke> = {}): A
   };
 }
 
-type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' }>;
+type StrokeEvent = Exclude<AquarellePayloadEvent, { kind: 'dry' } | { kind: 'photo' }>;
 
 function strokeEventAt(timeline: readonly AquarellePayloadEvent[]): StrokeEvent {
   const event = timeline[0];

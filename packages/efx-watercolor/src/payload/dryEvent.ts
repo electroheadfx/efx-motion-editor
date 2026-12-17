@@ -12,6 +12,7 @@
 
 import type { StudioStroke } from '@efxlab/efx-paint-host/animation'
 import type { AquarelleStrokePayload } from './toStudioStroke'
+import { isAquarellePhotoEvent, type AquarellePhotoEvent } from './photoEvent'
 
 /**
  * The Dry timeline event. Carries NO pts and NO brush fields —
@@ -27,11 +28,13 @@ export interface AquarelleDryEvent {
 
 /**
  * The ONE payload union (D-16). A script's timeline is a list of
- * these — strokes and Dry events interleaved, one ordering law.
+ * these — strokes, Dry and Photo placement events interleaved, one
+ * ordering law (quick 261217-s2u adds the photo member, D-01).
  */
 export type AquarellePayloadEvent =
   | StudioStroke<AquarelleStrokePayload>
   | AquarelleDryEvent
+  | AquarellePhotoEvent
 
 /** Narrowing guard for the Dry union member. */
 export function isAquarelleDryEvent(value: unknown): value is AquarelleDryEvent {
@@ -48,11 +51,14 @@ export interface PayloadEventOrderKey {
 
 /**
  * Order key for the (tick, recordedOrder) total order.
- * Dry uses its explicit tick; a stroke uses its duration `ticks`
- * as the timeline tick the script sorts against.
+ * Dry and Photo placement use their explicit tick; a stroke uses its
+ * duration `ticks` as the timeline tick the script sorts against.
  */
 export function payloadEventOrderKey(event: AquarellePayloadEvent): PayloadEventOrderKey {
   if (isAquarelleDryEvent(event)) {
+    return { tick: event.tick, recordedOrder: event.recordedOrder }
+  }
+  if (isAquarellePhotoEvent(event)) {
     return { tick: event.tick, recordedOrder: event.recordedOrder }
   }
   return { tick: event.ticks, recordedOrder: event.recordedOrder }

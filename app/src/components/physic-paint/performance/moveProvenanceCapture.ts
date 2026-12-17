@@ -14,7 +14,7 @@
 //  nothing in a production build.
 // ============================================================
 
-import { isAquarelleDryEvent } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, isAquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import {
   getAquarelleEventsForFrame,
   hasAquarelleScriptForFrame,
@@ -106,6 +106,7 @@ export async function captureMoveProvenance(
         hasScript: readOr(() => hasAquarelleScriptForFrame(frame), false, errors, 'aquarelle.hasScript'),
         events: events.map((event) => {
           if (isAquarelleDryEvent(event)) return { dry: true };
+          if (isAquarellePhotoEvent(event)) return { photo: true };
           const payload = event.engine;
           const pts = Array.isArray(event.pts) ? event.pts : [];
           // Document UV bounds: a stroke wholly outside 0..1 cannot paint on

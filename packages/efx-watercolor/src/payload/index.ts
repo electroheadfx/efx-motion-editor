@@ -1,5 +1,6 @@
 export * from './toStudioStroke'
 export * from './dryEvent'
+export * from './photoEvent'
 export * from './codec'
 export * from './vectorPath'
 // 61-09: the vector spine is a public geometry authority — the handle overlay

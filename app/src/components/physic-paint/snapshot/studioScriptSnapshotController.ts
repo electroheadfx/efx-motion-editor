@@ -79,7 +79,7 @@
 // ============================================================
 
 import { signal } from '@preact/signals';
-import { isAquarelleDryEvent, type AquarellePayloadEvent } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, isAquarellePhotoEvent, type AquarellePayloadEvent } from '@efxlab/efx-watercolor/payload';
 import {
   StudioScriptSnapshotCodecError,
   decodeStudioScriptSnapshot,
@@ -406,7 +406,7 @@ export interface StudioScriptSnapshotContent {
 }
 
 function eventMutationId(event: AquarellePayloadEvent): number | undefined {
-  if (isAquarelleDryEvent(event)) return undefined;
+  if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) return undefined;
   return event.engine?.mutationId;
 }
 
@@ -619,7 +619,7 @@ export function backfillSessionWatercolorAnchors(
   if (!liveKeyIds || liveKeyIds.size === 0) return sessionAnchors ?? null;
   let merged: Map<number, string> | null = null;
   for (const event of events) {
-    if (isAquarelleDryEvent(event)) continue;
+    if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
     const mutationId = event.engine?.mutationId;
     if (mutationId === undefined) continue;
     if (sessionAnchors?.has(mutationId)) continue;

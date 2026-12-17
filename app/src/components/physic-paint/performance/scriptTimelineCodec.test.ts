@@ -429,10 +429,11 @@ describe('JSON baseline codec', () => {
 describe('AQTL packed binary codec', () => {
   it('pins the magic/version constants', () => {
     expect(SCRIPT_TIMELINE_BINARY_MAGIC).toBe('AQTL');
-    // quick 261213-tpo: AQTL v7 is the one encoded version; v3 (rotation-less),
-    // v4 (hidden-less), v5 (tip-marker-less) and v6 (offset-less) are read,
-    // and v1/v2 are refused below.
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(7);
+    // quick 261217-s2u: AQTL v8 is the one encoded version (adds the photo
+    // event kind); v3 (rotation-less), v4 (hidden-less), v5
+    // (tip-marker-less), v6 (offset-less) and v7 (photo-less) are read, and
+    // v1/v2 are refused below.
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(8);
     expect(POINT_UV_STEP).toBeCloseTo(1 / 65535, 12);
     expect(POINT_DEGREE_STEP).toBeCloseTo(0.02, 12);
   });
@@ -1176,7 +1177,7 @@ describe('AQTL fail-closed validation', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(7);
+    expect(upgradedView.getUint16(4, true)).toBe(8);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1347,7 +1348,7 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
     expect('tipStrokeAnchored' in asStroke(decoded[0]!).engine).toBe(false);
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v7: the next save upgrades the body, and an
+    // The encoder writes v8: the next save upgrades the body, and an
     // unmarked stroke lands byte-identical to its v4 content plus the three
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1356,7 +1357,7 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(7);
+    expect(upgradedView.getUint16(4, true)).toBe(8);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1458,7 +1459,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
     expect('tipStrokeAnchored' in asStroke(decoded[0]!).engine).toBe(false);
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v7: the next save upgrades the body, and an
+    // The encoder writes v8: the next save upgrades the body, and an
     // unmarked stroke lands byte-identical to its v5 content plus the two
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1467,7 +1468,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(7);
+    expect(upgradedView.getUint16(4, true)).toBe(8);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1493,7 +1494,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
     expect(decoded).toEqual(MINIMAL_EVENTS);
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v7: the next save upgrades the body, and an
+    // The encoder writes v8: the next save upgrades the body, and an
     // absent-offset stroke lands byte-identical to its v6 content plus the
     // 0 presence byte.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1502,7 +1503,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(7);
+    expect(upgradedView.getUint16(4, true)).toBe(8);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });

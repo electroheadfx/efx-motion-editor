@@ -3,12 +3,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * 66-03 (D-16, PROJ-12): the no-brush contract. Paint is a pure raster
- * composite — the stamp module, the availability resolver and the Studio
- * reference-paint handler must never reach tip, brush, dab, deposit or
- * watercolor-engine code. The Studio is not mountable in this node suite, so
- * the handler region is read from source with the same contract-pin idiom as
- * the rest of PhysicsPaintStudio.test.ts.
+ * 66-03 (D-16, PROJ-12): the no-brush contract. The stamp module, the
+ * referencePaintPresentation resolver and the Studio reference-paint handler
+ * must never reach tip, brush, dab, deposit or watercolor-engine code. The
+ * Studio is not mountable in this node suite, so the handler region is read
+ * from source with the same contract-pin idiom as the rest of
+ * PhysicsPaintStudio.test.ts.
+ *
+ * quick 261217-s2u (D-01, D-02, D-04): the Studio handler no longer stamps
+ * directly — it APPENDS one photo placement event and re-renders the key from
+ * the script. The raster composite now lives in the bake compositor
+ * physicsPaintPhotoPlacementBake.ts, which reuses the unchanged Phase-66
+ * stamp law (resolveReferenceDrawPlacement + renderReferenceStampPixels +
+ * composeStampPixels) and holds the same no-brush import allowlist.
  */
 
 const readSource = (relativeUrl: string): string =>
@@ -43,6 +50,33 @@ describe('no-brush contract: module import allowlists (66-03 D-16, PROJ-12)', ()
   });
 });
 
+describe('no-brush contract: compositor module import allowlist (261217-s2u)', () => {
+  const source = readSource('./physicsPaintPhotoPlacementBake.ts');
+
+  it('imports only the placement geometry, the stamp law and the payload event type', () => {
+    const specifiers = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((match) => match[1]);
+    expect([...new Set(specifiers)].sort()).toEqual(
+      [
+        '@efxlab/efx-watercolor/payload',
+        '../view/PhysicsPaintReferenceTransform',
+        './physicsPaintReferenceStamp',
+      ].sort(),
+    );
+    expect(source).toContain("import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload'");
+  });
+
+  it('contains no engine/brush identifier and no watercolor path outside the payload type import', () => {
+    for (const token of ['deriveMask', 'applyDab', 'depositDab', 'brushTip']) {
+      expect(source, `Forbidden identifier ${token}`).not.toContain(token);
+    }
+    const body = source
+      .split('\n')
+      .filter((line) => !/^\s*import\b/.test(line))
+      .join('\n');
+    expect(body.toLowerCase()).not.toContain('watercolor');
+  });
+});
+
 describe('no-brush contract: Studio reference-paint handler region (66-03 D-16, PROJ-12)', () => {
   const studio = readSource('../PhysicsPaintStudio.tsx');
   const startToken = 'referencePaintImplRef.current = async';
@@ -67,10 +101,19 @@ describe('no-brush contract: Studio reference-paint handler region (66-03 D-16, 
     }
   });
 
-  it('runs through the shared pure raster compositor and codec calls only', () => {
-    expect(handler).toContain('decodeWebpFrame(');
-    expect(handler).toContain('composeStampPixels(');
-    expect(handler).toContain('encodeWebpFrame(');
-    expect(handler).toContain('upsertCachedFrame(');
+  it('appends one photo placement event and re-renders the key from the script (no direct stamp, no purge, no cache upsert)', () => {
+    expect(handler).toContain('recordAquarellePhotoPlacement(');
+    expect(handler).toContain('applyAquarelleTimeline(getAquarelleEventsForFrame(frame))');
+    expect(handler).toContain('ensureAquarelleDurableBaseRef.current(frame);');
+    for (const absent of [
+      'decodeWebpFrame(',
+      'composeStampPixels(',
+      'encodeWebpFrame(',
+      'upsertCachedFrame(',
+      'purgeAquarelleFrameScript(',
+      'persistAfterPurge',
+    ]) {
+      expect(handler, `Retired direct-stamp token ${absent}`).not.toContain(absent);
+    }
   });
 });

@@ -1,0 +1,385 @@
+// ============================================================
+//  physicsPaintPhotoPlacementBake.test.ts — the photo-under-sheet
+//  compositor reusing the unchanged Phase-66 stamp law
+//  (quick 261217-s2u, D-01 / D-03 / D-04).
+//
+//  Standing pins:
+//    · combinePhotoUnderSheetPixels: white stamp = identity, white
+//      sheet = stamp, [200,100,50] x [0,0,255] -> [150,50,50,255],
+//      alpha 255, RangeError on bad dims / length mismatch
+//    · createAquarellePhotoCompositor: empty / unresolved -> exact
+//      input frame; zoom = width / projectWidth (geometry pin);
+//      renderReferenceStampPixels + composeStampPixels(opacity);
+//      timeline order; any throw -> input frame; invalid zoom skipped
+//    · module import allowlist: only the placement + stamp modules and
+//      the payload event type — no brush/engine identifier
+// ============================================================
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
+import { createPhotoEvent } from '@efxlab/efx-watercolor/payload';
+import { composeStampPixels } from './physicsPaintReferenceStamp';
+import {
+  combinePhotoUnderSheetPixels,
+  createAquarellePhotoCompositor,
+} from './physicsPaintPhotoPlacementBake';
+
+interface FakeOp {
+  type: string;
+  args?: number[];
+  source?: unknown;
+  x?: number;
+  y?: number;
+  angle?: number;
+}
+
+class FakeContext {
+  readonly canvas: FakeCanvas;
+  readonly ops: FakeOp[] = [];
+  readonly getImageDataCalls: number[][] = [];
+  readonly putImageDataCalls: Array<{ data: Uint8ClampedArray<ArrayBufferLike>; x: number; y: number }> = [];
+  readback: Uint8ClampedArray<ArrayBufferLike> = new Uint8ClampedArray(0);
+  globalAlpha = 1;
+  globalCompositeOperation = 'source-over';
+  imageSmoothingEnabled = false;
+  throwOnGetImageData = false;
+  whiteReadback = false;
+  private readonly stack: Array<{ globalAlpha: number; globalCompositeOperation: string; imageSmoothingEnabled: boolean }> = [];
+
+  constructor(canvas: FakeCanvas) {
+    this.canvas = canvas;
+  }
+
+  private ensureReadback(length: number): void {
+    if (this.readback.length === length) return;
+    const next = new Uint8ClampedArray(length);
+    if (this.whiteReadback) {
+      next.fill(255);
+    } else {
+      for (let i = 0; i < length; i += 1) next[i] = (i * 7 + 3) & 0xff;
+    }
+    this.readback = next;
+  }
+
+  save(): void {
+    this.ops.push({ type: 'save' });
+    this.stack.push({
+      globalAlpha: this.globalAlpha,
+      globalCompositeOperation: this.globalCompositeOperation,
+      imageSmoothingEnabled: this.imageSmoothingEnabled,
+    });
+  }
+
+  restore(): void {
+    this.ops.push({ type: 'restore' });
+    const top = this.stack.pop();
+    if (!top) return;
+    this.globalAlpha = top.globalAlpha;
+    this.globalCompositeOperation = top.globalCompositeOperation;
+    this.imageSmoothingEnabled = top.imageSmoothingEnabled;
+  }
+
+  translate(x: number, y: number): void {
+    this.ops.push({ type: 'translate', x, y });
+  }
+
+  rotate(angle: number): void {
+    this.ops.push({ type: 'rotate', angle });
+  }
+
+  drawImage(source: unknown, ...args: number[]): void {
+    this.ops.push({ type: 'drawImage', source, args });
+  }
+
+  getImageData(x: number, y: number, width: number, height: number): { data: Uint8ClampedArray; width: number; height: number } {
+    this.getImageDataCalls.push([x, y, width, height]);
+    if (this.throwOnGetImageData) throw new Error('getImageData boom');
+    this.ensureReadback(Math.max(0, width * height * 4));
+    return { data: this.readback, width, height };
+  }
+
+  putImageData(data: { data: Uint8ClampedArray<ArrayBufferLike> }, x: number, y: number): void {
+    this.putImageDataCalls.push({ data: data.data, x, y });
+    this.readback = data.data;
+  }
+}
+
+class FakeCanvas {
+  width = 0;
+  height = 0;
+  readonly __ctx: FakeContext;
+  constructor() {
+    this.__ctx = new FakeContext(this);
+  }
+  getContext(kind: string): FakeContext | null {
+    return kind === '2d' ? this.__ctx : null;
+  }
+}
+
+function makePlacement(overrides: Partial<Parameters<typeof createPhotoEvent>[0]> = {}): AquarellePhotoEvent {
+  return createPhotoEvent({
+    tick: 0,
+    recordedOrder: 1,
+    photoId: 1,
+    playFrame: 0,
+    keyId: 'key-a',
+    sourceRef: 'ref-a',
+    transform: { x: 5, y: -3, scaleX: 1, scaleY: 1, rotation: 0 },
+    opacity: 1,
+    projectWidth: 200,
+    ...overrides,
+  });
+}
+
+describe('combinePhotoUnderSheetPixels', () => {
+  it('is the identity for a white stamp (all 255)', () => {
+    const sheet = new Uint8Array([200, 100, 50, 255, 12, 34, 56, 255]);
+    const stamp = new Uint8Array(8).fill(255);
+    const out = combinePhotoUnderSheetPixels(sheet, stamp, 2, 1);
+    expect(Array.from(out)).toEqual(Array.from(sheet));
+  });
+
+  it('equals the stamp when the sheet is white', () => {
+    const sheet = new Uint8Array(8).fill(255);
+    const stamp = new Uint8Array([0, 0, 255, 128, 10, 20, 30, 255]);
+    const out = combinePhotoUnderSheetPixels(sheet, stamp, 2, 1);
+    expect(Array.from(out)).toEqual([0, 0, 255, 255, 10, 20, 30, 255]);
+  });
+
+  it('multiplies the photo under the sheet in transmittance: [200,100,50] x [0,0,255] -> [150,50,50,255]', () => {
+    const sheet = new Uint8Array([200, 100, 50, 255]);
+    const stamp = new Uint8Array([0, 0, 255, 255]);
+    const out = combinePhotoUnderSheetPixels(sheet, stamp, 1, 1);
+    expect(Array.from(out)).toEqual([150, 50, 50, 255]);
+  });
+
+  it('writes alpha 255 for every pixel', () => {
+    const sheet = new Uint8Array([0, 0, 0, 0, 255, 255, 255, 0]);
+    const stamp = new Uint8Array([100, 150, 200, 0, 50, 60, 70, 10]);
+    const out = combinePhotoUnderSheetPixels(sheet, stamp, 2, 1);
+    expect(out[3]).toBe(255);
+    expect(out[7]).toBe(255);
+  });
+
+  it('throws RangeError on non-positive dims or length mismatch', () => {
+    const sheet = new Uint8Array(16);
+    const stamp = new Uint8Array(16);
+    expect(() => combinePhotoUnderSheetPixels(sheet, stamp, 0, 4)).toThrow(RangeError);
+    expect(() => combinePhotoUnderSheetPixels(sheet, stamp, 4, 0)).toThrow(RangeError);
+    expect(() => combinePhotoUnderSheetPixels(sheet, stamp, -2, 2)).toThrow(RangeError);
+    expect(() => combinePhotoUnderSheetPixels(sheet, stamp, 1.5, 2)).toThrow(RangeError);
+    expect(() => combinePhotoUnderSheetPixels(new Uint8Array(12), stamp, 2, 2)).toThrow(RangeError);
+    expect(() => combinePhotoUnderSheetPixels(sheet, new Uint8Array(12), 2, 2)).toThrow(RangeError);
+  });
+});
+
+describe('createAquarellePhotoCompositor', () => {
+  let created: FakeCanvas[] = [];
+  let sourceImage: { width: number; height: number };
+
+  function stubDocument(options: { throwOnCreate?: boolean; whiteFirst?: boolean } = {}): void {
+    created = [];
+    vi.stubGlobal('document', {
+      createElement: (tagName: string) => {
+        expect(tagName).toBe('canvas');
+        if (options.throwOnCreate) throw new Error('createElement boom');
+        const canvas = new FakeCanvas();
+        if (options.whiteFirst && created.length === 0) canvas.__ctx.whiteReadback = true;
+        created.push(canvas);
+        return canvas;
+      },
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    created = [];
+    sourceImage = { width: 40, height: 30 };
+  });
+
+  it('returns the exact input frame when placements are empty', async () => {
+    stubDocument();
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(frame, [], 0, 100, 50);
+    expect(result).toBe(frame);
+    expect(created).toHaveLength(0);
+  });
+
+  it('returns the exact input frame when every resolveImage resolves null (D-03)', async () => {
+    stubDocument();
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => null });
+    const result = await compositor(frame, [makePlacement()], 0, 100, 50);
+    expect(result).toBe(frame);
+    expect(created).toHaveLength(0);
+  });
+
+  it('uses zoom = width / projectWidth, renders the stamp and composes at the placement opacity', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const placement = makePlacement({ opacity: 0.5, projectWidth: 200 });
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(frame, [placement], 0, 100, 50);
+
+    // Document creation order: main compositor canvas (100x50), the stamp
+    // target canvas (100x50), the prefilter canvas (20x15 at zoom 0.5).
+    expect(created).toHaveLength(3);
+    const [main, target, prefilter] = created;
+    expect([main!.width, main!.height]).toEqual([100, 50]);
+    expect([target!.width, target!.height]).toEqual([100, 50]);
+    expect([prefilter!.width, prefilter!.height]).toEqual([20, 15]);
+
+    // Zoom 0.5 geometry: centerX = 50 + 5*0.5 = 52.5, centerY = 25 + (-3)*0.5
+    // = 23.5, drawWidth = 40*0.5 = 20, drawHeight = 30*0.5 = 15.
+    const translate = target!.__ctx.ops.find((op) => op.type === 'translate');
+    expect(translate).toMatchObject({ x: 52.5, y: 23.5 });
+    const stampDraw = target!.__ctx.ops.find((op) => op.type === 'drawImage');
+    expect(stampDraw?.args).toEqual([-10, -7.5, 20, 15]);
+
+    // Main canvas: drawn from the input frame, read back, then the combined
+    // pixels written back via putImageData.
+    const mainDraw = main!.__ctx.ops.find((op) => op.type === 'drawImage');
+    expect(mainDraw?.source).toBe(frame);
+    expect(mainDraw?.args).toEqual([0, 0, 100, 50]);
+    expect(main!.__ctx.getImageDataCalls).toEqual([[0, 0, 100, 50]]);
+    expect(main!.__ctx.putImageDataCalls).toHaveLength(1);
+
+    // White sheet readback -> sheetT all white -> combine(white, stampT) = stampT.
+    // stampT = composeStampPixels(whiteStamp, stampPx, 100, 50, 0.5).
+    const stampPx = target!.__ctx.readback;
+    const expected = composeStampPixels(new Uint8Array(100 * 50 * 4).fill(255), stampPx, 100, 50, 0.5);
+    expect(Array.from(main!.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(expected));
+    expect(result).toBe(main);
+  });
+
+  it('composes two placements in timeline order', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const calls: string[] = [];
+    const sources = new Map<string, { width: number; height: number }>([
+      ['ref-a', { width: 40, height: 30 }],
+      ['ref-b', { width: 40, height: 30 }],
+    ]);
+    const placementA = makePlacement({ photoId: 1, sourceRef: 'ref-a', opacity: 1 });
+    const placementB = makePlacement({ photoId: 2, sourceRef: 'ref-b', opacity: 1 });
+    const compositor = createAquarellePhotoCompositor({
+      resolveImage: (sourceRef) => {
+        calls.push(sourceRef);
+        return sources.get(sourceRef) ?? null;
+      },
+    });
+    await compositor(frame, [placementA, placementB], 0, 100, 50);
+    expect(calls).toEqual(['ref-a', 'ref-b']);
+    // main canvas + (target, prefilter) per placement.
+    expect(created).toHaveLength(5);
+    const [main, targetA, prefilterA, targetB] = created;
+    expect(prefilterA!.width).toBeGreaterThan(0);
+    expect(main!.__ctx.putImageDataCalls).toHaveLength(1);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const first = composeStampPixels(white, targetA!.__ctx.readback, 100, 50, 1);
+    const second = composeStampPixels(first, targetB!.__ctx.readback, 100, 50, 1);
+    expect(Array.from(main!.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(second));
+  });
+
+  it('returns the input frame when resolveImage throws or canvas creation / getImageData throws', async () => {
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+
+    stubDocument();
+    const throwingResolve = createAquarellePhotoCompositor({
+      resolveImage: () => {
+        throw new Error('resolve boom');
+      },
+    });
+    await expect(throwingResolve(frame, [makePlacement()], 0, 100, 50)).resolves.toBe(frame);
+
+    stubDocument({ throwOnCreate: true });
+    const createBoom = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    await expect(createBoom(frame, [makePlacement()], 0, 100, 50)).resolves.toBe(frame);
+
+    stubDocument();
+    const getDataBoom = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    // Patch the next created main canvas context to throw from getImageData
+    // before the call: replace document.createElement once.
+    let first = true;
+    vi.stubGlobal('document', {
+      createElement: (tagName: string) => {
+        expect(tagName).toBe('canvas');
+        const canvas = new FakeCanvas();
+        if (first) {
+          first = false;
+          canvas.__ctx.throwOnGetImageData = true;
+        }
+        created.push(canvas);
+        return canvas;
+      },
+    });
+    await expect(getDataBoom(frame, [makePlacement()], 0, 100, 50)).resolves.toBe(frame);
+  });
+
+  it('skips placements with projectWidth <= 0 or non-finite', async () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    // createPhotoEvent refuses these at construction; the compositor is
+    // defensive against malformed events arriving from a stored timeline.
+    const base = makePlacement();
+    const zero = { ...base, photoId: 1, projectWidth: 0 } as AquarellePhotoEvent;
+    const nan = { ...base, photoId: 2, projectWidth: Number.NaN } as AquarellePhotoEvent;
+    const negative = { ...base, photoId: 3, projectWidth: -50 } as AquarellePhotoEvent;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(frame, [zero, nan, negative], 0, 100, 50);
+    expect(result).toBe(frame);
+    expect(created).toHaveLength(0);
+  });
+
+  it('skips unresolved placements but still composites the resolved one', async () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const missing = makePlacement({ photoId: 1, sourceRef: 'missing', opacity: 1 });
+    const found = makePlacement({ photoId: 2, sourceRef: 'ref-a', opacity: 1 });
+    const compositor = createAquarellePhotoCompositor({
+      resolveImage: (sourceRef) => (sourceRef === 'ref-a' ? sourceImage : null),
+    });
+    const result = await compositor(frame, [missing, found], 0, 100, 50);
+    expect(result).not.toBe(frame);
+    // main + one target + one prefilter
+    expect(created).toHaveLength(3);
+  });
+});
+
+describe('physicsPaintPhotoPlacementBake module imports', () => {
+  const source = readFileSync(
+    fileURLToPath(new URL('./physicsPaintPhotoPlacementBake.ts', import.meta.url)),
+    'utf8',
+  );
+
+  it('imports only the placement geometry, the stamp law and the payload event type', () => {
+    const specifiers = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((match) => match[1]);
+    expect([...new Set(specifiers)].sort()).toEqual(
+      [
+        '@efxlab/efx-watercolor/payload',
+        '../view/PhysicsPaintReferenceTransform',
+        './physicsPaintReferenceStamp',
+      ].sort(),
+    );
+    expect(source).toContain("import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload'");
+  });
+
+  it('contains no engine/brush identifier', () => {
+    for (const token of ['deriveMask', 'applyDab', 'depositDab', 'brushTip']) {
+      expect(source).not.toContain(token);
+    }
+    // The only `watercolor` mention allowed is the payload type import.
+    const body = source
+      .split('\n')
+      .filter((line) => !/^\s*import\b/.test(line))
+      .join('\n');
+    expect(body.toLowerCase()).not.toContain('watercolor');
+  });
+});

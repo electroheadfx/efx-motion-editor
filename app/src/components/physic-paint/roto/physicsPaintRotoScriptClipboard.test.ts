@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompletedPaintMutation, PaintStroke } from '../types/paintCore';
 import { RotoScriptClipboardReplacementOutcome, createRotoScriptClipboardController, normalizeLogicalBrushes, type RecordedStrokeGroup, type RotoPaintScript, type RotoScriptActionAvailability, type RotoScriptClipboardControllerPorts, type RotoScriptPersistenceCapture, type RotoScriptPhysicalTarget, type RotoScriptSourceSnapshot } from './physicsPaintRotoScriptClipboard';
-import { createDryEvent, isAquarelleDryEvent, toStudioStroke as aquarelleToStudioStroke, type AquarellePayloadEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
+import { createDryEvent, isAquarelleDryEvent, isAquarellePhotoEvent, toStudioStroke as aquarelleToStudioStroke, type AquarellePayloadEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { deleteAquarelleStrokeFromScript, emitAquarelleDry, purgeAquarelleFrameScript, purgeAllAquarelleKeyScripts, recordAquarelleStroke, resetAquarelleRecordState, restoreAquarelleRecordTimeline, sendAquarelleStrokeBackwardInScript } from '../view/aquarelleRecordState';
 import { withAquarelleReplayGrid } from './aquarelleReplayGrid';
 import { filterScriptRows } from './physicsPaintRotoScriptScope';
@@ -1887,7 +1887,9 @@ describe('261022-ujp aquarelle capture order', () => {
     const projected = port.calls[0]!.events.map((event) =>
       isAquarelleDryEvent(event)
         ? 'dry'
-        : (event.engine as { mutationId?: number }).mutationId,
+        : isAquarellePhotoEvent(event)
+          ? 'photo'
+          : (event.engine as { mutationId?: number }).mutationId,
     );
     expect(projected).toEqual([72, 'dry', 71]);
 
@@ -2216,7 +2218,11 @@ function pasteSessionSpy() {
 /** The exact replay projection the bake must receive for a pasted timeline. */
 function projectedPasteEvents(events: readonly AquarellePayloadEvent[]): AquarellePayloadEvent[] {
   return events.map((event) => (
-    isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event)
+    isAquarelleDryEvent(event)
+      ? { ...event }
+      : isAquarellePhotoEvent(event)
+        ? { ...event, transform: { ...event.transform } }
+        : withAquarelleReplayGrid(event)
   ));
 }
 

@@ -81,10 +81,7 @@ import { applyAquarelleEventsToKey, bakeAquarelleEventsToFrame, mapRevealRailRej
 import type { RailKeyScriptResult } from './roto/physicsPaintRotoRailKeyScripts';
 import type { RotoPaintScript } from './roto/physicsPaintRotoScriptClipboard';
 import { PhysicsPaintStudioView } from './view/PhysicsPaintStudioView';
-import { resolveReferenceDrawPlacement } from './view/PhysicsPaintReferenceTransform';
 import { resolveReferencePaintPresentation, type ReferenceDecodeStatus } from './view/referencePaintPresentation';
-import { composeStampPixels, keyPixelsToTransmittance, renderReferenceStampPixels } from './roto/physicsPaintReferenceStamp';
-import { encodeWebpFrame, decodeWebpFrame } from '../../lib/webpFrameCodec';
 import type { EfxPaintProgramMonitorMissingSummary } from './view/PhysicsPaintProgramMonitor';
 import {
   openRailMotionExpansion,
@@ -275,10 +272,12 @@ import {
   purgeAllAquarelleKeyScripts,
   purgeAquarelleFrameScript,
   pushAquarelleLivePigment,
+  recordAquarellePhotoPlacement,
   recordAquarelleStroke,
   recordAquarelleStrokeWhenEnabled,
   registerAquarelleBrushDefaultsColorSink,
   remapAquarelleScriptsForRecords,
+  removeAquarellePhotoPlacement,
   resetAquarelleRecordState,
   resetAquarelleScriptRecording,
   setAquarelleParam,
@@ -379,7 +378,7 @@ import {
 } from './view/strokeSettingsModel';
 import { DEFAULT_SOLID_TUNING, type AquarelleStroke, type AquarelleStrokePayload, type SheetSnapshot } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokeFrameAnchor } from '@efxlab/efx-watercolor/bake';
-import { isAquarelleDryEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, isAquarellePhotoEvent, isAquarellePaintTool, normaliseAquarelleAnchors, toStudioStroke, type AquarelleAnchor, type AquarellePayloadEvent, type AquarelleTool } from '@efxlab/efx-watercolor/payload';
 import { anchorsEqual } from '@efxlab/efx-watercolor/payload';
 import type { AquarelleCurveMode } from '@efxlab/efx-watercolor/payload';
 import { collectLiftDabs, liftShapeForStroke, punchTransmittanceBytes, type LiftDab } from './roto/aquarelleLiftErase';
@@ -2302,7 +2301,12 @@ export function PhysicsPaintStudio() {
         // 2026-11-23: adopt the bake's EXACT sheet into the live engine. The
         // artist's re-render is the manual base rebuild; painting on it then
         // blends and picks up with no stroke replay and no per-paint rebake.
-        onSheet: (sheet) => aquarelleAdoptSheetRef.current?.(target.appFrame, sheet),
+        // quick 261217-s2u (acceptance 8): a frame holding a photo placement
+        // re-renders from the script; skip the live sheet adoption so the next
+        // capture merge starts from the baked key (pickup parity).
+        onSheet: (sheet) => {
+          if (!events.some(isAquarellePhotoEvent)) aquarelleAdoptSheetRef.current?.(target.appFrame, sheet);
+        },
         size: { width: canvasWidth, height: canvasHeight },
         paper: {
           paperId: bgMeta.background,
@@ -4304,10 +4308,11 @@ export function PhysicsPaintStudio() {
   recordAquarelleScriptPasteRef.current = (input) => {
     const destinationFrame = input.target.appFrame;
     // The destination's live strokes: Dry markers are global sheet actions
-    // (D-15) and never part of a frame's script replacement.
+    // (D-15) and never part of a frame's script replacement; photo placements
+    // carry no mutationId (quick 261217-s2u).
     const existingIds: number[] = [];
     for (const event of getAquarelleEventsForFrame(destinationFrame)) {
-      if (isAquarelleDryEvent(event)) continue;
+      if (isAquarelleDryEvent(event) || isAquarellePhotoEvent(event)) continue;
       const mutationId = (event.engine as AquarelleStrokePayload).mutationId;
       if (typeof mutationId === 'number' && Number.isFinite(mutationId)) existingIds.push(mutationId);
     }
@@ -4441,7 +4446,7 @@ export function PhysicsPaintStudio() {
             getAquarelleStrokeEventCount: (appFrame) => {
               let count = 0;
               for (const event of getAquarelleEventsForFrame(appFrame)) {
-                if (!isAquarelleDryEvent(event)) count += 1;
+                if (!isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event)) count += 1;
               }
               return count;
             },
@@ -5616,7 +5621,9 @@ export function PhysicsPaintStudio() {
   const getAquarelleFrameTruth = useCallback((frame: number): RotoFrameTruth => {
     const events = getAquarelleEventsForFrame(frame);
     let recordedStrokeCount = 0;
-    for (const event of events) if (!isAquarelleDryEvent(event)) recordedStrokeCount += 1;
+    for (const event of events) {
+      if (!isAquarelleDryEvent(event) && !isAquarellePhotoEvent(event)) recordedStrokeCount += 1;
+    }
     return {
       recordedStrokeCount,
       payloadEventCount: events.length,
@@ -11067,6 +11074,10 @@ export function PhysicsPaintStudio() {
   // ref-mirrored callback, so the implementation is reassigned every render
   // and always reads the latest cell, reference track and canonical content
   // revision at call time. Every guard fails closed with nothing changed.
+  // quick 261217-s2u (D-01, D-02, D-04): the handler APPENDS one photo
+  // placement event to the timeline and re-renders the key from the script —
+  // the bake composites the photo under the sheet through the unchanged
+  // Phase-66 stamp law.
   const referencePaintInFlightRef = useRef(false);
   const referencePaintImplRef = useRef<() => Promise<void>>(async () => {});
   referencePaintImplRef.current = async () => {
@@ -11076,7 +11087,7 @@ export function PhysicsPaintStudio() {
     if (rotoCachedPlayback.isActive) return;
     if (!readyToApply) return;
     if (isPlaying) return;
-    let paintPhase: 'pre-flush' | 'flushed' | 'purged' = 'pre-flush';
+    let flushed = false;
     const reportFailure = (message: string) => {
       setLastError(message);
       setApplyMessage(message);
@@ -11117,7 +11128,7 @@ export function PhysicsPaintStudio() {
     }
     try {
       referencePaintInFlightRef.current = true;
-      paintPhase = 'flushed';
+      flushed = true;
       await flushAquarellePixels(frame);
       if (!stillOnTrack()) {
         reportFailure('The current key changed — nothing changed.');
@@ -11137,17 +11148,12 @@ export function PhysicsPaintStudio() {
         return;
       }
       const keyId = renderSource.keyId;
-      const keyBytes = renderSource.renderedFrame.bytes;
-      if (keyBytes === undefined) {
-        reportFailure('Key image not loaded — nothing changed.');
-        return;
-      }
       const canonicalContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
       if (canonicalContentRevision === null) {
         reportFailure('The current key is no longer editable — nothing changed.');
         return;
       }
-      let expectedContentRevision = canonicalContentRevision;
+      const expectedContentRevision = canonicalContentRevision;
       // 66-05 (CR-01, CR-02, D-08, D-14): semantic re-validation across awaits —
       // no launch object identity comparison; the active track, real cell and
       // canonical content revision must still match.
@@ -11165,135 +11171,49 @@ export function PhysicsPaintStudio() {
         reportFailure('The current key changed — nothing changed.');
         return;
       }
-      const decodedKey = await decodeWebpFrame({ bytes: keyBytes });
+      // quick 261217-s2u (D-01, D-02, D-04, parity-cache rule 6): pin the
+      // durable base BEFORE the append, then record the photo placement as a
+      // timeline event and re-render the key from the script. No purge, no
+      // direct stamp, no cache upsert.
+      const baseOk = await ensureAquarelleDurableBaseRef.current(frame);
+      if (!baseOk) {
+        reportFailure('The key could not be prepared for painting — nothing changed.');
+        return;
+      }
+      if (rotoScript.applying.peek() || rotoScript.mutationLocked.peek()) {
+        reportFailure('Painting is blocked — a script apply is still running.');
+        return;
+      }
       if (!stillValid()) {
         reportFailure('The current key changed — nothing changed.');
         return;
       }
-      const keyWidth = decodedKey.width;
-      const keyHeight = decodedKey.height;
-      const zoom = keyWidth / projectCanvasWidth;
-      const placement = resolveReferenceDrawPlacement(
-        referenceTrack.transform,
-        image.width,
-        image.height,
-        zoom,
-        keyWidth,
-        keyHeight,
-      );
-      const sourcePixels = renderReferenceStampPixels(image, placement, keyWidth, keyHeight);
-      // The key payload is the aquarelle sheet's OPAQUE transmittance (white =
-      // no pigment). A blank key decodes all-transparent; composing straight
-      // alpha over that raw decode wrote a real-alpha photo into the sheet —
-      // not fully opaque, so the underlay never bound and later strokes read
-      // as a transparent layer until a merge rewrote the sheet opaque. Read
-      // the decode as transmittance (white-matted, alpha 255) first.
-      const keyTransmittance = keyPixelsToTransmittance(decodedKey.rgba);
-      const stampedPixels = composeStampPixels(keyTransmittance, sourcePixels, keyWidth, keyHeight, referenceTrack.opacity);
-      const bytes = await encodeWebpFrame({ rgba: stampedPixels, width: keyWidth, height: keyHeight });
-      if (!stillValid()) {
-        reportFailure('The current key changed — nothing changed.');
+      const photoEvent = recordAquarellePhotoPlacement({
+        playFrame: frame,
+        keyId,
+        sourceRef: verdict.ref,
+        transform: {
+          x: referenceTrack.transform.x,
+          y: referenceTrack.transform.y,
+          scaleX: referenceTrack.transform.scaleX,
+          scaleY: referenceTrack.transform.scaleY,
+          rotation: referenceTrack.transform.rotation,
+        },
+        opacity: referenceTrack.opacity,
+        projectWidth: projectCanvasWidth,
+      });
+      aquarelleResetSheetRef.current?.();
+      const ok = await rotoScript.applyAquarelleTimeline(getAquarelleEventsForFrame(frame));
+      if (!ok) {
+        removeAquarellePhotoPlacement(photoEvent.photoId);
+        const error = rotoScript.error.peek();
+        const message = buildRotoScriptApplyRefusalMessage(error)
+          ?? (error instanceof Error && error.message.length > 0 ? error.message : null)
+          ?? 'Painting the key failed — nothing changed.';
+        reportFailure(message);
         return;
-      }
-      // 66-08 (WR-02): re-evaluate script ownership after the decode/encode
-      // awaits in BOTH directions — an unscripted key that became scripted
-      // must not stamp over its script, and a scripted key whose script
-      // vanished must not purge.
-      const postEncodeScripted = resolveFrameScriptOwner(frame, resolveStudioScriptCell(frame)) !== null;
-      if (postEncodeScripted !== scripted) {
-        reportFailure("The key's script changed — nothing changed.");
-        return;
-      }
-      const payload = { frameIndex: 0, appFrame: frame, bytes, width: keyWidth, height: keyHeight };
-      // 66-03 (D-08, D-09, D-15) + 66-05 (CR-02, CR-03): a scripted key follows
-      // the rasterOneKeyCore ordering — retained-raster check, live preview
-      // reload, key-scoped purge, refresh + persist. The purge is irreversible:
-      // every failing arm after it never claims nothing changed, and the
-      // durable-base markers are deleted only after the commit succeeds.
-      if (scripted) {
-        if (findCachedRotoDisplayFrameRef.current(frame) === null) {
-          reportFailure("The key's painted pixels are not available — nothing changed.");
-          return;
-        }
-        if (frame === (launchContextRef.current?.startFrame ?? -1)) {
-          previewBasePort.clearPreviewBaseImage(true);
-          previewBasePort.resetBackground(true);
-          previewBasePort.clear();
-          if (!loadCachedRotoReferenceFrame(frame, previewBasePort)) {
-            reportFailure("The key's painted pixels could not be reloaded — nothing changed.");
-            return;
-          }
-        }
-        if (!stillValid()) {
-          reportFailure('The current key changed — nothing changed.');
-          return;
-        }
-        if (purgeAquarelleFrameScript(frame, keyId) === 0) {
-          reportFailure("The key's script changed — nothing changed.");
-          return;
-        }
-        paintPhase = 'purged';
-        applyFrameModuleState(frame);
-        void studioScriptSnapshot.persistAfterPurge();
-        const postPurgeContentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
-        if (postPurgeContentRevision === null) {
-          reportFailure('The script was cleared but the key could not be painted.');
-          return;
-        }
-        expectedContentRevision = postPurgeContentRevision;
-      }
-      const currentCell = physicPaintStore.getRotoPhysicalProjection(layerId, trackId)?.cells[frame];
-      const currentRevision = physicPaintStore.getRotoPhysicalContentRevision(layerId, trackId);
-      if (
-        !stillValid()
-        || !currentCell
-        || currentCell.kind !== 'real'
-        || currentCell.keyId !== keyId
-        || currentRevision !== expectedContentRevision
-      ) {
-        reportFailure(
-          scripted
-            ? 'The script was cleared but the key could not be painted.'
-            : 'The current key changed — nothing changed.',
-        );
-        return;
-      }
-      const committed = await rotoPersistenceRef.current.upsertCachedFrame(payload, false, undefined, undefined, layerId, undefined, undefined, undefined, keyId, expectedContentRevision, trackId);
-      if (!committed) {
-        reportFailure(
-          scripted
-            ? 'The script was cleared but the key could not be painted.'
-            : 'Painting the key failed — nothing changed.',
-        );
-        return;
-      }
-      if (scripted) {
-        aquarelleDurableBaseByKeyRef.current.delete(keyId);
-        aquarelleRecoveredBaseKeyIdsRef.current.delete(keyId);
       }
       applyFrameModuleState(frame);
-      // CR-02 follow-up: the live aquarelle sheet session (and its pinned
-      // capture merge base, aquarelleMergeBaseRef) were composed against the
-      // PRE-stamp base — without ending it, the next stroke capture merges the
-      // sheet over that stale base and commits it over the key payload,
-      // overwriting the stamp (the image looks like a separate layer until a
-      // Raster key reloads this same state). Same precedent as the Trash /
-      // lift rollback: reset the sheet session so the next stroke re-reads
-      // the stamped key as its base.
-      aquarelleResetSheetRef.current?.();
-      // CR-02: a cache-only publish never reaches the display — mirror
-      // Apply/lift: reload the displayed base and the repaint merge base from
-      // the committed stamped bytes so the canvas shows the stamp and the next
-      // stroke's capture merge starts FROM the stamped key, never over the
-      // stale pre-stamp base (which would overwrite the stamp).
-      if (frame === (launchContextRef.current?.startFrame ?? -1)) {
-        const generation = Math.max(
-          rotoPreviewBaseContentToken(),
-          previewBasePort.getAppliedPreviewBaseContentToken() ?? 0,
-        );
-        loadCachedRotoReferenceFrame(frame, previewBasePort, undefined, true, generation, bytes);
-        physicPaintVersion.value++;
-      }
       setLastError(null);
       setApplyMessage('');
       setApplyStatus('idle');
@@ -11302,9 +11222,7 @@ export function PhysicsPaintStudio() {
       const message = error instanceof Error && error.message.length > 0 ? error.message : null;
       if (message !== null) {
         reportFailure(message);
-      } else if (paintPhase === 'purged') {
-        reportFailure('The script was cleared but the key could not be painted.');
-      } else if (paintPhase === 'flushed') {
+      } else if (flushed) {
         reportFailure('Painting was interrupted while saving the last strokes — check the key before retrying.');
       } else {
         reportFailure('Painting the key failed — nothing changed.');
@@ -11481,7 +11399,11 @@ export function PhysicsPaintStudio() {
   const getAquarelleSeedEvents = useCallback(
     (frame: number) =>
       getAquarelleEventsForFrame(frame).map((event) =>
-        isAquarelleDryEvent(event) ? { ...event } : withAquarelleReplayGrid(event),
+        isAquarellePhotoEvent(event)
+          ? { ...event, transform: { ...event.transform } }
+          : isAquarelleDryEvent(event)
+            ? { ...event }
+            : withAquarelleReplayGrid(event),
       ),
     [],
   );
