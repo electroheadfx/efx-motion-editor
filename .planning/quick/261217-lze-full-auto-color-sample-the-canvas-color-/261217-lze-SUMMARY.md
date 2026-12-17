@@ -145,15 +145,19 @@ None - plan executed exactly as written.
 | Task 3: `pnpm --filter @efxlab/efx-watercolor exec vitest run` (full watercolor suite) | 59 passed; 1504 passed \| 8 skipped |
 | Task 3: `pnpm --filter efx-motion-editor run typecheck` | clean (tsc --noEmit, no errors) |
 
-## Live UAT rows (pending — user-side, never claimed done by automation)
+## Live UAT (APPROVED 2026-12-17 — artist's live pass)
 
-1. **Auto-color ON, 16 px, over a two-colour boundary** — paint a stroke across the boundary: the stroke paints in the averaged colour, constant for the whole stroke, and the palette swatch/hex shows it.
-2. **Sampling includes existing paint** — sample on a painted stroke vs blank paper: the visible composite under the pointer (paint + paper + photos) is what is averaged.
-3. **2 px / 4 px / 16 px differ** — on a two-colour boundary the three grid sizes give visibly different sampled colours.
-4. **Release + press elsewhere resamples; empty area keeps colour** — after release, press elsewhere → the next stroke samples the new colour; press an empty/transparent area → the current colour is kept (never black).
-5. **Auto-color OFF is unchanged** — OFF (default): painting behaves exactly as before (no re-sampling, palette unchanged).
-6. **Recorded auto-color stroke parity** — the recorded auto-color stroke re-bakes / reloads / replays in the sampled colour (live = committed).
-7. **Persistence** — toggle ON + 16 px, close/reopen Studio → the toggle is ON and 16 px is selected, in both the sidebar palette and the detached sheet.
+| # | Acceptance item (user-side live UAT) | Status |
+|---|---|---|
+| 1 | Auto-color ON, 16 px, over a two-colour boundary — the stroke paints in the averaged colour, constant for the whole stroke, and the palette swatch/hex shows it | APPROVED |
+| 2 | Sampling includes existing paint — the visible composite under the pointer (paint + paper + photos) is what is averaged | APPROVED |
+| 3 | 2 px / 4 px / 16 px give visibly different sampled colours on a boundary | APPROVED |
+| 4 | Release + press elsewhere resamples; press an empty/transparent area keeps the current colour (never black) | APPROVED |
+| 5 | Auto-color OFF is unchanged — painting behaves exactly as before | APPROVED |
+| 6 | Recorded auto-color stroke re-bakes / reloads / replays in the sampled colour (live = committed) | APPROVED |
+| 7 | Persistence — toggle ON + grid size (and Canvas/Photo source) survive close/reopen Studio | APPROVED |
+
+Artist approved live UAT 2026-12-17.
 
 ## Self-Check: PASSED
 
@@ -173,3 +177,9 @@ User decision 2026-12-17: Auto-color gets a sample-source choice, persisted with
 Gates: vitest 6 files / 643 tests passed; `tsc --noEmit` clean.
 
 Code-review fixes (WR-01 one-shot hydration + serialized saves; IN-01 grid union single-sourced; IN-02 sampler clamp) landed in commit 30b5237c4.
+
+## UAT follow-ups — Photo-mode fixes (2026-12-17, same quick)
+
+- **Photo source reads a hidden Photo Reference** (`bef248cf5`): the ghost's `visibleInStudio` is a placement-aid toggle; a stamped key has no other photo source, so the Auto-color Photo source samples the placed reference anyway (`createPhotoPickSampler(..., { includeHiddenReference: true })`); the pipette keeps the visible-only law.
+- **Transparent photo pixel = no photo pixel** (`2e14a7547`): the source pixel's own alpha is gated by `PICK_MIN_ALPHA` — a PNG cut-out's transparent margin no longer reads RGB 0,0,0 as `#000000`; an empty sample keeps the current colour (also fixes the 1×1 pipette falling through to the visible layer beneath).
+- **Reference decode warmed at Studio boot** (`3af2a71b4`): with the ghost hidden, nothing decoded the reference source after a project reopen, so the first Photo press started the decode and sampled nothing; the ghost-layer effect now warms the shared decode cache regardless of visibility. Also: a failed one-shot auto-color hydration retries on the next call instead of latching.
