@@ -3453,6 +3453,83 @@ describe('physicPaintStore', () => {
     });
 
     // -----------------------------------------------------------------------
+    // 66-07 (CR-01, D-04, D-17): a decode failure is TERMINAL per bytes token —
+    // the failed token is latched so a reactive availability probe can never
+    // re-arm a decode/re-render loop, and getDecodedImageStatus reports
+    // 'ready' | 'pending' | 'failed' without side effects.
+    // -----------------------------------------------------------------------
+    describe('66-07 decode failure latch and decode status', () => {
+      it('reports pending then ready for a resolved decode with a single decode call', async () => {
+        const bytes = testWebpBytes(btoa('66-07-ready'));
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('pending');
+
+        expect(physicPaintStore.getDecodedImage(bytes)).toBeNull();
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('pending');
+
+        await flushDecode();
+
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('ready');
+        expect(physicPaintStore.getDecodedImage(bytes)).not.toBeNull();
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('latches a rejected decode as failed and never re-starts the decode', async () => {
+        decodeWebpFrameMock.mockReset();
+        decodeWebpFrameMock.mockRejectedValue(new Error('corrupt webp'));
+        const bytes = testWebpBytes(btoa('66-07-failed'));
+        const token = buildFrameBytesToken(bytes);
+
+        expect(physicPaintStore.getDecodedImage(bytes)).toBeNull();
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('pending');
+        expect(frameLru.has(token)).toBe(false);
+
+        await flushDecode();
+
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+        expect(frameLru.has(token)).toBe(false);
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('failed');
+
+        // A second query returns null WITHOUT starting another decode, and the
+        // latch survives another flush (no post-failure re-arm).
+        expect(physicPaintStore.getDecodedImage(bytes)).toBeNull();
+        await flushDecode();
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('failed');
+      });
+
+      it('reset clears the failure latch', async () => {
+        decodeWebpFrameMock.mockReset();
+        decodeWebpFrameMock.mockRejectedValue(new Error('corrupt webp'));
+        const bytes = testWebpBytes(btoa('66-07-reset'));
+
+        physicPaintStore.getDecodedImage(bytes);
+        await flushDecode();
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('failed');
+
+        physicPaintStore.reset();
+
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('pending');
+      });
+
+      it('re-registering a source with new bytes clears the previous token latch', async () => {
+        decodeWebpFrameMock.mockReset();
+        decodeWebpFrameMock.mockRejectedValue(new Error('corrupt webp'));
+        const bytes = testWebpBytes(btoa('66-07-source-old'));
+        const nextBytes = testWebpBytes(btoa('66-07-source-new'));
+        registerReferenceSourceImage('source-66-07', bytes);
+
+        physicPaintStore.getDecodedImage(bytes);
+        await flushDecode();
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('failed');
+
+        registerReferenceSourceImage('source-66-07', nextBytes);
+
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('pending');
+      });
+    });
+
+    // -----------------------------------------------------------------------
     // 52.2-09 Task 3 (D-13, T-52.2-29/31/32): a REOPENED package holds
     // REFERENCE-ONLY roto records — no inline bytes in either collection — so
     // the compositor seam must resolve the persisted media reference on demand:
