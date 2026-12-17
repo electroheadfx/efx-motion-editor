@@ -152,21 +152,30 @@ function backgroundPlacement(
  * is visible. Order is the visible stacking order: the Photo Reference overlay
  * sits ABOVE the composite, the Background clip underneath it — either one
  * wins over the paint.
+ *
+ * `options.includeHiddenReference` (Auto-color Photo source, 261217-lze UAT):
+ * the ghost's `visibleInStudio` is a placement-aid toggle — with it OFF the
+ * placed Photo Reference source is still the document's photo (a stamped key
+ * has no other photo source), so the explicit Photo source reads it anyway.
  */
 export function createPhotoPickSampler(
   layerId: string,
   frame: number,
   projectWidth: number,
   projectHeight: number,
+  options?: { readonly includeHiddenReference?: boolean },
 ): ((u: number, v: number) => string | null) | null {
   const document = getDocument(layerId);
   if (!document) return null;
   if (!(projectWidth > 0) || !(projectHeight > 0)) return null;
-  const referenceVisible = document.photoReference !== null && document.photoReference.visibleInStudio;
+  const includeHiddenReference = options?.includeHiddenReference === true;
+  const referenceSampled =
+    document.photoReference !== null
+    && (document.photoReference.visibleInStudio || includeHiddenReference);
   const backgroundVisible = document.background.visible === true;
-  if (!referenceVisible && !backgroundVisible) return null;
+  if (!referenceSampled && !backgroundVisible) return null;
   return (u: number, v: number): string | null => {
-    if (referenceVisible) {
+    if (referenceSampled) {
       const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
       const image = verdict ? physicPaintStore.getDecodedImage(verdict.bytes) : null;
       if (image) {

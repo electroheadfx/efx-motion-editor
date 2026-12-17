@@ -2841,6 +2841,10 @@ export function PhysicsPaintStudio() {
     // its SOURCE image — the photo's full color, never its display opacity and
     // never a blend with the paint.
     let photoSampler: ((u: number, v: number) => string | null) | null = null;
+    // Quick 261217-lze UAT: the Auto-color Photo source also reads a hidden
+    // Photo Reference — the ghost is a placement aid, the placed source is
+    // still the document's photo (a stamped key has no other photo source).
+    let photoSourceSampler: ((u: number, v: number) => string | null) | null = null;
     try {
       const layerId = launchContextRef.current?.layerId ?? '';
       if (layerId !== '') {
@@ -2858,12 +2862,20 @@ export function PhysicsPaintStudio() {
         // the DOM slices for that (transparent-document) case.
         beneathCanvas = record && !record.transmittance ? record.raster ?? null : null;
         photoSampler = createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight);
+        photoSourceSampler = createPhotoPickSampler(
+          layerId,
+          currentFrame,
+          projectCanvasWidth,
+          projectCanvasHeight,
+          { includeHiddenReference: true },
+        );
       }
     } catch {
       beneathCanvas = null;
       photoSampler = null;
+      photoSourceSampler = null;
     }
-    return { paintCanvas, beneathCanvas, photoSampler };
+    return { paintCanvas, beneathCanvas, photoSampler, photoSourceSampler };
   }, [currentFrame]);
   // 261030-cnq: the ONE pick seam — sample the visible stack and write BOTH
   // color surfaces with the same normalized hex (the right-panel color law).
@@ -2902,7 +2914,7 @@ export function PhysicsPaintStudio() {
     if (isPlaying) return;
     if (aquarelleActiveTool.peek() === 'lift' || (event.pointerType === 'pen' && (event.buttons & 32) === 32)) return;
     if (vectorPathSession.vectorPenActive.peek() || vectorPathSession.pathEditMutationId.peek() !== null) return;
-    const { paintCanvas, beneathCanvas, photoSampler } = buildAquarellePickSource();
+    const { paintCanvas, beneathCanvas, photoSourceSampler } = buildAquarellePickSource();
     const hex = sampleAquarelleStackColorGrid({
       stack,
       clientX: event.clientX,
@@ -2911,7 +2923,7 @@ export function PhysicsPaintStudio() {
       source: aquarelleAutoColorSource.peek(),
       paintCanvas,
       beneathCanvas,
-      photoSampler,
+      photoSampler: photoSourceSampler,
     });
     if (hex !== null) {
       handleActiveColorChanged(hex);

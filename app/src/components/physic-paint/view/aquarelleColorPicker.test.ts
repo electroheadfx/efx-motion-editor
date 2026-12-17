@@ -824,6 +824,8 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
     expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(1);
     expect(countOccurrences(studio, 'source: aquarelleAutoColorSource.peek(),')).toBe(1);
+    expect(countOccurrences(studio, 'photoSampler: photoSourceSampler,')).toBe(1);
+    expect(countOccurrences(studio, 'includeHiddenReference: true')).toBe(1);
     expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(1);
     expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
   });
