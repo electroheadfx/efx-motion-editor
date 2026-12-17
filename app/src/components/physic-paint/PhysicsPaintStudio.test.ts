@@ -2650,8 +2650,6 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
-      referencePaintScripted,
-      referencePaintTargetKeyId,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -2661,12 +2659,10 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
-      paintScripted: referencePaintScripted,
-      paintTargetKeyId: referencePaintTargetKeyId,
     }),`);
     // The dialog's prop surface is exactly { open, layerId, ports, onClose,
-    // onImportSource, onPaint, paintAvailability, paintScripted,
-    // paintTargetKeyId } — there is no reveal input to receive reveal state.
+    // onImportSource, onPaint, paintAvailability } — there is no reveal input
+    // to receive reveal state.
     expect(photoReferenceDialog).toContain(`export interface PhysicsPaintPhotoReferenceDialogProps {
   /** Dialog visibility (owned by the Studio — set from the strip camera icon). */
   open: boolean;
@@ -2682,10 +2678,6 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onPaint?: () => void;
   /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
   paintAvailability?: ReferencePaintPresentation;
-  /** 66-03 (D-09): the current key carries a script — Paint confirms before clearing it. */
-  paintScripted?: boolean;
-  /** 66-03 (D-09): the current real key id — a confirmation never carries across keys. */
-  paintTargetKeyId?: string | null;
 }`);
     // The dialog's receipt surface — the destructured props — carries no reveal
     // member either, so no call site can hand it reveal state.
@@ -2697,8 +2689,6 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onImportSource,
   onPaint,
   paintAvailability,
-  paintScripted,
-  paintTargetKeyId,
 }: PhysicsPaintPhotoReferenceDialogProps) {`);
     // Every reference to "reveal" in this file is prose asserting the ABSENCE
     // of the flow (the 52-05 comment), never code.
@@ -3173,8 +3163,6 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
       'isPlaying',
       'readyToApply',
       'referencePaintMutationLocked',
-      'referencePaintScripted',
-      'referencePaintTargetKeyId',
     ]) {
       expect(referenceDialogBlock, `Missing memo dep ${dep}`).toContain(`      ${dep},`);
     }
@@ -3213,34 +3201,24 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
   });
 });
 
-describe('66-03 scripted-key Paint confirmation wiring (D-09, PROJ-04)', () => {
-  const availabilityStart = studio.indexOf('const referenceDialogLayerId = launchContext?.layerId ?? null;');
-  const availabilityEnd = availabilityStart === -1
-    ? -1
-    : studio.indexOf('const referenceDialog = referenceDialogPropsMemo.resolve(', availabilityStart);
-  const availabilityBlock = availabilityStart === -1 || availabilityEnd === -1
-    ? ''
-    : studio.slice(availabilityStart, availabilityEnd);
-  const referenceDialogStart = studio.indexOf('const referenceDialog = referenceDialogPropsMemo.resolve(');
-  const referenceDialogEnd = referenceDialogStart === -1
-    ? -1
-    : studio.indexOf('// 261022-o2a', referenceDialogStart);
-  const referenceDialogBlock = referenceDialogStart === -1 || referenceDialogEnd === -1
-    ? ''
-    : studio.slice(referenceDialogStart, referenceDialogEnd);
-
-  it('computes paintScripted and paintTargetKeyId from the live Studio key context', () => {
-    expect(availabilityBlock, 'Missing availability block').not.toBe('');
-    expect(availabilityBlock).toContain('const referencePaintScripted = resolveFrameScriptOwner(currentFrame, resolveStudioScriptCell(currentFrame)) !== null;');
-    expect(availabilityBlock).toContain("const referencePaintTargetKeyId = currentPhysicalCell.kind === 'real' ? currentPhysicalCell.keyId : null;");
+describe('66 direct Paint: the scripted-key confirmation modal is removed (D-09 superseded)', () => {
+  it('computes no script flag and passes no confirmation prop through the referenceDialog bundle', () => {
+    expect(studio).not.toContain('referencePaintScripted');
+    expect(studio).not.toContain('referencePaintTargetKeyId');
+    expect(studio).not.toContain('paintScripted');
+    expect(studio).not.toContain('paintTargetKeyId');
   });
 
-  it('passes paintScripted and paintTargetKeyId through the referenceDialog bundle with both in the resolve deps', () => {
-    expect(referenceDialogBlock, 'Missing referenceDialog bundle block').not.toBe('');
-    expect(referenceDialogBlock).toContain('      paintScripted: referencePaintScripted,');
-    expect(referenceDialogBlock).toContain('      paintTargetKeyId: referencePaintTargetKeyId,');
-    expect(referenceDialogBlock).toContain('      referencePaintScripted,');
-    expect(referenceDialogBlock).toContain('      referencePaintTargetKeyId,');
+  it('paints directly from the dialog with no confirmation surface (click and Cmd/Ctrl+Enter)', () => {
+    expect(photoReferenceDialog).not.toContain('Paint over script?');
+    expect(photoReferenceDialog).not.toContain('paintScripted');
+    expect(photoReferenceDialog).not.toContain('paintTargetKeyId');
+    expect(photoReferenceDialog).not.toContain('confirmationOpen');
+    expect(photoReferenceDialog).toContain(`const requestPaint = () => {
+    if (paintDisabled) return;
+    onPaint?.();
+  };`);
+    expect(photoReferenceDialog).toContain("if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !paintDisabled) {");
   });
 });
 
@@ -3309,17 +3287,20 @@ describe('52.2-15 one flushed drain for both Studio flush paths (D-16)', () => {
     expect(listenerFlush).not.toContain('forceDry');
   });
 
-  it('forces the aquarelle capture before the save/close drain and waits for promotion-deferred captures', () => {
+  it('forces the aquarelle capture, opens the queue flush gate before awaiting the runs, and waits for promotion-deferred captures', () => {
     const helperStart = studio.indexOf('const flushAquarellePixels = useCallback(');
     const helperBlock = helperStart === -1
       ? ''
       : studio.slice(helperStart, studio.indexOf('// CACHE MERGE BASE', helperStart));
     const captureIndex = helperBlock.indexOf('aquarelleFlushCaptureRef.current?.()');
-    const awaitIndex = helperBlock.indexOf('await Promise.allSettled(inFlight)');
     const drainIndex = helperBlock.indexOf('flushLivePixels(appFrame)');
+    const awaitIndex = helperBlock.indexOf('await Promise.allSettled(inFlight)');
     expect(captureIndex).toBeGreaterThan(-1);
-    expect(awaitIndex).toBeGreaterThan(captureIndex);
-    expect(drainIndex).toBeGreaterThan(awaitIndex);
+    // flushLivePixels is what calls beginFlush: the gate must open BEFORE the
+    // in-flight runs are awaited, or the capture waits out CAPTURE_PRODUCE_QUIET_MS
+    // (6 s) and Paint/Raster/close stall ~6-10 s before their capture commits.
+    expect(drainIndex).toBeGreaterThan(captureIndex);
+    expect(awaitIndex).toBeGreaterThan(drainIndex);
     // A capture suspended on the auto-key promotion enqueues only after the
     // promise resolves; the flush must wait or it drains an empty queue.
     expect(studio).toContain('aquarelleCapturesInFlightRef.current.add(run)');

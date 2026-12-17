@@ -10900,9 +10900,14 @@ export function PhysicsPaintStudio() {
     } catch {
       // A stale/unmounted sheet must never fail the save/close flush.
     }
+    // Open the capture queue's flush gate BEFORE awaiting the capture runs:
+    // `flushLivePixels` is what calls `beginFlush`, and without it the capture
+    // submitted above waits out CAPTURE_PRODUCE_QUIET_MS (6 s). Awaiting the
+    // runs first blocked that call — Paint/Raster/close stalled ~6-10 s before
+    // their capture could commit (Paint's first click looked like a no-op).
+    await rotoPersistenceRef.current.flushLivePixels(appFrame);
     const inFlight = [...aquarelleCapturesInFlightRef.current];
     if (inFlight.length > 0) await Promise.allSettled(inFlight);
-    await rotoPersistenceRef.current.flushLivePixels(appFrame);
   }, [setApplyMessage, setApplyStatus, setLastError]);
 
   // quick-261025-awl (D-04): convert the current key to raster-only. The strip
@@ -13038,11 +13043,6 @@ export function PhysicsPaintStudio() {
     || rotoScript.applying.peek()
     || rotoScript.mutationLocked.peek()
     || rotoCachedPlayback.isActive;
-  // 66-03 (D-09): a scripted current key asks for a Cancel-first confirmation
-  // before Paint clears its script; the target key id scopes that confirmation
-  // so it never carries across keys.
-  const referencePaintScripted = resolveFrameScriptOwner(currentFrame, resolveStudioScriptCell(currentFrame)) !== null;
-  const referencePaintTargetKeyId = currentPhysicalCell.kind === 'real' ? currentPhysicalCell.keyId : null;
   const referencePaintAvailability = resolveReferencePaintPresentation({
     hasSource: referencePaintHasSource,
     sourceMissing: referencePaintSourceMissing,
@@ -13078,8 +13078,6 @@ export function PhysicsPaintStudio() {
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
-      referencePaintScripted,
-      referencePaintTargetKeyId,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -13089,8 +13087,6 @@ export function PhysicsPaintStudio() {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
-      paintScripted: referencePaintScripted,
-      paintTargetKeyId: referencePaintTargetKeyId,
     }),
   );
   // 261022-o2a: the floating Script picker bundle. `open` is derived from the

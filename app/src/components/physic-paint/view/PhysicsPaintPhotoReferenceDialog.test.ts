@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { VNode } from 'preact';
 import { Stamp } from 'lucide-preact';
 import {
@@ -733,375 +733,48 @@ describe('PhysicsPaintPhotoReferenceDialog Paint availability matrix (66-02 D-04
   });
 });
 
-describe('PhysicsPaintPhotoReferenceDialog scripted-key Paint confirmation (66-03 D-09, PROJ-04)', () => {
-  const CONFIRM_TITLE = 'Paint over script?';
-  const CONFIRM_COPY = 'This key carries a script. Painting will clear the script and stamp the reference into the key image.';
-
-  function findConfirmation(tree: unknown): AnyVNode | undefined {
-    return childrenOf(tree).find((node) => {
-      const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function'
-        && vnode.props?.['role'] === 'dialog'
-        && vnode.props?.['aria-modal'] === 'true';
-    }) as AnyVNode | undefined;
-  }
-
-  function findCancelButton(tree: unknown): AnyVNode {
-    const match = findByClass(tree, 'physics-paint-memory-confirm-cancel');
-    expect(match, 'Missing Cancel button').toBeDefined();
-    return match!;
-  }
-
-  function findConfirmButton(tree: unknown): AnyVNode {
-    const match = findByClass(tree, 'physics-paint-memory-confirm-ok');
-    expect(match, 'Missing destructive confirm button').toBeDefined();
-    return match!;
-  }
-
-  function refOf(node: AnyVNode): { current: unknown } {
-    const ref = ((node as AnyVNode & { ref?: unknown }).ref ?? node.props?.ref) as { current: unknown } | undefined;
-    expect(ref, 'Missing element ref').toBeDefined();
-    return ref!;
-  }
-
-  function stubFocusGlobals() {
-    vi.stubGlobal('document', { activeElement: null });
-    vi.stubGlobal('window', {
-      setTimeout: vi.fn(() => 0),
-      clearTimeout: vi.fn(),
-      innerWidth: 1280,
-      innerHeight: 800,
-    });
-  }
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('opens a Cancel-first confirmation on a scripted Paint click without calling onPaint', () => {
+describe('PhysicsPaintPhotoReferenceDialog direct Paint — no scripted-key confirmation modal (D-09 superseded)', () => {
+  it('paints immediately on click with no confirmation dialog and no extra render', () => {
     const harness = createHarness(makeTrack());
     const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeUndefined();
+    const tree = renderDialog({ ports: harness.ports, onPaint });
     fireClick(findPaintButton(tree));
-    expect(onPaint).not.toHaveBeenCalled();
-
-    tree = renderDialog(props);
-    const confirmation = findConfirmation(tree);
-    expect(confirmation, 'Missing scripted-key confirmation dialog').toBeDefined();
-    expect(confirmation!.props['aria-modal']).toBe('true');
-    const labelledBy = confirmation!.props['aria-labelledby'];
-    expect(typeof labelledBy).toBe('string');
-    const title = childrenOf(confirmation!).find((node) => (node as AnyVNode).props?.id === labelledBy) as AnyVNode | undefined;
-    expect(title, 'Missing aria-labelledby heading').toBeDefined();
-    expect(textContent(title)).toBe(CONFIRM_TITLE);
-    expect(textContent(confirmation!)).toContain(CONFIRM_COPY);
-
-    const nodes = childrenOf(confirmation);
-    const cancel = findCancelButton(confirmation);
-    const confirm = findConfirmButton(confirmation);
-    expect(String(cancel.props.class).split(/\s+/)).toContain('physics-paint-memory-confirm-cancel');
-    expect(String(confirm.props.class).split(/\s+/)).toContain('physics-paint-memory-confirm-ok');
-    expect(String(confirm.props.class).split(/\s+/)).toContain('destructive');
-    expect(textContent(cancel)).toContain('Cancel');
-    const cancelIndex = nodes.findIndex((node) => node === cancel);
-    const confirmIndex = nodes.findIndex((node) => node === confirm);
-    expect(cancelIndex).toBeGreaterThan(-1);
-    expect(confirmIndex).toBeGreaterThan(cancelIndex);
-    const cancelButtons = nodes.filter((node) => {
+    expect(onPaint).toHaveBeenCalledTimes(1);
+    // No modal confirmation surface renders for the click.
+    const modal = childrenOf(tree).find((node) => {
       const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function'
-        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-memory-confirm-cancel');
+      return typeof vnode.type !== 'function' && vnode.props?.['aria-modal'] === 'true';
     });
-    expect(cancelButtons).toHaveLength(1);
+    expect(modal).toBeUndefined();
   });
 
-  it('opens the confirmation on Cmd/Ctrl+Enter for a scripted key and ignores the shortcut while open', () => {
+  it('paints immediately on Cmd/Ctrl+Enter with no confirmation dialog', () => {
     const harness = createHarness(makeTrack());
     const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    const meta = fireKeyDown(findRootDialog(tree), { key: 'Enter', metaKey: true });
-    expect(onPaint).not.toHaveBeenCalled();
+    const tree = renderDialog({ ports: harness.ports, onPaint });
+    const dialog = findRootDialog(tree);
+    const meta = fireKeyDown(dialog, { key: 'Enter', metaKey: true });
+    expect(onPaint).toHaveBeenCalledTimes(1);
     expect(meta.preventDefault).toHaveBeenCalledTimes(1);
-    tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeDefined();
-
-    fireKeyDown(findRootDialog(tree), { key: 'Enter', metaKey: true });
-    fireKeyDown(findRootDialog(tree), { key: 'Enter', ctrlKey: true });
-    fireKeyDown(findConfirmation(tree)!, { key: 'Enter', metaKey: true });
-    expect(onPaint).not.toHaveBeenCalled();
-  });
-
-  it('opens the confirmation on Ctrl+Enter and ignores the shortcut once it is open', () => {
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    const ctrl = fireKeyDown(findRootDialog(tree), { key: 'Enter', ctrlKey: true });
-    expect(onPaint).not.toHaveBeenCalled();
-    expect(ctrl.preventDefault).toHaveBeenCalledTimes(1);
-    tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeDefined();
-    fireKeyDown(findRootDialog(tree), { key: 'Enter', ctrlKey: true });
-    fireKeyDown(findConfirmation(tree)!, { key: 'Enter', ctrlKey: true });
-    expect(onPaint).not.toHaveBeenCalled();
-  });
-
-  it('canceling closes the confirmation without calling onPaint', () => {
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(props);
-    fireClick(findCancelButton(findConfirmation(tree)!));
-    expect(onPaint).not.toHaveBeenCalled();
-    tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeUndefined();
-    expect(findRootDialog(tree)).toBeDefined();
-  });
-
-  it('confirming closes the confirmation and calls onPaint exactly once', () => {
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(props);
-    fireClick(findConfirmButton(findConfirmation(tree)!));
-    expect(onPaint).toHaveBeenCalledTimes(1);
-    tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeUndefined();
-  });
-
-  it('Escape inside the confirmation closes only the confirmation and keeps the dialog open', () => {
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const onClose = vi.fn();
-    const props = { ports: harness.ports, onPaint, onClose, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(props);
-    const confirmation = findConfirmation(tree)!;
-    const event = fireKeyDown(confirmation, { key: 'Escape' });
-    expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(event.stopPropagation).toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onPaint).not.toHaveBeenCalled();
-    tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeUndefined();
-    expect(findRootDialog(tree)).toBeDefined();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('Tab cycles between the two confirmation buttons', () => {
-    stubFocusGlobals();
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(props);
-    const confirmation = findConfirmation(tree)!;
-    const cancel = findCancelButton(confirmation);
-    const confirm = findConfirmButton(confirmation);
-    const cancelElement = { focus: vi.fn() };
-    const confirmElement = { focus: vi.fn() };
-    refOf(cancel).current = cancelElement;
-    refOf(confirm).current = confirmElement;
-    const documentStub = { activeElement: confirmElement as unknown };
-    vi.stubGlobal('document', documentStub);
-
-    // Tab on the last button (confirm) wraps to Cancel.
-    const lastTab = fireKeyDown(confirmation, { key: 'Tab' });
-    expect(lastTab.preventDefault).toHaveBeenCalledTimes(1);
-    expect(cancelElement.focus).toHaveBeenCalledTimes(1);
-
-    // Shift+Tab on the first button (cancel) wraps to Confirm.
-    documentStub.activeElement = cancelElement;
-    const firstShiftTab = fireKeyDown(confirmation, { key: 'Tab', shiftKey: true });
-    expect(firstShiftTab.preventDefault).toHaveBeenCalledTimes(1);
-    expect(confirmElement.focus).toHaveBeenCalledTimes(1);
-
-    // Tab from Cancel lets the browser move focus forward normally.
-    documentStub.activeElement = cancelElement;
-    const middleTab = fireKeyDown(confirmation, { key: 'Tab' });
-    expect(middleTab.preventDefault).not.toHaveBeenCalled();
-  });
-
-  it('focuses Cancel when the confirmation opens and keeps the effect deps identity-stable', () => {
-    stubFocusGlobals();
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const props = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog(props);
-    hooks.flushEffects();
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(props);
-    const confirmation = findConfirmation(tree)!;
-    const cancel = findCancelButton(confirmation);
-    const cancelFocus = vi.fn();
-    refOf(cancel).current = { focus: cancelFocus };
-    hooks.flushEffects();
-    expect(cancelFocus).toHaveBeenCalledTimes(1);
-
-    // An unrelated re-render must not re-run the focus effect.
-    tree = renderDialog(props);
-    hooks.flushEffects();
-    expect(cancelFocus).toHaveBeenCalledTimes(1);
-
-    for (const entry of hooks.effects) {
-      for (const dep of entry.deps ?? []) {
-        expect(['string', 'number', 'boolean']).toContain(typeof dep);
-      }
-    }
-  });
-
-  it('closes the confirmation when paintScripted flips false and never resurrects a stale one', () => {
-    stubFocusGlobals();
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const base = { ports: harness.ports, onPaint, paintTargetKeyId: 'key-1' };
-    let tree = renderDialog({ ...base, paintScripted: true });
-    fireClick(findPaintButton(tree));
-    tree = renderDialog({ ...base, paintScripted: true });
-    expect(findConfirmation(tree)).toBeDefined();
-
-    tree = renderDialog({ ...base, paintScripted: false });
-    expect(findConfirmation(tree)).toBeUndefined();
-    hooks.flushEffects();
-    tree = renderDialog({ ...base, paintScripted: true });
-    expect(findConfirmation(tree)).toBeUndefined();
-
-    // A fresh Paint opens a new confirmation.
-    fireClick(findPaintButton(tree));
-    tree = renderDialog({ ...base, paintScripted: true });
-    expect(findConfirmation(tree)).toBeDefined();
-  });
-
-  it('closes the confirmation when paintTargetKeyId changes and never carries it to another key', () => {
-    stubFocusGlobals();
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const make = (keyId: string | null) => renderDialog({
-      ports: harness.ports,
-      onPaint,
-      paintScripted: true,
-      paintTargetKeyId: keyId,
-    });
-    let tree = make('key-1');
-    fireClick(findPaintButton(tree));
-    tree = make('key-1');
-    expect(findConfirmation(tree)).toBeDefined();
-
-    tree = make('key-2');
-    expect(findConfirmation(tree)).toBeUndefined();
-    hooks.flushEffects();
-    // Returning to the original key does not resurrect the closed confirmation.
-    tree = make('key-1');
-    expect(findConfirmation(tree)).toBeUndefined();
-
-    fireClick(findPaintButton(tree));
-    tree = make('key-1');
-    fireClick(findConfirmButton(findConfirmation(tree)!));
-    expect(onPaint).toHaveBeenCalledTimes(1);
-  });
-
-  it('closes the confirmation when paintAvailability flips disabled and never resurrects it', () => {
-    stubFocusGlobals();
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const base = { ports: harness.ports, onPaint, paintScripted: true, paintTargetKeyId: 'key-1' };
-    const enabled = { ...base, paintAvailability: { disabled: false, reason: null } };
-    const disabled = { ...base, paintAvailability: { disabled: true, reason: HIDDEN_REASON } };
-    let tree = renderDialog(enabled);
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(enabled);
-    const confirmation = findConfirmation(tree);
-    expect(confirmation).toBeDefined();
-    const confirm = findConfirmButton(confirmation!);
-    expect(confirm.props.disabled).toBe(false);
-    expect(confirm.props.title).toBeUndefined();
-
-    tree = renderDialog(disabled);
-    expect(findConfirmation(tree)).toBeUndefined();
-    hooks.flushEffects();
-    tree = renderDialog(enabled);
-    expect(findConfirmation(tree)).toBeUndefined();
-
-    // A fresh Paint opens a new confirmation.
-    fireClick(findPaintButton(tree));
-    tree = renderDialog(enabled);
-    expect(findConfirmation(tree)).toBeDefined();
-    expect(onPaint).not.toHaveBeenCalled();
-  });
-
-  it('never opens the confirmation when Paint is disabled', () => {
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    const props = {
-      ports: harness.ports,
-      onPaint,
-      paintScripted: true,
-      paintTargetKeyId: 'key-1',
-      paintAvailability: { disabled: true, reason: HIDDEN_REASON },
-    };
-    let tree = renderDialog(props);
-    fireClick(findPaintButton(tree));
-    fireKeyDown(findRootDialog(tree), { key: 'Enter', metaKey: true });
-    tree = renderDialog(props);
-    expect(findConfirmation(tree)).toBeUndefined();
-    expect(onPaint).not.toHaveBeenCalled();
-  });
-
-  it('stamps immediately with no confirmation for a scriptless key', () => {
-    const harness = createHarness(makeTrack());
-    const onPaint = vi.fn();
-    let tree = renderDialog({ ports: harness.ports, onPaint });
-    fireClick(findPaintButton(tree));
-    expect(onPaint).toHaveBeenCalledTimes(1);
-    tree = renderDialog({ ports: harness.ports, onPaint });
-    expect(findConfirmation(tree)).toBeUndefined();
-
-    const explicitFalse = renderDialog({
-      ports: harness.ports,
-      onPaint,
-      paintScripted: false,
-      paintTargetKeyId: 'key-1',
-    });
-    fireClick(findPaintButton(explicitFalse));
+    fireKeyDown(dialog, { key: 'Enter', ctrlKey: true });
     expect(onPaint).toHaveBeenCalledTimes(2);
   });
 
-  it('latches the confirmation signal in a ref and uses the shared confirm classes (efx-preact-reactivity)', () => {
+  it('keeps the dialog source free of the retired confirmation surface (efx-preact-reactivity)', () => {
     const dialogSource = readFileSync(
       fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
       'utf8',
     );
     expect(dialogSource).not.toContain('useState(');
-    expect(dialogSource).toContain("import { useEffect, useRef } from 'preact/hooks';");
-    expect(dialogSource).toContain('useRef<Signal<boolean> | null>(null)');
-    expect(dialogSource).toContain('if (confirmationOpenRef.current === null) confirmationOpenRef.current = signal(false);');
-    expect(dialogSource).toContain('}, [confirmationOpen]);');
-    expect(dialogSource).toContain('}, [open, paintScripted, paintDisabled, paintTargetKeyId]);');
-    expect(dialogSource).toContain(`const confirmationOpen = confirmationOpenSignal.value
-    && paintScripted === true
-    && !paintDisabled
-    && confirmationOpenTargetRef.current === (paintTargetKeyId ?? null);`);
-    expect(dialogSource).toContain('if (!open || paintScripted !== true || paintDisabled || confirmationOpenTargetRef.current !== (paintTargetKeyId ?? null)) {');
-    expect(dialogSource).toContain(`const confirmPaint = () => {
+    expect(dialogSource).not.toContain('Paint over script?');
+    expect(dialogSource).not.toContain('paintScripted');
+    expect(dialogSource).not.toContain('paintTargetKeyId');
+    expect(dialogSource).not.toContain('confirmationOpen');
+    expect(dialogSource).not.toContain('@preact/signals');
+    expect(dialogSource).not.toContain('physics-paint-memory-confirm');
+    expect(dialogSource).toContain(`const requestPaint = () => {
     if (paintDisabled) return;
-    confirmationOpenSignal.value = false;
     onPaint?.();
   };`);
-    expect(dialogSource).toContain('const paintDisabled = paintAvailability ? paintAvailability.disabled : (!controller.hasSource || !onPaint);');
-    expect(dialogSource.match(/const paintDisabled = /g)?.length).toBe(1);
-    expect(dialogSource).toContain(`                class="physics-paint-memory-confirm-ok destructive"
-                disabled={paintDisabled}
-                onClick={confirmPaint}`);
-    expect(dialogSource).toContain('class="physics-paint-memory-confirm-cancel"');
-    expect(dialogSource).toContain('class="physics-paint-memory-confirm-ok destructive"');
   });
 });
