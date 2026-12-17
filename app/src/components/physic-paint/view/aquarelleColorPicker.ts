@@ -289,8 +289,9 @@ export function sampleAquarelleStackColor(input: {
 //
 //  Same sampling law as the 1×1 pick above, applied to a 2×2 / 4×4 / 16×16
 //  CSS-px grid centred on the press point: per cell, the visible composite
-//  bottom→top (photo wins outright), then an alpha-weighted (premultiplied)
-//  mean across the N² cells so a transparent cell never darkens the average.
+//  bottom→top (paint on top wins), or the photo source only when
+//  `source === 'photo'`; then an alpha-weighted (premultiplied) mean across
+//  the N² cells so a transparent cell never darkens the average.
 // ============================================================
 
 interface GridCell {
@@ -388,12 +389,19 @@ function readCanvasGridAtUvs(
  * Sample the visible composite over a CSS-px grid centred on the pointer and
  * return the alpha-weighted mean as normalized `#rrggbb`, or null when nothing
  * visible sits there (an empty sample keeps the current colour — never black).
+ *
+ * `source` picks the sampling law per cell:
+ *   - `'canvas'` (default): the visible composite bottom→top — photo, beneath,
+ *     cached base, live paint, ghost — so paint on top of the photo is read;
+ *   - `'photo'`: the photo source only (Photo Reference, then Background); no
+ *     photo cell → the cell contributes nothing.
  */
 export function sampleAquarelleStackColorGrid(input: {
   stack: HTMLElement;
   clientX: number;
   clientY: number;
   gridPx: number;
+  source?: 'canvas' | 'photo';
   paintCanvas: HTMLCanvasElement | null;
   beneathCanvas?: HTMLCanvasElement | null;
   photoSampler?: ((u: number, v: number) => string | null) | null;
@@ -432,6 +440,7 @@ export function sampleAquarelleStackColorGrid(input: {
     cells,
     false,
   );
+  const photoOnly = input.source === 'photo';
   let sumA = 0;
   let sumR = 0;
   let sumG = 0;
@@ -440,14 +449,15 @@ export function sampleAquarelleStackColorGrid(input: {
     const cell = cells[index];
     // Out-of-bounds cells contribute 0 to sumA but stay in the N² denominator.
     if (!cell.inBounds) continue;
-    const composed =
-      photoCells[index] ??
-      compositePickLayers([
-        ...beneathLayers.map((layer) => layer[index]),
-        cachedBase[index],
-        paint[index],
-        ghost[index],
-      ]);
+    const composed = photoOnly
+      ? photoCells[index]
+      : compositePickLayers([
+          ...beneathLayers.map((layer) => layer[index]),
+          cachedBase[index],
+          paint[index],
+          ghost[index],
+        ]);
+    if (composed === null) continue;
     sumA += composed.a;
     sumR += composed.r * composed.a;
     sumG += composed.g * composed.a;

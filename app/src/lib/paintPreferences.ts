@@ -53,32 +53,47 @@ export async function loadPaintMode(): Promise<string> {
   return (await store.get<string>('activePaintMode')) ?? 'flat';
 }
 
-// Quick 261217-lze — Auto-color toggle + grid size.
+// Quick 261217-lze — Auto-color toggle + grid size + sample source.
 export type AutoColorGridPx = 2 | 4 | 16;
 
 export const AUTO_COLOR_GRID_PX_VALUES: readonly AutoColorGridPx[] = [2, 4, 16];
 
 export const AUTO_COLOR_GRID_PX_DEFAULT: AutoColorGridPx = 4;
 
+/** `canvas` = the visible composite (paint included); `photo` = the photo source only. */
+export type AutoColorSource = 'canvas' | 'photo';
+
+export const AUTO_COLOR_SOURCE_VALUES: readonly AutoColorSource[] = ['canvas', 'photo'];
+
+export const AUTO_COLOR_SOURCE_DEFAULT: AutoColorSource = 'canvas';
+
 export interface AutoColorPreferences {
   enabled: boolean;
   gridPx: AutoColorGridPx;
+  source: AutoColorSource;
 }
 
 const AUTO_COLOR_ENABLED_KEY = 'autoColorEnabled';
 const AUTO_COLOR_GRID_PX_KEY = 'autoColorGridPx';
+const AUTO_COLOR_SOURCE_KEY = 'autoColorSource';
 
 export function normalizeAutoColorGridPx(value: unknown): AutoColorGridPx {
   return value === 2 || value === 4 || value === 16 ? value : AUTO_COLOR_GRID_PX_DEFAULT;
 }
 
+export function normalizeAutoColorSource(value: unknown): AutoColorSource {
+  return value === 'canvas' || value === 'photo' ? value : AUTO_COLOR_SOURCE_DEFAULT;
+}
+
 export async function loadAutoColorPreferences(): Promise<AutoColorPreferences> {
   const enabled = (await store.get<boolean>(AUTO_COLOR_ENABLED_KEY)) === true;
   const gridPx = normalizeAutoColorGridPx(await store.get<number>(AUTO_COLOR_GRID_PX_KEY));
-  return { enabled, gridPx };
+  const source = normalizeAutoColorSource(await store.get<string>(AUTO_COLOR_SOURCE_KEY));
+  return { enabled, gridPx, source };
 }
 
 export async function saveAutoColorPreferences(prefs: AutoColorPreferences): Promise<void> {
   await store.set(AUTO_COLOR_ENABLED_KEY, prefs.enabled === true);
   await store.set(AUTO_COLOR_GRID_PX_KEY, normalizeAutoColorGridPx(prefs.gridPx));
+  await store.set(AUTO_COLOR_SOURCE_KEY, normalizeAutoColorSource(prefs.source));
 }

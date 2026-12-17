@@ -40,11 +40,14 @@ const mocks = vi.hoisted(() => ({
   saveFavoriteColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveRecentColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveHiddenPaletteColors: vi.fn<(colors: string[]) => Promise<void>>(),
-  loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16 }>>(),
-  saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16 }) => Promise<void>>(),
+  loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }>>(),
+  saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }) => Promise<void>>(),
   AUTO_COLOR_GRID_PX_VALUES: [2, 4, 16] as const,
   AUTO_COLOR_GRID_PX_DEFAULT: 4 as const,
   normalizeAutoColorGridPx: (value: unknown) => (value === 2 || value === 4 || value === 16 ? value : 4),
+  AUTO_COLOR_SOURCE_VALUES: ['canvas', 'photo'] as const,
+  AUTO_COLOR_SOURCE_DEFAULT: 'canvas' as const,
+  normalizeAutoColorSource: (value: unknown) => (value === 'canvas' || value === 'photo' ? value : 'canvas'),
 }));
 
 class HookRuntime {
@@ -348,7 +351,7 @@ beforeEach(() => {
   mocks.saveFavoriteColors.mockResolvedValue();
   mocks.saveRecentColors.mockResolvedValue();
   mocks.saveHiddenPaletteColors.mockResolvedValue();
-  mocks.loadAutoColorPreferences.mockResolvedValue({ enabled: false, gridPx: 4 });
+  mocks.loadAutoColorPreferences.mockResolvedValue({ enabled: false, gridPx: 4, source: 'canvas' });
   mocks.saveAutoColorPreferences.mockResolvedValue();
 });
 

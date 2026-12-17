@@ -7,8 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const prefsBridge = vi.hoisted(() => ({
-  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16 }>>(),
-  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16 }) => Promise<void>>(),
+  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }>>(),
+  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }) => Promise<void>>(),
 }));
 
 vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
@@ -23,10 +23,12 @@ vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
 import {
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
+  aquarelleAutoColorSource,
   hydrateAquarelleAutoColorOnce,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
+  setAquarelleAutoColorSource,
 } from './aquarelleAutoColor';
 
 beforeEach(() => {
@@ -34,20 +36,24 @@ beforeEach(() => {
   prefsBridge.save.mockReset();
   setAquarelleAutoColorEnabled(false);
   setAquarelleAutoColorGridPx(4);
+  setAquarelleAutoColorSource('canvas');
 });
 
 describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
   it('hydrates once — a second call never re-reads or overwrites a newer toggle', async () => {
-    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16 });
+    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16, source: 'photo' });
     await hydrateAquarelleAutoColorOnce();
     expect(prefsBridge.load).toHaveBeenCalledTimes(1);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorGridPx.peek()).toBe(16);
+    expect(aquarelleAutoColorSource.peek()).toBe('photo');
 
     setAquarelleAutoColorEnabled(false);
+    setAquarelleAutoColorSource('canvas');
     await hydrateAquarelleAutoColorOnce();
     expect(prefsBridge.load).toHaveBeenCalledTimes(1);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorSource.peek()).toBe('canvas');
   });
 
   it('serializes saves — the second write starts only after the first resolves', async () => {

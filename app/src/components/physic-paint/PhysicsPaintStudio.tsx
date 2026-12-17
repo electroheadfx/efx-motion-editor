@@ -113,7 +113,7 @@ import {
   sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
-import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx } from './view/aquarelleAutoColor';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { createPhotoPickSampler } from './view/aquarellePhotoPick';
 import { isSoloArmed } from './view/physicsPaintSoloArm';
@@ -2908,6 +2908,7 @@ export function PhysicsPaintStudio() {
       clientX: event.clientX,
       clientY: event.clientY,
       gridPx: aquarelleAutoColorGridPx.peek(),
+      source: aquarelleAutoColorSource.peek(),
       paintCanvas,
       beneathCanvas,
       photoSampler,

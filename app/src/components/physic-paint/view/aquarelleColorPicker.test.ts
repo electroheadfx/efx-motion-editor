@@ -36,11 +36,16 @@ import {
 import {
   AUTO_COLOR_GRID_PX_DEFAULT,
   AUTO_COLOR_GRID_PX_VALUES,
+  AUTO_COLOR_SOURCE_DEFAULT,
+  AUTO_COLOR_SOURCE_VALUES,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
+  aquarelleAutoColorSource,
   normalizeAutoColorGridPx,
+  normalizeAutoColorSource,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
+  setAquarelleAutoColorSource,
 } from './aquarelleAutoColor';
 import { photoPixelAt } from './aquarellePhotoPick';
 import {
@@ -619,28 +624,86 @@ describe('sampleAquarelleStackColorGrid — 2/4/16 CSS-px grid around the pointe
     ).toBeNull();
   });
 
-  it('a photo layer wins outright and a malformed photo hex is ignored', () => {
+  it('photo source: a photo layer wins outright and a malformed photo hex is ignored', () => {
     expect(
       sampleAquarelleStackColorGrid({
         stack: makeStack(),
         clientX: 50,
         clientY: 50,
         gridPx: 4,
+        source: 'photo',
         paintCanvas: null,
         photoSampler: () => '#123456',
       }),
     ).toBe('#123456');
-    // A malformed photo hex falls through to the composite (no layers → null).
+    // A malformed photo hex contributes nothing: photo-only never falls to paint.
     expect(
       sampleAquarelleStackColorGrid({
         stack: makeStack(),
         clientX: 50,
         clientY: 50,
         gridPx: 4,
+        source: 'photo',
         paintCanvas: null,
         photoSampler: () => '#12',
       }),
     ).toBeNull();
+  });
+
+  it('photo source: paint on top of the photo is never read — no photo cell → null', () => {
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'photo',
+        paintCanvas: boundaryPaint(),
+        photoSampler: () => null,
+      }),
+    ).toBeNull();
+  });
+
+  it('canvas source (default): the visible composite wins — paint over the photo is read', () => {
+    const paintCanvas = makeFakeCanvas(100, 100, () => [255, 0, 0, 255]);
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'canvas',
+        paintCanvas,
+        photoSampler: () => '#123456',
+      }),
+    ).toBe('#ff0000');
+    // Omitting source is the canvas law too.
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        paintCanvas,
+        photoSampler: () => '#123456',
+      }),
+    ).toBe('#ff0000');
+  });
+
+  it('canvas source: an opaque paint layer covers the beneath composite', () => {
+    const beneathCanvas = makeFakeCanvas(100, 100, () => [0, 0, 255, 255]);
+    const paintCanvas = makeFakeCanvas(100, 100, () => [255, 0, 0, 255]);
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'canvas',
+        paintCanvas,
+        beneathCanvas,
+      }),
+    ).toBe('#ff0000');
   });
 
   it('cells outside the canvas are skipped (counted as transparent)', () => {
@@ -665,13 +728,41 @@ describe('aquarelleAutoColor — defaults, normalization, compare-then-write', (
   afterEach(() => {
     aquarelleAutoColorEnabled.value = false;
     aquarelleAutoColorGridPx.value = AUTO_COLOR_GRID_PX_DEFAULT;
+    aquarelleAutoColorSource.value = AUTO_COLOR_SOURCE_DEFAULT;
   });
 
-  it('defaults to OFF with a 4 px grid', () => {
+  it('defaults to OFF with a 4 px grid and the canvas source', () => {
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
     expect(aquarelleAutoColorGridPx.peek()).toBe(AUTO_COLOR_GRID_PX_DEFAULT);
+    expect(aquarelleAutoColorSource.peek()).toBe(AUTO_COLOR_SOURCE_DEFAULT);
     expect(AUTO_COLOR_GRID_PX_DEFAULT).toBe(4);
+    expect(AUTO_COLOR_SOURCE_DEFAULT).toBe('canvas');
     expect([...AUTO_COLOR_GRID_PX_VALUES]).toEqual([2, 4, 16]);
+    expect([...AUTO_COLOR_SOURCE_VALUES]).toEqual(['canvas', 'photo']);
+  });
+
+  it('normalizeAutoColorSource keeps canvas/photo and clamps everything else to canvas', () => {
+    expect(normalizeAutoColorSource('canvas')).toBe('canvas');
+    expect(normalizeAutoColorSource('photo')).toBe('photo');
+    expect(normalizeAutoColorSource(undefined)).toBe('canvas');
+    expect(normalizeAutoColorSource(null)).toBe('canvas');
+    expect(normalizeAutoColorSource('paint')).toBe('canvas');
+    expect(normalizeAutoColorSource(2)).toBe('canvas');
+  });
+
+  it('setAquarelleAutoColorSource is compare-then-write', () => {
+    const runs = countRuns(() => aquarelleAutoColorSource.value);
+    try {
+      setAquarelleAutoColorSource('canvas');
+      expect(runs.runs()).toBe(1);
+      setAquarelleAutoColorSource('photo');
+      expect(runs.runs()).toBe(2);
+      setAquarelleAutoColorSource('photo');
+      expect(runs.runs()).toBe(2);
+      expect(aquarelleAutoColorSource.peek()).toBe('photo');
+    } finally {
+      runs.dispose();
+    }
   });
 
   it('normalizeAutoColorGridPx keeps 2/4/16 and clamps everything else to 4', () => {
@@ -732,6 +823,7 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     const studio = readFileSync(resolve(__dirname, '../PhysicsPaintStudio.tsx'), 'utf8');
     expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
     expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(1);
+    expect(countOccurrences(studio, 'source: aquarelleAutoColorSource.peek(),')).toBe(1);
     expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(1);
     expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
   });

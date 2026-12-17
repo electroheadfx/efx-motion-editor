@@ -16,13 +16,17 @@ import {
 } from '../../../lib/paintPreferences';
 import {
   AUTO_COLOR_GRID_PX_VALUES,
+  AUTO_COLOR_SOURCE_VALUES,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
+  aquarelleAutoColorSource,
   hydrateAquarelleAutoColorOnce,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
+  setAquarelleAutoColorSource,
   type AutoColorGridPx,
+  type AutoColorSource,
 } from './aquarelleAutoColor';
 
 const DEFAULT_PALETTE = ['#103c65', '#2d5be3', '#4caf70', '#f59e0b', '#ff6633', '#ff6666', '#f8fafc', '#111827'];
@@ -273,6 +277,11 @@ export function RightPanelColorTab(props: {
     persistAquarelleAutoColor();
   }, []);
 
+  const handleAutoColorSourceChange = useCallback((next: AutoColorSource) => {
+    setAquarelleAutoColorSource(next);
+    persistAquarelleAutoColor();
+  }, []);
+
   const normalizedFavoriteColors = favoriteColors
     .map(normalizeHexInput)
     .filter((item): item is string => item !== null);
@@ -413,6 +422,22 @@ export function RightPanelColorTab(props: {
             onClick={() => handleAutoColorGridChange(gridPx)}
           >
             {gridPx} px
+          </button>
+        ))}
+      </div>
+
+      <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
+        {AUTO_COLOR_SOURCE_VALUES.map((source) => (
+          <button
+            type="button"
+            key={source}
+            class={`physics-paint-segmented-button${aquarelleAutoColorSource.value === source ? ' active' : ''}`}
+            aria-pressed={aquarelleAutoColorSource.value === source}
+            title={source === 'canvas' ? 'Sample the visible canvas (paint included)' : 'Sample the photo only'}
+            disabled={props.disabled}
+            onClick={() => handleAutoColorSourceChange(source)}
+          >
+            {source === 'canvas' ? 'Canvas' : 'Photo'}
           </button>
         ))}
       </div>
