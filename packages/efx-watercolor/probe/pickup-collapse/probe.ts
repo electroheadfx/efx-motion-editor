@@ -65,7 +65,11 @@ const SETTLE_TICKS = 8
 const COMMITTED_FIX_TICKS = 72
 const BAND_COLOR = '#e8c21a'
 const BLUE_COLOR = '#5994e4'
-const BRUSH_ID = 'bristle-flat'
+// quick 261217-h8y: `bristle-flat` was retired on 2026-11-24 (catalog
+// narrowing, 8065a6a09) and now falls back to the non-bristle `round` (no
+// carrier/gather, no cover). `bristle-round` is the surviving acrylic
+// response, so the app scenes run the per-bristle engine again.
+const BRUSH_ID = 'bristle-round'
 const BAND_FRACTION = 0.12
 const BLUE_FRACTION = 0.085
 /** BRISTLE_BODY_ALPHA_FLOOR (Engine.ts, module-private). */
@@ -289,9 +293,10 @@ function canvasCoeffsAt(f: Fields, uvX: number, uvY: number): number[] {
 }
 
 /**
- * CPU mirror of `pigmentFromDisplayGLSL` (the committed-base inversion): sRGB
- * transmittance -> the seven absorbance coefficients, tables imported from
- * spectralData exactly as the emitted block generates them.
+ * CPU mirror of `pigmentFromDisplayGLSL` — the GPU conversion pass
+ * (`Engine.convertUnderlay` running `baseCanvasFS` once at setUnderlay time):
+ * sRGB transmittance -> the seven absorbance coefficients, tables imported
+ * from spectralData exactly as the emitted block generates them.
  */
 function underlayCoeffsCpu(t: readonly number[]): number[] {
   const lin = t.map((val) => (val < 0.04045 ? val / 12.92 : Math.pow((val + 0.055) / 1.055, 2.4)))
@@ -340,14 +345,15 @@ function stampAt(f: Fields, u: number, v: number): number {
   return f.stamps[y * f.dw + x]!
 }
 
-// The app-live arm's committed base, mirroring the carrier's uBaseTap seam:
-// the uploaded underlay (sRGB transmittance, y-flipped like setUnderlay) and
-// its engine-relative last-touch stamp (`underlayTimeSec`).
-let baseTap: { data: Uint8ClampedArray; w: number; h: number; time: number } | null = null
+// The app-live arm's committed base: the uploaded underlay bytes (sRGB
+// transmittance, y-flipped like setUnderlay), the conversion pass's input.
+// `underlayCoeffsCpu` + `baseAlphaAt` mirror the GPU pass (uBaseA/uBaseB);
+// the base texel is ALWAYS WET (age 0) — no stamp rides the base read.
+let baseTap: { data: Uint8ClampedArray; w: number; h: number } | null = null
 /** The committed base sheet the live arm bound (the display composite's input). */
 let baseSheetCanvas: HTMLCanvasElement | null = null
 
-/** `texture(uBaseTap, uv)` — GL_LINEAR, CLAMP_TO_EDGE, uploaded with a y flip. */
+/** The conversion pass's input sample — GL_LINEAR, CLAMP_TO_EDGE, y-flipped upload. */
 function baseSrgbAt(uvX: number, uvY: number): [number, number, number] {
   const b = baseTap!
   const x = uvX * b.w - 0.5
@@ -380,9 +386,12 @@ function baseAlphaAt(uvX: number, uvY: number): number {
 }
 
 /**
- * The carrier/gather `wetAt` at one UV texel: exp(-age/T) * clamp(cover/floor).
- * `useBase` mirrors the carrier's uBaseTapOn seam (the gather keeps it off):
- * a bare base texel takes the committed age, the union cover feeds the gate.
+ * The carrier/gather `wetAt` at one UV texel — the locked pickup law:
+ *   cs = clamp(sheet cover), share = 1 - cs, ba = base darkness alpha
+ *   union cover weight  w = cs + ba * share  (the cover channel the gates read)
+ *   wet = clamp(exp(-age/T) * clamp(cs / floor, 0, 1) + min(ba * share / floor, 1), 0, 1)
+ * The base texel is ALWAYS WET (age 0): only the sheet keeps its last-touch
+ * decay. Every arm reads the same base while `baseTap` is bound.
  */
 function wetAtUV(
   f: Fields,
@@ -390,23 +399,19 @@ function wetAtUV(
   uvY: number,
   uNow: number,
   wetSeconds: number,
-  useBase = false,
 ): { wet: number; coverRaw: number; coverNorm: number; age: number } {
   const u = uvX * f.dw
   const v = uvY * f.dh
-  let coverRaw = coverAt(f, u, v)
-  let age = Math.max(uNow - stampAt(f, u, v), 0)
-  if (useBase && baseTap !== null) {
-    // The base's stamp is the oldest real memory; a sheet age beyond it is
-    // cleared-sentinel residue, not a touch. Its paint survives to the deposit
-    // law's residual (1 - cover/floor), the same share the tap colour uses.
-    age = Math.min(age, Math.max(uNow - baseTap.time, 0))
-    const share = 1 - clamp01(coverRaw / BODY_FLOOR)
-    coverRaw = clamp01(coverRaw + baseAlphaAt(uvX, uvY) * share)
-  }
+  const cs = clamp01(coverAt(f, u, v))
+  const age = Math.max(uNow - stampAt(f, u, v), 0)
+  const share = 1 - cs
+  const ba = baseTap !== null ? baseAlphaAt(uvX, uvY) : 0
+  const coverRaw = clamp01(cs + ba * share)
   const decay = Math.exp(-age / Math.max(wetSeconds, 1))
+  const sheetWet = decay * clamp01(cs / BODY_FLOOR)
+  const baseWet = Math.min((ba * share) / BODY_FLOOR, 1)
   return {
-    wet: decay * clamp01(coverRaw / BODY_FLOOR),
+    wet: clamp01(sheetWet + baseWet),
     coverRaw,
     coverNorm: coverRaw / BODY_FLOOR,
     age,
@@ -552,9 +557,9 @@ function bristleTermsAt(
   const tapX = dirX * (1.5 / e.dw)
   const tapY = dirY * (1.5 / e.dh)
   const taps = [
-    wetAtUV(fields, posX - tapX, posY - tapY, dab.uNow, e.params.wetSeconds, true),
-    wetAtUV(fields, posX, posY, dab.uNow, e.params.wetSeconds, true),
-    wetAtUV(fields, posX + tapX, posY + tapY, dab.uNow, e.params.wetSeconds, true),
+    wetAtUV(fields, posX - tapX, posY - tapY, dab.uNow, e.params.wetSeconds),
+    wetAtUV(fields, posX, posY, dab.uNow, e.params.wetSeconds),
+    wetAtUV(fields, posX + tapX, posY + tapY, dab.uNow, e.params.wetSeconds),
   ]
   const wet = (taps[0]!.wet + taps[1]!.wet + taps[2]!.wet) / 3
   const coverRaw = (taps[0]!.coverRaw + taps[1]!.coverRaw + taps[2]!.coverRaw) / 3
@@ -566,8 +571,8 @@ function bristleTermsAt(
     dab.pr,
   )
   const pickupRaw = 1.0 * thirst * dab.travel * wet * touch
-  // The composed tap colour (`tapCanvas` x3, cover-weighted): the sheet's own
-  // coefficients plus the committed base at the display's (1 - cover) share.
+  // The composed tap colour (`tapCanvas` x3, union-weighted): effective canvas
+  // c_sheet + c_base * (1 - cs), tap weight w = cs + ba * (1 - cs).
   const tapA = [0, 0, 0, 0]
   const tapB = [0, 0, 0]
   let wSum = 0
@@ -578,15 +583,14 @@ function bristleTermsAt(
   ] as const) {
     const uvX = posX + du
     const uvY = posY + dv
-    const sheetCov = coverAt(fields, uvX * fields.dw, uvY * fields.dh)
+    const cs = clamp01(coverAt(fields, uvX * fields.dw, uvY * fields.dh))
     const coeffs = canvasCoeffsAt(fields, uvX, uvY)
-    let cov = sheetCov
+    let cov = cs
     if (baseTap !== null) {
-      // The deposit law's residual (1 - cover/floor), not the display's 1 - cover.
-      const share = 1 - clamp01(sheetCov / BODY_FLOOR)
+      const share = 1 - cs
       const base = underlayCoeffsCpu(baseSrgbAt(uvX, uvY))
       for (let k = 0; k < 7; k++) coeffs[k]! += base[k]! * share
-      cov = clamp01(sheetCov + baseAlphaAt(uvX, uvY) * share)
+      cov = cs + baseAlphaAt(uvX, uvY) * share
     }
     for (let k = 0; k < 4; k++) tapA[k]! += coeffs[k]! * cov
     for (let k = 0; k < 3; k++) tapB[k]! += coeffs[4 + k]! * cov
@@ -653,7 +657,8 @@ function gatherSample(
     const py = uvY - dab.y
     const qx = (px * axisX + py * axisY) / dab.r
     const qy = (px * dirX + py * dirY) / dab.r
-    const cover = coverAt(fields, uvX * e.dw, uvY * e.dh)
+    const sheetCov = clamp01(coverAt(fields, uvX * e.dw, uvY * e.dh))
+    const cover = baseTap !== null ? sheetCov + baseAlphaAt(uvX, uvY) * (1 - sheetCov) : sheetCov
     let nearest: number | null = null
     let smear = 0
     if (Math.abs(qx) <= 1.15) {
@@ -1776,8 +1781,9 @@ function runScene(config: SceneConfig, renderer: string): Record<string, unknown
       // THE ARTIST'S SURFACES (2026-11-21): a committed blue base, then a
       // yellow stroke at Pickup `config.pickup` / Refill 0.
       //   app-bake   — the base is IN the sheet: the re-bake arbiter.
-      //   app-live   — the base exists ONLY as the display underlay (the
-      //                REJECTED underlay-tap model; kept for the record).
+      //   app-live   — the committed base exists ONLY as the display underlay
+      //                (the committed-cache key: blank sheet + setUnderlay,
+      //                the shipped pickup canvas).
       //   app-seeded — the ARTIST-APPROVED seed: the sheet is reset at the
       //                session boundary, the committed script is REPLAYED into
       //                it through the adapter path (timed, per-stroke seeds,
@@ -1804,15 +1810,13 @@ function runScene(config: SceneConfig, renderer: string): Record<string, unknown
         }
         engine.resetSheet()
         engine.setUnderlay(sheet)
-        // Mirror the carrier's uBaseTap seam: the uploaded bytes (sRGB, y-flip)
-        // and the engine-relative stamp setUnderlay just wrote.
+        // The conversion pass's input: the uploaded bytes (sRGB, y-flip).
         const ctx2d = sheet.getContext('2d')!
         const img = ctx2d.getImageData(0, 0, sheet.width, sheet.height)
         baseTap = {
           data: img.data,
           w: sheet.width,
           h: sheet.height,
-          time: (engine as unknown as { underlayTimeSec?: number }).underlayTimeSec ?? 0,
         }
       } else if (config.scene === 'app-bake') {
         appSurface = { underlay: 'none (base in sheet)', settle: 'committed fix+72', commitMs }
