@@ -106,6 +106,8 @@ completed: 2026-12-16
 status: complete
 ---
 
+> **Superseded (2026-12-17, `451af6bf0`):** the scripted-key confirmation was removed at the user's request after live UAT — Paint stamps directly on scripted keys. The confirmation-gating pieces described below no longer exist; the availability resolver, decode-readiness tri-state and disabled reasons still stand. The render-body `getDecodedImage` probe described here is the CR-01 gap to be closed by 66-07.
+
 # Phase 66 Plan 06: Reference Paint Availability Decode Readiness and Confirmation Gating Summary
 
 **Paint availability now disables with a decode-readiness reason while the shared decode cache is empty, and an open scripted-key confirmation closes, cannot be confirmed and cannot resurrect when availability flips disabled**

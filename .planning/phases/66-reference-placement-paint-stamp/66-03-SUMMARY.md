@@ -110,6 +110,8 @@ completed: 2026-12-16
 status: complete
 ---
 
+> **Superseded (2026-12-17, `451af6bf0`):** D-09's Cancel-first confirmation was removed at the user's request after live UAT — Paint stamps directly on scripted keys (the script is still purged per D-08). The `paintScripted`/`paintTargetKeyId` props, the confirmation overlay and its tests described below no longer exist; the handler's flush/reload/purge/CAS ordering, repeat-accumulation pins and no-brush contract still stand.
+
 # Phase 66 Plan 03: Scripted-Key Paint Confirmation, Rasterize-Then-Stamp Ordering and Invariant Locks Summary
 
 **Cancel-first scripted-key Paint confirmation plus rasterOneKeyCore-ordered flush/reload/purge/CAS stamp write, locked by repeat-accumulation, determinism and no-brush contract tests**

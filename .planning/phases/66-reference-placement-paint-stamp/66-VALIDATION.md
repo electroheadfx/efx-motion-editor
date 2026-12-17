@@ -54,6 +54,8 @@ created: "2026-12-16"
 
 All 11 tasks (7 phase tasks + 4 gap-closure tasks) carry an `<automated>` verify block and every block was executed at GREEN during its plan (TDD RED→GREEN evidence recorded per plan). Plan verify commands were written with `app/`-prefixed paths; `pnpm --filter … exec` runs in `app/`, so the working invocation is the `src/...` form shown above (66-04 documented this as a Rule 3 invocation-only deviation). At validation time the full suite is green: 497 files passed / 2 skipped, 10,701 passed / 1 skipped / 96 todo; `pnpm run build` exits 0.
 
+> **D-09 superseded (2026-12-17, `451af6bf0`):** the scripted-key Cancel-first confirmation was removed after live UAT — Paint stamps directly (script still purged per D-08). Row 66-03-01's confirmation clause, row 66-06-02 (confirmation gating) and the manual "Scripted-key Cancel-first confirmation overlay" check below are historical; the direct-Paint pins replace them.
+
 ---
 
 ## Wave 0 Requirements
@@ -68,7 +70,7 @@ Existing infrastructure covers all phase requirements — no stubs, fixtures or 
 |----------|-------------|------------|-------------------|
 | Photo Reference dialog Paint footer button appearance and native disabled title | PROJ-04 | visual/live surface | Open Studio → Photo Reference dialog; confirm the full-width Paint footer button (Stamp icon) with the locked title in each disabled state |
 | Stamped key look in the Studio canvas after Paint | PROJ-05 | visual/live surface | Place the reference, click Paint; confirm the key shows the placed source at the overlay opacity and repeated Paints accumulate |
-| Scripted-key Cancel-first confirmation overlay | PROJ-04 | visual/live surface | Paint a scripted key; confirm the Cancel-first confirmation names the script clear and Cancel is focused first |
+| ~~Scripted-key Cancel-first confirmation overlay~~ (superseded — direct Paint, D-09 removed 2026-12-17) | PROJ-04 | visual/live surface | ~~Paint a scripted key; confirm the Cancel-first confirmation names the script clear and Cancel is focused first~~ — now: Paint a scripted key; it stamps immediately and the script is silently purged |
 | Ghost preview = rendered stamp at any zoom | PROJ-03 | visual/live surface | Zoom in/out with the ghost visible; confirm the ghost matches the stamped result |
 
 All automated behaviors otherwise map to passing unit tests in the Per-Task Verification Map.

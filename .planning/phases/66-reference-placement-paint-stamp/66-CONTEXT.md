@@ -13,7 +13,7 @@ Delivers:
 - **Placement** with the existing reference tools (move/resize/rotate handles, overlay opacity slider) — preview = render: the ghost and the stamp share one transform mapping and the same sampling.
 - **Paint button** in the Photo Reference modal: a full-width primary footer button that raster-composites the placed source into the current track's current key image — source-over, straight alpha, repeatable.
 - **Current-key targeting** with explicit disabled states and per-state reasons (no source, empty cell, generated/interpolated cell, hidden reference, opacity 0%, playback, missing asset).
-- **Scripted key handling**: Paint rasterizes the key (script + durable base purged, Raster-action precedent) with a Cancel-first confirmation when the key carries a script.
+- **Scripted key handling**: Paint rasterizes the key directly — script + durable base purged (Raster-action precedent), no confirmation modal (D-09 superseded 2026-12-17, commit `451af6bf0`).
 - **Composite law**: source-over at the key's resolution, `alpha = source alpha × overlay opacity`, straight (non-premultiplied) alpha, transparent texels leave the key pixels untouched, deterministic; no Paint ⇒ key image byte-identical.
 
 Requirements in scope: **PROJ-03, PROJ-04, PROJ-05, PROJ-06, PROJ-07, PROJ-12**.
@@ -54,7 +54,7 @@ Does **not** add:
 ### Scripted key fate (q1 stamp seam, shared with Phase 67)
 
 - **D-08:** **Paint rasterizes the key.** The stamp composites onto the key's **rendered image** (exactly what the ghost shows) and the key's aquarelle **script is purged** — the Raster-action precedent (quick-261025-awl): both script stores + durable base cleared; engine ledger cleared and the retained raster reloaded BEFORE any purge, every pre-purge failure changes nothing. The key becomes a flat raster; later strokes start a fresh script over the stamped raster (the post-Raster partial-arrival ledger path). **Undo (Phase 67) must also restore the purged script** (the undo descriptor pairs image + script + durable base). — **Reversibility:** costly — the Phase 67 undo descriptor and cache invalidation must pair the stamp with a script purge; changing the fate later rewires undo and the durable-base rules.
-- **D-09:** **Confirm when scripted.** The first Paint on a key that carries a script opens a **Cancel-first confirmation** (Raster header-action precedent) naming that the script will be cleared. Keys without a script — and later Paints after the purge — stamp immediately with no dialog.
+- **D-09 (superseded 2026-12-17, commit `451af6bf0`):** **Paint directly — no confirmation.** Live UAT showed the Cancel-first confirmation modal was unreliable, and the user chose direct Paint: every Paint click and Cmd/Ctrl+Enter stamps immediately, on scripted keys too (the script + durable base are still purged silently per D-08). Original decision: the first Paint on a scripted key opens a Cancel-first confirmation (Raster header-action precedent) naming that the script will be cleared.
 
 ### Stamp geometry (q3 resampling, q4 composite space)
 
@@ -72,7 +72,7 @@ Does **not** add:
 
 ### Claude's Discretion
 
-- Exact confirmation dialog markup/copy for the scripted-key confirmation beyond the Cancel-first contract (reuse the Raster action precedent's presentation).
+- ~~Exact confirmation dialog markup/copy for the scripted-key confirmation beyond the Cancel-first contract~~ (moot — D-09 superseded; no confirmation surface).
 - Exact stamp-style icon glyph (lucide) and CSS for the footer button; the capsule message copy ("Painted to key" is the example).
 - Exact wording where the user gave examples ("e.g.") for the disabled reasons.
 - Where the composite code lives (pure module vs renderer helper), the concrete resampling implementation satisfying D-11 (the law, not the filter kernel), and how the ghost and stamp share the sampling code.
@@ -131,7 +131,7 @@ Does **not** add:
 
 - **`transformBoundsCore` / `getReferenceBounds`** (`PhysicsPaintReferenceTransform.ts`) — the ONE shared display-transform geometry: center `(canvas/2 + x·zoom)`, rotate by `rotation`°, scale `scaleX/scaleY` on the base rect. The stamp must reuse this mapping (D-13), not fork it.
 - **`drawReferenceGhost` / `shouldDrawReferenceGhost`** (`PhysicsPaintReferenceGhost.ts`) — the ghost's draw decision (null track / `visibleInStudio` false / playing / missing verdict → no draw) and its exact transform chain (`translate → rotate → scale → drawImage` at `image.width·zoom`). The stamp shares mapping + sampling with it (D-11).
-- **`PhysicsPaintPhotoReferenceDialog` + `usePhysicsPaintPhotoReferenceController`** — the modal and its ports-based controller (signals-only opacity draft; compare-then-write store ops). The Paint button's state (disabled reasons, scripted-key confirmation) slots in here.
+- **`PhysicsPaintPhotoReferenceDialog` + `usePhysicsPaintPhotoReferenceController`** — the modal and its ports-based controller (signals-only opacity draft; compare-then-write store ops). The Paint button's state (disabled reasons) slots in here.
 - **`physicPaintStore.getRotoPhysicalProjection(layerId, trackId).cells[frame]`** — the O(1) physical cell per frame: `kind: 'real' | 'generated' | 'empty'` (+ `keyId`); `currentPhysicalCell` / `currentFrameSelectionKind` in `PhysicsPaintStudio.tsx` derive the selection kind used for the disabled states (D-04, D-14).
 - **`getRotoRealKeyRecordByAppFrame` / `getRotoRealKeyRecord`** — resolve the current key record (`payload: PhysicPaintRotoRealKeyPayload` with `bytes` (WebP lossless) or `media`, `width`, `height`).
 - **`upsertRealRotoKeyFrame(layerId, trackId, frame, renderedFrame)`** — the key write seam (capture path). Phase 66 writes the stamped image through this seam; Phase 67 adds undo/cache pairing.
@@ -152,7 +152,7 @@ Does **not** add:
 
 ### Integration Points
 
-- **Photo Reference modal** (`PhysicsPaintPhotoReferenceDialog.tsx` + controller) — Paint button (footer), Cmd/Ctrl+Enter, per-state disabled reason, scripted-key Cancel-first confirmation.
+- **Photo Reference modal** (`PhysicsPaintPhotoReferenceDialog.tsx` + controller) — Paint button (footer), Cmd/Ctrl+Enter, per-state disabled reason (direct Paint — no confirmation; D-09 superseded).
 - **Ghost layer / draw** (`PhysicsPaintReferenceGhost*.ts(x)`) — shares the stamp's sampling/mapping (D-11, D-13).
 - **Current key resolution** (`PhysicsPaintStudio.tsx`: `currentPhysicalCell`, `currentFrameSelectionKind`, `studioActiveTrackId`, `selectedKeyId`) — target + disabled states.
 - **Key image write seam** (`physicPaintStore.upsertRealRotoKeyFrame`; payload `PhysicPaintRotoRealKeyPayload` width/height/bytes) — the stamp composite lands here.
@@ -170,7 +170,7 @@ Does **not** add:
 - User (playing): "Disabled while playing, with a visible reason (ghost is not drawn during playback; current key is unstable)."
 - User (no-key copy): "Specific per state ('No key at this frame' / 'Interpolated cell — select a real key' / 'No source imported'), shown as native-disabled title on the button."
 - User (script fate): "Raster-only the key. The stamp composites onto the key's rendered image (exactly what the ghost shows) and the key's aquarelle script is purged (Raster-action precedent: both script stores + durable base cleared). Undo (Phase 67) must restore the script too."
-- User (confirmation): "Confirm when scripted. First Paint on a key carrying a script opens a Cancel-first confirmation (Raster header action precedent): the script will be cleared. Keys without a script (and later Paints after the purge) stamp immediately."
+- User (confirmation — superseded 2026-12-17: direct Paint, see D-09): "Confirm when scripted. First Paint on a key carrying a script opens a Cancel-first confirmation (Raster header action precedent): the script will be cleared. Keys without a script (and later Paints after the purge) stamp immediately."
 - User (source extent): "Clip at key bounds. Drawn at natural size × transform, same as the ghost; pixels beyond the key edges are not written. No auto-fit, no key resize."
 - User (sampling): "Prefiltered downscale (area/mipmap-like) + bilinear rotation, with the ghost sharing the same sampling/mapping so preview = render holds at any zoom."
 - Phase 65 carry (D-09 note): the reference hydrate's 2048 decode cap must not re-downscale the source at stamp time (ghost/render parity — carried into Phase 66).
@@ -187,6 +187,16 @@ Does **not** add:
 - `261024-frame-fade-compositing.md` — "Frame fade — compositing/export cumulative-frame crossfade (separate from opacity)". Matched only on keywords `opacity`/`source` (score 0.6); already reviewed and not folded in Phases 63, 64 and 65 — unrelated to the reference stamp. Reviewed again here, not folded.
 
 </deferred>
+
+## Post-verification live UAT fixes (2026-12-16/17)
+
+Changes made directly on the branch after `66-VERIFICATION.md` (live UAT is the authority):
+
+- `5dd16c314` — CR-02: after a successful Paint, reload the displayed base and the repaint merge base from the committed stamped bytes and bump `physicPaintVersion` (a cache-only publish never reached the canvas).
+- `5b2b457a2` — end the aquarelle sheet session at the Paint commit (`aquarelleResetSheetRef`) so the next stroke re-reads the stamped key as its capture merge base.
+- `5993d443e` → reverted by `f862132db` — the after-Paint reference auto-hide disabled the Paint button until Visible was toggled back.
+- `f862132db` — stamp into the key's opaque transmittance sheet (`keyPixelsToTransmittance` white-mats the decoded key before the compose; a blank key decodes all-transparent, so the raw compose wrote a real-alpha photo the underlay rejected).
+- `451af6bf0` — `flushAquarellePixels` opens the capture flush gate (`flushLivePixels`) BEFORE awaiting in-flight captures (they otherwise waited out the 6 s `CAPTURE_PRODUCE_QUIET_MS` quiet window — the "first Paint doesn't show, the second shows both" bug); D-09 confirmation modal removed — Paint stamps directly (click and Cmd/Ctrl+Enter).
 
 ---
 

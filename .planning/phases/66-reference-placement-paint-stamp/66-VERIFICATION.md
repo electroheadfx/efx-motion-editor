@@ -101,6 +101,8 @@ behavior_unverified_items:
 **Re-verification:** Yes — after gap-closure plans 66-05 and 66-06
 **Branch / HEAD:** `gsd/phase-66-reference-placement-paint-stamp` at `34595e6be`
 
+> **Note (2026-12-17, pending re-verification):** D-09's Cancel-first confirmation was superseded by direct Paint (`451af6bf0`) after live UAT. Live-UAT fixes since this report: `5dd16c314` (CR-02 display/repaint-base reload), `5b2b457a2` (aquarelle sheet session reset after Paint), `f862132db` (stamp into the opaque transmittance sheet), `451af6bf0` (capture flush-gate ordering + direct Paint). References to the confirmation below (the WR-02 truth wording, human-verification items 2 and 4) are historical; the three code gaps still stand and are planned in 66-07/66-08.
+
 ## Goal Achievement
 
 ### Observable Truths
