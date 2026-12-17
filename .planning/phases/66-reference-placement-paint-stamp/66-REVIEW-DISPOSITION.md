@@ -3,6 +3,22 @@ phase: 66
 review: 66-REVIEW.md
 titles: json
 findings:
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "Terminal decode-failure latch cannot recover for re-registered same bytes and poisons every `_compositorDecode` consumer"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "Capture flush gate opens against the active track, not the capture's session track — residual 6 s stall on session/active track divergence"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "\"Narrow leaf subscription, never the Studio root\" comment and test title are inaccurate"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "Frame-only `hasAquarelleScriptForFrame` remains at key-context gates alongside the key-aware ownership predicate"
   - id: CR-01
     severity: critical
     disposition: open
@@ -11,14 +27,6 @@ findings:
     severity: critical
     disposition: open
     title: "Successful Paint still never refreshes the displayed key base or the repaint merge base (carry-over of prior CR-04)"
-  - id: WR-01
-    severity: warning
-    disposition: open
-    title: "Key-scoped purge unconditionally clears the shared frame serial counter when other-key same-frame strokes survive, and leaves the frame script-owned"
-  - id: WR-02
-    severity: warning
-    disposition: open
-    title: "Unscripted Paint never re-checks script ownership after the decode/encode awaits"
   - id: CR-03
     severity: critical
     disposition: open
@@ -31,36 +39,28 @@ findings:
     severity: critical
     disposition: open
     title: "Paint composes from a pre-flush key snapshot — scripted branch overwrites flushed pixels; non-scripted branch drops pending live pixels"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "Success path leaves prior error capsule state (`applyStatus: 'error'`, `applyMessage`, `lastError`) untouched"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "Impossible-state guard — `if (launch === null) return;` in the dialog-triggered Paint handler"
   - id: IN-03
     severity: info
     disposition: open
     title: "Scripted-key confirmation ignores availability changes while open"
 open: 10
 total: 10
-recorded: 2026-12-16T18:23:03.543Z
+recorded: 2026-12-17T10:43:49.668Z
 ---
 
 # Phase 66: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| CR-02 | critical | open | - |
 | WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
+| IN-01 | info | open | - |
+| IN-02 | info | open | - |
+| CR-01 | critical | open | - (not in the current review) |
+| CR-02 | critical | open | - (not in the current review) |
 | CR-03 | critical | open | - (not in the current review) |
 | CR-04 | critical | open | - (not in the current review) |
 | CR-05 | critical | open | - (not in the current review) |
-| IN-01 | info | open | - (not in the current review) |
-| IN-02 | info | open | - (not in the current review) |
 | IN-03 | info | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
