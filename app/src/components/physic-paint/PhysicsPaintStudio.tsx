@@ -114,10 +114,11 @@ import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColor
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { createPhotoPickSampler } from './view/aquarellePhotoPick';
 import {
+  DOCUMENT_PHOTO_DESIGNATION,
   aquarellePhotoDesignation,
   clearAquarellePhotoDesignation,
   designateAquarellePhoto,
-  getDesignatedAquarellePhotoEvent,
+  getColourReferencePhotoEvent,
   listPhotoObjectRows,
 } from './view/aquarellePhotoDesignation';
 import { isSoloArmed } from './view/physicsPaintSoloArm';
@@ -2882,7 +2883,7 @@ export function PhysicsPaintStudio() {
           projectCanvasHeight,
           {
             includeHiddenReference: true,
-            designatedPhoto: getDesignatedAquarellePhotoEvent(currentFrame),
+            designatedPhoto: getColourReferencePhotoEvent(currentFrame),
           },
         );
       }
@@ -2892,7 +2893,11 @@ export function PhysicsPaintStudio() {
       photoSourceSampler = null;
     }
     return { paintCanvas, beneathCanvas, photoSampler, photoSourceSampler };
-  }, [currentFrame]);
+    // The launch context lands after the first render: without the project
+    // size in the deps this closure kept the 1000×650 defaults, so the photo
+    // sampler mapped the source with the wrong project size (picks shifted
+    // off the photo — 2026-12-18 UAT).
+  }, [currentFrame, projectCanvasWidth, projectCanvasHeight]);
   // 261030-cnq: the ONE pick seam — sample the visible stack and write BOTH
   // color surfaces with the same normalized hex (the right-panel color law).
   // Returns true whenever the picker owns the press: an empty sample must
@@ -9814,14 +9819,17 @@ export function PhysicsPaintStudio() {
   ]);
 
   // quick 261217-s2u (D-05): per-key photo designation. The frame's events
-  // carry the key the photo was painted on; `null` releases the designation
-  // so Auto-color `photo` falls back to the document Photo Reference (D-06).
+  // carry the key the photo was painted on; the modal's "Document photo" row
+  // designates the document Photo Reference explicitly (sentinel 0).
   const handleDesignatePhotoObject = useCallback((photoId: number | null) => {
     const playFrame = launchContextRef.current?.startFrame ?? 0;
     const events = getAquarellePhotoEventsForFrame(playFrame);
     const keyId = events[0]?.keyId ?? null;
     if (keyId === null) return;
-    designateAquarellePhoto(keyId, photoId);
+    // null = the modal's "Document photo" row: the EXPLICIT document choice
+    // (sentinel 0), never a plain clear — with no designation the colour
+    // reference defaults to the frame's photo placement.
+    designateAquarellePhoto(keyId, photoId === null ? DOCUMENT_PHOTO_DESIGNATION : photoId);
   }, []);
 
   // quick 261217-s2u: delete one photo placement from the frame's timeline —
@@ -13202,7 +13210,7 @@ export function PhysicsPaintStudio() {
       paintAvailability: referencePaintAvailability,
       photoObjectFrame: currentFrame,
       photoObjectRows: listPhotoObjectRows(currentFrame),
-      designatedPhotoId: getDesignatedAquarellePhotoEvent(currentFrame)?.photoId ?? null,
+      designatedPhotoId: getColourReferencePhotoEvent(currentFrame)?.photoId ?? null,
       onDesignatePhotoObject: handleDesignatePhotoObject,
       onDeletePhotoObject: handleDeletePhotoPlacement,
     }),

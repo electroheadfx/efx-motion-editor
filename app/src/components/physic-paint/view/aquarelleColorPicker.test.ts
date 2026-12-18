@@ -636,7 +636,8 @@ describe('sampleAquarelleStackColorGrid — 2/4/16 CSS-px grid around the pointe
         photoSampler: () => '#123456',
       }),
     ).toBe('#123456');
-    // A malformed photo hex contributes nothing: photo-only never falls to paint.
+    // A malformed photo hex is no photo cell: with nothing visible there the
+    // sample is empty (null), never a parse artifact.
     expect(
       sampleAquarelleStackColorGrid({
         stack: makeStack(),
@@ -650,7 +651,7 @@ describe('sampleAquarelleStackColorGrid — 2/4/16 CSS-px grid around the pointe
     ).toBeNull();
   });
 
-  it('photo source: paint on top of the photo is never read — no photo cell → null', () => {
+  it('photo source: paint on top of the photo is never read — photo cell wins', () => {
     expect(
       sampleAquarelleStackColorGrid({
         stack: makeStack(),
@@ -659,6 +660,35 @@ describe('sampleAquarelleStackColorGrid — 2/4/16 CSS-px grid around the pointe
         gridPx: 4,
         source: 'photo',
         paintCanvas: boundaryPaint(),
+        photoSampler: () => '#123456',
+      }),
+    ).toBe('#123456');
+  });
+
+  it('photo source: a no-photo cell answers from the visible composite (canvas law)', () => {
+    // UAT round 3 (2026-12-18): a no-photo cell used to contribute nothing, so
+    // the pick came back null and the colour stayed at the previous photo
+    // colour — painting on the white paper kept painting the photo colour.
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'photo',
+        paintCanvas: boundaryPaint(),
+        photoSampler: () => null,
+      }),
+    ).toBe('#0000ff');
+    // No photo pixel and nothing visible → still an empty sample (null).
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'photo',
+        paintCanvas: null,
         photoSampler: () => null,
       }),
     ).toBeNull();

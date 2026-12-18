@@ -10,10 +10,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import {
+  DOCUMENT_PHOTO_DESIGNATION,
   aquarellePhotoDesignation,
   clearAquarellePhotoDesignation,
   designateAquarellePhoto,
+  getColourReferencePhotoEvent,
   getDesignatedAquarellePhotoEvent,
+  isDocumentPhotoDesignated,
   listPhotoObjectRows,
 } from './aquarellePhotoDesignation';
 import {
@@ -147,6 +150,53 @@ describe('getDesignatedAquarellePhotoEvent — frame-scoped resolution', () => {
     expect(getDesignatedAquarellePhotoEvent(10)).toBe(onKeyB);
     designateAquarellePhoto('key-a', onKeyA.photoId);
     expect(getDesignatedAquarellePhotoEvent(10)).toBe(onKeyA);
+  });
+});
+
+describe('getColourReferencePhotoEvent — the Auto-color photo source default (UAT round 2)', () => {
+  it('a frame with one placement defaults to it with no designation (reload-safe)', () => {
+    const photo = recordAquarellePhotoPlacement(photoInput());
+    expect(getDesignatedAquarellePhotoEvent(10)).toBeNull();
+    expect(getColourReferencePhotoEvent(10)).toBe(photo);
+  });
+
+  it('the first placement is the default when several exist', () => {
+    const first = recordAquarellePhotoPlacement(photoInput());
+    recordAquarellePhotoPlacement(photoInput());
+    expect(getColourReferencePhotoEvent(10)).toBe(first);
+  });
+
+  it('an explicit placement designation overrides the default', () => {
+    recordAquarellePhotoPlacement(photoInput());
+    const second = recordAquarellePhotoPlacement(photoInput());
+    designateAquarellePhoto('key-a', second.photoId);
+    expect(getColourReferencePhotoEvent(10)).toBe(second);
+  });
+
+  it('the document-photo sentinel disables the placement default (null → document chain)', () => {
+    const photo = recordAquarellePhotoPlacement(photoInput());
+    designateAquarellePhoto('key-a', DOCUMENT_PHOTO_DESIGNATION);
+    expect(getDesignatedAquarellePhotoEvent(10)).toBeNull();
+    expect(isDocumentPhotoDesignated(10)).toBe(true);
+    expect(getColourReferencePhotoEvent(10)).toBeNull();
+    // The sentinel never matches a real photoId.
+    expect(photo.photoId).not.toBe(DOCUMENT_PHOTO_DESIGNATION);
+    // Re-designating the placement clears the document choice.
+    designateAquarellePhoto('key-a', photo.photoId);
+    expect(isDocumentPhotoDesignated(10)).toBe(false);
+    expect(getColourReferencePhotoEvent(10)).toBe(photo);
+  });
+
+  it('a frame without placements returns null (legacy document-photo chain)', () => {
+    recordAquarellePhotoPlacement(photoInput({ playFrame: 11 }));
+    expect(getColourReferencePhotoEvent(10)).toBeNull();
+  });
+
+  it('a purged frame returns null after the placement is gone', () => {
+    recordAquarellePhotoPlacement(photoInput());
+    expect(getColourReferencePhotoEvent(10)).not.toBeNull();
+    purgeAquarelleFrameScript(10);
+    expect(getColourReferencePhotoEvent(10)).toBeNull();
   });
 });
 

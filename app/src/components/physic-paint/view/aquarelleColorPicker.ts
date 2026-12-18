@@ -393,8 +393,9 @@ function readCanvasGridAtUvs(
  * `source` picks the sampling law per cell:
  *   - `'canvas'` (default): the visible composite bottom→top — photo, beneath,
  *     cached base, live paint, ghost — so paint on top of the photo is read;
- *   - `'photo'`: the photo source only (Photo Reference, then Background); no
- *     photo cell → the cell contributes nothing.
+ *   - `'photo'`: the photo source where the photo has a pixel (paint over the
+ *     photo is never read); elsewhere the visible composite answers (the
+ *     canvas law), so a press on the white paper picks the paper.
  */
 export function sampleAquarelleStackColorGrid(input: {
   stack: HTMLElement;
@@ -449,14 +450,18 @@ export function sampleAquarelleStackColorGrid(input: {
     const cell = cells[index];
     // Out-of-bounds cells contribute 0 to sumA but stay in the N² denominator.
     if (!cell.inBounds) continue;
-    const composed = photoOnly
-      ? photoCells[index]
-      : compositePickLayers([
-          ...beneathLayers.map((layer) => layer[index]),
-          cachedBase[index],
-          paint[index],
-          ghost[index],
-        ]);
+    const composite = compositePickLayers([
+      ...beneathLayers.map((layer) => layer[index]),
+      cachedBase[index],
+      paint[index],
+      ghost[index],
+    ]);
+    // Photo source (UAT round 3, 2026-12-18): the photo pixel wins where the
+    // photo has one (paint over the photo is never read); everywhere else the
+    // visible composite answers — the canvas law. Skipping a no-photo cell
+    // left the colour UNCHANGED, so painting on the white paper kept the
+    // photo colour of an earlier press; a white press must pick the paper.
+    const composed = photoOnly ? (photoCells[index] ?? composite) : composite;
     if (composed === null) continue;
     sumA += composed.a;
     sumR += composed.r * composed.a;

@@ -882,7 +882,7 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
     expect(onDesignatePhotoObject).toHaveBeenCalledTimes(3);
     // The rows display their labels.
     expect(textContent(findHostByTestId(tree, 'photo-reference-ref-1'))).toContain('Photo 1');
-    expect(textContent(findHostByTestId(tree, 'photo-reference-ref-default'))).toContain('Document photo (default)');
+    expect(textContent(findHostByTestId(tree, 'photo-reference-ref-default'))).toContain('Document photo');
   });
 
   it('the trash button deletes the row and is natively disabled when onDeletePhotoObject is absent', () => {
@@ -946,7 +946,7 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
     expect(dialogSource).toContain('<details class="physics-paint-photo-reference-refs">');
     expect(dialogSource).toContain('<summary>Colour reference</summary>');
     expect(dialogSource).toContain('data-testid="photo-reference-ref-default"');
-    expect(dialogSource).toContain('<span>Document photo (default)</span>');
+    expect(dialogSource).toContain('<span>Document photo</span>');
     expect(dialogSource).toContain('aria-label="Delete photo placement"');
     expect(dialogSource).toContain('disabled={onDeletePhotoObject === undefined}');
   });

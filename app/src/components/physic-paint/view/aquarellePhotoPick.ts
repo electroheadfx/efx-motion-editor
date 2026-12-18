@@ -172,12 +172,16 @@ function backgroundPlacement(
  * placed Photo Reference source is still the document's photo (a stamped key
  * has no other photo source), so the explicit Photo source reads it anyway.
  *
- * `options.designatedPhoto` (quick 261217-s2u, D-05/D-06): the Auto-color
- * `photo` source samples the designated timeline photo placement FIRST, at
+ * `options.designatedPhoto` (quick 261217-s2u, D-05/D-06; UAT round 2): the
+ * Auto-color `photo` source samples the chosen timeline photo placement at
  * its own placement (offset, scale, rotation) and at full strength — never
- * dimmed by the placement opacity. A point outside the placement (or a
- * missing source) falls through to the document Photo Reference, then the
- * visible Background.
+ * dimmed by the placement opacity — and NOTHING ELSE: a point outside the
+ * placement (or on its transparent margin) has no photo and returns null.
+ * Falling through to the document Photo Reference there sampled a DIFFERENT
+ * placement (the artist had moved it), so every press on the white around
+ * the photo changed the colour (2026-12-18 UAT). The document Photo
+ * Reference / Background chain only answers when NO placement is chosen
+ * (frame without placements, or the explicit "Document photo" row).
  */
 export function createPhotoPickSampler(
   layerId: string,
@@ -202,19 +206,19 @@ export function createPhotoPickSampler(
   if (!hasDesignated && !referenceSampled && !backgroundVisible) return null;
   return (u: number, v: number): string | null => {
     if (designatedPhoto !== null && hasDesignated) {
+      // The chosen placement IS the photo source (UAT round 2): outside its
+      // rect or on its transparent margin there is no photo — fail closed,
+      // never fall through to another placement's pixels.
       const bytes = physicPaintStore.getReferenceSourceBytes(designatedPhoto.sourceRef);
       const image = bytes ? physicPaintStore.getDecodedImage(bytes) : null;
-      if (image) {
-        const pixel = photoPixelAt(
-          placementFromTransform(designatedPhoto.transform, image.width, image.height, projectWidth, projectHeight),
-          u,
-          v,
-        );
-        if (pixel) {
-          const hex = readImagePixelHex(image, pixel.x, pixel.y);
-          if (hex !== null) return hex;
-        }
-      }
+      if (image === null) return null;
+      const pixel = photoPixelAt(
+        placementFromTransform(designatedPhoto.transform, image.width, image.height, projectWidth, projectHeight),
+        u,
+        v,
+      );
+      if (pixel === null) return null;
+      return readImagePixelHex(image, pixel.x, pixel.y);
     }
     if (referenceSampled) {
       const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);

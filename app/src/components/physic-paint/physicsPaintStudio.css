@@ -7705,6 +7705,137 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   font-size: 10px;
 }
 
+/* quick 261217-s2u UAT: the Colour reference collapsible list. The modal
+   chrome never styled these rows — the list rendered as bare global buttons
+   with no selected state, so a click on a photo row gave no feedback.
+   aria-pressed carries the designation: the pressed row is the Auto-color
+   photo reference (solid accent + filled dot), unpressed rows stay quiet. */
+.physics-paint-photo-reference-refs {
+  display: flex;
+  flex-direction: column;
+}
+
+.physics-paint-photo-reference-refs > summary {
+  cursor: pointer;
+  color: #9aa5b1;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  user-select: none;
+  list-style: none;
+}
+
+.physics-paint-photo-reference-refs > summary::-webkit-details-marker {
+  display: none;
+}
+
+.physics-paint-photo-reference-refs > summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 10px;
+  color: #7e8894;
+  font-size: 9px;
+}
+
+.physics-paint-photo-reference-refs[open] > summary::before {
+  content: '▾';
+}
+
+.physics-paint-photo-reference-refs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-left: 10px;
+}
+
+.physics-paint-photo-reference-ref-row {
+  display: flex;
+  gap: 4px;
+}
+
+.physics-paint-photo-reference-ref-select {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #3a4652;
+  border-radius: 8px;
+  background: #232d38;
+  color: #9aa5b1;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.physics-paint-photo-reference-ref-select::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #7e8894;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.physics-paint-photo-reference-ref-select:hover:not(:disabled) {
+  background: #2a3745;
+  color: #c6cfd8;
+}
+
+.physics-paint-photo-reference-ref-select[aria-pressed='true'] {
+  border-color: #5a87ff;
+  background: #2f67e8;
+  color: #ffffff;
+}
+
+.physics-paint-photo-reference-ref-select[aria-pressed='true']::before {
+  border-color: #ffffff;
+  background: #ffffff;
+}
+
+.physics-paint-photo-reference-ref-select[aria-pressed='true']:hover:not(:disabled) {
+  background: #3a75f0;
+}
+
+.physics-paint-photo-reference-ref-select:focus-visible {
+  outline: 2px solid #5a87ff;
+  outline-offset: 1px;
+}
+
+.physics-paint-photo-reference-ref-delete {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #6e3a34;
+  border-radius: 8px;
+  background: #3a2321;
+  color: #f0907e;
+  cursor: pointer;
+}
+
+.physics-paint-photo-reference-ref-delete:hover:not(:disabled) {
+  background: #4a2b28;
+}
+
+.physics-paint-photo-reference-ref-delete:focus-visible {
+  outline: 2px solid #f0907e;
+  outline-offset: 1px;
+}
+
+.physics-paint-photo-reference-ref-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Action row — labeled primary (Import/Replace) + icon-only Remove. */
 .physics-paint-photo-reference-actions {
   display: flex;

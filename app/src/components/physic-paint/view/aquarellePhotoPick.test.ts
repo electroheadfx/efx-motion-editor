@@ -6,10 +6,11 @@
 //  hidden Photo Reference (placement aid off, e.g. after the Phase 66
 //  Paint stamp) is still sampled as the document's photo.
 //
-//  Quick 261217-s2u — the designated photo placement is sampled FIRST at
-//  its own placement (position, scale, rotation) and at full strength,
-//  then falls through to the document Photo Reference, then the visible
-//  Background (D-05 / D-06).
+//  Quick 261217-s2u — the chosen photo placement is sampled at its own
+//  placement (position, scale, rotation) and at full strength; a point
+//  outside it is NO photo (null) — never the document Photo Reference or
+//  the Background (UAT round 2, 2026-12-18). The document/Background chain
+//  only answers when no placement is chosen (D-06 deletion fallback).
 // ============================================================
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -281,7 +282,7 @@ describe('createPhotoPickSampler — designated photo placement (quick 261217-s2
     expect(sampler?.(0.5, 0.5)).toBe(hexOf('designated', 5, 5));
   });
 
-  it('falls through to the document Photo Reference outside the designated placement', () => {
+  it('outside the designated placement is no photo — never the document Photo Reference', () => {
     state.document = docWith({ referenceVisible: true });
     readState.pixelAt = encodePixel;
     decodeReference(taggedImage('reference', 10, 10));
@@ -289,12 +290,14 @@ describe('createPhotoPickSampler — designated photo placement (quick 261217-s2
     const offsetPhoto = photoEvent({ transform: { ...IDENTITY, x: 20 } });
     const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: offsetPhoto });
     expect(sampler?.(0.7, 0.5)).toBe(hexOf('designated', 5, 5));
-    // u=0.5 is outside the designated placement at 0.65..0.75 → the identity
-    // document Photo Reference answers.
-    expect(sampler?.(0.5, 0.5)).toBe(hexOf('reference', 5, 5));
+    // u=0.5 is outside the designated placement at 0.65..0.75: the document
+    // Photo Reference sits at ANOTHER placement (the artist moved it), so a
+    // fall-through sampled a colour from elsewhere — the 2026-12-18 UAT
+    // "painting on the white changes colour at every stroke".
+    expect(sampler?.(0.5, 0.5)).toBeNull();
   });
 
-  it('falls through to the visible Background when the designated point is outside', () => {
+  it('outside the designated placement is no photo — never the visible Background', () => {
     state.document = docWith({ referenceVisible: null, backgroundVisible: true });
     readState.pixelAt = encodePixel;
     decodeBackground(taggedImage('background', 10, 10));
@@ -302,18 +305,17 @@ describe('createPhotoPickSampler — designated photo placement (quick 261217-s2
     const offsetPhoto = photoEvent({ transform: { ...IDENTITY, x: 20 } });
     const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: offsetPhoto });
     expect(sampler?.(0.7, 0.5)).toBe(hexOf('designated', 5, 5));
-    // The Background base size covers the 100×100 project (widthU = heightV = 1).
-    expect(sampler?.(0.5, 0.5)).toBe(hexOf('background', 5, 5));
+    expect(sampler?.(0.5, 0.5)).toBeNull();
   });
 
-  it('falls through to the document Photo Reference when the designated source bytes are missing', () => {
+  it('a designated source that does not resolve fails closed (null), never another placement', () => {
     state.document = docWith({ referenceVisible: true });
     readState.pixelAt = encodePixel;
     decodeReference(taggedImage('reference', 10, 10));
     // sourceRef 'ref-missing' has no bytes in the store map.
     const missing = photoEvent({ sourceRef: 'ref-missing' });
     const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: missing });
-    expect(sampler?.(0.5, 0.5)).toBe(hexOf('reference', 5, 5));
+    expect(sampler?.(0.5, 0.5)).toBeNull();
   });
 
   it('a designated photo with no document photoReference and a hidden Background still yields a sampler', () => {

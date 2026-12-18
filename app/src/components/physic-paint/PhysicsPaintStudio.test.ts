@@ -2665,7 +2665,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       paintAvailability: referencePaintAvailability,
       photoObjectFrame: currentFrame,
       photoObjectRows: listPhotoObjectRows(currentFrame),
-      designatedPhotoId: getDesignatedAquarellePhotoEvent(currentFrame)?.photoId ?? null,
+      designatedPhotoId: getColourReferencePhotoEvent(currentFrame)?.photoId ?? null,
       onDesignatePhotoObject: handleDesignatePhotoObject,
       onDeletePhotoObject: handleDeletePhotoPlacement,
     }),`);
@@ -10171,7 +10171,7 @@ describe('v2.2.0 vector-rebake-flush-race — the flush serializes with the scri
 
 describe('quick 261217-s2u — Studio photo placement wiring', () => {
   const pickSourceStart = studio.indexOf('const buildAquarellePickSource = useCallback(() => {');
-  const pickSourceEnd = pickSourceStart === -1 ? -1 : studio.indexOf('}, [currentFrame]);', pickSourceStart);
+  const pickSourceEnd = pickSourceStart === -1 ? -1 : studio.indexOf('}, [currentFrame, projectCanvasWidth, projectCanvasHeight]);', pickSourceStart);
   const pickSource = pickSourceStart === -1 || pickSourceEnd === -1 ? '' : studio.slice(pickSourceStart, pickSourceEnd);
 
   const designateStart = studio.indexOf('const handleDesignatePhotoObject = useCallback(');
@@ -10192,7 +10192,7 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
 
   it('buildAquarellePickSource passes designatedPhoto ONLY into the Auto-color photo sampler', () => {
     expect(pickSource, 'Missing buildAquarellePickSource block').not.toBe('');
-    expect(pickSource).toContain('designatedPhoto: getDesignatedAquarellePhotoEvent(currentFrame),');
+    expect(pickSource).toContain('designatedPhoto: getColourReferencePhotoEvent(currentFrame),');
     expect(pickSource).toContain('includeHiddenReference: true,');
     // The eyedropper photoSampler line stays byte-identical (no options).
     const eyedropperAt = pickSource.indexOf(
@@ -10206,6 +10206,21 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
     // Exactly ONE designatedPhoto occurrence — never shared with the eyedropper.
     expect(countOccurrences(pickSource, 'designatedPhoto')).toBe(1);
     expect(pickSource.slice(eyedropperAt, photoSourceAt)).not.toContain('designatedPhoto');
+  });
+
+  it('buildAquarellePickSource re-creates when the launch project size lands (stale 1000×650 defaults bug)', () => {
+    // 2026-12-18 UAT: launchContext arrives after the first render, so a
+    // [currentFrame]-only dep array froze the DEFAULT 1000×650 project size
+    // in this closure. The photo sampler then built the placement with
+    // projectWidth=1000/projectHeight=650 against a 1080×1080 project — the
+    // source mapped 8% off in u and 66% off in v: wrong colours on the photo,
+    // photo colours picked on the white paper. projectCanvasWidth/Height MUST
+    // ride the deps.
+    expect(pickSource, 'Missing buildAquarellePickSource block').not.toBe('');
+    const marker = '}, [currentFrame, projectCanvasWidth, projectCanvasHeight]);';
+    const closeAt = studio.indexOf(marker, pickSourceStart);
+    expect(closeAt).toBeGreaterThan(pickSourceStart);
+    expect(studio.slice(pickSourceStart, closeAt)).toContain('createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight)');
   });
 
   it('the strokes-settings bundle carries the photo rows, designation and delete seams', () => {
@@ -10225,7 +10240,7 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
     expect(referenceMemo).toContain('handleDeletePhotoPlacement,');
     expect(referenceMemo).toContain('photoObjectFrame: currentFrame,');
     expect(referenceMemo).toContain('photoObjectRows: listPhotoObjectRows(currentFrame),');
-    expect(referenceMemo).toContain('designatedPhotoId: getDesignatedAquarellePhotoEvent(currentFrame)?.photoId ?? null,');
+    expect(referenceMemo).toContain('designatedPhotoId: getColourReferencePhotoEvent(currentFrame)?.photoId ?? null,');
     expect(referenceMemo).toContain('onDesignatePhotoObject: handleDesignatePhotoObject,');
     expect(referenceMemo).toContain('onDeletePhotoObject: handleDeletePhotoPlacement,');
   });
@@ -10236,9 +10251,11 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
     expect(designateHandler).toContain('const events = getAquarellePhotoEventsForFrame(playFrame);');
     expect(designateHandler).toContain('const keyId = events[0]?.keyId ?? null;');
     expect(designateHandler).toContain('if (keyId === null) return;');
-    expect(designateHandler).toContain('designateAquarellePhoto(keyId, photoId);');
+    expect(designateHandler).toContain(
+      'designateAquarellePhoto(keyId, photoId === null ? DOCUMENT_PHOTO_DESIGNATION : photoId);',
+    );
     const eventsAt = designateHandler.indexOf('getAquarellePhotoEventsForFrame(playFrame)');
-    const designateAt = designateHandler.indexOf('designateAquarellePhoto(keyId, photoId)');
+    const designateAt = designateHandler.indexOf('designateAquarellePhoto(keyId, photoId === null');
     expect(designateAt).toBeGreaterThan(eventsAt);
   });
 
@@ -10304,7 +10321,8 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
     expect(studio).toMatch(/import \{[^}]*aquarellePhotoDesignation,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
     expect(studio).toMatch(/import \{[^}]*clearAquarellePhotoDesignation,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
     expect(studio).toMatch(/import \{[^}]*designateAquarellePhoto,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
-    expect(studio).toMatch(/import \{[^}]*getDesignatedAquarellePhotoEvent,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*getColourReferencePhotoEvent,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
+    expect(studio).toMatch(/import \{[^}]*DOCUMENT_PHOTO_DESIGNATION,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
     expect(studio).toMatch(/import \{[^}]*listPhotoObjectRows,[^}]*\} from '\.\/view\/aquarellePhotoDesignation';/);
     expect(studio).toMatch(/import \{[^}]*getAquarellePhotoEventsForFrame,[^}]*\} from '\.\/view\/aquarelleRecordState';/);
     expect(studio).toMatch(/import \{[^}]*restoreAquarellePhotoPlacement,[^}]*\} from '\.\/view\/aquarelleRecordState';/);

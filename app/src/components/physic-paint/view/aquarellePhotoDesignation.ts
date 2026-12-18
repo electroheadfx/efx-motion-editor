@@ -24,6 +24,14 @@ export interface PhotoObjectRow {
 
 export const aquarellePhotoDesignation = signal<ReadonlyMap<string, number>>(new Map());
 
+/**
+ * Sentinel designation value (quick 261217-s2u UAT round 2): the modal's
+ * "Document photo" row designates the DOCUMENT Photo Reference explicitly.
+ * Real photoIds start at 1 (module-monotonic), so 0 can never name a
+ * placement.
+ */
+export const DOCUMENT_PHOTO_DESIGNATION = 0;
+
 export function designateAquarellePhoto(keyId: string, photoId: number | null): void {
   const current = aquarellePhotoDesignation.value;
   const existing = current.get(keyId);
@@ -55,6 +63,30 @@ export function getDesignatedAquarellePhotoEvent(playFrame: number): AquarellePh
     if (designation.get(event.keyId) === event.photoId) return event;
   }
   return null;
+}
+
+/** True when the "Document photo" row is the explicit colour reference. */
+export function isDocumentPhotoDesignated(playFrame: number): boolean {
+  const designation = aquarellePhotoDesignation.value;
+  return getAquarellePhotoEventsForFrame(playFrame).some(
+    (event) => designation.get(event.keyId) === DOCUMENT_PHOTO_DESIGNATION,
+  );
+}
+
+/**
+ * The photo placement the Auto-color `photo` source samples on this frame
+ * (quick 261217-s2u UAT round 2): the explicit designation when one exists —
+ * otherwise the frame's FIRST placement, the photo object the artist sees.
+ * The designation is session-only; without this default a reload dropped it
+ * and the sampler fell back to the document Photo Reference at its own
+ * (moved) transform. An explicit "Document photo" row returns null (the
+ * legacy document-photo chain), and a frame without placements returns null.
+ */
+export function getColourReferencePhotoEvent(playFrame: number): AquarellePhotoEvent | null {
+  const designated = getDesignatedAquarellePhotoEvent(playFrame);
+  if (designated !== null) return designated;
+  if (isDocumentPhotoDesignated(playFrame)) return null;
+  return getAquarellePhotoEventsForFrame(playFrame)[0] ?? null;
 }
 
 export function listPhotoObjectRows(playFrame: number): PhotoObjectRow[] {

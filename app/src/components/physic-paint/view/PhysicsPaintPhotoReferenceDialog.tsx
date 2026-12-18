@@ -325,7 +325,7 @@ export function PhysicsPaintPhotoReferenceDialog({
                   aria-pressed={designatedPhotoId === null}
                   onClick={() => onDesignatePhotoObject?.(null)}
                 >
-                  <span>Document photo (default)</span>
+                  <span>Document photo</span>
                 </button>
               </div>
             </details>
