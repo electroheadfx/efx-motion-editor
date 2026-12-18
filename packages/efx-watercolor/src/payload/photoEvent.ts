@@ -8,9 +8,10 @@
 //  One payload union, one ordering law, one codec.
 //
 //  The payload carries the source ref (library asset id), the
-//  Phase-66 placement transform, the opacity and the record-time
-//  project width. The source itself is resolved at bake time and
-//  stamped at the key's resolution.
+//  Phase-66 placement transform, the opacity, the record-time
+//  project width and the blend mode (quick 261218-vgz). The source
+//  itself is resolved at bake time and stamped at the key's
+//  resolution.
 // ============================================================
 
 /** The Phase-66 placement transform (`PhotoReferenceTransform` shape). */
@@ -20,6 +21,21 @@ export interface AquarellePhotoTransform {
   scaleX: number
   scaleY: number
   rotation: number
+}
+
+/** Blend modes a photo placement may use against the sheet (quick 261218-vgz). */
+export type AquarellePhotoBlendMode = 'normal' | 'screen' | 'multiply' | 'overlay' | 'add'
+
+const PHOTO_BLEND_MODES: readonly AquarellePhotoBlendMode[] = [
+  'normal',
+  'screen',
+  'multiply',
+  'overlay',
+  'add',
+]
+
+function isPhotoBlendMode(value: unknown): value is AquarellePhotoBlendMode {
+  return typeof value === 'string' && (PHOTO_BLEND_MODES as readonly string[]).includes(value)
 }
 
 /**
@@ -45,6 +61,8 @@ export interface AquarellePhotoEvent {
   opacity: number
   /** Project width at record time — bake derives zoom = width / projectWidth. */
   projectWidth: number
+  /** Blend mode of the placement against the sheet. */
+  blendMode: AquarellePhotoBlendMode
 }
 
 /** Constructor input: everything but the `kind` discriminant. */
@@ -92,6 +110,7 @@ export function isAquarellePhotoEvent(value: unknown): value is AquarellePhotoEv
   if (!isFiniteNumber(opacity) || opacity < 0 || opacity > 1) return false
   const projectWidth = v['projectWidth']
   if (!isFiniteNumber(projectWidth) || projectWidth <= 0) return false
+  if (!isPhotoBlendMode(v['blendMode'])) return false
   // D-16: no pts, no brush fields on a photo placement event.
   if ('pts' in v || 'brushId' in v || 'brush' in v || 'tool' in v) {
     return false
@@ -149,6 +168,11 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
   if (!isFiniteNumber(projectWidth) || projectWidth <= 0) {
     throw new RangeError('createPhotoEvent: projectWidth must be a finite positive number')
   }
+  if (!isPhotoBlendMode(input.blendMode)) {
+    throw new RangeError(
+      'createPhotoEvent: blendMode must be one of normal, screen, multiply, overlay, add',
+    )
+  }
   return {
     kind: 'photo',
     tick: input.tick,
@@ -166,6 +190,7 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
     },
     opacity,
     projectWidth,
+    blendMode: input.blendMode,
   }
 }
 
@@ -188,5 +213,6 @@ export function clonePhotoEvent(event: AquarellePhotoEvent): AquarellePhotoEvent
     },
     opacity: event.opacity,
     projectWidth: event.projectWidth,
+    blendMode: event.blendMode,
   }
 }

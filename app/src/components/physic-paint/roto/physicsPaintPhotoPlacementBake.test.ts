@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { createPhotoEvent } from '@efxlab/efx-watercolor/payload';
-import { composeStampPixels, keyPixelsToTransmittance } from './physicsPaintReferenceStamp';
+import { composeStampPixels } from './physicsPaintReferenceStamp';
 import {
   blendChannel,
   combinePhotoByCoveragePixels,

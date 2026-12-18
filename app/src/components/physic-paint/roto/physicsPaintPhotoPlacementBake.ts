@@ -38,6 +38,32 @@ function clampByte(value: number): number {
 }
 
 /**
+ * Blend one 0..255 channel toward a 0..255 source byte under `mode` (quick
+ * 261218-vgz). `normal` returns the source; every other mode is the standard
+ * separator formula rounded to a byte (quick 261218-vgz).
+ */
+export function blendChannel(
+  mode: AquarellePhotoEvent['blendMode'],
+  dst: number,
+  src: number,
+): number {
+  switch (mode) {
+    case 'multiply':
+      return Math.round((dst * src) / 255);
+    case 'screen':
+      return Math.round(255 - ((255 - dst) * (255 - src)) / 255);
+    case 'overlay':
+      return dst <= 127.5
+        ? Math.round((2 * dst * src) / 255)
+        : Math.round(255 - (2 * (255 - dst) * (255 - src)) / 255);
+    case 'add':
+      return Math.min(255, dst + src);
+    default:
+      return src;
+  }
+}
+
+/**
  * Combine the opaque-transmittance sheet with a white-matted photo stamp:
  * the photo is multiplied UNDER the sheet — identity for a white stamp,
  * equals the stamp when the sheet is white. Per pixel `min` is the sheet's
@@ -49,6 +75,8 @@ export function combinePhotoUnderSheetPixels(
   stampT: Uint8Array,
   width: number,
   height: number,
+  blendMode: AquarellePhotoEvent['blendMode'] = 'normal',
+  presence: Uint8Array | null = null,
 ): Uint8Array {
   if (
     !Number.isInteger(width) ||
@@ -62,13 +90,29 @@ export function combinePhotoUnderSheetPixels(
   if (sheetT.length !== byteLength || stampT.length !== byteLength) {
     throw new RangeError('combinePhotoUnderSheetPixels: buffer length must equal width x height x 4.');
   }
+  if (presence !== null && presence.length !== byteLength) {
+    throw new RangeError(
+      'combinePhotoUnderSheetPixels: presence mask length must equal width x height x 4.',
+    );
+  }
   const out = new Uint8Array(byteLength);
+  if (blendMode === 'normal' || presence === null) {
+    for (let i = 0; i < byteLength; i += 4) {
+      const min = Math.min(sheetT[i], sheetT[i + 1], sheetT[i + 2]);
+      const weight = min / 255;
+      out[i] = clampByte(sheetT[i] - min + weight * stampT[i]);
+      out[i + 1] = clampByte(sheetT[i + 1] - min + weight * stampT[i + 1]);
+      out[i + 2] = clampByte(sheetT[i + 2] - min + weight * stampT[i + 2]);
+      out[i + 3] = 255;
+    }
+    return out;
+  }
   for (let i = 0; i < byteLength; i += 4) {
-    const min = Math.min(sheetT[i], sheetT[i + 1], sheetT[i + 2]);
-    const weight = min / 255;
-    out[i] = clampByte(sheetT[i] - min + weight * stampT[i]);
-    out[i + 1] = clampByte(sheetT[i + 1] - min + weight * stampT[i + 1]);
-    out[i + 2] = clampByte(sheetT[i + 2] - min + weight * stampT[i + 2]);
+    for (let k = 0; k < 3; k += 1) {
+      const p = presence[i + k] / 255;
+      const blended = blendChannel(blendMode, sheetT[i + k], stampT[i + k]);
+      out[i + k] = clampByte(sheetT[i + k] + p * (blended - sheetT[i + k]));
+    }
     out[i + 3] = 255;
   }
   return out;
@@ -119,6 +163,8 @@ export function combinePhotoByCoveragePixels(
   coverT: Uint8Array | Uint8ClampedArray,
   width: number,
   height: number,
+  blendMode: AquarellePhotoEvent['blendMode'] = 'normal',
+  presence: Uint8Array | null = null,
 ): Uint8Array {
   if (
     !Number.isInteger(width) ||
@@ -132,13 +178,32 @@ export function combinePhotoByCoveragePixels(
   if (sheetT.length !== byteLength || stampT.length !== byteLength || coverT.length !== byteLength) {
     throw new RangeError('combinePhotoByCoveragePixels: buffer length must equal width x height x 4.');
   }
+  if (presence !== null && presence.length !== byteLength) {
+    throw new RangeError(
+      'combinePhotoByCoveragePixels: presence mask length must equal width x height x 4.',
+    );
+  }
   const { pow, sheetLinear, encode } = photoCoverCompositeLuts();
   const out = new Uint8Array(byteLength);
+  if (blendMode === 'normal' || presence === null) {
+    for (let i = 0; i < byteLength; i += 4) {
+      // The coverage raster carries the cover byte in red (exportCoverageCanvas).
+      const cov = coverT[i];
+      for (let k = 0; k < 3; k += 1) {
+        const linear = sheetLinear[sheetT[i + k]] * pow[stampT[i + k] * 256 + cov];
+        out[i + k] = encode[Math.min(4095, Math.max(0, Math.round(linear * 4095)))];
+      }
+      out[i + 3] = 255;
+    }
+    return out;
+  }
   for (let i = 0; i < byteLength; i += 4) {
-    // The coverage raster carries the cover byte in red (exportCoverageCanvas).
     const cov = coverT[i];
     for (let k = 0; k < 3; k += 1) {
-      const linear = sheetLinear[sheetT[i + k]] * pow[stampT[i + k] * 256 + cov];
+      const w = (presence[i + k] / 255) * (1 - cov / 255);
+      const blended = blendChannel(blendMode, sheetT[i + k], stampT[i + k]);
+      const linear =
+        Math.pow(sheetLinear[blended], w) * Math.pow(sheetLinear[sheetT[i + k]], 1 - w);
       out[i + k] = encode[Math.min(4095, Math.max(0, Math.round(linear * 4095)))];
     }
     out[i + 3] = 255;
@@ -164,6 +229,7 @@ interface ResolvedPlacement {
   readonly placement: AquarellePhotoEvent;
   readonly image: ReferenceStampSource;
   readonly zoom: number;
+  readonly blendMode: AquarellePhotoEvent['blendMode'];
 }
 
 function resolvePlacements(
@@ -185,7 +251,7 @@ function resolvePlacements(
     }
     const zoom = width / placement.projectWidth;
     if (!Number.isFinite(zoom) || zoom <= 0) continue;
-    resolved.push({ placement, image, zoom });
+    resolved.push({ placement, image, zoom, blendMode: placement.blendMode });
   }
   return resolved;
 }
@@ -209,6 +275,45 @@ function composeStampBytes(
     stampT = composeStampPixels(stampT, stampPx, width, height, placement.opacity);
   }
   return stampT;
+}
+
+/**
+ * Render one resolved placement to its white-matted transmittance stamp AND a
+ * presence mask (alpha x clamped opacity replicated on all four channels),
+ * for the sequential non-normal blend path (quick 261218-vgz).
+ */
+function composeSingleStamp(
+  entry: ResolvedPlacement,
+  width: number,
+  height: number,
+): { stampT: Uint8Array; presence: Uint8Array } {
+  const placementDraw = resolveReferenceDrawPlacement(
+    entry.placement.transform,
+    entry.image.width,
+    entry.image.height,
+    entry.zoom,
+    width,
+    height,
+  );
+  const stampPx = renderReferenceStampPixels(entry.image, placementDraw, width, height);
+  const stampT = composeStampPixels(
+    new Uint8Array(width * height * 4).fill(255),
+    stampPx,
+    width,
+    height,
+    entry.placement.opacity,
+  );
+  const opacity = entry.placement.opacity;
+  const clampedOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 0;
+  const presence = new Uint8Array(width * height * 4);
+  for (let i = 0; i < presence.length; i += 4) {
+    const byte = clampByte(stampPx[i + 3] * clampedOpacity);
+    presence[i] = byte;
+    presence[i + 1] = byte;
+    presence[i + 2] = byte;
+    presence[i + 3] = byte;
+  }
+  return { stampT, presence };
 }
 
 /**
@@ -286,11 +391,39 @@ export function createAquarellePhotoCompositor(
       ctx.drawImage(frame, 0, 0, width, height);
       const imageData = ctx.getImageData(0, 0, width, height);
       const sheetT = keyPixelsToTransmittance(imageData.data);
-      const stampT = composeStampBytes(resolved, width, height);
-      const coverT = readCoverBytes(coverage, width, height);
-      const out = coverT !== null
-        ? combinePhotoByCoveragePixels(sheetT, stampT, coverT, width, height)
-        : combinePhotoUnderSheetPixels(sheetT, stampT, width, height);
+      let out: Uint8Array;
+      if (resolved.every((entry) => entry.blendMode === 'normal')) {
+        const stampT = composeStampBytes(resolved, width, height);
+        const coverT = readCoverBytes(coverage, width, height);
+        out = coverT !== null
+          ? combinePhotoByCoveragePixels(sheetT, stampT, coverT, width, height)
+          : combinePhotoUnderSheetPixels(sheetT, stampT, width, height);
+      } else {
+        const coverT = readCoverBytes(coverage, width, height);
+        let currentT = sheetT;
+        for (const entry of resolved) {
+          const { stampT, presence } = composeSingleStamp(entry, width, height);
+          currentT = coverT !== null
+            ? combinePhotoByCoveragePixels(
+                currentT,
+                stampT,
+                coverT,
+                width,
+                height,
+                entry.blendMode,
+                presence,
+              )
+            : combinePhotoUnderSheetPixels(
+                currentT,
+                stampT,
+                width,
+                height,
+                entry.blendMode,
+                presence,
+              );
+        }
+        out = currentT;
+      }
       imageData.data.set(out);
       ctx.putImageData(imageData, 0, 0);
       return canvas;

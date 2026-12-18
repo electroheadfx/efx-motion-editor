@@ -11328,6 +11328,7 @@ export function PhysicsPaintStudio() {
           rotation: referenceTrack.transform.rotation,
         },
         opacity: referenceTrack.opacity,
+        blendMode: referenceTrack.blendMode,
         projectWidth: projectCanvasWidth,
       });
       aquarelleResetSheetRef.current?.();

@@ -31,6 +31,7 @@ import {
   type AquarelleCurveMode,
   type AquarelleDryEvent,
   type AquarellePayloadEvent,
+  type AquarellePhotoBlendMode,
   type AquarellePhotoEvent,
   type AquarellePhotoTransform,
   type AquarellePoint,
@@ -3565,6 +3566,7 @@ export interface AquarellePhotoPlacementInput {
   transform: AquarellePhotoTransform
   opacity: number
   projectWidth: number
+  blendMode: AquarellePhotoBlendMode
 }
 
 /**
@@ -3587,6 +3589,7 @@ export function recordAquarellePhotoPlacement(
     transform: input.transform,
     opacity: input.opacity,
     projectWidth: input.projectWidth,
+    blendMode: input.blendMode,
   });
   nextPhotoId += 1;
   payloadTimeline.push(event);

@@ -198,6 +198,7 @@ export function serializeAquarelleRotoScript(input: {
           transform: { ...event.transform },
           opacity: event.opacity,
           projectWidth: event.projectWidth,
+          blendMode: event.blendMode,
         },
       });
       continue;
@@ -304,6 +305,7 @@ function aquarellePersistedToRuntime(document: PersistedRotoScriptAquarelleV1): 
         },
         opacity: photo.opacity,
         projectWidth: photo.projectWidth,
+        blendMode: photo.blendMode,
       });
       continue;
     }
@@ -778,6 +780,14 @@ export function isEnginePayloadAquarellePhoto(value: unknown): value is Aquarell
   if (typeof transform.scaleY !== 'number' || !Number.isFinite(transform.scaleY) || transform.scaleY === 0) return false;
   if (typeof value.opacity !== 'number' || !Number.isFinite(value.opacity) || value.opacity < 0 || value.opacity > 1) return false;
   if (typeof value.projectWidth !== 'number' || !Number.isFinite(value.projectWidth) || value.projectWidth <= 0) return false;
+  const blendMode = value.blendMode;
+  if (
+    blendMode !== 'normal' &&
+    blendMode !== 'screen' &&
+    blendMode !== 'multiply' &&
+    blendMode !== 'overlay' &&
+    blendMode !== 'add'
+  ) return false;
   // No stroke-family keys on the photo marker (same discipline as the payload guard).
   if ('pts' in value || 'brushId' in value || 'brush' in value || 'tool' in value) return false;
   return true;
