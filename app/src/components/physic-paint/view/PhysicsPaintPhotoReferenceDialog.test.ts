@@ -328,16 +328,6 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     controller.commitOpacity(75);
     expect(harness.setOpacity).toHaveBeenCalledTimes(1);
     expect(harness.setOpacity).toHaveBeenCalledWith('layer-1', 0.75);
-    // The draft is cleared on commit (release-commit).
-    expect(controller.opacityDraft.value).toBeNull();
-  });
-
-  it('previewOpacity updates the live draft WITHOUT a store write (release-commit D-12)', () => {
-    const harness = createHarness(makeTrack());
-    const controller = harness.render();
-    controller.previewOpacity(30);
-    expect(harness.setOpacity).not.toHaveBeenCalled();
-    expect(controller.opacityDraft.value).toBe(30);
   });
 
   it('toggleTransformLocked inverts the LIVE lock — the reverse click re-locks (50-UAT round 2)', () => {
@@ -383,7 +373,7 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     expect(controller.blendMode).toBe('normal');
   });
 
-  it('commitGeometry width converts px to scale from the live transform and preserves the other fields', () => {
+  it('commitGeometry width converts px to scale from the live transform and scales Height proportionally by default', () => {
     const harness = createHarness(makeTrack({
       transform: { x: 5, y: 7, scaleX: 0.5, scaleY: 0.8, rotation: 30 },
     }));
@@ -391,11 +381,11 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     controller.commitGeometry('width', '1000', { width: 4000, height: 3000 });
     expect(harness.setTransform).toHaveBeenCalledTimes(1);
     expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
-      x: 5, y: 7, scaleX: 0.25, scaleY: 0.8, rotation: 30,
+      x: 5, y: 7, scaleX: 0.25, scaleY: 0.4, rotation: 30,
     });
   });
 
-  it('commitGeometry height converts px to scale from the live transform and preserves the other fields', () => {
+  it('commitGeometry height converts px to scale from the live transform and scales Width proportionally by default', () => {
     const harness = createHarness(makeTrack({
       transform: { x: -2, y: 3, scaleX: 0.4, scaleY: 1, rotation: -15 },
     }));
@@ -403,7 +393,27 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     controller.commitGeometry('height', '750', { width: 4000, height: 3000 });
     expect(harness.setTransform).toHaveBeenCalledTimes(1);
     expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
-      x: -2, y: 3, scaleX: 0.4, scaleY: 0.25, rotation: -15,
+      x: -2, y: 3, scaleX: 0.1, scaleY: 0.25, rotation: -15,
+    });
+  });
+
+  it('toggleScaleProportional turns proportional scaling off — each axis writes alone', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 5, y: 7, scaleX: 0.5, scaleY: 0.8, rotation: 30 },
+    }));
+    const controller = harness.render();
+    expect(controller.scaleProportional).toBe(true);
+    controller.toggleScaleProportional();
+    controller.commitGeometry('width', '1000', { width: 4000, height: 3000 });
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 5, y: 7, scaleX: 0.25, scaleY: 0.8, rotation: 30,
+    });
+    harness.state.track = makeTrack({
+      transform: { x: 5, y: 7, scaleX: 0.25, scaleY: 0.8, rotation: 30 },
+    });
+    controller.commitGeometry('height', '1500', { width: 4000, height: 3000 });
+    expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
+      x: 5, y: 7, scaleX: 0.25, scaleY: 0.5, rotation: 30,
     });
   });
 
@@ -414,14 +424,26 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     const controller = harness.render();
     controller.commitGeometry('width', '1000', { width: 4000, height: 3000 });
     expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
-      x: 0, y: 0, scaleX: -0.25, scaleY: -0.5, rotation: 0,
+      x: 0, y: 0, scaleX: -0.25, scaleY: -0.125, rotation: 0,
     });
     harness.state.track = makeTrack({
       transform: { x: 0, y: 0, scaleX: 1, scaleY: -0.5, rotation: 0 },
     });
     controller.commitGeometry('height', '750', { width: 4000, height: 3000 });
     expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
-      x: 0, y: 0, scaleX: 1, scaleY: -0.25, rotation: 0,
+      x: 0, y: 0, scaleX: 0.5, scaleY: -0.25, rotation: 0,
+    });
+  });
+
+  it('resetGeometry writes the default identity transform', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 5, y: 7, scaleX: 0.5, scaleY: 0.8, rotation: 30 },
+    }));
+    const controller = harness.render();
+    controller.resetGeometry();
+    expect(harness.setTransform).toHaveBeenCalledTimes(1);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0,
     });
   });
 
@@ -529,21 +551,25 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(textContent(output)).toContain('%');
   });
 
-  it('renders the Toggle Lock toggle with aria-pressed reflecting lock state (D-13)', () => {
-    const harness = createHarness(makeTrack({ transformLocked: true }));
-    const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Toggle Lock');
-    expect(toggle.props['aria-pressed']).toBe(false);
-    expect(toggle.props.title).toBeUndefined();
-    expect(textContent(toggle)).toContain('Toggle Lock');
-  });
+  it('renders the mode switch as a switch: Paint mode off, Geometry mode on (D-13)', () => {
+    const locked = createHarness(makeTrack({ transformLocked: true }));
+    const lockedTree = renderDialog({ ports: locked.ports });
+    const lockedSwitch = findByClass(lockedTree, 'physics-paint-photo-reference-mode-switch');
+    expect(lockedSwitch, 'Missing mode switch').toBeDefined();
+    expect(lockedSwitch!.props.role).toBe('switch');
+    expect(lockedSwitch!.props['aria-checked']).toBe('false');
+    expect(lockedSwitch!.props.title).toBeUndefined();
+    expect(String(lockedSwitch!.props.class)).not.toContain('is-on');
+    expect(textContent(lockedSwitch)).toContain('Paint mode');
 
-  it('renders the unlock tooltip when the transform is unlocked (D-13)', () => {
-    const harness = createHarness(makeTrack({ transformLocked: false }));
-    const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Toggle Lock');
-    expect(toggle.props['aria-pressed']).toBe(true);
-    expect(toggle.props.title).toBe(PHOTO_REFERENCE_UNLOCKED_TOOLTIP);
+    const unlocked = createHarness(makeTrack({ transformLocked: false }));
+    const unlockedTree = renderDialog({ ports: unlocked.ports });
+    const unlockedSwitch = findByClass(unlockedTree, 'physics-paint-photo-reference-mode-switch');
+    expect(unlockedSwitch!.props.role).toBe('switch');
+    expect(unlockedSwitch!.props['aria-checked']).toBe('true');
+    expect(unlockedSwitch!.props.title).toBe(PHOTO_REFERENCE_UNLOCKED_TOOLTIP);
+    expect(String(unlockedSwitch!.props.class)).toContain('is-on');
+    expect(textContent(unlockedSwitch)).toContain('Geometry mode');
   });
 
   it('lists the original filenames in the track stored order in the source tooltip (D-02)', () => {
@@ -561,21 +587,25 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(textContent(sourceValue)).toContain('image(s)');
   });
 
-  it('renders the Toggle Visible toggle with aria-pressed reflecting visibility (D-11)', () => {
+  it('renders the Toggle visible switch with aria-checked reflecting visibility (D-11)', () => {
     const harness = createHarness(makeTrack({ visibleInStudio: true }));
     const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Toggle Visible');
-    expect(toggle.props['aria-pressed']).toBe(true);
-    expect(toggle.props.title).toBe('Hide reference');
-    expect(textContent(toggle)).toContain('Toggle Visible');
+    const toggle = findByClass(tree, 'physics-paint-photo-reference-visible-switch');
+    expect(toggle, 'Missing visible switch').toBeDefined();
+    expect(toggle!.props.role).toBe('switch');
+    expect(toggle!.props['aria-checked']).toBe('true');
+    expect(toggle!.props.title).toBe('Hide reference');
+    expect(String(toggle!.props.class)).toContain('is-on');
+    expect(textContent(toggle)).toContain('Toggle visible');
   });
 
-  it('shows pressed=false and the Show reference title when the reference is hidden', () => {
+  it('shows aria-checked=false and the Show reference title when the reference is hidden', () => {
     const harness = createHarness(makeTrack({ visibleInStudio: false }));
     const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Toggle Visible');
-    expect(toggle.props['aria-pressed']).toBe(false);
-    expect(toggle.props.title).toBe('Show reference');
+    const toggle = findByClass(tree, 'physics-paint-photo-reference-visible-switch');
+    expect(toggle!.props['aria-checked']).toBe('false');
+    expect(toggle!.props.title).toBe('Show reference');
+    expect(String(toggle!.props.class)).not.toContain('is-on');
   });
 
   it('routes the empty-state Import button to onImportSource', () => {
@@ -1257,7 +1287,7 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     onBlur({ currentTarget: { value: '2000' } });
     expect(harness.setTransform).toHaveBeenCalledTimes(1);
     expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
-      x: 5, y: 7, scaleX: 0.5, scaleY: 0.5, rotation: 15,
+      x: 5, y: 7, scaleX: 0.5, scaleY: 0.25, rotation: 15,
     });
     const onKeyDown = (widthInput.props as unknown as { onKeyDown: (event: unknown) => void }).onKeyDown;
     onKeyDown({ key: 'Enter', currentTarget: { value: '4000', blur: () => {} } });
@@ -1278,7 +1308,7 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     const onBlur = (findByLabel(tree, 'Width').props as unknown as { onBlur: (event: unknown) => void }).onBlur;
     onBlur({ currentTarget: { value: '2000' } });
     expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
-      x: 0, y: 0, scaleX: -0.5, scaleY: 1, rotation: 0,
+      x: 0, y: 0, scaleX: -0.5, scaleY: 0.5, rotation: 0,
     });
   });
 
@@ -1312,6 +1342,39 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     onBlur({ currentTarget: { value: '-5' } });
     onBlur({ currentTarget: { value: '0' } });
     expect(harness.setTransform).not.toHaveBeenCalled();
+  });
+
+  it('renders the Geometry tools: Scale proportionally switch on by default and Reset disabled at identity', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    const scaleSwitch = findByClass(tree, 'physics-paint-photo-reference-scale-switch');
+    expect(scaleSwitch, 'Missing proportional-scale switch').toBeDefined();
+    expect(scaleSwitch!.props.role).toBe('switch');
+    expect(scaleSwitch!.props['aria-checked']).toBe('true');
+    expect(String(scaleSwitch!.props.class)).toContain('is-on');
+    expect(textContent(scaleSwitch)).toContain('Scale proportionally');
+    const reset = findByClass(tree, 'physics-paint-photo-reference-geometry-reset');
+    expect(reset, 'Missing Reset button').toBeDefined();
+    expect(reset!.props.disabled).toBe(true);
+  });
+
+  it('Reset is enabled on an edited transform and routes to setTransform identity', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 5, y: 7, scaleX: 0.5, scaleY: 0.8, rotation: 30 },
+    }));
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    const reset = findByClass(tree, 'physics-paint-photo-reference-geometry-reset');
+    expect(reset!.props.disabled).toBe(false);
+    fireClick(reset!);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0,
+    });
   });
 
   it('renders the Blend mode select with the live blendMode and the five options in order', () => {

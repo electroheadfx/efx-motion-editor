@@ -7659,18 +7659,136 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   border-radius: 4px;
 }
 
-/* Two-state toggle row — Locked/Visible. */
+/* Two-state toggle row — the mode switch (label inside the pill) and the
+   Toggle visible switch (label on the right). */
 .physics-paint-photo-reference-toggles {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* quick 261218-vgz UAT: real switches — mixed-case labels (the global button
+   caps are opted out). */
+.physics-paint-photo-reference-switch {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #c6cfd8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-/* quick 261218-vgz UAT: the Toggle row fits the widened 300px card without
-   clipping (the audio modal's shared toggle keeps its 12px padding). */
-.physics-paint-photo-reference-toggles .physics-paint-photo-reference-toggle {
-  padding: 0 10px;
+.physics-paint-photo-reference-switch:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  color: #e5edf8;
 }
 
+.physics-paint-photo-reference-switch:focus-visible {
+  outline: 2px solid #5a87ff;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.physics-paint-photo-reference-switch-track {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: #5a5d61;
+  transition: background 120ms ease;
+}
+
+.physics-paint-photo-reference-switch.is-on .physics-paint-photo-reference-switch-track {
+  background: #2f9fe0;
+}
+
+.physics-paint-photo-reference-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 120ms ease;
+}
+
+.physics-paint-photo-reference-switch.is-on .physics-paint-photo-reference-switch-knob {
+  transform: translateX(18px);
+}
+
+.physics-paint-photo-reference-switch-label {
+  white-space: nowrap;
+}
+
+/* The mode pill: the label sits INSIDE the pill and the knob rides its edge —
+   ON: label left / knob right; OFF: knob left / label right. */
+.physics-paint-photo-reference-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 4px 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: #5a5d61;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.physics-paint-photo-reference-mode-switch:hover:not(:disabled) {
+  border-color: transparent;
+  background: #66696d;
+}
+
+.physics-paint-photo-reference-mode-switch.is-on {
+  background: #2f9fe0;
+}
+
+.physics-paint-photo-reference-mode-switch.is-on:hover:not(:disabled) {
+  background: #3fabe8;
+}
+
+.physics-paint-photo-reference-mode-switch:not(.is-on) {
+  flex-direction: row-reverse;
+  padding: 0 10px 0 4px;
+}
+
+.physics-paint-photo-reference-mode-switch:focus-visible {
+  outline: 2px solid #5a87ff;
+  outline-offset: 2px;
+}
+
+.physics-paint-photo-reference-mode-switch-knob {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.physics-paint-photo-reference-mode-switch-label {
+  white-space: nowrap;
+}
+
+/* Shared pill-button toggle (the audio modal's On/Off switch keeps this). */
 .physics-paint-photo-reference-toggle {
   flex: 1 1 0;
   min-width: 0;
@@ -7921,15 +8039,56 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   cursor: not-allowed;
 }
 
+/* quick 261218-vgz UAT: Geometry tools row — the proportional-scale switch
+   and the Reset button above the stepper rows. */
+.physics-paint-photo-reference-geometry-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.physics-paint-photo-reference-geometry-reset {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid #3a4652;
+  border-radius: 6px;
+  background: #232d38;
+  color: #c6cfd8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.physics-paint-photo-reference-geometry-reset:hover:not(:disabled) {
+  border-color: #f5a623;
+  background: #3a2d14;
+  color: #f5a623;
+}
+
+.physics-paint-photo-reference-geometry-reset:focus-visible {
+  outline: 2px solid #f5a623;
+  outline-offset: 1px;
+}
+
+.physics-paint-photo-reference-geometry-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* quick 261218-vgz UAT: Geometry rows use the shared Studio SliderStepper
-   (studioBar) — one blended slider/stepper per field, stacked; the block
-   wrapper keeps the stepper's flex: 1 1 0 from growing it. The selector is
-   scoped to the panel body because the accordion root carries the same
-   geometry class. */
+   (studioBar) — one blended slider/stepper per field, stacked with breathing
+   room; the block wrapper keeps the stepper's flex: 1 1 0 from growing it.
+   The selector is scoped to the panel body because the accordion root
+   carries the same geometry class. */
 .physics-paint-photo-reference-accordion-body-inner .physics-paint-photo-reference-geometry {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
   min-width: 0;
 }
 

@@ -72,10 +72,6 @@ export interface PhysicsPaintPhotoReferenceControllerProps {
 export interface PhysicsPaintPhotoReferenceController {
   /** The accepted opacity as a 0..100 integer (display scale). */
   opacityPercent: number;
-  /** The live drag draft (null when not dragging) — release-commit (D-12). */
-  opacityDraft: Signal<number | null>;
-  /** The value the slider shows: the draft while dragging, else the accepted value. */
-  previewOpacityPercent: number;
   transformLocked: boolean;
   /** The accepted Studio visibility (D-11). */
   visibleInStudio: boolean;
@@ -90,7 +86,12 @@ export interface PhysicsPaintPhotoReferenceController {
   openAccordion: Signal<Record<PhotoReferenceAccordionId, boolean>>;
   /** quick 261218-vgz UAT: toggle one accordion panel. */
   toggleAccordion: (panel: PhotoReferenceAccordionId) => void;
-  previewOpacity: (percent: number) => void;
+  /** quick 261218-vgz UAT: proportional Width/Height scaling (view state, starts ON). */
+  scaleProportional: boolean;
+  /** quick 261218-vgz UAT: flip the proportional-scaling switch. */
+  toggleScaleProportional: () => void;
+  /** quick 261218-vgz UAT: restore the reference transform to its default identity. */
+  resetGeometry: () => void;
   commitOpacity: (percent: number) => void;
   /** quick 261218-vgz: commit a geometry value from the LIVE transform (sign-preserving). */
   commitGeometry: (
@@ -166,18 +167,26 @@ export function usePhysicsPaintPhotoReferenceController({
     openAccordion.value = { ...openAccordion.value, [panel]: !openAccordion.value[panel] };
   };
 
-  // The release-commit draft (D-12): while dragging, the thumb follows the mouse
-  // through this signal; the store write happens only on release. Held in a
-  // signal so the view re-renders the thumb live without a store write.
-  const opacityDraft = useSignal<number | null>(null);
-
-  const previewOpacity = (percent: number) => {
-    opacityDraft.value = percent;
+  // quick 261218-vgz UAT: the proportional-scaling switch (view state). ON:
+  // editing Width or Height moves the other axis by the same ratio; OFF: each
+  // axis is independent.
+  const scaleProportionalSignal = useSignal(true);
+  const toggleScaleProportional = () => {
+    scaleProportionalSignal.value = !scaleProportionalSignal.value;
   };
 
+  // quick 261218-vgz UAT: live opacity — the slider writes the store on every
+  // input so the ghost previews the change in real time.
   const commitOpacity = (percent: number) => {
-    opacityDraft.value = null;
     setOpacity(layerId, percent / 100);
+  };
+
+  // quick 261218-vgz UAT: restore the reference transform to its default
+  // identity (position centred, natural scale, no rotation).
+  const resetGeometry = () => {
+    const current = getDocument(layerId)?.photoReference?.transform;
+    if (!current) return;
+    setTransform(layerId, DEFAULT_TRANSFORM);
   };
 
   // quick 261218-vgz: geometry fields commit from the LIVE transform — the
@@ -204,12 +213,22 @@ export function usePhysicsPaintPhotoReferenceController({
       const sign = current.scaleX < 0 ? -1 : 1;
       const scaleX = (sign * value) / imageSize.width;
       if (scaleX === current.scaleX) return;
+      if (scaleProportionalSignal.value && current.scaleX !== 0) {
+        const ratio = Math.abs(scaleX) / Math.abs(current.scaleX);
+        setTransform(layerId, { ...current, scaleX, scaleY: current.scaleY * ratio });
+        return;
+      }
       setTransform(layerId, { ...current, scaleX });
       return;
     }
     const sign = current.scaleY < 0 ? -1 : 1;
     const scaleY = (sign * value) / imageSize.height;
     if (scaleY === current.scaleY) return;
+    if (scaleProportionalSignal.value && current.scaleY !== 0) {
+      const ratio = Math.abs(scaleY) / Math.abs(current.scaleY);
+      setTransform(layerId, { ...current, scaleY, scaleX: current.scaleX * ratio });
+      return;
+    }
     setTransform(layerId, { ...current, scaleY });
   };
 
@@ -240,18 +259,18 @@ export function usePhysicsPaintPhotoReferenceController({
 
   return {
     opacityPercent,
-    opacityDraft,
-    previewOpacityPercent: opacityDraft.value ?? opacityPercent,
     transformLocked,
     visibleInStudio,
     transform,
     blendMode,
     openAccordion,
     toggleAccordion,
+    scaleProportional: scaleProportionalSignal.value,
+    toggleScaleProportional,
+    resetGeometry,
     sourceCount,
     filenames,
     hasSource: sourceCount > 0,
-    previewOpacity,
     commitOpacity,
     commitGeometry,
     commitBlendMode,

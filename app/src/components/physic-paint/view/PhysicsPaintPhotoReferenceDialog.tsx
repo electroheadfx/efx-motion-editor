@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { Camera, ChevronDown, Eye, EyeOff, Image, ImageUp, Lock, LockOpen, Stamp, Trash2, X } from 'lucide-preact';
+import { Camera, ChevronDown, Image, ImageUp, Stamp, Trash2, X } from 'lucide-preact';
 import { SliderStepper } from '../../shared/SliderStepper';
 import {
   usePhysicsPaintPhotoReferenceController,
@@ -204,9 +204,11 @@ export function PhysicsPaintPhotoReferenceDialog({
   if (!open || !layerId) return null;
 
   const {
-    previewOpacityPercent, transformLocked, visibleInStudio, sourceCount, filenames, hasSource,
-    transform, blendMode, openAccordion, toggleAccordion, commitGeometry, commitBlendMode,
-    previewOpacity, commitOpacity, toggleTransformLocked, toggleVisible, removeReference,
+    opacityPercent, transformLocked, visibleInStudio, sourceCount, filenames, hasSource,
+    transform, blendMode, openAccordion, toggleAccordion,
+    scaleProportional, toggleScaleProportional, resetGeometry,
+    commitGeometry, commitBlendMode, commitOpacity,
+    toggleTransformLocked, toggleVisible, removeReference,
   } = controller;
 
   const paintReason = paintDisabled
@@ -235,6 +237,9 @@ export function PhysicsPaintPhotoReferenceDialog({
   const heightSliderMax = referenceImageSize
     ? Math.max(heightValue, Math.round(referenceImageSize.height * 2))
     : 1;
+  const geometryIsDefault = transform.x === 0 && transform.y === 0
+    && transform.scaleX === 1 && transform.scaleY === 1 && transform.rotation === 0;
+  const geometryResetDisabled = !hasSource || geometryIsDefault;
 
   return (
     <div
@@ -289,25 +294,29 @@ export function PhysicsPaintPhotoReferenceDialog({
           <div class="physics-paint-photo-reference-toggles">
             <button
               type="button"
-              class="physics-paint-photo-reference-toggle physics-paint-transform-lock-toggle"
-              aria-label="Toggle Lock"
-              aria-pressed={!transformLocked}
+              class={`physics-paint-photo-reference-mode-switch${transformLocked ? '' : ' is-on'}`}
+              role="switch"
+              aria-checked={transformLocked ? 'false' : 'true'}
               title={transformLocked ? undefined : PHOTO_REFERENCE_UNLOCKED_TOOLTIP}
               onClick={toggleTransformLocked}
             >
-              {transformLocked ? <Lock size={12} aria-hidden="true" /> : <LockOpen size={12} aria-hidden="true" />}
-              <span>Toggle Lock</span>
+              <span class="physics-paint-photo-reference-mode-switch-label">
+                {transformLocked ? 'Paint mode' : 'Geometry mode'}
+              </span>
+              <span class="physics-paint-photo-reference-mode-switch-knob" aria-hidden="true" />
             </button>
             <button
               type="button"
-              class="physics-paint-photo-reference-toggle"
-              aria-label="Toggle Visible"
-              aria-pressed={visibleInStudio}
+              class={`physics-paint-photo-reference-switch physics-paint-photo-reference-visible-switch${visibleInStudio ? ' is-on' : ''}`}
+              role="switch"
+              aria-checked={visibleInStudio ? 'true' : 'false'}
               title={visibleInStudio ? 'Hide reference' : 'Show reference'}
               onClick={toggleVisible}
             >
-              {visibleInStudio ? <Eye size={12} aria-hidden="true" /> : <EyeOff size={12} aria-hidden="true" />}
-              <span>Toggle Visible</span>
+              <span class="physics-paint-photo-reference-switch-track" aria-hidden="true">
+                <span class="physics-paint-photo-reference-switch-knob" />
+              </span>
+              <span class="physics-paint-photo-reference-switch-label">Toggle visible</span>
             </button>
           </div>
 
@@ -388,6 +397,29 @@ export function PhysicsPaintPhotoReferenceDialog({
               <div class="physics-paint-photo-reference-accordion-panel">
                 <div class="physics-paint-photo-reference-accordion-body">
                   <div class="physics-paint-photo-reference-accordion-body-inner">
+                    <div class="physics-paint-photo-reference-geometry-tools">
+                      <button
+                        type="button"
+                        class={`physics-paint-photo-reference-switch physics-paint-photo-reference-scale-switch${scaleProportional ? ' is-on' : ''}`}
+                        role="switch"
+                        aria-checked={scaleProportional ? 'true' : 'false'}
+                        onClick={toggleScaleProportional}
+                      >
+                        <span class="physics-paint-photo-reference-switch-track" aria-hidden="true">
+                          <span class="physics-paint-photo-reference-switch-knob" />
+                        </span>
+                        <span class="physics-paint-photo-reference-switch-label">Scale proportionally</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="physics-paint-photo-reference-geometry-reset"
+                        disabled={geometryResetDisabled}
+                        title="Reset geometry"
+                        onClick={resetGeometry}
+                      >
+                        Reset
+                      </button>
+                    </div>
                     <div class="physics-paint-photo-reference-geometry">
                       <div class="physics-paint-photo-reference-geometry-field">
                         <SliderStepper
@@ -399,7 +431,6 @@ export function PhysicsPaintPhotoReferenceDialog({
                           sliderMax={widthSliderMax}
                           step={1}
                           precision={0}
-                          commitOnRelease
                           disabled={geometrySizeDisabled}
                           onChange={(value) => commitGeometry('width', String(value), referenceImageSize)}
                           onCommit={(value) => commitGeometry('width', String(value), referenceImageSize)}
@@ -415,7 +446,6 @@ export function PhysicsPaintPhotoReferenceDialog({
                           sliderMax={heightSliderMax}
                           step={1}
                           precision={0}
-                          commitOnRelease
                           disabled={geometrySizeDisabled}
                           onChange={(value) => commitGeometry('height', String(value), referenceImageSize)}
                           onCommit={(value) => commitGeometry('height', String(value), referenceImageSize)}
@@ -431,7 +461,6 @@ export function PhysicsPaintPhotoReferenceDialog({
                           sliderMax={180}
                           step={1}
                           precision={0}
-                          commitOnRelease
                           disabled={!hasSource}
                           onChange={(value) => commitGeometry('rotation', String(value))}
                           onCommit={(value) => commitGeometry('rotation', String(value))}
@@ -479,19 +508,19 @@ export function PhysicsPaintPhotoReferenceDialog({
                       <div class="physics-paint-photo-reference-opacity-labels">
                         <span class="physics-paint-photo-reference-label">Opacity</span>
                         <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
-                        <output>{previewOpacityPercent}%</output>
+                        <output>{opacityPercent}%</output>
                       </div>
                       <div class="physics-paint-photo-reference-slider">
                         <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
                         <div
                           class="physics-paint-photo-reference-slider-fill"
                           aria-hidden="true"
-                          style={{ width: `${previewOpacityPercent}%` }}
+                          style={{ width: `${opacityPercent}%` }}
                         />
                         <div
                           class="physics-paint-photo-reference-slider-thumb"
                           aria-hidden="true"
-                          style={{ left: `calc(${previewOpacityPercent}% - 6px)` }}
+                          style={{ left: `calc(${opacityPercent}% - 6px)` }}
                         />
                         <input
                           id="physics-photo-reference-opacity"
@@ -500,16 +529,13 @@ export function PhysicsPaintPhotoReferenceDialog({
                           aria-label="Opacity"
                           aria-valuemin={0}
                           aria-valuemax={100}
-                          aria-valuenow={previewOpacityPercent}
+                          aria-valuenow={opacityPercent}
                           min={0}
                           max={100}
                           step={1}
-                          value={previewOpacityPercent}
+                          value={opacityPercent}
                           class="physics-paint-photo-reference-slider-input"
-                          onInput={(event) => previewOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                          onPointerUp={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                          onKeyUp={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                          onBlur={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
+                          onInput={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
                         />
                       </div>
                     </div>
