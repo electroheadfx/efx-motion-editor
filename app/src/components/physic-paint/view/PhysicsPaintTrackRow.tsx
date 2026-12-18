@@ -27,7 +27,7 @@
 import type { CSSProperties } from 'preact';
 import { signal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
-import { AudioWaveform, Blend, Camera, ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, ImagePlus, Layers, Lock, Minus, Plus, Trash2 } from 'lucide-preact';
+import { AudioWaveform, Blend, ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, ImagePlus, Layers, Lock, Minus, Plus, Trash2 } from 'lucide-preact';
 import { getTrackRotorRevision, physicPaintStore } from '../../../stores/physicPaintStore';
 import {
   assignRailMotionRailViews,
@@ -1793,15 +1793,6 @@ export interface PhysicsPaintTrackColumnStripProps {
   readonly trackCount: number;
   /** '+' add intent — routes through addTrack. */
   readonly onAddTrack?: () => void;
-  /* ---- 50-UAT (modal redesign): the photo/reference camera icon in the strip
-     — the SOLE photo reference affordance. It opens the floating Photo
-     Reference dialog (Import/Replace/Remove and every display setting live in
-     the dialog — no X badge on the icon, 50-UAT round 2). ---- */
-  /** True when a photo/reference source exists — the icon shows the active
-   *  state. */
-  readonly hasReference?: boolean;
-  /** Camera icon click — opens the floating Photo Reference dialog. */
-  readonly onOpenReference?: () => void;
   /* ---- 52.5-01b Task 3 (D-02): the Document sound launcher in the strip —
      the SOLE sound affordance (no Add-Audio button, no Tools-popover entry,
      no second gallery). 24x26 nav button; tinted when a clip exists (E2). ---- */
@@ -1813,16 +1804,14 @@ export interface PhysicsPaintTrackColumnStripProps {
 
 /**
  * The pinned header column's top strip (the mockup "Tracks" bar): layers icon,
- * "Tracks" title, count badge, the photo/reference camera icon, the Document
- * sound launcher, and the '+'
+ * "Tracks" title, count badge, the Document sound launcher, and the '+'
  * add-track button. Sits in the 36 px ruler spacer slot so it aligns with the
- * frame ruler. The camera icon is the photo/reference affordance — a lightweight
- * icon, NOT a track row (50-UAT redesign); it opens the settings dialog (50-UAT
- * modal redesign). The AudioWaveform button is the Document sound launcher
- * (52.5-01b D-02) — same rule: icon, not a track row.
+ * frame ruler. The AudioWaveform button is the Document sound launcher
+ * (52.5-01b D-02) — same rule: icon, not a track row. (quick 261218-qrc: the
+ * photo/reference camera left the strip for the canvas action stack.)
  */
 export function PhysicsPaintTrackColumnStrip(props: PhysicsPaintTrackColumnStripProps) {
-  const { trackCount, onAddTrack, hasReference = false, onOpenReference, hasSound = false, onOpenDocumentSound } = props;
+  const { trackCount, onAddTrack, hasSound = false, onOpenDocumentSound } = props;
   return (
     <div class="physics-paint-track-column-strip">
       <span class="physics-paint-track-column-title-group">
@@ -1833,15 +1822,6 @@ export function PhysicsPaintTrackColumnStrip(props: PhysicsPaintTrackColumnStrip
         </span>
       </span>
       <span class="physics-paint-track-column-actions">
-        <button
-          type="button"
-          class={`physics-paint-track-column-photo${hasReference ? ' has-reference' : ''}`}
-          aria-label="Photo reference settings"
-          title="Photo reference settings"
-          onClick={() => onOpenReference?.()}
-        >
-          <Camera size={13} aria-hidden="true" />
-        </button>
         <button
           type="button"
           class={`physics-paint-nav-button physics-paint-track-column-sound${hasSound ? ' has-sound' : ''}`}

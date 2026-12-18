@@ -26,7 +26,7 @@
  */
 
 import type { Ref } from 'preact';
-import type { BackgroundTrack, InternalPaintTrack, PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
+import type { BackgroundTrack, InternalPaintTrack } from '../../../efx-paint/document/efxPaintDocument';
 import type { RailSetIdentity } from '../roto/physicsPaintRotoRailSetSelection';
 import { PhysicsPaintTrackColumnStrip, PhysicsPaintTrackRowHeader } from './PhysicsPaintTrackRow';
 import {
@@ -129,17 +129,8 @@ export interface PhysicsPaintTrackHeaderColumnProps {
    *  it through the Studio's picker swap signal (49-04 mount). The Bg row is
    *  the only header that carries an import affordance (D-06 lock semantics). */
   readonly onImportBackground?: () => void;
-  /* ---- 50-UAT (modal redesign): the photo/reference affordance — a camera
-     icon in the top strip (NOT a track row, per the 50-UAT redesign). One per
-     document (REF-01). The icon opens the floating Photo Reference dialog
-     (Import/Replace/Remove and every setting live there — the X-badge remove
-     is gone, 50-UAT round 2). ---- */
-  /** The document's photo/reference track (null = no source yet). */
-  readonly photoReference?: PhotoReferenceTrack | null;
-  /** The strip camera icon's open-dialog intent. */
-  readonly onOpenReference?: () => void;
   /* ---- 52.5-01b Task 3 (D-02): the Document sound launcher in the top
-     strip (same icon-not-a-track-row rule as the camera). ---- */
+     strip (icon, not a track row). ---- */
   /** True when the document carries a sound clip — the launcher tints. */
   readonly hasSound?: boolean;
   /** The strip launcher's open-Document-sound-modal intent. */
@@ -197,8 +188,6 @@ export function physicsPaintTrackHeaderColumn(props: PhysicsPaintTrackHeaderColu
     verticalScrollbar,
     onVerticalScrollbarPointerDown,
     onImportBackground,
-    photoReference = null,
-    onOpenReference,
     hasSound = false,
     onOpenDocumentSound,
     selectedRailType,
@@ -219,8 +208,6 @@ export function physicsPaintTrackHeaderColumn(props: PhysicsPaintTrackHeaderColu
       <PhysicsPaintTrackColumnStrip
         trackCount={tracks.length}
         onAddTrack={onAddTrack}
-        hasReference={photoReference !== null && photoReference.sourceFrameRefs.length > 0}
-        onOpenReference={onOpenReference}
         hasSound={hasSound}
         onOpenDocumentSound={onOpenDocumentSound}
       />

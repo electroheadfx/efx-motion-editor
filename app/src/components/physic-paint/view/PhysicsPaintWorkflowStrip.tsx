@@ -158,7 +158,7 @@ import { usePhysicsPaintBackgroundClipDrag } from '../hooks/usePhysicsPaintBackg
 import { usePhysicsPaintBackgroundClipResize, type BackgroundClipResizeSource } from '../hooks/usePhysicsPaintBackgroundClipResize';
 import { deriveEfxPaintBackgroundResolution } from '../../../efx-paint/compositor/efxPaintBackgroundResolution';
 import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPaintPerformanceTrace';
-import type { BackgroundTrack, DocumentSoundClip, InternalPaintTrack, PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
+import type { BackgroundTrack, DocumentSoundClip, InternalPaintTrack } from '../../../efx-paint/document/efxPaintDocument';
 // 52.5-01b Task 3 (D-04/D-07/D-08/D-09), revised by UAT round 3: the sound
 // band — pure geometry helpers and the shared 3-tier peaks cache (no new
 // decode path). The clip is NOT a scrub target (press stops propagation):
@@ -625,14 +625,6 @@ export interface PhysicsPaintWorkflowStripProps {
   /** 49-06 (UAT round 2): the placement-target frame — the clicked empty Bg
    *  cell carries a subtle marker. */
   backgroundPlacementFrame?: number | null;
-  /* ---- 50-UAT (modal redesign): the photo/reference affordance — a camera
-     icon in the top strip (NOT a track row, per the 50-UAT redesign). It opens
-     the floating Photo Reference dialog (Import/Replace/Remove and every
-     setting live there — the X-badge remove is gone, 50-UAT round 2). ---- */
-  /** The document's photo/reference track (null = no source yet). */
-  photoReference?: PhotoReferenceTrack | null;
-  /** The strip camera icon's open-dialog intent. */
-  onOpenReference?: () => void;
   /* ---- 52.5-01b Task 3 (D-06/D-07/D-08/D-09): the document sound band ----
      261008-ig1 Task 2: the BAND takes the full clip LIST (array order
      canonical) plus the Studio-owned selection signal — the strip body never
@@ -6308,11 +6300,6 @@ export function PhysicsPaintWorkflowStrip(props: PhysicsPaintWorkflowStripProps)
             // (like a selected track) and blanks every normal track's active
             // highlight — the Bg row reads as THE current selection.
             backgroundSelected: (props.selectedBackgroundClipId ?? null) !== null,
-            // 50-UAT (modal redesign): the photo/reference camera icon opens the
-            // floating Photo Reference dialog (the dialog owns Import/Replace/
-            // Remove — no X badge on the icon, 50-UAT round 2).
-            photoReference: props.photoReference ?? null,
-            onOpenReference: props.onOpenReference,
             // 52.5-01b Task 3 (D-02): the Document sound launcher in the same
             // ruler-spacer strip — tinted while ANY clip exists (D-01 list).
             hasSound: documentAudios.length > 0,

@@ -872,11 +872,25 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     expect(countOccurrences(layer, 'engine.setPigment(pigmentFromHex(hex))')).toBe(1);
   });
 
-  it('RightPanelColorTab renders the Auto-color toggle', () => {
+  it('quick 261218-qrc: Auto-color lives in the canvas-toolbar dropdown, not the Color tab', () => {
     const tab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
-    expect(tab).toContain('Auto-color');
-    expect(tab).toContain('physics-paint-onion-toggle-row');
-    expect(tab).toContain('aquarelleAutoColorEnabled.value');
-    expect(tab).toContain('setAquarelleAutoColorEnabled(');
+    expect(tab).not.toContain('Auto-color');
+    expect(tab).not.toContain('aquarelleAutoColorEnabled');
+    expect(tab).not.toContain('physics-paint-onion-toggle-row');
+    const button = readFileSync(resolve(__dirname, './PhysicsPaintAutoColorButton.tsx'), 'utf8');
+    for (const pin of [
+      'Auto-color',
+      'AUTO_COLOR_GRID_PX_VALUES',
+      'AUTO_COLOR_SOURCE_VALUES',
+      'aria-label="Auto-color sample size"',
+      'aria-label="Auto-color sample source"',
+      'aquarelleAutoColorEnabled.value',
+      'aquarelleAutoColorSource.value',
+      'persistAquarelleAutoColor',
+      'aquarelleAutoColorMenuOpen',
+      'data-auto-color-trigger',
+    ]) {
+      expect(button, `PhysicsPaintAutoColorButton pins ${pin}`).toContain(pin);
+    }
   });
 });

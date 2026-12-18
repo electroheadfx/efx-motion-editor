@@ -664,16 +664,19 @@ describe('physicsPaintTrackHeaderColumn (47-02 Task 1)', () => {
     }
   });
 
-  it('renders the photo/reference camera icon in the top strip (50-UAT redesign)', () => {
+  it('renders NO photo/reference camera icon in the top strip (quick 261218-qrc)', () => {
     const fixture = makeTwoTrackFixture();
     const root = renderFixture(fixture);
     const strip = findOne(root, (vnode) => vnode.type === PhysicsPaintTrackColumnStrip);
     const expanded = expandComponent(strip);
-    const camera = findOne(expanded, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo'));
-    expect(camera).toBeDefined();
-    // No source yet — the icon is the plain import affordance (no X badge).
-    expect(hasClass(camera, 'has-reference')).toBe(false);
-    expect(findAll(expanded, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo-remove'))).toHaveLength(0);
+    expect(findAll(expanded, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo'))).toHaveLength(0);
+    expect(
+      findAll(
+        expanded,
+        (vnode) => vnode.props['aria-label'] === 'Photo reference settings'
+          || vnode.props.title === 'Photo reference settings',
+      ),
+    ).toHaveLength(0);
   });
 
   it('marks the active track row with the accent class and moves it when activeTrackId switches (TML-03)', () => {

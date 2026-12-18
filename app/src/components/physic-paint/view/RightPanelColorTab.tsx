@@ -14,20 +14,6 @@ import {
   saveHiddenPaletteColors,
   saveRecentColors,
 } from '../../../lib/paintPreferences';
-import {
-  AUTO_COLOR_GRID_PX_VALUES,
-  AUTO_COLOR_SOURCE_VALUES,
-  aquarelleAutoColorEnabled,
-  aquarelleAutoColorGridPx,
-  aquarelleAutoColorSource,
-  hydrateAquarelleAutoColorOnce,
-  persistAquarelleAutoColor,
-  setAquarelleAutoColorEnabled,
-  setAquarelleAutoColorGridPx,
-  setAquarelleAutoColorSource,
-  type AutoColorGridPx,
-  type AutoColorSource,
-} from './aquarelleAutoColor';
 
 const DEFAULT_PALETTE = ['#103c65', '#2d5be3', '#4caf70', '#f59e0b', '#ff6633', '#ff6666', '#f8fafc', '#111827'];
 
@@ -75,7 +61,6 @@ export function RightPanelColorTab(props: {
     void loadHiddenPaletteColors()
       .then((colors) => setHiddenPaletteColors(colors.map(normalizeHexInput).filter((item): item is string => item !== null)))
       .catch((loadError) => console.error('Failed to load hidden palette colors', loadError));
-    void hydrateAquarelleAutoColorOnce().catch((loadError) => console.error('Failed to load auto-color preferences', loadError));
   }, []);
 
   useEffect(() => {
@@ -267,21 +252,6 @@ export function RightPanelColorTab(props: {
     swatchGridRef.current?.focus();
   }, [props.disabled, removePaletteColor, selectedSwatch]);
 
-  const handleAutoColorToggle = useCallback((next: boolean) => {
-    setAquarelleAutoColorEnabled(next);
-    persistAquarelleAutoColor();
-  }, []);
-
-  const handleAutoColorGridChange = useCallback((next: AutoColorGridPx) => {
-    setAquarelleAutoColorGridPx(next);
-    persistAquarelleAutoColor();
-  }, []);
-
-  const handleAutoColorSourceChange = useCallback((next: AutoColorSource) => {
-    setAquarelleAutoColorSource(next);
-    persistAquarelleAutoColor();
-  }, []);
-
   const normalizedFavoriteColors = favoriteColors
     .map(normalizeHexInput)
     .filter((item): item is string => item !== null);
@@ -398,47 +368,6 @@ export function RightPanelColorTab(props: {
               }}
             />
           </div>
-        ))}
-      </div>
-
-      <label class="physics-paint-onion-toggle-row">
-        <input
-          type="checkbox"
-          checked={aquarelleAutoColorEnabled.value}
-          disabled={props.disabled}
-          onChange={(event) => handleAutoColorToggle((event.target as HTMLInputElement).checked)}
-        />
-        <span>Auto-color</span>
-      </label>
-
-      <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
-        {AUTO_COLOR_GRID_PX_VALUES.map((gridPx) => (
-          <button
-            type="button"
-            key={gridPx}
-            class={`physics-paint-segmented-button${aquarelleAutoColorGridPx.value === gridPx ? ' active' : ''}`}
-            aria-pressed={aquarelleAutoColorGridPx.value === gridPx}
-            disabled={props.disabled}
-            onClick={() => handleAutoColorGridChange(gridPx)}
-          >
-            {gridPx} px
-          </button>
-        ))}
-      </div>
-
-      <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
-        {AUTO_COLOR_SOURCE_VALUES.map((source) => (
-          <button
-            type="button"
-            key={source}
-            class={`physics-paint-segmented-button${aquarelleAutoColorSource.value === source ? ' active' : ''}`}
-            aria-pressed={aquarelleAutoColorSource.value === source}
-            title={source === 'canvas' ? 'Sample the visible canvas (paint included)' : 'Sample the photo only'}
-            disabled={props.disabled}
-            onClick={() => handleAutoColorSourceChange(source)}
-          >
-            {source === 'canvas' ? 'Canvas' : 'Photo'}
-          </button>
         ))}
       </div>
     </>

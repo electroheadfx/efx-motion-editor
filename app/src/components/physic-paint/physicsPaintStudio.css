@@ -7055,49 +7055,14 @@ button.destructive {
   outline-offset: 1px;
 }
 
-/* 50-03 (S1): the strip's right-side action cluster — the photo/reference
-   camera icon and the '+' add-track button. */
+/* 50-03 (S1): the strip's right-side action cluster — the Document sound
+   launcher and the '+' add-track button. (quick 261218-qrc: the photo/
+   reference camera moved to the canvas action stack.) */
 .physics-paint-track-column-actions {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-/* 50-UAT (modal redesign): the photo/reference camera icon in the top strip —
-   the floating-setting entry point that replaced the Photo track row (50-UAT
-   redesign). Same 18px hit target as the '+' button; the active state (a
-   source exists) tints the icon. The X remove badge is GONE — Remove lives in
-   the Photo Reference dialog (50-UAT round 2). */
-.physics-paint-track-column-photo {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid #58616b;
-  border-radius: 6px;
-  background: #3a424c;
-  color: #8a939c;
-  line-height: 0;
-  cursor: pointer;
-}
-
-.physics-paint-track-column-photo:hover {
-  background: #45505c;
-  color: #e5edf8;
-}
-
-.physics-paint-track-column-photo:focus-visible {
-  outline: 2px solid #6f90ff;
-  outline-offset: 1px;
-}
-
-.physics-paint-track-column-photo.has-reference {
-  color: #7799bb;
-  border-color: #4a5a6e;
 }
 
 /* 52.5-01b Task 3 (D-02): the Document sound launcher — a 24x26 nav button in

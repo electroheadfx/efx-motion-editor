@@ -667,7 +667,7 @@ describe('PhysicsPaintTrackRow — 47 close-out cross-track UAT', () => {
   });
 });
 
-describe('PhysicsPaintTrackColumnStrip — 50-UAT photo/reference camera icon (S1, modal redesign)', () => {
+describe('PhysicsPaintTrackColumnStrip — quick 261218-qrc: no photo/reference camera icon', () => {
   function renderStrip(overrides: Partial<Parameters<typeof PhysicsPaintTrackColumnStrip>[0]> = {}) {
     return materialize(PhysicsPaintTrackColumnStrip({
       trackCount: 2,
@@ -676,32 +676,24 @@ describe('PhysicsPaintTrackColumnStrip — 50-UAT photo/reference camera icon (S
     }));
   }
 
-  it('renders the camera icon between the title group and the + button (50-UAT)', () => {
+  it('renders no camera button — the photo/reference camera moved to the canvas action stack', () => {
     const tree = renderStrip();
-    const camera = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo'));
-    expect(camera).toHaveLength(1);
-    expect(camera[0].props['aria-label']).toBe('Photo reference settings');
-    // No source yet — the plain affordance, no active state, no X badge.
-    expect(hasClass(camera[0], 'has-reference')).toBe(false);
-    // The X remove badge is GONE (50-UAT round 2 — remove lives in the dialog).
-    expect(findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo-remove'))).toHaveLength(0);
-    // The + add-track button still renders.
-    expect(findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-add'))).toHaveLength(1);
-  });
-
-  it('shows the active state when a source exists — still no X badge (50-UAT)', () => {
-    const tree = renderStrip({ hasReference: true });
-    const camera = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo'));
-    expect(hasClass(camera[0], 'has-reference')).toBe(true);
-    expect(findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo-remove'))).toHaveLength(0);
-  });
-
-  it('routes the camera click to the open-dialog intent (50-UAT)', () => {
-    const onOpenReference = vi.fn();
-    const tree = renderStrip({ onOpenReference });
-    const camera = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo'))[0];
-    (camera.props as { onClick: () => void }).onClick();
-    expect(onOpenReference).toHaveBeenCalledTimes(1);
+    expect(findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-photo'))).toHaveLength(0);
+    expect(
+      findAll(
+        tree,
+        (vnode) => vnode.props['aria-label'] === 'Photo reference settings'
+          || vnode.props.title === 'Photo reference settings',
+      ),
+      'no Photo reference settings button remains in the strip',
+    ).toHaveLength(0);
+    // The shipped strip actions stay: Document sound + Add track.
+    const sound = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-sound'));
+    expect(sound).toHaveLength(1);
+    expect(sound[0].props['aria-label']).toBe('Document sound');
+    const add = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-add'));
+    expect(add).toHaveLength(1);
+    expect(add[0].props['aria-label']).toBe('Add track');
   });
 });
 

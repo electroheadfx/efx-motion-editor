@@ -125,7 +125,6 @@ vi.mock('lucide-preact', () => {
 
 import { PhysicsPaintRightPanel, type PhysicsPaintRightPanelProps } from './PhysicsPaintRightPanel';
 import { DEFAULT_AQUARELLE_PARAMS, aquarelleParams } from './aquarelleRecordState';
-import { aquarelleAutoColorSource, setAquarelleAutoColorSource } from './aquarelleAutoColor';
 
 const DEFAULTS = ['#103c65', '#2d5be3', '#4caf70', '#f59e0b', '#ff6633', '#ff6666', '#f8fafc', '#111827'];
 
@@ -600,54 +599,15 @@ describe('native-approved Physics Paint palette behavior', () => {
   });
 });
 
-describe('Auto-color palette controls (quick 261217-lze)', () => {
+// Quick 261218-qrc — the Auto-color controls left the Color tab for the
+// canvas action stack's mini dropdown (PhysicsPaintAutoColorButton).
+describe('Color tab carries no auto-color surface (quick 261218-qrc)', () => {
   const colorTab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
 
-  it('hydrates and persists the Auto-color prefs through the one-shot module', () => {
-    expect(colorTab).toContain('hydrateAquarelleAutoColorOnce');
-    expect(colorTab).toContain('persistAquarelleAutoColor');
-    expect(colorTab).toContain('handleAutoColorToggle');
-    expect(colorTab).toContain('handleAutoColorGridChange');
-  });
-
-  it('renders the Auto-color toggle and the 2/4/16 px segmented control', () => {
-    expect(colorTab).toContain('Auto-color');
-    expect(colorTab).toContain('AUTO_COLOR_GRID_PX_VALUES');
-    expect(colorTab).toContain('aria-label="Auto-color sample size"');
-    expect(colorTab).toContain('physics-paint-segmented-row');
-    expect(colorTab).toContain('physics-paint-segmented-button');
-    expect(colorTab).toContain('aria-pressed');
-    expect(colorTab).toContain('disabled={props.disabled}');
-  });
-
-  it('renders the Canvas / Photo sample-source control and persists it', () => {
-    expect(colorTab).toContain('AUTO_COLOR_SOURCE_VALUES');
-    expect(colorTab).toContain('aria-label="Auto-color sample source"');
-    expect(colorTab).toContain('aquarelleAutoColorSource.value');
-    expect(colorTab).toContain('handleAutoColorSourceChange');
-    expect(colorTab).toContain("source === 'canvas' ? 'Canvas' : 'Photo'");
-  });
-
-  it('Canvas / Photo buttons set the sample-source signal in the right direction', async () => {
-    setAquarelleAutoColorSource('canvas');
-    const props = baseProps();
-    let tree = renderPanel(props);
-    tree = await settleLoads(props);
-    const button = (label: string) =>
-      childrenOf(findByAria(tree, 'Auto-color sample source')).find(
-        (node) => (node as AnyVNode).type === 'button' && (node as AnyVNode).props?.children === label,
-      ) as AnyVNode;
-
-    expect(button('Canvas').props['aria-pressed']).toBe(true);
-    expect(button('Photo').props['aria-pressed']).toBe(false);
-
-    button('Photo').props.onClick();
-    expect(aquarelleAutoColorSource.peek()).toBe('photo');
-    tree = renderPanel(props);
-    expect(button('Photo').props['aria-pressed']).toBe(true);
-    expect(button('Canvas').props['aria-pressed']).toBe(false);
-
-    button('Canvas').props.onClick();
-    expect(aquarelleAutoColorSource.peek()).toBe('canvas');
+  it('the Auto-color controls left the Color tab for the canvas action stack', () => {
+    expect(colorTab).not.toContain('aquarelleAutoColor');
+    expect(colorTab).not.toContain('Auto-color');
+    expect(colorTab).not.toContain('Auto-color sample size');
+    expect(colorTab).not.toContain('Auto-color sample source');
   });
 });
