@@ -3588,20 +3588,42 @@ float solidSurf(float thickness, float tooth){
     }
   }`;
   // Solid Bristle Q2: the study's self-shadow tint (renderer.js:126-134), in
-  // the engine's transmittance space — a shaded paint deepens in its OWN hue;
-  // crests (shade >= 1) keep the shipped lit line untouched.
+  // the engine's transmittance space — a shaded paint deepens in its OWN hue.
+  // 2026-12-18 UAT: the tint scales the WHOLE transmittance (the study's own
+  // `pig * sh`). Q2b kept the darkest channel fixed (`tMin + (tSrgb - tMin) *
+  // ...`), so muted photo browns/greys — a tiny span above the min channel —
+  // showed almost no shade (−13 %, grey 0 %) while saturated colours shaded
+  // fully (−55 %). Crests (shade >= 1) take the study's plain sh = shade too.
   const hueTint = surface
     ? `
   // Solid Bristle Q2b (261206-gjh): shaded paint deepens in its own hue
   // instead of going grey — the study's per-channel power (renderer.js:126-134),
-  // below shade 1 only, and ONLY inside the blended guard: a texel outside the
+  // and ONLY inside the blended guard: a texel outside the
   // law footprint (solidW 0) or at gain 0 keeps the shipped \`lit\` verbatim.
-  if (uFlat < 0.5 && solidW > 0.0 && uSolidGain > 0.0 && shade < 1.0){
+  if (uFlat < 0.5 && solidW > 0.0 && uSolidGain > 0.0){
     vec3 hueT = tSrgb / max(max(tSrgb.r, max(tSrgb.g, tSrgb.b)), 1e-4);
     float chromaT = 1.0 - min(hueT.r, min(hueT.g, hueT.b));
-    vec3 hueLit = vec3(tMin) + (tSrgb - vec3(tMin)) * pow(vec3(shade), vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT));
+    vec3 hueSh = shade < 1.0 ? pow(vec3(shade), vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT)) : vec3(shade);
+    vec3 hueLit = tSrgb * hueSh;
     lit = mix(lit, hueLit, solidW);
   }`
+    : '';
+  // 2026-12-18 UAT (solid surface live parity): the surface variants' mode-4
+  // arm expresses the SHADED transmittance `lit` as straight alpha, so the
+  // whole-colour tint lands live exactly as it lands in mode 2's cached sheet.
+  // The shipped line scales only the premultiplied colour over the unshaded
+  // alpha (`tMin`), which cannot darken past the min channel — the tint law
+  // would be dropped live (it already was: the shipped mode-4 arm never read
+  // `lit`, so the hueTint only reached exports). For a texel with solidW 0
+  // `lit` is the neutral law and (lit − min(lit), 1 − min(lit)) equals the
+  // shipped (pigment * alpha * shade, alpha) to the bit. Empty for the
+  // neutral variants (their bytes stay untouched).
+  const surfaceMode4 = surface
+    ? `    {
+      float litMin = min(min(lit.r, lit.g), lit.b);
+      o = vec4(clamp(lit - vec3(litMin), 0.0, 1.0), clamp(1.0 - litMin, 0.0, 1.0));
+    }
+`
     : '';
   // Solid Bristle Q2: the study's paper tint and paper shade (renderer.js:139-141).
   // At uFlat 1 the paper keeps its shipped tint (the region-pick path) — the
@@ -3815,7 +3837,7 @@ ${hueTint}
     vec3 pigment = alpha > 0.0 ? (tSrgb - vec3(1.0 - alpha)) / alpha : vec3(0.0);
     pigment = clamp(pigment, 0.0, 1.0);
     o = vec4(pigment * alpha * shade, alpha);
-    return;
+${surfaceMode4}    return;
   }
 
   if (uMode == 2){

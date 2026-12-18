@@ -220,6 +220,9 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
         '0.976 + 0.035',
         '0.07 * 2.0 * occ',
         '0.06 * 0.32',
+        'hueSh',
+        'hueLit',
+        'litMin',
       ]) {
         expectNotContains(source, token)
       }
@@ -231,14 +234,14 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
     // empty neutral fallback (the neutral variant pays zero bytes).
     expectContains(SHADERS, 'function displaySource(layer: boolean, surface = false): string {')
     const generator = sliceBetween(SHADERS, 'function displaySource(', 'export const displayFS')
-    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint']) {
+    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'surfaceMode4', 'paperTint', 'glint']) {
       expect(new RegExp(`const ${name} = surface\\s*\\?`).test(generator), `${name} is surface-gated`).toBe(true)
     }
     // The emboss block is the surface branch's swap: the neutral fallback is
     // the shipped text, the surface branch the blended study law.
     expect(new RegExp('const embossBlock = surface\\s*\\?').test(generator), 'embossBlock is surface-gated').toBe(true)
     // layerUniforms + layerMix + the seven surface-only string fragments.
-    expect((generator.match(/: '';/g) ?? []).length, 'eight surface-only fragments fall back to the empty string').toBe(8)
+    expect((generator.match(/: '';/g) ?? []).length, 'nine surface-only fragments fall back to the empty string').toBe(9)
   })
 })
 
@@ -279,6 +282,19 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // the marker- and gain-weighted hue self-shadow (per-channel power)
     'lit = mix(lit, hueLit, solidW);',
     'vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT)',
+    // 2026-12-18 UAT: the tint scales the WHOLE transmittance (the study's
+    // own pig * sh). The Q2b `tMin + (tSrgb - tMin) * ...` form kept the
+    // darkest channel fixed, so muted photo browns/greys (a tiny span above
+    // the min channel) showed almost no shade while saturated colours shaded
+    // fully. Crests take the study's plain sh = shade too.
+    'vec3 hueSh = shade < 1.0 ? pow(vec3(shade), vec3(1.0) + 0.25 * chromaT * 3.0 * (1.0 - hueT)) : vec3(shade);',
+    'vec3 hueLit = tSrgb * hueSh;',
+    // and the surface mode-4 arm expresses the SHADED transmittance as the
+    // colour — alpha = 1 - min(lit) — the exact law mode 2's cached sheet
+    // carries (the shipped mode-4 arm never read lit, so the hue tint was
+    // silently dropped live).
+    'float litMin = min(min(lit.r, lit.g), lit.b);',
+    'o = vec4(clamp(lit - vec3(litMin), 0.0, 1.0), clamp(1.0 - litMin, 0.0, 1.0));',
     // the marker- and gain-weighted flat-paper-subtracted Blinn glint
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
     'col += solidW * uSolidGain * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
