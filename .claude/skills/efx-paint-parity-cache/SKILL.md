@@ -1,13 +1,16 @@
 ---
 name: efx-paint-parity-cache
-description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery.
+description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay, photo-under-sheet retired, premultiplied on photo. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
 ---
 
 # EFX Paint — live/committed parity and the sheet cache
 
 Part of the `efx-studio-paint` family (load the router for the one dab law and
 the debugging discipline). References: `references/live-seed.md`,
-`references/compositing-parity.md`.
+`references/compositing-parity.md`, `references/sheet-cache.md` (cost, seams
+map, caveats). Sibling skills: `efx-paint-photo-placement` (photo placement
+script event + bake dab law), `efx-paint-editor-composite` (cache → editor
+display), `efx-paint-auto-color` (Auto-color + photo colour reference).
 
 ## Live / committed parity (shipped 2026-11-21)
 
@@ -37,7 +40,18 @@ the debugging discipline). References: `references/live-seed.md`,
    alone is the stored result. Blank key: the ordinary capture exports the
    transparent sheet AND `exportCanvas('coverage')` in the same turn and
    merges with `mergeBlend: 'coverage-composite'`: `t' = t_sheet x
-   t_base^(1 - cover)`. Roto-owned composites (Lift punches, Apply over group
+   t_base^(1 - cover)`. THE SAME LAW COVERS PHOTO-PLACEMENT FRAMES (2026-12-18
+   UAT): the committed base already carries the photo (the bake stamps it
+   under the sheet), so the new dab replaces it by coverage and the photo
+   survives only where the dab does not reach. NEVER composite the photo (or
+   the base) under the dab by pigment alpha (`sheet − min + (min/255)·photo`
+   — the retired `photo-under-sheet` commit blend): it re-applies old strokes
+   or fuses the photo into every dab ("premultiplied all my paint on photo").
+   The BAKE's photo compositor applies the same dab law — `t_sheet x
+   t_stamp^(1 - cover)` from the coverage raster the bake captures with the
+   frame (`captureCoverageFrame` on the adapter; `combinePhotoByCoveragePixels`)
+   — with the pigment-alpha combine only as the no-coverage fallback. Roto-owned
+   composites (Lift punches, Apply over group
    bases) keep their `pigment-alpha` law. A re-render adopts its bake engine's
    exact sheet into the live layer (`onSheet` → `adoptSheet`), so painting
    after one re-render blends and picks up with no replay and no rebake per
@@ -83,75 +97,11 @@ the debugging discipline). References: `references/live-seed.md`,
    slider at the working canvas extent) — the STROKE snapshot is the replay
    authority, exactly like `textureId` / `textureRotation`.
 
-## Sheet cache: cost and guarded surfaces
+## Sheet cache, seams and caveats
 
-- **Cost.** Key leave: pixel capture + one GPU readback of the sheet
-  (`captureSheet`, everPainted rect). Key return (visited this session): one
-  texture upload (`restoreSheet`). Key return (not visited): nothing — the
-  sheet starts blank over the cached image. No stroke replay anywhere in the
-  Studio.
-- **Cache law.** Entries are keyed by the frame's script signature (mutation
-  id + sample count per event); any script edit mismatches and the key opens
-  blank over its cache. Bounded: 3 frames / 256 MB, LRU; a single sheet over
-  half the budget is never cached.
-- **Clocks.** A sheet stores last-touch as AGES, not stamps: a bake runs a
-  virtual clock from 0, and restoring raw stamps onto the live clock would
-  read as ancient (no wetness, no blend). `restoreSheet` re-stamps as
-  `now - age` after its `resetSheet()` re-bases `nowSec()` to ~0.
-- **Known residual.** On a first-visit key (blank sheet) the first strokes do
-  not pick up the committed base; they still paint and composite correctly
-  over the cached image. One manual re-render adopts the sheet and restores
-  blend/pickup. The sanctioned direction for base pickup without a re-render
-  is a pickup-side read of the committed cache image (shader change + UAT),
-  never a replay.
-
-## Seams and files
-
-| Concern | File |
-| --- | --- |
-| Replay/bake (the arbiter) | `packages/efx-watercolor/src/bake/aquarelleBake.ts`, `adapter/engineAdapter.ts` |
-| Sheet cache (capture/restore, KEY = CACHE) | `playground/Engine.ts` (`captureSheet`/`restoreSheet`, last-touch ages), `AquarelleCanvasLayer.tsx` (`rememberSheet`/`takeSheet`/`restoreCachedSheet`, script signature) |
-| Re-render adoption (bake sheet → live) | `bakeAquarelleEventsToFrame` (`onSheet`), `adapter.captureSheet`, `AquarelleCanvasLayer.adoptSheet`, `PhysicsPaintStudio.tsx` (`aquarelleAdoptSheetRef`) |
-| Restored capture branch | `PhysicsPaintStudio.tsx` (`handleAquarelleCaptureFrame` → `base: null` while `aquarelleSheetSeeded`) |
-| First-paint probe / cache cost | `packages/efx-watercolor/probe/pickup-collapse/` (`app-live`, `app-bake`, `app-seedcost`) |
-| Per-stroke seed parity | `engineAdapter.ts` (`strokeRandomForMutationId`), `paintMutationLedger.ts` |
-| Live surface | `app/src/components/physic-paint/engine/AquarelleCanvasLayer.tsx` |
-| Committed base display | `.../engine/AquarelleCachedBaseLayer.tsx` (pigment-alpha conversion; steps aside while composited) |
-| Canvas stack | `.../engine/PhysicsPaintCanvasMount.tsx` |
-| Engine port (Roto/Studio boundary) | `.../engine/aquarelleEnginePort.ts` |
-| Capture merge | `roto/physicsPaintRotoAlphaMerge.ts`, `hooks/useRotoFramePersistenceCoordinator.ts` |
-| Render-param persistence (quick 261213-tpo) | `PhysicsPaintStudio.tsx` (`writeDocumentSolidTuning`, one `setDocumentSolidTuning(` site; `handleDocumentSolidTuningChange/Commit`; mount + sync hydration), `engine/physicsPaintStudioSettings.ts` (`solidTuningSignature`, `coalesceTuningGesture`), `useRotoFramePersistenceCoordinator.ts` (`tuningCacheTerm` beside `lightCacheTerm` at all three `buildRotoRealCacheRevision(` sites), package `adapter/engineAdapter.ts` (`options.solidTuning` one pre-stroke write on constructed engines; `payload.tipOffset` under the lift gate) |
-| Capture handler, stroke end | `PhysicsPaintStudio.tsx` (`handleAquarelleCaptureFrame`, `handleAquarelleStrokeWillStart/End`) |
-| Probe harness / gates | `packages/efx-watercolor/probe/port-comparison/` |
-
-Known caveats:
-
-- The cover channel is Body-weighted (`T = bodyAlpha x carried alpha`). At low
-  Body the merge retains slightly more base than the engine's raw `1 - a`
-  attenuation. If a low-Body stroke reads too blue, export the raw attenuation
-  union instead of the cover channel.
-- The Lift punch preview lives on the cached base canvas; with the base stepped
-  aside during a live composite the preview is only visible when the live sheet
-  is empty (the shipped flow). Do not "fix" this by stacking the base.
-- The cache eye (`frozenCacheVisible`) disables the underlay and hides the
-  cached base — both display-only. On a SEEDED (restored) sheet the committed
-  paint is in the live sheet itself, so the eye hides the live canvas (CSS
-  only) while keeping the selection/vector overlays: the toggle works on every
-  frame state (2026-11-30). The committed paint and the seeded live sheet are
-  ONE image; there is no separate base to show while it is hidden.
-- **Draft owns both Watercolor view preferences (2026-11-30, artist).** Every
-  GENUINE `setDraftMode` transition drives them as Preview stroke = Draft and
-  the cache eye = !Draft: Draft ON HIDES the committed sheet (so the draft
-  edits read on their own), Draft OFF shows it again. The forcing is one-shot:
-  both controls stay clickable and a manual change wins until the next
-  transition. A refused Draft leave (dirty pixels / wireframe) writes nothing,
-  so it forces nothing. Wireframe ON routes through the same latch and
-  therefore drives both too. Pin: `scriptStrokeEdition.test.ts` (the Draft
-  laws) and `strokeSettingsModel.test.ts` (the eye/preview under Draft).
-- On a first-visit key the sheet is blank over the cached image: instant, but
-  the first strokes do not pick up/blend with the committed base until ONE
-  manual re-render adopts the bake's sheet. That residual is by design; never
-  "fix" it by replaying strokes.
+-> `references/sheet-cache.md` (sheet-cache cost, cache law, clocks, known
+residual, the seams-and-files map, the known caveats incl. the Draft eye law
+and the first-visit residual).
 
 ## Verification gates
 

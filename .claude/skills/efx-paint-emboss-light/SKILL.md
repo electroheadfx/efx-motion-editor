@@ -1,12 +1,14 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 125/75/2 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade. Load before touching the light panel, the emboss shading, the relief field, or the sheen constants.
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 125/75/2 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours. Load before touching the light panel, the emboss shading, the relief field, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md.
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
 
 Part of the `efx-studio-paint` family (load the router for the one dab law and
-the debugging discipline).
+the debugging discipline). Solid-surface study shade (the hue tint that
+deepens shaded paint in its own hue, `studyShade`, cavity, the surface marker):
+`Skill("efx-paint-solid-bristle")` → `references/surface-law.md`.
 
 **Light state.** Per paint-layer document `LightSettings` in DEGREES
 (`azimuth` 0..360 wrapped, `elevation` 0..90, `intensity` 0..4), render-only:

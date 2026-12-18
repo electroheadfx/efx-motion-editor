@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle (Medium response, study tips, tip sampler, tip spacing modes — Projection / Brush / Spray, SolidTuning, Pressure size dynamic size, pen pressure, stable stroke heading for slow-draw tip rotation, cursor preview = render, corner tip law — span foreshorten in both surface arms, live-only look-ahead hold, corner commit + miter, corner tip noise fade, zero added draw latency), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, sheet cache, capture merge). Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like — then load the focused skill this router names.
+description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle (Medium response, study tips, tip sampler, tip spacing modes — Projection / Brush / Spray, SolidTuning, Pressure size dynamic size, pen pressure, stable stroke heading for slow-draw tip rotation, cursor preview = render, corner tip law — span foreshorten in both surface arms, live-only look-ahead hold, corner commit + miter, corner tip noise fade, zero added draw latency), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, sheet cache, capture merge), efx-paint-photo-placement (photo placement script event, bake dab law, commit law, designation, wireframe, list/modals), efx-paint-auto-color (press-time Auto-color sampling, photo colour-reference sampler, designation chain), efx-paint-editor-composite (cache → editor: flattened frame, transmittance → pigment alpha, paper pass, fond multiply, monitor/preview/export). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, auto-color, photo placement, photo reference, editor monitor, export, committed frame. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like — then load the focused skill this router names.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -15,8 +15,9 @@ with a second engine and never composites paint outside the engine's own laws.
 Documents that own the shipped behaviour:
 
 - this skill — the core law and the router;
-- the five focused paint skills (table below), each carrying its own laws,
-  seams and gates;
+- the eight focused paint skills (table below), each small and carrying its
+  own laws + `references/` (load the skill, then the reference it names — do
+  not load everything);
 - `Skill("spike-findings-efx-motion-editor")` — the measured spike laws
   (`references/coverage-composite.md`, `references/bristle-deposit.md`) and the
   headless-Chrome measurement harness.
@@ -65,6 +66,9 @@ Consequences, and they are not negotiable:
 | `efx-paint-emboss-light` | `LightSettings`, the relief/thickness map, the one-source emboss shading with the view-fixed Blinn sheen, exact neutral identities, the Emboss 0..5 row |
 | `efx-paint-solid-bristle` | Solid Bristle (`bristle-solid`), Solid paint (`bristle-solid-paint`) and the eight shared surface responses, the Pen 1B exception, bundled study tips, the stroke-anchored tip sampler (Tip blur / Sampling / Motion blur), the tip spacing law (quick 261213-tpo UAT-approved: Projection / Brush / Spray — one whole-tip impression per N document px, per-response mode memory, recorded u16 `tipOffset`), the stable stroke heading law (`tipHeading.ts` — slow-draw tip rotation, the cursor ring reads the same law), the surface marker law, `SolidTuning` and the Pressure size dynamic-size pressure law, and the corner tip law (span foreshorten in both surface arms, live-only look-ahead hold, corner commit + queue-position miter, corner tip noise fade — zero added draw latency) |
 | `efx-paint-parity-cache` | Live = committed parity, the bake/replay arbiter, per-stroke seeds, KEY = CACHE, the sheet cache, the capture merge, re-render adoption, first-paint pickup and cache cost |
+| `efx-paint-photo-placement` | Photo placement as a script event: `AquarellePhotoEvent`, Reference Paint, the bake photo compositor (the engine's dab law from `captureCoverageFrame` / `combinePhotoByCoveragePixels`), the commit law (plain `coverage-composite`), designation, wireframe placeholder, list/modal rows, delete + raster |
+| `efx-paint-auto-color` | Auto-color: press-time 2/4/16 px grid sample, Canvas vs Photo source, the photo colour-reference sampler (`createPhotoPickSampler`), the per-key designation chain (`DOCUMENT_PHOTO_DESIGNATION`) |
+| `efx-paint-editor-composite` | Cache → editor/export: `getFlattenedFrame` → `compositeFrame`, transmittance → pigment alpha (`rasterAlpha.ts`), the paper pass gate, the fond multiply, the one flattened record (monitor / preview / export) |
 
 ## Core seams
 
