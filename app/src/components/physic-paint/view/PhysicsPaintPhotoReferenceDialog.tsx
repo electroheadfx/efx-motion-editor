@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Camera, Eye, EyeOff, Image, ImageUp, Lock, LockOpen, Stamp, Trash2, X } from 'lucide-preact';
 import {
   usePhysicsPaintPhotoReferenceController,
@@ -40,6 +40,33 @@ import type { PhotoObjectRow } from './aquarellePhotoDesignation';
  * signal writes — the opacity draft lives in the controller's signal, the drag
  * offset is local pointer-drag state kept in refs.
  */
+
+/**
+ * The floating card's last dragged offset. Closing/reopening — or unmounting
+ * while the source picker steps aside — reopens the card where the user last
+ * left it. null = never dragged: the first open seats it on the right inside
+ * the canvas (just left of the action stack), not the viewport centre.
+ */
+let rememberedOffset: { x: number; y: number } | null = null;
+
+/** First-open seat: right inside the canvas region, vertically centred, clear
+ *  of the action stack so the camera icon stays clickable. Returns null when
+ *  the canvas region cannot be measured (the card stays centre-seated). */
+function rightCanvasSeatOffset(surface: HTMLElement): { x: number; y: number } | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.querySelector('.physics-paint-canvas-region');
+  if (!canvas) return null;
+  const surfaceRect = surface.getBoundingClientRect();
+  const canvasRect = canvas.getBoundingClientRect();
+  if (canvasRect.width === 0 || canvasRect.height === 0) return null;
+  const stack = document.querySelector('.physics-paint-canvas-action-stack');
+  const stackRect = stack ? stack.getBoundingClientRect() : null;
+  const rightEdge = stackRect && stackRect.width > 0 ? stackRect.left - 8 : canvasRect.right - 16;
+  return {
+    x: rightEdge - surfaceRect.width - surfaceRect.left,
+    y: canvasRect.top + (canvasRect.height - surfaceRect.height) / 2 - surfaceRect.top,
+  };
+}
 
 export interface PhysicsPaintPhotoReferenceDialogProps {
   /** Dialog visibility (owned by the Studio — set from the strip camera icon). */
@@ -84,7 +111,7 @@ export function PhysicsPaintPhotoReferenceDialog({
 }: PhysicsPaintPhotoReferenceDialogProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number; rect: { left: number; top: number; width: number } | null } | null>(null);
-  const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetRef = useRef<{ x: number; y: number }>(rememberedOffset ?? { x: 0, y: 0 });
   const draggingRef = useRef(false);
   const previousActiveElement = useRef<Element | null>(null);
   const previousOpen = useRef(false);
@@ -107,10 +134,25 @@ export function PhysicsPaintPhotoReferenceDialog({
     return undefined;
   }, [open]);
 
+  // Position before paint: first open seats the card right-inside-canvas (no
+  // centre flash); every later open re-applies the remembered drag offset.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const surface = surfaceRef.current;
+    if (!surface) return undefined;
+    if (rememberedOffset === null) {
+      rememberedOffset = rightCanvasSeatOffset(surface);
+      if (rememberedOffset) dragOffsetRef.current = rememberedOffset;
+    }
+    if (rememberedOffset) {
+      surface.style.transform = `translate(${dragOffsetRef.current.x}px, ${dragOffsetRef.current.y}px)`;
+    }
+    return undefined;
+  }, [open]);
+
   const handleClose = () => {
     draggingRef.current = false;
     dragStart.current = null;
-    dragOffsetRef.current = { x: 0, y: 0 };
     onClose();
   };
 
@@ -140,6 +182,7 @@ export function PhysicsPaintPhotoReferenceDialog({
       nextY = start.baseY + Math.min(Math.max(nextY - start.baseY, -start.rect.top), window.innerHeight - 48 - start.rect.top);
     }
     dragOffsetRef.current = { x: nextX, y: nextY };
+    rememberedOffset = dragOffsetRef.current;
     const surface = surfaceRef.current;
     if (surface) surface.style.transform = `translate(${nextX}px, ${nextY}px)`;
   };
@@ -183,7 +226,12 @@ export function PhysicsPaintPhotoReferenceDialog({
         }
       }}
     >
-      <div ref={surfaceRef} class="physics-paint-photo-reference-surface" tabIndex={-1}>
+      <div
+        ref={surfaceRef}
+        class="physics-paint-photo-reference-surface"
+        style={{ transform: `translate(${dragOffsetRef.current.x}px, ${dragOffsetRef.current.y}px)` }}
+        tabIndex={-1}
+      >
         <div
           class="physics-paint-photo-reference-header"
           onPointerDown={onHeaderPointerDown}

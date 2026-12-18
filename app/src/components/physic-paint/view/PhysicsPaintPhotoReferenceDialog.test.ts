@@ -89,6 +89,10 @@ vi.mock('preact/hooks', () => ({
     const index = hooks.effectCursor++;
     hooks.effectQueue.push({ index, effect, deps });
   },
+  useLayoutEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
+    const index = hooks.effectCursor++;
+    hooks.effectQueue.push({ index, effect, deps });
+  },
 }));
 
 vi.mock('@preact/signals', async (importOriginal) => {
@@ -949,5 +953,26 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
     expect(dialogSource).toContain('<span>Document photo</span>');
     expect(dialogSource).toContain('aria-label="Delete photo placement"');
     expect(dialogSource).toContain('disabled={onDeletePhotoObject === undefined}');
+  });
+});
+
+describe('dialog position memory + first-open seat', () => {
+  it('remembers the dragged offset across close/reopen and seats first open right-inside-canvas', () => {
+    const dialogSource = readFileSync(
+      fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
+      'utf8',
+    );
+    // Session memory of the last dragged offset; the first open seats the card
+    // on the right inside the canvas region (measured before paint).
+    expect(dialogSource).toContain('let rememberedOffset: { x: number; y: number } | null = null;');
+    expect(dialogSource).toContain('rememberedOffset = dragOffsetRef.current;');
+    expect(dialogSource).toContain('useLayoutEffect(() => {');
+    expect(dialogSource).toContain("document.querySelector('.physics-paint-canvas-region')");
+    // Close keeps the offset — handleClose no longer zeroes the drag ref.
+    const closeStart = dialogSource.indexOf('const handleClose = () => {');
+    expect(closeStart).toBeGreaterThan(-1);
+    const closeBlock = dialogSource.slice(closeStart, dialogSource.indexOf('};', closeStart));
+    expect(closeBlock).not.toContain('dragOffsetRef');
+    expect(closeBlock).toContain('onClose();');
   });
 });
