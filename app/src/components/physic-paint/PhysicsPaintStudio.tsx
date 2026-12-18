@@ -13619,7 +13619,8 @@ export function PhysicsPaintStudio() {
     // the icon when the track carries at least one source frame.
     photoReferenceAction: {
       hasReference: (multiTrackRowBundle.photoReference?.sourceFrameRefs.length ?? 0) > 0,
-      onOpenReference: () => { referenceDialogOpen.value = true; },
+      open: referenceDialogOpen.value,
+      onOpenReference: () => { referenceDialogOpen.value = !referenceDialogOpen.value; },
     },
     backgroundPicker: {
       open: backgroundPicker.open.value,

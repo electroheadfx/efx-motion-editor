@@ -216,6 +216,7 @@ describe('261130-gto canvas action stack', () => {
       'onUndo={topBar.onUndo}',
       'onRedo={topBar.onRedo}',
       'hasReference={photoReferenceAction?.hasReference === true}',
+      'referenceOpen={photoReferenceAction?.open === true}',
       'onOpenReference={photoReferenceAction?.onOpenReference}',
     ]) {
       expect(view, `the view threads ${wiring}`).toContain(wiring);
@@ -333,5 +334,25 @@ describe('261130-gto canvas action stack', () => {
     const tint = getCssRuleBlock(styles, '.physics-paint-canvas-photo-reference-button.has-reference {');
     expect(tint).toContain('color: #7799bb');
     expect(tint).toContain('border-color: #4a5a6e');
+  });
+
+  it('the photo-reference button turns orange (is-open) while the reference dialog is open', () => {
+    const open = PhysicsPaintCanvasActionStack({
+      ...baseStackProps(),
+      hasReference: true,
+      referenceOpen: true,
+    }) as AnyVNode;
+    const photoButton = stackChildren(open)[2]!;
+    expect(String(photoButton.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-canvas-photo-reference-button has-reference is-open',
+    );
+    expect(photoButton.props?.['aria-pressed']).toBe(true);
+    const styles = css();
+    const isOpen = getCssRuleBlock(
+      styles,
+      '.physics-paint-icon-button.physics-paint-canvas-photo-reference-button.is-open {',
+    );
+    expect(isOpen).toContain('color: #f59e0b');
+    expect(isOpen).toContain('border-color: #f59e0b');
   });
 });

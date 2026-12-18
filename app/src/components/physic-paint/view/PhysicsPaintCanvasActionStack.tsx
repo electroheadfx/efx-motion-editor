@@ -46,6 +46,8 @@ export interface PhysicsPaintCanvasActionStackProps {
   /** quick 261218-qrc: the Photo reference button — tinted when the track
    *  carries a reference source; the opener flips the reference dialog. */
   hasReference?: boolean;
+  /** The reference dialog is open — orange icon, click closes it (toggle). */
+  referenceOpen?: boolean;
   onOpenReference?: () => void;
 }
 
@@ -58,6 +60,7 @@ export function PhysicsPaintCanvasActionStack({
   onUndo,
   onRedo,
   hasReference,
+  referenceOpen,
   onOpenReference,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
@@ -83,10 +86,11 @@ export function PhysicsPaintCanvasActionStack({
       />
       <button
         type="button"
-        class={`physics-paint-icon-button physics-paint-canvas-photo-reference-button${hasReference ? ' has-reference' : ''}`}
+        class={`physics-paint-icon-button physics-paint-canvas-photo-reference-button${hasReference ? ' has-reference' : ''}${referenceOpen ? ' is-open' : ''}`}
         disabled={gated}
         aria-label="Photo reference settings"
         title="Photo reference settings"
+        aria-pressed={referenceOpen === true}
         onClick={() => onOpenReference?.()}
       >
         <Camera size={16} aria-hidden="true" />

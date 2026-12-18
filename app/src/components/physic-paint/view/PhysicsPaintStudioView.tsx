@@ -500,7 +500,7 @@ export interface PhysicsPaintStudioViewProps {
   /** quick 261218-qrc: the canvas action stack's Photo reference button —
    *  hasReference tints the camera when the track has source frames; the
    *  opener flips the Studio's referenceDialogOpen signal. */
-  photoReferenceAction?: { hasReference: boolean; onOpenReference?: () => void };
+  photoReferenceAction?: { hasReference: boolean; open?: boolean; onOpenReference?: () => void };
   toolRail: ComponentProps<typeof PhysicsPaintToolRail>;
   canvas: PhysicsPaintCanvasStackViewProps;
   rightPanel: ComponentProps<typeof MemoizedPhysicsPaintRightPanel>;
@@ -637,6 +637,7 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               onUndo={topBar.onUndo}
               onRedo={topBar.onRedo}
               hasReference={photoReferenceAction?.hasReference === true}
+              referenceOpen={photoReferenceAction?.open === true}
               onOpenReference={photoReferenceAction?.onOpenReference}
             />
           ) : null}

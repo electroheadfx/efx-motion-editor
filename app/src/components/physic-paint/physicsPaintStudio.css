@@ -1598,6 +1598,18 @@ button.destructive {
   border-color: #4a5a6e;
 }
 
+/* The Photo reference button reads orange while the dialog is open (the
+   Auto-color is-on treatment); clicking it again closes the dialog. */
+.physics-paint-icon-button.physics-paint-canvas-photo-reference-button.is-open {
+  color: #f59e0b;
+  border-color: #f59e0b;
+}
+
+.physics-paint-icon-button.physics-paint-canvas-photo-reference-button.is-open:hover:not(:disabled) {
+  color: #fbbf24;
+  border-color: #fbbf24;
+}
+
 /* quick 261218-qrc: the Auto-color mini dropdown — anchored to its trigger
    inside the right-edge stack, opening to the LEFT of the stack and
    vertically centred on the trigger. Orange while Auto-color is ON. */

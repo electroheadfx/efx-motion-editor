@@ -1782,7 +1782,8 @@ describe('Physics Paint Photo row reference picker swap (50-03, S2/D-01/D-02/D-0
     expect(studio).toContain('photoReferenceAction: {');
     expect(studio).toContain('hasReference: (multiTrackRowBundle.photoReference?.sourceFrameRefs.length ?? 0) > 0,');
     expect(studio).not.toContain('photoReference: multiTrackRowBundle.photoReference,');
-    expect(studio).toContain('onOpenReference: () => { referenceDialogOpen.value = true; },');
+    expect(studio).toContain('open: referenceDialogOpen.value,');
+    expect(studio).toContain('onOpenReference: () => { referenceDialogOpen.value = !referenceDialogOpen.value; },');
     expect(studio).toContain('onImportSource: () => referencePicker.openPicker(),');
     expect(studio).toContain('clearReference: (layerId: string) => {');
     expect(studio).toContain('const result = clearPhotoReference(layerId);');
