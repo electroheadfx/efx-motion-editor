@@ -816,7 +816,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261217-lze | auto-color — sample the canvas color at press and paint the stroke with it; UAT APPROVED (artist) 2026-12-17 | 2026-12-17 | 30b5237c4 | [261217-lze-full-auto-color-sample-the-canvas-color-](./quick/261217-lze-full-auto-color-sample-the-canvas-color-/) |
 | 261217-s2u | photo placement as a script event — Reference Paint records a photo placement event that survives re-render; UAT APPROVED (artist) 2026-12-18 | 2026-12-17 | 97f5253b7 | [261217-s2u-photo-placement-as-a-script-event](./quick/261217-s2u-photo-placement-as-a-script-event/) |
 | 261218-qrc | Studio UI arrangement — manual colour pick deactivates Auto-color; Photo reference to canvas stack; stack to right-middle; Auto-color mini dropdown before Dry; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 7d9f3cebc | [261218-qrc-ui-arrangement-in-studio-1-in-studio-pai](./quick/261218-qrc-ui-arrangement-in-studio-1-in-studio-pai/) |
-| 5 | studio paint: Photo reference camera icon turns orange while its dialog is open; clicking it again closes the dialog | 2026-12-18 | 9cb5d6ed9 | — |
+| 5 | studio paint: Photo reference camera icon toggles its dialog (orange while open, click again closes); dialog remembers its dragged position and first-opens right-inside-canvas; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 8240fe915 | — |
 
 ## Roadmap Evolution
 
