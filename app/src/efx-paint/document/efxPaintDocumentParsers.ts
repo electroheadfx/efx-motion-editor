@@ -112,7 +112,7 @@ const BLEND_MODES = new Set(['normal', 'screen', 'multiply', 'overlay', 'add']);
 // 52-02 (D-15): the `mode` member is REMOVED from the allowlist — a legacy
 // mode-bearing record throws (unknown member), never normalized or silently
 // accepted (T-52-04).
-const PHOTO_REFERENCE_KEYS = new Set(['id', 'sourceFrameRefs', 'revision', 'visibleInStudio', 'opacity', 'transform', 'transformLocked']);
+const PHOTO_REFERENCE_KEYS = new Set(['id', 'sourceFrameRefs', 'revision', 'visibleInStudio', 'opacity', 'transform', 'transformLocked', 'blendMode']);
 const PHOTO_TRANSFORM_KEYS = new Set(['x', 'y', 'scaleX', 'scaleY', 'rotation']);
 // 261008-ig1 (D-01): the per-clip allowlist — every field required when an
 // entry is present; the `audios` member itself is optional (absent -> []).
@@ -439,7 +439,7 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
     throw new Error('PhotoReferenceTrack: expected a record.');
   }
   if (!hasOnlyKeys(value, PHOTO_REFERENCE_KEYS)) {
-    throw new Error('PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked.');
+    throw new Error('PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode.');
   }
   if (!isNonEmptyString(value.id)) {
     throw new Error('PhotoReferenceTrack: id must be a non-empty string.');
@@ -459,6 +459,11 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
   if (typeof value.transformLocked !== 'boolean') {
     throw new Error('PhotoReferenceTrack: transformLocked must be a boolean.');
   }
+  // 261218-vgz: missing blendMode (legacy document JSON) defaults to 'normal'.
+  const blendMode = value.blendMode === undefined ? 'normal' : value.blendMode;
+  if (!isBlendMode(blendMode)) {
+    throw new Error('PhotoReferenceTrack: blendMode must be one of normal, screen, multiply, overlay, add.');
+  }
   return Object.freeze({
     id: value.id,
     sourceFrameRefs: Object.freeze([...value.sourceFrameRefs]),
@@ -467,6 +472,7 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
     opacity: value.opacity,
     transform: parsePhotoReferenceTransform(value.transform),
     transformLocked: value.transformLocked,
+    blendMode,
   });
 }
 

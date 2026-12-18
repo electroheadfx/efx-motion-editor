@@ -170,7 +170,7 @@ export interface PhotoReferenceTransform {
  * The single photo/reference track (Phase 50-01). Carries two field classes:
  * document-mutation fields (`id`, `sourceFrameRefs`, `revision`) and
  * display-preference fields (`visibleInStudio`, `opacity`, `transform`,
- * `transformLocked`). The source identity is an ordered `readonly string[]` of
+ * `transformLocked`, `blendMode`). The source identity is an ordered `readonly string[]` of
  * library asset IDs in natural-filename-sort order (D-02), mirroring
  * `FrameLoopClip.sourceFrameRefs`. The Phase 50 `mode` field is REMOVED
  * entirely (52-02, D-15 clean break) — the reveal rail bakes the reference as
@@ -184,6 +184,7 @@ export interface PhotoReferenceTrack {
   readonly opacity: number;
   readonly transform: PhotoReferenceTransform;
   readonly transformLocked: boolean;
+  readonly blendMode: BlendMode;
 }
 
 /**

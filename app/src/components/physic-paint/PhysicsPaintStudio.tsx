@@ -12052,6 +12052,7 @@ export function PhysicsPaintStudio() {
         height: canvasHeight,
         zoom: paperTextureScale,
         onMissingSourceChange: handleReferenceMissingSourceChange,
+        blendMode: stackDocument?.photoReference?.blendMode ?? 'normal',
       } : null,
       // 50-05 (Task 2, S4): the reference transform handles overlay — concrete
       // values only. The handles component subscribes to the store version

@@ -19,7 +19,7 @@ interface MutablePhotoReferenceTrack {
   opacity: number;
   transform: { x: number; y: number; scaleX: number; scaleY: number; rotation: number };
   transformLocked: boolean;
-  blendMode: string;
+  blendMode?: string;
   [key: string]: unknown;
 }
 

@@ -1201,7 +1201,8 @@ export function setDocumentSolidTuning(
 // counter, and records by reference on the unified ledger via
 // `recordBackgroundEdit` (operation kind `'set-photo-reference-source'`).
 // `setPhotoReferenceVisible`, `setPhotoReferenceOpacity`,
-// `setPhotoReferenceTransform`, and `setPhotoReferenceTransformLocked` are
+// `setPhotoReferenceTransform`, `setPhotoReferenceTransformLocked`, and
+// `setPhotoReferenceBlendMode` are
 // DISPLAY PREFERENCES — they persist on the track but record NO undo entry and
 // do NOT bump the revision counter (D-11/D-12/D-13, the
 // `_setTrackDisplayProperty` vs mutation-setter split). The Phase 50
@@ -1214,7 +1215,8 @@ export type PhotoReferenceMutationRejectionReason =
   | 'no-photo-reference'
   | 'invalid-source-refs'
   | 'invalid-opacity'
-  | 'invalid-transform';
+  | 'invalid-transform'
+  | 'invalid-blend-mode';
 
 /** Result of a photo/reference document mutation (source replace / mode switch). */
 export type PhotoReferenceMutationResult =
@@ -1292,6 +1294,7 @@ export function setPhotoReferenceSource(
       opacity: 0.5,
       transform: Object.freeze({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }),
       transformLocked: true,
+      blendMode: 'normal',
     });
     const candidate: EfxPaintDocument = { ...document, photoReference: newTrack };
     const next: EfxPaintDocument = { ...candidate, documentRevision: document.documentRevision + 1 };
@@ -1381,6 +1384,21 @@ export function setPhotoReferenceTransformLocked(layerId: string, locked: boolea
     layerId,
     (track) => ({ ...track, transformLocked: locked }),
     (track) => track.transformLocked !== locked,
+  );
+}
+
+/**
+ * Set the photo/reference track's blend mode (261218-vgz — display
+ * preference, same class as the other photo display setters: no undo entry,
+ * no documentRevision bump). Rejects any mode outside BLEND_MODES fail-closed;
+ * a same-value write is a no-op.
+ */
+export function setPhotoReferenceBlendMode(layerId: string, blendMode: BlendMode): PhotoReferenceDisplayResult {
+  if (!BLEND_MODES.has(blendMode)) return { ok: false, reason: 'invalid-blend-mode' };
+  return _setPhotoReferenceDisplayProperty(
+    layerId,
+    (track) => ({ ...track, blendMode }),
+    (track) => track.blendMode !== blendMode,
   );
 }
 

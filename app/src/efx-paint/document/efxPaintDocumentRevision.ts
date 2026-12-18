@@ -149,6 +149,7 @@ export function encodeCanonicalPhotoReferenceDisplay(track: PhotoReferenceTrack 
     `scaleX:${encodeCanonicalNumber(transform.scaleX)}`,
     `scaleY:${encodeCanonicalNumber(transform.scaleY)}`,
     `rotation:${encodeCanonicalNumber(transform.rotation)}`,
+    `blendMode:${encodeCanonicalString(track.blendMode)}`,
   ].join('');
 }
 

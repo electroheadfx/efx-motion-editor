@@ -9,6 +9,7 @@ import type {
 } from '@efxlab/efx-watercolor';
 import type { ScriptStrokeTransform } from '../view/scriptStrokeEdition';
 import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
+import { TRACK_BLEND_TO_CSS_MIX } from '../blendModeCss';
 import { physicsPaintCanvasZoom } from '../view/physicsPaintCanvasZoom';
 import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPaintPerformanceTrace';
 import { aquarelleBaseCompositedLive, AquarelleCanvasLayer } from './AquarelleCanvasLayer';
@@ -16,22 +17,6 @@ import { AquarelleCachedBaseLayer } from './AquarelleCachedBaseLayer';
 import type { AquarelleEnginePort } from './aquarelleEnginePort';
 
 const CANVAS_MOUNT_ERROR = 'Unable to mount physics paint canvas: canvas wrapper did not create a canvas';
-
-/**
- * 48-06 (N2/N3): the active track is EXCLUDED from the program monitor's
- * composite (D-05 — the live engine stack supplies its pixels), so the track's
- * opacity/blend (D-01) would never reach the Studio surface. The shell carries
- * them as CSS group opacity + mix-blend-mode, the exact globalAlpha /
- * globalCompositeOperation analogues over the monitor beneath. 'add' maps to
- * the CSS additive 'plus-lighter' (the canvas 'lighter' equivalent).
- */
-const TRACK_BLEND_TO_CSS_MIX: Record<BlendMode, CSSProperties['mixBlendMode']> = {
-  normal: 'normal',
-  screen: 'screen',
-  multiply: 'multiply',
-  overlay: 'overlay',
-  add: 'plus-lighter',
-};
 
 /**
  * 261027-klx: `@efxlab/efx-watercolor` is the ONLY paint engine, so the mount

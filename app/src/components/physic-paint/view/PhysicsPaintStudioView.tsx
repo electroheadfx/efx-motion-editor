@@ -21,6 +21,7 @@ import { PhysicsPaintShortcutsModal } from './PhysicsPaintShortcutsModal';
 import { PhysicsPaintRailMotionModal } from './PhysicsPaintRailMotionModal';
 import type { RailMotionDialogBundle } from './physicsPaintKeyRailPresentation';
 import { PhysicsPaintPhotoReferenceDialog } from './PhysicsPaintPhotoReferenceDialog';
+import { TRACK_BLEND_TO_CSS_MIX } from '../blendModeCss';
 import { PhysicsPaintRailConversionDialog } from './PhysicsPaintRailConversionDialog';
 import { PhysicsPaintScriptPickerDialog } from './PhysicsPaintScriptPickerDialog';
 import { MemoizedPhysicsPaintRightPanel } from './MemoizedPhysicsPaintRightPanel';
@@ -387,7 +388,7 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
         <div
           class="physics-paint-reference-ghost"
           aria-hidden="true"
-          style={{ left: canvasBounds.left, top: canvasBounds.top, width: canvasBounds.width, height: canvasBounds.height }}
+          style={{ left: canvasBounds.left, top: canvasBounds.top, width: canvasBounds.width, height: canvasBounds.height, mixBlendMode: TRACK_BLEND_TO_CSS_MIX[props.referenceGhost.blendMode ?? 'normal'], }}
         >
           <PhysicsPaintReferenceGhostLayer {...props.referenceGhost} />
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
 import { efxPaintVersion, getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { drawReferenceGhost } from './PhysicsPaintReferenceGhost';
@@ -33,6 +34,8 @@ export interface PhysicsPaintReferenceGhostLayerProps {
   readonly height: number;
   readonly zoom: number;
   readonly onMissingSourceChange?: (missing: boolean) => void;
+  /** 261218-vgz: the reference photo's blend mode — applied by the wrapper's CSS mix-blend-mode, never by the draw. */
+  readonly blendMode?: BlendMode;
 }
 
 export function PhysicsPaintReferenceGhostLayer(props: PhysicsPaintReferenceGhostLayerProps) {
