@@ -236,18 +236,26 @@ Discretion picks documented in the plan: `AquarellePhotoEvent` leaf module + fie
 | Task 3 full watercolor: `pnpm --filter @efxlab/efx-watercolor exec vitest run` | 61 files, 1521 passed \| 8 skipped |
 | Task 3 typecheck: `pnpm --filter efx-motion-editor run typecheck` | exit 0 (tsc --noEmit) |
 
-## Live UAT (PENDING — user-side, not yet run)
+## Live UAT (APPROVED 2026-12-18 — artist's live pass, after follow-up rounds)
 
 | # | Acceptance item (user-side live UAT) | Status |
 |---|---|---|
-| 1 | Paint a photo on a key → the photo is on the key; re-render / change a brush parameter / modify a stroke → the photo stays | PENDING |
-| 2 | The photo placement shows in the strokes list with its icon, and on canvas as a wireframe rectangle with a diagonal bar | PENDING |
-| 3 | Designate the photo object in the list → Auto-color `photo` mode samples that image at its placement (position, dimension, rotation) | PENDING |
-| 4 | The reference modal's collapsible list selects the colour reference | PENDING |
-| 5 | Delete the photo object from the list → a re-render runs without the image; a rasterized key exposes nothing to delete | PENDING |
-| 6 | Raster (rasterize all) → the photo is projected into the cache and the object disappears, like strokes | PENDING |
-| 7 | Save + reopen → the photo placement is kept and renders the same | PENDING |
-| 8 | Painting a stroke over the photo still shows the photo underneath (Phase-66 pickup holds) | PENDING |
+| 1 | Paint a photo on a key → the photo is on the key; re-render / change a brush parameter / modify a stroke → the photo stays | APPROVED |
+| 2 | The photo placement shows in the strokes list with its icon, and on canvas as a wireframe rectangle with a diagonal bar | APPROVED |
+| 3 | Designate the photo object in the list → Auto-color `photo` mode samples that image at its placement (position, dimension, rotation) | APPROVED |
+| 4 | The reference modal's collapsible list selects the colour reference | APPROVED |
+| 5 | Delete the photo object from the list → a re-render runs without the image; a rasterized key exposes nothing to delete | APPROVED |
+| 6 | Raster (rasterize all) → the photo is projected into the cache and the object disappears, like strokes | APPROVED |
+| 7 | Save + reopen → the photo placement is kept and renders the same | APPROVED |
+| 8 | Painting a stroke over the photo still shows the photo underneath (Phase-66 pickup holds) | APPROVED |
+
+Artist approved live UAT 2026-12-18.
+
+## UAT follow-up fixes (2026-12-18, same quick)
+
+- **Photo placement is the base under the sheet — the dab replaces it by coverage** (`b9f417cda`): the bake combined the photo under the sheet by pigment alpha and the commit used a photo-under-sheet blend — painting on a photo frame fused the photo into every dab ("premultiplied all my paint on photo"). One law everywhere: `t' = t_sheet x t_stamp^(1 − cover)` in linear light — `combinePhotoByCoveragePixels` in the bake from the engine's coverage raster (`EngineAdapter.captureCoverageFrame` → `aquarelleBake` `captureFrameWithCoverage`), the commit stays plain `coverage-composite`. Posed frames / adapters without the seam fall back to the pigment-alpha combine.
+- **Auto-color photo source follows the chosen placement** (`ec1739773`): `getColourReferencePhotoEvent` (explicit designation → frame's first placement → document Photo Reference; the modal's "Document photo" row designates the document photo explicitly via `DOCUMENT_PHOTO_DESIGNATION = 0`), the picker fails closed outside the chosen placement, a no-photo cell answers from the visible composite (the canvas law), and `buildAquarellePickSource` deps include `projectCanvasWidth/Height` (stale 1000×650 defaults shifted the photo mapping). Colour reference list styling.
+- **Relief hue tint scales the whole transmittance** (`47ee6799f`): the Q2b form kept the darkest channel fixed, so muted photo browns/greys barely shaded; the study's whole-colour law (`hueSh` over the whole `tSrgb`, crests plain `sh = shade`) lands in surface mode 4 too (the arm now expresses the shaded transmittance as straight alpha, identical to mode 2's cached sheet).
 
 ## Self-Check: PASSED
 
