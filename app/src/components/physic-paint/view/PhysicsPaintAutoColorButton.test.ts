@@ -1,0 +1,317 @@
+// @vitest-environment node
+// ============================================================
+//  quick 261218-qrc — the canvas-toolbar Auto-color icon button + mini
+//  dropdown (moved out of the right-sidebar Color tab).
+//
+//  Node-env vnode pins (PhysicsPaintTextureMenu.test.ts idiom): hooks are
+//  mocked (useRef → {current: initial}, useEffect → no-op), the prefs bridge
+//  is spied so persistence is observable, the signals stay real.
+// ============================================================
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const prefsBridge = vi.hoisted(() => ({
+  load: vi.fn(),
+  save: vi.fn<
+    (prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }) => Promise<void>
+  >(),
+}));
+
+vi.mock('preact/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('preact/hooks')>();
+  return {
+    ...actual,
+    useRef: (initial: unknown) => ({ current: initial }),
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useState: (initial: unknown) => [
+      typeof initial === 'function' ? (initial as () => unknown)() : initial,
+      () => {},
+    ],
+  };
+});
+
+vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/paintPreferences')>();
+  return {
+    ...actual,
+    loadAutoColorPreferences: prefsBridge.load,
+    saveAutoColorPreferences: prefsBridge.save,
+  };
+});
+
+import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
+import {
+  aquarelleAutoColorEnabled,
+  aquarelleAutoColorGridPx,
+  aquarelleAutoColorMenuOpen,
+  aquarelleAutoColorSource,
+  setAquarelleAutoColorEnabled,
+  setAquarelleAutoColorGridPx,
+  setAquarelleAutoColorMenuOpen,
+  setAquarelleAutoColorSource,
+} from './aquarelleAutoColor';
+
+interface TestVNode {
+  type: unknown;
+  props: Record<string, unknown> & { children?: unknown };
+}
+
+function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
+  if (node === null || node === undefined || typeof node === 'boolean') return out;
+  if (Array.isArray(node)) {
+    for (const child of node) collect(child, out);
+    return out;
+  }
+  if (typeof node !== 'object') return out;
+  const vnode = node as TestVNode;
+  out.push(vnode);
+  const children = vnode.props?.children;
+  if (children !== undefined) collect(children, out);
+  return out;
+}
+
+function textOf(node: TestVNode): string {
+  const children = node.props?.children;
+  if (children === undefined || children === null || typeof children === 'boolean') return '';
+  if (Array.isArray(children)) {
+    return children
+      .map((child) =>
+        typeof child === 'object' && child !== null
+          ? textOf(child as TestVNode)
+          : String(child ?? ''),
+      )
+      .join('');
+  }
+  if (typeof children === 'object') return textOf(children as TestVNode);
+  return String(children);
+}
+
+function triggerButton(nodes: TestVNode[]): TestVNode {
+  const node = nodes.find((n) => n.props?.['data-auto-color-trigger'] !== undefined);
+  expect(node, 'auto-color trigger renders').toBeDefined();
+  return node!;
+}
+
+function buttonByText(nodes: TestVNode[], label: string): TestVNode {
+  const node = nodes.find((n) => n.type === 'button' && textOf(n) === label);
+  expect(node, `button "${label}" renders`).toBeDefined();
+  return node!;
+}
+
+function checkboxInput(nodes: TestVNode[]): TestVNode {
+  const node = nodes.find((n) => n.type === 'input' && n.props?.type === 'checkbox');
+  expect(node, 'auto-color checkbox renders').toBeDefined();
+  return node!;
+}
+
+const COMPONENT_SOURCE = readFileSync(resolve(__dirname, 'PhysicsPaintAutoColorButton.tsx'), 'utf8');
+const CSS_SOURCE = readFileSync(resolve(__dirname, '..', 'physicsPaintStudio.css'), 'utf8');
+
+function cssBlock(selector: string): string {
+  const start = CSS_SOURCE.indexOf(selector);
+  expect(start, `${selector} rule must exist`).toBeGreaterThan(-1);
+  const end = CSS_SOURCE.indexOf('}', start);
+  return end === -1 ? '' : CSS_SOURCE.slice(start, end + 1);
+}
+
+beforeEach(() => {
+  prefsBridge.save.mockReset();
+  prefsBridge.load.mockReset();
+  setAquarelleAutoColorEnabled(false);
+  setAquarelleAutoColorGridPx(4);
+  setAquarelleAutoColorSource('canvas');
+  setAquarelleAutoColorMenuOpen(false);
+});
+
+describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
+  it('disabled trigger renders no menu and the trigger is natively disabled', () => {
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
+    const trigger = triggerButton(nodes);
+    expect(trigger.type).toBe('button');
+    expect(trigger.props?.type).toBe('button');
+    expect(trigger.props?.disabled).toBe(true);
+    expect(trigger.props?.['aria-label']).toBe('Auto-color');
+    expect(trigger.props?.['aria-haspopup']).toBe('menu');
+    expect(trigger.props?.['aria-expanded']).toBe(false);
+    expect(nodes.some((node) => node.props?.class === 'physics-paint-auto-color-menu')).toBe(false);
+    expect(nodes.some((node) => node.props?.role === 'menu')).toBe(false);
+  });
+
+  it('clicking the trigger opens the menu; clicking while open closes it', () => {
+    const closed = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    const openClick = closed.props?.onClick as () => void;
+    expect(openClick).toBeTypeOf('function');
+    openClick();
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+
+    const opened = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    expect(opened.props?.['aria-expanded']).toBe(true);
+    const closeClick = opened.props?.onClick as () => void;
+    closeClick();
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+  });
+
+  it('open menu renders the Auto-color checkbox, 2/4/16 px sizes and Canvas/Photo sources with active/aria-pressed following the signals', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+
+    const menu = nodes.find((node) => node.props?.class === 'physics-paint-auto-color-menu');
+    expect(menu, 'menu renders while open').toBeDefined();
+    expect(menu!.props?.role).toBe('menu');
+    expect(menu!.props?.['aria-label']).toBe('Auto-color options');
+
+    const checkbox = checkboxInput(nodes);
+    expect(checkbox.props?.checked).toBe(true);
+    expect(
+      nodes.some((node) => node.type === 'span' && textOf(node) === 'Auto-color'),
+      'Auto-color label renders beside the checkbox',
+    ).toBe(true);
+
+    const sizeRow = nodes.find((node) => node.props?.['aria-label'] === 'Auto-color sample size');
+    expect(sizeRow, 'sample-size segmented row').toBeDefined();
+    expect(sizeRow!.props?.class).toBe('physics-paint-segmented-row');
+    for (const label of ['2 px', '4 px', '16 px']) {
+      const button = buttonByText(nodes, label);
+      const active = label === '4 px';
+      expect(button.props?.['aria-pressed'], `${label} pressed`).toBe(active);
+      expect(String(button.props?.class)).toBe(
+        `physics-paint-segmented-button${active ? ' active' : ''}`,
+      );
+    }
+
+    const sourceRow = nodes.find((node) => node.props?.['aria-label'] === 'Auto-color sample source');
+    expect(sourceRow, 'sample-source segmented row').toBeDefined();
+    expect(sourceRow!.props?.class).toBe('physics-paint-segmented-row');
+    const canvasButton = buttonByText(nodes, 'Canvas');
+    const photoButton = buttonByText(nodes, 'Photo');
+    expect(canvasButton.props?.['aria-pressed']).toBe(true);
+    expect(String(canvasButton.props?.class)).toContain(' active');
+    expect(canvasButton.props?.title).toBe('Sample the visible canvas (paint included)');
+    expect(photoButton.props?.['aria-pressed']).toBe(false);
+    expect(String(photoButton.props?.class)).not.toContain(' active');
+    expect(photoButton.props?.title).toBe('Sample the photo only');
+
+    // The active marks follow the signals on the next render.
+    setAquarelleAutoColorGridPx(16);
+    setAquarelleAutoColorSource('photo');
+    const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(buttonByText(next, '16 px').props?.['aria-pressed']).toBe(true);
+    expect(String(buttonByText(next, '16 px').props?.class)).toContain(' active');
+    expect(buttonByText(next, '4 px').props?.['aria-pressed']).toBe(false);
+    expect(buttonByText(next, 'Photo').props?.['aria-pressed']).toBe(true);
+    expect(buttonByText(next, 'Canvas').props?.['aria-pressed']).toBe(false);
+  });
+
+  it('clicking 16 px sets gridPx 16, closes the menu and persists once', async () => {
+    setAquarelleAutoColorEnabled(false);
+    setAquarelleAutoColorGridPx(2);
+    setAquarelleAutoColorSource('canvas');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const onClick = buttonByText(nodes, '16 px').props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(aquarelleAutoColorGridPx.peek()).toBe(16);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'canvas' });
+  });
+
+  it('clicking Photo sets source photo, closes the menu and persists once', async () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const onClick = buttonByText(nodes, 'Photo').props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(aquarelleAutoColorSource.peek()).toBe('photo');
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'photo' });
+  });
+
+  it('toggling the checkbox flips enabled, closes the menu and persists once', async () => {
+    setAquarelleAutoColorEnabled(false);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const checkbox = checkboxInput(nodes);
+    expect(checkbox.props?.checked).toBe(false);
+    const onChange = checkbox.props?.onChange as (event: { target: { checked: boolean } }) => void;
+    expect(onChange).toBeTypeOf('function');
+    onChange({ target: { checked: true } });
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas' });
+  });
+
+  it('the trigger reads is-on only while Auto-color is enabled', () => {
+    const off = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    expect(String(off.props?.class)).toBe('physics-paint-icon-button physics-paint-auto-color-button');
+    expect(String(off.props?.title)).toContain('is off');
+
+    setAquarelleAutoColorEnabled(true);
+    const on = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    expect(String(on.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-auto-color-button is-on',
+    );
+    expect(String(on.props?.title)).toContain('is on');
+  });
+
+  it('disabled natively disables the trigger and every menu control', () => {
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
+    expect(triggerButton(nodes).props?.disabled).toBe(true);
+    expect(checkboxInput(nodes).props?.disabled).toBe(true);
+    const menuButtons = nodes.filter(
+      (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
+    );
+    expect(menuButtons.length, 'three sizes + two sources').toBe(5);
+    for (const button of menuButtons) expect(button.props?.disabled).toBe(true);
+  });
+
+  it('pins the capture-phase close listeners, the trigger exemption and the open-state signal', () => {
+    expect(COMPONENT_SOURCE).toContain('aquarelleAutoColorMenuOpen');
+    expect(COMPONENT_SOURCE).toContain('data-auto-color-trigger');
+    expect(COMPONENT_SOURCE).toContain("target.closest('[data-auto-color-trigger]')");
+    expect(COMPONENT_SOURCE).toContain("window.addEventListener('pointerdown', onPointerDown, true);");
+    expect(COMPONENT_SOURCE).toContain("window.addEventListener('keydown', onKeyDown, true);");
+    expect(COMPONENT_SOURCE).toContain("if (event.key !== 'Escape') return;");
+    expect(COMPONENT_SOURCE).toContain('event.preventDefault();');
+    expect(COMPONENT_SOURCE).toContain('event.stopPropagation();');
+    expect(COMPONENT_SOURCE).toContain('}, [open]);');
+    expect(COMPONENT_SOURCE).not.toContain('useState');
+    // No render-body signal writes.
+    expect(COMPONENT_SOURCE).not.toMatch(/\.value\s*=(?!=)/);
+  });
+
+  it('pins the orange-when-on trigger and the left-opening menu CSS', () => {
+    const onRule = cssBlock('.physics-paint-icon-button.physics-paint-auto-color-button.is-on {');
+    expect(onRule).toContain('color: #f59e0b');
+    expect(onRule).toContain('border-color: #f59e0b');
+    const onHover = cssBlock(
+      '.physics-paint-icon-button.physics-paint-auto-color-button.is-on:hover:not(:disabled) {',
+    );
+    expect(onHover).toContain('color: #fbbf24');
+    const anchor = cssBlock('.physics-paint-auto-color-anchor {');
+    expect(anchor).toContain('position: relative');
+    expect(anchor).toContain('display: inline-flex');
+    const menuRule = cssBlock('.physics-paint-auto-color-menu {');
+    expect(menuRule).toContain('position: absolute');
+    expect(menuRule).toContain('right: calc(100% + 10px)');
+    expect(menuRule).toContain('top: 50%');
+    expect(menuRule).toContain('transform: translateY(-50%)');
+    expect(menuRule).toContain('z-index: 80');
+    expect(menuRule).toContain('width: 184px');
+  });
+});

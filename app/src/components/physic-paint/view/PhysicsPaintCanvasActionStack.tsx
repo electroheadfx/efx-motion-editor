@@ -1,5 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
+import { Camera } from 'lucide-preact';
 import type { PaintHistoryAvailability } from '../types/paintCore';
+import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
 import {
   PhysicsPaintHistoryGroup,
   TopBarDryButton,
@@ -8,9 +10,16 @@ import {
 
 /**
  * 261130-gto: the canvas action stack — Re-render (Shift+R), Undo | Redo and
- * Flash-dry (F) as ONE vertical floating group at the canvas BOTTOM-LEFT,
- * wearing the zoom pill's glass chrome and hover-reveal
- * (physicsPaintStudio.css `.physics-paint-canvas-action-stack`).
+ * Flash-dry (F) as ONE vertical floating group at the canvas RIGHT-MIDDLE
+ * (quick 261218-qrc moved it off the bottom-left), wearing the zoom pill's
+ * glass chrome and hover-reveal (physicsPaintStudio.css
+ * `.physics-paint-canvas-action-stack`).
+ *
+ * quick 261218-qrc: the stack also seats the Photo reference button (camera,
+ * third child — after the history group) and the Auto-color mini dropdown
+ * (before Dry), so the canvas owns every editing action. The camera button
+ * replaced the retired track-strip camera; the Auto-color controls left the
+ * right-sidebar Color tab.
  *
  * The quartet used to lead the top-bar settings cluster; the canvas owns its
  * chrome now. Every leaf is the shipped one — testids, aria-labels, titles and
@@ -34,6 +43,10 @@ export interface PhysicsPaintCanvasActionStackProps {
   historyAvailability: ReadonlySignal<PaintHistoryAvailability>;
   onUndo: () => void;
   onRedo: () => void;
+  /** quick 261218-qrc: the Photo reference button — tinted when the track
+   *  carries a reference source; the opener flips the reference dialog. */
+  hasReference?: boolean;
+  onOpenReference?: () => void;
 }
 
 export function PhysicsPaintCanvasActionStack({
@@ -44,6 +57,8 @@ export function PhysicsPaintCanvasActionStack({
   historyAvailability,
   onUndo,
   onRedo,
+  hasReference,
+  onOpenReference,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
   const gated = disabled || busyNow;
@@ -66,6 +81,17 @@ export function PhysicsPaintCanvasActionStack({
         onUndo={onUndo}
         onRedo={onRedo}
       />
+      <button
+        type="button"
+        class={`physics-paint-icon-button physics-paint-canvas-photo-reference-button${hasReference ? ' has-reference' : ''}`}
+        disabled={gated}
+        aria-label="Photo reference settings"
+        title="Photo reference settings"
+        onClick={() => onOpenReference?.()}
+      >
+        <Camera size={16} aria-hidden="true" />
+      </button>
+      <PhysicsPaintAutoColorButton disabled={gated} />
       <TopBarDryButton disabled={gated} />
     </div>
   );

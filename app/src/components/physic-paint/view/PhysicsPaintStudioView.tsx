@@ -497,6 +497,10 @@ export interface PhysicsPaintStudioViewProps {
    *  action stack reads it as its busy signal (busy cursor, disabled
    *  quartet). Passed by identity; only the stack subscribes. */
   operationInFlight?: ReadonlySignal<boolean>;
+  /** quick 261218-qrc: the canvas action stack's Photo reference button —
+   *  hasReference tints the camera when the track has source frames; the
+   *  opener flips the Studio's referenceDialogOpen signal. */
+  photoReferenceAction?: { hasReference: boolean; onOpenReference?: () => void };
   toolRail: ComponentProps<typeof PhysicsPaintToolRail>;
   canvas: PhysicsPaintCanvasStackViewProps;
   rightPanel: ComponentProps<typeof MemoizedPhysicsPaintRightPanel>;
@@ -545,7 +549,7 @@ export interface PhysicsPaintStudioViewProps {
 
 export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
   recordPhysicsPaintPerformanceCounter('render.studioView');
-  const { layout, topBar, operationInFlight, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
+  const { layout, topBar, operationInFlight, photoReferenceAction, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
   // 260923-fhn (Quick 4): while either gallery picker is open, every parent
   // modal steps aside — the picker overlay is absolute z-20 inside the canvas
   // region, the parents are fixed z-70/72, and stacked they fight for space.
@@ -618,10 +622,11 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               every other region overlay. */}
           {!pickerOpen ? <PhysicsPaintCanvasZoomBar /> : null}
           {/* 261130-gto: the canvas action stack — Re-render / Undo | Redo /
-              Flash-dry float at the canvas TOP-LEFT in the zoom pill's glass
-              family. It rides the same region-sibling seat and picker
-              step-aside as the zoom bar; the five action fields travel on the
-              topBar bundle the bar shell no longer reads. */}
+              Photo reference / Auto-color / Flash-dry float at the canvas
+              RIGHT-MIDDLE (quick 261218-qrc) in the zoom pill's glass family.
+              It rides the same region-sibling seat and picker step-aside as
+              the zoom bar; the five action fields travel on the topBar bundle
+              the bar shell no longer reads. */}
           {!pickerOpen ? (
             <PhysicsPaintCanvasActionStack
               disabled={topBar.disabled === true}
@@ -631,6 +636,8 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               historyAvailability={topBar.historyAvailability}
               onUndo={topBar.onUndo}
               onRedo={topBar.onRedo}
+              hasReference={photoReferenceAction?.hasReference === true}
+              onOpenReference={photoReferenceAction?.onOpenReference}
             />
           ) : null}
           {/* quick 261024-p5q: the Stroke Settings dialog seats top-right inside

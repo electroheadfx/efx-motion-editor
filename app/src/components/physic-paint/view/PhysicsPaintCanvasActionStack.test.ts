@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { signal } from '@preact/signals';
+import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
 import { PhysicsPaintCanvasActionStack } from './PhysicsPaintCanvasActionStack';
 import {
   PhysicsPaintHistoryActionButton,
@@ -16,9 +17,12 @@ import {
 /**
  * 261130-gto: the canvas action stack — Re-render (Shift+R), Undo | Redo and
  * Flash-dry (F) leave the top-bar settings cluster for ONE vertical floating
- * stack at the canvas TOP-LEFT, wearing the zoom pill's glass chrome and
- * hover-reveal. Every shipped testid, ARIA contract, title and shortcut rides
- * along; the order and the single segmented history pair are the bar's.
+ * stack at the canvas RIGHT-MIDDLE (quick 261218-qrc moved it off the
+ * bottom-left), wearing the zoom pill's glass chrome and hover-reveal.
+ * quick 261218-qrc seats the Photo reference button and the Auto-color
+ * dropdown inside the same stack (five children). Every shipped testid, ARIA
+ * contract, title and shortcut rides along; the order and the single
+ * segmented history pair are the bar's.
  *
  * Source + vnode pins (node env, like PhysicsPaintTopBar.test.ts): the leaves
  * stay in PhysicsPaintTopBar.tsx, the bar no longer renders the cluster, and
@@ -55,6 +59,8 @@ function baseStackProps() {
     historyAvailability: signal({ undo: 1, redo: 1 }),
     onUndo: () => {},
     onRedo: () => {},
+    hasReference: false,
+    onOpenReference: () => {},
   };
 }
 
@@ -63,7 +69,7 @@ function stackChildren(stack: AnyVNode): AnyVNode[] {
 }
 
 describe('261130-gto canvas action stack', () => {
-  it('renders ONE group at the canvas top-left with the preserved testid and ARIA', () => {
+  it('renders ONE group at the canvas right-middle with the preserved testid and ARIA', () => {
     const stack = PhysicsPaintCanvasActionStack(baseStackProps()) as AnyVNode;
     expect(stack.type).toBe('div');
     expect(stack.props?.class).toBe('physics-paint-canvas-action-stack');
@@ -76,12 +82,45 @@ describe('261130-gto canvas action stack', () => {
     expect(stack.props?.['data-busy']).toBeUndefined();
   });
 
-  it('keeps the shipped order: Re-render, the Undo/Redo pair, Flash-dry', () => {
+  it('keeps the shipped order: Re-render, the Undo/Redo pair, Photo reference, Auto-color, Flash-dry', () => {
     const children = stackChildren(PhysicsPaintCanvasActionStack(baseStackProps()) as AnyVNode);
+    expect(children).toHaveLength(5);
     expect(children[0]?.type).toBe(TopBarRebakeButton);
     expect(children[1]?.type).toBe(PhysicsPaintHistoryGroup);
-    expect(children[2]?.type).toBe(TopBarDryButton);
+    // quick 261218-qrc: the photo-reference camera button is the third child
+    // (after the history group), then the Auto-color dropdown, then Dry.
+    const photoButton = children[2]!;
+    expect(photoButton.type).toBe('button');
+    expect(photoButton.props?.type).toBe('button');
+    expect(photoButton.props?.['aria-label']).toBe('Photo reference settings');
+    expect(photoButton.props?.title).toBe('Photo reference settings');
+    expect(String(photoButton.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-canvas-photo-reference-button',
+    );
+    expect(children[3]?.type).toBe(PhysicsPaintAutoColorButton);
+    expect(children[4]?.type).toBe(TopBarDryButton);
     for (const child of children) expect(child.props?.disabled).toBe(false);
+  });
+
+  it('the photo-reference button tints when hasReference is true and invokes onOpenReference once', () => {
+    const onOpenReference = vi.fn();
+    const withReference = PhysicsPaintCanvasActionStack({
+      ...baseStackProps(),
+      hasReference: true,
+      onOpenReference,
+    }) as AnyVNode;
+    const photoButton = stackChildren(withReference)[2]!;
+    expect(String(photoButton.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-canvas-photo-reference-button has-reference',
+    );
+    const onClick = photoButton.props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(onOpenReference).toHaveBeenCalledTimes(1);
+    // The Camera glyph rides as the button's only child, 16px.
+    const glyph = photoButton.props?.children as AnyVNode;
+    expect(glyph?.props?.size).toBe(16);
+    expect(glyph?.props?.['aria-hidden']).toBe('true');
   });
 
   it('the history group keeps the segmented wrapper, its testid and the two shipped items', () => {
@@ -176,6 +215,8 @@ describe('261130-gto canvas action stack', () => {
       'historyAvailability={topBar.historyAvailability}',
       'onUndo={topBar.onUndo}',
       'onRedo={topBar.onRedo}',
+      'hasReference={photoReferenceAction?.hasReference === true}',
+      'onOpenReference={photoReferenceAction?.onOpenReference}',
     ]) {
       expect(view, `the view threads ${wiring}`).toContain(wiring);
     }
@@ -188,12 +229,15 @@ describe('261130-gto canvas action stack', () => {
     expect(stackBody).not.toMatch(/\.value\s*=(?!=)/);
   });
 
-  it('pins the glass stack CSS: absolute bottom-left, column, hover reveal', () => {
+  it('pins the glass stack CSS: absolute right-middle, column, hover reveal', () => {
     const styles = css();
     const stack = getCssRuleBlock(styles, '.physics-paint-canvas-action-stack {');
     expect(stack, 'absolute canvas seat').toContain('position: absolute');
-    expect(stack).toContain('bottom: 16px');
-    expect(stack).toContain('left: 16px');
+    expect(stack, 'quick 261218-qrc: right edge, vertically centred').toContain('top: 50%');
+    expect(stack).toContain('right: 16px');
+    expect(stack).toContain('transform: translateY(-50%)');
+    expect(stack, 'no bottom-left pinning remains').not.toContain('bottom: 16px');
+    expect(stack, 'no bottom-left pinning remains').not.toContain('left: 16px');
     expect(stack).toContain('z-index: 10');
     expect(stack).toContain('display: inline-flex');
     expect(stack, 'ONE vertical column').toContain('flex-direction: column');
@@ -282,5 +326,12 @@ describe('261130-gto canvas action stack', () => {
     expect(busyButtons, 'specificity beats the base not-allowed rule').toContain('cursor: progress');
     // The retired cluster has no rule and no comment left behind.
     expect(styles).not.toContain('.physics-paint-topbar-actions');
+  });
+
+  it('pins the photo-reference has-reference tint in the stack section', () => {
+    const styles = css();
+    const tint = getCssRuleBlock(styles, '.physics-paint-canvas-photo-reference-button.has-reference {');
+    expect(tint).toContain('color: #7799bb');
+    expect(tint).toContain('border-color: #4a5a6e');
   });
 });

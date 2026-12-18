@@ -1773,11 +1773,15 @@ describe('Physics Paint Photo row reference picker swap (50-03, S2/D-01/D-02/D-0
   });
 
   it('threads the photo/reference intents from the workflow block to the dialog and the reference picker', () => {
-    // The workflow block forwards the document's photo/reference track and the
-    // open-dialog intent; the dialog bundle owns Import/Replace (D-03, via the
-    // picker) and the store ports (Remove → clearPhotoReference + the unified
-    // undo ledger, D-03 remove).
-    expect(studio).toContain('photoReference: multiTrackRowBundle.photoReference,');
+    // quick 261218-qrc: the photo/reference camera moved from the track strip
+    // into the canvas action stack — the Studio threads a top-level
+    // photoReferenceAction (hasReference from the track's source frames + the
+    // dialog opener) instead of the workflow block. The dialog bundle owns
+    // Import/Replace (D-03, via the picker) and the store ports (Remove →
+    // clearPhotoReference + the unified undo ledger, D-03 remove).
+    expect(studio).toContain('photoReferenceAction: {');
+    expect(studio).toContain('hasReference: (multiTrackRowBundle.photoReference?.sourceFrameRefs.length ?? 0) > 0,');
+    expect(studio).not.toContain('photoReference: multiTrackRowBundle.photoReference,');
     expect(studio).toContain('onOpenReference: () => { referenceDialogOpen.value = true; },');
     expect(studio).toContain('onImportSource: () => referencePicker.openPicker(),');
     expect(studio).toContain('clearReference: (layerId: string) => {');

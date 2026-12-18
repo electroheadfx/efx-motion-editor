@@ -1,0 +1,139 @@
+// ============================================================
+//  quick 261218-qrc — the canvas-toolbar Auto-color icon button + mini
+//  dropdown.
+//
+//  Auto-color moved out of the right-sidebar Color tab into the canvas
+//  action stack (between the Photo reference button and Dry). The trigger
+//  opens a small dropdown vertically centred on it, opening to the LEFT of
+//  the right-edge stack. Any toggle or selection persists through
+//  `persistAquarelleAutoColor` and CLOSES the dropdown; the icon reads
+//  orange while Auto-color is ON (`is-on`).
+//
+//  Open-state listener law (PhysicsPaintTextureMenu idiom): while open, a
+//  capture-phase pointerdown outside the anchor (and not on the trigger)
+//  closes the menu, and a capture-phase Escape closes it with
+//  preventDefault/stopPropagation so the key never leaks into Studio
+//  shortcuts. Listeners exist only while open (useEffect deps [open]).
+// ============================================================
+
+import { useEffect, useRef } from 'preact/hooks';
+import { Palette } from 'lucide-preact';
+import {
+  AUTO_COLOR_GRID_PX_VALUES,
+  AUTO_COLOR_SOURCE_VALUES,
+  aquarelleAutoColorEnabled,
+  aquarelleAutoColorGridPx,
+  aquarelleAutoColorMenuOpen,
+  aquarelleAutoColorSource,
+  persistAquarelleAutoColor,
+  setAquarelleAutoColorEnabled,
+  setAquarelleAutoColorGridPx,
+  setAquarelleAutoColorMenuOpen,
+  setAquarelleAutoColorSource,
+} from './aquarelleAutoColor';
+
+export function PhysicsPaintAutoColorButton({ disabled }: { disabled: boolean }) {
+  // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
+  // per render body, no writes here.
+  const enabled = aquarelleAutoColorEnabled.value;
+  const open = aquarelleAutoColorMenuOpen.value;
+  const gridPx = aquarelleAutoColorGridPx.value;
+  const source = aquarelleAutoColorSource.value;
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && menuRef.current?.contains(target)) return;
+      // The trigger owns its own toggle — its click must not race this close.
+      if (target instanceof Element && target.closest('[data-auto-color-trigger]')) return;
+      setAquarelleAutoColorMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setAquarelleAutoColorMenuOpen(false);
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={menuRef} class="physics-paint-auto-color-anchor">
+      <button
+        type="button"
+        class={`physics-paint-icon-button physics-paint-auto-color-button${enabled ? ' is-on' : ''}`}
+        data-auto-color-trigger="true"
+        disabled={disabled}
+        aria-label="Auto-color"
+        title={enabled ? 'Auto-color is on — open options' : 'Auto-color is off — open options'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setAquarelleAutoColorMenuOpen(!open)}
+      >
+        <Palette size={16} aria-hidden="true" />
+      </button>
+      {open ? (
+        <div class="physics-paint-auto-color-menu" role="menu" aria-label="Auto-color options">
+          <label class="physics-paint-onion-toggle-row">
+            <input
+              type="checkbox"
+              checked={enabled}
+              disabled={disabled}
+              onChange={(event) => {
+                const next = (event.target as HTMLInputElement).checked;
+                setAquarelleAutoColorEnabled(next);
+                persistAquarelleAutoColor();
+                setAquarelleAutoColorMenuOpen(false);
+              }}
+            />
+            <span>Auto-color</span>
+          </label>
+          <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
+            {AUTO_COLOR_GRID_PX_VALUES.map((value) => (
+              <button
+                type="button"
+                key={value}
+                class={`physics-paint-segmented-button${gridPx === value ? ' active' : ''}`}
+                aria-pressed={gridPx === value}
+                disabled={disabled}
+                onClick={() => {
+                  setAquarelleAutoColorGridPx(value);
+                  persistAquarelleAutoColor();
+                  setAquarelleAutoColorMenuOpen(false);
+                }}
+              >
+                {value} px
+              </button>
+            ))}
+          </div>
+          <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
+            {AUTO_COLOR_SOURCE_VALUES.map((value) => (
+              <button
+                type="button"
+                key={value}
+                class={`physics-paint-segmented-button${source === value ? ' active' : ''}`}
+                aria-pressed={source === value}
+                title={value === 'canvas' ? 'Sample the visible canvas (paint included)' : 'Sample the photo only'}
+                disabled={disabled}
+                onClick={() => {
+                  setAquarelleAutoColorSource(value);
+                  persistAquarelleAutoColor();
+                  setAquarelleAutoColorMenuOpen(false);
+                }}
+              >
+                {value === 'canvas' ? 'Canvas' : 'Photo'}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

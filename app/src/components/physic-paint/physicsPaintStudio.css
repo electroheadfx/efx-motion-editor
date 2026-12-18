@@ -1493,14 +1493,16 @@ button.destructive {
 }
 
 /* 261130-gto: the canvas action stack — Re-render / Undo | Redo / Flash-dry
-   as ONE vertical floating group at the canvas BOTTOM-LEFT, wearing the zoom
-   pill's glass chrome (same recipe, same hover reveal: the host is the whole
-   canvas region, so reaching for a button keeps the stack up). Above the
-   sheet (auto), below the gallery picker (20) and the floating sheets (70+). */
+   as ONE vertical floating group at the canvas RIGHT-MIDDLE (quick 261218-qrc
+   moved it from the bottom-left), wearing the zoom pill's glass chrome (same
+   recipe, same hover reveal: the host is the whole canvas region, so reaching
+   for a button keeps the stack up). Above the sheet (auto), below the gallery
+   picker (20) and the floating sheets (70+). */
 .physics-paint-canvas-action-stack {
   position: absolute;
-  bottom: 16px;
-  left: 16px;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
   z-index: 10;
   display: inline-flex;
   flex-direction: column;
@@ -1586,6 +1588,53 @@ button.destructive {
 
 .physics-paint-canvas-action-stack[data-busy='true'] .physics-paint-icon-button:disabled {
   cursor: progress;
+}
+
+/* quick 261218-qrc: the stack's Photo reference button — tinted when the
+   track carries a reference source (the retired track-strip camera's
+   has-reference). */
+.physics-paint-canvas-photo-reference-button.has-reference {
+  color: #7799bb;
+  border-color: #4a5a6e;
+}
+
+/* quick 261218-qrc: the Auto-color mini dropdown — anchored to its trigger
+   inside the right-edge stack, opening to the LEFT of the stack and
+   vertically centred on the trigger. Orange while Auto-color is ON. */
+.physics-paint-auto-color-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.physics-paint-icon-button.physics-paint-auto-color-button.is-on {
+  color: #f59e0b;
+  border-color: #f59e0b;
+}
+
+.physics-paint-icon-button.physics-paint-auto-color-button.is-on:hover:not(:disabled) {
+  color: #fbbf24;
+  border-color: #fbbf24;
+}
+
+.physics-paint-auto-color-menu {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 184px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(24, 26, 30, 0.96);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.physics-paint-auto-color-menu .physics-paint-segmented-row {
+  gap: 6px;
 }
 
 .physics-paint-canvas-toast {

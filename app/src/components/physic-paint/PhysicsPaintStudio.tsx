@@ -13457,11 +13457,6 @@ export function PhysicsPaintStudio() {
         tracks: multiTrackRowBundle.tracks,
         activeTrackId: multiTrackRowBundle.activeTrackId,
         background: multiTrackRowBundle.background,
-        // 50-UAT (modal redesign): the photo/reference camera icon opens the
-        // floating Photo Reference dialog (the dialog owns Import/Replace/
-        // Remove and every setting — no X badge on the icon, 50-UAT round 2).
-        photoReference: multiTrackRowBundle.photoReference,
-        onOpenReference: () => { referenceDialogOpen.value = true; },
         // 52.5-01b Task 3 (D-02/D-06/D-07/D-08) + 261008-ig1 Task 2: the
         // sound band + launcher — the full clip list (resolveDocumentAudios
         // subscribes this bundle to sound-member edits), the header launcher
@@ -13617,6 +13612,15 @@ export function PhysicsPaintStudio() {
       },
     status: { shortcutsVisible },
     onCloseShortcuts: () => setShortcutsVisible(false),
+    // quick 261218-qrc: the canvas action stack's Photo reference button —
+    // 50-UAT (modal redesign): the camera icon opens the floating Photo
+    // Reference dialog (the dialog owns Import/Replace/Remove and every
+    // setting — no X badge on the icon, 50-UAT round 2). hasReference tints
+    // the icon when the track carries at least one source frame.
+    photoReferenceAction: {
+      hasReference: (multiTrackRowBundle.photoReference?.sourceFrameRefs.length ?? 0) > 0,
+      onOpenReference: () => { referenceDialogOpen.value = true; },
+    },
     backgroundPicker: {
       open: backgroundPicker.open.value,
       images: backgroundPicker.images.value,
