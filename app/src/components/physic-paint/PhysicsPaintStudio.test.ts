@@ -3924,6 +3924,40 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(handlerBlock).not.toContain('setPointerCapture');
   });
 
+  it('quick 261218-qrc: manual colour selection deactivates Auto-color through ONE wrapper; auto-color sampling keeps the raw setter', () => {
+    // [HEAD=0 EXPECT==1] the single manual-colour wrapper (deactivate, then set).
+    expect(countOccurrences(studio, 'const handleManualColorChanged = useCallback(')).toBe(1);
+    expect(countOccurrences(studio, 'deactivateAquarelleAutoColorForManualPick();')).toBe(1);
+    // Every manual colour path routes through the wrapper: the color-pad pick
+    // (hex), the FG/BG swap + reset (peek), the right-panel onColorChange
+    // (color) and the tool rail's onActiveColorChanged.
+    expect(countOccurrences(studio, 'handleManualColorChanged(hex);')).toBe(1);
+    expect(countOccurrences(studio, 'handleManualColorChanged(paintStore.foregroundColor.peek());')).toBe(2);
+    expect(countOccurrences(studio, 'handleManualColorChanged(color);')).toBe(1);
+    expect(countOccurrences(studio, 'onActiveColorChanged: handleManualColorChanged,')).toBe(1);
+    // Auto-color's own sampling, its enabled guard and the brush-defaults
+    // sink keep the raw setter (Auto-color never switches itself off).
+    expect(countOccurrences(studio, 'registerAquarelleBrushDefaultsColorSink(handleActiveColorChanged)')).toBe(1);
+    expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
+    expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
+    // The pick handler slice routes through the wrapper, not the raw setter.
+    const pickSlice = section(
+      studio,
+      'const handleAquarelleColorPick = useCallback(',
+      'const handleAquarelleAutoColorSample = useCallback(',
+    );
+    expect(pickSlice).toContain('handleManualColorChanged(hex);');
+    expect(pickSlice).not.toContain('handleActiveColorChanged(hex);');
+    // The auto-color handler slice keeps the raw setter and never deactivates.
+    const autoColorSlice = section(
+      studio,
+      'const handleAquarelleAutoColorSample = useCallback(',
+      'const handleToggleAquarellePicker = useCallback(',
+    );
+    expect(autoColorSlice).toContain('handleActiveColorChanged(hex);');
+    expect(autoColorSlice).not.toContain('handleManualColorChanged');
+  });
+
   it('blocks a paint press on a generated in-between at the canvas-stack capture seam', () => {
     // v2.0.1 UAT: render-only frames must not auto-create a key/override from
     // a stroke; the explicit +Key gesture owns that promotion. The press is

@@ -102,3 +102,70 @@ describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
     expect(events).toEqual(['first:start:true:16', 'first:end', 'second:false:16']);
   });
 });
+
+// Quick 261218-qrc — a manual colour pick turns Auto-color OFF (the chosen
+// colour paints); the deactivation persists through the same serialized queue.
+describe('deactivateAquarelleAutoColorForManualPick (quick 261218-qrc)', () => {
+  it('turns an ON toggle off and persists once with the current grid/source', async () => {
+    vi.resetModules();
+    prefsBridge.save.mockReset();
+    const fresh = await import('./aquarelleAutoColor');
+    fresh.setAquarelleAutoColorEnabled(true);
+    fresh.setAquarelleAutoColorGridPx(16);
+    fresh.setAquarelleAutoColorSource('photo');
+    const deactivate = (fresh as Record<string, unknown>).deactivateAquarelleAutoColorForManualPick;
+    expect(deactivate, 'deactivateAquarelleAutoColorForManualPick export').toBeTypeOf('function');
+    (deactivate as () => void)();
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo' });
+  });
+
+  it('is a no-op while Auto-color is already OFF', async () => {
+    vi.resetModules();
+    prefsBridge.save.mockReset();
+    const fresh = await import('./aquarelleAutoColor');
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+    const deactivate = (fresh as Record<string, unknown>).deactivateAquarelleAutoColorForManualPick;
+    expect(deactivate, 'deactivateAquarelleAutoColorForManualPick export').toBeTypeOf('function');
+    (deactivate as () => void)();
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+    // Flush the microtask queue: a no-op deactivation queues no save.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+});
+
+// Quick 261218-qrc — the canvas-toolbar dropdown open state.
+describe('aquarelleAutoColorMenuOpen (quick 261218-qrc)', () => {
+  it('defaults false and setAquarelleAutoColorMenuOpen is compare-then-write', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    const menuOpen = (fresh as Record<string, unknown>).aquarelleAutoColorMenuOpen as
+      | { peek: () => boolean; subscribe: (fn: () => void) => () => void }
+      | undefined;
+    expect(menuOpen, 'aquarelleAutoColorMenuOpen signal export').toBeDefined();
+    expect(menuOpen!.peek()).toBe(false);
+    const setMenuOpen = (fresh as Record<string, unknown>).setAquarelleAutoColorMenuOpen;
+    expect(setMenuOpen, 'setAquarelleAutoColorMenuOpen export').toBeTypeOf('function');
+    let writes = 0;
+    const unsubscribe = menuOpen!.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      (setMenuOpen as (next: boolean) => void)(true);
+      expect(menuOpen!.peek()).toBe(true);
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      (setMenuOpen as (next: boolean) => void)(true);
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      (setMenuOpen as (next: boolean) => void)(false);
+      expect(writes - baseline, 'closing notifies once').toBe(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+});
