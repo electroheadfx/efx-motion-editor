@@ -22,6 +22,7 @@ import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { createPhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { composeStampPixels } from './physicsPaintReferenceStamp';
 import {
+  combinePhotoByCoveragePixels,
   combinePhotoUnderSheetPixels,
   createAquarellePhotoCompositor,
 } from './physicsPaintPhotoPlacementBake';
@@ -103,6 +104,10 @@ class FakeContext {
   putImageData(data: { data: Uint8ClampedArray<ArrayBufferLike> }, x: number, y: number): void {
     this.putImageDataCalls.push({ data: data.data, x, y });
     this.readback = data.data;
+  }
+
+  createImageData(width: number, height: number): { data: Uint8ClampedArray; width: number; height: number } {
+    return { data: new Uint8ClampedArray(Math.max(0, width * height * 4)), width, height };
   }
 }
 
@@ -350,6 +355,96 @@ describe('createAquarellePhotoCompositor', () => {
     expect(result).not.toBe(frame);
     // main + one target + one prefilter
     expect(created).toHaveLength(3);
+  });
+
+  it('uses the engine dab law when the bake hands its coverage raster (cover 255 = sheet alone)', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const coverage = new FakeCanvas();
+    coverage.width = 100;
+    coverage.height = 50;
+    const coverBytes = new Uint8ClampedArray(100 * 50 * 4);
+    for (let i = 0; i < coverBytes.length; i += 4) {
+      coverBytes[i] = 255;
+      coverBytes[i + 3] = 255;
+    }
+    coverage.__ctx.readback = coverBytes;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(frame, [makePlacement({ opacity: 1 })], 0, 100, 50, coverage as unknown as CanvasImageSource);
+    expect(result).not.toBe(frame);
+    const main = created[0]!;
+    expect(main.__ctx.putImageDataCalls).toHaveLength(1);
+    // White sheet + full cover: the dab replaced the photo → the sheet alone
+    // (the pigment-alpha combine would have emitted the stamp instead).
+    const data = main.__ctx.putImageDataCalls[0]!.data;
+    expect(Array.from(data.slice(0, 4))).toEqual([255, 255, 255, 255]);
+    expect(Array.from(data.slice(-4))).toEqual([255, 255, 255, 255]);
+  });
+
+  it('keeps the pigment-alpha combine as the fallback when no coverage is handed', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(frame, [makePlacement({ opacity: 0.5 })], 0, 100, 50, null);
+    expect(result).not.toBe(frame);
+    const [main, target] = created;
+    const stamp = composeStampPixels(new Uint8Array(100 * 50 * 4).fill(255), target!.__ctx.readback, 100, 50, 0.5);
+    const data = main!.__ctx.putImageDataCalls[0]!.data;
+    // White sheet → the combine emits the white-matted stamp itself.
+    for (let i = 0; i < 16; i += 1) {
+      expect(Math.abs(data[i]! - stamp[i]!)).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('combinePhotoByCoveragePixels (the engine dab law over the photo)', () => {
+  const sheet = new Uint8Array([92, 73, 65, 255]);
+  const stamp = new Uint8Array([230, 220, 210, 255]);
+
+  it('cover 255 replaces the photo with the sheet (a full dab covers it)', () => {
+    const out = combinePhotoByCoveragePixels(sheet, stamp, new Uint8Array([255, 0, 0, 255]), 1, 1);
+    expect(Array.from(out)).toEqual([92, 73, 65, 255]);
+  });
+
+  it('cover 0 shows the photo (the sheet has no pigment there)', () => {
+    const out = combinePhotoByCoveragePixels(new Uint8Array([255, 255, 255, 255]), stamp, new Uint8Array([0, 0, 0, 0]), 1, 1);
+    expect(Array.from(out)).toEqual([230, 220, 210, 255]);
+  });
+
+  it('partial cover is the linear-light coverage law t_sheet x t_stamp^(1 - cover)', () => {
+    const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const toSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+    const cover = 128;
+    const expected = [0, 1, 2].map((k) => Math.max(0, Math.min(255, Math.round(
+      toSrgb(toLinear(sheet[k]! / 255) * toLinear(stamp[k]! / 255) ** (1 - cover / 255)) * 255,
+    ))));
+    const out = combinePhotoByCoveragePixels(sheet, stamp, new Uint8Array([cover, cover, cover, cover]), 1, 1);
+    expect(Array.from(out.slice(0, 3))).toEqual(expected);
+    expect(out[3]).toBe(255);
+  });
+
+  it('writes alpha 255 for every pixel', () => {
+    const out = combinePhotoByCoveragePixels(
+      new Uint8Array([0, 0, 0, 0, 255, 255, 255, 0]),
+      new Uint8Array([100, 150, 200, 0, 50, 60, 70, 10]),
+      new Uint8Array([255, 0, 0, 0, 0, 0, 0, 0]),
+      2,
+      1,
+    );
+    expect(out[3]).toBe(255);
+    expect(out[7]).toBe(255);
+  });
+
+  it('throws RangeError on non-positive dims or length mismatch', () => {
+    const cover = new Uint8Array(16);
+    expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), cover, 0, 4)).toThrow(RangeError);
+    expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), cover, 4, 0)).toThrow(RangeError);
+    expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), cover, 1.5, 2)).toThrow(RangeError);
+    expect(() => combinePhotoByCoveragePixels(new Uint8Array(12), new Uint8Array(16), cover, 2, 2)).toThrow(RangeError);
+    expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(12), cover, 2, 2)).toThrow(RangeError);
+    expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), new Uint8Array(12), 2, 2)).toThrow(RangeError);
   });
 });
 

@@ -193,9 +193,15 @@ export interface AquarelleBakeOptions {
    * onto a produced frame. Called per produced frame AFTER the runtime
    * width/height resolution and BEFORE encodeWebp — receives the frame, the
    * cumulative placements active on that frame (timeline order), the output
-   * frame index, and the resolved width/height. Absent → the frame is
-   * encoded unchanged. A throw fails the produce turn (never encodes the
-   * pre-photo frame).
+   * frame index, the resolved width/height, and the engine's COVERAGE raster
+   * captured at the same instant as the frame (adapter's optional
+   * `captureCoverageFrame`; null when the adapter exposes none, or when a
+   * `poseFrame` deformed the frame). The compositor reads the coverage so the
+   * photo placement is the BASE under the sheet and a dab replaces it by
+   * coverage — the engine's own dab law, t' = t_sheet x t_photo^(1 - cover) —
+   * instead of the pigment-alpha combine that fused the photo into every dab
+   * (2026-12-18 UAT). Absent → the frame is encoded unchanged. A throw fails
+   * the produce turn (never encodes the pre-photo frame).
    */
   compositePhotoPlacements?: (
     frame: CanvasImageSource,
@@ -203,6 +209,7 @@ export interface AquarelleBakeOptions {
     frameIndex: number,
     width: number,
     height: number,
+    coverage: CanvasImageSource | null,
   ) => CanvasImageSource | Promise<CanvasImageSource>
   /**
    * 261022 Apply parity: fires only during progressive replay (a bake with
@@ -342,6 +349,27 @@ function pointTickAt(stroke: StudioStroke<AquarelleStrokePayload>, index: number
 function readSize(frame: CanvasImageSource): { width: number; height: number } {
   const carrier = frame as { width?: number; height?: number }
   return { width: carrier.width ?? 0, height: carrier.height ?? 0 }
+}
+
+/**
+ * Capture the frame and — in the SAME adapter slot, so the two rasters are
+ * the same engine state — the dab COVERAGE field when the adapter exposes it
+ * (`captureCoverageFrame`, optional). The photo-placement compositor needs
+ * the pair: the photo is the BASE under the sheet and a dab replaces it by
+ * coverage. A throwing seam degrades to null (the compositor falls back).
+ */
+function captureFrameWithCoverage(adapter: EngineAdapter<AquarelleStrokePayload>): {
+  frame: CanvasImageSource
+  coverage: CanvasImageSource | null
+} {
+  const frame = adapter.captureFrame()
+  let coverage: CanvasImageSource | null = null
+  try {
+    coverage = adapter.captureCoverageFrame?.() ?? null
+  } catch {
+    coverage = null
+  }
+  return { frame, coverage }
 }
 
 /**
@@ -1050,7 +1078,7 @@ export function createAquarelleBake(
           await walkWindow(frameIndex, window, state)
           // HOLD-WET: a wet bake commits the live held look — no end settle.
           if (isFinalFrame && options.settle !== 'wet') await applySettle()
-          return adapter.captureFrame()
+          return captureFrameWithCoverage(adapter)
         }
 
         // 261030-v1t ON: ONE from-scratch replay salted with this output frame.
@@ -1069,7 +1097,7 @@ export function createAquarelleBake(
         for (let w = 0; w <= lastWindow; w += 1) await walkWindow(w, windows[w]!, state)
         // HOLD-WET: a wet bake commits the live held look — no end settle.
         if ((variation === 'static' || isFinalFrame) && options.settle !== 'wet') await applySettle()
-        return adapter.captureFrame()
+        return captureFrameWithCoverage(adapter)
       })
 
       const myBarrier = commitBarrier
@@ -1082,15 +1110,18 @@ export function createAquarelleBake(
         mode: 'flush-survives-navigation',
         produce: async () => {
           try {
-            const captured = await framePromise
+            const { frame: captured, coverage: capturedCoverage } = await framePromise
             const frame = options.poseFrame ? options.poseFrame(captured, frameIndex) : captured
+            // A posed (deformed) frame no longer matches the unposed cover
+            // raster — the compositor falls back to its pigment-alpha law.
+            const coverage = frame === captured ? capturedCoverage : null
             const fallback = readSize(frame)
             const width = options.width ?? fallback.width
             const height = options.height ?? fallback.height
             const activePhotos = activePhotosByFrame[frameIndex] ?? []
             let output: CanvasImageSource = frame
             if (options.compositePhotoPlacements && activePhotos.length > 0) {
-              output = await options.compositePhotoPlacements(frame, activePhotos, frameIndex, width, height)
+              output = await options.compositePhotoPlacements(frame, activePhotos, frameIndex, width, height, coverage)
             }
             const encodeStartedAt = readNow()
             const bytes = await encodeWebp(output, width, height)
@@ -1268,7 +1299,7 @@ export function createAquarelleBake(
           for (let tick = 0; tick < cuisson; tick += 1) {
             stepTimeline(tick)
           }
-          return adapter.captureFrame()
+          return captureFrameWithCoverage(adapter)
         })
 
         const myBarrier = commitBarrier
@@ -1282,13 +1313,13 @@ export function createAquarelleBake(
           mode: 'flush-survives-navigation',
           produce: async () => {
             try {
-              const frame = await framePromise
+              const { frame, coverage } = await framePromise
               const fallback = readSize(frame)
               const width = options.width ?? fallback.width
               const height = options.height ?? fallback.height
               let output: CanvasImageSource = frame
               if (options.compositePhotoPlacements && placementsAtTurn.length > 0) {
-                output = await options.compositePhotoPlacements(frame, placementsAtTurn, eventIndex, width, height)
+                output = await options.compositePhotoPlacements(frame, placementsAtTurn, eventIndex, width, height, coverage)
               }
               const encodeStartedAt = readNow()
               const bytes = await encodeWebp(output, width, height)

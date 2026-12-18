@@ -818,6 +818,18 @@ export function createAquarelleEngineAdapter(
       if (!frame) throw new Error('createAquarelleEngineAdapter: no canvas to capture — pass options.canvas')
       return frame as CanvasImageSource
     },
+    captureCoverageFrame(): CanvasImageSource | null {
+      // quick 261217-s2u follow-up (2026-12-18 UAT): the dab COVERAGE field
+      // captured with the frame — the photo compositor reads it so a dab
+      // REPLACES the photo by its coverage (the engine's own dab law) instead
+      // of compositing the photo under the pigment.
+      if (disposed || !engine) return null
+      try {
+        return engine.exportCanvas('coverage') as CanvasImageSource
+      } catch {
+        return null
+      }
+    },
     dispose(): void {
       disposed = true
       strokes.length = 0

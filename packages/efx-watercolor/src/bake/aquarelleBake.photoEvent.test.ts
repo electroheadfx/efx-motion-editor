@@ -254,6 +254,45 @@ describe('aquarelleBake photo events', () => {
     expect(calls[0]!.placements.map((placement) => placement.photoId)).toEqual([9])
   })
 
+  it('hands the coverage raster captured with the frame to compositePhotoPlacements', async () => {
+    const { adapter } = makeFakeAdapter()
+    const coverageCanvas = makeMockCanvas(8, 8).canvas
+    ;(adapter as { captureCoverageFrame?: () => CanvasImageSource | null }).captureCoverageFrame =
+      () => coverageCanvas as unknown as CanvasImageSource
+    const coverages: unknown[] = []
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      compositePhotoPlacements: (frame, _placements, _frameIndex, _width, _height, coverage) => {
+        coverages.push(coverage)
+        return frame
+      },
+    })
+    const result = await bake.bake([makePhoto(), makeStroke({ mutationId: 1, timestamp: 1000 })])
+    expect(result.ok).toBe(true)
+    expect(coverages).toEqual([coverageCanvas])
+  })
+
+  it('hands null coverage when the adapter exposes no coverage seam', async () => {
+    const { adapter } = makeFakeAdapter()
+    const coverages: unknown[] = []
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      compositePhotoPlacements: (frame, _placements, _frameIndex, _width, _height, coverage) => {
+        coverages.push(coverage)
+        return frame
+      },
+    })
+    const result = await bake.bake([makePhoto(), makeStroke({ mutationId: 1, timestamp: 1000 })])
+    expect(result.ok).toBe(true)
+    expect(coverages).toEqual([null])
+  })
+
   it('leaves the frame unchanged when the hook is absent', async () => {
     const { adapter, canvas } = makeFakeAdapter()
     const encoded: unknown[] = []

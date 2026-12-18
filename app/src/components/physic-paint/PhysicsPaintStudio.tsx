@@ -10945,6 +10945,14 @@ export function PhysicsPaintStudio() {
         ? classifyPhysicPaintRotoGroupFrameTarget({ document: targetDocument, appFrame: playFrame })
         : null;
       const identityKey = targetDocument ? resolveRotoLivePixelIdentityKey(targetDocument, playFrame) : null;
+      // 2026-12-18 UAT: the commit is ALWAYS the engine's dab law
+      // (`coverage-composite`, t' = t_sheet x t_base^(1 - cover)) — exactly
+      // the Studio live underlay view. A photo-placement frame needs no
+      // special blend: its committed base already carries the photo (the bake
+      // stamps it under the sheet), so the new dab replaces it by coverage
+      // and the photo survives only where the dab does not reach. The earlier
+      // 'photo-under-sheet' commit (pigment-alpha over the stamp/base) fused
+      // the photo into every stroke at release ("premultiplied on photo").
       captureAquarelleRenderSplitDisplay('capture-base', playFrame, {
         sessionBase: {
           fresh: mergeBaseWasFresh,

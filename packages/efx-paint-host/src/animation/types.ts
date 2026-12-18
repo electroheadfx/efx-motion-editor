@@ -117,5 +117,7 @@ export interface EngineAdapter<P = unknown> {
   applyStroke(stroke: StudioStroke<P>): void
   stepTick(tick: number): void
   captureFrame(): CanvasImageSource
+  /** Optional dab-coverage export captured with `captureFrame()` (see the script EngineAdapter). */
+  captureCoverageFrame?(): CanvasImageSource | null
   dispose(): void
 }

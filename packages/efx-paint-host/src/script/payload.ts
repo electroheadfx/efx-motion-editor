@@ -109,5 +109,15 @@ export interface EngineAdapter<P = unknown> {
   applyStroke(stroke: StudioStroke<P>): void
   stepTick(tick: number): void
   captureFrame(): CanvasImageSource
+  /**
+   * Optional side-channel raster captured at the same instant as
+   * `captureFrame()`: the engine's dab COVERAGE field (union of every dab's
+   * coverage `a`, red = cover byte; exportCoverageCanvas). The bake hands it
+   * to `compositePhotoPlacements` so a photo placement is the BASE under the
+   * sheet and a dab replaces it by coverage (the engine's own dab law
+   * t' = t_sheet x t_photo^(1 - cover)). Absent → the hook receives null and
+   * falls back to its pigment-alpha combine.
+   */
+  captureCoverageFrame?(): CanvasImageSource | null
   dispose(): void
 }
