@@ -19,6 +19,7 @@ interface MutablePhotoReferenceTrack {
   opacity: number;
   transform: { x: number; y: number; scaleX: number; scaleY: number; rotation: number };
   transformLocked: boolean;
+  blendMode: string;
   [key: string]: unknown;
 }
 
@@ -31,6 +32,7 @@ function validPhotoReferenceTrack(): MutablePhotoReferenceTrack {
     opacity: 0.5,
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: true,
+    blendMode: 'normal',
   };
 }
 
@@ -126,6 +128,7 @@ describe('PhotoReferenceTrack edge cases', () => {
       revision: track.revision,
       sourceFrameRefs: track.sourceFrameRefs,
       id: track.id,
+      blendMode: track.blendMode,
     };
     expect(buildEfxPaintDocumentRevision(reordered)).toBe(canonical);
 
@@ -133,6 +136,35 @@ describe('PhotoReferenceTrack edge cases', () => {
     expect(parseEfxPaintDocument(nullDoc).photoReference).toBeNull();
     expect(buildEfxPaintDocumentRevision(nullDoc)).toBe(
       buildEfxPaintDocumentRevision(JSON.parse(JSON.stringify(nullDoc))),
+    );
+  });
+
+  it('defaults a missing blendMode to normal (legacy document JSON)', () => {
+    const legacy = validPhotoReferenceTrack();
+    delete legacy.blendMode;
+    const parsed = parseEfxPaintDocument(documentWithPhotoReference(legacy));
+    expect(parsed.photoReference?.blendMode).toBe('normal');
+  });
+
+  it('parses each valid blendMode through (normal/screen/multiply/overlay/add)', () => {
+    for (const blendMode of ['normal', 'screen', 'multiply', 'overlay', 'add']) {
+      const parsed = parseEfxPaintDocument(
+        documentWithPhotoReference({ ...validPhotoReferenceTrack(), blendMode }),
+      );
+      expect(parsed.photoReference?.blendMode).toBe(blendMode);
+    }
+  });
+
+  it('rejects an invalid blendMode with the exact message', () => {
+    expect(() =>
+      parseEfxPaintDocument(documentWithPhotoReference({ ...validPhotoReferenceTrack(), blendMode: 'difference' })),
+    ).toThrow('PhotoReferenceTrack: blendMode must be one of normal, screen, multiply, overlay, add.');
+  });
+
+  it('lists blendMode among the expected keys in the unknown-members error', () => {
+    const legacy = { ...validPhotoReferenceTrack(), mode: 'reference-only' };
+    expect(() => parseEfxPaintDocument(documentWithPhotoReference(legacy))).toThrow(
+      'PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode.',
     );
   });
 });

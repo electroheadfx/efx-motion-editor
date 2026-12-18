@@ -62,6 +62,7 @@ const BASE: EfxPaintDocument = {
     opacity: 0.75,
     transform: { x: 0.1, y: -0.2, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: false,
+    blendMode: 'normal',
   },
 };
 
@@ -72,6 +73,7 @@ interface DisplaySnapshot {
     readonly opacity: number;
     readonly transform: PhotoReferenceTransform;
     readonly transformLocked: boolean;
+    readonly blendMode: string;
   } | null;
   readonly background: {
     readonly transform: PhotoReferenceTransform;
@@ -89,6 +91,7 @@ function displaySnapshot(document: EfxPaintDocument): DisplaySnapshot {
           opacity: photo.opacity,
           transform: { ...photo.transform },
           transformLocked: photo.transformLocked,
+          blendMode: photo.blendMode,
         },
     background: {
       transform: { ...document.background.transform },
@@ -140,6 +143,13 @@ const DISPLAY_CASES: readonly DisplayCase[] = [
     patch: (document) => ({
       ...document,
       photoReference: { ...PHOTO_TRACK(document), transformLocked: true },
+    }),
+  },
+  {
+    label: 'photo-blendMode',
+    patch: (document) => ({
+      ...document,
+      photoReference: { ...PHOTO_TRACK(document), blendMode: 'multiply' },
     }),
   },
   {

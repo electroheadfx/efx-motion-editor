@@ -124,6 +124,7 @@ function makeTrack(overrides: Partial<PhotoReferenceTrack> = {}): PhotoReference
     opacity: 0.5,
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: true,
+    blendMode: 'normal',
     ...overrides,
   };
 }

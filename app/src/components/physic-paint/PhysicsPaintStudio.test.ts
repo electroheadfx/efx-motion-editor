@@ -2384,6 +2384,8 @@ describe('Physics Paint reference ghost mount + missing-source capsule (50-04, S
     expect(studio).toContain('referenceGhost: programMonitorLayerId ? {');
     expect(studio).toContain('zoom: paperTextureScale,');
     expect(studio).toContain('onMissingSourceChange: handleReferenceMissingSourceChange,');
+    // 261218-vgz: the ghost preview carries the live photo-reference blend mode.
+    expect(studio.match(/blendMode: stackDocument\?\.photoReference\?\.blendMode \?\? 'normal',/g)).toHaveLength(1);
     expect(studioView).toContain('referenceGhost?: ComponentProps<typeof PhysicsPaintReferenceGhostLayer> | null;');
     expect(studioView).toContain('{canvasBounds && props.referenceGhost ? (');
     expect(studioView).toContain('<PhysicsPaintReferenceGhostLayer {...props.referenceGhost} />');

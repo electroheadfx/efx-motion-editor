@@ -26,6 +26,7 @@ function modeFreePhotoReferenceTrack(): Record<string, unknown> {
     opacity: 0.5,
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: true,
+    blendMode: 'normal',
   };
 }
 

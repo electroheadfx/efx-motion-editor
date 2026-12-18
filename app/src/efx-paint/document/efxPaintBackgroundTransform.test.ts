@@ -133,6 +133,7 @@ describe('background transform — persistence rotation (260922-rd4 Task 1 RED)'
         opacity: 0.5,
         transform: { ...transform },
         transformLocked: true,
+        blendMode: 'normal',
       },
     });
     expect(buildEfxPaintDocumentSyncFingerprint(withPhotoTransform({ x: 12, y: -3, scaleX: 1.5, scaleY: 1.5, rotation: 0.25 })))

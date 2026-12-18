@@ -170,7 +170,9 @@ describe('PhysicsPaintCanvasMount persistent boundary contract', () => {
     // mix-blend-mode over the monitor beneath.
     expect(mount).toContain('trackOpacity?: number;');
     expect(mount).toContain('trackBlendMode?: BlendMode');
-    expect(mount).toContain("add: 'plus-lighter',");
+    // 261218-vgz: the CSS blend map lives in the shared blendModeCss module.
+    expect(mount).toContain("import { TRACK_BLEND_TO_CSS_MIX } from '../blendModeCss';");
+    expect(mount).not.toContain('const TRACK_BLEND_TO_CSS_MIX');
     expect(mount).toContain('mixBlendMode: TRACK_BLEND_TO_CSS_MIX[trackBlendMode]');
     // The tint group must stay above the z-0 monitor while non-default (a new
     // stacking context would otherwise paint in tree order, beneath it).

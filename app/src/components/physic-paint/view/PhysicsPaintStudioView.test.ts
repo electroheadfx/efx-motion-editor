@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { signal } from '@preact/signals';
 import { PhysicsPaintStudioView, type PhysicsPaintStudioViewProps } from './PhysicsPaintStudioView';
@@ -218,5 +220,21 @@ describe('PhysicsPaintStudioView picker-open visibility gate (260923-fhn)', () =
 
     const aside = renderView({ railMotionDialogPresent: true, backgroundPickerOpen: true });
     expect(countOfType(aside, PhysicsPaintRailMotionModal)).toBe(0);
+  });
+});
+
+describe('reference ghost blend preview (261218-vgz-01)', () => {
+  const viewSource = readFileSync(fileURLToPath(new URL('./PhysicsPaintStudioView.tsx', import.meta.url)), 'utf8');
+  const ghostSource = readFileSync(fileURLToPath(new URL('./PhysicsPaintReferenceGhostLayer.tsx', import.meta.url)), 'utf8');
+
+  it('applies the shared CSS blend map as mixBlendMode on the reference ghost wrapper', () => {
+    expect(viewSource).toContain("import { TRACK_BLEND_TO_CSS_MIX } from '../blendModeCss';");
+    expect(viewSource).toContain(
+      "mixBlendMode: TRACK_BLEND_TO_CSS_MIX[props.referenceGhost.blendMode ?? 'normal'],",
+    );
+  });
+
+  it('ghost layer accepts the optional blendMode prop without touching the draw deps', () => {
+    expect(ghostSource).toContain('readonly blendMode?: BlendMode;');
   });
 });

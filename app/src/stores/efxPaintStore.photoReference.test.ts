@@ -24,6 +24,7 @@ import {
   setPhotoReferenceTransform,
   setPhotoReferenceTransformLocked,
   setPhotoReferenceVisible,
+  setPhotoReferenceBlendMode,
 } from './efxPaintStore';
 import type { BackgroundEditDescriptor } from './efxPaintStore';
 
@@ -83,6 +84,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     expect(created.opacity).toBe(0.5);
     expect(created.transform).toEqual({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
     expect(created.transformLocked).toBe(true);
+    expect(created.blendMode).toBe('normal');
     expect(created.revision).toBe(0);
     expect(created.sourceFrameRefs).toEqual(['a', 'b']);
     expect(getDocument(layerId)!.documentRevision).toBe(preCreate.documentRevision + 1);
@@ -148,6 +150,67 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
 
     expect(getDocument(layerId)).toBe(docBefore);
     expect(getDocument(layerId)!.documentRevision).toBe(revBefore);
+    expect(efxPaintVersion.value).toBe(versionBefore);
+    expect(dirty).not.toHaveBeenCalled();
+  });
+
+  it('setPhotoReferenceBlendMode writes each valid mode, flipping only blendMode (no undo, no revision bump)', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+    const revBefore = docBefore.documentRevision;
+    const trackRevBefore = docBefore.photoReference!.revision;
+    expect(docBefore.photoReference!.blendMode).toBe('normal');
+
+    for (const mode of ['screen', 'multiply', 'overlay', 'add', 'normal'] as const) {
+      const before = getDocument(layerId)!;
+      const result = setPhotoReferenceBlendMode(layerId, mode);
+      expect(result.ok).toBe(true);
+      expect('descriptor' in result).toBe(false);
+      const after = getDocument(layerId)!;
+      expect(after.photoReference!.blendMode).toBe(mode);
+      // Only blendMode moved — every other track field is untouched.
+      expect({ ...after.photoReference!, blendMode: before.photoReference!.blendMode })
+        .toEqual(before.photoReference!);
+      expect(after.documentRevision).toBe(before.documentRevision);
+      expect(after.photoReference!.revision).toBe(before.photoReference!.revision);
+    }
+    expect(getDocument(layerId)!.documentRevision).toBe(revBefore);
+    expect(getDocument(layerId)!.photoReference!.revision).toBe(trackRevBefore);
+  });
+
+  it('setPhotoReferenceBlendMode rejects an unknown mode and writes nothing', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+
+    expect(setPhotoReferenceBlendMode(layerId, 'difference' as never))
+      .toEqual({ ok: false, reason: 'invalid-blend-mode' });
+    expect(getDocument(layerId)).toBe(docBefore);
+    expect(getDocument(layerId)!.photoReference!.blendMode).toBe('normal');
+  });
+
+  it('setPhotoReferenceBlendMode rejects a missing document or track with the existing reasons', () => {
+    expect(setPhotoReferenceBlendMode('layer-missing', 'screen'))
+      .toEqual({ ok: false, reason: 'no-document' });
+    registerDocument(makeTrackDocument('layer-no-photo'));
+    expect(setPhotoReferenceBlendMode('layer-no-photo', 'screen'))
+      .toEqual({ ok: false, reason: 'no-photo-reference' });
+  });
+
+  it('setPhotoReferenceBlendMode same-value write is a no-op (no notify)', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+    const dirty = vi.fn();
+    _setEfxPaintMarkDirtyCallback(dirty);
+    const versionBefore = efxPaintVersion.value;
+
+    expect(setPhotoReferenceBlendMode(layerId, 'normal').ok).toBe(true);
+    expect(getDocument(layerId)).toBe(docBefore);
     expect(efxPaintVersion.value).toBe(versionBefore);
     expect(dirty).not.toHaveBeenCalled();
   });
