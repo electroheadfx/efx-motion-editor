@@ -1633,6 +1633,15 @@ button.destructive {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
+/* 261218-qrc UAT fix: while the Auto-color dropdown is open the stack paints
+   above the floating dialogs (Photo Reference / Play Script 70, confirm
+   overlays 72) — the stack's stacking context (z-index 10 + transform) would
+   otherwise trap the menu's z-index 80 beneath them. Closed, the stack
+   returns to 10. */
+.physics-paint-canvas-action-stack:has(.physics-paint-auto-color-menu) {
+  z-index: 90;
+}
+
 .physics-paint-auto-color-menu .physics-paint-segmented-row {
   gap: 6px;
 }

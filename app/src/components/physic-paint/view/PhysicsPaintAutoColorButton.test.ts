@@ -314,4 +314,11 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menuRule).toContain('z-index: 80');
     expect(menuRule).toContain('width: 184px');
   });
+
+  it('raises the action stack above the floating dialogs while the menu is open', () => {
+    const stackRise = cssBlock(
+      '.physics-paint-canvas-action-stack:has(.physics-paint-auto-color-menu) {',
+    );
+    expect(stackRise).toContain('z-index: 90');
+  });
 });
