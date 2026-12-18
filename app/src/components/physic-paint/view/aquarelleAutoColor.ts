@@ -1,12 +1,15 @@
 // ============================================================
 //  Quick 261217-lze — Auto-color state.
 //
-//  The toggle + grid size + sample source shared by the palette UI
-//  (`RightPanelColorTab`, both mount points) and the Studio press handler.
-//  Runtime state is module-level signals (efx-preact-reactivity rule 2);
-//  persistence lives in `lib/paintPreferences.ts` (`autoColorEnabled` /
-//  `autoColorGridPx` / `autoColorSource`). Every setter is compare-then-write
-//  (rule 3).
+//  The toggle + grid size + sample source shared by the canvas-toolbar
+//  dropdown (`PhysicsPaintAutoColorButton`, in the canvas action stack) and
+//  the Studio press handler. Runtime state is module-level signals
+//  (efx-preact-reactivity rule 2); persistence lives in
+//  `lib/paintPreferences.ts` (`autoColorEnabled` / `autoColorGridPx` /
+//  `autoColorSource`). Every setter is compare-then-write (rule 3).
+//  Quick 261218-qrc: a manual colour pick deactivates Auto-color
+//  (`deactivateAquarelleAutoColorForManualPick`); the dropdown open state is
+//  a transient signal (never persisted).
 // ============================================================
 
 import { signal } from '@preact/signals';
@@ -56,10 +59,31 @@ export function setAquarelleAutoColorSource(next: AutoColorSource): void {
   aquarelleAutoColorSource.value = normalized;
 }
 
+// quick 261218-qrc: the canvas-toolbar Auto-color dropdown open state — a
+// transient UI signal, never persisted.
+export const aquarelleAutoColorMenuOpen = signal(false);
+
+export function setAquarelleAutoColorMenuOpen(next: boolean): void {
+  if (aquarelleAutoColorMenuOpen.peek() === next) return;
+  aquarelleAutoColorMenuOpen.value = next;
+}
+
+/**
+ * quick 261218-qrc: a manual colour pick (palette, color pad, eyedropper,
+ * FG/BG swap or reset) turns Auto-color OFF so the chosen colour paints.
+ * A no-op while already OFF — no state write, no save.
+ */
+export function deactivateAquarelleAutoColorForManualPick(): void {
+  if (!aquarelleAutoColorEnabled.peek()) return;
+  setAquarelleAutoColorEnabled(false);
+  persistAquarelleAutoColor();
+}
+
 let hydration: Promise<void> | null = null;
 
 /**
- * One-shot preference hydration — a Color-tab remount never re-reads the store.
+ * One-shot preference hydration — called once at Studio boot (main.tsx) before
+ * the first render; a later mount never re-reads the store.
  * A FAILED load is not latched: the next call retries (a transient store error
  * at Studio boot must not leave the persisted toggle dead for the session).
  */

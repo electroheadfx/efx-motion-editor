@@ -110,7 +110,7 @@ import {
   sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
-import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource } from './view/aquarelleAutoColor';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, deactivateAquarelleAutoColorForManualPick } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { createPhotoPickSampler } from './view/aquarellePhotoPick';
 import {
@@ -2801,6 +2801,13 @@ export function PhysicsPaintStudio() {
   const handleActiveColorChanged = useCallback((color: string) => {
     setSettings((current) => (current.color === color ? current : { ...current, color }));
   }, [setSettings]);
+  // quick 261218-qrc: the ONE manual-colour entry point — a manual pick turns
+  // Auto-color OFF (persisted) so the chosen colour paints. Auto-color's own
+  // sampling and the brush-defaults sink keep the raw setter.
+  const handleManualColorChanged = useCallback((color: string) => {
+    deactivateAquarelleAutoColorForManualPick();
+    handleActiveColorChanged(color);
+  }, [handleActiveColorChanged]);
   // quick 261124-tje: a brush bag that names a colour (the Pen's pigment) lands
   // through the SAME compare-then-write colour setter every swatch uses. The
   // effect returns the unregister, so a remount never leaves a stale handler
@@ -2919,11 +2926,11 @@ export function PhysicsPaintStudio() {
       photoSampler,
     });
     if (hex !== null) {
-      handleActiveColorChanged(hex);
+      handleManualColorChanged(hex);
       paintStore.setForeground(hex);
     }
     return true;
-  }, [buildAquarellePickSource, handleActiveColorChanged, isPlaying]);
+  }, [buildAquarellePickSource, handleManualColorChanged, isPlaying]);
   // Quick 261217-lze: Auto-color — sample the visible composite over a 2/4/16
   // CSS-px grid at the press and paint the whole stroke in it. Never consumes
   // the press (returns void); OFF is the first statement so the default path is
@@ -7426,7 +7433,7 @@ export function PhysicsPaintStudio() {
       pasteRotoKey: pasteRotoFrame,
       swapFgBg: () => {
         paintStore.swapFgBg();
-        handleActiveColorChanged(paintStore.foregroundColor.peek());
+        handleManualColorChanged(paintStore.foregroundColor.peek());
       },
       selectAquarelleTool: handleSelectAquarelleTool,
       toggleAquarellePicker: handleToggleAquarellePicker,
@@ -7453,7 +7460,7 @@ export function PhysicsPaintStudio() {
       rebakeAquarelleScript: () => { void handleRebakeScript(); },
       resetFgBg: () => {
         paintStore.resetFgBg();
-        handleActiveColorChanged(paintStore.foregroundColor.peek());
+        handleManualColorChanged(paintStore.foregroundColor.peek());
       },
       deleteRotoKey: rotoPhysicalActions.deleteRotoFrame,
       // 261023-g4p: both modules share ONE consume law (registered port
@@ -7885,12 +7892,12 @@ export function PhysicsPaintStudio() {
   // identity (never .value-cached), so signal-driven updates keep flowing.
   // 261210-p1l: the hook's stable cursor-free Motion boundaries gate rides
   // the memo by identity; the rail leaf reads .value — this body never does.
-  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleActiveColorChanged, handleToggleMotionBoundaries], () => ({
+  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleManualColorChanged, handleToggleMotionBoundaries], () => ({
     selectAvailable: watercolorMoveAvailable,
     motionBoundariesAvailable: rotoTimelineActions.motionBoundariesAvailable,
     disabled: staticControlsLocked,
     onClearFrame: clearActiveSource,
-    onActiveColorChanged: handleActiveColorChanged,
+    onActiveColorChanged: handleManualColorChanged,
     onToggleMotionBoundaries: handleToggleMotionBoundaries,
   }));
   // 38-11: the right panel props assemble behind the identity memo — the
@@ -8150,7 +8157,7 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleActiveColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
@@ -8220,7 +8227,7 @@ export function PhysicsPaintStudio() {
     onSolidTuningChange: handleDocumentSolidTuningChange,
     onSolidTuningCommit: handleDocumentSolidTuningCommit,
     onColorChange: (color: string) => {
-      handleActiveColorChanged(color);
+      handleManualColorChanged(color);
       paintStore.setForeground(color);
     },
     onColorCommit: handleRightPanelColorCommit,
