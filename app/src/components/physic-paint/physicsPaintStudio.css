@@ -7116,23 +7116,35 @@ button.destructive {
   position: fixed;
   inset: 0;
   z-index: 70;
+  display: grid;
+  place-items: center;
   pointer-events: none;
   color: #eceff2;
   font-family: Inter, system-ui, sans-serif;
   font-size: 13px;
 }
 
-.physics-paint-photo-reference-surface {
-  /* quick 261218-vgz UAT: anchored at the dialog layer's top-left and moved by
-     translate() — an absolute seat, so the card's top edge stays put and an
-     accordion opening grows the card DOWNWARD. */
+/* quick 261218-vgz UAT: the Photo Reference card is seated ABSOLUTELY at the
+   dialog layer's top-left and moved by translate(), so an accordion opening
+   grows the card DOWNWARD while its top edge stays pinned. The audio modal
+   shares the dialog/surface classes and keeps the grid centred seat. */
+.physics-paint-photo-reference-dialog:not(.physics-paint-audio-dialog) {
+  display: block;
+}
+
+.physics-paint-photo-reference-dialog:not(.physics-paint-audio-dialog) .physics-paint-photo-reference-surface {
   position: absolute;
   left: 0;
   top: 0;
+  width: 300px;
+}
+
+.physics-paint-photo-reference-surface {
+  position: relative;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 300px;
+  width: 252px;
   max-width: 92%;
   max-height: 90%;
   /* 50-UAT round 3: liquid-glass surface (the toolbox popover treatment) — a
@@ -7653,6 +7665,12 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   gap: 8px;
 }
 
+/* quick 261218-vgz UAT: the Toggle row fits the widened 300px card without
+   clipping (the audio modal's shared toggle keeps its 12px padding). */
+.physics-paint-photo-reference-toggles .physics-paint-photo-reference-toggle {
+  padding: 0 10px;
+}
+
 .physics-paint-photo-reference-toggle {
   flex: 1 1 0;
   min-width: 0;
@@ -7661,7 +7679,7 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid #3d5fb0;
   border-radius: 8px;
   background: #1d2e4e;
