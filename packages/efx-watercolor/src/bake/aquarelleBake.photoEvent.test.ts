@@ -118,6 +118,7 @@ function makePhoto(overrides: Partial<Parameters<typeof createPhotoEvent>[0]> = 
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     opacity: 1,
     projectWidth: 8,
+    blendMode: 'normal',
     ...overrides,
   })
 }

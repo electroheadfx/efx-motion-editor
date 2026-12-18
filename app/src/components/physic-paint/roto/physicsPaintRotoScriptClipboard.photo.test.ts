@@ -100,6 +100,7 @@ function photoEvent(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarell
     transform: { x: 1, y: 2, scaleX: 1, scaleY: 1, rotation: 0 },
     opacity: 0.5,
     projectWidth: 100,
+    blendMode: 'normal',
     ...overrides,
   });
 }
@@ -112,6 +113,7 @@ function photoInput(overrides: Partial<AquarellePhotoPlacementInput> = {}): Aqua
     transform: { x: 5, y: -3, scaleX: 1, scaleY: 1, rotation: 0 },
     opacity: 0.8,
     projectWidth: 200,
+    blendMode: 'normal',
     ...overrides,
   };
 }

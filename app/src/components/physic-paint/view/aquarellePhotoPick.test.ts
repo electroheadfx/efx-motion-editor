@@ -114,6 +114,7 @@ function photoEvent(overrides: {
     transform: overrides.transform ?? IDENTITY,
     opacity: overrides.opacity ?? 1,
     projectWidth: 100,
+    blendMode: 'normal',
   } as AquarellePhotoEvent;
 }
 

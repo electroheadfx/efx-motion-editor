@@ -2821,6 +2821,7 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('scaleY: referenceTrack.transform.scaleY,');
     expect(referencePaintHandler).toContain('rotation: referenceTrack.transform.rotation,');
     expect(referencePaintHandler).toContain('opacity: referenceTrack.opacity,');
+    expect(referencePaintHandler).toContain('blendMode: referenceTrack.blendMode,');
     expect(referencePaintHandler).toContain('projectWidth: projectCanvasWidth,');
     // The stillValid closure re-validates the live key cell and the canonical
     // content revision across the awaits.

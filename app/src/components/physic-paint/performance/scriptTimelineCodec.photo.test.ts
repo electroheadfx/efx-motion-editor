@@ -1,13 +1,16 @@
 // ============================================================
-//  scriptTimelineCodec.photo.test.ts — quick 261217-s2u.
+//  scriptTimelineCodec.photo.test.ts — quick 261217-s2u, 261218-vgz.
 //
-//  AQTL v8 adds the photo placement event kind: u8 tag 3
+//  AQTL v9 carries the photo placement event kind: u8 tag 3
 //  (1 = stroke, 2 = dry, 3 = photo) with the photo body:
 //  u32 tick, f64 recordedOrder, u32 photoId, u32 playFrame,
 //  u16-length UTF-8 keyId, u16-length UTF-8 sourceRef, f64 x,
 //  f64 y, f64 scaleX, f64 scaleY, f64 rotation, f64 opacity,
-//  f64 projectWidth. v7 buffers (no photo kind) stay readable;
-//  every malformed photo field fails closed with a typed code.
+//  f64 projectWidth, u8 blend code (0 normal, 1 screen, 2 multiply,
+//  3 overlay, 4 add; quick 261218-vgz). v8 photo buffers (no blend
+//  byte) decode as blendMode normal; v7 buffers (no photo kind) stay
+//  readable; every malformed photo field fails closed with a typed
+//  code.
 // ============================================================
 
 import { describe, expect, it } from 'vitest';
@@ -66,6 +69,7 @@ function photoEvent(overrides: Partial<AquarellePhotoEvent> = {}): AquarellePhot
     transform: { x: 1.25, y: -2.5, scaleX: 1.5, scaleY: 0.75, rotation: 33 },
     opacity: 0.5,
     projectWidth: 1920,
+    blendMode: 'normal',
     ...overrides,
   });
 }
@@ -85,13 +89,14 @@ function expectedCode(run: () => unknown): ScriptTimelineCodecErrorCode | 'no-th
 //   24 kind | 25 tick | 29 recordedOrder | 37 photoId | 41 playFrame
 //   | 45 keyId len | 47 keyId | 48 sourceRef len | 50 sourceRef
 //   | 51 x | 59 y | 67 scaleX | 75 scaleY | 83 rotation | 91 opacity
-//   | 99 projectWidth (ends at 107)
+//   | 99 projectWidth | 107 blend code (ends at 108)
 const PHOTO_KIND_OFFSET = 24;
 const PHOTO_TRANSFORM_X_OFFSET = 51;
 const PHOTO_SCALE_X_OFFSET = 67;
 const PHOTO_OPACITY_OFFSET = 91;
 const PHOTO_PROJECT_WIDTH_OFFSET = 99;
-const ONE_PHOTO_BYTE_LENGTH = 107;
+const PHOTO_BLEND_OFFSET = 107;
+const ONE_PHOTO_BYTE_LENGTH = 108;
 
 function encodeOnePhoto(): Uint8Array {
   return encodeScriptTimelineBinary([photoEvent()]);
@@ -103,25 +108,26 @@ function corruptPhoto(mutate: (bytes: Uint8Array, view: DataView) => void): Uint
   return bytes;
 }
 
-describe('AQTL v8 photo event kind', () => {
-  it('encodes at header version 8 and round-trips [stroke, photo, dry] in order', () => {
+describe('AQTL v9 photo event kind', () => {
+  it('encodes at header version 9 and round-trips [stroke, photo, dry] in order', () => {
     const stroke = minimalStroke();
     const photo = photoEvent();
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const bytes = encodeScriptTimelineBinary([stroke, photo, dry]);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    expect(view.getUint16(4, true)).toBe(8);
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(8);
+    expect(view.getUint16(4, true)).toBe(9);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(9);
 
     const decoded = decodeScriptTimelineBinary(bytes);
     expect(decoded).toEqual([stroke, photo, dry]);
     expect((decoded[1] as AquarellePhotoEvent).transform).not.toBe(photo.transform);
   });
 
-  it('pins the one-photo fixture layout', () => {
+  it('pins the one-photo fixture layout including the trailing blend code', () => {
     const bytes = encodeOnePhoto();
     expect(bytes.byteLength).toBe(ONE_PHOTO_BYTE_LENGTH);
     expect(bytes[PHOTO_KIND_OFFSET]).toBe(3);
+    expect(bytes[PHOTO_BLEND_OFFSET]).toBe(0);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     expect(view.getFloat64(PHOTO_TRANSFORM_X_OFFSET, true)).toBe(1.25);
     expect(view.getFloat64(PHOTO_SCALE_X_OFFSET, true)).toBe(1.5);
@@ -129,17 +135,51 @@ describe('AQTL v8 photo event kind', () => {
     expect(view.getFloat64(PHOTO_PROJECT_WIDTH_OFFSET, true)).toBe(1920);
   });
 
-  it('keeps reading a v7 buffer (no photo kind) and a v8 buffer', () => {
+  it('round-trips each of the five blend modes through the trailing blend byte', () => {
+    const cases = [
+      [0, 'normal'],
+      [1, 'screen'],
+      [2, 'multiply'],
+      [3, 'overlay'],
+      [4, 'add'],
+    ] as const;
+    for (const [code, blendMode] of cases) {
+      const photo = photoEvent({ blendMode });
+      const bytes = encodeScriptTimelineBinary([photo]);
+      expect(bytes[PHOTO_BLEND_OFFSET], blendMode).toBe(code);
+      expect(decodeScriptTimelineBinary(bytes)).toEqual([photo]);
+    }
+  });
+
+  it('keeps reading a v7 and a v8 buffer (no blend byte on stroke/dry)', () => {
     const stroke = minimalStroke();
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const encoded = encodeScriptTimelineBinary([stroke, dry]);
-    const v8View = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-    expect(v8View.getUint16(4, true)).toBe(8);
+    const v9View = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
+    expect(v9View.getUint16(4, true)).toBe(9);
     expect(decodeScriptTimelineBinary(encoded)).toEqual([stroke, dry]);
 
-    const v7 = encoded.slice();
-    new DataView(v7.buffer, v7.byteOffset, v7.byteLength).setUint16(4, 7, true);
-    expect(decodeScriptTimelineBinary(v7)).toEqual([stroke, dry]);
+    for (const version of [7, 8]) {
+      const older = encoded.slice();
+      new DataView(older.buffer, older.byteOffset, older.byteLength).setUint16(4, version, true);
+      expect(decodeScriptTimelineBinary(older)).toEqual([stroke, dry]);
+    }
+  });
+
+  it('reads a genuine v8 photo buffer (trimmed blend byte) as blendMode normal', () => {
+    const full = encodeOnePhoto();
+    const v8 = full.slice(0, full.length - 1);
+    const view = new DataView(v8.buffer, v8.byteOffset, v8.byteLength);
+    view.setUint32(16, v8.byteLength - 24, true);
+    view.setUint16(4, 8, true);
+    expect(decodeScriptTimelineBinary(v8)).toEqual([photoEvent()]);
+  });
+
+  it('fails invalid-value on an unknown blend code in a v9 photo body', () => {
+    const bytes = corruptPhoto((raw) => {
+      raw[PHOTO_BLEND_OFFSET] = 9;
+    });
+    expect(expectedCode(() => decodeScriptTimelineBinary(bytes))).toBe('invalid-value');
   });
 
   it('fails invalid-tag on an unknown event kind byte (9)', () => {
@@ -204,6 +244,8 @@ describe('AQTL v8 photo event kind', () => {
     expect(expectedCode(() => encodeScriptTimelineBinary([badScale]))).toBe('invalid-value');
     const badWidth = { ...photoEvent(), projectWidth: 0 } as AquarellePhotoEvent;
     expect(expectedCode(() => encodeScriptTimelineBinary([badWidth]))).toBe('invalid-value');
+    const badBlend = { ...photoEvent(), blendMode: 'difference' } as unknown as AquarellePhotoEvent;
+    expect(expectedCode(() => encodeScriptTimelineBinary([badBlend]))).toBe('invalid-value');
   });
 });
 
@@ -242,6 +284,24 @@ describe('script timeline JSON baseline — photo event', () => {
     expect(
       expectedCode(() =>
         decodeScriptTimelineJson(new TextEncoder().encode(JSON.stringify([badKey]))),
+      ),
+    ).toBe('json-invalid');
+  });
+
+  it('fails json-invalid on a photo with a missing or invalid blendMode (no JSON default)', () => {
+    const base = photoEvent() as unknown as Record<string, unknown>;
+    const missing = { ...base };
+    delete missing.blendMode;
+    expect(
+      expectedCode(() =>
+        decodeScriptTimelineJson(new TextEncoder().encode(JSON.stringify([missing]))),
+      ),
+    ).toBe('json-invalid');
+
+    const invalid = { ...photoEvent(), blendMode: 'difference' };
+    expect(
+      expectedCode(() =>
+        decodeScriptTimelineJson(new TextEncoder().encode(JSON.stringify([invalid]))),
       ),
     ).toBe('json-invalid');
   });

@@ -59,6 +59,7 @@ function photoInput(
     transform: { x: 5, y: -3, scaleX: 1, scaleY: 1, rotation: 0 },
     opacity: 0.8,
     projectWidth: 200,
+    blendMode: 'normal',
     ...overrides,
   };
 }
@@ -79,6 +80,7 @@ function restoredPhoto(overrides: {
     transform: { x: 1, y: 2, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
     opacity: 0.5,
     projectWidth: 1920,
+    blendMode: 'normal',
   });
 }
 
@@ -123,6 +125,7 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
       transform: { x: 1, y: 2, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
       opacity: 0.5,
       projectWidth: 1920,
+      blendMode: 'overlay',
     });
     const droppedPhoto = createPhotoEvent({
       tick: 11,
@@ -134,6 +137,7 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
       transform: { x: 3, y: 4, scaleX: 1, scaleY: 1, rotation: 0 },
       opacity: 0.6,
       projectWidth: 1920,
+      blendMode: 'normal',
     });
     restoreAquarelleRecordTimeline([movedPhoto, droppedPhoto]);
 
@@ -155,6 +159,7 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
     expect(moved[0]!.tick).toBe(10);
     expect(moved[0]!.recordedOrder).toBe(100);
     expect(moved[0]!.sourceRef).toBe('ref-moved');
+    expect(moved[0]!.blendMode).toBe('overlay');
     expect(moved[0]!.transform).toEqual(movedPhoto.transform);
     expect(moved[0]!.transform).not.toBe(movedPhoto.transform);
 
@@ -176,6 +181,7 @@ describe('quick 261217-s2u reopen simulation', () => {
         transform: { x: 7, y: -2, scaleX: 2, scaleY: 1.25, rotation: 15 },
         opacity: 0.42,
         projectWidth: 1600,
+        blendMode: 'multiply',
       }),
     );
     const saved = getAquarelleEventsForFrame(frame);
@@ -201,6 +207,7 @@ describe('quick 261217-s2u reopen simulation', () => {
     });
     expect(reopened[0]!.opacity).toBe(0.42);
     expect(reopened[0]!.projectWidth).toBe(1600);
+    expect(reopened[0]!.blendMode).toBe('multiply');
     expect(reopened[0]!.keyId).toBe('key-a');
     expect(getRecordedAquarelleStroke(900)).toBeDefined();
     expect(getAquarelleEventsForFrame(frame)).toHaveLength(2);

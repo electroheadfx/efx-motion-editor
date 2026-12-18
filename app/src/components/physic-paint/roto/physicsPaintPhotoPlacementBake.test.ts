@@ -20,8 +20,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { createPhotoEvent } from '@efxlab/efx-watercolor/payload';
-import { composeStampPixels } from './physicsPaintReferenceStamp';
+import { composeStampPixels, keyPixelsToTransmittance } from './physicsPaintReferenceStamp';
 import {
+  blendChannel,
   combinePhotoByCoveragePixels,
   combinePhotoUnderSheetPixels,
   createAquarellePhotoCompositor,
@@ -134,8 +135,28 @@ function makePlacement(overrides: Partial<Parameters<typeof createPhotoEvent>[0]
     transform: { x: 5, y: -3, scaleX: 1, scaleY: 1, rotation: 0 },
     opacity: 1,
     projectWidth: 200,
+    blendMode: 'normal',
     ...overrides,
   });
+}
+
+function patternBytes(byteLength: number): Uint8Array {
+  const bytes = new Uint8Array(byteLength);
+  for (let i = 0; i < byteLength; i += 1) bytes[i] = (i * 7 + 3) & 0xff;
+  return bytes;
+}
+
+function presenceFrom(stampPx: Uint8Array, opacity: number): Uint8Array {
+  const clamped = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 0;
+  const presence = new Uint8Array(stampPx.length);
+  for (let i = 0; i < stampPx.length; i += 4) {
+    const byte = Math.min(255, Math.max(0, Math.round(stampPx[i + 3] * clamped)));
+    presence[i] = byte;
+    presence[i + 1] = byte;
+    presence[i + 2] = byte;
+    presence[i + 3] = byte;
+  }
+  return presence;
 }
 
 describe('combinePhotoUnderSheetPixels', () => {
@@ -397,6 +418,119 @@ describe('createAquarellePhotoCompositor', () => {
       expect(Math.abs(data[i]! - stamp[i]!)).toBeLessThanOrEqual(1);
     }
   });
+
+  it('takes the unchanged single-stamp path when every resolved placement is normal', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(
+      frame,
+      [makePlacement({ photoId: 1, opacity: 1 }), makePlacement({ photoId: 2, opacity: 0.5 })],
+      0,
+      100,
+      50,
+    );
+    expect(result).not.toBe(frame);
+    // main + targetA + prefilterA (cached) + targetB
+    expect(created).toHaveLength(4);
+    const main = created[0]!;
+    const stampPx = patternBytes(100 * 50 * 4);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const first = composeStampPixels(white, stampPx, 100, 50, 1);
+    const second = composeStampPixels(first, stampPx, 100, 50, 0.5);
+    expect(Array.from(main.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(second));
+  });
+
+  it('applies a single non-normal fallback placement through the presence-masked blend law', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const placement = makePlacement({ blendMode: 'multiply', opacity: 0.5 });
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(frame, [placement], 0, 100, 50);
+    expect(result).not.toBe(frame);
+    const [main, target] = created;
+    const stampPx = patternBytes(100 * 50 * 4);
+    expect(Array.from(target!.__ctx.readback)).toEqual(Array.from(stampPx));
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const stampT = composeStampPixels(white, stampPx, 100, 50, 0.5);
+    const presence = presenceFrom(stampPx, 0.5);
+    const expected = combinePhotoUnderSheetPixels(white, stampT, 100, 50, 'multiply', presence);
+    const data = Array.from(main!.__ctx.putImageDataCalls[0]!.data);
+    expect(data).toEqual(Array.from(expected));
+    // The presence-masked multiply over white differs from the plain stamp.
+    expect(data).not.toEqual(Array.from(combinePhotoUnderSheetPixels(white, stampT, 100, 50)));
+  });
+
+  it('screen, overlay and add over a white backdrop emit white', async () => {
+    for (const blendMode of ['screen', 'overlay', 'add'] as const) {
+      stubDocument({ whiteFirst: true });
+      sourceImage = { width: 40, height: 30 };
+      const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+      const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+      const result = await compositor(frame, [makePlacement({ blendMode, opacity: 1 })], 0, 100, 50);
+      expect(result, blendMode).not.toBe(frame);
+      const main = created[0]!;
+      const data = main.__ctx.putImageDataCalls[0]!.data;
+      expect(Array.from(data.slice(0, 20)), blendMode).toEqual(new Array(20).fill(255));
+      expect(Array.from(data.slice(-20)), blendMode).toEqual(new Array(20).fill(255));
+    }
+  });
+
+  it('applies non-normal placements in timeline order onto the running result', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const placementA = makePlacement({ photoId: 1, opacity: 1, blendMode: 'normal' });
+    const placementB = makePlacement({ photoId: 2, opacity: 1, blendMode: 'overlay' });
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    await compositor(frame, [placementA, placementB], 0, 100, 50);
+    // main + targetA + prefilterA + targetB
+    expect(created).toHaveLength(4);
+    const [main, targetA, , targetB] = created;
+    const stampPx = patternBytes(100 * 50 * 4);
+    expect(Array.from(targetA!.__ctx.readback)).toEqual(Array.from(stampPx));
+    expect(Array.from(targetB!.__ctx.readback)).toEqual(Array.from(stampPx));
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const stampA = composeStampPixels(white, stampPx, 100, 50, 1);
+    const afterA = combinePhotoUnderSheetPixels(white, stampA, 100, 50, 'normal', presenceFrom(stampPx, 1));
+    const stampB = composeStampPixels(white, stampPx, 100, 50, 1);
+    const expected = combinePhotoUnderSheetPixels(afterA, stampB, 100, 50, 'overlay', presenceFrom(stampPx, 1));
+    expect(Array.from(main!.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(expected));
+  });
+
+  it('hands the presence mask and blend mode to the coverage combine', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const coverage = new FakeCanvas();
+    coverage.width = 100;
+    coverage.height = 50;
+    const coverBytes = new Uint8ClampedArray(100 * 50 * 4);
+    for (let i = 0; i < coverBytes.length; i += 4) {
+      coverBytes[i] = 128;
+      coverBytes[i + 3] = 255;
+    }
+    coverage.__ctx.readback = coverBytes;
+    const placement = makePlacement({ blendMode: 'overlay', opacity: 1 });
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    await compositor(frame, [placement], 0, 100, 50, coverage as unknown as CanvasImageSource);
+    const main = created[0]!;
+    const stampPx = patternBytes(100 * 50 * 4);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const stampT = composeStampPixels(white, stampPx, 100, 50, 1);
+    const expected = combinePhotoByCoveragePixels(
+      white,
+      stampT,
+      coverBytes,
+      100,
+      50,
+      'overlay',
+      presenceFrom(stampPx, 1),
+    );
+    expect(Array.from(main.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(expected));
+  });
 });
 
 describe('combinePhotoByCoveragePixels (the engine dab law over the photo)', () => {
@@ -445,6 +579,258 @@ describe('combinePhotoByCoveragePixels (the engine dab law over the photo)', () 
     expect(() => combinePhotoByCoveragePixels(new Uint8Array(12), new Uint8Array(16), cover, 2, 2)).toThrow(RangeError);
     expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(12), cover, 2, 2)).toThrow(RangeError);
     expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), new Uint8Array(12), 2, 2)).toThrow(RangeError);
+  });
+});
+
+describe('blendChannel', () => {
+  it('normal returns the source', () => {
+    expect(blendChannel('normal', 10, 200)).toBe(200);
+    expect(blendChannel('normal', 255, 0)).toBe(0);
+  });
+
+  it('multiply is round(dst * src / 255) — on a white backdrop it equals src', () => {
+    expect(blendChannel('multiply', 150, 100)).toBe(59);
+    expect(blendChannel('multiply', 255, 200)).toBe(200);
+    expect(blendChannel('multiply', 0, 200)).toBe(0);
+  });
+
+  it('screen is the inverse multiply — on a white backdrop it is 255', () => {
+    expect(blendChannel('screen', 100, 100)).toBe(161);
+    expect(blendChannel('screen', 255, 40)).toBe(255);
+    expect(blendChannel('screen', 0, 0)).toBe(0);
+  });
+
+  it('overlay switches at the 127.5 dst boundary — on a white backdrop it is 255', () => {
+    expect(blendChannel('overlay', 100, 200)).toBe(157);
+    expect(blendChannel('overlay', 200, 100)).toBe(188);
+    expect(blendChannel('overlay', 255, 100)).toBe(255);
+    expect(blendChannel('overlay', 128, 128)).toBe(128);
+  });
+
+  it('add clamps at 255 — on a white backdrop it is 255', () => {
+    expect(blendChannel('add', 100, 50)).toBe(150);
+    expect(blendChannel('add', 200, 100)).toBe(255);
+    expect(blendChannel('add', 255, 0)).toBe(255);
+  });
+});
+
+describe('combinePhotoUnderSheetPixels blend law (fallback combine)', () => {
+  const sheet = new Uint8Array([200, 100, 50, 255]);
+  const stamp = new Uint8Array([0, 0, 255, 255]);
+
+  it('normal mode with a non-null presence runs the exact base loop', () => {
+    const base = combinePhotoUnderSheetPixels(sheet, stamp, 1, 1);
+    expect(Array.from(base)).toEqual([150, 50, 50, 255]);
+    const withPresence = combinePhotoUnderSheetPixels(
+      sheet,
+      stamp,
+      1,
+      1,
+      'normal',
+      new Uint8Array([255, 255, 255, 255]),
+    );
+    expect(Array.from(withPresence)).toEqual(Array.from(base));
+  });
+
+  it('another mode with presence 0 leaves the sheet byte-identical', () => {
+    const out = combinePhotoUnderSheetPixels(
+      sheet,
+      stamp,
+      1,
+      1,
+      'screen',
+      new Uint8Array(4),
+    );
+    expect(Array.from(out)).toEqual(Array.from(sheet));
+  });
+
+  it('multiply with a white stamp leaves the sheet unchanged', () => {
+    const out = combinePhotoUnderSheetPixels(
+      sheet,
+      new Uint8Array([255, 255, 255, 255]),
+      1,
+      1,
+      'multiply',
+      new Uint8Array([255, 255, 255, 255]),
+    );
+    expect(Array.from(out)).toEqual(Array.from(sheet));
+  });
+
+  it('multiply on a white backdrop equals the stamp', () => {
+    const out = combinePhotoUnderSheetPixels(
+      new Uint8Array([255, 255, 255, 255]),
+      stamp,
+      1,
+      1,
+      'multiply',
+      new Uint8Array([255, 255, 255, 255]),
+    );
+    expect(Array.from(out)).toEqual([0, 0, 255, 255]);
+  });
+
+  it('partial presence interpolates byte-wise and keeps alpha 255', () => {
+    const multiply = combinePhotoUnderSheetPixels(
+      sheet,
+      stamp,
+      1,
+      1,
+      'multiply',
+      new Uint8Array([128, 128, 128, 128]),
+    );
+    expect(Array.from(multiply)).toEqual([100, 50, 50, 255]);
+
+    const screen = combinePhotoUnderSheetPixels(
+      sheet,
+      new Uint8Array([100, 100, 100, 255]),
+      1,
+      1,
+      'screen',
+      new Uint8Array([128, 128, 128, 128]),
+    );
+    expect(Array.from(screen)).toEqual([211, 131, 90, 255]);
+  });
+
+  it('throws RangeError on a presence length mismatch', () => {
+    expect(() =>
+      combinePhotoUnderSheetPixels(
+        new Uint8Array(16),
+        new Uint8Array(16),
+        2,
+        2,
+        'multiply',
+        new Uint8Array(3),
+      ),
+    ).toThrow(RangeError);
+  });
+});
+
+describe('combinePhotoByCoveragePixels blend law', () => {
+  const sheet = new Uint8Array([92, 73, 65, 255]);
+  const stamp = new Uint8Array([230, 220, 210, 255]);
+  const cover128 = new Uint8Array([128, 0, 0, 255]);
+  const fullPresence = new Uint8Array([255, 255, 255, 255]);
+  const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const toSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  const lutEncode = (linear: number) => {
+    const index = Math.min(4095, Math.max(0, Math.round(linear * 4095)));
+    return Math.max(0, Math.min(255, Math.round(toSrgb(index / 4095) * 255)));
+  };
+  const coverageExpected = (
+    mode: AquarellePhotoEvent['blendMode'],
+    presence: number,
+  ): number[] => {
+    const w = (presence / 255) * (1 - 128 / 255);
+    return [0, 1, 2].map((k) => {
+      const blended = blendChannel(mode, sheet[k]!, stamp[k]!);
+      const linear =
+        Math.pow(toLinear(blended / 255), w) * Math.pow(toLinear(sheet[k]! / 255), 1 - w);
+      return lutEncode(linear);
+    });
+  };
+
+  it('normal mode with a non-null presence runs the exact base loop', () => {
+    const base = combinePhotoByCoveragePixels(sheet, stamp, cover128, 1, 1);
+    expect(Array.from(base)).toEqual([87, 67, 58, 255]);
+    const withPresence = combinePhotoByCoveragePixels(
+      sheet,
+      stamp,
+      cover128,
+      1,
+      1,
+      'normal',
+      fullPresence,
+    );
+    expect(Array.from(withPresence)).toEqual(Array.from(base));
+  });
+
+  it('multiply with a white stamp leaves the sheet unchanged', () => {
+    const out = combinePhotoByCoveragePixels(
+      sheet,
+      new Uint8Array([255, 255, 255, 255]),
+      cover128,
+      1,
+      1,
+      'multiply',
+      fullPresence,
+    );
+    expect(Array.from(out)).toEqual([92, 73, 65, 255]);
+  });
+
+  it('cover 255 lets the sheet win for every mode', () => {
+    const cover255 = new Uint8Array([255, 0, 0, 255]);
+    const base = combinePhotoByCoveragePixels(sheet, stamp, cover255, 1, 1);
+    expect(Array.from(base)).toEqual([92, 73, 65, 255]);
+    for (const mode of ['screen', 'multiply', 'overlay', 'add'] as const) {
+      const out = combinePhotoByCoveragePixels(
+        sheet,
+        stamp,
+        cover255,
+        1,
+        1,
+        mode,
+        fullPresence,
+      );
+      expect(Array.from(out), mode).toEqual(Array.from(base));
+    }
+  });
+
+  it('presence 0 equals the cover-255 base (the sheet wins)', () => {
+    const base = combinePhotoByCoveragePixels(
+      sheet,
+      stamp,
+      new Uint8Array([255, 0, 0, 255]),
+      1,
+      1,
+    );
+    for (const mode of ['screen', 'multiply', 'overlay', 'add'] as const) {
+      const out = combinePhotoByCoveragePixels(
+        sheet,
+        stamp,
+        cover128,
+        1,
+        1,
+        mode,
+        new Uint8Array(4),
+      );
+      expect(Array.from(out), mode).toEqual(Array.from(base));
+    }
+  });
+
+  it('partial presence blends through linear light over the coverage weight', () => {
+    const cases = [
+      ['screen', 200, [135, 116, 107]],
+      ['overlay', 160, [111, 87, 76]],
+      ['multiply', 128, [90, 70, 62]],
+      ['add', 96, [112, 93, 85]],
+    ] as const;
+    for (const [mode, presence, expected] of cases) {
+      const out = combinePhotoByCoveragePixels(
+        sheet,
+        stamp,
+        cover128,
+        1,
+        1,
+        mode,
+        new Uint8Array([presence, presence, presence, presence]),
+      );
+      expect(Array.from(out.slice(0, 3)), mode).toEqual(coverageExpected(mode, presence));
+      expect(Array.from(out.slice(0, 3)), mode).toEqual(expected);
+      expect(out[3], mode).toBe(255);
+    }
+  });
+
+  it('throws RangeError on a presence length mismatch', () => {
+    expect(() =>
+      combinePhotoByCoveragePixels(
+        new Uint8Array(16),
+        new Uint8Array(16),
+        new Uint8Array(16),
+        2,
+        2,
+        'screen',
+        new Uint8Array(3),
+      ),
+    ).toThrow(RangeError);
   });
 });
 

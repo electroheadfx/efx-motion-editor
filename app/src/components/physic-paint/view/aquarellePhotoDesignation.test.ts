@@ -35,6 +35,7 @@ function photoInput(overrides: Partial<AquarellePhotoPlacementInput> = {}): Aqua
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     opacity: 1,
     projectWidth: 100,
+    blendMode: 'normal',
     ...overrides,
   };
 }

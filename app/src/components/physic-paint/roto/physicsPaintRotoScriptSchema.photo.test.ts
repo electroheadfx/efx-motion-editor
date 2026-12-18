@@ -72,6 +72,7 @@ function photoEvent(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarell
     transform: { x: 1, y: 2, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
     opacity: 0.8,
     projectWidth: 1920,
+    blendMode: 'normal',
     ...overrides,
   });
 }
@@ -152,6 +153,7 @@ describe('quick 261217-s2u photo placement persists as a zero-point photo marker
       transform: { x: 1, y: 2, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
       opacity: 0.8,
       projectWidth: 1920,
+      blendMode: 'normal',
     });
     // The transform is copied, never aliased to the runtime event.
     expect((engine.transform as Record<string, unknown>)).not.toBe(photo.transform);
@@ -177,6 +179,21 @@ describe('quick 261217-s2u photo placement persists as a zero-point photo marker
     const persistedTransform = photoEngineOf(document).transform as Record<string, number>;
     persistedTransform.x = 999;
     expect(rebuiltPhoto.transform.x).toBe(1);
+  });
+
+  it('quantizes the photo blend mode through serialize and rebuild for all five modes', () => {
+    const modes = ['normal', 'screen', 'multiply', 'overlay', 'add'] as const;
+    for (const blendMode of modes) {
+      const photo = photoEvent({ blendMode });
+      expect(photo.blendMode, blendMode).toBe(blendMode);
+      const document = serializedDocument([photo]);
+      expect(photoEngineOf(document, 0).blendMode, blendMode).toBe(blendMode);
+      const rebuilt = persistedRotoScriptToRuntime(document);
+      const rebuiltPhoto = (rebuilt.aquarelleEvents ?? [])[0] as AquarellePhotoEvent;
+      expect(rebuiltPhoto.blendMode, blendMode).toBe(blendMode);
+      expect(rebuiltPhoto, blendMode).toEqual(photo);
+      expect(rebuiltPhoto.transform, blendMode).not.toBe(photo.transform);
+    }
   });
 });
 
@@ -225,6 +242,16 @@ describe('quick 261217-s2u isEnginePayloadAquarellePhoto', () => {
     const noTransform = clonedPhotoEngine(document);
     delete noTransform.transform;
     expect(isEnginePayloadAquarellePhoto(noTransform)).toBe(false);
+
+    // blendMode is required and fail-closed: missing or unknown refuses the marker.
+    expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), blendMode: 'difference' })).toBe(false);
+    expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), blendMode: undefined })).toBe(false);
+    const noBlend = clonedPhotoEngine(document);
+    delete noBlend.blendMode;
+    expect(isEnginePayloadAquarellePhoto(noBlend)).toBe(false);
+    for (const blendMode of ['normal', 'screen', 'multiply', 'overlay', 'add'] as const) {
+      expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), blendMode }), blendMode).toBe(true);
+    }
 
     // Stroke-family keys are refused on the photo marker.
     expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), brushId: 'wc/round-medium' })).toBe(false);
