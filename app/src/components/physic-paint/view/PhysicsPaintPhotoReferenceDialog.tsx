@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Camera, ChevronDown, Eye, EyeOff, Image, ImageUp, Lock, LockOpen, Stamp, Trash2, X } from 'lucide-preact';
+import { SliderStepper } from '../../shared/SliderStepper';
 import {
   usePhysicsPaintPhotoReferenceController,
   PHOTO_REFERENCE_EMPTY_SOURCE,
@@ -51,8 +52,11 @@ import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
 let rememberedOffset: { x: number; y: number } | null = null;
 
 /** First-open seat: right inside the canvas region, vertically centred, clear
- *  of the action stack so the camera icon stays clickable. Returns null when
- *  the canvas region cannot be measured (the card stays centre-seated). */
+ *  of the action stack so the camera icon stays clickable. Returns ABSOLUTE
+ *  viewport coordinates (the card is anchored at the dialog layer's 0,0 and
+ *  translated from there), so a height change — an accordion opening — grows
+ *  the card downward and its top edge never moves. Returns null when the
+ *  canvas region cannot be measured (the card stays at its origin). */
 function rightCanvasSeatOffset(surface: HTMLElement): { x: number; y: number } | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.querySelector('.physics-paint-canvas-region');
@@ -64,8 +68,8 @@ function rightCanvasSeatOffset(surface: HTMLElement): { x: number; y: number } |
   const stackRect = stack ? stack.getBoundingClientRect() : null;
   const rightEdge = stackRect && stackRect.width > 0 ? stackRect.left - 8 : canvasRect.right - 16;
   return {
-    x: rightEdge - surfaceRect.width - surfaceRect.left,
-    y: canvasRect.top + (canvasRect.height - surfaceRect.height) / 2 - surfaceRect.top,
+    x: rightEdge - surfaceRect.width,
+    y: canvasRect.top + (canvasRect.height - surfaceRect.height) / 2,
   };
 }
 
@@ -180,10 +184,11 @@ export function PhysicsPaintPhotoReferenceDialog({
     if (!start || !draggingRef.current) return;
     let nextX = start.baseX + (event.clientX - start.pointerX);
     let nextY = start.baseY + (event.clientY - start.pointerY);
-    // Keep at least 80px visible horizontally and the header reachable vertically.
+    // Absolute position: keep at least 80px visible horizontally and the
+    // header reachable vertically.
     if (start.rect && typeof window !== 'undefined') {
-      nextX = start.baseX + Math.min(Math.max(nextX - start.baseX, 80 - start.rect.width - start.rect.left), window.innerWidth - 80 - start.rect.left);
-      nextY = start.baseY + Math.min(Math.max(nextY - start.baseY, -start.rect.top), window.innerHeight - 48 - start.rect.top);
+      nextX = Math.min(Math.max(nextX, 80 - start.rect.width), window.innerWidth - 80);
+      nextY = Math.min(Math.max(nextY, 0), window.innerHeight - 48);
     }
     dragOffsetRef.current = { x: nextX, y: nextY };
     rememberedOffset = dragOffsetRef.current;
@@ -200,7 +205,7 @@ export function PhysicsPaintPhotoReferenceDialog({
 
   const {
     previewOpacityPercent, transformLocked, visibleInStudio, sourceCount, filenames, hasSource,
-    transform, blendMode, geometryDraft, previewGeometry, commitGeometry, commitBlendMode,
+    transform, blendMode, openAccordion, toggleAccordion, commitGeometry, commitBlendMode,
     previewOpacity, commitOpacity, toggleTransformLocked, toggleVisible, removeReference,
   } = controller;
 
@@ -212,23 +217,24 @@ export function PhysicsPaintPhotoReferenceDialog({
     onPaint?.();
   };
 
-  // quick 261218-vgz: geometry field display values — the live draft text wins
-  // while editing, else the live transform scaled by the decoded image size.
-  const geometryDraftValue = geometryDraft.value;
-  const widthValue = geometryDraftValue && geometryDraftValue.field === 'width'
-    ? geometryDraftValue.text
-    : referenceImageSize
-      ? String(Math.round(Math.abs(transform.scaleX) * referenceImageSize.width))
-      : '';
-  const heightValue = geometryDraftValue && geometryDraftValue.field === 'height'
-    ? geometryDraftValue.text
-    : referenceImageSize
-      ? String(Math.round(Math.abs(transform.scaleY) * referenceImageSize.height))
-      : '';
-  const rotationValue = geometryDraftValue && geometryDraftValue.field === 'rotation'
-    ? geometryDraftValue.text
-    : String(transform.rotation);
+  // quick 261218-vgz: geometry field values — the live transform scaled by the
+  // decoded image size (px), rounded to the integer the stepper displays.
+  const widthValue = referenceImageSize
+    ? Math.round(Math.abs(transform.scaleX) * referenceImageSize.width)
+    : 0;
+  const heightValue = referenceImageSize
+    ? Math.round(Math.abs(transform.scaleY) * referenceImageSize.height)
+    : 0;
+  const rotationValue = Math.round(transform.rotation);
   const geometrySizeDisabled = !hasSource || !referenceImageSize;
+  // The stepper track's display ceiling: double the natural size (the commit
+  // clamp stays open — typed values past the track ceiling are still honoured).
+  const widthSliderMax = referenceImageSize
+    ? Math.max(widthValue, Math.round(referenceImageSize.width * 2))
+    : 1;
+  const heightSliderMax = referenceImageSize
+    ? Math.max(heightValue, Math.round(referenceImageSize.height * 2))
+    : 1;
 
   return (
     <div
@@ -309,175 +315,208 @@ export function PhysicsPaintPhotoReferenceDialog({
             {typeof photoObjectFrame === 'number'
               && photoObjectRows !== undefined
               && photoObjectRows.length > 0 ? (
-              <details class="physics-paint-photo-reference-accordion physics-paint-photo-reference-refs">
-                <summary>
+              <div
+                class="physics-paint-photo-reference-accordion physics-paint-photo-reference-refs"
+                data-open={openAccordion.value.colour ? 'true' : 'false'}
+              >
+                <button
+                  type="button"
+                  class="physics-paint-photo-reference-accordion-summary"
+                  aria-expanded={openAccordion.value.colour}
+                  onClick={() => toggleAccordion('colour')}
+                >
                   <span class="physics-paint-photo-reference-accordion-label">Colour reference</span>
                   <ChevronDown size={12} class="physics-paint-photo-reference-accordion-chevron" aria-hidden="true" />
-                </summary>
-                <div class="physics-paint-photo-reference-accordion-body">
-                  <div class="physics-paint-photo-reference-refs-list">
-                    {photoObjectRows.map((photo) => (
-                      <div key={photo.photoId} class="physics-paint-photo-reference-ref-row">
+                </button>
+                <div class="physics-paint-photo-reference-accordion-panel">
+                  <div class="physics-paint-photo-reference-accordion-body">
+                    <div class="physics-paint-photo-reference-accordion-body-inner">
+                      <div class="physics-paint-photo-reference-refs-list">
+                        {photoObjectRows.map((photo) => (
+                          <div key={photo.photoId} class="physics-paint-photo-reference-ref-row">
+                            <button
+                              type="button"
+                              data-testid={`photo-reference-ref-${photo.photoId}`}
+                              class="physics-paint-photo-reference-ref-select"
+                              aria-pressed={photo.photoId === designatedPhotoId}
+                              onClick={() => onDesignatePhotoObject?.(photo.photoId)}
+                            >
+                              <span>{photo.label}</span>
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`photo-reference-ref-delete-${photo.photoId}`}
+                              class="physics-paint-photo-reference-ref-delete"
+                              aria-label="Delete photo placement"
+                              title="Delete photo placement"
+                              disabled={onDeletePhotoObject === undefined}
+                              onClick={() => onDeletePhotoObject?.(photo.photoId)}
+                            >
+                              <Trash2 size={12} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
                         <button
                           type="button"
-                          data-testid={`photo-reference-ref-${photo.photoId}`}
+                          data-testid="photo-reference-ref-default"
                           class="physics-paint-photo-reference-ref-select"
-                          aria-pressed={photo.photoId === designatedPhotoId}
-                          onClick={() => onDesignatePhotoObject?.(photo.photoId)}
+                          aria-pressed={designatedPhotoId === null}
+                          onClick={() => onDesignatePhotoObject?.(null)}
                         >
-                          <span>{photo.label}</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`photo-reference-ref-delete-${photo.photoId}`}
-                          class="physics-paint-photo-reference-ref-delete"
-                          aria-label="Delete photo placement"
-                          title="Delete photo placement"
-                          disabled={onDeletePhotoObject === undefined}
-                          onClick={() => onDeletePhotoObject?.(photo.photoId)}
-                        >
-                          <Trash2 size={12} aria-hidden="true" />
+                          <span>Document photo</span>
                         </button>
                       </div>
-                    ))}
-                    <button
-                      type="button"
-                      data-testid="photo-reference-ref-default"
-                      class="physics-paint-photo-reference-ref-select"
-                      aria-pressed={designatedPhotoId === null}
-                      onClick={() => onDesignatePhotoObject?.(null)}
-                    >
-                      <span>Document photo</span>
-                    </button>
+                    </div>
                   </div>
                 </div>
-              </details>
+              </div>
             ) : null}
 
-            <details class="physics-paint-photo-reference-accordion physics-paint-photo-reference-geometry">
-              <summary>
+            <div
+              class="physics-paint-photo-reference-accordion physics-paint-photo-reference-geometry"
+              data-open={openAccordion.value.geometry ? 'true' : 'false'}
+            >
+              <button
+                type="button"
+                class="physics-paint-photo-reference-accordion-summary"
+                aria-expanded={openAccordion.value.geometry}
+                onClick={() => toggleAccordion('geometry')}
+              >
                 <span class="physics-paint-photo-reference-accordion-label">Geometry</span>
                 <ChevronDown size={12} class="physics-paint-photo-reference-accordion-chevron" aria-hidden="true" />
-              </summary>
-              <div class="physics-paint-photo-reference-accordion-body">
-                <div class="physics-paint-photo-reference-geometry">
-                  <label class="physics-paint-photo-reference-geometry-field">
-                    <span class="physics-paint-photo-reference-geometry-label">Width (px)</span>
-                    <input
-                      type="number"
-                      class="physics-paint-photo-reference-geometry-input"
-                      aria-label="Width"
-                      value={widthValue}
-                      disabled={geometrySizeDisabled}
-                      onInput={(event) => previewGeometry('width', (event.currentTarget as HTMLInputElement).value)}
-                      onBlur={(event) => commitGeometry('width', (event.currentTarget as HTMLInputElement).value, referenceImageSize)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          commitGeometry('width', (event.currentTarget as HTMLInputElement).value, referenceImageSize);
-                        }
-                      }}
-                    />
-                  </label>
-                  <label class="physics-paint-photo-reference-geometry-field">
-                    <span class="physics-paint-photo-reference-geometry-label">Height (px)</span>
-                    <input
-                      type="number"
-                      class="physics-paint-photo-reference-geometry-input"
-                      aria-label="Height"
-                      value={heightValue}
-                      disabled={geometrySizeDisabled}
-                      onInput={(event) => previewGeometry('height', (event.currentTarget as HTMLInputElement).value)}
-                      onBlur={(event) => commitGeometry('height', (event.currentTarget as HTMLInputElement).value, referenceImageSize)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          commitGeometry('height', (event.currentTarget as HTMLInputElement).value, referenceImageSize);
-                        }
-                      }}
-                    />
-                  </label>
-                  <label class="physics-paint-photo-reference-geometry-field">
-                    <span class="physics-paint-photo-reference-geometry-label">Rotation (°)</span>
-                    <input
-                      type="number"
-                      class="physics-paint-photo-reference-geometry-input"
-                      aria-label="Rotation"
-                      value={rotationValue}
-                      disabled={!hasSource}
-                      onInput={(event) => previewGeometry('rotation', (event.currentTarget as HTMLInputElement).value)}
-                      onBlur={(event) => commitGeometry('rotation', (event.currentTarget as HTMLInputElement).value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          commitGeometry('rotation', (event.currentTarget as HTMLInputElement).value);
-                        }
-                      }}
-                    />
-                  </label>
+              </button>
+              <div class="physics-paint-photo-reference-accordion-panel">
+                <div class="physics-paint-photo-reference-accordion-body">
+                  <div class="physics-paint-photo-reference-accordion-body-inner">
+                    <div class="physics-paint-photo-reference-geometry">
+                      <div class="physics-paint-photo-reference-geometry-field">
+                        <SliderStepper
+                          studioBar
+                          label="Width (px)"
+                          ariaLabel="Width"
+                          value={widthValue}
+                          sliderMin={1}
+                          sliderMax={widthSliderMax}
+                          step={1}
+                          precision={0}
+                          commitOnRelease
+                          disabled={geometrySizeDisabled}
+                          onChange={(value) => commitGeometry('width', String(value), referenceImageSize)}
+                          onCommit={(value) => commitGeometry('width', String(value), referenceImageSize)}
+                        />
+                      </div>
+                      <div class="physics-paint-photo-reference-geometry-field">
+                        <SliderStepper
+                          studioBar
+                          label="Height (px)"
+                          ariaLabel="Height"
+                          value={heightValue}
+                          sliderMin={1}
+                          sliderMax={heightSliderMax}
+                          step={1}
+                          precision={0}
+                          commitOnRelease
+                          disabled={geometrySizeDisabled}
+                          onChange={(value) => commitGeometry('height', String(value), referenceImageSize)}
+                          onCommit={(value) => commitGeometry('height', String(value), referenceImageSize)}
+                        />
+                      </div>
+                      <div class="physics-paint-photo-reference-geometry-field">
+                        <SliderStepper
+                          studioBar
+                          label="Rotation (°)"
+                          ariaLabel="Rotation"
+                          value={rotationValue}
+                          sliderMin={-180}
+                          sliderMax={180}
+                          step={1}
+                          precision={0}
+                          commitOnRelease
+                          disabled={!hasSource}
+                          onChange={(value) => commitGeometry('rotation', String(value))}
+                          onCommit={(value) => commitGeometry('rotation', String(value))}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </details>
+            </div>
 
-            <details class="physics-paint-photo-reference-accordion physics-paint-photo-reference-compositing">
-              <summary>
+            <div
+              class="physics-paint-photo-reference-accordion physics-paint-photo-reference-compositing"
+              data-open={openAccordion.value.compositing ? 'true' : 'false'}
+            >
+              <button
+                type="button"
+                class="physics-paint-photo-reference-accordion-summary"
+                aria-expanded={openAccordion.value.compositing}
+                onClick={() => toggleAccordion('compositing')}
+              >
                 <span class="physics-paint-photo-reference-accordion-label">Compositing</span>
                 <ChevronDown size={12} class="physics-paint-photo-reference-accordion-chevron" aria-hidden="true" />
-              </summary>
-              <div class="physics-paint-photo-reference-accordion-body">
-                <div class="physics-paint-photo-reference-blend-row">
-                  <span class="physics-paint-photo-reference-label">Blend mode</span>
-                  <select
-                    class="physics-paint-photo-reference-blend-select"
-                    aria-label="Blend mode"
-                    value={blendMode}
-                    disabled={!hasSource}
-                    onChange={(event) => commitBlendMode((event.currentTarget as HTMLSelectElement).value as BlendMode)}
-                  >
-                    <option value="normal">Normal</option>
-                    <option value="screen">Screen</option>
-                    <option value="multiply">Multiply</option>
-                    <option value="overlay">Overlay</option>
-                    <option value="add">Add</option>
-                  </select>
-                </div>
-                <div class="physics-paint-photo-reference-opacity">
-                  <div class="physics-paint-photo-reference-opacity-labels">
-                    <span class="physics-paint-photo-reference-label">Opacity</span>
-                    <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
-                    <output>{previewOpacityPercent}%</output>
-                  </div>
-                  <div class="physics-paint-photo-reference-slider">
-                    <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
-                    <div
-                      class="physics-paint-photo-reference-slider-fill"
-                      aria-hidden="true"
-                      style={{ width: `${previewOpacityPercent}%` }}
-                    />
-                    <div
-                      class="physics-paint-photo-reference-slider-thumb"
-                      aria-hidden="true"
-                      style={{ left: `calc(${previewOpacityPercent}% - 6px)` }}
-                    />
-                    <input
-                      id="physics-photo-reference-opacity"
-                      type="range"
-                      role="slider"
-                      aria-label="Opacity"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={previewOpacityPercent}
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={previewOpacityPercent}
-                      class="physics-paint-photo-reference-slider-input"
-                      onInput={(event) => previewOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                      onPointerUp={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                      onKeyUp={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                      onBlur={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                    />
+              </button>
+              <div class="physics-paint-photo-reference-accordion-panel">
+                <div class="physics-paint-photo-reference-accordion-body">
+                  <div class="physics-paint-photo-reference-accordion-body-inner">
+                    <div class="physics-paint-photo-reference-blend-row">
+                      <span class="physics-paint-photo-reference-label">Blend mode</span>
+                      <select
+                        class="physics-paint-photo-reference-blend-select"
+                        aria-label="Blend mode"
+                        value={blendMode}
+                        disabled={!hasSource}
+                        onChange={(event) => commitBlendMode((event.currentTarget as HTMLSelectElement).value as BlendMode)}
+                      >
+                        <option value="normal">Normal</option>
+                        <option value="screen">Screen</option>
+                        <option value="multiply">Multiply</option>
+                        <option value="overlay">Overlay</option>
+                        <option value="add">Add</option>
+                      </select>
+                    </div>
+                    <div class="physics-paint-photo-reference-opacity">
+                      <div class="physics-paint-photo-reference-opacity-labels">
+                        <span class="physics-paint-photo-reference-label">Opacity</span>
+                        <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
+                        <output>{previewOpacityPercent}%</output>
+                      </div>
+                      <div class="physics-paint-photo-reference-slider">
+                        <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
+                        <div
+                          class="physics-paint-photo-reference-slider-fill"
+                          aria-hidden="true"
+                          style={{ width: `${previewOpacityPercent}%` }}
+                        />
+                        <div
+                          class="physics-paint-photo-reference-slider-thumb"
+                          aria-hidden="true"
+                          style={{ left: `calc(${previewOpacityPercent}% - 6px)` }}
+                        />
+                        <input
+                          id="physics-photo-reference-opacity"
+                          type="range"
+                          role="slider"
+                          aria-label="Opacity"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={previewOpacityPercent}
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={previewOpacityPercent}
+                          class="physics-paint-photo-reference-slider-input"
+                          onInput={(event) => previewOpacity(Number((event.currentTarget as HTMLInputElement).value))}
+                          onPointerUp={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
+                          onKeyUp={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
+                          onBlur={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            </details>
+            </div>
           </div>
 
           <div class="physics-paint-photo-reference-divider" aria-hidden="true" />

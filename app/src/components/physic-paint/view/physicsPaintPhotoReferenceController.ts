@@ -60,6 +60,9 @@ export interface PhysicsPaintPhotoReferencePorts {
   resolveFilename: (sourceRef: string) => string | undefined;
 }
 
+/** quick 261218-vgz UAT: the three accordion panels of the dialog. */
+export type PhotoReferenceAccordionId = 'colour' | 'geometry' | 'compositing';
+
 export interface PhysicsPaintPhotoReferenceControllerProps {
   layerId: string;
   /** Injectable ports for tests; production defaults hit the real store. */
@@ -83,13 +86,13 @@ export interface PhysicsPaintPhotoReferenceController {
   transform: PhotoReferenceTransform;
   /** quick 261218-vgz: the accepted reference blend mode (defaults to 'normal'). */
   blendMode: BlendMode;
-  /** quick 261218-vgz: the in-progress geometry input draft (null when not editing). */
-  geometryDraft: Signal<{ field: 'width' | 'height' | 'rotation'; text: string } | null>;
+  /** quick 261218-vgz UAT: the accordion panels' open state (view state, starts collapsed). */
+  openAccordion: Signal<Record<PhotoReferenceAccordionId, boolean>>;
+  /** quick 261218-vgz UAT: toggle one accordion panel. */
+  toggleAccordion: (panel: PhotoReferenceAccordionId) => void;
   previewOpacity: (percent: number) => void;
   commitOpacity: (percent: number) => void;
-  /** quick 261218-vgz: mirror the current geometry input text into the draft. */
-  previewGeometry: (field: 'width' | 'height' | 'rotation', text: string) => void;
-  /** quick 261218-vgz: commit a geometry input from the LIVE transform (sign-preserving). */
+  /** quick 261218-vgz: commit a geometry value from the LIVE transform (sign-preserving). */
   commitGeometry: (
     field: 'width' | 'height' | 'rotation',
     text: string,
@@ -151,6 +154,18 @@ export function usePhysicsPaintPhotoReferenceController({
         .filter((name): name is string => Boolean(name))
     : [];
 
+  // quick 261218-vgz UAT: the accordion panels toggle independently; the open
+  // flag drives the CSS grid-row transition so the card resizes smoothly while
+  // its top edge stays pinned.
+  const openAccordion = useSignal<Record<PhotoReferenceAccordionId, boolean>>({
+    colour: false,
+    geometry: false,
+    compositing: false,
+  });
+  const toggleAccordion = (panel: PhotoReferenceAccordionId) => {
+    openAccordion.value = { ...openAccordion.value, [panel]: !openAccordion.value[panel] };
+  };
+
   // The release-commit draft (D-12): while dragging, the thumb follows the mouse
   // through this signal; the store write happens only on release. Held in a
   // signal so the view re-renders the thumb live without a store write.
@@ -165,20 +180,13 @@ export function usePhysicsPaintPhotoReferenceController({
     setOpacity(layerId, percent / 100);
   };
 
-  // quick 261218-vgz: geometry numeric fields commit through a draft signal so
-  // typing stays responsive without writing the document on every keystroke.
-  const geometryDraft = useSignal<{ field: 'width' | 'height' | 'rotation'; text: string } | null>(null);
-
-  const previewGeometry = (field: 'width' | 'height' | 'rotation', text: string) => {
-    geometryDraft.value = { field, text };
-  };
-
+  // quick 261218-vgz: geometry fields commit from the LIVE transform — the
+  // parses guard against empty, non-finite and non-positive entries.
   const commitGeometry = (
     field: 'width' | 'height' | 'rotation',
     text: string,
     imageSize: { width: number; height: number } | null = null,
   ) => {
-    geometryDraft.value = null;
     const trimmed = text.trim();
     if (trimmed.length === 0) return;
     const value = Number(trimmed);
@@ -238,13 +246,13 @@ export function usePhysicsPaintPhotoReferenceController({
     visibleInStudio,
     transform,
     blendMode,
-    geometryDraft,
+    openAccordion,
+    toggleAccordion,
     sourceCount,
     filenames,
     hasSource: sourceCount > 0,
     previewOpacity,
     commitOpacity,
-    previewGeometry,
     commitGeometry,
     commitBlendMode,
     toggleTransformLocked,

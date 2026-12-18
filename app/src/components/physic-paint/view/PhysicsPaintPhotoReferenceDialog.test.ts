@@ -461,13 +461,16 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     expect(harness.setTransform).not.toHaveBeenCalled();
   });
 
-  it('previewGeometry sets the draft text and commitGeometry clears it', () => {
+  it('toggleAccordion starts collapsed and flips one panel without touching the others', () => {
     const harness = createHarness(makeTrack());
     const controller = harness.render();
-    controller.previewGeometry('width', '1234');
-    expect(controller.geometryDraft.value).toEqual({ field: 'width', text: '1234' });
-    controller.commitGeometry('width', '1234', { width: 4000, height: 3000 });
-    expect(controller.geometryDraft.value).toBeNull();
+    expect(controller.openAccordion.value).toEqual({ colour: false, geometry: false, compositing: false });
+    controller.toggleAccordion('geometry');
+    expect(controller.openAccordion.value).toEqual({ colour: false, geometry: true, compositing: false });
+    controller.toggleAccordion('colour');
+    expect(controller.openAccordion.value).toEqual({ colour: true, geometry: true, compositing: false });
+    controller.toggleAccordion('geometry');
+    expect(controller.openAccordion.value).toEqual({ colour: true, geometry: false, compositing: false });
   });
 
   it('commitBlendMode writes a different valid mode through setBlendMode and ignores same or unknown values', () => {
@@ -946,15 +949,8 @@ function findHostByTestId(tree: unknown, testId: string): AnyVNode | undefined {
   }) as AnyVNode | undefined;
 }
 
-function findHostByType(tree: unknown, tag: string): AnyVNode | undefined {
-  return childrenOf(tree).find((node) => {
-    const vnode = node as AnyVNode;
-    return typeof vnode.type !== 'function' && vnode.type === tag;
-  }) as AnyVNode | undefined;
-}
-
 describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference list', () => {
-  it('renders the Colour reference details inside the accordion card before the source row', () => {
+  it('renders the Colour reference accordion inside the accordion card before the source row', () => {
     const harness = createHarness(makeTrack());
     const tree = renderDialog({
       ports: harness.ports,
@@ -962,13 +958,15 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
       photoObjectRows: PHOTO_ROWS,
       designatedPhotoId: 2,
     });
-    const details = findByClass(tree, 'physics-paint-photo-reference-refs');
-    expect(details, 'Missing native <details> list').toBeDefined();
-    expect(details!.type).toBe('details');
-    expect(String(details!.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-accordion');
-    expect(details!.props.open).toBeUndefined();
-    const summary = findHostByType(details!, 'summary');
-    expect(summary, 'Missing <summary>').toBeDefined();
+    const panel = findByClass(tree, 'physics-paint-photo-reference-refs');
+    expect(panel, 'Missing Colour reference accordion').toBeDefined();
+    expect(panel!.type).toBe('div');
+    expect(String(panel!.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-accordion');
+    expect(panel!.props['data-open']).toBe('false');
+    const summary = findByClass(panel!, 'physics-paint-photo-reference-accordion-summary');
+    expect(summary, 'Missing accordion summary button').toBeDefined();
+    expect(summary!.type).toBe('button');
+    expect(summary!.props['aria-expanded']).toBe(false);
     const label = findByClass(summary!, 'physics-paint-photo-reference-accordion-label');
     expect(label, 'Missing accordion summary label').toBeDefined();
     expect(textContent(label)).toBe('Colour reference');
@@ -982,7 +980,7 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
     const card = findByClass(tree, 'physics-paint-photo-reference-accordions');
     expect(card, 'Missing accordion card').toBeDefined();
     const cardAt = nodes.findIndex((node) => node === card);
-    const detailsAt = nodes.findIndex((node) => node === details);
+    const panelAt = nodes.findIndex((node) => node === panel);
     const sourceAt = nodes.findIndex((node) => {
       const vnode = node as AnyVNode;
       return typeof vnode.type !== 'function'
@@ -994,8 +992,8 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
         && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-actions');
     });
     expect(cardAt).toBeGreaterThan(-1);
-    expect(detailsAt).toBeGreaterThan(cardAt);
-    expect(sourceAt).toBeGreaterThan(detailsAt);
+    expect(panelAt).toBeGreaterThan(cardAt);
+    expect(sourceAt).toBeGreaterThan(panelAt);
     expect(actionsAt).toBeGreaterThan(sourceAt);
   });
 
@@ -1094,14 +1092,16 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
     expect(findByClass(emptyRows, 'physics-paint-photo-reference-refs')).toBeUndefined();
   });
 
-  it('keeps the dialog source free of state hooks and renders the accordion details natively', () => {
+  it('keeps the dialog source free of state hooks and renders the accordions as summary buttons', () => {
     const dialogSource = readFileSync(
       fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
       'utf8',
     );
     expect(dialogSource).not.toContain('useState(');
     expect(dialogSource).not.toContain('physics-paint-photo-reference-refs" role');
-    expect(dialogSource).toContain('<details class="physics-paint-photo-reference-accordion physics-paint-photo-reference-refs">');
+    expect(dialogSource).toContain('class="physics-paint-photo-reference-accordion physics-paint-photo-reference-refs"');
+    expect(dialogSource).toContain('class="physics-paint-photo-reference-accordion-summary"');
+    expect(dialogSource).toContain('aria-expanded={openAccordion.value.colour}');
     expect(dialogSource).toContain('<span class="physics-paint-photo-reference-accordion-label">Colour reference</span>');
     expect(dialogSource).toContain('class="physics-paint-photo-reference-accordion-chevron"');
     expect(dialogSource).toContain('data-testid="photo-reference-ref-default"');
@@ -1127,14 +1127,19 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     });
     const card = findByClass(tree, 'physics-paint-photo-reference-accordions');
     expect(card, 'Missing accordion card').toBeDefined();
-    const details = childrenOf(card).filter((node) => {
+    const panels = childrenOf(card).filter((node) => {
       const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function' && vnode.type === 'details';
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-accordion');
     }) as AnyVNode[];
-    expect(details).toHaveLength(3);
-    for (const panel of details) {
-      expect(panel.props.open).toBeUndefined();
-      expect(String(panel.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-accordion');
+    expect(panels).toHaveLength(3);
+    for (const panel of panels) {
+      expect(panel.type).toBe('div');
+      expect(panel.props['data-open']).toBe('false');
+      const summary = findByClass(panel, 'physics-paint-photo-reference-accordion-summary');
+      expect(summary, 'Missing accordion summary').toBeDefined();
+      expect(summary!.props['aria-expanded']).toBe(false);
+      expect(typeof summary!.props.onClick).toBe('function');
     }
     const labels = childrenOf(card)
       .filter((node) => {
@@ -1183,9 +1188,12 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     const tree = renderDialog({ ports: harness.ports });
     const compositing = findByClass(tree, 'physics-paint-photo-reference-compositing');
     expect(compositing, 'Missing Compositing accordion').toBeDefined();
-    expect(compositing!.type).toBe('details');
+    expect(compositing!.type).toBe('div');
     const detailsChildren = childrenOf(compositing);
-    const summaryAt = detailsChildren.findIndex((node) => (node as AnyVNode).type === 'summary');
+    const summaryAt = detailsChildren.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-accordion-summary');
+    });
     const select = findByLabel(tree, 'Blend mode');
     const selectAt = detailsChildren.findIndex((node) => node === select);
     const opacity = findByLabel(tree, 'Opacity');
@@ -1252,7 +1260,7 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
       x: 5, y: 7, scaleX: 0.5, scaleY: 0.5, rotation: 15,
     });
     const onKeyDown = (widthInput.props as unknown as { onKeyDown: (event: unknown) => void }).onKeyDown;
-    onKeyDown({ key: 'Enter', currentTarget: { value: '4000' } });
+    onKeyDown({ key: 'Enter', currentTarget: { value: '4000', blur: () => {} } });
     expect(harness.setTransform).toHaveBeenCalledTimes(2);
     expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
       x: 5, y: 7, scaleX: 1, scaleY: 0.5, rotation: 15,
@@ -1285,7 +1293,7 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
       x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 90,
     });
     const onKeyDown = (rotationInput.props as unknown as { onKeyDown: (event: unknown) => void }).onKeyDown;
-    onKeyDown({ key: 'Enter', currentTarget: { value: '45' } });
+    onKeyDown({ key: 'Enter', currentTarget: { value: '45', blur: () => {} } });
     expect(harness.setTransform).toHaveBeenCalledTimes(2);
     expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
       x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 45,

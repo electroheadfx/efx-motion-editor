@@ -7116,8 +7116,6 @@ button.destructive {
   position: fixed;
   inset: 0;
   z-index: 70;
-  display: grid;
-  place-items: center;
   pointer-events: none;
   color: #eceff2;
   font-family: Inter, system-ui, sans-serif;
@@ -7125,11 +7123,16 @@ button.destructive {
 }
 
 .physics-paint-photo-reference-surface {
-  position: relative;
+  /* quick 261218-vgz UAT: anchored at the dialog layer's top-left and moved by
+     translate() — an absolute seat, so the card's top edge stays put and an
+     accordion opening grows the card DOWNWARD. */
+  position: absolute;
+  left: 0;
+  top: 0;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 252px;
+  width: 300px;
   max-width: 92%;
   max-height: 90%;
   /* 50-UAT round 3: liquid-glass surface (the toolbox popover treatment) — a
@@ -7652,12 +7655,13 @@ input[type="range"].physics-paint-photo-reference-slider-input {
 
 .physics-paint-photo-reference-toggle {
   flex: 1 1 0;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid #3d5fb0;
   border-radius: 8px;
   background: #1d2e4e;
@@ -7743,32 +7747,72 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   border-top: 1px solid #2a3540;
 }
 
-.physics-paint-photo-reference-accordion > summary {
+/* quick 261218-vgz UAT: the summary is a button; closed panels keep a quieter
+   title, the open one goes white. */
+.physics-paint-photo-reference-accordion-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
   padding: 8px 10px;
-  list-style: none;
-  cursor: pointer;
-  color: #c6cfd8;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #7e8894;
   font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease;
 }
 
-.physics-paint-photo-reference-accordion > summary::-webkit-details-marker {
-  display: none;
+.physics-paint-photo-reference-accordion-summary:hover:not(:disabled) {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: #c6cfd8;
+}
+
+.physics-paint-photo-reference-accordion-summary:focus-visible {
+  outline: 2px solid #f5a623;
+  outline-offset: -2px;
+}
+
+.physics-paint-photo-reference-accordion[data-open='true'] .physics-paint-photo-reference-accordion-summary {
+  color: #ffffff;
 }
 
 .physics-paint-photo-reference-accordion-chevron {
   color: #7e8894;
-  transition: transform 120ms ease;
+  transition: transform 160ms ease, color 160ms ease;
 }
 
-.physics-paint-photo-reference-accordion[open] .physics-paint-photo-reference-accordion-chevron {
+.physics-paint-photo-reference-accordion[data-open='true'] .physics-paint-photo-reference-accordion-chevron {
   transform: rotate(180deg);
+  color: #ffffff;
+}
+
+/* The panel animates its grid row (0fr -> 1fr): the surface grows downward
+   smoothly while its top edge stays pinned. The body clips the content; the
+   inner wrapper carries the padding so the collapsed row reaches 0. */
+.physics-paint-photo-reference-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+
+.physics-paint-photo-reference-accordion[data-open='true'] .physics-paint-photo-reference-accordion-panel {
+  grid-template-rows: 1fr;
 }
 
 .physics-paint-photo-reference-accordion-body {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.physics-paint-photo-reference-accordion-body-inner {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -7778,11 +7822,6 @@ input[type="range"].physics-paint-photo-reference-slider-input {
 /* quick 261217-s2u UAT: the Colour reference rows. aria-pressed carries the
    designation: the pressed row is the Auto-color photo reference (bold orange
    text), unpressed rows stay quiet. */
-.physics-paint-photo-reference-refs {
-  display: flex;
-  flex-direction: column;
-}
-
 .physics-paint-photo-reference-refs-list {
   display: flex;
   flex-direction: column;
@@ -7864,46 +7903,20 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   cursor: not-allowed;
 }
 
-/* quick 261218-vgz: Geometry panel — three numeric px/rotation fields.
-   The grid rule is scoped to the inner body div (the details element shares
-   the geometry class and must stay a block accordion item). */
-.physics-paint-photo-reference-accordion-body > .physics-paint-photo-reference-geometry {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+/* quick 261218-vgz UAT: Geometry rows use the shared Studio SliderStepper
+   (studioBar) — one blended slider/stepper per field, stacked; the block
+   wrapper keeps the stepper's flex: 1 1 0 from growing it. The selector is
+   scoped to the panel body because the accordion root carries the same
+   geometry class. */
+.physics-paint-photo-reference-accordion-body-inner .physics-paint-photo-reference-geometry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .physics-paint-photo-reference-geometry-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
   min-width: 0;
-}
-
-.physics-paint-photo-reference-geometry-label {
-  font-size: 10px;
-  color: #7e8894;
-}
-
-.physics-paint-photo-reference-geometry-input {
-  width: 100%;
-  min-width: 0;
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid #3a4652;
-  border-radius: 6px;
-  background: #232d38;
-  color: #e2e8ef;
-  font-size: 12px;
-}
-
-.physics-paint-photo-reference-geometry-input:focus-visible {
-  border-color: #f5a623;
-  outline: none;
-}
-
-.physics-paint-photo-reference-geometry-input:disabled {
-  opacity: 0.5;
 }
 
 /* quick 261218-vgz: Compositing panel — blend mode select row. */
@@ -7938,6 +7951,7 @@ input[type="range"].physics-paint-photo-reference-slider-input {
    Remove. */
 .physics-paint-photo-reference-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
 }
 
@@ -7968,6 +7982,22 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   outline-offset: 1px;
 }
 
+/* quick 261218-vgz UAT: inside the Photo Reference dialog the Replace source
+   button is a quiet neutral action (the shared blue chrome stays for the
+   audio modal's file row). */
+.physics-paint-photo-reference-actions .physics-paint-photo-reference-import {
+  padding: 0 10px;
+  border-color: #3a4652;
+  background: #232d38;
+  color: #c6cfd8;
+}
+
+.physics-paint-photo-reference-actions .physics-paint-photo-reference-import:hover:not(:disabled) {
+  border-color: #4a5563;
+  background: #2b3642;
+  color: #e5edf8;
+}
+
 .physics-paint-photo-reference-remove {
   flex: 0 0 auto;
   display: inline-flex;
@@ -7994,20 +8024,21 @@ input[type="range"].physics-paint-photo-reference-slider-input {
 
 /* quick 261218-vgz: compact neutral inline Paint button on the actions row
    with an orange hover/focus; disabled treatment mirrors the other dialog
-   controls. */
+   controls. Same height and radius as the Replace source button beside it. */
 .physics-paint-photo-reference-paint {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 28px;
+  height: 30px;
   padding: 0 10px;
   border: 1px solid #3a4652;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #232d38;
   color: #c6cfd8;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
