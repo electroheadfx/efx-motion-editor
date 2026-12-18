@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Projection Commit Integrity
 status: planning
 stopped_at: Completed quick task 261218-qrc — Studio UI arrangement; UAT APPROVED (artist) 2026-12-18
-last_updated: "2026-12-18T20:55:02.000Z"
+last_updated: "2026-12-18T21:02:03.957Z"
 last_activity: 2026-12-18
 last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-18 (quick 261218-qrc): Studio UI arrangement — manual colour selection (Color tab, tool-rail, eyedropper pick, FG/BG swap/reset) deactivates Auto-color and persists it OFF; Photo reference camera button moved into the canvas action stack after Undo/Redo (removed from track strips); canvas action stack relocated to the canvas right-middle (Re-render, Undo/Redo, Photo reference, Auto-color, Dry); Auto-color block moved out of the right-sidebar Color tab into a canvas-toolbar mini dropdown before Dry (toggle + 2/4/16 px + Canvas/Photo, closes on select/toggle, icon orange when ON). Previous: quick 261217-s2u (photo placement) UAT APPROVED"
-state_head: 7d9f3cebceb9cd1263cf4d54d736c03be60cc245
+state_head: 9cb5d6ed9de35bfc1d74684890e4f93ddda9de0e
 progress:
   total_phases: 4
   completed_phases: 2
@@ -816,6 +816,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261217-lze | auto-color — sample the canvas color at press and paint the stroke with it; UAT APPROVED (artist) 2026-12-17 | 2026-12-17 | 30b5237c4 | [261217-lze-full-auto-color-sample-the-canvas-color-](./quick/261217-lze-full-auto-color-sample-the-canvas-color-/) |
 | 261217-s2u | photo placement as a script event — Reference Paint records a photo placement event that survives re-render; UAT APPROVED (artist) 2026-12-18 | 2026-12-17 | 97f5253b7 | [261217-s2u-photo-placement-as-a-script-event](./quick/261217-s2u-photo-placement-as-a-script-event/) |
 | 261218-qrc | Studio UI arrangement — manual colour pick deactivates Auto-color; Photo reference to canvas stack; stack to right-middle; Auto-color mini dropdown before Dry; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 7d9f3cebc | [261218-qrc-ui-arrangement-in-studio-1-in-studio-pai](./quick/261218-qrc-ui-arrangement-in-studio-1-in-studio-pai/) |
+| 5 | studio paint: Photo reference camera icon turns orange while its dialog is open; clicking it again closes the dialog | 2026-12-18 | 9cb5d6ed9 | — |
 
 ## Roadmap Evolution
 
