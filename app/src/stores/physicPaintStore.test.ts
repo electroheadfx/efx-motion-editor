@@ -3530,6 +3530,72 @@ describe('physicPaintStore', () => {
     });
 
     // -----------------------------------------------------------------------
+    // quick 261218-vgz: whenDecodedImage joins an in-flight decode or starts
+    // one for an unknown token, resolving the bitmap (or null on a failed
+    // token) so the reference auto-fit can wait for the decode.
+    // -----------------------------------------------------------------------
+    describe('quick 261218-vgz whenDecodedImage', () => {
+      it('resolves immediately from the LRU cache without starting a decode', async () => {
+        const bytes = testWebpBytes(btoa('vgz-when-cached'));
+        const bitmap = new FlatTestBitmap();
+        frameLru.put(buildFrameBytesToken(bytes), bitmap as unknown as ImageBitmap, bitmap.width, bitmap.height);
+
+        const resolved = await physicPaintStore.whenDecodedImage(bytes);
+
+        expect(resolved).toBe(bitmap);
+        expect(decodeWebpFrameMock).not.toHaveBeenCalled();
+      });
+
+      it('resolves null for a terminally failed token without starting a decode', async () => {
+        decodeWebpFrameMock.mockReset();
+        decodeWebpFrameMock.mockRejectedValue(new Error('corrupt webp'));
+        const bytes = testWebpBytes(btoa('vgz-when-failed'));
+
+        physicPaintStore.getDecodedImage(bytes);
+        await flushDecode();
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('failed');
+        decodeWebpFrameMock.mockClear();
+
+        await expect(physicPaintStore.whenDecodedImage(bytes)).resolves.toBeNull();
+        expect(decodeWebpFrameMock).not.toHaveBeenCalled();
+      });
+
+      it('joins an in-flight decode instead of starting a second one', async () => {
+        let resolveDecode!: (value: { width: number; height: number; rgba: Uint8Array }) => void;
+        decodeWebpFrameMock.mockReturnValueOnce(new Promise((resolve) => { resolveDecode = resolve; }));
+        const bytes = testWebpBytes(btoa('vgz-when-inflight'));
+
+        physicPaintStore.getDecodedImage(bytes);
+        const pending = physicPaintStore.whenDecodedImage(bytes);
+        resolveDecode({ width: 4, height: 3, rgba: new Uint8Array(4 * 3 * 4) });
+        const bitmap = await pending;
+
+        expect(bitmap).not.toBeNull();
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('starts a decode for an unknown token and resolves with the eventual bitmap', async () => {
+        const bytes = testWebpBytes(btoa('vgz-when-unknown'));
+
+        const resolved = await physicPaintStore.whenDecodedImage(bytes);
+
+        expect(resolved).not.toBeNull();
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('ready');
+      });
+
+      it('resolves null when a newly started decode fails', async () => {
+        decodeWebpFrameMock.mockReset();
+        decodeWebpFrameMock.mockRejectedValue(new Error('corrupt webp'));
+        const bytes = testWebpBytes(btoa('vgz-when-unknown-fail'));
+
+        await expect(physicPaintStore.whenDecodedImage(bytes)).resolves.toBeNull();
+        expect(decodeWebpFrameMock).toHaveBeenCalledTimes(1);
+        expect(physicPaintStore.getDecodedImageStatus(bytes)).toBe('failed');
+      });
+    });
+
+    // -----------------------------------------------------------------------
     // 52.2-09 Task 3 (D-13, T-52.2-29/31/32): a REOPENED package holds
     // REFERENCE-ONLY roto records — no inline bytes in either collection — so
     // the compositor seam must resolve the persisted media reference on demand:

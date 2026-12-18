@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { effect, signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { CompletedPaintMutation, PaintHistoryAvailability, RotoEditableState } from './types/paintCore';
-import { derivePaperSeed, type BlendMode, type DocumentSoundClip, type FrameLoopClipRepeat, type FrameLoopClipScale, type PaintDocumentLight, type PaintDocumentSolidTuning } from '../../efx-paint/document/efxPaintDocument';
+import { derivePaperSeed, type BlendMode, type DocumentSoundClip, type EfxPaintDocument, type FrameLoopClipRepeat, type FrameLoopClipScale, type PaintDocumentLight, type PaintDocumentSolidTuning, type PhotoReferenceTransform } from '../../efx-paint/document/efxPaintDocument';
 import type { SoundBandGesturePatch } from './view/soundBandGeometry';
 import { PHYSIC_PAINT_MAX_APPLY_FRAMES } from '../../types/physicPaint';
 import type { PhysicPaintApplyResult, PhysicPaintAudioAssetRef, PhysicPaintLaunchContext, PhysicPaintRotoBackgroundMetadata, PhysicPaintRotoCacheFrame, PhysicPaintRotoPlaybackSettings, RailSetDeleteMember } from '../../types/physicPaint';
@@ -33,6 +33,8 @@ import {
   setPhotoReferenceVisible,
   setPhotoReferenceOpacity,
   setPhotoReferenceTransformLocked,
+  setPhotoReferenceTransform,
+  setPhotoReferenceBlendMode,
   setBackgroundTransformLocked,
   patchDocumentSound,
   addDocumentSound,
@@ -82,6 +84,7 @@ import type { RailKeyScriptResult } from './roto/physicsPaintRotoRailKeyScripts'
 import type { RotoPaintScript } from './roto/physicsPaintRotoScriptClipboard';
 import { PhysicsPaintStudioView } from './view/PhysicsPaintStudioView';
 import { resolveReferencePaintPresentation, type ReferenceDecodeStatus } from './view/referencePaintPresentation';
+import { computeReferenceAutoFitScale } from './view/physicsPaintReferenceAutoFit';
 import type { EfxPaintProgramMonitorMissingSummary } from './view/PhysicsPaintProgramMonitor';
 import {
   openRailMotionExpansion,
@@ -7981,6 +7984,8 @@ export function PhysicsPaintStudio() {
       return result;
     },
     setVisible: (layerId: string, visible: boolean) => setPhotoReferenceVisible(layerId, visible),
+    setTransform: (layerId: string, transform: PhotoReferenceTransform) => setPhotoReferenceTransform(layerId, transform),
+    setBlendMode: (layerId: string, blendMode: BlendMode) => setPhotoReferenceBlendMode(layerId, blendMode),
     clearReference: (layerId: string) => {
       const result = clearPhotoReference(layerId);
       if (result.ok && result.descriptor) rotoMoveHistory.recordBackgroundEdit(result.descriptor);
@@ -11347,6 +11352,9 @@ export function PhysicsPaintStudio() {
       setApplyMessage('');
       setApplyStatus('idle');
       publishOperationResult('Painted to key');
+      setPhotoReferenceTransformLocked(layerId, true);
+      setPhotoReferenceVisible(layerId, false);
+      referenceDialogOpen.value = false;
     } catch (error) {
       const message = error instanceof Error && error.message.length > 0 ? error.message : null;
       if (message !== null) {
@@ -12802,6 +12810,43 @@ export function PhysicsPaintStudio() {
     backgroundReplaceTargetClipId.value = null;
     backgroundPicker.cancel();
   };
+  // quick 261218-vgz: after a reference source is chosen, wait for hydration
+  // and the decoded bitmap, then auto-fit an oversized reference image into the
+  // canvas (uniform contain-fit, once). Guarded by the accepted track id +
+  // revision so a source change or manual edit in the meantime wins; each axis
+  // keeps its existing scale sign while x, y and rotation are preserved.
+  const fitReferenceImageIntoCanvas = (
+    layerId: string,
+    accepted: EfxPaintDocument,
+    hydration: Promise<unknown>,
+  ) => {
+    const acceptedTrack = accepted.photoReference;
+    if (!acceptedTrack) return;
+    const acceptedId = acceptedTrack.id;
+    const acceptedRevision = acceptedTrack.revision;
+    void hydration
+      .then(async () => {
+        const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, currentFrame);
+        if (!verdict) return;
+        const bitmap = await physicPaintStore.whenDecodedImage(verdict.bytes);
+        if (!bitmap) return;
+        const latest = getEfxPaintDocument(layerId)?.photoReference;
+        if (!latest || latest.id !== acceptedId || latest.revision !== acceptedRevision) return;
+        const fit = computeReferenceAutoFitScale(
+          bitmap.width,
+          bitmap.height,
+          projectCanvasWidth,
+          projectCanvasHeight,
+        );
+        if (fit === null) return;
+        setPhotoReferenceTransform(layerId, {
+          ...latest.transform,
+          scaleX: latest.transform.scaleX < 0 ? -fit : fit,
+          scaleY: latest.transform.scaleY < 0 ? -fit : fit,
+        });
+      })
+      .catch(() => {});
+  };
   // 50-03 (S2): Confirm REPLACES the reference source in one undoable operation
   // (D-03). The confirmed ids are already natural-sorted by the picker's
   // buildConfirmedImageIds (D-02 — never asset UUID or click order); the store
@@ -12829,13 +12874,16 @@ export function PhysicsPaintStudio() {
     // Bg picker's hydration — the reopened path is the sole production writer,
     // and a fresh import never passed through it).
     const accepted = getEfxPaintDocument(layerId);
+    photoReferenceSectionPortsRef.current.setTransformLocked(layerId, false);
+    photoReferenceSectionPortsRef.current.setVisible(layerId, true);
     if (accepted) {
       const pickerImages = referencePicker.images.peek();
       const pickerDir = referencePicker.projectDir.peek();
-      void hydrateReferenceSourceImagesFromLibrary(
+      const hydration = hydrateReferenceSourceImagesFromLibrary(
         accepted,
         pickerDir ? { images: pickerImages, projectDir: pickerDir, decalRefs: referencePicker.decalRefs.peek() } : undefined,
       );
+      fitReferenceImageIntoCanvas(layerId, accepted, hydration);
     }
     publishOperationResult('Reference source replaced.');
     referencePicker.cancel();
@@ -13152,22 +13200,32 @@ export function PhysicsPaintStudio() {
   // loop; gate-off surfaces report 'ready' so HIDDEN_REASON still wins.
   const referencePaintDecodeGate = referenceDialogOpen.value && referencePaintVisibleInStudio;
   const referencePaintSourceBytes = referencePaintSourceVerdict?.bytes ?? null;
-  const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus }>({
+  const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus; imageSize: { width: number; height: number } | null }>({
     bytes: null,
     status: 'pending',
+    imageSize: null,
   });
   useEffect(() => {
     if (!referencePaintDecodeGate || referencePaintSourceBytes === null) return;
-    physicPaintStore.getDecodedImage(referencePaintSourceBytes);
+    const bitmap = physicPaintStore.getDecodedImage(referencePaintSourceBytes);
     const status = physicPaintStore.getDecodedImageStatus(referencePaintSourceBytes);
+    const imageSize = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
     const probe = referencePaintDecodeProbe.peek();
-    if (probe.bytes !== referencePaintSourceBytes || probe.status !== status) {
-      referencePaintDecodeProbe.value = { bytes: referencePaintSourceBytes, status };
+    if (
+      probe.bytes !== referencePaintSourceBytes
+      || probe.status !== status
+      || probe.imageSize?.width !== imageSize?.width
+      || probe.imageSize?.height !== imageSize?.height
+    ) {
+      referencePaintDecodeProbe.value = { bytes: referencePaintSourceBytes, status, imageSize };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store version
     // clock inside the dep array re-fires the probe when the decode settles
     // (narrow leaf subscription, never the Studio root)
   }, [referencePaintDecodeGate, referencePaintSourceBytes, physicPaintVersion.value]);
+  const referencePaintReferenceImageSize = referencePaintDecodeProbe.value.bytes === referencePaintSourceBytes
+    ? referencePaintDecodeProbe.value.imageSize
+    : null;
   const referencePaintReferenceDecode: ReferenceDecodeStatus = !referencePaintDecodeGate
     ? 'ready'
     : referencePaintDecodeProbe.value.bytes === referencePaintSourceBytes
@@ -13216,6 +13274,7 @@ export function PhysicsPaintStudio() {
       aquarellePhotoDesignation.value,
       handleDesignatePhotoObject,
       handleDeletePhotoPlacement,
+      referencePaintReferenceImageSize,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -13225,6 +13284,7 @@ export function PhysicsPaintStudio() {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      referenceImageSize: referencePaintReferenceImageSize,
       photoObjectFrame: currentFrame,
       photoObjectRows: listPhotoObjectRows(currentFrame),
       designatedPhotoId: getColourReferencePhotoEvent(currentFrame)?.photoId ?? null,

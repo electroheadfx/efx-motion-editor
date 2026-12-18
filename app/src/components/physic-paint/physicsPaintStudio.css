@@ -7682,19 +7682,6 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   color: #7e8894;
 }
 
-/* 260922-rd4 UAT: the transform LOCK buttons glow green while UNLOCKED
-   (aria-pressed=false = transform editable) — scoped to the lock class so the
-   Visible/Hidden eye toggle keeps its gray inactive state. */
-.physics-paint-transform-lock-toggle[aria-pressed='false'] {
-  border-color: #4caf70;
-  background: #12331f;
-  color: #4caf70;
-}
-
-.physics-paint-transform-lock-toggle[aria-pressed='false'] svg {
-  color: #4caf70;
-}
-
 .physics-paint-photo-reference-toggle:hover {
   filter: brightness(1.12);
 }
@@ -7740,40 +7727,60 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   font-size: 10px;
 }
 
-/* quick 261217-s2u UAT: the Colour reference collapsible list. The modal
-   chrome never styled these rows — the list rendered as bare global buttons
-   with no selected state, so a click on a photo row gave no feedback.
-   aria-pressed carries the designation: the pressed row is the Auto-color
-   photo reference (solid accent + filled dot), unpressed rows stay quiet. */
-.physics-paint-photo-reference-refs {
+/* quick 261218-vgz: one accordion card holding the collapsed reference
+   sections (Colour reference, Geometry, Compositing); label left, rotating
+   chevron right, thin separators between the panels. */
+.physics-paint-photo-reference-accordions {
   display: flex;
   flex-direction: column;
+  border: 1px solid #2a3540;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1a222c;
 }
 
-.physics-paint-photo-reference-refs > summary {
-  cursor: pointer;
-  color: #9aa5b1;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  user-select: none;
+.physics-paint-photo-reference-accordion + .physics-paint-photo-reference-accordion {
+  border-top: 1px solid #2a3540;
+}
+
+.physics-paint-photo-reference-accordion > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
   list-style: none;
+  cursor: pointer;
+  color: #c6cfd8;
+  font-size: 12px;
 }
 
-.physics-paint-photo-reference-refs > summary::-webkit-details-marker {
+.physics-paint-photo-reference-accordion > summary::-webkit-details-marker {
   display: none;
 }
 
-.physics-paint-photo-reference-refs > summary::before {
-  content: '▸';
-  display: inline-block;
-  width: 10px;
+.physics-paint-photo-reference-accordion-chevron {
   color: #7e8894;
-  font-size: 9px;
+  transition: transform 120ms ease;
 }
 
-.physics-paint-photo-reference-refs[open] > summary::before {
-  content: '▾';
+.physics-paint-photo-reference-accordion[open] .physics-paint-photo-reference-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.physics-paint-photo-reference-accordion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 10px 10px;
+}
+
+/* quick 261217-s2u UAT: the Colour reference rows. aria-pressed carries the
+   designation: the pressed row is the Auto-color photo reference (bold orange
+   text), unpressed rows stay quiet. */
+.physics-paint-photo-reference-refs {
+  display: flex;
+  flex-direction: column;
 }
 
 .physics-paint-photo-reference-refs-list {
@@ -7797,48 +7804,34 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid #3a4652;
-  border-radius: 8px;
-  background: #232d38;
-  color: #9aa5b1;
+  border: 1px solid #2a3540;
+  border-radius: 6px;
+  background: transparent;
+  color: #c6cfd8;
   font-size: 10.5px;
-  font-weight: 500;
+  font-weight: 400;
+  text-align: left;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.physics-paint-photo-reference-ref-select::before {
-  content: '';
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border: 1px solid #7e8894;
-  border-radius: 50%;
-  background: transparent;
-}
-
 .physics-paint-photo-reference-ref-select:hover:not(:disabled) {
-  background: #2a3745;
-  color: #c6cfd8;
+  background: #232d38;
 }
 
 .physics-paint-photo-reference-ref-select[aria-pressed='true'] {
-  border-color: #5a87ff;
-  background: #2f67e8;
-  color: #ffffff;
-}
-
-.physics-paint-photo-reference-ref-select[aria-pressed='true']::before {
-  border-color: #ffffff;
-  background: #ffffff;
+  border-color: #3a4652;
+  background: #232d38;
+  color: #f5a623;
+  font-weight: 700;
 }
 
 .physics-paint-photo-reference-ref-select[aria-pressed='true']:hover:not(:disabled) {
-  background: #3a75f0;
+  color: #f5a623;
 }
 
 .physics-paint-photo-reference-ref-select:focus-visible {
-  outline: 2px solid #5a87ff;
+  outline: 2px solid #f5a623;
   outline-offset: 1px;
 }
 
@@ -7871,10 +7864,81 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   cursor: not-allowed;
 }
 
-/* Action row — labeled primary (Import/Replace) + icon-only Remove. */
+/* quick 261218-vgz: Geometry panel — three numeric px/rotation fields.
+   The grid rule is scoped to the inner body div (the details element shares
+   the geometry class and must stay a block accordion item). */
+.physics-paint-photo-reference-accordion-body > .physics-paint-photo-reference-geometry {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.physics-paint-photo-reference-geometry-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.physics-paint-photo-reference-geometry-label {
+  font-size: 10px;
+  color: #7e8894;
+}
+
+.physics-paint-photo-reference-geometry-input {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #3a4652;
+  border-radius: 6px;
+  background: #232d38;
+  color: #e2e8ef;
+  font-size: 12px;
+}
+
+.physics-paint-photo-reference-geometry-input:focus-visible {
+  border-color: #f5a623;
+  outline: none;
+}
+
+.physics-paint-photo-reference-geometry-input:disabled {
+  opacity: 0.5;
+}
+
+/* quick 261218-vgz: Compositing panel — blend mode select row. */
+.physics-paint-photo-reference-blend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.physics-paint-photo-reference-blend-select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid #3a4652;
+  border-radius: 6px;
+  background: #232d38;
+  color: #c6cfd8;
+  font-size: 12px;
+}
+
+.physics-paint-photo-reference-blend-select:focus-visible {
+  border-color: #f5a623;
+  outline: none;
+}
+
+.physics-paint-photo-reference-blend-select:disabled {
+  opacity: 0.5;
+}
+
+/* Action row — Import/Replace source, Paint, and (when a source exists)
+   Remove. */
 .physics-paint-photo-reference-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .physics-paint-photo-reference-import {
@@ -7928,41 +7992,43 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   outline-offset: 1px;
 }
 
-/* 66-01 (D-01, D-02, D-04): full-width primary Paint footer button mirroring
-   the Import/Replace button chrome, with the disabled treatment of the other
-   dialog controls. */
+/* quick 261218-vgz: compact neutral inline Paint button on the actions row
+   with an orange hover/focus; disabled treatment mirrors the other dialog
+   controls. */
 .physics-paint-photo-reference-paint {
-  width: 100%;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid #5a87ff;
-  border-radius: 8px;
-  background: #2f67e8;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #3a4652;
+  border-radius: 6px;
+  background: #232d38;
+  color: #c6cfd8;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .physics-paint-photo-reference-paint:hover:not(:disabled) {
-  background: #3a75f0;
+  border-color: #f5a623;
+  background: #3a2d14;
+  color: #f5a623;
 }
 
 .physics-paint-photo-reference-paint:focus-visible {
-  outline: 2px solid #5a87ff;
+  outline: 2px solid #f5a623;
   outline-offset: 1px;
 }
 
 .physics-paint-photo-reference-paint:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  background: #111827;
+  background: #1a222c;
   color: #6b7280;
+  border-color: #2a3540;
 }
 
 /* 52.5 UAT round 2 (Document sound modal): title case, padded actions, and a

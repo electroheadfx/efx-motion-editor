@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import type { Signal } from '@preact/signals';
-import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
+import type { BlendMode, EfxPaintDocument, PhotoReferenceTransform } from '../../../efx-paint/document/efxPaintDocument';
 import { efxPaintVersion } from '../../../stores/efxPaintStore';
 import type {
   PhotoReferenceDisplayResult,
@@ -50,6 +50,10 @@ export interface PhysicsPaintPhotoReferencePorts {
   setTransformLocked: (layerId: string, locked: boolean) => PhotoReferenceDisplayResult;
   /** 50-02 store op: setPhotoReferenceVisible(layerId, visible) — display property (D-11). */
   setVisible: (layerId: string, visible: boolean) => PhotoReferenceDisplayResult;
+  /** quick 261218-vgz store op: setPhotoReferenceTransform(layerId, transform) — display preference. */
+  setTransform: (layerId: string, transform: PhotoReferenceTransform) => PhotoReferenceDisplayResult;
+  /** quick 261218-vgz store op: setPhotoReferenceBlendMode(layerId, blendMode) — display preference. */
+  setBlendMode: (layerId: string, blendMode: BlendMode) => PhotoReferenceDisplayResult;
   /** 50-02 store op: clearPhotoReference(layerId) — one undoable mutation (D-03 remove). */
   clearReference: (layerId: string) => PhotoReferenceMutationResult;
   /** sourceRef → original filename (D-02: natural order is the stored refs order). */
@@ -75,8 +79,24 @@ export interface PhysicsPaintPhotoReferenceController {
   sourceCount: number;
   filenames: string[];
   hasSource: boolean;
+  /** quick 261218-vgz: the accepted reference transform (defaults when no track). */
+  transform: PhotoReferenceTransform;
+  /** quick 261218-vgz: the accepted reference blend mode (defaults to 'normal'). */
+  blendMode: BlendMode;
+  /** quick 261218-vgz: the in-progress geometry input draft (null when not editing). */
+  geometryDraft: Signal<{ field: 'width' | 'height' | 'rotation'; text: string } | null>;
   previewOpacity: (percent: number) => void;
   commitOpacity: (percent: number) => void;
+  /** quick 261218-vgz: mirror the current geometry input text into the draft. */
+  previewGeometry: (field: 'width' | 'height' | 'rotation', text: string) => void;
+  /** quick 261218-vgz: commit a geometry input from the LIVE transform (sign-preserving). */
+  commitGeometry: (
+    field: 'width' | 'height' | 'rotation',
+    text: string,
+    imageSize?: { width: number; height: number } | null,
+  ) => void;
+  /** quick 261218-vgz: commit a blend mode from the LIVE track (membership-checked). */
+  commitBlendMode: (next: BlendMode) => void;
   /** Invert the lock from the LIVE document (always reversible, 50-UAT fix). */
   toggleTransformLocked: () => void;
   /** Invert the visibility from the LIVE document (always reversible, 50-UAT fix). */
@@ -93,6 +113,12 @@ export const PHOTO_REFERENCE_UNLOCKED_TOOLTIP = 'Unlocked — canvas gestures mo
 /** The default opacity (50%) as a 0..100 display integer (D-12, UI-SPEC). */
 const DEFAULT_OPACITY_PERCENT = 50;
 
+/** quick 261218-vgz: the reference transform when no photo/reference track exists. */
+const DEFAULT_TRANSFORM: PhotoReferenceTransform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
+
+/** quick 261218-vgz: the five blend mode literals accepted by the track. */
+const BLEND_MODE_VALUES: readonly BlendMode[] = ['normal', 'screen', 'multiply', 'overlay', 'add'];
+
 export function usePhysicsPaintPhotoReferenceController({
   layerId,
   ports = {},
@@ -105,6 +131,8 @@ export function usePhysicsPaintPhotoReferenceController({
   const setOpacity = ports.setOpacity ?? defaultPorts.setOpacity;
   const setTransformLocked = ports.setTransformLocked ?? defaultPorts.setTransformLocked;
   const setVisible = ports.setVisible ?? defaultPorts.setVisible;
+  const setTransform = ports.setTransform ?? defaultPorts.setTransform;
+  const setBlendMode = ports.setBlendMode ?? defaultPorts.setBlendMode;
   const clearReference = ports.clearReference ?? defaultPorts.clearReference;
   const resolveFilename = ports.resolveFilename ?? defaultPorts.resolveFilename;
 
@@ -114,6 +142,8 @@ export function usePhysicsPaintPhotoReferenceController({
   const opacityPercent = track ? Math.round(track.opacity * 100) : DEFAULT_OPACITY_PERCENT;
   const transformLocked = track?.transformLocked ?? true;
   const visibleInStudio = track?.visibleInStudio ?? true;
+  const transform = track?.transform ?? DEFAULT_TRANSFORM;
+  const blendMode = track?.blendMode ?? 'normal';
   const sourceCount = track?.sourceFrameRefs.length ?? 0;
   const filenames = track
     ? track.sourceFrameRefs
@@ -133,6 +163,53 @@ export function usePhysicsPaintPhotoReferenceController({
   const commitOpacity = (percent: number) => {
     opacityDraft.value = null;
     setOpacity(layerId, percent / 100);
+  };
+
+  // quick 261218-vgz: geometry numeric fields commit through a draft signal so
+  // typing stays responsive without writing the document on every keystroke.
+  const geometryDraft = useSignal<{ field: 'width' | 'height' | 'rotation'; text: string } | null>(null);
+
+  const previewGeometry = (field: 'width' | 'height' | 'rotation', text: string) => {
+    geometryDraft.value = { field, text };
+  };
+
+  const commitGeometry = (
+    field: 'width' | 'height' | 'rotation',
+    text: string,
+    imageSize: { width: number; height: number } | null = null,
+  ) => {
+    geometryDraft.value = null;
+    const trimmed = text.trim();
+    if (trimmed.length === 0) return;
+    const value = Number(trimmed);
+    if (!Number.isFinite(value)) return;
+    const current = getDocument(layerId)?.photoReference?.transform;
+    if (!current) return;
+    if (field === 'rotation') {
+      if (value === current.rotation) return;
+      setTransform(layerId, { ...current, rotation: value });
+      return;
+    }
+    if (!imageSize || !(imageSize.width > 0) || !(imageSize.height > 0)) return;
+    if (value <= 0) return;
+    if (field === 'width') {
+      const sign = current.scaleX < 0 ? -1 : 1;
+      const scaleX = (sign * value) / imageSize.width;
+      if (scaleX === current.scaleX) return;
+      setTransform(layerId, { ...current, scaleX });
+      return;
+    }
+    const sign = current.scaleY < 0 ? -1 : 1;
+    const scaleY = (sign * value) / imageSize.height;
+    if (scaleY === current.scaleY) return;
+    setTransform(layerId, { ...current, scaleY });
+  };
+
+  const commitBlendMode = (next: BlendMode) => {
+    if (!BLEND_MODE_VALUES.includes(next)) return;
+    const current = getDocument(layerId)?.photoReference?.blendMode;
+    if (next === current) return;
+    setBlendMode(layerId, next);
   };
 
   // 50-UAT fix: invert from a LIVE read so the reverse click always sends the
@@ -159,11 +236,17 @@ export function usePhysicsPaintPhotoReferenceController({
     previewOpacityPercent: opacityDraft.value ?? opacityPercent,
     transformLocked,
     visibleInStudio,
+    transform,
+    blendMode,
+    geometryDraft,
     sourceCount,
     filenames,
     hasSource: sourceCount > 0,
     previewOpacity,
     commitOpacity,
+    previewGeometry,
+    commitGeometry,
+    commitBlendMode,
     toggleTransformLocked,
     toggleVisible,
     removeReference,
@@ -176,6 +259,8 @@ const defaultPorts: PhysicsPaintPhotoReferencePorts = {
   setOpacity: () => ({ ok: false, reason: 'no-photo-reference' }),
   setTransformLocked: () => ({ ok: false, reason: 'no-photo-reference' }),
   setVisible: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setTransform: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setBlendMode: () => ({ ok: false, reason: 'no-photo-reference' }),
   clearReference: () => ({ ok: false, reason: 'no-photo-reference' }),
   resolveFilename: () => undefined,
 };

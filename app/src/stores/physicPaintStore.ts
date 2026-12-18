@@ -4229,6 +4229,22 @@ export const physicPaintStore = {
   },
 
   /**
+   * quick 261218-vgz: resolve the decoded bitmap for a bytes buffer, joining an
+   * in-flight decode or starting one when the token is unknown. Resolves null
+   * when the token has terminally failed (latched) or the decode rejects.
+   */
+  whenDecodedImage(bytes: Uint8Array): Promise<ImageBitmap | null> {
+    const token = buildFrameBytesToken(bytes);
+    const cached = frameLru.get(token);
+    if (cached) return Promise.resolve(cached);
+    if (_compositorDecodeFailed.has(token)) return Promise.resolve(null);
+    const inflight = _compositorDecodePromises.get(token);
+    if (inflight) return inflight;
+    _compositorDecode(bytes);
+    return _compositorDecodePromises.get(token) ?? Promise.resolve(null);
+  },
+
+  /**
    * 66-07 (CR-01): pure-read decode readiness for a bytes token — never starts
    * a decode and never bumps physicPaintVersion. 'ready' when the LRU holds the
    * bitmap, 'failed' when the token is terminally latched, else 'pending'.

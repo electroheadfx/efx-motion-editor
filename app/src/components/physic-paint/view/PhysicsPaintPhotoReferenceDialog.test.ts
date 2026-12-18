@@ -171,6 +171,16 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     state.track = { ...state.track, visibleInStudio: visible };
     return { ok: true };
   });
+  const setTransform = vi.fn((_layerId: string, transform: PhotoReferenceTrack['transform']): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, transform };
+    return { ok: true };
+  });
+  const setBlendMode = vi.fn((_layerId: string, blendMode: PhotoReferenceTrack['blendMode']): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, blendMode };
+    return { ok: true };
+  });
   const clearReference = vi.fn((_layerId: string): PhotoReferenceMutationResult => {
     if (!state.track) return { ok: false, reason: 'no-photo-reference' };
     state.track = null;
@@ -181,6 +191,8 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     setOpacity,
     setTransformLocked,
     setVisible,
+    setTransform,
+    setBlendMode,
     clearReference,
     resolveFilename: (ref) => FILENAMES[ref],
   };
@@ -188,7 +200,7 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     layerId: 'layer-1',
     ports,
   });
-  return { state, setOpacity, setTransformLocked, setVisible, clearReference, ports, render };
+  return { state, setOpacity, setTransformLocked, setVisible, setTransform, setBlendMode, clearReference, ports, render };
 }
 
 function childrenOf(node: unknown): unknown[] {
@@ -363,6 +375,113 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     expect(harness.clearReference).toHaveBeenCalledTimes(1);
     expect(harness.clearReference).toHaveBeenCalledWith('layer-1');
   });
+
+  it('reports the default transform and blend mode when no track exists', () => {
+    const harness = createHarness(null);
+    const controller = harness.render();
+    expect(controller.transform).toEqual({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
+    expect(controller.blendMode).toBe('normal');
+  });
+
+  it('commitGeometry width converts px to scale from the live transform and preserves the other fields', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 5, y: 7, scaleX: 0.5, scaleY: 0.8, rotation: 30 },
+    }));
+    const controller = harness.render();
+    controller.commitGeometry('width', '1000', { width: 4000, height: 3000 });
+    expect(harness.setTransform).toHaveBeenCalledTimes(1);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 5, y: 7, scaleX: 0.25, scaleY: 0.8, rotation: 30,
+    });
+  });
+
+  it('commitGeometry height converts px to scale from the live transform and preserves the other fields', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: -2, y: 3, scaleX: 0.4, scaleY: 1, rotation: -15 },
+    }));
+    const controller = harness.render();
+    controller.commitGeometry('height', '750', { width: 4000, height: 3000 });
+    expect(harness.setTransform).toHaveBeenCalledTimes(1);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: -2, y: 3, scaleX: 0.4, scaleY: 0.25, rotation: -15,
+    });
+  });
+
+  it('commitGeometry preserves a negative scale sign on Width and Height', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 0, y: 0, scaleX: -1, scaleY: -0.5, rotation: 0 },
+    }));
+    const controller = harness.render();
+    controller.commitGeometry('width', '1000', { width: 4000, height: 3000 });
+    expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: -0.25, scaleY: -0.5, rotation: 0,
+    });
+    harness.state.track = makeTrack({
+      transform: { x: 0, y: 0, scaleX: 1, scaleY: -0.5, rotation: 0 },
+    });
+    controller.commitGeometry('height', '750', { width: 4000, height: 3000 });
+    expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: 1, scaleY: -0.25, rotation: 0,
+    });
+  });
+
+  it('commitGeometry ignores empty, non-finite, non-positive and missing-size width/height input', () => {
+    const harness = createHarness(makeTrack());
+    const controller = harness.render();
+    controller.commitGeometry('width', '', { width: 4000, height: 3000 });
+    controller.commitGeometry('width', '   ', { width: 4000, height: 3000 });
+    controller.commitGeometry('width', 'abc', { width: 4000, height: 3000 });
+    controller.commitGeometry('width', '0', { width: 4000, height: 3000 });
+    controller.commitGeometry('width', '-10', { width: 4000, height: 3000 });
+    controller.commitGeometry('width', '1000');
+    controller.commitGeometry('width', '1000', null);
+    controller.commitGeometry('width', '1000', { width: 0, height: 3000 });
+    controller.commitGeometry('height', '750', { width: 4000, height: 0 });
+    controller.commitGeometry('height', '-5', { width: 4000, height: 3000 });
+    expect(harness.setTransform).not.toHaveBeenCalled();
+  });
+
+  it('commitGeometry rotation writes without an image size', () => {
+    const harness = createHarness(makeTrack());
+    const controller = harness.render();
+    controller.commitGeometry('rotation', '90');
+    expect(harness.setTransform).toHaveBeenCalledTimes(1);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 90,
+    });
+  });
+
+  it('commitGeometry skips a value equal to the live transform value', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 0, y: 0, scaleX: 0.25, scaleY: 1, rotation: 45 },
+    }));
+    const controller = harness.render();
+    controller.commitGeometry('width', '1000', { width: 4000, height: 3000 });
+    controller.commitGeometry('rotation', '45');
+    expect(harness.setTransform).not.toHaveBeenCalled();
+  });
+
+  it('previewGeometry sets the draft text and commitGeometry clears it', () => {
+    const harness = createHarness(makeTrack());
+    const controller = harness.render();
+    controller.previewGeometry('width', '1234');
+    expect(controller.geometryDraft.value).toEqual({ field: 'width', text: '1234' });
+    controller.commitGeometry('width', '1234', { width: 4000, height: 3000 });
+    expect(controller.geometryDraft.value).toBeNull();
+  });
+
+  it('commitBlendMode writes a different valid mode through setBlendMode and ignores same or unknown values', () => {
+    const harness = createHarness(makeTrack({ blendMode: 'normal' }));
+    const controller = harness.render();
+    controller.commitBlendMode('multiply');
+    expect(harness.setBlendMode).toHaveBeenCalledTimes(1);
+    expect(harness.setBlendMode).toHaveBeenCalledWith('layer-1', 'multiply');
+    harness.setBlendMode.mockClear();
+    controller.commitBlendMode('multiply');
+    expect(harness.setBlendMode).not.toHaveBeenCalled();
+    controller.commitBlendMode('bogus' as never);
+    expect(harness.setBlendMode).not.toHaveBeenCalled();
+  });
 });
 
 describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)', () => {
@@ -390,10 +509,10 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(findByLabel(tree, 'Close photo reference')).toBeDefined();
   });
 
-  it('renders the Overlay opacity slider with the live aria-valuenow (D-12)', () => {
+  it('renders the Opacity slider with the live aria-valuenow (D-12)', () => {
     const harness = createHarness(makeTrack({ opacity: 0.5 }));
     const tree = renderDialog({ ports: harness.ports });
-    const slider = findByLabel(tree, 'Overlay opacity');
+    const slider = findByLabel(tree, 'Opacity');
     expect(slider.props['role']).toBe('slider');
     expect(slider.props['aria-valuemin']).toBe(0);
     expect(slider.props['aria-valuemax']).toBe(100);
@@ -407,19 +526,20 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(textContent(output)).toContain('%');
   });
 
-  it('renders the Lock reference transform toggle with aria-pressed reflecting lock state (D-13)', () => {
+  it('renders the Toggle Lock toggle with aria-pressed reflecting lock state (D-13)', () => {
     const harness = createHarness(makeTrack({ transformLocked: true }));
     const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Lock reference transform');
-    expect(toggle.props['aria-pressed']).toBe(true);
+    const toggle = findByLabel(tree, 'Toggle Lock');
+    expect(toggle.props['aria-pressed']).toBe(false);
     expect(toggle.props.title).toBeUndefined();
+    expect(textContent(toggle)).toContain('Toggle Lock');
   });
 
   it('renders the unlock tooltip when the transform is unlocked (D-13)', () => {
     const harness = createHarness(makeTrack({ transformLocked: false }));
     const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Lock reference transform');
-    expect(toggle.props['aria-pressed']).toBe(false);
+    const toggle = findByLabel(tree, 'Toggle Lock');
+    expect(toggle.props['aria-pressed']).toBe(true);
     expect(toggle.props.title).toBe(PHOTO_REFERENCE_UNLOCKED_TOOLTIP);
   });
 
@@ -438,12 +558,21 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(textContent(sourceValue)).toContain('image(s)');
   });
 
-  it('renders the Show reference in studio toggle with aria-pressed reflecting visibility (D-11)', () => {
+  it('renders the Toggle Visible toggle with aria-pressed reflecting visibility (D-11)', () => {
     const harness = createHarness(makeTrack({ visibleInStudio: true }));
     const tree = renderDialog({ ports: harness.ports });
-    const toggle = findByLabel(tree, 'Show reference in studio');
+    const toggle = findByLabel(tree, 'Toggle Visible');
     expect(toggle.props['aria-pressed']).toBe(true);
-    expect(textContent(toggle)).toContain('Visible');
+    expect(toggle.props.title).toBe('Hide reference');
+    expect(textContent(toggle)).toContain('Toggle Visible');
+  });
+
+  it('shows pressed=false and the Show reference title when the reference is hidden', () => {
+    const harness = createHarness(makeTrack({ visibleInStudio: false }));
+    const tree = renderDialog({ ports: harness.ports });
+    const toggle = findByLabel(tree, 'Toggle Visible');
+    expect(toggle.props['aria-pressed']).toBe(false);
+    expect(toggle.props.title).toBe('Show reference');
   });
 
   it('routes the empty-state Import button to onImportSource', () => {
@@ -533,20 +662,29 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
 });
 
 describe('PhysicsPaintPhotoReferenceDialog Paint footer button + shortcut (66-01 D-01, D-02, D-04)', () => {
-  it('renders a full-width Paint button after the actions row with the Stamp icon and label Paint (D-01)', () => {
+  it('renders Paint on the actions row between Import/Replace source and Remove with the Stamp icon and label Paint (D-01)', () => {
     const harness = createHarness(makeTrack());
     const onPaint = vi.fn();
     const tree = renderDialog({ ports: harness.ports, onPaint });
     const nodes = childrenOf(tree);
-    const actionsIndex = nodes.findIndex((node) => {
+    const indexOfClass = (className: string) => nodes.findIndex((node) => {
       const vnode = node as AnyVNode;
       return typeof vnode.type !== 'function'
-        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-actions');
+        && String(vnode.props?.class ?? '').split(/\s+/).includes(className);
     });
+    const importIndex = indexOfClass('physics-paint-photo-reference-import');
     const paintButton = findPaintButton(tree);
     const paintIndex = nodes.findIndex((node) => node === paintButton);
-    expect(actionsIndex).toBeGreaterThan(-1);
-    expect(paintIndex).toBeGreaterThan(actionsIndex);
+    const removeIndex = indexOfClass('physics-paint-photo-reference-remove');
+    expect(importIndex).toBeGreaterThan(-1);
+    expect(paintIndex).toBeGreaterThan(importIndex);
+    expect(removeIndex).toBeGreaterThan(paintIndex);
+    // One Paint button only — the footer copy is gone.
+    expect(nodes.filter((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-paint');
+    })).toHaveLength(1);
     expect(textContent(paintButton)).toContain('Paint');
     const icon = childrenOf(paintButton).find((node) => {
       const vnode = node as AnyVNode;
@@ -778,6 +916,7 @@ describe('PhysicsPaintPhotoReferenceDialog direct Paint — no scripted-key conf
     expect(dialogSource).not.toContain('confirmationOpen');
     expect(dialogSource).not.toContain('@preact/signals');
     expect(dialogSource).not.toContain('physics-paint-memory-confirm');
+    expect(dialogSource.split('physics-paint-photo-reference-paint').length - 1).toBe(1);
     expect(dialogSource).toContain(`const requestPaint = () => {
     if (paintDisabled) return;
     onPaint?.();
@@ -815,7 +954,7 @@ function findHostByType(tree: unknown, tag: string): AnyVNode | undefined {
 }
 
 describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference list', () => {
-  it('renders a native <details> collapsible labelled "Colour reference" between source and actions', () => {
+  it('renders the Colour reference details inside the accordion card before the source row', () => {
     const harness = createHarness(makeTrack());
     const tree = renderDialog({
       ports: harness.ports,
@@ -823,14 +962,26 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
       photoObjectRows: PHOTO_ROWS,
       designatedPhotoId: 2,
     });
-    const details = findHostByType(tree, 'details');
+    const details = findByClass(tree, 'physics-paint-photo-reference-refs');
     expect(details, 'Missing native <details> list').toBeDefined();
-    expect(String(details!.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-refs');
-    const summary = findHostByType(details, 'summary');
+    expect(details!.type).toBe('details');
+    expect(String(details!.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-accordion');
+    expect(details!.props.open).toBeUndefined();
+    const summary = findHostByType(details!, 'summary');
     expect(summary, 'Missing <summary>').toBeDefined();
-    expect(textContent(summary)).toBe('Colour reference');
-    // Position: after the source row, before the actions row.
+    const label = findByClass(summary!, 'physics-paint-photo-reference-accordion-label');
+    expect(label, 'Missing accordion summary label').toBeDefined();
+    expect(textContent(label)).toBe('Colour reference');
+    const chevron = childrenOf(summary!).find((node) => {
+      const vnode = node as AnyVNode;
+      return String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-accordion-chevron');
+    });
+    expect(chevron, 'Missing accordion summary chevron').toBeDefined();
+    // Position: inside the accordion card, before the source row, before actions.
     const nodes = childrenOf(tree);
+    const card = findByClass(tree, 'physics-paint-photo-reference-accordions');
+    expect(card, 'Missing accordion card').toBeDefined();
+    const cardAt = nodes.findIndex((node) => node === card);
     const detailsAt = nodes.findIndex((node) => node === details);
     const sourceAt = nodes.findIndex((node) => {
       const vnode = node as AnyVNode;
@@ -842,8 +993,10 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
       return typeof vnode.type !== 'function'
         && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-actions');
     });
-    expect(detailsAt).toBeGreaterThan(sourceAt);
-    expect(actionsAt).toBeGreaterThan(detailsAt);
+    expect(cardAt).toBeGreaterThan(-1);
+    expect(detailsAt).toBeGreaterThan(cardAt);
+    expect(sourceAt).toBeGreaterThan(detailsAt);
+    expect(actionsAt).toBeGreaterThan(sourceAt);
   });
 
   it('marks the designated row and the default row via aria-pressed', () => {
@@ -920,7 +1073,7 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
   it('renders no list when the new props are absent, the frame is not a number, or the rows are empty', () => {
     const harness = createHarness(makeTrack());
     const bare = renderDialog({ ports: harness.ports });
-    expect(findHostByType(bare, 'details')).toBeUndefined();
+    expect(findByClass(bare, 'physics-paint-photo-reference-refs')).toBeUndefined();
     expect(childrenOf(bare).some((node) => String((node as AnyVNode).props?.['data-testid'] ?? '').startsWith('photo-reference-ref-'))).toBe(false);
 
     const rowsWithoutFrame = renderDialog({
@@ -928,32 +1081,264 @@ describe('quick 261217-s2u — PhysicsPaintPhotoReferenceDialog Colour reference
       photoObjectRows: PHOTO_ROWS,
       photoObjectFrame: null,
     });
-    expect(findHostByType(rowsWithoutFrame, 'details')).toBeUndefined();
+    expect(findByClass(rowsWithoutFrame, 'physics-paint-photo-reference-refs')).toBeUndefined();
 
     const frameWithoutRows = renderDialog({ ports: harness.ports, photoObjectFrame: 1 });
-    expect(findHostByType(frameWithoutRows, 'details')).toBeUndefined();
+    expect(findByClass(frameWithoutRows, 'physics-paint-photo-reference-refs')).toBeUndefined();
 
     const emptyRows = renderDialog({
       ports: harness.ports,
       photoObjectFrame: 1,
       photoObjectRows: [],
     });
-    expect(findHostByType(emptyRows, 'details')).toBeUndefined();
+    expect(findByClass(emptyRows, 'physics-paint-photo-reference-refs')).toBeUndefined();
   });
 
-  it('keeps the dialog source free of state hooks and renders the details natively', () => {
+  it('keeps the dialog source free of state hooks and renders the accordion details natively', () => {
     const dialogSource = readFileSync(
       fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
       'utf8',
     );
     expect(dialogSource).not.toContain('useState(');
     expect(dialogSource).not.toContain('physics-paint-photo-reference-refs" role');
-    expect(dialogSource).toContain('<details class="physics-paint-photo-reference-refs">');
-    expect(dialogSource).toContain('<summary>Colour reference</summary>');
+    expect(dialogSource).toContain('<details class="physics-paint-photo-reference-accordion physics-paint-photo-reference-refs">');
+    expect(dialogSource).toContain('<span class="physics-paint-photo-reference-accordion-label">Colour reference</span>');
+    expect(dialogSource).toContain('class="physics-paint-photo-reference-accordion-chevron"');
     expect(dialogSource).toContain('data-testid="photo-reference-ref-default"');
     expect(dialogSource).toContain('<span>Document photo</span>');
     expect(dialogSource).toContain('aria-label="Delete photo placement"');
     expect(dialogSource).toContain('disabled={onDeletePhotoObject === undefined}');
+  });
+});
+
+// ============================================================
+//  quick 261218-vgz — accordion card, Geometry, Compositing,
+//  Toggle Lock/Toggle Visible labels and the actions row.
+// ============================================================
+
+describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geometry and compositing', () => {
+  it('renders all three accordions collapsed with their summary labels when photo rows exist', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({
+      ports: harness.ports,
+      photoObjectFrame: 1,
+      photoObjectRows: PHOTO_ROWS,
+      designatedPhotoId: 2,
+    });
+    const card = findByClass(tree, 'physics-paint-photo-reference-accordions');
+    expect(card, 'Missing accordion card').toBeDefined();
+    const details = childrenOf(card).filter((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.type === 'details';
+    }) as AnyVNode[];
+    expect(details).toHaveLength(3);
+    for (const panel of details) {
+      expect(panel.props.open).toBeUndefined();
+      expect(String(panel.props.class).split(/\s+/)).toContain('physics-paint-photo-reference-accordion');
+    }
+    const labels = childrenOf(card)
+      .filter((node) => {
+        const vnode = node as AnyVNode;
+        return typeof vnode.type !== 'function'
+          && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-accordion-label');
+      })
+      .map((node) => textContent(node));
+    expect(labels).toEqual(['Colour reference', 'Geometry', 'Compositing']);
+  });
+
+  it('renders only Geometry and Compositing when no photo rows exist', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    const card = findByClass(tree, 'physics-paint-photo-reference-accordions');
+    expect(card).toBeDefined();
+    const labels = childrenOf(card)
+      .filter((node) => {
+        const vnode = node as AnyVNode;
+        return typeof vnode.type !== 'function'
+          && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-accordion-label');
+      })
+      .map((node) => textContent(node));
+    expect(labels).toEqual(['Geometry', 'Compositing']);
+  });
+
+  it('places the accordion card before the source row and the actions row after it', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    const nodes = childrenOf(tree);
+    const indexOfClass = (className: string) => nodes.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes(className);
+    });
+    const cardAt = indexOfClass('physics-paint-photo-reference-accordions');
+    const sourceAt = indexOfClass('physics-paint-photo-reference-source');
+    const actionsAt = indexOfClass('physics-paint-photo-reference-actions');
+    expect(cardAt).toBeGreaterThan(-1);
+    expect(sourceAt).toBeGreaterThan(cardAt);
+    expect(actionsAt).toBeGreaterThan(sourceAt);
+  });
+
+  it('renders the Blend mode select and Opacity slider inside the Compositing accordion before the source row', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    const compositing = findByClass(tree, 'physics-paint-photo-reference-compositing');
+    expect(compositing, 'Missing Compositing accordion').toBeDefined();
+    expect(compositing!.type).toBe('details');
+    const detailsChildren = childrenOf(compositing);
+    const summaryAt = detailsChildren.findIndex((node) => (node as AnyVNode).type === 'summary');
+    const select = findByLabel(tree, 'Blend mode');
+    const selectAt = detailsChildren.findIndex((node) => node === select);
+    const opacity = findByLabel(tree, 'Opacity');
+    const opacityAt = detailsChildren.findIndex((node) => node === opacity);
+    expect(summaryAt).toBeGreaterThan(-1);
+    expect(selectAt).toBeGreaterThan(summaryAt);
+    expect(opacityAt).toBeGreaterThan(summaryAt);
+    const nodes = childrenOf(tree);
+    const sourceAt = nodes.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-source');
+    });
+    const opacityFlatAt = nodes.findIndex((node) => node === opacity);
+    expect(sourceAt).toBeGreaterThan(opacityFlatAt);
+  });
+
+  it('derives Width/Height pixel values from the live transform and decoded image size', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 0, y: 0, scaleX: 0.25, scaleY: 0.25, rotation: 0 },
+    }));
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    expect(findByLabel(tree, 'Width').props.value).toBe('1000');
+    expect(findByLabel(tree, 'Height').props.value).toBe('750');
+    expect(findByLabel(tree, 'Rotation').props.value).toBe('0');
+  });
+
+  it('disables all three geometry inputs without a source', () => {
+    const harness = createHarness(null);
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    expect(findByLabel(tree, 'Width').props.disabled).toBe(true);
+    expect(findByLabel(tree, 'Height').props.disabled).toBe(true);
+    expect(findByLabel(tree, 'Rotation').props.disabled).toBe(true);
+  });
+
+  it('disables Width and Height when the reference image size is unknown but keeps Rotation enabled', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports, referenceImageSize: null });
+    expect(findByLabel(tree, 'Width').props.disabled).toBe(true);
+    expect(findByLabel(tree, 'Height').props.disabled).toBe(true);
+    expect(findByLabel(tree, 'Rotation').props.disabled).toBe(false);
+  });
+
+  it('commits Width on blur and Enter through setTransform with a px-to-scale conversion', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 5, y: 7, scaleX: 1, scaleY: 0.5, rotation: 15 },
+    }));
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    const widthInput = findByLabel(tree, 'Width');
+    const onBlur = (widthInput.props as unknown as { onBlur: (event: unknown) => void }).onBlur;
+    expect(onBlur).toBeDefined();
+    onBlur({ currentTarget: { value: '2000' } });
+    expect(harness.setTransform).toHaveBeenCalledTimes(1);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 5, y: 7, scaleX: 0.5, scaleY: 0.5, rotation: 15,
+    });
+    const onKeyDown = (widthInput.props as unknown as { onKeyDown: (event: unknown) => void }).onKeyDown;
+    onKeyDown({ key: 'Enter', currentTarget: { value: '4000' } });
+    expect(harness.setTransform).toHaveBeenCalledTimes(2);
+    expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
+      x: 5, y: 7, scaleX: 1, scaleY: 0.5, rotation: 15,
+    });
+  });
+
+  it('keeps a negative scale sign when committing Width', () => {
+    const harness = createHarness(makeTrack({
+      transform: { x: 0, y: 0, scaleX: -1, scaleY: 1, rotation: 0 },
+    }));
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    const onBlur = (findByLabel(tree, 'Width').props as unknown as { onBlur: (event: unknown) => void }).onBlur;
+    onBlur({ currentTarget: { value: '2000' } });
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: -0.5, scaleY: 1, rotation: 0,
+    });
+  });
+
+  it('commits Rotation on blur and through Enter without an image size', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports, referenceImageSize: null });
+    const rotationInput = findByLabel(tree, 'Rotation');
+    const onBlur = (rotationInput.props as unknown as { onBlur: (event: unknown) => void }).onBlur;
+    onBlur({ currentTarget: { value: '90' } });
+    expect(harness.setTransform).toHaveBeenCalledTimes(1);
+    expect(harness.setTransform).toHaveBeenCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 90,
+    });
+    const onKeyDown = (rotationInput.props as unknown as { onKeyDown: (event: unknown) => void }).onKeyDown;
+    onKeyDown({ key: 'Enter', currentTarget: { value: '45' } });
+    expect(harness.setTransform).toHaveBeenCalledTimes(2);
+    expect(harness.setTransform).toHaveBeenLastCalledWith('layer-1', {
+      x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 45,
+    });
+  });
+
+  it('writes nothing for an invalid Width entry', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({
+      ports: harness.ports,
+      referenceImageSize: { width: 4000, height: 3000 },
+    });
+    const onBlur = (findByLabel(tree, 'Width').props as unknown as { onBlur: (event: unknown) => void }).onBlur;
+    onBlur({ currentTarget: { value: 'abc' } });
+    onBlur({ currentTarget: { value: '' } });
+    onBlur({ currentTarget: { value: '-5' } });
+    onBlur({ currentTarget: { value: '0' } });
+    expect(harness.setTransform).not.toHaveBeenCalled();
+  });
+
+  it('renders the Blend mode select with the live blendMode and the five options in order', () => {
+    const harness = createHarness(makeTrack({ blendMode: 'screen' }));
+    const tree = renderDialog({ ports: harness.ports });
+    const select = findByLabel(tree, 'Blend mode');
+    expect(select.type).toBe('select');
+    expect(select.props.value).toBe('screen');
+    expect(select.props.disabled).toBe(false);
+    const options = childrenOf(select).filter((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.type === 'option';
+    }) as AnyVNode[];
+    expect(options.map((option) => option.props.value)).toEqual(['normal', 'screen', 'multiply', 'overlay', 'add']);
+    expect(options.map((option) => textContent(option))).toEqual(['Normal', 'Screen', 'Multiply', 'Overlay', 'Add']);
+  });
+
+  it('disables the Blend mode select when there is no source', () => {
+    const harness = createHarness(null);
+    const tree = renderDialog({ ports: harness.ports });
+    expect(findByLabel(tree, 'Blend mode').props.disabled).toBe(true);
+  });
+
+  it('commits a blend mode change through setBlendMode and ignores same or unknown values', () => {
+    const harness = createHarness(makeTrack({ blendMode: 'normal' }));
+    const tree = renderDialog({ ports: harness.ports });
+    const select = findByLabel(tree, 'Blend mode');
+    const onChange = (select.props as unknown as { onChange: (event: unknown) => void }).onChange;
+    onChange({ currentTarget: { value: 'multiply' } });
+    expect(harness.setBlendMode).toHaveBeenCalledTimes(1);
+    expect(harness.setBlendMode).toHaveBeenCalledWith('layer-1', 'multiply');
+    onChange({ currentTarget: { value: 'multiply' } });
+    expect(harness.setBlendMode).toHaveBeenCalledTimes(1);
+    onChange({ currentTarget: { value: 'bogus' } });
+    expect(harness.setBlendMode).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1829,6 +1829,27 @@ describe('Physics Paint Photo row reference picker swap (50-03, S2/D-01/D-02/D-0
     expect(studio).toContain('referencePicker.projectDir.peek()');
   });
 
+  it('unlocks and shows the reference, then kicks off the auto-fit after a source is chosen (quick 261218-vgz)', () => {
+    const confirmBlock = studio.slice(
+      studio.indexOf('const handleConfirmReferencePicker = (sortedIds: string[]) => {'),
+      studio.indexOf('const handleCancelReferencePicker = () => {'),
+    );
+    expect(confirmBlock.split('photoReferenceSectionPortsRef.current.setTransformLocked(layerId, false);').length - 1).toBe(1);
+    expect(confirmBlock.split('photoReferenceSectionPortsRef.current.setVisible(layerId, true);').length - 1).toBe(1);
+    expect(confirmBlock.split('const hydration = hydrateReferenceSourceImagesFromLibrary(').length - 1).toBe(1);
+    expect(confirmBlock.split('fitReferenceImageIntoCanvas(layerId, accepted, hydration);').length - 1).toBe(1);
+    // The fit helper is declared once, BEFORE the confirm handler.
+    const declaration = 'const fitReferenceImageIntoCanvas = (';
+    expect(studio.split(declaration).length - 1).toBe(1);
+    const declarationIndex = studio.indexOf(declaration);
+    const confirmIndex = studio.indexOf('const handleConfirmReferencePicker = (sortedIds: string[]) => {');
+    expect(declarationIndex).toBeGreaterThan(-1);
+    expect(declarationIndex).toBeLessThan(confirmIndex);
+    // The fit body preserves each scale axis sign.
+    expect(studio.split('scaleX: latest.transform.scaleX < 0 ? -fit : fit,').length - 1).toBe(1);
+    expect(studio.split('scaleY: latest.transform.scaleY < 0 ? -fit : fit,').length - 1).toBe(1);
+  });
+
   it('Cancel returns to the Studio untouched — zero store interaction', () => {
     expect(studio).toContain('onCancel: handleCancelReferencePicker,');
     expect(studio).toContain('const handleCancelReferencePicker = () => {');
@@ -2526,6 +2547,8 @@ describe('Physics Paint photo reference dialog mount + Escape re-lock (50-UAT/50
     // unlock (mutual exclusion) — the photo store op itself is unchanged.
     expect(studio).toContain('const result = setPhotoReferenceTransformLocked(layerId, locked);');
     expect(studio).toContain('if (result.ok && !locked) setBackgroundTransformLocked(layerId, true);');
+    expect(studio).toContain('setTransform: (layerId: string, transform: PhotoReferenceTransform) => setPhotoReferenceTransform(layerId, transform)');
+    expect(studio).toContain('setBlendMode: (layerId: string, blendMode: BlendMode) => setPhotoReferenceBlendMode(layerId, blendMode)');
   });
 
   it('wires Escape to re-lock the transform from anywhere in reference-transform mode (D-13)', () => {
@@ -2661,6 +2684,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       aquarellePhotoDesignation.value,
       handleDesignatePhotoObject,
       handleDeletePhotoPlacement,
+      referencePaintReferenceImageSize,
     ],
     () => ({
       open: referenceDialogOpen.value,
@@ -2670,6 +2694,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      referenceImageSize: referencePaintReferenceImageSize,
       photoObjectFrame: currentFrame,
       photoObjectRows: listPhotoObjectRows(currentFrame),
       designatedPhotoId: getColourReferencePhotoEvent(currentFrame)?.photoId ?? null,
@@ -2694,6 +2719,8 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onPaint?: () => void;
   /** Studio-resolved Paint availability: native disabled + title reason (66-02 D-04). */
   paintAvailability?: ReferencePaintPresentation;
+  /** quick 261218-vgz: decoded reference image pixel size; null until decoded. */
+  referenceImageSize?: { width: number; height: number } | null;
   /** quick 261217-s2u: the frame whose photo placements list as colour references. */
   photoObjectFrame?: number | null;
   /** quick 261217-s2u: the frame's photo-object rows, in timeline order. */
@@ -2715,6 +2742,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onImportSource,
   onPaint,
   paintAvailability,
+  referenceImageSize,
   photoObjectFrame,
   photoObjectRows,
   designatedPhotoId,
@@ -2808,6 +2836,17 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(sheetReset).toBeLessThan(apply);
     expect(apply).toBeLessThan(refresh);
     expect(refresh).toBeLessThan(capsule);
+    // quick 261218-vgz: the paint-success tail turns both toggles off and closes
+    // the dialog, in order, after the painted-to-key capsule.
+    const lockOff = referencePaintHandler.indexOf('setPhotoReferenceTransformLocked(layerId, true);');
+    const hideOff = referencePaintHandler.indexOf('setPhotoReferenceVisible(layerId, false);');
+    const closeDialog = referencePaintHandler.indexOf('referenceDialogOpen.value = false;');
+    expect(lockOff).toBeGreaterThan(capsule);
+    expect(hideOff).toBeGreaterThan(lockOff);
+    expect(closeDialog).toBeGreaterThan(hideOff);
+    expect(referencePaintHandler.split('setPhotoReferenceTransformLocked(layerId, true);').length - 1).toBe(1);
+    expect(referencePaintHandler.split('setPhotoReferenceVisible(layerId, false);').length - 1).toBe(1);
+    expect(referencePaintHandler.split('referenceDialogOpen.value = false;').length - 1).toBe(1);
   });
 
   it('records the placement payload from the live reference track and rolls back on a failed re-render', () => {
@@ -2942,14 +2981,24 @@ describe('66-03 scripted-key Paint append ordering (D-08, D-09, D-15, PROJ-04; 2
   it('never mutates the reference placement state from the paint path', () => {
     for (const mutation of [
       'setPhotoReferenceOpacity',
-      'setPhotoReferenceTransform',
-      'setPhotoReferenceVisible',
-      'setPhotoReferenceTransformLocked',
+      'setPhotoReferenceTransform(',
       'setPhotoReferenceSource',
       'clearPhotoReference',
+      'setPhotoReferenceBlendMode',
     ]) {
       expect(referencePaintHandler, `Unexpected placement mutation ${mutation}`).not.toContain(mutation);
     }
+    const capsule = referencePaintHandler.indexOf("publishOperationResult('Painted to key')");
+    const lockOff = referencePaintHandler.indexOf('setPhotoReferenceTransformLocked(layerId, true);');
+    const hideOff = referencePaintHandler.indexOf('setPhotoReferenceVisible(layerId, false);');
+    const closeDialog = referencePaintHandler.indexOf('referenceDialogOpen.value = false;');
+    expect(capsule).toBeGreaterThan(-1);
+    expect(lockOff).toBeGreaterThan(capsule);
+    expect(hideOff).toBeGreaterThan(lockOff);
+    expect(closeDialog).toBeGreaterThan(hideOff);
+    expect(referencePaintHandler.split('setPhotoReferenceTransformLocked(layerId, true);').length - 1).toBe(1);
+    expect(referencePaintHandler.split('setPhotoReferenceVisible(layerId, false);').length - 1).toBe(1);
+    expect(referencePaintHandler.split('referenceDialogOpen.value = false;').length - 1).toBe(1);
   });
 });
 
@@ -3196,10 +3245,14 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     && referencePaintSourceVerdict === null;`);
     expect(availabilityBlock).toContain('const referencePaintDecodeGate = referenceDialogOpen.value && referencePaintVisibleInStudio;');
     expect(availabilityBlock).toContain('const referencePaintSourceBytes = referencePaintSourceVerdict?.bytes ?? null;');
-    expect(availabilityBlock).toContain(`const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus }>({
+    expect(availabilityBlock).toContain(`const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus; imageSize: { width: number; height: number } | null }>({
     bytes: null,
     status: 'pending',
+    imageSize: null,
   });`);
+    expect(availabilityBlock).toContain(`const referencePaintReferenceImageSize = referencePaintDecodeProbe.value.bytes === referencePaintSourceBytes
+    ? referencePaintDecodeProbe.value.imageSize
+    : null;`);
     expect(availabilityBlock).toContain(`const referencePaintReferenceDecode: ReferenceDecodeStatus = !referencePaintDecodeGate
     ? 'ready'
     : referencePaintDecodeProbe.value.bytes === referencePaintSourceBytes
@@ -3234,9 +3287,13 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     const getDecodedImageIndex = availabilityBlock.indexOf('physicPaintStore.getDecodedImage(referencePaintSourceBytes);');
     expect(getDecodedImageIndex, 'Missing gated getDecodedImage kick').toBeGreaterThan(gatedEffectStart);
     expect(getDecodedImageIndex, 'getDecodedImage must sit inside the gated useEffect before its dep array').toBeLessThan(gatedEffectEnd);
+    expect(gatedEffect).toContain('const bitmap = physicPaintStore.getDecodedImage(referencePaintSourceBytes);');
+    expect(gatedEffect).toContain('const imageSize = bitmap ? { width: bitmap.width, height: bitmap.height } : null;');
     expect(gatedEffect).toContain('physicPaintStore.getDecodedImageStatus(referencePaintSourceBytes);');
     expect(gatedEffect).toContain('const probe = referencePaintDecodeProbe.peek();');
-    expect(gatedEffect).toContain('referencePaintDecodeProbe.value = { bytes: referencePaintSourceBytes, status };');
+    expect(gatedEffect).toContain('probe.imageSize?.width !== imageSize?.width');
+    expect(gatedEffect).toContain('probe.imageSize?.height !== imageSize?.height');
+    expect(gatedEffect).toContain('referencePaintDecodeProbe.value = { bytes: referencePaintSourceBytes, status, imageSize };');
     expect(availabilityBlock.match(/getDecodedImage\(/g)?.length, 'exactly one gated getDecodedImage( call').toBe(1);
     expect(availabilityBlock.match(/getDecodedImageStatus\(/g)?.length, 'exactly one getDecodedImageStatus( read').toBe(1);
     expect(availabilityBlock).not.toContain('referencePaintReferenceDecoded');
@@ -3269,6 +3326,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
       'isPlaying',
       'readyToApply',
       'referencePaintMutationLocked',
+      'referencePaintReferenceImageSize',
     ]) {
       expect(referenceDialogBlock, `Missing memo dep ${dep}`).toContain(`      ${dep},`);
     }
