@@ -198,16 +198,18 @@ No new surface — plan mitigations applied: T-261218-qrc-01 (gridPx/source lite
 
 None.
 
-## Live UAT (handed to the user)
+## Live UAT (APPROVED 2026-12-18 — artist's live pass)
 
-| # | Acceptance item (user-side live UAT) |
-|---|---|
-| 1 | With Auto-color ON, pick a colour manually (Color tab, tool-rail active colour, color-pad/eyedropper pick, FG/BG swap, FG/BG reset) → Auto-color turns OFF and persists OFF; the chosen colour paints on the next stroke |
-| 2 | Auto-color's own press-time sampling still paints sampled colours and never switches Auto-color off |
-| 3 | Photo reference camera button sits in the stack right after Undo/Redo and opens the reference dialog; `has-reference` tint shows when a reference exists; no camera button remains in any track strip |
-| 4 | Canvas action stack sits at the canvas right-middle; glass look and hover/focus reveal unchanged; zoom pill/selection untouched |
-| 5 | Auto-color absent from the right-sidebar Color tab; mini dropdown opens from the icon button before Dry; icon orange while ON, normal while OFF; menu holds toggle + 2/4/16 px + Canvas/Photo; selecting or toggling closes the dropdown |
-| 6 | Preferences rehydrate after closing and reopening Studio |
+| # | Acceptance item (user-side live UAT) | Status |
+|---|---|---|
+| 1 | With Auto-color ON, pick a colour manually (Color tab, tool-rail active colour, color-pad/eyedropper pick, FG/BG swap, FG/BG reset) → Auto-color turns OFF and persists OFF; the chosen colour paints on the next stroke | APPROVED |
+| 2 | Auto-color's own press-time sampling still paints sampled colours and never switches Auto-color off | APPROVED |
+| 3 | Photo reference camera button sits in the stack right after Undo/Redo and opens the reference dialog; `has-reference` tint shows when a reference exists; no camera button remains in any track strip | APPROVED |
+| 4 | Canvas action stack sits at the canvas right-middle; glass look and hover/focus reveal unchanged; zoom pill/selection untouched | APPROVED |
+| 5 | Auto-color absent from the right-sidebar Color tab; mini dropdown opens from the icon button before Dry; icon orange while ON, normal while OFF; menu holds toggle + 2/4/16 px + Canvas/Photo; selecting or toggling closes the dropdown | APPROVED |
+| 6 | Preferences rehydrate after closing and reopening Studio | APPROVED |
+
+Artist approved live UAT 2026-12-18.
 
 ## Self-Check: PASSED
 
