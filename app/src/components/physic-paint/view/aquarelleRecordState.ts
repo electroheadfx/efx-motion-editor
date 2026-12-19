@@ -3567,6 +3567,8 @@ export interface AquarellePhotoPlacementInput {
   opacity: number
   projectWidth: number
   blendMode: AquarellePhotoBlendMode
+  /** Per-placement relief depth, 0..1, 1 = 100%, 0 = exact neutral (phase 67 D-01). */
+  reliefDepth: number
 }
 
 /**
@@ -3590,6 +3592,7 @@ export function recordAquarellePhotoPlacement(
     opacity: input.opacity,
     projectWidth: input.projectWidth,
     blendMode: input.blendMode,
+    reliefDepth: input.reliefDepth,
   });
   nextPhotoId += 1;
   payloadTimeline.push(event);
