@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-09-PLAN.md
-last_updated: "2026-12-19T10:43:24.219Z"
+stopped_at: Completed 67-10-PLAN.md
+last_updated: "2026-12-19T10:49:00.014Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 010037a5445aeba13e02da13550585579849f8c2
+state_head: 959cb1c718be49e41915f36056224796a96e8412
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 30
+  completed_plans: 31
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 6 of 11
+Plan: 7 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -207,6 +207,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P03 | 5 min | 3 tasks | 8 files |
 | Phase 67 P08 | 2 min | 2 tasks | 8 files |
 | Phase 67 P09 | 1 min | 2 tasks | 8 files |
+| Phase 67 P10 | 2 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -746,6 +747,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: 67-09: parsePhotoReferenceTrack allow-lists reliefDepth, defaults only a missing field (undefined) to 1 (legacy JSON), rejects any non-number/non-finite/out-of-range value with the exact message 'PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.' and returns it frozen.
 - [Phase 67]: 67-09: the unknown-members message now ends '..., transformLocked, blendMode, reliefDepth.'; the reorder/unknown-members/reveal literals were extended with reliefDepth without loosening any pin.
 - [Phase 67]: 67-09: four typed PhotoReferenceTrack literal fixtures (document, store, package) carry reliefDepth: 1; the remaining store newTrack literal ripple is owned by 67-10 (logged in deferred-items.md).
+- [Phase 67]: 67-10: setPhotoReferenceReliefDepth rejects a non-number/non-finite/out-of-range reliefDepth fail-closed with 'invalid-relief-depth' (never clamps) and writes through _setPhotoReferenceDisplayProperty — no undo entry, no documentRevision or track revision bump, same-value no-op.
+- [Phase 67]: 67-10: setPhotoReferenceSource's frozen newTrack literal carries reliefDepth: 1 (D-02 default: on at 100%).
+- [Phase 67]: 67-10: encodeCanonicalPhotoReferenceDisplay appends reliefDepth:<encodeCanonicalNumber> after the blendMode term — the single display encoder feeds the sync fingerprint, save fingerprint and layer change token; encodeCanonicalPhotoReference is unchanged so both revision legs stay byte-identical across a reliefDepth edit.
+- [Phase 67]: 67-10: the last two typed PhotoReferenceTrack literals (physicPaintBridge.launchPackBytes.test.ts, documentSyncPushGuard.test.ts) carry reliefDepth: 1, closing the required-field ripple started by 67-09.
 
 ### Pending Todos
 
@@ -857,8 +862,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:43:23.481Z
-Stopped at: Completed 67-09-PLAN.md
+Last session: 2026-12-19T10:48:59.286Z
+Stopped at: Completed 67-10-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

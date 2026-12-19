@@ -3,7 +3,7 @@
 ## Deferred Items
 
 ### efxPaintPersistenceMultiTrackRoundTrip.test.ts photoReference round-trip equality fails until the store newTrack literal carries reliefDepth (67-10 scope)
-- **Status:** open
+- **Status:** resolved (67-10 Task 1, commit `3783a3b91`; `src/stores/efxPaintPersistenceMultiTrackRoundTrip.test.ts` 3 passed)
 - **File:** app/src/stores/efxPaintPersistenceMultiTrackRoundTrip.test.ts
 - **Found during:** 67-09 post-task ripple sanity check (after Task 1 added the required `reliefDepth` field to `PhotoReferenceTrack`)
 - **Owner:** 67-10 Task 1 — adds `reliefDepth: 1` to the `setPhotoReferenceSource` frozen `newTrack` literal in `app/src/stores/efxPaintStore.ts`
