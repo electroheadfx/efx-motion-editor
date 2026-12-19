@@ -188,6 +188,7 @@ import { audioPreviewEnabled, setAudioPreviewEnabled } from './audio/efxPaintAud
 import { buildBlankRotoFrame, type RenderedFramePayload } from './roto/rotoCanvasFrames';
 import { resolvePreviousRealKeyBase } from './roto/physicsPaintRotoPreviousKeyBase';
 import { detectPhysicsPaintBridgeMode, usePhysicsPaintBridgeMode, usePhysicsPaintCloseFlush } from './bridge/usePhysicsPaintParentBridge';
+import { useStudioPaintActivityPublisher } from './bridge/useStudioPaintActivityPublisher';
 import { usePhysicsPaintLaunchIntegration } from './hooks/usePhysicsPaintLaunchIntegration';
 import { usePhysicsPaintApplyResultController } from './hooks/usePhysicsPaintApplyResultController';
 import { recordPhysicsPaintPerformance, recordPhysicsPaintPerformanceCounter } from './performance/physicsPaintPerformanceTrace';
@@ -1267,6 +1268,10 @@ export function PhysicsPaintStudio() {
   const bridgeMode = usePhysicsPaintBridgeMode();
   const bridgeModeRef = useRef(bridgeMode);
   bridgeModeRef.current = bridgeMode;
+  // studio-paint-1s-stall: publish the Studio's paint activity to the main
+  // realm so its autosave defers while painting (~4 s quiet before saving,
+  // flush on blur/close) instead of firing its ~1 s save mid-stroke.
+  useStudioPaintActivityPublisher();
   // studio-realm-divergence (nature: contract): declared here (not with the
   // other document-sync state further down) so the coordinator's bridge ports
   // can flush the pending sync before every physical-edit send.

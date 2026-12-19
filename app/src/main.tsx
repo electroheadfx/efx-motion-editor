@@ -23,6 +23,7 @@ import {timelineStore} from './stores/timelineStore';
 import {paintStore} from './stores/paintStore';
 import {installPhysicPaintApplyListener, installPhysicPaintAudioContextPublisher, installPhysicPaintAudioOwnershipListener, installPhysicPaintBrushCatalogRequestListener, installPhysicPaintBrushImportListener, installPhysicPaintBrushResponseMutationListener, installPhysicPaintBrushResponsesRequestListener, installPhysicPaintBrushTextureMutationListener, installPhysicPaintEfxPaintDocumentListener, installPhysicPaintFrameSyncListener, installPhysicPaintImageImportListener, installPhysicPaintImageLibraryListener, installPhysicPaintProjectContextRequestListener, installPhysicPaintRotoAuthorityListener, installPhysicPaintScriptLibraryListener, installPhysicPaintStateSaveListener} from './lib/physicPaintBridge';
 import {installPhysicPaintDraftModeListener} from './lib/physicPaintDraftMode';
+import {installPhysicPaintActivityListener} from './lib/physicPaintActivity';
 import {setDebugApplyPayloadValidation} from './types/physicPaint';
 import {shouldReloadPaintWindow} from './lib/paintWindowWatchdog';
 import {setDebugRotoUndo} from './components/physic-paint/hooks/useRotoPhysicalEditHistory';
@@ -136,6 +137,11 @@ if (window.location.pathname === '/physics-paint') {
     // never writes the new script against the frozen pre-Draft pixel sidecar.
     // Main window only; app-lifetime install like the sibling bridge installs.
     await installPhysicPaintDraftModeListener();
+    // studio-paint-1s-stall (2026-12-19): mirror the Studio's paint-activity
+    // state so the autosave above defers while the artist is painting (save
+    // ~4 s after activity stops; flush on blur/close). Main window only;
+    // app-lifetime install like the sibling bridge installs.
+    await installPhysicPaintActivityListener();
     mountShortcuts(); // Mount keyboard shortcuts globally
     await installPhysicPaintApplyListener();
     // 47-01: main window accepts the Studio's EFX Paint document sync (track

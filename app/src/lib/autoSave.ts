@@ -6,6 +6,7 @@ import {efxPaintVersion} from '../stores/efxPaintStore';
 import {physicPaintVersion} from '../stores/physicPaintStore';
 import {clearIoFailureLatch, reportLatchedIoFailure} from './projectIoFailureDialog';
 import {isStudioDraftModeActive, setStudioDraftModeReleaseHandler} from './physicPaintDraftMode';
+import {setStudioPaintActivityHandlers, studioPaintDeferRemainingMs} from './physicPaintActivity';
 
 let saveTimeout: ReturnType<typeof setTimeout> | null = null;
 let intervalId: ReturnType<typeof setInterval> | null = null;
@@ -31,6 +32,33 @@ function recordSaved(): void {
   nonPaintDirty = false;
 }
 
+function attemptSave(): void {
+  if (disposed) return;
+  if (isStudioDraftModeActive()) return;
+  if (projectStore.filePath.value && projectStore.isDirty.value && (paintVersionsChanged() || nonPaintDirty)) {
+    void projectStore.saveProject({ skipPaintFlush: true }).then(recordSaved, (error) => {
+      reportLatchedIoFailure('save', error);
+    });
+  }
+}
+
+function runDebouncedSave(): void {
+  saveTimeout = null;
+  if (disposed) return;
+  if (isStudioDraftModeActive()) return;
+  // studio-paint-1s-stall (2026-12-19): NEVER save while the artist is
+  // painting — a measured autosave costs ~1 s and starves the Studio's frame
+  // cadence (persist.total 1034 ms). Hold until the Studio's paint activity
+  // has been quiet for the ~3-5 s artist window; the activity/idle messages
+  // registered in `startAutoSave` re-arm this timer.
+  const deferMs = studioPaintDeferRemainingMs(Date.now());
+  if (deferMs > 0) {
+    saveTimeout = setTimeout(runDebouncedSave, deferMs);
+    return;
+  }
+  attemptSave();
+}
+
 function scheduleSave() {
   if (disposed) return;
   // 261101-o2m (D-05, T-261101-o2m-01): an autosave uses `skipPaintFlush`, so
@@ -41,14 +69,17 @@ function scheduleSave() {
   // dead Studio's gate — a dead webview can never wedge autosave forever).
   if (isStudioDraftModeActive()) return;
   if (saveTimeout) clearTimeout(saveTimeout);
-  saveTimeout = setTimeout(() => {
-    if (projectStore.filePath.value && projectStore.isDirty.value && (paintVersionsChanged() || nonPaintDirty)) {
-      if (isStudioDraftModeActive()) return;
-      void projectStore.saveProject({ skipPaintFlush: true }).then(recordSaved, (error) => {
-        reportLatchedIoFailure('save', error);
-      });
-    }
-  }, 2000); // 2-second debounce
+  saveTimeout = setTimeout(runDebouncedSave, 2000); // 2-second debounce
+}
+
+/** Blur/close flush (studio-paint-1s-stall): save now, dropping the debounce. */
+function flushStudioPaintSave(): void {
+  if (disposed) return;
+  if (saveTimeout) {
+    clearTimeout(saveTimeout);
+    saveTimeout = null;
+  }
+  attemptSave();
 }
 
 let disposeEffect: (() => void) | null = null;
@@ -89,16 +120,20 @@ export function startAutoSave(): void {
   // `stopAutoSave` so a stopped watcher can never be resurrected.
   setStudioDraftModeReleaseHandler(() => scheduleSave());
 
+  // studio-paint-1s-stall: the Studio's paint-activity readings move the
+  // deferral clock (re-arming the deferred save), and blur/close flushes save
+  // immediately. Cleared in `stopAutoSave` like the Draft handler above.
+  setStudioPaintActivityHandlers({onActivity: () => scheduleSave(), onFlush: () => flushStudioPaintSave()});
+
   // Periodic save every 60 seconds as safety net
   intervalId = setInterval(() => {
-    if (projectStore.filePath.value && projectStore.isDirty.value && (paintVersionsChanged() || nonPaintDirty)) {
-      // Same mid-Draft hazard as the debounce body: skip, never persist over
-      // the frozen pixel sidecar.
-      if (isStudioDraftModeActive()) return;
-      void projectStore.saveProject({ skipPaintFlush: true }).then(recordSaved, (error) => {
-        reportLatchedIoFailure('save', error);
-      });
-    }
+    // Same mid-Draft hazard as the debounce body: skip, never persist over
+    // the frozen pixel sidecar.
+    if (isStudioDraftModeActive()) return;
+    // studio-paint-1s-stall: the safety net never fires mid-painting either —
+    // the Studio's idle/blur/close readings arm the deferred save instead.
+    if (studioPaintDeferRemainingMs(Date.now()) > 0) return;
+    attemptSave();
   }, 60_000);
 }
 
@@ -106,6 +141,7 @@ export function startAutoSave(): void {
 export function stopAutoSave(): void {
   disposed = true;
   setStudioDraftModeReleaseHandler(null);
+  setStudioPaintActivityHandlers(null);
   if (disposeEffect) {
     disposeEffect();
     disposeEffect = null;
