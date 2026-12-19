@@ -256,7 +256,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   4. Brush relief legibility: crests lift above the unshaded pigment (additive glint), shadows never crush to black (shade floor), the relief normal is smoothed (wider central-difference stride — no 1-texel speckle or pixelization), and live, committed and re-render agree.
   5. The Cmd-held relief-only stroke erodes/digs the relief (negative `reliefFS` deposit: brush Emboss amount × pen pressure, tip footprint, tooth gate, clamped at c = 0, deterministic replay, repurposed `smoothRelief` flag); the Light panel drives a physical Lambert raking-light response (grazing elevation → strong crest highlight and shadow) with all neutral identities exact (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0).
 
-**Plans:** 10/11 plans executed
+**Plans:** 11/11 plans executed
 
 Plans:
 **Wave 1**
@@ -288,7 +288,7 @@ Plans:
 - [x] 67-06-PLAN.md — Decal relief bake wiring across all three frame paths (PROJ-13)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 67-07-PLAN.md — Shared thickness-gated paper-tooth gate for brush and decal deposits (PROJ-15)
+- [x] 67-07-PLAN.md — Shared thickness-gated paper-tooth gate for brush and decal deposits (PROJ-15)
 
 **Design questions (§5)**: q5 PBR map use and q9 relief composition are RESOLVED in `67-CONTEXT.md` (additive tooth w = 0.25 at document uv, stamp mask, positive-offset encoding, 1:1 amplitude, additive, Height only).
 
@@ -302,7 +302,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
 | 66. Reference Placement & Paint Stamp | 8/8 | Complete    | 2026-12-17 |
-| 67. Relief, Grain & Light Response | 10/11 | In Progress | - |
+| 67. Relief, Grain & Light Response | 11/11 | In Progress | - |
 | 68. Studio API/MCP | 0/0 | Planned | — |
 
 ---

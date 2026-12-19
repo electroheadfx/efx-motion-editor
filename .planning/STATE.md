@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
-status: executing
-stopped_at: Completed 67-06-PLAN.md
-last_updated: "2026-12-19T11:17:15.727Z"
+status: verifying
+stopped_at: Completed 67-07-PLAN.md
+last_updated: "2026-12-19T11:25:04.978Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 81f629d65ab99e40528680fc3a1c336cd8fd538c
+state_head: 35f0e18e8c0fa8531ce1850b000267f839c5ff3f
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 35
+  completed_plans: 36
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-19 — Phase 67 execution started
 
 
@@ -212,6 +212,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P04 | 4 min | 2 tasks | 4 files |
 | Phase 67 P05 | 3 min | 2 tasks | 5 files |
 | Phase 67 P06 | 6 min | 2 tasks | 6 files |
+| Phase 67 P07 | 5 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -771,6 +772,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: The bake deposit seam is awaited inside the adapter slot right before captureFrameWithCoverage; a throw fails the produce turn (no capture/encode) — fail-loud engine error.
 - [Phase 67]: loadDecalHeightBitmap is fail-soft (fetch/createImageBitmap/decode/dimension failures resolve null, bitmap closed), memoized one decode per URL, and createDecalReliefDepositSeam is a no-op when the adapter lacks depositDecalRelief.
 - [Phase 67]: TDD RED evidence captured with vitest junit reporter (strict TAP classifier rejects multi-line YAML diff diagnostics); Task 2 RED commit carried a compilable stub module per 67-04 precedent.
+- [Phase 67]: The gate curve is 1 - smoothstep(0, 1, above) on the coverage quantity (PROJ-15 / D-06 Claude's-discretion clause): full tooth at above 0, toothGate(0.5) = 0.5, exactly 0 at above 1; non-finite toothGate input fails closed to 0 and non-finite aboveComposite inputs map to 1 (opaque -> gate 0).
+- [Phase 67]: The gate input on the brush side is the existing coverage channel texture(uCover, vUv).x sampled directly (this.cover.read.tex[0], written by the dab chain before the relief slot); on the decal side it is the clamped union 1 - (1 - mask) * (1 - clamp(uCover.x, 0, 1)) of the placement mask and the paint coverage.
+- [Phase 67]: The 67-04 tooth constants (0.25 weight, 0.5 paper-height mid) are interpolated once into TOOTH_GATE_GLSL via glslFloat — deleting the two inline const declarations decalReliefFS carried since 67-05 keeps one calibration shared by the CPU mirror and both GPU shaders.
+- [Phase 67]: The brush deposit modulates multiplicatively: o0 = vec4(uAmount * f * (1.0 + uTooth * tooth)); tooth defaults to 0 so the signed erode, Lift and reliefDig draws stay exact neutral (factor 1.0) with their call literals byte-identical — only brushRelief passes tooth 1.
 
 ### Pending Todos
 
@@ -882,8 +887,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T11:17:14.993Z
-Stopped at: Completed 67-06-PLAN.md
+Last session: 2026-12-19T11:25:04.230Z
+Stopped at: Completed 67-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

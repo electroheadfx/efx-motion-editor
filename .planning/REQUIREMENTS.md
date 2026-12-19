@@ -23,7 +23,7 @@
 - [x] **PROJ-12**: **No brush path.** The image is never a brush tip or a stroke tool: no engine dab/deposit, no tip changes (`deriveMask`/tip import untouched), no RGBA tip management.
 - [x] **PROJ-13**: **Relief / bump with paper grain.** The decal's height (`bump` or `displacement`) feeds the relief map, **mixed with the document's paper texture**: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`, the document paper height) so the existing Light/emboss shades decal relief and paper grain together. Depth 0 leaves the relief field untouched (exact neutral).
 - [x] **PROJ-14**: **Brush relief legibility.** Relief reads on dark pigments and thick strokes at high Emboss amplitude — crests lift above the unshaded pigment (additive glint) instead of saturating at the multiplicative clamp, shadows never crush to black (shade floor), the relief normal is smoothed (wider stride — no 1-texel speckle/pixelization); live, committed and re-render agree.
-- [ ] **PROJ-15**: **Thickness-gated paper tooth.** The paper-tooth term is weighted by what remains transparent above the paper — full grain where the paint/decal is thin or semi-transparent, zero where opaque or built from stacked strokes, exact neutral at full coverage; ONE gate law shared by brush deposits and decal deposits.
+- [x] **PROJ-15**: **Thickness-gated paper tooth.** The paper-tooth term is weighted by what remains transparent above the paper — full grain where the paint/decal is thin or semi-transparent, zero where opaque or built from stacked strokes, exact neutral at full coverage; ONE gate law shared by brush deposits and decal deposits.
 - [x] **PROJ-16**: **Cmd-held relief erosion.** The Cmd-held relief-only stroke erodes/digs the relief — negative `reliefFS` deposit (Emboss amount × pen pressure, tip footprint, tooth gate), clamped at c = 0, deterministic replay, repurposed `smoothRelief` flag (AQTL bit 7); supersedes the 261128-pfd smoothing.
 - [x] **PROJ-17**: **Raking light response.** The Light panel drives a physical Lambert raking-light response — grazing elevation produces the strong crest highlight and shadow; all existing neutral identities stay exact (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0).
 
@@ -68,7 +68,7 @@ Which phases cover which requirements. Populated during roadmap creation.
 | PROJ-12 | Phase 66 | Complete |
 | PROJ-13 | Phase 67 | Complete |
 | PROJ-14 | Phase 67 | Complete |
-| PROJ-15 | Phase 67 | Pending |
+| PROJ-15 | Phase 67 | Complete |
 | PROJ-16 | Phase 67 | Complete |
 | PROJ-17 | Phase 67 | Complete |
 
