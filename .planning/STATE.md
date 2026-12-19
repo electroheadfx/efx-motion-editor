@@ -4,10 +4,10 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Decal Relief & Paper Grain
 status: planning
-stopped_at: Phase 66 complete, ready to plan Phase 67
-last_updated: "2026-12-19T06:49:23.835Z"
+stopped_at: Phase 67 context gathered
+last_updated: "2026-12-19T07:23:16.552Z"
 last_activity: 2026-12-19
-state_head: 30b82d90d11186a14a4807bd5a0aa0babaa6556f
+state_head: 22ac60ea69aca1739ec125c423892d223966c4fb
 progress:
   total_phases: 3
   completed_phases: 2
@@ -833,9 +833,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-17T14:44:29.000Z
-Stopped at: Phase 66 complete, ready to plan Phase 67
-Resume file: None
+Last session: 2026-12-19T07:23:15.818Z
+Stopped at: Phase 67 context gathered
+Resume file: .planning/phases/67-decal-relief-paper-grain/67-CONTEXT.md
 
 ## Operator Next Steps
 
