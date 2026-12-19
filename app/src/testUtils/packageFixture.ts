@@ -228,6 +228,7 @@ export function createPackageFixture(label: string): PackageFixture {
     transform: { x: 0.1, y: -0.2, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: false,
     blendMode: 'normal',
+    reliefDepth: 1,
   };
 
   // Rebuilt per `documents()` call so a case that swaps a value in `mediaBytes`
