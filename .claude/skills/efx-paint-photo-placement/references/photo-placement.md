@@ -6,15 +6,18 @@ Reference for `Skill("efx-paint-photo-placement")`.
 
 | Concern | File |
 | --- | --- |
-| Payload event (`AquarellePhotoEvent`, guard, constructor) | `packages/efx-watercolor/src/payload/photoEvent.ts` |
-| Payload union + ordering + codec (AQTL tag 3, binary v8) | `packages/efx-watercolor/src/payload/codec.ts`, `packages/efx-watercolor/src/payload/index.ts` |
-| Record state (`recordAquarellePhotoPlacement`, `getAquarellePhotoEventsForFrame`, `remove`/`restore`) | `app/src/components/physic-paint/view/aquarelleRecordState.ts` |
-| Bake compositor + combine laws | `app/src/components/physic-paint/roto/physicsPaintPhotoPlacementBake.ts` (`combinePhotoByCoveragePixels` primary, `combinePhotoUnderSheetPixels` fallback, `createAquarellePhotoCompositor`) |
+| Payload event (`AquarellePhotoEvent`, guard, constructor) | `packages/efx-watercolor/src/payload/photoEvent.ts` — fields incl. `blendMode`, `reliefDepth`, `hue`, `saturation`, `contrast`, `exposure` |
+| Payload union + ordering + codec (AQTL tag 3, binary **v12**) | `packages/efx-watercolor/src/payload/codec.ts`, `packages/efx-watercolor/src/payload/index.ts`; `app/src/components/physic-paint/performance/scriptTimelineCodec.ts` (photo body: blend u8 v9+, reliefDepth f64 v10+, hue/contrast/exposure f64 v11+, saturation f64 v12+) |
+| Record state (`recordAquarellePhotoPlacement`, `getAquarellePhotoEventsForFrame`, `remove`/`restore`) | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (forwards blendMode, reliefDepth, the colour grade) |
+| Bake compositor + combine laws | `app/src/components/physic-paint/roto/physicsPaintPhotoPlacementBake.ts` (`combinePhotoByCoveragePixels` primary, `combinePhotoUnderSheetPixels` fallback, `createAquarellePhotoCompositor`, `shadeStampBytes` fold) |
+| Colour grade math | `app/src/components/physic-paint/roto/physicsPaintReferenceColorGrade.ts` (`applyReferenceColorGrade`, `clampReferenceColorGrade`, `isNeutralReferenceColorGrade`, `drawReferencePlacementGraded`) — `Skill("efx-paint-decal-relief")` for the fold, `Skill("efx-paint-auto-color")` for the pick |
+| Decal relief (Height / Normal / AO / fold / ghost preview) | `Skill("efx-paint-decal-relief")` — `physicsPaintDecalRelief.ts`, `physicsPaintDecalReliefBake.ts`, `physicsPaintDecalReliefPreview.ts` (roto + view) |
 | Stamp law (Phase-66, unchanged) | `app/src/components/physic-paint/roto/physicsPaintReferenceStamp.ts`, `view/PhysicsPaintReferenceTransform.ts` |
-| Bake hook call sites | `app/src/components/physic-paint/roto/physicsPaintRotoPlayScriptController.ts` (`createAquarellePhotoCompositor` in Play + Apply bakes) |
-| Bake photo hook + coverage handoff | `packages/efx-watercolor/src/bake/aquarelleBake.ts` (`compositePhotoPlacements(frame, placements, frameIndex, width, height, coverage)`; `captureFrameWithCoverage`) |
-| Coverage raster seam | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`captureCoverageFrame` → `engine.exportCanvas('coverage')`); `packages/efx-paint-host/src/script/payload.ts` + `animation/types.ts` (`captureCoverageFrame?`) |
-| Reference Paint handler | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`referencePaintImplRef.current`, ~11217) |
+| Bake hook call sites | `app/src/components/physic-paint/roto/physicsPaintRotoPlayScriptController.ts` (`createAquarellePhotoCompositor` + `depositPhotoRelief` + `resolveOcclusionImage` in Play + Apply bakes) |
+| Bake photo hook + coverage/shade handoff | `packages/efx-watercolor/src/bake/aquarelleBake.ts` (`compositePhotoPlacements(frame, placements, frameIndex, width, height, coverage, reliefShade)`; `depositPhotoRelief`; `captureFrameWithCoverage(adapter, captureReliefShade)`) |
+| Coverage / shade raster seams | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`captureCoverageFrame` → `engine.exportCanvas('coverage')`; `captureReliefShadeFrame` → `engine.exportCanvas('reliefShade')`, mode 5); `packages/efx-paint-host/src/script/payload.ts` + `animation/types.ts` |
+| Reference Paint handler | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`referencePaintImplRef.current`, ~11217) — records transform, opacity, blendMode, reliefDepth, hue, saturation, contrast, exposure |
+| Projection / colour-grade fields (track + modal) | `stores/efxPaintStore.ts` (`setPhotoReferenceBlendMode`, `setPhotoReferenceReliefDepth`, `setPhotoReferenceHue/Saturation/Contrast/Exposure`, new-track defaults reliefDepth 0.5, grade 0); `view/physicsPaintPhotoReferenceController.ts`; `view/PhysicsPaintPhotoReferenceDialog.tsx` (`BipolarSlider` rows); `efxPaintDocumentParsers.ts` (legacy default 0); `efxPaintDocumentRevision.ts` (`encodeCanonicalPhotoReferenceDisplay` carries reliefDepth + grade) |
 | Designation (per-key map, sentinel, colour-reference resolver) | `app/src/components/physic-paint/view/aquarellePhotoDesignation.ts` |
 | Auto-color `photo` sampler | `app/src/components/physic-paint/view/aquarellePhotoPick.ts` — `Skill("efx-paint-auto-color")` |
 | Wireframe placeholder overlay | `app/src/components/physic-paint/engine/ScriptStrokeOverlay.tsx` (photo placeholder geometry module) |
@@ -64,6 +67,25 @@ The shipped law: the photo is the BASE under the paint; a dab REPLACES it by
 coverage — at the bake (`combinePhotoByCoveragePixels`, cover from
 `captureCoverageFrame`) and at the commit (`coverage-composite`). The Studio
 live view (underlay branch) already was that law.
+
+## 2026-12-19 (67-UAT-2) — the look fields and the codec
+
+- The event gained `blendMode` (261218-vgz, normal | screen | multiply |
+  overlay | add), `reliefDepth` (67; default 50 % on the track) and the
+  colour grade `hue` / `saturation` / `contrast` / `exposure` (0 = neutral);
+  the AQTL photo body is v12 (v9 blend byte, v10 reliefDepth, v11 grade,
+  v12 saturation; older bodies decode their neutral).
+- The compositor's stamp order: `renderReferenceStampPixels` →
+  `applyReferenceColorGrade` (diffuse only, before the fold) →
+  `shadeStampBytes` (relief fold + AO + presence) → combine by coverage with
+  `blendMode`.
+- The Photo Reference modal's Compositing accordion rows: Opacity, Hue,
+  Saturation, Contrast, Exposure, Relief depth (bipolar sliders, 0 =
+  neutral middle); all are display preferences on the track (no undo, no
+  revision bump) and the canonical photo display encoder carries them.
+- The bake hook receives `reliefShade` as its 7th argument and
+  `depositPhotoRelief` / `resolveOcclusionImage` in its deps (see
+  `Skill("efx-paint-decal-relief")`).
 
 ## Tests
 

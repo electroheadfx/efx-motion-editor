@@ -4,7 +4,7 @@ Reference for `Skill("efx-paint-auto-color")`.
 
 ## The photo sampler (`view/aquarellePhotoPick.ts`)
 
-`createPhotoPickSampler(layerId, frame, projectWidth, projectHeight, { includeHiddenReference?, designatedPhoto? })`
+`createPhotoPickSampler(layerId, frame, projectWidth, projectHeight, { includeHiddenReference? })`
 returns `(u, v) => hex | null` in normalized sheet space (u/v over the sheet).
 
 Placement math (`photoPixelAt(placement, u, v)`): the draw is
@@ -14,17 +14,24 @@ base (unscaled) extents in u/v; a point outside the rect returns null.
 `placementFromTransform(transform, imageWidth, imageHeight, projectWidth,
 projectHeight)` builds the placement from an `AquarellePhotoEvent.transform`.
 
-- A designated placement (`designatedPhoto` — usually
-  `getColourReferencePhotoEvent(frame)`) IS the source: outside its rect or on
-  a transparent pixel (`alpha < PICK_MIN_ALPHA = 8`) → null (fail closed,
-  never another placement's pixels).
-- No designated placement → the document Photo Reference
-  (`getReferenceSourceFrameVerdict(layerId, frame)`; `includeHiddenReference`
-  lets a `visibleInStudio: false` reference sample — UAT 2026-12-17), then
-  the visible Background clip.
-- The sample is the SOURCE IMAGE pixel at full strength (`rgbaToHex`), never
-  the composited canvas (that returned "transparency mixed with paint",
-  261030-cnq).
+**67-UAT-2 law change.** A PAINTED photo placement is canvas content, not a
+source: the Photo source reads the visible composite (the painted image —
+grade + decal fold + blend + opacity) and the caller passes NO photo sampler
+when `getColourReferencePhotoEvent(currentFrame) !== null`. The sampler now
+answers only for the document Photo Reference (the ghost) and the Background
+clip:
+
+- The document Photo Reference (`getReferenceSourceFrameVerdict(layerId,
+  frame)`; `includeHiddenReference` lets a `visibleInStudio: false` reference
+  sample — UAT 2026-12-17) — source pixel at full strength through
+  `photoPixelAt`, with the track's colour grade applied
+  (`readImagePixelHex(..., { hue, saturation, contrast, exposure })` from
+  `document.photoReference`, absent = neutral 0). Transparent pixel
+  (`alpha < PICK_MIN_ALPHA = 8`) → null.
+- The visible Background clip — no grade.
+- The 1×1 picker's `photoSampler` (visible-only, no `includeHiddenReference`)
+  shares this sampler; after Paint the reference is hidden so the picker
+  falls through to the composite (the painted image).
 
 ## Designation (`view/aquarellePhotoDesignation.ts`)
 
@@ -39,7 +46,9 @@ projectHeight)` builds the placement from an `AquarellePhotoEvent.transform`.
 - `getColourReferencePhotoEvent(playFrame)`: explicit designation →
   designated event; document sentinel → null (document chain); otherwise the
   frame's FIRST placement (so a session reload keeps sampling the visible
-  photo object — UAT round 2); no placements → null.
+  photo object — UAT round 2); no placements → null. 67-UAT-2: non-null means
+  a PAINTED placement owns the Photo source → the visible composite answers;
+  null (the "Document photo" row) leaves the document source chain.
 - `listPhotoObjectRows(playFrame)` feeds the modal's collapsible list and the
   strokes list row.
 
@@ -47,9 +56,9 @@ projectHeight)` builds the placement from an `AquarellePhotoEvent.transform`.
 
 `buildAquarellePickSource()` builds, per call:
 `{ paintCanvas, beneathCanvas, photoSampler, photoSourceSampler }` —
-`photoSourceSampler = createPhotoPickSampler(layerId, currentFrame,
-projectCanvasWidth, projectCanvasHeight, { includeHiddenReference: true,
-designatedPhoto: getColourReferencePhotoEvent(currentFrame) })`.
+`photoSourceSampler = getColourReferencePhotoEvent(currentFrame) === null ?
+createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth,
+projectCanvasHeight, { includeHiddenReference: true }) : null`.
 Its `useCallback` deps are
 `[currentFrame, projectCanvasWidth, projectCanvasHeight]`.
 
@@ -78,3 +87,8 @@ Its `useCallback` deps are
 - 2026-12-18: pick-source deps gained the project size (picks shifted with
   the 1000×650 defaults); "Document photo" row = `DOCUMENT_PHOTO_DESIGNATION`
   sentinel; no designation → the frame's first placement.
+- 2026-12-19 (67-UAT-2): the Photo source on a painted placement reads the
+  visible composite (the painted image, decal fold included — #90572E
+  vs #B1672F); the document source keeps its graded sample
+  (`readImagePixelHex(..., grade)`); the `designatedPhoto` sampler option is
+  gone.

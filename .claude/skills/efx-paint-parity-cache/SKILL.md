@@ -1,6 +1,6 @@
 ---
 name: efx-paint-parity-cache
-description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay, photo-under-sheet retired, premultiplied on photo. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
+description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay, photo-under-sheet retired, premultiplied on photo. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); decal relief + shade fold: Skill("efx-paint-decal-relief"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
 ---
 
 # EFX Paint — live/committed parity and the sheet cache
@@ -9,8 +9,10 @@ Part of the `efx-studio-paint` family (load the router for the one dab law and
 the debugging discipline). References: `references/live-seed.md`,
 `references/compositing-parity.md`, `references/sheet-cache.md` (cost, seams
 map, caveats). Sibling skills: `efx-paint-photo-placement` (photo placement
-script event + bake dab law), `efx-paint-editor-composite` (cache → editor
-display), `efx-paint-auto-color` (Auto-color + photo colour reference).
+script event + bake dab law), `efx-paint-decal-relief` (relief depth, decal
+normal/AO, the shade fold, the ghost relief preview), `efx-paint-editor-composite`
+(cache → editor display), `efx-paint-auto-color` (Auto-color + photo colour
+reference).
 
 ## Live / committed parity (shipped 2026-11-21)
 

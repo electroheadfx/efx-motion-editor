@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 125/75/2 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours. Load before touching the light panel, the emboss shading, the relief field, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md.
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 125/75/2 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -66,11 +66,31 @@ may retune; light intensity scales the diffuse AND the sheen together, so
 reduce the sheen alone only through the spec constants. UAT approved live
 2026-11-28 ("excellent résultat").
 
+## Decal emboss (Phase 67)
+
+The same emboss block also lights a deposited decal normal detail
+(`Skill("efx-paint-decal-relief")`): `n = normalize((l − r)·bump + dn.x,
+(b − t)·bump + dn.y, 1)` with `dn = texture(uDecalNormal, uv).rg ·
+DECAL_NORMAL_GAIN` when `uDecalNormalOn > 0.5`, else 0. The diffuse shade
+reads a STEEPER normal (`nShade`, its xy scaled by `DECAL_SHADE_GAIN = 8`)
+while the crest glint keeps the unscaled `n`. `uDecalNormalOn` 0 (no raster)
+keeps the term at exact zero — byte-identical to the pre-decal shader.
+`exportCanvas('reliefShade')` (mode 5) writes the baked shade raster for the
+photo fold: R = `floor(128 + (shade − 1)·128 + 0.5)`, G = `clamp01(glint)`.
+
+**Sampler budget.** Every display variant must stay ≤
+`MAX_TEXTURE_IMAGE_UNITS` (16) — a 17th sampler fails the GL LINK inside
+`drawDisplay` and kills the live paint render. The live surface+layer variant
+omits `uDecalNormal` (`decalNormalDetail = !(layer && surface)`); counts are
+displayFS 11 · displayLayerFS 15 · displaySurfaceFS 12 ·
+displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
+
 ## Seams and files
 
 | Concern | File |
 | --- | --- |
-| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts` |
+| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin) |
+| Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
 
 ## Verification gates
 

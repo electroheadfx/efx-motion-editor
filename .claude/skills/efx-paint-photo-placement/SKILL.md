@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event (quick 261217-s2u) — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v8), the Reference Paint handler (record placement → bake re-render, no purge), the bake photo compositor (Phase-66 stamp law + the ENGINE DAB LAW t_sheet x t_stamp^(1 - cover) from captureCoverageFrame / combinePhotoByCoveragePixels; pigment-alpha combine is only the no-coverage fallback), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder overlay, the strokes-list photo row, the modal colour-reference list, delete → re-render, raster purge, snapshot round-trip. Keywords: photo placement, photo object, photo event, AquarellePhotoEvent, Reference Paint, photo under sheet, photo-under-sheet, combinePhotoByCoveragePixels, combinePhotoUnderSheetPixels, captureCoverageFrame, stamp, photoId, designation, wireframe placeholder, photo reference paint, premultiplied on photo. Load before touching photo placements in the script, the bake photo compositor, the capture of a photo frame, or the photo-object UI.
+description: EFX paint photo placement as a script event (quick 261217-s2u) — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade hue / saturation / contrast / exposure), the Reference Paint handler (record placement → bake re-render, no purge), the photo placement's look pipeline (stamp → colour grade on the diffuse stamp → the relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (Phase-66 stamp law + the ENGINE DAB LAW t_sheet x t_stamp^(1 - cover) from captureCoverageFrame / combinePhotoByCoveragePixels; reliefShade 7th arg; pigment-alpha combine is only the no-coverage fallback), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder overlay, the strokes-list photo row, the modal colour-reference list, delete → re-render, raster purge, snapshot round-trip. Keywords: photo placement, photo object, photo event, AquarellePhotoEvent, Reference Paint, photo under sheet, photo-under-sheet, combinePhotoByCoveragePixels, combinePhotoUnderSheetPixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, hue, saturation, contrast, exposure, applyReferenceColorGrade, AQTL v12, stamp, photoId, designation, wireframe placeholder, photo reference paint, premultiplied on photo. Load before touching photo placements in the script, the bake photo compositor, the photo placement's colour-grade / relief look, the capture of a photo frame, or the photo-object UI.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -15,11 +15,15 @@ sampling: `Skill("efx-paint-auto-color")`. Cache → editor display:
 
 A **photo placement** is a script object, not a cache stamp: a distinguished
 payload event `AquarellePhotoEvent { kind: 'photo', tick, recordedOrder,
-photoId, playFrame, keyId, sourceRef, transform, opacity, projectWidth }` in
+photoId, playFrame, keyId, sourceRef, transform, opacity, projectWidth,
+blendMode, reliefDepth, hue, saturation, contrast, exposure }` in
 the one payload union (same shape family as Dry). It is ordered with the
 strokes and Dry events by `recordedOrder` (tie: stroke → Dry → photo) and
-round-trips the AQTL payload codec (tag 3, binary v8) and the timeline
-snapshot. The source is a library asset (`sourceRef`) resolved at bake time;
+round-trips the AQTL payload codec (tag 3, binary **v12** — the photo body
+grew a blend byte (v9), `reliefDepth` (v10), hue/contrast/exposure (v11) and
+`saturation` (v12); a v8 body decodes normal / depth 1, a v9 depth 1, a v10
+neutral 0, a v11 saturation 0) and the timeline snapshot. The source is a
+library asset (`sourceRef`) resolved at bake time;
 `zoom = width / projectWidth`.
 
 ## The two write paths — both the engine's dab law
@@ -53,6 +57,26 @@ snapshot. The source is a library asset (`sourceRef`) resolved at bake time;
    → `renderReferenceStampPixels` → `composeStampPixels` (white-matted
    transmittance stamp at the placement opacity).
 
+## The placement's look (67-UAT-2)
+
+The compositor's per-placement stamp pipeline, in this order:
+`renderReferenceStampPixels` → **colour grade** (`applyReferenceColorGrade`:
+hue −180..180°, saturation −1..+1, contrast −1..+1, exposure −2..+2 EV,
+neutral 0; shipped in `roto/physicsPaintReferenceColorGrade.ts`) applied to
+the diffuse stamp **before** the fold → `shadeStampBytes` (the relief-shade
+fold — `Skill("efx-paint-decal-relief")`) → combine by coverage with
+`blendMode` (normal / screen / multiply / overlay / add; presence-masked) or
+the pigment-alpha fallback. The fields are track display preferences set in
+the Photo Reference modal's Compositing accordion: `opacity`, `blendMode`,
+`reliefDepth` (default 50 %), `hue` / `saturation` / `contrast` / `exposure`
+(store setters `setPhotoReference*`, fail-closed, no undo/revision bump; a
+legacy document JSON defaults every grade field to 0). The canonical photo
+display encoder carries the grade so a grade-only edit rotates the save/sync
+fingerprints. The ghost previews the same look (`drawReferencePlacementGraded`
+for the plain ghost; `drawDecalReliefGhostPreview` for the decal relief
+preview). Decal relief depth / normal / AO / the shade fold:
+`Skill("efx-paint-decal-relief")`.
+
 ## UI and lifecycle
 
 - Studio overlay: the placement renders as a **wireframe placeholder**
@@ -70,8 +94,10 @@ snapshot. The source is a library asset (`sourceRef`) resolved at bake time;
 
 ## Gates
 
-- `pnpm --dir app exec vitest run src/components/physic-paint/roto/physicsPaintPhotoPlacementBake.test.ts src/components/physic-paint/roto/aquarelleCoverSeamContract.test.ts`
-- `pnpm --dir packages/efx-watercolor exec vitest run src/bake`
+- `pnpm --dir app exec vitest run src/components/physic-paint/roto/physicsPaintPhotoPlacementBake.test.ts src/components/physic-paint/roto/aquarelleCoverSeamContract.test.ts src/components/physic-paint/roto/physicsPaintReferenceColorGrade.test.ts src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.test.ts`
+- `pnpm --dir app exec vitest run src/components/physic-paint/performance/scriptTimelineCodec.photo.test.ts src/components/physic-paint/roto/physicsPaintRotoScriptSchema.photo.test.ts src/components/physic-paint/view/aquarelleRecordState.photoEvent.test.ts src/stores/efxPaintStore.photoReference.test.ts src/efx-paint/document/efxPaintDocumentParsers.test.ts` (grade fields + AQTL v12 round-trip + parser legacy default)
+- `pnpm --dir packages/efx-watercolor exec vitest run src/bake src/payload`
 - `pnpm --dir app exec tsc --noEmit`
 - after package `src` edits: rebuild (`pnpm --dir packages/efx-watercolor run build`, `pnpm --dir packages/efx-paint-host run build`)
 - live UAT row naming the surface (Studio live / committed after close / re-render)
+- decal relief / shade fold / ghost preview gates: `Skill("efx-paint-decal-relief")`
