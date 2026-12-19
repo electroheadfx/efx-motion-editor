@@ -212,6 +212,25 @@ export interface AquarelleBakeOptions {
     coverage: CanvasImageSource | null,
   ) => CanvasImageSource | Promise<CanvasImageSource>
   /**
+   * Phase 67 / PROJ-13 (D-04, D-05, D-08, D-26): deposits each photo
+   * placement's decal relief into the engine's relief field AFTER the frame's
+   * strokes/ticks/settle and BEFORE captureFrameWithCoverage — the capture's
+   * emboss must read the deposited relief. Receives the placements NEWLY
+   * deposited on this frame, per path: OFF progressive passes the delta added
+   * at this frame (`photosByFrame` — the relief field persists across frames);
+   * paintSeedVariation passes the CUMULATIVE active placements
+   * (`activePhotosByFrame` — resetSheet wiped the field for frameIndex > 0);
+   * legacy passes the placements added since the previous stroke turn (a
+   * trailing placement with no following stroke never deposits). Absent or an
+   * empty list → no call. Awaited; a throw fails the produce turn through the
+   * existing failure path and the frame is never captured, mirroring
+   * compositePhotoPlacements.
+   */
+  depositPhotoRelief?: (
+    placements: readonly AquarellePhotoEvent[],
+    frameIndex: number,
+  ) => void | Promise<void>
+  /**
    * 261022 Apply parity: fires only during progressive replay (a bake with
    * `frameCount` set), once per FULLY FED stroke event, cumulative from 1 to
    * the stroke-event count. Dry events are not counted. It runs inside the
@@ -1078,6 +1097,10 @@ export function createAquarelleBake(
           await walkWindow(frameIndex, window, state)
           // HOLD-WET: a wet bake commits the live held look — no end settle.
           if (isFinalFrame && options.settle !== 'wet') await applySettle()
+          const addedPhotos = photosByFrame.get(frameIndex) ?? []
+          if (options.depositPhotoRelief && addedPhotos.length > 0) {
+            await options.depositPhotoRelief(addedPhotos, frameIndex)
+          }
           return captureFrameWithCoverage(adapter)
         }
 
@@ -1097,6 +1120,10 @@ export function createAquarelleBake(
         for (let w = 0; w <= lastWindow; w += 1) await walkWindow(w, windows[w]!, state)
         // HOLD-WET: a wet bake commits the live held look — no end settle.
         if ((variation === 'static' || isFinalFrame) && options.settle !== 'wet') await applySettle()
+        const depositedPhotos = activePhotosByFrame[frameIndex] ?? []
+        if (options.depositPhotoRelief && depositedPhotos.length > 0) {
+          await options.depositPhotoRelief(depositedPhotos, frameIndex)
+        }
         return captureFrameWithCoverage(adapter)
       })
 
@@ -1244,6 +1271,9 @@ export function createAquarelleBake(
       // turn snapshots the placements active so far; a trailing placement
       // with no following stroke never reaches a turn.
       const activePhotos: AquarellePhotoEvent[] = []
+      // Phase 67 / PROJ-13: the relief field persists across stroke turns, so
+      // each turn deposits only the placements added since the previous turn.
+      let reliefDeposited = 0
 
       // 261017-fz3: paper feeds the engine BEFORE the first applyStroke so the
       // replayed deposit carries the Studio paper's tooth / granulation. The
@@ -1282,6 +1312,9 @@ export function createAquarelleBake(
         const stroke = event as StudioStroke<AquarelleStrokePayload>
         const myStrokeIndex = strokeIndex
         const placementsAtTurn = activePhotos.slice()
+        // Phase 67 / PROJ-13: per-turn delta only — a placement deposits once.
+        const reliefPlacements = activePhotos.slice(reliefDeposited)
+        reliefDeposited = activePhotos.length
         strokeIndex += 1
         // `||` not `??`: a stroke projected with cuisson 0 still falls back to
         // the engine slot's diffusionFrames, so the fluid sim runs its window.
@@ -1291,13 +1324,16 @@ export function createAquarelleBake(
 
         // Reserve the adapter slot NOW so chain order is walk order, not
         // produce-start order (the host defers produce behind the slot take).
-        const framePromise = scheduleAdapter(() => {
+        const framePromise = scheduleAdapter(async () => {
           adapter.applyStroke(stroke)
           // Bake-window law: stepTick across the stroke's own cuisson only.
           // Frame indices never force-dry (P4 / D-28).
           diagnostics.timelineTicks += cuisson
           for (let tick = 0; tick < cuisson; tick += 1) {
             stepTimeline(tick)
+          }
+          if (options.depositPhotoRelief && reliefPlacements.length > 0) {
+            await options.depositPhotoRelief(reliefPlacements, eventIndex)
           }
           return captureFrameWithCoverage(adapter)
         })
