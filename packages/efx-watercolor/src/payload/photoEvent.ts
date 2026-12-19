@@ -9,7 +9,8 @@
 //
 //  The payload carries the source ref (library asset id), the
 //  Phase-66 placement transform, the opacity, the record-time
-//  project width and the blend mode (quick 261218-vgz). The source
+//  project width, the blend mode (quick 261218-vgz) and the relief
+//  depth (phase 67, D-01/D-03). The source
 //  itself is resolved at bake time and stamped at the key's
 //  resolution.
 // ============================================================
@@ -63,6 +64,8 @@ export interface AquarellePhotoEvent {
   projectWidth: number
   /** Blend mode of the placement against the sheet. */
   blendMode: AquarellePhotoBlendMode
+  /** Per-placement relief depth, 0..1 (D-01/D-03): 1 = 100%, 0 = exact neutral. */
+  reliefDepth: number
 }
 
 /** Constructor input: everything but the `kind` discriminant. */
@@ -108,6 +111,8 @@ export function isAquarellePhotoEvent(value: unknown): value is AquarellePhotoEv
   if (!isPhotoTransformShape(v['transform'])) return false
   const opacity = v['opacity']
   if (!isFiniteNumber(opacity) || opacity < 0 || opacity > 1) return false
+  const reliefDepth = v['reliefDepth']
+  if (!isFiniteNumber(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) return false
   const projectWidth = v['projectWidth']
   if (!isFiniteNumber(projectWidth) || projectWidth <= 0) return false
   if (!isPhotoBlendMode(v['blendMode'])) return false
@@ -173,6 +178,10 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
       'createPhotoEvent: blendMode must be one of normal, screen, multiply, overlay, add',
     )
   }
+  const reliefDepth = input.reliefDepth
+  if (!isFiniteNumber(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) {
+    throw new RangeError('createPhotoEvent: reliefDepth must be a finite number within 0..1')
+  }
   return {
     kind: 'photo',
     tick: input.tick,
@@ -191,6 +200,7 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
     opacity,
     projectWidth,
     blendMode: input.blendMode,
+    reliefDepth,
   }
 }
 
@@ -214,5 +224,6 @@ export function clonePhotoEvent(event: AquarellePhotoEvent): AquarellePhotoEvent
     opacity: event.opacity,
     projectWidth: event.projectWidth,
     blendMode: event.blendMode,
+    reliefDepth: event.reliefDepth,
   }
 }
