@@ -13247,18 +13247,15 @@ export function PhysicsPaintStudio() {
     readyToApply,
     mutationLocked: referencePaintMutationLocked,
   });
-  // quick 261218-vgz UAT round 3: closing the dialog while the mode switch sits
-  // in Paint mode (geometry locked) auto-hides the reference ghost so the
-  // canvas is clear for painting; Geometry mode keeps the reference visible so
-  // its canvas handles keep working with the dialog closed.
+  // quick 261218-vgz UAT round 3: closing the dialog (X, Escape, camera-icon
+  // toggle) switches both toggles off — geometry re-locks to Paint mode and
+  // the reference ghost hides — the same state the Paint action leaves behind.
   const closeReferenceDialog = () => {
     referenceDialogOpen.value = false;
     const launch = launchContextRef.current;
     if (launch === null) return;
-    const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
-    if (track !== null && track.transformLocked) {
-      setPhotoReferenceVisible(launch.layerId, false);
-    }
+    setPhotoReferenceTransformLocked(launch.layerId, true);
+    setPhotoReferenceVisible(launch.layerId, false);
   };
   // 50-UAT (modal redesign): the floating Photo Reference dialog bundle — the
   // dialog reads the document through the SAME identity-stable store ports and

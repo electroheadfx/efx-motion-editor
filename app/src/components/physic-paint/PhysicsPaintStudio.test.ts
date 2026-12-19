@@ -2544,19 +2544,16 @@ describe('Physics Paint photo reference dialog mount + Escape re-lock (50-UAT/50
     expect(rightPanel).not.toContain('photoReferenceSection');
   });
 
-  it('auto-hides the reference when the dialog closes in Paint mode (quick 261218-vgz UAT round 3)', () => {
+  it('switches both toggles off when the dialog closes (quick 261218-vgz UAT round 3)', () => {
     // Closing via X, Escape or the camera-icon toggle routes through
-    // closeReferenceDialog: in Paint mode (geometry locked) it also flips the
-    // Visible switch off; Geometry mode keeps the reference visible so its
-    // canvas handles keep working.
+    // closeReferenceDialog, which re-locks geometry (Paint mode) and hides
+    // the reference ghost — the same state the Paint action leaves behind.
     expect(studio).toContain(`const closeReferenceDialog = () => {
     referenceDialogOpen.value = false;
     const launch = launchContextRef.current;
     if (launch === null) return;
-    const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
-    if (track !== null && track.transformLocked) {
-      setPhotoReferenceVisible(launch.layerId, false);
-    }
+    setPhotoReferenceTransformLocked(launch.layerId, true);
+    setPhotoReferenceVisible(launch.layerId, false);
   };`);
     expect(studio).toContain('onClose: closeReferenceDialog,');
   });
