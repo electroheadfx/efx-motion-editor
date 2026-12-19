@@ -102,6 +102,10 @@ function photoEvent(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarell
     projectWidth: 100,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
     ...overrides,
   });
 }
@@ -116,6 +120,10 @@ function photoInput(overrides: Partial<AquarellePhotoPlacementInput> = {}): Aqua
     projectWidth: 200,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
     ...overrides,
   };
 }

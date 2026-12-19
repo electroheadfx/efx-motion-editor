@@ -26,6 +26,10 @@ import {
   setPhotoReferenceVisible,
   setPhotoReferenceBlendMode,
   setPhotoReferenceReliefDepth,
+  setPhotoReferenceHue,
+  setPhotoReferenceSaturation,
+  setPhotoReferenceContrast,
+  setPhotoReferenceExposure,
 } from './efxPaintStore';
 import type { BackgroundEditDescriptor } from './efxPaintStore';
 
@@ -86,7 +90,12 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     expect(created.transform).toEqual({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
     expect(created.transformLocked).toBe(true);
     expect(created.blendMode).toBe('normal');
-    expect(created.reliefDepth).toBe(1);
+    // 67-UAT-2: relief depth default 50%; colour grade defaults neutral.
+    expect(created.reliefDepth).toBe(0.5);
+    expect(created.hue).toBe(0);
+    expect(created.saturation).toBe(0);
+    expect(created.contrast).toBe(0);
+    expect(created.exposure).toBe(0);
     expect(created.revision).toBe(0);
     expect(created.sourceFrameRefs).toEqual(['a', 'b']);
     expect(getDocument(layerId)!.documentRevision).toBe(preCreate.documentRevision + 1);
@@ -224,7 +233,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     const docBefore = getDocument(layerId)!;
     const revBefore = docBefore.documentRevision;
     const trackRevBefore = docBefore.photoReference!.revision;
-    expect(docBefore.photoReference!.reliefDepth).toBe(1);
+    expect(docBefore.photoReference!.reliefDepth).toBe(0.5);
 
     for (const depth of [0, 0.5, 1]) {
       const before = getDocument(layerId)!;
@@ -254,7 +263,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
         .toEqual({ ok: false, reason: 'invalid-relief-depth' });
     }
     expect(getDocument(layerId)).toBe(docBefore);
-    expect(getDocument(layerId)!.photoReference!.reliefDepth).toBe(1);
+    expect(getDocument(layerId)!.photoReference!.reliefDepth).toBe(0.5);
   });
 
   it('setPhotoReferenceReliefDepth rejects a missing document or track with the existing reasons', () => {
@@ -274,10 +283,70 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     _setEfxPaintMarkDirtyCallback(dirty);
     const versionBefore = efxPaintVersion.value;
 
-    expect(setPhotoReferenceReliefDepth(layerId, 1).ok).toBe(true);
+    expect(setPhotoReferenceReliefDepth(layerId, 0.5).ok).toBe(true);
     expect(getDocument(layerId)).toBe(docBefore);
     expect(efxPaintVersion.value).toBe(versionBefore);
     expect(dirty).not.toHaveBeenCalled();
+  });
+
+  it('setPhotoReferenceHue / Saturation / Contrast / Exposure write only their own field (no undo, no revision bump)', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const before = getDocument(layerId)!;
+    const revBefore = before.documentRevision;
+
+    const cases: Array<[typeof setPhotoReferenceHue, string, number[]]> = [
+      [setPhotoReferenceHue, 'hue', [-180, 30, 180]],
+      [setPhotoReferenceSaturation, 'saturation', [-1, -0.4, 1]],
+      [setPhotoReferenceContrast, 'contrast', [-1, 0.25, 1]],
+      [setPhotoReferenceExposure, 'exposure', [-2, 0.5, 2]],
+    ];
+    for (const [setter, field, values] of cases) {
+      for (const value of values) {
+        const current = getDocument(layerId)!;
+        const result = setter(layerId, value);
+        expect(result.ok).toBe(true);
+        expect('descriptor' in result).toBe(false);
+        const after = getDocument(layerId)!;
+        expect((after.photoReference as unknown as Record<string, unknown>)[field]).toBe(value);
+        // Only the named field moved — every other track field is untouched.
+        expect({
+          ...after.photoReference!,
+          [field]: (current.photoReference as unknown as Record<string, unknown>)[field],
+        }).toEqual(current.photoReference!);
+        expect(after.documentRevision).toBe(current.documentRevision);
+        expect(after.photoReference!.revision).toBe(current.photoReference!.revision);
+      }
+      const last = values[values.length - 1];
+      expect((getDocument(layerId)!.photoReference as unknown as Record<string, unknown>)[field]).toBe(last);
+    }
+    expect(getDocument(layerId)!.documentRevision).toBe(revBefore);
+  });
+
+  it('the colour-grade setters reject non-finite or out-of-range values fail-closed', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+
+    for (const hue of [-180.1, 180.1, Number.NaN, '30' as never]) {
+      expect(setPhotoReferenceHue(layerId, hue)).toEqual({ ok: false, reason: 'invalid-hue' });
+    }
+    for (const saturation of [-1.1, 1.1, Number.NaN, '0.5' as never]) {
+      expect(setPhotoReferenceSaturation(layerId, saturation)).toEqual({ ok: false, reason: 'invalid-saturation' });
+    }
+    for (const contrast of [-1.1, 1.1, Number.NaN]) {
+      expect(setPhotoReferenceContrast(layerId, contrast)).toEqual({ ok: false, reason: 'invalid-contrast' });
+    }
+    for (const exposure of [-2.1, 2.1, Number.NaN]) {
+      expect(setPhotoReferenceExposure(layerId, exposure)).toEqual({ ok: false, reason: 'invalid-exposure' });
+    }
+    expect(getDocument(layerId)).toBe(docBefore);
+    expect(getDocument(layerId)!.photoReference!.hue).toBe(0);
+    expect(getDocument(layerId)!.photoReference!.saturation).toBe(0);
+    expect(getDocument(layerId)!.photoReference!.contrast).toBe(0);
+    expect(getDocument(layerId)!.photoReference!.exposure).toBe(0);
   });
 });
 

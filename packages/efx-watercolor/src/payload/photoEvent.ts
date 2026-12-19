@@ -9,10 +9,11 @@
 //
 //  The payload carries the source ref (library asset id), the
 //  Phase-66 placement transform, the opacity, the record-time
-//  project width, the blend mode (quick 261218-vgz) and the relief
-//  depth (phase 67, D-01/D-03). The source
-//  itself is resolved at bake time and stamped at the key's
-//  resolution.
+//  project width, the blend mode (quick 261218-vgz), the relief
+//  depth (phase 67, D-01/D-03) and the colour grade (hue −180..180°,
+//  saturation −1..1, contrast −1..1, exposure −2..+2 EV — 67-UAT-2).
+//  The source itself is resolved at bake time and stamped at the
+//  key's resolution.
 // ============================================================
 
 /** The Phase-66 placement transform (`PhotoReferenceTransform` shape). */
@@ -66,6 +67,14 @@ export interface AquarellePhotoEvent {
   blendMode: AquarellePhotoBlendMode
   /** Per-placement relief depth, 0..1 (D-01/D-03): 1 = 100%, 0 = exact neutral. */
   reliefDepth: number
+  /** Colour grade — hue rotation in degrees, −180..180 (0 = neutral). */
+  hue: number
+  /** Colour grade — saturation −1..1 (0 = neutral; chroma multiplier 1 + saturation). */
+  saturation: number
+  /** Colour grade — contrast −1..1 (0 = neutral; multiplies around mid-grey by 1 + contrast). */
+  contrast: number
+  /** Colour grade — exposure in stops, −2..2 (0 = neutral; linear light × 2^exposure). */
+  exposure: number
 }
 
 /** Constructor input: everything but the `kind` discriminant. */
@@ -113,6 +122,14 @@ export function isAquarellePhotoEvent(value: unknown): value is AquarellePhotoEv
   if (!isFiniteNumber(opacity) || opacity < 0 || opacity > 1) return false
   const reliefDepth = v['reliefDepth']
   if (!isFiniteNumber(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) return false
+  const hue = v['hue']
+  if (!isFiniteNumber(hue) || hue < -180 || hue > 180) return false
+  const saturation = v['saturation']
+  if (!isFiniteNumber(saturation) || saturation < -1 || saturation > 1) return false
+  const contrast = v['contrast']
+  if (!isFiniteNumber(contrast) || contrast < -1 || contrast > 1) return false
+  const exposure = v['exposure']
+  if (!isFiniteNumber(exposure) || exposure < -2 || exposure > 2) return false
   const projectWidth = v['projectWidth']
   if (!isFiniteNumber(projectWidth) || projectWidth <= 0) return false
   if (!isPhotoBlendMode(v['blendMode'])) return false
@@ -182,6 +199,22 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
   if (!isFiniteNumber(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) {
     throw new RangeError('createPhotoEvent: reliefDepth must be a finite number within 0..1')
   }
+  const hue = input.hue
+  if (!isFiniteNumber(hue) || hue < -180 || hue > 180) {
+    throw new RangeError('createPhotoEvent: hue must be a finite number within -180..180')
+  }
+  const saturation = input.saturation
+  if (!isFiniteNumber(saturation) || saturation < -1 || saturation > 1) {
+    throw new RangeError('createPhotoEvent: saturation must be a finite number within -1..1')
+  }
+  const contrast = input.contrast
+  if (!isFiniteNumber(contrast) || contrast < -1 || contrast > 1) {
+    throw new RangeError('createPhotoEvent: contrast must be a finite number within -1..1')
+  }
+  const exposure = input.exposure
+  if (!isFiniteNumber(exposure) || exposure < -2 || exposure > 2) {
+    throw new RangeError('createPhotoEvent: exposure must be a finite number within -2..2')
+  }
   return {
     kind: 'photo',
     tick: input.tick,
@@ -201,6 +234,10 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
     projectWidth,
     blendMode: input.blendMode,
     reliefDepth,
+    hue,
+    saturation,
+    contrast,
+    exposure,
   }
 }
 
@@ -225,5 +262,9 @@ export function clonePhotoEvent(event: AquarellePhotoEvent): AquarellePhotoEvent
     projectWidth: event.projectWidth,
     blendMode: event.blendMode,
     reliefDepth: event.reliefDepth,
+    hue: event.hue,
+    saturation: event.saturation,
+    contrast: event.contrast,
+    exposure: event.exposure,
   }
 }

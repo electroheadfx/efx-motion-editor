@@ -60,6 +60,14 @@ export interface PhysicsPaintPhotoReferencePorts {
   setBlendMode: (layerId: string, blendMode: BlendMode) => PhotoReferenceDisplayResult;
   /** Phase 67 PROJ-13 store op (D-01): setPhotoReferenceReliefDepth(layerId, reliefDepth) — display preference. */
   setReliefDepth: (layerId: string, reliefDepth: number) => PhotoReferenceDisplayResult;
+  /** 67-UAT-2 store op: setPhotoReferenceHue(layerId, hue) — display preference (degrees −180..180). */
+  setHue: (layerId: string, hue: number) => PhotoReferenceDisplayResult;
+  /** 67-UAT-2 store op: setPhotoReferenceSaturation(layerId, saturation) — display preference (−1..1). */
+  setSaturation: (layerId: string, saturation: number) => PhotoReferenceDisplayResult;
+  /** 67-UAT-2 store op: setPhotoReferenceContrast(layerId, contrast) — display preference (−1..1). */
+  setContrast: (layerId: string, contrast: number) => PhotoReferenceDisplayResult;
+  /** 67-UAT-2 store op: setPhotoReferenceExposure(layerId, exposure) — display preference (EV −2..2). */
+  setExposure: (layerId: string, exposure: number) => PhotoReferenceDisplayResult;
   /** 50-02 store op: clearPhotoReference(layerId) — one undoable mutation (D-03 remove). */
   clearReference: (layerId: string) => PhotoReferenceMutationResult;
   /** sourceRef → original filename (D-02: natural order is the stored refs order). */
@@ -80,6 +88,14 @@ export interface PhysicsPaintPhotoReferenceController {
   opacityPercent: number;
   /** Phase 67 PROJ-13 (D-01, D-03): the accepted relief depth as a 0..100 integer (100 when no track). */
   reliefDepthPercent: number;
+  /** 67-UAT-2 colour grade: the accepted hue rotation in degrees (−180..180). */
+  hueDegrees: number;
+  /** 67-UAT-2 colour grade: the accepted saturation as a −100..100 integer. */
+  saturationPercent: number;
+  /** 67-UAT-2 colour grade: the accepted contrast as a −100..100 integer. */
+  contrastPercent: number;
+  /** 67-UAT-2 colour grade: the accepted exposure in EV, one decimal. */
+  exposureEv: number;
   transformLocked: boolean;
   /** The accepted Studio visibility (D-11). */
   visibleInStudio: boolean;
@@ -103,6 +119,14 @@ export interface PhysicsPaintPhotoReferenceController {
   commitOpacity: (percent: number) => void;
   /** Phase 67 PROJ-13 (D-01, D-03): commit the slider percent through setReliefDepth (drops non-finite input). */
   commitReliefDepth: (percent: number) => void;
+  /** 67-UAT-2: commit the hue slider degrees (drops non-finite input). */
+  commitHue: (degrees: number) => void;
+  /** 67-UAT-2: commit the saturation slider percent (−100..100) through setSaturation. */
+  commitSaturation: (percent: number) => void;
+  /** 67-UAT-2: commit the contrast slider percent (−100..100) through setContrast. */
+  commitContrast: (percent: number) => void;
+  /** 67-UAT-2: commit the exposure slider EV through setExposure (rounded to 0.1). */
+  commitExposure: (ev: number) => void;
   /** quick 261218-vgz: commit a geometry value from the LIVE transform (sign-preserving). */
   commitGeometry: (
     field: 'width' | 'height' | 'rotation',
@@ -130,8 +154,8 @@ export const PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE = 'Relief depth needs a de
 /** The default opacity (50%) as a 0..100 display integer (D-12, UI-SPEC). */
 const DEFAULT_OPACITY_PERCENT = 50;
 
-/** Phase 67 PROJ-13 (D-03): the default relief depth (100%) as a 0..100 display integer. */
-const DEFAULT_RELIEF_DEPTH_PERCENT = 100;
+/** Phase 67 PROJ-13 (D-03): the default relief depth (50%, live UAT) as a 0..100 display integer. */
+const DEFAULT_RELIEF_DEPTH_PERCENT = 50;
 
 /** quick 261218-vgz: the reference transform when no photo/reference track exists. */
 const DEFAULT_TRANSFORM: PhotoReferenceTransform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -154,6 +178,10 @@ export function usePhysicsPaintPhotoReferenceController({
   const setTransform = ports.setTransform ?? defaultPorts.setTransform;
   const setBlendMode = ports.setBlendMode ?? defaultPorts.setBlendMode;
   const setReliefDepth = ports.setReliefDepth ?? defaultPorts.setReliefDepth;
+  const setHue = ports.setHue ?? defaultPorts.setHue;
+  const setSaturation = ports.setSaturation ?? defaultPorts.setSaturation;
+  const setContrast = ports.setContrast ?? defaultPorts.setContrast;
+  const setExposure = ports.setExposure ?? defaultPorts.setExposure;
   const clearReference = ports.clearReference ?? defaultPorts.clearReference;
   const resolveFilename = ports.resolveFilename ?? defaultPorts.resolveFilename;
 
@@ -162,6 +190,12 @@ export function usePhysicsPaintPhotoReferenceController({
 
   const opacityPercent = track ? Math.round(track.opacity * 100) : DEFAULT_OPACITY_PERCENT;
   const reliefDepthPercent = track ? Math.round(track.reliefDepth * 100) : DEFAULT_RELIEF_DEPTH_PERCENT;
+  // 67-UAT-2 colour grade — old documents predate the fields, so an absent
+  // value reads as the neutral 0.
+  const hueDegrees = track ? Math.round(track.hue ?? 0) : 0;
+  const saturationPercent = track ? Math.round((track.saturation ?? 0) * 100) : 0;
+  const contrastPercent = track ? Math.round((track.contrast ?? 0) * 100) : 0;
+  const exposureEv = track ? Math.round((track.exposure ?? 0) * 10) / 10 : 0;
   const transformLocked = track?.transformLocked ?? true;
   const visibleInStudio = track?.visibleInStudio ?? true;
   const transform = track?.transform ?? DEFAULT_TRANSFORM;
@@ -204,6 +238,25 @@ export function usePhysicsPaintPhotoReferenceController({
   const commitReliefDepth = (percent: number) => {
     if (!Number.isFinite(percent)) return;
     setReliefDepth(layerId, percent / 100);
+  };
+
+  // 67-UAT-2: live colour grade — each slider writes the store display
+  // preference on every input; non-finite input is dropped.
+  const commitHue = (degrees: number) => {
+    if (!Number.isFinite(degrees)) return;
+    setHue(layerId, degrees);
+  };
+  const commitSaturation = (percent: number) => {
+    if (!Number.isFinite(percent)) return;
+    setSaturation(layerId, percent / 100);
+  };
+  const commitContrast = (percent: number) => {
+    if (!Number.isFinite(percent)) return;
+    setContrast(layerId, percent / 100);
+  };
+  const commitExposure = (ev: number) => {
+    if (!Number.isFinite(ev)) return;
+    setExposure(layerId, Math.round(ev * 10) / 10);
   };
 
   // quick 261218-vgz UAT: restore the reference transform to its default
@@ -285,6 +338,10 @@ export function usePhysicsPaintPhotoReferenceController({
   return {
     opacityPercent,
     reliefDepthPercent,
+    hueDegrees,
+    saturationPercent,
+    contrastPercent,
+    exposureEv,
     transformLocked,
     visibleInStudio,
     transform,
@@ -299,6 +356,10 @@ export function usePhysicsPaintPhotoReferenceController({
     hasSource: sourceCount > 0,
     commitOpacity,
     commitReliefDepth,
+    commitHue,
+    commitSaturation,
+    commitContrast,
+    commitExposure,
     commitGeometry,
     commitBlendMode,
     toggleTransformLocked,
@@ -316,6 +377,10 @@ const defaultPorts: PhysicsPaintPhotoReferencePorts = {
   setTransform: () => ({ ok: false, reason: 'no-photo-reference' }),
   setBlendMode: () => ({ ok: false, reason: 'no-photo-reference' }),
   setReliefDepth: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setHue: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setSaturation: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setContrast: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setExposure: () => ({ ok: false, reason: 'no-photo-reference' }),
   clearReference: () => ({ ok: false, reason: 'no-photo-reference' }),
   resolveFilename: () => undefined,
 };

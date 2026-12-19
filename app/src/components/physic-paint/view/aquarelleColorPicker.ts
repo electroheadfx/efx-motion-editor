@@ -393,9 +393,13 @@ function readCanvasGridAtUvs(
  * `source` picks the sampling law per cell:
  *   - `'canvas'` (default): the visible composite bottom→top — photo, beneath,
  *     cached base, live paint, ghost — so paint on top of the photo is read;
- *   - `'photo'`: the photo source where the photo has a pixel (paint over the
- *     photo is never read); elsewhere the visible composite answers (the
- *     canvas law), so a press on the white paper picks the paper.
+ *   - `'photo'`: the document photo source where the photo has a pixel (paint
+ *     over the photo is never read); elsewhere the visible composite answers
+ *     (the canvas law), so a press on the white paper picks the paper. A
+ *     PAINTED photo placement is canvas content, not a source (67-UAT-2): the
+ *     caller passes no photo sampler for it and the visible composite answers
+ *     everywhere — the painted image the artist sees, never the pre-bake
+ *     source.
  */
 export function sampleAquarelleStackColorGrid(input: {
   stack: HTMLElement;

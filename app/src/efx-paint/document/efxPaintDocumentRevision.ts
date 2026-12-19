@@ -128,7 +128,9 @@ function encodeCanonicalPhotoReference(track: PhotoReferenceTrack | null): strin
 /**
  * Canonical display-preference term of the photo/reference track (D-11/D-12/
  * D-13): `visibleInStudio`, `opacity`, `transform`, `transformLocked`,
- * `blendMode`, `reliefDepth` (Phase 67 D-01). The
+ * `blendMode`, `reliefDepth` (Phase 67 D-01), and the 67-UAT-2 colour grade
+ * (`hue`, `saturation`, `contrast`, `exposure` — old documents predate the
+ * fields, absent reads as neutral 0). The
  * canonical document revision EXCLUDES these fields by design — they are
  * display preferences, never content — so the change-detection CARRIERS append
  * this term instead of widening the revision itself. This is now the SINGLE
@@ -152,6 +154,10 @@ export function encodeCanonicalPhotoReferenceDisplay(track: PhotoReferenceTrack 
     `rotation:${encodeCanonicalNumber(transform.rotation)}`,
     `blendMode:${encodeCanonicalString(track.blendMode)}`,
     `reliefDepth:${encodeCanonicalNumber(track.reliefDepth)}`,
+    `hue:${encodeCanonicalNumber(track.hue ?? 0)}`,
+    `saturation:${encodeCanonicalNumber(track.saturation ?? 0)}`,
+    `contrast:${encodeCanonicalNumber(track.contrast ?? 0)}`,
+    `exposure:${encodeCanonicalNumber(track.exposure ?? 0)}`,
   ].join('');
 }
 

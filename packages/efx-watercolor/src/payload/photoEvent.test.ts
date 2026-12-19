@@ -47,6 +47,11 @@ function makeInput(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarelle
     projectWidth: 1920,
     blendMode: 'normal',
     reliefDepth: 0.8,
+    // 67-UAT-2 colour grade — non-neutral defaults so copy tests exercise it.
+    hue: 30,
+    saturation: -0.2,
+    contrast: 0.25,
+    exposure: -0.5,
     ...overrides,
   }
 }
@@ -93,6 +98,10 @@ describe('createPhotoEvent', () => {
       projectWidth: 1920,
       blendMode: 'normal',
       reliefDepth: 0.8,
+      hue: 30,
+      saturation: -0.2,
+      contrast: 0.25,
+      exposure: -0.5,
     })
     expect(event.transform).not.toBe(transform)
     transform.x = 999
@@ -128,6 +137,22 @@ describe('createPhotoEvent', () => {
       [{ reliefDepth: 1.1 }, 'reliefDepth'],
       [{ reliefDepth: Number.NaN }, 'reliefDepth'],
       [{ reliefDepth: undefined as never }, 'reliefDepth'],
+      [{ hue: -180.1 }, 'hue'],
+      [{ hue: 180.1 }, 'hue'],
+      [{ hue: Number.NaN }, 'hue'],
+      [{ hue: undefined as never }, 'hue'],
+      [{ saturation: -1.1 }, 'saturation'],
+      [{ saturation: 1.1 }, 'saturation'],
+      [{ saturation: Number.NaN }, 'saturation'],
+      [{ saturation: undefined as never }, 'saturation'],
+      [{ contrast: -1.1 }, 'contrast'],
+      [{ contrast: 1.1 }, 'contrast'],
+      [{ contrast: Number.NaN }, 'contrast'],
+      [{ contrast: undefined as never }, 'contrast'],
+      [{ exposure: -2.1 }, 'exposure'],
+      [{ exposure: 2.1 }, 'exposure'],
+      [{ exposure: Number.NaN }, 'exposure'],
+      [{ exposure: undefined as never }, 'exposure'],
     ]
     for (const [override, field] of bad) {
       let thrown: unknown
@@ -187,6 +212,10 @@ describe('isAquarellePhotoEvent', () => {
       'projectWidth',
       'blendMode',
       'reliefDepth',
+      'hue',
+      'saturation',
+      'contrast',
+      'exposure',
     ]) {
       const missing = { ...valid }
       delete missing[field]
@@ -196,6 +225,11 @@ describe('isAquarellePhotoEvent', () => {
     expect(isAquarellePhotoEvent({ ...valid, opacity: 1.5 })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, reliefDepth: 1.5 })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, reliefDepth: Number.NaN })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, hue: 181 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, saturation: -1.5 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, saturation: 1.5 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, contrast: -1.5 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, exposure: 2.5 })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, sourceRef: '' })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, transform: { ...photo.transform, scaleX: 0 } })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, transform: { ...photo.transform, rotation: Number.NaN } })).toBe(false)
@@ -261,6 +295,10 @@ describe('payload codec photo arm', () => {
       { ...photo, opacity: 1.5 },
       { ...photo, reliefDepth: Number.NaN },
       { ...photo, reliefDepth: 1.5 },
+      { ...photo, hue: 200 },
+      { ...photo, saturation: 2 },
+      { ...photo, contrast: Number.NaN },
+      { ...photo, exposure: -3 },
       { ...photo, sourceRef: '' },
       { ...photo, blendMode: 'difference' },
       { ...photo, transform: { ...(photo['transform'] as object), scaleX: 0 } },

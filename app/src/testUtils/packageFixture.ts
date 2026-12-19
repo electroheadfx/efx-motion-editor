@@ -229,6 +229,10 @@ export function createPackageFixture(label: string): PackageFixture {
     transformLocked: false,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
   };
 
   // Rebuilt per `documents()` call so a case that swaps a value in `mediaBytes`

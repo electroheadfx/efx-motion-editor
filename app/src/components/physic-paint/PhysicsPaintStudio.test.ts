@@ -10369,22 +10369,24 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
   const strokeMemoEnd = strokeMemoStart === -1 ? -1 : studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel({', strokeMemoStart);
   const strokeMemo = strokeMemoStart === -1 || strokeMemoEnd === -1 ? '' : studio.slice(strokeMemoStart, strokeMemoEnd);
 
-  it('buildAquarellePickSource passes designatedPhoto ONLY into the Auto-color photo sampler', () => {
+  it('buildAquarellePickSource samples a painted photo placement from the visible composite (67-UAT-2)', () => {
     expect(pickSource, 'Missing buildAquarellePickSource block').not.toBe('');
-    expect(pickSource).toContain('designatedPhoto: getColourReferencePhotoEvent(currentFrame),');
+    // 67-UAT-2: a painted placement is canvas content (the baked decal: grade
+    // + decal fold + blend + opacity) — the Auto-color Photo source reads the
+    // visible composite for it (no photo sampler), the 1×1 picker's own law.
+    // Only with no painted placement as the colour reference (the "Document
+    // photo" row) does the document Photo Reference sampler answer (hidden
+    // reference included).
+    expect(pickSource).toContain('getColourReferencePhotoEvent(currentFrame) === null');
     expect(pickSource).toContain('includeHiddenReference: true,');
+    expect(pickSource).not.toContain('designatedPhoto');
     // The eyedropper photoSampler line stays byte-identical (no options).
     const eyedropperAt = pickSource.indexOf(
       'photoSampler = createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight);',
     );
     expect(eyedropperAt).toBeGreaterThan(-1);
-    const photoSourceAt = pickSource.indexOf('photoSourceSampler = createPhotoPickSampler(');
+    const photoSourceAt = pickSource.indexOf('photoSourceSampler = getColourReferencePhotoEvent(currentFrame) === null');
     expect(photoSourceAt).toBeGreaterThan(eyedropperAt);
-    const designatedAt = pickSource.indexOf('designatedPhoto:');
-    expect(designatedAt).toBeGreaterThan(photoSourceAt);
-    // Exactly ONE designatedPhoto occurrence — never shared with the eyedropper.
-    expect(countOccurrences(pickSource, 'designatedPhoto')).toBe(1);
-    expect(pickSource.slice(eyedropperAt, photoSourceAt)).not.toContain('designatedPhoto');
   });
 
   it('buildAquarellePickSource re-creates when the launch project size lands (stale 1000×650 defaults bug)', () => {

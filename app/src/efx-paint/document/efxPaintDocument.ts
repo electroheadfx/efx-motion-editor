@@ -190,6 +190,14 @@ export interface PhotoReferenceTrack {
    * (Phase 67 PROJ-13 D-01/D-02; the Relief depth row default 1).
    */
   readonly reliefDepth: number;
+  /** 67-UAT-2 colour grade: hue rotation in degrees, −180..180 (0 = neutral). */
+  readonly hue: number;
+  /** 67-UAT-2 colour grade: saturation −1..1 (0 = neutral). */
+  readonly saturation: number;
+  /** 67-UAT-2 colour grade: contrast −1..1 (0 = neutral). */
+  readonly contrast: number;
+  /** 67-UAT-2 colour grade: exposure in stops, −2..2 (0 = neutral). */
+  readonly exposure: number;
 }
 
 /**

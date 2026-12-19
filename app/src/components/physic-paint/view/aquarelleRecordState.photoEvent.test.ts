@@ -65,6 +65,10 @@ function photoInput(
     projectWidth: 200,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
     ...overrides,
   };
 }
@@ -87,6 +91,10 @@ function restoredPhoto(overrides: {
     projectWidth: 1920,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
   });
 }
 
@@ -137,6 +145,19 @@ describe('recordAquarellePhotoPlacement', () => {
     const zero = recordAquarellePhotoPlacement(photoInput({ reliefDepth: 0 }));
     expect(quarter.reliefDepth).toBe(0.25);
     expect(zero.reliefDepth).toBe(0);
+  });
+
+  it('forwards the colour grade verbatim into the recorded photo event (67-UAT-2)', () => {
+    const graded = recordAquarellePhotoPlacement(photoInput({ hue: -30, saturation: -0.3, contrast: 0.4, exposure: 0.75 }));
+    expect(graded.hue).toBe(-30);
+    expect(graded.saturation).toBe(-0.3);
+    expect(graded.contrast).toBe(0.4);
+    expect(graded.exposure).toBe(0.75);
+    const neutral = recordAquarellePhotoPlacement(photoInput());
+    expect(neutral.hue).toBe(0);
+    expect(neutral.saturation).toBe(0);
+    expect(neutral.contrast).toBe(0);
+    expect(neutral.exposure).toBe(0);
   });
 
   it('returns only photos in timeline order from getRecordedAquarellePhotoEvents and only that frame from getAquarellePhotoEventsForFrame', () => {

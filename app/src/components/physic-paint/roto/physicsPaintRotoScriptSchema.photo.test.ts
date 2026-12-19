@@ -74,6 +74,10 @@ function photoEvent(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarell
     projectWidth: 1920,
     blendMode: 'normal',
     reliefDepth: 0.8,
+    hue: 15,
+    saturation: -0.25,
+    contrast: 0.2,
+    exposure: -0.5,
     ...overrides,
   });
 }
@@ -156,6 +160,10 @@ describe('quick 261217-s2u photo placement persists as a zero-point photo marker
       projectWidth: 1920,
       blendMode: 'normal',
       reliefDepth: 0.8,
+      hue: 15,
+      saturation: -0.25,
+      contrast: 0.2,
+      exposure: -0.5,
     });
     // The transform is copied, never aliased to the runtime event.
     expect((engine.transform as Record<string, unknown>)).not.toBe(photo.transform);
@@ -174,6 +182,10 @@ describe('quick 261217-s2u photo placement persists as a zero-point photo marker
     const rebuiltPhoto = events[1] as AquarellePhotoEvent;
     expect(rebuiltPhoto).toEqual(photo);
     expect(rebuiltPhoto.reliefDepth).toBe(0.8);
+    expect(rebuiltPhoto.hue).toBe(15);
+    expect(rebuiltPhoto.saturation).toBe(-0.25);
+    expect(rebuiltPhoto.contrast).toBe(0.2);
+    expect(rebuiltPhoto.exposure).toBe(-0.5);
     expect(rebuiltPhoto).not.toBe(photo);
     expect(rebuiltPhoto.transform).not.toBe(photo.transform);
     expect(rebuiltPhoto.transform).not.toBe(photoEngineOf(document).transform);
@@ -266,6 +278,20 @@ describe('quick 261217-s2u isEnginePayloadAquarellePhoto', () => {
       expect(
         isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), reliefDepth }),
         `reliefDepth ${reliefDepth}`,
+      ).toBe(true);
+    }
+
+    // saturation is required and fail-closed: missing, out-of-range or NaN refuses the marker.
+    expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), saturation: -1.5 })).toBe(false);
+    expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), saturation: 1.5 })).toBe(false);
+    expect(isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), saturation: Number.NaN })).toBe(false);
+    const noSaturation = clonedPhotoEngine(document);
+    delete noSaturation.saturation;
+    expect(isEnginePayloadAquarellePhoto(noSaturation)).toBe(false);
+    for (const saturation of [-1, -0.25, 0, 1] as const) {
+      expect(
+        isEnginePayloadAquarellePhoto({ ...clonedPhotoEngine(document), saturation }),
+        `saturation ${saturation}`,
       ).toBe(true);
     }
 

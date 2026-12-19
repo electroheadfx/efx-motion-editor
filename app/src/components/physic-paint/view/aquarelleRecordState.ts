@@ -3569,6 +3569,14 @@ export interface AquarellePhotoPlacementInput {
   blendMode: AquarellePhotoBlendMode
   /** Per-placement relief depth, 0..1, 1 = 100%, 0 = exact neutral (phase 67 D-01). */
   reliefDepth: number
+  /** 67-UAT-2 colour grade — hue rotation in degrees, −180..180 (0 = neutral). */
+  hue: number
+  /** 67-UAT-2 colour grade — saturation −1..1 (0 = neutral). */
+  saturation: number
+  /** 67-UAT-2 colour grade — contrast −1..1 (0 = neutral). */
+  contrast: number
+  /** 67-UAT-2 colour grade — exposure in stops, −2..2 (0 = neutral). */
+  exposure: number
 }
 
 /**
@@ -3593,6 +3601,10 @@ export function recordAquarellePhotoPlacement(
     projectWidth: input.projectWidth,
     blendMode: input.blendMode,
     reliefDepth: input.reliefDepth,
+    hue: input.hue,
+    saturation: input.saturation,
+    contrast: input.contrast,
+    exposure: input.exposure,
   });
   nextPhotoId += 1;
   payloadTimeline.push(event);

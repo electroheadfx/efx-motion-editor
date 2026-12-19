@@ -1202,8 +1202,10 @@ export function setDocumentSolidTuning(
 // `recordBackgroundEdit` (operation kind `'set-photo-reference-source'`).
 // `setPhotoReferenceVisible`, `setPhotoReferenceOpacity`,
 // `setPhotoReferenceTransform`, `setPhotoReferenceTransformLocked`,
-// `setPhotoReferenceBlendMode`, and
-// `setPhotoReferenceReliefDepth` are
+// `setPhotoReferenceBlendMode`,
+// `setPhotoReferenceReliefDepth`, and the 67-UAT-2 colour grade
+// (`setPhotoReferenceHue` / `setPhotoReferenceSaturation` /
+// `setPhotoReferenceContrast` / `setPhotoReferenceExposure`) are
 // DISPLAY PREFERENCES — they persist on the track but record NO undo entry and
 // do NOT bump the revision counter (D-11/D-12/D-13, the
 // `_setTrackDisplayProperty` vs mutation-setter split). The Phase 50
@@ -1218,7 +1220,11 @@ export type PhotoReferenceMutationRejectionReason =
   | 'invalid-opacity'
   | 'invalid-transform'
   | 'invalid-blend-mode'
-  | 'invalid-relief-depth';
+  | 'invalid-relief-depth'
+  | 'invalid-hue'
+  | 'invalid-saturation'
+  | 'invalid-contrast'
+  | 'invalid-exposure';
 
 /** Result of a photo/reference document mutation (source replace / mode switch). */
 export type PhotoReferenceMutationResult =
@@ -1273,7 +1279,7 @@ function _setPhotoReferenceDisplayProperty(
  * Set (create or replace) the photo/reference source cycle (D-03). The first
  * call creates the track with the locked defaults (visibleInStudio true,
  * opacity 0.5, transform centered, transformLocked true, blendMode normal,
- * reliefDepth 1, revision 0); a later
+ * reliefDepth 0.5 — live UAT: 50% is the balanced default, revision 0); a later
  * call REPLACES the source cycle, bumping the track `revision` AND the document
  * `documentRevision` counter, and records ONE undo entry by reference. A
  * same-source write is a no-op (no revision bump, no undo). Rejects fail-closed
@@ -1298,7 +1304,11 @@ export function setPhotoReferenceSource(
       transform: Object.freeze({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }),
       transformLocked: true,
       blendMode: 'normal',
-      reliefDepth: 1,
+      reliefDepth: 0.5,
+      hue: 0,
+      saturation: 0,
+      contrast: 0,
+      exposure: 0,
     });
     const candidate: EfxPaintDocument = { ...document, photoReference: newTrack };
     const next: EfxPaintDocument = { ...candidate, documentRevision: document.documentRevision + 1 };
@@ -1421,6 +1431,75 @@ export function setPhotoReferenceReliefDepth(layerId: string, reliefDepth: numbe
     layerId,
     (track) => ({ ...track, reliefDepth }),
     (track) => track.reliefDepth !== reliefDepth,
+  );
+}
+
+/**
+ * Set the photo/reference track's colour-grade hue rotation, −180..180 degrees
+ * (67-UAT-2 — display preference, same class as the other photo display
+ * setters: no undo entry, no documentRevision bump). Non-finite or
+ * out-of-range values are rejected fail-closed with 'invalid-hue' (never
+ * clamped); a same-value write is a no-op.
+ */
+export function setPhotoReferenceHue(layerId: string, hue: number): PhotoReferenceDisplayResult {
+  if (typeof hue !== 'number' || !Number.isFinite(hue) || hue < -180 || hue > 180) {
+    return { ok: false, reason: 'invalid-hue' };
+  }
+  return _setPhotoReferenceDisplayProperty(
+    layerId,
+    (track) => ({ ...track, hue }),
+    (track) => (track.hue ?? 0) !== hue,
+  );
+}
+
+/**
+ * Set the photo/reference track's colour-grade saturation, −1..+1 (67-UAT-2 —
+ * display preference: no undo entry, no documentRevision bump). Rejects any
+ * non-finite or out-of-range value fail-closed with 'invalid-saturation'; a
+ * same-value write is a no-op.
+ */
+export function setPhotoReferenceSaturation(layerId: string, saturation: number): PhotoReferenceDisplayResult {
+  if (typeof saturation !== 'number' || !Number.isFinite(saturation) || saturation < -1 || saturation > 1) {
+    return { ok: false, reason: 'invalid-saturation' };
+  }
+  return _setPhotoReferenceDisplayProperty(
+    layerId,
+    (track) => ({ ...track, saturation }),
+    (track) => (track.saturation ?? 0) !== saturation,
+  );
+}
+
+/**
+ * Set the photo/reference track's colour-grade contrast, −1..+1 (67-UAT-2 —
+ * display preference: no undo entry, no documentRevision bump). Rejects any
+ * non-finite or out-of-range value fail-closed with 'invalid-contrast'; a
+ * same-value write is a no-op.
+ */
+export function setPhotoReferenceContrast(layerId: string, contrast: number): PhotoReferenceDisplayResult {
+  if (typeof contrast !== 'number' || !Number.isFinite(contrast) || contrast < -1 || contrast > 1) {
+    return { ok: false, reason: 'invalid-contrast' };
+  }
+  return _setPhotoReferenceDisplayProperty(
+    layerId,
+    (track) => ({ ...track, contrast }),
+    (track) => (track.contrast ?? 0) !== contrast,
+  );
+}
+
+/**
+ * Set the photo/reference track's colour-grade exposure, −2..+2 EV (67-UAT-2
+ * — display preference: no undo entry, no documentRevision bump). Rejects any
+ * non-finite or out-of-range value fail-closed with 'invalid-exposure'; a
+ * same-value write is a no-op.
+ */
+export function setPhotoReferenceExposure(layerId: string, exposure: number): PhotoReferenceDisplayResult {
+  if (typeof exposure !== 'number' || !Number.isFinite(exposure) || exposure < -2 || exposure > 2) {
+    return { ok: false, reason: 'invalid-exposure' };
+  }
+  return _setPhotoReferenceDisplayProperty(
+    layerId,
+    (track) => ({ ...track, exposure }),
+    (track) => (track.exposure ?? 0) !== exposure,
   );
 }
 

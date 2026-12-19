@@ -137,6 +137,10 @@ function makePlacement(overrides: Partial<Parameters<typeof createPhotoEvent>[0]
     projectWidth: 200,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
     ...overrides,
   });
 }

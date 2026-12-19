@@ -1,11 +1,15 @@
 // ============================================================
 //  aquarellePhotoDesignation.ts — quick 261217-s2u (D-05, D-06).
 //
-//  Per-key designation of which photo placement the Auto-color
-//  `photo` source samples. The map is in-memory only (keyId →
-//  photoId); `null` releases the designation so the sampler falls
-//  back to the document Photo Reference, then the visible
-//  Background (D-06).
+//  Per-key designation of which photo placement is the Auto-color
+//  `photo` source's colour reference. The map is in-memory only
+//  (keyId → photoId); `null` releases the designation so the
+//  source falls back to the document Photo Reference, then the
+//  visible Background (D-06). 67-UAT-2: a painted placement is
+//  canvas content — a non-null colour reference makes the Photo
+//  source sample the painted image on the canvas (the visible
+//  composite); only an explicit "Document photo" row (null) reads
+//  the document Photo Reference source.
 // ============================================================
 
 import { signal } from '@preact/signals';
@@ -74,13 +78,16 @@ export function isDocumentPhotoDesignated(playFrame: number): boolean {
 }
 
 /**
- * The photo placement the Auto-color `photo` source samples on this frame
- * (quick 261217-s2u UAT round 2): the explicit designation when one exists —
- * otherwise the frame's FIRST placement, the photo object the artist sees.
- * The designation is session-only; without this default a reload dropped it
- * and the sampler fell back to the document Photo Reference at its own
- * (moved) transform. An explicit "Document photo" row returns null (the
- * legacy document-photo chain), and a frame without placements returns null.
+ * The photo placement the Auto-color `photo` source treats as its colour
+ * reference on this frame (quick 261217-s2u UAT round 2): the explicit
+ * designation when one exists — otherwise the frame's FIRST placement, the
+ * photo object the artist sees. The designation is session-only; without this
+ * default a reload dropped it and the sampler fell back to the document Photo
+ * Reference at its own (moved) transform. An explicit "Document photo" row
+ * returns null (the legacy document-photo chain), and a frame without
+ * placements returns null. 67-UAT-2: a non-null result means a PAINTED
+ * placement owns the photo source — Auto-color samples the painted image on
+ * the canvas (the visible composite), never the pre-bake source.
  */
 export function getColourReferencePhotoEvent(playFrame: number): AquarellePhotoEvent | null {
   const designated = getDesignatedAquarellePhotoEvent(playFrame);

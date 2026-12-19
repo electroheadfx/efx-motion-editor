@@ -573,6 +573,10 @@ describe('serializeRuntimeIntoDocument media projection (52.2-06 Task 2)', () =>
       transformLocked: false,
       blendMode: 'normal',
       reliefDepth: 1,
+      hue: 0,
+      saturation: 0,
+      contrast: 0,
+      exposure: 0,
     };
     registerDocument({ ...base, tracks: [{ ...base.tracks[0], loopClips: [loopClip] }], photoReference });
     seedRoto([rotoRecord('key-1', 0)]);

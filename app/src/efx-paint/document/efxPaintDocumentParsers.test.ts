@@ -35,6 +35,10 @@ function validPhotoReferenceTrack(): MutablePhotoReferenceTrack {
     transformLocked: true,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
   };
 }
 
@@ -167,7 +171,7 @@ describe('PhotoReferenceTrack edge cases', () => {
   it('lists blendMode among the expected keys in the unknown-members error', () => {
     const legacy = { ...validPhotoReferenceTrack(), mode: 'reference-only' };
     expect(() => parseEfxPaintDocument(documentWithPhotoReference(legacy))).toThrow(
-      'PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode, reliefDepth.',
+      'PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode, reliefDepth, hue, saturation, contrast, exposure.',
     );
   });
 
@@ -198,6 +202,41 @@ describe('PhotoReferenceTrack edge cases', () => {
     expect(() => parseEfxPaintDocument(nan)).toThrow(
       'PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.',
     );
+  });
+
+  it('defaults a missing colour grade to the neutral 0 (legacy document JSON, 67-UAT-2)', () => {
+    const legacy = validPhotoReferenceTrack();
+    delete legacy.hue;
+    delete legacy.saturation;
+    delete legacy.contrast;
+    delete legacy.exposure;
+    const parsed = parseEfxPaintDocument(documentWithPhotoReference(legacy));
+    expect(parsed.photoReference?.hue).toBe(0);
+    expect(parsed.photoReference?.saturation).toBe(0);
+    expect(parsed.photoReference?.contrast).toBe(0);
+    expect(parsed.photoReference?.exposure).toBe(0);
+  });
+
+  it('parses valid colour-grade values through and rejects out-of-range ones (67-UAT-2)', () => {
+    const parsed = parseEfxPaintDocument(
+      documentWithPhotoReference({ ...validPhotoReferenceTrack(), hue: -30, saturation: -0.4, contrast: 0.25, exposure: 0.5 }),
+    );
+    expect(parsed.photoReference?.hue).toBe(-30);
+    expect(parsed.photoReference?.saturation).toBe(-0.4);
+    expect(parsed.photoReference?.contrast).toBe(0.25);
+    expect(parsed.photoReference?.exposure).toBe(0.5);
+    expect(() =>
+      parseEfxPaintDocument(documentWithPhotoReference({ ...validPhotoReferenceTrack(), hue: 181 })),
+    ).toThrow('PhotoReferenceTrack: hue must be a finite number between -180 and 180.');
+    expect(() =>
+      parseEfxPaintDocument(documentWithPhotoReference({ ...validPhotoReferenceTrack(), saturation: 1.5 })),
+    ).toThrow('PhotoReferenceTrack: saturation must be a finite number between -1 and 1.');
+    expect(() =>
+      parseEfxPaintDocument(documentWithPhotoReference({ ...validPhotoReferenceTrack(), contrast: 1.5 })),
+    ).toThrow('PhotoReferenceTrack: contrast must be a finite number between -1 and 1.');
+    expect(() =>
+      parseEfxPaintDocument(documentWithPhotoReference({ ...validPhotoReferenceTrack(), exposure: -2.5 })),
+    ).toThrow('PhotoReferenceTrack: exposure must be a finite number between -2 and 2.');
   });
 });
 

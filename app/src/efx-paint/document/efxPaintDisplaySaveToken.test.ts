@@ -64,6 +64,10 @@ const BASE: EfxPaintDocument = {
     transformLocked: false,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
   },
 };
 
@@ -76,6 +80,10 @@ interface DisplaySnapshot {
     readonly transformLocked: boolean;
     readonly blendMode: string;
     readonly reliefDepth: number;
+    readonly hue: number;
+    readonly saturation: number;
+    readonly contrast: number;
+    readonly exposure: number;
   } | null;
   readonly background: {
     readonly transform: PhotoReferenceTransform;
@@ -95,6 +103,10 @@ function displaySnapshot(document: EfxPaintDocument): DisplaySnapshot {
           transformLocked: photo.transformLocked,
           blendMode: photo.blendMode,
           reliefDepth: photo.reliefDepth,
+          hue: photo.hue,
+          saturation: photo.saturation,
+          contrast: photo.contrast,
+          exposure: photo.exposure,
         },
     background: {
       transform: { ...document.background.transform },
@@ -160,6 +172,34 @@ const DISPLAY_CASES: readonly DisplayCase[] = [
     patch: (document) => ({
       ...document,
       photoReference: { ...PHOTO_TRACK(document), reliefDepth: 0.6 },
+    }),
+  },
+  {
+    label: 'photo-hue',
+    patch: (document) => ({
+      ...document,
+      photoReference: { ...PHOTO_TRACK(document), hue: 45 },
+    }),
+  },
+  {
+    label: 'photo-saturation',
+    patch: (document) => ({
+      ...document,
+      photoReference: { ...PHOTO_TRACK(document), saturation: 0.4 },
+    }),
+  },
+  {
+    label: 'photo-contrast',
+    patch: (document) => ({
+      ...document,
+      photoReference: { ...PHOTO_TRACK(document), contrast: 0.3 },
+    }),
+  },
+  {
+    label: 'photo-exposure',
+    patch: (document) => ({
+      ...document,
+      photoReference: { ...PHOTO_TRACK(document), exposure: -0.8 },
     }),
   },
   {

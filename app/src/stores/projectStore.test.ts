@@ -735,6 +735,10 @@ describe('65-06 decal_sets manifest emit, hydrate and store mapper pair (D-13/D-
         transformLocked: true,
         blendMode: 'normal',
         reliefDepth: 1,
+        hue: 0,
+        saturation: 0,
+        contrast: 0,
+        exposure: 0,
       },
     };
     const loadedDocuments: Map<string, EfxPaintLoadedDocument> = new Map([

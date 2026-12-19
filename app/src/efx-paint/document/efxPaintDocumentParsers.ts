@@ -112,7 +112,7 @@ const BLEND_MODES = new Set(['normal', 'screen', 'multiply', 'overlay', 'add']);
 // 52-02 (D-15): the `mode` member is REMOVED from the allowlist — a legacy
 // mode-bearing record throws (unknown member), never normalized or silently
 // accepted (T-52-04).
-const PHOTO_REFERENCE_KEYS = new Set(['id', 'sourceFrameRefs', 'revision', 'visibleInStudio', 'opacity', 'transform', 'transformLocked', 'blendMode', 'reliefDepth']);
+const PHOTO_REFERENCE_KEYS = new Set(['id', 'sourceFrameRefs', 'revision', 'visibleInStudio', 'opacity', 'transform', 'transformLocked', 'blendMode', 'reliefDepth', 'hue', 'saturation', 'contrast', 'exposure']);
 const PHOTO_TRANSFORM_KEYS = new Set(['x', 'y', 'scaleX', 'scaleY', 'rotation']);
 // 261008-ig1 (D-01): the per-clip allowlist — every field required when an
 // entry is present; the `audios` member itself is optional (absent -> []).
@@ -439,7 +439,7 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
     throw new Error('PhotoReferenceTrack: expected a record.');
   }
   if (!hasOnlyKeys(value, PHOTO_REFERENCE_KEYS)) {
-    throw new Error('PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode, reliefDepth.');
+    throw new Error('PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode, reliefDepth, hue, saturation, contrast, exposure.');
   }
   if (!isNonEmptyString(value.id)) {
     throw new Error('PhotoReferenceTrack: id must be a non-empty string.');
@@ -469,6 +469,24 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
   if (typeof reliefDepth !== 'number' || !Number.isFinite(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) {
     throw new Error('PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.');
   }
+  // 67-UAT-2 colour grade: missing fields (legacy document JSON) default to the
+  // neutral 0.
+  const hue = value.hue === undefined ? 0 : value.hue;
+  if (typeof hue !== 'number' || !Number.isFinite(hue) || hue < -180 || hue > 180) {
+    throw new Error('PhotoReferenceTrack: hue must be a finite number between -180 and 180.');
+  }
+  const saturation = value.saturation === undefined ? 0 : value.saturation;
+  if (typeof saturation !== 'number' || !Number.isFinite(saturation) || saturation < -1 || saturation > 1) {
+    throw new Error('PhotoReferenceTrack: saturation must be a finite number between -1 and 1.');
+  }
+  const contrast = value.contrast === undefined ? 0 : value.contrast;
+  if (typeof contrast !== 'number' || !Number.isFinite(contrast) || contrast < -1 || contrast > 1) {
+    throw new Error('PhotoReferenceTrack: contrast must be a finite number between -1 and 1.');
+  }
+  const exposure = value.exposure === undefined ? 0 : value.exposure;
+  if (typeof exposure !== 'number' || !Number.isFinite(exposure) || exposure < -2 || exposure > 2) {
+    throw new Error('PhotoReferenceTrack: exposure must be a finite number between -2 and 2.');
+  }
   return Object.freeze({
     id: value.id,
     sourceFrameRefs: Object.freeze([...value.sourceFrameRefs]),
@@ -479,6 +497,10 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
     transformLocked: value.transformLocked,
     blendMode,
     reliefDepth,
+    hue,
+    saturation,
+    contrast,
+    exposure,
   });
 }
 

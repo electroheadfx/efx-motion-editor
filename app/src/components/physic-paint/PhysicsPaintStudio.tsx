@@ -36,6 +36,10 @@ import {
   setPhotoReferenceTransform,
   setPhotoReferenceBlendMode,
   setPhotoReferenceReliefDepth,
+  setPhotoReferenceHue,
+  setPhotoReferenceSaturation,
+  setPhotoReferenceContrast,
+  setPhotoReferenceExposure,
   setBackgroundTransformLocked,
   patchDocumentSound,
   addDocumentSound,
@@ -2869,6 +2873,13 @@ export function PhysicsPaintStudio() {
     // Quick 261217-lze UAT: the Auto-color Photo source also reads a hidden
     // Photo Reference — the ghost is a placement aid, the placed source is
     // still the document's photo (a stamped key has no other photo source).
+    // 67-UAT-2: a PAINTED photo placement is canvas content — its colour is
+    // the baked decal (grade + the decal fold: light, AO, saturation, glint,
+    // blend, opacity), so the Photo source samples the visible composite for
+    // it (the 1×1 picker's own law), never the pre-bake source. Only with no
+    // painted placement as the colour reference (the explicit "Document
+    // photo" row) does the Photo source read the document source at full
+    // strength.
     let photoSourceSampler: ((u: number, v: number) => string | null) | null = null;
     try {
       const layerId = launchContextRef.current?.layerId ?? '';
@@ -2887,16 +2898,17 @@ export function PhysicsPaintStudio() {
         // the DOM slices for that (transparent-document) case.
         beneathCanvas = record && !record.transmittance ? record.raster ?? null : null;
         photoSampler = createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight);
-        photoSourceSampler = createPhotoPickSampler(
-          layerId,
-          currentFrame,
-          projectCanvasWidth,
-          projectCanvasHeight,
-          {
-            includeHiddenReference: true,
-            designatedPhoto: getColourReferencePhotoEvent(currentFrame),
-          },
-        );
+        photoSourceSampler = getColourReferencePhotoEvent(currentFrame) === null
+          ? createPhotoPickSampler(
+              layerId,
+              currentFrame,
+              projectCanvasWidth,
+              projectCanvasHeight,
+              {
+                includeHiddenReference: true,
+              },
+            )
+          : null;
       }
     } catch {
       beneathCanvas = null;
@@ -7994,6 +8006,11 @@ export function PhysicsPaintStudio() {
     setTransform: (layerId: string, transform: PhotoReferenceTransform) => setPhotoReferenceTransform(layerId, transform),
     setBlendMode: (layerId: string, blendMode: BlendMode) => setPhotoReferenceBlendMode(layerId, blendMode),
     setReliefDepth: (layerId: string, reliefDepth: number) => setPhotoReferenceReliefDepth(layerId, reliefDepth),
+    // 67-UAT-2 colour grade — same display-preference class as opacity/blend.
+    setHue: (layerId: string, hue: number) => setPhotoReferenceHue(layerId, hue),
+    setSaturation: (layerId: string, saturation: number) => setPhotoReferenceSaturation(layerId, saturation),
+    setContrast: (layerId: string, contrast: number) => setPhotoReferenceContrast(layerId, contrast),
+    setExposure: (layerId: string, exposure: number) => setPhotoReferenceExposure(layerId, exposure),
     clearReference: (layerId: string) => {
       const result = clearPhotoReference(layerId);
       if (result.ok && result.descriptor) rotoMoveHistory.recordBackgroundEdit(result.descriptor);
@@ -11343,6 +11360,11 @@ export function PhysicsPaintStudio() {
         opacity: referenceTrack.opacity,
         blendMode: referenceTrack.blendMode,
         reliefDepth: referenceTrack.reliefDepth,
+        // 67-UAT-2 colour grade — old documents predate the fields (neutral 0).
+        hue: referenceTrack.hue ?? 0,
+        saturation: referenceTrack.saturation ?? 0,
+        contrast: referenceTrack.contrast ?? 0,
+        exposure: referenceTrack.exposure ?? 0,
         projectWidth: projectCanvasWidth,
       });
       aquarelleResetSheetRef.current?.();

@@ -200,6 +200,10 @@ export function serializeAquarelleRotoScript(input: {
           projectWidth: event.projectWidth,
           blendMode: event.blendMode,
           reliefDepth: event.reliefDepth,
+          hue: event.hue,
+          saturation: event.saturation,
+          contrast: event.contrast,
+          exposure: event.exposure,
         },
       });
       continue;
@@ -308,6 +312,10 @@ function aquarellePersistedToRuntime(document: PersistedRotoScriptAquarelleV1): 
         projectWidth: photo.projectWidth,
         blendMode: photo.blendMode,
         reliefDepth: photo.reliefDepth,
+        hue: photo.hue,
+        saturation: photo.saturation,
+        contrast: photo.contrast,
+        exposure: photo.exposure,
       });
       continue;
     }
@@ -791,6 +799,10 @@ export function isEnginePayloadAquarellePhoto(value: unknown): value is Aquarell
     blendMode !== 'add'
   ) return false;
   if (typeof value.reliefDepth !== 'number' || !Number.isFinite(value.reliefDepth) || value.reliefDepth < 0 || value.reliefDepth > 1) return false;
+  if (typeof value.hue !== 'number' || !Number.isFinite(value.hue) || value.hue < -180 || value.hue > 180) return false;
+  if (typeof value.saturation !== 'number' || !Number.isFinite(value.saturation) || value.saturation < -1 || value.saturation > 1) return false;
+  if (typeof value.contrast !== 'number' || !Number.isFinite(value.contrast) || value.contrast < -1 || value.contrast > 1) return false;
+  if (typeof value.exposure !== 'number' || !Number.isFinite(value.exposure) || value.exposure < -2 || value.exposure > 2) return false;
   // No stroke-family keys on the photo marker (same discipline as the payload guard).
   if ('pts' in value || 'brushId' in value || 'brush' in value || 'tool' in value) return false;
   return true;

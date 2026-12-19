@@ -13,14 +13,26 @@
 //    - background clip  → efxPaintCompositor's content draw
 //  Both work in the same normalized canvas space the picker samples in
 //  (u/v over the sheet), so no working-size/zoom term is needed.
+//
+//  67-UAT-2: a PAINTED photo placement is canvas content — its colour is the
+//  baked decal (colour grade + the decal fold: light, AO, saturation, glint,
+//  blend, opacity), so the Auto-color Photo source samples the visible
+//  composite (the 1×1 picker's own law), never the pre-bake source. The
+//  document Photo Reference path (the ghost source) applies the track's
+//  colour grade (Hue / Saturation / Contrast / Exposure) so the pick reads
+//  the corrected colour the artist sees. The Background clip has no grade.
 // ============================================================
 
 import { computeEfxPaintBackgroundBaseDrawSize } from '../../../efx-paint/compositor/efxPaintCompositor';
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import { getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
-import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { PICK_MIN_ALPHA, rgbaToHex } from './aquarelleColorPicker';
+import {
+  applyReferenceColorGrade,
+  isNeutralReferenceColorGrade,
+  type ReferenceColorGrade,
+} from '../roto/physicsPaintReferenceColorGrade';
 
 /** One photo's draw placement in normalized sheet space. */
 export interface PhotoPickPlacement {
@@ -77,12 +89,15 @@ let scratchCanvas: HTMLCanvasElement | null = null;
  * content transparency (a PNG cut-out's margin): below the picker's visibility
  * floor there is no photo pixel at all → null, never #000000. An opaque pixel
  * forces alpha to 1: the pick is the photo's full color, never its display
- * opacity. Any unreadable source yields null (fail closed, never logged).
+ * opacity. A colour grade (67-UAT-2) is applied to the pixel so the pick is
+ * the corrected colour, not the raw source. Any unreadable source yields null
+ * (fail closed, never logged).
  */
 export function readImagePixelHex(
   image: CanvasImageSource & { width: number; height: number },
   x: number,
   y: number,
+  colorGrade?: Partial<ReferenceColorGrade> | null,
 ): string | null {
   try {
     if (scratchCanvas === null) {
@@ -96,7 +111,16 @@ export function readImagePixelHex(
     context.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
     const data = context.getImageData(0, 0, 1, 1).data;
     if ((data[3] ?? 0) / 255 < PICK_MIN_ALPHA) return null;
-    return rgbaToHex({ r: data[0] ?? 0, g: data[1] ?? 0, b: data[2] ?? 0, a: 1 });
+    let r = data[0] ?? 0;
+    let g = data[1] ?? 0;
+    let b = data[2] ?? 0;
+    if (colorGrade !== undefined && colorGrade !== null && !isNeutralReferenceColorGrade(colorGrade)) {
+      const graded = applyReferenceColorGrade(data, colorGrade);
+      r = graded[0] ?? 0;
+      g = graded[1] ?? 0;
+      b = graded[2] ?? 0;
+    }
+    return rgbaToHex({ r, g, b, a: 1 });
   } catch {
     return null;
   }
@@ -172,16 +196,12 @@ function backgroundPlacement(
  * placed Photo Reference source is still the document's photo (a stamped key
  * has no other photo source), so the explicit Photo source reads it anyway.
  *
- * `options.designatedPhoto` (quick 261217-s2u, D-05/D-06; UAT round 2): the
- * Auto-color `photo` source samples the chosen timeline photo placement at
- * its own placement (offset, scale, rotation) and at full strength — never
- * dimmed by the placement opacity — and NOTHING ELSE: a point outside the
- * placement (or on its transparent margin) has no photo and returns null.
- * Falling through to the document Photo Reference there sampled a DIFFERENT
- * placement (the artist had moved it), so every press on the white around
- * the photo changed the colour (2026-12-18 UAT). The document Photo
- * Reference / Background chain only answers when NO placement is chosen
- * (frame without placements, or the explicit "Document photo" row).
+ * A PAINTED photo placement (an AquarellePhotoEvent) is canvas content, not a
+ * source: its colour is the baked decal (grade + the decal fold + blend +
+ * opacity). The Auto-color Photo source samples the visible composite for it
+ * (the caller passes no photo sampler), so the pick is the painted image the
+ * artist sees — the same law as the 1×1 picker. This sampler only answers for
+ * the document Photo Reference (ghost) and the Background clip.
  */
 export function createPhotoPickSampler(
   layerId: string,
@@ -190,43 +210,34 @@ export function createPhotoPickSampler(
   projectHeight: number,
   options?: {
     readonly includeHiddenReference?: boolean;
-    readonly designatedPhoto?: AquarellePhotoEvent | null;
   },
 ): ((u: number, v: number) => string | null) | null {
   const document = getDocument(layerId);
   if (!document) return null;
   if (!(projectWidth > 0) || !(projectHeight > 0)) return null;
   const includeHiddenReference = options?.includeHiddenReference === true;
-  const designatedPhoto = options?.designatedPhoto ?? null;
-  const hasDesignated = designatedPhoto !== null && designatedPhoto.sourceRef.length > 0;
   const referenceSampled =
     document.photoReference !== null
     && (document.photoReference.visibleInStudio || includeHiddenReference);
   const backgroundVisible = document.background.visible === true;
-  if (!hasDesignated && !referenceSampled && !backgroundVisible) return null;
+  if (!referenceSampled && !backgroundVisible) return null;
   return (u: number, v: number): string | null => {
-    if (designatedPhoto !== null && hasDesignated) {
-      // The chosen placement IS the photo source (UAT round 2): outside its
-      // rect or on its transparent margin there is no photo — fail closed,
-      // never fall through to another placement's pixels.
-      const bytes = physicPaintStore.getReferenceSourceBytes(designatedPhoto.sourceRef);
-      const image = bytes ? physicPaintStore.getDecodedImage(bytes) : null;
-      if (image === null) return null;
-      const pixel = photoPixelAt(
-        placementFromTransform(designatedPhoto.transform, image.width, image.height, projectWidth, projectHeight),
-        u,
-        v,
-      );
-      if (pixel === null) return null;
-      return readImagePixelHex(image, pixel.x, pixel.y);
-    }
     if (referenceSampled) {
       const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
       const image = verdict ? physicPaintStore.getDecodedImage(verdict.bytes) : null;
       if (image) {
         const pixel = photoPixelAt(referencePlacement(image.width, image.height, document, projectWidth, projectHeight), u, v);
         if (pixel) {
-          const hex = readImagePixelHex(image, pixel.x, pixel.y);
+          // 67-UAT-2: the document Photo Reference's own grade (old documents
+          // predate the fields — absent reads as neutral 0).
+          const track = document.photoReference;
+          const grade: ReferenceColorGrade = {
+            hue: track?.hue ?? 0,
+            saturation: track?.saturation ?? 0,
+            contrast: track?.contrast ?? 0,
+            exposure: track?.exposure ?? 0,
+          };
+          const hex = readImagePixelHex(image, pixel.x, pixel.y, grade);
           if (hex !== null) return hex;
         }
       }

@@ -9,11 +9,13 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v10 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v12 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
-//     261218-vgz; the photo reliefDepth f64 in phase 67) —
+//     261218-vgz; the photo reliefDepth f64 in phase 67; the photo colour
+//     grade (hue, contrast, exposure f64s) in 67-UAT-2; the photo saturation
+//     f64 in 67-UAT-2) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -32,7 +34,11 @@
 //      u8 blend code (0 normal, 1 screen, 2 multiply, 3 overlay, 4 add;
 //      v9+ only — a v8 photo body has no blend byte and decodes as normal),
 //      f64 reliefDepth (phase 67, D-01; v10+ only — a v9 photo body has no
-//      reliefDepth and decodes as 1, a v8 photo body as normal / 1).
+//      reliefDepth and decodes as 1, a v8 photo body as normal / 1),
+//      f64 hue, f64 contrast, f64 exposure (67-UAT-2 colour grade; v11+
+//      only — a v10 photo body has no grade and decodes as 0 / 0 / 0),
+//      f64 saturation (67-UAT-2 colour grade; v12+ only — a v11 photo body
+//      has no saturation and decodes as 0).
 //    Stroke body: u8 mutationId presence + u32 id; u8 playFrame presence
 //      + i32 frame (absence means null); u32 ticks; u32 cuisson;
 //      u32 traceSeed; f64 recordedOrder; u16-length UTF-8 brushId;
@@ -123,9 +129,15 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v10 is the ONE encoded version (phase 67, D-01: the photo
-//  body appends the f64 reliefDepth after the blend byte). The decoder reads
-//  v3..v10: v9 is the relief-depth-less predecessor whose only wire
+//  VERSION LAW: v12 is the ONE encoded version (67-UAT-2: the photo body
+//  appends the four f64 colour-grade values — hue, contrast, exposure, then
+//  the saturation appended in v12 — after reliefDepth). The decoder reads
+//  v3..v12: v11 is the saturation-less predecessor whose only wire difference
+//  is the absent photo saturation f64 after exposure — a v11 photo decodes as
+//  saturation 0; v10 is the grade-less
+//  predecessor whose only wire difference is the absent photo grade f64s
+//  after reliefDepth — a v10 photo decodes as hue 0 / saturation 0 / contrast
+//  0 / exposure 0; v9 is the relief-depth-less predecessor whose only wire
 //  difference is the absent photo reliefDepth f64 after the blend byte — a
 //  v9 photo decodes as reliefDepth 1; v8 is the blend-less predecessor whose
 //  only wire difference is the absent photo blend byte after projectWidth —
@@ -139,7 +151,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v9 is not a migration — the next save re-encodes as v10.
+//  v3..v11 is not a migration — the next save re-encodes as v12.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -166,20 +178,24 @@ import { TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (phase 67: v10). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 10;
+/** The binary version this module always encodes (67-UAT-2: v12). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 12;
 
 /**
- * Versions this decoder reads. v9 differs from v10 by the absent photo
+ * Versions this decoder reads. v11 differs from v12 by the absent photo
+ * saturation f64 (a v11 photo decodes as saturation 0), v10 differs from v11
+ * by the absent photo colour-grade f64s (a v10 photo decodes as hue 0 /
+ * saturation 0 / contrast 0 / exposure 0),
+ * v9 differs from v10 by the absent photo
  * reliefDepth f64 (a v9 photo decodes as reliefDepth 1), v8 differs from v9
  * by the absent photo blend byte (a v8 photo decodes as blendMode normal and
  * reliefDepth 1), v7 differs from v8 by the absent photo event kind (kind
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v10, upgrading the body on the next save.
+ * encoder still writes v12, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -1015,6 +1031,18 @@ function encodePhoto(writer: BinaryWriter, event: AquarellePhotoEvent): void {
   ) {
     fail('invalid-value', 'photo.reliefDepth must be a finite number within 0..1');
   }
+  if (typeof event.hue !== 'number' || !Number.isFinite(event.hue) || event.hue < -180 || event.hue > 180) {
+    fail('invalid-value', 'photo.hue must be a finite number within -180..180');
+  }
+  if (typeof event.contrast !== 'number' || !Number.isFinite(event.contrast) || event.contrast < -1 || event.contrast > 1) {
+    fail('invalid-value', 'photo.contrast must be a finite number within -1..1');
+  }
+  if (typeof event.exposure !== 'number' || !Number.isFinite(event.exposure) || event.exposure < -2 || event.exposure > 2) {
+    fail('invalid-value', 'photo.exposure must be a finite number within -2..2');
+  }
+  if (typeof event.saturation !== 'number' || !Number.isFinite(event.saturation) || event.saturation < -1 || event.saturation > 1) {
+    fail('invalid-value', 'photo.saturation must be a finite number within -1..1');
+  }
   const blendCode = photoBlendCodeFromMode(event.blendMode);
   const transform = event.transform as unknown;
   if (typeof transform !== 'object' || transform === null || Array.isArray(transform)) {
@@ -1044,6 +1072,12 @@ function encodePhoto(writer: BinaryWriter, event: AquarellePhotoEvent): void {
   writer.f64(event.projectWidth);
   writer.u8(blendCode);
   writer.f64(assertFinite(event.reliefDepth, 'photo.reliefDepth'));
+  // 67-UAT-2: the colour grade rides after reliefDepth (v11+); saturation is
+  // appended after exposure (v12+).
+  writer.f64(assertFinite(event.hue, 'photo.hue'));
+  writer.f64(assertFinite(event.contrast, 'photo.contrast'));
+  writer.f64(assertFinite(event.exposure, 'photo.exposure'));
+  writer.f64(assertFinite(event.saturation, 'photo.saturation'));
 }
 
 export function encodeScriptTimelineBinary(
@@ -1443,6 +1477,11 @@ function decodePhoto(reader: BinaryReader, version: number): AquarellePhotoEvent
   const blendMode: AquarellePhotoBlendMode =
     version >= 9 ? photoBlendModeFromCode(reader.u8()) : 'normal';
   const reliefDepth = version >= 10 ? assertFinite(reader.f64(), 'photo.reliefDepth') : 1;
+  // 67-UAT-2 colour grade — v11+ only; an older photo decodes as neutral.
+  const hue = version >= 11 ? assertFinite(reader.f64(), 'photo.hue') : 0;
+  const contrast = version >= 11 ? assertFinite(reader.f64(), 'photo.contrast') : 0;
+  const exposure = version >= 11 ? assertFinite(reader.f64(), 'photo.exposure') : 0;
+  const saturation = version >= 12 ? assertFinite(reader.f64(), 'photo.saturation') : 0;
   if (keyId.length === 0) {
     fail('invalid-value', 'photo.keyId must be a non-empty string');
   }
@@ -1461,6 +1500,18 @@ function decodePhoto(reader: BinaryReader, version: number): AquarellePhotoEvent
   if (reliefDepth < 0 || reliefDepth > 1) {
     fail('invalid-value', 'photo.reliefDepth must be within 0..1');
   }
+  if (hue < -180 || hue > 180) {
+    fail('invalid-value', 'photo.hue must be within -180..180');
+  }
+  if (contrast < -1 || contrast > 1) {
+    fail('invalid-value', 'photo.contrast must be within -1..1');
+  }
+  if (exposure < -2 || exposure > 2) {
+    fail('invalid-value', 'photo.exposure must be within -2..2');
+  }
+  if (saturation < -1 || saturation > 1) {
+    fail('invalid-value', 'photo.saturation must be within -1..1');
+  }
   return {
     kind: 'photo',
     tick,
@@ -1474,6 +1525,10 @@ function decodePhoto(reader: BinaryReader, version: number): AquarellePhotoEvent
     projectWidth,
     blendMode,
     reliefDepth,
+    hue,
+    saturation,
+    contrast,
+    exposure,
   };
 }
 
@@ -1672,6 +1727,22 @@ function validateJsonEvent(value: unknown): void {
       reliefDepth > 1
     ) {
       fail('json-invalid', 'photo.reliefDepth must be a finite number within 0..1');
+    }
+    const hue = event['hue'];
+    if (typeof hue !== 'number' || !Number.isFinite(hue) || hue < -180 || hue > 180) {
+      fail('json-invalid', 'photo.hue must be a finite number within -180..180');
+    }
+    const contrast = event['contrast'];
+    if (typeof contrast !== 'number' || !Number.isFinite(contrast) || contrast < -1 || contrast > 1) {
+      fail('json-invalid', 'photo.contrast must be a finite number within -1..1');
+    }
+    const exposure = event['exposure'];
+    if (typeof exposure !== 'number' || !Number.isFinite(exposure) || exposure < -2 || exposure > 2) {
+      fail('json-invalid', 'photo.exposure must be a finite number within -2..2');
+    }
+    const saturation = event['saturation'];
+    if (typeof saturation !== 'number' || !Number.isFinite(saturation) || saturation < -1 || saturation > 1) {
+      fail('json-invalid', 'photo.saturation must be a finite number within -1..1');
     }
     return;
   }

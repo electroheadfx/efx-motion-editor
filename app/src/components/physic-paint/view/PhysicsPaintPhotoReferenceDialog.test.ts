@@ -127,6 +127,10 @@ function makeTrack(overrides: Partial<PhotoReferenceTrack> = {}): PhotoReference
     transformLocked: true,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
     ...overrides,
   };
 }
@@ -188,6 +192,27 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     state.track = { ...state.track, reliefDepth };
     return { ok: true };
   });
+  // 67-UAT-2 colour grade ports — same display-preference shape.
+  const setHue = vi.fn((_layerId: string, hue: number): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, hue };
+    return { ok: true };
+  });
+  const setSaturation = vi.fn((_layerId: string, saturation: number): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, saturation };
+    return { ok: true };
+  });
+  const setContrast = vi.fn((_layerId: string, contrast: number): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, contrast };
+    return { ok: true };
+  });
+  const setExposure = vi.fn((_layerId: string, exposure: number): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, exposure };
+    return { ok: true };
+  });
   const clearReference = vi.fn((_layerId: string): PhotoReferenceMutationResult => {
     if (!state.track) return { ok: false, reason: 'no-photo-reference' };
     state.track = null;
@@ -201,6 +226,10 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     setTransform,
     setBlendMode,
     setReliefDepth,
+    setHue,
+    setSaturation,
+    setContrast,
+    setExposure,
     clearReference,
     resolveFilename: (ref) => FILENAMES[ref],
   };
@@ -208,7 +237,7 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     layerId: 'layer-1',
     ports,
   });
-  return { state, setOpacity, setTransformLocked, setVisible, setTransform, setBlendMode, setReliefDepth, clearReference, ports, render };
+  return { state, setOpacity, setTransformLocked, setVisible, setTransform, setBlendMode, setReliefDepth, setHue, setSaturation, setContrast, setExposure, clearReference, ports, render };
 }
 
 function childrenOf(node: unknown): unknown[] {
@@ -313,7 +342,8 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     const harness = createHarness(null);
     const controller = harness.render();
     expect(controller.opacityPercent).toBe(50);
-    expect(controller.reliefDepthPercent).toBe(100);
+    // 67-UAT-2: relief depth default 50%.
+    expect(controller.reliefDepthPercent).toBe(50);
     expect(controller.transformLocked).toBe(true);
     expect(controller.sourceCount).toBe(0);
     expect(controller.filenames).toEqual([]);
@@ -349,6 +379,41 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     harness.setReliefDepth.mockClear();
     controller.commitReliefDepth(Number.NaN);
     expect(harness.setReliefDepth).not.toHaveBeenCalled();
+  });
+
+  it('hueDegrees / saturationPercent / contrastPercent / exposureEv read the track grade and the commits route through the ports (67-UAT-2)', () => {
+    const harness = createHarness(makeTrack({ hue: -45, saturation: -0.3, contrast: 0.2, exposure: 0.5 }));
+    const controller = harness.render();
+    expect(controller.hueDegrees).toBe(-45);
+    expect(controller.saturationPercent).toBe(-30);
+    expect(controller.contrastPercent).toBe(20);
+    expect(controller.exposureEv).toBe(0.5);
+    controller.commitHue(30);
+    expect(harness.setHue).toHaveBeenCalledWith('layer-1', 30);
+    harness.setHue.mockClear();
+    controller.commitHue(Number.NaN);
+    expect(harness.setHue).not.toHaveBeenCalled();
+    controller.commitSaturation(60);
+    expect(harness.setSaturation).toHaveBeenCalledWith('layer-1', 0.6);
+    harness.setSaturation.mockClear();
+    controller.commitSaturation(Number.NaN);
+    expect(harness.setSaturation).not.toHaveBeenCalled();
+    controller.commitContrast(40);
+    expect(harness.setContrast).toHaveBeenCalledWith('layer-1', 0.4);
+    controller.commitExposure(0.3);
+    expect(harness.setExposure).toHaveBeenCalledWith('layer-1', 0.3);
+    harness.setExposure.mockClear();
+    controller.commitExposure(0.30000000000000004);
+    expect(harness.setExposure).toHaveBeenCalledWith('layer-1', 0.3);
+  });
+
+  it('defaults the colour grade to the neutral 0 when no track exists (67-UAT-2)', () => {
+    const harness = createHarness(null);
+    const controller = harness.render();
+    expect(controller.hueDegrees).toBe(0);
+    expect(controller.saturationPercent).toBe(0);
+    expect(controller.contrastPercent).toBe(0);
+    expect(controller.exposureEv).toBe(0);
   });
 
   it('toggleTransformLocked inverts the LIVE lock — the reverse click re-locks (50-UAT round 2)', () => {
@@ -590,6 +655,48 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(output, 'Missing relief depth readout').toBeDefined();
     expect(textContent(output)).toContain('40');
     expect(textContent(output)).toContain('%');
+  });
+
+  it('renders the Hue / Saturation / Contrast / Exposure sliders with live aria-valuenow and signed readouts (67-UAT-2)', () => {
+    const harness = createHarness(makeTrack({ hue: -45, saturation: -0.3, contrast: 0.2, exposure: 0.5 }));
+    const tree = renderDialog({ ports: harness.ports });
+    const hue = findByLabel(tree, 'Hue');
+    expect(hue.props['role']).toBe('slider');
+    expect(hue.props['aria-valuemin']).toBe(-180);
+    expect(hue.props['aria-valuemax']).toBe(180);
+    expect(hue.props['aria-valuenow']).toBe(-45);
+    expect(hue.props.disabled).toBe(false);
+    expect(findByClass(tree, 'physics-paint-photo-reference-hue')).toBeDefined();
+    const saturation = findByLabel(tree, 'Saturation');
+    expect(saturation.props['role']).toBe('slider');
+    expect(saturation.props['aria-valuemin']).toBe(-100);
+    expect(saturation.props['aria-valuemax']).toBe(100);
+    expect(saturation.props['aria-valuenow']).toBe(-30);
+    expect(findByClass(tree, 'physics-paint-photo-reference-saturation')).toBeDefined();
+    const contrast = findByLabel(tree, 'Contrast');
+    expect(contrast.props['aria-valuenow']).toBe(20);
+    expect(contrast.props['aria-valuemin']).toBe(-100);
+    expect(contrast.props['aria-valuemax']).toBe(100);
+    expect(findByClass(tree, 'physics-paint-photo-reference-contrast')).toBeDefined();
+    const exposure = findByLabel(tree, 'Exposure');
+    expect(exposure.props['aria-valuenow']).toBe(0.5);
+    expect(exposure.props['aria-valuemin']).toBe(-2);
+    expect(exposure.props['aria-valuemax']).toBe(2);
+    expect(findByClass(tree, 'physics-paint-photo-reference-exposure')).toBeDefined();
+    const hueRow = findByClass(tree, 'physics-paint-photo-reference-hue') as AnyVNode;
+    const output = childrenOf(hueRow).find((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.type === 'output';
+    }) as AnyVNode | undefined;
+    expect(output, 'Missing hue readout').toBeDefined();
+    expect(textContent(output)).toContain('-45°');
+    const exposureRow = findByClass(tree, 'physics-paint-photo-reference-exposure') as AnyVNode;
+    const exposureOutput = childrenOf(exposureRow).find((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.type === 'output';
+    }) as AnyVNode | undefined;
+    expect(exposureOutput, 'Missing exposure readout').toBeDefined();
+    expect(textContent(exposureOutput)).toContain('+0.5 EV');
   });
 
   it('disables the Relief depth slider without a source or for a non-decal source and titles the gate (D-02)', () => {

@@ -6,20 +6,19 @@
 //  hidden Photo Reference (placement aid off, e.g. after the Phase 66
 //  Paint stamp) is still sampled as the document's photo.
 //
-//  Quick 261217-s2u — the chosen photo placement is sampled at its own
-//  placement (position, scale, rotation) and at full strength; a point
-//  outside it is NO photo (null) — never the document Photo Reference or
-//  the Background (UAT round 2, 2026-12-18). The document/Background chain
-//  only answers when no placement is chosen (D-06 deletion fallback).
+//  67-UAT-2: a PAINTED photo placement is canvas content — the Auto-color
+//  Photo source samples the visible composite (the painted image, decal fold
+//  included), never the pre-bake source, so no photo sampler answers for it.
+//  This sampler covers the document Photo Reference (ghost) and the
+//  Background clip only; the document reference pixel goes through the
+//  track's colour grade.
 // ============================================================
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 
 const state = vi.hoisted(() => ({
   document: null as unknown,
   referenceVerdict: null as unknown,
-  referenceBytesByRef: new Map<string, unknown>(),
   backgroundSource: null as unknown,
   decodedByBytes: new Map<unknown, unknown>(),
 }));
@@ -29,7 +28,6 @@ const state = vi.hoisted(() => ({
 // working across tests while each test controls WHICH image pixel answers.
 const readState = vi.hoisted(() => ({
   pixel: [10, 20, 30, 255] as [number, number, number, number],
-  pixelAt: null as null | ((image: unknown, x: number, y: number) => [number, number, number, number]),
   lastDraw: null as null | { image: unknown; x: number; y: number },
 }));
 
@@ -40,7 +38,6 @@ vi.mock('../../../stores/efxPaintStore', () => ({
 vi.mock('../../../stores/physicPaintStore', () => ({
   physicPaintStore: {
     getReferenceSourceFrameVerdict: () => state.referenceVerdict,
-    getReferenceSourceBytes: (ref: string) => state.referenceBytesByRef.get(ref) ?? null,
     getDecodedImage: (bytes: unknown) => state.decodedByBytes.get(bytes) ?? null,
     getBackgroundSourceAt: () => state.backgroundSource,
   },
@@ -54,10 +51,12 @@ const IDENTITY: Transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
 function docWith(options: {
   referenceVisible?: boolean | null;
   referenceTransform?: Transform;
+  referenceGrade?: { hue?: number; saturation?: number; contrast?: number; exposure?: number };
   backgroundVisible?: boolean;
   backgroundTransform?: Transform;
 }) {
   const referenceVisible = options.referenceVisible ?? null;
+  const grade = options.referenceGrade ?? {};
   return {
     photoReference:
       referenceVisible === null
@@ -70,61 +69,18 @@ function docWith(options: {
             opacity: 0.5,
             transform: options.referenceTransform ?? IDENTITY,
             transformLocked: true,
+            blendMode: 'normal',
+            reliefDepth: 1,
+            hue: grade.hue ?? 0,
+            saturation: grade.saturation ?? 0,
+            contrast: grade.contrast ?? 0,
+            exposure: grade.exposure ?? 0,
           },
     background: {
       visible: options.backgroundVisible === true,
       transform: options.backgroundTransform ?? IDENTITY,
     },
   };
-}
-
-// One image identity tag per source role, encoded into the red channel so a
-// sampled hex names BOTH the image that answered and the sampled pixel
-// (green = x, blue = y).
-type ImageTag = 'designated' | 'reference' | 'background';
-const TAG_RGB: Record<ImageTag, number> = { designated: 100, reference: 150, background: 200 };
-
-function taggedImage(tag: ImageTag, width: number, height: number): ImageBitmap {
-  return { width, height, tag } as unknown as ImageBitmap;
-}
-
-function encodePixel(image: unknown, x: number, y: number): [number, number, number, number] {
-  const tag = (image as { tag?: ImageTag } | null)?.tag;
-  return [tag === undefined ? 255 : TAG_RGB[tag], x, y, 255];
-}
-
-function hexOf(tag: ImageTag, x: number, y: number): string {
-  const [r, g, b] = [TAG_RGB[tag], x, y];
-  return `#${[r, g, b].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
-}
-
-function photoEvent(overrides: {
-  sourceRef?: string;
-  transform?: Transform;
-  opacity?: number;
-} = {}): AquarellePhotoEvent {
-  return {
-    kind: 'photo',
-    tick: 0,
-    recordedOrder: 1,
-    photoId: 1,
-    playFrame: 0,
-    keyId: 'key-1',
-    sourceRef: overrides.sourceRef ?? 'ref-designated',
-    transform: overrides.transform ?? IDENTITY,
-    opacity: overrides.opacity ?? 1,
-    projectWidth: 100,
-    blendMode: 'normal',
-    reliefDepth: 1,
-  } as AquarellePhotoEvent;
-}
-
-/** Wire a decoded image behind a sourceRef in the store mock. */
-function decodeDesignated(image: ImageBitmap, sourceRef = 'ref-designated'): AquarellePhotoEvent {
-  const bytes = { tag: 'designated-bytes' };
-  state.referenceBytesByRef.set(sourceRef, bytes);
-  state.decodedByBytes.set(bytes, image);
-  return photoEvent({ sourceRef });
 }
 
 /** Wire the document Photo Reference verdict + decoded image. */
@@ -134,21 +90,16 @@ function decodeReference(image: ImageBitmap): void {
   state.decodedByBytes.set(bytes, image);
 }
 
-/** Wire the background source + decoded image. */
-function decodeBackground(image: ImageBitmap): void {
-  const bytes = { tag: 'background-bytes' };
-  state.backgroundSource = { bytes, scale: { x: 100, y: 100 } };
-  state.decodedByBytes.set(bytes, image);
+function referenceImage(width = 10, height = 10): ImageBitmap {
+  return { width, height } as unknown as ImageBitmap;
 }
 
 beforeEach(() => {
   state.document = null;
   state.referenceVerdict = null;
-  state.referenceBytesByRef.clear();
   state.backgroundSource = null;
   state.decodedByBytes.clear();
   readState.pixel = [10, 20, 30, 255];
-  readState.pixelAt = null;
   readState.lastDraw = null;
   vi.stubGlobal('document', {
     createElement: () => ({
@@ -159,13 +110,7 @@ beforeEach(() => {
         drawImage: (image: unknown, x: number, y: number) => {
           readState.lastDraw = { image, x, y };
         },
-        getImageData: () => {
-          const draw = readState.lastDraw;
-          const data = readState.pixelAt !== null && draw !== null
-            ? readState.pixelAt(draw.image, draw.x, draw.y)
-            : readState.pixel;
-          return { data: new Uint8ClampedArray(data) };
-        },
+        getImageData: () => ({ data: new Uint8ClampedArray(readState.pixel) }),
       }),
     }),
   });
@@ -229,109 +174,40 @@ describe('placementFromTransform — the shared normalized placement', () => {
   });
 });
 
-describe('createPhotoPickSampler — designated photo placement (quick 261217-s2u D-05/D-06)', () => {
-  it('samples the designated image inside its placement and returns null outside it', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    readState.pixelAt = encodePixel;
-    const designated = decodeDesignated(taggedImage('designated', 10, 10));
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: designated });
-    expect(typeof sampler).toBe('function');
-    // Identity placement over a 100×100 project, 10×10 image: centre → pixel (5,5);
-    // u=0.52 → lx=0.02 → x = round((0.2 + 0.5) * 10) = 7.
-    expect(sampler?.(0.5, 0.5)).toBe(hexOf('designated', 5, 5));
-    expect(sampler?.(0.52, 0.5)).toBe(hexOf('designated', 7, 5));
-    // Outside the 0.1-wide placement → null, never a clamped edge pixel.
-    expect(sampler?.(0.8, 0.5)).toBeNull();
-  });
-
-  it('honours the placement position offset', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    readState.pixelAt = encodePixel;
-    decodeDesignated(taggedImage('designated', 10, 10));
-    const offsetPhoto = photoEvent({ transform: { ...IDENTITY, x: 20, y: 0 } });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: offsetPhoto });
-    // centreU = 0.5 + 20/100 = 0.7 → the placement sits at u 0.65..0.75.
-    expect(sampler?.(0.7, 0.5)).toBe(hexOf('designated', 5, 5));
-    expect(sampler?.(0.5, 0.5)).toBeNull();
-  });
-
-  it('honours the placement scale (inverse divide before the pixel lookup)', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    readState.pixelAt = encodePixel;
-    decodeDesignated(taggedImage('designated', 10, 10));
-    const scaled = photoEvent({ transform: { ...IDENTITY, scaleX: 2 } });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: scaled });
-    // u=0.54 → dx=0.04 → lx = 0.04/2 = 0.02 → x=7 (unscaled would read 9).
-    expect(sampler?.(0.54, 0.5)).toBe(hexOf('designated', 7, 5));
-  });
-
-  it('honours the placement rotation (rotation 90 maps a point above the centre to the left side)', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    readState.pixelAt = encodePixel;
-    decodeDesignated(taggedImage('designated', 10, 10));
-    const rotated = photoEvent({ transform: { ...IDENTITY, rotation: 90 } });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: rotated });
-    // (0.5, 0.47): dx=0, dy=-0.03 → rotated into the source as lx=-0.03 → x=2, y=5.
-    expect(sampler?.(0.5, 0.47)).toBe(hexOf('designated', 2, 5));
-  });
-
-  it('returns the full-strength colour regardless of the placement opacity', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    readState.pixelAt = encodePixel;
-    decodeDesignated(taggedImage('designated', 10, 10));
-    const faint = photoEvent({ opacity: 0.3 });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: faint });
-    expect(sampler?.(0.5, 0.5)).toBe(hexOf('designated', 5, 5));
-  });
-
-  it('outside the designated placement is no photo — never the document Photo Reference', () => {
+describe('createPhotoPickSampler — document Photo Reference (the ghost source)', () => {
+  it('samples the reference image inside its placement and returns null outside it', () => {
     state.document = docWith({ referenceVisible: true });
-    readState.pixelAt = encodePixel;
-    decodeReference(taggedImage('reference', 10, 10));
-    decodeDesignated(taggedImage('designated', 10, 10));
-    const offsetPhoto = photoEvent({ transform: { ...IDENTITY, x: 20 } });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: offsetPhoto });
-    expect(sampler?.(0.7, 0.5)).toBe(hexOf('designated', 5, 5));
-    // u=0.5 is outside the designated placement at 0.65..0.75: the document
-    // Photo Reference sits at ANOTHER placement (the artist moved it), so a
-    // fall-through sampled a colour from elsewhere — the 2026-12-18 UAT
-    // "painting on the white changes colour at every stroke".
-    expect(sampler?.(0.5, 0.5)).toBeNull();
+    readState.pixel = [255, 0, 0, 255];
+    decodeReference(referenceImage(10, 10));
+    const sampler = createPhotoPickSampler('layer', 0, 100, 100);
+    // Identity placement over a 100×100 project, 10×10 image (0.1 wide):
+    // the centre is inside the photo.
+    expect(sampler?.(0.5, 0.5)).toBe('#ff0000');
+    // Moving the reference to +20 px (0.2 u) shifts the rect to u 0.65..0.75.
+    state.document = docWith({ referenceVisible: true, referenceTransform: { ...IDENTITY, x: 20, y: 0 } });
+    const moved = createPhotoPickSampler('layer', 0, 100, 100);
+    expect(moved?.(0.7, 0.5)).toBe('#ff0000');
+    expect(moved?.(0.5, 0.5)).toBeNull();
+  });
+});
+
+describe('createPhotoPickSampler — document Photo Reference colour grade (67-UAT-2)', () => {
+  it('applies the track colour grade to the sampled reference pixel', () => {
+    state.document = docWith({ referenceVisible: true, referenceGrade: { saturation: -1 } });
+    // A saturated red source pixel: saturation −1 maps it onto its luma
+    // (0.213 × 255 = 54 = 0x36 → #363636).
+    readState.pixel = [255, 0, 0, 255];
+    decodeReference(referenceImage());
+    const sampler = createPhotoPickSampler('layer', 0, 100, 100);
+    expect(sampler?.(0.5, 0.5)).toBe('#363636');
   });
 
-  it('outside the designated placement is no photo — never the visible Background', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: true });
-    readState.pixelAt = encodePixel;
-    decodeBackground(taggedImage('background', 10, 10));
-    decodeDesignated(taggedImage('designated', 10, 10));
-    const offsetPhoto = photoEvent({ transform: { ...IDENTITY, x: 20 } });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: offsetPhoto });
-    expect(sampler?.(0.7, 0.5)).toBe(hexOf('designated', 5, 5));
-    expect(sampler?.(0.5, 0.5)).toBeNull();
-  });
-
-  it('a designated source that does not resolve fails closed (null), never another placement', () => {
+  it('a neutral (or absent) track grade returns the raw source pixel', () => {
     state.document = docWith({ referenceVisible: true });
-    readState.pixelAt = encodePixel;
-    decodeReference(taggedImage('reference', 10, 10));
-    // sourceRef 'ref-missing' has no bytes in the store map.
-    const missing = photoEvent({ sourceRef: 'ref-missing' });
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: missing });
-    expect(sampler?.(0.5, 0.5)).toBeNull();
-  });
-
-  it('a designated photo with no document photoReference and a hidden Background still yields a sampler', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    readState.pixelAt = encodePixel;
-    const designated = decodeDesignated(taggedImage('designated', 10, 10));
-    const sampler = createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: designated });
-    expect(sampler).not.toBeNull();
-    expect(sampler?.(0.5, 0.5)).toBe(hexOf('designated', 5, 5));
-  });
-
-  it('no designated photo and nothing visible still returns null', () => {
-    state.document = docWith({ referenceVisible: null, backgroundVisible: false });
-    expect(createPhotoPickSampler('layer', 0, 100, 100, { designatedPhoto: null })).toBeNull();
+    readState.pixel = [255, 0, 0, 255];
+    decodeReference(referenceImage());
+    const sampler = createPhotoPickSampler('layer', 0, 100, 100);
+    expect(sampler?.(0.5, 0.5)).toBe('#ff0000');
   });
 });
 

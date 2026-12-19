@@ -60,7 +60,11 @@ export const AUTO_COLOR_GRID_PX_VALUES: readonly AutoColorGridPx[] = [2, 4, 16];
 
 export const AUTO_COLOR_GRID_PX_DEFAULT: AutoColorGridPx = 4;
 
-/** `canvas` = the visible composite (paint included); `photo` = the photo source only. */
+/**
+ * `canvas` = the visible composite (paint included); `photo` = the photo
+ * content: a painted photo placement is the painted image on the canvas (the
+ * visible composite, 67-UAT-2), the document Photo Reference reads its source.
+ */
 export type AutoColorSource = 'canvas' | 'photo';
 
 export const AUTO_COLOR_SOURCE_VALUES: readonly AutoColorSource[] = ['canvas', 'photo'];

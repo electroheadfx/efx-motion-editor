@@ -61,6 +61,10 @@ function photoInput(
     projectWidth: 200,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
     ...overrides,
   };
 }
@@ -83,6 +87,10 @@ function restoredPhoto(overrides: {
     projectWidth: 1920,
     blendMode: 'normal',
     reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
   });
 }
 
@@ -130,6 +138,10 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
       projectWidth: 1920,
       blendMode: 'overlay',
       reliefDepth: 1,
+      hue: 0,
+      saturation: 0,
+      contrast: 0,
+      exposure: 0,
     });
     const droppedPhoto = createPhotoEvent({
       tick: 11,
@@ -143,6 +155,10 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
       projectWidth: 1920,
       blendMode: 'normal',
       reliefDepth: 1,
+      hue: 0,
+      saturation: 0,
+      contrast: 0,
+      exposure: 0,
     });
     restoreAquarelleRecordTimeline([movedPhoto, droppedPhoto]);
 
