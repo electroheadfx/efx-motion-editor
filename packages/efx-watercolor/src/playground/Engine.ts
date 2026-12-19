@@ -236,10 +236,11 @@ export interface EngineCallbacks {
   /** Studio record seam: one pointer sample entered the stroke (doc uv, y up). */
   onStrokeSample?(sample: { x: number; y: number; p: number; tx: number; ty: number; t: number }): void;
   /**
-   * Studio record seam: the pointer stroke ended. `smoothRelief` (261128-pfd)
-   * is true for a Cmd-held relief-only smoothing stroke — the recorded stroke
-   * must replay as smoothing, never as paint. The stroke object is already
-   * nulled when this fires, so the flag rides the argument.
+   * Studio record seam: the pointer stroke ended. `smoothRelief` (repurposed
+   * by 67-02, PROJ-16, D-12..D-15) is true for a Cmd-held relief-only erosion
+   * stroke — the recorded stroke must replay as the dig, never as paint. The
+   * stroke object is already nulled when this fires, so the flag rides the
+   * argument.
    */
   onStrokeEnd?(tool: Tool, smoothRelief?: boolean): void;
   /**
@@ -373,31 +374,6 @@ const RELIEF_ERODE_NEGATIVE = 20;
 /** The emboss thickness a feather touch still lays, as a share of full press. */
 const EMBOSS_PRESS_FLOOR = 0.15;
 /**
- * Quick 261128-pfd (Cmd-held relief smoothing): the diffusion's calibration.
- * Retunable ONLY by the probe (relief-blur) and the artist's live UAT, never
- * by guess — each value names its allowed band.
- *
- * RELIEF_SMOOTH_KERNEL — the 5-tap cross radius, in DOCUMENT texels
- * (band 1-4). One texel barely reaches across the paint's tooth; wider reads
- * as a paint-level blur instead of the emboss's own texture softening.
- */
-const RELIEF_SMOOTH_KERNEL = 3;
-/**
- * RELIEF_SMOOTH_RATE — the per-moving-dab share of the pair-symmetric flow
- * (band 0.04-0.30). Small on purpose: the abandoned earlier modifier read
- * "trop brutale", and the artist asked for a "lissage très doux" — the change
- * accumulates under the brush instead of arriving in one dab. Calibrated at
- * the band ceiling against the relief-blur relation: the mean stays exact
- * (0.0024 before/after/after2) and one pass drops the fine roughness 20.8 %.
- */
-const RELIEF_SMOOTH_RATE = 0.3;
-/**
- * RELIEF_SMOOTH_DEADBAND — the absolute thickness delta below which a texel
- * writes nothing (band 1e-4-2e-3), so a locally flat field stays byte-exact
- * and the pass never churns bytes it would not visibly move.
- */
-const RELIEF_SMOOTH_DEADBAND = 1e-4;
-/**
  * Post-UAT (GAP-1, 2026-11-19): on the BRISTLE path Body is the paint's
  * OPACITY — the share of the pixel the deposited film takes over — not a
  * separate erode mask. It scales the coverage target the deposit lerps
@@ -498,10 +474,11 @@ interface Stroke {
   // sample boundary. Both null = the stroke paints with `this.pigment`.
   pigFrom: Pigment | null;
   pigTo: Pigment | null;
-  // 261128-pfd: Cmd held at the press = a relief-ONLY smoothing stroke. Fixed
-  // at stroke start from the pointer's metaKey and never re-read mid-stroke, so
-  // a late modifier change cannot switch a painting stroke into a smoothing one
-  // (or back). Replayed strokes carry it from the recorded script.
+  // 67-02 (PROJ-16, D-12..D-15): Cmd held at the press = a relief-ONLY erosion
+  // stroke (the dig). Fixed at stroke start from the pointer's metaKey and
+  // never re-read mid-stroke, so a late modifier change cannot switch a
+  // painting stroke into an erosion one (or back). Replayed strokes carry it
+  // from the recorded script.
   smoothRelief: boolean;
   // quick 261209-q4m: the stable heading state — the held tip angle and the
   // accumulated net-chord window (see tipHeading.ts). Sample geometry only,
@@ -866,15 +843,6 @@ export class WatercolorEngine {
   private fixed!: Target;
   private wet!: DoubleTarget;
   private relief!: Target;                     // Phase 64: paint thickness, one channel, engine-only
-  /**
-   * 261128-pfd: the Cmd-held smoothing scratch — ONE document-sized R16F copy
-   * of the thickness field. The pass samples it while writing forward over
-   * `this.relief`, so the 5-tap diffusion reads its own pre-pass source without
-   * a ping-pong. Document-sized but OUTSIDE docTargets(): it is invalidated
-   * explicitly wherever EVERY target is freed (createDocument / restore,
-   * before disposeTargets) and re-allocated lazily by ensureReliefScratch().
-   */
-  private reliefScratch: Target | null = null;
   // SPIKE 001: the pigment layer's coverage, one channel. A ping-pong pair from
   // the start: 64-14 advects it with the ink and its undo needs both halves.
   private cover!: DoubleTarget;
@@ -1184,9 +1152,6 @@ export class WatercolorEngine {
     // drawDisplay only while a stroke's layer is open; every export binds the
     // shipped `display` program.
     this.programs.displayLayer = this.g.program(S.displayLayerFS);
-    // 261128-pfd: the Cmd-held relief-smoothing pass, same rule — outside the
-    // pinned literal (twenty-three stays).
-    this.programs.reliefSmooth = this.g.program(S.reliefSmoothFS);
     this.fitCanvas();
     this.createDocument(size ?? this.screenSize);
     this.attachInput();
@@ -1487,7 +1452,7 @@ export class WatercolorEngine {
    * and the merge together. Only the open/closed decision is fixed at start.
    */
   private layerStrokeActive(s: Stroke): boolean {
-    // 261128-pfd: a Cmd-held smoothing stroke paints nothing — it must never
+    // 67-02 (PROJ-16): a Cmd-held erosion stroke paints nothing — it must never
     // open (or merge) the Edge stroke layer.
     // quick 261128-r9p: the Edge-blur amount alone also opens the layer (the
     // filter lives inside the layer reads), so the OR is the shipped gate;
@@ -1828,16 +1793,8 @@ export class WatercolorEngine {
     if (this.ref && Math.abs(this.aspect - oldAspect) > 1e-3) this.fitReference();
     // 261125-kvl: the layer targets are about to be freed with everything else;
     // a surviving field would make ensureLayer() skip re-allocation.
-    // 261128-pfd: the smoothing scratch is document-sized and lives OUTSIDE
-    // docTargets(), so a same-size (re)creation — restore() above all, where
-    // dw/dh never change and ensureReliefScratch's dimension check therefore
-    // cannot fire — must never hand the pass a framebuffer disposeTargets()
-    // just deleted (a deleted texture samples as 0, which would mix the emboss
-    // toward zero and erase it). Null ONLY here; disposeTargets() performs the
-    // free — never clear or dispose a target about to be freed.
     this.underlayBase = null;
     this.forgetLayer();
-    this.reliefScratch = null;
     this.g.disposeTargets();
     this.allocateTargets();
     if (this.underlayTex !== null) this.convertUnderlay();
@@ -2149,14 +2106,8 @@ export class WatercolorEngine {
     if (this.ref) { this.gl.deleteTexture(this.ref.tex); this.ref = null; }
     // 261125-kvl: disposeTargets() frees every docTargets() entry, the layer
     // set included — null the fields first (never clear a freed target).
-    // 261128-pfd: the smoothing scratch lives OUTSIDE docTargets() and is freed
-    // by the same disposeTargets() call; a SAME-SIZE restore never changes
-    // dw/dh, so ensureReliefScratch's dimension check cannot catch a stale
-    // field — null it here or the next smoothing dab would blit into a deleted
-    // framebuffer and mix the emboss toward zero.
     this.underlayBase = null;
     this.forgetLayer();
-    this.reliefScratch = null;
     this.g.disposeTargets();
     this.dw = w; this.dh = h;
     this.allocateTargets();
@@ -2505,8 +2456,9 @@ export class WatercolorEngine {
    * present it rides the queued sample and is swapped in only around that
    * sample's stamps, then the base pigment is restored (no leak).
    *
-   * `smoothRelief` (261128-pfd) is the recorded Cmd-held relief-only smoothing
-   * flag — the 11th argument, so every existing caller keeps its behaviour.
+   * `smoothRelief` (repurposed by 67-02, PROJ-16) is the recorded Cmd-held
+   * relief-only erosion flag — the 11th argument, so every existing caller
+   * keeps its behaviour.
    */
   scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false): boolean {
     if (this.stroke) return false;
@@ -3523,7 +3475,7 @@ export class WatercolorEngine {
       if (e.pointerType === 'touch' && this.pencilSeen && this.fingerIsWater) tool = 'water';
       if (e.pointerType === 'pen' && e.buttons & 32) tool = 'lift';          // eraser end
       else if (e.pointerType === 'pen' && e.buttons & 2) tool = tool === 'water' ? 'brush' : 'water'; // barrel button
-      // 261128-pfd: Cmd held at the press = a RELIEF-ONLY smoothing stroke
+      // 67-02 (PROJ-16): Cmd held at the press = a RELIEF-ONLY erosion stroke
       // (brush only — every other tool keeps its shipped path). Cmd is free on
       // the paint canvas: the ScriptStrokeOverlay is unmounted unless
       // select/move is armed, and the colour picker takes Alt.
@@ -4378,15 +4330,30 @@ export class WatercolorEngine {
     const dwell = moving ? 1 : dt * 8;
     switch (s.tool) {
       case 'brush': {
-        // 261128-pfd: a Cmd-held stroke SMOOTHS the existing thickness and
-        // paints nothing. The branch is the case's FIRST statement, so no
-        // brush state is read and no bristle set is seeded.
+        // 67-02 (PROJ-16, D-12..D-15): a Cmd-held stroke DRAWS THE RELIEF DOWN
+        // (the negative deposit through reliefFS) and paints nothing. The
+        // branch is the case's FIRST statement, so no brush state is read
+        // beyond the active brush and no bristle set is seeded.
         if (s.smoothRelief) {
-          // The rate rides the shared moving/dwell law: a dwelling pointer
-          // passes a small fraction of a moving dab, so resting on the sheet
-          // cannot accumulate into a hard change.
-          const rate = RELIEF_SMOOTH_RATE * (moving ? 1 : clamp(dt * 8, 0, 1));
-          this.eachDab(s, x, y, r, (dx, dy, dr) => this.reliefSmoothDab(dx, dy, dr, rate));
+          // The reversed dab: the normal dab chain below, negated through
+          // reliefFS. digAmount carries no cap — the subtraction law clamps at
+          // c = 0 by construction, and Emboss 0 yields digAmount 0 (inert: no
+          // eachDab, no rng, no touch, no draw).
+          const b = this.brush;
+          const solidDig = SOLID_RESPONSE_IDS.has(b.id);
+          const reservoir = 0.25 + 0.75 * Math.exp(-s.travelled / ((1.5 + 3 * P.water) * b.capacity));
+          const dryness = clamp(b.grain + (1 - b.grain) * clamp((0.5 - reservoir) * 2.5, 0, 1) * 0.6, 0, 1);
+          const grainThr = 0.74 - 0.45 * pr - 0.05 * P.water;
+          const conc = 0.15 * Math.exp(P.load * 2.8) * reservoir * (solidDig ? 1 : 0.4 + 0.6 * pr) * b.load;
+          const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);
+          let amount = conc * Math.min(b.spacing, 1) / 1.8 * norm * dwell / this.samplingScale();
+          if (amountScale !== 1) amount *= amountScale;
+          const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
+          const reliefAmount = solidDig
+            ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
+            : P.emboss * amount * RELIEF_GAIN * embossPress;
+          const digAmount = Math.abs(reliefAmount);
+          if (digAmount > 0) this.eachDab(s, x, y, r, (dx, dy, dr, angle) => this.reliefDig(dx, dy, dr, angle, digAmount, dryness, grainThr));
           break;
         }
         const b = this.brush;
@@ -4794,58 +4761,25 @@ export class WatercolorEngine {
   }
 
   /**
-   * 261128-pfd: the smoothing scratch, re-allocated lazily. The field is reused
-   * only at the same document dimensions; a non-null stale target (a resize
-   * that only freed docTargets() entries) is disposed here first. Either
-   * full-clear path (`createDocument`, `restore`) nulls the field before
-   * disposeTargets() frees it, so a freed framebuffer can never be sampled.
+   * 67-02 (PROJ-16, D-12..D-15): ONE dug dab — erosion is the NEGATIVE
+   * DEPOSIT through reliefFS: drawRelief with a negative uAmount under
+   * FUNC_ADD / ONE / ONE leaves c' = c − amount·f, then a MAX-equation pass
+   * with drawRelief(0) clamps at c = 0 (dst' = max(c', 0)). Same tip
+   * footprint and tooth gate as the deposit; undo rides the wake-free touch
+   * taken first (pool 0 snapshots this.relief). Relief only: no pigment, no
+   * water, no coverage and no sim wake.
    */
-  private ensureReliefScratch(): Target {
-    const { gl, g } = this;
-    if (this.reliefScratch !== null && this.reliefScratch.w === this.dw && this.reliefScratch.h === this.dh) return this.reliefScratch;
-    if (this.reliefScratch !== null) this.g.disposeTarget(this.reliefScratch);
-    this.reliefScratch = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
-    return this.reliefScratch;
-  }
-
-  /**
-   * 261128-pfd: ONE smoothing dab — a local 5-tap cross diffusion of the
-   * EXISTING thickness. The grown read rect is blitted into the scratch first,
-   * then one scissored draw writes the PAIR-SYMMETRIC flow back into
-   * this.relief: each (centre, neighbour) pair carries the mean of the two
-   * dab masks in both directions, so a mask gradient over a non-flat field
-   * cannot pump mass out of the band (the centre-mask form measured a sink:
-   * -8.3 % band mean per pass at kernel 2, -16.7 % at kernel 3, rate 0.3).
-   * Nothing else runs: no pigment, no water, no velocity, no coverage and no
-   * last-touch. Undo rides the dab's own touch — pool 0 snapshots this.relief,
-   * and wake=false keeps the fluid sim asleep.
-   */
-  private reliefSmoothDab(x: number, y: number, r: number, rate: number): void {
-    const { gl, g } = this;
-    const scratch = this.ensureReliefScratch();
-    const writeRect = this.stampRect(x, y, r, this.dw, this.dh, 1.0);
-    if (writeRect.x1 <= writeRect.x0 || writeRect.y1 <= writeRect.y0) return;
-    // Every written texel reads its four cross taps (uTexel * uTap): grow the
-    // read rect by the kernel radius + 1 texels a side, clamped to the sheet.
-    const m = Math.ceil(RELIEF_SMOOTH_KERNEL) + 1;
-    const grown = {
-      x0: Math.max(0, writeRect.x0 - m), y0: Math.max(0, writeRect.y0 - m),
-      x1: Math.min(this.dw, writeRect.x1 + m), y1: Math.min(this.dh, writeRect.y1 + m),
-    };
-    g.blit(this.relief.views[0]!, grown.x0, grown.y0, scratch.views[0]!, grown.x0, grown.y0, grown.x1 - grown.x0, grown.y1 - grown.y0);
-    const p = this.programs.reliefSmooth;
-    p.bind();
-    gl.uniform1i(p.u.uRelief, g.bindTex(0, scratch.tex[0]!));
-    gl.uniform2f(p.u.uTexel, 1 / this.dw, 1 / this.dh);
-    gl.uniform2f(p.u.uPoint, x, y);
-    gl.uniform1f(p.u.uAspect, this.dw / this.dh);
-    gl.uniform1f(p.u.uRadius, r);
-    gl.uniform1f(p.u.uRate, rate);
-    gl.uniform1f(p.u.uTap, RELIEF_SMOOTH_KERNEL);
-    gl.uniform1f(p.u.uDeadband, RELIEF_SMOOTH_DEADBAND);
+  private reliefDig(x: number, y: number, r: number, angle: number, amount: number, grain: number, grainThr: number): void {
+    const { gl } = this;
+    this.touch(this.stampRect(x, y, r, this.dw, this.dh, 1.5), false);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    this.drawRelief(-amount, x, y, r, angle, grain, grainThr);
+    gl.blendEquation(gl.MAX);
+    this.drawRelief(0, x, y, r, angle, grain, grainThr);
+    gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
-    g.draw(this.relief, writeRect);
-    this.touch(grown, false);
   }
 
   private brushInk(x: number, y: number, r: number, angle: number, c0: number[], c1: number[], grain: number, grainThr: number) {
