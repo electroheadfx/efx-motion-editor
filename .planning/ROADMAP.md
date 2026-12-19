@@ -256,7 +256,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   4. Brush relief legibility: crests lift above the unshaded pigment (additive glint), shadows never crush to black (shade floor), the relief normal is smoothed (wider central-difference stride — no 1-texel speckle or pixelization), and live, committed and re-render agree.
   5. The Cmd-held relief-only stroke erodes/digs the relief (negative `reliefFS` deposit: brush Emboss amount × pen pressure, tip footprint, tooth gate, clamped at c = 0, deterministic replay, repurposed `smoothRelief` flag); the Light panel drives a physical Lambert raking-light response (grazing elevation → strong crest highlight and shadow) with all neutral identities exact (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0).
 
-**Plans:** 2/11 plans executed
+**Plans:** 3/11 plans executed
 
 Plans:
 **Wave 1**
@@ -266,7 +266,7 @@ Plans:
 - [x] 67-02-PLAN.md — Cmd-held relief erosion (dig) reusing the reliefFS footprint (PROJ-16)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 67-03-PLAN.md — Relief depth wire contract: event payload, AQTL v10, schema, codec + photo-event fixtures (PROJ-13)
+- [x] 67-03-PLAN.md — Relief depth wire contract: event payload, AQTL v10, schema, codec + photo-event fixtures (PROJ-13)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 67-08-PLAN.md — Record-state reliefDepth input + photo-event fixture sweep (PROJ-13)
@@ -302,7 +302,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
 | 66. Reference Placement & Paint Stamp | 8/8 | Complete    | 2026-12-17 |
-| 67. Relief, Grain & Light Response | 2/11 | In Progress | - |
+| 67. Relief, Grain & Light Response | 3/11 | In Progress | - |
 | 68. Studio API/MCP | 0/0 | Planned | — |
 
 ---

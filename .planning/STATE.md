@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-02-PLAN.md
-last_updated: "2026-12-19T10:26:02.199Z"
+stopped_at: Completed 67-03-PLAN.md
+last_updated: "2026-12-19T10:32:51.017Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 7c50b206cad9f44284e057e0cae691d49c90ad37
+state_head: 28882b7a9823943349775175b8f5bf6a09e26208
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 27
+  completed_plans: 28
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 3 of 11
+Plan: 4 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -204,6 +204,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 66 P08 | 5 min | 3 tasks | 6 files |
 | Phase 67 P01 | 7 min | 2 tasks | 7 files |
 | Phase 67 P02 | 6 min | 2 tasks | 7 files |
+| Phase 67 P03 | 5 min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -734,6 +735,9 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: The dig branch is the first statement of case brush and reuses the reversed dab chain verbatim (solidFilm renamed to solidDig so solidMarker's const solidFilm count stays 1); eachDab is called with a single-expression arrow to reliefDig so scattering's braced callback anchor is untouched.
 - [Phase 67]: The 261128-pfd smoothing law is deleted end-to-end with no dead code: reliefSmoothFS leaves shaders.ts; RELIEF_SMOOTH_*, reliefScratch, the reliefSmooth program, ensureReliefScratch and reliefSmoothDab leave Engine.ts; createDocument/restore clears keep forgetLayer followed by disposeTargets.
 - [Phase 67]: The recorded flag chain stays byte-identical (pointerdown latch, scriptBegin 11th arg, onStrokeEnd declaration and call, AQTL bit 7, never-open-layer gate); only prose comments and the Cmd+drag shortcut help ('Erode the relief (no paint)') changed.
+- [Phase 67]: reliefDepth is required (no default) on AquarellePhotoEvent, the JSON photo arm and the roto script photo marker; legacy AQTL v9/v8 binary buffers decode as reliefDepth 1 (v8 keeps blendMode normal).
+- [Phase 67]: AQTL bumped v9 -> v10 by appending the f64 reliefDepth after the u8 blend code; the read set adds 10 while v3..v9 stay readable; the one-photo layout is pinned at 116 bytes with blend 107 and reliefDepth 108.
+- [Phase 67]: The JSON photo arm requires reliefDepth with no default: missing, non-finite or out-of-range fails json-invalid, matching the required blendMode law.
 
 ### Pending Todos
 
@@ -845,8 +849,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:26:01.472Z
-Stopped at: Completed 67-02-PLAN.md
+Last session: 2026-12-19T10:32:50.286Z
+Stopped at: Completed 67-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
