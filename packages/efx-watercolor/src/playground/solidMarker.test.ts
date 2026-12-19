@@ -188,7 +188,7 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
       expectContains(source, 'float shade = 1.0;')
       expectContains(source, 'const float EMBOSS_GAIN = 2.3;')
       expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
-      expectContains(source, 'shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);')
+      expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
       expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));')
       // The five shipped relief taps, unchanged.
       expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps').toBe(5)
@@ -222,7 +222,6 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
         '0.06 * 0.32',
         'hueSh',
         'hueLit',
-        'litMin',
       ]) {
         expectNotContains(source, token)
       }
@@ -234,14 +233,14 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
     // empty neutral fallback (the neutral variant pays zero bytes).
     expectContains(SHADERS, 'function displaySource(layer: boolean, surface = false): string {')
     const generator = sliceBetween(SHADERS, 'function displaySource(', 'export const displayFS')
-    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'surfaceMode4', 'paperTint', 'glint']) {
+    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint']) {
       expect(new RegExp(`const ${name} = surface\\s*\\?`).test(generator), `${name} is surface-gated`).toBe(true)
     }
     // The emboss block is the surface branch's swap: the neutral fallback is
     // the shipped text, the surface branch the blended study law.
     expect(new RegExp('const embossBlock = surface\\s*\\?').test(generator), 'embossBlock is surface-gated').toBe(true)
-    // layerUniforms + layerMix + the seven surface-only string fragments.
-    expect((generator.match(/: '';/g) ?? []).length, 'nine surface-only fragments fall back to the empty string').toBe(9)
+    // layerUniforms + layerMix + the six surface-only string fragments.
+    expect((generator.match(/: '';/g) ?? []).length, 'eight surface-only fragments fall back to the empty string').toBe(8)
   })
 })
 
@@ -275,7 +274,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'shade = neutralShade + solidW * (studyShadeC - neutralShade);',
     // the shipped neutral shade computed FIRST, its math verbatim
     'float neutralShade = 1.0;',
-    'neutralShade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);',
+    'neutralShade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);',
+    'neutralCrestGlint = specDelta * (1.0 - uFlat);',
     // the per-texel LAW weight: the marker selects the study law at every
     // gain; the gain scales the helpers inside (Emboss 0 = a flat study shade)
     'float solidW = solidM;',
@@ -402,8 +402,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       // and shade is neutralShade exactly. At a marked texel the study law
       // replaces it at EVERY gain (gain 0 = a flat study shade).
       expectContains(variant, 'const float EMBOSS_GAIN = 2.3;')
-      expectContains(variant, 'neutralShade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);')
-      expectContains(variant, '\n  float shade = neutralShade;\n  float occ = 0.0;\n  vec3 nSurf = vec3(0.0, 0.0, 1.0);')
+      expectContains(variant, 'neutralShade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
+      expectContains(variant, '\n  float shade = neutralShade;\n  float crestGlint = neutralCrestGlint * (1.0 - solidW);\n  float occ = 0.0;\n  vec3 nSurf = vec3(0.0, 0.0, 1.0);')
       // The corrective uses the hybrid preset's OWN clamp [0.66, 1.34]; the
       // Q2b widened [0.0, 2.0] band was hiding the 10.8x amplitude and must
       // not survive anywhere in the generated text (prose may still name it).

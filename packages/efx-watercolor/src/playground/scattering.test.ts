@@ -288,7 +288,7 @@ describe('the scattering transport and the white-channel retirement (MED-32 / ME
     expectContains(display, 'if (uMode == 4){')
     expectContains(display, 'if (uMode == 2){')
     expectContains(display, 'vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);')
-    expectContains(display, 'vec3 litLinear = shade == 1.0 ? rgb : fromSRGB(lit);')
+    expectContains(display, 'vec3 litLinear = shade == 1.0 && crestGlint == 0.0 ? rgb : fromSRGB(lit);')
     expectContains(display, 'vec3 col = litLinear * paperCol;')
     expectContains(display, 'o = vec4(toSRGB(col), 1.0);')
     expectContains(SHADERS_SOURCE, 'B.a = scattering')

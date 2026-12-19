@@ -10,24 +10,28 @@
 //  baselines/neutral-identity.json.
 //
 //  Laws pinned here:
-//   1. displayFS samples the thickness field once plus its four one-texel
-//      neighbours in document space and builds the same central-difference
-//      normal paperLightFS uses.
+//   1. displayFS samples the thickness field once plus its four two-texel
+//      stride neighbours (EMBOSS_STRIDE, Phase 67 D-18) in document space
+//      and builds the same central-difference normal paperLightFS uses.
 //   2. The lit delta keeps the `- L.z` zero-gradient subtraction and the
 //      intensity only multiplies, so a flat or unlit field shades to
-//      exactly 1.0 on every mode.
-//   3. uFlat gates the lit delta only (a region pick reads the unshaded
-//      sheet), and no second flat uniform exists.
+//      exactly 1.0 on every mode; the shade clamps at EMBOSS_SHADE_FLOOR
+//      (0.35, Phase 67 D-17) so a shadow side never crushes to black.
+//   3. uFlat gates the lit delta and the crest glint only (a region pick
+//      reads the unshaded sheet), and no second flat uniform exists.
 //   4. Engine holds the light in degrees, clamps it, rejects non-finite
 //      input, redraws only on a real change and never touches params or
 //      the deposit.
-//   5. DEFAULT_LIGHT is the artist's 125/75/1 (2026-12-06), a whole-degree
+//   5. DEFAULT_LIGHT is the artist's 125/75/2 (2026-12-07), a whole-degree
 //      unit vector. The sheet's grain keeps paperLightFS's baked direction;
 //      the panel lights the PAINT response only.
 //   6. The thickness sampler binds at texture unit 7 and the four light
 //      uniforms are set on every display draw, in radians.
-//   7. Mode 4 derives pigment alpha from the unshaded reconstruction.
-//   8. 261128-fm3: the SAME shade folds a view-fixed Blinn sheen — one
+//   7. Mode 4 derives pigment alpha from the unshaded reconstruction under
+//      the neutral condition (shade 1, zero glint) and the lit-derived
+//      straight-alpha form otherwise.
+//   8. 261128-fm3, Phase 67 D-16: a view-fixed Blinn sheen rides as the
+//      additive crest glint outside the multiplicative shade clamp — one
 //      CPU-built half-vector uniform, thickness-gated, exactly 0 on a flat
 //      field / intensity 0 / bump 0 / uFlat 1, zero extra fetches, and both
 //      display variants carry the identical term by construction.
@@ -124,13 +128,13 @@ describe('displayFS emboss block (MED-15)', () => {
     expect(names.filter((name) => name.toLowerCase().includes('flat'))).toEqual(['uFlat'])
   })
 
-  it('derives the normal from the same one-texel central difference as paperLightFS', () => {
+  it('derives the normal from a two-texel-stride central difference (Phase 67 D-18)', () => {
     const source = shaderSource('displayFS')
     expectContains(source, 'float c = texture(uRelief, uv).x;')
-    expectContains(source, 'texture(uRelief, uv - vec2(uTexel.x, 0.0)).x')
-    expectContains(source, 'texture(uRelief, uv + vec2(uTexel.x, 0.0)).x')
-    expectContains(source, 'texture(uRelief, uv - vec2(0.0, uTexel.y)).x')
-    expectContains(source, 'texture(uRelief, uv + vec2(0.0, uTexel.y)).x')
+    expectContains(source, 'texture(uRelief, uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)).x')
+    expectContains(source, 'texture(uRelief, uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)).x')
+    expectContains(source, 'texture(uRelief, uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)).x')
+    expectContains(source, 'texture(uRelief, uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)).x')
     expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));')
     // The same law paperLightFS lights the paper with: one fixed texel radius.
     expectContains(shaderSource('paperLightFS'), 'vec3 n = normalize(vec3((l - r) * uBump, (b - t) * uBump, 1.0));')
@@ -141,16 +145,16 @@ describe('displayFS emboss block (MED-15)', () => {
     // Canvas pixels reach the shading only through ONE document-uv mapping...
     expectContains(source, 'vec2 uv = (gl_FragCoord.xy - uView.xy) / uView.zw;')
     const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
-    // ...and the four neighbours are one DOCUMENT texel away, never one canvas
-    // pixel, so a zoom or pan changes the sampling footprint but not the
-    // document-space gradient it measures (no shimmer, no crawl).
+    // ...and the four neighbours are EMBOSS_STRIDE DOCUMENT texels away, never
+    // one canvas pixel, so a zoom or pan changes the sampling footprint but not
+    // the document-space gradient it measures (no shimmer, no crawl).
     expectNotContains(block, 'uView')
     expectNotContains(block, 'uDpr')
     for (const offset of [
-      'uv - vec2(uTexel.x, 0.0)',
-      'uv + vec2(uTexel.x, 0.0)',
-      'uv - vec2(0.0, uTexel.y)',
-      'uv + vec2(0.0, uTexel.y)',
+      'uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)',
+      'uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)',
+      'uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)',
+      'uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)',
     ]) {
       expectContains(block, `texture(uRelief, ${offset}).x`)
     }
@@ -168,7 +172,7 @@ describe('displayFS emboss block (MED-15)', () => {
     // 2026-11-21: mode 4's alpha is the committed darkness alpha (parity with
     // the cached-base conversion), still unlit.
     expectContains(source, 'float alpha = clamp(1.0 - tMin, 0.0, 1.0);')
-    expectContains(source, 'vec3 litLinear = shade == 1.0 ? rgb : fromSRGB(lit);')
+    expectContains(source, 'vec3 litLinear = shade == 1.0 && crestGlint == 0.0 ? rgb : fromSRGB(lit);')
     // Scaling the linear transmittance darkened the darkest bands into an
     // outline and gave the stored sheet's cached base a lit alpha.
     expectNotContains(source, 'rgb *= shade;')
@@ -183,7 +187,8 @@ describe('displayFS emboss block (MED-15)', () => {
     expectContains(source, 'float shade = 1.0;')
     expectContains(source, 'const float EMBOSS_GAIN = 2.3;')
     expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
-    expectContains(source, 'shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);')
+    expectContains(source, 'const float EMBOSS_SHADE_FLOOR = 0.35;')
+    expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
     // The shade is computed AFTER the granulation gate, so k never sees it.
     expect(source.indexOf('a *= k; b *= k;')).toBeLessThan(source.indexOf('float shade = 1.0;'))
   })
@@ -208,12 +213,16 @@ describe('displayFS emboss block (MED-15)', () => {
     expect(litAt).toBeLessThan(source.indexOf('if (uMode == 4){'))
     expect(source.match(/vec3 lit = vec3\(tMin\)/g) ?? []).toHaveLength(1)
 
-    // Mode 4's early return reads the unshaded reconstruction and scales only
-    // the premultiplied colour; alpha is byte-for-byte untouched.
+    // Mode 4's early return keeps the shipped reconstruction on the neutral
+    // condition (shade 1, zero glint) and derives straight alpha from lit
+    // otherwise; alpha is byte-for-byte untouched.
     const mode4 = sliceBetween(source, 'if (uMode == 4){', 'if (uMode == 2){')
-    // 261128-fm3: the sheen lives in the shade upstream of every mode — mode 4
-    // inherits it through the lit transmittance, never as a local term.
+    // 261128-fm3, Phase 67 D-16: the sheen rides the additive crest glint
+    // folded into lit upstream of every mode — mode 4 inherits it through the
+    // lit transmittance, never as a local term.
     expectNotContains(mode4, 'specDelta')
+    expectContains(mode4, 'if (shade == 1.0 && crestGlint == 0.0){')
+    expectContains(mode4, 'float litMin = min(min(lit.r, lit.g), lit.b);')
     // The reconstruction is over WHITE through the darkness alpha — the same
     // formula the committed sheet's transmittance conversion applies.
     expectContains(mode4, 'vec3 pigment = alpha > 0.0 ? (tSrgb - vec3(1.0 - alpha)) / alpha : vec3(0.0);')
@@ -244,14 +253,17 @@ describe('displayFS specular sheen (quick 261128-fm3)', () => {
     'float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);',
     'float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *',
     'max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);',
-    'shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);',
+    'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);',
+    'crestGlint = specDelta * (1.0 - uFlat);',
   ]
 
   it('declares one half-vector uniform and the four calibration constants', () => {
     const source = shaderSource('displayFS')
     for (const needle of specNeedles) expectContains(source, needle)
-    // The sheen rides the ONE shade: the shipped ceiling is untouched.
+    // Phase 67 D-16: the sheen leaves the shade and rides the additive crest
+    // glint — the shipped ceiling is untouched and a floor joins it.
     expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
+    expectContains(source, 'const float EMBOSS_SHADE_FLOOR = 0.35;')
   })
 
   it('is neutral by construction: multipliers only, exact pow-difference, one shared flat gate', () => {
@@ -263,8 +275,11 @@ describe('displayFS specular sheen (quick 261128-fm3)', () => {
     // Flat field: n = (0,0,1) exactly, so dot(n, uSpecHalf) is uSpecHalf.z and
     // the two pow terms are one evaluation — the difference is exactly 0.
     expectContains(source, '- pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);')
-    // The (1.0 - uFlat) gate applies to the SUM; uFlat 1 zeroes the sheen too.
-    expectContains(source, 'shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);')
+    // The (1.0 - uFlat) gate applies to the lit delta (new shade clamp) and to
+    // the crest glint directly; uFlat 1 zeroes the glint too.
+    expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
+    expectContains(source, 'crestGlint = specDelta * (1.0 - uFlat);')
+    expectContains(source, 'lit += vec3(crestGlint);')
     // Zero thickness never enters the block, and the fallback shade stays 1.0.
     expectContains(source, 'float shade = 1.0;')
     expectContains(source, 'if (c > 0.0){')
@@ -292,7 +307,7 @@ describe('displayFS specular sheen (quick 261128-fm3)', () => {
     // normalizes are the shipped central-difference normal and the light
     // vector (the plan's "one normalize" predates the light line; deleting it
     // would break the light-reconstruction pin above).
-    const spec = sliceBetween(block, 'float specGate', 'shade = clamp(1.0 + (litDelta + specDelta)')
+    const spec = sliceBetween(block, 'float specGate', 'shade = clamp(1.0 + litDelta * (1.0 - uFlat)')
     expectNotContains(spec, 'normalize(')
     expect(block.match(/normalize\(/g) ?? []).toHaveLength(2)
   })
