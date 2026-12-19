@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-01-PLAN.md
-last_updated: "2026-12-19T10:10:54.860Z"
+stopped_at: Completed 67-02-PLAN.md
+last_updated: "2026-12-19T10:26:02.199Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: f9e2aeaa29a6c2979b6a1da2d030a9abf853451a
+state_head: 7c50b206cad9f44284e057e0cae691d49c90ad37
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 26
+  completed_plans: 27
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 2 of 11
+Plan: 3 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -203,6 +203,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 66 P07 | 3 min | 2 tasks | 6 files |
 | Phase 66 P08 | 5 min | 3 tasks | 6 files |
 | Phase 67 P01 | 7 min | 2 tasks | 7 files |
+| Phase 67 P02 | 6 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -728,6 +729,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: Mode 4 keeps the shipped pigment reconstruction byte-identical under the neutral guard shade == 1.0 && crestGlint == 0.0 and derives straight alpha from lit via litMin subtraction otherwise; the surfaceMode4 fragment is deleted and one shared guard serves all four variants (D-19, D-22).
 - [Phase 67]: reliefShade is a closed export background: shader uMode 5 early-returns R = floor(128.0 + (shade - 1.0) * 128.0 + 0.5) / 255.0, G = clamp(crestGlint, 0.0, 1.0), B 0, A 1; out-of-sheet texels return 128/255 red; Engine MODE maps reliefShade to 5 and the app port union mirrors it (PROJ-14, D-19).
 - [Phase 67]: DEFAULT_LIGHT (125/75/2), the Light panel ranges and the physical Lambert response are unchanged; no new sampler, uniform or dependency is added (D-20, D-21).
+- [Phase 67]: Erosion is the negative deposit through the existing reliefFS: drawRelief(-digAmount) under FUNC_ADD / ONE / ONE gives c' = c - digAmount*f, then gl.blendEquation(gl.MAX) with drawRelief(0) over the identical footprint clamps dst' = max(c', 0) - no new shader, program or uniform (D-14, D-15, PROJ-16).
+- [Phase 67]: digAmount = Math.abs(reliefAmount) carries no cap: the subtraction law clamps at c = 0 by construction and an amount above 1 still clamps at 0; the if (digAmount > 0) guard keeps Emboss 0 inert (no eachDab, rng, touch or draw) (D-13).
+- [Phase 67]: The dig branch is the first statement of case brush and reuses the reversed dab chain verbatim (solidFilm renamed to solidDig so solidMarker's const solidFilm count stays 1); eachDab is called with a single-expression arrow to reliefDig so scattering's braced callback anchor is untouched.
+- [Phase 67]: The 261128-pfd smoothing law is deleted end-to-end with no dead code: reliefSmoothFS leaves shaders.ts; RELIEF_SMOOTH_*, reliefScratch, the reliefSmooth program, ensureReliefScratch and reliefSmoothDab leave Engine.ts; createDocument/restore clears keep forgetLayer followed by disposeTargets.
+- [Phase 67]: The recorded flag chain stays byte-identical (pointerdown latch, scriptBegin 11th arg, onStrokeEnd declaration and call, AQTL bit 7, never-open-layer gate); only prose comments and the Cmd+drag shortcut help ('Erode the relief (no paint)') changed.
 
 ### Pending Todos
 
@@ -839,8 +845,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:10:54.123Z
-Stopped at: Completed 67-01-PLAN.md
+Last session: 2026-12-19T10:26:01.472Z
+Stopped at: Completed 67-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
