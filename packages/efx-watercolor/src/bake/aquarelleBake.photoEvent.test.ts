@@ -390,3 +390,202 @@ describe('aquarelleBake photo events', () => {
     expect(calls.some((call) => call.placements.includes(photo3))).toBe(false)
   })
 })
+
+interface DepositCall {
+  frameIndex: number
+  ids: number[]
+  captures: number
+}
+
+describe('aquarelleBake decal relief deposits (Phase 67 / PROJ-13)', () => {
+  it('OFF progressive deposits only the newly-added placements before each frame capture', async () => {
+    const { adapter, log } = makeFakeAdapter()
+    const calls: DepositCall[] = []
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      depositPhotoRelief: (placements, frameIndex) => {
+        calls.push({
+          frameIndex,
+          ids: placements.map((placement) => placement.photoId),
+          captures: log.captures,
+        })
+      },
+    })
+    const photo1 = makePhoto({ photoId: 1, recordedOrder: 100 })
+    const photo2 = makePhoto({ photoId: 2, recordedOrder: 200 })
+    const photo3 = makePhoto({ photoId: 3, recordedOrder: 300 })
+    const events: AquarellePayloadEvent[] = [
+      photo1,
+      makeStroke({ mutationId: 1, timestamp: 1000 }),
+      photo2,
+      makeStroke({ mutationId: 2, timestamp: 7000 }),
+      photo3,
+    ]
+    const result = await bake.bake(events)
+    expect(result.ok).toBe(true)
+    expect(calls.map((call) => [call.frameIndex, call.ids])).toEqual([
+      [0, [1]],
+      [2, [2, 3]],
+    ])
+    expect(calls.map((call) => call.captures)).toEqual([0, 2])
+  })
+
+  it('paintSeedVariation deposits the cumulative active placements after resetSheet on each frame', async () => {
+    const { adapter, log } = makeFakeAdapter()
+    const timeline: string[] = []
+    const seams = adapter as unknown as {
+      setPaintSeedFrame: (frame: number | null) => void
+      resetSheet: () => void
+    }
+    seams.setPaintSeedFrame = (frame) => {
+      timeline.push(`seed:${frame}`)
+    }
+    seams.resetSheet = () => {
+      timeline.push('reset')
+    }
+    const calls: DepositCall[] = []
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      paintSeedVariation: 'progressive',
+      depositPhotoRelief: (placements, frameIndex) => {
+        calls.push({
+          frameIndex,
+          ids: placements.map((placement) => placement.photoId),
+          captures: log.captures,
+        })
+        timeline.push(`deposit:${frameIndex}`)
+      },
+    })
+    const photo1 = makePhoto({ photoId: 1, recordedOrder: 100 })
+    const photo2 = makePhoto({ photoId: 2, recordedOrder: 200 })
+    const photo3 = makePhoto({ photoId: 3, recordedOrder: 300 })
+    const events: AquarellePayloadEvent[] = [
+      photo1,
+      makeStroke({ mutationId: 1, timestamp: 1000 }),
+      photo2,
+      makeStroke({ mutationId: 2, timestamp: 7000 }),
+      photo3,
+    ]
+    const result = await bake.bake(events)
+    expect(result.ok).toBe(true)
+    expect(calls.map((call) => [call.frameIndex, call.ids])).toEqual([
+      [0, [1]],
+      [1, [1]],
+      [2, [1, 2, 3]],
+    ])
+    expect(calls.map((call) => call.captures)).toEqual([0, 1, 2])
+    // resetSheet precedes the frame 1 and frame 2 deposits (field wiped → re-deposit).
+    expect(timeline).toEqual([
+      'seed:0',
+      'deposit:0',
+      'reset',
+      'seed:1',
+      'deposit:1',
+      'reset',
+      'seed:2',
+      'deposit:2',
+    ])
+  })
+
+  it('legacy path deposits only the per-turn delta before capture, never the trailing photo', async () => {
+    const { adapter, log } = makeFakeAdapter()
+    const calls: DepositCall[] = []
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      depositPhotoRelief: (placements, frameIndex) => {
+        calls.push({
+          frameIndex,
+          ids: placements.map((placement) => placement.photoId),
+          captures: log.captures,
+        })
+      },
+    })
+    const photo1 = makePhoto({ photoId: 1, recordedOrder: 100 })
+    const photo2 = makePhoto({ photoId: 2, recordedOrder: 300 })
+    const photo3 = makePhoto({ photoId: 3, recordedOrder: 900 })
+    const events: AquarellePayloadEvent[] = [
+      photo1,
+      makeStroke({ mutationId: 1, timestamp: 1000 }),
+      photo2,
+      makeStroke({ mutationId: 2, timestamp: 2000 }),
+      photo3,
+    ]
+    const result = await bake.bake(events)
+    expect(result.ok).toBe(true)
+    expect(calls.map((call) => [call.frameIndex, call.ids])).toEqual([
+      [1, [1]],
+      [3, [2]],
+    ])
+    expect(calls.map((call) => call.captures)).toEqual([0, 1])
+  })
+
+  it('awaits a promise-returning deposit hook before capture', async () => {
+    const { adapter, canvas } = makeFakeAdapter()
+    let resolved = false
+    let resolvedAtCapture = false
+    adapter.captureFrame = () => {
+      resolvedAtCapture = resolved
+      return canvas as unknown as CanvasImageSource
+    }
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      depositPhotoRelief: async () => {
+        await Promise.resolve()
+        resolved = true
+      },
+    })
+    const result = await bake.bake([makePhoto(), makeStroke()])
+    expect(result.ok).toBe(true)
+    expect(resolvedAtCapture).toBe(true)
+  })
+
+  it('fails the produce turn when the deposit hook throws — never captures or encodes the frame', async () => {
+    const { adapter, log } = makeFakeAdapter()
+    let encodes = 0
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => {
+        encodes += 1
+        return new Uint8Array([1])
+      },
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      depositPhotoRelief: () => {
+        throw new Error('boom')
+      },
+    })
+    const result = await bake.bake([makePhoto(), makeStroke()])
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.reason).toBe('failed')
+    expect(String(result.cause instanceof Error ? result.cause.message : result.cause)).toContain('produce')
+    expect(String(result.cause instanceof Error ? result.cause.message : result.cause)).toContain('output frame 0')
+    expect(encodes).toBe(0)
+    expect(log.captures).toBe(0)
+  })
+
+  it('leaves the bake unchanged when the deposit hook is absent', async () => {
+    const { adapter } = makeFakeAdapter()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+    })
+    const result = await bake.bake([makePhoto(), makeStroke()])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.frames).toHaveLength(1)
+  })
+})
