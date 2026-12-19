@@ -46,6 +46,7 @@ function makeInput(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarelle
     opacity: 0.8,
     projectWidth: 1920,
     blendMode: 'normal',
+    reliefDepth: 0.8,
     ...overrides,
   }
 }
@@ -91,6 +92,7 @@ describe('createPhotoEvent', () => {
       opacity: 0.8,
       projectWidth: 1920,
       blendMode: 'normal',
+      reliefDepth: 0.8,
     })
     expect(event.transform).not.toBe(transform)
     transform.x = 999
@@ -122,6 +124,10 @@ describe('createPhotoEvent', () => {
       [{ projectWidth: Number.NaN }, 'projectWidth'],
       [{ blendMode: 'difference' as never }, 'blendMode'],
       [{ blendMode: undefined as never }, 'blendMode'],
+      [{ reliefDepth: -0.1 }, 'reliefDepth'],
+      [{ reliefDepth: 1.1 }, 'reliefDepth'],
+      [{ reliefDepth: Number.NaN }, 'reliefDepth'],
+      [{ reliefDepth: undefined as never }, 'reliefDepth'],
     ]
     for (const [override, field] of bad) {
       let thrown: unknown
@@ -141,6 +147,7 @@ describe('createPhotoEvent', () => {
     const clone = clonePhotoEvent(event)
     expect(clone).toEqual(event)
     expect(clone).not.toBe(event)
+    expect(clone.reliefDepth).toBe(0.8)
     expect(clone.transform).not.toBe(event.transform)
     clone.transform.rotation = 90
     expect(event.transform.rotation).toBe(30)
@@ -179,6 +186,7 @@ describe('isAquarellePhotoEvent', () => {
       'opacity',
       'projectWidth',
       'blendMode',
+      'reliefDepth',
     ]) {
       const missing = { ...valid }
       delete missing[field]
@@ -186,6 +194,8 @@ describe('isAquarellePhotoEvent', () => {
     }
     expect(isAquarellePhotoEvent({ ...valid, blendMode: 'difference' })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, opacity: 1.5 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, reliefDepth: 1.5 })).toBe(false)
+    expect(isAquarellePhotoEvent({ ...valid, reliefDepth: Number.NaN })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, sourceRef: '' })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, transform: { ...photo.transform, scaleX: 0 } })).toBe(false)
     expect(isAquarellePhotoEvent({ ...valid, transform: { ...photo.transform, rotation: Number.NaN } })).toBe(false)
@@ -249,6 +259,8 @@ describe('payload codec photo arm', () => {
       { ...photo, tool: 'brush' },
       { ...photo, opacity: Number.NaN },
       { ...photo, opacity: 1.5 },
+      { ...photo, reliefDepth: Number.NaN },
+      { ...photo, reliefDepth: 1.5 },
       { ...photo, sourceRef: '' },
       { ...photo, blendMode: 'difference' },
       { ...photo, transform: { ...(photo['transform'] as object), scaleX: 0 } },
