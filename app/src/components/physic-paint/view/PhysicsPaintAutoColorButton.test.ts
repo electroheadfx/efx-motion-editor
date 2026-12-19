@@ -140,18 +140,24 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(nodes.some((node) => node.props?.role === 'menu')).toBe(false);
   });
 
-  it('clicking the trigger opens the menu; clicking while open closes it', () => {
+  it('clicking the closed trigger turns Auto-color ON and opens the menu; clicking the open trigger closes it and turns Auto-color OFF, persisting both', async () => {
     const closed = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     const openClick = closed.props?.onClick as () => void;
     expect(openClick).toBeTypeOf('function');
     openClick();
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas' });
 
     const opened = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(opened.props?.['aria-expanded']).toBe(true);
     const closeClick = opened.props?.onClick as () => void;
     closeClick();
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas' });
   });
 
   it('open menu renders the Auto-color checkbox, 2/4/16 px sizes and Canvas/Photo sources with active/aria-pressed following the signals', () => {
@@ -255,17 +261,19 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas' });
   });
 
-  it('the trigger reads is-on only while Auto-color is enabled', () => {
+  it('the trigger reads is-on only while Auto-color is enabled, and its title names the toggle', () => {
     const off = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(String(off.props?.class)).toBe('physics-paint-icon-button physics-paint-auto-color-button');
-    expect(String(off.props?.title)).toContain('is off');
+    expect(String(off.props?.title)).toContain('Turn on');
+    expect(String(off.props?.title)).toBe('Turn on Auto-color and open options');
 
     setAquarelleAutoColorEnabled(true);
     const on = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(String(on.props?.class)).toBe(
       'physics-paint-icon-button physics-paint-auto-color-button is-on',
     );
-    expect(String(on.props?.title)).toContain('is on');
+    expect(String(on.props?.title)).toContain('Turn off');
+    expect(String(on.props?.title)).toBe('Turn off Auto-color and close options');
   });
 
   it('disabled natively disables the trigger and every menu control', () => {

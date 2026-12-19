@@ -4,10 +4,13 @@
 //
 //  Auto-color moved out of the right-sidebar Color tab into the canvas
 //  action stack (between the Photo reference button and Dry). The trigger
-//  opens a small dropdown vertically centred on it, opening to the LEFT of
-//  the right-edge stack. Any toggle or selection persists through
-//  `persistAquarelleAutoColor` and CLOSES the dropdown; the icon reads
-//  orange while Auto-color is ON (`is-on`).
+//  is a true toggle coupled to the dropdown (quick 261219-p9u, artist ruling
+//  2026-12-19): a click while closed turns Auto-color ON and opens the
+//  options; a click while open closes the dropdown and turns Auto-color OFF —
+//  both persist through `persistAquarelleAutoColor`. Any menu toggle or
+//  selection persists and CLOSES the dropdown; the icon reads orange while
+//  Auto-color is ON (`is-on`). The dropdown opens vertically centred on the
+//  trigger, to the LEFT of the right-edge stack.
 //
 //  Open-state listener law (PhysicsPaintTextureMenu idiom): while open, a
 //  capture-phase pointerdown outside the anchor (and not on the trigger)
@@ -74,6 +77,20 @@ export function PhysicsPaintAutoColorButton({
     };
   }, [open]);
 
+  // quick 261219-p9u (artist ruling 2026-12-19): the trigger is a true toggle —
+  // click 1 = ON + menu open, click 2 = menu closed + OFF; both persist.
+  const onTriggerClick = () => {
+    if (!open) {
+      setAquarelleAutoColorMenuOpen(true);
+      setAquarelleAutoColorEnabled(true);
+      persistAquarelleAutoColor();
+      return;
+    }
+    setAquarelleAutoColorMenuOpen(false);
+    setAquarelleAutoColorEnabled(false);
+    persistAquarelleAutoColor();
+  };
+
   return (
     <div ref={menuRef} class="physics-paint-auto-color-anchor">
       <button
@@ -82,10 +99,10 @@ export function PhysicsPaintAutoColorButton({
         data-auto-color-trigger="true"
         disabled={disabled}
         aria-label="Auto-color"
-        title={enabled ? 'Auto-color is on — open options' : 'Auto-color is off — open options'}
+        title={enabled ? 'Turn off Auto-color and close options' : 'Turn on Auto-color and open options'}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setAquarelleAutoColorMenuOpen(!open)}
+        onClick={onTriggerClick}
       >
         <Palette size={16} aria-hidden="true" />
       </button>
