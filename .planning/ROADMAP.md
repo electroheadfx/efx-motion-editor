@@ -256,16 +256,20 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
   4. Brush relief legibility: crests lift above the unshaded pigment (additive glint), shadows never crush to black (shade floor), the relief normal is smoothed (wider central-difference stride — no 1-texel speckle or pixelization), and live, committed and re-render agree.
   5. The Cmd-held relief-only stroke erodes/digs the relief (negative `reliefFS` deposit: brush Emboss amount × pen pressure, tip footprint, tooth gate, clamped at c = 0, deterministic replay, repurposed `smoothRelief` flag); the Light panel drives a physical Lambert raking-light response (grazing elevation → strong crest highlight and shadow) with all neutral identities exact (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0).
 
-**Plans:** 7 plans
+**Plans:** 11 plans
 
 Plans:
 - [ ] 67-01-PLAN.md — Brush relief legibility + light response law, relief-shade probe (PROJ-14, PROJ-17)
 - [ ] 67-02-PLAN.md — Cmd-held relief erosion (dig) reusing the reliefFS footprint (PROJ-16)
-- [ ] 67-03-PLAN.md — Relief depth field: event payload, AQTL v10, schema, modal row (PROJ-13)
+- [ ] 67-03-PLAN.md — Relief depth wire contract: event payload, AQTL v10, schema, codec + photo-event fixtures (PROJ-13)
 - [ ] 67-04-PLAN.md — Decal relief deposit law + placement-height raster (PROJ-13)
 - [ ] 67-05-PLAN.md — decalReliefFS shader + Engine.depositDecalRelief + adapter seam (PROJ-13)
 - [ ] 67-06-PLAN.md — Decal relief bake wiring across all three frame paths (PROJ-13)
 - [ ] 67-07-PLAN.md — Shared thickness-gated paper-tooth gate for brush and decal deposits (PROJ-15)
+- [ ] 67-08-PLAN.md — Record-state reliefDepth input + photo-event fixture sweep (PROJ-13)
+- [ ] 67-09-PLAN.md — PhotoReferenceTrack.reliefDepth + fail-closed parser + track-literal sweep (PROJ-13)
+- [ ] 67-10-PLAN.md — setPhotoReferenceReliefDepth store setter + canonical display fingerprint (PROJ-13)
+- [ ] 67-11-PLAN.md — Modal Relief depth row + Studio wiring + ripple-closing tsc gate (PROJ-13)
 
 **Design questions (§5)**: q5 PBR map use and q9 relief composition are RESOLVED in `67-CONTEXT.md` (additive tooth w = 0.25 at document uv, stamp mask, positive-offset encoding, 1:1 amplitude, additive, Height only).
 
@@ -279,7 +283,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
 | 66. Reference Placement & Paint Stamp | 8/8 | Complete    | 2026-12-17 |
-| 67. Relief, Grain & Light Response | 0/7 | Planned | - |
+| 67. Relief, Grain & Light Response | 0/11 | Planned | - |
 | 68. Studio API/MCP | 0/0 | Planned | — |
 
 ---
