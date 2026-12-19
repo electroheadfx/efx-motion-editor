@@ -5,6 +5,7 @@ import {
   createDecalHeightImageLoader,
   decalReliefDepthActive,
   rasterizeDecalReliefPlacement,
+  reorientDecalNormalRaster,
 } from './physicsPaintDecalRelief';
 
 /**
@@ -361,5 +362,67 @@ describe('createDecalHeightImageLoader (D-10, D-11, T-67-12)', () => {
     });
     await expect(loaderB('ref-a')).resolves.toBeNull();
     expect(loadImage).not.toHaveBeenCalled();
+  });
+});
+
+describe('reorientDecalNormalRaster (67-UAT normal-detail mix)', () => {
+  /** One RGBA texel: encoded nx/ny (0.5-centred bytes), nz byte, mask byte. */
+  function rasterOf(texels: ReadonlyArray<readonly [number, number, number, number]>): Uint8ClampedArray {
+    const out = new Uint8ClampedArray(texels.length * 4);
+    texels.forEach(([r, g, b, a], i) => {
+      out[i * 4] = r;
+      out[i * 4 + 1] = g;
+      out[i * 4 + 2] = b;
+      out[i * 4 + 3] = a;
+    });
+    return out;
+  }
+
+  /** Decode an encoded normal byte back to [-1, 1]. */
+  function decode(byte: number): number {
+    return (byte / 255) * 2 - 1;
+  }
+
+  it('is the identity copy at rotation 0 and positive scales, keeping nz and the mask byte', () => {
+    const raster = rasterOf([[205, 51, 255, 200], [128, 128, 0, 17]]);
+    const out = reorientDecalNormalRaster(raster, 2, 1, 0, 1, 1);
+    expect(out).not.toBeNull();
+    expect(out).not.toBe(raster);
+    expect(Array.from(out!)).toEqual(Array.from(raster));
+  });
+
+  it('rotates the vector components into the document frame (canvas θ clockwise, doc-GL y up)', () => {
+    // nx = +1 (encoded 255), ny = 0 (128) at 90°: image right points down on
+    // screen → doc-GL (0, -1).
+    const rotated = reorientDecalNormalRaster(rasterOf([[255, 128, 200, 255]]), 1, 1, 90, 1, 1)!;
+    expect(decode(rotated[0])).toBeCloseTo(0, 2);
+    expect(decode(rotated[1])).toBeCloseTo(-1, 2);
+    expect(rotated[2]).toBe(200);
+    expect(rotated[3]).toBe(255);
+
+    // ny = +1 (encoded 255), nx = 0 at 90°: image up points right on screen
+    // → doc-GL (+1, 0).
+    const rotatedUp = reorientDecalNormalRaster(rasterOf([[128, 255, 0, 255]]), 1, 1, 90, 1, 1)!;
+    expect(decode(rotatedUp[0])).toBeCloseTo(1, 2);
+    expect(decode(rotatedUp[1])).toBeCloseTo(0, 2);
+  });
+
+  it('mirrors the vector on a negative scale before rotating', () => {
+    const mirroredX = reorientDecalNormalRaster(rasterOf([[255, 128, 255, 255]]), 1, 1, 0, -1, 1)!;
+    expect(decode(mirroredX[0])).toBeCloseTo(-1, 2);
+    expect(decode(mirroredX[1])).toBeCloseTo(0, 2);
+
+    const mirroredY = reorientDecalNormalRaster(rasterOf([[128, 255, 255, 255]]), 1, 1, 0, 1, -2)!;
+    expect(decode(mirroredY[0])).toBeCloseTo(0, 2);
+    expect(decode(mirroredY[1])).toBeCloseTo(-1, 2);
+  });
+
+  it('keeps full-scale corners intact and fails soft on bad dimensions or a short buffer', () => {
+    const clamped = reorientDecalNormalRaster(rasterOf([[255, 255, 0, 255]]), 1, 1, 0, 1, 1)!;
+    expect(clamped[0]).toBe(255);
+    expect(clamped[1]).toBe(255);
+    expect(reorientDecalNormalRaster(new Uint8ClampedArray(3), 1, 1, 0, 1, 1)).toBeNull();
+    expect(reorientDecalNormalRaster(new Uint8ClampedArray(4), 0, 1, 0, 1, 1)).toBeNull();
+    expect(reorientDecalNormalRaster(new Uint8ClampedArray(8), 1, 1, 0, 1, 1)).toBeNull();
   });
 });

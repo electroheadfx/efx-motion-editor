@@ -39,6 +39,33 @@ export const DECAL_RELIEF_TOOTH_WEIGHT = 0.25
 /** The paper-height mid the tooth term is centred on (paperHeight − 0.5). */
 export const DECAL_RELIEF_PAPER_HEIGHT_MID = 0.5
 
+/**
+ * 67-UAT (normal-detail mix): the scale the decoded document-frame decal
+ * normal xy is applied with before it joins the emboss normal
+ * (`(l - r)·bump + nx·gain`, `(b - t)·bump + ny·gain`). The normal map's own
+ * [-1, 1] range used at 1.0 read as hammered foil on live UAT (the sparkle —
+ * and the crest glint scales with the tilt) — 0.35 kept the micro detail
+ * while the Height-derived macro slope carried the form. 67-UAT-2: the
+ * relief depth default moved to 0.5 (which halves every deposit), so the
+ * gain doubles to 0.7 — the crest glint reads exactly as the 0.35-at-1.0
+ * look the artist approved. Interpolated into displaySource via glslFloat.
+ */
+export const DECAL_NORMAL_GAIN = 0.7
+
+/**
+ * 67-UAT-2 (micro-shadows): the tilt gain the decal emboss normal is scaled
+ * by for the DIFFUSE shade term only (`litDelta`), when a decal normal
+ * target is bound (`uDecalNormalOn > 0.5`). A decal Height map is a 0..1
+ * displacement whose 2-texel gradient is ~0.03 — at the engine's 75°
+ * elevation light the plain emboss shaded a decal by ±5 % (live UAT: "on
+ * ne voit pas les micro-ombres"). Scaling the tilted normal before the
+ * normalize deepens the directional shade in float — no extra quantisation —
+ * while the crest glint keeps its own unscaled normal (the artist approved
+ * the specular as-is). The paint emboss never sees it: a live sheet carries
+ * no decal normal target.
+ */
+export const DECAL_SHADE_GAIN = 8
+
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value))
 }

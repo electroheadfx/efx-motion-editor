@@ -9,6 +9,9 @@ import {
   createDecalReliefDepositor,
   loadDecalHeightBitmap,
   resolveDecalHeightUrl,
+  resolveDecalNormalUrl,
+  resolveDecalAoUrl,
+  createDecalOcclusionImageLoader,
 } from './physicsPaintDecalReliefBake';
 
 /**
@@ -197,6 +200,66 @@ describe('resolveDecalHeightUrl (D-10, T-67-16)', () => {
       },
     };
     expect(resolveDecalHeightUrl([nonString], 'ref-a')).toBeNull();
+  });
+});
+
+describe('resolveDecalNormalUrl (67-UAT normal-detail mix)', () => {
+  it('returns the asset URL of the manifest Normal path for a known sourceRef', () => {
+    expect(resolveDecalNormalUrl([makeDecalSet()], 'ref-a')).toBe(
+      assetUrl('/decal/ref-a_Normal.webp'),
+    );
+  });
+
+  it('returns null when no decal set matches the sourceRef', () => {
+    expect(resolveDecalNormalUrl([makeDecalSet()], 'ref-missing')).toBeNull();
+    expect(resolveDecalNormalUrl([], 'ref-a')).toBeNull();
+  });
+
+  it('returns null when the Normal path is empty or non-string', () => {
+    const base = makeDecalSet();
+    const emptyPath: MceDecalSet = {
+      ...base,
+      maps: { ...base.maps, normal: { ...base.maps.normal, path: '' } },
+    };
+    expect(resolveDecalNormalUrl([emptyPath], 'ref-a')).toBeNull();
+    const nonString: MceDecalSet = {
+      ...base,
+      maps: {
+        ...base.maps,
+        normal: { ...base.maps.normal, path: undefined as unknown as string },
+      },
+    };
+    expect(resolveDecalNormalUrl([nonString], 'ref-a')).toBeNull();
+  });
+});
+
+describe('resolveDecalAoUrl (67-UAT-2 micro-shadows)', () => {
+  it('returns the asset URL of the manifest AO path for a known sourceRef', () => {
+    expect(resolveDecalAoUrl([makeDecalSet()], 'ref-a')).toBe(assetUrl('/decal/ref-a_AO.webp'));
+  });
+
+  it('returns null when no decal set matches the sourceRef', () => {
+    expect(resolveDecalAoUrl([makeDecalSet()], 'ref-missing')).toBeNull();
+    expect(resolveDecalAoUrl([], 'ref-a')).toBeNull();
+  });
+
+  it('returns null when the AO path is empty or non-string', () => {
+    const base = makeDecalSet();
+    const emptyPath: MceDecalSet = {
+      ...base,
+      maps: { ...base.maps, ao: { ...base.maps.ao, path: '' } },
+    };
+    expect(resolveDecalAoUrl([emptyPath], 'ref-a')).toBeNull();
+    const nonString: MceDecalSet = {
+      ...base,
+      maps: { ...base.maps, ao: { ...base.maps.ao, path: undefined as unknown as string } },
+    };
+    expect(resolveDecalAoUrl([nonString], 'ref-a')).toBeNull();
+  });
+
+  it('createDecalOcclusionImageLoader resolves null without loading when no URL matches', async () => {
+    const loader = createDecalOcclusionImageLoader([]);
+    await expect(loader('ref-a')).resolves.toBeNull();
   });
 });
 
@@ -393,6 +456,67 @@ describe('createDecalReliefDepositor (D-04, D-05, D-26, T-67-17)', () => {
     expect(deposit.mock.calls[0]![4]).toBe(1);
   });
 
+  it('deposits the re-oriented Normal raster after the Height when normal ports are wired (67-UAT)', async () => {
+    stubDocument();
+    const deposit = vi.fn();
+    const depositNormal = vi.fn();
+    const resolveHeightImage = vi.fn(async (_sourceRef: string) => ({ width: 400, height: 300 }));
+    const resolveNormalImage = vi.fn(async (_sourceRef: string) => ({ width: 256, height: 256 }));
+    const depositor = createDecalReliefDepositor({
+      resolveHeightImage,
+      resolveNormalImage,
+      deposit,
+      depositNormal,
+      width: 640,
+      height: 360,
+    });
+    const placement = makePlacement({ reliefDepth: 0.6, opacity: 0.8 });
+    await depositor([placement]);
+    expect(resolveHeightImage).toHaveBeenCalledWith('ref-a');
+    expect(resolveNormalImage).toHaveBeenCalledWith('ref-a');
+    expect(deposit).toHaveBeenCalledTimes(1);
+    expect(depositNormal).toHaveBeenCalledTimes(1);
+    const [normalRaster, width, height, depth, opacity] = depositNormal.mock.calls[0]!;
+    expect(normalRaster).toBeInstanceOf(Uint8ClampedArray);
+    expect(normalRaster.length).toBe(640 * 360 * 4);
+    expect([width, height, depth, opacity]).toEqual([640, 360, 0.6, 0.8]);
+    // The Normal raster is a fresh buffer — never the Height raster.
+    expect(normalRaster).not.toBe(deposit.mock.calls[0]![0]);
+    // The Normal settles after the Height deposit (the same order the engine reads).
+    expect(deposit.mock.invocationCallOrder[0]!).toBeLessThan(depositNormal.mock.invocationCallOrder[0]!);
+  });
+
+  it('skips only the normal deposit when the Normal image is missing (the Height deposit stands)', async () => {
+    stubDocument();
+    const deposit = vi.fn();
+    const depositNormal = vi.fn();
+    const depositor = createDecalReliefDepositor({
+      resolveHeightImage: vi.fn(async () => ({ width: 400, height: 300 })),
+      resolveNormalImage: vi.fn(async () => null),
+      deposit,
+      depositNormal,
+      width: 640,
+      height: 360,
+    });
+    await depositor([makePlacement()]);
+    expect(deposit).toHaveBeenCalledTimes(1);
+    expect(depositNormal).not.toHaveBeenCalled();
+  });
+
+  it('never resolves a Normal image when the deps carry no normal ports', async () => {
+    stubDocument();
+    const deposit = vi.fn();
+    const resolveHeightImage = vi.fn(async () => ({ width: 400, height: 300 }));
+    const depositor = createDecalReliefDepositor({
+      resolveHeightImage,
+      deposit,
+      width: 640,
+      height: 360,
+    });
+    await depositor([makePlacement()]);
+    expect(deposit).toHaveBeenCalledTimes(1);
+  });
+
   it('propagates a throw from deposit (fail-loud engine error)', async () => {
     stubDocument();
     const depositor = createDecalReliefDepositor({
@@ -461,6 +585,27 @@ describe('createDecalReliefDepositSeam (D-04, D-05, T-67-16, T-67-17)', () => {
     expect(depositDecalRelief.mock.calls[1]!.slice(1)).toEqual([640, 360, 0.25, 0.5]);
     expect(created[0]!.width).toBe(640);
     expect(created[0]!.height).toBe(360);
+  });
+
+  it('also resolves the manifest Normal URL and forwards the detail raster when the adapter exposes depositDecalNormal (67-UAT)', async () => {
+    stubDocument();
+    const { fetchStub, createBitmapStub } = stubDecode();
+    const depositDecalRelief = vi.fn();
+    const depositDecalNormal = vi.fn();
+    const adapter = { depositDecalRelief, depositDecalNormal } as unknown as EngineAdapter<AquarelleStrokePayload>;
+    const seam = createDecalReliefDepositSeam(adapter, { width: 640, height: 360 }, [makeDecalSet()]);
+    await seam([makePlacement({ reliefDepth: 0.5, opacity: 0.75 })], 0);
+
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(fetchStub).toHaveBeenCalledWith(assetUrl('/decal/ref-a_Height.webp'));
+    expect(fetchStub).toHaveBeenCalledWith(assetUrl('/decal/ref-a_Normal.webp'));
+    expect(createBitmapStub).toHaveBeenCalledTimes(2);
+    expect(depositDecalRelief).toHaveBeenCalledTimes(1);
+    expect(depositDecalNormal).toHaveBeenCalledTimes(1);
+    const normalCall = depositDecalNormal.mock.calls[0]!;
+    expect(normalCall[0]).toBeInstanceOf(Uint8ClampedArray);
+    expect(normalCall[0].length).toBe(640 * 360 * 4);
+    expect(normalCall.slice(1)).toEqual([640, 360, 0.5, 0.75]);
   });
 
   it('is a no-op when the adapter does not expose depositDecalRelief', async () => {

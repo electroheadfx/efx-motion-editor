@@ -509,8 +509,11 @@ describe('drawReferenceGhost (50-04 S3 monitor-paint draw; 66-04 shared placemen
     );
     expect(source).toContain("from './PhysicsPaintReferenceTransform'");
     expect(source).toContain('resolveReferenceDrawPlacement');
-    expect(source).toContain("from '../roto/physicsPaintReferenceStamp'");
-    expect(source).toContain('drawReferencePlacement');
+    // 67-UAT-2: the graded draw helper wraps the same shared sampler
+    // (drawReferencePlacement) and lives in the colour-grade module so the
+    // stamp module stays type-import-only.
+    expect(source).toContain("from '../roto/physicsPaintReferenceColorGrade'");
+    expect(source).toContain('drawReferencePlacementGraded');
     // No independent translate/rotate/scale/drawImage mapping sequence remains.
     expect(source).not.toMatch(/\.(translate|rotate|scale|drawImage)\(/);
     expect(source).not.toContain('Math.PI / 180');

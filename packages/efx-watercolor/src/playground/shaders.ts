@@ -13,7 +13,12 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { DECAL_RELIEF_PAPER_HEIGHT_MID, DECAL_RELIEF_TOOTH_WEIGHT } from './decalRelief';
+import {
+  DECAL_NORMAL_GAIN,
+  DECAL_RELIEF_PAPER_HEIGHT_MID,
+  DECAL_RELIEF_TOOTH_WEIGHT,
+  DECAL_SHADE_GAIN,
+} from './decalRelief';
 
 /** GLSL float literal for an interpolated constant: GLSL ES has no implicit
  *  int -> float conversion, so a whole number must carry its `.0`. */
@@ -164,6 +169,24 @@ void main(){
   float above = 1.0 - (1.0 - mask) * (1.0 - clamp(texture(uCover, vUv).x, 0.0, 1.0));
   float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * toothGate(above) * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));
   o0 = vec4(c);
+}`;
+
+// Phase 67 UAT (normal-detail mix): the decal normal-detail deposit. `uNormal`
+// is the placement's normal-map raster re-oriented into the document frame
+// (RGBA8 canvas order: RG = encoded tangent-space normal xy, A = the opacity
+// mask byte). The fragment outputs the signed xy with the weighted mask as
+// alpha; the draw blends SRC_ALPHA/ONE_MINUS_SRC_ALPHA into the RG16F detail
+// target so  out = xy·w + dst·(1 − w),  w = mask · opacity · depth.
+// The detail inherits the relief depth switch (depth 0 = neutral, D-26) and
+// the same effective-alpha mask as the Height deposit (D-05).
+export const decalNormalFS = `${HEADER}
+layout(location=0) out vec4 o0;
+uniform sampler2D uNormal;
+uniform float uDepth, uOpacity;
+void main(){
+  vec4 t = texture(uNormal, vUv);
+  float w = clamp(t.a * uOpacity * uDepth, 0.0, 1.0);
+  o0 = vec4(t.rg * 2.0 - 1.0, 0.0, w);
 }`;
 
 // Water flow: self-advect, damp, and confine to wet paper.
@@ -3442,6 +3465,14 @@ float solidSurf(float thickness, float tooth){
   return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));
 }`
     : '';
+  // 67-UAT-2 (16-unit budget): the surface+layer display is the ONLY variant
+  // that omits the decal normal-detail sampler. It is live-only (an open
+  // Medium stroke — exports never open a layer) and a live engine carries no
+  // decal normal (the deposits are bake-only), so the term is dead there
+  // anyway; keeping its sampler would take the program to 17 texture units
+  // and fail the LINK on a MAX_TEXTURE_IMAGE_UNITS=16 GPU — an exception
+  // inside drawDisplay on the first live Medium stroke.
+  const decalNormalDetail = !(layer && surface);
   // The relief block is the one insertion that is a SWAP, not an addition: the
   // neutral arm is the shipped emboss text, verbatim, so displayFS and
   // displayLayerFS stay byte-identical to the pre-change source.
@@ -3456,15 +3487,23 @@ float solidSurf(float thickness, float tooth){
   float neutralCrestGlint = 0.0;
   {
     float c = ${reliefAt('uv')};
-    if (c > 0.0){
+    if (c > 0.0 || uDecalNormalOn > 0.5){
       float l = ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')};
       float b = ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')};
-      vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
+      ${decalNormalDetail
+        ? 'vec2 dn = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg * DECAL_NORMAL_GAIN : vec2(0.0);'
+        : 'vec2 dn = vec2(0.0);'}
+      vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));
+      // 67-UAT-2: the decal diffuse shade reads a steeper normal (tilt gain);
+      // the crest glint below keeps the unscaled n.
+      ${decalNormalDetail
+        ? 'vec3 nShade = uDecalNormalOn > 0.5 ? normalize(vec3(((l - r) * uReliefBump + dn.x) * DECAL_SHADE_GAIN, ((b - t) * uReliefBump + dn.y) * DECAL_SHADE_GAIN, 1.0)) : n;'
+        : 'vec3 nShade = n;'}
       vec3 L = normalize(vec3(
         cos(uLightElevation) * cos(uLightAzimuth),
         cos(uLightElevation) * sin(uLightAzimuth),
         sin(uLightElevation)));
-      float litDelta = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN;
+      float litDelta = uLightIntensity * (dot(nShade, L) - L.z) * uReliefBump * EMBOSS_GAIN;
       float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
       float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
         max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
@@ -3548,15 +3587,19 @@ float solidSurf(float thickness, float tooth){
   float crestGlint = 0.0;
   {
     float c = ${reliefAt('uv')};
-    if (c > 0.0){
+    if (c > 0.0 || uDecalNormalOn > 0.5){
       float l = ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')};
       float b = ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')};
-      vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
+      vec2 dn = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg * DECAL_NORMAL_GAIN : vec2(0.0);
+      vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));
+      // 67-UAT-2: the decal diffuse shade reads a steeper normal (tilt gain);
+      // the crest glint below keeps the unscaled n.
+      vec3 nShade = uDecalNormalOn > 0.5 ? normalize(vec3(((l - r) * uReliefBump + dn.x) * DECAL_SHADE_GAIN, ((b - t) * uReliefBump + dn.y) * DECAL_SHADE_GAIN, 1.0)) : n;
       vec3 L = normalize(vec3(
         cos(uLightElevation) * cos(uLightAzimuth),
         cos(uLightElevation) * sin(uLightAzimuth),
         sin(uLightElevation)));
-      float litDelta = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN;
+      float litDelta = uLightIntensity * (dot(nShade, L) - L.z) * uReliefBump * EMBOSS_GAIN;
       // 261128-fm3: a view-fixed Blinn sheen on the SAME emboss block. H is the
       // one CPU-built half-vector and the five relief taps above are reused, so
       // the term costs one smoothstep, two pows and a few mults — no new fetch.
@@ -3640,6 +3683,11 @@ out vec4 o;
 uniform sampler2D uInkA, uInkB, uFixedA, uFixedB, uWet, uPaper;
 uniform sampler2D uRelief; // Phase 64: paint thickness field (one channel)
 uniform sampler2D uCover;  // SPIKE 001: pigment-layer coverage (one channel)
+// Phase 67 UAT (normal-detail mix): the decal normal-detail target — RG = the
+// doc-frame tangent-space normal xy already weighted by mask · opacity · depth
+// (0, 0 outside every deposited placement). uDecalNormalOn 0 keeps the detail
+// term at exact zero (no decal normal raster in this engine).
+${decalNormalDetail ? 'uniform sampler2D uDecalNormal;\n' : ''}uniform float uDecalNormalOn;
 // LIVE OVER COMMITTED (2026-11-21): the committed sheet this session's ink
 // paints over. Bound ONLY by the live compositor render (Engine.drawDisplay
 // with no export target) — every export path leaves uUnderlayOn at 0, so the
@@ -3682,6 +3730,11 @@ const float EMBOSS_SPEC_GLOSS = 16.0;
 // relief speckle on a near-flat wash never sparkles; crests pass fully.
 const float EMBOSS_SPEC_DEPTH_LO = 0.05;
 const float EMBOSS_SPEC_DEPTH_HI = 0.35;
+// Phase 67 UAT (normal-detail mix): the decal normal-detail gain — the scale
+// the decoded doc-frame decal normal xy joins the emboss normal with.
+const float DECAL_NORMAL_GAIN = ${glslFloat(DECAL_NORMAL_GAIN)};
+// 67-UAT-2 (micro-shadows): the decal diffuse-shade tilt gain.
+const float DECAL_SHADE_GAIN = ${glslFloat(DECAL_SHADE_GAIN)};
 ${PAPER_COLOUR}
 ${TO_SRGB}
 float density(vec2 uv){ return texture(uInkA, uv).x + texture(uFixedA, uv).x; }

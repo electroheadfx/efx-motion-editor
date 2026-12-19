@@ -47,6 +47,55 @@ export function decalReliefDepthActive(placement: { readonly reliefDepth?: numbe
 }
 
 /**
+ * 67-UAT (normal-detail mix): re-orient a placement's normal-map raster into
+ * the document frame.
+ *
+ * The 67-04 sampler draws the Normal asset through the same placement
+ * transform as the Height asset (canvas order RGBA: RGB = the encoded
+ * tangent-space normal xy/nz, A = the opacity mask byte), but a 2D draw
+ * rotates pixel POSITIONS and leaves the encoded vector components in texture
+ * space. The engine's decal-normal deposit reads the document-frame xy, so
+ * each texel's (nx, ny) is mirrored by a negative scale and rotated by the
+ * placement's rotation (canvas rotation θ clockwise, doc-GL y up):
+ *   (mx, my) = (nx · sign(scaleX), ny · sign(scaleY))
+ *   doc xy    = (mx·cos θ + my·sin θ, −mx·sin θ + my·cos θ)
+ * A texel keeps its nz in B and its mask byte in A. Returns a NEW buffer (a
+ * 0° / unmirrored placement is returned as an identity copy); null on
+ * non-integer/non-positive dimensions or a length mismatch.
+ */
+export function reorientDecalNormalRaster(
+  raster: Uint8ClampedArray,
+  width: number,
+  height: number,
+  rotationDegrees: number,
+  scaleX: number,
+  scaleY: number,
+): Uint8ClampedArray | null {
+  if (!isPositiveInteger(width) || !isPositiveInteger(height)) return null;
+  if (raster.length !== width * height * 4) return null;
+  const degrees = Number.isFinite(rotationDegrees) ? rotationDegrees : 0;
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const flipX = Number.isFinite(scaleX) && scaleX < 0 ? -1 : 1;
+  const flipY = Number.isFinite(scaleY) && scaleY < 0 ? -1 : 1;
+  const out = new Uint8ClampedArray(raster.length);
+  for (let i = 0; i < raster.length; i += 4) {
+    const nx = (raster[i] / 255) * 2 - 1;
+    const ny = (raster[i + 1] / 255) * 2 - 1;
+    const mx = nx * flipX;
+    const my = ny * flipY;
+    const dx = mx * cos + my * sin;
+    const dy = -mx * sin + my * cos;
+    out[i] = (dx * 0.5 + 0.5) * 255;
+    out[i + 1] = (dy * 0.5 + 0.5) * 255;
+    out[i + 2] = raster[i + 2];
+    out[i + 3] = raster[i + 3];
+  }
+  return out;
+}
+
+/**
  * Rasterize the placed Height asset at document resolution (D-10, D-11).
  *
  * Returns null (never throws) unless width and height are positive integers,
@@ -55,7 +104,7 @@ export function decalReliefDepthActive(placement: { readonly reliefDepth?: numbe
  * (including a missing canvas document) fails soft to null (T-67-11).
  */
 export function rasterizeDecalReliefPlacement(
-  placement: AquarellePhotoEvent,
+  placement: Pick<AquarellePhotoEvent, 'transform' | 'projectWidth'>,
   heightImage: ReferenceStampSource,
   width: number,
   height: number,

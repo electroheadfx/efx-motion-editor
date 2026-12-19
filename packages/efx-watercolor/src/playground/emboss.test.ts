@@ -135,7 +135,10 @@ describe('displayFS emboss block (MED-15)', () => {
     expectContains(source, 'texture(uRelief, uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)).x')
     expectContains(source, 'texture(uRelief, uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)).x')
     expectContains(source, 'texture(uRelief, uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)).x')
-    expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));')
+    // Phase 67 UAT (normal-detail mix): the decal normal-detail xy joins the
+    // Height-derived slope in the SAME normal (exact 0 when uDecalNormalOn is 0).
+    expectContains(source, 'vec2 dn = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg * DECAL_NORMAL_GAIN : vec2(0.0);')
+    expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));')
     // The same law paperLightFS lights the paper with: one fixed texel radius.
     expectContains(shaderSource('paperLightFS'), 'vec3 n = normalize(vec3((l - r) * uBump, (b - t) * uBump, 1.0));')
   })
@@ -180,7 +183,7 @@ describe('displayFS emboss block (MED-15)', () => {
 
   it('keeps the - L.z zero-gradient term and makes the intensity a multiplier only', () => {
     const source = shaderSource('displayFS')
-    expectContains(source, 'float litDelta = uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN;')
+    expectContains(source, 'float litDelta = uLightIntensity * (dot(nShade, L) - L.z) * uReliefBump * EMBOSS_GAIN;')
     // An additive offset would brighten a flat field; the emboss is a gradient term.
     expect(/litDelta\s*=\s*uLightIntensity\s*\+/.test(source), 'litDelta must multiply, never offset').toBe(false)
     // The unlit fallback is exactly 1.0, and the clamp ceiling is a named constant.
@@ -281,8 +284,11 @@ describe('displayFS specular sheen (quick 261128-fm3)', () => {
     expectContains(source, 'crestGlint = specDelta * (1.0 - uFlat);')
     expectContains(source, 'lit += vec3(crestGlint);')
     // Zero thickness never enters the block, and the fallback shade stays 1.0.
+    // Phase 67 UAT: a decal normal-detail raster opens the block for its own
+    // texels too (c 0 on a decal texel still shades with dn alone — dn is
+    // exact 0 elsewhere, so the neutral sheet keeps shade 1).
     expectContains(source, 'float shade = 1.0;')
-    expectContains(source, 'if (c > 0.0){')
+    expectContains(source, 'if (c > 0.0 || uDecalNormalOn > 0.5){')
   })
 
   it('thickness-gates the sheen off thin films (smoothstep band)', () => {
@@ -293,28 +299,33 @@ describe('displayFS specular sheen (quick 261128-fm3)', () => {
   it('costs zero new fetches or samplers and never normalizes the half-vector', () => {
     const source = shaderSource('displayFS')
     const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
-    // The existing five relief taps are REUSED; no extra fetch.
+    // The existing five relief taps are REUSED; the sheen adds no fetch. The
+    // Phase 67 UAT decal normal-detail term is the ONE added fetch (its own
+    // sampler, guarded off at uDecalNormalOn 0).
     expectContains(block, 'texture(uRelief, uv).x')
-    expect(block.match(/texture\(/g) ?? []).toHaveLength(5)
+    expect(block.match(/texture\(/g) ?? []).toHaveLength(6)
     expect(block.match(/texture\(uRelief,/g) ?? []).toHaveLength(5)
-    expect(block.match(/texture\((?!uRelief,)/g) ?? []).toHaveLength(0)
-    // displayFS keeps exactly the shipped ten samplers — the sheen adds none.
+    expect(block.match(/texture\((?!uRelief,)/g) ?? []).toHaveLength(1)
+    expectContains(block, 'texture(uDecalNormal, uv)')
+    // displayFS carries the shipped ten samplers plus uDecalNormal (Phase 67 UAT).
     expect(samplerNames(source)).toEqual([
-      'uCover', 'uFixedA', 'uFixedB', 'uInkA', 'uInkB',
+      'uCover', 'uDecalNormal', 'uFixedA', 'uFixedB', 'uInkA', 'uInkB',
       'uPaper', 'uRef', 'uRelief', 'uUnderlay', 'uWet',
     ])
-    // The sheen adds NO normalize: H arrives as one vec3. The block's two
-    // normalizes are the shipped central-difference normal and the light
-    // vector (the plan's "one normalize" predates the light line; deleting it
-    // would break the light-reconstruction pin above).
+    // The sheen adds NO normalize: H arrives as one vec3. The block's three
+    // normalizes are the shipped central-difference normal, the 67-UAT-2
+    // gained shade normal (nShade) and the light vector (the plan's "one
+    // normalize" predates the light line; deleting it would break the
+    // light-reconstruction pin above).
     const spec = sliceBetween(block, 'float specGate', 'shade = clamp(1.0 + litDelta * (1.0 - uFlat)')
     expectNotContains(spec, 'normalize(')
-    expect(block.match(/normalize\(/g) ?? []).toHaveLength(2)
+    expect(block.match(/normalize\(/g) ?? []).toHaveLength(3)
   })
 
   it('carries the identical term in displayLayerFS — live layer parity by construction', () => {
     for (const needle of specNeedles) expectContains(displayLayerFS, needle)
-    expectContains(displayLayerFS, 'vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));')
+    expectContains(displayLayerFS, 'vec2 dn = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg * DECAL_NORMAL_GAIN : vec2(0.0);')
+    expectContains(displayLayerFS, 'vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));')
   })
 })
 

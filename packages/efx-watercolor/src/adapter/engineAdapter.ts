@@ -327,6 +327,25 @@ export function createAquarelleEngineAdapter(
    * EngineAdapter interface is unchanged.
    */
   depositDecalRelief(raster: Uint8ClampedArray, width: number, height: number, depth: number, opacity: number): void
+  /**
+   * Phase 67 UAT (normal-detail mix): deposit one decal placement's
+   * document-frame normal-detail raster into the engine's decal-normal target
+   * (RG16F, 67-UAT). `raster` is the document-resolution canvas-order RGBA
+   * raster (RG = encoded tangent-space normal xy re-oriented into the
+   * document frame, A = opacity mask — the 67-04 raster of the Normal map);
+   * `depth` and `opacity` are 0..1 (depth 0 = exact neutral). Optional
+   * EXTENSION seam — the host EngineAdapter interface is unchanged.
+   */
+  depositDecalNormal(raster: Uint8ClampedArray, width: number, height: number, depth: number, opacity: number): void
+  /**
+   * Phase 67 (PROJ-13, D-19): the encoded relief shade/glint raster (mode 5)
+   * captured in the same adapter slot as captureFrame. The display's emboss
+   * fold (`lit = tMin + (t − tMin)·shade`) is inert on a blank sheet, and the
+   * decal is composited under it app-side — the photo compositor shades the
+   * decal stamp with this raster. Null before construction or after dispose.
+   * Optional EXTENSION seam — the host EngineAdapter interface is unchanged.
+   */
+  captureReliefShadeFrame(): CanvasImageSource | null
 } {
   const engineId: EngineId = 'efx-watercolor'
   const strokes: StudioStroke<AquarelleStrokePayload>[] = []
@@ -665,6 +684,19 @@ export function createAquarelleEngineAdapter(
       if (disposed || !engine) return
       engine.depositDecalRelief(raster, width, height, depth, opacity)
     },
+    // Phase 67 UAT (normal-detail mix): the GPU decal normal-detail deposit —
+    // guarded like depositDecalRelief. Extension seam: the host EngineAdapter
+    // interface is unchanged.
+    depositDecalNormal(
+      raster: Uint8ClampedArray,
+      width: number,
+      height: number,
+      depth: number,
+      opacity: number,
+    ): void {
+      if (disposed || !engine) return
+      engine.depositDecalNormal(raster, width, height, depth, opacity)
+    },
     // 64-24 (D-24): clock-only advance for the wetness acceptance. The guard
     // is the direction law — the virtual clock never moves backwards — and a
     // disposed adapter's clock never drifts. No tick, no render: the fluid
@@ -848,6 +880,18 @@ export function createAquarelleEngineAdapter(
       if (disposed || !engine) return null
       try {
         return engine.exportCanvas('coverage') as CanvasImageSource
+      } catch {
+        return null
+      }
+    },
+    // Phase 67 (PROJ-13, D-19): the encoded relief shade/glint raster (mode 5)
+    // in the same adapter slot as captureFrame — the photo compositor shades
+    // the decal stamp with it, because the display's emboss fold is inert on
+    // the blank sheet the decal is composited under.
+    captureReliefShadeFrame(): CanvasImageSource | null {
+      if (disposed || !engine) return null
+      try {
+        return engine.exportCanvas('reliefShade') as CanvasImageSource
       } catch {
         return null
       }

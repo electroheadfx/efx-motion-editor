@@ -74,3 +74,11 @@ export {
   SCATTERING_MAX,
   SCATTER_EPSILON,
 } from './scattering'
+// 67-UAT-2: the decal relief constants — the app's pre-paint ghost preview
+// mirrors the emboss arithmetic and reads the SAME normal/shade gains.
+export {
+  DECAL_NORMAL_GAIN,
+  DECAL_SHADE_GAIN,
+  DECAL_RELIEF_TOOTH_WEIGHT,
+  DECAL_RELIEF_PAPER_HEIGHT_MID,
+} from './decalRelief'

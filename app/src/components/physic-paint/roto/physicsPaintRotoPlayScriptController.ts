@@ -54,7 +54,7 @@ import { applyAquarelleSheetRigidWiggle, createAquarelleDeformPoser, drawAquarel
 import { physicPaintStore } from '../../../stores/physicPaintStore';
 import { imageStore } from '../../../stores/imageStore';
 import { createAquarellePhotoCompositor } from './physicsPaintPhotoPlacementBake';
-import { createDecalReliefDepositSeam } from './physicsPaintDecalReliefBake';
+import { createDecalOcclusionImageLoader, createDecalReliefDepositSeam } from './physicsPaintDecalReliefBake';
 import { sliceRailKeyScripts, type RailKeyScriptResult } from './physicsPaintRotoRailKeyScripts';
 import {
   buildKeyRailStandardLoopClip,
@@ -2725,6 +2725,8 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
           const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
           return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
         },
+        // 67-UAT-2 (micro-shadows): the manifest AO map, memoized per URL.
+        resolveOcclusionImage: createDecalOcclusionImageLoader(imageStore.decalSets.value),
       }),
       depositPhotoRelief: createDecalReliefDepositSeam(adapter, size, imageStore.decalSets.value),
       // 261018 progressive Play: emit `count` frames with stroke growth across
@@ -4343,6 +4345,8 @@ export async function bakeAquarelleEventsToFrame(input: {
         const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
         return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
       },
+      // 67-UAT-2 (micro-shadows): the manifest AO map, memoized per URL.
+      resolveOcclusionImage: createDecalOcclusionImageLoader(imageStore.decalSets.value),
     }),
     depositPhotoRelief: createDecalReliefDepositSeam(adapter, input.size, imageStore.decalSets.value),
     // 261019: Apply is Play's end frame. The single-frame timed bake replays

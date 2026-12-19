@@ -189,13 +189,13 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
       expectContains(source, 'const float EMBOSS_GAIN = 2.3;')
       expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
       expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
-      expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));')
+      expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));')
       // The five shipped relief taps, unchanged.
       expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps').toBe(5)
-      // The shipped two normalize calls (the central-difference normal and
-      // the reconstructed light vector).
+      // The shipped normalize calls: the central-difference normal, the
+      // 67-UAT-2 gained shade normal (nShade) and the reconstructed light.
       const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
-      expect((block.match(/normalize\(/g) ?? []).length, 'the shipped two normalizes').toBe(2)
+      expect((block.match(/normalize\(/g) ?? []).length, 'the three normalizes').toBe(3)
       expectSharedSink(source)
     }
   })
@@ -479,16 +479,18 @@ describe('the surface variants come from one generator (261206-gjh)', () => {
 
 describe('the surface display programs declare the marker uniforms (261206-gjh)', () => {
   const SHIPPED_SAMPLERS = [
-    'uCover', 'uFixedA', 'uFixedB', 'uInkA', 'uInkB',
+    'uCover', 'uDecalNormal', 'uFixedA', 'uFixedB', 'uInkA', 'uInkB',
     'uPaper', 'uRef', 'uRelief', 'uUnderlay', 'uWet',
   ]
 
   it('declares the shipped ten samplers plus uMarker (unit 14)', () => {
     expect(samplerNames(surfaceFS())).toEqual([...SHIPPED_SAMPLERS, 'uMarker'].sort())
     // The layer variant adds its four shipped layer samplers, uMarker and the
-    // law-channel read uLayerLaw (unit 15).
+    // law-channel read uLayerLaw (unit 15) — and omits the decal normal
+    // sampler (67-UAT-2): the program sits exactly on the 16-unit GPU budget,
+    // and a live layer never carries a decal normal (deposits are bake-only).
     expect(samplerNames(surfaceLayerFS())).toEqual([
-      ...SHIPPED_SAMPLERS,
+      ...SHIPPED_SAMPLERS.filter((name) => name !== 'uDecalNormal'),
       'uLayerA', 'uLayerB', 'uLayerCover', 'uLayerLaw', 'uLayerRelief',
       'uMarker',
     ].sort())
@@ -508,9 +510,14 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
     expect(uniformNames(surfaceFS())).toEqual(
       [...uniformNames(displayFS), 'uMarker', 'uSolidGain', ...CALIBRATION_UNIFORMS].sort(),
     )
-    // The layer arm adds uSolidLive and the law sampler too.
+    // The layer arm adds uSolidLive and the law sampler too — minus the decal
+    // normal sampler (67-UAT-2: the surface+layer variant omits uDecalNormal
+    // to stay inside the 16-texture-unit GPU budget).
     expect(uniformNames(surfaceLayerFS())).toEqual(
-      [...uniformNames(displayLayerFS), 'uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw', ...CALIBRATION_UNIFORMS].sort(),
+      [
+        ...uniformNames(displayLayerFS).filter((name) => name !== 'uDecalNormal'),
+        'uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw', ...CALIBRATION_UNIFORMS,
+      ].sort(),
     )
     // The corrective imports only the values the generated text still
     // interpolates — the custom-tooth band, the shade band and the softened

@@ -60,6 +60,8 @@ describe('no-brush contract: compositor module import allowlist (261217-s2u)', (
         '@efxlab/efx-watercolor/payload',
         '../view/PhysicsPaintReferenceTransform',
         './physicsPaintReferenceStamp',
+        // 67-UAT-2: the pure colour-grade math (Hue / Contrast / Exposure).
+        './physicsPaintReferenceColorGrade',
       ].sort(),
     );
     expect(source).toContain("import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload'");

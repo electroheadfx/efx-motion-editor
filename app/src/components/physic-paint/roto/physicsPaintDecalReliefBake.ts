@@ -6,14 +6,20 @@
 //  placement raster and the 67-05 adapter deposit seam to the bake:
 //    resolveDecalHeightUrl — the manifest decal set's Height path as
 //      an efxasset URL (null on a missing set or empty path).
+//    resolveDecalNormalUrl — 67-UAT: the same for the Normal map.
+//    resolveDecalAoUrl + createDecalOcclusionImageLoader — 67-UAT-2: the
+//      same for the AO map (the compositor's micro-shadow occlusion).
 //    loadDecalHeightBitmap — fetch + createImageBitmap(premultiply),
 //      fail-soft to null on any failure, never rejects.
 //    createDecalReliefDepositor — per placement: depth > 0, Height
 //      image, document-resolution raster, then
-//      deposit(raster, width, height, reliefDepth, opacity).
+//      deposit(raster, width, height, reliefDepth, opacity); 67-UAT:
+//      the Normal map rides the same mapping, re-oriented into the
+//      document frame, then depositNormal(...).
 //    createDecalReliefDepositSeam — composes the memoized 67-04
 //      loader with the depositor and forwards to the adapter's
-//      optional depositDecalRelief extension seam (67-05).
+//      optional depositDecalRelief / depositDecalNormal extension
+//      seams (67-05, 67-UAT).
 // ============================================================
 
 import type { EngineAdapter } from '@efxlab/efx-paint-host';
@@ -24,6 +30,7 @@ import {
   createDecalHeightImageLoader,
   decalReliefDepthActive,
   rasterizeDecalReliefPlacement,
+  reorientDecalNormalRaster,
 } from './physicsPaintDecalRelief';
 import type { ReferenceStampSource } from './physicsPaintReferenceStamp';
 
@@ -40,6 +47,49 @@ export function resolveDecalHeightUrl(
   const path = set?.maps.height.path;
   if (typeof path !== 'string' || path.length === 0) return null;
   return assetUrl(path);
+}
+
+/**
+ * 67-UAT (normal-detail mix): resolve a placement sourceRef to its manifest
+ * Normal map asset URL. Same contract as resolveDecalHeightUrl — the path
+ * comes ONLY from the persisted decal set.
+ */
+export function resolveDecalNormalUrl(
+  decalSets: readonly MceDecalSet[],
+  sourceRef: string,
+): string | null {
+  const set = decalSets.find((candidate) => candidate.id === sourceRef);
+  const path = set?.maps.normal.path;
+  if (typeof path !== 'string' || path.length === 0) return null;
+  return assetUrl(path);
+}
+
+/**
+ * 67-UAT-2 (micro-shadows): resolve a placement sourceRef to its manifest AO
+ * map asset URL. Same contract as resolveDecalHeightUrl — the path comes ONLY
+ * from the persisted decal set.
+ */
+export function resolveDecalAoUrl(
+  decalSets: readonly MceDecalSet[],
+  sourceRef: string,
+): string | null {
+  const set = decalSets.find((candidate) => candidate.id === sourceRef);
+  const path = set?.maps.ao.path;
+  if (typeof path !== 'string' || path.length === 0) return null;
+  return assetUrl(path);
+}
+
+/**
+ * 67-UAT-2: the memoized AO map loader the photo compositor consumes — one
+ * decode per URL, null on a missing set/path or any load failure.
+ */
+export function createDecalOcclusionImageLoader(
+  decalSets: readonly MceDecalSet[],
+): (sourceRef: string) => Promise<ReferenceStampSource | null> {
+  return createDecalHeightImageLoader({
+    resolveHeightUrl: (sourceRef) => resolveDecalAoUrl(decalSets, sourceRef),
+    loadImage: loadDecalHeightBitmap,
+  });
 }
 
 function isPositiveFinite(value: number): boolean {
@@ -87,6 +137,16 @@ export interface DecalReliefDepositorDeps {
     depth: number,
     opacity: number,
   ) => void;
+  /** 67-UAT: resolve one placement sourceRef to its decoded Normal image. */
+  readonly resolveNormalImage?: (sourceRef: string) => Promise<ReferenceStampSource | null>;
+  /** 67-UAT: forward one placement's document-frame normal-detail raster. */
+  readonly depositNormal?: (
+    raster: Uint8ClampedArray,
+    width: number,
+    height: number,
+    depth: number,
+    opacity: number,
+  ) => void;
   /** Document width the raster is sampled at. */
   readonly width: number;
   /** Document height the raster is sampled at. */
@@ -99,12 +159,19 @@ export interface DecalReliefDepositorDeps {
  * the Height image (null -> skip, the no-height-map field-unchanged law);
  * rasterize at document resolution through 67-04 (null -> skip); then
  * deposit(raster, width, height, placement.reliefDepth, placement.opacity).
+ * 67-UAT (normal-detail mix): when the deps carry a Normal loader and a
+ * depositNormal sink, the same placement's Normal map is rasterized through
+ * the same 67-04 mapping, re-oriented into the document frame
+ * (reorientDecalNormalRaster) and deposited after the Height — a missing
+ * Normal image skips only the detail (the Height deposit stands).
  * A throw from deposit propagates (fail-loud engine error).
  */
 export function createDecalReliefDepositor(
   deps: DecalReliefDepositorDeps,
 ): (placements: readonly AquarellePhotoEvent[]) => Promise<void> {
   const { resolveHeightImage, deposit, width, height } = deps;
+  const resolveNormalImage = deps.resolveNormalImage;
+  const depositNormal = deps.depositNormal;
   return async (placements: readonly AquarellePhotoEvent[]): Promise<void> => {
     for (const placement of placements) {
       if (!decalReliefDepthActive(placement)) continue;
@@ -113,6 +180,22 @@ export function createDecalReliefDepositor(
       const raster = rasterizeDecalReliefPlacement(placement, image, width, height);
       if (raster === null) continue;
       deposit(raster, width, height, placement.reliefDepth, placement.opacity);
+      if (resolveNormalImage && depositNormal) {
+        const normalImage = await resolveNormalImage(placement.sourceRef);
+        if (normalImage === null) continue;
+        const normalRaster = rasterizeDecalReliefPlacement(placement, normalImage, width, height);
+        if (normalRaster === null) continue;
+        const oriented = reorientDecalNormalRaster(
+          normalRaster,
+          width,
+          height,
+          placement.transform.rotation,
+          placement.transform.scaleX,
+          placement.transform.scaleY,
+        );
+        if (oriented === null) continue;
+        depositNormal(oriented, width, height, placement.reliefDepth, placement.opacity);
+      }
     }
   };
 }
@@ -120,8 +203,10 @@ export function createDecalReliefDepositor(
 /**
  * Compose the production decal relief deposit seam: manifest Height URL ->
  * memoized bitmap loader (one decode per URL per seam) -> 67-04 raster ->
- * adapter.depositDecalRelief (67-05 optional extension seam). A missing
- * adapter seam is a no-op, never a throw (T-67-17).
+ * adapter.depositDecalRelief (67-05 optional extension seam). 67-UAT: the
+ * manifest Normal URL rides the same loader pattern and deposit path
+ * (adapter.depositDecalNormal). Missing adapter seams are no-ops, never
+ * throws (T-67-17).
  */
 export function createDecalReliefDepositSeam(
   adapter: EngineAdapter<AquarelleStrokePayload>,
@@ -136,13 +221,34 @@ export function createDecalReliefDepositSeam(
       depth: number,
       opacity: number,
     ) => void;
+    depositDecalNormal?: (
+      raster: Uint8ClampedArray,
+      width: number,
+      height: number,
+      depth: number,
+      opacity: number,
+    ) => void;
   };
   const loader = createDecalHeightImageLoader({
     resolveHeightUrl: (sourceRef) => resolveDecalHeightUrl(decalSets, sourceRef),
     loadImage: loadDecalHeightBitmap,
   });
+  const normalLoader = createDecalHeightImageLoader({
+    resolveHeightUrl: (sourceRef) => resolveDecalNormalUrl(decalSets, sourceRef),
+    loadImage: loadDecalHeightBitmap,
+  });
   return createDecalReliefDepositor({
     resolveHeightImage: loader,
+    // 67-UAT: the Normal map is only fetched and rasterized when the adapter
+    // can deposit it — an adapter without the seam keeps the Height-only path.
+    ...(seam.depositDecalNormal
+      ? {
+          resolveNormalImage: normalLoader,
+          depositNormal: (raster: Uint8ClampedArray, width: number, height: number, depth: number, opacity: number) => {
+            seam.depositDecalNormal?.(raster, width, height, depth, opacity);
+          },
+        }
+      : {}),
     deposit: (raster, width, height, depth, opacity) => {
       seam.depositDecalRelief?.(raster, width, height, depth, opacity);
     },

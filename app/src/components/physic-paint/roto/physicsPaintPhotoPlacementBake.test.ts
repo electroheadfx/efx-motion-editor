@@ -26,6 +26,7 @@ import {
   combinePhotoByCoveragePixels,
   combinePhotoUnderSheetPixels,
   createAquarellePhotoCompositor,
+  shadeStampBytes,
 } from './physicsPaintPhotoPlacementBake';
 
 interface FakeOp {
@@ -204,6 +205,115 @@ describe('combinePhotoUnderSheetPixels', () => {
     expect(() => combinePhotoUnderSheetPixels(new Uint8Array(12), stamp, 2, 2)).toThrow(RangeError);
     expect(() => combinePhotoUnderSheetPixels(sheet, new Uint8Array(12), 2, 2)).toThrow(RangeError);
   });
+
+  it('folds the relief shade in linear light (Phase 67, D-19 · 67-UAT): white sheet + shade 0.5 lands on the lit factor', () => {
+    const sheet = new Uint8Array(4).fill(255);
+    const stamp = new Uint8Array([200, 100, 50, 255]);
+    // R = round(128 + (shade - 1) * 128) → 64 = shade 0.5; G = 0 (no glint).
+    // Null presence is all-masked: factor = 0.5 * DECAL_STAMP_LIGHT (1.5) =
+    // 0.75, then the 67-UAT-2 linear saturation curve (1.06).
+    const shade = new Uint8Array([64, 0, 0, 255]);
+    const out = combinePhotoUnderSheetPixels(sheet, stamp, 1, 1, 'normal', null, shade);
+    expect(Array.from(out)).toEqual([179, 85, 34, 255]);
+  });
+
+  it('keeps the neutral relief shade byte (128, 0) identical to the unshaded combine where the presence mask is 0', () => {
+    const sheet = new Uint8Array([200, 100, 50, 255]);
+    const stamp = new Uint8Array([0, 0, 255, 255]);
+    const neutral = new Uint8Array([128, 0, 0, 255]);
+    const empty = new Uint8Array(4); // mask 0 — the white matte is never lit
+    expect(Array.from(combinePhotoUnderSheetPixels(sheet, stamp, 1, 1, 'normal', empty, neutral))).toEqual(
+      Array.from(combinePhotoUnderSheetPixels(sheet, stamp, 1, 1)),
+    );
+  });
+
+  it('adds the crest glint additively and clamps at 255', () => {
+    const sheet = new Uint8Array(4).fill(255);
+    const stamp = new Uint8Array([200, 100, 50, 255]);
+    const shade = new Uint8Array([128, 80, 0, 255]); // shade 1 + glint 80 (light level 1.5 → [243, 119, 49])
+    const out = combinePhotoUnderSheetPixels(sheet, stamp, 1, 1, 'normal', null, shade);
+    expect(Array.from(out)).toEqual([255, 199, 129, 255]);
+  });
+
+  it('folds the AO occlusion raster through the shade fold and guards its length', () => {
+    const sheet = new Uint8Array(4).fill(255);
+    const stamp = new Uint8Array([200, 100, 50, 255]);
+    const neutral = new Uint8Array([128, 0, 0, 255]);
+    const ao = new Uint8Array([128, 128, 128, 255]);
+    expect(Array.from(combinePhotoUnderSheetPixels(sheet, stamp, 1, 1, 'normal', null, neutral, ao)))
+      .toEqual([102, 46, 15, 255]);
+    expect(() =>
+      combinePhotoUnderSheetPixels(sheet, stamp, 1, 1, 'normal', null, neutral, new Uint8Array(8)),
+    ).toThrow(RangeError);
+  });
+
+  it('throws RangeError on a relief shade length mismatch', () => {
+    const sheet = new Uint8Array(16);
+    const stamp = new Uint8Array(16);
+    expect(() =>
+      combinePhotoUnderSheetPixels(sheet, stamp, 2, 2, 'normal', null, new Uint8Array(12)),
+    ).toThrow(RangeError);
+  });
+});
+
+describe('shadeStampBytes (Phase 67 / PROJ-13, D-19 · 67-UAT linear-light lighting)', () => {
+  it('copies the stamp byte-for-byte where the presence mask is 0 (the white matte is never lit)', () => {
+    const stamp = new Uint8Array([200, 100, 50, 255, 10, 20, 30, 128]);
+    const shade = new Uint8Array([64, 0, 0, 255, 64, 0, 0, 255]);
+    const presence = new Uint8Array(8); // mask 0 everywhere
+    expect(Array.from(shadeStampBytes(stamp, shade, 2, 1, presence))).toEqual(Array.from(stamp));
+  });
+
+  it('multiplies the stamp in linear light: neutral shade rides the light level, dark/bright scale it', () => {
+    const stamp = new Uint8Array([200, 100, 50, 255]);
+    const neutral = new Uint8Array([128, 0, 0, 255]);
+    // Neutral shade (128) still applies the net light level (DECAL_STAMP_LIGHT 1.5).
+    expect(Array.from(shadeStampBytes(stamp, neutral, 1, 1))).toEqual([243, 119, 49, 255]);
+    const dark = new Uint8Array([64, 0, 0, 255]); // shade 0.5 → factor 0.75
+    expect(Array.from(shadeStampBytes(stamp, dark, 1, 1))).toEqual([179, 85, 34, 255]);
+    const bright = new Uint8Array([192, 0, 0, 255]); // shade 1.5 → factor 2.25
+    expect(Array.from(shadeStampBytes(stamp, bright, 1, 1))).toEqual([255, 143, 61, 255]);
+    // The crest glint adds on top as a byte after the sRGB encode.
+    const glint = new Uint8Array([64, 20, 0, 255]);
+    expect(Array.from(shadeStampBytes(stamp, glint, 1, 1))).toEqual([199, 105, 54, 255]);
+  });
+
+  it('scales the light level by the presence mask and keeps the stamp alpha', () => {
+    const stamp = new Uint8Array([200, 100, 50, 77]);
+    const neutral = new Uint8Array([128, 0, 0, 255]);
+    const half = new Uint8Array([128, 128, 128, 128]); // mask 128/255
+    expect(Array.from(shadeStampBytes(stamp, neutral, 1, 1, half))).toEqual([225, 109, 45, 77]);
+  });
+
+  it('multiplies the AO map in linear light, mask-gated (67-UAT-2 micro-shadows)', () => {
+    const stamp = new Uint8Array([200, 100, 50, 255]);
+    const neutral = new Uint8Array([128, 0, 0, 255]);
+    // AO byte 128 → sRGB-decoded 0.502^2.4... raised to DECAL_STAMP_AO 1.25.
+    const ao = new Uint8Array([128, 128, 128, 255]);
+    expect(Array.from(shadeStampBytes(stamp, neutral, 1, 1, null, ao))).toEqual([102, 46, 15, 255]);
+    // AO 255 (white = no occlusion) leaves the neutral fold unchanged.
+    const white = new Uint8Array([255, 255, 255, 255]);
+    expect(Array.from(shadeStampBytes(stamp, neutral, 1, 1, null, white))).toEqual(
+      Array.from(shadeStampBytes(stamp, neutral, 1, 1)),
+    );
+    // A mask-0 texel copies the stamp byte-for-byte even with a dark occlusion raster.
+    const darkAo = new Uint8Array([0, 0, 0, 255]);
+    const empty = new Uint8Array(4);
+    expect(Array.from(shadeStampBytes(stamp, neutral, 1, 1, empty, darkAo))).toEqual(Array.from(stamp));
+    // Occlusion length mismatch throws.
+    expect(() => shadeStampBytes(stamp, neutral, 1, 1, null, new Uint8Array(8))).toThrow(RangeError);
+  });
+
+  it('throws RangeError on non-positive dims or a length mismatch (presence included)', () => {
+    const stamp = new Uint8Array([200, 100, 50, 77]);
+    const shade = new Uint8Array([64, 0, 0, 255]);
+    expect(shadeStampBytes(stamp, shade, 1, 1)[3]).toBe(77);
+    expect(() => shadeStampBytes(stamp, shade, 0, 1)).toThrow(RangeError);
+    expect(() => shadeStampBytes(stamp, shade, 2, 1)).toThrow(RangeError);
+    expect(() => shadeStampBytes(stamp, new Uint8Array(4), 1, 1)).not.toThrow();
+    expect(() => shadeStampBytes(stamp, new Uint8Array(8), 1, 1)).toThrow(RangeError);
+    expect(() => shadeStampBytes(stamp, shade, 1, 1, new Uint8Array(8))).toThrow(RangeError);
+  });
 });
 
 describe('createAquarellePhotoCompositor', () => {
@@ -317,6 +427,71 @@ describe('createAquarellePhotoCompositor', () => {
     expect(Array.from(main!.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(second));
   });
 
+  it('hands each placement AO map into the stamp fold (67-UAT-2 micro-shadows)', async () => {
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const placement = makePlacement({ opacity: 1, projectWidth: 200 });
+    const shadeCanvas = new FakeCanvas();
+    shadeCanvas.width = 100;
+    shadeCanvas.height = 50;
+    shadeCanvas.__ctx.getImageData(0, 0, 100, 50); // seed the deterministic readback
+
+    const run = async (withAo: boolean) => {
+      stubDocument({ whiteFirst: true });
+      const resolved: string[] = [];
+      const compositor = createAquarellePhotoCompositor(withAo
+        ? {
+            resolveImage: () => sourceImage,
+            resolveOcclusionImage: async (sourceRef: string) => {
+              resolved.push(sourceRef);
+              return { width: 40, height: 30 };
+            },
+          }
+        : { resolveImage: () => sourceImage });
+      await compositor(
+        frame, [placement], 0, 100, 50, null, shadeCanvas as unknown as CanvasImageSource,
+      );
+      return {
+        resolved,
+        canvases: created.length,
+        data: created[0]!.__ctx.putImageDataCalls[0]!.data as Uint8ClampedArray,
+      };
+    };
+
+    const plain = await run(false);
+    const aoRun = await run(true);
+    expect(plain.resolved).toEqual([]);
+    expect(aoRun.resolved).toEqual(['ref-a']);
+    // AO adds the AO stamp target + its prefilter canvas; the diffuse
+    // prefilter canvas is memoized by source object across the two runs.
+    expect(plain.canvases).toBe(3);
+    expect(aoRun.canvases).toBe(4);
+    // The AO multiply lands in the emitted pixels.
+    expect(Array.from(aoRun.data)).not.toEqual(Array.from(plain.data));
+  });
+
+  it('applies the placement colour grade to the diffuse stamp (67-UAT-2)', async () => {
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const run = async (placement: AquarellePhotoEvent) => {
+      stubDocument({ whiteFirst: true });
+      const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+      await compositor(frame, [placement], 0, 100, 50);
+      return created[0]!.__ctx.putImageDataCalls[0]!.data as Uint8ClampedArray;
+    };
+    const neutral = await run(makePlacement({ opacity: 1, projectWidth: 200 }));
+    const hueOnly = await run(makePlacement({ opacity: 1, projectWidth: 200, hue: 120 }));
+    const exposureOnly = await run(makePlacement({ opacity: 1, projectWidth: 200, exposure: 1 }));
+    const contrastOnly = await run(makePlacement({ opacity: 1, projectWidth: 200, contrast: 0.6 }));
+    // Each grade axis lands in the emitted pixels.
+    expect(Array.from(hueOnly)).not.toEqual(Array.from(neutral));
+    expect(Array.from(exposureOnly)).not.toEqual(Array.from(neutral));
+    expect(Array.from(contrastOnly)).not.toEqual(Array.from(neutral));
+    // A neutral grade (absent fields = 0) stays the ungraded baseline.
+    const neutralAgain = await run(makePlacement({ opacity: 1, projectWidth: 200 }));
+    expect(Array.from(neutralAgain)).toEqual(Array.from(neutral));
+  });
+
   it('returns the input frame when resolveImage throws or canvas creation / getImageData throws', async () => {
     const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
 
@@ -422,6 +597,52 @@ describe('createAquarellePhotoCompositor', () => {
     for (let i = 0; i < 16; i += 1) {
       expect(Math.abs(data[i]! - stamp[i]!)).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('folds the relief shade raster handed by the bake onto the decal stamp (Phase 67, D-19)', async () => {
+    stubDocument({ whiteFirst: true });
+    sourceImage = { width: 40, height: 30 };
+    const frame = { width: 100, height: 50 } as unknown as CanvasImageSource;
+    const coverage = new FakeCanvas();
+    coverage.width = 100;
+    coverage.height = 50;
+    const coverBytes = new Uint8ClampedArray(100 * 50 * 4); // cover 0 → the photo shows
+    coverage.__ctx.readback = coverBytes;
+    const reliefShade = new FakeCanvas();
+    reliefShade.width = 100;
+    reliefShade.height = 50;
+    const shadeBytes = new Uint8ClampedArray(100 * 50 * 4);
+    for (let i = 0; i < shadeBytes.length; i += 4) {
+      shadeBytes[i] = 64; // R = shade 0.5
+      shadeBytes[i + 1] = 0;
+      shadeBytes[i + 3] = 255;
+    }
+    reliefShade.__ctx.readback = shadeBytes;
+    const compositor = createAquarellePhotoCompositor({ resolveImage: () => sourceImage });
+    const result = await compositor(
+      frame,
+      [makePlacement({ opacity: 1 })],
+      0,
+      100,
+      50,
+      coverage as unknown as CanvasImageSource,
+      reliefShade as unknown as CanvasImageSource,
+    );
+    expect(result).not.toBe(frame);
+    const main = created[0]!;
+    const data = Array.from(main.__ctx.putImageDataCalls[0]!.data);
+    const stampPx = patternBytes(100 * 50 * 4);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const stampT = composeStampPixels(white, stampPx, 100, 50, 1);
+    // 67-UAT: the normal path now hands the stamp presence mask to the fold
+    // (the light level lands on decal texels only).
+    const presence = presenceFrom(stampPx, 1);
+    const expected = Array.from(
+      combinePhotoByCoveragePixels(white, stampT, coverBytes, 100, 50, 'normal', presence, shadeBytes),
+    );
+    expect(data).toEqual(expected);
+    // The shade actually changed the output — an unshaded combine differs.
+    expect(data).not.toEqual(Array.from(combinePhotoByCoveragePixels(white, stampT, coverBytes, 100, 50)));
   });
 
   it('takes the unchanged single-stamp path when every resolved placement is normal', async () => {
@@ -584,6 +805,46 @@ describe('combinePhotoByCoveragePixels (the engine dab law over the photo)', () 
     expect(() => combinePhotoByCoveragePixels(new Uint8Array(12), new Uint8Array(16), cover, 2, 2)).toThrow(RangeError);
     expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(12), cover, 2, 2)).toThrow(RangeError);
     expect(() => combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), new Uint8Array(12), 2, 2)).toThrow(RangeError);
+  });
+
+  it('shades the stamp before the coverage combine (Phase 67, D-19 · 67-UAT linear light): cover 0 + shade 0.5 emits the lit stamp', () => {
+    const sheet = new Uint8Array(4).fill(255);
+    const stamp = new Uint8Array([200, 100, 50, 255]);
+    const cover = new Uint8Array([0, 0, 0, 255]);
+    const shade = new Uint8Array([64, 0, 0, 255]);
+    const out = combinePhotoByCoveragePixels(sheet, stamp, cover, 1, 1, 'normal', null, shade);
+    // The linear-LUT round trip lands within one byte of the shaded stamp.
+    const expected = [179, 85, 34];
+    for (let k = 0; k < 3; k += 1) {
+      expect(Math.abs(out[k]! - expected[k]!)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('keeps the neutral relief shade byte (128, 0) identical to the unshaded combine where the presence mask is 0', () => {
+    const sheet = new Uint8Array([200, 100, 50, 255]);
+    const stamp = new Uint8Array([0, 0, 255, 255]);
+    const cover = new Uint8Array([0, 0, 0, 255]);
+    const neutral = new Uint8Array([128, 0, 0, 255]);
+    const empty = new Uint8Array(4); // mask 0 — the white matte is never lit
+    expect(
+      Array.from(combinePhotoByCoveragePixels(sheet, stamp, cover, 1, 1, 'normal', empty, neutral)),
+    ).toEqual(Array.from(combinePhotoByCoveragePixels(sheet, stamp, cover, 1, 1)));
+  });
+
+  it('guards the occlusion raster length', () => {
+    const cover = new Uint8Array(16);
+    expect(() =>
+      combinePhotoByCoveragePixels(
+        new Uint8Array(16), new Uint8Array(16), cover, 2, 2, 'normal', null, null, new Uint8Array(12),
+      ),
+    ).toThrow(RangeError);
+  });
+
+  it('throws RangeError on a relief shade length mismatch', () => {
+    const cover = new Uint8Array(16);
+    expect(() =>
+      combinePhotoByCoveragePixels(new Uint8Array(16), new Uint8Array(16), cover, 2, 2, 'normal', null, new Uint8Array(12)),
+    ).toThrow(RangeError);
   });
 });
 
@@ -852,6 +1113,8 @@ describe('physicsPaintPhotoPlacementBake module imports', () => {
         '@efxlab/efx-watercolor/payload',
         '../view/PhysicsPaintReferenceTransform',
         './physicsPaintReferenceStamp',
+        // 67-UAT-2: the pure colour-grade math (Hue / Contrast / Exposure).
+        './physicsPaintReferenceColorGrade',
       ].sort(),
     );
     expect(source).toContain("import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload'");

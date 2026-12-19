@@ -200,7 +200,13 @@ export interface AquarelleBakeOptions {
    * photo placement is the BASE under the sheet and a dab replaces it by
    * coverage — the engine's own dab law, t' = t_sheet x t_photo^(1 - cover) —
    * instead of the pigment-alpha combine that fused the photo into every dab
-   * (2026-12-18 UAT). Absent → the frame is encoded unchanged. A throw fails
+   * (2026-12-18 UAT). Phase 67 (PROJ-13, D-19): the 7th argument is the
+   * encoded relief shade/glint raster captured in the same adapter slot
+   * (adapter's optional `captureReliefShadeFrame`, only when photo placements
+   * are active on the frame; null otherwise or when a `poseFrame` deformed
+   * the frame) — the compositor folds it onto the decal stamp, because the
+   * display's emboss shade is inert on the blank sheet under which the decal
+   * is composited. Absent → the frame is encoded unchanged. A throw fails
    * the produce turn (never encodes the pre-photo frame).
    */
   compositePhotoPlacements?: (
@@ -210,6 +216,7 @@ export interface AquarelleBakeOptions {
     width: number,
     height: number,
     coverage: CanvasImageSource | null,
+    reliefShade: CanvasImageSource | null,
   ) => CanvasImageSource | Promise<CanvasImageSource>
   /**
    * Phase 67 / PROJ-13 (D-04, D-05, D-08, D-26): deposits each photo
@@ -376,10 +383,20 @@ function readSize(frame: CanvasImageSource): { width: number; height: number } {
  * (`captureCoverageFrame`, optional). The photo-placement compositor needs
  * the pair: the photo is the BASE under the sheet and a dab replaces it by
  * coverage. A throwing seam degrades to null (the compositor falls back).
+ *
+ * Phase 67 (PROJ-13, D-19): when `captureReliefShade` is set, the encoded
+ * relief shade/glint raster (`captureReliefShadeFrame`, optional extension
+ * seam) is captured in the same slot too — the display's emboss fold only
+ * shades pigment chroma (inert on a blank sheet), so the photo compositor
+ * shades the decal stamp with it. A throwing seam degrades to null.
  */
-function captureFrameWithCoverage(adapter: EngineAdapter<AquarelleStrokePayload>): {
+function captureFrameWithCoverage(
+  adapter: EngineAdapter<AquarelleStrokePayload>,
+  captureReliefShade = false,
+): {
   frame: CanvasImageSource
   coverage: CanvasImageSource | null
+  reliefShade: CanvasImageSource | null
 } {
   const frame = adapter.captureFrame()
   let coverage: CanvasImageSource | null = null
@@ -388,7 +405,18 @@ function captureFrameWithCoverage(adapter: EngineAdapter<AquarelleStrokePayload>
   } catch {
     coverage = null
   }
-  return { frame, coverage }
+  let reliefShade: CanvasImageSource | null = null
+  if (captureReliefShade) {
+    try {
+      const seam = adapter as EngineAdapter<AquarelleStrokePayload> & {
+        captureReliefShadeFrame?: () => CanvasImageSource | null
+      }
+      reliefShade = seam.captureReliefShadeFrame?.() ?? null
+    } catch {
+      reliefShade = null
+    }
+  }
+  return { frame, coverage, reliefShade }
 }
 
 /**
@@ -1101,7 +1129,10 @@ export function createAquarelleBake(
           if (options.depositPhotoRelief && addedPhotos.length > 0) {
             await options.depositPhotoRelief(addedPhotos, frameIndex)
           }
-          return captureFrameWithCoverage(adapter)
+          // Phase 67 (PROJ-13): the shade raster is needed whenever photo
+          // placements are active on the frame — the relief field persists
+          // across OFF frames, so an earlier frame's deposit still shades.
+          return captureFrameWithCoverage(adapter, (activePhotosByFrame[frameIndex]?.length ?? 0) > 0)
         }
 
         // 261030-v1t ON: ONE from-scratch replay salted with this output frame.
@@ -1124,7 +1155,7 @@ export function createAquarelleBake(
         if (options.depositPhotoRelief && depositedPhotos.length > 0) {
           await options.depositPhotoRelief(depositedPhotos, frameIndex)
         }
-        return captureFrameWithCoverage(adapter)
+        return captureFrameWithCoverage(adapter, depositedPhotos.length > 0)
       })
 
       const myBarrier = commitBarrier
@@ -1137,18 +1168,25 @@ export function createAquarelleBake(
         mode: 'flush-survives-navigation',
         produce: async () => {
           try {
-            const { frame: captured, coverage: capturedCoverage } = await framePromise
+            const {
+              frame: captured,
+              coverage: capturedCoverage,
+              reliefShade: capturedReliefShade,
+            } = await framePromise
             const frame = options.poseFrame ? options.poseFrame(captured, frameIndex) : captured
             // A posed (deformed) frame no longer matches the unposed cover
             // raster — the compositor falls back to its pigment-alpha law.
             const coverage = frame === captured ? capturedCoverage : null
+            // Phase 67 (PROJ-13, D-19): the relief shade belongs to the
+            // unposed capture for the same reason as the coverage raster.
+            const reliefShade = frame === captured ? capturedReliefShade : null
             const fallback = readSize(frame)
             const width = options.width ?? fallback.width
             const height = options.height ?? fallback.height
             const activePhotos = activePhotosByFrame[frameIndex] ?? []
             let output: CanvasImageSource = frame
             if (options.compositePhotoPlacements && activePhotos.length > 0) {
-              output = await options.compositePhotoPlacements(frame, activePhotos, frameIndex, width, height, coverage)
+              output = await options.compositePhotoPlacements(frame, activePhotos, frameIndex, width, height, coverage, reliefShade)
             }
             const encodeStartedAt = readNow()
             const bytes = await encodeWebp(output, width, height)
@@ -1335,7 +1373,7 @@ export function createAquarelleBake(
           if (options.depositPhotoRelief && reliefPlacements.length > 0) {
             await options.depositPhotoRelief(reliefPlacements, eventIndex)
           }
-          return captureFrameWithCoverage(adapter)
+          return captureFrameWithCoverage(adapter, placementsAtTurn.length > 0)
         })
 
         const myBarrier = commitBarrier
@@ -1349,13 +1387,13 @@ export function createAquarelleBake(
           mode: 'flush-survives-navigation',
           produce: async () => {
             try {
-              const { frame, coverage } = await framePromise
+              const { frame, coverage, reliefShade } = await framePromise
               const fallback = readSize(frame)
               const width = options.width ?? fallback.width
               const height = options.height ?? fallback.height
               let output: CanvasImageSource = frame
               if (options.compositePhotoPlacements && placementsAtTurn.length > 0) {
-                output = await options.compositePhotoPlacements(frame, placementsAtTurn, eventIndex, width, height, coverage)
+                output = await options.compositePhotoPlacements(frame, placementsAtTurn, eventIndex, width, height, coverage, reliefShade)
               }
               const encodeStartedAt = readNow()
               const bytes = await encodeWebp(output, width, height)

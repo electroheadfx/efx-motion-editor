@@ -593,3 +593,126 @@ describe('aquarelleBake decal relief deposits (Phase 67 / PROJ-13)', () => {
     expect(result.frames).toHaveLength(1)
   })
 })
+
+describe('aquarelleBake relief shade capture (Phase 67 / PROJ-13, D-19)', () => {
+  type ShadeSeam = { captureReliefShadeFrame?: () => CanvasImageSource | null }
+
+  it('captures the relief shade after the deposit and hands it to compositePhotoPlacements', async () => {
+    const { adapter } = makeFakeAdapter()
+    const order: string[] = []
+    const shadeCanvas = makeMockCanvas(8, 8).canvas
+    ;(adapter as unknown as ShadeSeam).captureReliefShadeFrame = () => {
+      order.push('shade')
+      return shadeCanvas as unknown as CanvasImageSource
+    }
+    const handles: unknown[] = []
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      depositPhotoRelief: () => {
+        order.push('deposit')
+      },
+      compositePhotoPlacements: (frame, _placements, _frameIndex, _width, _height, _coverage, reliefShade) => {
+        order.push('composite')
+        handles.push(reliefShade)
+        return frame
+      },
+    })
+    const result = await bake.bake([makePhoto(), makeStroke({ mutationId: 1, timestamp: 1000 })])
+    expect(result.ok).toBe(true)
+    expect(order).toEqual(['deposit', 'shade', 'composite'])
+    expect(handles).toEqual([shadeCanvas])
+  })
+
+  it('captures the shade on every OFF frame whose active placements keep the field shaded', async () => {
+    const { adapter } = makeFakeAdapter()
+    let shadeCaptures = 0
+    ;(adapter as unknown as ShadeSeam).captureReliefShadeFrame = () => {
+      shadeCaptures += 1
+      return makeMockCanvas(8, 8).canvas as unknown as CanvasImageSource
+    }
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+    })
+    const events: AquarellePayloadEvent[] = [
+      makePhoto({ photoId: 1, recordedOrder: 100 }),
+      makeStroke({ mutationId: 1, timestamp: 1000 }),
+      makeStroke({ mutationId: 2, timestamp: 7000 }),
+    ]
+    const result = await bake.bake(events)
+    expect(result.ok).toBe(true)
+    // OFF keeps the relief field across frames: the placement stays active on
+    // every frame, so every frame needs its shade raster.
+    expect(shadeCaptures).toBe(3)
+  })
+
+  it('skips the shade capture when no placement is active on any frame', async () => {
+    const { adapter } = makeFakeAdapter()
+    let shadeCaptures = 0
+    ;(adapter as unknown as ShadeSeam).captureReliefShadeFrame = () => {
+      shadeCaptures += 1
+      return null
+    }
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+    })
+    const result = await bake.bake([makeStroke()])
+    expect(result.ok).toBe(true)
+    expect(shadeCaptures).toBe(0)
+  })
+
+  it('hands null shade when the adapter exposes no seam, and degrades a throwing seam to null', async () => {
+    for (const mode of ['absent', 'throw'] as const) {
+      const { adapter } = makeFakeAdapter()
+      if (mode === 'throw') {
+        ;(adapter as unknown as ShadeSeam).captureReliefShadeFrame = () => {
+          throw new Error('shade boom')
+        }
+      }
+      const handles: unknown[] = []
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        frameCount: 1,
+        compositePhotoPlacements: (frame, _placements, _frameIndex, _width, _height, _coverage, reliefShade) => {
+          handles.push(reliefShade)
+          return frame
+        },
+      })
+      const result = await bake.bake([makePhoto(), makeStroke({ mutationId: 1, timestamp: 1000 })])
+      expect(result.ok, mode).toBe(true)
+      expect(handles, mode).toEqual([null])
+    }
+  })
+
+  it('drops the relief shade when poseFrame deforms the captured frame (same rule as coverage)', async () => {
+    const { adapter } = makeFakeAdapter()
+    ;(adapter as unknown as ShadeSeam).captureReliefShadeFrame = () =>
+      makeMockCanvas(8, 8).canvas as unknown as CanvasImageSource
+    const handled: Array<{ coverage: unknown; reliefShade: unknown }> = []
+    const posed = makeMockCanvas(8, 8).canvas
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      poseFrame: () => posed as unknown as CanvasImageSource,
+      compositePhotoPlacements: (frame, _placements, _frameIndex, _width, _height, coverage, reliefShade) => {
+        handled.push({ coverage, reliefShade })
+        return frame
+      },
+    })
+    const result = await bake.bake([makePhoto(), makeStroke({ mutationId: 1, timestamp: 1000 })])
+    expect(result.ok).toBe(true)
+    expect(handled).toEqual([{ coverage: null, reliefShade: null }])
+  })
+})

@@ -843,6 +843,16 @@ export class WatercolorEngine {
   private fixed!: Target;
   private wet!: DoubleTarget;
   private relief!: Target;                     // Phase 64: paint thickness, one channel, engine-only
+  /**
+   * Phase 67 UAT (normal-detail mix): the decal normal-detail target — RG16F
+   * on the document grid (LINEAR), RG = the document-frame decal normal xy
+   * already weighted by mask · opacity · depth. Lazily created on the first
+   * depositDecalNormal (a session without decals never allocates it) — NOT a
+   * docTargets() entry: clear()/resetSheet() wipe it explicitly and the
+   * document lifecycle (createDocument, restore, resizeDocument, applyWhole,
+   * destroy) nulls or copies it beside the relief field.
+   */
+  private decalNormal: Target | null = null;
   // SPIKE 001: the pigment layer's coverage, one channel. A ping-pong pair from
   // the start: 64-14 advects it with the ink and its undo needs both halves.
   private cover!: DoubleTarget;
@@ -1155,6 +1165,9 @@ export class WatercolorEngine {
     // Phase 67 (PROJ-13): the decal relief deposit, same rule — outside the
     // pinned literal (the literal count stays twenty-three).
     this.programs.decalRelief = this.g.program(S.decalReliefFS);
+    // Phase 67 UAT (normal-detail mix): the decal normal-detail deposit, same
+    // rule — outside the pinned literal (twenty-three stays).
+    this.programs.decalNormal = this.g.program(S.decalNormalFS);
     this.fitCanvas();
     this.createDocument(size ?? this.screenSize);
     this.attachInput();
@@ -1797,6 +1810,7 @@ export class WatercolorEngine {
     // 261125-kvl: the layer targets are about to be freed with everything else;
     // a surviving field would make ensureLayer() skip re-allocation.
     this.underlayBase = null;
+    this.decalNormal = null;
     this.forgetLayer();
     this.g.disposeTargets();
     this.allocateTargets();
@@ -1847,6 +1861,10 @@ export class WatercolorEngine {
     const ox = Math.round((w - ow) / 2), oy = Math.round((h - oh) / 2);
     const meta: StepMeta = { ...this.currentMeta(), whole: this.captureWhole(), paperOrigin: [...this.paperOrigin] };
     const old = { targets: this.docTargets(), ink: this.ink.read, fixed: this.fixed, wet: this.wet.read, relief: this.relief, cover: this.cover.read, lastTouch: this.lastTouch.read, marker: this.marker.read };
+    // Phase 67 UAT: the decal normal-detail target is document-sized and
+    // outside docTargets() — carried across the resize beside the relief field.
+    const oldDecalNormal = this.decalNormal;
+    this.decalNormal = null;
     // 261125-kvl: the old set (layer targets included) is disposed at the end
     // of this method; null the fields BEFORE anything can bind them again.
     // 261217-h8y: the converted base pair is document-sized and outside
@@ -1871,6 +1889,11 @@ export class WatercolorEngine {
     copy(old.cover, [this.cover.read, this.cover.write]);   // SPIKE 001: and its coverage
     copy(old.lastTouch, [this.lastTouch.read, this.lastTouch.write]);   // 64-24: and its last-touch memory
     copy(old.marker, [this.marker.read, this.marker.write]);   // Q2b: and its per-texel surface law
+    if (oldDecalNormal !== null) {
+      this.decalNormal = g.target(w, h, [HALF_FLOAT_RG], this.gl.LINEAR);
+      copy(oldDecalNormal, [this.decalNormal]);   // Phase 67 UAT: and its decal normal detail
+      g.disposeTarget(oldDecalNormal);
+    }
     invalidateCarry(this.touchCarry);   // both halves were just copied identically; a stale rect may not exist in the new geometry
     old.targets.forEach(t => g.disposeTarget(t));
 
@@ -1982,6 +2005,7 @@ export class WatercolorEngine {
     // 261125-kvl: same rule as resize — the old layer set is freed below.
     // 261217-h8y: the converted base pair follows the document size.
     this.releaseUnderlayBase();
+    this.releaseDecalNormal();
     this.forgetLayer();
     this.dw = whole.w; this.dh = whole.h;
     this.allocateTargets();
@@ -2110,6 +2134,7 @@ export class WatercolorEngine {
     // 261125-kvl: disposeTargets() frees every docTargets() entry, the layer
     // set included — null the fields first (never clear a freed target).
     this.underlayBase = null;
+    this.decalNormal = null;
     this.forgetLayer();
     this.g.disposeTargets();
     this.dw = w; this.dh = h;
@@ -2846,6 +2871,54 @@ export class WatercolorEngine {
   }
 
   /**
+   * Phase 67 UAT (normal-detail mix): over-deposit one decal placement's
+   * document-frame normal-detail raster into `this.decalNormal`. `raster` is
+   * the placement's normal map re-oriented into the document frame (canvas
+   * order RGBA8: RG = encoded tangent-space normal xy, A = the opacity mask
+   * byte); GL texture row 0 is the canvas bottom, so the raster is row-flipped
+   * into a fresh copy before upload. The RG16F target is created lazily on
+   * first use (cleared to 0 = no slope) and the draw blends SRC_ALPHA /
+   * ONE_MINUS_SRC_ALPHA with the shader's alpha = mask · opacity · depth, so
+   * out = xy·w + dst·(1 − w): a later placement replaces the detail it covers
+   * and leaves the rest. depth 0 (or non-finite / <= 0 depth or opacity) is
+   * the exact neutral (D-26), and a raster whose dimensions do not match the
+   * document is ignored.
+   */
+  depositDecalNormal(raster: Uint8ClampedArray, width: number, height: number, depth: number, opacity: number): void {
+    if (!Number.isFinite(depth) || depth <= 0) return;
+    if (!Number.isFinite(opacity) || opacity <= 0) return;
+    if (width !== this.dw || height !== this.dh || raster.length !== width * height * 4) return;
+    const { gl, g } = this;
+    const row = width * 4;
+    const flipped = new Uint8Array(raster.length);
+    for (let y = 0; y < height; y += 1) {
+      const src = (height - 1 - y) * row;
+      flipped.set(raster.subarray(src, src + row), y * row);
+    }
+    const tex = g.texture(width, height, RGBA8, flipped, gl.LINEAR);
+    if (this.decalNormal === null) this.decalNormal = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.LINEAR);
+    const p = this.programs.decalNormal;
+    p.bind();
+    gl.uniform1i(p.u.uNormal, g.bindTex(0, tex));
+    gl.uniform1f(p.u.uDepth, depth);
+    gl.uniform1f(p.u.uOpacity, Math.min(1, Math.max(0, opacity)));
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    g.draw(this.decalNormal);
+    gl.disable(gl.BLEND);
+    gl.deleteTexture(tex);
+  }
+
+  /** Phase 67 UAT: free the decal normal-detail target (document re-creation, destroy). */
+  private releaseDecalNormal(): void {
+    if (this.decalNormal !== null) {
+      this.g.disposeTarget(this.decalNormal);
+      this.decalNormal = null;
+    }
+  }
+
+  /**
    * Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, D-26): additive decal relief
    * deposit — the GPU mirror of 67-04's decalReliefDeposit. `raster` is one
    * placement's document-resolution RGBA placement raster in CANVAS ORDER (top
@@ -3231,6 +3304,9 @@ export class WatercolorEngine {
       this.protectHistory(1, this.everPainted, this.fixed.views);
     }
     for (const t of this.docTargets()) if (t !== this.paper) this.g.clearTarget(t);
+    // Phase 67 UAT: a wiped sheet carries no decal normal detail either (the
+    // relief field it shades was just cleared above).
+    if (this.decalNormal !== null) this.g.clearTarget(this.decalNormal);
     // 64-24: a wiped sheet is DRY — clearTarget wrote 0, which the field reads
     // as "touched at t = 0"; restore the one-week sentinel.
     this.clearLastTouch();
@@ -3260,6 +3336,9 @@ export class WatercolorEngine {
     // 261125-kvl: the replay seam drops any in-flight stroke without merging.
     this.discardLayer();
     for (const t of this.docTargets()) if (t !== this.paper) this.g.clearTarget(t);
+    // Phase 67 UAT: the replay seam drops the decal normal detail with the
+    // relief field it shades (the frame re-deposits both together).
+    if (this.decalNormal !== null) this.g.clearTarget(this.decalNormal);
     // 64-24: a wiped sheet is DRY — clearTarget wrote 0, which the field reads
     // as "touched at t = 0"; restore the one-week sentinel.
     this.clearLastTouch();
@@ -3488,6 +3567,7 @@ export class WatercolorEngine {
     if (this.underlayTex) this.gl.deleteTexture(this.underlayTex);
     this.underlayTex = null;
     this.releaseUnderlayBase();
+    this.decalNormal = null;
     this.g.disposeTargets();
   }
 
@@ -6505,6 +6585,20 @@ export class WatercolorEngine {
       // the bind accompanies the program pick, not the brush id.
       if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));
     }
+    // Phase 67 UAT (normal-detail mix): the decal normal-detail target. Units
+    // 10-13 belong to the open layer's four samplers and 14-15 to the surface
+    // pick's marker + law channel; a free unit exists for every draw a decal
+    // can appear in (exports never open a layer). The one occupied
+    // combination (live layer + surface pick) points the sampler at unit 0
+    // (inkA) and switches the detail off — a live engine never carries a
+    // decal normal (the deposits are bake-only).
+    const decalNormalUnit = !layerLive ? 10 : solidPick ? -1 : 14;
+    if (decalNormalUnit >= 0) {
+      gl.uniform1i(p.u.uDecalNormal, g.bindTex(decalNormalUnit, this.decalNormal !== null ? this.decalNormal.tex[0] : this.paper.tex[0]));
+    } else {
+      gl.uniform1i(p.u.uDecalNormal, 0);
+    }
+    gl.uniform1f(p.u.uDecalNormalOn, this.decalNormal !== null && decalNormalUnit >= 0 ? 1 : 0);
     g.draw(target, scissor, this.canvasSize);
   }
 

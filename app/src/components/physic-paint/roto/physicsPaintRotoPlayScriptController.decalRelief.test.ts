@@ -43,7 +43,7 @@ describe('bake decal relief deposit wiring (Phase 67 / PROJ-13)', () => {
 
   it('imports the deposit seam and the image store', () => {
     expect(source).toMatch(
-      /import \{ createDecalReliefDepositSeam \} from '\.\/physicsPaintDecalReliefBake';/,
+      /import \{ createDecalOcclusionImageLoader, createDecalReliefDepositSeam \} from '\.\/physicsPaintDecalReliefBake';/,
     );
     expect(source).toMatch(/import \{ imageStore \} from '\.\.\/\.\.\/\.\.\/stores\/imageStore';/);
   });

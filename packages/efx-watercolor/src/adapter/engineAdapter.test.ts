@@ -1256,4 +1256,37 @@ describe('decal relief deposit seam (Phase 67 / PROJ-13)', () => {
     // dispose() nulls the engine — the seam stays total, never throws.
     expect(() => adapter.depositDecalRelief(new Uint8ClampedArray(4), 1, 1, 1, 1)).not.toThrow()
   })
+
+  it('exposes depositDecalNormal (67-UAT), total even without a WebGL2 engine and after dispose', () => {
+    const adapter = createAquarelleEngineAdapter()
+
+    expect(typeof adapter.depositDecalNormal).toBe('function')
+    expect(() => adapter.depositDecalNormal(new Uint8ClampedArray(4), 1, 1, 1, 1)).not.toThrow()
+    adapter.depositDecalNormal(new Uint8ClampedArray(4), 1, 1, 0, 1)
+    adapter.depositDecalNormal(new Uint8ClampedArray(4), 1, 1, Number.NaN, 1)
+    adapter.depositDecalNormal(new Uint8ClampedArray(4), 1, 1, 1, 0)
+
+    adapter.dispose()
+    expect(() => adapter.depositDecalNormal(new Uint8ClampedArray(4), 1, 1, 1, 1)).not.toThrow()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 9. Phase 67 (PROJ-13, D-19) — the relief shade capture extension seam.
+//    captureReliefShadeFrame exports the encoded shade/glint raster (mode 5)
+//    in the same adapter slot as captureFrame; the photo compositor shades the
+//    decal stamp with it. Guarded like depositDecalRelief: null without a
+//    WebGL2 engine and after dispose(), never throws.
+// ---------------------------------------------------------------------------
+
+describe('relief shade capture seam (Phase 67 / PROJ-13, D-19)', () => {
+  it('exposes captureReliefShadeFrame, total even without a WebGL2 engine and after dispose', () => {
+    const adapter = createAquarelleEngineAdapter()
+
+    expect(typeof adapter.captureReliefShadeFrame).toBe('function')
+    expect(adapter.captureReliefShadeFrame()).toBeNull()
+
+    adapter.dispose()
+    expect(adapter.captureReliefShadeFrame()).toBeNull()
+  })
 })

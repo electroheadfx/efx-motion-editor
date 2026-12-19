@@ -3,6 +3,7 @@ import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
 import { efxPaintVersion, getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { drawReferenceGhost } from './PhysicsPaintReferenceGhost';
+import { decalReliefPreviewVersion } from './physicsPaintDecalReliefPreview';
 
 /**
  * 50-04 (S3): the reference ghost monitor-paint layer — a narrow leaf canvas
@@ -66,7 +67,7 @@ export function PhysicsPaintReferenceGhostLayer(props: PhysicsPaintReferenceGhos
     // clocks are read inside the effect's dep array (narrow leaf subscription,
     // never the Studio root); a source/opacity/transform/visibility change
     // re-runs the draw.
-  }, [props.layerId, props.currentFrame, props.isPlaying, props.zoom, props.width, props.height, efxPaintVersion.value, physicPaintVersion.value]);
+  }, [props.layerId, props.currentFrame, props.isPlaying, props.zoom, props.width, props.height, efxPaintVersion.value, physicPaintVersion.value, decalReliefPreviewVersion.value]);
 
   useEffect(() => {
     if (props.isPlaying || !props.onMissingSourceChange) return;

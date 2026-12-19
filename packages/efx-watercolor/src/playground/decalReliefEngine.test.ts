@@ -94,7 +94,7 @@ describe('decalReliefFS (Phase 67 / PROJ-13)', () => {
     expect(DECAL_RELIEF_PAPER_HEIGHT_MID).toBe(0.5)
     expect(
       SHADERS_SOURCE.includes(
-        "import { DECAL_RELIEF_PAPER_HEIGHT_MID, DECAL_RELIEF_TOOTH_WEIGHT } from './decalRelief';",
+        "import {\n  DECAL_NORMAL_GAIN,\n  DECAL_RELIEF_PAPER_HEIGHT_MID,\n  DECAL_RELIEF_TOOTH_WEIGHT,\n  DECAL_SHADE_GAIN,\n} from './decalRelief';",
       ),
     ).toBe(true)
   })
