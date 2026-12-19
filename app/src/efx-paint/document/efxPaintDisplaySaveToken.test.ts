@@ -63,6 +63,7 @@ const BASE: EfxPaintDocument = {
     transform: { x: 0.1, y: -0.2, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: false,
     blendMode: 'normal',
+    reliefDepth: 1,
   },
 };
 
@@ -74,6 +75,7 @@ interface DisplaySnapshot {
     readonly transform: PhotoReferenceTransform;
     readonly transformLocked: boolean;
     readonly blendMode: string;
+    readonly reliefDepth: number;
   } | null;
   readonly background: {
     readonly transform: PhotoReferenceTransform;
@@ -92,6 +94,7 @@ function displaySnapshot(document: EfxPaintDocument): DisplaySnapshot {
           transform: { ...photo.transform },
           transformLocked: photo.transformLocked,
           blendMode: photo.blendMode,
+          reliefDepth: photo.reliefDepth,
         },
     background: {
       transform: { ...document.background.transform },
@@ -112,7 +115,7 @@ const PHOTO_TRACK = (document: EfxPaintDocument): PhotoReferenceTrack => {
   return photo;
 };
 
-/** The six display fields — the plan's `<feature><behavior>` case list verbatim. */
+/** The display fields — the plan's `<feature><behavior>` case list verbatim (photo-reliefDepth joins per Phase 67 D-01). */
 const DISPLAY_CASES: readonly DisplayCase[] = [
   {
     label: 'photo-visibleInStudio',
@@ -150,6 +153,13 @@ const DISPLAY_CASES: readonly DisplayCase[] = [
     patch: (document) => ({
       ...document,
       photoReference: { ...PHOTO_TRACK(document), blendMode: 'multiply' },
+    }),
+  },
+  {
+    label: 'photo-reliefDepth',
+    patch: (document) => ({
+      ...document,
+      photoReference: { ...PHOTO_TRACK(document), reliefDepth: 0.6 },
     }),
   },
   {
