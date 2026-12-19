@@ -112,7 +112,7 @@ const BLEND_MODES = new Set(['normal', 'screen', 'multiply', 'overlay', 'add']);
 // 52-02 (D-15): the `mode` member is REMOVED from the allowlist — a legacy
 // mode-bearing record throws (unknown member), never normalized or silently
 // accepted (T-52-04).
-const PHOTO_REFERENCE_KEYS = new Set(['id', 'sourceFrameRefs', 'revision', 'visibleInStudio', 'opacity', 'transform', 'transformLocked', 'blendMode']);
+const PHOTO_REFERENCE_KEYS = new Set(['id', 'sourceFrameRefs', 'revision', 'visibleInStudio', 'opacity', 'transform', 'transformLocked', 'blendMode', 'reliefDepth']);
 const PHOTO_TRANSFORM_KEYS = new Set(['x', 'y', 'scaleX', 'scaleY', 'rotation']);
 // 261008-ig1 (D-01): the per-clip allowlist — every field required when an
 // entry is present; the `audios` member itself is optional (absent -> []).
@@ -439,7 +439,7 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
     throw new Error('PhotoReferenceTrack: expected a record.');
   }
   if (!hasOnlyKeys(value, PHOTO_REFERENCE_KEYS)) {
-    throw new Error('PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode.');
+    throw new Error('PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode, reliefDepth.');
   }
   if (!isNonEmptyString(value.id)) {
     throw new Error('PhotoReferenceTrack: id must be a non-empty string.');
@@ -464,6 +464,11 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
   if (!isBlendMode(blendMode)) {
     throw new Error('PhotoReferenceTrack: blendMode must be one of normal, screen, multiply, overlay, add.');
   }
+  // Phase 67 D-01/D-02: missing reliefDepth (legacy document JSON) defaults to 1.
+  const reliefDepth = value.reliefDepth === undefined ? 1 : value.reliefDepth;
+  if (typeof reliefDepth !== 'number' || !Number.isFinite(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) {
+    throw new Error('PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.');
+  }
   return Object.freeze({
     id: value.id,
     sourceFrameRefs: Object.freeze([...value.sourceFrameRefs]),
@@ -473,6 +478,7 @@ function parsePhotoReferenceTrack(value: unknown): PhotoReferenceTrack {
     transform: parsePhotoReferenceTransform(value.transform),
     transformLocked: value.transformLocked,
     blendMode,
+    reliefDepth,
   });
 }
 
