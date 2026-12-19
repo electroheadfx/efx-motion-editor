@@ -152,10 +152,10 @@ describe('production vite build', () => {
   );
 
   it(
-    'resolved chunkSizeWarningLimit is exactly the documented 2000 desktop budget',
+    'resolved chunkSizeWarningLimit is exactly the documented 2048 desktop budget',
     { timeout: 180_000 },
     () => {
-      expect(captured.chunkLimit, 'chunkSizeWarningLimit must resolve to the documented 2000 desktop budget').toBe(2000);
+      expect(captured.chunkLimit, 'chunkSizeWarningLimit must resolve to the documented 2048 desktop budget').toBe(2048);
     },
   );
 
@@ -238,7 +238,7 @@ describe('production vite build', () => {
   );
 
   it(
-    'emits no chunk-size warning at the 2000 desktop budget',
+    'emits no chunk-size warning at the 2048 desktop budget',
     { timeout: 180_000 },
     () => {
       // Measured 2026-08-18: 1107.57 kB after Phase 43.6 (+7.57 kB vs the
@@ -313,11 +313,15 @@ describe('production vite build', () => {
       // readout). This is a desktop app shipped in a DMG — there is no
       // web-download budget. Budget raised 1420 → 2000 on explicit OK
       // (user decision 2026-10-13: "monte cette limite à 2 MO").
+      // Measured 2026-12-19: 2,001.68 kB after 67-01's relief light-response
+      // law (EMBOSS_STRIDE 2.0, shadow floor, additive crest glint, mode-5
+      // relief-shade export). Budget raised 2000 → 2048 (2 MiB) on explicit
+      // OK (user decision 2026-12-19).
       // The production build must not complain about chunk size at all.
       const chunkSizeWarnings = warnings.filter((w) => /chunk.*(size|larger than)/i.test(w));
       expect(
         chunkSizeWarnings.length,
-        'no chunk-size warning may be emitted at the 2000 desktop budget',
+        'no chunk-size warning may be emitted at the 2048 desktop budget',
       ).toBe(0);
     },
   );

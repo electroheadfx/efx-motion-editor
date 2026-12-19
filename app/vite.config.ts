@@ -287,7 +287,11 @@ export default defineConfig({
     // readout). This is a desktop app shipped in a DMG — there is no
     // web-download budget. Budget raised 1420 → 2000 on explicit OK
     // (user decision 2026-10-13: "monte cette limite à 2 MO").
-    chunkSizeWarningLimit: 2000,
+    // Measured 2026-12-19: 2,001.68 kB after 67-01's relief light-response
+    // law (EMBOSS_STRIDE 2.0, shadow floor, additive crest glint, mode-5
+    // relief-shade export in the shared display shader). Budget raised
+    // 2000 → 2048 (2 MiB) on explicit OK (user decision 2026-12-19).
+    chunkSizeWarningLimit: 2048,
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },

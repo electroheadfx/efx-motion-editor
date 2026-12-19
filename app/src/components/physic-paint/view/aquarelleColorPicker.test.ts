@@ -853,7 +853,8 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     const studio = readFileSync(resolve(__dirname, '../PhysicsPaintStudio.tsx'), 'utf8');
     expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
     expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(1);
-    expect(countOccurrences(studio, 'source: aquarelleAutoColorSource.peek(),')).toBe(1);
+    expect(countOccurrences(studio, 'const requestedSource = aquarelleAutoColorSource.peek();')).toBe(1);
+    expect(countOccurrences(studio, 'source: effectiveSource,')).toBe(1);
     expect(countOccurrences(studio, 'photoSampler: photoSourceSampler,')).toBe(1);
     expect(countOccurrences(studio, 'includeHiddenReference: true')).toBe(1);
     expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(1);
