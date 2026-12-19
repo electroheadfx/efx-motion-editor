@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-08-PLAN.md
-last_updated: "2026-12-19T10:38:46.255Z"
+stopped_at: Completed 67-09-PLAN.md
+last_updated: "2026-12-19T10:43:24.219Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 80cdc1fd88c73ac973d764f5bde466e915d39ba2
+state_head: 010037a5445aeba13e02da13550585579849f8c2
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 29
+  completed_plans: 30
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 5 of 11
+Plan: 6 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -206,6 +206,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P02 | 6 min | 2 tasks | 7 files |
 | Phase 67 P03 | 5 min | 3 tasks | 8 files |
 | Phase 67 P08 | 2 min | 2 tasks | 8 files |
+| Phase 67 P09 | 1 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -741,6 +742,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: The JSON photo arm requires reliefDepth with no default: missing, non-finite or out-of-range fails json-invalid, matching the required blendMode law.
 - [Phase 67]: AquarellePhotoPlacementInput.reliefDepth is required (no default in recordAquarellePhotoPlacement); record state forwards input.reliefDepth verbatim into createPhotoEvent and the payload RangeError door stays the single validator (67-08, D-01).
 - [Phase 67]: reliefDepth survives restore and key remap (restore keeps the event whole; remap spreads ...event); the ripple fixture sweep sets reliefDepth: 1 without loosening any assertion (67-08).
+- [Phase 67]: 67-09: PhotoReferenceTrack.reliefDepth is a readonly display-preference field after blendMode (0..1, 1 = 100%, 0 = exact neutral, D-01/D-02); the interface doc comment's display-preference field list gains reliefDepth.
+- [Phase 67]: 67-09: parsePhotoReferenceTrack allow-lists reliefDepth, defaults only a missing field (undefined) to 1 (legacy JSON), rejects any non-number/non-finite/out-of-range value with the exact message 'PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.' and returns it frozen.
+- [Phase 67]: 67-09: the unknown-members message now ends '..., transformLocked, blendMode, reliefDepth.'; the reorder/unknown-members/reveal literals were extended with reliefDepth without loosening any pin.
+- [Phase 67]: 67-09: four typed PhotoReferenceTrack literal fixtures (document, store, package) carry reliefDepth: 1; the remaining store newTrack literal ripple is owned by 67-10 (logged in deferred-items.md).
 
 ### Pending Todos
 
@@ -852,8 +857,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:38:45.530Z
-Stopped at: Completed 67-08-PLAN.md
+Last session: 2026-12-19T10:43:23.481Z
+Stopped at: Completed 67-09-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
