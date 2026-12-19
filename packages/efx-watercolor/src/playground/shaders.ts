@@ -96,17 +96,30 @@ void main(){
 // Phase 64 (MED-14): the paint-thickness deposit. Mirrors the footprint HALF of
 // stampFS exactly — the same uniforms, tip-space mapping, rotation, dry
 // re-threshold and paper-tooth gate — and writes ONE output: the footprint mask
-// scaled by the deposit amount. The engine's test compares the two uniform
-// sets, so a tip change can never diverge between the pigment stamp and the
-// thickness deposit. Nothing but the per-dab deposit and Lift's erosion draw it.
-export const reliefFS = `${HEADER}
+// scaled by the deposit amount and the shared thickness-gated tooth (PROJ-15).
+// The engine's test compares the two uniform sets, so a tip change can never
+// diverge between the pigment stamp and the thickness deposit. Nothing but the
+// per-dab deposit and Lift's erosion draw it.
+// Phase 67 (PROJ-15, D-06): the ONE thickness-gated paper-tooth gate shared by
+// brush deposits (reliefFS) and decal deposits (decalReliefFS). `above` is the
+// accumulated composite above the paper: full tooth at 0, exactly zero at 1.
+// The 67-04 tooth calibration is interpolated here once for both programs.
+const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
+const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
+// Phase 67 (PROJ-15, D-06): the ONE thickness-gated paper-tooth gate shared by
+// brush deposits and decal deposits (above = the accumulated composite above
+// the paper: full tooth at 0, exactly zero at 1).
+float toothGate(float above){
+  return 1.0 - smoothstep(0.0, 1.0, above);
+}`;
+export const reliefFS = `${HEADER}${TOOTH_GATE_GLSL}
 layout(location=0) out vec4 o0;
-uniform sampler2D uTip, uPaper;
+uniform sampler2D uTip, uPaper, uCover;
 uniform float uAspect, uRadius, uTipAspect, uRound, uGrain, uGrainThr;
 uniform float uRough, uJitter;
 uniform float uTipRotation;
 uniform vec2 uPoint, uAxis;
-uniform float uAmount;
+uniform float uAmount, uTooth;
 void main(){
   vec2 p = vUv - uPoint; p.x *= uAspect;
   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
@@ -130,24 +143,26 @@ void main(){
   float f = mix(sharp, round, uRound);
   float h = texture(uPaper, vUv).g;
   f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08, h), uGrain);
-  o0 = vec4(uAmount * f);
+  float tooth = DECAL_RELIEF_TOOTH_WEIGHT * toothGate(texture(uCover, vUv).x) * (h - DECAL_RELIEF_PAPER_HEIGHT_MID);
+  o0 = vec4(uAmount * f * (1.0 + uTooth * tooth));
 }`;
 
-// Phase 67 (PROJ-13, D-04, D-05, D-07, D-09): the decal relief deposit — the GPU
-// mirror of decalReliefDeposit in decalRelief.ts. The document-uv placement
-// raster is RGBA8 canvas-order: R = the Height byte (linear, no sRGB), A = the
-// opacity mask; the paper tooth is sampled from the engine's own paper texture
-// at the same document uv and the deposit clamps at 0.
-export const decalReliefFS = `${HEADER}
+// Phase 67 (PROJ-13, D-04, D-05, D-06, D-07, D-09, PROJ-15): the decal relief
+// deposit — the GPU mirror of decalReliefDeposit in decalRelief.ts. The
+// document-uv placement raster is RGBA8 canvas-order: R = the Height byte
+// (linear, no sRGB), A = the opacity mask; the paper tooth is sampled from the
+// engine's own paper texture at the same document uv, gated by the shared
+// thickness gate over the union of the mask and the paint coverage above the
+// paper (D-06), and the deposit clamps at 0.
+export const decalReliefFS = `${HEADER}${TOOTH_GATE_GLSL}
 layout(location=0) out vec4 o0;
-uniform sampler2D uHeight, uPaper;
+uniform sampler2D uHeight, uPaper, uCover;
 uniform float uDepth, uOpacity;
-const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
-const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
 void main(){
   vec4 t = texture(uHeight, vUv);
   float mask = t.a * uOpacity;
-  float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));
+  float above = 1.0 - (1.0 - mask) * (1.0 - clamp(texture(uCover, vUv).x, 0.0, 1.0));
+  float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * toothGate(above) * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));
   o0 = vec4(c);
 }`;
 
