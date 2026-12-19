@@ -3241,8 +3241,9 @@ void main(){
  * coefficients (D-16), and the paper term stays the final multiply (D-15).
  *
  * Phase 64 (MED-15) — the paint thickness field shades as a lit relief:
- *   normal     one document texel of central difference, the same law
- *              paperLightFS uses (uReliefBump = 1.0, fixed, never zoom-scaled)
+ *   normal     two document texels of central difference (EMBOSS_STRIDE = 2.0,
+ *              Phase 67 D-18), the same law paperLightFS uses (uReliefBump =
+ *              1.0, fixed, never zoom-scaled)
  *   lit delta  uLightIntensity * (dot(n, L) - L.z) * uReliefBump * EMBOSS_GAIN
  *              EMBOSS_GAIN = 2.3, EMBOSS_SHADE_MAX = 1.5
  *              (post-UAT 2026-11-17: 3.0 read too strong once the colours
@@ -3262,17 +3263,25 @@ void main(){
  *              (a matte watercolor versus a glossier acrylic finish) is
  *              DEFERRED: the engine has no medium identity and this quick
  *              adds none — one global gain/gloss serves every medium.
- *   shade      clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX)
+ *   shade      clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR,
+ *              EMBOSS_SHADE_MAX) — the floor 0.35 (Phase 67 D-17) keeps a
+ *              shadow side from crushing to black; the sheen left the sum.
+ *   crest      specDelta * (1.0 - uFlat), added to lit as vec3(crestGlint)
+ *              after the hue tint (Phase 67 D-16): the Blinn sheen rides as
+ *              the additive crest glint, not inside the multiplicative shade.
  *   applied    in PIGMENT space on every mode: the transmittance becomes
  *              mn + (t - mn) * shade (mn = min(t)), which is exactly the live
  *              compositor layer's composite. The alpha never carries the light,
  *              so the stored sheet's cached-base round-trip is exact and the
- *              darkest bands never darken into an outline. shade == 1 emits the
- *              legacy lines byte-for-byte.
+ *              darkest bands never darken into an outline. shade == 1 with no
+ *              crest glint emits the legacy lines byte-for-byte; mode 4 keeps
+ *              the shipped reconstruction under that neutral guard and derives
+ *              straight alpha from lit otherwise (D-19, D-22).
  * At a zero gradient dot(n, L) == L.z and the lit delta is exactly 0, so the
  * shade is 1.0 at any intensity (D-09: never a flat multiply). uFlat gates the
- * lit delta only, so a region pick reads the unshaded sheet. The light angles
- * arrive in radians; only Engine.drawDisplay converts degrees.
+ * lit delta and the crest glint only, so a region pick reads the unshaded
+ * sheet. The light angles arrive in radians; only Engine.drawDisplay converts
+ * degrees.
  *
  * The sheen is neutral by the same exact law (261128-fm3): a flat field gives
  * n = (0,0,1) exactly, so dot(n, H) is H.z bit-exactly and both pow operands
@@ -3286,11 +3295,9 @@ void main(){
  * would never render); pow(H.z, g) is NOT precomputed on the CPU because GPU
  * and CPU pow can differ by one ulp and would break the exact flat-field zero.
  *
- * The sheen therefore LIFTS pigment/transmittance — it is folded into the ONE
- * shade before the single clamp, so every mode and both variants inherit it by
- * construction and the alpha is never scaled. Under the multiply compositor it
- * cannot read brighter than the fond; accepted for this quick. A true additive
- * white glint needs a different compositing route and is OUT OF SCOPE.
+ * The sheen therefore ADDS the crest glint on top of the multiplicative shade
+ * — one additive vec3 after the hue tint, so every mode and both variants
+ * inherit it by construction and the alpha is never scaled (Phase 67 D-16).
  *
  * TWO VARIANTS, ONE SOURCE (261125-kvl, SPIKE 006). `displayFS` is the shipped
  * compositor — every export and the entire amount-0 path — and stays
@@ -3461,15 +3468,17 @@ float solidSurf(float thickness, float tooth){
   const embossBlock = surface
     ? `
   // Solid Bristle Q2b (261206-gjh): the shipped neutral emboss FIRST, exactly
-  // as the neutral block computes it — the central-difference EMBOSS_GAIN
-  // diffuse plus the Blinn sheen, clamp [0.0, EMBOSS_SHADE_MAX]. A texel whose
-  // marker weight is 0 keeps this value verbatim.
+  // as the neutral block computes it — the EMBOSS_STRIDE central-difference
+  // EMBOSS_GAIN diffuse (clamp [EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX]) plus the
+  // Blinn sheen as the additive crest glint (Phase 67 D-16..D-18). A texel
+  // whose marker weight is 0 keeps this value verbatim (crestGlint 0).
   float neutralShade = 1.0;
+  float neutralCrestGlint = 0.0;
   {
     float c = ${reliefAt('uv')};
     if (c > 0.0){
-      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
+      float l = ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')};
+      float b = ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')};
       vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
       vec3 L = normalize(vec3(
         cos(uLightElevation) * cos(uLightAzimuth),
@@ -3479,10 +3488,12 @@ float solidSurf(float thickness, float tooth){
       float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
       float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
         max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
-      neutralShade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
+      neutralShade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);
+      neutralCrestGlint = specDelta * (1.0 - uFlat);
     }
   }
   float shade = neutralShade;
+  float crestGlint = neutralCrestGlint * (1.0 - solidW);
   float occ = 0.0;
   vec3 nSurf = vec3(0.0, 0.0, 1.0);
   // The study page's surface law (spike-012 renderer.js:47-145) at its hybrid
@@ -3546,18 +3557,20 @@ float solidSurf(float thickness, float tooth){
     float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${glslFloat(SOLID_SHADE_MIN)}, ${glslFloat(SOLID_SHADE_MAX)});
     shade = neutralShade + solidW * (studyShadeC - neutralShade);
   }`
-    : `  // Phase 64 (MED-15): light the paint thickness field. One document texel of
-  // central difference — the same law paperLightFS uses — so the gradient is
-  // fixed in document space and cannot crawl under zoom or pan. A texel with
-  // no thickness casts no shade. A flat field tilts the normal to (0, 0, 1),
+    : `  // Phase 67 (D-16..D-18): light the paint thickness field. EMBOSS_STRIDE
+  // (2.0) document texels of central difference — the gradient is fixed in
+  // document space and cannot crawl under zoom or pan. A texel with no
+  // thickness casts no shade. A flat field tilts the normal to (0, 0, 1),
   // where dot(n, L) - L.z is exactly 0 at any intensity: the emboss is a
-  // gradient term, never a flat multiply.
+  // gradient term, never a flat multiply — and the shade floor
+  // EMBOSS_SHADE_FLOOR 0.35 keeps a shadow side from crushing to black (D-17).
   float shade = 1.0;
+  float crestGlint = 0.0;
   {
     float c = ${reliefAt('uv')};
     if (c > 0.0){
-      float l = ${reliefAt('uv - vec2(uTexel.x, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x, 0.0)')};
-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y)')};
+      float l = ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')};
+      float b = ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')};
       vec3 n = normalize(vec3((l - r) * uReliefBump, (b - t) * uReliefBump, 1.0));
       vec3 L = normalize(vec3(
         cos(uLightElevation) * cos(uLightAzimuth),
@@ -3571,20 +3584,22 @@ float solidSurf(float thickness, float tooth){
       // is uSpecHalf.z bit-exactly and both pow operands are one evaluation
       // whose difference is 0 — the same zero-gradient subtraction litDelta
       // performs with dot(n, L) - L.z. The intensity and bump multiply (never
-      // offset), the shared (1.0 - uFlat) gate applies to the sum, and a texel
-      // with zero thickness never enters this block.
+      // offset), the shared (1.0 - uFlat) gate applies to the lit delta and
+      // the glint, and a texel with zero thickness never enters this block.
       // The subtraction is AFTER the exponent deliberately: the literal
       // max(dot(n, H) - H.z, 0.0) cannot carry a 16th-power gloss (a crest
       // delta of at most ~0.2 raised to 16 is ~1e-12 and the sheen would never
       // render). pow(H.z, g) is NOT precomputed on the CPU: GPU and CPU pow can
       // differ by one ulp and would break the exact flat-field zero.
-      // Accepted: folded into the ONE shade, the sheen LIFTS pigment /
-      // transmittance and cannot exceed the fond in the multiply compositor; a
-      // true additive white glint is out of scope. The alpha is never scaled.
+      // Phase 67 (D-16): the sheen leaves the multiplicative shade and rides
+      // as the additive crest glint — added to lit after the hue tint, so a
+      // crest can lift past the fond while the shadow floor stands, and the
+      // alpha is never scaled.
       float specGate = smoothstep(EMBOSS_SPEC_DEPTH_LO, EMBOSS_SPEC_DEPTH_HI, c);
       float specDelta = uLightIntensity * uReliefBump * specGate * EMBOSS_SPEC_GAIN *
         max(pow(max(dot(n, uSpecHalf), 0.0), EMBOSS_SPEC_GLOSS) - pow(uSpecHalf.z, EMBOSS_SPEC_GLOSS), 0.0);
-      shade = clamp(1.0 + (litDelta + specDelta) * (1.0 - uFlat), 0.0, EMBOSS_SHADE_MAX);
+      shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);
+      crestGlint = specDelta * (1.0 - uFlat);
     }
   }`;
   // Solid Bristle Q2: the study's self-shadow tint (renderer.js:126-134), in
@@ -3607,23 +3622,6 @@ float solidSurf(float thickness, float tooth){
     vec3 hueLit = tSrgb * hueSh;
     lit = mix(lit, hueLit, solidW);
   }`
-    : '';
-  // 2026-12-18 UAT (solid surface live parity): the surface variants' mode-4
-  // arm expresses the SHADED transmittance `lit` as straight alpha, so the
-  // whole-colour tint lands live exactly as it lands in mode 2's cached sheet.
-  // The shipped line scales only the premultiplied colour over the unshaded
-  // alpha (`tMin`), which cannot darken past the min channel — the tint law
-  // would be dropped live (it already was: the shipped mode-4 arm never read
-  // `lit`, so the hueTint only reached exports). For a texel with solidW 0
-  // `lit` is the neutral law and (lit − min(lit), 1 − min(lit)) equals the
-  // shipped (pigment * alpha * shade, alpha) to the bit. Empty for the
-  // neutral variants (their bytes stay untouched).
-  const surfaceMode4 = surface
-    ? `    {
-      float litMin = min(min(lit.r, lit.g), lit.b);
-      o = vec4(clamp(lit - vec3(litMin), 0.0, 1.0), clamp(1.0 - litMin, 0.0, 1.0));
-    }
-`
     : '';
   // Solid Bristle Q2: the study's paper tint and paper shade (renderer.js:139-141).
   // At uFlat 1 the paper keeps its shipped tint (the region-pick path) — the
@@ -3687,6 +3685,10 @@ uniform float uLightAzimuth, uLightElevation, uLightIntensity, uReliefBump; // P
 uniform vec3 uSpecHalf;
 const float EMBOSS_GAIN = 2.3;
 const float EMBOSS_SHADE_MAX = 1.5;
+// Phase 67 (D-18): the central-difference stride, in document texels.
+const float EMBOSS_STRIDE = 2.0;
+// Phase 67 (D-17): the shade floor — a shadow side never crushes to black.
+const float EMBOSS_SHADE_FLOOR = 0.35;
 // 261128-fm3: the sheen's CALIBRATION START values (the artist's live UAT may
 // retune them; the law does not change). Per-medium gloss (a matte watercolor
 // versus a glossier acrylic finish) is DEFERRED: the engine has no medium
@@ -3791,15 +3793,19 @@ ${embossBlock}
   float tMin = min(min(tSrgb.r, tSrgb.g), tSrgb.b);
   vec3 lit = vec3(tMin) + (tSrgb - vec3(tMin)) * shade;
 ${hueTint}
+  // Phase 67 (D-16): the crest glint adds on top of the multiplicative shade
+  // after the hue tint — the alpha is never scaled.
+  lit += vec3(crestGlint);
   if (uMode == 4){
     // PIGMENT ALPHA (compositor display, 2026-10-26 round 2). The same
     // transmittance as mode 2, re-expressed as straight-alpha pigment so the
     // live sheet stacks with REAL layer alpha. Light washes stay translucent,
     // dense pigment masks. displayFS writes PREMULTIPLIED pixels (F1 contract),
     // so scale the colour by alpha. Storage/export keeps mode 2's opaque sheet.
-    // Phase 64: the emboss scales only the premultiplied colour; the alpha is
-    // derived from the UNSHADED reconstruction and stays byte-for-byte
-    // untouched, so a lit stroke never changes its opacity.
+    // Phase 64/67: the emboss scales only the premultiplied colour; the alpha
+    // is never scaled by the light — the neutral condition below keeps the
+    // shipped reconstruction byte-for-byte, any light response derives the
+    // alpha from lit (Phase 67 D-19).
     //
     // 2026-11-21 (the artist's live-vs-committed report): alpha is the
     // DARKNESS alpha ONLY — the exact arithmetic of the committed sheet's
@@ -3833,11 +3839,21 @@ ${hueTint}
       o = vec4(clamp(up, 0.0, 1.0) * ua, ua);
       return;
     }
-    float alpha = clamp(1.0 - tMin, 0.0, 1.0);
-    vec3 pigment = alpha > 0.0 ? (tSrgb - vec3(1.0 - alpha)) / alpha : vec3(0.0);
-    pigment = clamp(pigment, 0.0, 1.0);
-    o = vec4(pigment * alpha * shade, alpha);
-${surfaceMode4}    return;
+    // Phase 67 (D-19, D-22): the neutral condition (shade 1, zero glint) keeps
+    // the shipped reconstruction lines byte-identical; any light response — the
+    // hue tint, the surface study law or the crest glint — derives straight
+    // alpha from the SHADED transmittance lit instead, so what is painted live
+    // is what the cached sheet carries (litMin subtraction: (lit - min, 1 - min)).
+    if (shade == 1.0 && crestGlint == 0.0){
+      float alpha = clamp(1.0 - tMin, 0.0, 1.0);
+      vec3 pigment = alpha > 0.0 ? (tSrgb - vec3(1.0 - alpha)) / alpha : vec3(0.0);
+      pigment = clamp(pigment, 0.0, 1.0);
+      o = vec4(pigment * alpha * shade, alpha);
+    } else {
+      float litMin = min(min(lit.r, lit.g), lit.b);
+      o = vec4(clamp(lit - vec3(litMin), 0.0, 1.0), clamp(1.0 - litMin, 0.0, 1.0));
+    }
+    return;
   }
 
   if (uMode == 2){
@@ -3861,9 +3877,10 @@ ${paperTint}  // On screen, a reference image shows through the paper, under the
       paperCol = mix(paperCol, lin, r.a * uRefOpacity);
     }
   }
-  // Back to linear for the paper multiply. shade == 1 keeps the legacy linear
-  // transmittance exactly, so a relief-free sheet stays byte-identical.
-  vec3 litLinear = shade == 1.0 ? rgb : fromSRGB(lit);
+  // Back to linear for the paper multiply. The neutral condition (shade 1,
+  // zero crest glint) keeps the legacy linear transmittance exactly, so a
+  // relief-free sheet stays byte-identical (Phase 67 D-22).
+  vec3 litLinear = shade == 1.0 && crestGlint == 0.0 ? rgb : fromSRGB(lit);
   vec3 col = litLinear * paperCol;
 ${glint}
   // Wet paper reads darker and slightly cool.
