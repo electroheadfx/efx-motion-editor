@@ -318,6 +318,15 @@ export function createAquarelleEngineAdapter(
    * `setLastTouchMode`. TEST-ONLY — the app never calls it.
    */
   setLastTouchMode(mode: 0 | 1): void
+  /**
+   * Phase 67 (PROJ-13): deposit one decal placement's relief into the engine's
+   * additive relief field (D-09). `raster` is the document-resolution
+   * canvas-order RGBA placement raster (R = Height byte, A = opacity mask — the
+   * 67-04 raster); `depth` and `opacity` are 0..1 (depth 0 = exact neutral).
+   * 67-06's bake calls this before capture. Optional EXTENSION seam — the host
+   * EngineAdapter interface is unchanged.
+   */
+  depositDecalRelief(raster: Uint8ClampedArray, width: number, height: number, depth: number, opacity: number): void
 } {
   const engineId: EngineId = 'efx-watercolor'
   const strokes: StudioStroke<AquarelleStrokePayload>[] = []
@@ -642,6 +651,19 @@ export function createAquarelleEngineAdapter(
       strokes.length = 0
       // Same construction-time stream: the sheet is constant across replays.
       if (!injectedEngine) engine.setRandom(seededRandom(1))
+    },
+    // Phase 67 (PROJ-13): the GPU decal relief deposit seam — 67-06's bake
+    // forwards the 67-04 placement raster before capture. Extension seam: the
+    // host EngineAdapter interface is unchanged; guarded like resetSheet.
+    depositDecalRelief(
+      raster: Uint8ClampedArray,
+      width: number,
+      height: number,
+      depth: number,
+      opacity: number,
+    ): void {
+      if (disposed || !engine) return
+      engine.depositDecalRelief(raster, width, height, depth, opacity)
     },
     // 64-24 (D-24): clock-only advance for the wetness acceptance. The guard
     // is the direction law — the virtual clock never moves backwards — and a
