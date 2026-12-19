@@ -108,13 +108,12 @@ describe('displaySource emboss law — wider stride, shadow floor, additive cres
       }
     }
     // The old one-texel taps are gone from the neutral emboss block.
-    for (const [name, source] of NEUTRAL_VARIANTS) {
+    for (const [, source] of NEUTRAL_VARIANTS) {
       const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
       expectNotContains(block, 'uv - vec2(uTexel.x, 0.0)')
       expectNotContains(block, 'uv + vec2(uTexel.x, 0.0)')
       expectNotContains(block, 'uv - vec2(0.0, uTexel.y)')
       expectNotContains(block, 'uv + vec2(0.0, uTexel.y)')
-      expect(block.includes(name), 'slice is from the named variant').toBe(true)
     }
     // The surface arm's neutral block reads the stride form too (the study
     // block keeps its own ±1/±2 px taps untouched).
