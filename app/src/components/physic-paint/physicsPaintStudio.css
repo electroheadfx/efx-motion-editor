@@ -7563,14 +7563,16 @@ button.destructive {
   line-height: 14px;
 }
 
-/* Opacity block — uppercase tracked label, custom slider. */
-.physics-paint-photo-reference-opacity {
+/* Opacity + relief depth blocks — uppercase tracked label, custom slider. */
+.physics-paint-photo-reference-opacity,
+.physics-paint-photo-reference-relief {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.physics-paint-photo-reference-opacity-labels {
+.physics-paint-photo-reference-opacity-labels,
+.physics-paint-photo-reference-relief-labels {
   display: flex;
   align-items: center;
 }
@@ -7589,7 +7591,8 @@ button.destructive {
   height: 1px;
 }
 
-.physics-paint-photo-reference-opacity output {
+.physics-paint-photo-reference-opacity output,
+.physics-paint-photo-reference-relief output {
   color: #eceff2;
   font-size: 10.5px;
   font-weight: 600;

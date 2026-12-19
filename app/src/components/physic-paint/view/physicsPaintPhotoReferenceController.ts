@@ -21,6 +21,10 @@ import type {
  *     reference-transform mode.
  *   - `Show in studio` toggle (D-11) — a display property via
  *     `setPhotoReferenceVisible`.
+ *   - `Relief depth` slider (Phase 67 PROJ-13, D-01/D-03) — a persisted display
+ *     preference via `setPhotoReferenceReliefDepth` (0..1 store, 0..100
+ *     display, default 100%). Display-only: no undo, never touches the
+ *     flattened raster. The Studio gates the control to decal sources (D-02).
  *   - Source facts `{N} image(s)` with original filenames in natural sort order
  *     in the tooltip, and `No source imported` when empty.
  *
@@ -54,6 +58,8 @@ export interface PhysicsPaintPhotoReferencePorts {
   setTransform: (layerId: string, transform: PhotoReferenceTransform) => PhotoReferenceDisplayResult;
   /** quick 261218-vgz store op: setPhotoReferenceBlendMode(layerId, blendMode) — display preference. */
   setBlendMode: (layerId: string, blendMode: BlendMode) => PhotoReferenceDisplayResult;
+  /** Phase 67 PROJ-13 store op (D-01): setPhotoReferenceReliefDepth(layerId, reliefDepth) — display preference. */
+  setReliefDepth: (layerId: string, reliefDepth: number) => PhotoReferenceDisplayResult;
   /** 50-02 store op: clearPhotoReference(layerId) — one undoable mutation (D-03 remove). */
   clearReference: (layerId: string) => PhotoReferenceMutationResult;
   /** sourceRef → original filename (D-02: natural order is the stored refs order). */
@@ -72,6 +78,8 @@ export interface PhysicsPaintPhotoReferenceControllerProps {
 export interface PhysicsPaintPhotoReferenceController {
   /** The accepted opacity as a 0..100 integer (display scale). */
   opacityPercent: number;
+  /** Phase 67 PROJ-13 (D-01, D-03): the accepted relief depth as a 0..100 integer (100 when no track). */
+  reliefDepthPercent: number;
   transformLocked: boolean;
   /** The accepted Studio visibility (D-11). */
   visibleInStudio: boolean;
@@ -93,6 +101,8 @@ export interface PhysicsPaintPhotoReferenceController {
   /** quick 261218-vgz UAT: restore the reference transform to its default identity. */
   resetGeometry: () => void;
   commitOpacity: (percent: number) => void;
+  /** Phase 67 PROJ-13 (D-01, D-03): commit the slider percent through setReliefDepth (drops non-finite input). */
+  commitReliefDepth: (percent: number) => void;
   /** quick 261218-vgz: commit a geometry value from the LIVE transform (sign-preserving). */
   commitGeometry: (
     field: 'width' | 'height' | 'rotation',
@@ -114,8 +124,14 @@ export const PHOTO_REFERENCE_EMPTY_SOURCE = 'No source imported';
 /** The locked unlock tooltip copy (UI-SPEC Copywriting Contract). */
 export const PHOTO_REFERENCE_UNLOCKED_TOOLTIP = 'Unlocked — canvas gestures move the reference';
 
+/** Phase 67 PROJ-13 (D-02): the relief depth gate copy for a non-decal source (plain images carry no Height map). */
+export const PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE = 'Relief depth needs a decal with a Height map';
+
 /** The default opacity (50%) as a 0..100 display integer (D-12, UI-SPEC). */
 const DEFAULT_OPACITY_PERCENT = 50;
+
+/** Phase 67 PROJ-13 (D-03): the default relief depth (100%) as a 0..100 display integer. */
+const DEFAULT_RELIEF_DEPTH_PERCENT = 100;
 
 /** quick 261218-vgz: the reference transform when no photo/reference track exists. */
 const DEFAULT_TRANSFORM: PhotoReferenceTransform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -137,6 +153,7 @@ export function usePhysicsPaintPhotoReferenceController({
   const setVisible = ports.setVisible ?? defaultPorts.setVisible;
   const setTransform = ports.setTransform ?? defaultPorts.setTransform;
   const setBlendMode = ports.setBlendMode ?? defaultPorts.setBlendMode;
+  const setReliefDepth = ports.setReliefDepth ?? defaultPorts.setReliefDepth;
   const clearReference = ports.clearReference ?? defaultPorts.clearReference;
   const resolveFilename = ports.resolveFilename ?? defaultPorts.resolveFilename;
 
@@ -144,6 +161,7 @@ export function usePhysicsPaintPhotoReferenceController({
   const track = document?.photoReference ?? null;
 
   const opacityPercent = track ? Math.round(track.opacity * 100) : DEFAULT_OPACITY_PERCENT;
+  const reliefDepthPercent = track ? Math.round(track.reliefDepth * 100) : DEFAULT_RELIEF_DEPTH_PERCENT;
   const transformLocked = track?.transformLocked ?? true;
   const visibleInStudio = track?.visibleInStudio ?? true;
   const transform = track?.transform ?? DEFAULT_TRANSFORM;
@@ -179,6 +197,13 @@ export function usePhysicsPaintPhotoReferenceController({
   // input so the ghost previews the change in real time.
   const commitOpacity = (percent: number) => {
     setOpacity(layerId, percent / 100);
+  };
+
+  // Phase 67 PROJ-13 (D-01, D-03): live relief depth — the slider writes the
+  // store display preference on every input; a non-finite percent is dropped.
+  const commitReliefDepth = (percent: number) => {
+    if (!Number.isFinite(percent)) return;
+    setReliefDepth(layerId, percent / 100);
   };
 
   // quick 261218-vgz UAT: restore the reference transform to its default
@@ -259,6 +284,7 @@ export function usePhysicsPaintPhotoReferenceController({
 
   return {
     opacityPercent,
+    reliefDepthPercent,
     transformLocked,
     visibleInStudio,
     transform,
@@ -272,6 +298,7 @@ export function usePhysicsPaintPhotoReferenceController({
     filenames,
     hasSource: sourceCount > 0,
     commitOpacity,
+    commitReliefDepth,
     commitGeometry,
     commitBlendMode,
     toggleTransformLocked,
@@ -288,6 +315,7 @@ const defaultPorts: PhysicsPaintPhotoReferencePorts = {
   setVisible: () => ({ ok: false, reason: 'no-photo-reference' }),
   setTransform: () => ({ ok: false, reason: 'no-photo-reference' }),
   setBlendMode: () => ({ ok: false, reason: 'no-photo-reference' }),
+  setReliefDepth: () => ({ ok: false, reason: 'no-photo-reference' }),
   clearReference: () => ({ ok: false, reason: 'no-photo-reference' }),
   resolveFilename: () => undefined,
 };

@@ -4,6 +4,7 @@ import { SliderStepper } from '../../shared/SliderStepper';
 import {
   usePhysicsPaintPhotoReferenceController,
   PHOTO_REFERENCE_EMPTY_SOURCE,
+  PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE,
   PHOTO_REFERENCE_UNLOCKED_TOOLTIP,
   type PhysicsPaintPhotoReferencePorts,
 } from './physicsPaintPhotoReferenceController';
@@ -104,6 +105,8 @@ export interface PhysicsPaintPhotoReferenceDialogProps {
   onDesignatePhotoObject?: (photoId: number | null) => void;
   /** quick 261217-s2u: delete one photo placement from the frame's timeline. */
   onDeletePhotoObject?: (photoId: number) => void;
+  /** Phase 67 PROJ-13 (D-02): true when the reference source is a decal with a Height map. */
+  reliefDepthAvailable?: boolean;
 }
 
 export function PhysicsPaintPhotoReferenceDialog({
@@ -120,6 +123,7 @@ export function PhysicsPaintPhotoReferenceDialog({
   designatedPhotoId,
   onDesignatePhotoObject,
   onDeletePhotoObject,
+  reliefDepthAvailable,
 }: PhysicsPaintPhotoReferenceDialogProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number; rect: { left: number; top: number; width: number } | null } | null>(null);
@@ -208,12 +212,16 @@ export function PhysicsPaintPhotoReferenceDialog({
   if (!open || !layerId) return null;
 
   const {
-    opacityPercent, transformLocked, visibleInStudio, sourceCount, filenames, hasSource,
+    opacityPercent, reliefDepthPercent, transformLocked, visibleInStudio, sourceCount, filenames, hasSource,
     transform, blendMode, openAccordion, toggleAccordion,
     scaleProportional, toggleScaleProportional, resetGeometry,
-    commitGeometry, commitBlendMode, commitOpacity,
+    commitGeometry, commitBlendMode, commitOpacity, commitReliefDepth,
     toggleTransformLocked, toggleVisible, removeReference,
   } = controller;
+  const reliefDepthDisabled = !hasSource || reliefDepthAvailable === false;
+  const reliefDepthTitle = !hasSource
+    ? PHOTO_REFERENCE_EMPTY_SOURCE
+    : (reliefDepthAvailable === false ? PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE : undefined);
 
   const paintReason = paintDisabled
     ? (paintAvailability?.reason ?? PHOTO_REFERENCE_EMPTY_SOURCE)
@@ -540,6 +548,43 @@ export function PhysicsPaintPhotoReferenceDialog({
                           value={opacityPercent}
                           class="physics-paint-photo-reference-slider-input"
                           onInput={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
+                        />
+                      </div>
+                    </div>
+                    <div class="physics-paint-photo-reference-relief">
+                      <div class="physics-paint-photo-reference-relief-labels">
+                        <span class="physics-paint-photo-reference-label">Relief depth</span>
+                        <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
+                        <output>{reliefDepthPercent}%</output>
+                      </div>
+                      <div class="physics-paint-photo-reference-slider">
+                        <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
+                        <div
+                          class="physics-paint-photo-reference-slider-fill"
+                          aria-hidden="true"
+                          style={{ width: `${reliefDepthPercent}%` }}
+                        />
+                        <div
+                          class="physics-paint-photo-reference-slider-thumb"
+                          aria-hidden="true"
+                          style={{ left: `calc(${reliefDepthPercent}% - 6px)` }}
+                        />
+                        <input
+                          id="physics-photo-reference-relief-depth"
+                          type="range"
+                          role="slider"
+                          aria-label="Relief depth"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={reliefDepthPercent}
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={reliefDepthPercent}
+                          class="physics-paint-photo-reference-slider-input"
+                          disabled={reliefDepthDisabled}
+                          title={reliefDepthTitle}
+                          onInput={(event) => commitReliefDepth(Number((event.currentTarget as HTMLInputElement).value))}
                         />
                       </div>
                     </div>
