@@ -96,9 +96,9 @@ Cross-layer parity was traced and holds: the CPU `decalReliefDeposit` / `toothGa
 
 ## Narrative Findings (AI reviewer)
 
-### Warnings
+## Warnings
 
-#### WR-01: Redundant `assertFinite` on `photo.reliefDepth` in `encodePhoto` (unreachable failure branch)
+### WR-01: Redundant `assertFinite` on `photo.reliefDepth` in `encodePhoto` (unreachable failure branch)
 
 **Severity:** Warning
 **Category:** necessity (subtype: already-defended-elsewhere / impossible-state guard within the same function)
@@ -109,23 +109,23 @@ Cross-layer parity was traced and holds: the CPU `decalReliefDeposit` / `toothGa
 writer.f64(event.reliefDepth);
 ```
 
-### Info
+## Info
 
-#### IN-01: "Emboss 0 yields digAmount 0 (inert …)" comment is false for solid-response brushes
+### IN-01: "Emboss 0 yields digAmount 0 (inert …)" comment is false for solid-response brushes
 
 **Severity:** Info
 **File:** `packages/efx-watercolor/src/playground/Engine.ts:4382-4383` (in the `if (s.smoothRelief)` branch at 4379-4400)
 **Issue:** The comment states "…and Emboss 0 yields digAmount 0 (inert: no eachDab, no rng, no touch, no draw)". That holds only for non-solid brushes (`P.emboss * amount * RELIEF_GAIN * embossPress`, line 4396). For solid-response brushes (`solidDig = SOLID_RESPONSE_IDS.has(b.id)`, line 4385) the ternary at 4394-4396 yields `reliefAmount = SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN`, independent of `P.emboss` — so a Cmd-held dig with Emboss 0 on a solid brush still runs `eachDab`/`reliefDig` (rng, touch, draw) and digs. This matches the normal solid deposit law at lines 4457-4459 (Emboss is applied only in the display via `uSolidGain`), so the behaviour is consistent; only the comment (and the matching wording in plan 67-02) misstates the inert condition.
 **Fix:** Qualify the comment, e.g. "…and for non-solid brushes Emboss 0 yields digAmount 0 (inert: no eachDab, no rng, no touch, no draw); solid-response brushes dig at SOLID_EMBOSS_REFERENCE regardless of Emboss, matching the normal deposit (Emboss scales solid relief only in the display)."
 
-#### IN-02: `referenceTrack` snapshot read before awaits — new `reliefDepth` rides the pre-existing stale-snapshot window
+### IN-02: `referenceTrack` snapshot read before awaits — new `reliefDepth` rides the pre-existing stale-snapshot window
 
 **Severity:** Info
 **File:** `app/src/components/physic-paint/PhysicsPaintStudio.tsx:11259` (used at `11345`)
 **Issue:** `const referenceTrack = getEfxPaintDocument(layerId)?.photoReference ?? null` is captured at line 11259, before `await flushAquarellePixels(frame)` (11273) and `await ensureAquarelleDurableBaseRef.current(frame)` (11319). The re-validation `stillValid()` (11301-11310) checks launch context, active track/cell/keyId and content revision, but not the photo-reference track, so a reference edit landing during those awaits is not detected and the recorded `AquarellePhotoEvent` keeps the pre-await `reliefDepth` (as it already does for transform/opacity/blendMode). Phase 67 adds `reliefDepth: referenceTrack.reliefDepth` (11345) to that same stale-snapshot path.
 **Fix:** Re-read `const trackNow = getEfxPaintDocument(layerId)?.photoReference ?? null` after the awaits (or fold it into `stillValid()`: fail when it is null / not visible) and build `recordAquarellePhotoPlacement` from the current track's fields.
 
-#### IN-03: `ExportOptions.background` now admits `'reliefShade'` with no doc comment for its encoding
+### IN-03: `ExportOptions.background` now admits `'reliefShade'` with no doc comment for its encoding
 
 **Severity:** Info
 **File:** `packages/efx-watercolor/src/playground/Engine.ts:265-267` (also `exportImage` comment at 3405-3410)
