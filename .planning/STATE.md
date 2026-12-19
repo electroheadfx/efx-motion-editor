@@ -2,20 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v2.2.1
 current_phase: 67
-current_phase_name: Projection Commit Integrity
+current_phase_name: Decal Relief & Paper Grain
 status: planning
-stopped_at: Completed quick task 261218-vgz — Studio Photo Reference modal overhaul; UAT APPROVED (artist) 2026-12-19
-last_updated: "2026-12-19T07:50:00.000Z"
+stopped_at: Phase 66 complete, ready to plan Phase 67
+last_updated: "2026-12-19T06:49:23.835Z"
 last_activity: 2026-12-19
-last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-19 (quick 261218-vgz): Photo Reference modal overhaul — accordion card (Colour reference / Geometry numeric Width-Height-Rotation / Compositing + Opacity), real Paint/Geometry + Visibility switches (both off on close, Visibility auto-on when opening with a source), live geometry steppers with proportional scale + reset, paint-time blend mode, oversized-reference auto-fit, first-open seat at canvas top-right with padding, Studio launch hides an active reference until the modal opens; Document sound modal seats canvas left-top with padding + session position memory, Sound button moved to the canvas action stack under Photo Reference; Auto-color Photo source gated by the key's photo script; Import sound CTA bottom-right. Previous: quick 261218-qrc UAT APPROVED"
-state_head: 5407c565664db54b6bdb06f55eb9e312368a6ccd
+state_head: 30b82d90d11186a14a4807bd5a0aa0babaa6556f
 progress:
-  total_phases: 4
+  total_phases: 3
   completed_phases: 2
   total_plans: 25
   completed_plans: 25
-  percent: 50
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
+last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-19 (quick 261218-vgz): Photo Reference modal overhaul — accordion card (Colour reference / Geometry numeric Width-Height-Rotation / Compositing + Opacity), real Paint/Geometry + Visibility switches (both off on close, Visibility auto-on when opening with a source), live geometry steppers with proportional scale + reset, paint-time blend mode, oversized-reference auto-fit, first-open seat at canvas top-right with padding, Studio launch hides an active reference until the modal opens; Document sound modal seats canvas left-top with padding + session position memory, Sound button moved to the canvas action stack under Photo Reference; Auto-color Photo source gated by the key's photo script; Import sound CTA bottom-right. Previous: quick 261218-qrc UAT APPROVED"
 ---
 
 # Project State
@@ -25,14 +24,14 @@ milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 
 **Core value:** Users can import key photographs, arrange them into timed sequences with FX layers, preview in real-time, and export as PNG image sequences — the complete stop-motion-to-cinema pipeline must work end-to-end.
-**Current focus:** Phase 67 — Projection Commit Integrity
+**Current focus:** Phase 67 — Decal Relief & Paper Grain
 
 ## Current Position
 
-Phase: 67 — Projection Commit Integrity
+Phase: 67 — Decal Relief & Paper Grain
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-19 - Quick task 261218-vgz: Studio Photo Reference modal overhaul — UAT APPROVED (artist) 2026-12-19
+Last activity: 2026-12-19
 
 
 ## Performance Metrics
@@ -743,7 +742,7 @@ None yet.
 - [Phase 63] AQTL is now v3 — a presence-prefixed `engine.textureId` sits after the vector block and before `pointCount`. v1/v2 bodies refuse with `unsupported-version` and no migration reader exists: stale v2 `.snap` caches refuse whole on first open and that track starts empty. Accepted by design; reintroducing an older AQTL reader would reopen the no-backward-compat law.
 - [Phase 64] The 17 committed probe baselines are expected-red by design: 64-31 added five alpha-law report fields and the re-capture authority (64-36) is deferred. Same-session gates and scenario invariants are green (neutral-256, white-over-blue 1080/100, cover-lift, cover-advect, cover-textured, red-over-blue-50). Do not lower a bar or hand-edit a baseline to make them green.
 - [Phase 64] Deferred, not gaps: the Play-Script dialog bake renders with the engine default light (64-07) and IN-06's dead seed path remains to be retired. Review IN-01 (lazy coverage export) and IN-02 (unreachable guard) remain open infos.
-- [v2.2.1] Roadmap created 2026-12-14: Phases 65-68 map PROJ-01..13 (spec `SPECS/v2.2.1/image-projection-decals.md`; §5 design questions stay open for discuss). Phase 65's Megascans conversion must honour each map's JSON colorSpace and the OpenGL green-up normal (decode `2c − 1`, masked by opacity); Phase 66's stamp must share one transform mapping with the ghost (preview = render) and stay off the brush path; Phase 67 must recover the durable base before every script mutation; Phase 68's relief must mix the decal height with `uPaper.g` and be byte-identical at depth 0. The v2.3.0 Studio API/MCP placeholder was renumbered to Phase 69 in all four places.
+- [v2.2.1] Roadmap created 2026-12-14: Phases 65-67 map PROJ-01..13 (spec `SPECS/v2.2.1/image-projection-decals.md`; §5 design questions stay open for discuss). Phase 65's Megascans conversion must honour each map's JSON colorSpace and the OpenGL green-up normal (decode `2c − 1`, masked by opacity); Phase 66's stamp must share one transform mapping with the ghost (preview = render) and stay off the brush path; Phase 67's relief must mix the decal height with `uPaper.g` and be byte-identical at depth 0. Removed 2026-12-19: original Phase 67 Projection Commit Integrity (PROJ-08..10) is superseded by quick 261217-s2u — Decal Relief renumbered 68 → 67, Studio API/MCP 69 → 68.
 - [Phase 66] Four review findings remain open advisory from the 66-07/66-08 re-review (`66-REVIEW-DISPOSITION.md`): WR-01 the terminal decode-failure latch cannot recover for re-registered same bytes; WR-02 the capture flush gate opens against the active track, not the capture's session track (residual 6 s stall on divergence); IN-01 an inaccurate comment/test title; IN-02 frame-only `hasAquarelleScriptForFrame` remains at key-context gates. Non-blocking — UAT 7/7 and verification passed.
 
 ## Deferred Items
@@ -829,9 +828,8 @@ Items acknowledged and carried forward from previous milestone close:
 - Phase 64: Medium Engine (v2.2.0, plan-backed from specs 03-08 — Viscosity, five Medium profiles, thickness/emboss, Body order, brush groups, scattering)
 - Phase 65: Reference Source Import & Megascans Decal Conversion (v2.2.1, spec `SPECS/v2.2.1/image-projection-decals.md` — PNG/JPEG source import, Quixel Megascans pack → Specular/Glossiness PBR set in the project image library; PROJ-01, PROJ-02, PROJ-11)
 - Phase 66: Reference Placement & Paint Stamp (v2.2.1 — existing reference tools + Photo Reference modal Paint button, source-over straight alpha, repeatable, no brush path; PROJ-03..07, PROJ-12)
-- Phase 67: Projection Commit Integrity (v2.2.1 — one discrete undoable edit per Paint, durable key image, sheet cache invalidation; PROJ-08..10)
-- Phase 68: Decal Relief & Paper Grain (v2.2.1 — decal height mixed with `uPaper.g` paper tooth into the relief field; depth 0 exact neutral; PROJ-13)
-- Phase 69 (placeholder renumber): Studio API/MCP moved from Phase 65 to Phase 69 to make room for v2.2.1's Phases 65-68
+- Phase 67: Decal Relief & Paper Grain (v2.2.1 — decal height mixed with `uPaper.g` paper tooth into the relief field; depth 0 exact neutral; PROJ-13; renumbered from 68 when Projection Commit Integrity was removed as superseded by quick 261217-s2u)
+- Phase 68: Studio API/MCP (v2.3.0 — renumbered from Phase 69 after the Phase 67 removal; originally moved from Phase 65 to make room for v2.2.1's phases)
 
 ## Session Continuity
 
@@ -842,5 +840,5 @@ Resume file: None
 ## Operator Next Steps
 
 
-- Phase 66 (Reference Placement & Paint Stamp) complete — next: /gsd-discuss-phase 67 → /gsd-plan-phase 67 (v2.2.1: Projection Commit Integrity)
-- Then Phase 68 (Decal Relief & Paper Grain); v2.3.0 Studio API/MCP is Phase 69
+- Phase 66 (Reference Placement & Paint Stamp) complete — next: /gsd-discuss-phase 67 → /gsd-plan-phase 67 (v2.2.1: Decal Relief & Paper Grain)
+- Then v2.3.0 Studio API/MCP is Phase 68

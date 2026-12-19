@@ -17,8 +17,8 @@
 - ✅ **v2.0.1 Rail Editing & v7 Timeline Rails (PATCH)** — Phase 58 + in-milestone v7 quick (shipped 2026-11-05)
 - ✅ **v2.1.0 Rail Motion, Timeline Zoom, Vector Painting & Curve Editing (MINOR)** — Phases 59-62 (shipped 2026-11-14)
 - ✅ **v2.2.0 Brush Tips & Medium Engine (MINOR)** — Phases 63-64 (shipped 2026-12-14)
-- ⏳ **v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH)** — Phases 65-68 (planned)
-- ⏳ **v2.3.0 Studio API/MCP (MINOR)** — Phase 69 (planned)
+- ⏳ **v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (PATCH)** — Phases 65-67 (planned)
+- ⏳ **v2.3.0 Studio API/MCP (MINOR)** — Phase 68 (planned)
 
 ## Phases
 
@@ -119,8 +119,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 - [x] **Phase 65: Reference Source Import & Megascans Decal Conversion** - A PNG/JPEG pick or a Quixel Megascans decal pack becomes the project reference source, the pack converted on import into its Specular/Glossiness PBR set in the project image library (completed 2026-12-16)
 - [x] **Phase 66: Reference Placement & Paint Stamp** - The existing reference tools place the source and the Photo Reference modal's Paint button stamps it into the current track's current key — source-over, straight alpha, repeatable, no brush path (completed 2026-12-17)
-- [ ] **Phase 67: Projection Commit Integrity** - Each Paint is one discrete undoable edit committed as the key's image with the sheet cache invalidated, so reopen, re-render, playback and subsequent strokes agree
-- [ ] **Phase 68: Decal Relief & Paper Grain** - A decal's height feeds the relief field mixed with the document paper tooth so the existing Light/emboss shades both together; depth 0 is an exact neutral
+- [ ] **Phase 67: Decal Relief & Paper Grain** - A decal's height feeds the relief field mixed with the document paper tooth so the existing Light/emboss shades both together; depth 0 is an exact neutral
 
 **Guardrails (§7):** Preview = render — the ghost and the stamp share one transform mapping · exact neutrality — no Paint: the key image is byte-identical to the baseline · relief neutral — relief depth 0 leaves the relief field byte-identical · determinism — same source bytes + transform + opacity ⇒ identical pixels · straight (non-premultiplied) alpha is the contract · undo restores the key image exactly · recover the durable base before every script mutation (parity-cache law) · Preact signals only, no `useState` (`efx-preact-reactivity`); `vitest run` never watch; do not start the dev server · chunk budget 2 MB — new UI/decoder modules ride the Studio lazy boundary · Rust `MceProject` mirrored in the same change when a manifest key is added.
 
@@ -134,7 +133,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 **Milestone Goal:** Expose the shipped Studio model through an external API/MCP surface, designed against the model v2.2.0 finalises.
 
-- [ ] **Phase 69: Studio API/MCP** - An external API/MCP surface drives the Studio from outside the app on the shipped model
+- [ ] **Phase 68: Studio API/MCP** - An external API/MCP surface drives the Studio from outside the app on the shipped model
 
 ---
 
@@ -236,32 +235,13 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 **Wave 7** *(blocked on Wave 6 completion)*
 - [x] 66-08-PLAN.md — Gap closure: key-scoped purge serial accounting, key-aware script ownership, post-encode ownership re-check in both directions (WR-01, WR-02)
 
-**Design questions open for discuss (§5)**: q1 stamp seam (with Phase 67) · q2 preview = render parity · q3 resampling (scale/rotation sampling) · q4 composite space (straight alpha; source larger/smaller than the key) · q7 modal UX (Paint button placement, disabled reasons, keyboard) · q8 generated/interpolated cells.
+**Design questions open for discuss (§5)**: q1 stamp seam (resolved by quick 261217-s2u) · q2 preview = render parity · q3 resampling (scale/rotation sampling) · q4 composite space (straight alpha; source larger/smaller than the key) · q7 modal UX (Paint button placement, disabled reasons, keyboard) · q8 generated/interpolated cells.
 
 **Guardrails**: preview = render; exact neutrality; straight alpha; determinism; no brush path; chunk budget 2 MB (new UI rides the Studio lazy boundary); Preact signals only, no `useState`.
 
 **UI hint**: yes
 
-### Phase 67: Projection Commit Integrity
-
-**Goal**: Every Paint is a committed key-image edit that survives everything: one discrete undoable edit (undo restores the key image exactly, redo re-applies), the stamped key image is the committed projection that reopening, re-render and subsequent strokes keep (durable-base / script rules), and the key's sheet signature/cache invalidates on Paint so live, playback and re-render agree.
-
-**Depends on**: Phase 66
-
-**Requirements**: PROJ-08, PROJ-09, PROJ-10
-
-**Success Criteria** (what must be TRUE):
-  1. Each Paint is one discrete undoable edit: undo restores the key image exactly (byte-identical to before the Paint); redo re-applies the same pixels.
-  2. After a Paint the key image is the committed projection: save → reopen shows it, a re-render shows it, and subsequent strokes keep it (the key's durable base / script rules are settled so projection and script do not fight).
-  3. The key's sheet signature/cache invalidates on Paint, so live, playback and re-render agree on the stamped key.
-
-**Plans**: TBD
-
-**Design questions open for discuss (§5)**: q1 stamp seam — the key payload/frame-cache path, what happens to the key's aquarelle script and durable base (re-pin the base to the stamped image? raster-only the key?), the undo descriptor shape.
-
-**Guardrails**: undo restores the key image exactly; recover the durable base before every script mutation (parity-cache law); KEY = CACHE; `.mce` additive only — Rust `MceProject` mirrored in the same change if a field is added.
-
-### Phase 68: Decal Relief & Paper Grain
+### Phase 67: Decal Relief & Paper Grain
 
 **Goal**: A decal's height (`bump` or `displacement`) feeds the key's relief map, mixed with the document's paper texture: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`, the document paper height) so the existing Light/emboss shades decal relief and paper grain together; depth 0 leaves the relief field untouched (exact neutral).
 
@@ -288,10 +268,9 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 |-------|----------------|--------|-----------|
 | 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
 | 66. Reference Placement & Paint Stamp | 8/8 | Complete    | 2026-12-17 |
-| 67. Projection Commit Integrity | 0/TBD | Not started | - |
-| 68. Decal Relief & Paper Grain | 0/TBD | Not started | - |
-| 69. Studio API/MCP | 0/0 | Planned | — |
+| 67. Decal Relief & Paper Grain | 0/TBD | Not started | - |
+| 68. Studio API/MCP | 0/0 | Planned | — |
 
 ---
 
-**Execution Order:** 63 → 64 (v2.2.0) → 65 → 66 → 67 → 68 (v2.2.1) → 69 (v2.3.0). Global numbering continues; Phase 57 is retired and never reused.
+**Execution Order:** 63 → 64 (v2.2.0) → 65 → 66 → 67 (v2.2.1) → 68 (v2.3.0). Global numbering continues; Phase 57 is retired and never reused.
