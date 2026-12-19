@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-11-PLAN.md
-last_updated: "2026-12-19T10:55:08.333Z"
+stopped_at: Completed 67-04-PLAN.md
+last_updated: "2026-12-19T11:02:49.017Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 8c29806550671140d99084ea41d04c20b1c72798
+state_head: cdb37fc2e87eb76c1efc2304288e0f6947ec7c1d
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 32
+  completed_plans: 33
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 8 of 11
+Plan: 9 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -209,6 +209,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P09 | 1 min | 2 tasks | 8 files |
 | Phase 67 P10 | 2 min | 3 tasks | 6 files |
 | Phase 67 P11 | 3 min | 2 tasks | 8 files |
+| Phase 67 P04 | 4 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -757,6 +758,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: 67-11: referencePaintReliefDepthAvailable is true only when the live verdict ref names an imageStore.decalSets entry (a converted decal carries a Height map, D-02); a plain image source disables the row with PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE, no source shows PHOTO_REFERENCE_EMPTY_SOURCE.
 - [Phase 67]: 67-11: the Paint record call forwards referenceTrack.reliefDepth verbatim from the live track into the required AquarellePhotoPlacementInput.reliefDepth field (T-67-24).
 - [Phase 67]: 67-11: the relief block reuses the opacity block's CSS selectors via grouped selectors instead of duplicating the styling.
+- [Phase 67]: DECAL_RELIEF_TOOTH_WEIGHT (0.25) and DECAL_RELIEF_PAPER_HEIGHT_MID (0.5) live in decalRelief.ts as the single source of truth that 67-05's decalReliefFS interpolates via glslFloat; the D-06 tooth gate is deliberately absent and 67-07 retrofits it on both sides.
+- [Phase 67]: decalReliefMask fails closed to 0 on non-finite alphaByte as well as non-finite opacity (T-67-10); depositDecalReliefIntoField returns 0 without touching the field for non-finite depth or opacity, with RangeError guards firing first.
+- [Phase 67]: createDecalHeightImageLoader memoizes the decode promise by URL (distinct sourceRefs resolving to the same URL share one decode) and catches synchronous throws from resolveHeightUrl and loadImage so it never rejects (T-67-12).
+- [Phase 67]: rasterizeDecalReliefPlacement wraps the shared sampler in try/catch and returns null before any canvas allocation on bad width/height/image dims/projectWidth (T-67-11); the raster carries only Height R + alpha mask — paper height, depth and opacity stay GPU-side (D-04, D-26).
 
 ### Pending Todos
 
@@ -868,8 +873,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:55:07.604Z
-Stopped at: Completed 67-11-PLAN.md
+Last session: 2026-12-19T11:02:48.272Z
+Stopped at: Completed 67-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
