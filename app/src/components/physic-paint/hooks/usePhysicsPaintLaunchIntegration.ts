@@ -230,8 +230,12 @@ export function usePhysicsPaintLaunchIntegration(input: {
     // 65-04 (D-13, D-15): a converted decal Diffuse is a manifest-backed
     // library reference by absolute path; load the decal refs after the
     // project images so a reopened document naming a decal id resolves it.
+    // Phase 67 (PROJ-13): the decal SETS carry the map paths (Height) the
+    // Studio realm's relief deposit and Relief depth gate read — hydrate them
+    // when the main realm sends them, else the refs alone.
     if (library.ok) {
-      imageStore.loadFromLibraryDecalRefs(library.decalRefs ?? []);
+      if (library.decalSets !== undefined) imageStore.loadFromMceDecalSets(library.decalSets);
+      else imageStore.loadFromLibraryDecalRefs(library.decalRefs ?? []);
     }
     // The carried v1.0 document IS the session: install it into the child's
     // efxPaintStore so the session-file save path resolves the document.

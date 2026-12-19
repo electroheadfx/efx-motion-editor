@@ -249,7 +249,7 @@ import { audioPeaksCache } from '../../lib/audioPeaksCache';
 import { getPlayScriptDialogDefaults, setPlayScriptDialogDefaults } from '../../lib/appConfig';
 import type { PlayScriptDialogDefaults } from '../../lib/playScriptDialogDefaults';
 import { efxPaintDocumentAudioStore } from './audio/efxPaintDocumentAudioStore';
-import { encodeSourceBytesForDocumentSync, requestImageImport, requestImageLibrary, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
+import { encodeSourceBytesForDocumentSync, requestImageImport, requestImageLibrary, requestImageLibraryRemove, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
 import { cancelDecalConversion, cancelDecalConversionInBatch, finishDecalConversionBatch, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';
 import { sortImagesByOriginalFilename } from '../../efx-paint/utils/naturalFilenameSort';
 import { imageStore } from '../../stores/imageStore';
@@ -12634,12 +12634,20 @@ export function PhysicsPaintStudio() {
       return Array.isArray(selected) ? selected : [selected];
     },
     sortImages: (images: readonly MceImageRef[]) => sortImagesByOriginalFilename(images, (image) => image.original_filename),
+    // 67-UAT: the gallery Remove button — the MAIN realm drops the library
+    // item (imported image or converted decal set); the refresh closures
+    // below then re-sync the Studio realm's stores.
+    removeLibraryItem: (kind: 'image' | 'decal', id: string) => requestImageLibraryRemove(kind, id),
   };
   const backgroundPicker = useBackgroundAssetPickerController({
     ...sharedPickerPorts,
     refreshLibrary: async () => {
       const result = await requestImageLibrary();
       const dir = backgroundPicker.projectDir.peek();
+      // 67-UAT: re-sync the Studio realm's own copy from the main listing — a
+      // removed image must not be resurrected by the stale studio snapshot the
+      // merge below reads.
+      if (result.ok && dir) imageStore.loadFromMceImages(result.images, dir);
       const studioImages = dir ? imageStore.toMceImages(dir) : [];
       return mergeImageLibraries(result.ok ? result.images : [], studioImages);
     },
@@ -12694,6 +12702,9 @@ export function PhysicsPaintStudio() {
     refreshLibrary: async () => {
       const result = await requestImageLibrary();
       const dir = referencePicker.projectDir.peek();
+      // 67-UAT: re-sync the Studio realm's copy — a removed image must not be
+      // resurrected by the stale studio snapshot the merge below reads.
+      if (result.ok && dir) imageStore.loadFromMceImages(result.images, dir);
       const studioImages = dir ? imageStore.toMceImages(dir) : [];
       return mergeImageLibraries(result.ok ? result.images : [], studioImages);
     },
@@ -12703,7 +12714,11 @@ export function PhysicsPaintStudio() {
       // never throws — stale tiles clear on the next successful listing/error.
       if (!result.ok) return referencePicker.decalRefs.peek();
       const decalRefs = result.decalRefs ?? [];
-      imageStore.loadFromLibraryDecalRefs(decalRefs);
+      // Phase 67 (PROJ-13): the Studio realm's relief deposit and Relief depth
+      // gate read imageStore.decalSets — hydrate the full sets (maps incl. the
+      // Height path), not just the refs.
+      if (result.decalSets !== undefined) imageStore.loadFromMceDecalSets(result.decalSets);
+      else imageStore.loadFromLibraryDecalRefs(decalRefs);
       return decalRefs;
     },
     // 65-03 (D-02/D-04/D-05): the reference picker alone receives the decal
@@ -13751,10 +13766,12 @@ export function PhysicsPaintStudio() {
       selectedIds: backgroundPicker.selectedIds.value,
       status: backgroundPicker.status.value,
       importing: backgroundPicker.importing.value,
+      removing: backgroundPicker.removing.value,
       onToggleSelect: backgroundPicker.toggleSelect,
       onConfirm: handleConfirmBackgroundPicker,
       onCancel: handleCancelBackgroundPicker,
       onImport: backgroundPicker.importImages,
+      onRemove: () => { void backgroundPicker.removeSelected(); },
     },
     // 50-03 (S2): the reference picker reuses the same full-area region swap
     // (D-01) with reference-specific copy and a replace-on-confirm handler.
@@ -13765,10 +13782,12 @@ export function PhysicsPaintStudio() {
       selectedIds: referencePicker.selectedIds.value,
       status: referencePicker.status.value,
       importing: referencePicker.importing.value,
+      removing: referencePicker.removing.value,
       onToggleSelect: referencePicker.toggleSelect,
       onConfirm: handleConfirmReferencePicker,
       onCancel: handleCancelReferencePicker,
       onImport: referencePicker.importImages,
+      onRemove: () => { void referencePicker.removeSelected(); },
       title: 'Import reference images',
       kind: 'reference' as const,
       decalRefs: referencePicker.decalRefs.value,

@@ -247,6 +247,14 @@ pub fn resolve_decal_pack_folder(json_path: String) -> Result<String, String> {
     decal_conversion::pack_folder_key(&json_path)
 }
 
+/// 67-UAT: undo a pack conversion on disk — restore the Quixel originals from
+/// `original_quixel_files` back to the pack folder root and delete the seven
+/// converted .webp outputs — so the same pack JSON can be imported again.
+#[tauri::command(async)]
+pub fn remove_decal_set(folder_path: String, output_paths: Vec<String>) -> Result<(), String> {
+    decal_conversion::undo_conversion(&folder_path, &output_paths)
+}
+
 /// Clear pending cancels and batch registration recorded for paths of a
 /// finished batch without touching active cancel flags or folder ownership
 /// (Phase 65 D-02 / CR-02, CR-06).

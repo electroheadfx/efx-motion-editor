@@ -123,6 +123,36 @@ pub fn process_image(source_path: &str, project_dir: &str) -> Result<ImportedIma
     })
 }
 
+/// 67-UAT: delete the project-owned copies of a removed gallery image (its
+/// full-res copy and its thumbnail). Every existing path must resolve inside
+/// the project's `images/` folder; missing files are no-ops so a retried
+/// removal stays idempotent. Every path is validated before any deletion.
+pub fn remove_image_files(project_dir: &str, paths: &[String]) -> Result<(), String> {
+    let project = fs::canonicalize(project_dir)
+        .map_err(|e| format!("Failed to resolve project dir {project_dir}: {e}"))?;
+    let images_dir = project.join("images");
+    let mut resolved: Vec<PathBuf> = Vec::new();
+    for raw in paths {
+        let Ok(canonical) = fs::canonicalize(Path::new(raw)) else {
+            continue;
+        };
+        if !canonical.starts_with(&images_dir) {
+            return Err(format!(
+                "Refusing to delete a file outside the project images folder: {raw}"
+            ));
+        }
+        resolved.push(canonical);
+    }
+    for path in resolved {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Failed to delete {}: {error}", path.display())),
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +258,65 @@ mod tests {
         let result = process_image("/nonexistent/path/image.jpg", "/tmp/project");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("File not found"));
+    }
+
+    fn make_import() -> (PathBuf, ImportedImage) {
+        let test_dir = std::env::temp_dir().join(format!("efx_test_remove_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&test_dir).unwrap();
+        let img_path = test_dir.join("src.png");
+        image::RgbImage::new(20, 10).save(&img_path).unwrap();
+        let project_dir = test_dir.join("project");
+        let imported = process_image(
+            img_path.to_str().unwrap(),
+            project_dir.to_str().unwrap(),
+        )
+        .expect("import should succeed");
+        (project_dir, imported)
+    }
+
+    #[test]
+    fn remove_image_files_deletes_the_project_copy_and_thumbnail() {
+        let (project_dir, imported) = make_import();
+        let removed = remove_image_files(
+            project_dir.to_str().unwrap(),
+            &[imported.project_path.clone(), imported.thumbnail_path.clone()],
+        );
+        assert!(removed.is_ok(), "remove failed: {:?}", removed.err());
+        assert!(!Path::new(&imported.project_path).exists(), "project copy must be deleted");
+        assert!(!Path::new(&imported.thumbnail_path).exists(), "thumbnail must be deleted");
+        let _ = fs::remove_dir_all(project_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn remove_image_files_is_idempotent_for_missing_files() {
+        let (project_dir, imported) = make_import();
+        let paths = vec![imported.project_path.clone(), imported.thumbnail_path.clone()];
+        remove_image_files(project_dir.to_str().unwrap(), &paths).unwrap();
+        remove_image_files(project_dir.to_str().unwrap(), &paths)
+            .expect("a second remove must be a no-op");
+        let _ = fs::remove_dir_all(project_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn remove_image_files_refuses_a_path_outside_the_project_images_folder() {
+        let (project_dir, imported) = make_import();
+        let test_dir = project_dir.parent().unwrap().to_path_buf();
+        let outside = test_dir.join("outside.png");
+        fs::write(&outside, b"keep me").unwrap();
+        let before = fs::read(&outside).unwrap();
+
+        let err = remove_image_files(
+            project_dir.to_str().unwrap(),
+            &[imported.project_path.clone(), outside.to_string_lossy().into_owned()],
+        )
+        .expect_err("an outside path must fail closed");
+
+        assert!(err.contains("outside the project images folder"), "error: {err}");
+        assert_eq!(fs::read(&outside).unwrap(), before, "the outside file must stay untouched");
+        assert!(
+            Path::new(&imported.project_path).exists(),
+            "no path may be deleted before validation passes"
+        );
+        let _ = fs::remove_dir_all(&test_dir);
     }
 }

@@ -25,6 +25,8 @@ import {
   isPhysicPaintImageImportResult,
   isPhysicPaintImageLibraryRequest,
   isPhysicPaintImageLibraryResult,
+  isPhysicPaintImageLibraryRemoveRequest,
+  isPhysicPaintImageLibraryRemoveResult,
   isPhysicPaintRotoRealKeyTransferEntry,
   isWebpBytes,
   normalizePhysicPaintRotoSegmentSpacingOverrides,
@@ -1425,6 +1427,52 @@ describe('decal library ref guards (65-05, D-03, D-12, D-15, T-65-21)', () => {
     expect(
       isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalRefs: [validDecalRef], bogus: 1 }),
     ).toBe(false);
+  });
+
+  it('library result guard accepts decalSets valid or absent and rejects malformed sets', () => {
+    const validDecalSet = {
+      id: 'decal-1',
+      name: 'Ground',
+      folder_path: '/decal/ground',
+      maps: {
+        diffuse: { path: '/decal/ground/diffuse.webp', color_space: 'sRGB' },
+        specular: { path: '/decal/ground/specular.webp', color_space: 'sRGB' },
+        gloss: { path: '/decal/ground/gloss.webp', color_space: 'Linear' },
+        ao: { path: '/decal/ground/ao.webp', color_space: 'sRGB' },
+        normal: { path: '/decal/ground/normal.webp', color_space: 'Linear' },
+        height: { path: '/decal/ground/height.webp', color_space: 'Linear' },
+      },
+      thumbnail_path: '/decal/ground/thumb.webp',
+      width: 1024,
+      height: 1024,
+    };
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalSets: [validDecalSet] }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalSets: [] }),
+    ).toBe(true);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalSets: [{ ...validDecalSet, height: 0 }] }),
+    ).toBe(false);
+    expect(
+      isPhysicPaintImageLibraryResult({ operationId: 'op-1', ok: true, images: [], projectDir: '/p', decalSets: 'nope' }),
+    ).toBe(false);
+  });
+
+  it('remove request guard accepts image/decal ids only and remove result guard is strict', () => {
+    expect(isPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-1', kind: 'image', id: 'asset-1' })).toBe(true);
+    expect(isPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-1', kind: 'decal', id: 'decal-1' })).toBe(true);
+    expect(isPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-1', kind: 'audio', id: 'a-1' })).toBe(false);
+    expect(isPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-1', kind: 'image', id: '' })).toBe(false);
+    expect(isPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-1', kind: 'image' })).toBe(false);
+    expect(isPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-1', kind: 'image', id: 'a', bogus: 1 })).toBe(false);
+
+    expect(isPhysicPaintImageLibraryRemoveResult({ operationId: 'op-1', ok: true })).toBe(true);
+    expect(isPhysicPaintImageLibraryRemoveResult({ operationId: 'op-1', ok: false, error: 'nope' })).toBe(true);
+    expect(isPhysicPaintImageLibraryRemoveResult({ operationId: 'op-1', ok: 'yes' })).toBe(false);
+    expect(isPhysicPaintImageLibraryRemoveResult({ operationId: 'op-1', ok: true, error: 3 })).toBe(false);
+    expect(isPhysicPaintImageLibraryRemoveResult({ operationId: 'op-1', ok: true, bogus: 1 })).toBe(false);
   });
 
   it('import result guard accepts decalRefs valid or absent and rejects invalid entries or unknown keys', () => {

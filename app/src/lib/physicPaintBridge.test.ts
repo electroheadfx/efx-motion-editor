@@ -139,7 +139,11 @@ import { encodeSourceBytesForDocumentSync,
   createPhysicPaintImageImportStatePorts,
   applyPhysicPaintImageImportRequest,
   applyPhysicPaintImageLibraryRequest,
+  applyPhysicPaintImageLibraryRemoveRequest,
   decalFolderMatchKey,
+  decalSetOutputPaths,
+  removeDecalSetFromStore,
+  removeImageFromStore,
   requestImageImport,
 } from './physicPaintBridge';
 import { imageStore, _setImageMarkDirtyCallback } from '../stores/imageStore';
@@ -9647,6 +9651,128 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(withoutPort.decalRefs).toEqual([]);
   });
 
+  it('LIBRARY: decalSets come from getDecalSets and default to [] when the port is absent (Phase 67)', () => {
+    const withSets = applyPhysicPaintImageLibraryRequest(
+      { operationId: 'op-decal-sets-1' },
+      { getImages: () => [], getProjectDir: () => '/project', getDecalSets: () => [decalSet] },
+    );
+    expect(withSets.ok).toBe(true);
+    expect(withSets.decalSets).toEqual([decalSet]);
+    const withoutPort = applyPhysicPaintImageLibraryRequest(
+      { operationId: 'op-decal-sets-2' },
+      { getImages: () => [], getProjectDir: () => '/project' },
+    );
+    expect(withoutPort.decalSets).toEqual([]);
+  });
+
+  it('REMOVE: the image and decal branches call their ports and answer ok; absent ports stay a no-op', async () => {
+    const removeImage = vi.fn();
+    const removeDecalSet = vi.fn();
+    const state = { getProjectDir: () => '/project', removeImage, removeDecalSet };
+    expect(await applyPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-rm-1', kind: 'image', id: 'asset-1' }, state)).toEqual({ operationId: 'op-rm-1', ok: true });
+    expect(await applyPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-rm-2', kind: 'decal', id: 'xflqebws' }, state)).toEqual({ operationId: 'op-rm-2', ok: true });
+    expect(removeImage).toHaveBeenCalledWith('asset-1');
+    expect(removeDecalSet).toHaveBeenCalledWith('xflqebws');
+    expect(await applyPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-rm-3', kind: 'image', id: 'asset-2' }, { getProjectDir: () => '/project' })).toEqual({ operationId: 'op-rm-3', ok: true });
+  });
+
+  it('REMOVE: a failing port outcome surfaces its error and never reports ok', async () => {
+    const state = {
+      getProjectDir: () => '/project',
+      removeDecalSet: vi.fn(async () => ({ ok: false as const, error: 'decal pack: cannot restore x: y already exists' })),
+    };
+    const failed = await applyPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-rm-6', kind: 'decal', id: 'xflqebws' }, state);
+    expect(failed).toEqual({ operationId: 'op-rm-6', ok: false, error: 'decal pack: cannot restore x: y already exists' });
+    const asyncImage = await applyPhysicPaintImageLibraryRemoveRequest(
+      { operationId: 'op-rm-7', kind: 'image', id: 'asset-3' },
+      { getProjectDir: () => '/project', removeImage: async () => ({ ok: true }) },
+    );
+    expect(asyncImage).toEqual({ operationId: 'op-rm-7', ok: true });
+  });
+
+  it('REMOVE: an invalid request and a missing project directory fail closed with named errors', async () => {
+    const invalid = await applyPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-rm-4', kind: 'audio', id: 'a-1' }, { getProjectDir: () => '/project' });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.error).toBe('Invalid image library remove request');
+    const noDir = await applyPhysicPaintImageLibraryRemoveRequest({ operationId: 'op-rm-5', kind: 'image', id: 'asset-1' }, { getProjectDir: () => '' });
+    expect(noDir.ok).toBe(false);
+    expect(noDir.error).toBe('No project directory is open.');
+  });
+
+  it('REMOVE decal (67-UAT): undoes the conversion on disk first and only then drops the set from the store', async () => {
+    imageStore.addDecalSet(decalSet);
+    const removeFiles = vi.fn(async () => ({ ok: true as const, data: undefined }));
+    const outcome = await removeDecalSetFromStore(decalSet.id, removeFiles);
+    expect(outcome).toEqual({ ok: true });
+    expect(removeFiles).toHaveBeenCalledWith(decalSet.folder_path, [
+      decalSet.maps.diffuse.path,
+      decalSet.maps.specular.path,
+      decalSet.maps.gloss.path,
+      decalSet.maps.ao.path,
+      decalSet.maps.normal.path,
+      decalSet.maps.height.path,
+      decalSet.thumbnail_path,
+    ]);
+    expect(imageStore.decalSets.value).toEqual([]);
+    expect(imageStore.libraryDecalRefs.value).toEqual([]);
+  });
+
+  it('REMOVE decal (67-UAT): a disk failure keeps the record so the removal can be retried', async () => {
+    imageStore.addDecalSet(decalSet);
+    const removeFiles = vi.fn(async () => ({ ok: false as const, error: 'decal pack: failed to remove x.webp: denied' }));
+    const outcome = await removeDecalSetFromStore(decalSet.id, removeFiles);
+    expect(outcome).toEqual({ ok: false, error: 'decal pack: failed to remove x.webp: denied' });
+    expect(imageStore.decalSets.value.map((set) => set.id)).toEqual([decalSet.id]);
+    expect(imageStore.libraryDecalRefs.value.map((ref) => ref.id)).toEqual([decalSet.id]);
+  });
+
+  it('REMOVE decal (67-UAT): an id already gone is a no-op that never touches disk', async () => {
+    const removeFiles = vi.fn();
+    const outcome = await removeDecalSetFromStore('missing-decal', removeFiles);
+    expect(outcome).toEqual({ ok: true });
+    expect(removeFiles).not.toHaveBeenCalled();
+  });
+
+  it('REMOVE image (67-UAT): deletes the project copies then drops the record; a disk failure keeps it', async () => {
+    const image = {
+      id: 'img-1',
+      original_path: 'photo.jpg',
+      project_path: '/project/images/photo_abcd1234.jpg',
+      thumbnail_path: '/project/images/.thumbs/img-1_thumb.jpg',
+      width: 100,
+      height: 80,
+      format: 'jpg',
+    };
+    imageStore.images.value = [image];
+    const failing = vi.fn(async () => ({ ok: false as const, error: 'Failed to delete x: denied' }));
+    const failed = await removeImageFromStore(image.id, '/project', failing);
+    expect(failed).toEqual({ ok: false, error: 'Failed to delete x: denied' });
+    expect(failing).toHaveBeenCalledWith('/project', [image.project_path, image.thumbnail_path]);
+    expect(imageStore.images.value.map((entry) => entry.id)).toEqual(['img-1']);
+
+    const removeFiles = vi.fn(async () => ({ ok: true as const, data: undefined }));
+    const outcome = await removeImageFromStore(image.id, '/project', removeFiles);
+    expect(outcome).toEqual({ ok: true });
+    expect(removeFiles).toHaveBeenCalledWith('/project', [image.project_path, image.thumbnail_path]);
+    expect(imageStore.images.value).toEqual([]);
+
+    const missing = await removeImageFromStore('missing-image', '/project', removeFiles);
+    expect(missing).toEqual({ ok: true });
+    expect(removeFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('REMOVE (67-UAT): decalSetOutputPaths lists the six maps and the thumbnail in bridge order', () => {
+    expect(decalSetOutputPaths(decalSet)).toEqual([
+      '/tmp/decal-pack/xflqebws_4K_Diffuse.webp',
+      '/tmp/decal-pack/xflqebws_4K_Specular.webp',
+      '/tmp/decal-pack/xflqebws_4K_Gloss.webp',
+      '/tmp/decal-pack/xflqebws_4K_AO.webp',
+      '/tmp/decal-pack/xflqebws_4K_Normal.webp',
+      '/tmp/decal-pack/xflqebws_4K_Height.webp',
+      '/tmp/decal-pack/xflqebws_4K_Diffuse_thumb.webp',
+    ]);
+  });
+
   it('IMPORT DECAL HANDLER: missing port, throw and null each answer ok false with a named error', async () => {
     const importImages = vi.fn(async () => [] as readonly string[]);
     const missingPort = await applyPhysicPaintImageImportRequest(
@@ -10112,6 +10238,23 @@ describe('65-05 decal bridge branch, importDecals port and imageStore decal refs
     expect(dirty).toBe(1);
     expect(imageStore.libraryDecalRefs.value).toEqual([decalRef]);
     expect(imageStore.toMceLibraryDecalRefs()).toEqual([decalRef]);
+  });
+
+  it('IMAGE STORE: removeDecalSet drops the set and its library ref, is idempotent by id and marks dirty', () => {
+    expect(typeof imageStore.removeDecalSet).toBe('function');
+    let dirty = 0;
+    _setImageMarkDirtyCallback(() => { dirty += 1; });
+    imageStore.addDecalSet(decalSet);
+    expect(dirty).toBe(1);
+    imageStore.removeDecalSet('missing-id');
+    expect(imageStore.decalSets.value.map((set) => set.id)).toEqual([decalSet.id]);
+    expect(dirty).toBe(1);
+    imageStore.removeDecalSet(decalSet.id);
+    expect(imageStore.decalSets.value).toEqual([]);
+    expect(imageStore.libraryDecalRefs.value).toEqual([]);
+    expect(dirty).toBe(2);
+    imageStore.removeDecalSet(decalSet.id);
+    expect(dirty).toBe(2);
   });
 
   it('IMAGE STORE: loadFromLibraryDecalRefs validates every entry before writing and throws a named error on a malformed ref', () => {

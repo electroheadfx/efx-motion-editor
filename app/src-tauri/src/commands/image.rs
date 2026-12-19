@@ -72,3 +72,10 @@ pub async fn import_images(
 
     Ok(result)
 }
+
+/// 67-UAT: delete the project copies of a removed gallery image (full-res copy
+/// + thumbnail) after its record left the manifest.
+#[command]
+pub async fn remove_image_files(project_dir: String, paths: Vec<String>) -> Result<(), String> {
+    image_pool::remove_image_files(&project_dir, &paths)
+}

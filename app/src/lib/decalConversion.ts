@@ -59,6 +59,21 @@ export async function convertDecalPack(
 }
 
 /**
+ * 67-UAT: undo a pack conversion on disk — move the Quixel originals back out
+ * of `original_quixel_files`, remove that folder and delete the seven
+ * converted .webp outputs — so the same pack JSON can be imported again.
+ */
+export async function removeDecalSetFiles(
+  folderPath: string,
+  outputPaths: readonly string[],
+): Promise<Result<void>> {
+  return safeInvoke<void>('remove_decal_set', {
+    folderPath,
+    outputPaths: [...outputPaths],
+  });
+}
+
+/**
  * Subscribe to `decal-conversion-progress` events (D-02). Invalid payloads
  * are dropped by the total guard; the returned disposer calls unlisten once.
  */

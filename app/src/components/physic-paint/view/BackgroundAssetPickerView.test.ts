@@ -1663,3 +1663,109 @@ describe('BackgroundAssetPickerView surface contract', () => {
     expect(code).not.toContain('importButtonRef');
   });
 });
+
+/* ----------------------------------------------------------------------------
+ * 67-UAT — the gallery Remove action: select tiles and drop them from the
+ * library (imported images / converted decal refs) so an import can be
+ * retried. Controller rows + view source markers.
+ * ------------------------------------------------------------------------- */
+
+describe('gallery remove (67-UAT)', () => {
+  it('removes a selected decal ref through removeLibraryItem(decal) and refreshes both listings', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const removeLibraryItem = vi.fn(async () => ({ ok: true }));
+    const refreshLibrary = vi.fn(async () => [] as MceImageRef[]);
+    const refreshDecalLibrary = vi.fn(async () => [] as MceLibraryImageRef[]);
+    const controller = renderReferencePicker(
+      referencePorts(refs, { removeLibraryItem, refreshLibrary, refreshDecalLibrary }),
+      'reference',
+    );
+    await controller.openPicker();
+    controller.toggleSelect('decal-ground02');
+    await controller.removeSelected();
+    expect(removeLibraryItem).toHaveBeenCalledTimes(1);
+    expect(removeLibraryItem).toHaveBeenCalledWith('decal', 'decal-ground02');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe('[]');
+    expect(refreshLibrary).toHaveBeenCalledTimes(1);
+    expect(refreshDecalLibrary).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(controller.decalRefs?.value ?? null)).toBe('[]');
+    expect(controller.status.value).toEqual({ kind: 'idle' });
+  });
+
+  it('removes a selected image through removeLibraryItem(image) and refreshes the image listing only', async () => {
+    const images = [image('img-a', 'shot_1.png')];
+    const removeLibraryItem = vi.fn(async () => ({ ok: true }));
+    const refreshLibrary = vi.fn(async () => [] as MceImageRef[]);
+    const controller = renderReferencePicker(
+      createPorts({
+        requestLibrary: vi.fn(async () => ({ ok: true, images, projectDir: '/proj', operationId: 'op-1' })),
+        removeLibraryItem,
+        refreshLibrary,
+      }),
+      'image',
+    );
+    await controller.openPicker();
+    controller.toggleSelect('img-a');
+    await controller.removeSelected();
+    expect(removeLibraryItem).toHaveBeenCalledWith('image', 'img-a');
+    expect(JSON.stringify(controller.images.value)).toBe('[]');
+    expect(JSON.stringify(controller.selectedIds.value)).toBe('[]');
+    expect(controller.status.value).toEqual({ kind: 'idle' });
+  });
+
+  it('fails closed: a failed remove reports the error status and keeps the selection', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const removeLibraryItem = vi.fn(async () => ({ ok: false, error: 'No project directory is open.' }));
+    const refreshLibrary = vi.fn(async () => [] as MceImageRef[]);
+    const controller = renderReferencePicker(
+      referencePorts(refs, { removeLibraryItem, refreshLibrary }),
+      'reference',
+    );
+    await controller.openPicker();
+    controller.toggleSelect('decal-ground02');
+    await controller.removeSelected();
+    expect(controller.status.value).toEqual({ kind: 'error', message: 'No project directory is open.' });
+    expect(JSON.stringify(controller.selectedIds.value)).toBe(JSON.stringify(['decal-ground02']));
+    expect(refreshLibrary).not.toHaveBeenCalled();
+  });
+
+  it('reports Remove is unavailable when the port is absent and audio never removes', async () => {
+    const refs = [decalRef('decal-ground02', 'Ground02_diffuse.webp')];
+    const noPort = renderReferencePicker(referencePorts(refs), 'reference');
+    await noPort.openPicker();
+    noPort.toggleSelect('decal-ground02');
+    await noPort.removeSelected();
+    expect(noPort.status.value).toEqual({ kind: 'error', message: 'Remove is unavailable' });
+
+    const removeLibraryItem = vi.fn(async () => ({ ok: true }));
+    const audio = renderReferencePicker(
+      referencePorts(refs, {
+        requestLibrary: vi.fn(async () => ({
+          ok: true,
+          images: [],
+          projectDir: '/proj',
+          operationId: 'op-1',
+          audioAssets: [{ id: 'a1', name: 'clip.wav', sourcePath: '/a/clip.wav' }],
+        })),
+        removeLibraryItem,
+      }),
+      'audio',
+    );
+    await audio.openPicker();
+    audio.toggleSelect('a1');
+    await audio.removeSelected();
+    expect(removeLibraryItem).not.toHaveBeenCalled();
+  });
+
+  it('the view renders the Remove button (native disabled at zero selection) only outside audio mode', () => {
+    const code = source();
+    const required = [
+      'physics-paint-background-picker-remove',
+      'props.onRemove',
+      "props.kind !== 'audio' && props.onRemove",
+      'props.selectedIds.length === 0 || props.importing || props.removing === true',
+    ];
+    const missing = required.filter((needle) => !code.includes(needle));
+    if (missing.length > 0) throw new Error(`view source missing remove markers: ${missing.join(' | ')}`);
+  });
+});

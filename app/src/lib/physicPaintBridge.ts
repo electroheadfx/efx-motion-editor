@@ -1,19 +1,20 @@
 import type { Result } from './ipc';
 import { effect, signal } from '@preact/signals';
 import type { Layer } from '../types/layer';
-import type { EfxPaintAudioPreviewContext, PhysicPaintActionRetainedArtifactReference, PhysicPaintActionTransactionRecord, PhysicPaintApplyPayload, PhysicPaintApplyResult, PhysicPaintAudioAssetRef, PhysicPaintBrushImportResult, PhysicPaintBrushResponseMutation, PhysicPaintBrushResponseMutationFailureReason, PhysicPaintBrushResponseMutationResult, PhysicPaintBrushTextureMutation, PhysicPaintBrushTextureMutationResult, PhysicPaintDocumentAudioClipRef, PhysicPaintDocumentAudioSection, PhysicPaintImageImportResult, PhysicPaintImageLibraryRequest, PhysicPaintImageLibraryResult, PhysicPaintLaunchContext, PhysicPaintProjectContextRequest, PhysicPaintRailMotionMergeNotice, PhysicPaintRotoAuthorityRequest, PhysicPaintRotoAuthorityResult, PhysicPaintRotoInterpolationSettings, PhysicPaintRotoPhysicalEditApplyResult, PhysicPaintRotoPhysicalEditIntent, PhysicPaintRotoPhysicalEditRecord, PhysicPaintRotoPhysicalEditSemanticDelta, PhysicPaintRotoPhysicalEditOperationKind, PhysicPaintSavedBrushResponse, PhysicPaintScriptLibraryResult, PhysicPaintStateSaveRequest, PhysicPaintStateSaveResult } from '../types/physicPaint';
-import { PHYSIC_PAINT_MAX_APPLY_FRAMES, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_NAME_LENGTH, buildFrameBytesToken, isPhysicPaintApplyPayload, isPhysicPaintBrushCatalogPayload, isPhysicPaintBrushCatalogRequest, isPhysicPaintBrushImportRequest, isPhysicPaintBrushImportResult, isPhysicPaintBrushResponseMutationRequest, isPhysicPaintBrushResponseMutationResult, isPhysicPaintBrushResponsesPayload, isPhysicPaintBrushResponsesRequest, isPhysicPaintBrushTextureMutationRequest, isPhysicPaintBrushTextureMutationResult, isPhysicPaintFrameSyncMessage, isPhysicPaintImageImportRequest, isPhysicPaintImageImportResult, isPhysicPaintImageLibraryRequest, isPhysicPaintImageLibraryResult, isPhysicPaintProjectContextRequest, isPhysicPaintRotoAuthorityRequest, isPhysicPaintRotoPhysicalEditApplyPayload, isPhysicPaintRotoPhysicalEditRecordRef, isPhysicPaintScriptLibraryRequest, isWebpBytes, serializePhysicPaintRotoPhysicalEditIntent } from '../types/physicPaint';
+import type { EfxPaintAudioPreviewContext, PhysicPaintActionRetainedArtifactReference, PhysicPaintActionTransactionRecord, PhysicPaintApplyPayload, PhysicPaintApplyResult, PhysicPaintAudioAssetRef, PhysicPaintBrushImportResult, PhysicPaintBrushResponseMutation, PhysicPaintBrushResponseMutationFailureReason, PhysicPaintBrushResponseMutationResult, PhysicPaintBrushTextureMutation, PhysicPaintBrushTextureMutationResult, PhysicPaintDocumentAudioClipRef, PhysicPaintDocumentAudioSection, PhysicPaintImageImportResult, PhysicPaintImageLibraryRequest, PhysicPaintImageLibraryResult, PhysicPaintImageLibraryRemoveResult, PhysicPaintLaunchContext, PhysicPaintProjectContextRequest, PhysicPaintRailMotionMergeNotice, PhysicPaintRotoAuthorityRequest, PhysicPaintRotoAuthorityResult, PhysicPaintRotoInterpolationSettings, PhysicPaintRotoPhysicalEditApplyResult, PhysicPaintRotoPhysicalEditIntent, PhysicPaintRotoPhysicalEditRecord, PhysicPaintRotoPhysicalEditSemanticDelta, PhysicPaintRotoPhysicalEditOperationKind, PhysicPaintSavedBrushResponse, PhysicPaintScriptLibraryResult, PhysicPaintStateSaveRequest, PhysicPaintStateSaveResult } from '../types/physicPaint';
+import { PHYSIC_PAINT_MAX_APPLY_FRAMES, PHYSIC_PAINT_PROJECT_CONTEXT_MAX_LAYER_NAME_LENGTH, buildFrameBytesToken, isPhysicPaintApplyPayload, isPhysicPaintBrushCatalogPayload, isPhysicPaintBrushCatalogRequest, isPhysicPaintBrushImportRequest, isPhysicPaintBrushImportResult, isPhysicPaintBrushResponseMutationRequest, isPhysicPaintBrushResponseMutationResult, isPhysicPaintBrushResponsesPayload, isPhysicPaintBrushResponsesRequest, isPhysicPaintBrushTextureMutationRequest, isPhysicPaintBrushTextureMutationResult, isPhysicPaintFrameSyncMessage, isPhysicPaintImageImportRequest, isPhysicPaintImageImportResult, isPhysicPaintImageLibraryRequest, isPhysicPaintImageLibraryResult, isPhysicPaintImageLibraryRemoveRequest, isPhysicPaintImageLibraryRemoveResult, isPhysicPaintProjectContextRequest, isPhysicPaintRotoAuthorityRequest, isPhysicPaintRotoPhysicalEditApplyPayload, isPhysicPaintRotoPhysicalEditRecordRef, isPhysicPaintScriptLibraryRequest, isWebpBytes, serializePhysicPaintRotoPhysicalEditIntent } from '../types/physicPaint';
 import { deleteBrushTexture, setBrushTextureRotation } from './brushLibrary';
 import {
   ipcBrushResponsesDelete,
   ipcBrushResponsesRename,
   ipcBrushResponsesSave,
+  removeImageFiles,
 } from './ipc';
 import { base64ToWebpBytes, decodeBridgeBase64, encodeBridgeBase64, fromTransportPayload, sha256HexBytes, toTransportPayload } from './webpBytes';
 import { buildBytesPayload } from './efxPaintMediaMaterialize';
 import { recordPhysicsPaintPerformance } from '../components/physic-paint/performance/physicsPaintPerformanceTrace';
-import type { MceImageRef, MceLibraryImageRef } from '../types/project';
-import { DECAL_CONVERSION_CANCELLED_ERROR, DECAL_CONVERSION_PROGRESS_EVENT, cancelDecalConversion, cancelDecalConversionInBatch, convertDecalPack, finishDecalConversionBatch, isDecalConversionProgress, resolveDecalPackFolder } from './decalConversion';
+import type { MceDecalSet, MceImageRef, MceLibraryImageRef } from '../types/project';
+import { DECAL_CONVERSION_CANCELLED_ERROR, DECAL_CONVERSION_PROGRESS_EVENT, cancelDecalConversion, cancelDecalConversionInBatch, convertDecalPack, finishDecalConversionBatch, isDecalConversionProgress, removeDecalSetFiles, resolveDecalPackFolder } from './decalConversion';
 import { GENERATED_ROTO_RENDER_ONLY_STATUS_TEMPLATE } from '../components/physic-paint/roto/physicsPaintRotoKeyController';
 import {
   buildCanonicalMoveGroupOverrideRecords,
@@ -148,6 +149,14 @@ export const PHYSIC_PAINT_STATE_SAVE_RESULT_EVENT = 'physic-paint:state-save-res
  */
 export const PHYSIC_PAINT_IMAGE_LIBRARY_REQUEST_EVENT = 'physic-paint:image-library-request';
 export const PHYSIC_PAINT_IMAGE_LIBRARY_RESULT_EVENT = 'physic-paint:image-library-result';
+/**
+ * 67-UAT: the image-library remove request/result pair — the gallery removes
+ * one imported image or converted decal set from the MAIN realm's imageStore
+ * (the manifest authority) so an import can be dropped and retried. The
+ * Studio re-requests the library listing after a successful removal.
+ */
+export const PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_REQUEST_EVENT = 'physic-paint:image-library-remove-request';
+export const PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_RESULT_EVENT = 'physic-paint:image-library-remove-result';
 /**
  * quick-260921-bjm: the image-import request/result pair. The picker's Import
  * used to run in the Studio realm, writing THAT realm's imageStore module
@@ -2803,6 +2812,8 @@ export interface PhysicPaintImageLibraryStatePorts {
   readonly getAudioAssets?: () => PhysicPaintAudioAssetRef[];
   /** 65-05 (D-03, D-15): converted decal library refs by absolute path. */
   readonly getDecalRefs?: () => MceLibraryImageRef[];
+  /** Phase 67 (PROJ-13): converted decal sets (maps incl. the Height path) for the Studio realm. */
+  readonly getDecalSets?: () => MceDecalSet[];
 }
 
 export function applyPhysicPaintImageLibraryRequest(
@@ -2819,7 +2830,103 @@ export function applyPhysicPaintImageLibraryRequest(
   if (request.kind === 'audio') {
     return { operationId, ok: true, images: [], projectDir, audioAssets: state.getAudioAssets?.() ?? [] };
   }
-  return { operationId, ok: true, images: state.getImages(), projectDir, decalRefs: state.getDecalRefs?.() ?? [] };
+  return {
+    operationId,
+    ok: true,
+    images: state.getImages(),
+    projectDir,
+    decalRefs: state.getDecalRefs?.() ?? [],
+    decalSets: state.getDecalSets?.() ?? [],
+  };
+}
+
+/** 67-UAT: one remove port's disk+store outcome (the request handler adds the operationId). */
+export type PhysicPaintImageLibraryRemoveOutcome =
+  | { ok: true }
+  | { ok: false; error: string };
+
+export interface PhysicPaintImageLibraryRemoveStatePorts {
+  readonly getProjectDir: () => string;
+  /** 67-UAT: drop one imported image — delete its project copies, then the imageStore record. */
+  readonly removeImage?: (id: string) => PhysicPaintImageLibraryRemoveOutcome | Promise<PhysicPaintImageLibraryRemoveOutcome>;
+  /** 67-UAT: undo one converted decal set on disk (restore originals, delete the webps), then drop the record. */
+  readonly removeDecalSet?: (id: string) => PhysicPaintImageLibraryRemoveOutcome | Promise<PhysicPaintImageLibraryRemoveOutcome>;
+}
+
+/**
+ * 67-UAT: publisher-side handler for the image-library remove request. Runs in
+ * the MAIN realm — the store that feeds the manifest's `images` and
+ * `decal_sets`. The port owns the disk cleanup and answers ok/failed; absent
+ * ports stay a named no-op (ok true: the removal is idempotent and the listing
+ * after it is the authority).
+ */
+export async function applyPhysicPaintImageLibraryRemoveRequest(
+  value: unknown,
+  state: PhysicPaintImageLibraryRemoveStatePorts,
+): Promise<PhysicPaintImageLibraryRemoveResult> {
+  const request = isPhysicPaintImageLibraryRemoveRequest(value) ? value : null;
+  const operationId = request?.operationId ?? 'invalid-operation';
+  if (!request) return { operationId, ok: false, error: 'Invalid image library remove request' };
+  const projectDir = state.getProjectDir();
+  if (!projectDir) return { operationId, ok: false, error: 'No project directory is open.' };
+  const outcome = request.kind === 'image'
+    ? await state.removeImage?.(request.id)
+    : await state.removeDecalSet?.(request.id);
+  if (outcome && !outcome.ok) return { operationId, ok: false, error: outcome.error };
+  return { operationId, ok: true };
+}
+
+/**
+ * 67-UAT: the seven files a conversion wrote into the pack folder — the six
+ * converted maps plus the Diffuse thumbnail — that the gallery Remove button
+ * deletes after restoring the Quixel originals.
+ */
+export function decalSetOutputPaths(set: MceDecalSet): string[] {
+  return [
+    set.maps.diffuse.path,
+    set.maps.specular.path,
+    set.maps.gloss.path,
+    set.maps.ao.path,
+    set.maps.normal.path,
+    set.maps.height.path,
+    set.thumbnail_path,
+  ];
+}
+
+/**
+ * 67-UAT: undo a converted decal set — restore the Quixel originals and delete
+ * the seven .webp outputs through `removeFiles`, then drop the set from the
+ * main realm's imageStore. A disk failure leaves the record in place so the
+ * removal can be retried; an id already gone is a no-op.
+ */
+export async function removeDecalSetFromStore(
+  id: string,
+  removeFiles: (folderPath: string, outputPaths: readonly string[]) => Promise<Result<void>> = removeDecalSetFiles,
+): Promise<PhysicPaintImageLibraryRemoveOutcome> {
+  const set = imageStore.decalSets.peek().find((candidate) => candidate.id === id);
+  if (!set) return { ok: true };
+  const result = await removeFiles(set.folder_path, decalSetOutputPaths(set));
+  if (!result.ok) return { ok: false, error: result.error };
+  imageStore.removeDecalSet(id);
+  return { ok: true };
+}
+
+/**
+ * 67-UAT: drop a removed imported image — delete its project copies (full-res
+ * copy + thumbnail) through `removeFiles`, then drop the record. A disk
+ * failure leaves the record in place so the removal can be retried.
+ */
+export async function removeImageFromStore(
+  id: string,
+  projectDir: string,
+  removeFiles: (projectDir: string, paths: readonly string[]) => Promise<Result<void>> = removeImageFiles,
+): Promise<PhysicPaintImageLibraryRemoveOutcome> {
+  const image = imageStore.images.peek().find((candidate) => candidate.id === id);
+  if (!image) return { ok: true };
+  const result = await removeFiles(projectDir, [image.project_path, image.thumbnail_path]);
+  if (!result.ok) return { ok: false, error: result.error };
+  imageStore.remove(id);
+  return { ok: true };
 }
 
 /**
@@ -3136,6 +3243,40 @@ export async function requestImageLibrary(kind?: 'image' | 'audio'): Promise<Phy
   }
 }
 
+/**
+ * 67-UAT: consumer-side entry point for the image-library remove request — the
+ * gallery's Remove button names one imported image or converted decal id; the
+ * MAIN realm drops it from its imageStore and answers ok. Same listen →
+ * 15s-timeout → emitTo('main') shape and operationId correlation as
+ * requestImageLibrary.
+ */
+export async function requestImageLibraryRemove(
+  kind: 'image' | 'decal',
+  id: string,
+): Promise<PhysicPaintImageLibraryRemoveResult> {
+  const eventApi = await import('@tauri-apps/api/event');
+  if (typeof eventApi.emitTo !== 'function' || typeof eventApi.listen !== 'function') {
+    return { operationId: 'invalid-operation', ok: false, error: 'Image library bridge is unavailable' };
+  }
+  const operationId = `physics-paint-image-library-remove-${Date.now()}-${crypto.randomUUID()}`;
+  let timeout = 0;
+  let unlisten: (() => void) | undefined;
+  try {
+    let resolveResult: (result: PhysicPaintImageLibraryRemoveResult) => void = () => {};
+    const resultPromise = new Promise<PhysicPaintImageLibraryRemoveResult>((resolve) => { resolveResult = resolve; });
+    unlisten = await eventApi.listen(PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_RESULT_EVENT, (event) => {
+      if (!isPhysicPaintImageLibraryRemoveResult(event.payload) || event.payload.operationId !== operationId) return;
+      resolveResult(event.payload);
+    });
+    timeout = window.setTimeout(() => resolveResult({ operationId, ok: false, error: 'Image library remove timed out' }), 15_000);
+    await eventApi.emitTo('main', PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_REQUEST_EVENT, { operationId, kind, id });
+    return await resultPromise;
+  } finally {
+    if (timeout) window.clearTimeout(timeout);
+    unlisten?.();
+  }
+}
+
 export async function installPhysicPaintImageLibraryListener(): Promise<() => void> {
   const emitResult = async (result: PhysicPaintImageLibraryResult, source?: Pick<Window, 'postMessage'> | null) => {
     if (isTauriRuntime()) {
@@ -3145,6 +3286,18 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
     if (typeof window !== 'undefined') {
       const message = { type: PHYSIC_PAINT_IMAGE_LIBRARY_RESULT_EVENT, payload: result };
       window.dispatchEvent(new CustomEvent(PHYSIC_PAINT_IMAGE_LIBRARY_RESULT_EVENT, { detail: result }));
+      source?.postMessage?.(message, window.location.origin);
+      window.opener?.postMessage?.(message, window.location.origin);
+    }
+  };
+  const emitRemoveResult = async (result: PhysicPaintImageLibraryRemoveResult, source?: Pick<Window, 'postMessage'> | null) => {
+    if (isTauriRuntime()) {
+      const eventApi = await import('@tauri-apps/api/event');
+      await eventApi.emitTo?.(PHYSIC_PAINT_WINDOW_LABEL, PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_RESULT_EVENT, result);
+    }
+    if (typeof window !== 'undefined') {
+      const message = { type: PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_RESULT_EVENT, payload: result };
+      window.dispatchEvent(new CustomEvent(PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_RESULT_EVENT, { detail: result }));
       source?.postMessage?.(message, window.location.origin);
       window.opener?.postMessage?.(message, window.location.origin);
     }
@@ -3165,11 +3318,28 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
     },
     // 65-05 (D-03, D-15): converted decal library refs by absolute path.
     getDecalRefs: () => imageStore.toMceLibraryDecalRefs(),
+    // Phase 67 (PROJ-13): the sets behind those refs — the Studio realm's
+    // relief deposit and Relief depth gate read imageStore.decalSets.
+    getDecalSets: () => imageStore.toMceDecalSets(),
+  };
+  const removeState: PhysicPaintImageLibraryRemoveStatePorts = {
+    getProjectDir: state.getProjectDir,
+    // 67-UAT: removing from the gallery also cleans the disk — project image
+    // copies for kind 'image', an undo of the conversion (originals restored,
+    // webps deleted) for kind 'decal'.
+    removeImage: (id) => removeImageFromStore(id, state.getProjectDir()),
+    removeDecalSet: (id) => removeDecalSetFromStore(id),
   };
   if (isTauriRuntime()) {
     const eventApi = await import('@tauri-apps/api/event');
-    const unlisten = await eventApi.listen?.(PHYSIC_PAINT_IMAGE_LIBRARY_REQUEST_EVENT, async (event) => emitResult(applyPhysicPaintImageLibraryRequest(event.payload, state)));
-    if (unlisten) return unlisten;
+    const unlistenLibrary = await eventApi.listen?.(PHYSIC_PAINT_IMAGE_LIBRARY_REQUEST_EVENT, async (event) => emitResult(applyPhysicPaintImageLibraryRequest(event.payload, state)));
+    const unlistenRemove = await eventApi.listen?.(PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_REQUEST_EVENT, async (event) => emitRemoveResult(await applyPhysicPaintImageLibraryRemoveRequest(event.payload, removeState)));
+    if (unlistenLibrary) {
+      return () => {
+        unlistenLibrary();
+        unlistenRemove?.();
+      };
+    }
   }
   if (typeof window === 'undefined') return () => {};
   const custom = (event: Event) => { void emitResult(applyPhysicPaintImageLibraryRequest((event as CustomEvent).detail, state)); };
@@ -3178,9 +3348,22 @@ export async function installPhysicPaintImageLibraryListener(): Promise<() => vo
     const source = event.source && 'postMessage' in event.source ? event.source as Pick<Window, 'postMessage'> : undefined;
     void emitResult(applyPhysicPaintImageLibraryRequest(event.data.payload, state), source);
   };
+  const customRemove = (event: Event) => { void applyPhysicPaintImageLibraryRemoveRequest((event as CustomEvent).detail, removeState).then((result) => emitRemoveResult(result)); };
+  const messageRemove = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_REQUEST_EVENT) return;
+    const source = event.source && 'postMessage' in event.source ? event.source as Pick<Window, 'postMessage'> : undefined;
+    void applyPhysicPaintImageLibraryRemoveRequest(event.data.payload, removeState).then((result) => emitRemoveResult(result, source));
+  };
   window.addEventListener(PHYSIC_PAINT_IMAGE_LIBRARY_REQUEST_EVENT, custom);
+  window.addEventListener(PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_REQUEST_EVENT, customRemove);
   window.addEventListener('message', message);
-  return () => { window.removeEventListener(PHYSIC_PAINT_IMAGE_LIBRARY_REQUEST_EVENT, custom); window.removeEventListener('message', message); };
+  window.addEventListener('message', messageRemove);
+  return () => {
+    window.removeEventListener(PHYSIC_PAINT_IMAGE_LIBRARY_REQUEST_EVENT, custom);
+    window.removeEventListener(PHYSIC_PAINT_IMAGE_LIBRARY_REMOVE_REQUEST_EVENT, customRemove);
+    window.removeEventListener('message', message);
+    window.removeEventListener('message', messageRemove);
+  };
 }
 
 /**

@@ -321,9 +321,8 @@ fn is_safe_file_component(part: &str) -> bool {
         && !part.starts_with('.')
 }
 
-fn output_prefix(pack: &ValidatedPack) -> Result<String, String> {
-    let basename = uri_basename(&pack.basecolor.uri);
-    let stem = Path::new(basename)
+fn output_prefix(pack: &ValidatedPack, basecolor_path: &Path) -> Result<String, String> {
+    let stem = basecolor_path
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or("");
@@ -346,6 +345,42 @@ fn output_prefix(pack: &ValidatedPack) -> Result<String, String> {
         ));
     }
     Ok(candidate)
+}
+
+/// Quixel Bridge exports the maps flat as `<Asset>_<Res>_<Role>.<ext>` (e.g.
+/// `dusty_concrete_patch_ugcmbbycw_1K_BaseColor.jpg`) while the JSON manifest
+/// keeps the API naming (`ugcmbbycw_8K_Basecolor.exr`). Fall back to the
+/// pack-folder file whose stem ends with `_<role>` (ASCII case-insensitive),
+/// skipping this converter's own derived `*.webp` outputs; the sorted-first
+/// match keeps the pick deterministic among several candidates.
+fn resolve_role_suffixed_path(role: &str, json_parent: &Path) -> Option<PathBuf> {
+    let mut matches: Vec<PathBuf> = fs::read_dir(json_parent)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter(|path| {
+            let is_webp = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("webp"));
+            !is_webp
+                && path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .is_some_and(|stem| stem_has_role_suffix(stem, role))
+        })
+        .collect();
+    matches.sort();
+    matches.into_iter().next()
+}
+
+fn stem_has_role_suffix(stem: &str, role: &str) -> bool {
+    let suffix = format!("_{role}");
+    let stem_bytes = stem.as_bytes();
+    let suffix_bytes = suffix.as_bytes();
+    stem_bytes.len() >= suffix_bytes.len()
+        && stem_bytes[stem_bytes.len() - suffix_bytes.len()..].eq_ignore_ascii_case(suffix_bytes)
 }
 
 fn resolve_map_path(
@@ -380,8 +415,12 @@ fn resolve_map_path(
         return Ok(flat_path);
     }
 
+    if let Some(suffixed_path) = resolve_role_suffixed_path(role, json_parent) {
+        return Ok(suffixed_path);
+    }
+
     Err(format!(
-        "decal pack: missing map {role} at {} (also tried {})",
+        "decal pack: missing map {role} at {} (also tried {} and any *_{role} file)",
         uri_path.display(),
         flat_path.display()
     ))
@@ -969,6 +1008,130 @@ fn all_seven_outputs_exist(decal_set: &MceDecalSet) -> bool {
         && Path::new(&decal_set.thumbnail_path).is_file()
 }
 
+/// 67-UAT: undo a pack conversion on disk so the same pack JSON can be
+/// imported again. Every file inside `original_quixel_files` moves back to
+/// the pack folder root and that folder is removed, then the seven converted
+/// .webp outputs are deleted. Fails closed before any mutation when an
+/// output is not a direct .webp child of the pack folder, when
+/// `original_quixel_files` holds a non-file entry, or when a restore
+/// destination already exists. A missing pack folder, a missing
+/// `original_quixel_files` and missing outputs are no-ops, so a retried
+/// removal stays idempotent.
+pub fn undo_conversion(folder_path: &str, output_paths: &[String]) -> Result<(), String> {
+    let folder = Path::new(folder_path);
+    if !folder.is_dir() {
+        return Ok(());
+    }
+    let folder = normalize_pack_folder(folder);
+
+    let mut validated_outputs: Vec<PathBuf> = Vec::new();
+    for output in output_paths {
+        let path = Path::new(output);
+        let is_webp = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("webp"));
+        if !is_webp {
+            return Err(format!(
+                "decal pack: refusing to remove non-webp output {}",
+                path.display()
+            ));
+        }
+        let inside_folder = path
+            .parent()
+            .is_some_and(|parent| normalize_pack_folder(parent) == folder);
+        if !inside_folder {
+            return Err(format!(
+                "decal pack: refusing to remove output outside pack folder: {}",
+                path.display()
+            ));
+        }
+        validated_outputs.push(path.to_path_buf());
+    }
+
+    let originals_dir = folder.join("original_quixel_files");
+    let mut restore_pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
+    if originals_dir.exists() {
+        if !originals_dir.is_dir() {
+            return Err(format!(
+                "decal pack: {} is not a directory",
+                originals_dir.display()
+            ));
+        }
+        let read = fs::read_dir(&originals_dir)
+            .map_err(|e| format!("decal pack: cannot read {}: {e}", originals_dir.display()))?;
+        let mut entries: Vec<PathBuf> = Vec::new();
+        for entry in read {
+            let entry = entry
+                .map_err(|e| format!("decal pack: cannot read {}: {e}", originals_dir.display()))?;
+            entries.push(entry.path());
+        }
+        entries.sort();
+        let mut destination_names: HashSet<String> = HashSet::new();
+        for source in entries {
+            let file_name = source
+                .file_name()
+                .ok_or_else(|| format!("decal pack: invalid original path: {}", source.display()))?;
+            if !source.is_file() {
+                return Err(format!(
+                    "decal pack: original_quixel_files contains unexpected entry {}",
+                    source.display()
+                ));
+            }
+            let destination = folder.join(file_name);
+            if destination.exists() {
+                return Err(format!(
+                    "decal pack: cannot restore {}: {} already exists",
+                    file_name.to_string_lossy(),
+                    destination.display()
+                ));
+            }
+            let key = file_name.to_string_lossy().to_lowercase();
+            if !destination_names.insert(key) {
+                return Err(format!(
+                    "decal pack: duplicate original basename {}",
+                    file_name.to_string_lossy()
+                ));
+            }
+            restore_pairs.push((source, destination));
+        }
+    }
+
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for (source, destination) in &restore_pairs {
+        match move_file(source, destination) {
+            Ok(()) => moved.push((source.clone(), destination.clone())),
+            Err(error) => {
+                restore_moved_originals(&moved);
+                return Err(error);
+            }
+        }
+    }
+    if originals_dir.exists() {
+        if let Err(error) = fs::remove_dir(&originals_dir) {
+            restore_moved_originals(&moved);
+            return Err(format!(
+                "decal pack: failed to remove {}: {error}",
+                originals_dir.display()
+            ));
+        }
+    }
+
+    for output in &validated_outputs {
+        match fs::remove_file(output) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!(
+                    "decal pack: failed to remove {}: {error}",
+                    output.display()
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
 fn push_unique_path(paths: &mut Vec<PathBuf>, path: &Path) {
     if !paths.iter().any(|existing| existing == path) {
         paths.push(path.to_path_buf());
@@ -1293,7 +1456,7 @@ pub(crate) fn convert_pack_with_cancel(
         return Err(CANCELLED_ERROR.to_string());
     }
 
-    let prefix = output_prefix(&pack)?;
+    let prefix = output_prefix(&pack, &basecolor_path)?;
 
     // CR-10 (SRC-DEST-DISTINCT): compute all seven derived destinations and
     // fail closed if any of them resolves to a pack source before the first
@@ -1956,6 +2119,100 @@ mod tests {
         assert!(outcome.converted);
         assert_eq!(outcome.decal_set.id, "xflqebws");
         assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+    }
+
+    /// A Quixel Bridge export ships `Dusty_Concrete_Patch_ugcmbbycw_1K_<Role>.jpg`
+    /// next to the stock 8K API manifest (`ugcmbbycw_8K_Basecolor.exr`, no
+    /// `tier`). The role-suffix fallback resolves every map and the output
+    /// prefix follows the resolved 1K basename, not the 8K uri stem.
+    #[test]
+    fn resolves_bridge_export_role_suffix_files_against_the_api_manifest() {
+        let pack = PackDir::new();
+        RgbImage::from_fn(W, H, |x, y| Rgb(base_pixel(x, y)))
+            .save(pack.dir.join("Dusty_Concrete_Patch_ugcmbbycw_1K_BaseColor.jpg"))
+            .unwrap();
+        GrayImage::from_fn(W, H, |x, y| Luma([opacity_pixel(x, y)]))
+            .save(pack.dir.join("Dusty_Concrete_Patch_ugcmbbycw_1K_Opacity.jpg"))
+            .unwrap();
+        for (name, seed) in [
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Specular.jpg", 1u8),
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Gloss.jpg", 2u8),
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_AO.jpg", 3u8),
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Normal.jpg", 4u8),
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Bump.jpg", 5u8),
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Displacement.jpg", 6u8),
+            // Extra roles the manifest lists but this converter does not consume.
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Cavity.jpg", 7u8),
+            ("Dusty_Concrete_Patch_ugcmbbycw_1K_Roughness.jpg", 8u8),
+        ] {
+            RgbImage::from_fn(W, H, |x, y| {
+                Rgb([
+                    ((x + seed as u32) % 256) as u8,
+                    ((y + seed as u32) % 256) as u8,
+                    seed * 30,
+                ])
+            })
+            .save(pack.dir.join(name))
+            .unwrap();
+        }
+
+        let mut rows = Vec::new();
+        for (map_type, api_name, color_space) in [
+            ("ao", "AO", "sRGB"),
+            ("basecolor", "Basecolor", "sRGB"),
+            ("bump", "Bump", "Linear"),
+            ("cavity", "Cavity", "Linear"),
+            ("displacement", "Displacement", "Linear"),
+            ("gloss", "Gloss", "Linear"),
+            ("normal", "Normal", "Linear"),
+            ("opacity", "Opacity", "Linear"),
+            ("roughness", "Roughness", "Linear"),
+            ("specular", "Specular", "sRGB"),
+        ] {
+            for (ext, mime, content_length) in [
+                ("exr", "image/x-exr", 100_000_000u64),
+                ("jpg", "image/jpeg", 20_000_000u64),
+            ] {
+                rows.push(serde_json::json!({
+                    "name": api_name,
+                    "type": map_type,
+                    "uri": format!("ugcmbbycw_8K_{api_name}.{ext}"),
+                    "resolution": "8192x8192",
+                    "mimeType": mime,
+                    "colorSpace": color_space,
+                    "contentLength": content_length,
+                }));
+            }
+        }
+        let root = serde_json::json!({
+            "id": "ugcmbbycw",
+            "highest_available_res": 8192,
+            "maps": rows,
+            "semanticTags": { "name": "Dusty Concrete Patch" },
+        });
+        fs::write(pack.json(), serde_json::to_string_pretty(&root).unwrap()).unwrap();
+
+        let outcome = convert_pack(&pack.json_str(), None)
+            .expect("a Bridge-named export resolves against the 8K API manifest");
+        assert!(outcome.converted);
+        assert_eq!(outcome.decal_set.id, "ugcmbbycw");
+        assert_eq!(
+            webp_entries(&pack.dir),
+            vec![
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_AO.webp".to_string(),
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_Diffuse.webp".to_string(),
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_Diffuse_thumb.webp".to_string(),
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_Gloss.webp".to_string(),
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_Height.webp".to_string(),
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_Normal.webp".to_string(),
+                "Dusty_Concrete_Patch_ugcmbbycw_1K_Specular.webp".to_string(),
+            ]
+        );
+        assert!(
+            pack.dir.join("Dusty_Concrete_Patch_ugcmbbycw_1K_Cavity.jpg").is_file()
+                && pack.dir.join("Dusty_Concrete_Patch_ugcmbbycw_1K_Roughness.jpg").is_file(),
+            "unconsumed extra roles stay in place"
+        );
     }
 
     #[test]
@@ -4253,5 +4510,182 @@ mod tests {
                 .to_string_lossy()
                 .into_owned()
         );
+    }
+
+    fn set_outputs(set: &MceDecalSet) -> Vec<String> {
+        vec![
+            set.maps.diffuse.path.clone(),
+            set.maps.specular.path.clone(),
+            set.maps.gloss.path.clone(),
+            set.maps.ao.path.clone(),
+            set.maps.normal.path.clone(),
+            set.maps.height.path.clone(),
+            set.thumbnail_path.clone(),
+        ]
+    }
+
+    #[test]
+    fn undo_conversion_restores_the_quixel_originals_and_deletes_the_seven_webps() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        // An unconverted sibling the converter never moves (Cavity/Roughness pattern).
+        fs::write(pack.dir.join("xflqebws_4K_Cavity.jpg"), b"cavity").unwrap();
+        let originals_before = tree_snapshot(&pack.dir);
+
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let outputs = set_outputs(&outcome.decal_set);
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+        assert!(pack.dir.join("original_quixel_files").is_dir());
+
+        undo_conversion(&outcome.decal_set.folder_path, &outputs).expect("undo should succeed");
+
+        assert!(
+            webp_entries(&pack.dir).is_empty(),
+            "the seven webp outputs must be deleted"
+        );
+        assert!(
+            !pack.dir.join("original_quixel_files").exists(),
+            "original_quixel_files must be removed"
+        );
+        assert!(pack.json().is_file(), "the JSON must be back at the root");
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            originals_before,
+            "the pack tree must match its pre-conversion state"
+        );
+
+        let again = convert_pack(&pack.json_str(), None).expect("the pack must re-convert");
+        assert!(again.converted);
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+    }
+
+    #[test]
+    fn undo_conversion_refuses_outputs_outside_the_pack_folder_without_mutating() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let mut tampered = set_outputs(&outcome.decal_set);
+        tampered.push(
+            pack.dir
+                .parent()
+                .unwrap()
+                .join("elsewhere.webp")
+                .to_string_lossy()
+                .into_owned(),
+        );
+        let before = tree_snapshot(&pack.dir);
+
+        let err = undo_conversion(&outcome.decal_set.folder_path, &tampered).unwrap_err();
+
+        assert!(err.contains("outside pack folder"), "error: {err}");
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "a rejected undo must not mutate the pack"
+        );
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+    }
+
+    #[test]
+    fn undo_conversion_refuses_non_webp_outputs() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let before = tree_snapshot(&pack.dir);
+        let non_webp = pack
+            .dir
+            .join("xflqebws_4K_Diffuse.png")
+            .to_string_lossy()
+            .into_owned();
+
+        let err = undo_conversion(&outcome.decal_set.folder_path, &[non_webp]).unwrap_err();
+
+        assert!(err.contains("non-webp output"), "error: {err}");
+        assert_eq!(tree_snapshot(&pack.dir), before);
+    }
+
+    #[test]
+    fn undo_conversion_fails_closed_on_a_restore_collision_without_mutating() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let outputs = set_outputs(&outcome.decal_set);
+        fs::write(pack.dir.join("xflqebws_4K_Basecolor.png"), b"new root file").unwrap();
+        let before = tree_snapshot(&pack.dir);
+
+        let err = undo_conversion(&outcome.decal_set.folder_path, &outputs).unwrap_err();
+
+        assert!(err.contains("already exists"), "error: {err}");
+        assert_eq!(
+            tree_snapshot(&pack.dir),
+            before,
+            "a blocked restore must not delete anything"
+        );
+        assert_eq!(webp_entries(&pack.dir), seven_webp_entries());
+    }
+
+    #[test]
+    fn undo_conversion_rejects_unexpected_entries_in_original_quixel_files() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let outputs = set_outputs(&outcome.decal_set);
+        fs::create_dir_all(pack.dir.join("original_quixel_files").join("nested")).unwrap();
+        let before = tree_snapshot(&pack.dir);
+
+        let err = undo_conversion(&outcome.decal_set.folder_path, &outputs).unwrap_err();
+
+        assert!(err.contains("unexpected entry"), "error: {err}");
+        assert_eq!(tree_snapshot(&pack.dir), before);
+    }
+
+    #[test]
+    fn undo_conversion_is_idempotent_and_handles_missing_outputs_and_folders() {
+        let pack = PackDir::new();
+        save_standard_maps(&pack.dir);
+        write_pack_json(
+            &pack.json(),
+            standard_rows(&pack.dir, false),
+            Some("Bunker Concrete Damage"),
+        );
+        let outcome = convert_pack(&pack.json_str(), None).expect("conversion should succeed");
+        let outputs = set_outputs(&outcome.decal_set);
+        for name in seven_webp_entries() {
+            fs::remove_file(pack.dir.join(&name)).unwrap();
+        }
+
+        undo_conversion(&outcome.decal_set.folder_path, &outputs)
+            .expect("originals restore even when the outputs are already gone");
+        assert!(!pack.dir.join("original_quixel_files").exists());
+        assert!(pack.json().is_file());
+
+        undo_conversion(&outcome.decal_set.folder_path, &outputs).expect("second undo is a no-op");
+        let missing = pack.dir.join("gone").to_string_lossy().into_owned();
+        undo_conversion(&missing, &outputs).expect("a missing pack folder is a no-op");
     }
 }

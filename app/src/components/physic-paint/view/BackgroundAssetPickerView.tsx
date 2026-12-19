@@ -102,6 +102,12 @@ export interface BackgroundAssetPickerPorts {
    * registration await and the picker aborts before converting.
    */
   finishDecalConversionBatch?: (batchId: number) => Promise<void>;
+  /**
+   * 67-UAT: remove one library item from the MAIN realm's store — `kind:
+   * 'image'` for an imported image, `'decal'` for a converted decal ref.
+   * Absent port (or ok false) fails closed with the status error.
+   */
+  removeLibraryItem?: (kind: 'image' | 'decal', id: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 interface ConversionRun {
@@ -126,10 +132,14 @@ export interface BackgroundAssetPickerController {
   /** 65-03 (D-02): true while the reference decal conversion is running. */
   converting: ReadonlySignal<boolean>;
   importing: Signal<boolean>;
+  /** 67-UAT: true while a gallery removal is in flight. */
+  removing: Signal<boolean>;
   selectedCount: ReadonlySignal<number>;
   confirmDisabled: ReadonlySignal<boolean>;
   openPicker: () => Promise<void>;
   toggleSelect: (imageId: string) => void;
+  /** 67-UAT: drop the selected gallery tiles (imported images / converted decal refs) and refresh. */
+  removeSelected: () => Promise<void>;
   cancel: () => void;
   importImages: () => Promise<void>;
 }
@@ -146,6 +156,7 @@ export function useBackgroundAssetPickerController(
   const selectedIds = useSignal<string[]>([]);
   const status = useSignal<BackgroundAssetPickerStatus>({ kind: 'idle' });
   const importing = useSignal(false);
+  const removing = useSignal(false);
   const selectedCount = useComputed(() => selectedIds.value.length);
   const confirmDisabled = useComputed(() => selectedIds.value.length === 0);
   const converting = useComputed(() => status.value.kind === 'converting');
@@ -371,6 +382,59 @@ export function useBackgroundAssetPickerController(
     }
   };
 
+  // 67-UAT: the gallery Remove button — drop the selected tiles from the MAIN
+  // realm's library (imported images / converted decal sets), then refresh the
+  // listings so the grid (and the Studio realm's stores) reflect the removal.
+  // Audio removal is out of scope (the audio picker never offers the button).
+  const removeSelected = async () => {
+    if (kind === 'audio' || removing.value || importing.value) return;
+    if (status.value.kind === 'converting') return;
+    const selected = selectedIds.value;
+    if (selected.length === 0) return;
+    const remove = ports.removeLibraryItem;
+    if (!remove) {
+      status.value = { kind: 'error', message: 'Remove is unavailable' };
+      return;
+    }
+    removing.value = true;
+    let failure: string | null = null;
+    let removedAny = false;
+    try {
+      const imageIds = new Set(images.value.map((image) => image.id));
+      const decalIds = new Set(decalRefs.value.map((ref) => ref.id));
+      for (const id of selected) {
+        const itemKind: 'image' | 'decal' | null = decalIds.has(id) ? 'decal' : imageIds.has(id) ? 'image' : null;
+        if (itemKind === null) continue;
+        try {
+          const result = await remove(itemKind, id);
+          if (!result.ok) {
+            failure = result.error ?? 'Remove failed';
+            break;
+          }
+          removedAny = true;
+        } catch (error) {
+          failure = String(error);
+          break;
+        }
+      }
+      if (removedAny) {
+        selectedIds.value = [];
+        try {
+          images.value = await ports.refreshLibrary();
+          if (kind === 'reference') {
+            const nextDecalRefs = (await ports.refreshDecalLibrary?.()) ?? decalRefs.value;
+            decalRefs.value = nextDecalRefs;
+          }
+        } catch (error) {
+          failure = failure ?? String(error);
+        }
+      }
+      status.value = failure !== null ? { kind: 'error', message: failure } : { kind: 'idle' };
+    } finally {
+      removing.value = false;
+    }
+  };
+
   return {
     open,
     images,
@@ -381,10 +445,12 @@ export function useBackgroundAssetPickerController(
     status,
     converting,
     importing,
+    removing,
     selectedCount,
     confirmDisabled,
     openPicker,
     toggleSelect,
+    removeSelected,
     cancel,
     importImages,
   };
@@ -487,6 +553,10 @@ export interface BackgroundAssetPickerViewProps {
   onConfirm: (sortedIds: string[]) => void;
   onCancel: () => void;
   onImport: () => void;
+  /** 67-UAT: drop the selected gallery tiles (imported images / converted decal refs). */
+  onRemove?: () => void;
+  /** 67-UAT: true while a removal is in flight — the Remove button stays disabled. */
+  removing?: boolean;
   /** 50-03 (S2): the picker's title + aria-label. Defaults to the Bg copy
    *  ("Import background images"); the reference picker passes
    *  "Import reference images" (D-01 region swap reuse). */
@@ -648,6 +718,17 @@ export function BackgroundAssetPickerView(props: BackgroundAssetPickerViewProps)
 
       <div class="physics-paint-background-picker-footer">
         <div class="physics-paint-background-picker-actions">
+          {props.kind !== 'audio' && props.onRemove ? (
+            <button
+              type="button"
+              class="physics-paint-background-picker-remove"
+              disabled={props.selectedIds.length === 0 || props.importing || props.removing === true}
+              title={props.selectedIds.length === 0 ? 'Select an item to remove' : 'Remove the selected item from the library'}
+              onClick={props.onRemove}
+            >
+              Remove
+            </button>
+          ) : null}
           <button
             type="button"
             ref={confirmButtonRef}

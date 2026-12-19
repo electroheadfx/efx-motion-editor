@@ -2,7 +2,8 @@ import type { EfxPaintDocument as EfxPaintDocumentPayload } from '../efx-paint/d
 import { isGrainScaleValue } from '../efx-paint/document/efxPaintDocument';
 import { parseEfxPaintDocument } from '../efx-paint/document/efxPaintDocumentParsers';
 import type { FadeCurve } from './audio';
-import type { MceImageRef, MceLibraryImageRef } from './project';
+import type { MceDecalSet, MceImageRef, MceLibraryImageRef } from './project';
+import { readMceDecalSets } from '../lib/mceDecalSets';
 import type { PersistedRotoScriptAnyV1, RotoScriptLibraryRow } from '../components/physic-paint/roto/physicsPaintRotoScriptSchema';
 import { isCanonicalRotoScriptId, isPersistedRotoScriptV1, normalizeRotoScriptName } from '../components/physic-paint/roto/physicsPaintRotoScriptSchema';
 import { getPhysicsPaintRotoSourceCycleId } from '../components/physic-paint/roto/physicsPaintRotoSpacingSelection';
@@ -2416,6 +2417,12 @@ export interface PhysicPaintImageLibraryResult {
   audioAssets?: PhysicPaintAudioAssetRef[];
   /** 65-05 (D-03, D-15): decal library refs by absolute path, present for the image/decal listing. */
   decalRefs?: MceLibraryImageRef[];
+  /**
+   * Phase 67 (PROJ-13): the converted decal sets behind those refs (maps incl.
+   * the Height path). The Studio realm's relief deposit and Relief depth gate
+   * read `imageStore.decalSets` — the refs alone carry no map paths.
+   */
+  decalSets?: MceDecalSet[];
   error?: string;
 }
 
@@ -2427,6 +2434,55 @@ export interface PhysicPaintImageLibraryRequestMessage {
 export interface PhysicPaintImageLibraryResultMessage {
   type: 'physic-paint:image-library-result';
   payload: PhysicPaintImageLibraryResult;
+}
+
+/**
+ * 67-UAT: remove one library item from the main realm's imageStore — an
+ * imported image (`kind: 'image'`) or a converted decal set
+ * (`kind: 'decal'`) — so the gallery can drop an import and retry. Mirrors
+ * the image-library request/result pair; the Studio re-requests the listing
+ * after a removal.
+ */
+export interface PhysicPaintImageLibraryRemoveRequest {
+  operationId: string;
+  kind: 'image' | 'decal';
+  id: string;
+}
+
+export interface PhysicPaintImageLibraryRemoveResult {
+  operationId: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface PhysicPaintImageLibraryRemoveRequestMessage {
+  type: 'physic-paint:image-library-remove-request';
+  payload: PhysicPaintImageLibraryRemoveRequest;
+}
+
+export interface PhysicPaintImageLibraryRemoveResultMessage {
+  type: 'physic-paint:image-library-remove-result';
+  payload: PhysicPaintImageLibraryRemoveResult;
+}
+
+export function isPhysicPaintImageLibraryRemoveRequest(
+  value: unknown,
+): value is PhysicPaintImageLibraryRemoveRequest {
+  return Boolean(
+    isRecord(value)
+      && hasOnlyKeys(value, ['operationId', 'kind', 'id'])
+      && isBoundedOperationId(value.operationId)
+      && (value.kind === 'image' || value.kind === 'decal')
+      && isNonEmptyString(value.id),
+  );
+}
+
+export function isPhysicPaintImageLibraryRemoveResult(
+  value: unknown,
+): value is PhysicPaintImageLibraryRemoveResult {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'error'])) return false;
+  if (!isBoundedOperationId(value.operationId) || typeof value.ok !== 'boolean') return false;
+  return value.error === undefined || typeof value.error === 'string';
 }
 
 /**
@@ -3061,13 +3117,24 @@ export function isPhysicPaintImageLibraryRequest(value: unknown): value is Physi
   );
 }
 
+function isMceDecalSetList(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  try {
+    readMceDecalSets(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isPhysicPaintImageLibraryResult(value: unknown): value is PhysicPaintImageLibraryResult {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'images', 'projectDir', 'audioAssets', 'decalRefs', 'error'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['operationId', 'ok', 'images', 'projectDir', 'audioAssets', 'decalRefs', 'decalSets', 'error'])) return false;
   if (!isBoundedOperationId(value.operationId) || typeof value.ok !== 'boolean') return false;
   if (!Array.isArray(value.images) || !value.images.every(isMceImageRef)) return false;
   if (typeof value.projectDir !== 'string' || value.projectDir.length === 0) return false;
   if (value.audioAssets !== undefined && !(Array.isArray(value.audioAssets) && value.audioAssets.every(isPhysicPaintAudioAssetRef))) return false;
   if (value.decalRefs !== undefined && !(Array.isArray(value.decalRefs) && value.decalRefs.every(isMceLibraryImageRef))) return false;
+  if (value.decalSets !== undefined && !isMceDecalSetList(value.decalSets)) return false;
   return value.error === undefined || typeof value.error === 'string';
 }
 

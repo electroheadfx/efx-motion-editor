@@ -1149,6 +1149,14 @@ export async function importImages(paths: string[], projectDir: string): Promise
   return safeInvoke<ImportResult>('import_images', { paths, projectDir });
 }
 
+/** 67-UAT: delete the project copies (full-res copy + thumbnail) of a removed gallery image. */
+export async function removeImageFiles(
+  projectDir: string,
+  paths: readonly string[],
+): Promise<Result<void>> {
+  return safeInvoke<void>('remove_image_files', { projectDir, paths: [...paths] });
+}
+
 // --- Config commands ---
 
 export async function configGetTheme(): Promise<Result<string | null>> {

@@ -169,6 +169,14 @@ export const imageStore = {
     _markDirty?.();
   },
 
+  /** 67-UAT: drop a converted decal set from the library (idempotent by id); its library ref goes with it. */
+  removeDecalSet(id: string) {
+    if (!decalSets.value.some((existing) => existing.id === id)) return;
+    decalSets.value = decalSets.value.filter((existing) => existing.id !== id);
+    libraryDecalRefs.value = decalSets.value.map(decalSetToLibraryRef);
+    _markDirty?.();
+  },
+
   /** Convert current decal sets to library image refs by absolute path (65-05, D-15). */
   toMceLibraryDecalRefs(): MceLibraryImageRef[] {
     return decalSets.value.map(decalSetToLibraryRef);
@@ -301,6 +309,7 @@ export const imageStore = {
       map.delete(id);
       fullResLoaded.value = map;
     });
+    _markDirty?.();
   },
 
   /** Get an image by ID (65-05: falls through to decal library refs / decal sets as a synthetic record). */

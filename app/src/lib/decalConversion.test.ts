@@ -28,6 +28,7 @@ import {
   finishDecalConversionBatch,
   isDecalConversionProgress,
   registerDecalConversionBatch,
+  removeDecalSetFiles,
   resolveDecalPackFolder,
   subscribeDecalConversionProgress,
 } from './decalConversion';
@@ -101,6 +102,24 @@ describe('convertDecalPack (Phase 65 decal conversion seam)', () => {
     if (!result.ok) {
       expect(result.error).toContain('decal pack: missing map basecolor');
     }
+  });
+
+  it('removeDecalSetFiles invokes remove_decal_set with a copied output path list and maps rejections', async () => {
+    invoke.mockResolvedValueOnce(null);
+    const outputPaths = ['/tmp/decal-pack/a_Diffuse.webp', '/tmp/decal-pack/a_Diffuse_thumb.webp'];
+    const result = await removeDecalSetFiles('/tmp/decal-pack', outputPaths);
+
+    expect(result).toEqual({ ok: true, data: null });
+    expect(invoke).toHaveBeenCalledWith('remove_decal_set', {
+      folderPath: '/tmp/decal-pack',
+      outputPaths,
+    });
+    expect(invoke.mock.calls[0][1].outputPaths).not.toBe(outputPaths);
+
+    invoke.mockRejectedValueOnce(new Error('decal pack: refusing to remove output outside pack folder'));
+    const failed = await removeDecalSetFiles('/tmp/decal-pack', outputPaths);
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.error).toContain('outside pack folder');
   });
 });
 
