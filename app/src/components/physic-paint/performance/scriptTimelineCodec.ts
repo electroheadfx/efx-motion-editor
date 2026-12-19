@@ -9,11 +9,11 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v9 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v10 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
-//     261218-vgz) —
+//     261218-vgz; the photo reliefDepth f64 in phase 67) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -30,7 +30,9 @@
 //      u16-length UTF-8 keyId, u16-length UTF-8 sourceRef, f64 x, f64 y,
 //      f64 scaleX, f64 scaleY, f64 rotation, f64 opacity, f64 projectWidth,
 //      u8 blend code (0 normal, 1 screen, 2 multiply, 3 overlay, 4 add;
-//      v9+ only — a v8 photo body has no blend byte and decodes as normal).
+//      v9+ only — a v8 photo body has no blend byte and decodes as normal),
+//      f64 reliefDepth (phase 67, D-01; v10+ only — a v9 photo body has no
+//      reliefDepth and decodes as 1, a v8 photo body as normal / 1).
 //    Stroke body: u8 mutationId presence + u32 id; u8 playFrame presence
 //      + i32 frame (absence means null); u32 ticks; u32 cuisson;
 //      u32 traceSeed; f64 recordedOrder; u16-length UTF-8 brushId;
@@ -121,11 +123,15 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v9 is the ONE encoded version. The decoder reads v3..v9:
-//  v8 is the blend-less predecessor whose only wire difference is the absent
-//  photo blend byte after projectWidth — a v8 photo decodes as blendMode
-//  normal (quick 261218-vgz); v7 is the photo-less predecessor (same
-//  stroke/dry bodies, no kind-3 events; quick 261217-s2u); v6 is the
+//  VERSION LAW: v10 is the ONE encoded version (phase 67, D-01: the photo
+//  body appends the f64 reliefDepth after the blend byte). The decoder reads
+//  v3..v10: v9 is the relief-depth-less predecessor whose only wire
+//  difference is the absent photo reliefDepth f64 after the blend byte — a
+//  v9 photo decodes as reliefDepth 1; v8 is the blend-less predecessor whose
+//  only wire difference is the absent photo blend byte after projectWidth —
+//  a v8 photo decodes as blendMode normal and reliefDepth 1 (quick
+//  261218-vgz); v7 is the photo-less predecessor (same stroke/dry bodies, no
+//  kind-3 events; quick 261217-s2u); v6 is the
 //  tip-offset-less predecessor whose only wire difference is the absent
 //  `engine.tipOffset` presence byte (quick 261213-tpo); v5 lacks the
 //  `engine.tipStrokeAnchored` presence byte too (quick 261203-h8x); v4 is
@@ -133,7 +139,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v8 is not a migration — the next save re-encodes as v9.
+//  v3..v9 is not a migration — the next save re-encodes as v10.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -160,21 +166,22 @@ import { TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (261218-vgz: v9). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 9;
+/** The binary version this module always encodes (phase 67: v10). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 10;
 
 /**
- * Versions this decoder reads. v8 differs from v9 by the absent photo blend
- * byte (a v8 photo decodes as blendMode normal), v7 differs from v8 by the
- * absent photo event kind (kind 3), v6 by the absent tip-offset marker, v5
- * by the absent tip-anchored presence byte too, v4 by the absent hidden
- * presence byte and v3 by the absent rotation byte as well, so
- * version-aware branches read them; the encoder still writes v9, upgrading
- * the body on the next save.
+ * Versions this decoder reads. v9 differs from v10 by the absent photo
+ * reliefDepth f64 (a v9 photo decodes as reliefDepth 1), v8 differs from v9
+ * by the absent photo blend byte (a v8 photo decodes as blendMode normal and
+ * reliefDepth 1), v7 differs from v8 by the absent photo event kind (kind
+ * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
+ * presence byte too, v4 by the absent hidden presence byte and v3 by the
+ * absent rotation byte as well, so version-aware branches read them; the
+ * encoder still writes v10, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10]);
 
-/** Photo blend mode wire codes (v9 trailing u8): 0 normal .. 4 add. */
+/** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
   normal: 0,
   screen: 1,
@@ -1000,6 +1007,14 @@ function encodePhoto(writer: BinaryWriter, event: AquarellePhotoEvent): void {
   ) {
     fail('invalid-value', 'photo.projectWidth must be a finite positive number');
   }
+  if (
+    typeof event.reliefDepth !== 'number' ||
+    !Number.isFinite(event.reliefDepth) ||
+    event.reliefDepth < 0 ||
+    event.reliefDepth > 1
+  ) {
+    fail('invalid-value', 'photo.reliefDepth must be a finite number within 0..1');
+  }
   const blendCode = photoBlendCodeFromMode(event.blendMode);
   const transform = event.transform as unknown;
   if (typeof transform !== 'object' || transform === null || Array.isArray(transform)) {
@@ -1028,6 +1043,7 @@ function encodePhoto(writer: BinaryWriter, event: AquarellePhotoEvent): void {
   writer.f64(event.opacity);
   writer.f64(event.projectWidth);
   writer.u8(blendCode);
+  writer.f64(assertFinite(event.reliefDepth, 'photo.reliefDepth'));
 }
 
 export function encodeScriptTimelineBinary(
@@ -1426,6 +1442,7 @@ function decodePhoto(reader: BinaryReader, version: number): AquarellePhotoEvent
   const projectWidth = assertFinite(reader.f64(), 'photo.projectWidth');
   const blendMode: AquarellePhotoBlendMode =
     version >= 9 ? photoBlendModeFromCode(reader.u8()) : 'normal';
+  const reliefDepth = version >= 10 ? assertFinite(reader.f64(), 'photo.reliefDepth') : 1;
   if (keyId.length === 0) {
     fail('invalid-value', 'photo.keyId must be a non-empty string');
   }
@@ -1441,6 +1458,9 @@ function decodePhoto(reader: BinaryReader, version: number): AquarellePhotoEvent
   if (projectWidth <= 0) {
     fail('invalid-value', 'photo.projectWidth must be positive');
   }
+  if (reliefDepth < 0 || reliefDepth > 1) {
+    fail('invalid-value', 'photo.reliefDepth must be within 0..1');
+  }
   return {
     kind: 'photo',
     tick,
@@ -1453,6 +1473,7 @@ function decodePhoto(reader: BinaryReader, version: number): AquarellePhotoEvent
     opacity,
     projectWidth,
     blendMode,
+    reliefDepth,
   };
 }
 
@@ -1642,6 +1663,15 @@ function validateJsonEvent(value: unknown): void {
     }
     if (!isPhotoBlendMode(event['blendMode'])) {
       fail('json-invalid', 'photo.blendMode must be one of normal, screen, multiply, overlay, add');
+    }
+    const reliefDepth = event['reliefDepth'];
+    if (
+      typeof reliefDepth !== 'number' ||
+      !Number.isFinite(reliefDepth) ||
+      reliefDepth < 0 ||
+      reliefDepth > 1
+    ) {
+      fail('json-invalid', 'photo.reliefDepth must be a finite number within 0..1');
     }
     return;
   }
