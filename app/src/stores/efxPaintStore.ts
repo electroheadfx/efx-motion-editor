@@ -1201,8 +1201,9 @@ export function setDocumentSolidTuning(
 // counter, and records by reference on the unified ledger via
 // `recordBackgroundEdit` (operation kind `'set-photo-reference-source'`).
 // `setPhotoReferenceVisible`, `setPhotoReferenceOpacity`,
-// `setPhotoReferenceTransform`, `setPhotoReferenceTransformLocked`, and
-// `setPhotoReferenceBlendMode` are
+// `setPhotoReferenceTransform`, `setPhotoReferenceTransformLocked`,
+// `setPhotoReferenceBlendMode`, and
+// `setPhotoReferenceReliefDepth` are
 // DISPLAY PREFERENCES — they persist on the track but record NO undo entry and
 // do NOT bump the revision counter (D-11/D-12/D-13, the
 // `_setTrackDisplayProperty` vs mutation-setter split). The Phase 50
@@ -1216,7 +1217,8 @@ export type PhotoReferenceMutationRejectionReason =
   | 'invalid-source-refs'
   | 'invalid-opacity'
   | 'invalid-transform'
-  | 'invalid-blend-mode';
+  | 'invalid-blend-mode'
+  | 'invalid-relief-depth';
 
 /** Result of a photo/reference document mutation (source replace / mode switch). */
 export type PhotoReferenceMutationResult =
@@ -1270,7 +1272,8 @@ function _setPhotoReferenceDisplayProperty(
 /**
  * Set (create or replace) the photo/reference source cycle (D-03). The first
  * call creates the track with the locked defaults (visibleInStudio true,
- * opacity 0.5, transform centered, transformLocked true, revision 0); a later
+ * opacity 0.5, transform centered, transformLocked true, blendMode normal,
+ * reliefDepth 1, revision 0); a later
  * call REPLACES the source cycle, bumping the track `revision` AND the document
  * `documentRevision` counter, and records ONE undo entry by reference. A
  * same-source write is a no-op (no revision bump, no undo). Rejects fail-closed
@@ -1295,6 +1298,7 @@ export function setPhotoReferenceSource(
       transform: Object.freeze({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }),
       transformLocked: true,
       blendMode: 'normal',
+      reliefDepth: 1,
     });
     const candidate: EfxPaintDocument = { ...document, photoReference: newTrack };
     const next: EfxPaintDocument = { ...candidate, documentRevision: document.documentRevision + 1 };
@@ -1399,6 +1403,24 @@ export function setPhotoReferenceBlendMode(layerId: string, blendMode: BlendMode
     layerId,
     (track) => ({ ...track, blendMode }),
     (track) => track.blendMode !== blendMode,
+  );
+}
+
+/**
+ * Set the photo/reference track's relief depth, 0..1 (Phase 67 PROJ-13 D-01 —
+ * display preference, same class as the other photo display setters: no undo
+ * entry, no documentRevision bump). Accepts only a finite number within 0..1 —
+ * anything else is rejected fail-closed with 'invalid-relief-depth' (never
+ * clamped); a same-value write is a no-op.
+ */
+export function setPhotoReferenceReliefDepth(layerId: string, reliefDepth: number): PhotoReferenceDisplayResult {
+  if (typeof reliefDepth !== 'number' || !Number.isFinite(reliefDepth) || reliefDepth < 0 || reliefDepth > 1) {
+    return { ok: false, reason: 'invalid-relief-depth' };
+  }
+  return _setPhotoReferenceDisplayProperty(
+    layerId,
+    (track) => ({ ...track, reliefDepth }),
+    (track) => track.reliefDepth !== reliefDepth,
   );
 }
 
