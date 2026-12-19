@@ -5279,7 +5279,7 @@ export function PhysicsPaintStudio() {
       return Boolean(reference && reference.sourceFrameRefs.length > 0);
     },
     photoReferenceRevision: efxPaintVersion,
-    openPhotoReference: () => { referenceDialogOpen.value = true; },
+    openPhotoReference: () => { openReferenceDialog(); },
     createReveal: async (input) => {
       // The Studio child has no hydrated projectStore — carry the launch dims
       // explicitly so a square project never bakes a 1920×1080 landscape mask.
@@ -13247,6 +13247,18 @@ export function PhysicsPaintStudio() {
     readyToApply,
     mutationLocked: referencePaintMutationLocked,
   });
+  // quick 261218-vgz UAT round 4: opening the dialog auto-switches the
+  // Visibility toggle on when a source image is selected, so the reference
+  // ghost comes back without a manual flip.
+  const openReferenceDialog = () => {
+    referenceDialogOpen.value = true;
+    const launch = launchContextRef.current;
+    if (launch === null) return;
+    const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
+    if (track !== null && track.sourceFrameRefs.length > 0) {
+      setPhotoReferenceVisible(launch.layerId, true);
+    }
+  };
   // quick 261218-vgz UAT round 3: closing the dialog (X, Escape, camera-icon
   // toggle) switches both toggles off — geometry re-locks to Paint mode and
   // the reference ghost hides — the same state the Paint action leaves behind.
@@ -13697,7 +13709,7 @@ export function PhysicsPaintStudio() {
           closeReferenceDialog();
           return;
         }
-        referenceDialogOpen.value = true;
+        openReferenceDialog();
       },
     },
     backgroundPicker: {

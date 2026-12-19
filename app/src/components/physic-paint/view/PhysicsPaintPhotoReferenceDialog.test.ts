@@ -551,24 +551,24 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(textContent(output)).toContain('%');
   });
 
-  it('renders the mode switch as a switch: Paint mode off, Geometry mode on (D-13)', () => {
+  it('renders the mode switch as a switch: Paint mode on, Geometry mode off (D-13)', () => {
     const locked = createHarness(makeTrack({ transformLocked: true }));
     const lockedTree = renderDialog({ ports: locked.ports });
     const lockedSwitch = findByClass(lockedTree, 'physics-paint-photo-reference-mode-switch');
     expect(lockedSwitch, 'Missing mode switch').toBeDefined();
     expect(lockedSwitch!.props.role).toBe('switch');
-    expect(lockedSwitch!.props['aria-checked']).toBe('false');
+    expect(lockedSwitch!.props['aria-checked']).toBe('true');
     expect(lockedSwitch!.props.title).toBeUndefined();
-    expect(String(lockedSwitch!.props.class)).not.toContain('is-on');
+    expect(String(lockedSwitch!.props.class)).toContain('is-on');
     expect(textContent(lockedSwitch)).toContain('Paint mode');
 
     const unlocked = createHarness(makeTrack({ transformLocked: false }));
     const unlockedTree = renderDialog({ ports: unlocked.ports });
     const unlockedSwitch = findByClass(unlockedTree, 'physics-paint-photo-reference-mode-switch');
     expect(unlockedSwitch!.props.role).toBe('switch');
-    expect(unlockedSwitch!.props['aria-checked']).toBe('true');
+    expect(unlockedSwitch!.props['aria-checked']).toBe('false');
     expect(unlockedSwitch!.props.title).toBe(PHOTO_REFERENCE_UNLOCKED_TOOLTIP);
-    expect(String(unlockedSwitch!.props.class)).toContain('is-on');
+    expect(String(unlockedSwitch!.props.class)).not.toContain('is-on');
     expect(textContent(unlockedSwitch)).toContain('Geometry mode');
   });
 

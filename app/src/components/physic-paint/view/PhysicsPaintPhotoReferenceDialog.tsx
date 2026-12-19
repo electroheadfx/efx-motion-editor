@@ -294,9 +294,9 @@ export function PhysicsPaintPhotoReferenceDialog({
           <div class="physics-paint-photo-reference-toggles">
             <button
               type="button"
-              class={`physics-paint-photo-reference-mode-switch${transformLocked ? '' : ' is-on'}`}
+              class={`physics-paint-photo-reference-mode-switch${transformLocked ? ' is-on' : ''}`}
               role="switch"
-              aria-checked={transformLocked ? 'false' : 'true'}
+              aria-checked={transformLocked ? 'true' : 'false'}
               title={transformLocked ? undefined : PHOTO_REFERENCE_UNLOCKED_TOOLTIP}
               onClick={toggleTransformLocked}
             >

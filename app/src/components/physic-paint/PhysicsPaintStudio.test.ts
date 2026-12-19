@@ -1788,7 +1788,7 @@ describe('Physics Paint Photo row reference picker swap (50-03, S2/D-01/D-02/D-0
           closeReferenceDialog();
           return;
         }
-        referenceDialogOpen.value = true;
+        openReferenceDialog();
       },`);
     expect(studio).toContain('onImportSource: () => referencePicker.openPicker(),');
     expect(studio).toContain('clearReference: (layerId: string) => {');
@@ -2556,6 +2556,22 @@ describe('Physics Paint photo reference dialog mount + Escape re-lock (50-UAT/50
     setPhotoReferenceVisible(launch.layerId, false);
   };`);
     expect(studio).toContain('onClose: closeReferenceDialog,');
+  });
+
+  it('auto-switches Visibility on when the dialog opens with a selected source (quick 261218-vgz UAT round 4)', () => {
+    // Both open paths (camera-icon toggle and the reveal-flow port) route
+    // through openReferenceDialog, which turns Visibility on only when the
+    // track carries at least one source frame.
+    expect(studio).toContain(`const openReferenceDialog = () => {
+    referenceDialogOpen.value = true;
+    const launch = launchContextRef.current;
+    if (launch === null) return;
+    const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
+    if (track !== null && track.sourceFrameRefs.length > 0) {
+      setPhotoReferenceVisible(launch.layerId, true);
+    }
+  };`);
+    expect(studio).toContain('openPhotoReference: () => { openReferenceDialog(); },');
   });
 
   it('wires the section ports to the store setters (display preferences)', () => {
