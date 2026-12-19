@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Phase 67 context gathered
-last_updated: "2026-12-19T09:52:51.045Z"
+stopped_at: Completed 67-01-PLAN.md
+last_updated: "2026-12-19T10:10:54.860Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 67 planning complete
-state_head: 07753a85c0f209c9e674a003db559a86ebd7b77f
+last_activity_desc: Phase 67 execution started
+state_head: f9e2aeaa29a6c2979b6a1da2d030a9abf853451a
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 25
+  completed_plans: 26
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -24,14 +24,14 @@ milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 
 **Core value:** Users can import key photographs, arrange them into timed sequences with FX layers, preview in real-time, and export as PNG image sequences — the complete stop-motion-to-cinema pipeline must work end-to-end.
-**Current focus:** Phase 67 — Decal Relief & Paper Grain
+**Current focus:** Phase 67 — Relief, Grain & Light Response
 
 ## Current Position
 
-Phase: 67 (Relief, Grain & Light Response) — READY TO EXECUTE
-Plan: Not started
+Phase: 67 (Relief, Grain & Light Response) — EXECUTING
+Plan: 2 of 11
 Status: Ready to execute
-Last activity: 2026-12-19 — Phase 67 planning complete
+Last activity: 2026-12-19 — Phase 67 execution started
 
 
 ## Performance Metrics
@@ -202,6 +202,7 @@ Last activity: 2026-12-19 — Phase 67 planning complete
 | Phase 66 P06 | 3 min | 2 tasks | 6 files |
 | Phase 66 P07 | 3 min | 2 tasks | 6 files |
 | Phase 66 P08 | 5 min | 3 tasks | 6 files |
+| Phase 67 P01 | 7 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -722,6 +723,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 66]: 66-08: hasAquarelleScriptForKey(playFrame, keyId) mirrors hasAquarelleScriptForFrame's Dry/deleted semantics narrowed to the key (mutationId-undefined and unanchored legacy strokes match any key; anchored strokes match only their own key)
 - [Phase 66]: 66-08: resolveFrameScriptOwner keeps the real-cell/empty-keyId early null guard and delegates to hasAquarelleScriptForKey so every Studio consumer is key-aware through the single resolver
 - [Phase 66]: 66-08: the Paint handler compares postEncodeScripted against the pre-flush scripted snapshot after the post-encode stillValid guard and before const payload in both directions; the subsumed scripted-branch pre-purge ownership guard is removed
+- [Phase 67]: The sheen leaves the multiplicative shade sum: crestGlint = specDelta * (1.0 - uFlat) is added as vec3(crestGlint) to lit after the hue tint, so crests exceed the EMBOSS_SHADE_MAX 1.5 cap while the EMBOSS_SHADE_FLOOR 0.35 keeps shadows legible (D-16, D-17, PROJ-14).
+- [Phase 67]: The central difference widens to two document texels (EMBOSS_STRIDE 2.0) in both neutral and surface arms — same five relief taps, ten samplers and two normalizes; flat field still gives n = (0,0,1) and delta exactly 0 (D-18, D-22).
+- [Phase 67]: Mode 4 keeps the shipped pigment reconstruction byte-identical under the neutral guard shade == 1.0 && crestGlint == 0.0 and derives straight alpha from lit via litMin subtraction otherwise; the surfaceMode4 fragment is deleted and one shared guard serves all four variants (D-19, D-22).
+- [Phase 67]: reliefShade is a closed export background: shader uMode 5 early-returns R = floor(128.0 + (shade - 1.0) * 128.0 + 0.5) / 255.0, G = clamp(crestGlint, 0.0, 1.0), B 0, A 1; out-of-sheet texels return 128/255 red; Engine MODE maps reliefShade to 5 and the app port union mirrors it (PROJ-14, D-19).
+- [Phase 67]: DEFAULT_LIGHT (125/75/2), the Light panel ranges and the physical Lambert response are unchanged; no new sampler, uniform or dependency is added (D-20, D-21).
 
 ### Pending Todos
 
@@ -833,9 +839,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T07:23:15.818Z
-Stopped at: Phase 67 context gathered
-Resume file: .planning/phases/67-decal-relief-paper-grain/67-CONTEXT.md
+Last session: 2026-12-19T10:10:54.123Z
+Stopped at: Completed 67-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
