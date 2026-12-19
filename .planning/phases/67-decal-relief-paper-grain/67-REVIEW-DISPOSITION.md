@@ -3,16 +3,35 @@ phase: 67
 review: 67-REVIEW.md
 titles: json
 findings:
-open: 0
-total: 0
-unparsed: 4
-recorded: 2026-12-19T11:45:40.484Z
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "Redundant `assertFinite` on `photo.reliefDepth` in `encodePhoto` (unreachable failure branch)"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "\"Emboss 0 yields digAmount 0 (inert …)\" comment is false for solid-response brushes"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "`referenceTrack` snapshot read before awaits — new `reliefDepth` rides the pre-existing stale-snapshot window"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "`ExportOptions.background` now admits `'reliefShade'` with no doc comment for its encoding"
+open: 4
+total: 4
+recorded: 2026-12-19T11:46:04.777Z
 ---
 
 # Phase 67: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
+| WR-01 | warning | open | - |
+| IN-01 | info | open | - |
+| IN-02 | info | open | - |
+| IN-03 | info | open | - |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
