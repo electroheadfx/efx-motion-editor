@@ -261,7 +261,7 @@ export type ExportFormat = 'png' | 'jpeg' | 'webp';
  * The established `transparent` stays the OPAQUE transmittance the cache stores
  * and composites with multiply.
  */
-export type ExportBackground = 'transparent' | 'paper' | 'white' | 'pigment' | 'coverage';
+export type ExportBackground = 'transparent' | 'paper' | 'white' | 'pigment' | 'coverage' | 'reliefShade';
 /** `texture` false exports the paper (or white) as a flat sheet; true uses the on-screen texture strength. */
 export interface ExportOptions { format: ExportFormat; background: Exclude<ExportBackground, 'coverage'>; quality?: number; texture?: boolean }
 
@@ -316,7 +316,8 @@ export interface DocumentSnapshot {
 /** How the display shader composites: on screen (with the reference) or for an export. */
 // `transparent` is the OPAQUE transmittance export/capture (storage format);
 // `pigment` is the compositor DISPLAY mode (straight-alpha pigment, round 2).
-const MODE = { screen: 0, paper: 1, transparent: 2, white: 3, pigment: 4 } as const;
+const MODE = { screen: 0, paper: 1, transparent: 2, white: 3, pigment: 4, reliefShade: 5 } as const;
+// Phase 67 (PROJ-14): reliefShade = 5 exports the encoded relief shade/glint channels.
 const MAX_REF_SIDE = 4096;
 // Phase 64: the emboss gradient is one document texel wide with this fixed
 // bump scale — a document-space constant, never a function of zoom (D-13).

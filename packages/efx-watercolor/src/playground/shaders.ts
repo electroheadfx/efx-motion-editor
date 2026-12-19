@@ -3672,7 +3672,7 @@ uniform float uGranulation, uEdgeDarken;
 uniform float uFilmBlur;  // display polish: 5-tap soften of the PAINT FILM, 0 = off
 uniform float uFlat;      // 1: ignore the paper's relief, grain and wetness (for region picking)
 uniform vec3 uDesk;
-uniform int uMode;        // 0 screen, 1 export on paper, 2 export transparent, 3 export on white, 4 display pigment alpha
+uniform int uMode;        // 0 screen, 1 export on paper, 2 export transparent, 3 export on white, 4 display pigment alpha, 5 relief shade export
 uniform sampler2D uRef;   // reference image (screen only), sRGB, y up
 uniform vec4 uRefRect;    // its placement in document uv: xy origin, zw size
 uniform float uRefOpacity;
@@ -3737,7 +3737,7 @@ void main(){
   vec2 uv = (gl_FragCoord.xy - uView.xy) / uView.zw;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0){
     // Compositor layer: nothing outside the sheet — the fond is the compositor's.
-    o = (uMode == 2 || uMode == 4) ? vec4(0.0) : vec4(uShadow > 0.0 ? desk(gl_FragCoord.xy) : uDesk, 1.0);
+    o = (uMode == 2 || uMode == 4) ? vec4(0.0) : (uMode == 5 ? vec4(128.0 / 255.0, 0.0, 0.0, 1.0) : vec4(uShadow > 0.0 ? desk(gl_FragCoord.xy) : uDesk, 1.0));
     return;
   }
 
@@ -3796,6 +3796,12 @@ ${hueTint}
   // Phase 67 (D-16): the crest glint adds on top of the multiplicative shade
   // after the hue tint — the alpha is never scaled.
   lit += vec3(crestGlint);
+  // Phase 67 (PROJ-14, D-19): relief shade export — R encodes shade around
+  // the neutral 128 byte, G the additive crest glint; B 0, A 1.
+  if (uMode == 5){
+    o = vec4(floor(128.0 + (shade - 1.0) * 128.0 + 0.5) / 255.0, clamp(crestGlint, 0.0, 1.0), 0.0, 1.0);
+    return;
+  }
   if (uMode == 4){
     // PIGMENT ALPHA (compositor display, 2026-10-26 round 2). The same
     // transmittance as mode 2, re-expressed as straight-alpha pigment so the

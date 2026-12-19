@@ -35,7 +35,7 @@ import type { DocumentSnapshot, WatercolorEngine } from '@efxlab/efx-watercolor'
  * with it; the live surface draws the same composite (`setUnderlay`, a
  * render-only seam).
  */
-export type AquarelleExportBackground = 'transparent' | 'paper' | 'white' | 'pigment' | 'coverage';
+export type AquarelleExportBackground = 'transparent' | 'paper' | 'white' | 'pigment' | 'coverage' | 'reliefShade';
 
 /** Mirrors the engine's StepKind union for the Dry ledger alignment guard. */
 export type AquarelleStepKind =
