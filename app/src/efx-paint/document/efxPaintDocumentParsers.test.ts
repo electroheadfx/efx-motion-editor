@@ -20,6 +20,7 @@ interface MutablePhotoReferenceTrack {
   transform: { x: number; y: number; scaleX: number; scaleY: number; rotation: number };
   transformLocked: boolean;
   blendMode?: string;
+  reliefDepth?: number;
   [key: string]: unknown;
 }
 
@@ -33,6 +34,7 @@ function validPhotoReferenceTrack(): MutablePhotoReferenceTrack {
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: true,
     blendMode: 'normal',
+    reliefDepth: 1,
   };
 }
 
@@ -129,6 +131,7 @@ describe('PhotoReferenceTrack edge cases', () => {
       sourceFrameRefs: track.sourceFrameRefs,
       id: track.id,
       blendMode: track.blendMode,
+      reliefDepth: track.reliefDepth,
     };
     expect(buildEfxPaintDocumentRevision(reordered)).toBe(canonical);
 
@@ -164,7 +167,36 @@ describe('PhotoReferenceTrack edge cases', () => {
   it('lists blendMode among the expected keys in the unknown-members error', () => {
     const legacy = { ...validPhotoReferenceTrack(), mode: 'reference-only' };
     expect(() => parseEfxPaintDocument(documentWithPhotoReference(legacy))).toThrow(
-      'PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode.',
+      'PhotoReferenceTrack: unknown members; expected exactly id, sourceFrameRefs, revision, visibleInStudio, opacity, transform, transformLocked, blendMode, reliefDepth.',
+    );
+  });
+
+  it('defaults a missing reliefDepth to 1 (legacy document JSON)', () => {
+    const legacy = validPhotoReferenceTrack();
+    delete legacy.reliefDepth;
+    const parsed = parseEfxPaintDocument(documentWithPhotoReference(legacy));
+    expect(parsed.photoReference?.reliefDepth).toBe(1);
+  });
+
+  it('parses valid reliefDepth values 0 / 0.5 / 1 through', () => {
+    for (const reliefDepth of [0, 0.5, 1]) {
+      const parsed = parseEfxPaintDocument(
+        documentWithPhotoReference({ ...validPhotoReferenceTrack(), reliefDepth }),
+      );
+      expect(parsed.photoReference?.reliefDepth).toBe(reliefDepth);
+    }
+  });
+
+  it('rejects an invalid reliefDepth with the exact message', () => {
+    for (const reliefDepth of [-0.1, 1.1]) {
+      expect(() =>
+        parseEfxPaintDocument(documentWithPhotoReference({ ...validPhotoReferenceTrack(), reliefDepth })),
+      ).toThrow('PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.');
+    }
+    const nan = documentWithPhotoReference();
+    (nan.photoReference as Record<string, unknown>).reliefDepth = NaN;
+    expect(() => parseEfxPaintDocument(nan)).toThrow(
+      'PhotoReferenceTrack: reliefDepth must be a finite number between 0 and 1.',
     );
   });
 });
