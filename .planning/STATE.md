@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-10-PLAN.md
-last_updated: "2026-12-19T10:49:00.014Z"
+stopped_at: Completed 67-11-PLAN.md
+last_updated: "2026-12-19T10:55:08.333Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 959cb1c718be49e41915f36056224796a96e8412
+state_head: 8c29806550671140d99084ea41d04c20b1c72798
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 31
+  completed_plans: 32
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 7 of 11
+Plan: 8 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -208,6 +208,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P08 | 2 min | 2 tasks | 8 files |
 | Phase 67 P09 | 1 min | 2 tasks | 8 files |
 | Phase 67 P10 | 2 min | 3 tasks | 6 files |
+| Phase 67 P11 | 3 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -751,6 +752,11 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: 67-10: setPhotoReferenceSource's frozen newTrack literal carries reliefDepth: 1 (D-02 default: on at 100%).
 - [Phase 67]: 67-10: encodeCanonicalPhotoReferenceDisplay appends reliefDepth:<encodeCanonicalNumber> after the blendMode term — the single display encoder feeds the sync fingerprint, save fingerprint and layer change token; encodeCanonicalPhotoReference is unchanged so both revision legs stay byte-identical across a reliefDepth edit.
 - [Phase 67]: 67-10: the last two typed PhotoReferenceTrack literals (physicPaintBridge.launchPackBytes.test.ts, documentSyncPushGuard.test.ts) carry reliefDepth: 1, closing the required-field ripple started by 67-09.
+- [Phase 67]: 67-11: the Relief depth row sits inside the Compositing accordion right after the Opacity block so the first output/aria-label lookups in the dialog test stay bound to Opacity.
+- [Phase 67]: 67-11: the controller drops a non-finite percent before calling setReliefDepth(layerId, percent / 100); setPhotoReferenceReliefDepth remains the fail-closed range authority (D-01).
+- [Phase 67]: 67-11: referencePaintReliefDepthAvailable is true only when the live verdict ref names an imageStore.decalSets entry (a converted decal carries a Height map, D-02); a plain image source disables the row with PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE, no source shows PHOTO_REFERENCE_EMPTY_SOURCE.
+- [Phase 67]: 67-11: the Paint record call forwards referenceTrack.reliefDepth verbatim from the live track into the required AquarellePhotoPlacementInput.reliefDepth field (T-67-24).
+- [Phase 67]: 67-11: the relief block reuses the opacity block's CSS selectors via grouped selectors instead of duplicating the styling.
 
 ### Pending Todos
 
@@ -862,8 +868,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:48:59.286Z
-Stopped at: Completed 67-10-PLAN.md
+Last session: 2026-12-19T10:55:07.604Z
+Stopped at: Completed 67-11-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
