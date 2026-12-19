@@ -25,6 +25,7 @@ import {
   setPhotoReferenceTransformLocked,
   setPhotoReferenceVisible,
   setPhotoReferenceBlendMode,
+  setPhotoReferenceReliefDepth,
 } from './efxPaintStore';
 import type { BackgroundEditDescriptor } from './efxPaintStore';
 
@@ -85,6 +86,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     expect(created.transform).toEqual({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
     expect(created.transformLocked).toBe(true);
     expect(created.blendMode).toBe('normal');
+    expect(created.reliefDepth).toBe(1);
     expect(created.revision).toBe(0);
     expect(created.sourceFrameRefs).toEqual(['a', 'b']);
     expect(getDocument(layerId)!.documentRevision).toBe(preCreate.documentRevision + 1);
@@ -210,6 +212,69 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     const versionBefore = efxPaintVersion.value;
 
     expect(setPhotoReferenceBlendMode(layerId, 'normal').ok).toBe(true);
+    expect(getDocument(layerId)).toBe(docBefore);
+    expect(efxPaintVersion.value).toBe(versionBefore);
+    expect(dirty).not.toHaveBeenCalled();
+  });
+
+  it('setPhotoReferenceReliefDepth writes each valid depth, flipping only reliefDepth (no undo, no revision bump)', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+    const revBefore = docBefore.documentRevision;
+    const trackRevBefore = docBefore.photoReference!.revision;
+    expect(docBefore.photoReference!.reliefDepth).toBe(1);
+
+    for (const depth of [0, 0.5, 1]) {
+      const before = getDocument(layerId)!;
+      const result = setPhotoReferenceReliefDepth(layerId, depth);
+      expect(result.ok).toBe(true);
+      expect('descriptor' in result).toBe(false);
+      const after = getDocument(layerId)!;
+      expect(after.photoReference!.reliefDepth).toBe(depth);
+      // Only reliefDepth moved — every other track field is untouched.
+      expect({ ...after.photoReference!, reliefDepth: before.photoReference!.reliefDepth })
+        .toEqual(before.photoReference!);
+      expect(after.documentRevision).toBe(before.documentRevision);
+      expect(after.photoReference!.revision).toBe(before.photoReference!.revision);
+    }
+    expect(getDocument(layerId)!.documentRevision).toBe(revBefore);
+    expect(getDocument(layerId)!.photoReference!.revision).toBe(trackRevBefore);
+  });
+
+  it('setPhotoReferenceReliefDepth rejects a non-number, non-finite or out-of-range depth and writes nothing', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+
+    for (const depth of [-0.1, 1.1, Number.NaN, '0.5' as never]) {
+      expect(setPhotoReferenceReliefDepth(layerId, depth))
+        .toEqual({ ok: false, reason: 'invalid-relief-depth' });
+    }
+    expect(getDocument(layerId)).toBe(docBefore);
+    expect(getDocument(layerId)!.photoReference!.reliefDepth).toBe(1);
+  });
+
+  it('setPhotoReferenceReliefDepth rejects a missing document or track with the existing reasons', () => {
+    expect(setPhotoReferenceReliefDepth('layer-missing', 0.5))
+      .toEqual({ ok: false, reason: 'no-document' });
+    registerDocument(makeTrackDocument('layer-no-photo'));
+    expect(setPhotoReferenceReliefDepth('layer-no-photo', 0.5))
+      .toEqual({ ok: false, reason: 'no-photo-reference' });
+  });
+
+  it('setPhotoReferenceReliefDepth same-value write is a no-op (no notify)', () => {
+    const layerId = 'layer-photo';
+    registerDocument(makeTrackDocument(layerId));
+    setPhotoReferenceSource(layerId, ['a']);
+    const docBefore = getDocument(layerId)!;
+    const dirty = vi.fn();
+    _setEfxPaintMarkDirtyCallback(dirty);
+    const versionBefore = efxPaintVersion.value;
+
+    expect(setPhotoReferenceReliefDepth(layerId, 1).ok).toBe(true);
     expect(getDocument(layerId)).toBe(docBefore);
     expect(efxPaintVersion.value).toBe(versionBefore);
     expect(dirty).not.toHaveBeenCalled();
