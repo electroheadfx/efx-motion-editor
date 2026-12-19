@@ -75,6 +75,7 @@ function fixturePhoto(overrides: Partial<AquarellePhotoEventInput> = {}): Aquare
     opacity: 0.5,
     projectWidth: 1920,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   });
 }

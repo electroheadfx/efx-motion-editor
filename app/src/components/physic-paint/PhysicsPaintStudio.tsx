@@ -35,6 +35,7 @@ import {
   setPhotoReferenceTransformLocked,
   setPhotoReferenceTransform,
   setPhotoReferenceBlendMode,
+  setPhotoReferenceReliefDepth,
   setBackgroundTransformLocked,
   patchDocumentSound,
   addDocumentSound,
@@ -7992,6 +7993,7 @@ export function PhysicsPaintStudio() {
     setVisible: (layerId: string, visible: boolean) => setPhotoReferenceVisible(layerId, visible),
     setTransform: (layerId: string, transform: PhotoReferenceTransform) => setPhotoReferenceTransform(layerId, transform),
     setBlendMode: (layerId: string, blendMode: BlendMode) => setPhotoReferenceBlendMode(layerId, blendMode),
+    setReliefDepth: (layerId: string, reliefDepth: number) => setPhotoReferenceReliefDepth(layerId, reliefDepth),
     clearReference: (layerId: string) => {
       const result = clearPhotoReference(layerId);
       if (result.ok && result.descriptor) rotoMoveHistory.recordBackgroundEdit(result.descriptor);
@@ -11340,6 +11342,7 @@ export function PhysicsPaintStudio() {
         },
         opacity: referenceTrack.opacity,
         blendMode: referenceTrack.blendMode,
+        reliefDepth: referenceTrack.reliefDepth,
         projectWidth: projectCanvasWidth,
       });
       aquarelleResetSheetRef.current?.();
@@ -13192,6 +13195,9 @@ export function PhysicsPaintStudio() {
     : physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame);
   const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
     && referencePaintSourceVerdict === null;
+  // Phase 67 PROJ-13 (D-02): a decal set always carries a Height map — relief
+  // depth is only offered when the live verdict ref names a converted decal set.
+  const referencePaintReliefDepthAvailable = referencePaintSourceVerdict !== null && imageStore.decalSets.value.some((set) => set.id === referencePaintSourceVerdict.ref);
   const referencePaintRenderSource = referenceDialogLayerId !== null && currentFrameSelectionKind === 'real-key'
     ? physicPaintStore.getRotoPhysicalRenderSource(referenceDialogLayerId, referenceDialogTrackId, currentFrame)
     : null;
@@ -13295,6 +13301,7 @@ export function PhysicsPaintStudio() {
       referencePaintKeyPixelsAvailable,
       referencePaintVisibleInStudio,
       referencePaintOpacityPercent,
+      referencePaintReliefDepthAvailable,
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
@@ -13312,6 +13319,7 @@ export function PhysicsPaintStudio() {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      reliefDepthAvailable: referencePaintReliefDepthAvailable,
       referenceImageSize: referencePaintReferenceImageSize,
       photoObjectFrame: currentFrame,
       photoObjectRows: listPhotoObjectRows(currentFrame),

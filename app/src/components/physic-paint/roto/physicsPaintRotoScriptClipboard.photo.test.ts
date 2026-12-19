@@ -101,6 +101,7 @@ function photoEvent(overrides: Partial<AquarellePhotoEventInput> = {}): Aquarell
     opacity: 0.5,
     projectWidth: 100,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   });
 }
@@ -114,6 +115,7 @@ function photoInput(overrides: Partial<AquarellePhotoPlacementInput> = {}): Aqua
     opacity: 0.8,
     projectWidth: 200,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   };
 }

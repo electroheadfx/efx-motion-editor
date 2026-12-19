@@ -2585,6 +2585,7 @@ describe('Physics Paint photo reference dialog mount + Escape re-lock (50-UAT/50
     expect(studio).toContain('if (result.ok && !locked) setBackgroundTransformLocked(layerId, true);');
     expect(studio).toContain('setTransform: (layerId: string, transform: PhotoReferenceTransform) => setPhotoReferenceTransform(layerId, transform)');
     expect(studio).toContain('setBlendMode: (layerId: string, blendMode: BlendMode) => setPhotoReferenceBlendMode(layerId, blendMode)');
+    expect(studio).toContain('setReliefDepth: (layerId: string, reliefDepth: number) => setPhotoReferenceReliefDepth(layerId, reliefDepth)');
   });
 
   it('wires Escape to re-lock the transform from anywhere in reference-transform mode (D-13)', () => {
@@ -2713,6 +2714,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       referencePaintKeyPixelsAvailable,
       referencePaintVisibleInStudio,
       referencePaintOpacityPercent,
+      referencePaintReliefDepthAvailable,
       isPlaying,
       readyToApply,
       referencePaintMutationLocked,
@@ -2730,6 +2732,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,
+      reliefDepthAvailable: referencePaintReliefDepthAvailable,
       referenceImageSize: referencePaintReferenceImageSize,
       photoObjectFrame: currentFrame,
       photoObjectRows: listPhotoObjectRows(currentFrame),
@@ -2767,6 +2770,8 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   onDesignatePhotoObject?: (photoId: number | null) => void;
   /** quick 261217-s2u: delete one photo placement from the frame's timeline. */
   onDeletePhotoObject?: (photoId: number) => void;
+  /** Phase 67 PROJ-13 (D-02): true when the reference source is a decal with a Height map. */
+  reliefDepthAvailable?: boolean;
 }`);
     // The dialog's receipt surface — the destructured props — carries no reveal
     // member either, so no call site can hand it reveal state.
@@ -2784,6 +2789,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
   designatedPhotoId,
   onDesignatePhotoObject,
   onDeletePhotoObject,
+  reliefDepthAvailable,
 }: PhysicsPaintPhotoReferenceDialogProps) {`);
     // Every reference to "reveal" in this file is prose asserting the ABSENCE
     // of the flow (the 52-05 comment), never code.
@@ -2897,6 +2903,7 @@ describe('66-01 reference Paint handler contract (D-01, D-02, D-03, D-14, PROJ-0
     expect(referencePaintHandler).toContain('rotation: referenceTrack.transform.rotation,');
     expect(referencePaintHandler).toContain('opacity: referenceTrack.opacity,');
     expect(referencePaintHandler).toContain('blendMode: referenceTrack.blendMode,');
+    expect(referencePaintHandler).toContain('reliefDepth: referenceTrack.reliefDepth,');
     expect(referencePaintHandler).toContain('projectWidth: projectCanvasWidth,');
     // The stillValid closure re-validates the live key cell and the canonical
     // content revision across the awaits.
@@ -3021,6 +3028,7 @@ describe('66-03 scripted-key Paint append ordering (D-08, D-09, D-15, PROJ-04; 2
       'setPhotoReferenceSource',
       'clearPhotoReference',
       'setPhotoReferenceBlendMode',
+      'setPhotoReferenceReliefDepth',
     ]) {
       expect(referencePaintHandler, `Unexpected placement mutation ${mutation}`).not.toContain(mutation);
     }
@@ -3279,6 +3287,8 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
     : physicPaintStore.getReferenceSourceFrameVerdict(referenceDialogLayerId, currentFrame);`);
     expect(availabilityBlock).toContain(`const referencePaintSourceMissing = referencePaintHasSource && referenceDialogLayerId !== null
     && referencePaintSourceVerdict === null;`);
+    expect(availabilityBlock).toContain('const referencePaintReliefDepthAvailable = referencePaintSourceVerdict !== null && imageStore.decalSets.value.some((set) => set.id === referencePaintSourceVerdict.ref);');
+    expect(availabilityBlock).toContain('imageStore.decalSets.value.some((set) => set.id === referencePaintSourceVerdict.ref)');
     expect(availabilityBlock).toContain('const referencePaintDecodeGate = referenceDialogOpen.value && referencePaintVisibleInStudio;');
     expect(availabilityBlock).toContain('const referencePaintSourceBytes = referencePaintSourceVerdict?.bytes ?? null;');
     expect(availabilityBlock).toContain(`const referencePaintDecodeProbe = useSignal<{ bytes: Uint8Array | null; status: ReferenceDecodeStatus; imageSize: { width: number; height: number } | null }>({
@@ -3346,6 +3356,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
   it('passes paintAvailability through the referenceDialog bundle and re-resolves on every availability input', () => {
     expect(referenceDialogBlock, 'Missing referenceDialog bundle block').not.toBe('');
     expect(referenceDialogBlock).toContain('      paintAvailability: referencePaintAvailability,');
+    expect(referenceDialogBlock).toContain('      reliefDepthAvailable: referencePaintReliefDepthAvailable,');
     for (const dep of [
       'referenceDialogOpen.value',
       'launchContext?.layerId',
@@ -3359,6 +3370,7 @@ describe('66-02 Paint availability wiring (D-04, D-05, D-06, D-07, D-14, PROJ-06
       'referencePaintKeyPixelsAvailable',
       'referencePaintVisibleInStudio',
       'referencePaintOpacityPercent',
+      'referencePaintReliefDepthAvailable',
       'isPlaying',
       'readyToApply',
       'referencePaintMutationLocked',
