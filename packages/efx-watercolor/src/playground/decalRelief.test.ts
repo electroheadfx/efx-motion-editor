@@ -1,25 +1,31 @@
 // ============================================================
-//  decalRelief.test.ts — Phase 67 (PROJ-13, D-04, D-05, D-07,
-//  D-08, D-09, D-11, D-23, D-26): numeric mirror of the decal
-//  relief deposit law.
+//  decalRelief.test.ts — Phase 67 (PROJ-15, PROJ-13, D-04, D-05,
+//  D-06, D-07, D-08, D-09, D-11, D-23, D-26): numeric mirror of the
+//  gated decal relief deposit law.
 //
 //  Family: pure numeric-mirror tests on the existing setup — no
 //  WebGL2 and no canvas; the GPU half is 67-05's decalReliefFS,
-//  which interpolates the same DECAL_RELIEF_TOOTH_WEIGHT constant.
+//  retrofitted in 67-07 to interpolate the ONE TOOTH_GATE_GLSL gate.
 //
 //  Laws pinned here:
 //   1. The deposit law is additive: c = depth · mask · (H + 0.25 ·
-//      (paperHeight − 0.5)), with H = Height byte / 255 linearly
-//      (the Height asset is a Linear colourspace asset — no sRGB
-//      transfer, D-11/D-23) and mask = (alpha / 255) · clamp01(opacity)
-//      (the exact effective-alpha law composeStampPixels uses, D-05).
+//      toothGate(aboveComposite(mask, cover)) · (paperHeight − 0.5)),
+//      with H = Height byte / 255 linearly (the Height asset is a
+//      Linear colourspace asset — no sRGB transfer, D-11/D-23),
+//      mask = (alpha / 255) · clamp01(opacity) (the exact effective-
+//      alpha law composeStampPixels uses, D-05) and aboveComposite the
+//      clamped union of the decal's own mask and the paint coverage
+//      above the paper (PROJ-15, D-06). An opaque mask or opaque
+//      cover gives gate 0 — c reduces to depth · mask · H.
 //   2. The deposit clamps at 0 (D-07 positivity) and fails closed to 0
-//      on any non-finite input, depth <= 0 or mask <= 0.
+//      on any non-finite input, depth <= 0 or mask <= 0; a non-finite
+//      cover maps to above 1 → gate 0 → depth · mask · H.
 //   3. depositDecalReliefIntoField is the CPU mirror of the GPU
 //      additive deposit: depth 0 leaves the field byte-identical (exact
 //      neutral, D-26), alpha-0 texels leave the field untouched, a second
-//      application doubles the field (D-09 additive), and length guards
-//      throw RangeError before any indexing.
+//      application doubles the field (D-09 additive), an optional
+//      per-texel cover array feeds the gate, and length guards throw
+//      RangeError before any indexing.
 //   4. The tooth term is independently additive in height: a linear
 //      height ramp keeps the signed-height slope independent of the
 //      0.5 paper-height offset.
@@ -90,17 +96,26 @@ describe('decalReliefMask (D-05 same mask as the stamp)', () => {
   })
 })
 
-describe('decalReliefDeposit (D-04 additive tooth over D-07 encoding)', () => {
+describe('decalReliefDeposit (D-04 additive tooth over D-07 encoding, gated by PROJ-15 / D-06)', () => {
   it('reduces to depth * mask * height at paperHeight 0.5 (the tooth term vanishes)', () => {
     expect(decalReliefDeposit(0.5, 0.5, 1, 1)).toBe(0.5)
     expect(decalReliefDeposit(0.5, DECAL_RELIEF_PAPER_HEIGHT_MID, 1, 1)).toBe(0.5)
   })
 
-  it('adds the 0.25-weighted paper-height offset', () => {
-    // height 0.5, paperHeight 1 -> 0.5 + 0.25 * 0.5 = 0.625
-    expect(decalReliefDeposit(0.5, 1, 1, 1)).toBe(0.625)
-    // height 0.5, paperHeight 0 -> 0.5 - 0.125 = 0.375
-    expect(decalReliefDeposit(0.5, 0, 1, 1)).toBe(0.375)
+  it('shows no tooth at mask 1 (opaque decal -> gate 0, depth * mask * height)', () => {
+    expect(decalReliefDeposit(0.5, 1, 1, 1, 0)).toBe(0.5)
+    expect(decalReliefDeposit(0.5, 0, 1, 1, 0)).toBe(0.5)
+  })
+
+  it('lets the tooth through for a partial mask with the 0.25-weighted paper-height offset', () => {
+    // mask 0.5, cover 0 -> above 0.5 -> gate 0.5 -> 0.5 * (0.5 + 0.25 * 0.5 * 0.5) = 0.28125
+    expect(decalReliefDeposit(0.5, 1, 1, 0.5, 0)).toBe(0.28125)
+    // mask 0.5, cover 0.5 -> above 0.75 -> gate 0.15625 -> 0.5 * (0.5 + 0.25 * 0.15625 * 0.5)
+    expect(decalReliefDeposit(0.5, 1, 1, 0.5, 0.5)).toBe(0.259765625)
+    // cover 1 -> above 1 -> gate 0 -> depth * mask * height
+    expect(decalReliefDeposit(0.5, 1, 1, 0.5, 1)).toBe(0.25)
+    // non-finite cover -> above 1 -> gate 0 -> depth * mask * height
+    expect(decalReliefDeposit(0.5, 1, 1, 0.5, Number.NaN)).toBe(0.25)
   })
 
   it('returns 0 for depth <= 0 or mask <= 0', () => {
@@ -111,9 +126,11 @@ describe('decalReliefDeposit (D-04 additive tooth over D-07 encoding)', () => {
   })
 
   it('clamps at 0 so a masked texel never digs below the paper (D-07 positivity)', () => {
+    // mask 0.5, cover 0 -> gate 0.5 -> tooth -0.0625 at paperHeight 0, height 0.
+    expect(decalReliefDeposit(0, 0, 1, 0.5, 0)).toBe(0)
     expect(decalReliefDeposit(0, 0, 1, 1)).toBe(0)
-    expect(decalReliefDeposit(0.1, 0, 1, 1)).toBe(0)
-    expect(decalReliefDeposit(0.5, 0, 1, 1)).toBeGreaterThan(0)
+    expect(decalReliefDeposit(0.1, 0, 1, 0.5, 0)).toBeGreaterThan(0)
+    expect(decalReliefDeposit(0.5, 0, 1, 0.5, 0)).toBeGreaterThan(0)
   })
 
   it('fails closed to 0 for any non-finite argument', () => {
@@ -125,16 +142,16 @@ describe('decalReliefDeposit (D-04 additive tooth over D-07 encoding)', () => {
     }
   })
 
-  it('is linear in depth and in mask', () => {
-    const base = decalReliefDeposit(0.5, 1, 1, 1)
-    expect(decalReliefDeposit(0.5, 1, 2, 1)).toBe(2 * base)
-    expect(decalReliefDeposit(0.5, 1, 1, 0.5)).toBe(0.5 * base)
-    expect(decalReliefDeposit(0.5, 1, 0.25, 0.5)).toBeCloseTo(0.125 * base, 12)
+  it('is linear in depth', () => {
+    const base = decalReliefDeposit(0.5, 1, 1, 0.5, 0)
+    expect(base).toBe(0.28125)
+    expect(decalReliefDeposit(0.5, 1, 2, 0.5, 0)).toBe(2 * base)
+    expect(decalReliefDeposit(0.5, 1, 2, 0.5, 0)).toBe(0.5625)
   })
 
   it('keeps the height slope independent of the 0.5 paper-height offset', () => {
-    // The tooth term is constant along a linear height ramp, so the central
-    // difference of the deposits equals depth * mask * (H[next] - H[prev]) / 2.
+    // A constant mask keeps the gate factor constant per texel, so the
+    // central difference of the deposits equals depth * mask * (H[next] - H[prev]) / 2.
     const depth = 0.8
     const mask = 0.5
     for (const paperHeight of [0, 0.3, 0.5, 1]) {
@@ -145,12 +162,12 @@ describe('decalReliefDeposit (D-04 additive tooth over D-07 encoding)', () => {
   })
 })
 
-describe('depositDecalReliefIntoField (CPU numeric mirror, D-04/D-05/D-08/D-09/D-26)', () => {
+describe('depositDecalReliefIntoField (CPU numeric mirror, PROJ-15 / D-04/D-05/D-06/D-08/D-09/D-26)', () => {
   // 2x2 canvas-order fixture:
-  //   texel 0: H = 1,   mask = 1        paper 0.5 -> c = 1
-  //   texel 1: H = 128/255, mask = 128/255, paper 1 -> c = mask * (H + 0.125)
+  //   texel 0: H = 1,   mask = 1        paper 0.5 -> gate 0 -> c = 1
+  //   texel 1: H = 128/255, mask = 128/255, paper 1 -> c = decalReliefDeposit(128/255, 1, 1, 128/255)
   //   texel 2: alpha 0 -> untouched
-  //   texel 3: H = 51/255 (0.2), mask = 1, paper 0 -> c = 0.2 - 0.125 = 0.075
+  //   texel 3: H = 51/255 (0.2), mask = 1, paper 0 -> gate 0 -> c = 0.2
   const raster = rasterOf([
     [255, 255],
     [128, 128],
@@ -160,15 +177,46 @@ describe('depositDecalReliefIntoField (CPU numeric mirror, D-04/D-05/D-08/D-09/D
   const paper = Float32Array.from([0.5, 1, 0.5, 0])
   const baseline = Float32Array.from([0.1, 0.2, 0.3, 0.4])
 
-  it('adds the deposit to masked texels, leaves alpha-0 texels unchanged and counts c > 0 texels', () => {
+  it('adds the gated deposit to masked texels, leaves alpha-0 texels unchanged and counts c > 0 texels', () => {
     const field = Float32Array.from(baseline)
     const count = depositDecalReliefIntoField(field, raster, paper, 2, 2, 1, 1)
     expect(count).toBe(3)
     expect(field[0]).toBeCloseTo(baseline[0]! + 1, 5)
-    expect(field[1]).toBeCloseTo(baseline[1]! + (128 / 255) * (128 / 255 + 0.125), 5)
+    expect(field[1]).toBeCloseTo(
+      baseline[1]! + decalReliefDeposit(128 / 255, 1, 1, 128 / 255),
+      5,
+    )
     // Alpha 0: the field texel is byte-identical to the baseline.
     expect(field[2]).toBe(baseline[2])
-    expect(field[3]).toBeCloseTo(baseline[3]! + 0.075, 5)
+    // Opaque mask (alpha 255): gate 0 -> depth * mask * H = 51 / 255.
+    expect(field[3]).toBeCloseTo(baseline[3]! + 51 / 255, 5)
+  })
+
+  it('reads an optional per-texel cover array as the gate cover input', () => {
+    const cover = Float32Array.from([0, 0.5, 1, 0.25])
+    const field = Float32Array.from(baseline)
+    const count = depositDecalReliefIntoField(field, raster, paper, 2, 2, 1, 1, cover)
+    expect(count).toBe(3)
+    expect(field[0]).toBeCloseTo(baseline[0]! + decalReliefDeposit(1, 0.5, 1, 1, 0), 5)
+    expect(field[1]).toBeCloseTo(
+      baseline[1]! + decalReliefDeposit(128 / 255, 1, 1, 128 / 255, 0.5),
+      5,
+    )
+    expect(field[2]).toBe(baseline[2])
+    expect(field[3]).toBeCloseTo(baseline[3]! + decalReliefDeposit(51 / 255, 0, 1, 1, 0.25), 5)
+    // Cover 0.5 fades the gate on the partial-mask texel.
+    const coverZero = Float32Array.from(baseline)
+    depositDecalReliefIntoField(coverZero, raster, paper, 2, 2, 1, 1)
+    expect(field[1]).toBeLessThan(coverZero[1]!)
+  })
+
+  it('behaves as cover 0 when the cover argument is omitted', () => {
+    const withoutCover = Float32Array.from(baseline)
+    const withZeroCover = Float32Array.from(baseline)
+    const zeroCover = new Float32Array(4)
+    expect(depositDecalReliefIntoField(withoutCover, raster, paper, 2, 2, 1, 1)).toBe(3)
+    expect(depositDecalReliefIntoField(withZeroCover, raster, paper, 2, 2, 1, 1, zeroCover)).toBe(3)
+    expect(Array.from(withoutCover)).toEqual(Array.from(withZeroCover))
   })
 
   it('leaves the field byte-identical and returns 0 for depth 0 (exact neutral, D-26)', () => {
@@ -207,7 +255,9 @@ describe('depositDecalReliefIntoField (CPU numeric mirror, D-04/D-05/D-08/D-09/D
 
   it('does not count or touch a texel whose deposit clamps to 0', () => {
     const field = Float32Array.from([0.5])
-    const clamped = rasterOf([[0, 255]])
+    // Partial mask (alpha 128) keeps the gate open, so the height-0 tooth goes
+    // negative and clamps to 0 before the field is touched.
+    const clamped = rasterOf([[0, 128]])
     const count = depositDecalReliefIntoField(
       field,
       clamped,
@@ -269,10 +319,23 @@ describe('depositDecalReliefIntoField (CPU numeric mirror, D-04/D-05/D-08/D-09/D
       const f = make()
       depositDecalReliefIntoField(f.field, f.raster, new Float32Array(3), 2, 2, 1, 1)
     }).toThrow(RangeError)
+    // Mismatched cover length (too short and too long).
+    expect(() => {
+      const f = make()
+      depositDecalReliefIntoField(f.field, f.raster, f.paper, 2, 2, 1, 1, new Float32Array(3))
+    }).toThrow(RangeError)
+    expect(() => {
+      const f = make()
+      depositDecalReliefIntoField(f.field, f.raster, f.paper, 2, 2, 1, 1, new Float32Array(5))
+    }).toThrow(RangeError)
     // The guards fire before the depth-0 neutral early return.
     expect(() => {
       const f = make()
       depositDecalReliefIntoField(new Float32Array(3), f.raster, f.paper, 2, 2, 0, 1)
+    }).toThrow(RangeError)
+    expect(() => {
+      const f = make()
+      depositDecalReliefIntoField(f.field, f.raster, f.paper, 2, 2, 0, 1, new Float32Array(3))
     }).toThrow(RangeError)
   })
 })
