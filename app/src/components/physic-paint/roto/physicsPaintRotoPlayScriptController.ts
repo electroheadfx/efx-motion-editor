@@ -52,7 +52,9 @@ import {
 import { paperPresetForStudioId } from '../engine/AquarelleCanvasLayer';
 import { applyAquarelleSheetRigidWiggle, createAquarelleDeformPoser, drawAquarelleSheetDeform } from './aquarelleFramePose';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
+import { imageStore } from '../../../stores/imageStore';
 import { createAquarellePhotoCompositor } from './physicsPaintPhotoPlacementBake';
+import { createDecalReliefDepositSeam } from './physicsPaintDecalReliefBake';
 import { sliceRailKeyScripts, type RailKeyScriptResult } from './physicsPaintRotoRailKeyScripts';
 import {
   buildKeyRailStandardLoopClip,
@@ -2724,6 +2726,7 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
           return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
         },
       }),
+      depositPhotoRelief: createDecalReliefDepositSeam(adapter, size, imageStore.decalSets.value),
       // 261018 progressive Play: emit `count` frames with stroke growth across
       // the span. Static bakes ONE settled wash and derives `count` posed
       // copies below — the complete drawing on every frame (engine-1 static).
@@ -4341,6 +4344,7 @@ export async function bakeAquarelleEventsToFrame(input: {
         return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
       },
     }),
+    depositPhotoRelief: createDecalReliefDepositSeam(adapter, input.size, imageStore.decalSets.value),
     // 261019: Apply is Play's end frame. The single-frame timed bake replays
     // the recorded session clock (real gaps, true sample ticks) and cooks to
     // sleep, so the applied key lands the same settled wash the lived sheet
