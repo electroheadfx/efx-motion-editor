@@ -199,6 +199,7 @@ export function serializeAquarelleRotoScript(input: {
           opacity: event.opacity,
           projectWidth: event.projectWidth,
           blendMode: event.blendMode,
+          reliefDepth: event.reliefDepth,
         },
       });
       continue;
@@ -306,6 +307,7 @@ function aquarellePersistedToRuntime(document: PersistedRotoScriptAquarelleV1): 
         opacity: photo.opacity,
         projectWidth: photo.projectWidth,
         blendMode: photo.blendMode,
+        reliefDepth: photo.reliefDepth,
       });
       continue;
     }
@@ -758,9 +760,9 @@ function isEnginePayloadAquarelleDry(value: unknown): value is AquarelleDryEvent
 /**
  * Aquarelle Photo-marker engine-slot guard (quick 261217-s2u). Full field
  * validation mirroring `isAquarellePhotoEvent`: non-finite numbers, zero/NaN
- * scales, empty keyId/sourceRef, opacity outside 0..1, projectWidth <= 0,
- * non-integer tick/photoId/playFrame, missing transform and stroke-family keys
- * are all refused.
+ * scales, empty keyId/sourceRef, opacity outside 0..1, reliefDepth outside 0..1,
+ * projectWidth <= 0, non-integer tick/photoId/playFrame, missing transform and
+ * stroke-family keys are all refused.
  */
 export function isEnginePayloadAquarellePhoto(value: unknown): value is AquarellePhotoEvent {
   if (!isRecord(value)) return false;
@@ -788,6 +790,7 @@ export function isEnginePayloadAquarellePhoto(value: unknown): value is Aquarell
     blendMode !== 'overlay' &&
     blendMode !== 'add'
   ) return false;
+  if (typeof value.reliefDepth !== 'number' || !Number.isFinite(value.reliefDepth) || value.reliefDepth < 0 || value.reliefDepth > 1) return false;
   // No stroke-family keys on the photo marker (same discipline as the payload guard).
   if ('pts' in value || 'brushId' in value || 'brush' in value || 'tool' in value) return false;
   return true;
