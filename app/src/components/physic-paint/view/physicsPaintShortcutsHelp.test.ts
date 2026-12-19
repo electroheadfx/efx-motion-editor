@@ -80,7 +80,7 @@ describe('Studio catalog accuracy', () => {
       'V',
       'I',
       '⌥ + click',
-      // 261128-pfd: Cmd + drag smooths the emboss without painting.
+      // 67-02 (PROJ-16): Cmd + drag erodes the relief without painting.
       '⌘ + drag',
       'X',
       'D',
@@ -88,6 +88,12 @@ describe('Studio catalog accuracy', () => {
       'S',
       'C',
     ]);
+  });
+
+  it('documents Cmd + drag as the relief erosion (no paint)', () => {
+    const entry = groupByTitle('Paint Tools').entries.find((candidate) => candidate.keys === '⌘ + drag');
+    expect(entry, 'the ⌘ + drag Paint Tools entry is missing').toBeDefined();
+    expect(entry?.description).toBe('Erode the relief (no paint)');
   });
 
   it('documents the Move/Edit surface keys and gestures', () => {

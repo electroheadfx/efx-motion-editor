@@ -234,7 +234,7 @@ function makeMockCanvas(width: number, height: number): {
  * Quick 261123-hr5: the band is SIGNED (-100..100); the negative arm erodes.
  * 64-10: `body` (0..100) is the scattering key. Omitting it is the neutral
  * zero, so a pre-milestone bag replays the pre-milestone script.
- * quick 261128-pfd: `smoothRelief` is the Cmd-held relief-only smoothing
+ * 67-02 (PROJ-16): `smoothRelief` is the Cmd-held relief-erosion (dig)
  * marker — a rendering-INPUT flag, absent on every paint stroke.
  */
 function makeStroke(
@@ -467,12 +467,13 @@ describe('determinism contract', () => {
     ).toBe(true)
   })
 
-  // quick 261128-pfd: the Cmd-held relief-smoothing marker is replay INPUT —
-  // the engine takes the relief-only branch on the live pass, the bake and
-  // every replay from this one flag. Two fresh adapters fed the same
-  // smoothing stroke must export identical bytes; both must hand scriptBegin
-  // the flag as `true`; the recorded bag must keep it for the next replay.
-  it('replays a relief-smoothing stroke identically and passes the flag to the engine', () => {
+  // 67-02 (PROJ-16, D-12..D-15): the Cmd-held relief-erosion (dig) marker is
+  // replay INPUT — the engine takes the relief-only dig branch on the live
+  // pass, the bake and every replay from this one flag. Two fresh adapters
+  // fed the same erosion stroke must export identical bytes; both must hand
+  // scriptBegin the flag as `true`; the recorded bag must keep it for the
+  // next replay.
+  it('replays a relief-erosion (Cmd-held dig) stroke identically and passes the flag to the engine', () => {
     replayEngine.beginLog.length = 0
     const first = replayRun(makeStroke(undefined, undefined, undefined, true))
     const second = replayRun(makeStroke(undefined, undefined, undefined, true))
@@ -484,8 +485,8 @@ describe('determinism contract', () => {
     expect(replayEngine.beginLog).toHaveLength(2)
     expect(replayEngine.beginLog.map((call) => call.smoothRelief)).toEqual([true, true])
 
-    // The recorded engine bag keeps the flag so a later replay stays a
-    // smoothing pass rather than silently becoming a paint stroke.
+    // The recorded engine bag keeps the flag so a later replay stays an
+    // erosion dig rather than silently becoming a paint stroke.
     expect(first.recorded.engine.smoothRelief).toBe(true)
     expect(second.recorded.engine.smoothRelief).toBe(true)
   })

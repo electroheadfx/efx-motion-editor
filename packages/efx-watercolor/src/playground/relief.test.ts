@@ -692,6 +692,65 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(ENGINE_SOURCE).toContain('relief: this.g.program(S.reliefFS),')
   })
 
+  it('mirrors the negative deposit arithmetic: out = Math.max(0, dst - a * f)', () => {
+    // 67-02 (PROJ-16, D-13, D-14): the two-draw reliefDig law in number form —
+    // drawRelief(-digAmount) under FUNC_ADD / ONE / ONE gives c' = dst - a·f,
+    // then the gl.MAX drawRelief(0) pass clamps at 0: out = max(0, dst - a·f).
+    const RELIEF_GAIN = 1.5
+    const EMBOSS_PRESS_FLOOR = 0.15
+    const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+    const embossPressAt = (pressure: number) => EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp01(pressure)
+    const digAmountAt = (emboss: number, amount: number, pressure: number) =>
+      Math.abs(emboss * amount * RELIEF_GAIN * embossPressAt(pressure))
+    const dig = (dst: number, a: number, f: number) => Math.max(0, dst - a * f)
+
+    // 1. a = 0 is a fixed point: no subtraction, no clamp, dst untouched.
+    for (const dst of [0, 0.01, 0.4, 1, 3]) {
+      expect(dig(dst, 0, 0.7)).toBe(dst)
+    }
+    // 2. for any footprint mask f in [0, 1], out stays in [0, dst].
+    for (const dst of [0, 0.05, 0.5, 2]) {
+      for (const a of [0, 0.1, 0.7, 1.4, 2.5]) {
+        for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+          const out = dig(dst, a, f)
+          expect(out).toBeGreaterThanOrEqual(0)
+          expect(out).toBeLessThanOrEqual(dst)
+        }
+      }
+    }
+    // 3. out is non-increasing in a (a harder dig never digs less).
+    for (const dst of [0.2, 0.8, 1.5]) {
+      let previous = dig(dst, 0, 0.6)
+      for (const a of [0.05, 0.1, 0.25, 0.5, 0.9, 1.2, 1.8]) {
+        const out = dig(dst, a, 0.6)
+        expect(out).toBeLessThanOrEqual(previous)
+        previous = out
+      }
+    }
+    // 4. repeated passes converge at c = 0 and the field never goes negative.
+    let field = 0.9
+    for (let pass = 0; pass < 50; pass += 1) {
+      field = dig(field, 0.07, 0.8)
+      expect(field).toBeGreaterThanOrEqual(0)
+    }
+    expect(field).toBeLessThan(0.9)
+    expect(field).toBeCloseTo(0, 12)
+    // 5. an a above 1 (uncapped digAmount) still clamps out at 0, never below.
+    expect(dig(0.3, 1.5, 1)).toBe(0)
+    expect(dig(0.3, 50, 1)).toBe(0)
+    // 6. digAmount = Math.abs(reliefAmount) grows with emboss and pressure.
+    const at = digAmountAt(1, 0.2, 0.5)
+    expect(at).toBeGreaterThan(0)
+    expect(digAmountAt(2, 0.2, 0.5)).toBeGreaterThan(at)
+    expect(digAmountAt(1, 0.2, 1)).toBeGreaterThan(digAmountAt(1, 0.2, 0.5))
+    // The negative signed emboss still digs: the magnitude is taken.
+    expect(digAmountAt(-2, 0.2, 0.5)).toBe(digAmountAt(2, 0.2, 0.5))
+    // No cap: an amount above 1 is kept, and the subtraction clamps at 0.
+    const big = digAmountAt(1, 50, 1)
+    expect(big).toBeGreaterThan(1)
+    expect(dig(1, big, 1)).toBe(0)
+  })
+
   it('latches smoothRelief at pointerdown and threads it through scriptBegin and onStrokeEnd', () => {
     const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
     expect(pointerdown).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
