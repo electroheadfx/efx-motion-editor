@@ -49,6 +49,7 @@ function photoInput(overrides: Partial<AquarellePhotoPlacementInput> = {}): Aqua
     opacity: 0.8,
     projectWidth: 200,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   };
 }

@@ -136,6 +136,7 @@ function makePlacement(overrides: Partial<Parameters<typeof createPhotoEvent>[0]
     opacity: 1,
     projectWidth: 200,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   });
 }

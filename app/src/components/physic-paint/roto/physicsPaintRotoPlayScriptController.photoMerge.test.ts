@@ -62,6 +62,7 @@ function photo(recordedOrder: number, photoId: number): AquarellePhotoEvent {
     opacity: 0.5,
     projectWidth: 100,
     blendMode: 'normal',
+    reliefDepth: 1,
   });
 }
 
