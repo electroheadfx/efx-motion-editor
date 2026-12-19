@@ -60,6 +60,7 @@ function photoInput(
     opacity: 0.8,
     projectWidth: 200,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   };
 }
@@ -81,6 +82,7 @@ function restoredPhoto(overrides: {
     opacity: 0.5,
     projectWidth: 1920,
     blendMode: 'normal',
+    reliefDepth: 1,
   });
 }
 
@@ -96,6 +98,7 @@ describe('quick 261217-s2u restoreAquarelleRecordTimeline photo round-trip', () 
     expect(getRecordedAquarellePayloadTimeline()).toHaveLength(1);
     expect(getRecordedAquarellePayloadTimeline()[0]).toBe(restored);
     expect(getAquarellePhotoEventsForFrame(7)).toEqual([restored]);
+    expect(getAquarellePhotoEventsForFrame(7)[0]!.reliefDepth).toBe(1);
     expect(aquarelleRecordClock()).toBeGreaterThanOrEqual(42);
 
     const next = recordAquarellePhotoPlacement(photoInput({ playFrame: 8 }));
@@ -126,6 +129,7 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
       opacity: 0.5,
       projectWidth: 1920,
       blendMode: 'overlay',
+      reliefDepth: 1,
     });
     const droppedPhoto = createPhotoEvent({
       tick: 11,
@@ -138,6 +142,7 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
       opacity: 0.6,
       projectWidth: 1920,
       blendMode: 'normal',
+      reliefDepth: 1,
     });
     restoreAquarelleRecordTimeline([movedPhoto, droppedPhoto]);
 
@@ -160,6 +165,7 @@ describe('quick 261217-s2u remapAquarelleScriptsForRecords photo rules', () => {
     expect(moved[0]!.recordedOrder).toBe(100);
     expect(moved[0]!.sourceRef).toBe('ref-moved');
     expect(moved[0]!.blendMode).toBe('overlay');
+    expect(moved[0]!.reliefDepth).toBe(1);
     expect(moved[0]!.transform).toEqual(movedPhoto.transform);
     expect(moved[0]!.transform).not.toBe(movedPhoto.transform);
 
@@ -208,6 +214,7 @@ describe('quick 261217-s2u reopen simulation', () => {
     expect(reopened[0]!.opacity).toBe(0.42);
     expect(reopened[0]!.projectWidth).toBe(1600);
     expect(reopened[0]!.blendMode).toBe('multiply');
+    expect(reopened[0]!.reliefDepth).toBe(1);
     expect(reopened[0]!.keyId).toBe('key-a');
     expect(getRecordedAquarelleStroke(900)).toBeDefined();
     expect(getAquarelleEventsForFrame(frame)).toHaveLength(2);

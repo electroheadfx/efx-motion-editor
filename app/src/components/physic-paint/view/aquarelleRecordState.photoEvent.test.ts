@@ -64,6 +64,7 @@ function photoInput(
     opacity: 0.8,
     projectWidth: 200,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   };
 }
@@ -85,6 +86,7 @@ function restoredPhoto(overrides: {
     opacity: 0.5,
     projectWidth: 1920,
     blendMode: 'normal',
+    reliefDepth: 1,
   });
 }
 
@@ -109,6 +111,7 @@ describe('recordAquarellePhotoPlacement', () => {
     expect(first.opacity).toBe(0.8);
     expect(first.projectWidth).toBe(200);
     expect(first.blendMode).toBe('normal');
+    expect(first.reliefDepth).toBe(1);
     expect(aquarelleStrokesRevision.value).toBe(revisionBefore + 1);
 
     // The producer's transform object was copied, never aliased.
@@ -127,6 +130,13 @@ describe('recordAquarellePhotoPlacement', () => {
     const multiply = recordAquarellePhotoPlacement(photoInput({ blendMode: 'multiply' }));
     expect(screen.blendMode).toBe('screen');
     expect(multiply.blendMode).toBe('multiply');
+  });
+
+  it('forwards the input reliefDepth verbatim into the recorded photo event', () => {
+    const quarter = recordAquarellePhotoPlacement(photoInput({ reliefDepth: 0.25 }));
+    const zero = recordAquarellePhotoPlacement(photoInput({ reliefDepth: 0 }));
+    expect(quarter.reliefDepth).toBe(0.25);
+    expect(zero.reliefDepth).toBe(0);
   });
 
   it('returns only photos in timeline order from getRecordedAquarellePhotoEvents and only that frame from getAquarellePhotoEventsForFrame', () => {
