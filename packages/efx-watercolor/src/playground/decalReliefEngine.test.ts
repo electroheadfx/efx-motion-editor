@@ -61,22 +61,22 @@ describe('decalReliefFS (Phase 67 / PROJ-13)', () => {
   it('declares the document-uv deposit uniforms, interpolated tooth constants and the clamped deposit body', () => {
     const source = shaderSource('decalReliefFS')
     expect(source).toContain('layout(location=0) out vec4 o0;')
-    expect(source).toContain('uniform sampler2D uHeight, uPaper;')
+    expect(source).toContain('uniform sampler2D uHeight, uPaper, uCover;')
     expect(source).toContain('uniform float uDepth, uOpacity;')
-    // The raw template interpolates the 67-04 constants via glslFloat (one
-    // source of truth); the rendered export carries the numeric literals.
-    expect(source).toContain(
-      'const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};',
-    )
-    expect(source).toContain(
-      'const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};',
-    )
+    // The raw template interpolates the ONE shared tooth gate (whose snippet
+    // interpolates the 67-04 constants via glslFloat); the rendered export
+    // carries the numeric literals.
+    expect(source).toContain('${TOOTH_GATE_GLSL}')
     expect(decalReliefFS).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = 0.25;')
     expect(decalReliefFS).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = 0.5;')
     expect(source).toContain('vec4 t = texture(uHeight, vUv);')
     expect(source).toContain('float mask = t.a * uOpacity;')
     expect(source).toContain(
-      'float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));',
+      'float above = 1.0 - (1.0 - mask) * (1.0 - clamp(texture(uCover, vUv).x, 0.0, 1.0));',
+    )
+    expect(source).toContain('toothGate(above)')
+    expect(source).toContain(
+      'float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * toothGate(above) * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));',
     )
     expect(source).toContain('o0 = vec4(c);')
   })
@@ -144,8 +144,19 @@ describe('Engine.depositDecalRelief (Phase 67 / PROJ-13)', () => {
     expect(method).toContain('p.bind();')
     expect(method).toContain('gl.uniform1i(p.u.uHeight, g.bindTex(0, tex));')
     expect(method).toContain('gl.uniform1i(p.u.uPaper, g.bindTex(1, this.paper.tex[0]));')
+    expect(method).toContain('gl.uniform1i(p.u.uCover, g.bindTex(2, this.cover.read.tex[0]));')
     expect(method).toContain('gl.uniform1f(p.u.uDepth, depth);')
     expect(method).toContain('gl.uniform1f(p.u.uOpacity, Math.min(1, Math.max(0, opacity)));')
+  })
+
+  it('binds uCover at unit 2 after uHeight 0 and uPaper 1', () => {
+    const method = sliceBetween(ENGINE_SOURCE, 'depositDecalRelief(raster', 'drawPaper(t: Target, offset:')
+    const heightAt = method.indexOf('gl.uniform1i(p.u.uHeight, g.bindTex(0, tex));')
+    const paperAt = method.indexOf('gl.uniform1i(p.u.uPaper, g.bindTex(1, this.paper.tex[0]));')
+    const coverAt = method.indexOf('gl.uniform1i(p.u.uCover, g.bindTex(2, this.cover.read.tex[0]));')
+    expect(heightAt).toBeGreaterThanOrEqual(0)
+    expect(paperAt).toBeGreaterThan(heightAt)
+    expect(coverAt).toBeGreaterThan(paperAt)
   })
 
   it('draws additively ONE/ONE into this.relief, disables BLEND and deletes the texture in order', () => {

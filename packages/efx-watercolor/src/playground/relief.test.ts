@@ -21,7 +21,9 @@
 //   4. Thickness is engine-internal state: no persistence module and
 //      no Rust file names it.
 //   5. reliefFS declares exactly the stamp footprint uniforms plus
-//      uAmount, with the same paper-tooth gate and tip-rotation law.
+//      uAmount, uCover and uTooth, with the same paper-tooth gate,
+//      the shared thickness-gated tooth (PROJ-15 / D-06) and the
+//      tip-rotation law.
 //   6. The deposit is one per dab, inside the brush callback, after the
 //      ink and before the wet branch, additive and guarded at emboss 0;
 //      its depth follows the pen pressure between EMBOSS_PRESS_FLOOR
@@ -337,15 +339,24 @@ const PAPER_GATE = 'f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08,
 const ROTATION_FORMULA = 'vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));'
 
 describe('reliefFS (MED-14)', () => {
-  it('declares exactly the stamp footprint uniforms plus uAmount, and one output', () => {
+  it('declares exactly the stamp footprint uniforms plus uAmount, uCover and uTooth, and one output', () => {
     const stamp = uniformNames(shaderSource('stampFS'))
     const relief = uniformNames(shaderSource('reliefFS'))
     // stampFS = the footprint + the two colour outputs.
     expect(stamp).toEqual([...FOOTPRINT_UNIFORMS, 'uColor0', 'uColor1'].sort())
-    // reliefFS = the same footprint + the deposit amount, nothing else.
-    expect(relief).toEqual([...FOOTPRINT_UNIFORMS, 'uAmount'].sort())
+    // reliefFS = the same footprint + the deposit amount and the shared tooth gate inputs.
+    expect(relief).toEqual([...FOOTPRINT_UNIFORMS, 'uAmount', 'uCover', 'uTooth'].sort())
     expect(shaderSource('reliefFS')).not.toContain('layout(location=1)')
-    expect(shaderSource('reliefFS')).toContain('o0 = vec4(uAmount * f);')
+    expect(shaderSource('reliefFS')).toContain('o0 = vec4(uAmount * f * (1.0 + uTooth * tooth));')
+  })
+
+  it('samples the shared thickness-gated tooth: uCover/uTooth uniforms and the tooth line (PROJ-15 / D-06)', () => {
+    const relief = shaderSource('reliefFS')
+    expect(relief).toContain('uniform sampler2D uTip, uPaper, uCover;')
+    expect(relief).toContain('uniform float uAmount, uTooth;')
+    expect(relief).toContain(
+      'float tooth = DECAL_RELIEF_TOOTH_WEIGHT * toothGate(texture(uCover, vUv).x) * (h - DECAL_RELIEF_PAPER_HEIGHT_MID);',
+    )
   })
 
   it('applies the same paper-tooth gate, rotation and dry re-threshold as stampFS', () => {
@@ -357,6 +368,37 @@ describe('reliefFS (MED-14)', () => {
     expect(relief).toContain('float th = uRough * 0.45;')
     expect(relief).toContain('float dry = smoothstep(th, th + 0.02, t);')
     expect(relief).toContain('float sharp = mix(t, dry, step(0.0001, uRough));')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 5b. The ONE shared thickness-gated paper-tooth gate (67-07, PROJ-15 / D-06)
+// ---------------------------------------------------------------------------
+
+describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
+  it('defines exactly one TOOTH_GATE_GLSL const interpolated by both reliefFS and decalReliefFS', () => {
+    expect(SHADERS_SOURCE.match(/const TOOTH_GATE_GLSL = /g) ?? []).toHaveLength(1)
+    const relief = shaderSource('reliefFS')
+    const decal = shaderSource('decalReliefFS')
+    expect(relief).toContain('${TOOTH_GATE_GLSL}')
+    expect(decal).toContain('${TOOTH_GATE_GLSL}')
+    // Neither body holds its own copy of the gate expression.
+    expect(relief).not.toContain('return 1.0 - smoothstep(0.0, 1.0, above);')
+    expect(decal).not.toContain('return 1.0 - smoothstep(0.0, 1.0, above);')
+  })
+
+  it('holds the shared gate body and interpolates the 67-04 tooth constants via glslFloat', () => {
+    const decl = SHADERS_SOURCE.indexOf('const TOOTH_GATE_GLSL = ')
+    expect(decl).toBeGreaterThanOrEqual(0)
+    const open = SHADERS_SOURCE.indexOf('`', decl)
+    const close = SHADERS_SOURCE.indexOf('`;', open + 1)
+    expect(open).toBeGreaterThan(decl)
+    expect(close).toBeGreaterThan(open)
+    const snippet = SHADERS_SOURCE.slice(open + 1, close)
+    expect(snippet).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};')
+    expect(snippet).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};')
+    expect(snippet).toContain('float toothGate(float above){')
+    expect(snippet).toContain('  return 1.0 - smoothstep(0.0, 1.0, above);')
   })
 })
 
@@ -375,6 +417,8 @@ describe('relief deposit (MED-14)', () => {
     const drawRelief = sliceBetween(ENGINE_SOURCE, 'private drawRelief(', 'private brushRelief(')
     expect(drawRelief).toContain('this.bindFootprint(')
     expect(drawRelief).toContain('gl.uniform1f(p.u.uAmount, amount);')
+    expect(drawRelief).toContain('gl.uniform1i(p.u.uCover, g.bindTex(2, this.cover.read.tex[0]));')
+    expect(drawRelief).toContain('gl.uniform1f(p.u.uTooth, tooth);')
     expect(drawRelief).toContain('g.draw(this.relief, rect)')
   })
 
@@ -421,6 +465,9 @@ describe('relief deposit (MED-14)', () => {
     expect(brushRelief).toContain('gl.blendEquation(gl.FUNC_ADD);')
     expect(brushRelief).toContain('gl.blendFunc(gl.ONE, gl.ONE);')
     expect(brushRelief).toContain('this.drawRelief(')
+    expect(brushRelief).toContain(
+      'this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush, undefined, undefined, undefined, 1);',
+    )
     expect(brushRelief).not.toContain('this.ink')
     // brushInk already protected the identical rect in this same callback.
     expect(brushRelief).not.toContain('touch(')
@@ -687,7 +734,7 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
 
   it('reuses reliefFS untouched: the negative uAmount deposit keeps the tooth gate and uniform lockstep', () => {
     const relief = shaderSource('reliefFS')
-    expect(relief).toContain('o0 = vec4(uAmount * f);')
+    expect(relief).toContain('o0 = vec4(uAmount * f * (1.0 + uTooth * tooth));')
     expect(relief).toContain(PAPER_GATE)
     expect(ENGINE_SOURCE).toContain('relief: this.g.program(S.reliefFS),')
   })
