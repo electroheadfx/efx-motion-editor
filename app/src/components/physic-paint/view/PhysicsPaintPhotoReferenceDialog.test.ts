@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { VNode } from 'preact';
 import { Stamp } from 'lucide-preact';
+import { SliderStepper } from '../../shared/SliderStepper';
 import {
   PhysicsPaintPhotoReferenceDialog,
   type PhysicsPaintPhotoReferenceDialogProps,
@@ -279,6 +280,17 @@ function findByLabel(tree: AnyVNode, label: string): AnyVNode {
   return match!;
 }
 
+/** The SliderStepper FUNCTION vnode (childrenOf keeps it and invokes it) —
+ *  its props carry the commit clamp and wiring the rendered input cannot show. */
+function findSliderStepper(tree: unknown, ariaLabel: string): AnyVNode {
+  const match = childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return vnode.type === SliderStepper && vnode.props?.ariaLabel === ariaLabel;
+  }) as AnyVNode | undefined;
+  expect(match, `Missing SliderStepper with ariaLabel ${ariaLabel}`).toBeDefined();
+  return match!;
+}
+
 function fireClick(node: AnyVNode): void {
   const onClick = (node.props as unknown as { onClick?: () => void }).onClick;
   expect(onClick, 'Missing onClick handler').toBeDefined();
@@ -342,8 +354,8 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     const harness = createHarness(null);
     const controller = harness.render();
     expect(controller.opacityPercent).toBe(50);
-    // 67-UAT-2: relief depth default 50%.
-    expect(controller.reliefDepthPercent).toBe(50);
+    // 2026-12-19 artist ruling (Quixel/Megascan imports): relief depth 20%.
+    expect(controller.reliefDepthPercent).toBe(20);
     expect(controller.transformLocked).toBe(true);
     expect(controller.sourceCount).toBe(0);
     expect(controller.filenames).toEqual([]);
@@ -407,12 +419,12 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     expect(harness.setExposure).toHaveBeenCalledWith('layer-1', 0.3);
   });
 
-  it('defaults the colour grade to the neutral 0 when no track exists (67-UAT-2)', () => {
+  it('defaults the colour grade to the 2026-12-19 import defaults when no track exists (saturation 10%, contrast 10%)', () => {
     const harness = createHarness(null);
     const controller = harness.render();
     expect(controller.hueDegrees).toBe(0);
-    expect(controller.saturationPercent).toBe(0);
-    expect(controller.contrastPercent).toBe(0);
+    expect(controller.saturationPercent).toBe(10);
+    expect(controller.contrastPercent).toBe(10);
     expect(controller.exposureEv).toBe(0);
   });
 
@@ -620,116 +632,107 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(findByLabel(tree, 'Close photo reference')).toBeDefined();
   });
 
-  it('renders the Opacity slider with the live aria-valuenow (D-12)', () => {
+  it('renders the Opacity row through the shared Studio SliderStepper (D-12)', () => {
     const harness = createHarness(makeTrack({ opacity: 0.5 }));
     const tree = renderDialog({ ports: harness.ports });
-    const slider = findByLabel(tree, 'Opacity');
-    expect(slider.props['role']).toBe('slider');
-    expect(slider.props['aria-valuemin']).toBe(0);
-    expect(slider.props['aria-valuemax']).toBe(100);
-    expect(slider.props['aria-valuenow']).toBe(50);
-    const output = childrenOf(tree).find((node) => {
-      const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function' && vnode.type === 'output';
-    }) as AnyVNode | undefined;
-    expect(output, 'Missing opacity readout').toBeDefined();
-    expect(textContent(output)).toContain('50');
-    expect(textContent(output)).toContain('%');
+    expect(findByClass(tree, 'physics-paint-photo-reference-slider-field')).toBeDefined();
+    const stepper = findSliderStepper(tree, 'Opacity');
+    expect(stepper.props.value).toBe(50);
+    expect(stepper.props.min).toBe(0);
+    expect(stepper.props.max).toBe(100);
+    expect(stepper.props.step).toBe(1);
+    expect(stepper.props.precision).toBe(0);
+    expect(stepper.props.disabled).toBe(false);
+    expect(stepper.props.studioBar).toBe(true);
+    expect(stepper.props.class).toBe('physics-paint-photo-reference-opacity');
+    expect(stepper.props.sliderMin).toBeUndefined();
+    expect(stepper.props.sliderMax).toBeUndefined();
+    expect(stepper.props.onCommit).toBeUndefined();
+    const input = findByLabel(tree, 'Opacity');
+    expect(input.props.value).toBe('50');
+    expect(input.props.disabled).toBe(false);
   });
 
-  it('renders the Relief depth slider with the live aria-valuenow and readout (D-02, D-03)', () => {
+  it('renders the Relief depth row through the shared Studio SliderStepper inside the titled wrapper (D-02, D-03)', () => {
     const harness = createHarness(makeTrack({ reliefDepth: 0.4 }));
     const tree = renderDialog({ ports: harness.ports });
-    const slider = findByLabel(tree, 'Relief depth');
-    expect(slider.props['role']).toBe('slider');
-    expect(slider.props['aria-valuemin']).toBe(0);
-    expect(slider.props['aria-valuemax']).toBe(100);
-    expect(slider.props['aria-valuenow']).toBe(40);
-    expect(slider.props.disabled).toBe(false);
-    const relief = findByClass(tree, 'physics-paint-photo-reference-relief');
-    expect(relief, 'Missing relief depth row').toBeDefined();
-    const output = childrenOf(relief).find((node) => {
-      const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function' && vnode.type === 'output';
-    }) as AnyVNode | undefined;
-    expect(output, 'Missing relief depth readout').toBeDefined();
-    expect(textContent(output)).toContain('40');
-    expect(textContent(output)).toContain('%');
+    const stepper = findSliderStepper(tree, 'Relief depth');
+    expect(stepper.props.value).toBe(40);
+    expect(stepper.props.min).toBe(0);
+    expect(stepper.props.max).toBe(100);
+    expect(stepper.props.step).toBe(1);
+    expect(stepper.props.precision).toBe(0);
+    expect(stepper.props.disabled).toBe(false);
+    expect(stepper.props.studioBar).toBe(true);
+    expect(findByClass(tree, 'physics-paint-photo-reference-relief')).toBeDefined();
+    const input = findByLabel(tree, 'Relief depth');
+    expect(input.props.value).toBe('40');
+    expect(input.props.disabled).toBe(false);
   });
 
-  it('renders the Hue / Saturation / Contrast / Exposure sliders with live aria-valuenow and signed readouts (67-UAT-2)', () => {
+  it('renders the Hue / Saturation / Contrast / Exposure rows through the shared Studio SliderStepper with bipolar clamps (67-UAT-2)', () => {
     const harness = createHarness(makeTrack({ hue: -45, saturation: -0.3, contrast: 0.2, exposure: 0.5 }));
     const tree = renderDialog({ ports: harness.ports });
-    const hue = findByLabel(tree, 'Hue');
-    expect(hue.props['role']).toBe('slider');
-    expect(hue.props['aria-valuemin']).toBe(-180);
-    expect(hue.props['aria-valuemax']).toBe(180);
-    expect(hue.props['aria-valuenow']).toBe(-45);
+    const hue = findSliderStepper(tree, 'Hue');
+    expect(hue.props.value).toBe(-45);
+    expect(hue.props.min).toBe(-180);
+    expect(hue.props.max).toBe(180);
+    expect(hue.props.step).toBe(1);
+    expect(hue.props.precision).toBe(0);
     expect(hue.props.disabled).toBe(false);
-    expect(findByClass(tree, 'physics-paint-photo-reference-hue')).toBeDefined();
-    const saturation = findByLabel(tree, 'Saturation');
-    expect(saturation.props['role']).toBe('slider');
-    expect(saturation.props['aria-valuemin']).toBe(-100);
-    expect(saturation.props['aria-valuemax']).toBe(100);
-    expect(saturation.props['aria-valuenow']).toBe(-30);
-    expect(findByClass(tree, 'physics-paint-photo-reference-saturation')).toBeDefined();
-    const contrast = findByLabel(tree, 'Contrast');
-    expect(contrast.props['aria-valuenow']).toBe(20);
-    expect(contrast.props['aria-valuemin']).toBe(-100);
-    expect(contrast.props['aria-valuemax']).toBe(100);
-    expect(findByClass(tree, 'physics-paint-photo-reference-contrast')).toBeDefined();
-    const exposure = findByLabel(tree, 'Exposure');
-    expect(exposure.props['aria-valuenow']).toBe(0.5);
-    expect(exposure.props['aria-valuemin']).toBe(-2);
-    expect(exposure.props['aria-valuemax']).toBe(2);
-    expect(findByClass(tree, 'physics-paint-photo-reference-exposure')).toBeDefined();
-    const hueRow = findByClass(tree, 'physics-paint-photo-reference-hue') as AnyVNode;
-    const output = childrenOf(hueRow).find((node) => {
-      const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function' && vnode.type === 'output';
-    }) as AnyVNode | undefined;
-    expect(output, 'Missing hue readout').toBeDefined();
-    expect(textContent(output)).toContain('-45°');
-    const exposureRow = findByClass(tree, 'physics-paint-photo-reference-exposure') as AnyVNode;
-    const exposureOutput = childrenOf(exposureRow).find((node) => {
-      const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function' && vnode.type === 'output';
-    }) as AnyVNode | undefined;
-    expect(exposureOutput, 'Missing exposure readout').toBeDefined();
-    expect(textContent(exposureOutput)).toContain('+0.5 EV');
+    expect(hue.props.studioBar).toBe(true);
+    expect(hue.props.class).toBe('physics-paint-photo-reference-hue');
+    expect(findByLabel(tree, 'Hue').props.value).toBe('-45');
+    const saturation = findSliderStepper(tree, 'Saturation');
+    expect(saturation.props.value).toBe(-30);
+    expect(saturation.props.min).toBe(-100);
+    expect(saturation.props.max).toBe(100);
+    expect(saturation.props.step).toBe(1);
+    expect(saturation.props.class).toBe('physics-paint-photo-reference-saturation');
+    expect(findByLabel(tree, 'Saturation').props.value).toBe('-30');
+    const contrast = findSliderStepper(tree, 'Contrast');
+    expect(contrast.props.value).toBe(20);
+    expect(contrast.props.min).toBe(-100);
+    expect(contrast.props.max).toBe(100);
+    expect(contrast.props.class).toBe('physics-paint-photo-reference-contrast');
+    expect(findByLabel(tree, 'Contrast').props.value).toBe('20');
+    const exposure = findSliderStepper(tree, 'Exposure');
+    expect(exposure.props.value).toBe(0.5);
+    expect(exposure.props.min).toBe(-2);
+    expect(exposure.props.max).toBe(2);
+    expect(exposure.props.step).toBe(0.1);
+    expect(exposure.props.precision).toBe(1);
+    expect(exposure.props.class).toBe('physics-paint-photo-reference-exposure');
+    expect(findByLabel(tree, 'Exposure').props.value).toBe('0.5');
   });
 
-  it('disables the Relief depth slider without a source or for a non-decal source and titles the gate (D-02)', () => {
+  it('disables the Relief depth stepper without a source or for a non-decal source and titles the gate (D-02)', () => {
     const noSource = createHarness(null);
     const noSourceTree = renderDialog({ ports: noSource.ports });
-    const noSourceSlider = findByLabel(noSourceTree, 'Relief depth');
-    expect(noSourceSlider.props.disabled).toBe(true);
-    expect(noSourceSlider.props.title).toBe(PHOTO_REFERENCE_EMPTY_SOURCE);
+    expect(findByLabel(noSourceTree, 'Relief depth').props.disabled).toBe(true);
+    expect(findByClass(noSourceTree, 'physics-paint-photo-reference-relief')!.props.title).toBe(PHOTO_REFERENCE_EMPTY_SOURCE);
 
     const imageSource = createHarness(makeTrack());
     const imageSourceTree = renderDialog({ ports: imageSource.ports, reliefDepthAvailable: false });
-    const imageSourceSlider = findByLabel(imageSourceTree, 'Relief depth');
-    expect(imageSourceSlider.props.disabled).toBe(true);
-    expect(imageSourceSlider.props.title).toBe(PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE);
+    expect(findByLabel(imageSourceTree, 'Relief depth').props.disabled).toBe(true);
+    expect(findByClass(imageSourceTree, 'physics-paint-photo-reference-relief')!.props.title).toBe(PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE);
 
     const decalSource = createHarness(makeTrack());
     const decalSourceTree = renderDialog({ ports: decalSource.ports, reliefDepthAvailable: true });
-    const decalSourceSlider = findByLabel(decalSourceTree, 'Relief depth');
-    expect(decalSourceSlider.props.disabled).toBe(false);
+    expect(findByLabel(decalSourceTree, 'Relief depth').props.disabled).toBe(false);
 
     const defaultAvailable = createHarness(makeTrack());
     const defaultAvailableTree = renderDialog({ ports: defaultAvailable.ports });
-    const defaultAvailableSlider = findByLabel(defaultAvailableTree, 'Relief depth');
-    expect(defaultAvailableSlider.props.disabled).toBe(false);
+    expect(findByLabel(defaultAvailableTree, 'Relief depth').props.disabled).toBe(false);
   });
 
-  it('commits the Relief depth slider percent through setReliefDepth (D-03)', () => {
+  it('commits the Relief depth stepper percent through setReliefDepth (D-03)', () => {
     const harness = createHarness(makeTrack());
     const tree = renderDialog({ ports: harness.ports });
-    const slider = findByLabel(tree, 'Relief depth');
-    const onInput = (slider.props as unknown as { onInput: (event: unknown) => void }).onInput;
-    expect(onInput).toBeDefined();
-    onInput({ currentTarget: { value: '25' } });
+    const input = findByLabel(tree, 'Relief depth');
+    const onBlur = (input.props as unknown as { onBlur: (event: unknown) => void }).onBlur;
+    expect(onBlur).toBeDefined();
+    onBlur({ currentTarget: { value: '25' } });
     expect(harness.setReliefDepth).toHaveBeenCalledTimes(1);
     expect(harness.setReliefDepth).toHaveBeenCalledWith('layer-1', 0.25);
   });
@@ -1407,10 +1410,15 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
       const vnode = node as AnyVNode;
       return String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-accordion-summary');
     });
-    const select = findByLabel(tree, 'Blend mode');
-    const selectAt = detailsChildren.findIndex((node) => node === select);
-    const opacity = findByLabel(tree, 'Opacity');
-    const opacityAt = detailsChildren.findIndex((node) => node === opacity);
+    const selectAt = detailsChildren.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.props?.['aria-label'] === 'Blend mode';
+    });
+    const opacityAt = detailsChildren.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-opacity');
+    });
     expect(summaryAt).toBeGreaterThan(-1);
     expect(selectAt).toBeGreaterThan(summaryAt);
     expect(opacityAt).toBeGreaterThan(summaryAt);
@@ -1420,7 +1428,12 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
       return typeof vnode.type !== 'function'
         && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-source');
     });
-    const opacityFlatAt = nodes.findIndex((node) => node === opacity);
+    const opacityFlatAt = nodes.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-photo-reference-opacity');
+    });
+    expect(opacityFlatAt).toBeGreaterThan(-1);
     expect(sourceAt).toBeGreaterThan(opacityFlatAt);
   });
 
@@ -1430,10 +1443,13 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     const compositing = findByClass(tree, 'physics-paint-photo-reference-compositing');
     expect(compositing, 'Missing Compositing accordion').toBeDefined();
     const detailsChildren = childrenOf(compositing);
-    const opacity = findByLabel(tree, 'Opacity');
-    const opacityAt = detailsChildren.findIndex((node) => node === opacity);
-    const relief = findByLabel(tree, 'Relief depth');
-    const reliefAt = detailsChildren.findIndex((node) => node === relief);
+    const classTokenAt = (className: string) => detailsChildren.findIndex((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function'
+        && String(vnode.props?.class ?? '').split(/\s+/).includes(className);
+    });
+    const opacityAt = classTokenAt('physics-paint-photo-reference-opacity');
+    const reliefAt = classTokenAt('physics-paint-photo-reference-relief');
     expect(opacityAt).toBeGreaterThan(-1);
     expect(reliefAt).toBeGreaterThan(opacityAt);
   });

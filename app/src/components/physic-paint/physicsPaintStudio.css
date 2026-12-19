@@ -7563,105 +7563,34 @@ button.destructive {
   line-height: 14px;
 }
 
-/* Opacity + relief depth + colour-grade blocks — uppercase tracked label, custom slider. */
-.physics-paint-photo-reference-opacity,
-.physics-paint-photo-reference-relief,
-.physics-paint-photo-reference-color {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* quick 261219-p9u: the Compositing rows use the shared Studio SliderStepper
+   (studioBar) inside block wrappers — the stepper's inline flex: 1 1 0 stays
+   inert. The relief wrapper carries the gate title. */
+.physics-paint-photo-reference-slider-field,
+.physics-paint-photo-reference-relief {
+  min-width: 0;
 }
 
-.physics-paint-photo-reference-opacity-labels,
-.physics-paint-photo-reference-relief-labels,
-.physics-paint-photo-reference-color-labels {
-  display: flex;
-  align-items: center;
+/* The whole Photo Reference dialog (audio dialog included — its root carries
+   both classes) opts out of the global button uppercase; the rest of Studio
+   keeps the global rule. */
+.physics-paint-photo-reference-dialog button,
+.physics-paint-photo-reference-dialog .physics-paint-photo-reference-label {
+  text-transform: none;
 }
 
 .physics-paint-photo-reference-label {
-  text-transform: uppercase;
+  text-transform: none;
   color: #8a94a0;
   font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.8px;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
 .physics-paint-photo-reference-label-spacer {
   flex: 1 1 0;
   height: 1px;
-}
-
-.physics-paint-photo-reference-opacity output,
-.physics-paint-photo-reference-relief output,
-.physics-paint-photo-reference-color output {
-  color: #eceff2;
-  font-size: 10.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.physics-paint-photo-reference-slider {
-  position: relative;
-  height: 14px;
-}
-
-.physics-paint-photo-reference-slider-rail,
-.physics-paint-photo-reference-slider-fill {
-  position: absolute;
-  top: 5px;
-  height: 4px;
-  border-radius: 2px;
-}
-
-.physics-paint-photo-reference-slider-rail {
-  left: 0;
-  right: 0;
-  background: #37424e;
-}
-
-.physics-paint-photo-reference-slider-fill {
-  left: 0;
-  background: #2f67e8;
-}
-
-.physics-paint-photo-reference-slider-thumb {
-  position: absolute;
-  top: 1px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.53);
-}
-
-/* The transparent native input owns all slider gestures (it is the real
-   aria-bearing control); the rail/fill/thumb above are its visual proxy.
-   NOTE the `input[type="range"]` prefix: the global range rule (80x6px) has
-   higher specificity than a bare class and used to leave this input as an
-   80px-wide stub at the left edge of the track — the thumb was unclickable
-   past ~35%. Keep the attribute selector so the full track stays draggable. */
-input[type="range"].physics-paint-photo-reference-slider-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.physics-paint-photo-reference-slider-input:focus-visible {
-  outline: none;
-}
-
-.physics-paint-photo-reference-slider:focus-within {
-  outline: 2px solid #5a87ff;
-  outline-offset: 1px;
-  border-radius: 4px;
 }
 
 /* Two-state toggle row — the mode switch (label inside the pill) and the
@@ -8242,15 +8171,6 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   background: #1a222c;
   color: #6b7280;
   border-color: #2a3540;
-}
-
-/* 52.5 UAT round 2 (Document sound modal): title case, padded actions, and a
-   two-column field grid for Fade in/out and In/Out. Opt out of the global
-   `button { text-transform: uppercase }` and the photo-ref label uppercase
-   here — the rest of the photo-ref chrome is untouched. */
-.physics-paint-audio-dialog button,
-.physics-paint-audio-dialog .physics-paint-photo-reference-label {
-  text-transform: none;
 }
 
 /* quick 261218-vgz UAT round 7: the empty-state block — heading, body copy,

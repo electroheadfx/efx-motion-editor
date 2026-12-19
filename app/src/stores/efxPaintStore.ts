@@ -1279,11 +1279,12 @@ function _setPhotoReferenceDisplayProperty(
  * Set (create or replace) the photo/reference source cycle (D-03). The first
  * call creates the track with the locked defaults (visibleInStudio true,
  * opacity 0.5, transform centered, transformLocked true, blendMode normal,
- * reliefDepth 0.5 — live UAT: 50% is the balanced default, revision 0); a later
- * call REPLACES the source cycle, bumping the track `revision` AND the document
- * `documentRevision` counter, and records ONE undo entry by reference. A
- * same-source write is a no-op (no revision bump, no undo). Rejects fail-closed
- * on an absent document or invalid refs.
+ * reliefDepth 0.2, saturation 0.1, contrast 0.1 — the 2026-12-19 artist ruling
+ * for Quixel/Megascan imports, revision 0); a later call REPLACES the source
+ * cycle, bumping the track `revision` AND the document `documentRevision`
+ * counter, and records ONE undo entry by reference. A same-source write is a
+ * no-op (no revision bump, no undo). Rejects fail-closed on an absent document
+ * or invalid refs.
  */
 export function setPhotoReferenceSource(
   layerId: string,
@@ -1304,10 +1305,10 @@ export function setPhotoReferenceSource(
       transform: Object.freeze({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }),
       transformLocked: true,
       blendMode: 'normal',
-      reliefDepth: 0.5,
+      reliefDepth: 0.2,
       hue: 0,
-      saturation: 0,
-      contrast: 0,
+      saturation: 0.1,
+      contrast: 0.1,
       exposure: 0,
     });
     const candidate: EfxPaintDocument = { ...document, photoReference: newTrack };

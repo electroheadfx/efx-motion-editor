@@ -154,8 +154,14 @@ export const PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE = 'Relief depth needs a de
 /** The default opacity (50%) as a 0..100 display integer (D-12, UI-SPEC). */
 const DEFAULT_OPACITY_PERCENT = 50;
 
-/** Phase 67 PROJ-13 (D-03): the default relief depth (50%, live UAT) as a 0..100 display integer. */
-const DEFAULT_RELIEF_DEPTH_PERCENT = 50;
+/** Phase 67 PROJ-13 (D-03): the default relief depth as a 0..100 display
+ *  integer — 20% per the 2026-12-19 artist ruling for Quixel/Megascan imports. */
+const DEFAULT_RELIEF_DEPTH_PERCENT = 20;
+
+/** 2026-12-19 artist ruling: the default colour grade for image imports —
+ *  saturation 10%, contrast 10% as 0..100 display integers. */
+const DEFAULT_SATURATION_PERCENT = 10;
+const DEFAULT_CONTRAST_PERCENT = 10;
 
 /** quick 261218-vgz: the reference transform when no photo/reference track exists. */
 const DEFAULT_TRANSFORM: PhotoReferenceTransform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -193,8 +199,8 @@ export function usePhysicsPaintPhotoReferenceController({
   // 67-UAT-2 colour grade — old documents predate the fields, so an absent
   // value reads as the neutral 0.
   const hueDegrees = track ? Math.round(track.hue ?? 0) : 0;
-  const saturationPercent = track ? Math.round((track.saturation ?? 0) * 100) : 0;
-  const contrastPercent = track ? Math.round((track.contrast ?? 0) * 100) : 0;
+  const saturationPercent = track ? Math.round((track.saturation ?? 0) * 100) : DEFAULT_SATURATION_PERCENT;
+  const contrastPercent = track ? Math.round((track.contrast ?? 0) * 100) : DEFAULT_CONTRAST_PERCENT;
   const exposureEv = track ? Math.round((track.exposure ?? 0) * 10) / 10 : 0;
   const transformLocked = track?.transformLocked ?? true;
   const visibleInStudio = track?.visibleInStudio ?? true;

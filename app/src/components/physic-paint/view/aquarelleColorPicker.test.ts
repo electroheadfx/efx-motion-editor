@@ -536,12 +536,19 @@ describe('wiring pins — UAT round 2/3 (visor, photo sampling, slider hit area)
     expect(picker).toContain('.physics-paint-reference-ghost canvas');
   });
 
-  it('the photo-reference opacity slider input spans the whole track', () => {
+  it('the photo-reference slider rows use the shared Studio SliderStepper, not a custom range input', () => {
     const css = readFileSync(resolve(__dirname, '../physicsPaintStudio.css'), 'utf8');
-    // A bare class loses to the global `input[type="range"] { width: 80px }`
-    // rule, which left the input as an 80px stub and made the thumb undraggable.
-    expect(css).toContain('input[type="range"].physics-paint-photo-reference-slider-input');
-    expect(css).not.toContain('\n.physics-paint-photo-reference-slider-input {');
+    // quick 261219-p9u: the old custom range input (and its 80px-stub fix) is gone.
+    expect(css).not.toContain('physics-paint-photo-reference-slider-input');
+    // The whole dialog opts out of the global button uppercase.
+    expect(css).toContain('.physics-paint-photo-reference-dialog button,');
+    expect(css).toContain('.physics-paint-photo-reference-dialog .physics-paint-photo-reference-label {');
+    expect(css).toContain('text-transform: none;');
+    const dialog = readFileSync(resolve(__dirname, './PhysicsPaintPhotoReferenceDialog.tsx'), 'utf8');
+    expect(dialog).toContain("import { SliderStepper } from '../../shared/SliderStepper';");
+    expect(dialog).toContain('class="physics-paint-photo-reference-slider-field"');
+    expect(dialog).not.toContain('BipolarSlider');
+    expect(dialog).not.toContain('type="range"');
   });
 });
 

@@ -21,6 +21,10 @@
 
 This project uses **Preact + @preact/signals**, not React. Before writing or reviewing any component, hook, effect, store setter, or signal subscription, consult the **`efx-preact-reactivity`** skill — it holds the project's mandatory reactivity rules (idempotent store setters, identity-stable effect deps, narrow signal reads, no render-body signal writes, loop termination). Use the `developing-preact` skill for general Preact guidance. Never apply React patterns by default.
 
+# UI copy
+
+UI copy is never uppercase: no CSS `text-transform: uppercase` on labels, buttons or headings, and no ALL-CAPS source strings. Write mixed case, e.g. "No More" instead of "NO MORE" (artist ruling 2026-12-19, Photo Reference modal).
+
 ## Git index lock recovery
 
 If a Git command fails because `.git/index.lock` exists:

@@ -68,8 +68,8 @@ fold — `Skill("efx-paint-decal-relief")`) → combine by coverage with
 `blendMode` (normal / screen / multiply / overlay / add; presence-masked) or
 the pigment-alpha fallback. The fields are track display preferences set in
 the Photo Reference modal's Compositing accordion: `opacity`, `blendMode`,
-`reliefDepth` (default 50 %), `hue` / `saturation` / `contrast` / `exposure`
-(store setters `setPhotoReference*`, fail-closed, no undo/revision bump; a
+`reliefDepth` (new-track default 20 %), `hue` / `saturation` / `contrast` / `exposure`
+(new-track saturation / contrast 10 %, hue / exposure 0; store setters `setPhotoReference*`, fail-closed, no undo/revision bump; a
 legacy document JSON defaults every grade field to 0). The canonical photo
 display encoder carries the grade so a grade-only edit rotates the save/sync
 fingerprints. The ghost previews the same look (`drawReferencePlacementGraded`

@@ -13,8 +13,8 @@ Auto-color / colour reference: `Skill("efx-paint-auto-color")`.
 
 ## Relief depth — the switch
 
-`reliefDepth` is a per-placement display preference, 0..1, default **0.5**
-(50 %, live UAT; the store's new-track default and the controller's
+`reliefDepth` is a per-placement display preference, 0..1, default **0.2**
+(20 %, quick 261219-p9u; the store's new-track default and the controller's
 no-track fallback agree). It lives on the `PhotoReferenceTrack`
 (`setPhotoReferenceReliefDepth`, fail-closed, no undo/revision bump), rides
 the `AquarellePhotoEvent` (AQTL v10+; a v9 photo decodes depth 1), and the

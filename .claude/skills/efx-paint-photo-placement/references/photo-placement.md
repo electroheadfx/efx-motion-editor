@@ -17,7 +17,7 @@ Reference for `Skill("efx-paint-photo-placement")`.
 | Bake photo hook + coverage/shade handoff | `packages/efx-watercolor/src/bake/aquarelleBake.ts` (`compositePhotoPlacements(frame, placements, frameIndex, width, height, coverage, reliefShade)`; `depositPhotoRelief`; `captureFrameWithCoverage(adapter, captureReliefShade)`) |
 | Coverage / shade raster seams | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`captureCoverageFrame` → `engine.exportCanvas('coverage')`; `captureReliefShadeFrame` → `engine.exportCanvas('reliefShade')`, mode 5); `packages/efx-paint-host/src/script/payload.ts` + `animation/types.ts` |
 | Reference Paint handler | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`referencePaintImplRef.current`, ~11217) — records transform, opacity, blendMode, reliefDepth, hue, saturation, contrast, exposure |
-| Projection / colour-grade fields (track + modal) | `stores/efxPaintStore.ts` (`setPhotoReferenceBlendMode`, `setPhotoReferenceReliefDepth`, `setPhotoReferenceHue/Saturation/Contrast/Exposure`, new-track defaults reliefDepth 0.5, grade 0); `view/physicsPaintPhotoReferenceController.ts`; `view/PhysicsPaintPhotoReferenceDialog.tsx` (`BipolarSlider` rows); `efxPaintDocumentParsers.ts` (legacy default 0); `efxPaintDocumentRevision.ts` (`encodeCanonicalPhotoReferenceDisplay` carries reliefDepth + grade) |
+| Projection / colour-grade fields (track + modal) | `stores/efxPaintStore.ts` (`setPhotoReferenceBlendMode`, `setPhotoReferenceReliefDepth`, `setPhotoReferenceHue/Saturation/Contrast/Exposure`, new-track defaults reliefDepth 0.2, saturation / contrast 0.1, hue / exposure 0); `view/physicsPaintPhotoReferenceController.ts`; `view/PhysicsPaintPhotoReferenceDialog.tsx` (`SliderStepper` studioBar rows); `efxPaintDocumentParsers.ts` (legacy default 0); `efxPaintDocumentRevision.ts` (`encodeCanonicalPhotoReferenceDisplay` carries reliefDepth + grade) |
 | Designation (per-key map, sentinel, colour-reference resolver) | `app/src/components/physic-paint/view/aquarellePhotoDesignation.ts` |
 | Auto-color `photo` sampler | `app/src/components/physic-paint/view/aquarellePhotoPick.ts` — `Skill("efx-paint-auto-color")` |
 | Wireframe placeholder overlay | `app/src/components/physic-paint/engine/ScriptStrokeOverlay.tsx` (photo placeholder geometry module) |
@@ -71,7 +71,7 @@ live view (underlay branch) already was that law.
 ## 2026-12-19 (67-UAT-2) — the look fields and the codec
 
 - The event gained `blendMode` (261218-vgz, normal | screen | multiply |
-  overlay | add), `reliefDepth` (67; default 50 % on the track) and the
+  overlay | add), `reliefDepth` (67; new-track default 20 % on the track) and the
   colour grade `hue` / `saturation` / `contrast` / `exposure` (0 = neutral);
   the AQTL photo body is v12 (v9 blend byte, v10 reliefDepth, v11 grade,
   v12 saturation; older bodies decode their neutral).
@@ -80,8 +80,9 @@ live view (underlay branch) already was that law.
   `shadeStampBytes` (relief fold + AO + presence) → combine by coverage with
   `blendMode`.
 - The Photo Reference modal's Compositing accordion rows: Opacity, Hue,
-  Saturation, Contrast, Exposure, Relief depth (bipolar sliders, 0 =
-  neutral middle); all are display preferences on the track (no undo, no
+  Saturation, Contrast, Exposure, Relief depth (Studio `SliderStepper`
+  `studioBar` rows; Hue / Saturation / Contrast / Exposure 0 = neutral
+  middle); all are display preferences on the track (no undo, no
   revision bump) and the canonical photo display encoder carries them.
 - The bake hook receives `reliefShade` as its 7th argument and
   `depositPhotoRelief` / `resolveOcclusionImage` in its deps (see

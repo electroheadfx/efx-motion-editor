@@ -90,11 +90,12 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     expect(created.transform).toEqual({ x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 });
     expect(created.transformLocked).toBe(true);
     expect(created.blendMode).toBe('normal');
-    // 67-UAT-2: relief depth default 50%; colour grade defaults neutral.
-    expect(created.reliefDepth).toBe(0.5);
+    // 2026-12-19 artist ruling (Quixel/Megascan imports): relief depth 20%,
+    // saturation 10%, contrast 10%; hue and exposure stay neutral.
+    expect(created.reliefDepth).toBe(0.2);
     expect(created.hue).toBe(0);
-    expect(created.saturation).toBe(0);
-    expect(created.contrast).toBe(0);
+    expect(created.saturation).toBe(0.1);
+    expect(created.contrast).toBe(0.1);
     expect(created.exposure).toBe(0);
     expect(created.revision).toBe(0);
     expect(created.sourceFrameRefs).toEqual(['a', 'b']);
@@ -233,7 +234,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     const docBefore = getDocument(layerId)!;
     const revBefore = docBefore.documentRevision;
     const trackRevBefore = docBefore.photoReference!.revision;
-    expect(docBefore.photoReference!.reliefDepth).toBe(0.5);
+    expect(docBefore.photoReference!.reliefDepth).toBe(0.2);
 
     for (const depth of [0, 0.5, 1]) {
       const before = getDocument(layerId)!;
@@ -263,7 +264,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
         .toEqual({ ok: false, reason: 'invalid-relief-depth' });
     }
     expect(getDocument(layerId)).toBe(docBefore);
-    expect(getDocument(layerId)!.photoReference!.reliefDepth).toBe(0.5);
+    expect(getDocument(layerId)!.photoReference!.reliefDepth).toBe(0.2);
   });
 
   it('setPhotoReferenceReliefDepth rejects a missing document or track with the existing reasons', () => {
@@ -283,7 +284,7 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     _setEfxPaintMarkDirtyCallback(dirty);
     const versionBefore = efxPaintVersion.value;
 
-    expect(setPhotoReferenceReliefDepth(layerId, 0.5).ok).toBe(true);
+    expect(setPhotoReferenceReliefDepth(layerId, 0.2).ok).toBe(true);
     expect(getDocument(layerId)).toBe(docBefore);
     expect(efxPaintVersion.value).toBe(versionBefore);
     expect(dirty).not.toHaveBeenCalled();
@@ -344,8 +345,8 @@ describe('photo reference CRUD (50-02 Task 1)', () => {
     }
     expect(getDocument(layerId)).toBe(docBefore);
     expect(getDocument(layerId)!.photoReference!.hue).toBe(0);
-    expect(getDocument(layerId)!.photoReference!.saturation).toBe(0);
-    expect(getDocument(layerId)!.photoReference!.contrast).toBe(0);
+    expect(getDocument(layerId)!.photoReference!.saturation).toBe(0.1);
+    expect(getDocument(layerId)!.photoReference!.contrast).toBe(0.1);
     expect(getDocument(layerId)!.photoReference!.exposure).toBe(0);
   });
 });

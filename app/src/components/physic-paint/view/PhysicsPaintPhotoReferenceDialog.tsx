@@ -518,126 +518,95 @@ export function PhysicsPaintPhotoReferenceDialog({
                         <option value="add">Add</option>
                       </select>
                     </div>
-                    <div class="physics-paint-photo-reference-opacity">
-                      <div class="physics-paint-photo-reference-opacity-labels">
-                        <span class="physics-paint-photo-reference-label">Opacity</span>
-                        <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
-                        <output>{opacityPercent}%</output>
-                      </div>
-                      <div class="physics-paint-photo-reference-slider">
-                        <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
-                        <div
-                          class="physics-paint-photo-reference-slider-fill"
-                          aria-hidden="true"
-                          style={{ width: `${opacityPercent}%` }}
-                        />
-                        <div
-                          class="physics-paint-photo-reference-slider-thumb"
-                          aria-hidden="true"
-                          style={{ left: `calc(${opacityPercent}% - 6px)` }}
-                        />
-                        <input
-                          id="physics-photo-reference-opacity"
-                          type="range"
-                          role="slider"
-                          aria-label="Opacity"
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={opacityPercent}
-                          min={0}
-                          max={100}
-                          step={1}
-                          value={opacityPercent}
-                          class="physics-paint-photo-reference-slider-input"
-                          onInput={(event) => commitOpacity(Number((event.currentTarget as HTMLInputElement).value))}
-                        />
-                      </div>
+                    <div class="physics-paint-photo-reference-slider-field">
+                      <SliderStepper
+                        studioBar
+                        label="Opacity"
+                        ariaLabel="Opacity"
+                        value={opacityPercent}
+                        min={0}
+                        max={100}
+                        step={1}
+                        precision={0}
+                        disabled={!hasSource}
+                        onChange={commitOpacity}
+                        class="physics-paint-photo-reference-opacity"
+                      />
                     </div>
-                    {/* 67-UAT-2 colour grade — bipolar sliders, 0 = neutral. */}
-                    <BipolarSlider
-                      id="physics-photo-reference-hue"
-                      label="Hue"
-                      className="physics-paint-photo-reference-hue"
-                      min={-180}
-                      max={180}
-                      step={1}
-                      value={hueDegrees}
-                      valueText={`${hueDegrees > 0 ? '+' : ''}${hueDegrees}°`}
-                      disabled={!hasSource}
-                      onInput={commitHue}
-                    />
-                    <BipolarSlider
-                      id="physics-photo-reference-saturation"
-                      label="Saturation"
-                      className="physics-paint-photo-reference-saturation"
-                      min={-100}
-                      max={100}
-                      step={1}
-                      value={saturationPercent}
-                      valueText={`${saturationPercent > 0 ? '+' : ''}${saturationPercent}%`}
-                      disabled={!hasSource}
-                      onInput={commitSaturation}
-                    />
-                    <BipolarSlider
-                      id="physics-photo-reference-contrast"
-                      label="Contrast"
-                      className="physics-paint-photo-reference-contrast"
-                      min={-100}
-                      max={100}
-                      step={1}
-                      value={contrastPercent}
-                      valueText={`${contrastPercent > 0 ? '+' : ''}${contrastPercent}%`}
-                      disabled={!hasSource}
-                      onInput={commitContrast}
-                    />
-                    <BipolarSlider
-                      id="physics-photo-reference-exposure"
-                      label="Exposure"
-                      className="physics-paint-photo-reference-exposure"
-                      min={-2}
-                      max={2}
-                      step={0.1}
-                      value={exposureEv}
-                      valueText={`${exposureEv > 0 ? '+' : ''}${exposureEv.toFixed(1)} EV`}
-                      disabled={!hasSource}
-                      onInput={commitExposure}
-                    />
-                    <div class="physics-paint-photo-reference-relief">
-                      <div class="physics-paint-photo-reference-relief-labels">
-                        <span class="physics-paint-photo-reference-label">Relief depth</span>
-                        <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
-                        <output>{reliefDepthPercent}%</output>
-                      </div>
-                      <div class="physics-paint-photo-reference-slider">
-                        <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
-                        <div
-                          class="physics-paint-photo-reference-slider-fill"
-                          aria-hidden="true"
-                          style={{ width: `${reliefDepthPercent}%` }}
-                        />
-                        <div
-                          class="physics-paint-photo-reference-slider-thumb"
-                          aria-hidden="true"
-                          style={{ left: `calc(${reliefDepthPercent}% - 6px)` }}
-                        />
-                        <input
-                          id="physics-photo-reference-relief-depth"
-                          type="range"
-                          role="slider"
-                          aria-label="Relief depth"
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={reliefDepthPercent}
-                          min={0}
-                          max={100}
-                          step={1}
-                          value={reliefDepthPercent}
-                          class="physics-paint-photo-reference-slider-input"
-                          disabled={reliefDepthDisabled}
-                          title={reliefDepthTitle}
-                          onInput={(event) => commitReliefDepth(Number((event.currentTarget as HTMLInputElement).value))}
-                        />
-                      </div>
+                    {/* 67-UAT-2 colour grade — bipolar ranges, 0 = neutral middle. */}
+                    <div class="physics-paint-photo-reference-slider-field">
+                      <SliderStepper
+                        studioBar
+                        label="Hue"
+                        ariaLabel="Hue"
+                        value={hueDegrees}
+                        min={-180}
+                        max={180}
+                        step={1}
+                        precision={0}
+                        disabled={!hasSource}
+                        onChange={commitHue}
+                        class="physics-paint-photo-reference-hue"
+                      />
+                    </div>
+                    <div class="physics-paint-photo-reference-slider-field">
+                      <SliderStepper
+                        studioBar
+                        label="Saturation"
+                        ariaLabel="Saturation"
+                        value={saturationPercent}
+                        min={-100}
+                        max={100}
+                        step={1}
+                        precision={0}
+                        disabled={!hasSource}
+                        onChange={commitSaturation}
+                        class="physics-paint-photo-reference-saturation"
+                      />
+                    </div>
+                    <div class="physics-paint-photo-reference-slider-field">
+                      <SliderStepper
+                        studioBar
+                        label="Contrast"
+                        ariaLabel="Contrast"
+                        value={contrastPercent}
+                        min={-100}
+                        max={100}
+                        step={1}
+                        precision={0}
+                        disabled={!hasSource}
+                        onChange={commitContrast}
+                        class="physics-paint-photo-reference-contrast"
+                      />
+                    </div>
+                    <div class="physics-paint-photo-reference-slider-field">
+                      <SliderStepper
+                        studioBar
+                        label="Exposure"
+                        ariaLabel="Exposure"
+                        value={exposureEv}
+                        min={-2}
+                        max={2}
+                        step={0.1}
+                        precision={1}
+                        disabled={!hasSource}
+                        onChange={commitExposure}
+                        class="physics-paint-photo-reference-exposure"
+                      />
+                    </div>
+                    <div class="physics-paint-photo-reference-relief" title={reliefDepthTitle}>
+                      <SliderStepper
+                        studioBar
+                        label="Relief depth"
+                        ariaLabel="Relief depth"
+                        value={reliefDepthPercent}
+                        min={0}
+                        max={100}
+                        step={1}
+                        precision={0}
+                        disabled={reliefDepthDisabled}
+                        onChange={commitReliefDepth}
+                      />
                     </div>
                   </div>
                 </div>
@@ -688,68 +657,6 @@ export function PhysicsPaintPhotoReferenceDialog({
             ) : null}
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * 67-UAT-2: the colour-grade slider row — a bipolar variant of the dialog's
- * opacity/relief slider (the fill grows from the centre so 0 reads as the
- * neutral middle, not an empty track). Same proxy-rail idiom: the transparent
- * native input owns the gestures and the aria state.
- */
-function BipolarSlider(props: {
-  id: string;
-  label: string;
-  className: string;
-  min: number;
-  max: number;
-  step: number;
-  value: number;
-  valueText: string;
-  disabled: boolean;
-  onInput: (value: number) => void;
-}) {
-  const percent = ((props.value - props.min) / (props.max - props.min)) * 100;
-  const fillLeft = Math.min(percent, 50);
-  const fillWidth = Math.abs(percent - 50);
-  return (
-    <div class={`physics-paint-photo-reference-color ${props.className}`}>
-      <div class="physics-paint-photo-reference-color-labels">
-        <span class="physics-paint-photo-reference-label">{props.label}</span>
-        <span class="physics-paint-photo-reference-label-spacer" aria-hidden="true" />
-        <output>{props.valueText}</output>
-      </div>
-      <div class="physics-paint-photo-reference-slider">
-        <div class="physics-paint-photo-reference-slider-rail" aria-hidden="true" />
-        <div
-          class="physics-paint-photo-reference-slider-fill"
-          aria-hidden="true"
-          style={{ left: `${fillLeft}%`, width: `${fillWidth}%` }}
-        />
-        <div
-          class="physics-paint-photo-reference-slider-thumb"
-          aria-hidden="true"
-          style={{ left: `calc(${percent}% - 6px)` }}
-        />
-        <input
-          id={props.id}
-          type="range"
-          role="slider"
-          aria-label={props.label}
-          aria-valuemin={props.min}
-          aria-valuemax={props.max}
-          aria-valuenow={props.value}
-          aria-valuetext={props.valueText}
-          min={props.min}
-          max={props.max}
-          step={props.step}
-          value={props.value}
-          class="physics-paint-photo-reference-slider-input"
-          disabled={props.disabled}
-          onInput={(event) => props.onInput(Number((event.currentTarget as HTMLInputElement).value))}
-        />
       </div>
     </div>
   );
