@@ -26,7 +26,7 @@
 //      high elevation flattens it toward zero, 90 degrees is neutral (D-20).
 // ============================================================
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -274,3 +274,90 @@ describe('light response numeric mirror (PROJ-14, PROJ-17)', () => {
     expect(litDeltaOf(normalFromTaps(0.25, 0.25, 0.5, 0.5, 1.0), L, 2, 1.0)).toBe(0)
   })
 })
+
+// ---------------------------------------------------------------------------
+// 3. Relief shade export mode (PROJ-14, D-19, D-22)
+// ---------------------------------------------------------------------------
+
+const MODE5_LINE =
+  'o = vec4(floor(128.0 + (shade - 1.0) * 128.0 + 0.5) / 255.0, clamp(crestGlint, 0.0, 1.0), 0.0, 1.0);'
+const OUT_OF_SHEET_MODE5 =
+  'o = (uMode == 2 || uMode == 4) ? vec4(0.0) : (uMode == 5 ? vec4(128.0 / 255.0, 0.0, 0.0, 1.0) : vec4(uShadow > 0.0 ? desk(gl_FragCoord.xy) : uDesk, 1.0));'
+const UMODE_COMMENT =
+  '// 0 screen, 1 export on paper, 2 export transparent, 3 export on white, 4 display pigment alpha, 5 relief shade export'
+
+const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
+const PORT_RELATIVE =
+  '../../../../app/src/components/physic-paint/engine/aquarelleEnginePort.ts'
+const PORT_SOURCE = existsSync(resolve(HERE, PORT_RELATIVE))
+  ? readFileSync(resolve(HERE, PORT_RELATIVE), 'utf8')
+  : null
+
+describe('relief shade export mode (PROJ-14, D-19, D-22)', () => {
+  it('early-returns the encoded shade and crest glint in all four display variants', () => {
+    for (const [name, source] of ALL_VARIANTS) {
+      expectContains(source, 'if (uMode == 5){')
+      const mode5 = sliceBetween(source, 'if (uMode == 5){', 'if (uMode == 4){')
+      expect(mode5.includes(MODE5_LINE), `${name}: mode-5 encoding line`).toBe(true)
+      expect(mode5.includes('return;'), `${name}: mode-5 early return`).toBe(true)
+      const glintAt = source.indexOf('lit += vec3(crestGlint);')
+      const mode5At = source.indexOf('if (uMode == 5){')
+      const mode4At = source.indexOf('if (uMode == 4){')
+      expect(glintAt, `${name}: glint line`).toBeGreaterThanOrEqual(0)
+      expect(mode5At, `${name}: mode 5 after the glint`).toBeGreaterThan(glintAt)
+      expect(mode4At, `${name}: mode 5 before mode 4`).toBeGreaterThan(mode5At)
+    }
+  })
+
+  it('returns the encoded neutral 128 byte for out-of-sheet texels and keeps the compositor clear', () => {
+    for (const [name, source] of ALL_VARIANTS) {
+      const outOfSheet = sliceBetween(source, 'if (uv.x < 0.0', 'return;')
+      expect(outOfSheet.includes('o = (uMode == 2 || uMode == 4) ? vec4(0.0)'), `${name}: preserved clear substring`).toBe(true)
+      expect(outOfSheet.includes('uMode == 5 ? vec4(128.0 / 255.0, 0.0, 0.0, 1.0)'), `${name}: mode-5 neutral branch`).toBe(true)
+      expectContains(source, OUT_OF_SHEET_MODE5)
+    }
+  })
+
+  it('names the relief shade export in the uMode uniform comment', () => {
+    for (const [name, source] of ALL_VARIANTS) {
+      expect(source.includes(UMODE_COMMENT), `${name}: uMode comment`).toBe(true)
+    }
+  })
+
+  it('Engine maps reliefShade to mode 5 and ExportBackground carries the member', () => {
+    expectContains(
+      ENGINE_SOURCE,
+      'const MODE = { screen: 0, paper: 1, transparent: 2, white: 3, pigment: 4, reliefShade: 5 } as const;',
+    )
+    expectContains(
+      ENGINE_SOURCE,
+      "export type ExportBackground = 'transparent' | 'paper' | 'white' | 'pigment' | 'coverage' | 'reliefShade';",
+    )
+  })
+
+  it('mirrors reliefShade in the app port union', () => {
+    if (PORT_SOURCE === null) return
+    expectContains(
+      PORT_SOURCE,
+      "export type AquarelleExportBackground = 'transparent' | 'paper' | 'white' | 'pigment' | 'coverage' | 'reliefShade';",
+    )
+  })
+
+  it('encodes shade 1.0 as byte 128, floor 0.35 as 45 and cap 1.5 as 192', () => {
+    expect(encodeShadeByte(1.0)).toBe(128)
+    expect(encodeShadeByte(0.35)).toBe(45)
+    expect(encodeShadeByte(1.5)).toBe(192)
+  })
+
+  it('keeps the encoded shade channel inside [0, 1] across the clamped shade range', () => {
+    for (const shade of [0.35, 0.5, 0.75, 1.0, 1.25, 1.5]) {
+      const channel = encodeShadeByte(shade) / 255
+      expect(channel).toBeGreaterThanOrEqual(0)
+      expect(channel).toBeLessThanOrEqual(1)
+    }
+  })
+})
+
+function encodeShadeByte(shade: number): number {
+  return Math.floor(128.0 + (shade - 1.0) * 128.0 + 0.5)
+}
