@@ -11,6 +11,7 @@ import type { PhotoObjectRow } from './aquarellePhotoDesignation';
 import {
   usePhysicsPaintPhotoReferenceController,
   PHOTO_REFERENCE_EMPTY_SOURCE,
+  PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE,
   PHOTO_REFERENCE_UNLOCKED_TOOLTIP,
   type PhysicsPaintPhotoReferencePorts,
 } from './physicsPaintPhotoReferenceController';
@@ -125,6 +126,7 @@ function makeTrack(overrides: Partial<PhotoReferenceTrack> = {}): PhotoReference
     transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     transformLocked: true,
     blendMode: 'normal',
+    reliefDepth: 1,
     ...overrides,
   };
 }
@@ -181,6 +183,11 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     state.track = { ...state.track, blendMode };
     return { ok: true };
   });
+  const setReliefDepth = vi.fn((_layerId: string, reliefDepth: number): PhotoReferenceDisplayResult => {
+    if (!state.track) return { ok: false, reason: 'no-photo-reference' };
+    state.track = { ...state.track, reliefDepth };
+    return { ok: true };
+  });
   const clearReference = vi.fn((_layerId: string): PhotoReferenceMutationResult => {
     if (!state.track) return { ok: false, reason: 'no-photo-reference' };
     state.track = null;
@@ -193,6 +200,7 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     setVisible,
     setTransform,
     setBlendMode,
+    setReliefDepth,
     clearReference,
     resolveFilename: (ref) => FILENAMES[ref],
   };
@@ -200,7 +208,7 @@ function createHarness(initialTrack: PhotoReferenceTrack | null) {
     layerId: 'layer-1',
     ports,
   });
-  return { state, setOpacity, setTransformLocked, setVisible, setTransform, setBlendMode, clearReference, ports, render };
+  return { state, setOpacity, setTransformLocked, setVisible, setTransform, setBlendMode, setReliefDepth, clearReference, ports, render };
 }
 
 function childrenOf(node: unknown): unknown[] {
@@ -305,6 +313,7 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     const harness = createHarness(null);
     const controller = harness.render();
     expect(controller.opacityPercent).toBe(50);
+    expect(controller.reliefDepthPercent).toBe(100);
     expect(controller.transformLocked).toBe(true);
     expect(controller.sourceCount).toBe(0);
     expect(controller.filenames).toEqual([]);
@@ -328,6 +337,18 @@ describe('usePhysicsPaintPhotoReferenceController (50-UAT, dialog state machine)
     controller.commitOpacity(75);
     expect(harness.setOpacity).toHaveBeenCalledTimes(1);
     expect(harness.setOpacity).toHaveBeenCalledWith('layer-1', 0.75);
+  });
+
+  it('reliefDepthPercent reads the track depth and commitReliefDepth routes percent / 100 through setReliefDepth (D-01, D-03)', () => {
+    const harness = createHarness(makeTrack({ reliefDepth: 0.4 }));
+    const controller = harness.render();
+    expect(controller.reliefDepthPercent).toBe(40);
+    controller.commitReliefDepth(50);
+    expect(harness.setReliefDepth).toHaveBeenCalledTimes(1);
+    expect(harness.setReliefDepth).toHaveBeenCalledWith('layer-1', 0.5);
+    harness.setReliefDepth.mockClear();
+    controller.commitReliefDepth(Number.NaN);
+    expect(harness.setReliefDepth).not.toHaveBeenCalled();
   });
 
   it('toggleTransformLocked inverts the LIVE lock — the reverse click re-locks (50-UAT round 2)', () => {
@@ -549,6 +570,61 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(output, 'Missing opacity readout').toBeDefined();
     expect(textContent(output)).toContain('50');
     expect(textContent(output)).toContain('%');
+  });
+
+  it('renders the Relief depth slider with the live aria-valuenow and readout (D-02, D-03)', () => {
+    const harness = createHarness(makeTrack({ reliefDepth: 0.4 }));
+    const tree = renderDialog({ ports: harness.ports });
+    const slider = findByLabel(tree, 'Relief depth');
+    expect(slider.props['role']).toBe('slider');
+    expect(slider.props['aria-valuemin']).toBe(0);
+    expect(slider.props['aria-valuemax']).toBe(100);
+    expect(slider.props['aria-valuenow']).toBe(40);
+    expect(slider.props.disabled).toBe(false);
+    const relief = findByClass(tree, 'physics-paint-photo-reference-relief');
+    expect(relief, 'Missing relief depth row').toBeDefined();
+    const output = childrenOf(relief).find((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && vnode.type === 'output';
+    }) as AnyVNode | undefined;
+    expect(output, 'Missing relief depth readout').toBeDefined();
+    expect(textContent(output)).toContain('40');
+    expect(textContent(output)).toContain('%');
+  });
+
+  it('disables the Relief depth slider without a source or for a non-decal source and titles the gate (D-02)', () => {
+    const noSource = createHarness(null);
+    const noSourceTree = renderDialog({ ports: noSource.ports });
+    const noSourceSlider = findByLabel(noSourceTree, 'Relief depth');
+    expect(noSourceSlider.props.disabled).toBe(true);
+    expect(noSourceSlider.props.title).toBe(PHOTO_REFERENCE_EMPTY_SOURCE);
+
+    const imageSource = createHarness(makeTrack());
+    const imageSourceTree = renderDialog({ ports: imageSource.ports, reliefDepthAvailable: false });
+    const imageSourceSlider = findByLabel(imageSourceTree, 'Relief depth');
+    expect(imageSourceSlider.props.disabled).toBe(true);
+    expect(imageSourceSlider.props.title).toBe(PHOTO_REFERENCE_RELIEF_UNAVAILABLE_TITLE);
+
+    const decalSource = createHarness(makeTrack());
+    const decalSourceTree = renderDialog({ ports: decalSource.ports, reliefDepthAvailable: true });
+    const decalSourceSlider = findByLabel(decalSourceTree, 'Relief depth');
+    expect(decalSourceSlider.props.disabled).toBe(false);
+
+    const defaultAvailable = createHarness(makeTrack());
+    const defaultAvailableTree = renderDialog({ ports: defaultAvailable.ports });
+    const defaultAvailableSlider = findByLabel(defaultAvailableTree, 'Relief depth');
+    expect(defaultAvailableSlider.props.disabled).toBe(false);
+  });
+
+  it('commits the Relief depth slider percent through setReliefDepth (D-03)', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    const slider = findByLabel(tree, 'Relief depth');
+    const onInput = (slider.props as unknown as { onInput: (event: unknown) => void }).onInput;
+    expect(onInput).toBeDefined();
+    onInput({ currentTarget: { value: '25' } });
+    expect(harness.setReliefDepth).toHaveBeenCalledTimes(1);
+    expect(harness.setReliefDepth).toHaveBeenCalledWith('layer-1', 0.25);
   });
 
   it('renders the mode switch as a switch: Paint mode on, Geometry mode off (D-13)', () => {
@@ -1239,6 +1315,20 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
     });
     const opacityFlatAt = nodes.findIndex((node) => node === opacity);
     expect(sourceAt).toBeGreaterThan(opacityFlatAt);
+  });
+
+  it('renders the Relief depth slider inside the Compositing accordion after the Opacity slider', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    const compositing = findByClass(tree, 'physics-paint-photo-reference-compositing');
+    expect(compositing, 'Missing Compositing accordion').toBeDefined();
+    const detailsChildren = childrenOf(compositing);
+    const opacity = findByLabel(tree, 'Opacity');
+    const opacityAt = detailsChildren.findIndex((node) => node === opacity);
+    const relief = findByLabel(tree, 'Relief depth');
+    const reliefAt = detailsChildren.findIndex((node) => node === relief);
+    expect(opacityAt).toBeGreaterThan(-1);
+    expect(reliefAt).toBeGreaterThan(opacityAt);
   });
 
   it('derives Width/Height pixel values from the live transform and decoded image size', () => {
