@@ -634,9 +634,8 @@ export interface PhysicsPaintWorkflowStripProps {
   documentAudios?: readonly DocumentSoundClip[];
   /** Studio-owned selection signal — handlers are the only writers. */
   selectedSoundId?: Signal<string | null> | null;
-  /** Launcher click — opens the Document sound modal (the ONLY header entry point). */
-  onOpenDocumentSound?: () => void;
-  /** Double-click a clip band — opens THAT clip's modal (never the launcher port). */
+  /** Double-click a clip band — opens THAT clip's modal (quick 261218-vgz:
+   *  the Document sound launcher moved to the canvas action stack). */
   onDocumentSoundDblClick?: (clipId: string) => void;
   /** Gesture settle — commits a dragged start/in/out through the Studio's
    *  per-clip store door (the patch carries the gesture's clipId); returns
@@ -6300,10 +6299,6 @@ export function PhysicsPaintWorkflowStrip(props: PhysicsPaintWorkflowStripProps)
             // (like a selected track) and blanks every normal track's active
             // highlight — the Bg row reads as THE current selection.
             backgroundSelected: (props.selectedBackgroundClipId ?? null) !== null,
-            // 52.5-01b Task 3 (D-02): the Document sound launcher in the same
-            // ruler-spacer strip — tinted while ANY clip exists (D-01 list).
-            hasSound: documentAudios.length > 0,
-            onOpenDocumentSound: props.onOpenDocumentSound,
             // v2.0.1 (README §2): the active header's 3px left accent follows
             // the selected (or rail-set) rail's bright palette line.
             selectedRailType: railDesign.selectedRailType,

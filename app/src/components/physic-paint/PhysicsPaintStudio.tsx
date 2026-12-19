@@ -13521,6 +13521,27 @@ export function PhysicsPaintStudio() {
       return bundle;
     },
   );
+  // quick 261218-vgz UAT round 6: the Document sound launcher moved from the
+  // timeline strip into the canvas action stack (under Photo reference). The
+  // toggle is unchanged: opens the single-clip editor — auto-selecting the
+  // first clip when nothing valid is selected, the empty state at zero clips —
+  // and a second click closes it (round 5).
+  const toggleDocumentSoundModal = () => {
+    if (audioModalTarget.peek() !== null) {
+      audioModalTarget.value = null;
+      return;
+    }
+    const audios = resolveDocumentAudios();
+    if (audios.length === 0) {
+      audioModalTarget.value = '';
+    } else {
+      const current = selectedSoundId.peek();
+      if (current === null || !audios.some((clip) => clip.id === current)) {
+        selectedSoundId.value = audios[0].id;
+      }
+      audioModalTarget.value = selectedSoundId.peek() ?? '';
+    }
+  };
   const viewModel = usePhysicsPaintStudioViewModel({
     layout,
     topBar,
@@ -13542,36 +13563,14 @@ export function PhysicsPaintStudio() {
         activeTrackId: multiTrackRowBundle.activeTrackId,
         background: multiTrackRowBundle.background,
         // 52.5-01b Task 3 (D-02/D-06/D-07/D-08) + 261008-ig1 Task 2: the
-        // sound band + launcher — the full clip list (resolveDocumentAudios
-        // subscribes this bundle to sound-member edits), the header launcher
-        // opens the LIST chooser (a single-clip document resolves straight
-        // onto that clip), a band dblclick targets THAT clip, reveals ride
-        // the nonce-keyed positioning, and the gesture settle routes every
-        // dragged start/in/out through the per-clip store door.
+        // sound band — the full clip list (resolveDocumentAudios subscribes
+        // this bundle to sound-member edits), a band dblclick targets THAT
+        // clip, reveals ride the nonce-keyed positioning, and the gesture
+        // settle routes every dragged start/in/out through the per-clip store
+        // door. quick 261218-vgz UAT round 6: the launcher moved to the canvas
+        // action stack (documentSoundAction).
         documentAudios: resolveDocumentAudios(),
         selectedSoundId,
-        onOpenDocumentSound: () => {
-          // 261008-ryq: the LIST lives in the sidebar Audio tab — the launcher
-          // opens the single-clip editor. Auto-select the first clip when
-          // nothing (valid) is selected; zero clips opens on the empty state
-          // ('' target — the open test is `!== null`).
-          // quick 261218-vgz UAT round 5: a second click on the timeline icon
-          // closes the modal (camera-icon toggle parity).
-          if (audioModalTarget.peek() !== null) {
-            audioModalTarget.value = null;
-            return;
-          }
-          const audios = resolveDocumentAudios();
-          if (audios.length === 0) {
-            audioModalTarget.value = '';
-          } else {
-            const current = selectedSoundId.peek();
-            if (current === null || !audios.some((clip) => clip.id === current)) {
-              selectedSoundId.value = audios[0].id;
-            }
-            audioModalTarget.value = selectedSoundId.peek() ?? '';
-          }
-        },
         onDocumentSoundDblClick: (clipId: string) => {
           selectedSoundId.value = clipId;
           audioModalTarget.value = clipId;
@@ -13717,6 +13716,15 @@ export function PhysicsPaintStudio() {
         }
         openReferenceDialog();
       },
+    },
+    // quick 261218-vgz UAT round 6: the Document sound button moved from the
+    // timeline strip into the canvas action stack, right under Photo
+    // reference. hasSound tints the icon when any clip exists; open tints it
+    // orange while the modal is open; the handler toggles.
+    documentSoundAction: {
+      hasSound: resolveDocumentAudios().length > 0,
+      open: audioModalTarget.value !== null,
+      onOpenSound: toggleDocumentSoundModal,
     },
     backgroundPicker: {
       open: backgroundPicker.open.value,

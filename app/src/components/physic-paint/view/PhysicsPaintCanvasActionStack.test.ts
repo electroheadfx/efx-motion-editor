@@ -61,6 +61,8 @@ function baseStackProps() {
     onRedo: () => {},
     hasReference: false,
     onOpenReference: () => {},
+    hasSound: false,
+    onOpenSound: () => {},
   };
 }
 
@@ -82,9 +84,9 @@ describe('261130-gto canvas action stack', () => {
     expect(stack.props?.['data-busy']).toBeUndefined();
   });
 
-  it('keeps the shipped order: Re-render, the Undo/Redo pair, Photo reference, Auto-color, Flash-dry', () => {
+  it('keeps the shipped order: Re-render, the Undo/Redo pair, Photo reference, Document sound, Auto-color, Flash-dry', () => {
     const children = stackChildren(PhysicsPaintCanvasActionStack(baseStackProps()) as AnyVNode);
-    expect(children).toHaveLength(5);
+    expect(children).toHaveLength(6);
     expect(children[0]?.type).toBe(TopBarRebakeButton);
     expect(children[1]?.type).toBe(PhysicsPaintHistoryGroup);
     // quick 261218-qrc: the photo-reference camera button is the third child
@@ -97,9 +99,60 @@ describe('261130-gto canvas action stack', () => {
     expect(String(photoButton.props?.class)).toBe(
       'physics-paint-icon-button physics-paint-canvas-photo-reference-button',
     );
-    expect(children[3]?.type).toBe(PhysicsPaintAutoColorButton);
-    expect(children[4]?.type).toBe(TopBarDryButton);
+    // quick 261218-vgz UAT round 6: the Document sound button (moved from the
+    // timeline strip) sits right under Photo reference.
+    const soundButton = children[3]!;
+    expect(soundButton.type).toBe('button');
+    expect(soundButton.props?.type).toBe('button');
+    expect(soundButton.props?.['aria-label']).toBe('Document sound');
+    expect(soundButton.props?.title).toBe('Document sound');
+    expect(String(soundButton.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-canvas-sound-button',
+    );
+    expect(children[4]?.type).toBe(PhysicsPaintAutoColorButton);
+    expect(children[5]?.type).toBe(TopBarDryButton);
     for (const child of children) expect(child.props?.disabled).toBe(false);
+  });
+
+  it('the sound button tints when hasSound is true and invokes onOpenSound once', () => {
+    const onOpenSound = vi.fn();
+    const withSound = PhysicsPaintCanvasActionStack({
+      ...baseStackProps(),
+      hasSound: true,
+      onOpenSound,
+    }) as AnyVNode;
+    const soundButton = stackChildren(withSound)[3]!;
+    expect(String(soundButton.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-canvas-sound-button has-sound',
+    );
+    const onClick = soundButton.props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(onOpenSound).toHaveBeenCalledTimes(1);
+    // The AudioWaveform glyph rides as the button's only child, 16px.
+    const glyph = soundButton.props?.children as AnyVNode;
+    expect(glyph?.props?.size).toBe(16);
+    expect(glyph?.props?.['aria-hidden']).toBe('true');
+  });
+
+  it('the sound button turns orange (is-open) while the sound modal is open', () => {
+    const open = PhysicsPaintCanvasActionStack({
+      ...baseStackProps(),
+      hasSound: true,
+      soundOpen: true,
+    }) as AnyVNode;
+    const soundButton = stackChildren(open)[3]!;
+    expect(String(soundButton.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-canvas-sound-button has-sound is-open',
+    );
+    expect(soundButton.props?.['aria-pressed']).toBe(true);
+    const styles = css();
+    const isOpen = getCssRuleBlock(
+      styles,
+      '.physics-paint-icon-button.physics-paint-canvas-sound-button.is-open {',
+    );
+    expect(isOpen).toContain('color: #f59e0b');
+    expect(isOpen).toContain('border-color: #f59e0b');
   });
 
   it('the photo-reference button tints when hasReference is true and invokes onOpenReference once', () => {
@@ -218,6 +271,9 @@ describe('261130-gto canvas action stack', () => {
       'hasReference={photoReferenceAction?.hasReference === true}',
       'referenceOpen={photoReferenceAction?.open === true}',
       'onOpenReference={photoReferenceAction?.onOpenReference}',
+      'hasSound={documentSoundAction?.hasSound === true}',
+      'soundOpen={documentSoundAction?.open === true}',
+      'onOpenSound={documentSoundAction?.onOpenSound}',
     ]) {
       expect(view, `the view threads ${wiring}`).toContain(wiring);
     }

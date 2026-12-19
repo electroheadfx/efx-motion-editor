@@ -1,5 +1,5 @@
 import type { ReadonlySignal } from '@preact/signals';
-import { Camera } from 'lucide-preact';
+import { AudioWaveform, Camera } from 'lucide-preact';
 import type { PaintHistoryAvailability } from '../types/paintCore';
 import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
 import {
@@ -20,6 +20,10 @@ import {
  * (before Dry), so the canvas owns every editing action. The camera button
  * replaced the retired track-strip camera; the Auto-color controls left the
  * right-sidebar Color tab.
+ *
+ * quick 261218-vgz UAT round 6: the Document sound button (AudioWaveform,
+ * fourth child — right under Photo reference) replaced the timeline strip's
+ * launcher; it toggles the Document sound modal.
  *
  * The quartet used to lead the top-bar settings cluster; the canvas owns its
  * chrome now. Every leaf is the shipped one — testids, aria-labels, titles and
@@ -49,6 +53,13 @@ export interface PhysicsPaintCanvasActionStackProps {
   /** The reference dialog is open — orange icon, click closes it (toggle). */
   referenceOpen?: boolean;
   onOpenReference?: () => void;
+  /** quick 261218-vgz UAT round 6: the Document sound button (moved from the
+   *  timeline strip) — tinted when the document carries a sound clip; the
+   *  opener toggles the Document sound modal. */
+  hasSound?: boolean;
+  /** The Document sound modal is open — orange icon, click closes it (toggle). */
+  soundOpen?: boolean;
+  onOpenSound?: () => void;
 }
 
 export function PhysicsPaintCanvasActionStack({
@@ -62,6 +73,9 @@ export function PhysicsPaintCanvasActionStack({
   hasReference,
   referenceOpen,
   onOpenReference,
+  hasSound,
+  soundOpen,
+  onOpenSound,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
   const gated = disabled || busyNow;
@@ -94,6 +108,17 @@ export function PhysicsPaintCanvasActionStack({
         onClick={() => onOpenReference?.()}
       >
         <Camera size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class={`physics-paint-icon-button physics-paint-canvas-sound-button${hasSound ? ' has-sound' : ''}${soundOpen ? ' is-open' : ''}`}
+        disabled={gated}
+        aria-label="Document sound"
+        title="Document sound"
+        aria-pressed={soundOpen === true}
+        onClick={() => onOpenSound?.()}
+      >
+        <AudioWaveform size={16} aria-hidden="true" />
       </button>
       <PhysicsPaintAutoColorButton disabled={gated} />
       <TopBarDryButton disabled={gated} />

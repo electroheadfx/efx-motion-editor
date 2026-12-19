@@ -502,6 +502,10 @@ export interface PhysicsPaintStudioViewProps {
    *  hasReference tints the camera when the track has source frames; the
    *  opener flips the Studio's referenceDialogOpen signal. */
   photoReferenceAction?: { hasReference: boolean; open?: boolean; onOpenReference?: () => void };
+  /** quick 261218-vgz UAT round 6: the canvas action stack's Document sound
+   *  button (moved from the timeline strip) — hasSound tints the icon when any
+   *  clip exists; open tints it orange; the handler toggles the modal. */
+  documentSoundAction?: { hasSound: boolean; open?: boolean; onOpenSound?: () => void };
   toolRail: ComponentProps<typeof PhysicsPaintToolRail>;
   canvas: PhysicsPaintCanvasStackViewProps;
   rightPanel: ComponentProps<typeof MemoizedPhysicsPaintRightPanel>;
@@ -550,7 +554,7 @@ export interface PhysicsPaintStudioViewProps {
 
 export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
   recordPhysicsPaintPerformanceCounter('render.studioView');
-  const { layout, topBar, operationInFlight, photoReferenceAction, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
+  const { layout, topBar, operationInFlight, photoReferenceAction, documentSoundAction, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
   // 260923-fhn (Quick 4): while either gallery picker is open, every parent
   // modal steps aside — the picker overlay is absolute z-20 inside the canvas
   // region, the parents are fixed z-70/72, and stacked they fight for space.
@@ -640,6 +644,9 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               hasReference={photoReferenceAction?.hasReference === true}
               referenceOpen={photoReferenceAction?.open === true}
               onOpenReference={photoReferenceAction?.onOpenReference}
+              hasSound={documentSoundAction?.hasSound === true}
+              soundOpen={documentSoundAction?.open === true}
+              onOpenSound={documentSoundAction?.onOpenSound}
             />
           ) : null}
           {/* quick 261024-p5q: the Stroke Settings dialog seats top-right inside

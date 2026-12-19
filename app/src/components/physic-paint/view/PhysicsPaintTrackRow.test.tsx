@@ -687,10 +687,19 @@ describe('PhysicsPaintTrackColumnStrip — quick 261218-qrc: no photo/reference 
       ),
       'no Photo reference settings button remains in the strip',
     ).toHaveLength(0);
-    // The shipped strip actions stay: Document sound + Add track.
-    const sound = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-sound'));
-    expect(sound).toHaveLength(1);
-    expect(sound[0].props['aria-label']).toBe('Document sound');
+  });
+
+  it('renders no Document sound button — it moved to the canvas action stack (quick 261218-vgz UAT round 6)', () => {
+    const tree = renderStrip();
+    expect(findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-sound'))).toHaveLength(0);
+    expect(
+      findAll(
+        tree,
+        (vnode) => vnode.props['aria-label'] === 'Document sound' || vnode.props.title === 'Document sound',
+      ),
+      'no Document sound button remains in the strip',
+    ).toHaveLength(0);
+    // The only strip action left is Add track.
     const add = findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-track-column-add'));
     expect(add).toHaveLength(1);
     expect(add[0].props['aria-label']).toBe('Add track');

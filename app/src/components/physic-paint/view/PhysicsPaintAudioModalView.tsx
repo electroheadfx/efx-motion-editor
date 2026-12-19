@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { AudioWaveform, Trash2, Volume2, VolumeX, X } from 'lucide-preact';
 import { SliderStepper } from '../../shared/SliderStepper';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
@@ -108,6 +108,20 @@ export const AUDIO_ENABLE_OFF = 'Off';
 
 const FADE_CURVE_OPTIONS: readonly SoundFadeCurve[] = ['linear', 'exponential', 'logarithmic'];
 
+/** quick 261218-vgz UAT round 6: the sound modal seats at the canvas region's
+ *  LEFT-TOP — absolute viewport coordinates anchored at the dialog layer's
+ *  0,0 (the surface is absolute there) so the card grows downward from a
+ *  pinned top edge. Returns null when the canvas region cannot be measured
+ *  (the card stays at its origin). */
+function leftCanvasSeatOffset(): { x: number; y: number } | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.querySelector('.physics-paint-canvas-region');
+  if (!canvas) return null;
+  const canvasRect = canvas.getBoundingClientRect();
+  if (canvasRect.width === 0 || canvasRect.height === 0) return null;
+  return { x: canvasRect.left, y: canvasRect.top };
+}
+
 export interface PhysicsPaintAudioModalViewProps {
   /** Dialog visibility (owned by the Studio — set from the strip launcher). */
   open: boolean;
@@ -138,6 +152,20 @@ export function PhysicsPaintAudioModalView({
   const draggingRef = useRef(false);
   const previousActiveElement = useRef<Element | null>(null);
   const previousOpen = useRef(false);
+
+  // quick 261218-vgz UAT round 6: position before paint — every open seats
+  // the card at the canvas region's left-top (the remembered drag offset is
+  // reset on close, so a reopen re-seats).
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const seat = leftCanvasSeatOffset();
+    if (seat) {
+      dragOffsetRef.current = seat;
+      const surface = surfaceRef.current;
+      if (surface) surface.style.transform = `translate(${seat.x}px, ${seat.y}px)`;
+    }
+    return undefined;
+  }, [open]);
 
   // Focus follows the visible dialog state: on open capture the opening
   // element and focus the dialog; on close restore focus to it (photo-ref /
@@ -256,7 +284,7 @@ export function PhysicsPaintAudioModalView({
       <div
         ref={surfaceRef}
         class="physics-paint-photo-reference-surface physics-paint-audio-surface"
-        style={{ width: '340px' }}
+        style={{ width: '340px', transform: `translate(${dragOffsetRef.current.x}px, ${dragOffsetRef.current.y}px)` }}
         tabIndex={-1}
       >
         {/* 1. Header */}

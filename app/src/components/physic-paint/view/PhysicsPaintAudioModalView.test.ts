@@ -289,3 +289,13 @@ describe('PhysicsPaintAudioModalView In/Out audio time + max-time (261010-bkv)',
     expect(source).toContain('getSourceFrames');
   });
 });
+
+describe('quick 261218-vgz UAT round 6 — sound modal seats at the canvas left-top', () => {
+  it('computes the seat from the canvas region rect (left, top) and translates on open', () => {
+    expect(source).toContain("const canvas = document.querySelector('.physics-paint-canvas-region');");
+    expect(source).toContain('return { x: canvasRect.left, y: canvasRect.top };');
+    expect(source).toContain('useLayoutEffect(() => {');
+    expect(source).toContain('dragOffsetRef.current = seat;');
+    expect(source).toContain('surface.style.transform = `translate(${seat.x}px, ${seat.y}px)`;');
+  });
+});

@@ -27,7 +27,7 @@
 import type { CSSProperties } from 'preact';
 import { signal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
-import { AudioWaveform, Blend, ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, ImagePlus, Layers, Lock, Minus, Plus, Trash2 } from 'lucide-preact';
+import { Blend, ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, ImagePlus, Layers, Lock, Minus, Plus, Trash2 } from 'lucide-preact';
 import { getTrackRotorRevision, physicPaintStore } from '../../../stores/physicPaintStore';
 import {
   assignRailMotionRailViews,
@@ -1793,25 +1793,18 @@ export interface PhysicsPaintTrackColumnStripProps {
   readonly trackCount: number;
   /** '+' add intent — routes through addTrack. */
   readonly onAddTrack?: () => void;
-  /* ---- 52.5-01b Task 3 (D-02): the Document sound launcher in the strip —
-     the SOLE sound affordance (no Add-Audio button, no Tools-popover entry,
-     no second gallery). 24x26 nav button; tinted when a clip exists (E2). ---- */
-  /** True when the document carries a sound clip — the launcher tints. */
-  readonly hasSound?: boolean;
-  /** Launcher click — opens the Document sound modal. */
-  readonly onOpenDocumentSound?: () => void;
 }
 
 /**
  * The pinned header column's top strip (the mockup "Tracks" bar): layers icon,
- * "Tracks" title, count badge, the Document sound launcher, and the '+'
+ * "Tracks" title, count badge and the '+'
  * add-track button. Sits in the 36 px ruler spacer slot so it aligns with the
- * frame ruler. The AudioWaveform button is the Document sound launcher
- * (52.5-01b D-02) — same rule: icon, not a track row. (quick 261218-qrc: the
- * photo/reference camera left the strip for the canvas action stack.)
+ * frame ruler. (quick 261218-qrc: the photo/reference camera left the strip
+ * for the canvas action stack; quick 261218-vgz UAT round 6: the Document
+ * sound launcher followed it there too.)
  */
 export function PhysicsPaintTrackColumnStrip(props: PhysicsPaintTrackColumnStripProps) {
-  const { trackCount, onAddTrack, hasSound = false, onOpenDocumentSound } = props;
+  const { trackCount, onAddTrack } = props;
   return (
     <div class="physics-paint-track-column-strip">
       <span class="physics-paint-track-column-title-group">
@@ -1822,15 +1815,6 @@ export function PhysicsPaintTrackColumnStrip(props: PhysicsPaintTrackColumnStrip
         </span>
       </span>
       <span class="physics-paint-track-column-actions">
-        <button
-          type="button"
-          class={`physics-paint-nav-button physics-paint-track-column-sound${hasSound ? ' has-sound' : ''}`}
-          aria-label="Document sound"
-          title="Document sound"
-          onClick={() => onOpenDocumentSound?.()}
-        >
-          <AudioWaveform size={15} aria-hidden="true" />
-        </button>
         <button
           type="button"
           class="physics-paint-track-column-add"

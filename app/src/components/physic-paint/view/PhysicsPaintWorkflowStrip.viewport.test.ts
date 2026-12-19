@@ -212,7 +212,6 @@ function createWorkflowHarness(options: WorkflowHarnessOptions = {}) {
   const onClearRotoSpacingSelection = vi.fn();
   const onClearRotoKeySelection = vi.fn();
   const onSelectRotoLoopClip = vi.fn();
-  const onOpenDocumentSound = vi.fn();
   const onDocumentSoundDblClick = vi.fn();
   const onDocumentSoundSettle = vi.fn(() => true);
 
@@ -251,7 +250,6 @@ function createWorkflowHarness(options: WorkflowHarnessOptions = {}) {
       documentAudios: options.documentAudios,
       selectedSoundId,
       revealRequest,
-      onOpenDocumentSound,
       onDocumentSoundDblClick,
       onDocumentSoundSettle,
     });
@@ -449,7 +447,6 @@ function createWorkflowHarness(options: WorkflowHarnessOptions = {}) {
       onClearRotoSpacingSelection,
       onClearRotoKeySelection,
       onSelectRotoLoopClip,
-      onOpenDocumentSound,
       onDocumentSoundDblClick,
       onDocumentSoundSettle,
     },
@@ -1281,7 +1278,6 @@ describe('PhysicsPaintWorkflowStrip multi-clip sound band (261008-ig1 Task 2)', 
     expect(harness.selection()).toBe('clip-a');
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
     expect(harness.spies.onNavigateToSyncedFrame).not.toHaveBeenCalled();
-    expect(harness.spies.onOpenDocumentSound).not.toHaveBeenCalled();
   });
 
   it('pressing the band outside every clip deselects without seeking', () => {
@@ -1309,7 +1305,6 @@ describe('PhysicsPaintWorkflowStrip multi-clip sound band (261008-ig1 Task 2)', 
 
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
     expect(harness.spies.onDocumentSoundDblClick).toHaveBeenCalledWith('clip-b');
-    expect(harness.spies.onOpenDocumentSound).not.toHaveBeenCalled();
   });
 
   it('strip body source never reads selectedSoundId.value — only the per-clip children do (narrow-read law)', () => {

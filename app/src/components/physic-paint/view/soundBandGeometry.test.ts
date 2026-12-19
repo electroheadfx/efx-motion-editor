@@ -258,8 +258,9 @@ describe('soundBandGeometry — band surface source contract (plan acceptance cr
     const tickAt = strip.indexOf('physics-paint-ruler-tick');
     expect(stainAt >= 0).toBe(true);
     expect(tickAt > stainAt).toBe(true);
-    // launcher intent reaches the header column
-    expect(strip.includes('onOpenDocumentSound')).toBe(true);
+    // quick 261218-vgz UAT round 6: the launcher left the strip for the canvas
+    // action stack — the strip carries no launcher intent anymore.
+    expect(strip.includes('onOpenDocumentSound')).toBe(false);
   });
 
   it('(t11) the gesture truth table is encoded at the handler level (T-52.5-13, UAT round 3)', () => {
@@ -285,11 +286,16 @@ describe('soundBandGeometry — band surface source contract (plan acceptance cr
     expect(strip.includes('props.onOpenDocumentSound?.()')).toBe(false);
   });
 
-  it('(t12) the launcher is a 24x26 nav button with the Document sound label and AudioWaveform icon', () => {
+  it('(t12) the launcher moved to the canvas action stack: Document sound label + AudioWaveform icon', () => {
+    // quick 261218-vgz UAT round 6: the strip's 24x26 nav launcher is gone —
+    // the canvas action stack carries the Document sound button (under Photo
+    // reference) with the same label and icon, tinted by hasSound.
     const row = readSource('./PhysicsPaintTrackRow.tsx');
-    expect(row.includes('aria-label="Document sound"')).toBe(true);
-    expect(row.includes('AudioWaveform')).toBe(true);
-    expect(row.includes('physics-paint-nav-button')).toBe(true);
-    expect(/hasSound[\s\S]{0,400}?onOpenDocumentSound/.test(row)).toBe(true);
+    expect(row.includes('aria-label="Document sound"')).toBe(false);
+    const stack = readSource('./PhysicsPaintCanvasActionStack.tsx');
+    expect(stack.includes('aria-label="Document sound"')).toBe(true);
+    expect(stack.includes('AudioWaveform')).toBe(true);
+    expect(stack.includes('physics-paint-canvas-sound-button')).toBe(true);
+    expect(/physics-paint-canvas-sound-button[^\n]*hasSound/.test(stack)).toBe(true);
   });
 });

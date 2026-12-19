@@ -129,12 +129,6 @@ export interface PhysicsPaintTrackHeaderColumnProps {
    *  it through the Studio's picker swap signal (49-04 mount). The Bg row is
    *  the only header that carries an import affordance (D-06 lock semantics). */
   readonly onImportBackground?: () => void;
-  /* ---- 52.5-01b Task 3 (D-02): the Document sound launcher in the top
-     strip (icon, not a track row). ---- */
-  /** True when the document carries a sound clip — the launcher tints. */
-  readonly hasSound?: boolean;
-  /** The strip launcher's open-Document-sound-modal intent. */
-  readonly onOpenDocumentSound?: () => void;
   /** v2.0.1 (README §2): the active rail's type — the active track header
    *  paints its 3px left accent from this palette (neutral when null/absent).
    *  The Background header ignores it. */
@@ -188,8 +182,6 @@ export function physicsPaintTrackHeaderColumn(props: PhysicsPaintTrackHeaderColu
     verticalScrollbar,
     onVerticalScrollbarPointerDown,
     onImportBackground,
-    hasSound = false,
-    onOpenDocumentSound,
     selectedRailType,
     selectedRail = null,
     rowLayout = null,
@@ -208,8 +200,6 @@ export function physicsPaintTrackHeaderColumn(props: PhysicsPaintTrackHeaderColu
       <PhysicsPaintTrackColumnStrip
         trackCount={tracks.length}
         onAddTrack={onAddTrack}
-        hasSound={hasSound}
-        onOpenDocumentSound={onOpenDocumentSound}
       />
       <div class="physics-paint-header-rows-wrap">
         <div ref={headerRowsRef} class="physics-paint-header-rows" onScroll={onHeaderScroll}>
