@@ -213,6 +213,7 @@ const photoReferenceWith = (visibleInStudio: boolean) => ({
   transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
   transformLocked: false,
   blendMode: 'normal' as const,
+  reliefDepth: 1,
 });
 
 const physicLayer = () => ({
