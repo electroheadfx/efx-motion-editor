@@ -1230,3 +1230,30 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     })
   })
 })
+
+// ---------------------------------------------------------------------------
+// 8. Phase 67 (PROJ-13) — the decal relief deposit extension seam.
+//    depositDecalRelief forwards the 67-04 placement raster into the engine's
+//    additive relief field. It is an EXTENSION seam on the concrete adapter
+//    (the host EngineAdapter interface is unchanged), guarded by the standard
+//    disposed/!engine early return: total without a WebGL2 engine and after
+//    dispose().
+// ---------------------------------------------------------------------------
+
+describe('decal relief deposit seam (Phase 67 / PROJ-13)', () => {
+  it('exposes depositDecalRelief, total even without a WebGL2 engine and after dispose', () => {
+    const adapter = createAquarelleEngineAdapter()
+
+    expect(typeof adapter.depositDecalRelief).toBe('function')
+    expect(() => adapter.depositDecalRelief(new Uint8ClampedArray(4), 1, 1, 1, 1)).not.toThrow()
+    // depth 0 is the exact neutral; NaN inputs and opacity 0 are no-ops too —
+    // never throws without a WebGL2 engine.
+    adapter.depositDecalRelief(new Uint8ClampedArray(4), 1, 1, 0, 1)
+    adapter.depositDecalRelief(new Uint8ClampedArray(4), 1, 1, Number.NaN, 1)
+    adapter.depositDecalRelief(new Uint8ClampedArray(4), 1, 1, 1, 0)
+
+    adapter.dispose()
+    // dispose() nulls the engine — the seam stays total, never throws.
+    expect(() => adapter.depositDecalRelief(new Uint8ClampedArray(4), 1, 1, 1, 1)).not.toThrow()
+  })
+})
