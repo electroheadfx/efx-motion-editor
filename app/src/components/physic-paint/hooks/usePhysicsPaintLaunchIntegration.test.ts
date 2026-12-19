@@ -498,3 +498,22 @@ describe('65-04 launch library decal refs (D-13, D-15)', () => {
     expect(source.includes('hydrateReferenceSourceImagesFromLibrary(hydration.context.document, launchLibrary)')).toBe(true);
   });
 });
+
+// quick 261218-vgz UAT round 5: a Studio launch with an active reference starts
+// with the modal toggles reset — Visibility off + Paint mode (geometry locked)
+// — so the ghost stays hidden until the user opens the Photo Reference modal.
+describe('quick 261218-vgz UAT round 5 — launch hides an active reference', () => {
+  it('resets the toggles after registerDocument when the launch document has a source reference', () => {
+    const source = readFileSync(new URL('./usePhysicsPaintLaunchIntegration.ts', import.meta.url), 'utf8');
+
+    expect(source).toContain('import { registerDocument, setPhotoReferenceTransformLocked, setPhotoReferenceVisible } from \'../../../stores/efxPaintStore\';');
+    const registerAt = source.indexOf('registerDocument(hydration.context.document);');
+    const lockedAt = source.indexOf('setPhotoReferenceTransformLocked(hydration.context.document.parentLayerId, true);');
+    const visibleAt = source.indexOf('setPhotoReferenceVisible(hydration.context.document.parentLayerId, false);');
+    expect(registerAt).toBeGreaterThan(-1);
+    expect(lockedAt).toBeGreaterThan(registerAt);
+    expect(visibleAt).toBeGreaterThan(registerAt);
+    expect(source).toContain('const launchReference = hydration.context.document.photoReference;');
+    expect(source).toContain('if (launchReference != null && launchReference.sourceFrameRefs.length > 0) {');
+  });
+});

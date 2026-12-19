@@ -3813,6 +3813,13 @@ describe('261008-ig1 Task 2 — Studio multi-clip selection, open target, and re
     expect(studio).toContain("audioModalTarget.value = null");
   });
 
+  it('closes the audio modal on a second click of the timeline icon (quick 261218-vgz UAT round 5)', () => {
+    expect(studio).toContain(`if (audioModalTarget.peek() !== null) {
+            audioModalTarget.value = null;
+            return;
+          }`);
+  });
+
   it('exposes the selected sound to the dispatcher and the Audio-tab ports to the panel (261008-ryq)', () => {
     // Keyboard state/actions: one-shot removal of the selected sound clip.
     expect(studio).toContain('hasSelectedSoundClip: selectedSoundId.value !== null,');

@@ -15,7 +15,7 @@ import { installEfxPaintAudioPlaybackStateListener } from '../audio/efxPaintAudi
 import { applyBackgroundFallbackToSettings, type PhysicsPaintStudioSettings } from '../engine/physicsPaintStudioSettings';
 import type { RotoPreviewBasePort } from '../roto/rotoCoordinatorPorts';
 import { hydrateRotoPhysicalLaunchContext } from '../roto/rotoLaunchHydration';
-import { registerDocument } from '../../../stores/efxPaintStore';
+import { registerDocument, setPhotoReferenceTransformLocked, setPhotoReferenceVisible } from '../../../stores/efxPaintStore';
 import { imageStore } from '../../../stores/imageStore';
 import { requestImageLibrary } from '../../../lib/physicPaintBridge';
 import { readEfxPaintSessionDocumentCheckpoint } from '../bridge/physicsPaintBridgeTransport';
@@ -253,6 +253,15 @@ export function usePhysicsPaintLaunchIntegration(input: {
       // parallel reference hydration WITH the library fallback so reopened
       // references render again.
       void hydrateReferenceSourceImagesFromLibrary(hydration.context.document, launchLibrary);
+      // quick 261218-vgz UAT round 5: a Studio launch with an active reference
+      // resets the modal toggles — Visibility off + Paint mode (geometry
+      // locked) — so the reference ghost stays hidden until the user opens the
+      // Photo Reference modal (which auto-switches Visibility back on).
+      const launchReference = hydration.context.document.photoReference;
+      if (launchReference != null && launchReference.sourceFrameRefs.length > 0) {
+        setPhotoReferenceTransformLocked(hydration.context.document.parentLayerId, true);
+        setPhotoReferenceVisible(hydration.context.document.parentLayerId, false);
+      }
     }
     resetRotoSessionForLaunch(hydration.context);
     // 49-04 (UAT fix): hydrate the Studio settings from the DOCUMENT FALLBACK

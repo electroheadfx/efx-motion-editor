@@ -13555,6 +13555,12 @@ export function PhysicsPaintStudio() {
           // opens the single-clip editor. Auto-select the first clip when
           // nothing (valid) is selected; zero clips opens on the empty state
           // ('' target — the open test is `!== null`).
+          // quick 261218-vgz UAT round 5: a second click on the timeline icon
+          // closes the modal (camera-icon toggle parity).
+          if (audioModalTarget.peek() !== null) {
+            audioModalTarget.value = null;
+            return;
+          }
           const audios = resolveDocumentAudios();
           if (audios.length === 0) {
             audioModalTarget.value = '';
