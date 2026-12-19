@@ -259,17 +259,36 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 **Plans:** 11 plans
 
 Plans:
+**Wave 1**
 - [ ] 67-01-PLAN.md — Brush relief legibility + light response law, relief-shade probe (PROJ-14, PROJ-17)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 67-02-PLAN.md — Cmd-held relief erosion (dig) reusing the reliefFS footprint (PROJ-16)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 67-03-PLAN.md — Relief depth wire contract: event payload, AQTL v10, schema, codec + photo-event fixtures (PROJ-13)
-- [ ] 67-04-PLAN.md — Decal relief deposit law + placement-height raster (PROJ-13)
-- [ ] 67-05-PLAN.md — decalReliefFS shader + Engine.depositDecalRelief + adapter seam (PROJ-13)
-- [ ] 67-06-PLAN.md — Decal relief bake wiring across all three frame paths (PROJ-13)
-- [ ] 67-07-PLAN.md — Shared thickness-gated paper-tooth gate for brush and decal deposits (PROJ-15)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 67-08-PLAN.md — Record-state reliefDepth input + photo-event fixture sweep (PROJ-13)
 - [ ] 67-09-PLAN.md — PhotoReferenceTrack.reliefDepth + fail-closed parser + track-literal sweep (PROJ-13)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 67-10-PLAN.md — setPhotoReferenceReliefDepth store setter + canonical display fingerprint (PROJ-13)
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 67-11-PLAN.md — Modal Relief depth row + Studio wiring + ripple-closing tsc gate (PROJ-13)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 67-04-PLAN.md — Decal relief deposit law + placement-height raster (PROJ-13)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 67-05-PLAN.md — decalReliefFS shader + Engine.depositDecalRelief + adapter seam (PROJ-13)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 67-06-PLAN.md — Decal relief bake wiring across all three frame paths (PROJ-13)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 67-07-PLAN.md — Shared thickness-gated paper-tooth gate for brush and decal deposits (PROJ-15)
 
 **Design questions (§5)**: q5 PBR map use and q9 relief composition are RESOLVED in `67-CONTEXT.md` (additive tooth w = 0.25 at document uv, stamp mask, positive-offset encoding, 1:1 amplitude, additive, Height only).
 
