@@ -113,13 +113,13 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 ### ⏳ v2.2.1 Image Projection (Reference Overlay) & Megascans Decals (Planned)
 
-**Milestone Goal:** Stamp a full-colour image into the current key of the current track from Studio's reference-mode placement surface — place it with the existing reference tools (move, resize, rotate, transparency), a Paint button stamps it, and every stamp accumulates on the same current key — with Quixel Megascans decal packs converted on import into their Specular/Glossiness PBR set and the decal's height feeding the relief map mixed with the document paper texture.
+**Milestone Goal:** Stamp a full-colour image into the current key of the current track from Studio's reference-mode placement surface — place it with the existing reference tools (move, resize, rotate, transparency), a Paint button stamps it, and every stamp accumulates on the same current key — with Quixel Megascans decal packs converted on import into their Specular/Glossiness PBR set, the decal's height feeding the relief map mixed with the document paper texture, and the relief-and-light upgrade (PROJ-14..17: brush relief legibility, thickness-gated paper tooth, Cmd-held relief erosion, raking light response).
 
-**Source of truth:** `SPECS/v2.2.1/image-projection-decals.md` (index `SPECS/v2.2.1/README.md`) — requirements PROJ-01..13, design questions (§5), guardrails (§7). No research phase: the spec is this milestone's research; its §5 design questions stay open for discuss/planning and the spec is frozen once discuss engages.
+**Source of truth:** `SPECS/v2.2.1/image-projection-decals.md` (index `SPECS/v2.2.1/README.md`) — requirements PROJ-01..17, design questions (§5), guardrails (§7). No research phase: the spec is this milestone's research; its §5 design questions stay open for discuss/planning and the spec is frozen once discuss engages.
 
 - [x] **Phase 65: Reference Source Import & Megascans Decal Conversion** - A PNG/JPEG pick or a Quixel Megascans decal pack becomes the project reference source, the pack converted on import into its Specular/Glossiness PBR set in the project image library (completed 2026-12-16)
 - [x] **Phase 66: Reference Placement & Paint Stamp** - The existing reference tools place the source and the Photo Reference modal's Paint button stamps it into the current track's current key — source-over, straight alpha, repeatable, no brush path (completed 2026-12-17)
-- [ ] **Phase 67: Decal Relief & Paper Grain** - A decal's height feeds the relief field mixed with the document paper tooth so the existing Light/emboss shades both together; depth 0 is an exact neutral
+- [ ] **Phase 67: Relief, Grain & Light Response** - A decal's height feeds the relief field mixed with the document paper tooth; the paper-tooth term is thickness-gated by transparency above the paper; brush relief legibility (additive crest glint, shadow floor, smoothed normal); Cmd-held relief erosion; a raking-light response — every neutral identity exact
 
 **Guardrails (§7):** Preview = render — the ghost and the stamp share one transform mapping · exact neutrality — no Paint: the key image is byte-identical to the baseline · relief neutral — relief depth 0 leaves the relief field byte-identical · determinism — same source bytes + transform + opacity ⇒ identical pixels · straight (non-premultiplied) alpha is the contract · undo restores the key image exactly · recover the durable base before every script mutation (parity-cache law) · Preact signals only, no `useState` (`efx-preact-reactivity`); `vitest run` never watch; do not start the dev server · chunk budget 2 MB — new UI/decoder modules ride the Studio lazy boundary · Rust `MceProject` mirrored in the same change when a manifest key is added.
 
@@ -241,24 +241,26 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 
 **UI hint**: yes
 
-### Phase 67: Decal Relief & Paper Grain
+### Phase 67: Relief, Grain & Light Response
 
-**Goal**: A decal's height (`bump` or `displacement`) feeds the key's relief map, mixed with the document's paper texture: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`, the document paper height) so the existing Light/emboss shades decal relief and paper grain together; depth 0 leaves the relief field untouched (exact neutral).
+**Goal**: The relief-and-light upgrade of v2.2.1: a decal's height (the converted `_Height` asset) feeds the key's relief map, mixed with the document's paper tooth (`uPaper.g`) — depth 0 exact neutral — while the paper-tooth term is thickness-gated by what remains transparent above the paper (one shared gate law for brush and decal deposits); the brush relief reads on dark pigments and thick strokes at high Emboss amplitude (additive crest glint, shadow floor, smoothed normal); the Cmd-held relief-only stroke erodes/digs the relief (negative deposit, clamped at c = 0); and the Light panel drives a physical Lambert raking-light response with every existing neutral identity exact.
 
 **Depends on**: Phase 65, Phase 66
 
-**Requirements**: PROJ-13
+**Requirements**: PROJ-13, PROJ-14, PROJ-15, PROJ-16, PROJ-17
 
 **Success Criteria** (what must be TRUE):
-  1. A painted decal's height feeds the relief map mixed with the document's paper texture: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`) so the existing Light/emboss shades decal relief and paper grain together.
-  2. Relief depth 0 leaves the relief field byte-identical (exact neutral); a source without a height map leaves the relief field unchanged.
-  3. The relief mixture follows the document's paper origin/scale and is deterministic in the Paint inputs (same source bytes + transform + opacity ⇒ identical relief).
+  1. A painted decal's height feeds the relief map mixed with the document's paper texture: `relief = depth · (H + 0.25·(uPaper.g − 0.5))` at document uv, gated by the stamp mask (source alpha × overlay opacity), positive-offset `c = depth · H` (1:1 at 100%), additive like a dab — so the Light/emboss shades decal relief and paper grain together; the relief consumes only the combined `_Height` asset (+ its A opacity mask); Spec/Gloss/Normal/AO stay carried, not lit.
+  2. Relief depth 0 leaves the relief field byte-identical (exact neutral); a source without a height map leaves the relief field unchanged; the relief mixture follows the document's paper origin/scale and is deterministic in the Paint inputs (same source bytes + transform + opacity ⇒ identical relief).
+  3. The paper-tooth term is thickness-gated by what remains transparent above the paper — full grain where thin/semi-transparent, zero where opaque or built from stacked strokes, exact neutral at full coverage — through ONE gate law shared by brush deposits and decal deposits.
+  4. Brush relief legibility: crests lift above the unshaded pigment (additive glint), shadows never crush to black (shade floor), the relief normal is smoothed (wider central-difference stride — no 1-texel speckle or pixelization), and live, committed and re-render agree.
+  5. The Cmd-held relief-only stroke erodes/digs the relief (negative `reliefFS` deposit: brush Emboss amount × pen pressure, tip footprint, tooth gate, clamped at c = 0, deterministic replay, repurposed `smoothRelief` flag); the Light panel drives a physical Lambert raking-light response (grazing elevation → strong crest highlight and shadow) with all neutral identities exact (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0).
 
 **Plans**: TBD
 
-**Design questions open for discuss (§5)**: q5 PBR map use · q9 relief composition — which height map feeds the relief (`bump` vs `displacement`), the paper-texture mix law (weights / per-texel mix with `uPaper.g`), paper origin/scale following the document, depth/strength scale and the depth-0 neutral.
+**Design questions (§5)**: q5 PBR map use and q9 relief composition are RESOLVED in `67-CONTEXT.md` (additive tooth w = 0.25 at document uv, stamp mask, positive-offset encoding, 1:1 amplitude, additive, Height only).
 
-**Guardrails**: relief neutral; one shading input (no PBR shading of spec/normal/AO); existing Light/emboss law (`LightSettings`, `uPaper.g`); no new render target beyond the key image.
+**Guardrails**: relief neutral (depth 0 byte-identical); one shading input (no PBR shading of spec/normal/AO); exact neutral identities preserved (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0); live = committed = re-render; determinism; no new render target beyond the key image. The prior "existing Light/emboss law untouched" guardrail is SUPERSEDED by PROJ-14/15/16/17 — the emboss/light law is now in scope to change, with its neutral identities kept exact.
 
 ---
 
@@ -268,7 +270,7 @@ See `milestones/v0.8.0-ROADMAP.md` for full phase details.
 |-------|----------------|--------|-----------|
 | 65. Reference Source Import & Megascans Decal Conversion | 17/17 | Complete    | 2026-12-16 |
 | 66. Reference Placement & Paint Stamp | 8/8 | Complete    | 2026-12-17 |
-| 67. Decal Relief & Paper Grain | 0/TBD | Not started | - |
+| 67. Relief, Grain & Light Response | 0/TBD | Not started | - |
 | 68. Studio API/MCP | 0/0 | Planned | — |
 
 ---

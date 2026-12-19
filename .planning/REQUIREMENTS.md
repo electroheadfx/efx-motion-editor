@@ -22,6 +22,10 @@
 - [x] **PROJ-11**: **Source reference.** The source stays a library reference by absolute path (never copied into the project); image bytes never enter a script; a missing asset shows the existing missing state.
 - [x] **PROJ-12**: **No brush path.** The image is never a brush tip or a stroke tool: no engine dab/deposit, no tip changes (`deriveMask`/tip import untouched), no RGBA tip management.
 - [ ] **PROJ-13**: **Relief / bump with paper grain.** The decal's height (`bump` or `displacement`) feeds the relief map, **mixed with the document's paper texture**: the projected relief combines the Quixel bump with the sheet's paper tooth (`uPaper.g`, the document paper height) so the existing Light/emboss shades decal relief and paper grain together. Depth 0 leaves the relief field untouched (exact neutral).
+- [ ] **PROJ-14**: **Brush relief legibility.** Relief reads on dark pigments and thick strokes at high Emboss amplitude — crests lift above the unshaded pigment (additive glint) instead of saturating at the multiplicative clamp, shadows never crush to black (shade floor), the relief normal is smoothed (wider stride — no 1-texel speckle/pixelization); live, committed and re-render agree.
+- [ ] **PROJ-15**: **Thickness-gated paper tooth.** The paper-tooth term is weighted by what remains transparent above the paper — full grain where the paint/decal is thin or semi-transparent, zero where opaque or built from stacked strokes, exact neutral at full coverage; ONE gate law shared by brush deposits and decal deposits.
+- [ ] **PROJ-16**: **Cmd-held relief erosion.** The Cmd-held relief-only stroke erodes/digs the relief — negative `reliefFS` deposit (Emboss amount × pen pressure, tip footprint, tooth gate), clamped at c = 0, deterministic replay, repurposed `smoothRelief` flag (AQTL bit 7); supersedes the 261128-pfd smoothing.
+- [ ] **PROJ-17**: **Raking light response.** The Light panel drives a physical Lambert raking-light response — grazing elevation produces the strong crest highlight and shadow; all existing neutral identities stay exact (flat field, intensity 0, bump 0, uFlat 1, zero thickness, depth 0).
 
 ## v2 Requirements
 
@@ -57,18 +61,22 @@ Which phases cover which requirements. Populated during roadmap creation.
 | PROJ-05 | Phase 66 | Complete |
 | PROJ-06 | Phase 66 | Complete |
 | PROJ-07 | Phase 66 | Complete |
-| PROJ-08 | Phase 67 | Pending |
-| PROJ-09 | Phase 67 | Pending |
-| PROJ-10 | Phase 67 | Pending |
+| PROJ-08 | — superseded by quick 261217-s2u (photo placement script event) | Covered |
+| PROJ-09 | — superseded by quick 261217-s2u (photo placement script event) | Covered |
+| PROJ-10 | — superseded by quick 261217-s2u (photo placement script event) | Covered |
 | PROJ-11 | Phase 65 | Complete |
 | PROJ-12 | Phase 66 | Complete |
-| PROJ-13 | Phase 68 | Pending |
+| PROJ-13 | Phase 67 | Pending |
+| PROJ-14 | Phase 67 | Pending |
+| PROJ-15 | Phase 67 | Pending |
+| PROJ-16 | Phase 67 | Pending |
+| PROJ-17 | Phase 67 | Pending |
 
 **Coverage:**
-- v1 requirements: 13 total (PROJ-01..13)
-- Mapped to phases: 13 (Phase 65: 3 · Phase 66: 6 · Phase 67: 3 · Phase 68: 1)
+- v1 requirements: 17 total (PROJ-01..17)
+- Mapped to phases: 17 (Phase 65: 3 · Phase 66: 6 · Phase 67: 5 · superseded by quick 261217-s2u: 3)
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-14*
-*Last updated: 2026-12-14 after v2.2.1 roadmap creation (Phases 65-68; 13/13 mapped)*
+*Last updated: 2026-12-19 — Phase 67 discuss: PROJ-14..17 added (PROJ-15/16/17 scope extensions), PROJ-08/09/10 superseded by quick 261217-s2u, traceability corrected (Phase 67 = PROJ-13..17).*
