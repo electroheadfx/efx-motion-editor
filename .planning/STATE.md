@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-05-PLAN.md
-last_updated: "2026-12-19T11:08:41.584Z"
+stopped_at: Completed 67-06-PLAN.md
+last_updated: "2026-12-19T11:17:15.727Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: e3bdf2ae29ce2ee641ca305e3ef2c255015f3bdf
+state_head: 81f629d65ab99e40528680fc3a1c336cd8fd538c
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 34
+  completed_plans: 35
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 10 of 11
+Plan: 11 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -211,6 +211,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P11 | 3 min | 2 tasks | 8 files |
 | Phase 67 P04 | 4 min | 2 tasks | 4 files |
 | Phase 67 P05 | 3 min | 2 tasks | 5 files |
+| Phase 67 P06 | 6 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -766,6 +767,10 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: 67-05: decalReliefFS interpolates DECAL_RELIEF_TOOTH_WEIGHT (0.25) and DECAL_RELIEF_PAPER_HEIGHT_MID (0.5) from decalRelief.ts via glslFloat — one calibration source shared with the 67-04 CPU law; raw template pins the interpolation, rendered export pins 0.25/0.5.
 - [Phase 67]: 67-05: Engine.depositDecalRelief returns before any GL work on non-finite or <= 0 depth/opacity or a mismatched raster; row-flips the canvas-order raster into a fresh Uint8Array, uploads RGBA8 LINEAR, binds units 0/1, draws ONE/ONE into this.relief full-target, disables BLEND and deletes the temp texture (T-67-13).
 - [Phase 67]: 67-05: createAquarelleEngineAdapter exposes depositDecalRelief behind if (disposed || !engine) return — total without WebGL2 and after dispose; host EngineAdapter<P> interface untouched (T-67-14).
+- [Phase 67]: depositPhotoRelief receives the placements newly deposited on the frame per path: OFF progressive delta (photosByFrame), paintSeedVariation cumulative active list (resetSheet wiped the field), legacy per-turn delta via reliefDeposited counter (trailing photo never deposits).
+- [Phase 67]: The bake deposit seam is awaited inside the adapter slot right before captureFrameWithCoverage; a throw fails the produce turn (no capture/encode) — fail-loud engine error.
+- [Phase 67]: loadDecalHeightBitmap is fail-soft (fetch/createImageBitmap/decode/dimension failures resolve null, bitmap closed), memoized one decode per URL, and createDecalReliefDepositSeam is a no-op when the adapter lacks depositDecalRelief.
+- [Phase 67]: TDD RED evidence captured with vitest junit reporter (strict TAP classifier rejects multi-line YAML diff diagnostics); Task 2 RED commit carried a compilable stub module per 67-04 precedent.
 
 ### Pending Todos
 
@@ -877,8 +882,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T11:08:35.263Z
-Stopped at: Completed 67-05-PLAN.md
+Last session: 2026-12-19T11:17:14.993Z
+Stopped at: Completed 67-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
