@@ -2,10 +2,10 @@
 
 The artist's 2026-12-09 decision (quick 261209-ndg, second design) adds a REAL
 dynamic size on top: the Render tab's **Pressure size** row (0..500 px,
-default 200) GROWS the Solid Bristle footprint with real pen pressure —
+default 50) GROWS the Solid Bristle footprint with real pen pressure —
 `solidPressureRadius(brushId, amount, pressure, docHeight) = (amount/2) ·
 clamp01(pressure) / docHeight` — so at full pressure the painted diameter is
-the Size-set base + `amount` px (10 px base + 200 → 210 px), linearly below
+the Size-set base + `amount` px (10 px base + 50 → 60 px), linearly below
 it; a mouse/trackpad (no pen pressure) adds exactly 0 and paints the base.
 Every other response id adds 0, and the preset exponent stays 0. The engine
 adds it LAST into `brushRadius` from the sample's REAL pressure (never the

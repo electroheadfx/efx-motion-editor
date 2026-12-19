@@ -406,7 +406,7 @@ describe('determinism contract', () => {
   it('replays a lit embossed stroke identically at intensity 0 and at the default intensity', async () => {
     const engineModule = await vi.importActual<typeof import('./playground/Engine')>('./playground/Engine')
     const { DEFAULT_LIGHT } = engineModule
-    expect(DEFAULT_LIGHT.intensity).toBe(2)
+    expect(DEFAULT_LIGHT.intensity).toBe(1)
 
     const recordedBags: string[] = []
     for (const intensity of [0, DEFAULT_LIGHT.intensity] as const) {

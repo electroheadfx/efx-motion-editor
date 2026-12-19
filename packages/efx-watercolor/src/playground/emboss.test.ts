@@ -22,7 +22,7 @@
 //   4. Engine holds the light in degrees, clamps it, rejects non-finite
 //      input, redraws only on a real change and never touches params or
 //      the deposit.
-//   5. DEFAULT_LIGHT is the artist's 125/75/2 (2026-12-07), a whole-degree
+//   5. DEFAULT_LIGHT is the artist's 35/39/1 (2026-12-19), a whole-degree
 //      unit vector. The sheet's grain keeps paperLightFS's baked direction;
 //      the panel lights the PAINT response only.
 //   6. The thickness sampler binds at texture unit 7 and the four light
@@ -341,16 +341,16 @@ describe('engine light state (MED-15)', () => {
     )
     expectContains(
       ENGINE_SOURCE,
-      'export const DEFAULT_LIGHT: LightSettings = { azimuth: 125, elevation: 75, intensity: 2 };',
+      'export const DEFAULT_LIGHT: LightSettings = { azimuth: 35, elevation: 39, intensity: 1 };',
     )
     const field = ENGINE_SOURCE.match(/private light: LightSettings = \{[^}]*\};/g) ?? []
     expect(field).toHaveLength(1)
   })
 
-  it('carries the artist-chosen 125/75/2 default (2026-12-07)', async () => {
+  it('carries the artist-chosen 35/39/1 default (2026-12-19)', async () => {
     const mod = await import('./Engine')
     const light = mod.DEFAULT_LIGHT
-    expect(light).toEqual({ azimuth: 125, elevation: 75, intensity: 2 })
+    expect(light).toEqual({ azimuth: 35, elevation: 39, intensity: 1 })
     const az = (light.azimuth * Math.PI) / 180
     const el = (light.elevation * Math.PI) / 180
     const reconstructed = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)]
@@ -358,7 +358,7 @@ describe('engine light state (MED-15)', () => {
     // the display's shading vector stays well-formed with no normalization drift.
     expect(Math.hypot(reconstructed[0]!, reconstructed[1]!, reconstructed[2]!)).toBeCloseTo(1, 12)
     expect(reconstructed[2]).toBeCloseTo(Math.sin(el), 12)
-    expect(light.intensity).toBe(2)
+    expect(light.intensity).toBe(1)
   })
 
   it('clamps, wraps, rejects non-finite input and redraws only on a real change', () => {

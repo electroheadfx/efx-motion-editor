@@ -313,7 +313,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(helperCalls.length, 'no exponential helper call survives').toBe(0);
     // The band table is the rows' one source of bounds — the artist's ceilings.
     // 261209-ndg (dynamic size): Pressure size is a plain 0..500 px row
-    // (step 1, integer), default 200.
+    // (step 1, integer), default 50.
     expect(SOLID_TUNING_BANDS.pressureSize).toEqual({ min: 0, max: 500, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
     expect(SOLID_TUNING_BANDS.tipSample).toEqual({ min: 0, max: 10000, step: 1, precision: 0 });

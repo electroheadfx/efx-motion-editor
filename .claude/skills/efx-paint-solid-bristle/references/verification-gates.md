@@ -14,7 +14,7 @@
 - Dynamic size (UAT approved 2026-12-09): at Pressure size 0 the footprint is
   byte-identical; a mouse/trackpad always paints the Size-set base; a pen at
   full pressure paints base + row px; the cursor ring grows with the same law
-  and the same working-height scale; live = committed at the default 200
+  and the same working-height scale; live = committed at the default 50
 - Corner tip law (UAT approved 2026-12-11): `pnpm --dir packages/efx-watercolor
   exec vitest run src/playground/lookaheadStampBuffer.test.ts
   src/playground/studyTipForeshorten.test.ts`; probe: fan bar 0 beyond-band ink

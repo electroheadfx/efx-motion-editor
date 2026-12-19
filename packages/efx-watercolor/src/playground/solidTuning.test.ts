@@ -136,8 +136,8 @@ const SHIPPED_DEFAULTS: SolidTuningShape = {
   tipBlur: 0,
   tipSample: 0,
   tipMotionBlur: 0,
-  // 261209-ndg dynamic size: 200 px of extra diameter at full pen pressure.
-  pressureSize: 200,
+  // 261209-ndg dynamic size: 50 px of extra diameter at full pen pressure.
+  pressureSize: 50,
 }
 
 /** The exact band table (D-4): one source for the panel and both clamp sites. */
@@ -162,7 +162,7 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   tipSample: { min: 0, max: 10000, step: 1, precision: 0 },
   tipMotionBlur: { min: 0, max: 1000, step: 1, precision: 0 },
   // 261209-ndg (dynamic size): the artist's Pressure size row — extra
-  // footprint DIAMETER in px at full pen pressure; default 200, ceiling 500.
+  // footprint DIAMETER in px at full pen pressure; default 50, ceiling 500.
   pressureSize: { min: 0, max: 500, step: 1, precision: 0 },
 }
 
@@ -295,9 +295,9 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
   // The engine's working height in CSS px (dh / dpr) the px addition divides by.
   const H = 1080
 
-  it('the shipped default is 200 px of extra diameter at full pen pressure', () => {
-    expect(BRISTLES.SOLID_PRESSURE_SIZE, 'the shipped default').toBe(200)
-    expect(SHIPPED_DEFAULTS.pressureSize, 'SHIPPED_DEFAULTS carries it').toBe(200)
+  it('the shipped default is 50 px of extra diameter at full pen pressure', () => {
+    expect(BRISTLES.SOLID_PRESSURE_SIZE, 'the shipped default').toBe(50)
+    expect(SHIPPED_DEFAULTS.pressureSize, 'SHIPPED_DEFAULTS carries it').toBe(50)
     expect(BRISTLES.SOLID_PRESSURE_SIZE_MAX, 'the ceiling').toBe(500)
     // +200 px of diameter at full pressure = 100 / H doc heights of radius.
     expect(law()('bristle-solid', 200, 1, H)).toBeCloseTo(200 / (2 * H), 12)
@@ -358,19 +358,19 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
     expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped, 10)
   })
 
-  it('the shipped default 200 grows the REAL footprint only with REAL pen pressure', () => {
+  it('the shipped default 50 grows the REAL footprint only with REAL pen pressure', () => {
     const b = presetBrush('bristle-solid')
     const { engine } = makeRadiusEngine(b)
     const shipped = b.size[1] * SIZE_MULT_AT_HALF * 0.8
     // A mouse/finger sample (no real pressure) paints exactly the base.
     engine.stroke = { sizePr: 0 }
     expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped, 10)
-    // A pen at 0.4 adds 40 % of the row: +80 px of diameter.
+    // A pen at 0.4 adds 40 % of the row: +20 px of diameter.
     engine.stroke = { sizePr: 0.4 }
-    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped + 80 / (2 * 1080), 10)
-    // 10 px base + 200 → 210 px at full pressure.
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped + 20 / (2 * 1080), 10)
+    // 10 px base + 50 → 60 px at full pressure.
     engine.stroke = { sizePr: 1 }
-    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(shipped + 200 / (2 * 1080), 10)
+    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(shipped + 50 / (2 * 1080), 10)
   })
 
   it('the band loop auto-covers pressureSize: clamp 600 to 500, one redraw, no-op on same value', () => {

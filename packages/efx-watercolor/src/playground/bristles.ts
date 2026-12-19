@@ -409,8 +409,8 @@ export interface SolidTuning {
   tipMotionBlur: number;
   /** 2026-12-09 (artist decision, second design): the Solid-Bristle-only
    *  DYNAMIC SIZE row — the px of extra footprint DIAMETER gained at full pen
-   *  pressure (band 0..500, default 200; 0 = shipped byte-identical). At
-   *  full pressure a 10 px base paints 210 px with the default 200; a
+   *  pressure (band 0..500, default 50; 0 = shipped byte-identical). At
+   *  full pressure a 10 px base paints 60 px with the default 50; a
    *  pressure-less pointer (mouse/trackpad) adds nothing and paints exactly
    *  the Size-set base. Applied by solidPressureRadius inside
    *  Engine.brushRadius; every other response id adds 0, so no preset
@@ -445,11 +445,11 @@ export const SOLID_MOTION_REACH_RADII = 1.5;
 /** 2026-12-09 (artist decision, second design): the Render tab's
  *  "Pressure size" row — DYNAMIC SIZE. At full pen pressure the Solid Bristle
  *  footprint grows by up to this many px of DIAMETER on top of the Size-set
- *  base (10 px base + 200 → 210 px at full pressure); with no pen pressure
+ *  base (10 px base + 50 → 60 px at full pressure); with no pen pressure
  *  (mouse/trackpad) the footprint stays exactly the base. The preset itself
  *  stays pressure-invariant (its exponent stays 0); this row is the artist's
  *  controlled pressure response. 0 is the shipped byte-identical footprint. */
-export const SOLID_PRESSURE_SIZE = 200;
+export const SOLID_PRESSURE_SIZE = 50;
 /** The row's ceiling (SOLID_TUNING_BANDS): 500 px of extra diameter at full
  *  pressure. The addition only ever GROWS the footprint, so no dab-floor
  *  hazard exists at any setting. */

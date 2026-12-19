@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 125/75/2 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -14,8 +14,8 @@ deepens shaded paint in its own hue, `studyShade`, cavity, the surface marker):
 (`azimuth` 0..360 wrapped, `elevation` 0..90, `intensity` 0..4), render-only:
 never in a stroke payload or a params snapshot. `Engine.drawDisplay` converts
 once to radians and builds the Blinn half-vector. The ONE default is the
-package's `DEFAULT_LIGHT = { azimuth: 125, elevation: 75, intensity: 2 }` (the
-artist's paint light, 2026-12-07/08, whole degrees). It no longer reconstructs
+package's `DEFAULT_LIGHT = { azimuth: 35, elevation: 39, intensity: 1 }` (the
+artist's 2026-12-19 ruling, whole degrees). It no longer reconstructs
 the light `paperLightFS` bakes into the paper, `normalize(-0.5, 0.6, 0.62)`
 (≈ 129.8° / 38.45°): the sheet grain keeps its own baked paper light and only
 the PAINT light follows the panel — do not "align" them without a probe and an
@@ -100,6 +100,6 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   zero thickness), the fold before the clamp, alpha untouched, both display
   variants identical. Live rows approved 2026-11-28: crest sheen, thin films
   clean, live = committed, region pick hides it, intensity 0 = unlit look;
-  `DEFAULT_LIGHT` within one degree of the paper's baked light
+  the artist's `DEFAULT_LIGHT` 35/39/1 (the grain keeps its own baked light)
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

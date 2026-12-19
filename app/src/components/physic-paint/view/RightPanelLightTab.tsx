@@ -100,9 +100,9 @@ export function RightPanelLightTab(props: {
             rule-and-label idiom (RuleSectionHeader). All four sliders run
             LINEARLY over their internal bands from SOLID_TUNING_BANDS (the
             one band table the setters clamp to). Pressure size FIRST: the
-            Solid-Bristle-only DYNAMIC SIZE (0..500 px, default 200) — at
+            Solid-Bristle-only DYNAMIC SIZE (0..500 px, default 50) — at
             full pen pressure the footprint diameter grows by the row's px
-            on top of the Size-set base (10 px base + 200 → 210 px); a mouse
+            on top of the Size-set base (10 px base + 50 → 60 px); a mouse
             (no pen pressure) stays exactly the base; every other response
             is unaffected. Tip blur PRE-FILTERS the tip mask (0..1000, the
             artist's definition — a soft stamp, not a smear); Sampling
