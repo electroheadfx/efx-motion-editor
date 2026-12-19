@@ -2946,12 +2946,18 @@ export function PhysicsPaintStudio() {
     if (aquarelleActiveTool.peek() === 'lift' || (event.pointerType === 'pen' && (event.buttons & 32) === 32)) return;
     if (vectorPathSession.vectorPenActive.peek() || vectorPathSession.pathEditMutationId.peek() !== null) return;
     const { paintCanvas, beneathCanvas, photoSourceSampler } = buildAquarellePickSource();
+    // quick 261218-vgz UAT round 7: a key without a photo script defaults the
+    // sample source to the canvas (the Photo option is greyed in the menu).
+    const requestedSource = aquarelleAutoColorSource.peek();
+    const effectiveSource = requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0
+      ? 'canvas'
+      : requestedSource;
     const hex = sampleAquarelleStackColorGrid({
       stack,
       clientX: event.clientX,
       clientY: event.clientY,
       gridPx: aquarelleAutoColorGridPx.peek(),
-      source: aquarelleAutoColorSource.peek(),
+      source: effectiveSource,
       paintCanvas,
       beneathCanvas,
       photoSampler: photoSourceSampler,
@@ -13726,6 +13732,10 @@ export function PhysicsPaintStudio() {
       open: audioModalTarget.value !== null,
       onOpenSound: toggleDocumentSoundModal,
     },
+    // quick 261218-vgz UAT round 7: the Auto-color Photo source needs a photo
+    // script on the current key — without one the menu greys Photo out and
+    // Canvas reads as the default.
+    autoColorPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,
     backgroundPicker: {
       open: backgroundPicker.open.value,
       images: backgroundPicker.images.value,

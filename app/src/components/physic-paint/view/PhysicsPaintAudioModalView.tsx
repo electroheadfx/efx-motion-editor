@@ -108,18 +108,31 @@ export const AUDIO_ENABLE_OFF = 'Off';
 
 const FADE_CURVE_OPTIONS: readonly SoundFadeCurve[] = ['linear', 'exponential', 'logarithmic'];
 
-/** quick 261218-vgz UAT round 6: the sound modal seats at the canvas region's
- *  LEFT-TOP — absolute viewport coordinates anchored at the dialog layer's
- *  0,0 (the surface is absolute there) so the card grows downward from a
- *  pinned top edge. Returns null when the canvas region cannot be measured
- *  (the card stays at its origin). */
+/** First-open seat padding inside the canvas region (top and left). */
+const CANVAS_SEAT_PADDING_PX = 8;
+
+/** The floating card's last dragged offset for THIS Studio session. Closing/
+ *  reopening — or unmounting while the source picker steps aside — reopens the
+ *  card where the user last left it. null = never dragged: the first open
+ *  seats it inside the canvas region's left-top at a padding gap (mirror of
+ *  the Photo Reference dialog's position memory). */
+let rememberedAudioOffset: { x: number; y: number } | null = null;
+
+/** First-open seat: the canvas region's LEFT-TOP plus a padding gap — absolute
+ *  viewport coordinates anchored at the dialog layer's 0,0 (the surface is
+ *  absolute there) so the card grows downward from a pinned top edge. Returns
+ *  null when the canvas region cannot be measured (the card stays at its
+ *  origin). */
 function leftCanvasSeatOffset(): { x: number; y: number } | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.querySelector('.physics-paint-canvas-region');
   if (!canvas) return null;
   const canvasRect = canvas.getBoundingClientRect();
   if (canvasRect.width === 0 || canvasRect.height === 0) return null;
-  return { x: canvasRect.left, y: canvasRect.top };
+  return {
+    x: canvasRect.left + CANVAS_SEAT_PADDING_PX,
+    y: canvasRect.top + CANVAS_SEAT_PADDING_PX,
+  };
 }
 
 export interface PhysicsPaintAudioModalViewProps {
@@ -148,21 +161,25 @@ export function PhysicsPaintAudioModalView({
 }: PhysicsPaintAudioModalViewProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ pointerX: number; pointerY: number; baseX: number; baseY: number } | null>(null);
-  const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetRef = useRef<{ x: number; y: number }>(rememberedAudioOffset ?? { x: 0, y: 0 });
   const draggingRef = useRef(false);
   const previousActiveElement = useRef<Element | null>(null);
   const previousOpen = useRef(false);
 
-  // quick 261218-vgz UAT round 6: position before paint — every open seats
-  // the card at the canvas region's left-top (the remembered drag offset is
-  // reset on close, so a reopen re-seats).
+  // quick 261218-vgz UAT round 7: position before paint — the first open
+  // seats the card at the canvas region's left-top at a padding gap; every
+  // later open re-applies the remembered session offset (the drag offset
+  // survives close, mirroring the Photo Reference dialog's position memory).
   useLayoutEffect(() => {
     if (!open) return undefined;
-    const seat = leftCanvasSeatOffset();
-    if (seat) {
-      dragOffsetRef.current = seat;
-      const surface = surfaceRef.current;
-      if (surface) surface.style.transform = `translate(${seat.x}px, ${seat.y}px)`;
+    const surface = surfaceRef.current;
+    if (!surface) return undefined;
+    if (rememberedAudioOffset === null) {
+      rememberedAudioOffset = leftCanvasSeatOffset();
+      if (rememberedAudioOffset) dragOffsetRef.current = rememberedAudioOffset;
+    }
+    if (rememberedAudioOffset) {
+      surface.style.transform = `translate(${dragOffsetRef.current.x}px, ${dragOffsetRef.current.y}px)`;
     }
     return undefined;
   }, [open]);
@@ -187,7 +204,6 @@ export function PhysicsPaintAudioModalView({
   const handleClose = () => {
     draggingRef.current = false;
     dragStart.current = null;
-    dragOffsetRef.current = { x: 0, y: 0 };
     onClose();
   };
 
@@ -213,6 +229,7 @@ export function PhysicsPaintAudioModalView({
     const nextX = start.baseX + (event.clientX - start.pointerX);
     const nextY = start.baseY + (event.clientY - start.pointerY);
     dragOffsetRef.current = { x: nextX, y: nextY };
+    rememberedAudioOffset = dragOffsetRef.current;
     const surface = surfaceRef.current;
     if (surface) surface.style.transform = `translate(${nextX}px, ${nextY}px)`;
   };

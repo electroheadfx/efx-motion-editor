@@ -32,13 +32,23 @@ import {
   setAquarelleAutoColorSource,
 } from './aquarelleAutoColor';
 
-export function PhysicsPaintAutoColorButton({ disabled }: { disabled: boolean }) {
+export function PhysicsPaintAutoColorButton({
+  disabled,
+  photoSourceAvailable = true,
+}: {
+  disabled: boolean;
+  /** quick 261218-vgz UAT round 7: false when the current key carries no photo
+   *  script (no photo placement) — the Photo source greys out and Canvas is
+   *  the default. */
+  photoSourceAvailable?: boolean;
+}) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
   // per render body, no writes here.
   const enabled = aquarelleAutoColorEnabled.value;
   const open = aquarelleAutoColorMenuOpen.value;
   const gridPx = aquarelleAutoColorGridPx.value;
   const source = aquarelleAutoColorSource.value;
+  const effectiveSource = photoSourceAvailable ? source : 'canvas';
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -114,23 +124,28 @@ export function PhysicsPaintAutoColorButton({ disabled }: { disabled: boolean })
             ))}
           </div>
           <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
-            {AUTO_COLOR_SOURCE_VALUES.map((value) => (
-              <button
-                type="button"
-                key={value}
-                class={`physics-paint-segmented-button${source === value ? ' active' : ''}`}
-                aria-pressed={source === value}
-                title={value === 'canvas' ? 'Sample the visible canvas (paint included)' : 'Sample the photo only'}
-                disabled={disabled}
-                onClick={() => {
-                  setAquarelleAutoColorSource(value);
-                  persistAquarelleAutoColor();
-                  setAquarelleAutoColorMenuOpen(false);
-                }}
-              >
-                {value === 'canvas' ? 'Canvas' : 'Photo'}
-              </button>
-            ))}
+            {AUTO_COLOR_SOURCE_VALUES.map((value) => {
+              const unavailable = value === 'photo' && !photoSourceAvailable;
+              return (
+                <button
+                  type="button"
+                  key={value}
+                  class={`physics-paint-segmented-button${effectiveSource === value ? ' active' : ''}`}
+                  aria-pressed={effectiveSource === value}
+                  title={value === 'canvas'
+                    ? 'Sample the visible canvas (paint included)'
+                    : unavailable ? 'No photo script on this key' : 'Sample the photo only'}
+                  disabled={disabled || unavailable}
+                  onClick={() => {
+                    setAquarelleAutoColorSource(value);
+                    persistAquarelleAutoColor();
+                    setAquarelleAutoColorMenuOpen(false);
+                  }}
+                >
+                  {value === 'canvas' ? 'Canvas' : 'Photo'}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : null}

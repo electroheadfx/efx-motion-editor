@@ -60,6 +60,9 @@ export interface PhysicsPaintCanvasActionStackProps {
   /** The Document sound modal is open — orange icon, click closes it (toggle). */
   soundOpen?: boolean;
   onOpenSound?: () => void;
+  /** quick 261218-vgz UAT round 7: false when the current key carries no photo
+   *  script — the Auto-color menu greys its Photo source to Canvas default. */
+  photoSourceAvailable?: boolean;
 }
 
 export function PhysicsPaintCanvasActionStack({
@@ -76,6 +79,7 @@ export function PhysicsPaintCanvasActionStack({
   hasSound,
   soundOpen,
   onOpenSound,
+  photoSourceAvailable,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
   const gated = disabled || busyNow;
@@ -120,7 +124,7 @@ export function PhysicsPaintCanvasActionStack({
       >
         <AudioWaveform size={16} aria-hidden="true" />
       </button>
-      <PhysicsPaintAutoColorButton disabled={gated} />
+      <PhysicsPaintAutoColorButton disabled={gated} photoSourceAvailable={photoSourceAvailable} />
       <TopBarDryButton disabled={gated} />
     </div>
   );

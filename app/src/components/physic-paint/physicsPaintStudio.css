@@ -8247,6 +8247,24 @@ input[type="range"].physics-paint-photo-reference-slider-input {
   text-transform: none;
 }
 
+/* quick 261218-vgz UAT round 7: the empty-state block — heading, body copy,
+   and the Import sound CTA anchored at the bottom-right of the block with a
+   space gap before its content (padding, never stretched). */
+.physics-paint-audio-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+}
+
+.physics-paint-audio-empty .physics-paint-photo-reference-import {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin-top: auto;
+  padding: 0 14px;
+  gap: 8px;
+}
+
 /* 261009-6ee — grouped field layout (SPECS/modal-audio-new): File label on its
    own line above the file row, TIMING/SOUND section headers, one field per row
    over a fixed 110px label cell, and a footer with the enabled pill (LEFT) and

@@ -321,4 +321,28 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     );
     expect(stackRise).toContain('z-index: 90');
   });
+
+  it('greys the Photo source and defaults Canvas when the key carries no photo script (quick 261218-vgz UAT round 7)', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('photo');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false, photoSourceAvailable: false }));
+    const canvasButton = buttonByText(nodes, 'Canvas');
+    const photoButton = buttonByText(nodes, 'Photo');
+    expect(photoButton.props?.disabled).toBe(true);
+    expect(photoButton.props?.['aria-pressed']).toBe(false);
+    expect(String(photoButton.props?.class)).not.toContain('active');
+    expect(photoButton.props?.title).toBe('No photo script on this key');
+    expect(canvasButton.props?.disabled).toBe(false);
+    expect(canvasButton.props?.['aria-pressed']).toBe(true);
+    expect(String(canvasButton.props?.class)).toContain(' active');
+
+    // With a photo script the persisted photo source works as before.
+    setAquarelleAutoColorMenuOpen(true);
+    const available = collect(PhysicsPaintAutoColorButton({ disabled: false, photoSourceAvailable: true }));
+    expect(buttonByText(available, 'Photo').props?.disabled).toBe(false);
+    expect(buttonByText(available, 'Photo').props?.['aria-pressed']).toBe(true);
+    expect(buttonByText(available, 'Photo').props?.title).toBe('Sample the photo only');
+  });
 });

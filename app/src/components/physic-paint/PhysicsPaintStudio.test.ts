@@ -4075,6 +4075,22 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(autoColorSlice).not.toContain('handleManualColorChanged');
   });
 
+  it('quick 261218-vgz UAT round 7: a key without a photo script defaults Auto-color to Canvas and greys Photo', () => {
+    // The viewModel flag: true only when the current frame carries a photo placement.
+    expect(studio).toContain('autoColorPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,');
+    // The sampling handler falls back to the canvas source when the key has no photo script.
+    const autoColorSlice = section(
+      studio,
+      'const handleAquarelleAutoColorSample = useCallback(',
+      'const handleToggleAquarellePicker = useCallback(',
+    );
+    expect(autoColorSlice).toContain("requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0");
+    expect(autoColorSlice).toContain("? 'canvas'");
+    expect(autoColorSlice).toContain('source: effectiveSource,');
+    // The view threads the flag to the canvas action stack.
+    expect(studioView).toContain('photoSourceAvailable={autoColorPhotoAvailable}');
+  });
+
   it('blocks a paint press on a generated in-between at the canvas-stack capture seam', () => {
     // v2.0.1 UAT: render-only frames must not auto-create a key/override from
     // a stroke; the explicit +Key gesture owns that promotion. The press is

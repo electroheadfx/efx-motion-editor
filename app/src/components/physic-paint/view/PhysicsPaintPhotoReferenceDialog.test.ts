@@ -1425,9 +1425,10 @@ describe('dialog position memory + first-open seat', () => {
     expect(dialogSource).toContain('rememberedOffset = dragOffsetRef.current;');
     expect(dialogSource).toContain('useLayoutEffect(() => {');
     expect(dialogSource).toContain("document.querySelector('.physics-paint-canvas-region')");
-    // quick 261218-vgz UAT round 5: the seat's top edge is flush with the
-    // canvas top (no vertical centring on first open).
-    expect(dialogSource).toContain('y: canvasRect.top,');
+    // quick 261218-vgz UAT rounds 5-7: the seat's top edge sits a padding gap
+    // below the canvas top (no vertical centring on first open).
+    expect(dialogSource).toContain('const CANVAS_SEAT_PADDING_PX = 8;');
+    expect(dialogSource).toContain('y: canvasRect.top + CANVAS_SEAT_PADDING_PX,');
     expect(dialogSource).not.toContain('canvasRect.top + (canvasRect.height - surfaceRect.height) / 2');
     // Close keeps the offset — handleClose no longer zeroes the drag ref.
     const closeStart = dialogSource.indexOf('const handleClose = () => {');

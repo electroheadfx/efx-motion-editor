@@ -290,12 +290,25 @@ describe('PhysicsPaintAudioModalView In/Out audio time + max-time (261010-bkv)',
   });
 });
 
-describe('quick 261218-vgz UAT round 6 — sound modal seats at the canvas left-top', () => {
-  it('computes the seat from the canvas region rect (left, top) and translates on open', () => {
+describe('quick 261218-vgz UAT rounds 6-7 — sound modal seats at the canvas left-top with padding and session memory', () => {
+  it('computes the padded seat from the canvas region rect and translates on open', () => {
+    expect(source).toContain('const CANVAS_SEAT_PADDING_PX = 8;');
     expect(source).toContain("const canvas = document.querySelector('.physics-paint-canvas-region');");
-    expect(source).toContain('return { x: canvasRect.left, y: canvasRect.top };');
+    expect(source).toContain('x: canvasRect.left + CANVAS_SEAT_PADDING_PX,');
+    expect(source).toContain('y: canvasRect.top + CANVAS_SEAT_PADDING_PX,');
     expect(source).toContain('useLayoutEffect(() => {');
-    expect(source).toContain('dragOffsetRef.current = seat;');
-    expect(source).toContain('surface.style.transform = `translate(${seat.x}px, ${seat.y}px)`;');
+    expect(source).toContain('surface.style.transform = `translate(${dragOffsetRef.current.x}px, ${dragOffsetRef.current.y}px)`;');
+  });
+
+  it('remembers the dragged offset for the Studio session (close keeps it)', () => {
+    expect(source).toContain('let rememberedAudioOffset: { x: number; y: number } | null = null;');
+    expect(source).toContain('const dragOffsetRef = useRef<{ x: number; y: number }>(rememberedAudioOffset ?? { x: 0, y: 0 });');
+    expect(source).toContain('if (rememberedAudioOffset === null) {');
+    expect(source).toContain('rememberedAudioOffset = dragOffsetRef.current;');
+    const closeStart = source.indexOf('const handleClose = () => {');
+    expect(closeStart).toBeGreaterThan(-1);
+    const closeBlock = source.slice(closeStart, source.indexOf('};', closeStart));
+    expect(closeBlock).not.toContain('dragOffsetRef');
+    expect(closeBlock).toContain('onClose();');
   });
 });

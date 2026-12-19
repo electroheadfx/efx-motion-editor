@@ -274,6 +274,7 @@ describe('261130-gto canvas action stack', () => {
       'hasSound={documentSoundAction?.hasSound === true}',
       'soundOpen={documentSoundAction?.open === true}',
       'onOpenSound={documentSoundAction?.onOpenSound}',
+      'photoSourceAvailable={autoColorPhotoAvailable}',
     ]) {
       expect(view, `the view threads ${wiring}`).toContain(wiring);
     }

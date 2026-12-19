@@ -51,13 +51,16 @@ import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
  */
 let rememberedOffset: { x: number; y: number } | null = null;
 
-/** First-open seat: right inside the canvas region at its top (the card's top
- *  edge is flush with the canvas top edge on height), clear of the action
- *  stack so the camera icon stays clickable. Returns ABSOLUTE viewport
- *  coordinates (the card is anchored at the dialog layer's 0,0 and translated
- *  from there), so a height change — an accordion opening — grows the card
- *  downward and its top edge never moves. Returns null when the canvas region
- *  cannot be measured (the card stays at its origin). */
+/** First-open seat padding inside the canvas region (top). */
+const CANVAS_SEAT_PADDING_PX = 8;
+
+/** First-open seat: right inside the canvas region, its top edge a padding
+ *  gap below the canvas top — clear of the action stack so the camera icon
+ *  stays clickable. Returns ABSOLUTE viewport coordinates (the card is
+ *  anchored at the dialog layer's 0,0 and translated from there), so a height
+ *  change — an accordion opening — grows the card downward and its top edge
+ *  never moves. Returns null when the canvas region cannot be measured (the
+ *  card stays at its origin). */
 function rightCanvasSeatOffset(surface: HTMLElement): { x: number; y: number } | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.querySelector('.physics-paint-canvas-region');
@@ -70,7 +73,7 @@ function rightCanvasSeatOffset(surface: HTMLElement): { x: number; y: number } |
   const rightEdge = stackRect && stackRect.width > 0 ? stackRect.left - 8 : canvasRect.right - 16;
   return {
     x: rightEdge - surfaceRect.width,
-    y: canvasRect.top,
+    y: canvasRect.top + CANVAS_SEAT_PADDING_PX,
   };
 }
 
