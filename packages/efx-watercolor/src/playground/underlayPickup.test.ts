@@ -291,7 +291,7 @@ describe('261217-h8y — Engine underlayBase lifecycle and carrier selection', (
     // The pinned relief substring stays contiguous.
     expectContains(
       createDocument,
-      'this.forgetLayer();\n    this.reliefScratch = null;\n    this.g.disposeTargets();',
+      'this.forgetLayer();\n    this.g.disposeTargets();',
     )
 
     const restore = sliceBetween(

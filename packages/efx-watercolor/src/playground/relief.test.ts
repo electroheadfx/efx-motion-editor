@@ -30,13 +30,21 @@
 //   8. Post-UAT 2026-11-21: a bristle response deposits thickness through
 //      the gather's REAL coverage (bristleReliefFS), never the solid base
 //      footprint — the footprint boundary lit as a seam inside the mark.
-//   9. Quick 261128-pfd: Cmd + drag smooths the EXISTING thickness only —
-//      a 5-tap cross diffusion inside a soft dab mask at a small per-dab
-//      rate, presence- and deadband-gated, a convex mix that never raises
-//      the peak, no pigment / water / sim wake, undo through a wake-free
-//      touch. The scratch is document-sized, lives outside docTargets(),
-//      and is nulled on BOTH full-clear (re)creation paths (a same-size
-//      restore included) BEFORE disposeTargets() frees it.
+//   9. 67-02 (PROJ-16, D-12..D-15): Cmd + drag DRAWS THE RELIEF DOWN (a
+//      relief-only dig). The s.smoothRelief branch is the first statement
+//      of case 'brush': it computes the reversed-dab chain (solidDig,
+//      digAmount = Math.abs(reliefAmount), never capped) and calls
+//      reliefDig — the NEGATIVE uAmount deposit through reliefFS
+//      (drawRelief(-digAmount) under FUNC_ADD / ONE / ONE, so the field
+//      becomes c' = c − digAmount·f), then a gl.MAX clamp at c = 0
+//      (drawRelief(0) over the identical footprint: dst' = max(c', 0)),
+//      restoring FUNC_ADD before disabling BLEND. The deposit's own
+//      footprint and tooth gate apply as-is; relief-only, no pigment /
+//      coverage / water / sim wake, undo through a wake-free touch. The
+//      recorded smoothRelief flag (AQTL bit 7) keeps its name and the flag
+//      chain is byte-identical; the 261128-pfd smoothing law
+//      (reliefSmoothFS, RELIEF_SMOOTH_*, reliefScratch, the reliefSmooth
+//      program, ensureReliefScratch and reliefSmoothDab) is gone.
 // ============================================================
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -450,9 +458,9 @@ describe('thickness never flows (MED-14 prohibitions)', () => {
     expect(vector, 'a vector stroke deposits no thickness').not.toContain('relief')
   })
 
-  it('draws relief from exactly three drawRelief sites: the deposit, the signed erode and the Lift erosion', () => {
+  it('draws relief from exactly five drawRelief sites: the deposit, the signed erode, the Lift erosion and the two reliefDig passes', () => {
     expect(ENGINE_SOURCE.match(/this\.brushRelief\(/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/this\.drawRelief\(/g) ?? []).toHaveLength(3)
+    expect(ENGINE_SOURCE.match(/this\.drawRelief\(/g) ?? []).toHaveLength(5)
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     expect(brush.match(/this\.brushRelief\(/g) ?? []).toHaveLength(1)
     // Post-UAT 2026-11-21: the bristle thickness deposit is the gather's
@@ -571,184 +579,117 @@ describe('signed emboss (quick 261123-hr5)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 10. Cmd-held relief smoothing (quick 261128-pfd)
+// 10. Cmd-held relief erosion (67-02, PROJ-16, D-12..D-15)
 // ---------------------------------------------------------------------------
 
-// The artist's request, verbatim: "Ajouter cmd + paint pour lisser l'emboss
-// tres doucement au lieu de peindre (en peignant un flou qui l'applatit
-// doucement)". The abandoned 261123-jak/kpy modifier wrote relief with no ink,
-// composed with gl.MAX and left a smooth band the paint did not have. This law
-// is the artist's own reading: a DIFFUSION of the existing thickness — a
-// constant field and a linear ramp are fixed points, bare paper is never
-// written, the convex mix bounds the peak — nothing but the emboss's own
-// high-frequency detail decays. The flow is PAIR-SYMMETRIC (261128-pfd
-// calibration): the first, centre-mask-weighted form measured a net sink on
-// the relief-blur relation (-8.3 % band mean per pass at kernel 2 rate 0.3,
-// -16.7 % at kernel 3) — a blur must redistribute, never erode.
-describe('Cmd-held relief smoothing (261128-pfd)', () => {
-  it('declares reliefSmoothFS with exactly the eight diffusion uniforms', () => {
-    const relief = shaderSource('reliefSmoothFS')
-    expect(uniformNames(relief)).toEqual(
-      ['uAspect', 'uDeadband', 'uPoint', 'uRadius', 'uRate', 'uRelief', 'uTap', 'uTexel'].sort(),
-    )
-  })
-
-  it('samples the 5-tap cross and writes the pair-symmetric flow, gated by presence and the deadband', () => {
-    const relief = shaderSource('reliefSmoothFS')
-    // The stamp family's aspect convention, in the dab-mask helper.
-    expect(relief).toContain('vec2 q = uv - uPoint; q.x *= uAspect;')
-    expect(relief).toContain('return 1.0 - smoothstep(0.0, 1.0, dot(q, q) / (uRadius * uRadius));')
-    // The centre and the four cross taps, at the document-texel kernel radius.
-    expect(relief).toContain('float c = texture(uRelief, vUv).r;')
-    expect(relief).toContain('float L = texture(uRelief, vUv - vec2(uTexel.x * uTap, 0.0)).r;')
-    expect(relief).toContain('float R = texture(uRelief, vUv + vec2(uTexel.x * uTap, 0.0)).r;')
-    expect(relief).toContain('float D = texture(uRelief, vUv - vec2(0.0, uTexel.y * uTap)).r;')
-    expect(relief).toContain('float U = texture(uRelief, vUv + vec2(0.0, uTexel.y * uTap)).r;')
-    expect(relief).toContain('float avg = (c + L + R + D + U) / 5.0;')
-    // Presence gate: bare paper is never written. Deadband: a locally flat
-    // field writes nothing (a constant field and a linear ramp are fixed points).
-    expect(relief).toContain('float gate = (c > 0.0 ? 1.0 : 0.0) * step(uDeadband, abs(avg - c));')
-    // The pair-symmetric flow: each (centre, neighbour) pair carries the mean
-    // of the two masks in BOTH directions, so a mask gradient over a non-flat
-    // field cannot pump mass out of the band (the measured sink of the first
-    // form is why the mean bar exists). Never above the local 5-tap hull, so
-    // the peak never rises.
-    expect(relief).toContain('float m0 = dabMask(vUv);')
-    expect(relief).toContain('((m0 + dabMask(vUv - vec2(uTexel.x * uTap, 0.0))) * 0.5) * (L - c)')
-    expect(relief).toContain('((m0 + dabMask(vUv + vec2(uTexel.x * uTap, 0.0))) * 0.5) * (R - c)')
-    expect(relief).toContain('((m0 + dabMask(vUv - vec2(0.0, uTexel.y * uTap))) * 0.5) * (D - c)')
-    expect(relief).toContain('((m0 + dabMask(vUv + vec2(0.0, uTexel.y * uTap))) * 0.5) * (U - c)')
-    expect(relief).toContain('o0 = vec4(c + uRate * gate * flow / 5.0, 0.0, 0.0, 0.0);')
-    // No cull beyond the soft mask, and one output.
-    expect(relief).not.toContain('discard')
-    expect(relief).not.toContain('layout(location=1)')
-  })
-
-  it('declares the three calibration constants once, each with its band', () => {
-    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_KERNEL = 3;/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_RATE = 0\.3;/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/const RELIEF_SMOOTH_DEADBAND = 1e-4;/g) ?? []).toHaveLength(1)
-    const block = sliceBetween(
-      ENGINE_SOURCE,
-      'const RELIEF_ERODE_NEGATIVE = 20;',
-      'const BRISTLE_BODY_ALPHA_FLOOR = 0.5;',
-    )
-    expect(block).toContain('const RELIEF_SMOOTH_KERNEL = 3;')
-    expect(block).toContain('const RELIEF_SMOOTH_RATE = 0.3;')
-    expect(block).toContain('const RELIEF_SMOOTH_DEADBAND = 1e-4;')
-    expect(block).toContain('band 1-4')
-    expect(block).toContain('band 0.04-0.30')
-    expect(block).toContain('band 1e-4-2e-3')
-  })
-
-  it('registers reliefSmooth outside the pinned twenty-three-program literal', () => {
-    expect(ENGINE_SOURCE).toContain('this.programs.reliefSmooth = this.g.program(S.reliefSmoothFS);')
-    const literal = sliceBetween(ENGINE_SOURCE, 'this.programs = {', '};')
-    expect(literal).not.toContain('reliefSmooth')
-    // The literal keeps the shipped pair that closes it.
-    expect(literal).toContain('coverMask: this.g.program(S.coverMaskFS),')
-  })
-
-  it('declares one lazy document-sized scratch, reused only at the same dimensions', () => {
-    expect(ENGINE_SOURCE.match(/private reliefScratch: Target \| null = null;/g) ?? []).toHaveLength(1)
-    const ensure = sliceBetween(ENGINE_SOURCE, 'private ensureReliefScratch(', 'private reliefSmoothDab(')
-    expect(
-      ensure.match(/this\.reliefScratch = g\.target\(this\.dw, this\.dh, \[HALF_FLOAT_R\], gl\.LINEAR\)/g) ?? [],
-    ).toHaveLength(1)
-    // Reuse only at the same dimensions; a non-null stale target is freed first.
-    expect(ensure).toContain('this.reliefScratch !== null')
-    expect(ensure).toContain('this.reliefScratch.w === this.dw')
-    expect(ensure).toContain('this.reliefScratch.h === this.dh')
-    expect(ensure).toContain('this.g.disposeTarget(this.reliefScratch)')
-    // The thickness-allocation pin stays at exactly one match: the scratch name
-    // never matches this pattern.
-    expect(ENGINE_SOURCE.match(/this\.relief\s*=/g) ?? []).toHaveLength(1)
-    // Document-sized, but never a docTargets() entry: no sheet wipe or resize
-    // copy may reach it; its disposal is the explicit full-clear path only.
-    const docTargets = sliceBetween(ENGINE_SOURCE, 'private docTargets(): Target[] {', 'private createDocument(')
-    expect(docTargets).not.toContain('reliefScratch')
-  })
-
-  it('nulls the scratch beside forgetLayer() in createDocument and restore, before disposeTargets frees every target', () => {
-    const slices = [
-      sliceBetween(ENGINE_SOURCE, 'private createDocument(', 'private resetPaintState('),
-      sliceBetween(ENGINE_SOURCE, 'restore(s: DocumentSnapshot)', 'get zoom()'),
-    ]
-    for (const body of slices) {
-      expect(body.match(/this\.reliefScratch = null;/g) ?? []).toHaveLength(1)
-      const nullAt = body.indexOf('this.reliefScratch = null;')
-      const forgetAt = body.indexOf('this.forgetLayer();')
-      const disposeAt = body.indexOf('this.g.disposeTargets();')
-      expect(forgetAt, 'forgetLayer() missing').toBeGreaterThanOrEqual(0)
-      expect(disposeAt, 'disposeTargets() missing').toBeGreaterThanOrEqual(0)
-      expect(forgetAt).toBeLessThan(disposeAt)
-      expect(nullAt).toBeLessThan(disposeAt)
-      // Bare and unconditional, immediately after forgetLayer(): a SAME-SIZE
-      // restore never changes dw/dh, so ensureReliefScratch's dimension check
-      // cannot fire there — only this null can stop the next smoothing dab from
-      // blitting into a framebuffer disposeTargets() just deleted.
-      expect(body).toContain('this.forgetLayer();\n    this.reliefScratch = null;\n    this.g.disposeTargets();')
-    }
-  })
-
-  it('smooths one dab: a grown read rect blitted to the scratch, one wake-free touch', () => {
-    expect(ENGINE_SOURCE.match(/private reliefSmoothDab\(/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/private ensureReliefScratch\(/g) ?? []).toHaveLength(1)
-    const pass = sliceBetween(ENGINE_SOURCE, 'private reliefSmoothDab(', 'private brushInk(')
-    // The write rect is the dab's own footprint, never a wider stamp extent.
-    expect(pass).toContain('this.stampRect(x, y, r, this.dw, this.dh, 1.0)')
-    // The read rect grows by the kernel radius + 1 texels a side.
-    expect(pass).toContain('Math.ceil(RELIEF_SMOOTH_KERNEL) + 1')
-    expect(pass).toContain('g.blit(this.relief.views[0]')
-    expect(pass).toContain('scratch.views[0]')
-    // The program reads the scratch and only the shipped constants.
-    expect(pass).toContain('const p = this.programs.reliefSmooth;')
-    for (const uniform of ['uRelief', 'uTexel', 'uPoint', 'uAspect', 'uRadius', 'uRate', 'uTap', 'uDeadband']) {
-      expect(pass, `missing uniform ${uniform}`).toContain(`.${uniform}`)
-    }
-    expect(pass).toContain('gl.disable(gl.BLEND);')
-    expect(pass).toContain('g.draw(this.relief, writeRect);')
-    // Undo rides the dab's own wake-free touch (pool 0 snapshots this.relief;
-    // wake=false never wakes the fluid sim).
-    expect(pass).toContain('this.touch(grown, false);')
-    // Relief only: no pigment, water, coverage, last-touch or protection site.
-    for (const token of [
-      'this.ink', 'this.fixed', 'this.wet', 'this.cover', 'this.lastTouch', 'protectHistory', 'bristleSnapshot(',
-    ]) {
-      expect(pass, `the pass must not reach ${token}`).not.toContain(token)
-    }
-  })
-
-  it('routes a smoothing stroke into the diffusion branch before any brush work', () => {
+// The artist's need (D-12..D-15): Cmd + drag is a carving tool — the stroke
+// DRAWS THE RELIEF DOWN while leaving pigment untouched. Erosion is the
+// REVERSED DAB: the negative deposit through reliefFS (drawRelief(-digAmount)
+// under FUNC_ADD / ONE / ONE, so the field becomes c' = c − digAmount·f)
+// followed by a gl.MAX clamp at c = 0 (drawRelief(0) over the identical
+// footprint: dst' = max(c', 0)). One law, no new shader, program or uniform:
+// the deposit's own footprint, tooth gate and uniform-set lockstep apply
+// as-is. The 261128-pfd smoothing law is gone end-to-end.
+describe('Cmd-held relief erosion (PROJ-16)', () => {
+  it('routes a Cmd-held stroke into the dig branch as the first statement of case brush', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    expect(brush.match(/this\.reliefSmoothDab\(/g) ?? []).toHaveLength(1)
     const branchAt = brush.indexOf('if (s.smoothRelief) {')
-    const brushAt = brush.indexOf('const b = this.brush;')
-    const bristleAt = brush.indexOf('isBristleResponse(b)')
-    expect(branchAt, 'the smoothing branch is missing').toBeGreaterThanOrEqual(0)
+    expect(branchAt, 'the dig branch is missing').toBeGreaterThanOrEqual(0)
     // FIRST statement of the case: before the brush read and before any bristle
-    // seeding, so a smoothing stroke reads no brush state and seeds no set.
-    expect(branchAt).toBeLessThan(brushAt)
-    expect(branchAt).toBeLessThan(bristleAt)
+    // seeding, so a dig stroke reads no brush state beyond the active brush and
+    // seeds no bristle set.
+    expect(branchAt).toBeLessThan(brush.indexOf('const b = this.brush;'))
+    expect(branchAt).toBeLessThan(brush.indexOf('isBristleResponse(b)'))
     expect(brush.slice(0, branchAt), 'the branch must be the case first statement').not.toContain('const ')
-    // From the branch to its break: only the diffusion pass runs.
+    // From the branch to its break: only the dig dab runs.
     const breakAt = brush.indexOf('break;', branchAt)
     expect(breakAt).toBeGreaterThan(branchAt)
     const branch = brush.slice(branchAt, breakAt)
-    expect(branch).toContain('this.eachDab(')
-    expect(branch).toContain('this.reliefSmoothDab(')
+    // The reversed dab — the normal chain's own arithmetic with solidDig.
+    expect(branch).toContain('const b = this.brush;')
+    expect(branch).toContain('const solidDig = SOLID_RESPONSE_IDS.has(b.id);')
+    expect(branch).not.toContain('solidFilm')
+    expect(branch).toContain('const reservoir = 0.25 + 0.75 * Math.exp(-s.travelled / ((1.5 + 3 * P.water) * b.capacity));')
+    expect(branch).toContain('const dryness = clamp(b.grain + (1 - b.grain) * clamp((0.5 - reservoir) * 2.5, 0, 1) * 0.6, 0, 1);')
+    expect(branch).toContain('const grainThr = 0.74 - 0.45 * pr - 0.05 * P.water;')
+    expect(branch).toContain('const conc = 0.15 * Math.exp(P.load * 2.8) * reservoir * (solidDig ? 1 : 0.4 + 0.6 * pr) * b.load;')
+    expect(branch).toContain('const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);')
+    expect(branch).toContain('let amount = conc * Math.min(b.spacing, 1) / 1.8 * norm * dwell / this.samplingScale();')
+    expect(branch).toContain('if (amountScale !== 1) amount *= amountScale;')
+    expect(branch).toContain('const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);')
+    expect(branch).toContain('const reliefAmount = solidDig')
+    expect(branch).toContain('? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN')
+    expect(branch).toContain(': P.emboss * amount * RELIEF_GAIN * embossPress;')
+    // digAmount = Math.abs(reliefAmount), never capped: the subtraction law
+    // clamps at c = 0 by construction and Emboss 0 yields digAmount 0.
+    expect(branch).toContain('const digAmount = Math.abs(reliefAmount);')
+    expect(branch).not.toContain('Math.min(1, Math.abs(reliefAmount))')
+    // Emboss 0 / amount 0 stays neutral: no eachDab call, no rng, no touch, no draw.
+    expect(branch).toContain(
+      'if (digAmount > 0) this.eachDab(s, x, y, r, (dx, dy, dr, angle) => this.reliefDig(dx, dy, dr, angle, digAmount, dryness, grainThr));',
+    )
+    expect(branch.match(/this\.eachDab\(/g) ?? []).toHaveLength(1)
+    expect(branch.match(/this\.reliefDig\(/g) ?? []).toHaveLength(1)
+    // The dig paints nothing, lays no coverage and never wakes the sim.
     for (const token of [
-      'brushInk', 'coverageDeposit', 'bristleInk', 'coverPass', 'brushWet', 'bristleTouch',
-      'carrierPass', 'bristleTravel', 'beginBristles', 'splatVelocity', 'reliefAmount',
+      'brushInk', 'coverageDeposit', 'coverPass', 'brushWet', 'bristleReliefPass',
+      'bristleTravel', 'carrierPass', 'beginBristles', 'splatVelocity', 'this.rng(', 'Math.random',
     ]) {
-      expect(branch, `a smoothing dab must not reach ${token}`).not.toContain(token)
+      expect(branch, `a dig dab must not reach ${token}`).not.toContain(token)
     }
   })
 
-  it('draws no entropy of its own', () => {
-    const pass = sliceBetween(ENGINE_SOURCE, 'private ensureReliefScratch(', 'private brushInk(')
-    expect(pass).not.toContain('this.rng(')
-    expect(pass).not.toContain('Math.random')
+  it('draws the dig as the negative deposit through reliefFS then clamps at c >= 0 with gl.MAX', () => {
+    expect(ENGINE_SOURCE.match(/private reliefDig\(/g) ?? []).toHaveLength(1)
+    const dig = sliceBetween(ENGINE_SOURCE, 'private reliefDig(', 'private brushInk(')
+    // Undo protection first: pool 0 snapshots this.relief; wake=false keeps
+    // the fluid sim asleep.
+    expect(dig).toContain('this.touch(this.stampRect(x, y, r, this.dw, this.dh, 1.5), false);')
+    const ordered = [
+      'gl.enable(gl.BLEND);',
+      'gl.blendEquation(gl.FUNC_ADD);',
+      'gl.blendFunc(gl.ONE, gl.ONE);',
+      'this.drawRelief(-amount, x, y, r, angle, grain, grainThr);',
+      'gl.blendEquation(gl.MAX);',
+      'this.drawRelief(0, x, y, r, angle, grain, grainThr);',
+      'gl.blendEquation(gl.FUNC_ADD);',
+      'gl.disable(gl.BLEND);',
+    ]
+    let cursor = dig.indexOf('this.touch(')
+    expect(cursor, 'the wake-free touch is missing').toBeGreaterThanOrEqual(0)
+    for (const literal of ordered) {
+      const at = dig.indexOf(literal, cursor)
+      expect(at, `missing or out of order: ${literal}`).toBeGreaterThan(cursor)
+      cursor = at
+    }
+    // The two draws go through reliefFS with the same defaults: no ZERO /
+    // ONE_MINUS_SRC_COLOR proportional blend, no pigment, no sim wake.
+    for (const token of [
+      'ZERO', 'ONE_MINUS_SRC_COLOR', 'this.ink', 'this.cover', 'this.fixed', 'this.wet',
+      'this.lastTouch', 'this.rng(', 'Math.random', 'brushInk', 'coverageDeposit', 'coverPass',
+      'brushWet', 'bristleReliefPass', 'bristleTravel', 'carrierPass', 'beginBristles',
+      'splatVelocity', 'bristleSnapshot(', 'protectHistory', 'reliefErode',
+    ]) {
+      expect(dig, `reliefDig must not reach ${token}`).not.toContain(token)
+    }
+  })
+
+  it('deletes the 261128-pfd smoothing law end-to-end', () => {
+    for (const token of [
+      'RELIEF_SMOOTH_', 'reliefSmooth', 'reliefScratch', 'ensureReliefScratch', 'reliefSmoothDab',
+    ]) {
+      expect(ENGINE_SOURCE, `Engine.ts must not contain ${token}`).not.toContain(token)
+    }
+    expect(ENGINE_SOURCE).not.toContain('reliefSmoothFS')
+    expect(SHADERS_SOURCE).not.toContain('reliefSmoothFS')
+    expect(SHADERS_SOURCE).not.toContain('uDeadband')
+  })
+
+  it('reuses reliefFS untouched: the negative uAmount deposit keeps the tooth gate and uniform lockstep', () => {
+    const relief = shaderSource('reliefFS')
+    expect(relief).toContain('o0 = vec4(uAmount * f);')
+    expect(relief).toContain(PAPER_GATE)
+    expect(ENGINE_SOURCE).toContain('relief: this.g.program(S.reliefFS),')
   })
 
   it('latches smoothRelief at pointerdown and threads it through scriptBegin and onStrokeEnd', () => {
@@ -768,7 +709,7 @@ describe('Cmd-held relief smoothing (261128-pfd)', () => {
     expect(ENGINE_SOURCE).toContain('this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief);')
   })
 
-  it('never opens the edge layer for a smoothing stroke', () => {
+  it('never opens the edge layer for an erosion stroke', () => {
     // quick 261128-r9p: the gate is the OR of the two layer-opening params
     // (Edge blur alone opens the layer); smoothRelief still wins outright.
     // quick 261208-ize: a live motion stroke opens the layer as well.
