@@ -4,16 +4,16 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: executing
-stopped_at: Completed 67-03-PLAN.md
-last_updated: "2026-12-19T10:32:51.017Z"
+stopped_at: Completed 67-08-PLAN.md
+last_updated: "2026-12-19T10:38:46.255Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 28882b7a9823943349775175b8f5bf6a09e26208
+state_head: 80cdc1fd88c73ac973d764f5bde466e915d39ba2
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 36
-  completed_plans: 28
+  completed_plans: 29
 milestone_name: Image Projection (Reference Overlay) & Megascans Decals (PATCH)
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 ## Current Position
 
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
-Plan: 4 of 11
+Plan: 5 of 11
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 67 execution started
 
@@ -205,6 +205,7 @@ Last activity: 2026-12-19 — Phase 67 execution started
 | Phase 67 P01 | 7 min | 2 tasks | 7 files |
 | Phase 67 P02 | 6 min | 2 tasks | 7 files |
 | Phase 67 P03 | 5 min | 3 tasks | 8 files |
+| Phase 67 P08 | 2 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -738,6 +739,8 @@ Full log: PROJECT.md Key Decisions. Locked for v2.1.0:
 - [Phase 67]: reliefDepth is required (no default) on AquarellePhotoEvent, the JSON photo arm and the roto script photo marker; legacy AQTL v9/v8 binary buffers decode as reliefDepth 1 (v8 keeps blendMode normal).
 - [Phase 67]: AQTL bumped v9 -> v10 by appending the f64 reliefDepth after the u8 blend code; the read set adds 10 while v3..v9 stay readable; the one-photo layout is pinned at 116 bytes with blend 107 and reliefDepth 108.
 - [Phase 67]: The JSON photo arm requires reliefDepth with no default: missing, non-finite or out-of-range fails json-invalid, matching the required blendMode law.
+- [Phase 67]: AquarellePhotoPlacementInput.reliefDepth is required (no default in recordAquarellePhotoPlacement); record state forwards input.reliefDepth verbatim into createPhotoEvent and the payload RangeError door stays the single validator (67-08, D-01).
+- [Phase 67]: reliefDepth survives restore and key remap (restore keeps the event whole; remap spreads ...event); the ripple fixture sweep sets reliefDepth: 1 without loosening any assertion (67-08).
 
 ### Pending Todos
 
@@ -849,8 +852,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:32:50.286Z
-Stopped at: Completed 67-03-PLAN.md
+Last session: 2026-12-19T10:38:45.530Z
+Stopped at: Completed 67-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
