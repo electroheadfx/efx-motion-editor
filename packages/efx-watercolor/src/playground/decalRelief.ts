@@ -2,37 +2,150 @@
 //  decalRelief.ts — Phase 67 (PROJ-13, D-04, D-05, D-07, D-08,
 //  D-09, D-11, D-23, D-26): the decal relief deposit law.
 //
-//  STUB seam — implementation lands in the GREEN step.
+//  The CPU executable spec for 67-05's decalReliefFS shader (the
+//  GPU mirror interpolates the same DECAL_RELIEF_TOOTH_WEIGHT /
+//  DECAL_RELIEF_PAPER_HEIGHT_MID constants into GLSL — one source
+//  of truth for the calibration value).
+//
+//  The law (D-04):
+//    c = depth · mask · (H + 0.25 · (paperHeight − 0.5))
+//  where
+//    H    = Height byte / 255, LINEAR (the Height asset is a Linear
+//           colourspace asset — no sRGB transfer, D-11/D-23); the
+//           converted Height RGBA carries the 0.5-centred combined
+//           height in R (D-07 positive-offset encoding);
+//    mask = (alphaByte / 255) · clamp01(opacity) — the exact
+//           effective-alpha law composeStampPixels uses (D-05);
+//    paperHeight = the engine's own uPaper.g document sample (0..1,
+//           mid 0.5).
+//
+//  The deposit is ADDITIVE in the relief field (D-09, like a dab),
+//  clamped at 0 so a masked texel never digs below the paper (D-07
+//  positivity), and depth 0 is the exact neutral switch (D-26).
+//
+//  The shared thickness-gated paper-tooth factor (D-06) is NOT part
+//  of this module yet: 67-07 retrofits toothGate(aboveComposite(...))
+//  into both the brush and decal tooth terms.
 // ============================================================
 
-export const DECAL_RELIEF_TOOTH_WEIGHT = 0
-export const DECAL_RELIEF_PAPER_HEIGHT_MID = 0
+/** D-04 calibration start: the paper-tooth weight on the 0.5-offset paper height. */
+export const DECAL_RELIEF_TOOTH_WEIGHT = 0.25
 
-export function decalReliefHeight(_byte: number): number {
-  return 0
+/** The paper-height mid the tooth term is centred on (paperHeight − 0.5). */
+export const DECAL_RELIEF_PAPER_HEIGHT_MID = 0.5
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
 }
 
-export function decalReliefMask(_alphaByte: number, _opacity: number): number {
-  return 0
+/**
+ * Height byte -> linear 0..1 height (no sRGB transfer, D-11/D-23).
+ * Out-of-range bytes clamp to 0..1; non-finite input fails closed to 0.
+ */
+export function decalReliefHeight(byte: number): number {
+  if (!Number.isFinite(byte)) return 0
+  return Math.min(255, Math.max(0, byte)) / 255
 }
 
+/**
+ * The effective alpha mask `(alphaByte / 255) · clamp01(opacity)` — the exact
+ * law composeStampPixels uses (D-05 'same mask as the stamp'). Non-finite
+ * input fails closed to 0.
+ */
+export function decalReliefMask(alphaByte: number, opacity: number): number {
+  if (!Number.isFinite(alphaByte) || !Number.isFinite(opacity)) return 0
+  const alpha = Math.min(255, Math.max(0, alphaByte)) / 255
+  return alpha * clamp01(opacity)
+}
+
+/**
+ * The D-04 additive-tooth deposit:
+ *   max(0, depth · mask · (height + 0.25 · (paperHeight − 0.5)))
+ * Fails closed to 0 for any non-finite argument, depth <= 0 or mask <= 0.
+ */
 export function decalReliefDeposit(
-  _height: number,
-  _paperHeight: number,
-  _depth: number,
-  _mask: number,
+  height: number,
+  paperHeight: number,
+  depth: number,
+  mask: number,
 ): number {
-  return 0
+  if (
+    !Number.isFinite(height) ||
+    !Number.isFinite(paperHeight) ||
+    !Number.isFinite(depth) ||
+    !Number.isFinite(mask)
+  ) {
+    return 0
+  }
+  if (depth <= 0 || mask <= 0) return 0
+  return Math.max(
+    0,
+    depth *
+      mask *
+      (height + DECAL_RELIEF_TOOTH_WEIGHT * (paperHeight - DECAL_RELIEF_PAPER_HEIGHT_MID)),
+  )
 }
 
+/**
+ * The CPU numeric mirror of the GPU deposit over a document-resolution field.
+ *
+ * `field` is the additive relief field (canvas order, idx = y*width + x);
+ * `raster` is the canvas-order ImageData RGBA placement raster (R = Height
+ * byte, A = opacity mask); `paperHeight` is the document paper-height map.
+ *
+ * Guards: RangeError (before any indexing) on non-integer/non-positive
+ * width or height, or when field/raster/paperHeight lengths do not match.
+ * depth <= 0 (or non-finite) and opacity <= 0 (or non-finite) return 0
+ * WITHOUT touching the field (depth 0 = exact neutral, D-26).
+ *
+ * Returns the count of texels that received c > 0 (alpha-0 / clamped texels
+ * and zero deposits leave the field untouched).
+ */
 export function depositDecalReliefIntoField(
-  _field: Float32Array,
-  _raster: Uint8ClampedArray,
-  _paperHeight: Float32Array,
-  _width: number,
-  _height: number,
-  _depth: number,
-  _opacity: number,
+  field: Float32Array,
+  raster: Uint8ClampedArray,
+  paperHeight: Float32Array,
+  width: number,
+  height: number,
+  depth: number,
+  opacity: number,
 ): number {
-  return 0
+  if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+    throw new RangeError(
+      `depositDecalReliefIntoField: width and height must be positive integers (got ${width}x${height})`,
+    )
+  }
+  const texels = width * height
+  if (field.length !== texels) {
+    throw new RangeError(
+      `depositDecalReliefIntoField: field length ${field.length} must equal width*height (${texels})`,
+    )
+  }
+  if (raster.length !== texels * 4) {
+    throw new RangeError(
+      `depositDecalReliefIntoField: raster length ${raster.length} must equal width*height*4 (${texels * 4})`,
+    )
+  }
+  if (paperHeight.length !== texels) {
+    throw new RangeError(
+      `depositDecalReliefIntoField: paperHeight length ${paperHeight.length} must equal width*height (${texels})`,
+    )
+  }
+  if (!Number.isFinite(depth) || depth <= 0 || !Number.isFinite(opacity) || opacity <= 0) {
+    return 0
+  }
+  let count = 0
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = y * width + x
+      const mask = decalReliefMask(raster[idx * 4 + 3], opacity)
+      if (mask === 0) continue
+      const c = decalReliefDeposit(decalReliefHeight(raster[idx * 4]), paperHeight[idx], depth, mask)
+      if (c > 0) {
+        field[idx] += c
+        count += 1
+      }
+    }
+  }
+  return count
 }
