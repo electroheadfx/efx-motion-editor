@@ -13,6 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
+import { DECAL_RELIEF_PAPER_HEIGHT_MID, DECAL_RELIEF_TOOTH_WEIGHT } from './decalRelief';
 
 /** GLSL float literal for an interpolated constant: GLSL ES has no implicit
  *  int -> float conversion, so a whole number must carry its `.0`. */
@@ -130,6 +131,24 @@ void main(){
   float h = texture(uPaper, vUv).g;
   f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08, h), uGrain);
   o0 = vec4(uAmount * f);
+}`;
+
+// Phase 67 (PROJ-13, D-04, D-05, D-07, D-09): the decal relief deposit — the GPU
+// mirror of decalReliefDeposit in decalRelief.ts. The document-uv placement
+// raster is RGBA8 canvas-order: R = the Height byte (linear, no sRGB), A = the
+// opacity mask; the paper tooth is sampled from the engine's own paper texture
+// at the same document uv and the deposit clamps at 0.
+export const decalReliefFS = `${HEADER}
+layout(location=0) out vec4 o0;
+uniform sampler2D uHeight, uPaper;
+uniform float uDepth, uOpacity;
+const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
+const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
+void main(){
+  vec4 t = texture(uHeight, vUv);
+  float mask = t.a * uOpacity;
+  float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));
+  o0 = vec4(c);
 }`;
 
 // Water flow: self-advect, damp, and confine to wet paper.

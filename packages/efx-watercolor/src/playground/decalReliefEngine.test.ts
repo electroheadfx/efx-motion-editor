@@ -63,8 +63,16 @@ describe('decalReliefFS (Phase 67 / PROJ-13)', () => {
     expect(source).toContain('layout(location=0) out vec4 o0;')
     expect(source).toContain('uniform sampler2D uHeight, uPaper;')
     expect(source).toContain('uniform float uDepth, uOpacity;')
-    expect(source).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = 0.25;')
-    expect(source).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = 0.5;')
+    // The raw template interpolates the 67-04 constants via glslFloat (one
+    // source of truth); the rendered export carries the numeric literals.
+    expect(source).toContain(
+      'const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};',
+    )
+    expect(source).toContain(
+      'const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};',
+    )
+    expect(decalReliefFS).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = 0.25;')
+    expect(decalReliefFS).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = 0.5;')
     expect(source).toContain('vec4 t = texture(uHeight, vUv);')
     expect(source).toContain('float mask = t.a * uOpacity;')
     expect(source).toContain(

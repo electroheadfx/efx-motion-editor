@@ -1152,6 +1152,9 @@ export class WatercolorEngine {
     // drawDisplay only while a stroke's layer is open; every export binds the
     // shipped `display` program.
     this.programs.displayLayer = this.g.program(S.displayLayerFS);
+    // Phase 67 (PROJ-13): the decal relief deposit, same rule — outside the
+    // pinned literal (the literal count stays twenty-three).
+    this.programs.decalRelief = this.g.program(S.decalReliefFS);
     this.fitCanvas();
     this.createDocument(size ?? this.screenSize);
     this.attachInput();
@@ -2840,6 +2843,44 @@ export class WatercolorEngine {
       for (let x = 0; x < w; x++) out[y * w + x] = px[src + x * 4 + 1] / 255;
     }
     return out;
+  }
+
+  /**
+   * Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, D-26): additive decal relief
+   * deposit — the GPU mirror of 67-04's decalReliefDeposit. `raster` is one
+   * placement's document-resolution RGBA placement raster in CANVAS ORDER (top
+   * row first, the exportCanvas / paperHeight law): R = the Height byte
+   * (linear, no sRGB), A = the opacity mask. GL texture row 0 is the canvas
+   * bottom, so the raster is row-flipped into a fresh copy before upload. The
+   * deposit draws ONE/ONE into this.relief only (no touch, no pigment, no
+   * water). depth 0 (or non-finite / <= 0 depth or opacity) is the exact
+   * neutral — returns before any GL work — and a raster whose dimensions do
+   * not match the document is ignored.
+   */
+  depositDecalRelief(raster: Uint8ClampedArray, width: number, height: number, depth: number, opacity: number): void {
+    if (!Number.isFinite(depth) || depth <= 0) return;
+    if (!Number.isFinite(opacity) || opacity <= 0) return;
+    if (width !== this.dw || height !== this.dh || raster.length !== width * height * 4) return;
+    const { gl, g } = this;
+    const row = width * 4;
+    const flipped = new Uint8Array(raster.length);
+    for (let y = 0; y < height; y += 1) {
+      const src = (height - 1 - y) * row;
+      flipped.set(raster.subarray(src, src + row), y * row);
+    }
+    const tex = g.texture(width, height, RGBA8, flipped, gl.LINEAR);
+    const p = this.programs.decalRelief;
+    p.bind();
+    gl.uniform1i(p.u.uHeight, g.bindTex(0, tex));
+    gl.uniform1i(p.u.uPaper, g.bindTex(1, this.paper.tex[0]));
+    gl.uniform1f(p.u.uDepth, depth);
+    gl.uniform1f(p.u.uOpacity, Math.min(1, Math.max(0, opacity)));
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    g.draw(this.relief);
+    gl.disable(gl.BLEND);
+    gl.deleteTexture(tex);
   }
 
   /** Generate a paper into `t`: `offset` places it on the sheet (texels), `scale` is paper units per texel. */
