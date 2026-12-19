@@ -4,11 +4,11 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Projection Commit Integrity
 status: planning
-stopped_at: Completed quick task 261218-vgz — Studio Photo Reference modal overhaul; automated-ready, UAT pending 2026-12-18
-last_updated: "2026-12-18T22:42:15.609Z"
-last_activity: 2026-12-18
-last_activity_desc: "Completed quick task 261218-vgz — Studio Photo Reference modal overhaul (automated-ready, UAT pending): accordion card (Colour reference / Geometry numeric Width-Height-Rotation / Compositing + Opacity); Toggle Lock + Toggle Visible semantics (source choose → ON, paint success → OFF + dialog close); oversized reference auto-fits to canvas (sign-preserving, handles can enlarge again); paint-time blend mode end-to-end (PhotoReferenceTrack.blendMode, AQTL v9, schema, record state, bake blend law, live ghost preview); compact neutral Paint button with orange hover on the Replace-source row before Remove; selected colour-reference = bold orange text. Previous: quick 261218-qrc UAT APPROVED; quick 261218-vgz VERIFICATION human_needed (8 UAT items)"
-state_head: 6d92447d3bb2f8766891593926d2fe218f6c89f6
+stopped_at: Completed quick task 261218-vgz — Studio Photo Reference modal overhaul; UAT APPROVED (artist) 2026-12-19
+last_updated: "2026-12-19T07:50:00.000Z"
+last_activity: 2026-12-19
+last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-19 (quick 261218-vgz): Photo Reference modal overhaul — accordion card (Colour reference / Geometry numeric Width-Height-Rotation / Compositing + Opacity), real Paint/Geometry + Visibility switches (both off on close, Visibility auto-on when opening with a source), live geometry steppers with proportional scale + reset, paint-time blend mode, oversized-reference auto-fit, first-open seat at canvas top-right with padding, Studio launch hides an active reference until the modal opens; Document sound modal seats canvas left-top with padding + session position memory, Sound button moved to the canvas action stack under Photo Reference; Auto-color Photo source gated by the key's photo script; Import sound CTA bottom-right. Previous: quick 261218-qrc UAT APPROVED"
+state_head: 5407c565664db54b6bdb06f55eb9e312368a6ccd
 progress:
   total_phases: 4
   completed_phases: 2
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 — Projection Commit Integrity
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-18 - Completed quick task 261218-vgz: Studio Photo Reference modal overhaul — accordion card (Colour reference / Geometry / Compositing + Opacity), Toggle Lock/Visible semantics, auto-fit, paint blend mode; automated-ready, UAT pending
+Last activity: 2026-12-19 - Quick task 261218-vgz: Studio Photo Reference modal overhaul — UAT APPROVED (artist) 2026-12-19
 
 
 ## Performance Metrics
@@ -817,7 +817,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261217-s2u | photo placement as a script event — Reference Paint records a photo placement event that survives re-render; UAT APPROVED (artist) 2026-12-18 | 2026-12-17 | 97f5253b7 | [261217-s2u-photo-placement-as-a-script-event](./quick/261217-s2u-photo-placement-as-a-script-event/) |
 | 261218-qrc | Studio UI arrangement — manual colour pick deactivates Auto-color; Photo reference to canvas stack; stack to right-middle; Auto-color mini dropdown before Dry; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 7d9f3cebc | [261218-qrc-ui-arrangement-in-studio-1-in-studio-pai](./quick/261218-qrc-ui-arrangement-in-studio-1-in-studio-pai/) |
 | 5 | studio paint: Photo reference camera icon toggles its dialog (orange while open, click again closes); dialog remembers its dragged position and first-opens right-inside-canvas; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 8240fe915 | — |
-| 261218-vgz | Studio Photo Reference modal overhaul — accordion card (Colour reference / Geometry / Compositing+Opacity), Toggle Lock/Visible semantics, auto-fit, paint blend mode; automated-ready, UAT pending | 2026-12-18 | 6d92447d3 | [261218-vgz-studio-reference-image-enhancement-modal](./quick/261218-vgz-studio-reference-image-enhancement-modal/) |
+| 261218-vgz | Studio Photo Reference modal overhaul — accordion card (Colour reference / Geometry / Compositing+Opacity), Paint/Geometry + Visibility switches, live geometry steppers + proportional scale + reset, auto-fit, paint blend mode, seats + padding, sound modal seat + Sound button in canvas stack, Auto-color photo gating; UAT APPROVED (artist) 2026-12-19 | 2026-12-18 | 6d92447d3 | [261218-vgz-studio-reference-image-enhancement-modal](./quick/261218-vgz-studio-reference-image-enhancement-modal/) |
 
 ## Roadmap Evolution
 
