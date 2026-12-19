@@ -1783,7 +1783,13 @@ describe('Physics Paint Photo row reference picker swap (50-03, S2/D-01/D-02/D-0
     expect(studio).toContain('hasReference: (multiTrackRowBundle.photoReference?.sourceFrameRefs.length ?? 0) > 0,');
     expect(studio).not.toContain('photoReference: multiTrackRowBundle.photoReference,');
     expect(studio).toContain('open: referenceDialogOpen.value,');
-    expect(studio).toContain('onOpenReference: () => { referenceDialogOpen.value = !referenceDialogOpen.value; },');
+    expect(studio).toContain(`onOpenReference: () => {
+        if (referenceDialogOpen.value) {
+          closeReferenceDialog();
+          return;
+        }
+        referenceDialogOpen.value = true;
+      },`);
     expect(studio).toContain('onImportSource: () => referencePicker.openPicker(),');
     expect(studio).toContain('clearReference: (layerId: string) => {');
     expect(studio).toContain('const result = clearPhotoReference(layerId);');
@@ -2538,6 +2544,23 @@ describe('Physics Paint photo reference dialog mount + Escape re-lock (50-UAT/50
     expect(rightPanel).not.toContain('photoReferenceSection');
   });
 
+  it('auto-hides the reference when the dialog closes in Paint mode (quick 261218-vgz UAT round 3)', () => {
+    // Closing via X, Escape or the camera-icon toggle routes through
+    // closeReferenceDialog: in Paint mode (geometry locked) it also flips the
+    // Visible switch off; Geometry mode keeps the reference visible so its
+    // canvas handles keep working.
+    expect(studio).toContain(`const closeReferenceDialog = () => {
+    referenceDialogOpen.value = false;
+    const launch = launchContextRef.current;
+    if (launch === null) return;
+    const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
+    if (track !== null && track.transformLocked) {
+      setPhotoReferenceVisible(launch.layerId, false);
+    }
+  };`);
+    expect(studio).toContain('onClose: closeReferenceDialog,');
+  });
+
   it('wires the section ports to the store setters (display preferences)', () => {
     // The section ports route opacity → setPhotoReferenceOpacity, lock →
     // setPhotoReferenceTransformLocked (display preferences, no undo). The
@@ -2690,7 +2713,7 @@ describe('Physics Paint photo reference dialog structural lock (WR-03)', () => {
       open: referenceDialogOpen.value,
       layerId: launchContext?.layerId ?? null,
       ports: photoReferenceSectionPortsRef.current,
-      onClose: () => { referenceDialogOpen.value = false; },
+      onClose: closeReferenceDialog,
       onImportSource: () => referencePicker.openPicker(),
       onPaint: () => { void referencePaintImplRef.current(); },
       paintAvailability: referencePaintAvailability,

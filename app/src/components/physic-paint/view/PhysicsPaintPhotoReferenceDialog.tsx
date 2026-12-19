@@ -316,7 +316,7 @@ export function PhysicsPaintPhotoReferenceDialog({
               <span class="physics-paint-photo-reference-switch-track" aria-hidden="true">
                 <span class="physics-paint-photo-reference-switch-knob" />
               </span>
-              <span class="physics-paint-photo-reference-switch-label">Toggle visible</span>
+              <span class="physics-paint-photo-reference-switch-label">Visibility</span>
             </button>
           </div>
 

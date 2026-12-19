@@ -587,7 +587,7 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(textContent(sourceValue)).toContain('image(s)');
   });
 
-  it('renders the Toggle visible switch with aria-checked reflecting visibility (D-11)', () => {
+  it('renders the Visibility switch with aria-checked reflecting visibility (D-11)', () => {
     const harness = createHarness(makeTrack({ visibleInStudio: true }));
     const tree = renderDialog({ ports: harness.ports });
     const toggle = findByClass(tree, 'physics-paint-photo-reference-visible-switch');
@@ -596,7 +596,7 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(toggle!.props['aria-checked']).toBe('true');
     expect(toggle!.props.title).toBe('Hide reference');
     expect(String(toggle!.props.class)).toContain('is-on');
-    expect(textContent(toggle)).toContain('Toggle visible');
+    expect(textContent(toggle)).toContain('Visibility');
   });
 
   it('shows aria-checked=false and the Show reference title when the reference is hidden', () => {

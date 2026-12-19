@@ -7660,7 +7660,7 @@ input[type="range"].physics-paint-photo-reference-slider-input {
 }
 
 /* Two-state toggle row — the mode switch (label inside the pill) and the
-   Toggle visible switch (label on the right). */
+   Visibility switch (label on the right). */
 .physics-paint-photo-reference-toggles {
   display: flex;
   align-items: center;
