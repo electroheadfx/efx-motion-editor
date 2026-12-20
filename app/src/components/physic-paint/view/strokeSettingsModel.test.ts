@@ -31,8 +31,8 @@ import {
 } from '@efxlab/efx-watercolor/payload';
 import {
   ALL_COLOR_FILTER_LABEL,
+  ALL_STROKES_FILTER_LABEL,
   ALL_TIP_FILTER_LABEL,
-  ALL_TOOL_FILTER_LABEL,
   ANCHOR_COLOR_EMPTY_READING,
   ANCHOR_CORNER_EMPTY_READING,
   ANCHOR_CORNER_OPTIONS,
@@ -44,9 +44,11 @@ import {
   AQUARELLE_ANCHOR_WIDTH_STEP,
   BRUSH_SETTINGS_FIELDS,
   EMBOSS_FILTER_LABEL,
+  PAINT_FILTER_LABEL,
   PATH_EDIT_LABEL,
   PATH_EDIT_MULTI_DISABLED_REASON,
   PATH_EDIT_SINGLE_DISABLED_REASON,
+  PHOTO_FILTER_LABEL,
   resolveAnchorWidthTarget,
   resolvePathEditGate,
   resolveStrokeColorFilter,
@@ -87,6 +89,7 @@ import {
   strokeToolFilterLabel,
   strokeToolImpliedTypeFilter,
   strokeToolLabel,
+  type PhotoObjectRow,
   type ScriptStrokeAppearance,
   type StrokeSettingsDialogBundle,
   type StrokeSettingsField,
@@ -2149,7 +2152,8 @@ describe('261031-euf finer filter model', () => {
 
   it('lists only the present tools in the canonical brush/watercolor/water/pen/lift order', () => {
     expect(listStrokeToolOptions([])).toEqual([]);
-    expect(listStrokeToolOptions(MIXED_ROWS)).toEqual(['brush', 'lift']);
+    // quick 261220-egc: the leading 'paint' entry precedes the canonical categories.
+    expect(listStrokeToolOptions(MIXED_ROWS)).toEqual(['paint', 'brush', 'lift']);
     // quick 261121-mtu: watercolor slots between brush and water (tool-row order).
     expect(listStrokeToolOptions([
       listStroke(1, 'lift', 'round'),
@@ -2158,7 +2162,7 @@ describe('261031-euf finer filter model', () => {
       listStroke(4, 'brush', 'wc/round-medium'),
       listStroke(5, 'water', 'water-mop'),
       listStroke(6, 'watercolor', 'round'),
-    ])).toEqual(['brush', 'watercolor', 'water', 'pen', 'lift']);
+    ])).toEqual(['paint', 'brush', 'watercolor', 'water', 'pen', 'lift']);
   });
 
   it('dedupes tips in first-appearance order with their resolved names', () => {
@@ -2413,7 +2417,7 @@ describe('62-UAT vector row naming and filter categories', () => {
 
   it('offers only the present categories, tools first then the vector forms', () => {
     expect(listStrokeToolOptions([LIFT, CONVERTED_BRUSH, DRAWN, PAINTED, CONVERTED_WATER]))
-      .toEqual(['brush', 'lift', 'vector', 'brush-vector', 'water-vector']);
+      .toEqual(['paint', 'brush', 'lift', 'vector', 'brush-vector', 'water-vector']);
     expect(listStrokeToolOptions([])).toEqual([]);
   });
 
@@ -2512,9 +2516,9 @@ describe('quick 261130-k7o the Studio family vocabulary and the Emboss family', 
   });
 
   it('orders Emboss after Eraser and before the vector categories', () => {
-    expect(listStrokeToolOptions([PAINTED, RELIEF, LIFT])).toEqual(['brush', 'lift', 'emboss']);
-    expect(listStrokeToolOptions([DRAWN, RELIEF, PAINTED])).toEqual(['brush', 'emboss', 'vector']);
-    expect(listStrokeToolOptions([RELIEF])).toEqual(['emboss']);
+    expect(listStrokeToolOptions([PAINTED, RELIEF, LIFT])).toEqual(['paint', 'brush', 'lift', 'emboss']);
+    expect(listStrokeToolOptions([DRAWN, RELIEF, PAINTED])).toEqual(['paint', 'brush', 'emboss', 'vector']);
+    expect(listStrokeToolOptions([RELIEF])).toEqual(['paint', 'emboss']);
   });
 
   it('filters emboss rows apart from their ordinary Medium siblings', () => {
@@ -2611,7 +2615,7 @@ describe('quick 261201-r9i the watercolor-tip family', () => {
   it('offers Watercolor directly after Medium and filters the rows apart', () => {
     const WASH = tipRow(53, 'brush', 'round');
     const ACRYLIC = tipRow(54, 'brush', 'bristle-round');
-    expect(listStrokeToolOptions([WASH, ACRYLIC])).toEqual(['brush', 'watercolor']);
+    expect(listStrokeToolOptions([WASH, ACRYLIC])).toEqual(['paint', 'brush', 'watercolor']);
     const ids = (out: readonly SelectableScriptStroke[]) => out.map((row) => row.mutationId);
     const rows = [WASH, ACRYLIC];
     expect(ids(filterStrokeListRows(rows, { tool: 'watercolor', tip: 'all', color: 'all' })))
@@ -2857,21 +2861,26 @@ describe('261031-euf empty-selection stroke list dialog', () => {
       };
     }
 
-    // 261112-lq4: under the top-bar lift filter the sheet offers 'All tools'
-    // + Eraser only — 'All tools' reproduces the deleted Eraser row.
+    // 261112-lq4: under the top-bar lift filter the sheet offers 'All strokes'
+    // + Eraser only — 'All strokes' reproduces the deleted Eraser row.
+    // quick 261220-egc: the seam-less dropdown displays the scope truthfully.
     setAquarelleStrokeTypeFilter('lift');
     expect(toolSelectOptions()).toEqual({
       values: ['all', 'lift'],
-      labels: [ALL_TOOL_FILTER_LABEL, 'Eraser'],
+      labels: [ALL_STROKES_FILTER_LABEL, 'Eraser'],
     });
 
-    // Under the default 'paint' filter it offers 'All tools' + Brush, which
-    // reproduces the deleted Paint row exactly, and the lift row is gone.
+    // Under the default 'paint' filter it offers 'All strokes' + Paint +
+    // Medium — Paint reproduces the deleted Paint row exactly — and the lift
+    // row is gone; the select displays the active scope's 'Paint' entry.
     setAquarelleStrokeTypeFilter('paint');
     expect(toolSelectOptions()).toEqual({
-      values: ['all', 'brush'],
-      labels: [ALL_TOOL_FILTER_LABEL, 'Medium'],
+      values: ['all', 'paint', 'brush'],
+      labels: [ALL_STROKES_FILTER_LABEL, 'Paint', 'Medium'],
     });
+    expect(
+      findByTestId(renderDialog(bundle), 'stroke-settings-tool-filter')!.props.value,
+    ).toBe('paint');
     expect(
       findByTestId(renderDialog(bundle), 'stroke-settings-stroke-8'),
     ).toBeUndefined();
@@ -2892,9 +2901,15 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     expect(toolSelect.props.value).toBe('all');
     const toolOptions = childrenOf(toolSelect)
       .filter((node) => (node as AnyVNode).type === 'option') as AnyVNode[];
-    expect(toolOptions.map((option) => option.props.value)).toEqual(['all', 'brush', 'lift']);
+    expect(toolOptions.map((option) => option.props.value)).toEqual([
+      'all',
+      'paint',
+      'brush',
+      'lift',
+    ]);
     expect(toolOptions.map((option) => option.props.children)).toEqual([
-      ALL_TOOL_FILTER_LABEL,
+      ALL_STROKES_FILTER_LABEL,
+      'Paint',
       'Medium',
       'Eraser',
     ]);
@@ -3458,14 +3473,18 @@ describe('261031-euf empty-selection stroke list dialog', () => {
       const tree = renderDialog(bundle);
       expect(toolOptionNodes(tree).map((option) => option.props.value)).toEqual([
         'all',
+        'paint',
         'brush',
         'lift',
       ]);
       expect(toolOptionNodes(tree).map((option) => option.props.children)).toEqual([
-        ALL_TOOL_FILTER_LABEL,
+        ALL_STROKES_FILTER_LABEL,
+        'Paint',
         'Medium',
         'Eraser',
       ]);
+      // quick 261220-egc: the dropdown displays the default paint scope truthfully.
+      expect(toolSelect(tree).props.value).toBe('paint');
       // The ROWS still follow the current scope: the eraser row stays hidden
       // until its scope is applied.
       expect(rowTestIds(tree)).toEqual([
@@ -3557,6 +3576,270 @@ describe('261031-euf empty-selection stroke list dialog', () => {
         'stroke-settings-stroke-8',
       ]);
     });
+  });
+});
+
+// ============================================================
+//  quick 261220-egc — Photo / Paint / All strokes filters.
+//
+//  The List tab's Tool filter gains 'All strokes' (the relabelled
+//  'all' option, listing every stroke: paint + erasers), 'Photo'
+//  (offered ONLY when the frame has photo placements; display-only,
+//  routes no scope write) and scope-truthful 'Paint' / 'Eraser'
+//  display: a stored fine filter the rows do not offer resolves
+//  read-only to the active type scope (default paint -> 'paint',
+//  lift -> 'lift', scope all -> 'all').
+// ============================================================
+
+describe('quick 261220-egc — Photo / Paint / All strokes filters', () => {
+  function frameStroke(
+    mutationId: number,
+    overrides: Partial<SelectableScriptStroke>,
+  ): SelectableScriptStroke {
+    return {
+      ...selectableStroke(mutationId, { x: 0, y: 0, width: 100, height: 100 }),
+      ...overrides,
+    };
+  }
+
+  /** A mixed frame: two paints and one lift, distinct positions and tips. */
+  const FRAME_STROKES: readonly SelectableScriptStroke[] = Object.freeze([
+    frameStroke(7, {
+      serial: 1,
+      stackPosition: 2,
+      stackTotal: 3,
+      color: '#aa0000',
+      brushId: 'wc/round-medium',
+    }),
+    frameStroke(9, {
+      serial: 2,
+      stackPosition: 1,
+      stackTotal: 3,
+      color: '#00bb00',
+      brushId: 'wc/flat-wash',
+      customResponse: true,
+    }),
+    frameStroke(8, {
+      serial: 3,
+      stackPosition: 3,
+      stackTotal: 3,
+      color: '#0000cc',
+      kind: 'lift',
+      tool: 'lift',
+      brushId: 'round',
+    }),
+  ]);
+
+  function listBundle(overrides: Partial<StrokeSettingsDialogBundle> = {}) {
+    return createBundle({
+      module: 'watercolor',
+      brushMoveActive: false,
+      keepOpenOnEmpty: true,
+      listStrokes: () => [...FRAME_STROKES],
+      readAppearance: (ids) => ids.map((id) => appearance(id, { size: 12 })),
+      ...overrides,
+    });
+  }
+
+  /** The Studio seam: the Tool select routes the ONE shared type scope. */
+  function routedBundle(overrides: Partial<StrokeSettingsDialogBundle> = {}) {
+    return listBundle({ setStrokeTypeFilter: setAquarelleStrokeTypeFilter, ...overrides });
+  }
+
+  function photoRow(photoId: number, overrides: Partial<PhotoObjectRow> = {}): PhotoObjectRow {
+    return {
+      photoId,
+      label: `Photo ${photoId}`,
+      designated: false,
+      opacityPercent: 50,
+      ...overrides,
+    };
+  }
+
+  function toolSelect(tree: unknown): AnyVNode {
+    return findByTestId(tree, 'stroke-settings-tool-filter')!;
+  }
+
+  function toolOptionNodes(tree: unknown): AnyVNode[] {
+    return childrenOf(toolSelect(tree))
+      .filter((node) => (node as AnyVNode).type === 'option') as AnyVNode[];
+  }
+
+  function rowTestIds(tree: unknown): unknown[] {
+    return strokeRows(tree).map((row) => row.props['data-testid']);
+  }
+
+  it('labels the three new filter constants in mixed case', () => {
+    expect(ALL_STROKES_FILTER_LABEL).toBe('All strokes');
+    expect(PAINT_FILTER_LABEL).toBe('Paint');
+    expect(PHOTO_FILTER_LABEL).toBe('Photo');
+  });
+
+  it('lists Photo (when placements exist), then Paint (when a paint-kind row exists), then the categories', () => {
+    expect(listStrokeToolOptions([])).toEqual([]);
+    expect(listStrokeToolOptions(FRAME_STROKES)).toEqual(['paint', 'brush', 'lift']);
+    expect(listStrokeToolOptions(FRAME_STROKES, { hasPhotos: true })).toEqual([
+      'photo',
+      'paint',
+      'brush',
+      'lift',
+    ]);
+    // A lift-only frame offers Photo + the lift category, never Paint.
+    expect(listStrokeToolOptions([FRAME_STROKES[2]!], { hasPhotos: true })).toEqual([
+      'photo',
+      'lift',
+    ]);
+  });
+
+  it('filters paint rows by kind and photo matches no stroke row', () => {
+    const ids = (rows: readonly SelectableScriptStroke[]) => rows.map((row) => row.mutationId);
+    expect(ids(filterStrokeListRows(FRAME_STROKES, { tool: 'paint', tip: 'all', color: 'all' })))
+      .toEqual([7, 9]);
+    expect(filterStrokeListRows(FRAME_STROKES, { tool: 'photo', tip: 'all', color: 'all' }))
+      .toEqual([]);
+    expect(ids(filterStrokeListRows(FRAME_STROKES, { tool: 'all', tip: 'all', color: 'all' })))
+      .toEqual([7, 9, 8]);
+  });
+
+  it('labels Paint, Photo and All strokes through strokeToolFilterLabel', () => {
+    expect(strokeToolFilterLabel('paint')).toBe('Paint');
+    expect(strokeToolFilterLabel('photo')).toBe('Photo');
+    expect(strokeToolFilterLabel('all')).toBe('All strokes');
+  });
+
+  it('maps Paint to the paint scope and Photo to no scope write', () => {
+    expect(strokeToolImpliedTypeFilter('paint')).toBe('paint');
+    expect(strokeToolImpliedTypeFilter('photo')).toBeNull();
+    expect(strokeToolImpliedTypeFilter('all')).toBe('all');
+    expect(strokeToolImpliedTypeFilter('lift')).toBe('lift');
+  });
+
+  it('the default paint entry displays Paint and lists the two paint strokes', () => {
+    const { bundle } = listBundle();
+    setAquarelleSelectMode(true);
+
+    const tree = renderDialog(bundle);
+    expect(toolSelect(tree).props.value).toBe('paint');
+    expect(toolOptionNodes(tree).map((option) => option.props.value)).toEqual([
+      'all',
+      'paint',
+      'brush',
+    ]);
+    expect(toolOptionNodes(tree).map((option) => option.props.children)).toEqual([
+      ALL_STROKES_FILTER_LABEL,
+      'Paint',
+      'Medium',
+    ]);
+    expect(rowTestIds(tree)).toEqual([
+      'stroke-settings-stroke-9',
+      'stroke-settings-stroke-7',
+    ]);
+  });
+
+  it('offers Photo only when the frame has photo placements', () => {
+    const withPhoto = listBundle({ listPhotoObjects: () => [photoRow(1)] });
+    setAquarelleSelectMode(true);
+    const withPhotoTree = renderDialog(withPhoto.bundle);
+    expect(toolOptionNodes(withPhotoTree).map((option) => option.props.value)).toEqual([
+      'all',
+      'photo',
+      'paint',
+      'brush',
+    ]);
+    expect(toolOptionNodes(withPhotoTree).map((option) => option.props.children)).toEqual([
+      ALL_STROKES_FILTER_LABEL,
+      'Photo',
+      'Paint',
+      'Medium',
+    ]);
+
+    const withoutPhoto = listBundle();
+    const withoutPhotoTree = renderDialog(withoutPhoto.bundle);
+    expect(toolOptionNodes(withoutPhotoTree).map((option) => option.props.value)).not.toContain(
+      'photo',
+    );
+  });
+
+  it('picking Photo keeps the photo row, hides the strokes and disables Select all without a scope write', () => {
+    const { bundle } = routedBundle({ listPhotoObjects: () => [photoRow(1)] });
+    setAquarelleSelectMode(true);
+    expect(aquarelleStrokeTypeFilter.value).toBe('paint');
+
+    (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+      currentTarget: { value: 'photo' },
+    });
+    expect(aquarelleStrokeToolFilter.value).toBe('photo');
+    // Photo is display-only: NO scope write crosses the seam.
+    expect(aquarelleStrokeTypeFilter.value).toBe('paint');
+
+    const tree = renderDialog(bundle);
+    expect(toolSelect(tree).props.value).toBe('photo');
+    expect(findByTestId(tree, 'stroke-settings-photo-row-1')).toBeDefined();
+    expect(strokeRows(tree)).toEqual([]);
+    expect(findByTestId(tree, 'stroke-settings-list-empty-frame')).toBeUndefined();
+    expect(findByTestId(tree, 'stroke-settings-list-empty-filter')).toBeUndefined();
+    expect(
+      findByTestId(tree, 'stroke-settings-select-all-filtered')!.props.disabled,
+    ).toBe(true);
+  });
+
+  it('picking All strokes through the routed seam flips the scope to all and lists every stroke', () => {
+    const { bundle } = routedBundle();
+    setAquarelleSelectMode(true);
+
+    (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+      currentTarget: { value: 'all' },
+    });
+    expect(aquarelleStrokeTypeFilter.value).toBe('all');
+    expect(aquarelleStrokeToolFilter.value).toBe('all');
+
+    const tree = renderDialog(bundle);
+    expect(toolSelect(tree).props.value).toBe('all');
+    expect(toolOptionNodes(tree).map((option) => option.props.value)).toEqual([
+      'all',
+      'paint',
+      'brush',
+      'lift',
+    ]);
+    expect(rowTestIds(tree)).toEqual([
+      'stroke-settings-stroke-9',
+      'stroke-settings-stroke-7',
+      'stroke-settings-stroke-8',
+    ]);
+  });
+
+  it('picking Paint from the lift scope flips back to the paint scope and rows', () => {
+    const { bundle } = routedBundle();
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('lift');
+
+    (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+      currentTarget: { value: 'paint' },
+    });
+    expect(aquarelleStrokeTypeFilter.value).toBe('paint');
+    expect(aquarelleStrokeToolFilter.value).toBe('paint');
+
+    const tree = renderDialog(bundle);
+    expect(toolSelect(tree).props.value).toBe('paint');
+    expect(rowTestIds(tree)).toEqual([
+      'stroke-settings-stroke-9',
+      'stroke-settings-stroke-7',
+    ]);
+  });
+
+  it('the seam-less bundle displays the active lift scope truthfully as Eraser', () => {
+    const { bundle } = listBundle();
+    setAquarelleSelectMode(true);
+    setAquarelleStrokeTypeFilter('lift');
+
+    const tree = renderDialog(bundle);
+    expect(toolSelect(tree).props.value).toBe('lift');
+    const options = toolOptionNodes(tree);
+    expect(options.map((option) => option.props.value)).toEqual(['all', 'lift']);
+    expect(options.map((option) => option.props.children)).toEqual([
+      ALL_STROKES_FILTER_LABEL,
+      'Eraser',
+    ]);
   });
 });
 

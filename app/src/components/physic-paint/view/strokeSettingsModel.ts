@@ -407,8 +407,11 @@ export function strokeRowFilterValue(
   }
 }
 
-/** The filter dropdown's display label for one category. */
-export function strokeToolFilterLabel(value: ScriptStrokeFilterValue): string {
+/** The filter dropdown's display label for one category or synthetic scope. */
+export function strokeToolFilterLabel(value: StrokeToolFilterValue): string {
+  if (value === 'all') return ALL_STROKES_FILTER_LABEL;
+  if (value === 'photo') return PHOTO_FILTER_LABEL;
+  if (value === 'paint') return PAINT_FILTER_LABEL;
   if (value === 'emboss') return EMBOSS_FILTER_LABEL;
   if (value === 'vector' || value.endsWith('-vector')) {
     return STROKE_VECTOR_FILTER_LABELS[value as keyof typeof STROKE_VECTOR_FILTER_LABELS];
@@ -464,9 +467,15 @@ export function sortStrokesTopmostFirst(
 //  derived from the rows that will actually be filtered: tools
 //  from the type-filtered rows, tips from the tool-filtered
 //  rows, so the dropdowns never offer an empty combination.
+//  quick 261220-egc: the Tool filter gains the scope-truthful
+//  leading entries 'photo' (display-only, placements only) and
+//  'paint' (paint-kind rows), and the 'all' option is labelled
+//  'All strokes' (every recorded tool, the eraser included).
 // ============================================================
 
-export const ALL_TOOL_FILTER_LABEL = 'All tools';
+export const ALL_STROKES_FILTER_LABEL = 'All strokes';
+export const PAINT_FILTER_LABEL = 'Paint';
+export const PHOTO_FILTER_LABEL = 'Photo';
 export const ALL_TIP_FILTER_LABEL = 'All tips';
 export const ALL_COLOR_FILTER_LABEL = 'All colors';
 
@@ -491,18 +500,33 @@ const STROKE_FILTER_ORDER: readonly ScriptStrokeFilterValue[] = Object.freeze([
   'pen-vector',
 ]);
 
-export type StrokeToolFilterValue = ScriptStrokeFilterValue | 'all';
+/** One offered Tool-filter value: a category or a synthetic scope entry. */
+export type StrokeToolFilterOption = ScriptStrokeFilterValue | 'paint' | 'photo';
+export type StrokeToolFilterValue = StrokeToolFilterOption | 'all';
 
-/** The categories PRESENT in the given rows, in canonical order. */
+/**
+ * The categories PRESENT in the given rows, in canonical order — led by the
+ * scope-truthful entries (quick 261220-egc): 'photo' FIRST when the frame has
+ * photo placements (display-only; a photo placement is never a stroke), then
+ * 'paint' when at least one row is a paint-kind stroke, then the present
+ * categories in STROKE_FILTER_ORDER. NEW array; inputs stay untouched.
+ */
 export function listStrokeToolOptions(
   strokes: readonly Pick<
     SelectableScriptStroke,
-    'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief' | 'brushId'
+    'kind' | 'tool' | 'vector' | 'vectorDrawn' | 'smoothRelief' | 'brushId'
   >[],
-): ScriptStrokeFilterValue[] {
+  options: { readonly hasPhotos?: boolean } = {},
+): StrokeToolFilterOption[] {
+  const out: StrokeToolFilterOption[] = [];
+  if (options.hasPhotos === true) out.push('photo');
+  if (strokes.some((stroke) => stroke.kind === 'paint')) out.push('paint');
   const present = new Set<ScriptStrokeFilterValue>();
   for (const stroke of strokes) present.add(strokeRowFilterValue(stroke));
-  return STROKE_FILTER_ORDER.filter((value) => present.has(value));
+  for (const value of STROKE_FILTER_ORDER) {
+    if (present.has(value)) out.push(value);
+  }
+  return out;
 }
 
 /** One tip dropdown entry: the recorded id and its resolved display name. */
@@ -535,14 +559,22 @@ export interface StrokeListFilter {
   readonly color: string;
 }
 
-/** Rows matching the finer filters; 'all' matches everything. NEW array. */
+/**
+ * Rows matching the finer filters; 'all' matches everything. NEW array.
+ * quick 261220-egc: the synthetic 'paint' value matches the paint-kind strokes
+ * (every paint-family category at once) and 'photo' matches NO stroke row —
+ * photo placements are not strokes and never enter the selection.
+ */
 export function filterStrokeListRows(
   strokes: readonly SelectableScriptStroke[],
   filter: StrokeListFilter,
 ): SelectableScriptStroke[] {
   const colorKey = filter.color.toLowerCase();
   return strokes.filter((stroke) => (
-    (filter.tool === 'all' || strokeRowFilterValue(stroke) === filter.tool)
+    (filter.tool === 'all'
+      || (filter.tool === 'paint'
+        ? stroke.kind === 'paint'
+        : filter.tool !== 'photo' && strokeRowFilterValue(stroke) === filter.tool))
     && (filter.tip === 'all' || stroke.brushId === filter.tip)
     && (filter.color === 'all' || stroke.color.toLowerCase() === colorKey)
   ));
@@ -571,7 +603,7 @@ export function listStrokeColorOptions(
 /** The stored category when the current rows offer it, else 'all' (read-only). */
 export function resolveStrokeToolFilter(
   stored: StrokeToolFilterValue,
-  options: readonly ScriptStrokeFilterValue[],
+  options: readonly StrokeToolFilterOption[],
 ): StrokeToolFilterValue {
   return stored !== 'all' && options.includes(stored) ? stored : 'all';
 }
@@ -579,12 +611,17 @@ export function resolveStrokeToolFilter(
 /**
  * 261210-mto: the Tool select's category -> type-scope law. The ONE surviving
  * Tool dropdown restores the deleted Paint | Eraser | All row (261112-lq4):
- * Eraser keeps the lift-only scope, All tools lists every recorded tool (the
+ * Eraser keeps the lift-only scope, All strokes lists every recorded tool (the
  * eraser included), and every paint-family category maps back to the paint
- * scope. The plain Select entry default ('paint') lives in
- * aquarelleStrokeSelection.ts and is untouched here.
+ * scope. quick 261220-egc: the explicit 'paint' category maps to the paint
+ * scope and the display-only 'photo' category returns null — NO scope write
+ * crosses the seam (the photo row is never a stroke). The plain Select entry
+ * default ('paint') lives in aquarelleStrokeSelection.ts and is untouched here.
  */
-export function strokeToolImpliedTypeFilter(value: StrokeToolFilterValue): StrokeListTypeFilter {
+export function strokeToolImpliedTypeFilter(
+  value: StrokeToolFilterValue,
+): StrokeListTypeFilter | null {
+  if (value === 'photo') return null;
   if (value === 'lift') return 'lift';
   if (value === 'all') return 'all';
   return 'paint';

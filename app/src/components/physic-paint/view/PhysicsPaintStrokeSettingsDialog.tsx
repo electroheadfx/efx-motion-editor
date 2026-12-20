@@ -7,8 +7,8 @@ import { SliderStepper } from '../../shared/SliderStepper';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import { StrokeColorFilterSelect } from './StrokeColorFilterSelect';
 import {
+  ALL_STROKES_FILTER_LABEL,
   ALL_TIP_FILTER_LABEL,
-  ALL_TOOL_FILTER_LABEL,
   ANCHOR_COLOR_EMPTY_READING,
   ANCHOR_CORNER_COMMIT_REFUSED_MESSAGE,
   ANCHOR_CORNER_EMPTY_READING,
@@ -66,6 +66,7 @@ import {
   type StrokeGeometryControl,
   type StrokeGeometrySession,
   type StrokeSettingsDialogBundle,
+  type StrokeToolFilterValue,
 } from './strokeSettingsModel';
 import {
   draftMode,
@@ -683,8 +684,19 @@ export function PhysicsPaintStrokeSettingsDialog({
   // bundle keeps the legacy derivation byte-identical: tool options come from
   // the TYPE-filtered rows and tip options from the TOOL-filtered rows
   // (checker advisory), so the dropdowns can never offer zero rows.
-  const toolOptions = listStrokeToolOptions(bundle.setStrokeTypeFilter === undefined ? typeRows : strokes);
-  const effectiveTool = resolveStrokeToolFilter(strokeToolFilter, toolOptions);
+  // quick 261217-s2u: the frame's photo placements list above the strokes.
+  const photoRows = bundle.listPhotoObjects?.(bundle.playFrame) ?? [];
+  // quick 261220-egc: the synthetic leading options Photo (placements only)
+  // and Paint (paint-kind rows) ride the same option list.
+  const toolOptions = listStrokeToolOptions(bundle.setStrokeTypeFilter === undefined ? typeRows : strokes, { hasPhotos: photoRows.length > 0 });
+  // 261220-egc: the dropdown must never lie about the scope. A stored fine
+  // filter the current rows do not offer resolves read-only to the active
+  // type scope (default paint -> 'paint', lift -> 'lift', scope all -> 'all');
+  // NO signal write in the render body.
+  const resolvedTool = resolveStrokeToolFilter(strokeToolFilter, toolOptions);
+  const effectiveTool: StrokeToolFilterValue = resolvedTool !== 'all'
+    ? resolvedTool
+    : (strokeTypeFilter !== 'all' && toolOptions.includes(strokeTypeFilter) ? strokeTypeFilter : 'all');
   const toolRows = filterStrokeListRows(typeRows, { tool: effectiveTool, tip: 'all', color: 'all' });
   const tipOptions = listStrokeTipOptions(toolRows);
   const effectiveTip = resolveStrokeTipFilter(
@@ -712,8 +724,6 @@ export function PhysicsPaintStrokeSettingsDialog({
   // from the rendered rows (never from the selection's insertion order).
   const displayedIds = listRows.map((stroke) => stroke.mutationId);
   const listSummary = strokeListSummary(bundle.playFrame, strokes);
-  // quick 261217-s2u: the frame's photo placements list above the strokes.
-  const photoRows = bundle.listPhotoObjects?.(bundle.playFrame) ?? [];
   // 261112-lq4: the tab law. List is watercolor-only (brush has no list
   // surface); Stack needs the bundle's `reorderStroke` seam; Curve needs one
   // selected VECTOR stroke — the same `selectedVectorAnchors` read the Edit
@@ -1244,18 +1254,21 @@ export function PhysicsPaintStrokeSettingsDialog({
               <div data-testid="stroke-settings-fine-filters" style={FINE_FILTERS_ROW_STYLE}>
                 {/* 261210-mto: this tool select is the sheet's ONE filter entry
                     point — it replaces the deleted Paint | Eraser | All row.
-                    Choosing Eraser routes the lift-only scope, All tools routes
-                    the unfiltered scope, and every paint category routes the
-                    paint scope — through `bundle.setStrokeTypeFilter`, the ONE
-                    selection setter the Studio wires (the selection is pruned
-                    to the new scope and the finer filters reset on a real
-                    change). Guardrail — the dialog itself never imports or
-                    calls `setAquarelleStrokeTypeFilter`: that setter owns the
-                    global filter behind hit-testing, the overlay, Select-All
-                    and the top-bar Edit switch, and only the Studio may hand
-                    it across the seam. An absent seam keeps the display-only
-                    fallback: options derive from the TYPE-filtered rows and
-                    the pick only narrows the list.
+                    Choosing Eraser routes the lift-only scope, All strokes
+                    routes the unfiltered scope, and every paint category (and
+                    the explicit Paint option) routes the paint scope — through
+                    `bundle.setStrokeTypeFilter`, the ONE selection setter the
+                    Studio wires (the selection is pruned to the new scope and
+                    the finer filters reset on a real change). quick 261220-egc:
+                    Photo is offered only when the frame has placements and is
+                    display-only — it routes NO scope write and lists the photo
+                    row(s) instead of the strokes. Guardrail — the dialog itself
+                    never imports or calls `setAquarelleStrokeTypeFilter`: that
+                    setter owns the global filter behind hit-testing, the
+                    overlay, Select-All and the top-bar Edit switch, and only
+                    the Studio may hand it across the seam. An absent seam keeps
+                    the display-only fallback: options derive from the
+                    TYPE-filtered rows and the pick only narrows the list.
                     quick 261130-k7o: the Colors select below is display-only
                     too — its options derive from the TIP-filtered rows and its
                     stored value is resolved read-only (a stale colour renders
@@ -1276,14 +1289,20 @@ export function PhysicsPaintStrokeSettingsDialog({
                     // The seam runs FIRST: a REAL scope change prunes the
                     // selection to the new scope and resets the finer filters
                     // (the shipped compare-then-write setter); an idempotent
-                    // write keeps them.
+                    // write keeps them. quick 261220-egc: the implied-scope map
+                    // is a closed switch — Photo is display-only and returns
+                    // null (NO seam call), Paint routes the paint scope, All
+                    // strokes the unfiltered scope, Eraser the lift-only scope.
                     const nextTypeFilter = strokeToolImpliedTypeFilter(nextTool);
-                    bundle.setStrokeTypeFilter?.(nextTypeFilter);
-                    // An absent seam cannot route the scope: the APPLIED scope
-                    // stays the displayed one (display-only narrowing).
-                    const appliedTypeFilter = bundle.setStrokeTypeFilter === undefined
+                    if (nextTypeFilter !== null) bundle.setStrokeTypeFilter?.(nextTypeFilter);
+                    // An absent seam (or a display-only Photo pick) cannot
+                    // route the scope: the APPLIED scope stays the displayed
+                    // one (display-only narrowing).
+                    const appliedTypeFilter = nextTypeFilter === null
                       ? strokeTypeFilter
-                      : nextTypeFilter;
+                      : bundle.setStrokeTypeFilter === undefined
+                        ? strokeTypeFilter
+                        : nextTypeFilter;
                     // The tip is judged against the NEW scope's rows, so an
                     // orphaned recorded tip falls back to All in the gesture.
                     const nextTipIds = listStrokeTipOptions(
@@ -1303,7 +1322,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                     setAquarelleStrokeToolFilter(nextTool);
                   }}
                 >
-                  <option value="all">{ALL_TOOL_FILTER_LABEL}</option>
+                  <option value="all">{ALL_STROKES_FILTER_LABEL}</option>
                   {toolOptions.map((tool) => (
                     <option key={tool} value={tool}>{strokeToolFilterLabel(tool)}</option>
                   ))}
@@ -1400,7 +1419,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                   </button>
                 </div>
               ))}
-              {strokes.length === 0 ? (
+              {effectiveTool === 'photo' ? null : strokes.length === 0 ? (
                 <span data-testid="stroke-settings-list-empty-frame" style={PAINT_ROW_LABEL_STYLE}>
                   No strokes on this frame.
                 </span>

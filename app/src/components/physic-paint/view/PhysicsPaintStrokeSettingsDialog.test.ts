@@ -1142,7 +1142,7 @@ describe('quick 261130-k7o — the Colors filter in the List tab', () => {
     expect(selectionImport).toContain('setAquarelleStrokeColorFilter');
     const modelImport = regionOf(
       dialogSource,
-      'import {\n  ALL_TIP_FILTER_LABEL,',
+      'import {\n  ALL_STROKES_FILTER_LABEL,',
       "} from './strokeSettingsModel';",
     );
     expect(modelImport).toContain('listStrokeColorOptions,');

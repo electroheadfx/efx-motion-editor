@@ -59,7 +59,6 @@ import {
   type ScriptStrokeBounds,
   type ScriptStrokeDrag,
   type ScriptStrokeEditionPort,
-  type ScriptStrokeFilterValue,
   type SelectableScriptStroke,
 } from './scriptStrokeEdition';
 import { LASSO_MIN_LOOP_POINTS, strokeFootprintInsideLoop } from './scriptStrokeLasso';
@@ -109,6 +108,7 @@ import {
 import type {
   ScriptStrokeAppearance,
   ScriptStrokeAppearancePatch,
+  StrokeToolFilterValue,
 } from './strokeSettingsModel';
 
 // 261023-g4p: the ONE shared edition module (scriptStrokeEdition) owns the
@@ -154,8 +154,12 @@ export const aquarelleStrokeTypeFilter = signal<AquarelleStrokeTypeFilter>(
  * 'all' or one recorded value; the dialog derives an EFFECTIVE value read-only
  * so a stored tool/tip the current rows do not offer renders as All without a
  * render-body write.
+ * quick 261220-egc: the Tool filter vocabulary widens to the model's
+ * StrokeToolFilterValue — the synthetic 'paint' (paint-kind rows), the
+ * display-only 'photo' (placements only, no scope write) and 'all' (labelled
+ * 'All strokes').
  */
-export type AquarelleStrokeToolFilter = ScriptStrokeFilterValue | 'all';
+export type AquarelleStrokeToolFilter = StrokeToolFilterValue;
 
 export const aquarelleStrokeToolFilter = signal<AquarelleStrokeToolFilter>('all');
 
