@@ -35,6 +35,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { WatercolorEngine } from './Engine'
 import * as shadersModule from './shaders'
 import * as spectralModule from './spectral'
 
@@ -258,7 +259,7 @@ describe('261217-h8y — Engine underlayBase lifecycle and carrier selection', (
     // The re-upload path: convert before the closing redraw; drop releases.
     const setU = sliceBetween(
       ENGINE_SOURCE,
-      'setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null): void {',
+      'setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup = true): void {',
       '/** Move the sheet by',
     )
     const convertAt = setU.indexOf('this.convertUnderlay();')
@@ -615,5 +616,167 @@ describe('261217-h8y — Engine base gather selection and snapshot wiring', () =
       snap.slice(drawAt + 'g.draw(this.smearCanvas, rect);'.length, snap.indexOf('\n  }', drawAt)).trim(),
       'no GL call follows the snapshot draw',
     ).toBe('')
+  })
+})
+
+// ============================================================
+//  quick 261220-f3y — photo frames never feed the pickup canvas
+//
+//  A Reference Paint photo placement is baked INTO the committed frame, so
+//  the h8y base-pickup conversion would read the photo's dark pixels as wet
+//  paint (baseWet = 1) and the base carrier / gather would deposit the
+//  photo's own absorbance. A photo placement is not paint: setUnderlay gains
+//  a basePickup flag (default true = the h8y pickup), and convertUnderlay()
+//  releases any existing underlayBase and returns when the gate is false, so
+//  basePickupActive() stays false and the neutral programs are selected while
+//  the display underlay (underlayTex) stays bound. The strict `=== false`
+//  check keeps prototype-created harnesses (undefined field) and every
+//  painted frame on the conversion path.
+// ============================================================
+
+type ConvertHarness = {
+  underlayTex: { id: number } | null
+  underlayBase: { tex: number[] } | null
+  underlayPickup?: boolean
+  dw: number
+  dh: number
+  baseCanvasProg: unknown
+  gl: {
+    LINEAR: number
+    BLEND: number
+    disable: () => void
+    uniform1i: (location: number, value: number) => void
+  }
+  g: {
+    target: () => { tex: number[] }
+    program: () => { bind: () => void; u: { uUnderlay: unknown } }
+    bindTex: () => number
+    draw: () => void
+    disposeTarget: () => void
+  }
+  convertUnderlay: () => void
+  basePickupActive: () => boolean
+}
+
+/**
+ * The surfaceLaw.test.ts idiom: a prototype-created engine (class field
+ * initializers skipped), only the GL surface stubbed. Each stub records its
+ * name so the conversion order is observable without WebGL2.
+ */
+function convertHarness(options: {
+  underlayPickup?: boolean
+  withBase: boolean
+}): { engine: ConvertHarness; calls: string[] } {
+  const calls: string[] = []
+  const engine = Object.create(WatercolorEngine.prototype) as unknown as ConvertHarness
+  engine.underlayTex = { id: 1 }
+  engine.dw = 8
+  engine.dh = 8
+  engine.baseCanvasProg = null
+  engine.underlayBase = options.withBase ? { tex: [1, 1] } : null
+  if (options.underlayPickup !== undefined) engine.underlayPickup = options.underlayPickup
+  engine.gl = {
+    LINEAR: 1,
+    BLEND: 2,
+    disable: () => {
+      calls.push('disable')
+    },
+    uniform1i: () => {
+      calls.push('uniform1i')
+    },
+  }
+  engine.g = {
+    target: () => {
+      calls.push('target')
+      return { tex: [1, 1] }
+    },
+    program: () => {
+      calls.push('program')
+      return {
+        bind: () => {
+          calls.push('bind')
+        },
+        u: { uUnderlay: {} },
+      }
+    },
+    bindTex: () => 0,
+    draw: () => {
+      calls.push('draw')
+    },
+    disposeTarget: () => {
+      calls.push('dispose')
+    },
+  }
+  return { engine, calls }
+}
+
+describe('261220-f3y — photo frames never feed the pickup canvas', () => {
+  it('pins the basePickup flag, the default-true signature and the strict === false gate', () => {
+    expectContains(ENGINE_SOURCE, 'private underlayPickup = true;')
+    expectContains(
+      ENGINE_SOURCE,
+      'setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup = true): void {',
+    )
+    // setUnderlay stores the flag on the non-null path before it converts.
+    const setU = sliceBetween(
+      ENGINE_SOURCE,
+      'setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup = true): void {',
+      '/** Move the sheet by',
+    )
+    const storeAt = setU.indexOf('this.underlayPickup = basePickup;')
+    expect(storeAt, 'the flag is stored on apply').toBeGreaterThan(-1)
+    expect(storeAt, 'the flag stores before convertUnderlay').toBeLessThan(
+      setU.indexOf('this.convertUnderlay();'),
+    )
+    // convertUnderlay: the gate follows the null guard and releases any
+    // existing pair before the target allocation.
+    const convert = sliceBetween(
+      ENGINE_SOURCE,
+      'private convertUnderlay(): void {',
+      'private releaseUnderlayBase(): void {',
+    )
+    const nullGuardAt = convert.indexOf('if (this.underlayTex === null) return;')
+    const gateAt = convert.indexOf('if (this.underlayPickup === false) {')
+    expect(nullGuardAt, 'the null guard stays').toBeGreaterThan(-1)
+    expect(gateAt, 'the photo-frame pickup gate exists').toBeGreaterThan(-1)
+    expect(gateAt, 'the gate follows the null guard').toBeGreaterThan(nullGuardAt)
+    const releaseAt = convert.indexOf('this.releaseUnderlayBase();', gateAt)
+    const targetAt = convert.indexOf('this.underlayBase = this.g.target(', gateAt)
+    expect(releaseAt, 'the gate releases the existing pair').toBeGreaterThan(gateAt)
+    expect(targetAt, 'the target allocation stays').toBeGreaterThan(releaseAt)
+    // basePickupActive() stays the ONE selector, untouched.
+    expectContains(ENGINE_SOURCE, 'return this.underlayTex != null && this.underlayBase != null;')
+  })
+
+  it('convertUnderlay() releases the pair and returns when underlayPickup === false', () => {
+    const { engine, calls } = convertHarness({ underlayPickup: false, withBase: true })
+    engine.convertUnderlay()
+    expect(calls).toEqual(['dispose'])
+    expect(engine.underlayBase).toBeNull()
+    expect(engine.basePickupActive()).toBe(false)
+  })
+
+  it('convertUnderlay() with underlayPickup === false and no pair records nothing', () => {
+    const { engine, calls } = convertHarness({ underlayPickup: false, withBase: false })
+    engine.convertUnderlay()
+    expect(calls).toEqual([])
+    expect(engine.underlayBase).toBeNull()
+    expect(engine.basePickupActive()).toBe(false)
+  })
+
+  it('convertUnderlay() converts on the default-true gate', () => {
+    const { engine, calls } = convertHarness({ underlayPickup: true, withBase: false })
+    engine.convertUnderlay()
+    expect(calls).toEqual(['target', 'program', 'bind', 'disable', 'uniform1i', 'draw'])
+    expect(engine.underlayBase).not.toBeNull()
+    expect(engine.basePickupActive()).toBe(true)
+  })
+
+  it('convertUnderlay() keeps converting when the flag is undefined (prototype harness)', () => {
+    const { engine, calls } = convertHarness({ withBase: false })
+    engine.convertUnderlay()
+    expect(calls).toEqual(['target', 'program', 'bind', 'disable', 'uniform1i', 'draw'])
+    expect(engine.underlayBase).not.toBeNull()
+    expect(engine.basePickupActive()).toBe(true)
   })
 })

@@ -686,6 +686,43 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
     expect(layer).toContain('if (footprintInputsChanged) cursorStateVersion.value += 1;');
     expect(layer).toContain('footprintInputsChanged = true;');
   });
+
+  it('PHOTO PICKUP GATE (261220-f3y): a photo frame binds the display underlay without the pickup conversion', () => {
+    // quick 261220-f3y: a Reference Paint photo placement is baked INTO the
+    // committed frame (coverage-composite), so the h8y base-pickup conversion
+    // would read the photo's dark pixels as always-wet paint and deposit the
+    // photo's own absorbance. A frame whose script holds a photo placement
+    // keeps the underlay as a DISPLAY base only: basePickup = false, so
+    // Engine.convertUnderlay() releases underlayBase and returns; the neutral
+    // programs stay selected while the display underlay stays bound.
+    const importBlock = layer.slice(0, layer.indexOf("} from '@efxlab/efx-watercolor';"));
+    expect(importBlock).toContain('\n  isAquarellePhotoEvent,\n');
+    expect(layer).toContain('let appliedUnderlayFrame: number | null = null;');
+    const sync = layer.slice(
+      layer.indexOf('const syncUnderlay = () => {'),
+      layer.indexOf('// KEY = CACHE: the session starts on the key'),
+    );
+    const expectSync = (needle: string): void => {
+      expect(sync.includes(needle), `missing source text: ${needle}`).toBe(true);
+    };
+    expectSync('const frame = getPlayFrameRef.current();');
+    expectSync('if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame) return;');
+    expectSync('appliedUnderlayFrame = frame;');
+    expectSync('const events = getSeedEventsRef.current?.(frame) ?? null;');
+    expectSync('const basePickup = !(events?.some(isAquarellePhotoEvent) ?? false);');
+    expectSync('engine.setUnderlay(opaque ? image : null, basePickup);');
+    expectSync('engine.setUnderlay(null);');
+    // The frame-events scan (full payload-timeline filter) runs ONLY after the
+    // per-tick early return and the !url || !visible branch — never per tick.
+    const eventsAt = sync.indexOf('getSeedEventsRef.current?.(frame)');
+    expect(eventsAt).toBeGreaterThan(
+      sync.indexOf('if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame) return;'),
+    );
+    expect(eventsAt).toBeGreaterThan(sync.indexOf('if (!url || !visible) {'));
+    expect(sync.indexOf('const basePickup = !(events?.some(isAquarellePhotoEvent) ?? false);')).toBeLessThan(
+      sync.indexOf('const image = new Image();'),
+    );
+  });
 });
 
 describe('quick 261116-rp — the record keeps the raw pointer path', () => {
