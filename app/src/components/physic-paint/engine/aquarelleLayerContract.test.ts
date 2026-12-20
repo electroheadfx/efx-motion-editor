@@ -697,7 +697,10 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
     // programs stay selected while the display underlay stays bound.
     const importBlock = layer.slice(0, layer.indexOf("} from '@efxlab/efx-watercolor';"));
     expect(importBlock).toContain('\n  isAquarellePhotoEvent,\n');
+    expect(layer).toContain('\n  aquarelleStrokesRevision,\n');
     expect(layer).toContain('let appliedUnderlayFrame: number | null = null;');
+    expect(layer).toContain('let appliedUnderlayRevision = -1;');
+    expect(layer).toContain('let appliedUnderlayPickup = true;');
     const sync = layer.slice(
       layer.indexOf('const syncUnderlay = () => {'),
       layer.indexOf('// KEY = CACHE: the session starts on the key'),
@@ -706,8 +709,16 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
       expect(sync.includes(needle), `missing source text: ${needle}`).toBe(true);
     };
     expectSync('const frame = getPlayFrameRef.current();');
-    expectSync('if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame) return;');
-    expectSync('appliedUnderlayFrame = frame;');
+    expectSync('const revision = aquarelleStrokesRevision.value;');
+    expectSync('const bound = url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame;');
+    // 261220-f3y follow-up (UAT 2026-12-20 "NO WORK"): the script revision
+    // re-opens the gate — the underlay URL is content-addressed, so a photo
+    // placement recorded/removed while the URL is unchanged must still
+    // re-derive basePickup.
+    expectSync('if (bound && revision === appliedUnderlayRevision) return;');
+    expectSync('appliedUnderlayRevision = revision;');
+    expectSync('if (bound && basePickup === appliedUnderlayPickup) return;');
+    expectSync('appliedUnderlayPickup = basePickup;');
     expectSync('const events = getSeedEventsRef.current?.(frame) ?? null;');
     expectSync('const basePickup = !(events?.some(isAquarellePhotoEvent) ?? false);');
     expectSync('engine.setUnderlay(opaque ? image : null, basePickup);');
@@ -716,7 +727,7 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
     // per-tick early return and the !url || !visible branch — never per tick.
     const eventsAt = sync.indexOf('getSeedEventsRef.current?.(frame)');
     expect(eventsAt).toBeGreaterThan(
-      sync.indexOf('if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame) return;'),
+      sync.indexOf('if (bound && revision === appliedUnderlayRevision) return;'),
     );
     expect(eventsAt).toBeGreaterThan(sync.indexOf('if (!url || !visible) {'));
     expect(sync.indexOf('const basePickup = !(events?.some(isAquarellePhotoEvent) ?? false);')).toBeLessThan(

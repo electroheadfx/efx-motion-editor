@@ -65,6 +65,7 @@ import {
   aquarelleParams,
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
+  aquarelleStrokesRevision,
   aquarelleTipOffset,
   aquarelleWorkingHeight,
   clearAquarelleStrokeClone,
@@ -1041,6 +1042,8 @@ export function AquarelleCanvasLayer(props: {
     let appliedUnderlayUrl: string | null = null;
     let appliedUnderlayVisible = true;
     let appliedUnderlayFrame: number | null = null;
+    let appliedUnderlayRevision = -1;
+    let appliedUnderlayPickup = true;
     let underlayApplied = false;
     let underlayToken = 0;
     const syncUnderlay = () => {
@@ -1052,12 +1055,24 @@ export function AquarelleCanvasLayer(props: {
       const url = seeded ? null : underlayUrlRef.current;
       const visible = seeded ? false : frozenCacheVisible.value;
       const frame = getPlayFrameRef.current();
-      if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame) return;
+      const revision = aquarelleStrokesRevision.value;
+      const bound = url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame;
+      // 261220-f3y follow-up (UAT "NO WORK" 2026-12-20): the frame's script
+      // is a gate input too. The underlay URL is content-addressed (the same
+      // bake yields the same bytes and the same blob URL), so a photo
+      // placement recorded or removed while the URL is unchanged never
+      // re-opened the gate and the engine kept a stale pickup flag. The
+      // strokes revision bumps on every script mutation (photo record /
+      // remove included) and re-derives basePickup without a re-upload when
+      // the flag did not move.
+      if (bound && revision === appliedUnderlayRevision) return;
       appliedUnderlayUrl = url;
       appliedUnderlayVisible = visible;
       appliedUnderlayFrame = frame;
-      const token = ++underlayToken;
+      appliedUnderlayRevision = revision;
       if (!url || !visible) {
+        underlayToken += 1;
+        appliedUnderlayPickup = true;
         underlayApplied = false;
         engine.setUnderlay(null);
         return;
@@ -1068,6 +1083,9 @@ export function AquarelleCanvasLayer(props: {
       // over their committed cache.
       const events = getSeedEventsRef.current?.(frame) ?? null;
       const basePickup = !(events?.some(isAquarellePhotoEvent) ?? false);
+      if (bound && basePickup === appliedUnderlayPickup) return;
+      appliedUnderlayPickup = basePickup;
+      const token = ++underlayToken;
       const image = new Image();
       image.onload = () => {
         if (token !== underlayToken) return;
