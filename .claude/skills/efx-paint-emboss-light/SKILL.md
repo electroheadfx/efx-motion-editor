@@ -63,6 +63,10 @@ float uniform `uLayerReplace` bound from `this.params.reliefReplace`. Undo
 rides the dab's own touch; `uLayerReplace` is a float uniform, so the
 16-texture-unit display sampler budget (11/15/12/16) is unchanged; new
 shader, target or sampler: none; probe scene `relief-replace-pair`.
+UAT APPROVED (artist) 2026-12-20. Artist follow-up ruling: the `Replace` row
+is slated to leave the top bar — pen pressure drives λ in a follow-up quick
+(see `SPECS/v2.2.1/GSD-QUICK-PROMPT-01-pressure-replace.md`); the law above
+stays the contract.
 
 **Shading law (one source, `displaySource`).** One document texel of central
 difference, fixed `RELIEF_BUMP = 1.0` (never zoom-scaled):

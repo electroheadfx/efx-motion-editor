@@ -350,3 +350,12 @@ None - no external service configuration required.
 - Task commits are ancestors of HEAD: `d10387a47`, `f6fe18004`, `e7aaa735e`
 - All 33 source/probe/doc files listed under key-files exist in the working tree
 - Measured: `commits: 3` from ledger `a1ca9bf34479cbc8d33b790dd244f09fc1152726` to `e7aaa735e8c6c9da0c4ef582c0ebeeb877fa3bee`
+
+---
+
+## UAT approval (2026-12-20)
+
+**Artist UAT: APPROVED (2026-12-20)** — live Studio verification approved the
+pending rows above: progressive per-stroke Replace relief law on the Medium
+responses (live, committed, Opacity < 100 open Edge layer, partial value,
+undo, re-render).
