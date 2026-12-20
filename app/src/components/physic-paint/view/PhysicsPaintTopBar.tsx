@@ -43,7 +43,7 @@ import { isAquarelleParamRowVisible } from './aquarelleParamVisibility';
  * background.
  *
  * 2026-11-27 (artist's live ruling): the top bar mirrors the Paint panel's
- * row law instead of a hand-rolled list. Pickup, Opacity, Feather noise and
+ * row law instead of a hand-rolled list. Blend, Opacity, Feather noise and
  * Emboss render for the Medium (acrylic) context; Pigment is the Watercolor
  * context's knob, and the watercolor-only Edges / Grain knobs disappear with
  * their panel rows instead of staying as dead controls.
@@ -53,7 +53,7 @@ import { isAquarelleParamRowVisible } from './aquarelleParamVisibility';
  * the same seam the Paint-tab globals use.
  *
  * 261018-gqo move 5: Engine ready is pinned left alone; the settings controls
- * (Brush size + Pickup/Opacity + Water/Edges/Grain) form ONE group.
+ * (Brush size + Blend/Opacity + Water/Edges/Grain) form ONE group.
  *
  * 261027-gh9g: the module switcher left the Studio top bar entirely. The
  * active brush's larger painted thumbnail + name seat in the LEFT cluster
@@ -63,7 +63,7 @@ import { isAquarelleParamRowVisible } from './aquarelleParamVisibility';
  *
  * 261029-hy2: the settings group is pinned to the RIGHT edge at every width,
  * and it renders ONLY for the tools that own settings — Brush (Brush size +
- * Pickup + Opacity + Water + Edges + Grain) and Eraser (Size + Eraser
+ * Blend + Opacity + Water + Edges + Grain) and Eraser (Size + Eraser
  * strength + Edit). Water and Pen remove the whole cluster from the DOM. The
  * left slot is ONE tool pill for both tools: tool icon + painted thumb + name
  * + chevron.
@@ -499,7 +499,7 @@ export function PhysicsPaintTopBar({
   // 2026-11-27 (artist's live ruling): EVERY top-bar paint knob is gated by
   // the SAME row law the Paint panel renders, so a row the panel hides can
   // never keep a dead top-bar slider alive. For the Medium (acrylic) context
-  // that means Water, Edges, Pigment and Grain leave the bar, while Pickup,
+  // that means Water, Edges, Pigment and Grain leave the bar, while Blend,
   // Opacity, Feather noise and Emboss render. Pigment is the Watercolor
   // context's knob — Emboss belongs to the Medium context.
   // quick 261202-m70: the Water tool's cluster is exactly Brush size, Flow,
@@ -662,13 +662,14 @@ export function PhysicsPaintTopBar({
             )}
             {/* 2026-11-27 (artist's live ruling): Pigment stays in Paint &
                 reservoir — the Medium bar carries its bristle knobs instead.
-                Pickup is the carrier/gather rate; Opacity is the `edgeFade`
-                key rendered inverted (the stored key is transparency, 0 =
-                opaque); Feather noise is the edge break-up amplitude. */}
+                Blend is the carrier/gather rate (stored key `pickup`); Opacity
+                is the `edgeFade` key rendered inverted (the stored key is
+                transparency, 0 = opaque); Feather noise is the edge break-up
+                amplitude. */}
             {pickupRowVisible && (
               <TopBarSlider
                 id="physics-aquarelle-pickup"
-                label="Pickup"
+                label="Blend"
                 min={0}
                 max={100}
                 value={aquarelleParams.value.pickup}
@@ -728,7 +729,7 @@ export function PhysicsPaintTopBar({
             )}
             {/* 2026-11-27 (artist's live ruling): Pigment on the top bar —
                 Watercolor mode only; the Medium (acrylic) context keeps
-                Pickup / Opacity / Feather noise / Emboss. */}
+                Blend / Opacity / Feather noise / Emboss. */}
             {pigmentRowVisible && (
               <TopBarSlider
                 id="physics-aquarelle-pigment"

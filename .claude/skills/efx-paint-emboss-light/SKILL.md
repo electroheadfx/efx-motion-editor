@@ -24,9 +24,12 @@ resolves to `DEFAULT_LIGHT`.
 
 **Thickness = the emboss map.** A document R16F `relief` field, deposited
 additively per dab by `reliefFS` (watercolor: the same tip mask, dry
-re-threshold, jitter and paper-tooth gate as `stampFS`) or `bristleReliefFS`
-(bristle: the gather's own coverage). Brush texture and paper tooth therefore
-shape the relief; pigment granulation does not. The engine-side `emboss` param
+re-threshold and jitter as `stampFS`; pure thickness since 261220-gs6 — no
+paper-tooth term) or `bristleReliefFS` (bristle: the gather's own coverage).
+The paper tooth is display-time and thickness-gated (`reliefTooth` /
+`toothVisibility`, `TOOTH_BURIAL_THICKNESS` 0.008): it wraps the four emboss
+taps in `displaySource`, full on thin paint and buried at solid film;
+pigment granulation shapes neither. The engine-side `emboss` param
 is SIGNED (negative erodes through the Lift law); the acrylic-context UI row
 offers 0..5 and watercolor never renders the row.
 

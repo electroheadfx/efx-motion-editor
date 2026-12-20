@@ -1,7 +1,7 @@
 # Live tuning (SolidTuning)
 
 **Live tuning (quick 261207-hnq; document-persisted since quick 261213-tpo
-L6).** `SolidTuning` (14 values) is the paint-layer DOCUMENT's optional
+L6).** `SolidTuning` (13 values) is the paint-layer DOCUMENT's optional
 `solidTuning` member: absent ≡ the package `DEFAULT_SOLID_TUNING` (the shipped
 calibration renders identically with no member), a present bag is an
 exact-member fail-closed record validated to `SOLID_TUNING_BANDS`, and the
@@ -20,9 +20,15 @@ single-flight relight), mirrored on every per-move write.
 working height to `Engine.setWorkingHeight` every tick; the setter
 compare-gates the repaint. The floating Settings sheet's Medium panel exposes
 Film scale / Relief height / Shade lift / Cavity / Gloss, Along stretch / Tip
-alpha low / high, Paper depth / Body grain; the Render tab exposes Pressure
+alpha low / high, Paper depth (the thickness-gated paper tooth); the Render tab exposes Pressure
 size first, then the three sampler rows (linear over SOLID_TUNING_BANDS; live
 on every surface response, the first row scaling the Solid Bristle footprint
 only — Pen 1B keeps its pre-share path). Both panels' rows are
 document-driven props (change + commit), never signal writers. The watercolor
 panel stays watercolor-only.
+
+Quick 261220-gs6 removed the `bodyGrain` floor (clean break): the solid-surf
+tooth term is `toothVisibility(thickness)` — the same thickness-gated display
+law as the emboss taps — and a legacy `solidTuning` bag still carrying
+`bodyGrain` is rejected fail-closed as unknown members (re-create or use a
+fresh document).

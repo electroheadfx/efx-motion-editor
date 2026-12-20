@@ -121,7 +121,7 @@ export interface VisibleAquarelleParamGroup {
  *  lateral fade read as a zebra band where a stroke's edge crossed a
  *  contrasting under. The surviving transparency is ONE global amount
  *  (`edgeFade`, relabelled Transparency) and lives in Paint & reservoir under
- *  Pickup; its falloff row is gone with the lateral law. `noise` keeps the
+ *  Blend (key `pickup`); its falloff row is gone with the lateral law. `noise` keeps the
  *  break-up pair (Feather noise / Feather falloff, Spec 11). `fibers` is the
  *  drawn bristle trellis section (warp + line / cells / value, 2026-11-28).
  *  `relief` is the Medium (acrylic) context's trailing Emboss section. */
@@ -152,10 +152,10 @@ const BRISTLE_MEDIA: readonly MediumId[] = Object.freeze(['acrylic']);
 /** Decision B: Acrylic fixes Refill at 0; the fluid path never reads it. */
 const REFILL_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic', 'watercolor']);
 /**
- * quick 261121-mtu (rev 3): Pickup is the bristle carrier's reservoir rate
- * (`uPickupRate`) and the gather's deposit smear (`uSmear`) — the ONLY two
- * bindings. The fluid path reads neither, so the row is dead for the fluid
- * watercolor context and hidden there.
+ * quick 261121-mtu (rev 3): Blend (the `pickup` key) is the bristle carrier's
+ * reservoir rate (`uPickupRate`) and the gather's deposit smear (`uSmear`) —
+ * the ONLY two bindings. The fluid path reads neither, so the row is dead for
+ * the fluid watercolor context and hidden there.
  */
 const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 /**
@@ -184,7 +184,7 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
   Object.freeze({ key: 'load', label: 'Pigment', group: 'paint', paint: 'all' }),
   Object.freeze({
     key: 'pickup',
-    label: 'Pickup',
+    label: 'Blend',
     group: 'paint',
     paint: 'all',
     hiddenForMedia: PICKUP_HIDDEN,

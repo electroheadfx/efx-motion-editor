@@ -748,10 +748,10 @@ describe('Phase 64 tool + response dropdowns', () => {
     expectGlobalOrder(ordered);
     expect(ordered).toHaveLength(7);
     // quick 261121-mtu: decision B hides Refill for watercolor, rev 3 hides
-    // Pickup (bristle-program-only), and Feather is bristle-only. None of the
-    // three may appear in the default context.
+    // Blend (the pickup key, bristle-program-only), and Feather is
+    // bristle-only. None of the three may appear in the default context.
     expect(ordered).not.toContain('Refill');
-    expect(ordered).not.toContain('Pickup');
+    expect(ordered).not.toContain('Blend');
     expect(ordered).not.toContain('Feather');
     const index = (label: string) => ordered.indexOf(label);
     expect(index('Viscosity'), 'Viscosity leads the Medium group').toBe(0);
@@ -1364,7 +1364,7 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     const labels = renderedSliders();
     // 2026-11-27 (artist's live ruling): the lateral Edge transparency fade is
     // retired — ONE Opacity row (the `edgeFade` key, rendered inverted: 100 =
-    // opaque) sits in Paint & reservoir under Pickup, and the Edge falloff row
+    // opaque) sits in Paint & reservoir under Blend, and the Edge falloff row
     // is gone. Noise keeps the break-up pair (Spec 11); the legacy Feather
     // amplitude row is hidden in every context. Emboss closes the tab in its
     // own trailing Relief section.
@@ -1377,7 +1377,7 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Opacity',
       'Grain',
       'Pigment',
-      'Pickup',
+      'Blend',
       'Edge blur',
       'Edge blur falloff',
       'Dry speed',
@@ -1432,7 +1432,7 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     }
   });
 
-  it('Watercolor shows its seven rows with no Refill, Pickup or Feather', () => {
+  it('Watercolor shows its seven rows with no Refill, Blend or Feather', () => {
     applyAquarelleMedium('watercolor');
     const labels = renderedSliders();
     expect(labels).toEqual([
@@ -1446,9 +1446,9 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Edges',
     ]);
     expect(labels.includes('Refill'), 'Refill is absent for watercolor').toBe(false);
-    // rev 3: Pickup is the bristle carrier+gather smear only — dead on the
-    // fluid path, same evidence class as Refill.
-    expect(labels.includes('Pickup'), 'Pickup is absent for watercolor').toBe(false);
+    // rev 3: Blend (the pickup key) is the bristle carrier+gather smear only —
+    // dead on the fluid path, same evidence class as Refill.
+    expect(labels.includes('Blend'), 'Blend is absent for watercolor').toBe(false);
     expect(labels.includes('Feather'), 'Feather is absent for watercolor').toBe(false);
   });
 

@@ -7,7 +7,7 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | Concern | File |
 | --- | --- |
 | Relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `DECAL_RELIEF_PAPER_HEIGHT_MID 0.5`, `decalReliefDeposit`, `depositDecalReliefIntoField`) |
-| Tooth gate | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `aboveComposite`); `shaders.ts` `TOOTH_GATE_GLSL` |
+| Thickness-gated tooth law | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `toothVisibility`, `TOOTH_BURIAL_THICKNESS` 0.008; `aboveComposite` removed); `shaders.ts` `TOOTH_GATE_GLSL` via the display-only `toothHelpers` (`reliefTooth`) |
 | Decal relief + normal shaders | `shaders.ts` (`reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade` / `DECAL_NORMAL_GAIN` / `DECAL_SHADE_GAIN`) |
 | Engine | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` RG16F target lifecycle, `exportCanvas('reliefShade')` mode 5, `reliefDig`, `reliefErode`, `bristleReliefErode`) |
 | Adapter seams | `adapter/engineAdapter.ts` (`depositDecalRelief`, `depositDecalNormal`, `captureReliefShadeFrame`) |
@@ -25,7 +25,8 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | Constant | Value | Where |
 | --- | --- | --- |
 | `DECAL_RELIEF_TOOTH_WEIGHT` | 0.25 | `decalRelief.ts` / `TOOTH_GATE_GLSL` |
-| `DECAL_RELIEF_PAPER_HEIGHT_MID` | 0.5 | `decalRelief.ts` / `TOOTH_GATE_GLSL` |
+| `DECAL_RELIEF_PAPER_HEIGHT_MID` | 0.5 | `decalRelief.ts` / `TOOTH_GATE_GLSL` (display tooth calibration) |
+| `TOOTH_BURIAL_THICKNESS` | 0.008 | `toothGate.ts` → `TOOTH_GATE_GLSL` (display tooth burial; raw relief units) |
 | `DECAL_NORMAL_GAIN` | 0.7 | `decalRelief.ts` → display shader |
 | `DECAL_SHADE_GAIN` | 8 | `decalRelief.ts` → display shader (`nShade` only) |
 | `DECAL_STAMP_LIGHT` | 1.5 | `physicsPaintPhotoPlacementBake.ts` |
@@ -36,12 +37,22 @@ Reference for `Skill("efx-paint-decal-relief")`.
 
 ## Formulas
 
-Deposit (`decalReliefFS` = `decalReliefDeposit`):
+Deposit (`decalReliefFS` = `decalReliefDeposit`, pure since 261220-gs6 — no tooth term):
 
     mask  = height.a * opacity
-    above = 1 − (1 − mask) * (1 − clamp(cover))
-    c     = max(0, depth * mask * (height.r + 0.25 * toothGate(above) * (paper.g − 0.5)))
-    toothGate(above) = 1 − smoothstep(0, 1, above)
+    c     = max(0, depth * mask * height.r)
+    out   = c  (additive)
+
+The brush deposit (`reliefFS`) is pure too (`o0 = vec4(uAmount * f)`). The
+paper tooth is display-time and thickness-gated:
+
+    toothGate(above)      = 1 − smoothstep(0, 1, above)
+    toothVisibility(thk)  = toothGate(clamp(thk / TOOTH_BURIAL_THICKNESS, 0, 1))
+    reliefTooth(uv, thk)  = thk * (1 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thk) * (paper.g − DECAL_RELIEF_PAPER_HEIGHT_MID))
+
+`reliefTooth` wraps the four emboss taps (l, r, b, t) in both emboss arms; the
+centre `c` stays the raw `texture(uRelief, uv).x`; `reliefTooth(uv, 0) = 0`.
+Solid surface tooth reads the same `toothVisibility(thickness)` with no floor.
 
 Normal detail (`decalNormalFS`): `out = vec4(nrm.rg*2 − 1, 0, clamp(A * opacity * depth))`
 over-blended SRC_ALPHA/ONE_MINUS_SRC_ALPHA into RG16F `decalNormal`
@@ -56,6 +67,8 @@ Display emboss with decal detail:
     n      = normalize((l−r)·bump + dn.x, (b−t)·bump + dn.y, 1)
     nShade = normalize(((l−r)·bump + dn.x)·DECAL_SHADE_GAIN, ((b−t)·bump + dn.y)·DECAL_SHADE_GAIN, 1)   (diffuse only)
     dn     = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg · DECAL_NORMAL_GAIN : 0
+
+The four taps `l, r, b, t` are `reliefTooth(uv, thickness)` samples (261220-gs6); the centre `c` stays raw.
 
 Shade fold (`shadeStampBytes`):
 
@@ -87,7 +100,7 @@ triggers it because `solidPick` turns true once a marker is on the sheet).
 - `packages/efx-watercolor/src/playground/decalRelief.test.ts` — constants + CPU deposit mirror.
 - `packages/efx-watercolor/src/playground/decalReliefEngine.test.ts` — engine deposit parity.
 - `packages/efx-watercolor/src/playground/decalNormal.test.ts` — normal-detail display text on 3 variants, surface+layer omits it, budget pin (11/15/12/16).
-- `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated tooth gate.
+- `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated display tooth law (`toothGate`, `toothVisibility`, pure deposits).
 - `packages/efx-watercolor/src/playground/emboss.test.ts` — emboss unchanged neutral identities.
 - `packages/efx-watercolor/src/playground/solidMarker.test.ts` — surface emboss block permutations.
 - `packages/efx-watercolor/src/bake/aquarelleBake.photoEvent.test.ts` — shade capture order (deposit → shade → composite), OFF frames with active placements, reliefShade null on posed frames.

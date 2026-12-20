@@ -764,11 +764,11 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
 
 // 261017-vcn Q6: the grain widgets left the top bar for the Paper tab.
 // 2026-11-27 (artist's live ruling): the Medium bar carries Brush size +
-// Pickup + Opacity + Feather noise + Emboss — Pigment is the Watercolor
+// Blend + Opacity + Feather noise + Emboss — Pigment is the Watercolor
 // context's knob, and the watercolor-only Edges / Grain knobs leave with
 // their rows.
 describe('261017-vcn top bar slim (I-04 remainder)', () => {
-  it('renders Brush size + Pickup + Opacity + Feather noise + Emboss for Medium and no Background / Grain rows', () => {
+  it('renders Brush size + Blend + Opacity + Feather noise + Emboss for Medium and no Background / Grain rows', () => {
     // 261027-klx: Water color is the only module — the bar has one branch.
     const props = baseTopBarProps();
     const tree = renderTopBar(props);
@@ -778,7 +778,7 @@ describe('261017-vcn top bar slim (I-04 remainder)', () => {
       (node) => typeof (node as AnyVNode).props?.label === 'string',
     ) as AnyVNode[];
     const labels = controls.map((s) => s.props.label);
-    expect(labels).toEqual(['Brush size', 'Pickup', 'Opacity', 'Feather noise', 'Emboss']);
+    expect(labels).toEqual(['Brush size', 'Blend', 'Opacity', 'Feather noise', 'Emboss']);
     expect(labels).not.toContain('Pigment');
     expect(labels).not.toContain('Grain scale');
     // The retired rows leave the render tree.

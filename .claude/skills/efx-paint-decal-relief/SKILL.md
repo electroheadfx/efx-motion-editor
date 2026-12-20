@@ -1,6 +1,6 @@
 ---
 name: efx-paint-decal-relief
-description: EFX paint decal relief (Phase 67 / 67-UAT-2) — the photo placement's Relief depth (reliefDepth on the track + the placement event, Height-map relief deposit into the engine's R16F thickness field), the decal normal-detail target (RG16F, depositDecalNormal, reorientDecalNormalRaster, decalNormalFS, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN / nShade), the occlusion AO map (resolveDecalAoUrl, createDecalOcclusionImageLoader, DECAL_STAMP_AO), the linear-light decal stamp fold (captureReliefShadeFrame / exportCanvas('reliefShade') mode 5, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_SATURATION, presence mask, crest glint), the shared thickness-gated tooth gate (uCover / uTooth, toothGate, aboveComposite), relief erosion (64 / 67-02: Cmd+drag reliefDig, negative-uAmount dig, erode only, no paint), the ghost decal-relief preview (drawDecalReliefGhostPreview, getDecalReliefPreviewCanvas, decalReliefShadeRaster, decalReliefPreviewVersion), and the 16-texture-unit display budget (decalNormalDetail drops uDecalNormal on the live surface+layer display; no variant may exceed MAX_TEXTURE_IMAGE_UNITS). Keywords: decal relief, Relief depth, reliefDepth, Height map, Normal map, AO, occlusion, micro-shadows, relief shade, reliefShade, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_AO, DECAL_STAMP_SATURATION, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, depositDecalRelief, depositDecalNormal, decalReliefFS, decalNormalFS, captureReliefShadeFrame, tooth gate, toothGate, aboveComposite, paper grain, relief erode, relief dig, reliefDig, Cmd+drag, ghost relief preview, texture unit budget, MAX_TEXTURE_IMAGE_UNITS, sampler budget, 67-UAT-2. Load before touching decal relief depth, the bake decal relief deposit, decal normal/AO maps, the relief-shade fold, the ghost relief preview, relief erosion, the tooth gate, or any display shader sampler list.
+description: EFX paint decal relief (Phase 67 / 67-UAT-2) — the photo placement's Relief depth (reliefDepth on the track + the placement event, Height-map relief deposit into the engine's R16F thickness field), the decal normal-detail target (RG16F, depositDecalNormal, reorientDecalNormalRaster, decalNormalFS, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN / nShade), the occlusion AO map (resolveDecalAoUrl, createDecalOcclusionImageLoader, DECAL_STAMP_AO), the linear-light decal stamp fold (captureReliefShadeFrame / exportCanvas('reliefShade') mode 5, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_SATURATION, presence mask, crest glint), the shared thickness-gated display tooth law (TOOTH_GATE_GLSL: toothGate, toothVisibility, TOOTH_BURIAL_THICKNESS 0.008; interpolated only in displaySource via toothHelpers / reliefTooth), relief erosion (64 / 67-02: Cmd+drag reliefDig, negative-uAmount dig, erode only, no paint), the ghost decal-relief preview (drawDecalReliefGhostPreview, getDecalReliefPreviewCanvas, decalReliefShadeRaster, decalReliefPreviewVersion), and the 16-texture-unit display budget (decalNormalDetail drops uDecalNormal on the live surface+layer display; no variant may exceed MAX_TEXTURE_IMAGE_UNITS). Keywords: decal relief, Relief depth, reliefDepth, Height map, Normal map, AO, occlusion, micro-shadows, relief shade, reliefShade, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_AO, DECAL_STAMP_SATURATION, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, depositDecalRelief, depositDecalNormal, decalReliefFS, decalNormalFS, captureReliefShadeFrame, tooth gate, toothGate, toothVisibility, TOOTH_BURIAL_THICKNESS, reliefTooth, paper grain, relief erode, relief dig, reliefDig, Cmd+drag, ghost relief preview, texture unit budget, MAX_TEXTURE_IMAGE_UNITS, sampler budget, 67-UAT-2. Load before touching decal relief depth, the bake decal relief deposit, decal normal/AO maps, the relief-shade fold, the ghost relief preview, relief erosion, the tooth gate, or any display shader sampler list.
 ---
 
 # EFX Paint — decal relief, the shade fold and the texture budget (Phase 67)
@@ -38,12 +38,13 @@ stamp) → `adapter.depositDecalRelief` → `Engine.depositDecalRelief`
 GPU copy of that function:
 
     mask  = height.a * opacity                      (opacity mask × placement opacity)
-    above = 1 − (1 − mask)(1 − clamp(uCover.x))     (union of mask and paint above the paper)
-    c     = max(0, depth * mask * (height.r + DECAL_RELIEF_TOOTH_WEIGHT * toothGate(above) * (paper.g − 0.5)))
+    c     = max(0, depth * mask * height.r)          (pure deposit — no tooth term, 261220-gs6)
     out   = c  (additive)
 
-The deposit clamps at 0 (negative runs already dug are kept). The same
-thickness field then feeds `displayFS`'s emboss block — see
+The deposit clamps at 0 (negative runs already dug are kept). The brush
+deposit (`reliefFS`) is pure thickness too (`o0 = vec4(uAmount * f)`); the
+paper tooth is display-time and thickness-gated (see the tooth law below).
+The same thickness field then feeds `displayFS`'s emboss block — see
 `Skill("efx-paint-emboss-light")`.
 
 **Normal detail (67-UAT normal-detail mix).** `resolveDecalNormalUrl` →
@@ -108,24 +109,33 @@ through to the plain ghost (`drawReferencePlacementGraded`).
 A Cmd-held (`s.smoothRelief`) stroke replaces the earlier relief-smoothing
 path: `Engine.reliefDig` is the NEGATIVE deposit through `reliefFS` —
 `drawRelief(-amount)` under `FUNC_ADD / ONE / ONE` (c' = c − amount·f), then
-a `MAX`-equation `drawRelief(0)` pass clamps at c = 0. Same tip footprint,
-dry re-threshold and tooth gate as the deposit. Relief ONLY: no pigment, no
+a `MAX`-equation `drawRelief(0)` pass clamps at c = 0. Same tip footprint
+and dry re-threshold as the deposit (the deposit carries no tooth term since
+261220-gs6). Relief ONLY: no pigment, no
 water, no coverage, no sim wake; undo rides the wake-free `touch(...)` taken
 first (the relief pool snapshots `this.relief`). `Emboss 0` → digAmount 0
 (inert: no dab, no rng, no touch); a bristle response erodes through its
 REAL coverage (`bristleReliefErode`); an open layer stroke erodes nothing on
 the sheet. Shortcut help: "⌘ + drag — Erode the relief (no paint)".
 
-## The shared thickness-gated tooth gate (67-07)
+## The shared thickness-gated display tooth law (67-07, 261220-gs6)
 
-ONE GLSL helper (`TOOTH_GATE_GLSL` in `shaders.ts`): `toothGate(above) =
-1 − smoothstep(0, 1, above)` — full paper tooth at `above` 0, exactly zero
-at 1. `reliefFS` feeds `above = uCover` (accumulated cover); `decalReliefFS`
-feeds `above = 1 − (1 − mask)(1 − cover)`. The tooth term is
-`DECAL_RELIEF_TOOTH_WEIGHT (0.25) · toothGate(above) · (paper.g −
-DECAL_RELIEF_PAPER_HEIGHT_MID 0.5)`. One gate law for brush and decal: paper
-grain visible on thin/semi-transparent deposits, zero where opaque or
-stacked. CPU mirrors: `toothGate` / `aboveComposite` in `decalRelief.ts`.
+ONE GLSL helper (`TOOTH_GATE_GLSL` in `shaders.ts`): the calibration
+constants `DECAL_RELIEF_TOOTH_WEIGHT` (0.25), `DECAL_RELIEF_PAPER_HEIGHT_MID`
+(0.5) and `TOOTH_BURIAL_THICKNESS` (0.008 raw relief units), plus
+`toothGate(above) = 1 − smoothstep(0, 1, above)` and
+`toothVisibility(thickness) = toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0, 1))` —
+full paper tooth at thickness 0 (bare paper), exactly zero at and above
+0.008 (the measured solid-film p99 0.008881; the median 0.006397 keeps
+≈0.10 of the tooth). It is interpolated ONLY in `displaySource`, through
+module-scope `toothHelpers`: `reliefTooth(uv, thickness) = thickness · (1 +
+DECAL_RELIEF_TOOTH_WEIGHT · toothVisibility(thickness) · (paper.g − 0.5))`
+wraps the four emboss taps (l, r, b, t) in both emboss arms; the centre `c`
+stays the raw `texture(uRelief, uv).x`, and `reliefTooth(uv, 0) = 0` exactly.
+`reliefFS` and `decalReliefFS` no longer carry the snippet (pure deposits);
+the Solid surface tooth reads the same `toothVisibility(thickness)` with no
+floor. TS twin: `toothGate` / `toothVisibility` / `TOOTH_BURIAL_THICKNESS`
+in `toothGate.ts` (the `aboveComposite` coverage gate is removed).
 
 ## The 16-texture-unit budget (paint regression, 67-UAT-2)
 
@@ -147,8 +157,8 @@ count down or live in a variant that can afford it — never add a 17th.
 
 | Concern | File |
 | --- | --- |
-| Decal relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `decalReliefDeposit`, `depositDecalReliefIntoField`, `toothGate`/`aboveComposite`) |
-| Shaders | `shaders.ts` (`TOOTH_GATE_GLSL`, `reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade`, mode 5 `reliefShade`, `decalNormalDetail`) |
+| Decal relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `DECAL_RELIEF_PAPER_HEIGHT_MID 0.5`, `decalReliefDeposit`, `depositDecalReliefIntoField`; display tooth calibration consumed by shaders.ts) |
+| Shaders | `shaders.ts` (`TOOTH_GATE_GLSL` / `toothHelpers` / `reliefTooth` (display only), `reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade`, mode 5 `reliefShade`, `decalNormalDetail`) |
 | Engine deposits + shade capture | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` target lifecycle, `exportCanvas('reliefShade')`, `reliefDig`, `bristleReliefErode`) |
 | Adapter seams | `adapter/engineAdapter.ts` (`depositDecalRelief`, `depositDecalNormal`, `captureReliefShadeFrame`) |
 | Bake photo hook / shade arg | `packages/efx-watercolor/src/bake/aquarelleBake.ts` (`depositPhotoRelief`, `compositePhotoPlacements(..., coverage, reliefShade)`, `poseFrame` nulls both) |
