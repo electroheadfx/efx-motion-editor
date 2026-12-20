@@ -81,7 +81,12 @@ preview). Decal relief depth / normal / AO / the shade fold:
 
 - Studio overlay: the placement renders as a **wireframe placeholder**
   (rectangle + diagonal bar, `pointer-events: none`), never the photo.
-- Strokes list: a photo-object row with its icon; selecting designates it.
+- Strokes list: a photo-object row with its icon; selecting designates it. The
+  List tab's Tool filter offers All strokes, Paint and Photo (Photo only when
+  the frame has photo placements; Photo lists the photo row only), the photo
+  row stays above the stroke rows under every filter and is never part of
+  Select all, and the labelled Select all button selects the listed stroke
+  rows so Backspace/Delete removes them.
 - Photo Reference modal: collapsible colour-reference list (the placement the
   Auto-color `photo` source samples). Designation is per-key
   (`aquarellePhotoDesignation`; `DOCUMENT_PHOTO_DESIGNATION = 0` designates

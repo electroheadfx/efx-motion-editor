@@ -1242,6 +1242,32 @@ describe('261022-pim aquarelle stroke delete shortcut', () => {
     expect(handlers.deleteSelectedAquarelleStroke).not.toHaveBeenCalled();
     expect(preventDefault).not.toHaveBeenCalled();
   });
+
+  // quick 261220-egc: the labelled Select all button is a focus target — a
+  // button element is a valid shortcut target (the Stroke settings dialog
+  // carries no aria-modal), so Backspace/Delete reaches the stroke delete.
+  it.each(['Backspace', 'Delete'])('routes %s to the stroke delete with focus on a button target', (key) => {
+    const handlers = { ...actions(), deleteSelectedAquarelleStroke: vi.fn(() => true) };
+    const target = new TestHTMLElement('button') as unknown as EventTarget;
+    const { event, preventDefault } = eventFor(key, target);
+
+    dispatchPhysicsPaintStudioKeyDown(event, baseState, handlers, frames);
+
+    expect(handlers.deleteSelectedAquarelleStroke).toHaveBeenCalledOnce();
+    expect(handlers.deleteRotoKey).not.toHaveBeenCalled();
+    expect(preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it.each(['Backspace', 'Delete'])('keeps a %s event on a select target excluded', (key) => {
+    const handlers = { ...actions(), deleteSelectedAquarelleStroke: vi.fn(() => true) };
+    const target = new TestHTMLElement('select') as unknown as EventTarget;
+    const { event, preventDefault } = eventFor(key, target);
+
+    dispatchPhysicsPaintStudioKeyDown(event, baseState, handlers, frames);
+
+    expect(handlers.deleteSelectedAquarelleStroke).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
 });
 
 // 261024-vga: the '<' / '>' stack-step shortcuts are retired — the Stack

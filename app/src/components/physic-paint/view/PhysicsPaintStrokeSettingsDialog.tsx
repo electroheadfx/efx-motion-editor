@@ -1354,7 +1354,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                 <button
                   type="button"
                   data-testid="stroke-settings-select-all-filtered"
-                  class="physics-paint-stroke-settings-header-button"
+                  class="physics-paint-stroke-settings-header-button physics-paint-stroke-settings-header-button--labelled"
                   aria-label="Select all filtered strokes"
                   title="Select all filtered strokes"
                   disabled={displayedIds.length === 0}
@@ -1364,6 +1364,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                   onClick={() => setAquarelleStrokeSelection(displayedIds)}
                 >
                   <ListChecks size={14} aria-hidden="true" />
+                  <span>Select all</span>
                 </button>
               </div>
               <span data-testid="stroke-settings-list-summary" style={LIST_SUMMARY_STYLE}>

@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effect } from '@preact/signals';
 import type { VNode } from 'preact';
+import { ListChecks } from 'lucide-preact';
 import { BRUSH_PRESETS, DEFAULT_CANONICAL_PARAMS } from '@efxlab/efx-watercolor';
 import {
   ANCHOR_WIDTH_MAX,
@@ -3840,6 +3841,69 @@ describe('quick 261220-egc — Photo / Paint / All strokes filters', () => {
       ALL_STROKES_FILTER_LABEL,
       'Eraser',
     ]);
+  });
+
+  it('the Select all control is a visible labelled button with the --labelled chrome', () => {
+    const { bundle } = listBundle();
+    setAquarelleSelectMode(true);
+
+    const tree = renderDialog(bundle);
+    const selectAll = findByTestId(tree, 'stroke-settings-select-all-filtered');
+    expect(selectAll, 'select-all button').toBeDefined();
+    expect(selectAll!.props.type).toBe('button');
+    expect(selectAll!.props['aria-label']).toBe('Select all filtered strokes');
+    expect(selectAll!.props.title).toBe('Select all filtered strokes');
+    const className = String(selectAll!.props.class);
+    expect(className).toContain('physics-paint-stroke-settings-header-button');
+    expect(className).toContain('physics-paint-stroke-settings-header-button--labelled');
+
+    const children = childrenOf(selectAll);
+    const icon = children.find((node) => (node as AnyVNode).type === ListChecks) as
+      | AnyVNode
+      | undefined;
+    expect(icon, 'Missing lucide ListChecks icon on the Select all button').toBeDefined();
+    expect(icon!.props['aria-hidden']).toBe('true');
+    const label = children.find((node) => (node as AnyVNode).type === 'span') as
+      | AnyVNode
+      | undefined;
+    expect(label, 'Missing visible Select all label').toBeDefined();
+    expect(label!.props.children).toBe('Select all');
+    // The word follows the icon.
+    expect(children.indexOf(label!)).toBeGreaterThan(children.indexOf(icon!));
+  });
+
+  it('All strokes + Select all selects every listed stroke id (never the photo); Photo disables it', () => {
+    const { bundle } = routedBundle({ listPhotoObjects: () => [photoRow(1)] });
+    setAquarelleSelectMode(true);
+
+    (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+      currentTarget: { value: 'all' },
+    });
+    const allTree = renderDialog(bundle);
+    expect(findByTestId(allTree, 'stroke-settings-photo-row-1')).toBeDefined();
+    expect(rowTestIds(allTree)).toEqual([
+      'stroke-settings-stroke-9',
+      'stroke-settings-stroke-7',
+      'stroke-settings-stroke-8',
+    ]);
+    const selectAll = findByTestId(allTree, 'stroke-settings-select-all-filtered')!;
+    expect(selectAll.props.disabled).toBe(false);
+    (selectAll.props.onClick as () => void)();
+    expect(scriptSelectedStrokeIds.value).toEqual(new Set([9, 7, 8]));
+    // The photo row carries no mutationId: nothing else enters the selection.
+    expect(scriptSelectedStrokeIds.value.size).toBe(3);
+
+    // Picking Photo: the photo row stays, no stroke rows list, the button is
+    // natively disabled.
+    (toolSelect(renderDialog(bundle)).props.onChange as (event: unknown) => void)({
+      currentTarget: { value: 'photo' },
+    });
+    const photoTree = renderDialog(bundle);
+    expect(findByTestId(photoTree, 'stroke-settings-photo-row-1')).toBeDefined();
+    expect(strokeRows(photoTree)).toEqual([]);
+    expect(
+      findByTestId(photoTree, 'stroke-settings-select-all-filtered')!.props.disabled,
+    ).toBe(true);
   });
 });
 
