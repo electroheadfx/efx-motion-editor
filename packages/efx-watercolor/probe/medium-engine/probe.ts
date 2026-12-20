@@ -3820,7 +3820,7 @@ function edgeDecodeHalf(raw: Uint16Array): Float32Array {
  *  the mobile pool alone). */
 function readEdgeDocFields(engine: WatercolorEngine, sheet: number, rect: EdgeRect): EdgeDocFields {
   const it = engine as unknown as EdgeLayerInternals
-  const read = (fb: WebGLFramebuffer, channels: 1 | 4) =>
+  const read = (fb: WebGLFramebuffer, channels: 1 | 2 | 4) =>
     edgeDecodeHalf(it.g.readHalf(fb, sheet, sheet, channels, rect))
   const inkA = read(it.ink.read.views[0]!, 4)
   const inkB = read(it.ink.read.views[1]!, 4)
@@ -3889,7 +3889,7 @@ function readEdgeLayerFields(
   const ink = it.layerInk
   const relief = it.layerRelief
   if (!film || !ink || !relief) return null
-  const read = (fb: WebGLFramebuffer, channels: 1 | 4) =>
+  const read = (fb: WebGLFramebuffer, channels: 1 | 2 | 4) =>
     edgeDecodeHalf(it.g.readHalf(fb, sheet, sheet, channels, rect))
   return {
     cover: read(film.views[0]!, 1),
@@ -7270,7 +7270,7 @@ interface LineEngineInternals {
       fb: WebGLFramebuffer,
       w: number,
       h: number,
-      channels: 1 | 4,
+      channels: 1 | 2 | 4,
       rect?: { x0: number; y0: number; x1: number; y1: number },
     ) => Uint16Array
     /** Exact float readback — the last-touch lane is R32F and its cleared
@@ -7570,25 +7570,46 @@ function surfacePrecisionReport(engine: WatercolorEngine, sheet: number): Surfac
 // ---------------------------------------------------------------------------
 
 /** The ninth document target (the surface law). Read-only, like the relief
- *  internals above — R16F NEAREST; the read half is authoritative. */
+ *  internals above — RG16F NEAREST (quick 261220-ibm: R = union law weight,
+ *  G = gain-weighted numerator); the read half is authoritative. */
 interface MarkerEngineInternals {
   g: LineEngineInternals['g']
   marker: { read: { views: WebGLFramebuffer[] } }
 }
 
 /**
- * FNV-1a over the HALF_FLOAT_R marker target — the committed-law weight per
- * texel (the digestReliefTarget pattern). When `rect` is present the half
- * read is SCOPED to that stroke rect (doc texels, y-up), so the parity twins
- * digest only the dabs they painted, never the sheet's other pixels.
+ * FNV-1a over the HALF_FLOAT_RG two-lane marker target — R = the committed-law
+ * union weight, G = the gain-weighted numerator (quick 261220-ibm), read as two
+ * channels per texel (the digestReliefTarget pattern). When `rect` is present
+ * the half read is SCOPED to that stroke rect (doc texels, y-up), so the parity
+ * twins digest only the dabs they painted, never the sheet's other pixels.
+ * `parity` canonicalizes the G lane to the quantized per-texel amplitude
+ * round(1000·G/R) (0 where R ≤ 0.05): the direct stamp accumulates G through
+ * the half-float blend dab by dab while the layer commit writes gain·law in one
+ * pass, so the two numerators differ by half-float ulps although their
+ * amplitude law is the same — the raw bytes can never be equal, the canonical
+ * reading can.
  */
 function digestMarker(
   engine: WatercolorEngine,
   sheet: number,
   rect?: { x0: number; y0: number; x1: number; y1: number },
+  parity = false,
 ): string {
   const internals = engine as unknown as MarkerEngineInternals
-  const rows = internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 1, rect)
+  const rows = internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 2, rect)
+  if (parity) {
+    const canon = new Uint16Array(rows.length)
+    for (let i = 0; i < rows.length; i += 2) {
+      const r = fromHalf(rows[i]!)
+      const g = fromHalf(rows[i + 1]!)
+      canon[i] = rows[i]!
+      canon[i + 1] = r > 0.05 ? Math.round((g / r) * 1000) : 0
+    }
+    const bytes = new Uint8Array(canon.buffer)
+    const hash = fnvBytes(0x811c9dc5, bytes, 0, bytes.length)
+    return (hash >>> 0).toString(16).padStart(8, '0')
+  }
   const bytes = new Uint8Array(rows.buffer)
   const hash = fnvBytes(0x811c9dc5, bytes, 0, bytes.length)
   return (hash >>> 0).toString(16).padStart(8, '0')
@@ -7617,6 +7638,49 @@ function solidMarkerStats(
     paintedTexels: painted,
     mean: painted > 0 ? round6(sum / painted) : 0,
     peak: round4(peak),
+  }
+}
+
+/**
+ * The per-stroke amplitude readback (quick 261220-ibm): the RG16F marker's
+ * two lanes — r = union law weight, g = gain-weighted numerator — over `rect`
+ * (default: the whole sheet). A texel with r > 0.05 counts a paint sample and
+ * its amp = g / r is the per-texel Emboss gain the display applies. gMax is the
+ * raw peak numerator (the paint-time gain proof: 0 at Emboss row 0).
+ */
+function solidMarkerAmpStats(
+  engine: WatercolorEngine,
+  sheet: number,
+  rect?: { x0: number; y0: number; x1: number; y1: number },
+): { paintedTexels: number; ampCounted: number; ampMean: number; ampMin: number; ampMax: number; gMax: number } {
+  const internals = engine as unknown as MarkerEngineInternals
+  const rows = internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 2, rect)
+  let painted = 0
+  let count = 0
+  let sum = 0
+  let min = Number.POSITIVE_INFINITY
+  let max = 0
+  let gPeak = 0
+  for (let i = 0; i < rows.length; i += 2) {
+    const r = fromHalf(rows[i]!)
+    const g = fromHalf(rows[i + 1]!)
+    if (r > 0) painted += 1
+    if (g > gPeak) gPeak = g
+    if (r > 0.05) {
+      const amp = g / r
+      count += 1
+      sum += amp
+      if (amp < min) min = amp
+      if (amp > max) max = amp
+    }
+  }
+  return {
+    paintedTexels: painted,
+    ampCounted: count,
+    ampMean: count > 0 ? round6(sum / count) : 0,
+    ampMin: count > 0 ? round6(min) : 0,
+    ampMax: count > 0 ? round6(max) : 0,
+    gMax: round4(gPeak),
   }
 }
 
@@ -9885,6 +9949,37 @@ function solidStrokeRect(sheet: number): { x0: number; y0: number; x1: number; y
   }
 }
 
+// quick 261220-ibm: the per-stroke Emboss pair — three Solid Bristle rows on
+// one sheet (Emboss rows 4 / 2 / 0). Each row's box isolates its own line so
+// every row's digest can be re-read after another stroke and after any selected
+// row switch.
+const SOLID_EMBOSS_PAIR_PAD = 0.1
+const SOLID_EMBOSS_PAIR_ROWS = [
+  { y: 0.8, emboss: 4 },
+  { y: 0.5, emboss: 2 },
+  { y: 0.2, emboss: 0 },
+] as const
+
+function solidEmbossPairBox(y: number): BandBox {
+  return { x0: 0.05, y0: y - SOLID_EMBOSS_PAIR_PAD, x1: 0.95, y1: y + SOLID_EMBOSS_PAIR_PAD }
+}
+
+function solidEmbossPairRect(sheet: number, y: number): { x0: number; y0: number; x1: number; y1: number } {
+  return {
+    x0: Math.max(0, Math.floor((LINE_X0 - SOLID_EMBOSS_PAIR_PAD) * sheet)),
+    y0: Math.max(0, Math.floor((y - SOLID_EMBOSS_PAIR_PAD) * sheet)),
+    x1: Math.min(sheet, Math.ceil((LINE_X1 + SOLID_EMBOSS_PAIR_PAD) * sheet)),
+    y1: Math.min(sheet, Math.ceil((y + SOLID_EMBOSS_PAIR_PAD) * sheet)),
+  }
+}
+
+function solidEmbossPairScript(strokeSize: number): readonly ScriptEntry[] {
+  return SOLID_EMBOSS_PAIR_ROWS.map((row) => ({
+    ...bristleTipScript('bristle-solid', strokeSize, row.emboss)[0]!,
+    points: straightLine(row.y),
+  }))
+}
+
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
  *  id is passed through UNCHANGED — an id the registry does not know must
  *  reach the engine so its fallback is observable, never papered over here. */
@@ -10492,7 +10587,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -11014,6 +11109,52 @@ function run(
       directMarkerDigest: string
       layerMarkerDigest: string
     } | null = null
+    type SolidMarkerAmpStats = {
+      paintedTexels: number
+      ampCounted: number
+      ampMean: number
+      ampMin: number
+      ampMax: number
+      gMax: number
+    }
+    let solidEmbossPairCapture: {
+      rowAEmboss: number
+      rowBEmboss: number
+      rowCEmboss: number
+      rowAPaint: SolidMarkerAmpStats
+      rowBPaint: SolidMarkerAmpStats
+      rowCPaint: SolidMarkerAmpStats
+      rowAAmpAfterB: SolidMarkerAmpStats
+      rowAAmpAfterC: SolidMarkerAmpStats
+      replayPaintA: SolidMarkerAmpStats
+      replayPaintB: SolidMarkerAmpStats
+      replayPaintC: SolidMarkerAmpStats
+      layerDirectAmp: SolidMarkerAmpStats
+      layerAmp: SolidMarkerAmpStats
+      rowABoxDigest: string
+      rowABoxAfterB: string
+      rowABoxAfterC: string
+      rowBBoxDigest: string
+      rowBBoxAfterC: string
+      rowCBoxDigest: string
+      switchBoxA: string
+      switchBoxB: string
+      switchBoxC: string
+      zeroBoxA: string
+      zeroBoxB: string
+      zeroBoxC: string
+      replayBoxA: string
+      replayBoxB: string
+      replayBoxC: string
+      layerDirectMarkerDigest: string
+      liveScreenDigest: string
+      committedScreenDigest: string
+      layerMarkerDigest: string
+      layerCommittedBoxDigest: string
+      layerSwitchBoxDigest: string
+      layerEmboss: number
+      screenPairDiffValue: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
+    } | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -11152,6 +11293,148 @@ function run(
         layerMarkerDigest,
       }
     }
+    // quick 261220-ibm: the per-stroke Emboss pair — three Solid Bristle rows
+    // (Emboss rows 4 / 2 / 0) on ONE sheet. The RG16F marker readback proves
+    // each stroke kept its own gain (amp = g / r ≈ 0.02 / 0.01 / 0), the box
+    // digests stay invariant across selected-row switches (0.5 then 0), a
+    // fresh-sheet replay reproduces them, and the layer arm (edgeFade 45)
+    // lands on the same RG marker bytes as the direct twin. The live and
+    // committed screen digests + pair diff are recorded as EVIDENCE only.
+    if (scenario === 'solid-emboss-pair') {
+      const rows = solidEmbossPairScript(strokeSize)
+      const rectAt = (i: number) => solidEmbossPairRect(sheet, SOLID_EMBOSS_PAIR_ROWS[i]!.y)
+      const boxAt = (i: number) => solidEmbossPairBox(SOLID_EMBOSS_PAIR_ROWS[i]!.y)
+      const drain = () => {
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        // The tick that expires the fix timer ran while `isAwake()` still read
+        // true, so the engine's own sleep() did not run on it: one extra
+        // zero-time tick lands the sleep and clears the active rect before the
+        // next stroke (a stale active rect would advect this row's residual
+        // mobile ink over the neighbouring box).
+        adapter.stepTick(0)
+      }
+      const paintRow = (i: number) => {
+        adapter.applyStroke(makeStroke(rows[i]!))
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        drain()
+      }
+      // Phase 1: three rows on one sheet.
+      pinStrokeStart(engine)
+      paintRow(0)
+      const rowAEmboss = engine.params.emboss
+      const rowAPaint = solidMarkerAmpStats(engine, sheet, rectAt(0))
+      const rowABoxDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      paintRow(1)
+      const rowBEmboss = engine.params.emboss
+      const rowBPaint = solidMarkerAmpStats(engine, sheet, rectAt(1))
+      const rowBBoxDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(1), sheet)
+      const rowABoxAfterB = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      const rowAAmpAfterB = solidMarkerAmpStats(engine, sheet, rectAt(0))
+      paintRow(2)
+      const rowCEmboss = engine.params.emboss
+      const rowCPaint = solidMarkerAmpStats(engine, sheet, rectAt(2))
+      const rowCBoxDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
+      const rowABoxAfterC = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      const rowBBoxAfterC = regionDigest(engine.exportCanvas('transparent'), boxAt(1), sheet)
+      const rowAAmpAfterC = solidMarkerAmpStats(engine, sheet, rectAt(0))
+      // Row switch: selecting another Emboss row must not re-light committed strokes.
+      engine.setParams({ emboss: 0.5 })
+      const switchBoxA = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      const switchBoxB = regionDigest(engine.exportCanvas('transparent'), boxAt(1), sheet)
+      const switchBoxC = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
+      engine.setParams({ emboss: 0 })
+      const zeroBoxA = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      const zeroBoxB = regionDigest(engine.exportCanvas('transparent'), boxAt(1), sheet)
+      const zeroBoxC = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
+      // Replay: fresh sheets reproduce the same paint + box digests.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      paintRow(0)
+      const replayPaintA = solidMarkerAmpStats(engine, sheet, rectAt(0))
+      const replayBoxA = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      paintRow(1)
+      const replayPaintB = solidMarkerAmpStats(engine, sheet, rectAt(1))
+      const replayBoxB = regionDigest(engine.exportCanvas('transparent'), boxAt(1), sheet)
+      paintRow(2)
+      const replayPaintC = solidMarkerAmpStats(engine, sheet, rectAt(2))
+      const replayBoxC = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
+      // Direct twin of row A (the reference the layer arm must match).
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      paintRow(0)
+      const layerDirectMarkerDigest = digestMarker(engine, sheet, rectAt(0), true)
+      const layerDirectAmp = solidMarkerAmpStats(engine, sheet, rectAt(0))
+      // Layer arm: row A through an OPEN layer (edgeFade 45) — the live gain
+      // union and the commit's pass-4 union must land on the same RG marker
+      // bytes as the direct twin.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      const rowABase = rows[0]!
+      const layerStroke = makeStroke({
+        ...rowABase,
+        params: { ...(rowABase.params as Record<string, number>), edgeFade: 45 },
+      })
+      adapter.renderPartialStrokes([{ stroke: layerStroke, pointCount: Number.MAX_SAFE_INTEGER }])
+      const layerEmboss = engine.params.emboss
+      const livePixels = screenPixels(engine)
+      const liveScreenDigest = digestScreenPixels(livePixels)
+      ;(engine as unknown as { processInput: (dt: number) => void }).processInput(1 / 60)
+      const committedPixels = screenPixels(engine)
+      const committedScreenDigest = digestScreenPixels(committedPixels)
+      const screenPairDiffValue = screenPairDiff(livePixels, committedPixels)
+      adapter.stepTick(0)
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      drain()
+      const layerMarkerDigest = digestMarker(engine, sheet, rectAt(0), true)
+      const layerAmp = solidMarkerAmpStats(engine, sheet, rectAt(0))
+      const layerCommittedBoxDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      engine.setParams({ emboss: 0 })
+      const layerSwitchBoxDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      solidEmbossPairCapture = {
+        rowAEmboss,
+        rowBEmboss,
+        rowCEmboss,
+        rowAPaint,
+        rowBPaint,
+        rowCPaint,
+        rowAAmpAfterB,
+        rowAAmpAfterC,
+        replayPaintA,
+        replayPaintB,
+        replayPaintC,
+        layerDirectAmp,
+        layerAmp,
+        rowABoxDigest,
+        rowABoxAfterB,
+        rowABoxAfterC,
+        rowBBoxDigest,
+        rowBBoxAfterC,
+        rowCBoxDigest,
+        switchBoxA,
+        switchBoxB,
+        switchBoxC,
+        zeroBoxA,
+        zeroBoxB,
+        zeroBoxC,
+        replayBoxA,
+        replayBoxB,
+        replayBoxC,
+        layerDirectMarkerDigest,
+        liveScreenDigest,
+        committedScreenDigest,
+        layerMarkerDigest,
+        layerCommittedBoxDigest,
+        layerSwitchBoxDigest,
+        layerEmboss,
+        screenPairDiffValue,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -11176,6 +11459,8 @@ function run(
       // fresh-sheet phases), so the shared loop is a no-op here — never a
       // second drive.
       if (scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity') return
+      // quick 261220-ibm: the per-stroke emboss scene drives its own rows above.
+      if (scenario === 'solid-emboss-pair') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -11323,7 +11608,8 @@ function run(
       scenario === 'edge-blur' ||
       scenario === 'solid-mixed' ||
       scenario === 'solid-twin' ||
-      scenario === 'solid-parity'
+      scenario === 'solid-parity' ||
+      scenario === 'solid-emboss-pair'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -11651,6 +11937,8 @@ function run(
       scenario === 'solid-twin' && solidTwinCapture !== null ? solidTwinCapture : {}
     const solidParityReport =
       scenario === 'solid-parity' && solidParityCapture !== null ? solidParityCapture : {}
+    const solidEmbossPairReport =
+      scenario === 'solid-emboss-pair' && solidEmbossPairCapture !== null ? solidEmbossPairCapture : {}
 
     writeResult({
       gate,
@@ -11692,6 +11980,7 @@ function run(
       ...solidMixedReport,
       ...solidTwinReport,
       ...solidParityReport,
+      ...solidEmbossPairReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -11795,13 +12084,13 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

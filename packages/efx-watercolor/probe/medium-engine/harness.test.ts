@@ -3553,8 +3553,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3929,16 +3929,19 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
       PROBE,
       "if (scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity') return",
     )
+    // quick 261220-ibm: the per-stroke emboss scene gets its own skip line
+    // AFTER the solid-parity one (the original pin stays verbatim).
+    expectContains(PROBE, "if (scenario === 'solid-emboss-pair') return")
     // The visible-alpha film-blur exclusion applies clause for clause, and the
     // compare.mjs bristle predicate mirrors it.
-    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity']) {
+    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair']) {
       expectContains(PROBE, `scenario === '${name}'`)
       expectContains(COMPARE, `data.scenario === '${name}'`)
     }
@@ -3950,12 +3953,13 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
   })
 
   it('pins the Q2b instruments: marker digest, region digest, screen digest, cost', () => {
-    // digestMarker: FNV over the HALF_FLOAT_R marker read, optionally SCOPED
-    // to the stroke rect (the parity twins).
+    // digestMarker: FNV over the HALF_FLOAT_RG two-lane marker read (R law
+    // weight, G gain-weighted numerator), optionally SCOPED to the stroke rect
+    // (the parity twins).
     expectContains(PROBE, 'function digestMarker(')
     expectContains(
       PROBE,
-      'internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 1, rect)',
+      'internals.g.readHalf(internals.marker.read.views[0]!, sheet, sheet, 2, rect)',
     )
     expectContains(PROBE, 'function solidMarkerStats(')
     // regionDigest: a doc-uv box of an exported canvas, rows top-first.
@@ -4081,10 +4085,27 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
       '...solidMixedReport,',
       '...solidTwinReport,',
       '...solidParityReport,',
+      '...solidEmbossPairReport,',
       '...solidCostBlock,',
     ]) {
       expectContains(PROBE, spread)
     }
+  })
+})
+
+describe('the solid-emboss-pair scene registration (quick 261220-ibm)', () => {
+  it('registers the per-stroke emboss scene and its instruments', () => {
+    expectContains(PROBE, "if (scenario === 'solid-emboss-pair') {")
+    expectContains(PROBE, "if (scenario === 'solid-emboss-pair') return")
+    expectContains(PROBE, 'const SOLID_EMBOSS_PAIR_ROWS')
+    expectContains(PROBE, 'function solidMarkerAmpStats(')
+    expectContains(PROBE, 'let solidEmbossPairCapture')
+    expectContains(RUN, "scenarioRaw !== 'solid-emboss-pair'")
+    expectContains(PROBE, "raw !== 'solid-emboss-pair'")
+    // The runner usage line and the compare.mjs predicate name the scene.
+    expectContains(COMPARE, "data.scenario === 'solid-emboss-pair'")
+    expectContains(RUN, '"solid-emboss-pair", ')
+    expectContains(PROBE, '"solid-emboss-pair", ')
   })
 })
 
