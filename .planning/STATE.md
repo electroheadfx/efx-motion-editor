@@ -4,10 +4,10 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
-stopped_at: Completed 67-07-PLAN.md
-last_updated: "2026-12-20T09:41:59.002Z"
-last_activity: 2026-12-19
-last_activity_desc: Phase 67 execution started
+stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
+last_updated: "2026-12-20T09:45:48.000Z"
+last_activity: 2026-12-20
+last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-20 (quick 261220-egc): stroke settings Tool filter gains Photo (only when placements exist) and All strokes (every stroke, never the photo object); dropdown display is scope-truthful (Paint / Eraser / All strokes; Photo routes no scope write); Photo filter shows only the photo row and natively disables Select all; visible labelled Select all button selects exactly the listed stroke rows, button-target Backspace/Delete deletes the selection. Previous: quick 261219-p9u UAT pending; phase 67 execution started"
 state_head: cd5ee200394b98368d9bd28a46ce6bbca3047e04
 progress:
   total_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-20 — Completed quick task 261220-egc: Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete
+Last activity: 2026-12-20 — Quick task 261220-egc: Studio stroke settings filter — UAT APPROVED (artist) 2026-12-20
 
 
 ## Performance Metrics
@@ -872,7 +872,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 5 | studio paint: Photo reference camera icon toggles its dialog (orange while open, click again closes); dialog remembers its dragged position and first-opens right-inside-canvas; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 8240fe915 | — |
 | 261218-vgz | Studio Photo Reference modal overhaul — accordion card (Colour reference / Geometry / Compositing+Opacity), Paint/Geometry + Visibility switches, live geometry steppers + proportional scale + reset, auto-fit, paint blend mode, seats + padding, sound modal seat + Sound button in canvas stack, Auto-color photo gating; UAT APPROVED (artist) 2026-12-19 | 2026-12-18 | 6d92447d3 | [261218-vgz-studio-reference-image-enhancement-modal](./quick/261218-vgz-studio-reference-image-enhancement-modal/) |
 | 261219-p9u | Studio UI defaults — Render light 35/39/1 + Pressure size 50; photo reference import 10/10/20; SliderStepper rows + no-uppercase copy (CLAUDE.md rule); Auto-color two-click toggle | 2026-12-19 | 07cdc6c88 | [261219-p9u-ui-arrangement-in-studio-image-reference](./quick/261219-p9u-ui-arrangement-in-studio-image-reference/) |
-| 261220-egc | Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete | 2026-12-20 | cd5ee2003 | [261220-egc-studio-in-edit-move-stroke-modal-the-fil](./quick/261220-egc-studio-in-edit-move-stroke-modal-the-fil/) |
+| 261220-egc | Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | cd5ee2003 | [261220-egc-studio-in-edit-move-stroke-modal-the-fil](./quick/261220-egc-studio-in-edit-move-stroke-modal-the-fil/) |
 
 ## Roadmap Evolution
 
