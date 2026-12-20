@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event (quick 261217-s2u) — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade hue / saturation / contrast / exposure), the Reference Paint handler (record placement → bake re-render, no purge), the photo placement's look pipeline (stamp → colour grade on the diffuse stamp → the relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (Phase-66 stamp law + the ENGINE DAB LAW t_sheet x t_stamp^(1 - cover) from captureCoverageFrame / combinePhotoByCoveragePixels; reliefShade 7th arg; pigment-alpha combine is only the no-coverage fallback), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder overlay, the strokes-list photo row, the modal colour-reference list, delete → re-render, raster purge, snapshot round-trip. Keywords: photo placement, photo object, photo event, AquarellePhotoEvent, Reference Paint, photo under sheet, photo-under-sheet, combinePhotoByCoveragePixels, combinePhotoUnderSheetPixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, hue, saturation, contrast, exposure, applyReferenceColorGrade, AQTL v12, stamp, photoId, designation, wireframe placeholder, photo reference paint, premultiplied on photo. Load before touching photo placements in the script, the bake photo compositor, the photo placement's colour-grade / relief look, the capture of a photo frame, or the photo-object UI.
+description: EFX paint photo placement as a script event (quick 261217-s2u) — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade hue / saturation / contrast / exposure), the Reference Paint handler (record placement → bake re-render, no purge), the photo placement's look pipeline (stamp → colour grade on the diffuse stamp → the relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (Phase-66 stamp law + the ENGINE DAB LAW t_sheet x t_stamp^(1 - cover) from captureCoverageFrame / combinePhotoByCoveragePixels; reliefShade 7th arg; pigment-alpha combine is only the no-coverage fallback), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder overlay, the strokes-list photo row, the modal colour-reference list, delete → re-render, raster purge, snapshot round-trip. Keywords: photo placement, photo object, photo event, AquarellePhotoEvent, Reference Paint, photo under sheet, photo-under-sheet, combinePhotoByCoveragePixels, combinePhotoUnderSheetPixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, hue, saturation, contrast, exposure, applyReferenceColorGrade, AQTL v12, stamp, photoId, designation, wireframe placeholder, photo reference paint, premultiplied on photo, zero-base floor, black photo holes, pow(0,0), coverage composite floor. Load before touching photo placements in the script, the bake photo compositor, the photo placement's colour-grade / relief look, the capture of a photo frame, or the photo-object UI.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -39,7 +39,12 @@ library asset (`sourceRef`) resolved at bake time;
    and a dab REPLACES it by coverage —
    `combinePhotoByCoveragePixels(sheetT, stampT, coverT, w, h)`:
    `out = toSrgb(toLinear(sheet) · toLinear(stamp)^(1 − cover/255))`, linear
-   light, alpha 255. The cover raster is the engine's coverage field (red =
+   light, alpha 255. **Zero-base floor (261220-f3y):** the base byte is
+   floored at `fromSRGB(1/255)` before the pow
+   (`photoCoverCompositeLuts`) — an exact-zero photo byte would otherwise
+   annihilate the paint (`pow(0, x) = 0` for cover < 255; GLSL `pow(0.0, 0.0)`
+   undefined), leaving leaf-shaped black holes under solid acrylic. The cover
+   raster is the engine's coverage field (red =
    cover byte), captured in the SAME adapter slot as the frame
    (`captureCoverageFrame` → `compositePhotoPlacements(..., coverage)`). A
    posed (`poseFrame`-deformed) frame passes `null` coverage: the
@@ -48,11 +53,13 @@ library asset (`sourceRef`) resolved at bake time;
    pigment-alpha combine the primary law — it composites the photo INTO every
    dab (the artist's "premultiplied all my paint on photo", 2026-12-18 UAT).
 3. **Commit** (closing Studio): plain `mergeBlend: 'coverage-composite'` —
-   the SAME law as the Studio live underlay view. The committed base already
-   carries the photo (the bake stamped it under the sheet), so the new dab
-   replaces it by coverage and the photo survives only where the dab does not
-   reach. The `photo-under-sheet` commit blend and its `photoStampCanvas` are
-   RETIRED — never reintroduce them.
+   the SAME law as the Studio live underlay view (same zero-base floor in
+   `physicsPaintRotoAlphaMerge.ts` `coverageCompositeLuts`; the live
+   `displayFS` mode 4 floors too — one law, three sites). The committed base
+   already carries the photo (the bake stamped it under the sheet), so the new
+   dab replaces it by coverage and the photo survives only where the dab does
+   not reach. The `photo-under-sheet` commit blend and its `photoStampCanvas`
+   are RETIRED — never reintroduce them.
 4. The Phase-66 stamp law itself is unchanged: `resolveReferenceDrawPlacement`
    → `renderReferenceStampPixels` → `composeStampPixels` (white-matted
    transmittance stamp at the placement opacity).

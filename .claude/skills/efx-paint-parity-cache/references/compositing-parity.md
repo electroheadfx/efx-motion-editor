@@ -32,8 +32,8 @@ coefficient-space (no RGB averaging).
 | Seeded live surface (primary) | the live sheet holds the committed paint (replayed through §1); NO underlay; the cached base steps aside |
 | Capture of a seeded sheet | stores the exported sheet alone (`base: null`) — the sheet already holds the base |
 | Live compositor (mode 4) | `alpha = 1 - min(t)`, `color = (t - min) / alpha`; premultiplied output |
-| Live over committed (underlay fallback) | `t' = t_sheet x t_base^(1 - cover)`, linear light, then mode 4 — non-seeded / legacy / empty states only |
-| Capture merge (`coverage-composite`, non-seeded) | stored `t' = t_sheet x t_base^(1 - cover)`, linear light |
+| Live over committed (underlay fallback) | `t' = t_sheet x t_base^(1 - cover)`, linear light, then mode 4 — non-seeded / legacy / empty states only; base floored at `fromSRGB(1/255)` before the pow |
+| Capture merge (`coverage-composite`, non-seeded) | stored `t' = t_sheet x t_base^(1 - cover)`, linear light; same zero-base floor (LUT) |
 | Full-script re-bake | replay through §1, published raw (`durableBase: known-empty` for ordinary keys) |
 
 The underlay composite is `Engine.setUnderlay` + the mode-4 branch in

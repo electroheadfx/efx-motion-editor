@@ -1,6 +1,6 @@
 ---
 name: efx-paint-parity-cache
-description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay, photo-under-sheet retired, premultiplied on photo. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); decal relief + shade fold: Skill("efx-paint-decal-relief"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
+description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, render-param persistence, tuningCacheTerm, tipOffset replay, photo-under-sheet retired, premultiplied on photo, zero-base floor, pow(0,0), coverage composite floor. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); decal relief + shade fold: Skill("efx-paint-decal-relief"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
 ---
 
 # EFX Paint — live/committed parity and the sheet cache
@@ -34,15 +34,20 @@ reference).
    (underlayApplied || aquarelleSheetSeeded)`. A BLANK first-visit key binds
    the cached image as the underlay. The underlay path (`engine.setUnderlay`,
    `t' = t_sheet x t_base^(1 - cover)`, render-only) is for every non-restored
-   sheet. Never bind the base under a RESTORED sheet — that counts the
-   committed paint twice.
+   sheet. The base term is floored at `fromSRGB(1/255)` before the pow
+   (zero-base floor, 261220-f3y — an exact-zero base annihilates the paint and
+   GLSL `pow(0.0, 0.0)` is undefined). Never bind the base under a RESTORED
+   sheet — that counts the committed paint twice.
 4. **Capture: export the sheet, then merge only what it does not contain.**
    Restored sheet (`aquarelleSheetSeeded`): the exported sheet ALREADY carries
    the committed paint, so the capture merges with `base: null` — the sheet
    alone is the stored result. Blank key: the ordinary capture exports the
    transparent sheet AND `exportCanvas('coverage')` in the same turn and
    merges with `mergeBlend: 'coverage-composite'`: `t' = t_sheet x
-   t_base^(1 - cover)`. THE SAME LAW COVERS PHOTO-PLACEMENT FRAMES (2026-12-18
+   t_base^(1 - cover)` — the merge LUT and the photo-bake LUT floor the base
+   byte at `fromSRGB(1/255)` like the live `displayFS` (zero-base floor
+   261220-f3y; ONE law, THREE sites — display, merge, photo bake). THE SAME
+   LAW COVERS PHOTO-PLACEMENT FRAMES (2026-12-18
    UAT): the committed base already carries the photo (the bake stamps it
    under the sheet), so the new dab replaces it by coverage and the photo
    survives only where the dab does not reach. NEVER composite the photo (or

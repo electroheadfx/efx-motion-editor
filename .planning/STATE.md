@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-20 — Completed quick task 261220-f3y: Studio acrylic paint over a Reference Paint photo's dark areas deposits the photo's colour — photo pixels must not feed the base pickup / wet gate
+Last activity: 2026-12-20 — Completed quick task 261220-f3y (UAT APPROVED): acrylic over a Reference Paint photo's dark areas left black leaf-shaped holes — fixed with the coverage-composite zero-base floor (displayFS mode 4 + commit merge LUT + photo-bake LUT), plus the photo pickup gate
 
 
 ## Performance Metrics
@@ -873,7 +873,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261218-vgz | Studio Photo Reference modal overhaul — accordion card (Colour reference / Geometry / Compositing+Opacity), Paint/Geometry + Visibility switches, live geometry steppers + proportional scale + reset, auto-fit, paint blend mode, seats + padding, sound modal seat + Sound button in canvas stack, Auto-color photo gating; UAT APPROVED (artist) 2026-12-19 | 2026-12-18 | 6d92447d3 | [261218-vgz-studio-reference-image-enhancement-modal](./quick/261218-vgz-studio-reference-image-enhancement-modal/) |
 | 261219-p9u | Studio UI defaults — Render light 35/39/1 + Pressure size 50; photo reference import 10/10/20; SliderStepper rows + no-uppercase copy (CLAUDE.md rule); Auto-color two-click toggle | 2026-12-19 | 07cdc6c88 | [261219-p9u-ui-arrangement-in-studio-image-reference](./quick/261219-p9u-ui-arrangement-in-studio-image-reference/) |
 | 261220-egc | Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | cd5ee2003 | [261220-egc-studio-in-edit-move-stroke-modal-the-fil](./quick/261220-egc-studio-in-edit-move-stroke-modal-the-fil/) |
-| 261220-f3y | Studio acrylic paint over a Reference Paint photo's dark areas deposits the photo's colour — photo pixels must not feed the base pickup / wet gate | 2026-12-20 | 9f4d69158 | [261220-f3y-photo-not-wet-paint-pickup](./quick/261220-f3y-photo-not-wet-paint-pickup/) |
+| 261220-f3y | Studio acrylic over a Reference Paint photo's dark areas left leaf-shaped holes under solid acrylic — real cause: the coverage-composite zero-base singularity `pow(0, 1 - cover)`; base transmittance floored at fromSRGB(1/255) in displayFS + merge LUT + photo-bake LUT (plus the photo pickup gate); UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 83af2d254 | [261220-f3y-photo-not-wet-paint-pickup](./quick/261220-f3y-photo-not-wet-paint-pickup/) |
 
 ## Roadmap Evolution
 

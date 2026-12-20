@@ -41,6 +41,16 @@ Consequences, and they are not negotiable:
   is wrong.
 - Across a stroke the committed base survives by exactly `1 - cover`
   (the cover channel is the union of every dab's `a`).
+- **The base term is floored (261220-f3y).** In the base-over composite
+  `t' = t_sheet x t_base^(1 - cover)` the base transmittance is floored at
+  `fromSRGB(1/255)` (`1/255/12.92`) BEFORE the pow: an exact-zero base
+  annihilates the paint (`pow(0, x) = 0` for any cover < 1) and `pow(0.0, 0.0)`
+  is undefined in GLSL (a full-core dab read black on a pure-black photo
+  pixel). Base bytes >= 1 are untouched (byte-identical). ONE law, THREE sites
+  that move together: `displayFS` mode 4 (live over committed), the
+  capture-merge LUT (`physicsPaintRotoAlphaMerge.ts`
+  `coverageCompositeLuts`), the photo-placement bake LUT
+  (`physicsPaintPhotoPlacementBake.ts` `photoCoverCompositeLuts`).
 - The display transmittance is `ink + fixed`; the display's pigment alpha is
   `1 - min(t)` (darkness only). The retired `max(darkness, cover)` alpha term
   must not come back.
@@ -109,6 +119,16 @@ Before changing any compositing law:
    Paint the response through `probe/chalk-deposit` with the record's own
    params, then with one key reverted at a time. The 2026-11-21 chalk blank
    was Body 25 on the Chalk record, not a brush or shader defect.
+7. **Dark holes on a Reference Paint photo: the coverage-composite zero
+   floor, not pickup.** When acrylic "refuses to paint" only over the photo's
+   dark areas (leaf-shaped holes), the cause is `pow(0, 1 - cover)` on the
+   photo's exact-zero pixels — never the h8y pickup gate (that only darkens
+   the carried colour). Reproduce through the REAL `displayFS` in the
+   headless harness (render the engine canvas, `readPixels`): a JS
+   `t_base^(1 - cover)` twin masks the bug because `Math.pow(0, 0) = 1` while
+   GLSL `pow(0.0, 0.0)` is undefined. Fix = the base floor above; verify all
+   three sites (display, commit merge, photo bake) — live, committed and
+   re-render must agree.
 
 Never: start the dev server (the artist runs it), run vitest in watch mode,
 push, replay committed strokes into the live engine, or touch the store's

@@ -195,3 +195,38 @@ No new trust-boundary surface beyond the plan's `<threat_model>`: T-261220-f3y-0
 - FOUND: c88271ed5, 9f4d69158 — both ancestors of HEAD
 - FRONTMATTER: `status` = `complete` (gsd-tools query frontmatter.get)
 - COMMITS (measured): 2 (plan_head_before b4b1dada6 → plan_head_after 9f4d69158)
+
+---
+
+## UAT follow-up — real cause and final fix (2026-12-20)
+
+**UAT round 1 (`1b598e28a`):** the first gate went live and the holes
+persisted ("NO WORK"). Root cause of the stale gate: the underlay URL is
+content-addressed, so an identical re-bake keeps the URL and never re-opened
+the compare gate; `syncUnderlay` now also gates on `aquarelleStrokesRevision`.
+Still no visual change.
+
+**Real cause (reproduced in a headless harness, real engine + real
+`displayFS`):** the black holes are NOT the h8y pickup. The coverage-composite
+law `t' = t_sheet x t_base^(1 - cover)` annihilates paint on the photo's
+exact-zero pixels — the photo has 60,950 pure-black pixels (the foliage).
+`pow(0, x) = 0` for any cover < 1, and `pow(0.0, 0.0)` is undefined in GLSL:
+even a full-core impasto dab (cover 1 on 56,582 zero-base texels) rendered
+pure black (57,126 dark-painted texels black; a JS `Math.pow(0,0) = 1` twin
+masks it). Harness re-run after the fix: 247 / 490 dark texels left.
+
+**Final fix (`83af2d254`) — zero-base floor, one law, three sites:**
+- `shaders.ts` displayFS mode 4:
+  `tBase = max(fromSRGB(texture(uUnderlay, uv).rgb), vec3(1.0 / 255.0 / 12.92))`
+- `physicsPaintRotoAlphaMerge.ts` `coverageCompositeLuts` (commit merge)
+- `physicsPaintPhotoPlacementBake.ts` `photoCoverCompositeLuts` (photo bake)
+
+Base byte 0 now reads the byte-1 curve (continuous floor); base bytes >= 1 are
+byte-identical. Regression tests: `shaders.test.ts` source pin, base-0 ==
+base-1 merge test, base-0 photo-bake test.
+
+**UAT round 3:** APPROVED (artist) 2026-12-20 — live Studio, Medium/impasto
+and round-brush strokes over the dark foliage cover the photo.
+Skills updated: `efx-studio-paint` (one-law + debugging item 7),
+`efx-paint-photo-placement`, `efx-paint-parity-cache` (+ compositing-parity
+reference).
