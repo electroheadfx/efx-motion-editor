@@ -59,9 +59,15 @@ function coverageCompositeLuts() {
   const linear = new Float64Array(256);
   for (let i = 0; i < 256; i += 1) linear[i] = toLinear(i / 255);
   const pow = new Float32Array(256 * 256);
+  // 261220-f3y: an exact-zero base is annihilated by any remaining share
+  // (0 ** x = 0) and 0 ** 0 is undefined — the live display floors the base
+  // at fromSRGB(1/255), so the merge reads the same continuous curve (base
+  // byte 0 == byte 1). Base bytes >= 1 are untouched (byte-identical).
+  const zeroFloor = linear[1]!;
   for (let base = 0; base < 256; base += 1) {
+    const baseLinear = Math.max(linear[base]!, zeroFloor);
     for (let cov = 0; cov < 256; cov += 1) {
-      pow[base * 256 + cov] = linear[base] ** (1 - cov / 255);
+      pow[base * 256 + cov] = baseLinear ** (1 - cov / 255);
     }
   }
   const encode = new Uint8Array(4096);

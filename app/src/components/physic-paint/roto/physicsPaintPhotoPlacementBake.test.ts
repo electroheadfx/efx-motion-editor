@@ -785,6 +785,21 @@ describe('combinePhotoByCoveragePixels (the engine dab law over the photo)', () 
     expect(out[3]).toBe(255);
   });
 
+  it('261220-f3y: a pure-black photo stamp is floored at the 1/255 transmittance (cover 255 replaces, partial cover no longer collapses to black)', () => {
+    // UAT dark-photo holes: the photo's exact-zero pixels met
+    // t_sheet x t_stamp^(1 - cover) with t_stamp = 0 → pow(0, x) = 0 (any
+    // cover < 255) and 0 ** 0 undefined — the leaf shapes stayed black under
+    // solid acrylic. The stamp byte 0 now reads the 1/255 curve.
+    const blackPhoto = new Uint8Array([0, 0, 0, 255]);
+    const replaced = combinePhotoByCoveragePixels(sheet, blackPhoto, new Uint8Array([255, 0, 0, 255]), 1, 1);
+    expect(Array.from(replaced)).toEqual([92, 73, 65, 255]);
+    const partial = combinePhotoByCoveragePixels(sheet, blackPhoto, new Uint8Array([128, 0, 0, 255]), 1, 1);
+    const floored = combinePhotoByCoveragePixels(sheet, new Uint8Array([1, 1, 1, 255]), new Uint8Array([128, 0, 0, 255]), 1, 1);
+    expect(Array.from(partial)).toEqual(Array.from(floored));
+    // Before the floor this partial-cover pixel was pure 0 (the black hole).
+    expect(Math.max(partial[0]!, partial[1]!, partial[2]!)).toBeGreaterThan(0);
+  });
+
   it('writes alpha 255 for every pixel', () => {
     const out = combinePhotoByCoveragePixels(
       new Uint8Array([0, 0, 0, 0, 255, 255, 255, 0]),

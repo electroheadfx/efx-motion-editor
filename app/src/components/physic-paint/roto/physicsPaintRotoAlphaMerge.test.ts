@@ -489,6 +489,30 @@ describe('mergeCachedRotoAlphaFrame', () => {
       expectEngineDabLaw(await runMerge(lawScene(false)));
     });
 
+    it('261220-f3y: a pure-black base byte is floored at 1/255 — partial cover no longer collapses to black, cover 255 replaces', async () => {
+      // UAT dark-photo holes: base t = 0 met t_sheet x t_base^(1 - cover) as
+      // pow(0, x) = 0 — the photo's exact-black pixels stayed black under
+      // solid acrylic. Base byte 0 now evaluates the byte-1 curve.
+      const scene = (baseByte: number): ModeledScene => ({
+        width: 3,
+        height: 1,
+        base: [baseByte, baseByte, baseByte, 255, baseByte, baseByte, baseByte, 255, baseByte, baseByte, baseByte, 255],
+        sheet: [255, 255, 64, 255, 255, 255, 64, 255, 255, 255, 64, 255],
+        cover: [0, 0, 0, 0, 128, 128, 128, 128, 255, 255, 255, 255],
+        readableCoverage: true,
+      });
+      const merged = await runMerge(scene(0));
+      const floored = await runMerge(scene(1));
+      // base 0 reads exactly the 1/255 curve (continuous floor).
+      expect(Array.from(merged)).toEqual(Array.from(floored));
+      // cover 128 over the floored base: no longer a 0 byte (pure black).
+      expect(merged[4]!).toBeGreaterThan(20);
+      // cover 255: the dab replaces the black base with the sheet.
+      expect(merged[8]).toBe(255);
+      expect(merged[9]).toBe(255);
+      expect(merged[10]).toBe(64);
+    });
+
     it('scales a mis-sized coverage raster instead of taking an unscaled crop (WR-02)', async () => {
       const merged = await runMerge({
         width: 2,

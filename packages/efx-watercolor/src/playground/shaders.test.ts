@@ -170,7 +170,12 @@ describe('coverage composite shaders (SPIKE 001)', () => {
     pin('uniform float uUnderlayOn;')
     pin('if (uUnderlayOn > 0.5){')
     pin('vec3 tNew = fromSRGB(lit);')
-    pin('vec3 tBase = fromSRGB(texture(uUnderlay, uv).rgb);')
+    // 261220-f3y: the zero base is floored at fromSRGB(1/255) — pow(0, x) = 0
+    // annihilated the paint on the photo's exact-black pixels.
+    pin('vec3 tBase = max(fromSRGB(texture(uUnderlay, uv).rgb), vec3(1.0 / 255.0 / 12.92));')
+    // The floor must precede the pow: the unfloored law would restart the hole.
+    expect(displayFS.includes('pow(tBase, vec3(1.0 - cov))')).toBe(true)
+    expect(displayFS.includes('pow(fromSRGB(texture(uUnderlay, uv).rgb)')).toBe(false)
     pin('float cov = clamp(texture(uCover, uv).x, 0.0, 1.0);')
     pin('vec3 all = min(toSRGB(tNew * pow(tBase, vec3(1.0 - cov))), vec3(1.0));')
   })

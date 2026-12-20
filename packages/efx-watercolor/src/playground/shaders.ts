@@ -3869,7 +3869,13 @@ ${hueTint}
     // (#142), never the dark film-multiply.
     if (uUnderlayOn > 0.5){
       vec3 tNew = fromSRGB(lit);
-      vec3 tBase = fromSRGB(texture(uUnderlay, uv).rgb);
+      // 261220-f3y (UAT dark-photo holes): an exact-zero base is annihilated by
+      // ANY remaining share — pow(0, x) = 0 for x > 0 — and pow(0, 0) is
+      // undefined in GLSL (a full-core dab read black on a pure-black photo
+      // pixel). Floor the base at the smallest non-zero 8-bit transmittance
+      // (fromSRGB(1/255) = 1/255/12.92): the law stays continuous at zero and
+      // cover 1 replaces the photo on every base. Base bytes >= 1 unchanged.
+      vec3 tBase = max(fromSRGB(texture(uUnderlay, uv).rgb), vec3(1.0 / 255.0 / 12.92));
       float cov = ${coverRead};
       vec3 all = min(toSRGB(tNew * pow(tBase, vec3(1.0 - cov))), vec3(1.0));
       float m = min(min(all.r, all.g), all.b);
