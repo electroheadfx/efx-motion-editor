@@ -824,6 +824,13 @@ export class WatercolorEngine {
    * releases or nulls it explicitly and re-converts after allocateTargets.
    */
   private underlayBase: Target | null = null;
+  /**
+   * 261220-f3y: whether the bound underlay may be converted into the pickup
+   * canvas. False on a frame whose script holds a photo placement — a photo
+   * placement is not paint and must not feed the pickup canvas / wet gate (the
+   * display underlay stays bound). Default true = the h8y base pickup.
+   */
+  private underlayPickup = true;
   private baseCanvasProg: Program | null = null;
   private bristleCarrierBase: Program | null = null;
   private fitPadding = FIT_PADDING;             // CSS px around the sheet when fitted
@@ -2290,6 +2297,10 @@ export class WatercolorEngine {
    */
   private convertUnderlay(): void {
     if (this.underlayTex === null) return;
+    if (this.underlayPickup === false) {
+      this.releaseUnderlayBase();
+      return;
+    }
     const { gl, g } = this;
     if (this.underlayBase === null) {
       this.underlayBase = this.g.target(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
@@ -2309,7 +2320,7 @@ export class WatercolorEngine {
     }
   }
 
-  setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null): void {
+  setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup = true): void {
     const { gl } = this;
     if (!source) {
       if (this.underlayTex === null) return;
@@ -2330,6 +2341,7 @@ export class WatercolorEngine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.underlayTex = tex;
+    this.underlayPickup = basePickup;
     this.convertUnderlay();
     this.redraw();
   }

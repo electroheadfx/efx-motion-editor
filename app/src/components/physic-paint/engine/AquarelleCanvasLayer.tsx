@@ -26,6 +26,7 @@ import {
   buildBrushForStroke,
   DEFAULT_PAPER,
   engineToolForAquarelleTool,
+  isAquarellePhotoEvent,
   isTexturedBristleResponse,
   maskGeneration,
   PAPERS,
@@ -1039,6 +1040,7 @@ export function AquarelleCanvasLayer(props: {
     // draws it raw), so it never becomes an underlay.
     let appliedUnderlayUrl: string | null = null;
     let appliedUnderlayVisible = true;
+    let appliedUnderlayFrame: number | null = null;
     let underlayApplied = false;
     let underlayToken = 0;
     const syncUnderlay = () => {
@@ -1049,21 +1051,29 @@ export function AquarelleCanvasLayer(props: {
       const seeded = aquarelleSheetSeeded.value;
       const url = seeded ? null : underlayUrlRef.current;
       const visible = seeded ? false : frozenCacheVisible.value;
-      if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible) return;
+      const frame = getPlayFrameRef.current();
+      if (url === appliedUnderlayUrl && visible === appliedUnderlayVisible && frame === appliedUnderlayFrame) return;
       appliedUnderlayUrl = url;
       appliedUnderlayVisible = visible;
+      appliedUnderlayFrame = frame;
       const token = ++underlayToken;
       if (!url || !visible) {
         underlayApplied = false;
         engine.setUnderlay(null);
         return;
       }
+      // 261220-f3y: a photo placement is not paint — a frame whose script
+      // holds one keeps the underlay as a display base only: basePickup false,
+      // no pickup conversion, no wet gate. Painted frames keep the h8y pickup
+      // over their committed cache.
+      const events = getSeedEventsRef.current?.(frame) ?? null;
+      const basePickup = !(events?.some(isAquarellePhotoEvent) ?? false);
       const image = new Image();
       image.onload = () => {
         if (token !== underlayToken) return;
         const opaque = isFullyOpaqueRaster(image);
         underlayApplied = opaque;
-        engine.setUnderlay(opaque ? image : null);
+        engine.setUnderlay(opaque ? image : null, basePickup);
       };
       image.onerror = () => {
         if (token !== underlayToken) return;
