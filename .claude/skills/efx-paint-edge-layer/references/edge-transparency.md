@@ -15,7 +15,7 @@ measured facts and the traps.
   shared physics record and the same bristle tip. Watercolor never
   shows the rows and renders identically.
 - ONE transparency row: `edgeFade` = **Opacity** (0..100, default 100), in
-  **Paint & reservoir** directly under Pickup, rendered inverted (`invert:
+  **Paint & reservoir** directly under Blend (row key `pickup`), rendered inverted (`invert:
   true`): the STORED key is transparency (0 opaque, 100 fully transparent); the
   panel shows OPACITY (max = opaque, 100 default) and maps back on change.
   Canonical values are 0..1 in the engine (`clamp01(value / 100)`).
@@ -164,7 +164,7 @@ shipped variant, so the two cannot drift structurally.
   same defaults, so the per-stroke bag records them; the hidden legacy `feather`
   key stays there too.
 - `aquarelleParamVisibility.ts`: the `transparency` group is retired; `edgeFade`
-  renders as **Opacity** in the `paint` group directly under Pickup with
+  renders as **Opacity** in the `paint` group directly under Blend with
   `invert: true`; `featherNoise` / `featherFalloff` are the `noise` pair,
   `BRISTLE_MEDIA` only; the legacy `feather` row stays in the table with
   `hidden: true` so its key and Reset membership survive while no context

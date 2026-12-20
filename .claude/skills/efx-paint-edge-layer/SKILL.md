@@ -13,7 +13,7 @@ the debugging discipline). Reference detail: `references/edge-transparency.md`.
 Bristle responses — every id in `BRISTLE_RESPONSE_IDS` (the Medium group:
 Gouache, the five m70 defaults, Solid Bristle, Solid paint and Pen 1B; one shared
 `ACRYLIC_RESPONSE_PHYSICS`, only the id/name/hint, landing bag and tip
-differ) — gain two panel sections. **Paint & reservoir**: Pigment, Pickup, **Opacity**
+differ) — gain two panel sections. **Paint & reservoir**: Pigment, Blend, **Opacity**
 (`edgeFade`, 0..100, default 100). **Noise**: **Feather noise**
 (`featherNoise`, 0..100, default 20) and **Feather falloff** (`featherFalloff`,
 0..100, default 50). The legacy **Feather** amplitude row is HIDDEN in every
@@ -209,7 +209,7 @@ The two laws compose because the stroke-layer commit is pointwise.
 | Global-opacity alpha / live layer display | `shaders.ts` (`LATERAL_WEIGHT` = the uniform `lateralWeight(amount)`, `STROKE_LAYER_ALPHA`, `bristleCoverLayerFS`, `strokeLayerMergeFS`, `strokeLayerCoverFS`, `strokeLayerReliefFS`, `displayLayerFS`), `bristles.ts` (`BRISTLE_LAYER_EDGE`) |
 | Edge blur law (spatial band, live = committed) | `shaders.ts` (`STROKE_LAYER_BLUR`: `slbMask` reach ramp, `slbPair` = `min(mC, mT)`, `slbCover`, `slbProduct` = the blurred raw product; the four consumers — the three merge shaders + `displaySource(true)`; `displaySource(false)` free of it), `Engine.ts` (`EDGE_BLUR_RADIUS_MAX` 24, `EDGE_BLUR_REACH_MIN` 4 / `EDGE_BLUR_REACH_MAX` 16, `edgeBlurUniforms`, `layerStrokeActive` OR-gate, the expanded commit rect + `touch(expanded, false)`), `edgeBlur.test.ts` |
 | Edge blur rows / records / probe | `aquarelleParamVisibility.ts` (the `paint` rows `Edge blur` / `Edge blur falloff` after Opacity), `params.ts`, `mediums.ts` (twenty keys), `aquarelleRecordState.ts`, `AquarelleGlobalsPanel.test.ts`, `probe/medium-engine/edgeBlur.mjs` (nine bars) + `probe.ts` (`--band`) + `compare.mjs --edge-blur` |
-| Opacity/noise rows / records / payload | `aquarelleParamVisibility.ts` (the `edgeFade` row = **Opacity** in the `paint` group under Pickup, `invert: true`; the `noise` pair; the legacy `feather` row is `hidden: true`; the `transparency` group is retired), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `params.ts`, `mediums.ts` (`edgeFalloff` is a record-only key) |
+| Opacity/noise rows / records / payload | `aquarelleParamVisibility.ts` (the `edgeFade` row = **Opacity** in the `paint` group under Blend (row key `pickup`), `invert: true`; the `noise` pair; the legacy `feather` row is `hidden: true`; the `transparency` group is retired), `aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, defaults), `params.ts`, `mediums.ts` (`edgeFalloff` is a record-only key) |
 | Feather-noise threshold law / permutation | `shaders.ts` (`bristleGatherSource`, `FEATHER_CLOUD`, `FEATHER_LAW_BODY`), `bristles.ts` (`featherNoiseDrive`, `featherEdgeClean`, `edgeFalloffExponent`, `FEATHER_NOISE_NEUTRAL`, `FEATHER_NOISE_LIFT`), `Engine.ts` (`featherLawActive`, `gatherProgram`, `bindGather`) |
 | Opacity probe | `probe/medium-engine/` (`edge-layer` scenario, `baselines/edge-layer-neutral.json`, `compare.mjs --edge-structural`); the retired `--falloff-sweep` cannot separate shapes under the global law |
 | Feather-noise probe | `probe/medium-engine/featherNoise.mjs` — the five-state sweep (slider 0 / 20 / 40 / 60 / 100 × Feather 85 / 0) and its six bars |

@@ -294,3 +294,20 @@ None - no external service configuration required.
 - SUMMARY.md and deferred-items.md exist on disk.
 - Commits 8267645f1, fcb84051b and 30a234f0b are ancestors of HEAD; ledger count = 3 (plan_head_before f985e7e28 → plan_head_after 30a234f0b).
 - Working tree carries only the untracked `.planning/quick/261220-gs6-.../261220-gs6-SUMMARY.md` and `deferred-items.md` (left for the orchestrator docs commit).
+
+---
+
+## UAT approval (2026-12-20)
+
+**Artist UAT: APPROVED (2026-12-20)** — live Studio verification: the thin
+wash shows the paper tooth through the paint; thick / stacked impasto reads
+smooth with its own relief only (no uniform paper grain, no permanent tooth
+floor); bare paper / Emboss 0 + neutral settings unchanged and Medium
+Settings shows Paper depth only (no Body grain row); decal relief unchanged;
+the Studio top bar slider reads "Blend"; a legacy `bodyGrain` document is
+rejected fail-closed (expected clean break).
+
+Paint skill family updated to the approved law: `efx-studio-paint` (one-law
+bullet + debugging item 8 + router row + keywords), `efx-paint-decal-relief`
+(SKILL + reference), `efx-paint-emboss-light`, `efx-paint-solid-bristle`
+(surface-law + solid-tuning), `efx-paint-edge-layer` (Blend label).
