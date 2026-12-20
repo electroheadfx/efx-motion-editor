@@ -9980,6 +9980,46 @@ function solidEmbossPairScript(strokeSize: number): readonly ScriptEntry[] {
   }))
 }
 
+// quick 261220-owk: the progressive Replace pair — seven Solid Bristle rows on
+// ONE sheet: three overlapping pair rows (two straight strokes on the same
+// line, mutation offsets 0 and 1) at Replace 0 / 50 / 100, three lone twin
+// rows at the same amounts, and one pair row whose bag carries no key (the
+// default 0). The solid stroke radius is ≈0.014 doc heights, so rows 0.14
+// apart with a 0.06 box pad never touch; the scene's default 2048 sheet keeps
+// the neighbour's fix-drain active rect out of each box between rows.
+const RELIEF_REPLACE_PAIR_PAD = 0.06
+const RELIEF_REPLACE_PAIR_ROWS = [
+  { y: 0.93, kind: 'pair', replace: 0 },
+  { y: 0.79, kind: 'pair', replace: 50 },
+  { y: 0.65, kind: 'pair', replace: 100 },
+  { y: 0.51, kind: 'lone', replace: 0 },
+  { y: 0.37, kind: 'lone', replace: 50 },
+  { y: 0.23, kind: 'lone', replace: 100 },
+  { y: 0.09, kind: 'pair', replace: undefined },
+] as const
+
+function reliefReplacePairBox(y: number): BandBox {
+  return { x0: 0.05, y0: y - RELIEF_REPLACE_PAIR_PAD, x1: 0.95, y1: y + RELIEF_REPLACE_PAIR_PAD }
+}
+
+function reliefReplacePairEntry(
+  strokeSize: number,
+  y: number,
+  replace: number | undefined,
+  mutationOffset: number,
+): ScriptEntry {
+  const base = bristleTipScript('bristle-solid', strokeSize)[0]!
+  const params: Record<string, number> = { ...(base.params as Record<string, number>) }
+  if (replace === undefined) delete params['reliefReplace']
+  else params['reliefReplace'] = replace
+  return {
+    ...base,
+    points: straightLine(y),
+    params,
+    mutationId: LINE_MUTATION_ID + mutationOffset,
+  }
+}
+
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
  *  id is passed through UNCHANGED — an id the registry does not know must
  *  reach the engine so its fallback is observable, never papered over here. */
@@ -10587,7 +10627,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -11155,6 +11195,28 @@ function run(
       layerEmboss: number
       screenPairDiffValue: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
     } | null = null
+    let reliefReplacePairCapture: {
+      rows: Array<{
+        kind: 'pair' | 'lone'
+        replace: number | null
+        stats: { mean: number; peak: number; roughness: number }
+        digest: string
+      }>
+      switchStats: Array<{ mean: number; peak: number; roughness: number }>
+      switchDigests: string[]
+      replayStats: Array<{ mean: number; peak: number; roughness: number }>
+      replayDigests: string[]
+      absentPairStats: { mean: number; peak: number; roughness: number }
+      absentPairDigest: string
+      layerPair0: { mean: number; peak: number; roughness: number }
+      layerPair100: { mean: number; peak: number; roughness: number }
+      layerPair0Digest: string
+      layerPair100Digest: string
+      layerSwitchDigest: string
+      liveScreenDigest: string
+      committedScreenDigest: string
+      screenPairDiffValue: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
+    } | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -11435,6 +11497,131 @@ function run(
         screenPairDiffValue,
       }
     }
+    // quick 261220-owk: the progressive Replace pair — seven Solid Bristle rows
+    // on ONE sheet. The pair rows paint two overlapping strokes (mutation
+    // offsets 0 and 1) at Replace 0 / 50 / 100; the lone rows paint one. A
+    // Replace > 0 erode planes the underlayer before the deposit, so the pair's
+    // peak falls toward the lone twin's as the amount rises, while 0 stacks
+    // additively. The row switch, the fresh-sheet replay, the absent-key pair
+    // and the layer pair are recorded beside the live/committed screen digests
+    // (evidence only).
+    if (scenario === 'relief-replace-pair') {
+      const boxAt = (i: number) => reliefReplacePairBox(RELIEF_REPLACE_PAIR_ROWS[i]!.y)
+      const drain = () => {
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const paintEntry = (entry: ScriptEntry) => {
+        adapter.applyStroke(makeStroke(entry))
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        drain()
+      }
+      const paintRow = (i: number) => {
+        const row = RELIEF_REPLACE_PAIR_ROWS[i]!
+        paintEntry(reliefReplacePairEntry(strokeSize, row.y, row.replace, 0))
+        if (row.kind === 'pair') paintEntry(reliefReplacePairEntry(strokeSize, row.y, row.replace, 1))
+        return {
+          stats: reliefBandStats(engine, sheet, boxAt(i)),
+          digest: regionDigest(engine.exportCanvas('transparent'), boxAt(i), sheet),
+        }
+      }
+      // Phase 1: seven rows on one sheet.
+      pinStrokeStart(engine)
+      const rows: Array<{
+        kind: 'pair' | 'lone'
+        replace: number | null
+        stats: { mean: number; peak: number; roughness: number }
+        digest: string
+      }> = []
+      for (let i = 0; i < RELIEF_REPLACE_PAIR_ROWS.length; i += 1) {
+        const row = RELIEF_REPLACE_PAIR_ROWS[i]!
+        const painted = paintRow(i)
+        rows.push({ kind: row.kind, replace: row.replace ?? null, stats: painted.stats, digest: painted.digest })
+      }
+      // Row switch: selecting another Replace amount must not re-light committed rows.
+      engine.setParams({ reliefReplace: 1 })
+      const switchStats = RELIEF_REPLACE_PAIR_ROWS.map((_, i) => reliefBandStats(engine, sheet, boxAt(i)))
+      const switchDigests = RELIEF_REPLACE_PAIR_ROWS.map((_, i) =>
+        regionDigest(engine.exportCanvas('transparent'), boxAt(i), sheet),
+      )
+      engine.setParams({ reliefReplace: 0 })
+      // Replay: a fresh sheet reproduces the same stats + digests.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      const replayStats: Array<{ mean: number; peak: number; roughness: number }> = []
+      const replayDigests: string[] = []
+      for (let i = 0; i < RELIEF_REPLACE_PAIR_ROWS.length; i += 1) {
+        const painted = paintRow(i)
+        replayStats.push(painted.stats)
+        replayDigests.push(painted.digest)
+      }
+      // Absent-key pair: row 6's bag omits the key, so the default 0 must
+      // reproduce row 0 byte-for-byte.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      paintEntry(reliefReplacePairEntry(strokeSize, RELIEF_REPLACE_PAIR_ROWS[0]!.y, undefined, 0))
+      paintEntry(reliefReplacePairEntry(strokeSize, RELIEF_REPLACE_PAIR_ROWS[0]!.y, undefined, 1))
+      const absentPairStats = reliefBandStats(engine, sheet, boxAt(0))
+      const absentPairDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(0), sheet)
+      // Layer pair: the first stroke lands, the second paints through an OPEN
+      // layer (edgeFade 45) — the live gain, the committed merge and the box
+      // must agree via the layer Replace formulas.
+      const paintLayerPair = (i: number) => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        const row = RELIEF_REPLACE_PAIR_ROWS[i]!
+        paintEntry(reliefReplacePairEntry(strokeSize, row.y, row.replace, 0))
+        const second = reliefReplacePairEntry(strokeSize, row.y, row.replace, 1)
+        const layerStroke = makeStroke({
+          ...second,
+          params: { ...(second.params as Record<string, number>), edgeFade: 45 },
+        })
+        adapter.renderPartialStrokes([{ stroke: layerStroke, pointCount: Number.MAX_SAFE_INTEGER }])
+        const livePixels = screenPixels(engine)
+        const liveScreenDigest = digestScreenPixels(livePixels)
+        ;(engine as unknown as { processInput: (dt: number) => void }).processInput(1 / 60)
+        const committedPixels = screenPixels(engine)
+        const committedScreenDigest = digestScreenPixels(committedPixels)
+        const screenPairDiffValue = screenPairDiff(livePixels, committedPixels)
+        adapter.stepTick(0)
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        drain()
+        return {
+          stats: reliefBandStats(engine, sheet, boxAt(i)),
+          digest: regionDigest(engine.exportCanvas('transparent'), boxAt(i), sheet),
+          liveScreenDigest,
+          committedScreenDigest,
+          screenPairDiffValue,
+        }
+      }
+      const layer0 = paintLayerPair(0)
+      const layer100 = paintLayerPair(2)
+      engine.setParams({ reliefReplace: 0 })
+      const layerSwitchDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
+      reliefReplacePairCapture = {
+        rows,
+        switchStats,
+        switchDigests,
+        replayStats,
+        replayDigests,
+        absentPairStats,
+        absentPairDigest,
+        layerPair0: layer0.stats,
+        layerPair100: layer100.stats,
+        layerPair0Digest: layer0.digest,
+        layerPair100Digest: layer100.digest,
+        layerSwitchDigest,
+        liveScreenDigest: layer100.liveScreenDigest,
+        committedScreenDigest: layer100.committedScreenDigest,
+        screenPairDiffValue: layer100.screenPairDiffValue,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -11461,6 +11648,8 @@ function run(
       if (scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity') return
       // quick 261220-ibm: the per-stroke emboss scene drives its own rows above.
       if (scenario === 'solid-emboss-pair') return
+      // quick 261220-owk: the progressive Replace scene drives its own rows above.
+      if (scenario === 'relief-replace-pair') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -11609,7 +11798,8 @@ function run(
       scenario === 'solid-mixed' ||
       scenario === 'solid-twin' ||
       scenario === 'solid-parity' ||
-      scenario === 'solid-emboss-pair'
+      scenario === 'solid-emboss-pair' ||
+      scenario === 'relief-replace-pair'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -11939,6 +12129,8 @@ function run(
       scenario === 'solid-parity' && solidParityCapture !== null ? solidParityCapture : {}
     const solidEmbossPairReport =
       scenario === 'solid-emboss-pair' && solidEmbossPairCapture !== null ? solidEmbossPairCapture : {}
+    const reliefReplacePairReport =
+      scenario === 'relief-replace-pair' && reliefReplacePairCapture !== null ? reliefReplacePairCapture : {}
 
     writeResult({
       gate,
@@ -11981,6 +12173,7 @@ function run(
       ...solidTwinReport,
       ...solidParityReport,
       ...solidEmbossPairReport,
+      ...reliefReplacePairReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -12084,13 +12277,13 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

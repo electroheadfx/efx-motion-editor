@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, and the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-stroke Replace law (reliefReplace 0..100, the pre-deposit erode gate, uLayerReplace on merge pass 3 and live reliefAt, probe scene relief-replace-pair). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, pre-deposit erode, uLayerReplace, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, or the Replace law. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -44,6 +44,25 @@ across the study block, hue tint, paper tint and glint; gain 0 renders the
 flat study shade. The signed emboss dig (`reliefDig`, Cmd+drag) is untouched;
 `uMarkerGain` / `uSolidLiveGain` are float uniforms, so the 16-texture-unit
 display sampler budget (11/15/12/16) is unchanged.
+
+**Progressive Replace (quick 261220-owk).** The Medium-only `Replace` row
+(`AQUARELLE_PARAM_ROWS` `{ key: 'reliefReplace', label: 'Replace', group:
+'relief', paint: BRISTLE_MEDIA, min: 0, max: 100 }`, default 0 on every medium
+record and preset bag, hidden in the Watercolor context) is the canonical
+0..100 per-stroke level of the underlayer's relief; `toEngineParams` maps it
+to the engine λ (`reliefReplace` = canonical/100 clamped 0..1). The unified
+law is `c' = c·(1 − λ·a) + a·reliefAmount`: the existing erode primitives
+(`bristleReliefErode` / `reliefErode`, blend ZERO / ONE_MINUS_SRC_COLOR,
+amount = λ) run BEFORE the deposit draw inside `if (reliefAmount > 0)`; λ = 0
+skips the erode draw entirely (byte-identical additive deposit); λ = 1 planes
+the underlayer through coverage a and leaves the dab's own slab; partial
+values level partially. Layer path: `bristleReliefErode` targets `layerRelief`
+when the layer is open; merge pass 3 `strokeLayerReliefFS` and the live
+`reliefAt` both compute `relief_S·(1 − uLayerReplace·aEff) + ...` from the
+float uniform `uLayerReplace` bound from `this.params.reliefReplace`. Undo
+rides the dab's own touch; `uLayerReplace` is a float uniform, so the
+16-texture-unit display sampler budget (11/15/12/16) is unchanged; new
+shader, target or sampler: none; probe scene `relief-replace-pair`.
 
 **Shading law (one source, `displaySource`).** One document texel of central
 difference, fixed `RELIEF_BUMP = 1.0` (never zoom-scaled):
@@ -105,6 +124,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
 | Concern | File |
 | --- | --- |
 | Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin) |
+| Progressive Replace (`reliefReplace` / Replace row / `uLayerReplace`) | `params.ts` (canonical key → λ = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 0 on every medium record and preset bag), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `const replace = P.reliefReplace`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, merge pass 3 + `drawDisplay` `uLayerReplace` binds), `shaders.ts` (`strokeLayerReliefFS` Replace law + `uniform float uLayerReplace`, `reliefAt` layer arm), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`PhysicsPaintTopBar.tsx` (the Medium-only Replace row beside Emboss), probe scene `relief-replace-pair` |
 | Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
 
 ## Verification gates
@@ -116,5 +136,20 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   variants identical. Live rows approved 2026-11-28: crest sheen, thin films
   clean, live = committed, region pick hides it, intensity 0 = unlit look;
   the artist's `DEFAULT_LIGHT` 35/39/1 (the grain keeps its own baked light)
+- Progressive Replace (quick 261220-owk): `pnpm --dir packages/efx-watercolor
+  exec vitest run src/playground/relief.test.ts src/playground/shaders.test.ts
+  src/playground/params.test.ts src/playground/mediums.test.ts
+  src/playground/brushes.test.ts src/playground/edgeBlur.test.ts` — the
+  canonical key + λ mapping, default 0 on every bag, the erode drawn strictly
+  before the deposit inside `if (reliefAmount > 0)`, λ = 0 skips the erode
+  draw, the layer path `uLayerReplace` binds and formula literal; probe gate:
+  `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  relief-replace-pair --scenario relief-replace-pair` (overlapping strokes at
+  λ 0 / 50 / 100, lone twin rows, pair-0 > 1.5× lone-0, ratios at 50/100
+  inside [0.85, 1.15], ordered peaks, row switch and replay digests equal,
+  absent-key pair equals row 0, layer pair ordering + switch digest, the
+  live/committed screen digests recorded as evidence only). Live UAT rows
+  (user-side, pending): live, committed, re-render (Apply / Play / undo-redo /
+  export) surfaces named in the quick SUMMARY.
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

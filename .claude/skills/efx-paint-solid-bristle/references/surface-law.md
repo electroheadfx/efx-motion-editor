@@ -27,6 +27,23 @@ at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps the Emboss row it was
 painted with, and no response applies Emboss twice. A flat / intensity-0 /
 zero-thickness texel stays exactly shipped.
 
+**The progressive Replace law (quick 261220-owk).** The Medium-only `Replace`
+row (canonical `reliefReplace` 0..100, default 0 on every medium record and
+preset bag) is the per-stroke level of the underlayer's relief: `toEngineParams`
+maps the canonical amount to the engine λ (canonical/100 clamped 0..1) and the
+stroke carries it into the Engine's per-stroke params. The unified law is
+`c' = c·(1 − λ·a) + a·reliefAmount`: the existing erode primitives
+(`bristleReliefErode` / `reliefErode`, blend ZERO / ONE_MINUS_SRC_COLOR,
+amount = λ) draw BEFORE the deposit inside `if (reliefAmount > 0)`; λ = 0
+skips the erode draw entirely (byte-identical additive deposit); λ = 1 planes
+the underlayer through coverage a and leaves the dab's own slab. Layer path:
+`bristleReliefErode` targets `layerRelief` when the layer is open; merge pass 3
+`strokeLayerReliefFS` and the live `reliefAt` both compute
+`relief_S·(1 − uLayerReplace·aEff) + ...` with the float uniform `uLayerReplace`
+bound from `this.params.reliefReplace`; undo rides the dab's own touch; the
+16-texture-unit display sampler budget (11/15/12/16) is unchanged; probe scene
+`relief-replace-pair`; default 0 identity holds on every committed baseline.
+
 **The hue tint is the study's whole-colour law (2026-12-18 UAT).** A shaded
 texel's transmittance is `tSrgb * sh` — the study's own `pig * sh` — with the
 per-channel power `sh = pow(shade, e)`, `e = 1 + 0.25 · chromaT · 3 · (1 − hueT)`

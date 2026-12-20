@@ -3553,8 +3553,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3929,7 +3929,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -3939,9 +3939,12 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     // quick 261220-ibm: the per-stroke emboss scene gets its own skip line
     // AFTER the solid-parity one (the original pin stays verbatim).
     expectContains(PROBE, "if (scenario === 'solid-emboss-pair') return")
+    // quick 261220-owk: the progressive Replace scene gets its own skip line
+    // after the solid-emboss-pair one (both original pins stay verbatim).
+    expectContains(PROBE, "if (scenario === 'relief-replace-pair') return")
     // The visible-alpha film-blur exclusion applies clause for clause, and the
     // compare.mjs bristle predicate mirrors it.
-    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair']) {
+    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair', 'relief-replace-pair']) {
       expectContains(PROBE, `scenario === '${name}'`)
       expectContains(COMPARE, `data.scenario === '${name}'`)
     }
@@ -4086,6 +4089,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
       '...solidTwinReport,',
       '...solidParityReport,',
       '...solidEmbossPairReport,',
+      '...reliefReplacePairReport,',
       '...solidCostBlock,',
     ]) {
       expectContains(PROBE, spread)
@@ -4106,6 +4110,25 @@ describe('the solid-emboss-pair scene registration (quick 261220-ibm)', () => {
     expectContains(COMPARE, "data.scenario === 'solid-emboss-pair'")
     expectContains(RUN, '"solid-emboss-pair", ')
     expectContains(PROBE, '"solid-emboss-pair", ')
+  })
+})
+
+describe('the relief-replace-pair scene registration (quick 261220-owk)', () => {
+  it('registers the progressive Replace scene and its instruments', () => {
+    expectContains(PROBE, "if (scenario === 'relief-replace-pair') {")
+    expectContains(PROBE, "if (scenario === 'relief-replace-pair') return")
+    expectContains(PROBE, 'const RELIEF_REPLACE_PAIR_ROWS')
+    expectContains(PROBE, 'function reliefReplacePairEntry(')
+    expectContains(PROBE, 'function reliefReplacePairBox(')
+    expectContains(PROBE, 'let reliefReplacePairCapture')
+    expectContains(RUN, "scenarioRaw !== 'relief-replace-pair'")
+    expectContains(PROBE, "raw !== 'relief-replace-pair'")
+    // The runner usage line and the compare.mjs predicate name the scene.
+    expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
+    expectContains(RUN, '"relief-replace-pair", ')
+    expectContains(PROBE, '"relief-replace-pair", ')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair]')
+    expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
   })
 })
 

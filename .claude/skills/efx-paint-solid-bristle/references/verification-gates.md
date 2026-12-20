@@ -38,6 +38,24 @@
   — absent ≡ default parse identity, exact-member fail-closed, clamp +
   revision-idempotent writer, one ledger entry per gesture, the tuning cache
   term at all three revision sites
+- Progressive Replace (quick 261220-owk): `pnpm --dir packages/efx-watercolor
+  exec vitest run src/playground/relief.test.ts src/playground/shaders.test.ts
+  src/playground/params.test.ts src/playground/mediums.test.ts
+  src/playground/brushes.test.ts src/playground/edgeBlur.test.ts` — canonical
+  `reliefReplace` 0..100 default 0, λ = canonical/100, the erode strictly
+  before the deposit inside `if (reliefAmount > 0)`, λ = 0 skips the erode
+  draw, `uLayerReplace` formula literal; probe gate `node
+  packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  relief-replace-pair --scenario relief-replace-pair` (default 2048 sheet —
+  the neighbour's fix-drain active rect reaches the adjacent box on 1024):
+  overlapping strokes at λ 0 / 50 / 100, lone twin rows, pair-0 > 1.5× lone-0,
+  pair/lone ratios inside [0.85, 1.15] at 50 and 100, ordered peaks, neutral
+  identity at 0 (absent-key pair equals row 0), row switch + replay digests
+  equal, layer pair ordering + switch digest, live/committed screen digests
+  recorded as evidence only. Live UAT rows (user-side, pending): live stick
+  over a bump, committed live = committed at Replace 50, open-edge-layer
+  live = committed = merge pass 3, partial slider value (Medium-only row),
+  one-undo restore, re-render parity (Apply / Play / undo-redo / export)
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live
