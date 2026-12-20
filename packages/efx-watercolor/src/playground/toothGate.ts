@@ -1,20 +1,23 @@
 // ============================================================
-//  toothGate.ts — Phase 67 (PROJ-15, D-06): the shared
+//  toothGate.ts — Phase 67 (PROJ-15, D-06) + 261220-gs6: the shared
 //  thickness-gated paper-tooth gate law.
 //
 //  The CPU executable spec for the ONE TOOTH_GATE_GLSL snippet that
-//  both reliefFS (brush deposit) and decalReliefFS (decal deposit)
-//  interpolate. Chosen clauses of Claude's discretion (D-06):
+//  displaySource interpolates (via toothHelpers), and the TS twin of
+//  the display toothVisibility gate. Chosen clauses of Claude's
+//  discretion (D-06):
 //   - gate curve: 1 − smoothstep(0, 1, above) on the clamped input;
-//   - engine quantity: the coverage channel above the paper.
+//   - engine quantity: the paint's OWN thickness (the relief field
+//     texture(uRelief, uv).x), never the coverage channel.
 //
 //  The law:
 //   toothGate(above) = 1 − smoothstep(0, 1, above)
-//   aboveComposite(mask, cover) = 1 − (1 − clamp01(mask)) · (1 − clamp01(cover))
+//   toothVisibility(thickness) = toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
 //
-//  Full tooth at above 0, exactly 0 at above 1 (opaque paint or an
-//  opaque decal placement shows no tooth). Non-finite input fails
-//  closed: toothGate -> 0 (no tooth), aboveComposite -> 1 (opaque).
+//  Full tooth at thickness 0 (bare paper), exactly 0 at and above
+//  TOOTH_BURIAL_THICKNESS (thick / stacked impasto shows only its own
+//  relief). Non-finite input fails closed: toothGate -> 0 (no tooth),
+//  toothVisibility -> 0 (no tooth).
 //  No imports (no cycle with decalRelief.ts).
 // ============================================================
 
@@ -39,13 +42,18 @@ export function toothGate(above: number): number {
 }
 
 /**
- * The accumulated composite above the paper: the union of the decal's
- * own mask and the paint coverage.
- * 1 − (1 − clamp01(mask)) · (1 − clamp01(cover)); non-finite input fails
- * closed to 1 (opaque -> gate 0).
+ * 261220-gs6: the raw relief-field thickness at which the paper tooth is
+ * fully buried. Measured on the solid film: median 0.006397 keeps ≈0.10 of
+ * the tooth, p90 0.007744 ≈0.004, p99 0.008881 = 0 (fully buried).
  */
-export function aboveComposite(mask: number, cover: number): number {
-  const m = Number.isFinite(mask) ? clamp01(mask) : 1
-  const c = Number.isFinite(cover) ? clamp01(cover) : 1
-  return 1 - (1 - m) * (1 - c)
+export const TOOTH_BURIAL_THICKNESS = 0.008
+
+/**
+ * The thickness-gated paper-tooth visibility: toothGate(clamp01(thickness /
+ * TOOTH_BURIAL_THICKNESS)). Full tooth at thickness 0 (bare paper), exactly 0
+ * at and above TOOTH_BURIAL_THICKNESS; non-finite thickness fails closed to 0.
+ */
+export function toothVisibility(thickness: number): number {
+  if (!Number.isFinite(thickness)) return 0
+  return toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
 }

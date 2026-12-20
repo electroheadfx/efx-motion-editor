@@ -2956,8 +2956,6 @@ export class WatercolorEngine {
     const p = this.programs.decalRelief;
     p.bind();
     gl.uniform1i(p.u.uHeight, g.bindTex(0, tex));
-    gl.uniform1i(p.u.uPaper, g.bindTex(1, this.paper.tex[0]));
-    gl.uniform1i(p.u.uCover, g.bindTex(2, this.cover.read.tex[0]));
     gl.uniform1f(p.u.uDepth, depth);
     gl.uniform1f(p.u.uOpacity, Math.min(1, Math.max(0, opacity)));
     gl.enable(gl.BLEND);
@@ -4813,19 +4811,14 @@ export class WatercolorEngine {
    * relief target with the same footprint the pigment stamp uses. `rect`
    * defaults to the ink dab's rect; Lift passes its own rect with 0/0 grain and
    * 0 roughness / jitter, so the eroded mask matches liftFS exactly.
-   * Phase 67 (PROJ-15, D-06): the coverage channel (this.cover.read) is a
-   * read-only gate sample for the shared thickness-gated paper tooth; `tooth`
-   * defaults to 0 so the erosion and Lift paths keep uTooth 0 (factor exactly
-   * 1.0 — their source must stay <= 1 and their draws stay tooth-free).
+   * 261220-gs6: the deposit is pure thickness — no tooth or coverage bind.
    */
-  private drawRelief(amount: number, x: number, y: number, r: number, angle: number, grain: number, grainThr: number, b: Brush = this.brush, rect = this.stampRect(x, y, r, this.dw, this.dh, 1.5), rough: number = b.roughness ?? 0, jitter: number = b.stampJitter ?? 0, tooth: number = 0) {
+  private drawRelief(amount: number, x: number, y: number, r: number, angle: number, grain: number, grainThr: number, b: Brush = this.brush, rect = this.stampRect(x, y, r, this.dw, this.dh, 1.5), rough: number = b.roughness ?? 0, jitter: number = b.stampJitter ?? 0) {
     const { gl, g } = this;
     const p = this.programs.relief;
     p.bind();
     this.bindFootprint(p, x, y, r, angle, 0, grain, grainThr, b, rough, jitter);
     gl.uniform1f(p.u.uAmount, amount);
-    gl.uniform1i(p.u.uCover, g.bindTex(2, this.cover.read.tex[0]));
-    gl.uniform1f(p.u.uTooth, tooth);
     g.draw(this.relief, rect);
   }
 
@@ -4835,7 +4828,7 @@ export class WatercolorEngine {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush, undefined, undefined, undefined, 1);
+    this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush);
     gl.disable(gl.BLEND);
   }
 
@@ -4904,7 +4897,7 @@ export class WatercolorEngine {
    * DEPOSIT through reliefFS: drawRelief with a negative uAmount under
    * FUNC_ADD / ONE / ONE leaves c' = c − amount·f, then a MAX-equation pass
    * with drawRelief(0) clamps at c = 0 (dst' = max(c', 0)). Same tip
-   * footprint and tooth gate as the deposit; undo rides the wake-free touch
+   * footprint as the deposit; undo rides the wake-free touch
    * taken first (pool 0 snapshots this.relief). Relief only: no pigment, no
    * water, no coverage and no sim wake.
    */
@@ -6590,7 +6583,6 @@ export class WatercolorEngine {
       gl.uniform1f(p.u.uSolidCavity!, this.solidTuning.cavity);
       gl.uniform1f(p.u.uSolidGloss!, this.solidTuning.gloss);
       gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
-      gl.uniform1f(p.u.uSolidBodyGrain!, this.solidTuning.bodyGrain);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, isSurfaceBristleResponse(this.brush) ? 1 : 0);
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.

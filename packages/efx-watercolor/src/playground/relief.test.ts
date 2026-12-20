@@ -21,9 +21,9 @@
 //   4. Thickness is engine-internal state: no persistence module and
 //      no Rust file names it.
 //   5. reliefFS declares exactly the stamp footprint uniforms plus
-//      uAmount, uCover and uTooth, with the same paper-tooth gate,
-//      the shared thickness-gated tooth (PROJ-15 / D-06) and the
-//      tip-rotation law.
+//      uAmount (a pure thickness deposit since 261220-gs6 — no tooth
+//      term, no coverage sample), with the same paper-tooth gate and
+//      the tip-rotation law.
 //   6. The deposit is one per dab, inside the brush callback, after the
 //      ink and before the wet branch, additive and guarded at emboss 0;
 //      its depth follows the pen pressure between EMBOSS_PRESS_FLOOR
@@ -41,7 +41,7 @@
 //      becomes c' = c − digAmount·f), then a gl.MAX clamp at c = 0
 //      (drawRelief(0) over the identical footprint: dst' = max(c', 0)),
 //      restoring FUNC_ADD before disabling BLEND. The deposit's own
-//      footprint and tooth gate apply as-is; relief-only, no pigment /
+//      footprint applies as-is; relief-only, no pigment /
 //      coverage / water / sim wake, undo through a wake-free touch. The
 //      recorded smoothRelief flag (AQTL bit 7) keeps its name and the flag
 //      chain is byte-identical; the 261128-pfd smoothing law
@@ -53,6 +53,12 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import {
+  displayFS,
+  displayLayerFS,
+  displaySurfaceFS,
+  displaySurfaceLayerFS,
+} from './shaders'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
@@ -339,24 +345,24 @@ const PAPER_GATE = 'f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08,
 const ROTATION_FORMULA = 'vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));'
 
 describe('reliefFS (MED-14)', () => {
-  it('declares exactly the stamp footprint uniforms plus uAmount, uCover and uTooth, and one output', () => {
+  it('declares exactly the stamp footprint uniforms plus uAmount, and one output', () => {
     const stamp = uniformNames(shaderSource('stampFS'))
     const relief = uniformNames(shaderSource('reliefFS'))
     // stampFS = the footprint + the two colour outputs.
     expect(stamp).toEqual([...FOOTPRINT_UNIFORMS, 'uColor0', 'uColor1'].sort())
-    // reliefFS = the same footprint + the deposit amount and the shared tooth gate inputs.
-    expect(relief).toEqual([...FOOTPRINT_UNIFORMS, 'uAmount', 'uCover', 'uTooth'].sort())
+    // reliefFS = the same footprint + the deposit amount only (pure thickness).
+    expect(relief).toEqual([...FOOTPRINT_UNIFORMS, 'uAmount'].sort())
     expect(shaderSource('reliefFS')).not.toContain('layout(location=1)')
-    expect(shaderSource('reliefFS')).toContain('o0 = vec4(uAmount * f * (1.0 + uTooth * tooth));')
+    expect(shaderSource('reliefFS')).toContain('o0 = vec4(uAmount * f);')
   })
 
-  it('samples the shared thickness-gated tooth: uCover/uTooth uniforms and the tooth line (PROJ-15 / D-06)', () => {
+  it('is a pure thickness deposit: no tooth uniform, gate or coverage sample (261220-gs6)', () => {
     const relief = shaderSource('reliefFS')
-    expect(relief).toContain('uniform sampler2D uTip, uPaper, uCover;')
-    expect(relief).toContain('uniform float uAmount, uTooth;')
-    expect(relief).toContain(
-      'float tooth = DECAL_RELIEF_TOOTH_WEIGHT * toothGate(texture(uCover, vUv).x) * (h - DECAL_RELIEF_PAPER_HEIGHT_MID);',
-    )
+    expect(relief).toContain('uniform sampler2D uTip, uPaper;')
+    expect(relief).toContain('uniform float uAmount;')
+    for (const token of ['uTooth', 'uCover', 'toothGate', 'toothVisibility', 'TOOTH_GATE_GLSL']) {
+      expect(relief, `unexpected token in reliefFS: ${token}`).not.toContain(token)
+    }
   })
 
   it('applies the same paper-tooth gate, rotation and dry re-threshold as stampFS', () => {
@@ -376,18 +382,22 @@ describe('reliefFS (MED-14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
-  it('defines exactly one TOOTH_GATE_GLSL const interpolated by both reliefFS and decalReliefFS', () => {
+  it('defines exactly one TOOTH_GATE_GLSL const interpolated once via toothHelpers', () => {
     expect(SHADERS_SOURCE.match(/const TOOTH_GATE_GLSL = /g) ?? []).toHaveLength(1)
+    // 261220-gs6: the snippet is interpolated ONLY once, through toothHelpers
+    // (displaySource); the deposits no longer carry it.
+    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(1)
+    expect(SHADERS_SOURCE).toContain('const toothHelpers = `${TOOTH_GATE_GLSL}')
     const relief = shaderSource('reliefFS')
     const decal = shaderSource('decalReliefFS')
-    expect(relief).toContain('${TOOTH_GATE_GLSL}')
-    expect(decal).toContain('${TOOTH_GATE_GLSL}')
-    // Neither body holds its own copy of the gate expression.
-    expect(relief).not.toContain('return 1.0 - smoothstep(0.0, 1.0, above);')
-    expect(decal).not.toContain('return 1.0 - smoothstep(0.0, 1.0, above);')
+    for (const source of [relief, decal]) {
+      for (const token of ['TOOTH_GATE_GLSL', 'toothGate', 'toothVisibility']) {
+        expect(source, `unexpected token in the deposit: ${token}`).not.toContain(token)
+      }
+    }
   })
 
-  it('holds the shared gate body and interpolates the 67-04 tooth constants via glslFloat', () => {
+  it('holds the shared gate body: tooth constants, burial thickness and toothVisibility via glslFloat', () => {
     const decl = SHADERS_SOURCE.indexOf('const TOOTH_GATE_GLSL = ')
     expect(decl).toBeGreaterThanOrEqual(0)
     const open = SHADERS_SOURCE.indexOf('`', decl)
@@ -397,8 +407,28 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
     const snippet = SHADERS_SOURCE.slice(open + 1, close)
     expect(snippet).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};')
     expect(snippet).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};')
+    expect(snippet).toContain('const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};')
     expect(snippet).toContain('float toothGate(float above){')
     expect(snippet).toContain('  return 1.0 - smoothstep(0.0, 1.0, above);')
+    expect(snippet).toContain('float toothVisibility(float thickness){')
+    expect(snippet).toContain('  return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));')
+  })
+
+  it('drives every display variant: toothVisibility + reliefTooth wrapping the four emboss taps (261220-gs6)', () => {
+    for (const variant of [displayFS, displayLayerFS, displaySurfaceFS, displaySurfaceLayerFS]) {
+      expect(variant).toContain('float toothVisibility(float thickness){')
+      expect(variant).toContain('float reliefTooth(vec2 uv, float thickness){')
+      expect(variant).toContain(
+        '  return thickness * (1.0 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thickness) * (texture(uPaper, uv).g - DECAL_RELIEF_PAPER_HEIGHT_MID));',
+      )
+      // 1 definition + 4 emboss central-difference taps.
+      expect(variant.match(/reliefTooth\(/g) ?? []).toHaveLength(5)
+    }
+    for (const surface of [displaySurfaceFS, displaySurfaceLayerFS]) {
+      expect(surface).toContain(
+        'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+      )
+    }
   })
 })
 
@@ -417,9 +447,11 @@ describe('relief deposit (MED-14)', () => {
     const drawRelief = sliceBetween(ENGINE_SOURCE, 'private drawRelief(', 'private brushRelief(')
     expect(drawRelief).toContain('this.bindFootprint(')
     expect(drawRelief).toContain('gl.uniform1f(p.u.uAmount, amount);')
-    expect(drawRelief).toContain('gl.uniform1i(p.u.uCover, g.bindTex(2, this.cover.read.tex[0]));')
-    expect(drawRelief).toContain('gl.uniform1f(p.u.uTooth, tooth);')
     expect(drawRelief).toContain('g.draw(this.relief, rect)')
+    // 261220-gs6: the deposit is pure thickness — no tooth or coverage bind.
+    expect(drawRelief).not.toContain('uCover')
+    expect(drawRelief).not.toContain('uTooth')
+    expect(drawRelief).not.toContain('tooth')
   })
 
   it('deposits once per dab inside the brush callback, after the ink and before the wet branch', () => {
@@ -466,7 +498,7 @@ describe('relief deposit (MED-14)', () => {
     expect(brushRelief).toContain('gl.blendFunc(gl.ONE, gl.ONE);')
     expect(brushRelief).toContain('this.drawRelief(')
     expect(brushRelief).toContain(
-      'this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush, undefined, undefined, undefined, 1);',
+      'this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush);',
     )
     expect(brushRelief).not.toContain('this.ink')
     // brushInk already protected the identical rect in this same callback.
@@ -732,9 +764,9 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(SHADERS_SOURCE).not.toContain('uDeadband')
   })
 
-  it('reuses reliefFS untouched: the negative uAmount deposit keeps the tooth gate and uniform lockstep', () => {
+  it('reuses reliefFS untouched: the negative uAmount deposit keeps the uniform lockstep', () => {
     const relief = shaderSource('reliefFS')
-    expect(relief).toContain('o0 = vec4(uAmount * f * (1.0 + uTooth * tooth));')
+    expect(relief).toContain('o0 = vec4(uAmount * f);')
     expect(relief).toContain(PAPER_GATE)
     expect(ENGINE_SOURCE).toContain('relief: this.g.program(S.reliefFS),')
   })

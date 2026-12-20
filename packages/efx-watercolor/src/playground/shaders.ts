@@ -13,6 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
+import { TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -101,30 +102,47 @@ void main(){
 // Phase 64 (MED-14): the paint-thickness deposit. Mirrors the footprint HALF of
 // stampFS exactly — the same uniforms, tip-space mapping, rotation, dry
 // re-threshold and paper-tooth gate — and writes ONE output: the footprint mask
-// scaled by the deposit amount and the shared thickness-gated tooth (PROJ-15).
-// The engine's test compares the two uniform sets, so a tip change can never
-// diverge between the pigment stamp and the thickness deposit. Nothing but the
-// per-dab deposit and Lift's erosion draw it.
-// Phase 67 (PROJ-15, D-06): the ONE thickness-gated paper-tooth gate shared by
-// brush deposits (reliefFS) and decal deposits (decalReliefFS). `above` is the
-// accumulated composite above the paper: full tooth at 0, exactly zero at 1.
-// The 67-04 tooth calibration is interpolated here once for both programs.
+// scaled by the deposit amount. 261220-gs6: pure thickness — no tooth term, no
+// coverage sample; the paper tooth is display-time and thickness-gated in
+// displaySource (reliefTooth). The engine's test compares the two uniform sets,
+// so a tip change can never diverge between the pigment stamp and the thickness
+// deposit. Nothing but the per-dab deposit and Lift's erosion draw it.
+// 261220-gs6: the ONE shared thickness-gated paper-tooth gate. `above` is the
+// thickness fraction buried (clamp01(thickness / TOOTH_BURIAL_THICKNESS)):
+// full tooth at thickness 0 (bare paper), exactly zero at and above the burial
+// thickness — thick impasto shows only its own relief. Interpolated ONLY in
+// displaySource (toothHelpers); the deposits are pure. The 67-04 tooth
+// calibration is interpolated here once.
 const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
 const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
-// Phase 67 (PROJ-15, D-06): the ONE thickness-gated paper-tooth gate shared by
-// brush deposits and decal deposits (above = the accumulated composite above
-// the paper: full tooth at 0, exactly zero at 1).
+const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};
+// 261220-gs6: the ONE thickness-gated paper-tooth law (per-paint thickness ->
+// tooth visibility: full tooth at 0, exactly zero at TOOTH_BURIAL_THICKNESS).
 float toothGate(float above){
   return 1.0 - smoothstep(0.0, 1.0, above);
+}
+float toothVisibility(float thickness){
+  return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));
 }`;
-export const reliefFS = `${HEADER}${TOOTH_GATE_GLSL}
+// 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
+// thickness. reliefTooth scales the thickness by the visible tooth relative to
+// the paper height mid — relative to the thickness, so a bare-paper tap (0)
+// reads exactly 0 and the neutral identities hold. Interpolated ONLY in
+// displaySource (before surfaceHelpers), never in the deposits.
+const toothHelpers = `${TOOTH_GATE_GLSL}
+// 261220-gs6: the paper-tooth modulation is a function of the paint's own
+// thickness (relative to the thickness: a bare-paper tap reads exactly 0).
+float reliefTooth(vec2 uv, float thickness){
+  return thickness * (1.0 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thickness) * (texture(uPaper, uv).g - DECAL_RELIEF_PAPER_HEIGHT_MID));
+}`;
+export const reliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
-uniform sampler2D uTip, uPaper, uCover;
+uniform sampler2D uTip, uPaper;
 uniform float uAspect, uRadius, uTipAspect, uRound, uGrain, uGrainThr;
 uniform float uRough, uJitter;
 uniform float uTipRotation;
 uniform vec2 uPoint, uAxis;
-uniform float uAmount, uTooth;
+uniform float uAmount;
 void main(){
   vec2 p = vUv - uPoint; p.x *= uAspect;
   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
@@ -148,26 +166,23 @@ void main(){
   float f = mix(sharp, round, uRound);
   float h = texture(uPaper, vUv).g;
   f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08, h), uGrain);
-  float tooth = DECAL_RELIEF_TOOTH_WEIGHT * toothGate(texture(uCover, vUv).x) * (h - DECAL_RELIEF_PAPER_HEIGHT_MID);
-  o0 = vec4(uAmount * f * (1.0 + uTooth * tooth));
+  o0 = vec4(uAmount * f);
 }`;
 
-// Phase 67 (PROJ-13, D-04, D-05, D-06, D-07, D-09, PROJ-15): the decal relief
+// Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, PROJ-15): the decal relief
 // deposit — the GPU mirror of decalReliefDeposit in decalRelief.ts. The
 // document-uv placement raster is RGBA8 canvas-order: R = the Height byte
-// (linear, no sRGB), A = the opacity mask; the paper tooth is sampled from the
-// engine's own paper texture at the same document uv, gated by the shared
-// thickness gate over the union of the mask and the paint coverage above the
-// paper (D-06), and the deposit clamps at 0.
-export const decalReliefFS = `${HEADER}${TOOTH_GATE_GLSL}
+// (linear, no sRGB), A = the opacity mask; the deposit is the pure product
+// depth · mask · Height and clamps at 0. 261220-gs6: no tooth term here — the
+// paper tooth is display-time and thickness-gated in displaySource.
+export const decalReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
-uniform sampler2D uHeight, uPaper, uCover;
+uniform sampler2D uHeight;
 uniform float uDepth, uOpacity;
 void main(){
   vec4 t = texture(uHeight, vUv);
   float mask = t.a * uOpacity;
-  float above = 1.0 - (1.0 - mask) * (1.0 - clamp(texture(uCover, vUv).x, 0.0, 1.0));
-  float c = max(0.0, uDepth * mask * (t.r + DECAL_RELIEF_TOOTH_WEIGHT * toothGate(above) * (texture(uPaper, vUv).g - DECAL_RELIEF_PAPER_HEIGHT_MID)));
+  float c = max(0.0, uDepth * mask * t.r);
   o0 = vec4(c);
 }`;
 
@@ -3328,13 +3343,12 @@ uniform float uEdgeFade;              // the global transparency amount`
     ? `
 uniform sampler2D uMarker;            // per-texel solid-surface law (texture unit 14)
 uniform float uSolidGain;             // Emboss / 0.02: 0 = no response, 1 = the study reference
-// quick 261207-hnq: the Medium panel's seven surface tuning values (defaults
+// quick 261207-hnq: the Medium panel's six surface tuning values (defaults
 // in DEFAULT_SOLID_TUNING). SURFACE programs only — the neutral display
 // permutations and every gather declare none of them.
 uniform float uSolidFilmScale;        // the film -> study-film scale (default 0.8)
 uniform float uSolidReliefUnits;      // the surface amplitude (default 30)
-uniform float uSolidPaperDepth;       // buried paper tooth (default 0.4)
-uniform float uSolidBodyGrain;        // buried tooth floor (default 0.11)
+uniform float uSolidPaperDepth;       // thickness-gated paper tooth (default 0.4)
 uniform float uSolidShadeLift;        // directional shade lift (default 0.5)
 uniform float uSolidCavity;           // groove occlusion (default 0.035)
 uniform float uSolidGloss;            // Blinn glint (default 0.03)${layer ? `
@@ -3440,7 +3454,7 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // for every shipped variant so the neutral programs keep their exact bytes;
   // the two surface exports below swap these fragments in. Q2b multiplies both
   // helpers by uSolidGain, so the Emboss row scales the ENTIRE surface
-  // response — normals, groove occlusion AND the buried paper term.
+  // response — normals, groove occlusion AND the thickness-gated paper term.
   const surfaceHelpers = surface
     ? `
 // Solid Bristle corrective (261206-gjh): the study's film -> surface pair
@@ -3450,19 +3464,20 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // onto the study's film and the surface uses the study's own 0.35 relief;
 // Q2b's 10.8 x 50 mapping was a ~15x overshoot that saturated the normals.
 // Since quick 261207-hnq the calibration ships as SURFACE uniforms — film
-// scale, relief units, paper depth, body grain, shade lift, cavity and gloss
-// — bound per draw from the engine's tuning bag, so the Medium panel tunes
-// the look live with no shader recompile; the defaults are the shipped
-// constants (DEFAULT_SOLID_TUNING). paper.g is mapped exactly like the
-// gather's gate (SOLID_TOOTH_LO..HI), so the display's tooth and the
-// deposit's threshold read one field. uSolidGain is the ONE Emboss
-// application: the film deposits at a fixed reference, so the live row
-// scales the whole surface once.
+// scale, relief units, paper depth, shade lift, cavity and gloss — bound per
+// draw from the engine's tuning bag, so the Medium panel tunes the look live
+// with no shader recompile; the defaults are the shipped constants
+// (DEFAULT_SOLID_TUNING). paper.g is mapped exactly like the gather's gate
+// (SOLID_TOOTH_LO..HI), so the display's tooth and the deposit's threshold
+// read one field. 261220-gs6: the paper term is gated by toothVisibility
+// (the paint's own thickness) — full tooth on thin paint, buried as the film
+// thickens. uSolidGain is the ONE Emboss application: the film deposits at a
+// fixed reference, so the live row scales the whole surface once.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
 float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }
 float solidSurf(float thickness, float tooth){
   float h = thickness * uSolidFilmScale;
-  return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));
+  return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));
 }`
     : '';
   // 67-UAT-2 (16-unit budget): the surface+layer display is the ONLY variant
@@ -3488,8 +3503,8 @@ float solidSurf(float thickness, float tooth){
   {
     float c = ${reliefAt('uv')};
     if (c > 0.0 || uDecalNormalOn > 0.5){
-      float l = ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')};
-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')};
+      float l = reliefTooth(uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0), ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}), r = reliefTooth(uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0), ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')});
+      float b = reliefTooth(uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE), ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}), t = reliefTooth(uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE), ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')});
       ${decalNormalDetail
         ? 'vec2 dn = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg * DECAL_NORMAL_GAIN : vec2(0.0);'
         : 'vec2 dn = vec2(0.0);'}
@@ -3588,8 +3603,8 @@ float solidSurf(float thickness, float tooth){
   {
     float c = ${reliefAt('uv')};
     if (c > 0.0 || uDecalNormalOn > 0.5){
-      float l = ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}, r = ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')};
-      float b = ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}, t = ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')};
+      float l = reliefTooth(uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0), ${reliefAt('uv - vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')}), r = reliefTooth(uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0), ${reliefAt('uv + vec2(uTexel.x * EMBOSS_STRIDE, 0.0)')});
+      float b = reliefTooth(uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE), ${reliefAt('uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)')}), t = reliefTooth(uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE), ${reliefAt('uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)')});
       vec2 dn = uDecalNormalOn > 0.5 ? texture(uDecalNormal, uv).rg * DECAL_NORMAL_GAIN : vec2(0.0);
       vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));
       // 67-UAT-2: the decal diffuse shade reads a steeper normal (tilt gain);
@@ -3765,6 +3780,7 @@ vec3 desk(vec2 p){
   vec3 lin = pow(uDesk, vec3(2.2)) * (1.0 - 0.45 * contact) * (1.0 - 0.32 * ambient);
   return toSRGB(lin);
 }
+${toothHelpers}
 ${surfaceHelpers}
 void main(){
   vec2 uv = (gl_FragCoord.xy - uView.xy) / uView.zw;
