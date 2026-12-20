@@ -270,9 +270,12 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     // quick 261128-r9p (D-05): while Edge blur is on, the layer's thickness is
     // the blurred PRODUCT weight·blur(a0·relief0) — slbProduct, the same gather
     // the ink pair commits — so the committed relief matches the softened rim.
-    expect(reliefUnion.includes('texture(uReliefS, uv).x + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x')).toBe(true)
+    // quick 261220-owk: the progressive Replace scales the underlayer's relief
+    // by (1 − uLayerReplace·aEff) in both arms — the float uniform, no sampler.
+    expect(reliefUnion.includes('texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x')).toBe(true)
     // The shipped union is the neutral branch, verbatim.
-    expect(reliefUnion.includes('texture(uReliefS, uv).x + layerAEff(uv) * texture(uReliefL, uv).x')).toBe(true)
+    expect(reliefUnion.includes('texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + layerAEff(uv) * texture(uReliefL, uv).x')).toBe(true)
+    expect(reliefUnion.includes('uniform float uLayerReplace;')).toBe(true)
   })
 
   it('writes the layer film as two attachments: the cover lerp and the MIN lateral field', () => {
@@ -303,6 +306,7 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     pin('uniform sampler2D uLayerCover;')
     pin('uniform sampler2D uLayerRelief;')
     pin('uniform float uEdgeFade;')
+    pin('uniform float uLayerReplace;')
     // The global law, through the SAME shared function the merge uses.
     pin('layerAeff = clamp(lateralWeight(uEdgeFade) * layerCover, 0.0, 1.0);')
     // THE live law: the same coefficient mix the merge commits, applied to
@@ -338,13 +342,15 @@ describe('stroke layer shaders (261125-kvl, SPIKE 006)', () => {
     // quick 261128-r9p (D-05): while Edge blur is on the live relief reads the
     // blurred PRODUCT weight·blur(a0·relief0) through the same slbProduct the
     // merge's relief pass instantiates; the shipped union is the blur-off arm.
-    pin('texture(uRelief, uv).x + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, uv).x : layerAeff * texture(uLayerRelief, uv).x)')
+    // quick 261220-owk: the live layer arm carries the same progressive Replace
+    // factor as the merge's pass 3 (live = committed).
+    pin('texture(uRelief, uv).x * (1.0 - uLayerReplace * layerAeff) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, uv).x : layerAeff * texture(uLayerRelief, uv).x)')
   })
 
   it('leaves the shipped displayFS and gather programs free of the layer', () => {
     for (const needle of [
       'uLayerA', 'uLayerB', 'uLayer', 'uCoverL', 'uLateral', 'uEdgeFade', 'uEdgeFalloff',
-      'lateralWeight',
+      'uLayerReplace', 'lateralWeight',
     ]) {
       expect(displayFS.includes(needle), `displayFS must not carry ${needle}`).toBe(false)
     }

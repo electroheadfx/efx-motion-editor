@@ -23,7 +23,8 @@ import type { Params } from './Engine'
  * The 8 AQUA-04 globals as the UI records them, plus the Lift strength and
  * the Phase 64 medium keys (viscosity, body, emboss, then 64-22's feather,
  * pickup, refill and the seconds-valued wetSeconds, then Spec 10's edgeFade
- * and edgeFalloff, then quick 261128-r9p's edge-blur pair).
+ * and edgeFalloff, then quick 261128-r9p's edge-blur pair, then quick
+ * 261220-owk's progressive Replace amount beside Emboss).
  */
 export interface AquarelleCanonicalParams {
   size: number
@@ -61,6 +62,13 @@ export interface AquarelleCanonicalParams {
    * a medium record never carries a negative emboss.
    */
   emboss: number
+  /**
+   * Quick 261220-owk: the progressive per-stroke Replace amount, 0..100. 0 is
+   * the neutral additive deposit; 100 planes the underlayer through the dab's
+   * own coverage and leaves the dab's slab; values between level partially.
+   * The engine maps it to the 0..1 replace lambda.
+   */
+  reliefReplace: number
   /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. Widens the
    * §4.4 softness band on a bristle response; non-bristle responses never
@@ -162,6 +170,7 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   viscosity: 0,
   body: 0,
   emboss: 0,
+  reliefReplace: 0,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -279,6 +288,8 @@ export function toEngineParams(
     body: clamp01(num(p.body, d.body) / 100),
     // Quick 261123-hr5: SIGNED band — the negative half erodes thickness.
     emboss: clampSignedUnit(num(p.emboss, d.emboss) / 100),
+    // Quick 261220-owk: the progressive Replace amount on the same 0..100 → 0..1 table.
+    reliefReplace: clamp01(num(p.reliefReplace, d.reliefReplace) / 100),
     feather: clamp01(num(p.feather, d.feather) / 100),
     pickup: clamp01(num(p.pickup, d.pickup) / 100),
     refill: clamp01(num(p.refill, d.refill) / 100),

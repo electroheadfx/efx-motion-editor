@@ -262,9 +262,11 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
       strokeLayerMergeFS.includes('max((inkB.a + fixedB.a) * (1.0 - aEff) + contributionB.a - fixedB.a, 0.0)'),
     ).toBe(true)
     // The relief union carries the same blurred product (weight·blur(a0·r0)).
+    // quick 261220-owk: the progressive Replace scales the underlayer's relief
+    // by (1 − uLayerReplace·aEff) — the blur arm keeps the blurred product.
     expect(
       strokeLayerReliefFS.includes(
-        'texture(uReliefS, uv).x + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x',
+        'texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x',
       ),
     ).toBe(true)
     // Edge blur 0 never gathers: the neutral branch after the D-05 block is

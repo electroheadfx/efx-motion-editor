@@ -2,7 +2,7 @@
 //  mediums.ts — the two built-in paint mediums, as plain data.
 //
 //  A medium is `{ id, name, params }`: a frozen, serializable
-//  record over exactly the twenty medium keys (the canonical bag
+//  record over exactly the twenty-one medium keys (the canonical bag
 //  minus `size` and `lift`, which the medium never writes). No
 //  function, no class, no hidden behaviour — a record is a
 //  parameter set, nothing more.
@@ -26,7 +26,7 @@ import { DEFAULT_CANONICAL_PARAMS } from './params'
 export type MediumId = 'watercolor' | 'acrylic'
 
 /**
- * The twenty keys a medium may set. `size` (a shared pixel footprint) and
+ * The twenty-one keys a medium may set. `size` (a shared pixel footprint) and
  * `lift` (the eraser popover's strength) are deliberately absent: a
  * medium switch must never resize the brush or change the eraser.
  *
@@ -46,6 +46,9 @@ export type MediumId = 'watercolor' | 'acrylic'
  * globals, not a per-stroke brush property): `edgeBlur` (the silhouette
  * softening amount; 0 is neutral by branch) and `edgeBlurFalloff` (the
  * reach; 50 is the neutral band).
+ *
+ * Quick 261220-owk adds the progressive Replace amount beside Emboss
+ * (0..100, default 0 — the neutral additive deposit).
  */
 export type MediumParamKey =
   | 'water'
@@ -58,6 +61,7 @@ export type MediumParamKey =
   | 'viscosity'
   | 'body'
   | 'emboss'
+  | 'reliefReplace'
   | 'feather'
   | 'pickup'
   | 'refill'
@@ -97,6 +101,7 @@ const WATERCOLOR_PARAMS: Readonly<Record<MediumParamKey, number>> = Object.freez
   viscosity: DEFAULT_CANONICAL_PARAMS.viscosity,
   body: DEFAULT_CANONICAL_PARAMS.body,
   emboss: DEFAULT_CANONICAL_PARAMS.emboss,
+  reliefReplace: DEFAULT_CANONICAL_PARAMS.reliefReplace,
   feather: DEFAULT_CANONICAL_PARAMS.feather,
   pickup: DEFAULT_CANONICAL_PARAMS.pickup,
   refill: DEFAULT_CANONICAL_PARAMS.refill,
@@ -168,6 +173,7 @@ export const MEDIUMS: ReadonlyArray<MediumRecord> = Object.freeze([
       // Medium record — the relief is an opt-in test row now (band 0..5).
       body: 100,
       emboss: 0,
+      reliefReplace: 0,
       feather: 85,
       pickup: 100,
       refill: 0,

@@ -537,7 +537,7 @@ describe('thickness never flows (MED-14 prohibitions)', () => {
     expect(vector, 'a vector stroke deposits no thickness').not.toContain('relief')
   })
 
-  it('draws relief from exactly five drawRelief sites: the deposit, the signed erode, the Lift erosion and the two reliefDig passes', () => {
+  it('draws relief from exactly five drawRelief sites: the deposit, the signed erode and the Replace pre-deposit pair, the Lift erosion and the two reliefDig passes', () => {
     expect(ENGINE_SOURCE.match(/this\.brushRelief\(/g) ?? []).toHaveLength(1)
     expect(ENGINE_SOURCE.match(/this\.drawRelief\(/g) ?? []).toHaveLength(5)
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
@@ -546,12 +546,12 @@ describe('thickness never flows (MED-14 prohibitions)', () => {
     // coverage, called once from the same guarded slot.
     expect(ENGINE_SOURCE.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
     expect(brush.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
-    // Quick 261123-hr5: the signed erode pair, called once each from the
-    // negative half of the same signed slot.
-    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(1)
-    expect(ENGINE_SOURCE.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(1)
-    expect(brush.match(/this\.reliefErode\(/g) ?? []).toHaveLength(1)
-    expect(brush.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(1)
+    // Quick 261123-hr5 + quick 261220-owk: the erode pair, called from the
+    // signed negative half and the progressive Replace pre-deposit pair.
+    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(2)
+    expect(ENGINE_SOURCE.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)
+    expect(brush.match(/this\.reliefErode\(/g) ?? []).toHaveLength(2)
+    expect(brush.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)
   })
 })
 
@@ -654,6 +654,60 @@ describe('signed emboss (quick 261123-hr5)', () => {
     expect(erode).not.toContain('this.ink')
     expect(erode).not.toContain('this.cover')
     expect(erode).not.toContain('bristleSnapshot(')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 9b. Progressive Replace (quick 261220-owk): c' = c·(1 − λ·a) + a·reliefAmount
+// ---------------------------------------------------------------------------
+
+// The progressive per-stroke Replace amount: inside the positive deposit
+// half, BEFORE the dab deposits its own thickness, the existing erode
+// primitives suppress the relief under the dab through the same gather /
+// brush coverage (blend ZERO / ONE_MINUS_SRC_COLOR, amount = λ). λ 0 skips
+// the erode draw entirely — the additive deposit stays byte-identical. The
+// open layer receives the erode on layerRelief; merge pass 3 and the live
+// reliefAt both carry the (1 − uLayerReplace·aEff) formula.
+describe('progressive Replace (quick 261220-owk)', () => {
+  it('gates the pre-deposit erode pair inside the positive half before the deposit calls', () => {
+    const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    expect(brush).toContain('const replace = P.reliefReplace;')
+    expect(brush).toContain('if (replace > 0) {')
+    expect(brush).toContain(
+      'if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);',
+    )
+    expect(brush).toContain(
+      'else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);',
+    )
+    const positiveAt = brush.indexOf('if (reliefAmount > 0) {')
+    const replaceGateAt = brush.indexOf('if (replace > 0) {')
+    const depositAt = brush.indexOf('this.bristleReliefPass(dx, dy, dr, angle, reliefAmount')
+    expect(positiveAt, 'positive deposit gate missing').toBeGreaterThanOrEqual(0)
+    expect(replaceGateAt, 'Replace gate missing').toBeGreaterThan(positiveAt)
+    expect(replaceGateAt, 'Replace gate must precede the deposit').toBeLessThan(depositAt)
+  })
+
+  it('targets layerRelief when the layer is open and leaves the signed reliefErode body untouched', () => {
+    const erode = sliceBetween(ENGINE_SOURCE, 'private bristleReliefErode(', 'private reliefDig(')
+    expect(erode).toContain(
+      'if (this.layerOpen && this.layerRelief !== null) g.draw(this.layerRelief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));',
+    )
+    const signed = sliceBetween(ENGINE_SOURCE, 'private reliefErode(', 'private bristleReliefErode(')
+    expect(signed).not.toContain('reliefReplace')
+  })
+
+  it('binds the Replace amount at merge pass 3 and in the live drawDisplay layer block', () => {
+    const pass3 = sliceBetween(ENGINE_SOURCE, '// Pass 3:', '// Pass 4')
+    const bind = 'gl.uniform1f(r.u.uLayerReplace!, this.params.reliefReplace);'
+    expect(pass3).toContain(bind)
+    expect(pass3.indexOf(bind)).toBeGreaterThan(pass3.indexOf('this.edgeBlurUniforms(r);'))
+    const liveBind = 'gl.uniform1f(p.u.uLayerReplace!, this.params.reliefReplace);'
+    expect(ENGINE_SOURCE).toContain(liveBind)
+    expect(ENGINE_SOURCE.indexOf(liveBind)).toBeGreaterThan(
+      ENGINE_SOURCE.indexOf('this.edgeBlurUniforms(p);'),
+    )
+    expect((ENGINE_SOURCE.match(/this\.params\.reliefReplace/g) ?? []).length).toBe(2)
+    expect((ENGINE_SOURCE.match(/P\.reliefReplace/g) ?? []).length).toBe(1)
   })
 })
 

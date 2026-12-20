@@ -2904,11 +2904,16 @@ void main(){
  * The merge's thickness union. Shipped law: `relief_out = relief_S + aEff ·
  * relief_L`; quick 261128-r9p (D-05) reads `relief_out = relief_S +
  * weight·blur(a0·relief0)` while Edge blur is on, so the committed thickness
- * carries the same blurred product as the ink pair.
+ * carries the same blurred product as the ink pair. Quick 261220-owk
+ * (progressive Replace): the sheet relief is scaled by `1 − λ·aEff` before
+ * the layer relief joins — `relief_out = relief_S·(1 − λ·aEff) +
+ * aEff·relief_L` — with ONE layer-wide Replace uniform in both arms; 0
+ * recovers the shipped additive union byte-for-byte.
  */
 export const strokeLayerReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uReliefS, uReliefL;
+uniform float uLayerReplace;
 uniform vec2 uOutSize;
 ${STROKE_LAYER_BLUR}
 ${STROKE_LAYER_ALPHA}
@@ -2916,10 +2921,10 @@ void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
   if (uBlurOn > 0.0){
     // D-05: the blurred PRODUCT of the raw weight and the raw thickness.
-    o0 = vec4(texture(uReliefS, uv).x + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
+    o0 = vec4(texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
     return;
   }
-  o0 = vec4(texture(uReliefS, uv).x + layerAEff(uv) * texture(uReliefL, uv).x);
+  o0 = vec4(texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + layerAEff(uv) * texture(uReliefL, uv).x);
 }`;
 
 /**
@@ -3345,7 +3350,8 @@ function displaySource(layer: boolean, surface = false): string {
 uniform sampler2D uLayerA, uLayerB;   // the open stroke's ink pair (absorbs, rgb+S)
 uniform sampler2D uLayerCover;        // layerFilm attachment 0: cover_L
 uniform sampler2D uLayerRelief;       // the open stroke's thickness
-uniform float uEdgeFade;              // the global transparency amount`
+uniform float uEdgeFade;              // the global transparency amount
+uniform float uLayerReplace;          // the open stroke's progressive Replace amount`
     : '';
   // Solid Bristle Q2b (261206-gjh): the blended surface permutation's ONLY
   // declarations. displaySource(false) and displaySource(true) without
@@ -3429,12 +3435,15 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   }`
     : '';
   // The relief taps: the layer variant lights the union thickness the merge
-  // commits (relief_S + aEff·relief_L). aEff is the fragment's own weight —
-  // the union field is a one-texel gradient, and the within-texel change at
-  // the rim is a lighting term, never part of the band law.
+  // commits — the sheet relief scaled by the progressive Replace factor
+  // `1 − λ·aEff` before the layer's own relief joins (quick 261220-owk) — with
+  // the SAME factor the merge's relief pass binds, so live = committed. aEff
+  // is the fragment's own weight — the union field is a one-texel gradient,
+  // and the within-texel change at the rim is a lighting term, never part of
+  // the band law.
   const reliefAt = (uv: string) =>
     layer
-      ? `texture(uRelief, ${uv}).x + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
+      ? `texture(uRelief, ${uv}).x * (1.0 - uLayerReplace * layerAeff) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
       : `texture(uRelief, ${uv}).x`;
   // The underlay's attenuation reads the committed coverage UNIONED with the
   // live layer's own cover (the merge's pass-2 law).

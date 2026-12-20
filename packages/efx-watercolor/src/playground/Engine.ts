@@ -152,6 +152,7 @@ export interface Params {
   viscosity: number;   // Phase 64: medium thickness — raises dissipation, lowers spread (0..1)
   body: number;        // Phase 64: cover strength — declared here, consumed by its own plan (0..1)
   emboss: number;      // Phase 64: relief — SIGNED (-1..1): above 0 deposits thickness, below 0 erodes it
+  reliefReplace: number; // quick 261220-owk: progressive Replace — the share of under-relief a deposit planes away (0..1, 0 additive)
   feather: number;     // 64-22: gather coverage-band width — widens §4.4 softness on a bristle response (0..1)
   pickup: number;      // 64-22: §3.1 carrier pickup rate — how much sheet paint a bristle lifts (0..1)
   refill: number;      // 64-22: §3.1 carrier refill rate — how fast a bristle refills from the load (0..1)
@@ -179,6 +180,7 @@ export const DEFAULT_PARAMS: Params = {
   viscosity: 0,
   body: 0,
   emboss: 0,
+  reliefReplace: 0,
   feather: 0,
   // 261119-pod (D-A): the reference's §6 `mixing.pickup` default — 100
   // canonical, 1.0 here. ONE knob feeds the §3.1 carrier pickup (clamped
@@ -1739,7 +1741,10 @@ export class WatercolorEngine {
     this.bindLayerAlpha(c);
     this.edgeBlurUniforms(c);
     g.draw(this.cover.write, rect);
-    // Pass 3: `relief_out = relief_S + aEff · relief_L` into the scratch.
+    // Pass 3: the sheet relief is suppressed under the stroke by `1 − λ·aEff`
+    // before the layer's own relief joins (quick 261220-owk, progressive
+    // Replace) — relief_out = relief_S·(1 − λ·aEff) + aEff·relief_L — where λ
+    // is the stroke's Replace amount; λ 0 recovers the shipped additive union.
     const r = this.programs.strokeLayerRelief;
     r.bind();
     gl.disable(gl.BLEND);
@@ -1749,6 +1754,7 @@ export class WatercolorEngine {
     gl.uniform2f(r.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(r);
     this.edgeBlurUniforms(r);
+    gl.uniform1f(r.u.uLayerReplace!, this.params.reliefReplace);
     g.draw(this.mergeRelief!, rect);
     // Pass 4 (Q2b + quick 261209-fze): the surface-LAW union into the sheet
     // marker, `m_out = 1 − (1 − m_S)(1 − law)` — the same union the direct
@@ -4549,6 +4555,10 @@ export class WatercolorEngine {
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
           : P.emboss * amount * RELIEF_GAIN * embossPress;
+        // quick 261220-owk (progressive Replace): the share of the underlayer's
+        // relief a depositing dab planes away (0..1). Zero skips the
+        // pre-deposit erode draw entirely, so the neutral path is byte-identical.
+        const replace = P.reliefReplace;
         // Phase 64 (MED-19..MED-22, spec 06): Body is ORDER. Before a dab
         // deposits, it erodes the settled pigment and the thickness under its
         // own tip. The amount is D-14's one perceptual curve declared in
@@ -4670,6 +4680,15 @@ export class WatercolorEngine {
           // so the artist smooths a dry impasto and keeps the paint. Undo
           // rides the dab's own touch above — no new protection site.
           if (reliefAmount > 0) {
+            // quick 261220-owk (progressive Replace): before the dab deposits
+            // its own thickness it suppresses the relief under itself through
+            // the same gather/brush coverage — c' = c·(1 − λ·a) + a·reliefAmount.
+            // The erode draws after the dab's own ink pass protected this rect,
+            // so undo needs no new protection site.
+            if (replace > 0) {
+              if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);
+              else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
+            }
             if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap);
             else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);
           } else if (reliefAmount < 0) {
@@ -4880,7 +4899,10 @@ export class WatercolorEngine {
   /**
    * Quick 261123-hr5: the signed erode through the gather's REAL coverage, the
    * mirror of bristleReliefPass — a bristle response smooths exactly what it
-   * deposited, never the solid base footprint's silhouette.
+   * deposited, never the solid base footprint's silhouette. Quick 261220-owk:
+   * the progressive Replace pre-deposit erode rides this same primitive, and an
+   * open layer stroke erodes ITS OWN layer relief buffer (never the sheet) so
+   * the merge's pass 3 applies the same law (c' = c·(1 − λ·a) + a·relief_L).
    */
   private bristleReliefErode(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false): void {
     const { gl, g } = this;
@@ -4891,7 +4913,8 @@ export class WatercolorEngine {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-    g.draw(this.relief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));
+    if (this.layerOpen && this.layerRelief !== null) g.draw(this.layerRelief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));
+    else g.draw(this.relief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));
     gl.disable(gl.BLEND);
   }
 
@@ -6580,6 +6603,10 @@ export class WatercolorEngine {
       // quick 261128-r9p: the same Edge-blur uniforms the three merge passes
       // bind, so the live surface and the commit evaluate ONE filter law.
       this.edgeBlurUniforms(p);
+      // quick 261220-owk: the progressive Replace amount rides the live layer
+      // block too — the display's reliefAt applies the same suppression law the
+      // merge pass 3 binds, so live and committed stay one law.
+      gl.uniform1f(p.u.uLayerReplace!, this.params.reliefReplace);
     }
     if (solidPick) {
       // Q2b/corrective + quick 261220-ibm: the surface amplitude is PER STROKE
