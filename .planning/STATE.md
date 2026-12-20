@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-20 - Completed quick task 261220-ibm: Per-stroke Emboss on the Medium surface responses — RG16F surface marker (R law weight, G gain-weighted numerator), per-texel solidAmp, uSolidGain deleted
+Last activity: 2026-12-20 - Completed quick task 261220-ibm (UAT APPROVED): Per-stroke Emboss on the Medium surface responses — RG16F surface marker (R law weight, G gain-weighted numerator), per-texel solidAmp, uSolidGain deleted
 
 
 ## Performance Metrics
@@ -875,7 +875,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261220-egc | Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | cd5ee2003 | [261220-egc-studio-in-edit-move-stroke-modal-the-fil](./quick/261220-egc-studio-in-edit-move-stroke-modal-the-fil/) |
 | 261220-f3y | Studio acrylic over a Reference Paint photo's dark areas left leaf-shaped holes under solid acrylic — real cause: the coverage-composite zero-base singularity `pow(0, 1 - cover)`; base transmittance floored at fromSRGB(1/255) in displayFS + merge LUT + photo-bake LUT (plus the photo pickup gate); UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 83af2d254 | [261220-f3y-photo-not-wet-paint-pickup](./quick/261220-f3y-photo-not-wet-paint-pickup/) |
 | 261220-gs6 | Paper grain vs paint thickness — thickness-gated paper tooth (PROJ-15/D-06): pure deposits, display toothVisibility, Solid Body grain floor removed; Studio Pickup label → Blend; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 30a234f0b | [261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr](./quick/261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr/) |
-| 261220-ibm | Per-stroke Emboss on the Medium surface responses — RG16F surface marker (R law weight, G gain-weighted numerator), per-texel solidAmp, uSolidGain deleted | 2026-12-20 | 138927a6b | [261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss](./quick/261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss/) |
+| 261220-ibm | Per-stroke Emboss on the Medium surface responses — RG16F surface marker (R law weight, G gain-weighted numerator), per-texel solidAmp, uSolidGain deleted; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 138927a6b | [261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss](./quick/261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss/) |
 
 ## Roadmap Evolution
 

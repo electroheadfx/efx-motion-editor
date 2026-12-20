@@ -315,3 +315,12 @@ None - no external service configuration required.
 - Task commits are ancestors of HEAD: `96e3d18d9`, `52334dd36`, `138927a6b`
 - All 15 key source/probe/doc files listed under key-files exist in the working tree
 - Measured: `commits: 3` from ledger `eecca6f167b45d5234623821ef417c2c981cedad` to `138927a6b8203b3ca6b9e1b03b67b15a181f5af6`
+
+---
+
+## UAT approval (2026-12-20)
+
+**Artist UAT: APPROVED (2026-12-20)** — live Studio verification approved the
+pending rows above: per-stroke Emboss on the Medium surface responses (live
+open stroke, committed strokes at different Emboss rows, re-render parity,
+Emboss 0, signed dig, 16-texture-unit budget boot).
