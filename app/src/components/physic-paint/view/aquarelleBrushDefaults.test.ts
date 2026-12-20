@@ -6,13 +6,13 @@
 //
 //  Laws pinned here:
 //   1. Applying Gouache's bag (`bristle-round`) is ONE
-//      compare-then-write spread: the fifteen artist values — size
+//      compare-then-write spread: the sixteen artist values — size
 //      from 60 px, opacity 98 (stored edgeFade 2), grain 30, load
 //      100, pickup 15, edge blur 0, edge falloff 50, dry 30,
 //      feather noise 0, feather falloff 50, fibers 4 / 35 / 5 / 10,
-//      emboss 1 — plus the procedural texture (null, clears);
-//      never lift, never feather, never an unnamed key.
-//   2. Every one of the eight response bags lands its exact fifteen
+//      emboss 1, reliefReplace 0 — plus the procedural texture (null,
+//      clears); never lift, never feather, never an unnamed key.
+//   2. Every one of the eight response bags lands its exact sixteen
 //      values and its texture binding (`bristle-acrylic`, Impasto
 //      soft/hard, Chalk, Fiber soft, Solid Bristle and Solid paint
 //      included).
@@ -102,6 +102,7 @@ interface ExpectedBag {
   fiberCell: number;
   fiberValue: number;
   emboss: number;
+  reliefReplace: number;
   textureId: string | null;
   tipMode?: 'projection' | 'brush' | 'spray';
   tipStep?: number;
@@ -124,6 +125,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 5,
     fiberValue: 10,
     emboss: 1,
+    reliefReplace: 0,
     textureId: null,
   },
   'bristle-acrylic': {
@@ -142,6 +144,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
+    reliefReplace: 0,
     textureId: null,
   },
   'bristle-impasto-soft': {
@@ -160,6 +163,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
+    reliefReplace: 0,
     textureId: 'wc/default-wootha-charcoal-017',
     tipMode: 'spray',
     tipStep: 40,
@@ -180,6 +184,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
+    reliefReplace: 0,
     textureId: 'wc/default-knife-paint-001',
     tipMode: 'brush',
   },
@@ -199,6 +204,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
+    reliefReplace: 0,
     textureId: 'wc/default-knife-paint-001',
   },
   'bristle-fiber-soft': {
@@ -217,6 +223,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 10,
     fiberValue: 20,
     emboss: 0,
+    reliefReplace: 0,
     textureId: 'wc/default-brush-018',
   },
   // quick 261206-bz1: the MAGENTA_BRISTLES study panel mapped onto the
@@ -237,6 +244,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
+    reliefReplace: 0,
     textureId: 'wc/default-brush-011',
   },
   // quick 261214: Solid Bristle duplicated with the Knife-paint-001 tip.
@@ -256,6 +264,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
+    reliefReplace: 0,
     textureId: 'wc/default-knife-paint-001',
   },
 };
@@ -333,7 +342,7 @@ afterEach(() => {
 });
 
 describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
-  it('lands the fifteen values plus the procedural texture and touches nothing else', () => {
+  it('lands the sixteen values plus the procedural texture and touches nothing else', () => {
     aquarelleParams.value = { ...aquarelleParams.value, lift: 55 };
     aquarelleSelectedTextureId.value = 'wc/default-wootha-050';
     const writeCount = countBagWrites();
@@ -355,6 +364,7 @@ describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
     expect(aquarelleParams.value.fiberCell).toBe(5);
     expect(aquarelleParams.value.fiberValue).toBe(10);
     expect(aquarelleParams.value.emboss).toBe(1);
+    expect(aquarelleParams.value.reliefReplace).toBe(0);
     expect(aquarelleParams.value.feather, 'the bag names no feather').toBe(
       DEFAULT_AQUARELLE_PARAMS.feather,
     );
@@ -379,7 +389,7 @@ describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
 
 describe('the eight response bags (quick 261202-m70)', () => {
   for (const [id, bag] of Object.entries(SIX_BAGS)) {
-    it(`${id} lands its exact fifteen values and its texture binding`, () => {
+    it(`${id} lands its exact sixteen values and its texture binding`, () => {
       aquarelleSelectedTextureId.value = 'wc/custom-preexisting';
       applyAquarelleBrushDefaults(id);
       expect(aquarelleParams.value.size).toBe(aquarellePaintCanonicalFromPx(bag.sizePx));
@@ -399,6 +409,7 @@ describe('the eight response bags (quick 261202-m70)', () => {
       expect(aquarelleParams.value.fiberCell).toBe(bag.fiberCell);
       expect(aquarelleParams.value.fiberValue).toBe(bag.fiberValue);
       expect(aquarelleParams.value.emboss).toBe(bag.emboss);
+      expect(aquarelleParams.value.reliefReplace).toBe(bag.reliefReplace);
       expect(aquarelleSelectedTextureId.value, `${id} texture`).toBe(bag.textureId);
       // quick 261214: the bag lands its Tip-spacing default (Brush / 1 unless
       // the response names otherwise).
@@ -453,6 +464,7 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     expect(aquarelleParams.value.featherNoise).toBe(60);
     expect(aquarelleParams.value.featherFalloff).toBe(100);
     expect(aquarelleParams.value.emboss).toBe(0);
+    expect(aquarelleParams.value.reliefReplace).toBe(0);
     expect(aquarelleSelectedTextureId.value, 'the Pen tip is Brush-018').toBe(
       'wc/default-brush-018',
     );

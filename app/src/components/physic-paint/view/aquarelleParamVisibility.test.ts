@@ -51,11 +51,12 @@ const MEDIA = ['watercolor', 'acrylic'] as const;
 // reservoir under Pickup and the Edge falloff row is gone. Spec 11's Feather
 // noise / Feather falloff follow. quick 261127-jox: the legacy Feather row is
 // hidden in every context; the Grain row's control is the Paint tab's fixed
-// top row, so it is hidden too. The Medium paint context renders thirteen rows.
+// top row, so it is hidden too. The Medium paint context renders fourteen rows.
 // The four Fibers rows (warp, line, cells, value) render in their own section
 // after Noise; `visibleAquarelleParamRows` keeps them in table order.
 // quick 261128-r9p: the Edge blur pair sits directly under Opacity.
-const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss';
+// quick 261220-owk: the progressive Replace row sits beside Emboss.
+const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss|reliefReplace';
 // rev 3: Pickup joins Refill as bristle-only — `uPickupRate` (carrier) and
 // `uSmear` (gather) are the only bindings, so the fluid row is dead and the
 // watercolor context hides it. 2026-11-27: Grain is a fixed Paint-tab row.
@@ -120,8 +121,8 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 13, P-W 7, W 6, L 1', () => {
-    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(13);
+  it('reproduces the gated row counts: P-A 14, P-W 7, W 6, L 1', () => {
+    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(14);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
@@ -142,6 +143,26 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
     const emboss = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'emboss')!;
     expect(emboss.paint, 'Emboss is a Medium-only row').toEqual(['acrylic']);
+  });
+
+  // quick 261220-owk: the progressive Replace row sits beside Emboss — a
+  // Medium-only 0..100 row with the mixed-case label 'Replace'.
+  it('renders the Replace row for the Medium (acrylic) context only', () => {
+    for (const tool of PAINT_TOOLS) {
+      expect(
+        visibleAquarelleParamRows(tool, 'acrylic').map((row) => row.key).includes('reliefReplace'),
+        `${tool}/acrylic renders the Replace row`,
+      ).toBe(true);
+      expect(
+        visibleAquarelleParamRows(tool, 'watercolor').map((row) => row.key).includes('reliefReplace'),
+        `${tool}/watercolor hides the Replace row`,
+      ).toBe(false);
+    }
+    const replace = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'reliefReplace')!;
+    expect(replace.paint, 'Replace is a Medium-only row').toEqual(['acrylic']);
+    expect(replace.label, 'the Replace label is mixed case').toBe('Replace');
+    expect(replace.min, 'the Replace floor').toBe(0);
+    expect(replace.max, 'the Replace ceiling').toBe(100);
   });
 });
 
@@ -198,7 +219,7 @@ describe('groups — fixed order, empty groups dropped', () => {
     expect(ids.join('|'), 'brush + acrylic').toBe('paint|drying|noise|fibers|relief');
     const reliefRows = visibleAquarelleParamGroups('brush', 'acrylic')
       .find((group) => group.id === 'relief')!.rows;
-    expect(keys(reliefRows), 'Emboss is the Relief section').toBe('emboss');
+    expect(keys(reliefRows), 'Emboss and Replace are the Relief section').toBe('emboss|reliefReplace');
   });
 
   it('renders Medium · Drying · Watercolor only for the Water tool', () => {
@@ -224,7 +245,7 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the twenty-two Matrix 2 rows in order', () => {
+  it('holds exactly the twenty-three Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
@@ -248,6 +269,7 @@ describe('the row table itself', () => {
         'edge',
         'granulation',
         'emboss',
+        'reliefReplace',
         'lift',
       ].join('|'),
     );
@@ -264,13 +286,17 @@ describe('the row table itself', () => {
     const emboss = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'emboss')!;
     expect(emboss.min, 'the Emboss test floor').toBe(0);
     expect(emboss.max, 'the Emboss test ceiling').toBe(5);
+    // quick 261220-owk: the progressive Replace row is a 0..100 band.
+    const replace = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'reliefReplace')!;
+    expect(replace.min, 'the Replace floor').toBe(0);
+    expect(replace.max, 'the Replace ceiling').toBe(100);
     // 2026-11-28 (the Fibers section): the row bands are the ONE home of the
     // band — 70 tops the continuous-lane track, 30 the cell track.
     const fiberLine = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'fiberLine')!;
     expect(fiberLine.max, 'the Fiber line ceiling').toBe(70);
     const fiberCell = AQUARELLE_PARAM_ROWS.find((row) => row.key === 'fiberCell')!;
     expect(fiberCell.max, 'the Fiber cells ceiling').toBe(30);
-    const banded = new Set(['emboss', 'fiberLine', 'fiberCell']);
+    const banded = new Set(['emboss', 'fiberLine', 'fiberCell', 'reliefReplace']);
     for (const row of AQUARELLE_PARAM_ROWS.filter((candidate) => !banded.has(candidate.key))) {
       expect(row.min, `${row.key} keeps the default floor`).toBeUndefined();
       expect(row.max, `${row.key} keeps the default ceiling`).toBeUndefined();
@@ -474,7 +500,7 @@ describe('the shared row selector — isAquarelleParamRowVisible', () => {
       true,
     );
     expect(isAquarelleParamRowVisible('brush', 'acrylic', 'water'), 'brush + acrylic').toBe(false);
-    for (const key of ['load', 'pickup', 'edgeFade', 'featherNoise', 'emboss'] as const) {
+    for (const key of ['load', 'pickup', 'edgeFade', 'featherNoise', 'emboss', 'reliefReplace'] as const) {
       expect(isAquarelleParamRowVisible('water', 'watercolor', key), `water hides ${key}`).toBe(
         false,
       );

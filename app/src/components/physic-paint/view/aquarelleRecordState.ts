@@ -109,6 +109,12 @@ export interface AquarelleGlobalParams {
   body: number;
   emboss: number;
   /**
+   * Quick 261220-owk: the progressive Replace amount, 0..100 (default 0).
+   * The engine maps it to λ = value/100 clamped 0..1: a depositing dab planes
+   * away its share of the underlayer's relief before adding its own slab.
+   */
+  reliefReplace: number;
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. 0 is the §6
    * `paint.softness` band — a pre-milestone bag replays unchanged.
    */
@@ -191,6 +197,7 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'viscosity',
   'body',
   'emboss',
+  'reliefReplace',
   'feather',
   'pickup',
   'refill',
@@ -220,6 +227,7 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   viscosity: 0,
   body: 0,
   emboss: 0,
+  reliefReplace: 0,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -486,6 +494,7 @@ export function applyAquarelleBrushDefaults(presetId: string | null): void {
   if (bag.fiberCell !== undefined) partial.fiberCell = bag.fiberCell;
   if (bag.fiberValue !== undefined) partial.fiberValue = bag.fiberValue;
   if (bag.emboss !== undefined) partial.emboss = bag.emboss;
+  if (bag.reliefReplace !== undefined) partial.reliefReplace = bag.reliefReplace;
   const current = aquarelleParams.value;
   const keys = Object.keys(partial) as (keyof AquarelleGlobalParams)[];
   if (keys.some((key) => current[key] !== partial[key])) {
@@ -1171,6 +1180,7 @@ export function resetAquarellePaintSettings(
   if (bag.edgeBlur !== undefined) params.edgeBlur = bag.edgeBlur;
   if (bag.edgeBlurFalloff !== undefined) params.edgeBlurFalloff = bag.edgeBlurFalloff;
   if (bag.emboss !== undefined) params.emboss = bag.emboss;
+  if (bag.reliefReplace !== undefined) params.reliefReplace = bag.reliefReplace;
   return {
     params,
     ...(bag.textureId !== undefined ? { textureId: bag.textureId } : {}),

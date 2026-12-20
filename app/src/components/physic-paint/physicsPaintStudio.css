@@ -590,7 +590,8 @@ button.destructive {
      (5 controls ≈ 5 × 140 + 5 × 10 + 155 actions = 905). The watercolor tiers
      below are inert here (those rows are not rendered for Medium). */
   @container (max-width: 900px) {
-    .physics-paint-topbar-primary .physics-paint-topbar-optional-emboss { display: none; }
+    .physics-paint-topbar-primary .physics-paint-topbar-optional-emboss,
+    .physics-paint-topbar-primary .physics-paint-topbar-optional-relief-replace { display: none; }
   }
   @container (max-width: 795px) {
     .physics-paint-topbar-primary .physics-paint-topbar-optional-edges { display: none; }
@@ -605,7 +606,8 @@ button.destructive {
 
 @media (max-width: 1180px) {
   @container (max-width: 765px) {
-    .physics-paint-topbar-primary .physics-paint-topbar-optional-emboss { display: none; }
+    .physics-paint-topbar-primary .physics-paint-topbar-optional-emboss,
+    .physics-paint-topbar-primary .physics-paint-topbar-optional-relief-replace { display: none; }
   }
   @container (max-width: 687px) {
     .physics-paint-topbar-primary .physics-paint-topbar-optional-edges { display: none; }

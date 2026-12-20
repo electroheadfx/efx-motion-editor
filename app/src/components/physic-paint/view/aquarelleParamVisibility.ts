@@ -167,10 +167,11 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The twenty-two rows in Matrix 2's order (twenty-one canvas rows — the four
- * Fibers rows and the Edge-blur pair among them — plus the Eraser-context
- * Lift row). Reset restores the active medium record and then the four
- * Fibers defaults (the fiber keys are NOT medium-record keys), in ONE batch.
+ * The twenty-three rows in Matrix 2's order (twenty-two canvas rows — the four
+ * Fibers rows, the Edge-blur pair and the progressive Replace row among them —
+ * plus the Eraser-context Lift row). Reset restores the active medium record
+ * and then the four Fibers defaults (the fiber keys are NOT medium-record
+ * keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
   Object.freeze({
@@ -298,6 +299,16 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     group: 'relief',
     min: EMBOSS_MIN,
     max: EMBOSS_MAX,
+    paint: BRISTLE_MEDIA,
+  }),
+  // quick 261220-owk: the progressive Replace row sits beside Emboss in the
+  // Relief section — Medium-only, 0..100, mixed-case label.
+  Object.freeze({
+    key: 'reliefReplace',
+    label: 'Replace',
+    group: 'relief',
+    min: 0,
+    max: 100,
     paint: BRISTLE_MEDIA,
   }),
   Object.freeze({ key: 'lift', label: 'Lift', group: 'eraser', lift: true }),

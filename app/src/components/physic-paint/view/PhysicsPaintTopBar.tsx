@@ -516,6 +516,7 @@ export function PhysicsPaintTopBar({
   const opacityRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade');
   const featherNoiseRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'featherNoise');
   const embossRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'emboss');
+  const reliefReplaceRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefReplace');
   const pigmentRowVisible =
     isAquarelleParamRowVisible(activeTool, selectedMediumId, 'load') &&
     (selectedMediumId ?? DEFAULT_MEDIUM_ID) === 'watercolor';
@@ -725,6 +726,23 @@ export function PhysicsPaintTopBar({
                 }}
                 disabled={disabled}
                 class="physics-paint-topbar-optional-emboss"
+              />
+            )}
+            {/* quick 261220-owk: the progressive Replace slider sits beside
+                Emboss — Medium context only, 0..100. */}
+            {reliefReplaceRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-relief-replace"
+                label="Replace"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.reliefReplace}
+                onChange={(value) => setAquarelleParam('reliefReplace', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('reliefReplace', value);
+                }}
+                disabled={disabled}
+                class="physics-paint-topbar-optional-relief-replace"
               />
             )}
             {/* 2026-11-27 (artist's live ruling): Pigment on the top bar —

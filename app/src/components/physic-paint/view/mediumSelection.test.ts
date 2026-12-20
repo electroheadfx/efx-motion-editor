@@ -100,12 +100,15 @@ describe('the medium keys in the live bag', () => {
     expect(AQUARELLE_GLOBAL_KEYS).toContain('viscosity');
     expect(AQUARELLE_GLOBAL_KEYS).toContain('body');
     expect(AQUARELLE_GLOBAL_KEYS).toContain('emboss');
+    expect(AQUARELLE_GLOBAL_KEYS).toContain('reliefReplace');
     expect(DEFAULT_AQUARELLE_PARAMS.viscosity).toBe(0);
     expect(DEFAULT_AQUARELLE_PARAMS.body).toBe(0);
     expect(DEFAULT_AQUARELLE_PARAMS.emboss).toBe(0);
+    expect(DEFAULT_AQUARELLE_PARAMS.reliefReplace).toBe(0);
     expect(aquarelleParams.value.viscosity).toBe(0);
     expect(aquarelleParams.value.body).toBe(0);
     expect(aquarelleParams.value.emboss).toBe(0);
+    expect(aquarelleParams.value.reliefReplace).toBe(0);
   });
 
   // 64-22 (D-22, §3.1, §6): Feather, Pickup and Refill are canonical globals
@@ -119,7 +122,8 @@ describe('the medium keys in the live bag', () => {
     // 2026-11-28 (Fibers): the four Fiber keys ride the same list —
     // 20 + fiberWarp / fiberLine / fiberCell / fiberValue.
     // quick 261128-r9p: the Edge-blur pair adds two more — 24 + 2 = 26.
-    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(26);
+    // quick 261220-owk: the progressive Replace adds one more — 27.
+    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(27);
     expect(DEFAULT_AQUARELLE_PARAMS.feather).toBe(0);
     // 261119-pod (D-A): Pickup opens at 100 — the reference's §6 default.
     expect(DEFAULT_AQUARELLE_PARAMS.pickup).toBe(100);
@@ -206,6 +210,7 @@ describe('the medium keys in the live bag', () => {
       'load',
       'pickup',
       'refill',
+      'reliefReplace',
       'size',
       'viscosity',
       'water',
@@ -231,18 +236,21 @@ describe('the medium keys in the live bag', () => {
     expect(snapped.params.wetSeconds).toBe(12);
   });
 
-  it('records all three keys in the per-stroke snapshot', () => {
+  it('records all four keys in the per-stroke snapshot', () => {
     const fresh = snapshotAquarelleRecord();
     expect(fresh.params.viscosity).toBe(0);
     expect(fresh.params.body).toBe(0);
     expect(fresh.params.emboss).toBe(0);
+    expect(fresh.params.reliefReplace).toBe(0);
     setAquarelleParam('viscosity', 40);
     setAquarelleParam('body', 60);
     setAquarelleParam('emboss', 20);
+    setAquarelleParam('reliefReplace', 60);
     const snapped = snapshotAquarelleRecord();
     expect(snapped.params.viscosity).toBe(40);
     expect(snapped.params.body).toBe(60);
     expect(snapped.params.emboss).toBe(20);
+    expect(snapped.params.reliefReplace).toBe(60);
   });
 
   it('maps a pre-milestone recorded bag to the neutral defaults', () => {
