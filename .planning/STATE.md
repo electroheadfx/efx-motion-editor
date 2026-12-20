@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed 67-07-PLAN.md
-last_updated: "2026-12-19T17:30:30.216Z"
+last_updated: "2026-12-20T09:41:59.002Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 67 execution started
-state_head: 07cdc6c8862688fe62b9b631aab90ecc87b4981f
+state_head: cd5ee200394b98368d9bd28a46ce6bbca3047e04
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-19 — Completed quick task 261219-p9u: Studio UI defaults — Render light 35/39/1 + Pressure size 50; photo reference import 10/10/20; SliderStepper rows + no-uppercase copy (CLAUDE.md rule); Auto-color two-click toggle
+Last activity: 2026-12-20 — Completed quick task 261220-egc: Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete
 
 
 ## Performance Metrics
@@ -872,6 +872,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 5 | studio paint: Photo reference camera icon toggles its dialog (orange while open, click again closes); dialog remembers its dragged position and first-opens right-inside-canvas; UAT APPROVED (artist) 2026-12-18 | 2026-12-18 | 8240fe915 | — |
 | 261218-vgz | Studio Photo Reference modal overhaul — accordion card (Colour reference / Geometry / Compositing+Opacity), Paint/Geometry + Visibility switches, live geometry steppers + proportional scale + reset, auto-fit, paint blend mode, seats + padding, sound modal seat + Sound button in canvas stack, Auto-color photo gating; UAT APPROVED (artist) 2026-12-19 | 2026-12-18 | 6d92447d3 | [261218-vgz-studio-reference-image-enhancement-modal](./quick/261218-vgz-studio-reference-image-enhancement-modal/) |
 | 261219-p9u | Studio UI defaults — Render light 35/39/1 + Pressure size 50; photo reference import 10/10/20; SliderStepper rows + no-uppercase copy (CLAUDE.md rule); Auto-color two-click toggle | 2026-12-19 | 07cdc6c88 | [261219-p9u-ui-arrangement-in-studio-image-reference](./quick/261219-p9u-ui-arrangement-in-studio-image-reference/) |
+| 261220-egc | Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete | 2026-12-20 | cd5ee2003 | [261220-egc-studio-in-edit-move-stroke-modal-the-fil](./quick/261220-egc-studio-in-edit-move-stroke-modal-the-fil/) |
 
 ## Roadmap Evolution
 
