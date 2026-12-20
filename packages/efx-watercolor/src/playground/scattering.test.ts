@@ -466,7 +466,7 @@ describe('the composition of order and opacity (MED-36)', () => {
     const history = sliceBetween(ENGINE_SOURCE, 'private allocateHistory()', 'private docTargets()')
     expectContains(
       history,
-      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], documents: 2 }',
+      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R], documents: 2 }',
     )
     expectContains(history, '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], documents: 1 }')
     const snapshot = sliceBetween(ENGINE_SOURCE, 'private snapshotLayers()', 'private drawSplat(')

@@ -425,7 +425,7 @@ describe('surface-only tuning uniforms (quick 261207-hnq D-2)', () => {
   it('solidPaint and solidSurf consume uSolidFilmScale in both surface variants', () => {
     for (const source of surfaceSources()) {
       expect(
-        source.includes('float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * '),
+        source.includes('float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * '),
         'solidPaint reads the film-scale uniform',
       ).toBe(true)
       expect(
@@ -459,7 +459,7 @@ describe('surface-only tuning uniforms (quick 261207-hnq D-2)', () => {
     expect((ENGINE.match(/uSolidFilmScale/g) ?? []).length, 'the bind exists').toBeGreaterThanOrEqual(1)
     expect(
       ENGINE.includes('gl.uniform1f(p.u.uSolidFilmScale!, this.solidTuning.filmScale);'),
-      'bound from this.solidTuning beside uSolidGain',
+      'bound from this.solidTuning beside the surface binds',
     ).toBe(true)
   })
 })
@@ -493,12 +493,12 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
     for (const source of surfaceSources()) {
       // solidPaint: gain × film scale × relief units — all uniforms.
       expect(
-        source.includes('float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }'),
+        source.includes('float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }'),
         'solidPaint reads the relief-units uniform',
       ).toBe(true)
       // solidSurf: h = film scale; the thickness-gated paper tooth uses Paper depth.
       expect(
-        source.includes('return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));'),
+        source.includes('return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));'),
         'solidSurf reads relief units and the thickness-gated paper depth',
       ).toBe(true)
       // The hybrid preset's directional shade pair.
@@ -512,7 +512,7 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
       ).toBe(true)
       // The glint reads the gloss uniform.
       expect(
-        source.includes('col += solidW * uSolidGain * uLightIntensity * specT * uSolidGloss * 0.32 * covT'),
+        source.includes('col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT'),
         'the glint reads the gloss uniform',
       ).toBe(true)
     }

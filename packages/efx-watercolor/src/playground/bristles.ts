@@ -280,11 +280,12 @@ export const BRISTLE_GRAIN = 1.2;
 //  10.59→10.99. The display now maps the film (SOLID_FILM_SCALE) through the
 //  study page's HYBRID amplitude and the artist's own normal softening.
 //
-//  EMBOSS IS APPLIED ONCE, IN THE DISPLAY. The solid film is deposited at a
+//  EMBOSS IS APPLIED ONCE, PER STROKE. The solid film is deposited at a
 //  fixed reference (SOLID_EMBOSS_REFERENCE — the engine value at the UI's
-//  row 2); the live row drives only `uSolidGain`. Q2b scaled the stored
-//  thickness by the paint-time row AND the display scaled it again, making
-//  the surface ∝ emboss².
+//  row 2); each stroke's own gain is written into the RG16F marker's G lane
+//  at paint time and the display derives the per-texel amplitude from it
+//  (quick 261220-ibm). Q2b scaled the stored thickness by the paint-time row
+//  AND the display scaled it again, making the surface ∝ emboss².
 //
 //  THE ONE calibration-delivery rule (quick 261207-hnq): the DISPLAY
 //  calibration ships as SURFACE-program uniforms whose defaults are the
@@ -315,7 +316,7 @@ export const SOLID_FILM_SCALE = 0.8;
  *  HYBRID amplitude preset (renderer.js SURFACE_PRESETS.hybrid): Relief height
  *  0.30 × 100 shading units — the page's own compromise, half-way between the
  *  timid 011 emboss (0.12) and the aggressive study one (0.50). The Emboss row
- *  scales this amplitude ONCE, in the display. */
+ *  scales this amplitude ONCE, per stroke (quick 261220-ibm). */
 export const SOLID_RELIEF_UNITS = 30;
 /** The artist's Paper grain (0.40): the thickness-gated paper tooth,
  *  tooth × uSolidPaperDepth × 6 × toothVisibility(thickness) — full on thin
@@ -337,10 +338,11 @@ export const SOLID_GLOSS = 0.03;
 export const SOLID_NORMAL_STEEP = 0.9;
 export const SOLID_NORMAL_STEEP_FAR = 1.35;
 /** The engine emboss value at the UI's row 2 (the study reference look). The
- *  solid film deposits at this fixed reference; the live Emboss row scales
- *  the surface in the display only, so the row is applied exactly once.
- *  Since 261206-q3u the dab amount is pressure-free (the solid conc gate),
- *  so this reference is applied directly — no pressure division remains. */
+ *  solid film deposits at this fixed reference; each stroke's own Emboss row
+ *  scales the surface once, through the gain captured in the RG16F marker at
+ *  paint time (quick 261220-ibm). Since 261206-q3u the dab amount is
+ *  pressure-free (the solid conc gate), so this reference is applied directly
+ *  — no pressure division remains. */
 export const SOLID_EMBOSS_REFERENCE = 0.02;
 /** The paper.g gather band: the surface gather maps paper.g into the [0, 1]
  *  tooth the shipped threshold consumes. The paper field's height channel

@@ -193,11 +193,11 @@ export class GL {
 
   /**
    * Read a single-attachment float framebuffer (a `Target.views[i]`) as half floats:
-   * `channels` (1 or 4) per texel, rows bottom-up (row 0 is y = 0), within `rect`
+   * `channels` (1, 2 or 4) per texel, rows bottom-up (row 0 is y = 0), within `rect`
    * (default: all of it). Reads HALF_FLOAT directly when the driver allows, else
    * FLOAT in bands converted on the CPU.
    */
-  readHalf(fb: WebGLFramebuffer, w: number, h: number, channels: 1 | 4, rect?: Rect): Uint16Array {
+  readHalf(fb: WebGLFramebuffer, w: number, h: number, channels: 1 | 2 | 4, rect?: Rect): Uint16Array {
     const { gl } = this;
     const x0 = rect?.x0 ?? 0, y0 = rect?.y0 ?? 0, rw = (rect?.x1 ?? w) - x0, rh = (rect?.y1 ?? h) - y0;
     const out = new Uint16Array(Math.max(0, rw * rh * channels));
@@ -211,7 +211,7 @@ export class GL {
     gl.getError();   // clear anything stale so a failed read below is caught
     const rows = Math.max(1, Math.floor((4 * 1024 * 1024) / (rw * 4)));   // ~16 MiB of float32 per band
     const band32 = direct ? null : new Float32Array(rw * rows * 4);
-    const band16 = direct && channels === 1 ? new Uint16Array(rw * rows * 4) : null;
+    const band16 = direct && channels !== 4 ? new Uint16Array(rw * rows * 4) : null;
     for (let y = 0; y < rh; y += rows) {
       const n = Math.min(rows, rh - y);
       if (direct && channels === 4) {
@@ -228,8 +228,10 @@ export class GL {
         src = new Uint16Array(n * rw * 4);
         f32ToF16(band32!, src, n * rw * 4);
       }
-      const base = y * rw;
-      for (let i = 0, m = n * rw; i < m; i++) out[base + i] = src[i * 4];
+      const base = y * rw * channels;
+      for (let i = 0, m = n * rw; i < m; i++) {
+        for (let c = 0; c < channels; c++) out[base + i * channels + c] = src[i * 4 + c];
+      }
     }
     const err = gl.getError();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -277,7 +279,7 @@ export class GL {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RED, gl.FLOAT, data);
   }
 
-  /** Upload half floats into a texStorage2D texture at (x, y); `format` is RGBA or RED to match it. */
+  /** Upload half floats into a texStorage2D texture at (x, y); `format` is RGBA, RG or RED to match it. */
   uploadHalf(tex: WebGLTexture, x: number, y: number, w: number, h: number, format: number, data: Uint16Array) {
     const { gl } = this;
     if (w <= 0 || h <= 0) return;

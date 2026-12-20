@@ -1249,11 +1249,12 @@ export class WatercolorEngine {
     // addition. Cleared to the one-week sentinel at the END of this method,
     // never to zero (a cleared R32F reads 0 = "touched at t = 0").
     this.lastTouch = g.double(this.dw, this.dh, [FLOAT_R], gl.NEAREST);
-    // Solid Bristle Q2b (261206-gjh): the per-texel surface-law marker — one
-    // R16F channel on the document grid, a NEAREST pair (the display reads one
-    // texel per texel; the law never interpolates). The pair exists on every
-    // sheet as engine state; only a bristle deposit writes its bytes.
-    this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.NEAREST);
+    // Solid Bristle Q2b (261206-gjh) + quick 261220-ibm: the per-texel
+    // surface-law marker — RG16F on the document grid (R = union law weight,
+    // G = gain-weighted numerator), a NEAREST pair (the display reads one texel
+    // per texel; the law never interpolates). The pair exists on every sheet as
+    // engine state; only a bristle deposit writes its bytes.
+    this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
     // 64-21 (SPIKE 002): the bristle reservoirs are a FIXED 1 × 256 set,
     // independent of the sheet — no document-sized allocation (the delivery
     // law's budget). PATTERNS flags a fixed-size target as novel and suggests
@@ -1304,11 +1305,11 @@ export class WatercolorEngine {
     // Pool 0 is positionally paired with snapshotLayers() and travel()'s layer
     // map: mobile pigment (A, B), water, then Phase 64's paint thickness (R16F),
     // 64-24's last-touch memory (R32F) as the FIFTH entry and 64-14's coverage
-    // (R16F) as the last; Q2b's surface marker (R16F) inserts SIXTH, so
+    // (R16F) as the last; Q2b's surface marker (RG16F) inserts SIXTH, so
     // last-touch stays FIFTH and coverage becomes SEVENTH and last.
     // Grow all three lists together or the atlas copies the wrong layer.
     this.history = new History(this.g, this.dw, this.dh, [
-      { formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], documents: 2 }, // mobile pigment + water + thickness + last-touch + marker + coverage
+      { formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R], documents: 2 }, // mobile pigment + water + thickness + last-touch + marker + coverage
       { formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], documents: 1 },                                           // fixed pigment
     ]);
   }
@@ -1762,6 +1763,7 @@ export class WatercolorEngine {
       gl.disable(gl.BLEND);
       gl.uniform1i(k.u.uMarkerS!, g.bindTex(0, this.marker.read.tex[0]!));
       gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, motion ? this.motionFilm!.tex[2]! : this.layerFilm!.tex[2]!));
+      gl.uniform1f(k.u.uMarkerGain!, this.surfaceGain());
       gl.uniform2f(k.u.uOutSize!, this.dw, this.dh);
       this.edgeBlurUniforms(k);
       g.draw(this.marker.write, rect);
@@ -1930,7 +1932,7 @@ export class WatercolorEngine {
   private captureWhole(): WholeDoc {
     const r = this.everPainted;
     const { g, dw, dh } = this;
-    const read = (fb: WebGLFramebuffer, ch: 1 | 4) => (r ? g.readHalf(fb, dw, dh, ch, r) : new Uint16Array(0));
+    const read = (fb: WebGLFramebuffer, ch: 1 | 2 | 4) => (r ? g.readHalf(fb, dw, dh, ch, r) : new Uint16Array(0));
     // 64-24 (D-24): the last-touch layer is EXACT f32 — a half-float round-trip
     // would clamp the one-week sentinel and every restored sheet would read as
     // freshly touched.
@@ -1947,7 +1949,7 @@ export class WatercolorEngine {
         relief: read(this.relief.views[0], 1),
         cover: read(this.cover.read.views[0], 1),
         lastTouch: stampsToAges(readF(this.lastTouch.read.views[0]), this.nowSec()),
-        marker: read(this.marker.read.views[0], 1),
+        marker: read(this.marker.read.views[0], 2),
       },
     };
   }
@@ -1994,7 +1996,7 @@ export class WatercolorEngine {
     // into both halves like every document layer, then the content flag is
     // RE-DERIVED from the uploaded bytes (any nonzero half => true) so undo,
     // resize, DocumentSnapshot restore and applyWhole share one truth.
-    for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RED, whole.layers.marker);
+    for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RG, whole.layers.marker);
     const mk = whole.layers.marker;
     if (mk instanceof Uint16Array) {
       for (let i = 0; i < mk.length; i++) {
@@ -4541,7 +4543,8 @@ export class WatercolorEngine {
         // so the reference is applied directly; the removed factor is exactly
         // the one the old arm divided out, so the film value is preserved
         // algebraically. The live Emboss row scales the surface exactly ONCE,
-        // in the display (`uSolidGain`).
+        // in the display: each stroke writes its own gain into the RG16F
+        // marker's G lane at paint time (quick 261220-ibm).
         const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
@@ -5837,6 +5840,7 @@ export class WatercolorEngine {
       const m = this.gatherProgram('bristleMarker');
       m.bind();
       this.bindGather(m, x, y, r, angle, pr, alongPx, endCap);
+      gl.uniform1f(m.u.uMarkerGain!, this.surfaceGain());
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -6026,6 +6030,7 @@ export class WatercolorEngine {
       const law = this.gatherProgram('bristleMarker');
       law.bind();
       this.bindGather(law, x, y, r, angle, pr, alongPx, endCap);
+      gl.uniform1f(law.u.uMarkerGain!, this.surfaceGain());
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.drawView(this.layerFilm!, 2, rect);
@@ -6457,6 +6462,17 @@ export class WatercolorEngine {
 
   /* -------------------------------------------------------------- display */
 
+  /**
+   * Quick 261220-ibm: the active Emboss row as a per-stroke gain (0..1 over
+   * the fixed solid reference, clamped — a negative signed erase-emboss never
+   * paints a surface). Same arithmetic the display applied before, now bound
+   * at every marker write so the RG16F marker carries each stroke's own
+   * amplitude.
+   */
+  private surfaceGain(): number {
+    return Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE;
+  }
+
   private drawDisplay(target: Target | null, view: { x: number; y: number; w: number; h: number }, scissor: Rect | null, flat = false, mode: number = MODE.screen, texture = true) {
     const { gl, g } = this;
     // 261125-kvl (SPIKE 006): while an Edge stroke's layer is OPEN the live
@@ -6566,15 +6582,13 @@ export class WatercolorEngine {
       this.edgeBlurUniforms(p);
     }
     if (solidPick) {
-      // Q2b/corrective: the surface amplitude follows the CURRENT /100 Emboss
-      // row of the active selection (applyLiveConfig pushes aquarelleParams,
-      // so the sheet-level Emboss row drives the look). This is the ONE
-      // Emboss application — the solid film is deposited at a fixed reference
-      // (SOLID_EMBOSS_REFERENCE), never at the paint-time row. Gain 0 disables
-      // the study response exactly; a negative (signed erase-emboss) clamps
-      // to 0 — erase never paints a surface.
+      // Q2b/corrective + quick 261220-ibm: the surface amplitude is PER STROKE
+      // — each stroke's gain was written into the RG16F marker's G lane at
+      // paint time (through surfaceGain), and the display derives solidAmp per
+      // texel from the marker itself. The solid film is deposited at a fixed
+      // reference, never at the paint-time row. The live layer arm unions its
+      // own open gain here; the committed sheet already carries its numerator.
       gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));
-      gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE);
       // quick 261207-hnq: the Medium panel's tuning bag drives the surface
       // law's live calibration — one bind per row, no shader recompile.
       gl.uniform1f(p.u.uSolidFilmScale!, this.solidTuning.filmScale);
@@ -6584,6 +6598,7 @@ export class WatercolorEngine {
       gl.uniform1f(p.u.uSolidGloss!, this.solidTuning.gloss);
       gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, isSurfaceBristleResponse(this.brush) ? 1 : 0);
+      if (layerLive) gl.uniform1f(p.u.uSolidLiveGain, this.surfaceGain());
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.
       if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));

@@ -318,7 +318,7 @@ describe('coverage rides the document lifecycle (64-14 task 2)', () => {
 
   it('gives pool 0 seven formats with coverage last and the marker sixth', () => {
     const alloc = sliceBetween(ENGINE, 'private allocateHistory()', 'private docTargets()')
-    expectContains(alloc, 'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R]')
+    expectContains(alloc, 'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R]')
   })
 
   it('returns seven snapshotLayers() views with the cover read half last', () => {

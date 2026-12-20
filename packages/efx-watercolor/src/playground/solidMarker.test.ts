@@ -1,35 +1,41 @@
 // ============================================================
-//  solidMarker.test.ts — Solid Bristle Q2b (261206-gjh): the per-texel
-//  surface-law marker (storage, history, both write paths, capture/restore)
-//  and the blended display the Emboss row drives. Replaces surfaceLaw.test.ts
-//  (the Q2 sheet-sticky re-light, rejected at Studio UAT).
+//  solidMarker.test.ts — Solid Bristle Q2b (261206-gjh) + quick 261220-ibm:
+//  the per-texel surface-law marker (storage, history, both write paths,
+//  capture/restore) and the blended display the per-stroke Emboss law drives.
+//  Replaces surfaceLaw.test.ts (the Q2 sheet-sticky re-light, rejected at
+//  Studio UAT).
 //
 //  The Q2 review's rulings, pinned as law here:
 //   1. Neutral purity: displayFS / displayLayerFS still carry the shipped
 //      emboss block, NONE of the study tokens and NONE of the marker
 //      declarations; the surface-only insertions are generated as empty
 //      strings, so every shipped program keeps its exact bytes.
-//   2. The blended surface carries the study law with the Emboss gain: the
-//      neutral shade computed FIRST and verbatim, the gained study shade
-//      mixed per texel by the marker (solidW), the clamp widened to [0.0, 2.0]
-//      so the row is monotone, and the hue/paper/glint terms marker- and
-//      gain-weighted (exactly zero outside the law footprint or at gain 0).
+//   2. The blended surface carries the study law with a per-stroke amplitude:
+//      the surface marker is RG16F — R = the union law weight, G = the
+//      gain-weighted numerator written at paint time from the stroke's own
+//      Emboss gain — so the display derives solidAmp = G / max(R, 1e-5) per
+//      texel and applies it ONCE (the neutral shade computed FIRST and
+//      verbatim, the study shade mixed per texel by solidW and scaled by
+//      solidAmp, the hue/paper/glint terms marker- and amplitude-weighted —
+//      exactly zero outside the law footprint or at amplitude 0).
 //   3. ONE source: both surface variants come from displaySource(layer, true).
-//   4. Declarations: the surface programs declare uMarker (unit 14) and
-//      uSolidGain; the layer surface arm adds uSolidLive and uLayerLaw
-//      (unit 15). The neutral programs declare NONE of them.
+//   4. Declarations: the surface programs declare uMarker (unit 14); the layer
+//      surface arm adds uSolidLive, uSolidLiveGain and uLayerLaw (unit 15).
+//      The neutral programs declare NONE of them.
 //   5. The marker sheet state: a NINTH LayerId ('marker' after 'lastTouch'),
 //      the SEVENTH history format (marker SIXTH), the SIXTH snapshotLayers
 //      view, the travel pair before cover and the docTargets pair between
 //      last-touch and cover; SHEET lifecycle (capture/restore/clear/reset/
 //      resize) carries or drops the bytes AND the markerContent flag;
 //      uploadWhole RE-DERIVES the flag from the uploaded bytes.
-//   6. Both write paths stamp the SAME raw gather alpha (body-, opacity- and
+//   6. Both write paths stamp the SAME per-dab RG union (body-, opacity- and
 //      smear-free) for every surface bristle response — BRISTLE_RESPONSE_IDS
 //      minus Pen 1B, artist 2026-12-09 (quick 261209-hck): the direct
-//      path's dedicated bristleMarker stamp, and the layer path's
-//      third-attachment law channel through the merge's fourth pass (the
-//      strokeLayerMarkerFS union, no uEdgeFade/lateralWeight).
+//      path's dedicated bristleMarker stamp writes R = g.alpha and G = gain ·
+//      g.alpha through the marker-gain uniform, and the layer path's
+//      third-attachment law channel goes through the merge's fourth pass (the
+//      strokeLayerMarkerFS RG union through the same uniform, no
+//      uEdgeFade/lateralWeight).
 //   7. The display pick is per DRAW by content (markerContent, or a live
 //      surface bristle layer), builds the surface programs lazily, binds unit
 //      14 and uploads the Emboss gain; the boot asserts >= 16 texture units.
@@ -212,7 +218,8 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
         'uSolid',
         'uMarker',
         'uLayerLaw',
-        'uSolidGain',
+        'uSolidLiveGain',
+        'uMarkerGain',
         'uSolidLive',
         'clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0)',
         'mix(dx1, dx2, 0.8)',
@@ -249,10 +256,13 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
 
 describe('the surface display variants carry the blended study law (261206-gjh)', () => {
   const tokens = [
-    // film -> the study's THIN film, gain-weighted, delivered as surface
+    // film -> the study's THIN film, amplitude-weighted, delivered as surface
     // uniforms (quick 261207-hnq): the defaults are the exported constants.
-    'float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }',
-    'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+    'float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }',
+    'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+    // the RG16F marker lanes (quick 261220-ibm): R = union law weight, G =
+    // gain-weighted numerator; solidAmp = G / max(R, 1e-5)
+    'vec2 solidK = texture(uMarker, uv).xy;',
     'float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ',
     'float h = thickness * uSolidFilmScale;',
     // ±1/±2 px central differences, the wide diffuse mix and the study gains
@@ -294,12 +304,12 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // silently dropped live).
     'float litMin = min(min(lit.r, lit.g), lit.b);',
     'o = vec4(clamp(lit - vec3(litMin), 0.0, 1.0), clamp(1.0 - litMin, 0.0, 1.0));',
-    // the marker- and gain-weighted flat-paper-subtracted Blinn glint
+    // the marker- and amplitude-weighted flat-paper-subtracted Blinn glint
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
-    'col += solidW * uSolidGain * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
-    // the marker- and gain-weighted paper tint / paper shade, uFlat-gated;
+    'col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
+    // the marker- and amplitude-weighted paper tint / paper shade, uFlat-gated;
     // the tooth is the SAME mapped paper.g the gather and the buried relief use
-    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * solidTooth(uv))',
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
@@ -309,10 +319,14 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       for (const token of tokens) expectContains(variant, token)
       // The blended guard: the study block wherever the marker is set — the
-      // gain lives in the helpers, so gain 0 is a flat study shade, never the
-      // neutral emboss of the deposited film; uFlat honesty (region pick).
+      // per-texel amplitude lives in solidAmp, so amplitude 0 is a flat study
+      // shade, never the neutral emboss of the deposited film; uFlat honesty
+      // (region pick).
       expectContains(variant, 'if (uFlat < 0.5 && solidW > 0.0){')
       expectContains(variant, '(1.0 - uFlat)')
+      // Per-texel amplitude applied ONCE: the eight solidSurf taps + the
+      // center solidPaint + the gsum solidPaint = ten ', solidAmp)' sites.
+      expect((variant.match(/, solidAmp\)/g) ?? []).length, 'ten solidAmp call sites').toBe(10)
     }
   })
 
@@ -363,7 +377,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       expectContains(variant, 'float h = thickness * uSolidFilmScale;')
       expectContains(
         variant,
-        'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+        'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
       )
       expectContains(variant, 'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);')
       expectContains(variant, 'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);')
@@ -412,15 +426,15 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
 
   it('gates the paper-tint delta by uFlat — a flat read is exactly the neutral paper (WR-02)', () => {
     // At uFlat 1 the study block never runs (shade stays 1, occ 0), so an
-    // ungated delta left solidW·uSolidGain·(0.035·paper.g − 0.024) on the
+    // ungated delta left solidW·solidAmp·(0.035·paper.g − 0.024) on the
     // paper — readFlat() on a marker sheet changed the colour of flat areas.
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       expectContains(
         variant,
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * uSolidGain * ((0.976 + 0.035 * solidTooth(uv))',
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
       )
       // The ungated form must not survive anywhere in the generated text.
-      expectNotContains(variant, 'paperCol *= 1.0 + solidW * uSolidGain')
+      expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
     }
   })
 })
@@ -454,22 +468,32 @@ describe('the surface variants come from one generator (261206-gjh)', () => {
     expectSharedSink(surfaceLayerFS())
   })
 
-  it('computes the layer weight as the SAME law-channel union the merge commits', () => {
-    // The non-layer arm reads the sheet marker; the layer arm unions it with
-    // the layer's law channel through the one clamp both the display and the
-    // fourth merge pass evaluate — committing changes no pixel.
-    expectContains(surfaceFS(), 'float solidM = texture(uMarker, uv).x;')
+  it('computes the per-texel amplitude as the SAME law-channel union the merge commits', () => {
+    // The non-layer arm reads the sheet marker's R (union law weight) and G
+    // (gain-weighted numerator); the layer arm unions it with the layer's law
+    // channel through the one clamp both the display and the fourth merge pass
+    // evaluate — committing changes no pixel.
+    expectContains(surfaceFS(), 'float solidM = solidK.x;')
+    expectContains(surfaceFS(), 'float solidAmp = solidK.y / max(solidM, 1e-5);')
     expectContains(
       surfaceLayerFS(),
-      'float solidM = 1.0 - (1.0 - texture(uMarker, uv).x) * (1.0 - uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0));',
+      'float solidL = uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0);',
+    )
+    expectContains(
+      surfaceLayerFS(),
+      'float solidM = 1.0 - (1.0 - solidK.x) * (1.0 - solidL);',
+    )
+    expectContains(
+      surfaceLayerFS(),
+      'float solidAmp = (solidK.y * (1.0 - solidL) + uSolidLiveGain * solidL) / max(solidM, 1e-5);',
     )
     // No body/opacity factor enters the surface weight.
-    expectNotContains(surfaceLayerFS(), 'float solidM = 1.0 - (1.0 - texture(uMarker, uv).x) * (1.0 - uSolidLive * uEdgeFade')
+    expectNotContains(surfaceLayerFS(), 'float solidM = 1.0 - (1.0 - solidK.x) * (1.0 - uSolidLive * uEdgeFade')
   })
 })
 
 // ---------------------------------------------------------------------------
-// 4. Declarations — uMarker / uSolidGain (and uSolidLive / uLayerLaw)
+// 4. Declarations — uMarker / uSolidLiveGain (and uSolidLive / uLayerLaw)
 // ---------------------------------------------------------------------------
 
 describe('the surface display programs declare the marker uniforms (261206-gjh)', () => {
@@ -502,15 +526,15 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
       'uSolidGloss',
     ]
     expect(uniformNames(surfaceFS())).toEqual(
-      [...uniformNames(displayFS), 'uMarker', 'uSolidGain', ...CALIBRATION_UNIFORMS].sort(),
+      [...uniformNames(displayFS), 'uMarker', ...CALIBRATION_UNIFORMS].sort(),
     )
-    // The layer arm adds uSolidLive and the law sampler too — minus the decal
-    // normal sampler (67-UAT-2: the surface+layer variant omits uDecalNormal
-    // to stay inside the 16-texture-unit GPU budget).
+    // The layer arm adds uSolidLive, uSolidLiveGain and the law sampler too —
+    // minus the decal normal sampler (67-UAT-2: the surface+layer variant
+    // omits uDecalNormal to stay inside the 16-texture-unit GPU budget).
     expect(uniformNames(surfaceLayerFS())).toEqual(
       [
         ...uniformNames(displayLayerFS).filter((name) => name !== 'uDecalNormal'),
-        'uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw', ...CALIBRATION_UNIFORMS,
+        'uMarker', 'uSolidLive', 'uSolidLiveGain', 'uLayerLaw', ...CALIBRATION_UNIFORMS,
       ].sort(),
     )
     // The corrective imports only the values the generated text still
@@ -543,7 +567,7 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
 
   it('never declares the marker uniforms in the neutral display programs', () => {
     for (const source of [displayFS, displayLayerFS]) {
-      for (const name of ['uMarker', 'uSolidGain', 'uSolidLive', 'uLayerLaw']) {
+      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uLayerLaw']) {
         expectNotContains(source, name)
       }
     }
@@ -566,9 +590,9 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
     expect(members[8]).toBe("'marker'")
   })
 
-  it('allocates a single-channel HALF_FLOAT_R NEAREST ping-pong pair', () => {
+  it('allocates an RG16F HALF_FLOAT_RG NEAREST ping-pong pair', () => {
     expect((ENGINE.match(/private marker!: DoubleTarget;/g) ?? []).length).toBe(1)
-    expectContains(ENGINE, 'this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.NEAREST);')
+    expectContains(ENGINE, 'this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);')
   })
 
   it('adds the marker as the SIXTH entry of the seven-entry pool-0 history list', () => {
@@ -576,7 +600,7 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
     // last-touch, marker, cover — seven formats.
     expectContains(
       ENGINE,
-      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], documents: 2 }',
+      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R], documents: 2 }',
     )
     // snapshotLayers() must mirror it positionally: last-touch FIFTH, marker
     // SIXTH, cover SEVENTH and last.
@@ -600,9 +624,9 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
 
   it('carries the marker bytes in captureWhole and restores both halves', () => {
     const capture = sliceBetween(ENGINE, 'private captureWhole(): WholeDoc {', 'private uploadWhole(')
-    expectContains(capture, 'marker: read(this.marker.read.views[0], 1),')
+    expectContains(capture, 'marker: read(this.marker.read.views[0], 2),')
     const upload = sliceBetween(ENGINE, 'private uploadWhole(whole: WholeDoc) {', 'invalidateCarry(this.touchCarry);')
-    expectContains(upload, 'for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RED, whole.layers.marker);')
+    expectContains(upload, 'for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RG, whole.layers.marker);')
   })
 
   it('RE-DERIVES markerContent from the uploaded bytes (never trusts the record flag)', () => {
@@ -691,9 +715,10 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
   it('the dedicated stamp program writes g.alpha, never the cover target', () => {
     expectContains(markerFS(), 'layout(location=0) out vec4 o0;')
     expectContains(markerFS(), 'Gathered g = gatherBristle(vUv);')
+    expectContains(markerFS(), 'uniform float uMarkerGain;')
     expectContains(markerFS(), 'float a = clamp(g.coverage, 0.0, 1.0);')
     expectContains(markerFS(), 'if (a <= 1e-3) discard;')
-    expectContains(markerFS(), 'o0 = vec4(g.alpha, 0.0, 0.0, g.alpha);')
+    expectContains(markerFS(), 'o0 = vec4(g.alpha, uMarkerGain * g.alpha, 0.0, g.alpha);')
     // Body (uCoverTarget), Opacity and the smear's snapshot never enter the
     // stamp body — checked after the gather call on comment-stripped GLSL so
     // the shared gather prefix and its prose cannot trip the pin.
@@ -722,6 +747,8 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
     const stamp = sliceBetween(ENGINE, "const m = this.gatherProgram('bristleMarker');", 'this.markerContent = true;')
     expectContains(stamp, 'm.bind();')
     expectContains(stamp, 'this.bindGather(m, x, y, r, angle, pr, alongPx, endCap);')
+    // The stamp writes the stroke's own gain into the G lane.
+    expectContains(stamp, 'gl.uniform1f(m.u.uMarkerGain!, this.surfaceGain());')
     // dst = g.alpha + dst·(1 − g.alpha): a per-dab union of the raw alpha.
     expectContains(stamp, 'gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);')
     expectContains(stamp, 'g.draw(this.marker.read, rect);')
@@ -770,6 +797,7 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     expect(bindAt, 'the fallback binds the marker program').toBeGreaterThanOrEqual(0)
     expect(gatherAt, 'the marker program takes the same gather args').toBeGreaterThan(bindAt)
     expect(drawAt, 'view 2 is drawn after the marker bind').toBeGreaterThan(gatherAt)
+    expectContains(fallback, 'gl.uniform1f(law.u.uMarkerGain!, this.surfaceGain());')
     // The lateral (view 1) fallback draw is retired with the dead channel.
     expectNotContains(fallback, 'this.drawView(this.layerFilm!, 1, rect);')
   })
@@ -782,6 +810,8 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     // 261208-ize: the law bind reads the motion mirror while a motion stroke
     // is live (the merge reads the SAME mirror the display shows).
     expectContains(merge, 'gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, motion ? this.motionFilm!.tex[2]! : this.layerFilm!.tex[2]!));')
+    // The live stroke's own gain joins the RG union in pass 4.
+    expectContains(merge, 'gl.uniform1f(k.u.uMarkerGain!, this.surfaceGain());')
     expectContains(merge, 'this.edgeBlurUniforms(k);')
     expectContains(merge, 'g.draw(this.marker.write, rect);')
     // The opacity factor never enters the law: no uEdgeFade/lateralWeight bind.
@@ -790,12 +820,16 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     expectContains(ENGINE, 'if (surfaceStroke) g.blit(this.marker.write.views[0]!, rect.x0, rect.y0, this.marker.read.views[0]!, rect.x0, rect.y0, w, h);')
   })
 
-  it('the merge shader is the union m_out = 1 − (1 − m_S)(1 − law), no fade', () => {
+  it('the merge shader is the RG union m_out = 1 − (1 − m_S)(1 − law), no fade', () => {
     const code = stripComments(markerMergeFS())
     expectContains(markerMergeFS(), 'uniform sampler2D uMarkerS, uLayerLaw;')
+    expectContains(markerMergeFS(), 'uniform float uMarkerGain;')
+    expectContains(markerMergeFS(), 'vec2 m = texture(uMarkerS, uv).xy;')
+    expectContains(markerMergeFS(), 'float law = clamp(slbCover(uLayerLaw, uv), 0.0, 1.0);')
+    expectContains(markerMergeFS(), 'float w = 1.0 - (1.0 - m.x) * (1.0 - law);')
     expectContains(
       markerMergeFS(),
-      'o0 = vec4(1.0 - (1.0 - texture(uMarkerS, uv).x) * (1.0 - clamp(slbCover(uLayerLaw, uv), 0.0, 1.0)));',
+      'o0 = vec4(w, m.y * (1.0 - law) + uMarkerGain * law, 0.0, 0.0);',
     )
     // Checked on comment-stripped GLSL (the shared blur block's prose names
     // lateralWeight; the code must not call it).
@@ -827,12 +861,16 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
     expectNotContains(constructed, 'displaySurfaceLayerFS')
   })
 
-  it('binds uMarker at unit 14 and uploads the Emboss/0.02 gain', () => {
+  it('binds uMarker at unit 14 and the live gain on the layer arm only', () => {
     const draw = sliceBetween(ENGINE, 'private drawDisplay(', 'private render() {')
     expectContains(draw, 'gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));')
-    // The corrective's ONE Emboss application: the live row scales the
-    // display against the FIXED reference the film was deposited at.
-    expectContains(draw, 'gl.uniform1f(p.u.uSolidGain, Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE);')
+    // Per-stroke amplitude: the live layer arm unions its own gain through
+    // uSolidLiveGain; the committed sheet already carries the G numerator.
+    expectContains(draw, 'if (layerLive) gl.uniform1f(p.u.uSolidLiveGain, this.surfaceGain());')
+    expectContains(ENGINE, 'private surfaceGain(): number {')
+    // Three marker-write binds (stamp, fallback, merge) plus the display arm.
+    expect((ENGINE.match(/this\.surfaceGain\(\)/g) ?? []).length).toBe(4)
+    expectNotContains(ENGINE, 'uSolidGain')
     expectContains(ENGINE, '  SOLID_EMBOSS_REFERENCE,')
     // Units 14 and 15 are bound nowhere else in the engine.
     expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(1)

@@ -205,7 +205,7 @@ describe('undo pool pairing (MED-18)', () => {
       'HALF_FLOAT_R',
       'HALF_FLOAT_R',
       'FLOAT_R',
-      'HALF_FLOAT_R',
+      'HALF_FLOAT_RG',
       'HALF_FLOAT_R',
     ])
 
@@ -251,7 +251,7 @@ describe('undo pool pairing (MED-18)', () => {
     expect(formats[formats.length - 3]).toBe('FLOAT_R')
     expect(snapshot[snapshot.length - 3]).toBe('this.lastTouch.read.views[0]')
     expect(pool0[pool0.length - 3]).toBe('[this.lastTouch.read.views[0], this.lastTouch.write.views[0]]')
-    expect(formats[formats.length - 2]).toBe('HALF_FLOAT_R')
+    expect(formats[formats.length - 2]).toBe('HALF_FLOAT_RG')
     expect(snapshot[snapshot.length - 2]).toBe('this.marker.read.views[0]')
     expect(pool0[pool0.length - 2]).toBe('[this.marker.read.views[0], this.marker.write.views[0]]')
     // The thickness stays a single framebuffer, not a ping-pong pair:
@@ -426,7 +426,7 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
     }
     for (const surface of [displaySurfaceFS, displaySurfaceLayerFS]) {
       expect(surface).toContain(
-        'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+        'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
       )
     }
   })
