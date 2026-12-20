@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-20T10:07:31.704Z"
+last_updated: "2026-12-20T11:41:07.654Z"
 last_activity: 2026-12-20
 last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-20 (quick 261220-egc): stroke settings Tool filter gains Photo (only when placements exist) and All strokes (every stroke, never the photo object); dropdown display is scope-truthful (Paint / Eraser / All strokes; Photo routes no scope write); Photo filter shows only the photo row and natively disables Select all; visible labelled Select all button selects exactly the listed stroke rows, button-target Backspace/Delete deletes the selection. Previous: quick 261219-p9u UAT pending; phase 67 execution started"
-state_head: 9f4d69158b4e00e83e4a36aef11200e2be6ad917
+state_head: 30a234f0b76fb1ab09825a8b8a16a45e95357aee
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-20 — Completed quick task 261220-f3y (UAT APPROVED): acrylic over a Reference Paint photo's dark areas left black leaf-shaped holes — fixed with the coverage-composite zero-base floor (displayFS mode 4 + commit merge LUT + photo-bake LUT), plus the photo pickup gate
+Last activity: 2026-12-20 — Completed quick task 261220-gs6: Paper grain vs paint thickness — thickness-gated paper tooth (PROJ-15/D-06): pure deposits, display toothVisibility, Solid Body grain floor removed; Studio Pickup label → Blend
 
 
 ## Performance Metrics
@@ -874,6 +874,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261219-p9u | Studio UI defaults — Render light 35/39/1 + Pressure size 50; photo reference import 10/10/20; SliderStepper rows + no-uppercase copy (CLAUDE.md rule); Auto-color two-click toggle | 2026-12-19 | 07cdc6c88 | [261219-p9u-ui-arrangement-in-studio-image-reference](./quick/261219-p9u-ui-arrangement-in-studio-image-reference/) |
 | 261220-egc | Studio stroke settings: Tool filter gains Photo and All strokes (all except photo); Select all button for filtered bulk delete; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | cd5ee2003 | [261220-egc-studio-in-edit-move-stroke-modal-the-fil](./quick/261220-egc-studio-in-edit-move-stroke-modal-the-fil/) |
 | 261220-f3y | Studio acrylic over a Reference Paint photo's dark areas left leaf-shaped holes under solid acrylic — real cause: the coverage-composite zero-base singularity `pow(0, 1 - cover)`; base transmittance floored at fromSRGB(1/255) in displayFS + merge LUT + photo-bake LUT (plus the photo pickup gate); UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 83af2d254 | [261220-f3y-photo-not-wet-paint-pickup](./quick/261220-f3y-photo-not-wet-paint-pickup/) |
+| 261220-gs6 | Paper grain vs paint thickness — thickness-gated paper tooth (PROJ-15/D-06): pure deposits, display toothVisibility, Solid Body grain floor removed; Studio Pickup label → Blend | 2026-12-20 | 30a234f0b | [261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr](./quick/261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr/) |
 
 ## Roadmap Evolution
 
