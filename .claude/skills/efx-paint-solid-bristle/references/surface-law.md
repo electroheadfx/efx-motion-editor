@@ -1,8 +1,9 @@
 # The surface law (displaySurfaceFS / displaySurfaceLayerFS)
 
 **The surface law (surface responses, `displaySurfaceFS` /
-`displaySurfaceLayerFS`).** A document R16F marker (NEAREST, 7th pool-0 layer,
-written by every surface-response deposit from the raw gather alpha,
+`displaySurfaceLayerFS`).** A document RG16F marker (NEAREST, 7th pool-0 layer,
+written by every surface-response deposit: R = the union law weight from the
+raw gather alpha, G = the gain-weighted numerator `uMarkerGain · g.alpha`;
 smear-free; carried by the sheet snapshot, undo, capture/restore and
 clear/reset/resize) isolates the law PER PIXEL: the display computes the
 shipped shade and the study shade and blends by the marker, so a non-surface
@@ -11,11 +12,19 @@ term: the engine thickness mapped at `SOLID_FILM_SCALE`, the thickness-gated
 paper tooth from `paper.g` (`toothVisibility(thickness)` — full on thin paint,
 buried at `TOOTH_BURIAL_THICKNESS` 0.008; no deposit gate, no body-grain floor
 since 261220-gs6), the hybrid preset amplitudes (relief, shade lift, cavity,
-gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth. The **Emboss
-row is the ONE amplitude control**: 0 returns the shipped shade exactly,
-ascending rows scale the study delta; Bristle Solid's deposit uses the fixed
-reference (`SOLID_EMBOSS_REFERENCE`), every other surface response uses its
-own Emboss row, and no response applies Emboss twice. A flat / intensity-0 /
+gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth.
+
+**Emboss is a PER-STROKE amplitude (quick 261220-ibm).** The RG16F marker is
+the ONE amplitude store: R = the union law weight, G = the gain-weighted
+numerator written at paint time (`bristleMarkerFS` per dab; the layer commit's
+merge pass 4 `strokeLayerMarkerFS` via `uMarkerGain`, both fed by
+`surfaceGain()` = clamped Emboss / `SOLID_EMBOSS_REFERENCE`). The display
+computes `solidAmp = solidK.y / max(solidM, 1e-5)` per texel (the layer arm
+unions the live gain via `uSolidLiveGain`) and applies it ONCE per texel
+across the study block, hue tint, paper tint and glint. Gain 0 (Emboss 0 or a
+negative Emboss clamped to 0) → flat study shade; the solid film still deposits
+at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps the Emboss row it was
+painted with, and no response applies Emboss twice. A flat / intensity-0 /
 zero-thickness texel stays exactly shipped.
 
 **The hue tint is the study's whole-colour law (2026-12-18 UAT).** A shaded

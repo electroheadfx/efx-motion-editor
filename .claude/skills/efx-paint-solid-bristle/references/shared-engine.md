@@ -20,19 +20,25 @@ bristle-solid-paint — paint
 through the ONE engine described in this section: the surface gather
 permutation, the stroke-anchored tip sampler (the study arm only for the study
 crops; the shared non-study arc branch for every other bound tip), the
-per-texel surface marker, the Emboss-driven surface display and the three live
-rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
+per-texel RG16F surface marker (R law weight / G gain-weighted numerator), the
+per-stroke Emboss surface display (the Emboss row is the stroke's own
+amplitude, read back from the marker and applied once per texel) and the three
+live rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
 `isSurfaceBristleResponse` (brushes.ts), derived as `BRISTLE_RESPONSE_IDS`
 minus `pen`; the Engine consults it at exactly EIGHT sites (motionLayerActive,
 mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
-drawDisplay solidPick, drawDisplay uSolidLive, the trace look-ahead hold gate,
-the tip-offset dab schedule `tipOffsetDabAllowed`) and keeps the family
-predicate `isBristleResponse` at three sites (edge-layer gate + the two
-carrier gates) — both counts are pinned in tests. NEVER fork the gather law per brush; per-brush
-identity comes from BRUSH_PRESETS (physics, tip, feather/fiber row values, its
-own Emboss row as the surface amplitude). `solidFilm` (`SOLID_RESPONSE_IDS.has(b.id)`
-— Solid Bristle + Solid paint) keeps the Solid family identity law
-(pressure-free film + fixed `SOLID_EMBOSS_REFERENCE` relief), and the study
+drawDisplay solidPick, drawDisplay uSolidLive + uSolidLiveGain, the trace
+look-ahead hold gate, the tip-offset dab schedule `tipOffsetDabAllowed`) and
+keeps the family predicate `isBristleResponse` at three sites (edge-layer gate
++ the two carrier gates) — both counts are pinned in tests. NEVER fork the
+gather law per brush; per-brush identity comes from BRUSH_PRESETS (physics,
+tip, feather/fiber row values, its own Emboss row as the default per-stroke
+surface amplitude — written into the RG16F marker's G lane at paint time, so a
+committed stroke keeps the amplitude it was painted with). `solidFilm`
+(`SOLID_RESPONSE_IDS.has(b.id)` — Solid Bristle + Solid paint) keeps the Solid
+family identity law (pressure-free film; the solid film deposits at the fixed
+`SOLID_EMBOSS_REFERENCE`, the per-stroke Emboss gain rides the surface
+marker's G lane), and the study
 arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed so only the three
 study crops sample the study branch.
 

@@ -23,7 +23,7 @@ load the whole set. When unsure which law applies, read
 | Tip spacing (`Projection \| Brush \| Spray`, `tipOffset`, the Paint tab's three-mode group band) | `references/tip-spacing.md` |
 | Stable stroke heading (`tipHeading.ts`, the hover cursor ring) | `references/tip-heading.md` |
 | Corner tip law (span foreshorten, look-ahead hold, corner commit + miter, corner tip fade) | `references/corner-tip.md` |
-| The surface law (`displaySurfaceFS` / `displaySurfaceLayerFS`, the per-pixel marker, the Emboss row) | `references/surface-law.md` |
+| The surface law (`displaySurfaceFS` / `displaySurfaceLayerFS`, the RG16F per-pixel marker, the per-stroke Emboss amplitude) | `references/surface-law.md` |
 | Live tuning (`SolidTuning` document bag, persistence, the Medium Settings sheet, the Render rows) | `references/solid-tuning.md` |
 | Seams and files (concern → file map) | `references/seams-and-files.md` |
 | Verification gates (tests, probes, UAT rows) | `references/verification-gates.md` |

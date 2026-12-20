@@ -18,7 +18,7 @@
 //  AquarelleCanvasLayer feeds it to Engine.setSolidTuning on every
 //  rAF tick; the engine's setter is the compare gate that repaints
 //  only on a real change, and drawDisplay binds the surface uniforms
-//  beside uSolidGain (D-2/D-6).
+//  beside the per-stroke Emboss surface-marker law (D-2/D-6).
 // ============================================================
 
 import { SliderStepper } from '../../shared/SliderStepper';

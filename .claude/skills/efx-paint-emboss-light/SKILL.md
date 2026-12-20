@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, and the acrylic Emboss 0..5 row as the ONE amplitude. Keywords: emboss, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, and the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, or the sheen constants. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -32,6 +32,18 @@ taps in `displaySource`, full on thin paint and buried at solid film;
 pigment granulation shapes neither. The engine-side `emboss` param
 is SIGNED (negative erodes through the Lift law); the acrylic-context UI row
 offers 0..5 and watercolor never renders the row.
+
+**Emboss is a per-stroke amplitude (quick 261220-ibm).** The acrylic Emboss
+0..5 row is the stroke's own gain: at paint time `surfaceGain()` (clamped
+Emboss / `SOLID_EMBOSS_REFERENCE`) rides the RG16F surface marker's G lane
+(`bristleMarkerFS` per dab, merge pass 4 `strokeLayerMarkerFS` via
+`uMarkerGain`; the live layer arm unions the live gain through
+`uSolidLiveGain`). The surface display computes the per-texel amplitude
+`solidAmp = marker.g / max(marker.r, 1e-5)` and applies it once per texel
+across the study block, hue tint, paper tint and glint; gain 0 renders the
+flat study shade. The signed emboss dig (`reliefDig`, Cmd+drag) is untouched;
+`uMarkerGain` / `uSolidLiveGain` are float uniforms, so the 16-texture-unit
+display sampler budget (11/15/12/16) is unchanged.
 
 **Shading law (one source, `displaySource`).** One document texel of central
 difference, fixed `RELIEF_BUMP = 1.0` (never zoom-scaled):
