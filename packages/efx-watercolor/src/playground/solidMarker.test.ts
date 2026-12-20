@@ -214,7 +214,6 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
         'uLayerLaw',
         'uSolidGain',
         'uSolidLive',
-        'max(exp(-h * 400.0), 0.35)',
         'clamp(1.0 + uLightIntensity * (studyShade - 1.0), 0.0, 2.0)',
         'mix(dx1, dx2, 0.8)',
         '0.976 + 0.035',
@@ -253,7 +252,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // film -> the study's THIN film, gain-weighted, delivered as surface
     // uniforms (quick 261207-hnq): the defaults are the exported constants.
     'float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }',
-    'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));',
+    'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
     'float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ',
     'float h = thickness * uSolidFilmScale;',
     // ±1/±2 px central differences, the wide diffuse mix and the study gains
@@ -321,7 +320,6 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     const filmScale = BRISTLES_NS.SOLID_FILM_SCALE
     const paperDepth = BRISTLES_NS.SOLID_PAPER_DEPTH
     const reliefUnits = BRISTLES_NS.SOLID_RELIEF_UNITS
-    const bodyGrain = BRISTLES_NS.SOLID_BODY_GRAIN
     const shadeMin = BRISTLES_NS.SOLID_SHADE_MIN
     const shadeMax = BRISTLES_NS.SOLID_SHADE_MAX
     const shadeLift = BRISTLES_NS.SOLID_SHADE_LIFT
@@ -333,7 +331,6 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       SOLID_FILM_SCALE: filmScale,
       SOLID_PAPER_DEPTH: paperDepth,
       SOLID_RELIEF_UNITS: reliefUnits,
-      SOLID_BODY_GRAIN: bodyGrain,
       SOLID_SHADE_MIN: shadeMin,
       SOLID_SHADE_MAX: shadeMax,
       SOLID_SHADE_LIFT: shadeLift,
@@ -346,7 +343,6 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     }
     expect(paperDepth, "the artist's Paper grain").toBe(0.4)
     expect(reliefUnits, "the hybrid preset's Relief height 0.30 x 100").toBe(30)
-    expect(bodyGrain, "the artist's Body grain").toBe(0.11)
     expect(shadeLift, "the hybrid preset's shadeLift").toBe(0.5)
     expect(cavity, "the hybrid preset's cavity").toBe(0.035)
     expect(gloss, "the hybrid preset's gloss").toBe(0.03)
@@ -367,7 +363,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       expectContains(variant, 'float h = thickness * uSolidFilmScale;')
       expectContains(
         variant,
-        'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));',
+        'return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
       )
       expectContains(variant, 'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);')
       expectContains(variant, 'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);')
@@ -382,7 +378,6 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
         'uSolidFilmScale',
         'uSolidReliefUnits',
         'uSolidPaperDepth',
-        'uSolidBodyGrain',
         'uSolidShadeLift',
         'uSolidCavity',
         'uSolidGloss',
@@ -497,12 +492,11 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
   })
 
   it('declares the shipped uniforms plus exactly the surface set', () => {
-    // quick 261207-hnq: the seven calibration uniforms join the surface set.
+    // quick 261207-hnq: the six calibration uniforms join the surface set.
     const CALIBRATION_UNIFORMS = [
       'uSolidFilmScale',
       'uSolidReliefUnits',
       'uSolidPaperDepth',
-      'uSolidBodyGrain',
       'uSolidShadeLift',
       'uSolidCavity',
       'uSolidGloss',
@@ -535,7 +529,6 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
       expectContains(SHADERS, name)
     }
     for (const name of [
-      'SOLID_BODY_GRAIN',
       'SOLID_CAVITY',
       'SOLID_FILM_SCALE',
       'SOLID_GLOSS',

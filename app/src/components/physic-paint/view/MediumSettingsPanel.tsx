@@ -2,14 +2,14 @@
 //  MediumSettingsPanel — the Brush (Medium) tool's Settings content
 //  (quick 261207-hnq, D-1/D-2).
 //
-//  The Solid Bristle's baked tuning constants as LIVE values: ten
+//  The Solid Bristle's baked tuning constants as LIVE values: nine
 //  rows in three sections mirroring the scope groups —
 //    Surface law    Film scale, Relief height, Shade lift, Cavity,
-//                   Gloss (the seven uSolid* display uniforms, minus
-//                   the two paper terms below)
+//                   Gloss (the six uSolid* display uniforms, minus
+//                   the paper term below)
 //    Study sampler  Along stretch, Tip alpha low, Tip alpha high
 //                   (the gather's sampler uniforms)
-//    Paper terms    Paper depth, Body grain (the buried tooth pair)
+//    Paper terms    Paper depth (the thickness-gated paper tooth)
 //
 //  quick 261213-tpo (L6): each row is DOCUMENT-driven — the passed
 //  bag is the state and every change/commit emits a one-field patch
@@ -39,7 +39,6 @@ const ROW_LABELS: Record<keyof SolidTuning, string> = {
   alphaLo: 'Tip alpha low',
   alphaHi: 'Tip alpha high',
   paperDepth: 'Paper depth',
-  bodyGrain: 'Body grain',
   // 2026-12-07: the tip-sampler rows live in the Render (former Light) tab,
   // not this panel — labeled here for the Record completeness only.
   // 2026-12-08: Blur is back with its PRE-FILTER definition (the mask is
@@ -66,7 +65,7 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: 'Paper terms',
-    fields: ['paperDepth', 'bodyGrain'],
+    fields: ['paperDepth'],
   },
 ];
 

@@ -429,7 +429,6 @@ const documentTuning: SolidTuning = {
   cavity: 0.05,
   gloss: 0.06,
   paperDepth: 0.5,
-  bodyGrain: 0.2,
   alongStretch: 150,
   alphaLo: 0.02,
   alphaHi: 0.08,

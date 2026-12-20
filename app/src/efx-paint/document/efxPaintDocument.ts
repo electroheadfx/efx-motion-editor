@@ -24,7 +24,7 @@ export type PaintDocumentLight = LightSettings;
 
 /**
  * quick 261213-tpo (L6): the paint-layer document's Solid Bristle tuning bag —
- * the engine's `SolidTuning` (the Render tab + Medium panel's fourteen rows)
+ * the engine's `SolidTuning` (the Render tab + Medium panel's thirteen rows)
  * re-exported through the package barrel, so the app never retypes the shape;
  * absent resolves to the engine's `DEFAULT_SOLID_TUNING`.
  */
@@ -298,7 +298,7 @@ export interface EfxPaintDocument {
    * `background` member. Absent means "this project renders with the shipped
    * tuning" and the reader resolves the engine's `DEFAULT_SOLID_TUNING`; the
    * factory NEVER writes it, so an untouched project saves byte-identically.
-   * When present the parser admits exactly the fourteen `SolidTuning` members,
+   * When present the parser admits exactly the thirteen `SolidTuning` members,
    * fail-closed.
    */
   readonly solidTuning?: PaintDocumentSolidTuning;

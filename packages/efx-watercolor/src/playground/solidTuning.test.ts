@@ -48,7 +48,6 @@ interface SolidTuningShape {
   cavity: number
   gloss: number
   paperDepth: number
-  bodyGrain: number
   alongStretch: number
   alphaLo: number
   alphaHi: number
@@ -75,7 +74,6 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_CAVITY?: number
   SOLID_GLOSS?: number
   SOLID_PAPER_DEPTH?: number
-  SOLID_BODY_GRAIN?: number
   SOLID_TIP_ALPHA_LO?: number
   SOLID_TIP_ALPHA_HI?: number
   SOLID_TIP_BLUR_MAX?: number
@@ -103,12 +101,12 @@ const SHADERS = shadersModule as unknown as {
 
 /** The tuning keys: the quick's ten scope keys (D-3), the artist's three
  *  Render-tab sampler rows (2026-12-07; 2026-12-08 Blur is back as the tip
- *  PRE-FILTER) and the 261209-ndg Pressure size row — fourteen keys, sorted. */
+ *  PRE-FILTER) and the 261209-ndg Pressure size row — thirteen keys, sorted
+ *  (261220-gs6 removed the Body grain floor). */
 const TUNING_KEYS = [
   'alphaHi',
   'alphaLo',
   'alongStretch',
-  'bodyGrain',
   'cavity',
   'filmScale',
   'gloss',
@@ -129,7 +127,6 @@ const SHIPPED_DEFAULTS: SolidTuningShape = {
   cavity: 0.035,
   gloss: 0.03,
   paperDepth: 0.4,
-  bodyGrain: 0.11,
   alongStretch: 150,
   alphaLo: 0.005,
   alphaHi: 0.22,
@@ -148,7 +145,6 @@ const SHIPPED_BANDS: Record<keyof SolidTuningShape, SolidTuningBand> = {
   cavity: { min: 0, max: 0.15, step: 0.005, precision: 3 },
   gloss: { min: 0, max: 0.15, step: 0.005, precision: 3 },
   paperDepth: { min: 0, max: 1, step: 0.01, precision: 2 },
-  bodyGrain: { min: 0, max: 0.5, step: 0.01, precision: 2 },
   alongStretch: { min: 20, max: 400, step: 5, precision: 0 },
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },
@@ -183,7 +179,7 @@ const neutralSources = (): string[] => [SHADERS.displayFS ?? '', SHADERS.display
 // ---------------------------------------------------------------------------
 
 describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
-  it('DEFAULT_SOLID_TUNING exposes exactly the fourteen keys with the shipped values', () => {
+  it('DEFAULT_SOLID_TUNING exposes exactly the thirteen keys with the shipped values', () => {
     const defaults = BRISTLES.DEFAULT_SOLID_TUNING ?? ({} as SolidTuningShape)
     expect(Object.keys(defaults).sort()).toEqual([...TUNING_KEYS].sort())
     expect(defaults).toEqual(SHIPPED_DEFAULTS)
@@ -200,7 +196,6 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
     expect(defaults.cavity).toBe(BRISTLES.SOLID_CAVITY)
     expect(defaults.gloss).toBe(BRISTLES.SOLID_GLOSS)
     expect(defaults.paperDepth).toBe(BRISTLES.SOLID_PAPER_DEPTH)
-    expect(defaults.bodyGrain).toBe(BRISTLES.SOLID_BODY_GRAIN)
     expect(defaults.alphaLo).toBe(BRISTLES.SOLID_TIP_ALPHA_LO)
     expect(defaults.alphaHi).toBe(BRISTLES.SOLID_TIP_ALPHA_HI)
     expect(defaults.pressureSize, 'the Pressure size default').toBe(BRISTLES.SOLID_PRESSURE_SIZE)
@@ -475,7 +470,7 @@ describe('surface-only tuning uniforms (quick 261207-hnq D-2)', () => {
 // runtime surface uniforms; the clamp/steepness constants stay interpolated.
 // ---------------------------------------------------------------------------
 
-/** The seven display tuning uniforms, in the surface programs only. */
+/** The six display tuning uniforms, in the surface programs only. */
 const SURFACE_TUNING_UNIFORMS = [
   'uSolidFilmScale',
   'uSolidReliefUnits',
@@ -483,7 +478,6 @@ const SURFACE_TUNING_UNIFORMS = [
   'uSolidCavity',
   'uSolidGloss',
   'uSolidPaperDepth',
-  'uSolidBodyGrain',
 ] as const
 
 describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', () => {
@@ -502,10 +496,10 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
         source.includes('float solidPaint(float thickness){ return uSolidGain * thickness * uSolidFilmScale * uSolidReliefUnits; }'),
         'solidPaint reads the relief-units uniform',
       ).toBe(true)
-      // solidSurf: h = film scale; the buried tooth uses Paper depth / Body grain.
+      // solidSurf: h = film scale; the thickness-gated paper tooth uses Paper depth.
       expect(
-        source.includes('return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * max(exp(-h * 400.0), uSolidBodyGrain));'),
-        'solidSurf reads relief units, paper depth and body grain',
+        source.includes('return uSolidGain * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));'),
+        'solidSurf reads relief units and the thickness-gated paper depth',
       ).toBe(true)
       // The hybrid preset's directional shade pair.
       expect(
@@ -525,7 +519,7 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
   })
 
   it('the hybrid clamp and normal steepness stay compile-time (untouched)', () => {
-    // Only the seven tuning keys moved to uniforms; the study's OWN shade
+    // Only the six tuning keys moved to uniforms; the study's OWN shade
     // clamp and the softened normal steepness remain interpolated text.
     for (const source of surfaceSources()) {
       expect(
@@ -537,7 +531,7 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
     }
   })
 
-  it('the seven display tuning uniforms appear ONLY in the surface programs', () => {
+  it('the six display tuning uniforms appear ONLY in the surface programs', () => {
     // Neutral display permutations: byte-identical, no tuning token.
     for (const source of neutralSources()) {
       for (const name of SURFACE_TUNING_UNIFORMS) {
@@ -565,7 +559,7 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
     expect(surfaceGather.includes('uniform float uTipAlphaHi;'), 'alpha high').toBe(true)
   })
 
-  it('Engine binds all seven surface tuning uniforms from the bag', () => {
+  it('Engine binds all six surface tuning uniforms from the bag', () => {
     for (const [uniform, key] of [
       ['uSolidFilmScale', 'filmScale'],
       ['uSolidReliefUnits', 'reliefUnits'],
@@ -573,7 +567,6 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
       ['uSolidCavity', 'cavity'],
       ['uSolidGloss', 'gloss'],
       ['uSolidPaperDepth', 'paperDepth'],
-      ['uSolidBodyGrain', 'bodyGrain'],
     ] as const) {
       expect(
         ENGINE.includes(`gl.uniform1f(p.u.${uniform}!, this.solidTuning.${key});`),

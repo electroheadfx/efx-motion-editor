@@ -232,11 +232,11 @@ describe('MediumSettingsPanel container', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 3 — the full ten-row layout: three RuleSectionHeader sections, one
+// Task 3 — the full nine-row layout: three RuleSectionHeader sections, one
 // row per scope value, every row band-driven and commit-safe.
 // ---------------------------------------------------------------------------
 
-/** The ten scope rows, in panel order (D-3). */
+/** The nine scope rows, in panel order (D-3 — 261220-gs6 removed Body grain). */
 const TUNING_ORDER = [
   'filmScale',
   'reliefUnits',
@@ -247,7 +247,6 @@ const TUNING_ORDER = [
   'alphaLo',
   'alphaHi',
   'paperDepth',
-  'bodyGrain',
 ] as const
 
 const ROW_LABELS: Record<(typeof TUNING_ORDER)[number], string> = {
@@ -260,7 +259,6 @@ const ROW_LABELS: Record<(typeof TUNING_ORDER)[number], string> = {
   alphaLo: 'Tip alpha low',
   alphaHi: 'Tip alpha high',
   paperDepth: 'Paper depth',
-  bodyGrain: 'Body grain',
 }
 
 function renderLayout(props: TuningProps = {}): unknown {
@@ -282,7 +280,7 @@ function layoutMarkers(tree: unknown): string[] {
 }
 
 describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
-  it('renders ten tuning rows across three sections — Surface law, Study sampler, Paper terms', () => {
+  it('renders nine tuning rows across three sections — Surface law, Study sampler, Paper terms', () => {
     expect(layoutMarkers(renderLayout())).toEqual([
       'section:Surface law',
       'solid-tuning-filmScale',
@@ -296,7 +294,6 @@ describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
       'solid-tuning-alphaHi',
       'section:Paper terms',
       'solid-tuning-paperDepth',
-      'solid-tuning-bodyGrain',
     ]);
   });
 
@@ -322,7 +319,7 @@ describe('the Medium panel full layout (quick 261207-hnq task 3)', () => {
     // quick 261213-tpo (L6): the rows are document-driven. The panel passes the
     // slider's raw value upward; the Studio's ONE writer clamps to the band
     // (pinned in paintDocumentSolidTuning.test.ts), never the view.
-    const bag = { ...defaults(), filmScale: 1.4, bodyGrain: 0.3 } as SolidTuning;
+    const bag = { ...defaults(), filmScale: 1.4, cavity: 0.05 } as SolidTuning;
     const onChange = vi.fn();
     const onCommit = vi.fn();
     const before = aquarelleSolidTuning.value;

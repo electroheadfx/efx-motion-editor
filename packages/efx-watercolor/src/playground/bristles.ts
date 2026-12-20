@@ -317,11 +317,10 @@ export const SOLID_FILM_SCALE = 0.8;
  *  timid 011 emboss (0.12) and the aggressive study one (0.50). The Emboss row
  *  scales this amplitude ONCE, in the display. */
 export const SOLID_RELIEF_UNITS = 30;
-/** The artist's Paper grain (0.40): paperAt = tooth × this × 6 ×
- *  max(exp(−h·400), SOLID_BODY_GRAIN). */
+/** The artist's Paper grain (0.40): the thickness-gated paper tooth,
+ *  tooth × uSolidPaperDepth × 6 × toothVisibility(thickness) — full on thin
+ *  paint, buried at TOOTH_BURIAL_THICKNESS (261220-gs6; no Body grain floor). */
 export const SOLID_PAPER_DEPTH = 0.4;
-/** The artist's Body grain (0.11): the buried paper tooth's floor under film. */
-export const SOLID_BODY_GRAIN = 0.11;
 /** The hybrid preset's shade clamp (renderer.js shadeFloor / shadeMax). */
 export const SOLID_SHADE_MIN = 0.66;
 export const SOLID_SHADE_MAX = 1.34;
@@ -379,7 +378,6 @@ export interface SolidTuning {
   cavity: number;
   gloss: number;
   paperDepth: number;
-  bodyGrain: number;
   alongStretch: number;
   alphaLo: number;
   alphaHi: number;
@@ -464,7 +462,6 @@ export const DEFAULT_SOLID_TUNING: SolidTuning = Object.freeze({
   cavity: SOLID_CAVITY,
   gloss: SOLID_GLOSS,
   paperDepth: SOLID_PAPER_DEPTH,
-  bodyGrain: SOLID_BODY_GRAIN,
   alongStretch: SOLID_ALONG_STRETCH,
   alphaLo: SOLID_TIP_ALPHA_LO,
   alphaHi: SOLID_TIP_ALPHA_HI,
@@ -490,7 +487,6 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   cavity: { min: 0, max: 0.15, step: 0.005, precision: 3 },
   gloss: { min: 0, max: 0.15, step: 0.005, precision: 3 },
   paperDepth: { min: 0, max: 1, step: 0.01, precision: 2 },
-  bodyGrain: { min: 0, max: 0.5, step: 0.01, precision: 2 },
   alongStretch: { min: 20, max: 400, step: 5, precision: 0 },
   alphaLo: { min: 0.001, max: 0.04, step: 0.001, precision: 3 },
   alphaHi: { min: 0.05, max: 0.5, step: 0.005, precision: 3 },

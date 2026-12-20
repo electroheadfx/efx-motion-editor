@@ -110,6 +110,18 @@ describe('paint-layer document solidTuning (L6)', () => {
     expect(message).toContain('wave');
   });
 
+  it('rejects a legacy tuning bag carrying the removed Body grain member fail-closed', () => {
+    // 261220-gs6 clean break: the key set derives from DEFAULT_SOLID_TUNING, so
+    // an old document's removed member throws on the unknown-member guard.
+    const removed = 'bodyGrain';
+    const legacy = { ...VALID_TUNING, [removed]: 0.11 };
+    const message = parseError(documentJsonWithTuning(legacy));
+
+    expect(message.toLowerCase()).toContain('solidtuning');
+    expect(message.toLowerCase()).toContain('unknown members');
+    expect(message).toContain(removed);
+  });
+
   it.each(TUNING_KEYS)('rejects a tuning missing %s', (member) => {
     const tuning: Record<string, number> = { ...VALID_TUNING };
     delete tuning[member];
@@ -138,7 +150,6 @@ describe('paint-layer document solidTuning (L6)', () => {
     ['alphaHi', 0.4], // inside the 0.05..0.5 band — accepted (control row)
     ['tipSample', 10001], // above the 10000 ceiling
     ['pressureSize', 501], // above the 500 ceiling
-    ['bodyGrain', -0.01], // below zero
   ])('checks %s against its band (%s)', (member, value) => {
     const json = documentJsonWithTuning({ ...VALID_TUNING, [member]: value });
     const band = SOLID_TUNING_BANDS[member as keyof SolidTuning];
@@ -183,9 +194,9 @@ describe('paint-layer document solidTuning (L6)', () => {
     const backToEngine: SolidTuning = structurallyEngineTuning;
     expect(backToEngine).toEqual(VALID_TUNING);
 
-    // The shipped default has exactly fourteen members and is itself a valid
+    // The shipped default has exactly thirteen members and is itself a valid
     // persisted tuning (it round-trips through the parser's bands).
-    expect(TUNING_KEYS).toHaveLength(14);
+    expect(TUNING_KEYS).toHaveLength(13);
     const parsedDefault = parseEfxPaintDocument(
       documentJsonWithTuning({ ...DEFAULT_SOLID_TUNING }),
     ) as DocumentWithSolidTuning;
