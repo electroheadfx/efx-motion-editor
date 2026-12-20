@@ -1,7 +1,7 @@
 ---
 phase: 67-decal-relief-paper-grain
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2026-12-19T07:26:58Z
+generated_at: 2026-12-20T11:05:34Z
 recall_status: ok
 ---
 
@@ -11,6 +11,24 @@ recall_status: ok
 
 | Issue | Title | Status | Matched via |
 |-------|-------|--------|--------------|
+| efx-motion-editor-a5v.24 | 67-11.2 Task 2: Studio wiring + Studio test pins + last photo-event fixture sweeps + ripple-closing tsc gate | open | matched via: description |
+| efx-motion-editor-a5v.23 | 67-11.1 Task 1: Relief depth controller port + dialog row + dialog test | open | matched via: description |
+| efx-motion-editor-a5v.20 | 67-10.1 Task 1: setPhotoReferenceReliefDepth store setter + newTrack default | open | matched via: description |
+| efx-motion-editor-a5v.18 | 67-09.1 Task 1: PhotoReferenceTrack.reliefDepth and the fail-closed parser (default 1, exact reject) | open | matched via: description |
+| efx-motion-editor-a5v.16 | 67-08.1 Task 1: Record-state reliefDepth input and forwarding into createPhotoEvent | open | matched via: description |
+| efx-motion-editor-a5v.15 | 67-07.2 Wire the ONE TOOTH_GATE_GLSL into reliefFS and decalReliefFS; bind uCover/uTooth in Engine.drawRelief, brushRelief and depositDecalRelief | open | matched via: description |
+| efx-motion-editor-a5v.14 | 67-07.1 Shared thickness-gated tooth gate: toothGate.ts executable spec and the gated decalRelief CPU mirror | open | matched via: description |
+| efx-motion-editor-a5v.13 | 67-06.2 Production decal relief wiring: manifest Height URL, bitmap loader, depositor, adapter seam and both controller bake option literals | open | matched via: description |
+| efx-motion-editor-a5v.12 | 67-06.1 depositPhotoRelief bake seam: per-path placement lists (OFF delta, paintSeedVariation cumulative, legacy per-turn delta) awaited before capture | open | matched via: description |
+| efx-motion-editor-a5v.11 | 67-05.2 Adapter extension seam: depositDecalRelief on createAquarelleEngineAdapter, total without a WebGL2 engine | open | matched via: description |
+| efx-motion-editor-a5v.10 | 67-05.1 Decal relief deposit program: decalReliefFS shader, Engine.decalRelief program and depositDecalRelief with row-flipped RGBA8 upload | open | matched via: description |
+| efx-motion-editor-a5v.9 | 67-04.2 Placement height raster and memoized Height image loader | open | matched via: description |
+| efx-motion-editor-a5v.8 | 67-04.1 Decal relief deposit law: additive tooth constant, positive-offset height, mask and additive field mirror | open | matched via: description |
+| efx-motion-editor-a5v.7 | 67-03.3 Task 3: Roto script schema reliefDepth enumerate/rebuild and payload guard | open | matched via: description |
+| efx-motion-editor-a5v.5 | 67-03.1 Task 1: AquarellePhotoEvent reliefDepth payload field, guard, constructor and clone | open | matched via: description |
+| efx-motion-editor-a5v.3 | 67-02.1 Task 1: Replace the Cmd-held smoothing pass with the negative-uAmount relief dig in Engine.ts and shaders.ts | open | matched via: files |
+| efx-motion-editor-a5v.2 | 67-01.2 Relief shade export mode: uMode 5 encoding, out-of-sheet neutral, Engine MODE.reliefShade and the app port mirror | open | matched via: description |
+| efx-motion-editor-a5v.1 | 67-01.1 End-to-end emboss/light response law: wider stride normal, shadow floor, additive crest glint, exact mode-4 neutral arm | open | matched via: description |
 | efx-motion-editor-8iq.35 | 65-17.1 Fail closed when a decal output destination collides with a pack source (CR-10) | open | matched via: files |
 | efx-motion-editor-8iq.34 | 65-16.2 Supersede D-03 strict opacity wording in 65-CONTEXT.md | open | matched via: files |
 | efx-motion-editor-8iq.33 | 65-16.1 Make decal opacity optional end-to-end with a constant 255 opaque fallback | open | matched via: files |
@@ -38,6 +56,12 @@ recall_status: ok
 
 | Issue | Title | Status |
 |-------|-------|--------|
+| efx-motion-editor-a5v.22 | 67-10.3 Task 3: Sweep the last two typed PhotoReferenceTrack literals (bridge, push guard) | open |
+| efx-motion-editor-a5v.21 | 67-10.2 Task 2: Canonical display fingerprint reliefDepth term + display-save-token case | open |
+| efx-motion-editor-a5v.19 | 67-09.2 Task 2: Sweep the typed PhotoReferenceTrack literal fixtures (document, store, package) | open |
+| efx-motion-editor-a5v.17 | 67-08.2 Task 2: Sweep the photo-event fixtures (view, placement-bake, script-merge) | open |
+| efx-motion-editor-a5v.6 | 67-03.2 Task 2: AQTL v10 photo arm — f64 reliefDepth after the blend byte, v9/v8 defaults and JSON fail-closed | open |
+| efx-motion-editor-a5v.4 | 67-02.2 Task 2: Pin the negative-deposit erosion arithmetic, update determinism wording, and flip the Cmd+drag shortcut help to "Erode the relief (no paint)" | open |
 | efx-motion-editor-8iq.31 | 65-15.2 Batch-id seams, guarded emitTo dispatch, timeout cancel and normalized folder lookup in the TS bridge and wire types | open |
 | efx-motion-editor-8iq.28 | 65-13.2 Guard the main-realm import result emit and pin the window fallback | open |
 | efx-motion-editor-8iq.27 | 65-13.1 Progress-driven decal inactivity watchdog in requestImageImport | open |
