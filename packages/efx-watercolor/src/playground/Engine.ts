@@ -35,8 +35,6 @@ import {
   SOLID_EMBOSS_REFERENCE,
   SOLID_MOTION_REACH_RADII,
   SOLID_RESPONSE_IDS,
-  SOLID_TOOTH_HI,
-  SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
   type SolidTuning,
   bristleContactPressure,
@@ -57,6 +55,8 @@ import { f32ToF16, fromHalf } from './half';
 import { invalidateCarry, newLastTouchCarry, recordStamp, takeCarry } from './lastTouchCarry';
 import { agesToStamps, stampsToAges } from './lastTouchClock';
 import { engineScaleToSize } from './params';
+// 261221-vac: the per-response film reference for the display paper-tooth gate.
+import { filmReferenceFor } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -658,6 +658,8 @@ export class WatercolorEngine {
   // quick 261124-iq9: the Studio passes an explicit brush; the everyday round
   // is the fallback (the retired dry-stick lookup resolved here too).
   brush: Brush = buildBrush(BRUSH_PRESETS.find((p) => p.id === 'round') ?? BRUSH_PRESETS[0]!);
+  /** 261221-vac: the active response's film reference (0 = legacy raw gate), bound by drawDisplay. */
+  private toothFilmRef = 0;
   /** quick-261115-oh9: the untextured silhouette a lift stroke erases with (see setLiftBrush). */
   private liftBrush: Brush | null = null;
   /** Once an Apple Pencil / stylus is seen, fingers paint with clear water. */
@@ -3038,6 +3040,7 @@ export class WatercolorEngine {
 
   setBrush(b: Brush) {
     this.brush = b;
+    this.toothFilmRef = filmReferenceFor(b.id);
     this.lastAngle = b.rotation === 'fixed' ? b.angle * DEG : b.rotation === 'follow' ? Math.atan2(this.lastDir[1], this.lastDir[0]) + b.angle * DEG : 0;
     this.updateCursor();
   }
@@ -5742,18 +5745,11 @@ export class WatercolorEngine {
     // per-dab `fixed <- fixed * (1 - a)`. The default bind keeps every gather
     // consumer's sampler set complete.
     gl.uniform1i(p.u.uPrevCover!, g.bindTex(10, this.smearCanvas.tex[0]!));
-    // Solid Bristle Q2 (261206-dui): the surface gather's paper tooth on the
-    // free unit 11, and its two calibrations from bristles.ts. Bound
-    // unconditionally like every other gather uniform — the neutral/extended
-    // programs do not declare them (missing locations are null).
-    gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));
     // 261217-h8y: the committed base's coefficient attachment B on the free
     // unit 12 (base gathers only — the base wetAt reads its .a as the always-
     // wet cover weight and the union gates read it too). Absent from every
     // neutral gather, so the neutral path pays one prototype-safe check.
     if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));
-    gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
-    gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
     // Solid Bristle corrective (261206-gjh): the study stamp's contact
     // threshold. Every bundled and imported mask is a full 512² square, so the
     // sampler reads the whole U/V square; no geometry uniform is needed. The
@@ -6600,6 +6596,7 @@ export class WatercolorEngine {
     // 0.55 only at Feather 1.
     gl.uniform1f(p.u.uFilmBlur, this.bristleContent ? BRISTLE_FILM_BLUR : 0);
     gl.uniform1f(p.u.uFlat, flat ? 1 : 0);
+    gl.uniform1f(p.u.uToothFilmRef, this.toothFilmRef);
     gl.uniform3fv(p.u.uDesk, DESK);
     gl.uniform1i(p.u.uMode, mode);
     this.paperUniforms(p, this.paperPreset, texture ? this.paperStrength : 0);

@@ -13,7 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { TOOTH_BURIAL_THICKNESS } from './toothGate';
+import { TOOTH_BURIAL_FRACTION, TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -107,21 +107,29 @@ void main(){
 // displaySource (reliefTooth). The engine's test compares the two uniform sets,
 // so a tip change can never diverge between the pigment stamp and the thickness
 // deposit. Nothing but the per-dab deposit and Lift's erosion draw it.
-// 261220-gs6: the ONE shared thickness-gated paper-tooth gate. `above` is the
-// thickness fraction buried (clamp01(thickness / TOOTH_BURIAL_THICKNESS)):
-// full tooth at thickness 0 (bare paper), exactly zero at and above the burial
-// thickness — thick impasto shows only its own relief. Interpolated ONLY in
-// displaySource (toothHelpers); the deposits are pure. The 67-04 tooth
-// calibration is interpolated here once.
+// 261220-gs6 + 261221-vac: the ONE shared thickness-gated paper-tooth gate.
+// `above` is the thickness fraction buried: full tooth at thickness 0 (bare
+// paper), exactly zero at and above the burial thickness — thick impasto
+// shows only its own relief. A per-response film reference (Medium surface
+// responses, uToothFilmRef) normalizes the film: full tooth at film 0,
+// exactly zero at film >= TOOTH_BURIAL_FRACTION (0.5); 0 keeps the raw
+// TOOTH_BURIAL_THICKNESS gate (watercolor, Pen 1B, unknown ids).
+// Interpolated ONLY in displaySource (toothHelpers); the deposits are pure.
+// The 67-04 tooth calibration is interpolated here once.
 const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
 const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
 const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};
-// 261220-gs6: the ONE thickness-gated paper-tooth law (per-paint thickness ->
-// tooth visibility: full tooth at 0, exactly zero at TOOTH_BURIAL_THICKNESS).
+const float TOOTH_BURIAL_FRACTION = ${glslFloat(TOOTH_BURIAL_FRACTION)};
+// 261221-vac: the response's full-pressure raw film thickness (0 = legacy raw gate).
+uniform float uToothFilmRef;
+// 261220-gs6 + 261221-vac: the ONE thickness-gated paper-tooth law (per-paint
+// thickness -> tooth visibility: full tooth at 0, exactly zero at the burial
+// thickness; a film reference normalizes the film, UNSQUARED).
 float toothGate(float above){
   return 1.0 - smoothstep(0.0, 1.0, above);
 }
 float toothVisibility(float thickness){
+  if (uToothFilmRef > 0.0) return toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));
   return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));
 }`;
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
@@ -1210,21 +1218,17 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     featherShift = max(featherShift, shippedShift);
   }
 `;
-  // Solid Bristle Q2 (261206-dui): the GATHER arm of the one calibration-
-  // delivery rule — the gather constants are RUNTIME uniforms (the display
-  // constants stay interpolated into the generated display text). The tooth
-  // operand reads the sheet's REAL paper.g through uPaper and maps it into
-  // the procedural tooth band with the two uniforms; the rimClean mix is
-  // PRESERVED, so the feather-edge clean gesture stays live for bristle-solid.
-  // ONLY the tooth operand changes — the streak/cloud bands, the rimClean
-  // definition and the threshold consumer are the extended bytes verbatim.
-  const SOLID_HEIGHT = `  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);`;
+  // 261221-vac (law 1): the surface gather's deposit is PAPER-FREE — the
+  // height operand is the neutral 0.5, so the coverage threshold becomes the
+  // uniform band centre (uGrain * 0.5 - 0.25 + featherShift): the deposited
+  // thickness is the paint's own tip / footprint shape, never paper-shaped.
+  // ONLY the height line changes — the streak/cloud bands, the rimClean
+  // declaration (unused on the surface arm) and the threshold consumer are
+  // the extended bytes verbatim.
+  const SOLID_HEIGHT = `  float height = 0.5;`;
   // The surface-only declarations (emitted as the empty string otherwise).
   const SOLID_GATHER_UNIFORMS = surface
     ? `
-uniform sampler2D uPaper;    // the sheet's tooth (paper.g, document channel)
-uniform float uSolidToothLo; // Solid Bristle Q2: paper.g -> tooth band low
-uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // Solid Bristle corrective (261206-gjh): the study stamp's contact threshold.
 // The bundled and imported masks are full 512² squares, so the sampler reads
 // the whole U/V square; alpha is culled <= 0.004 and deposited through
@@ -3242,11 +3246,13 @@ const PAPER_COLOUR = `
 uniform vec3 uPaperTint, uFleckTint;
 uniform float uMottle;
 uniform float uTexture;       // texture strength: 0 a flat sheet of the tint, 1 full relief
-vec3 paperColour(vec4 paper, vec3 base){
-  vec3 c = base * (1.0 + uTexture * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
-  float fl = (paper.a - 0.5) * 2.0 * uTexture;
+vec3 paperColourVis(vec4 paper, vec3 base, float vis){
+  float tex = uTexture * vis;
+  vec3 c = base * (1.0 + tex * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
+  float fl = (paper.a - 0.5) * 2.0 * tex;
   return fl < 0.0 ? mix(c, uFleckTint, -fl) : mix(c, min(base * 1.1 + 0.02, vec3(1.0)), fl);
-}`;
+}
+vec3 paperColour(vec4 paper, vec3 base){ return paperColourVis(paper, base, 1.0); }`;
 
 /** A paper preview: the sheet with a granulating ultramarine wash across one corner. */
 export const paperSwatchFS = `${HEADER}
@@ -3487,6 +3493,13 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
     layer
       ? `texture(uRelief, ${uv}).x * (1.0 - layerReplaceW) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
       : `texture(uRelief, ${uv}).x`;
+  // 261221-vac: the display granulation runs BEFORE ${layerMix}, where
+  // reliefAt is out of scope on the layer arm — its gate reads the paint's
+  // own thickness: the sheet relief on the non-layer arm, the max of the sheet
+  // and live-layer relief channels on the layer arm.
+  const granGate = layer
+    ? 'max(texture(uRelief, uv).x, texture(uLayerRelief, uv).x)'
+    : 'texture(uRelief, uv).x';
   // The underlay's attenuation reads the committed coverage UNIONED with the
   // live layer's own cover (the merge's pass-2 law).
   const coverRead = layer
@@ -3543,11 +3556,15 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // (the paint's own thickness) — full tooth on thin paint, buried as the film
 // thickens. Quick 261220-ibm: the per-stroke Emboss gain rides solidAmp and is
 // applied ONCE per texel — the marker G lane already stores it at paint time.
+// 261221-vac (law 3): the paper term is a RELATIVE modulation of the paint
+// relief — amp * h * uSolidReliefUnits * (1 + uSolidPaperDepth * toothVisibility
+// * (tooth - 0.5)) — bounded ±uSolidPaperDepth/2, vanishing at thickness 0 and
+// at tooth 0.5, so it can never out-shout the paint relief at any thickness.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
 float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }
 float solidSurf(float thickness, float tooth, float amp){
   float h = thickness * uSolidFilmScale;
-  return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));
+  return amp * h * uSolidReliefUnits * (1.0 + uSolidPaperDepth * toothVisibility(thickness) * (tooth - 0.5));
 }`
     : '';
   // 67-UAT-2 (16-unit budget): the surface+layer display is the ONLY variant
@@ -3744,7 +3761,9 @@ float solidSurf(float thickness, float tooth, float amp){
   // amplitude 0 or uFlat 1. WR-02: the delta MUST be uFlat-gated — at uFlat 1
   // the study block never runs (shade stays neutral, occ 0), leaving a nonzero
   // solidW·amplitude·(0.035·paper.g − 0.024) drift on a flat read without it.
-  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
+  // 261221-vac: the solidTooth term is gated by toothVisibility of the paint's
+  // own thickness — the paper tooth is display-only.
+  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(${reliefAt('uv')})) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
@@ -3884,9 +3903,11 @@ void main(){
     scatter = mix(scatter, (scatter + s1 + s2 + s3 + s4) * 0.2, uFilmBlur);
   }
 
-  // Granulation: pigment settles into the valleys of the paper.
+  // Granulation: pigment settles into the valleys of the paper. 261221-vac:
+  // the granulation is a display-only paper read gated by the paint's own
+  // thickness (toothVisibility) — buried under a thick film.
   float d0 = a.x;
-  float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2;
+  float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2 * toothVisibility(${granGate});
   // Edge darkening from the density gradient keeps fine pen work crisp.
   float l = density(uv - vec2(uTexel.x, 0.0)), r = density(uv + vec2(uTexel.x, 0.0));
   float bt = density(uv - vec2(0.0, uTexel.y)), t = density(uv + vec2(0.0, uTexel.y));
@@ -3999,7 +4020,10 @@ ${hueTint}
   }
 
   // Paper: the sheet's tint, lit relief, fibre mottling and flecks (linear light).
-  vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);
+  // 261221-vac: the colour multiply is gated by the paint's own thickness —
+  // paperColourVis scales the texture by toothVisibility; the swatch and the
+  // sheet keep the vis-1.0 paperColour delegate.
+  vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(${reliefAt('uv')}));
 ${paperTint}  // On screen, a reference image shows through the paper, under the paint.
   if (uMode == 0 && uRefOpacity > 0.0){
     vec2 ruv = (uv - uRefRect.xy) / uRefRect.zw;

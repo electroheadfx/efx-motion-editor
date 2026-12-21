@@ -591,7 +591,8 @@ describe('261217-h8y — Engine base gather selection and snapshot wiring', () =
 
   it('binds uBaseB at unit 12 in bindGather when the base is active', () => {
     const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    expectContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
+    // 261221-vac (law 1): the gather carries no paper sampler; unit 11 is free.
+    expectNotContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
     expectContains(bind, 'if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));')
     expectNotContains(bind, 'uWetMode')
   })
