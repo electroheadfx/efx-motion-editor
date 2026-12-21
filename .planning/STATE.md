@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-21T15:21:26.539Z"
+last_updated: "2026-12-21T18:03:16.169Z"
 last_activity: 2026-12-21
-last_activity_desc: "UAT APPROVED (artist) 2026-12-21 — Dual-band SliderStepper (quick 261221-lqu, direct-drag revision): the top-bar Brush size control blends Brush size (blue thumb) and Pressure size (yellow thumb) on a 1012 px track with two readouts on the eight Medium surface responses (SURFACE_BRISTLE_RESPONSE_IDS); each thumb/readout edits its own store, clicking activates the band for the ± steppers; the Render tab's Pressure size row moved into this control; studioBar restyle kept. Previous: quick 261221-kwj UAT APPROVED (artist) 2026-12-21"
-state_head: 089a01e09a68c794558b800f5a439fcfaae48085
+last_activity_desc: "Paper tooth burial by thickness (quick 261221-om0, UAT pending): normalized film per Medium response — MEDIUM_FILM_REFERENCE (8 Medium responses calibrated on the tooth-burial probe reliefPeak), TOOTH_BURIAL_FRACTION 0.5, toothVisibility = toothGate(clamp01(film / 0.5)) via uToothFilmRef bound from setBrush/filmReferenceFor; colour channel gate paperColourVis (uTexture lit-relief/mottle/fleck scaled by toothVisibility); legacy raw 0.008 gate for responses without an entry; deposits untouched; 7 live UAT rows pending. Previous: quick 261221-lqu UAT APPROVED (artist) 2026-12-21"
+state_head: 47c096861152ab7efcdade1f25f3c435e61bb6c5
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-21 - Completed quick task 261221-lqu (UAT APPROVED): Dual-band SliderStepper (direct-drag revision) — blue Brush size thumb + yellow Pressure size thumb + two readouts on a 1012 px track, eight Medium surface responses; Render tab Pressure size row moved; studio slider restyle
+Last activity: 2026-12-21 - Completed quick task 261221-om0 (Needs Review): Paper tooth burial by thickness — normalized film per Medium response (MEDIUM_FILM_REFERENCE, TOOTH_BURIAL_FRACTION 0.5), toothVisibility + colour gate paperColourVis, tooth-burial probe calibration; UAT pending
 
 
 ## Performance Metrics
@@ -880,6 +880,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261221-fte | Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs; UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | 73f279d99 | [261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr](./quick/261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr/) |
 | 261221-kwj | Pressure size px addition serves all eight Medium surface responses (gate = surface-bristle set; isSolidResponseId retired); UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | f0b0b6011 | [261221-kwj-read-specs-v2-2-1-gsd-quick-prompt-05-pr](./quick/261221-kwj-read-specs-v2-2-1-gsd-quick-prompt-05-pr/) |
 | 261221-lqu | Dual-band SliderStepper (direct-drag) — blue Brush size thumb + yellow Pressure size thumb + two readouts on a 1012 px track, eight Medium surface responses; Render tab Pressure size row moved; studio restyle; UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | 089a01e09 | [261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro](./quick/261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro/) |
+| 261221-om0 | Paper tooth burial by thickness — normalized film per Medium response (MEDIUM_FILM_REFERENCE, TOOTH_BURIAL_FRACTION 0.5), toothVisibility + colour gate paperColourVis, tooth-burial probe calibration; UAT pending | 2026-12-21 | 47c096861 | [261221-om0-read-specs-v2-2-1-gsd-quick-prompt-02-pa](./quick/261221-om0-read-specs-v2-2-1-gsd-quick-prompt-02-pa/) |
 
 ## Roadmap Evolution
 
