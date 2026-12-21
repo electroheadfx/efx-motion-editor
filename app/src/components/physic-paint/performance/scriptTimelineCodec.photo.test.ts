@@ -2,7 +2,7 @@
 //  scriptTimelineCodec.photo.test.ts — quick 261217-s2u, 261218-vgz,
 //  phase 67 (D-01), 67-UAT-2 colour grade.
 //
-//  AQTL v12 carries the photo placement event kind: u8 tag 3
+//  AQTL v13 carries the photo placement event kind: u8 tag 3
 //  (1 = stroke, 2 = dry, 3 = photo) with the photo body:
 //  u32 tick, f64 recordedOrder, u32 photoId, u32 playFrame,
 //  u16-length UTF-8 keyId, u16-length UTF-8 sourceRef, f64 x,
@@ -127,15 +127,15 @@ function corruptPhoto(mutate: (bytes: Uint8Array, view: DataView) => void): Uint
   return bytes;
 }
 
-describe('AQTL v12 photo event kind', () => {
-  it('encodes at header version 12 and round-trips [stroke, photo, dry] in order', () => {
+describe('AQTL v13 photo event kind', () => {
+  it('encodes at header version 13 and round-trips [stroke, photo, dry] in order', () => {
     const stroke = minimalStroke();
     const photo = photoEvent();
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const bytes = encodeScriptTimelineBinary([stroke, photo, dry]);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    expect(view.getUint16(4, true)).toBe(12);
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(12);
+    expect(view.getUint16(4, true)).toBe(13);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(13);
 
     const decoded = decodeScriptTimelineBinary(bytes);
     expect(decoded).toEqual([stroke, photo, dry]);
@@ -208,14 +208,22 @@ describe('AQTL v12 photo event kind', () => {
     const stroke = minimalStroke();
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const encoded = encodeScriptTimelineBinary([stroke, dry]);
-    const v12View = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-    expect(v12View.getUint16(4, true)).toBe(12);
+    const v13View = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
+    expect(v13View.getUint16(4, true)).toBe(13);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(13);
     expect(decodeScriptTimelineBinary(encoded)).toEqual([stroke, dry]);
 
-    for (const version of [7, 8, 9, 10, 11]) {
-      const older = encoded.slice();
-      new DataView(older.buffer, older.byteOffset, older.byteLength).setUint16(4, version, true);
-      expect(decodeScriptTimelineBinary(older)).toEqual([stroke, dry]);
+    // v7..v12 stroke bodies predate the v13 solidPressureSize presence byte
+    // (offset 79 in the minimal fixture): drop it so the body really is the
+    // older shape the version claims.
+    for (const version of [7, 8, 9, 10, 11, 12]) {
+      const older = new Uint8Array(encoded.byteLength - 1);
+      older.set(encoded.subarray(0, 79));
+      older.set(encoded.subarray(80), 79);
+      const view = new DataView(older.buffer, older.byteOffset, older.byteLength);
+      view.setUint32(16, older.byteLength - 24, true);
+      view.setUint16(4, version, true);
+      expect(decodeScriptTimelineBinary(older), `version ${version}`).toEqual([stroke, dry]);
     }
   });
 

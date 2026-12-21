@@ -368,13 +368,16 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
     expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(shipped + 50 / (2 * 1080), 10)
   })
 
-  it('the band loop auto-covers pressureSize: clamp 600 to 500, one redraw, no-op on same value', () => {
+  it('the band loop auto-covers pressureSize: clamp 600 to 500, no redraw (pressure-size-rerender)', () => {
     const { engine, redraws } = makeRadiusEngine(presetBrush('bristle-solid'))
     engine.setSolidTuning({ pressureSize: 600 })
     expect(engine.solidTuning.pressureSize).toBe(500)
-    expect(redraws(), 'a real change repaints once').toBe(1)
+    // pressure-size-rerender (2026-12-21): pressureSize is a per-stroke recorded
+    // brush setting — a pressureSize-only change stores the clamped value and
+    // never repaints the painted canvas.
+    expect(redraws(), 'pressureSize fills FUTURE strokes only — no repaint').toBe(0)
     engine.setSolidTuning({ pressureSize: 500 })
-    expect(redraws(), 'a same-value proposal is a no-op').toBe(1)
+    expect(redraws(), 'a same-value proposal is a no-op').toBe(0)
   })
 
   it('stays inert on another brush: bristle-round keeps its own exponent literal', () => {

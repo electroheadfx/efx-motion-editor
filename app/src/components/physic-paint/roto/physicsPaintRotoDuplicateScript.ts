@@ -229,6 +229,12 @@ export function aquarelleStrokeFromScriptEvent(
     // quick 261213-tpo: the tip offset rides the same law — a copied stroke
     // must replay the spacing it was painted with; absent stays absent.
     ...(engine.tipOffset !== undefined ? { tipOffset: engine.tipOffset } : {}),
+    // pressure-size-rerender: the recorded Pressure size rides the same law —
+    // a copied Solid stroke must replay the footprint it was painted with;
+    // absent stays absent.
+    ...(engine.solidPressureSize !== undefined
+      ? { solidPressureSize: engine.solidPressureSize }
+      : {}),
   };
 }
 

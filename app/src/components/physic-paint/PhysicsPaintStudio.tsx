@@ -172,9 +172,9 @@ import { deriveKeyRailSegments, projectSelectedKeyRailInspector } from './view/p
 // the 58-05 authority pin's exact import line intact (no test outside this
 // plan's file list is modified).
 import type { KeyRailSegment } from './view/physicsPaintKeyRailPresentation';
-import { applyBackgroundFallbackToSettings, backgroundModeToFallback, buildRotoBackgroundMetadata, lightSignature, makeInitialPhysicsPaintStudioSettings, solidTuningSignature, type PhysicsPaintStudioSettings, type StudioBackgroundMode } from './engine/physicsPaintStudioSettings';
+import { applyBackgroundFallbackToSettings, backgroundModeToFallback, buildRotoBackgroundMetadata, lightSignature, makeInitialPhysicsPaintStudioSettings, solidTuningRenderSignature, solidTuningSignature, type PhysicsPaintStudioSettings, type StudioBackgroundMode } from './engine/physicsPaintStudioSettings';
 import { coalesceLightGesture, coalesceTuningGesture } from './engine/documentLightGesture';
-import { createSingleFlightRelight, lightChangeNeedsRelight, type SingleFlightRelight } from './engine/committedFrameRelight';
+import { createSingleFlightRelight, lightChangeNeedsRelight, tuningChangeNeedsRelight, type SingleFlightRelight } from './engine/committedFrameRelight';
 import { parsePhysicsPaintLaunchContext } from './bridge/physicsPaintLaunchContext';
 import { createPhysicPaintThumbnailNativeEncoder, sendEfxPaintDocumentSync, sendPhysicPaintApplyPayload, sendPhysicPaintAudioOwnership, sendPhysicPaintFrameSyncMessage, writeEfxPaintSessionDocumentCheckpoint } from './bridge/physicsPaintBridgeTransport';
 import { createDocumentSyncPushDecision, createDocumentSyncPushGuard, type DocumentSyncPushGuard } from './bridge/documentSyncPushGuard';
@@ -3143,6 +3143,12 @@ export function PhysicsPaintStudio() {
   // document remains the only tuning state; the live signal is its engine
   // projection).
   const lastSyncedTuningSignatureRef = useRef<string | null>(null);
+  // pressure-size-rerender (2026-12-21): the RENDER tuning signature baseline
+  // — `lastSyncedTuningSignatureRef` minus pressureSize. It alone governs the
+  // committed-frame relight request (a pressureSize-only edit fills FUTURE
+  // strokes and never re-bakes) and, like the full baseline, advances only
+  // after a real bake (the relight run owns the write).
+  const lastSyncedTuningRenderSignatureRef = useRef<string | null>(null);
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const committedFrameRelightRef = useRef<SingleFlightRelight | null>(null);
@@ -3157,6 +3163,7 @@ export function PhysicsPaintStudio() {
       // only light history.
       const lightAtRun = lightSignature(documentLight());
       const tuningAtRun = solidTuningSignature(documentSolidTuning());
+      const tuningRenderAtRun = solidTuningRenderSignature(documentSolidTuning());
       const applied = await rotoScriptRef.current.applyAquarelleTimeline(
         getAquarelleEventsForFrame(launch.startFrame),
       );
@@ -3166,6 +3173,7 @@ export function PhysicsPaintStudio() {
       if (applied) {
         lastSyncedLightSignatureRef.current = lightAtRun;
         lastSyncedTuningSignatureRef.current = tuningAtRun;
+        lastSyncedTuningRenderSignatureRef.current = tuningRenderAtRun;
       }
       return applied;
     });
@@ -3251,6 +3259,7 @@ export function PhysicsPaintStudio() {
     if (!document) return;
     setAquarelleSolidTuning(document.solidTuning ?? DEFAULT_SOLID_TUNING);
     lastSyncedTuningSignatureRef.current = solidTuningSignature(document.solidTuning);
+    lastSyncedTuningRenderSignatureRef.current = solidTuningRenderSignature(document.solidTuning);
   }, []);
   // quick 261213-tpo (L6): the per-move tuning write re-tunes the LIVE sheet
   // through the session mirror on the same turn (the engine compare-gates the
@@ -3279,7 +3288,19 @@ export function PhysicsPaintStudio() {
       layerId ? getEfxPaintDocument(layerId) ?? null : null,
     );
     if (coalesced) rotoMoveHistory.recordBackgroundEdit(coalesced);
-    if (coalesced) committedFrameRelightRef.current?.request();
+    // pressure-size-rerender (2026-12-21): the relight request is gated on the
+    // RENDER tuning signature — a pressureSize-only gesture is a brush
+    // setting for FUTURE strokes only (each stroke records its own value), so
+    // it records the ledger entry and never re-bakes the committed frame.
+    if (
+      coalesced
+      && tuningChangeNeedsRelight(
+        solidTuningRenderSignature(coalesced.before.solidTuning),
+        coalesced.after.solidTuning,
+      )
+    ) {
+      committedFrameRelightRef.current?.request();
+    }
   };
   // 56-05 (PAPER-03 / D-10): the shared-panel Paper section's paper-id port —
   // display-class edit through the store's paper-id setter (fond + change
@@ -6924,14 +6945,24 @@ export function PhysicsPaintStudio() {
     // quick 261213-tpo (L6): the tuning diff — the light diff's exact twin,
     // same baseline semantics. The FIRST call records the baseline WITHOUT
     // baking; a later call (undo/redo) whose document tuning differs
-    // re-hydrates the live mirror and requests the single-flight relight. The
-    // relight run owns the baseline advance (only after a real bake).
+    // re-hydrates the live mirror. The relight run owns the baseline advance
+    // (only after a real bake).
+    // pressure-size-rerender (2026-12-21): the FULL signature still decides
+    // hydration (the live mirror carries pressureSize for FUTURE strokes), but
+    // the RELIGHT gate compares the RENDER signature
+    // (`solidTuningRenderSignature` drops pressureSize) — a pressureSize-only
+    // undo/redo re-hydrates the mirror and never re-bakes the visible frame.
     const previousTuningSignature = lastSyncedTuningSignatureRef.current;
     const currentTuningSignature = solidTuningSignature(document?.solidTuning);
     if (previousTuningSignature === null) {
       lastSyncedTuningSignatureRef.current = currentTuningSignature;
     } else if (previousTuningSignature !== currentTuningSignature) {
       hydrateSolidTuningFromDocument();
+    }
+    const previousTuningRenderSignature = lastSyncedTuningRenderSignatureRef.current;
+    if (previousTuningRenderSignature === null) {
+      lastSyncedTuningRenderSignatureRef.current = solidTuningRenderSignature(document?.solidTuning);
+    } else if (tuningChangeNeedsRelight(previousTuningRenderSignature, document?.solidTuning)) {
       committedFrameRelightRef.current?.request();
     }
     const fallback = document?.background.fallback;

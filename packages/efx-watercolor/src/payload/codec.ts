@@ -39,6 +39,8 @@ import {
 import { isAquarelleCurveMode, normaliseAquarelleAnchors } from './vectorPath'
 // quick 261213-tpo (UAT follow-up): the ONE recorded domain of the tip offset.
 import { TIP_OFFSET_MAX } from '../playground/brushBridge'
+// pressure-size-rerender (2026-12-21): the recorded Pressure size domain.
+import { SOLID_PRESSURE_SIZE_MAX } from '../playground/bristles'
 
 /** Script payload schema version (P5 / DATA-01 — unknown refuses). */
 export const AQUARELLE_SCHEMA_VERSION = 1
@@ -157,6 +159,20 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   if (
     tipOffset !== undefined &&
     (typeof tipOffset !== 'number' || !Number.isInteger(tipOffset) || tipOffset < 0 || tipOffset > TIP_OFFSET_MAX)
+  ) {
+    return false
+  }
+  // pressure-size-rerender (2026-12-21): the per-stroke Pressure size is a
+  // render input; absent means a legacy stroke (document-tuning fallback), a
+  // present value must be an integer 0..SOLID_PRESSURE_SIZE_MAX. The saved-
+  // Roto-script schema runs the same present-rule at its own boundary.
+  const solidPressureSize = engine['solidPressureSize']
+  if (
+    solidPressureSize !== undefined &&
+    (typeof solidPressureSize !== 'number' ||
+      !Number.isInteger(solidPressureSize) ||
+      solidPressureSize < 0 ||
+      solidPressureSize > SOLID_PRESSURE_SIZE_MAX)
   ) {
     return false
   }

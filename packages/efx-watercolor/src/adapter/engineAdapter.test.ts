@@ -837,6 +837,19 @@ describe('configure() forwards the texture axis to buildBrushForStroke (source p
     const configure = adapterSource.slice(start, adapterSource.indexOf('return {', start))
     expect(configure).toContain("tipOffset: tool === 'lift' ? undefined : payload.tipOffset")
   })
+
+  // pressure-size-rerender (2026-12-21): the per-stroke Pressure size rides
+  // the same options object — the payload is the ONE recorded carrier on the
+  // replay path and a lift never carries one.
+  it('passes the recorded payload solidPressureSize under the lift gate', () => {
+    const adapterSource = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'engineAdapter.ts'),
+      'utf8',
+    )
+    const start = adapterSource.indexOf('const configure')
+    const configure = adapterSource.slice(start, adapterSource.indexOf('return {', start))
+    expect(configure).toContain("solidPressureSize: tool === 'lift' ? undefined : payload.solidPressureSize")
+  })
 })
 
 // ---------------------------------------------------------------------------

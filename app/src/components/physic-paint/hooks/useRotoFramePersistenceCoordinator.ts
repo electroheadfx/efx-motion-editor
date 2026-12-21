@@ -13,7 +13,7 @@ import type { PhysicsPaintWorkflowMode } from '../view/physicsPaintWorkflowPrese
 import { useRotoEditBufferController } from './useRotoEditBufferController';
 import { useRotoReferenceController } from './useRotoReferenceController';
 import type { RotoGroupFramePaintExecuteInput } from './useRotoPhysicalEditCoordinator';
-import { lightSignature, solidTuningSignature } from '../engine/physicsPaintStudioSettings';
+import { lightSignature, solidTuningRenderSignature } from '../engine/physicsPaintStudioSettings';
 import { isPhysicsPaintProfilingEnabled, recordPhysicsPaintPerformance } from '../performance/physicsPaintPerformanceTrace';
 import { markEfxPaintDocumentSyncFrameDelivered } from '../bridge/physicsPaintBridgeTransport';
 import { createFinalizationQueue, type FinalizationQueue } from '../pilot/finalizationQueue';
@@ -319,11 +319,17 @@ export function lightCacheTerm(light: PaintDocumentLight | undefined): string {
  * quick 261213-tpo (L6): the Solid Bristle tuning term for the aquarelle cache
  * fingerprint — `lightCacheTerm`'s twin. A settled wash is baked under the
  * document's tuning bag, so the bag must key the cached artifact; built from
- * the canonical `solidTuningSignature`, so an absent bag and an explicit
- * `DEFAULT_SOLID_TUNING` are ONE term.
+ * the canonical RENDER signature (`solidTuningRenderSignature`), so an absent
+ * bag and an explicit `DEFAULT_SOLID_TUNING` are ONE term.
+ *
+ * pressure-size-rerender (2026-12-21): the render signature EXCLUDES
+ * `pressureSize` — Pressure size is a per-stroke recorded brush setting
+ * (Brush.solidPressureSize) that only fills FUTURE strokes, so a
+ * pressureSize-only document edit renders the same picture and must not
+ * rotate the baked-frame revision (no cache invalidation, no re-render).
  */
 export function tuningCacheTerm(tuning: PaintDocumentSolidTuning | undefined): string {
-  return `:solidTuning:${solidTuningSignature(tuning)}`;
+  return `:solidTuning:${solidTuningRenderSignature(tuning)}`;
 }
 
 export function recordsAsRuntimeFrames(

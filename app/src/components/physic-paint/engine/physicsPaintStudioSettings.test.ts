@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import { createEfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
 import {
   _setEfxPaintMarkDirtyCallback,
@@ -17,8 +18,10 @@ import {
   buildRotoBackgroundMetadata,
   makeInitialPhysicsPaintStudioSettings,
   reflectFallbackToBackgroundMode,
+  solidTuningSignature,
   type BackgroundSelectorMode,
 } from './physicsPaintStudioSettings';
+import * as studioSettingsModule from './physicsPaintStudioSettings';
 
 describe('Physics Paint Studio settings', () => {
   beforeEach(() => {
@@ -198,5 +201,48 @@ describe('paper/* reopen reflection', () => {
 
     // Verbatim id round-trip through the reflection.
     expect(reflectFallbackToBackgroundMode(fallback)).toBe('paper/cold-press');
+  });
+});
+
+// pressure-size-rerender (2026-12-21): the Render-tab Pressure size is a
+// per-stroke brush setting — it must never rotate the bake cache or request a
+// committed-frame relight. `solidTuningRenderSignature` is the render-side
+// canonical: the same string as `solidTuningSignature` minus `pressureSize`.
+describe('pressure-size-rerender — solidTuningRenderSignature', () => {
+  type Tuning = Parameters<typeof solidTuningSignature>[0];
+  const DEFAULT_TUNING = { ...DEFAULT_SOLID_TUNING } as unknown as Tuning;
+  const tuned = (patch: Record<string, number>): Tuning =>
+    ({ ...DEFAULT_SOLID_TUNING, ...patch }) as unknown as Tuning;
+  const renderSignature = (): ((tuning: Tuning | undefined) => string) => {
+    const fn = (studioSettingsModule as unknown as {
+      solidTuningRenderSignature?: (tuning: Tuning | undefined) => string;
+    }).solidTuningRenderSignature;
+    expect(typeof fn, 'solidTuningRenderSignature is exported').toBe('function');
+    return fn!;
+  };
+
+  it('canonicalises absent and explicit defaults to "default"', () => {
+    const renderSig = renderSignature();
+    expect(renderSig(undefined)).toBe('default');
+    expect(renderSig(DEFAULT_TUNING)).toBe('default');
+  });
+
+  it('excludes pressureSize: a pressureSize-only edit keeps the render signature', () => {
+    const renderSig = renderSignature();
+    const sized = tuned({ pressureSize: 200 });
+    // The full signature (doc content) still sees the edit…
+    expect(solidTuningSignature(sized)).not.toBe(solidTuningSignature(DEFAULT_TUNING));
+    // …but the render signature does not: no cache rotation, no relight.
+    expect(renderSig(sized)).toBe('default');
+    expect(renderSig(sized)).toBe(renderSig(DEFAULT_TUNING));
+  });
+
+  it('a render key (tipBlur) moves the render signature; pressureSize rides along invisibly', () => {
+    const renderSig = renderSignature();
+    const blurred = tuned({ tipBlur: 220 });
+    const blurredAndSized = tuned({ tipBlur: 220, pressureSize: 400 });
+    expect(renderSig(blurred)).not.toBe('default');
+    expect(renderSig(blurredAndSized)).toBe(renderSig(blurred));
+    expect(renderSig(blurredAndSized)).not.toBe(renderSig(tuned({ tipBlur: 40 })));
   });
 });

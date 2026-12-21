@@ -1,11 +1,13 @@
-import { DEFAULT_LIGHT } from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import { describe, expect, it, vi } from 'vitest';
-import { lightSignature } from './physicsPaintStudioSettings';
+import { lightSignature, solidTuningSignature } from './physicsPaintStudioSettings';
+import * as settingsModule from './physicsPaintStudioSettings';
 import {
   createSingleFlightRelight,
   lightChangeNeedsRelight,
   type SingleFlightRelight,
 } from './committedFrameRelight';
+import * as relightModule from './committedFrameRelight';
 
 /** Let the controller's queued async continuations drain. */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -253,5 +255,54 @@ describe('64-27 parked committed-frame relight (WR-04)', () => {
     await settledPromise;
     expect(settled, 'settle resolves after the unblocked run').toBe(true);
     expect(run, 'exactly one run on the idle edge').toHaveBeenCalledTimes(1);
+  });
+});
+
+// ============================================================
+// pressure-size-rerender (2026-12-21) — Pressure size is a per-stroke
+// brush setting: a pressureSize-only tuning edit must NEVER request a
+// committed-frame relight. The gate compares the RENDER signature (the
+// tuning signature minus pressureSize) — the same term the bake-cache
+// revision hashes — so only render-side tuning keys re-bake.
+// ============================================================
+describe('pressure-size-rerender — tuningChangeNeedsRelight', () => {
+  type Tuning = Parameters<typeof solidTuningSignature>[0];
+  const DEFAULT_TUNING = { ...DEFAULT_SOLID_TUNING } as unknown as Tuning;
+  const tuned = (patch: Record<string, number>): Tuning =>
+    ({ ...DEFAULT_SOLID_TUNING, ...patch }) as unknown as Tuning;
+
+  const renderSignature = (tuning: Tuning | undefined): string => {
+    const fn = (settingsModule as unknown as {
+      solidTuningRenderSignature?: (t: Tuning | undefined) => string;
+    }).solidTuningRenderSignature;
+    expect(typeof fn, 'solidTuningRenderSignature is exported').toBe('function');
+    return fn!(tuning);
+  };
+  const needsRelight = (previousSignature: string, nextTuning: Tuning | undefined): boolean => {
+    const fn = (relightModule as unknown as {
+      tuningChangeNeedsRelight?: (previous: string, next: Tuning | undefined) => boolean;
+    }).tuningChangeNeedsRelight;
+    expect(typeof fn, 'tuningChangeNeedsRelight is exported').toBe('function');
+    return fn!(previousSignature, nextTuning);
+  };
+
+  it('a pressureSize-only edit never requests a relight', () => {
+    expect(needsRelight(renderSignature(DEFAULT_TUNING), tuned({ pressureSize: 200 }))).toBe(false);
+    expect(needsRelight(renderSignature(undefined), tuned({ pressureSize: 0 }))).toBe(false);
+    expect(needsRelight(renderSignature(undefined), tuned({ pressureSize: 500 }))).toBe(false);
+  });
+
+  it('an absent tuning and the explicit defaults are the same render (no relight)', () => {
+    expect(needsRelight('default', undefined)).toBe(false);
+    expect(needsRelight('default', DEFAULT_TUNING)).toBe(false);
+  });
+
+  it('a render-key edit needs a relight, with or without a pressureSize change beside it', () => {
+    const blurred = tuned({ tipBlur: 220 });
+    expect(needsRelight(renderSignature(undefined), blurred)).toBe(true);
+    expect(needsRelight(renderSignature(undefined), tuned({ tipBlur: 220, pressureSize: 200 }))).toBe(true);
+    // Returning to the previously baked render signature — even with a
+    // different pressureSize — needs none.
+    expect(needsRelight(renderSignature(blurred), tuned({ tipBlur: 220, pressureSize: 40 }))).toBe(false);
   });
 });

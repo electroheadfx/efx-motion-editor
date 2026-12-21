@@ -497,6 +497,12 @@ export function createAquarelleEngineAdapter(
         // carries one; brushBridge normalises anything outside the u16
         // domain (0..TIP_OFFSET_MAX) to 1.
         tipOffset: tool === 'lift' ? undefined : payload.tipOffset,
+        // pressure-size-rerender (2026-12-21): the recorded per-stroke
+        // Pressure size — the STROKE snapshot is the replay authority, so an
+        // already-painted Solid stroke keeps the footprint it was painted with
+        // after the Render-tab row moves. A lift never carries one; an absent
+        // value is a legacy stroke (the document-tuning fallback).
+        solidPressureSize: tool === 'lift' ? undefined : payload.solidPressureSize,
         overrides: payload.toolOverrides ?? stroke.toolOverrides,
       }),
     )

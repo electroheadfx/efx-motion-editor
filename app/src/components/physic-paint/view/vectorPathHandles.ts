@@ -129,6 +129,8 @@ export interface VectorStrokeSource {
   readonly textureId?: string;
   /** quick 261213-tpo: recorded tip offset; absent keeps the shipped 1. */
   readonly tipOffset?: number;
+  /** pressure-size-rerender: recorded per-stroke Pressure size; absent = legacy. */
+  readonly solidPressureSize?: number;
   readonly toolOverrides: NonNullable<AquarelleStroke['toolOverrides']>;
   readonly tool: AquarelleTool;
   readonly diffusionFrames: number;
@@ -1028,6 +1030,11 @@ export function buildVectorStroke(
     // quick 261213-tpo: the offset rides the same conditional-spread law —
     // an absent source keeps an absent key.
     ...(source.tipOffset !== undefined ? { tipOffset: source.tipOffset } : {}),
+    // pressure-size-rerender: the recorded Pressure size rides the same
+    // conditional-spread law — an absent source keeps an absent key.
+    ...(source.solidPressureSize !== undefined
+      ? { solidPressureSize: source.solidPressureSize }
+      : {}),
     ...recordedCurveModeField(commit.curveMode),
     anchors: [...commit.anchors],
     // 62-UAT: provenance for the stroke list — a drawn path reads "Vector",

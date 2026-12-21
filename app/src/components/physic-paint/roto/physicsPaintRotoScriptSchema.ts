@@ -8,7 +8,7 @@ import type {
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import { AQUARELLE_TOOLS, isAquarelleDryEvent, isAquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
-import { buildBrushPackSnapshot, parseBrushPackSnapshot, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
+import { buildBrushPackSnapshot, parseBrushPackSnapshot, SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
 import type { PhysicPaintRotoBackgroundMetadata } from '../../../types/physicPaint';
 import { isGrainScaleValue } from '../../../efx-paint/document/efxPaintDocument';
 import { aquarelleUvToEnginePixel } from '../engine/aquarelleStrokeBridge';
@@ -620,6 +620,16 @@ function describeEngineRefusal(value: unknown): string {
       || value.tipOffset < 0
       || value.tipOffset > TIP_OFFSET_MAX)
   ) return 'engine.tipOffset';
+  // pressure-size-rerender: the per-stroke Pressure size present-rule, named
+  // like its siblings (integer 0..SOLID_PRESSURE_SIZE_MAX — the u16 recorded
+  // domain).
+  if (
+    value.solidPressureSize !== undefined
+    && (typeof value.solidPressureSize !== 'number'
+      || !Number.isInteger(value.solidPressureSize)
+      || value.solidPressureSize < 0
+      || value.solidPressureSize > SOLID_PRESSURE_SIZE_MAX)
+  ) return 'engine.solidPressureSize';
   return 'engine';
 }
 
@@ -753,6 +763,17 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
       || !Number.isInteger(value.tipOffset)
       || value.tipOffset < 0
       || value.tipOffset > TIP_OFFSET_MAX)
+  ) return false;
+  // pressure-size-rerender: the per-stroke Pressure size. Same rule as the
+  // payload codec's `isStrokeShape` — absent is valid, present must be an
+  // integer 0..SOLID_PRESSURE_SIZE_MAX. Duplicated deliberately: a saved Roto
+  // script can reach this guard without ever calling the codec.
+  if (
+    value.solidPressureSize !== undefined
+    && (typeof value.solidPressureSize !== 'number'
+      || !Number.isInteger(value.solidPressureSize)
+      || value.solidPressureSize < 0
+      || value.solidPressureSize > SOLID_PRESSURE_SIZE_MAX)
   ) return false;
   return true;
 }

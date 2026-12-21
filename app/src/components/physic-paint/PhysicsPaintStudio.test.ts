@@ -9933,8 +9933,11 @@ describe('64-19 committed-frame relight wiring (CR-01)', () => {
     const commit = region('const handleDocumentSolidTuningCommit', '// 56-05 (PAPER-03 / D-10)');
     expect(commit, 'the pure coalescer owns the span').toContain('coalesceTuningGesture(');
     expect(commit.match(/recordBackgroundEdit\(/g) ?? [], 'one record per gesture').toHaveLength(1);
-    expect(commit, 'the request rides the real span').toContain(
-      'if (coalesced) committedFrameRelightRef.current?.request();',
+    expect(commit, 'the request is gated on a render-signature change').toContain(
+      'tuningChangeNeedsRelight(\n        solidTuningRenderSignature(coalesced.before.solidTuning),\n        coalesced.after.solidTuning,\n      )',
+    );
+    expect(commit, 'the request rides the real render span').toContain(
+      'committedFrameRelightRef.current?.request();',
     );
     expect(commit, 'the pending ref clears in every branch').toContain(
       'documentSolidTuningGestureRef.current = null;',

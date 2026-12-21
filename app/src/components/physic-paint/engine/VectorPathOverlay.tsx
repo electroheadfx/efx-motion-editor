@@ -889,7 +889,10 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
   // leaf beside the construction-view gates — the recorded-pressure envelope
   // must hug the painted width too. Same narrow-leaf contract: no Studio body
   // read, no new signal, no write.
-  const solidPressureSize = aquarelleSolidTuning.value.pressureSize;
+  // pressure-size-rerender (2026-12-21): the stroke's RECORDED Pressure size
+  // wins per stroke (its envelope hugs the footprint it was painted with); the
+  // live mirror is only the legacy-stroke fallback.
+  const liveSolidPressureSize = aquarelleSolidTuning.value.pressureSize;
   const recorded: DrawnVectorPath[] = [];
   for (const [mutationId, stroke] of (showStructure ? recordedStrokes : [])) {
     if (isAquarelleStrokeDeleted(mutationId)) continue;
@@ -919,6 +922,7 @@ export function VectorPathOverlay(props: VectorPathOverlayProps): JSX.Element | 
     // and the revision|width|height-keyed cache is the shipped ONE band cache.
     // An all-sentinel mouse profile has no per-sample pressure to map (D-07,
     // D-09's one exception) and keeps the shipped anchor-width envelope.
+    const solidPressureSize = stroke.solidPressureSize ?? liveSolidPressureSize;
     const envelopePx = previewStrokeSize && hasRecordedPressureProfile(stroke)
       ? buildStrokeBandCached(
         stroke,

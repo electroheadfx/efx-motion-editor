@@ -53,6 +53,7 @@ import {
   SOLID_TUNING_BANDS,
   baseIdForCloneId,
   brushGroupOf,
+  isSolidResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   listRegisteredMaskIds,
@@ -1674,6 +1675,13 @@ export function snapshotAquarelleRecord(): {
   textureRotation?: number;
   /** quick 261213-tpo: the recorded tip offset (surface bristle responses, !== 1). */
   tipOffset?: number;
+  /**
+   * pressure-size-rerender (2026-12-21): the per-stroke recorded Pressure size
+   * (px at full pen pressure) for the Solid family — the value the stroke is
+   * painted with, frozen at record time so later tuning edits fill FUTURE
+   * strokes only.
+   */
+  solidPressureSize?: number;
   tool: AquarelleTool;
 } {
   const live = aquarelleParams.value;
@@ -1702,6 +1710,16 @@ export function snapshotAquarelleRecord(): {
     isSurfaceBristleResponseId(selection.brushId) && aquarelleTipOffset.value !== 1
       ? aquarelleTipOffset.value
       : undefined;
+  // pressure-size-rerender (2026-12-21): the per-stroke Pressure size is
+  // recorded for the Solid family ONLY (the active tool's recorded brush must
+  // resolve to a SOLID_RESPONSE_IDS preset) and never under Lift — both 0 and
+  // the shipped 50 are recorded: the presence is the law, not a
+  // diff-from-default. The stroke keeps the footprint it was painted with, so
+  // a later Render-tab Pressure size change fills FUTURE strokes only.
+  const solidPressureSize =
+    aquarelleActiveTool.value !== 'lift' && isSolidResponseId(selection.brushId)
+      ? aquarelleSolidTuning.value.pressureSize
+      : undefined;
   return {
     params,
     toolOverrides: selection.toolOverrides,
@@ -1709,6 +1727,7 @@ export function snapshotAquarelleRecord(): {
     textureId: selection.textureId,
     ...(textureRotation !== undefined ? { textureRotation } : {}),
     ...(tipOffset !== undefined ? { tipOffset } : {}),
+    ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
     tool: aquarelleActiveTool.value,
   };
 }
@@ -1739,6 +1758,11 @@ export function buildAquarelleStrokePayload(
     // quick 261213-tpo: same conditional law — the offset rides the payload
     // only when the record gate passed, so a default stroke keeps its shape.
     ...(snap.tipOffset !== undefined ? { tipOffset: snap.tipOffset } : {}),
+    // pressure-size-rerender (2026-12-21): the recorded Pressure size rides
+    // the same conditional spread — Solid-family strokes only.
+    ...(snap.solidPressureSize !== undefined
+      ? { solidPressureSize: snap.solidPressureSize }
+      : {}),
     timestamp: 0,
     ...extra,
   };
@@ -3202,6 +3226,10 @@ export function restoreAquarelleRecordTimeline(
     // reopened offset stroke replays its spacing, a plain stroke never gains
     // the key. Render input only.
     const tipOffset = engine.tipOffset;
+    // pressure-size-rerender (2026-12-21): the per-stroke Pressure size rides
+    // the same conditional law — a reopened Solid stroke replays the exact
+    // footprint it was painted with.
+    const solidPressureSize = engine.solidPressureSize;
     const stroke: AquarelleStroke = {
       tool: engine.tool,
       color: engine.color,
@@ -3233,6 +3261,7 @@ export function restoreAquarelleRecordTimeline(
       ...(hidden !== undefined ? { hidden } : {}),
       ...(tipStrokeAnchored !== undefined ? { tipStrokeAnchored } : {}),
       ...(tipOffset !== undefined ? { tipOffset } : {}),
+      ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
     };
     const entry = toStudioStroke(stroke);
     payloadTimeline.push(entry);
@@ -3511,6 +3540,12 @@ export function getRecordedAquarellePayload(
     // quick 261213-tpo: the fallback seam carries the recorded offset too, so
     // a bake replays the spacing the user painted.
     ...(stroke.tipOffset !== undefined ? { tipOffset: stroke.tipOffset } : {}),
+    // pressure-size-rerender (2026-12-21): the fallback seam carries the
+    // recorded Pressure size too, so a bake replays the footprint the user
+    // painted.
+    ...(stroke.solidPressureSize !== undefined
+      ? { solidPressureSize: stroke.solidPressureSize }
+      : {}),
     mutationId: stroke.mutationId,
     diffusionFrames: stroke.diffusionFrames,
     timestamp: stroke.timestamp,

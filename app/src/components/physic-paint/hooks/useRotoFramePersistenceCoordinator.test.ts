@@ -754,4 +754,28 @@ describe('64-19 light term in the real-frame cache fingerprint (CR-01, MED-17)',
     // The tuning term rides the revision itself.
     expect(revisionOf(tuned)).toContain(':solidTuning:');
   });
+
+  it('a pressureSize-only tuning change keeps the revision; a render-key change rotates it (pressure-size-rerender)', () => {
+    const document = lightDocument();
+    const revisionOf = (frames: ReturnType<typeof recordsAsRuntimeFrames>): string =>
+      (frames[0] as { cacheRevision?: string }).cacheRevision ?? '';
+    const plain = { ...DEFAULT_SOLID_TUNING };
+    const sized = { ...DEFAULT_SOLID_TUNING, pressureSize: 200 };
+    const resized = { ...DEFAULT_SOLID_TUNING, pressureSize: 350 };
+    const blurred = { ...DEFAULT_SOLID_TUNING, tipBlur: 220 };
+    // Pressure size is per-stroke: a document-tuning edit to it is not a
+    // picture change — the baked frame stays valid at any pressureSize.
+    expect(revisionOf(recordsAsRuntimeFrames(document, undefined, sized)))
+      .toBe(revisionOf(recordsAsRuntimeFrames(document, undefined, plain)));
+    expect(revisionOf(recordsAsRuntimeFrames(document, undefined, resized)))
+      .toBe(revisionOf(recordsAsRuntimeFrames(document, undefined, plain)));
+    expect(revisionOf(recordsAsRuntimeFrames(document, undefined, sized)))
+      .toBe(revisionOf(recordsAsRuntimeFrames(document, undefined, undefined)));
+    // A render-side tuning key still rotates the revision.
+    expect(revisionOf(recordsAsRuntimeFrames(document, undefined, blurred)))
+      .not.toBe(revisionOf(recordsAsRuntimeFrames(document, undefined, plain)));
+    // …and pressureSize beside a render key does not add a second term.
+    expect(revisionOf(recordsAsRuntimeFrames(document, undefined, { ...blurred, pressureSize: 200 })))
+      .toBe(revisionOf(recordsAsRuntimeFrames(document, undefined, blurred)));
+  });
 });

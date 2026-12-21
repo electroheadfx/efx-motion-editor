@@ -4614,6 +4614,12 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       // quick 261213-tpo: the recorded spacing rides the same conditional
       // spread — the fallback bake replays the exact offset the user painted.
       ...(stored?.tipOffset !== undefined ? { tipOffset: stored.tipOffset } : {}),
+      // pressure-size-rerender: the recorded Pressure size rides the same
+      // conditional spread — the fallback bake replays the exact footprint the
+      // user painted.
+      ...(stored?.solidPressureSize !== undefined
+        ? { solidPressureSize: stored.solidPressureSize }
+        : {}),
       // 56-11: prefer the recorded aquarelle stroke's own points (the live
       // surface is the record source of truth). Fall back to the script's
       // points only when no aquarelle stroke was recorded for this id.

@@ -719,11 +719,15 @@ export function resolveAquarelleStrokeBandPx(
     }).envelope;
     return envelope.length > 0 ? { polygonPx: envelope, maskedEdge: true } : undefined;
   }
-  // 261210-ptw: the live Solid Bristle tuning rides the band as a parameter;
+  // 261210-ptw: the Solid Bristle tuning rides the band as a parameter;
   // this resolver IS the overlay render's leaf, so the read subscribes that
-  // leaf only. The cache stamp carries the value, so a Pressure size change
-  // re-fits every displayed band on the next render.
-  const solidPressureSize = aquarelleSolidTuning.value.pressureSize;
+  // leaf only.
+  // pressure-size-rerender (2026-12-21): the stroke's RECORDED Pressure size
+  // wins — the band previews the footprint the stroke was painted with, so a
+  // later Render-tab Pressure size change never reshapes an existing band.
+  // Only an absent field (legacy stroke) falls back to the live mirror.
+  const solidPressureSize =
+    stroke.solidPressureSize ?? aquarelleSolidTuning.value.pressureSize;
   const polygonPx = buildStrokeBandCached(
     stroke,
     entry.mutationId,
@@ -1233,6 +1237,11 @@ export function cloneAquarelleStrokeForDuplicate(
     // quick 261213-tpo: a duplicated offset stroke keeps its spacing; absent
     // stays absent (same conditional-spread law).
     ...(stroke.tipOffset !== undefined ? { tipOffset: stroke.tipOffset } : {}),
+    // pressure-size-rerender (2026-12-21): a duplicated Solid stroke keeps the
+    // Pressure size it was painted with; absent stays absent.
+    ...(stroke.solidPressureSize !== undefined
+      ? { solidPressureSize: stroke.solidPressureSize }
+      : {}),
   };
 }
 

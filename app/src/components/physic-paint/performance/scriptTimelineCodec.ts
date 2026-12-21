@@ -9,13 +9,14 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v12 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v13 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
 //     261218-vgz; the photo reliefDepth f64 in phase 67; the photo colour
 //     grade (hue, contrast, exposure f64s) in 67-UAT-2; the photo saturation
-//     f64 in 67-UAT-2) —
+//     f64 in 67-UAT-2; the per-stroke solid Pressure size in
+//     pressure-size-rerender) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -61,7 +62,11 @@
 //      (quick 261213-tpo; integer 0..TIP_OFFSET_MAX, absent means the
 //      shipped 1, and the record gate never writes 1; the value widened
 //      from u8 to u16 with the canvas-scaled row so an offset can span
-//      the sheet).
+//      the sheet), then u8 solidPressureSize presence + u16
+//      solidPressureSize value when present (pressure-size-rerender;
+//      integer 0..SOLID_PRESSURE_SIZE_MAX, the per-stroke Pressure size a
+//      Solid-family stroke was painted with — absent means a legacy stroke
+//      whose engine falls back to the live tuning mirror).
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -108,7 +113,9 @@
 //      eleventh marker (the tipOffset presence byte + its u16 value, quick
 //      261213-tpo) bumped the format to v7 and sits right after
 //      tipStrokeAnchored — same law, an 11th marker bumps the format, not
-//      claims a value.
+//      claims a value. The twelfth marker (the solidPressureSize presence
+//      byte + its u16 value, pressure-size-rerender) bumped the format to
+//      v13 and sits right after tipOffset — same law.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -129,10 +136,12 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v12 is the ONE encoded version (67-UAT-2: the photo body
-//  appends the four f64 colour-grade values — hue, contrast, exposure, then
-//  the saturation appended in v12 — after reliefDepth). The decoder reads
-//  v3..v12: v11 is the saturation-less predecessor whose only wire difference
+//  VERSION LAW: v13 is the ONE encoded version (pressure-size-rerender: the
+//  engine block appends the per-stroke `solidPressureSize` marker after
+//  tipOffset). The decoder reads v3..v13: v12 is the pressure-size-less
+//  predecessor whose only wire difference is the absent
+//  `engine.solidPressureSize` presence byte; v11 is the saturation-less
+//  predecessor whose only wire difference
 //  is the absent photo saturation f64 after exposure — a v11 photo decodes as
 //  saturation 0; v10 is the grade-less
 //  predecessor whose only wire difference is the absent photo grade f64s
@@ -151,7 +160,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v11 is not a migration — the next save re-encodes as v12.
+//  v3..v12 is not a migration — the next save re-encodes as v13.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -173,16 +182,19 @@ import type {
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
 // quick 261213-tpo (UAT follow-up): the ONE recorded tip-offset domain (u16).
-import { TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
+// pressure-size-rerender: the ONE recorded per-stroke Pressure size domain.
+import { SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
 
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (67-UAT-2: v12). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 12;
+/** The binary version this module always encodes (pressure-size-rerender: v13). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 13;
 
 /**
- * Versions this decoder reads. v11 differs from v12 by the absent photo
+ * Versions this decoder reads. v12 differs from v13 by the absent per-stroke
+ * solid Pressure size marker (a v12 stroke has no `solidPressureSize` and
+ * stays absent), v11 differs from v12 by the absent photo
  * saturation f64 (a v11 photo decodes as saturation 0), v10 differs from v11
  * by the absent photo colour-grade f64s (a v10 photo decodes as hue 0 /
  * saturation 0 / contrast 0 / exposure 0),
@@ -193,9 +205,9 @@ export const SCRIPT_TIMELINE_BINARY_VERSION = 12;
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v12, upgrading the body on the next save.
+ * encoder still writes v13, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -979,6 +991,30 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u16(tipOffset);
   }
 
+  // pressure-size-rerender (2026-12-21): the twelfth marker — u8 presence,
+  // then a u16 value when present. The record gate writes the field for the
+  // Solid family only (0 and the shipped 50 included); the codec validates the
+  // whole 0..SOLID_PRESSURE_SIZE_MAX integer domain and refuses a
+  // non-integer or out-of-range value before any byte.
+  const solidPressureSize = engine.solidPressureSize;
+  if (solidPressureSize === undefined) {
+    writer.u8(0);
+  } else {
+    if (
+      typeof solidPressureSize !== 'number' ||
+      !Number.isInteger(solidPressureSize) ||
+      solidPressureSize < 0 ||
+      solidPressureSize > SOLID_PRESSURE_SIZE_MAX
+    ) {
+      fail(
+        'invalid-value',
+        `engine.solidPressureSize must be an integer in 0..${SOLID_PRESSURE_SIZE_MAX}`,
+      );
+    }
+    writer.u8(1);
+    writer.u16(solidPressureSize);
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1403,6 +1439,26 @@ function decodeStroke(reader: BinaryReader, version: number): {
     }
   }
 
+  // pressure-size-rerender (2026-12-21): the per-stroke Pressure size marker.
+  // v12 bodies predate the field — no presence byte; absence stays absent so
+  // a plain stroke never gains a `solidPressureSize: undefined` residue. The
+  // u16 wire widens past SOLID_PRESSURE_SIZE_MAX, so the decoder fails closed
+  // on an out-of-domain reading, exactly like the encoder's domain check.
+  let solidPressureSize: number | undefined;
+  if (version >= 13) {
+    const hasSolidPressureSize = reader.presence('engine.solidPressureSize');
+    if (hasSolidPressureSize) {
+      solidPressureSize = reader.u16();
+      if (solidPressureSize > SOLID_PRESSURE_SIZE_MAX) {
+        fail(
+          'invalid-value',
+          `engine.solidPressureSize must be an integer in 0..${SOLID_PRESSURE_SIZE_MAX}`,
+          reader.offset,
+        );
+      }
+    }
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1434,6 +1490,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(hidden ? { hidden: true as const } : {}),
     ...(tipStrokeAnchored ? { tipStrokeAnchored: true as const } : {}),
     ...(tipOffset !== undefined ? { tipOffset } : {}),
+    ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
   };
 
   return {

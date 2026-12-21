@@ -185,6 +185,17 @@ export interface Brush extends Omit<BrushPreset, 'tip'> {
    * so it is NOT part of `brushTipCacheKey`: the tip bytes never change.
    */
   tipOffset?: number;
+  /**
+   * pressure-size-rerender (2026-12-21): the Solid-family response's recorded
+   * Pressure size — extra footprint DIAMETER in px at full pen pressure, the
+   * value this stroke was painted with. Read by `Engine.brushRadius` FIRST
+   * (`solidPressureSize ?? solidTuning.pressureSize`), so an already-painted
+   * stroke keeps its own footprint when the Render-tab row moves afterwards;
+   * ABSENT means a legacy stroke and falls back to the document tuning bag.
+   * Attached only for the Solid response ids ('bristle-solid',
+   * 'bristle-solid-paint') by `buildBrushForStroke`.
+   */
+  solidPressureSize?: number;
 }
 
 /**

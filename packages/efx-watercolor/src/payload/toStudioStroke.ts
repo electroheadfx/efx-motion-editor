@@ -117,6 +117,14 @@ export interface AquarelleStrokePayload {
    * bristle responses and only when not 1; brushBridge owns the normalisation.
    */
   tipOffset?: number
+  /**
+   * pressure-size-rerender (2026-12-21): the per-stroke Pressure size — extra
+   * footprint DIAMETER in px at full pen pressure, recorded when the stroke
+   * was painted. Rendering INPUT only, written for the Solid family responses
+   * and NEVER on a lift; ABSENT means a legacy stroke (the engine falls back
+   * to the document tuning bag). Integer 0..500 (SOLID_PRESSURE_SIZE_MAX).
+   */
+  solidPressureSize?: number
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -223,6 +231,13 @@ export interface AquarelleStroke {
    * response — written only when not 1, never as an undefined residue.
    */
   tipOffset?: number
+  /**
+   * pressure-size-rerender (2026-12-21): the per-stroke Pressure size (px at
+   * full pen pressure). Only meaningful on the Solid family responses —
+   * written only when recorded, never as an undefined residue, never on a
+   * lift.
+   */
+  solidPressureSize?: number
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -334,6 +349,13 @@ export function toStudioStroke(
       // limits it to surface bristle responses, value !== 1), never as an
       // undefined residue, and never on a lift (the eraser has no tip).
       ...(s.tipOffset !== undefined && s.tool !== 'lift' ? { tipOffset: s.tipOffset } : {}),
+      // pressure-size-rerender (2026-12-21): the per-stroke Pressure size
+      // follows the same conditional law — written only when the stroke
+      // carries one (the record gate limits it to the Solid family), never as
+      // an undefined residue, and never on a lift.
+      ...(s.solidPressureSize !== undefined && s.tool !== 'lift'
+        ? { solidPressureSize: s.solidPressureSize }
+        : {}),
       // quick 261130-rvr: the visibility marker follows the same law — LAST,
       // ONLY as `true`, so a visible stroke keeps the exact pre-change key
       // set and every earlier key position stays put.

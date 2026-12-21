@@ -26,7 +26,13 @@ export type { Brush, BrushPreset, BrushGroupSection, Rotation } from './brushes'
 // ONE band table — the app's Medium panel imports these from the package root.
 // 261209-ndg: the ONE Solid Bristle dynamic-size law — shared by the
 // engine's brushRadius and the app's cursor footprint.
-export { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS, solidPressureRadius } from './bristles'
+export {
+  DEFAULT_SOLID_TUNING,
+  SOLID_TUNING_BANDS,
+  solidPressureRadius,
+  SOLID_PRESSURE_SIZE,
+  SOLID_PRESSURE_SIZE_MAX,
+} from './bristles'
 // 2026-12-08: the sampler rows' internal ceilings — each panel slider rides
 // 0..its *MAX linearly (SOLID_TUNING_BANDS carries the full row bands).
 export {
@@ -58,8 +64,10 @@ export { MEDIUMS, MEDIUM_IDS, DEFAULT_MEDIUM_ID, mediumById } from './mediums'
 export type { MediumId, MediumParamKey, MediumRecord } from './mediums'
 export {
   buildBrushForStroke,
+  isSolidResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
+  normalizeSolidPressureSize,
   normalizeTipOffset,
   strokeTipData,
   TIP_OFFSET_MAX,

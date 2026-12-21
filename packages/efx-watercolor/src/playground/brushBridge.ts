@@ -41,6 +41,7 @@ import {
   type Brush,
   type BrushPreset,
 } from './brushes'
+import { SOLID_PRESSURE_SIZE_MAX, SOLID_RESPONSE_IDS } from './bristles'
 import { baseIdForCloneId } from '../brushes/cloneIds'
 import { resolveMask } from '../brushes/maskRegistry'
 
@@ -104,6 +105,13 @@ export interface BrushStrokeOptions {
    * 0..TIP_OFFSET_MAX; anything else normalises to 1.
    */
   tipOffset?: number
+  /**
+   * pressure-size-rerender (2026-12-21): the per-stroke Pressure size — extra
+   * footprint DIAMETER in px at full pen pressure, recorded when the stroke
+   * was painted. Honoured ONLY for the Solid response ids ('bristle-solid',
+   * 'bristle-solid-paint'); absent = the legacy document-tuning fallback.
+   */
+  solidPressureSize?: number
 }
 
 /**
@@ -120,6 +128,19 @@ export function normalizeTipOffset(v: number | null | undefined): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 1
   const n = Math.trunc(v)
   return n < 0 || n > TIP_OFFSET_MAX ? 1 : n
+}
+
+/**
+ * pressure-size-rerender (2026-12-21): sanitise a recorded Pressure size —
+ * integer 0..SOLID_PRESSURE_SIZE_MAX (truncated); non-finite means ABSENT
+ * (the legacy document-tuning fallback), never 0.
+ */
+export function normalizeSolidPressureSize(
+  v: number | null | undefined,
+): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  const n = Math.trunc(v)
+  return n < 0 ? 0 : n > SOLID_PRESSURE_SIZE_MAX ? SOLID_PRESSURE_SIZE_MAX : n
 }
 
 function mult(v: number | undefined, fallback = 1): number {
@@ -161,6 +182,7 @@ function resolveStrokeBrush(
   textureRotation: number | null = null,
   tipStrokeAnchored = false,
   tipOffset = 1,
+  solidPressureSize: number | undefined = undefined,
 ): Brush {
   const base = presetFor(brushId)
   const resolved = resolveTextureMask(textureId)
@@ -185,6 +207,13 @@ function resolveStrokeBrush(
     // every shader input keep the exact pre-change shape, and the engine
     // never compiles the offset permutation at 1.
     ...(tipOffset !== 1 ? { tipOffset } : {}),
+    // pressure-size-rerender (2026-12-21): the per-stroke Pressure size rides
+    // ONLY the Solid family responses (the only ids Engine.brushRadius feeds
+    // to solidPressureRadius); absent keeps the pre-change brush shape and
+    // the engine's document-tuning fallback.
+    ...(solidPressureSize !== undefined && SOLID_RESPONSE_IDS.has(base.id)
+      ? { solidPressureSize }
+      : {}),
   }
 }
 
@@ -217,6 +246,17 @@ export function isSurfaceBristleResponseId(brushId: string): boolean {
 }
 
 /**
+ * pressure-size-rerender (2026-12-21): does this response id paint through the
+ * Solid family (whose footprint carries the recorded per-stroke Pressure
+ * size)? Derived from the SAME response resolution the brush takes, so the
+ * record gate and the record cannot disagree. The app records the Pressure
+ * size ONLY for these responses.
+ */
+export function isSolidResponseId(brushId: string): boolean {
+  return SOLID_RESPONSE_IDS.has(presetFor(brushId).id)
+}
+
+/**
  * Build the vendor Brush for a recorded stroke. `brushId` is the
  * RESPONSE id; `textureId` only replaces the tip; `overrides` are the
  * D-08 multipliers from the same snapshot. Same call on the live path
@@ -230,6 +270,7 @@ export function buildBrushForStroke(brushId: string, options?: BrushStrokeOption
     options?.textureRotation ?? null,
     options?.tipStrokeAnchored === true,
     normalizeTipOffset(options?.tipOffset),
+    normalizeSolidPressureSize(options?.solidPressureSize),
   )
   const overrides = options?.overrides
   if (!overrides) return base

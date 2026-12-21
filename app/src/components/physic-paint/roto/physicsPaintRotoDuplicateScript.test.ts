@@ -265,6 +265,7 @@ function aquarelleEvent(
     anchors?: readonly AquarelleAnchor[];
     textureId?: string;
     tipOffset?: number;
+    solidPressureSize?: number;
     smoothRelief?: true;
   } = {},
 ): StudioStroke<AquarelleStrokePayload> {
@@ -302,6 +303,10 @@ function aquarelleEvent(
       ...(overrides.smoothRelief === undefined ? {} : { smoothRelief: overrides.smoothRelief }),
       // quick 261213-tpo: the tip offset, conditional like the rest.
       ...(overrides.tipOffset === undefined ? {} : { tipOffset: overrides.tipOffset }),
+      // pressure-size-rerender: the per-stroke Solid pressure size, conditional like the rest.
+      ...(overrides.solidPressureSize === undefined
+        ? {}
+        : { solidPressureSize: overrides.solidPressureSize }),
     },
   };
 }
@@ -359,6 +364,21 @@ describe('aquarelleStrokeFromScriptEvent', () => {
 
     const absent = aquarelleStrokeFromScriptEvent(aquarelleEvent(44), 9);
     expect('tipOffset' in absent).toBe(false);
+  });
+
+  it('copies a present solidPressureSize and keeps an absent one absent (pressure-size-rerender)', () => {
+    // The whole 0..500 domain copies verbatim; 0 is a recorded value and must
+    // never be falsy-dropped.
+    for (const solidPressureSize of [0, 50, 200, 500]) {
+      const projected = aquarelleStrokeFromScriptEvent(
+        aquarelleEvent(45, { solidPressureSize }),
+        9,
+      );
+      expect(projected.solidPressureSize, `size ${solidPressureSize}`).toBe(solidPressureSize);
+    }
+
+    const absent = aquarelleStrokeFromScriptEvent(aquarelleEvent(46), 9);
+    expect('solidPressureSize' in absent).toBe(false);
   });
 });
 

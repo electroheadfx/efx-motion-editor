@@ -811,6 +811,74 @@ describe('tipOffset on the script engine slot (quick 261213-tpo)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// pressure-size-rerender: the per-stroke Solid pressure size on the script
+// engine slot. Integer 0..SOLID_PRESSURE_SIZE_MAX (the AQTL v13 recorded
+// domain) — the package codec's rule duplicated deliberately, because a
+// saved Roto script can reach this guard without ever calling the codec.
+// ---------------------------------------------------------------------------
+
+describe('solidPressureSize on the script engine slot (pressure-size-rerender)', () => {
+  function sizedEvent(solidPressureSize: unknown): any {
+    const event = aquarelleStrokeEvent();
+    event.engine = { ...event.engine, solidPressureSize };
+    return event;
+  }
+
+  it('accepts 0/50/200/500 and round-trips them', async () => {
+    const schema = await loadSchema();
+    for (const size of [0, 50, 200, 500]) {
+      const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+        events: [sizedEvent(size)],
+      }));
+      const parsed = schema.parseRotoScript!(value);
+      expect(parsed.ok, `size ${size}`).toBe(true);
+      if (!parsed.ok) continue;
+      const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+      expect(runtime.aquarelleEvents![0].engine.solidPressureSize).toBe(size);
+    }
+  });
+
+  it('absence still parses and stays absent', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect('solidPressureSize' in runtime.aquarelleEvents![0].engine).toBe(false);
+  });
+
+  it('refuses 1.5/-1/501/\'2\' as malformed-engine-payload', async () => {
+    const schema = await loadSchema();
+    // The serializer shares the guard, so malformed data can only reach the
+    // parse leg from disk: serialize a valid stroke, then tamper.
+    for (const bad of [1.5, -1, 501, '2', null]) {
+      const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+        events: [sizedEvent(200)],
+      }));
+      const tampered = structuredClone(value);
+      tampered.strokes[0].engine.solidPressureSize = bad;
+      const parsed = schema.parseRotoScript!(tampered);
+      expect(parsed.ok, `size ${String(bad)}`).toBe(false);
+      if (!parsed.ok) expect(parsed.refusal.code).toBe('malformed-engine-payload');
+    }
+  });
+
+  it('names engine.solidPressureSize in the capture-refusal diagnostic', async () => {
+    const schema = await loadSchema();
+    const refused = schema.describePersistedRotoScriptRefusal!;
+    const good = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const bad = structuredClone(good);
+    bad.strokes[0].engine.solidPressureSize = 501;
+    expect(refused(bad)).toBe('stroke 0: engine.solidPressureSize');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 63-08 / TIP-14: the inline script carrier. A script cannot point into
 // another project's package, so each custom tip travels with its mask inline
 // as a WebP data URL (D-14) — never an `asset` ref.

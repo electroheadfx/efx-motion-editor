@@ -1,5 +1,5 @@
-import type { PaintDocumentLight } from '../../../efx-paint/document/efxPaintDocument';
-import { lightSignature } from './physicsPaintStudioSettings';
+import type { PaintDocumentLight, PaintDocumentSolidTuning } from '../../../efx-paint/document/efxPaintDocument';
+import { lightSignature, solidTuningRenderSignature } from './physicsPaintStudioSettings';
 
 /**
  * 64-19 (CR-01 / MED-17): one bounded re-bake per light change, through the
@@ -37,6 +37,21 @@ export function lightChangeNeedsRelight(
   nextLight: PaintDocumentLight | undefined,
 ): boolean {
   return previousSignature !== lightSignature(nextLight);
+}
+
+/**
+ * pressure-size-rerender (2026-12-21): `lightChangeNeedsRelight`'s twin for
+ * the per-document Solid tuning bag. Both sides compare the RENDER signature
+ * (`solidTuningRenderSignature`, the tuning signature minus `pressureSize`),
+ * so a pressureSize-only edit — a per-stroke recorded brush setting that only
+ * fills FUTURE strokes — never requests a committed-frame re-bake. Every
+ * render-side tuning key still does.
+ */
+export function tuningChangeNeedsRelight(
+  previousSignature: string,
+  nextTuning: PaintDocumentSolidTuning | undefined,
+): boolean {
+  return previousSignature !== solidTuningRenderSignature(nextTuning);
 }
 
 /**

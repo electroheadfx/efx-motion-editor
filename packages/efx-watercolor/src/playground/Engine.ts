@@ -2748,13 +2748,21 @@ export class WatercolorEngine {
    * the light: every provided key is finite-guarded and clamped to
    * SOLID_TUNING_BANDS, a field the caller omits is left alone, an unchanged
    * proposal writes nothing, and redraw() (dirtyAll + schedule) fires only
-   * when a value actually changed — the per-frame caller proposing the same
-   * bag is free (T-261207-hnq-02). Params, the pigment and the thickness
+   * when a RENDER key actually changed — the per-frame caller proposing the
+   * same bag is free (T-261207-hnq-02). Params, the pigment and the thickness
    * field are never touched, and the shared defaults are never mutated.
+   *
+   * pressure-size-rerender (2026-12-21): `pressureSize` is a per-stroke
+   * recorded brush setting (Brush.solidPressureSize) — it only feeds FUTURE
+   * strokes, so a pressureSize-only change stores the clamped value WITHOUT
+   * a redraw. The painted canvas is never re-rendered for it; only strokes
+   * painted after the change read the new document value (the legacy fallback
+   * for a stroke that recorded no per-stroke value).
    */
   setSolidTuning(next: Partial<SolidTuning>) {
     // Compare-then-write with a LAZY copy: the no-op path allocates nothing.
     let resolved: SolidTuning | null = null;
+    let renderChanged = false;
     for (const key of Object.keys(SOLID_TUNING_BANDS) as (keyof SolidTuning)[]) {
       const proposal = next[key];
       if (proposal === undefined || !Number.isFinite(proposal)) continue;
@@ -2763,10 +2771,11 @@ export class WatercolorEngine {
       if (clamped === this.solidTuning[key]) continue;
       if (resolved === null) resolved = { ...this.solidTuning };
       resolved[key] = clamped;
+      if (key !== 'pressureSize') renderChanged = true;
     }
     if (resolved === null) return;
     this.solidTuning = resolved;
-    this.redraw();
+    if (renderChanged) this.redraw();
   }
 
   /**
@@ -3865,6 +3874,10 @@ export class WatercolorEngine {
     // exponent owns the taper) and 0 for a pressure-less pointer, so a mouse
     // paints exactly the base. The px scale is the host-fed working height —
     // the same H the px size controls use (fallback: the document height).
+    // pressure-size-rerender (2026-12-21): the amount is the STROKE's recorded
+    // per-stroke value first (`Brush.solidPressureSize`), so an already-painted
+    // stroke keeps its footprint when the Render-tab row moves afterwards; an
+    // absent field is a legacy stroke and falls back to the document bag.
     return (
       (b.size[0] + (b.size[1] - b.size[0]) * t) *
       clamp(1 - speed * b.speedThin, 0.4, 1) *
@@ -3872,7 +3885,7 @@ export class WatercolorEngine {
       0.8
     ) + solidPressureRadius(
       b.id,
-      this.solidTuning.pressureSize,
+      b.solidPressureSize ?? this.solidTuning.pressureSize,
       this.stroke?.sizePr ?? 0,
       this.workingHeight > 0 ? this.workingHeight : this.dh,
     );

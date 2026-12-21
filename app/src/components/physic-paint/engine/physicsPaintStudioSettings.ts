@@ -174,3 +174,24 @@ export function solidTuningSignature(tuning: PaintDocumentSolidTuning | undefine
   return keys.map((key) => `${key}:${tuning[key]}`).join('|');
 }
 
+/**
+ * pressure-size-rerender (2026-12-21): the RENDER-side tuning term for the
+ * bake-cache revision and the committed-frame relight gate —
+ * `solidTuningSignature` minus `pressureSize`. The Render-tab Pressure size is
+ * a per-stroke recorded brush setting (Brush.solidPressureSize): it only fills
+ * FUTURE strokes, so a pressureSize-only edit renders the SAME picture and
+ * must neither rotate the frame cache nor request a relight. Canonical like
+ * its full twin: absent and explicit defaults yield `default`, fixed
+ * `DEFAULT_SOLID_TUNING` key order (minus the excluded key).
+ */
+export function solidTuningRenderSignature(
+  tuning: PaintDocumentSolidTuning | undefined,
+): string {
+  if (!tuning) return 'default';
+  const keys = (Object.keys(DEFAULT_SOLID_TUNING) as ReadonlyArray<keyof SolidTuning>).filter(
+    (key) => key !== 'pressureSize',
+  );
+  if (keys.every((key) => tuning[key] === DEFAULT_SOLID_TUNING[key])) return 'default';
+  return keys.map((key) => `${key}:${tuning[key]}`).join('|');
+}
+

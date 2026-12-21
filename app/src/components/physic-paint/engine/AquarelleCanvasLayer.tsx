@@ -442,6 +442,12 @@ function applyLiveConfig(
     // store. The bridge normaliser keeps the shipped 1 absent (no offset
     // permutation compiled), so a default session stays byte-identical.
     tipOffset: aquarelleTipOffset.value,
+    // pressure-size-rerender (2026-12-21): the live brush binds the SAME
+    // per-stroke Pressure size the record will store (the bridge attaches it
+    // to the Solid family only). It is a brush setting for FUTURE strokes: the
+    // engine reads a stroke's recorded value first, so already-painted strokes
+    // keep their footprint and never need a re-bake.
+    solidPressureSize: aquarelleSolidTuning.value.pressureSize,
   }));
   // quick-261115-oh9: a pen's ERASER END lifts while the Brush tool — and its
   // textured brush — is bound. Bind the response's own untextured tip too, so
@@ -750,6 +756,12 @@ export function AquarelleCanvasLayer(props: {
       ...(snap.tipOffset !== undefined && snap.tool !== 'lift'
         ? { tipOffset: snap.tipOffset }
         : {}),
+      // pressure-size-rerender (2026-12-21): the vector-commit record carries
+      // the recorded Pressure size under the same gate (the snapshot already
+      // gated it on the Solid family + not lift).
+      ...(snap.solidPressureSize !== undefined && snap.tool !== 'lift'
+        ? { solidPressureSize: snap.solidPressureSize }
+        : {}),
       toolOverrides: { ...snap.toolOverrides },
       tool: toolForSelection(),
       diffusionFrames: aquarelleVisibleSettleTicks(snap.params['dry'] ?? 50),
@@ -872,6 +884,14 @@ export function AquarelleCanvasLayer(props: {
               // field can never outlive its law.
               ...(recordedTool !== 'lift' && snap.tipOffset !== undefined
                 ? { tipOffset: snap.tipOffset }
+                : {}),
+              // pressure-size-rerender (2026-12-21): the recorded Pressure
+              // size, under the same lift-gated conditional spread. The
+              // snapshot already gated it on the Solid family, so the field
+              // can never outlive its law — the stroke keeps the footprint it
+              // was painted with.
+              ...(recordedTool !== 'lift' && snap.solidPressureSize !== undefined
+                ? { solidPressureSize: snap.solidPressureSize }
                 : {}),
               toolOverrides: { ...snap.toolOverrides },
               // Visible settle window (D-19, cap 600) — the SAME cap the live
