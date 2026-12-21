@@ -44,8 +44,8 @@ document value (`??` law). `Engine.brushRadius` read unchanged:
 `solidPressureRadius(b.id, b.solidPressureSize ?? this.solidTuning.pressureSize,
 this.stroke?.sizePr ?? 0, workingHeight)`.
 
-**Quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21, UAT
-pending): the dual-band top-bar Brush size control.** On the eight Medium
+**Quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21; UAT
+APPROVED 2026-12-21): the dual-band top-bar Brush size control.** On the eight Medium
 surface responses (`SURFACE_BRISTLE_RESPONSE_IDS` — bristle-round/Gouache,
 bristle-acrylic, bristle-impasto-soft, bristle-impasto-hard, bristle-chalk,
 bristle-fiber-soft, bristle-solid, bristle-solid-paint; exported at the

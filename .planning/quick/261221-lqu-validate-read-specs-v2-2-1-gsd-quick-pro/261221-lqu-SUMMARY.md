@@ -313,3 +313,19 @@ None — no external service configuration required.
 - Task commits are ancestors of HEAD: `8ee78a570`, `45fb1563e`, `089a01e09`
 - Created files exist: `app/src/components/shared/sliderStepperBands.ts`, `app/src/components/shared/sliderStepperBands.test.ts`
 - Measured: `commits: 3` from ledger `7c91eb350dbe9a4191c6ce66d87103612f91870e` to `089a01e09a68c794558b800f5a439fcfaae48085`
+
+---
+
+## UAT approval (2026-12-21)
+
+**Artist UAT: APPROVED (2026-12-21)** — live Studio verification approved the
+direct-drag dual-band Brush size control (commit `4ad6562a1`, artist ruling
+2026-12-21): the top-bar Brush size control blends Brush size (blue thumb) and
+Pressure size (yellow thumb) on one 1012 px track with two readouts (`Brush
+size` + `Pressure size`); each thumb and readout edits its own store (Brush
+size → canonical size writer; Pressure size → `SolidTuning.pressureSize` via
+the tuning writer pair); clicking a thumb or readout activates the band for
+the ± steppers; the Render tab's Pressure size row moved into this control;
+the eight Medium surface responses show the dual control (Pen 1B and Watercolor
+keep the plain control); the studioBar SliderStepper restyle (dark rounded
+track, muted fill, blue/yellow thumbs) is approved.
