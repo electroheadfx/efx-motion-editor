@@ -871,6 +871,16 @@ export class WatercolorEngine {
   private wet!: DoubleTarget;
   private relief!: Target;                     // Phase 64: paint thickness, one channel, engine-only
   /**
+   * 261221-om0 UAT: the pre-stroke thickness snapshot — this.relief blitted at
+   * a Surface response's stroke start (beginBristles). The surface gather's
+   * deposit-side tooth gate reads it as the accumulated film: bare paper keeps
+   * the full tooth, covered paint buries it, so repeated strokes deposit a
+   * paper-independent thickness (the artist's "the paper grain should fade
+   * off"). Transient state — in docTargets() for the wipe/disposal reach,
+   * never in the undo history (re-taken at every stroke start).
+   */
+  private reliefSnap!: Target;
+  /**
    * Phase 67 UAT (normal-detail mix): the decal normal-detail target — RG16F
    * on the document grid (LINEAR), RG = the document-frame decal normal xy
    * already weighted by mask · opacity · depth. Lazily created on the first
@@ -1262,6 +1272,8 @@ export class WatercolorEngine {
     // Phase 64: the thickness field — one channel on the document grid, the same
     // shape `wet` uses. Not a ping-pong pair: nothing advects it.
     this.relief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
+    // 261221-om0 UAT: the same format as `relief` — blit requires it.
+    this.reliefSnap = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
     // SPIKE 001: the coverage channel — one channel on the document grid. A
     // ping-pong pair because 64-14 advects it and its undo needs both halves.
     this.cover = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
@@ -1354,7 +1366,7 @@ export class WatercolorEngine {
     return [this.velocity.read, this.velocity.write, this.pressure.read, this.pressure.write, this.divergence, this.curl,
       this.ink.read, this.ink.write, this.fixed, this.wet.read, this.wet.write, this.paper, this.wetMask,
       ...this.layerTargets(),
-      this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief,
+      this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief, this.reliefSnap,
       this.lastTouch.read, this.lastTouch.write,
       this.marker.read, this.marker.write,
       this.cover.read, this.cover.write];
@@ -5158,6 +5170,14 @@ export class WatercolorEngine {
     // surface flag is set here — the per-texel marker written by every
     // bristle deposit (and re-derived on restore) picks the program.
     this.bristleContent = true;
+    // 261221-om0 UAT: snapshot the sheet thickness BEFORE this stroke's first
+    // dab — the surface gather's deposit-side tooth gate reads the pre-stroke
+    // film (bare paper keeps the tooth; accumulated film buries it so repeated
+    // strokes deposit a paper-independent thickness). Surface responses only:
+    // every other gather arm never declares uReliefSnap (byte-identical).
+    if (isSurfaceBristleResponse(this.brush)) {
+      g.blit(this.relief.views[0]!, 0, 0, this.reliefSnap.views[0]!, 0, 0, this.dw, this.dh);
+    }
     // §4.1 half-width in document texels (the radius is in doc heights), floor 1.
     const halfWidthPx = Math.max(1, radiusValue * this.dh);
     const count = bristleCount(halfWidthPx);
@@ -5751,6 +5771,11 @@ export class WatercolorEngine {
     // unconditionally like every other gather uniform — the neutral/extended
     // programs do not declare them (missing locations are null).
     gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));
+    // 261221-om0 UAT: the pre-stroke thickness snapshot (the deposit-tooth
+    // burial operand) on the free unit 13. Surface-only, like uPaper: the
+    // neutral/extended programs do not declare it (missing locations are
+    // null). Unit 12 stays the base-pickup attachment below.
+    gl.uniform1i(p.u.uReliefSnap!, g.bindTex(13, this.reliefSnap.tex[0]!));
     // 261217-h8y: the committed base's coefficient attachment B on the free
     // unit 12 (base gathers only — the base wetAt reads its .a as the always-
     // wet cover weight and the union gates read it too). Absent from every
@@ -5758,6 +5783,10 @@ export class WatercolorEngine {
     if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));
     gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
     gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
+    // 261221-om0 UAT: the same per-response film reference the display's
+    // tooth gate reads (setBrush -> filmReferenceFor) — the surface gather's
+    // deposit burial follows the identical normalized-film law.
+    gl.uniform1f(p.u.uToothFilmRef!, this.toothFilmRef);
     // Solid Bristle corrective (261206-gjh): the study stamp's contact
     // threshold. Every bundled and imported mask is a full 512² square, so the
     // sampler reads the whole U/V square; no geometry uniform is needed. The

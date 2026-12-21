@@ -30,10 +30,12 @@ amplitude, read back from the marker and applied once per texel) and the three
 live rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
 `isSurfaceBristleResponse` (brushes.ts), reading `SURFACE_BRISTLE_RESPONSE_IDS`
 (bristles.ts — `BRISTLE_RESPONSE_IDS` adds `'pen'` on top of the 8-id set);
-the Engine consults it at exactly EIGHT sites (motionLayerActive,
+the Engine consults it at exactly NINE sites (motionLayerActive,
 mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
 drawDisplay solidPick, drawDisplay uSolidLive + uSolidLiveGain, the trace
-look-ahead hold gate, the tip-offset dab schedule `tipOffsetDabAllowed`) and
+look-ahead hold gate, the tip-offset dab schedule `tipOffsetDabAllowed`, and —
+261221-om0 UAT — the stroke-start thickness snapshot `relief` → `reliefSnap`
+in `beginBristles`, the surface gather's deposit-side tooth burial) and
 keeps the family predicate `isBristleResponse` at three sites (edge-layer gate
 + the two carrier gates) — both counts are pinned in tests. NEVER fork the
 gather law per brush; per-brush identity comes from BRUSH_PRESETS (physics,

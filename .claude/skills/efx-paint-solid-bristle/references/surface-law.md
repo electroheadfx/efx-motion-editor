@@ -12,10 +12,26 @@ term: the engine thickness mapped at `SOLID_FILM_SCALE`, the thickness-gated
 paper tooth from `paper.g` (`toothVisibility(thickness)` — the normalized medium
 film since quick 261221-om0: full on thin paint, buried at film ≥
 `TOOTH_BURIAL_FRACTION` 0.5, legacy raw `TOOTH_BURIAL_THICKNESS` 0.008 only for
-responses without a `MEDIUM_FILM_REFERENCE` entry; no deposit gate, no
-body-grain floor since 261220-gs6), the hybrid preset amplitudes (relief, shade
-lift, cavity,
+responses without a `MEDIUM_FILM_REFERENCE` entry; no tooth ADD term in any
+deposit and no body-grain floor since 261220-gs6), the hybrid preset amplitudes
+(relief, shade lift, cavity,
 gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth.
+
+**Deposit-side burial — the surface gather (261221-om0 UAT, 2026-12-21).**
+"The artist: several strokes on the same spot must bury the paper grain; the
+relief on paint with the paper must not exceed the paper bump." The surface
+gather's coverage threshold reads the real paper height (`SOLID_HEIGHT`:
+`solidTooth` from `uPaper.g` feeds `threshold = uGrain·(1 − height) − 0.25 +
+featherShift`), so strokes used to deposit thickness modulated by the paper
+layout. Now `solidBuried = 1.0 − toothVisibility(texture(uReliefSnap, uv).x)`
+and `height = mix(mix(solidTooth, 0.5, solidBuried), 0.5, rimClean)` — the
+pre-stroke thickness snapshot (`reliefSnap`, blitted from `relief` in
+`beginBristles` for a surface response — the ninth `isSurfaceBristleResponse`
+site; gather sampler unit 13 `uReliefSnap`, plus `uToothFilmRef` bound in
+`bindGather`) buries the paper threshold toward the neutral 0.5 as film
+accumulates. First stroke on bare paper → `toothVisibility(0) = 1` → burial 0
+→ byte-identical. Non-surface gathers and Pen 1B are byte-identical (the
+snippet exists only in `SOLID_GATHER_UNIFORMS`).
 
 **Emboss is a PER-STROKE amplitude (quick 261220-ibm).** The RG16F marker is
 the ONE amplitude store: R = the union law weight, G = the gain-weighted

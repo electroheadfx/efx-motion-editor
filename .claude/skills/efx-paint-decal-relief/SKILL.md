@@ -1,6 +1,6 @@
 ---
 name: efx-paint-decal-relief
-description: EFX paint decal relief (Phase 67 / 67-UAT-2) — the photo placement's Relief depth (reliefDepth on the track + the placement event, Height-map relief deposit into the engine's R16F thickness field), the decal normal-detail target (RG16F, depositDecalNormal, reorientDecalNormalRaster, decalNormalFS, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN / nShade), the occlusion AO map (resolveDecalAoUrl, createDecalOcclusionImageLoader, DECAL_STAMP_AO), the linear-light decal stamp fold (captureReliefShadeFrame / exportCanvas('reliefShade') mode 5, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_SATURATION, presence mask, crest glint), the shared thickness-gated display tooth law (TOOTH_GATE_GLSL: toothGate, toothVisibility, TOOTH_BURIAL_FRACTION 0.5, MEDIUM_FILM_REFERENCE per-response film table, filmReferenceFor, uToothFilmRef, the legacy raw TOOTH_BURIAL_THICKNESS 0.008 fallback; interpolated only in displaySource via toothHelpers / reliefTooth), the colour-channel tooth gate (paperColourVis: uTexture lit-relief / mottle / fleck scaled by toothVisibility, paperColour delegates at 1.0), the probe scene tooth-burial, relief erosion (64 / 67-02: Cmd+drag reliefDig, negative-uAmount dig, erode only, no paint), the ghost decal-relief preview (drawDecalReliefGhostPreview, getDecalReliefPreviewCanvas, decalReliefShadeRaster, decalReliefPreviewVersion), and the 16-texture-unit display budget (decalNormalDetail drops uDecalNormal on the live surface+layer display; no variant may exceed MAX_TEXTURE_IMAGE_UNITS). Keywords: decal relief, Relief depth, reliefDepth, Height map, Normal map, AO, occlusion, micro-shadows, relief shade, reliefShade, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_AO, DECAL_STAMP_SATURATION, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, depositDecalRelief, depositDecalNormal, decalReliefFS, decalNormalFS, captureReliefShadeFrame, tooth gate, toothGate, toothVisibility, TOOTH_BURIAL_THICKNESS, TOOTH_BURIAL_FRACTION, MEDIUM_FILM_REFERENCE, filmReferenceFor, uToothFilmRef, paperColourVis, normalized film, tooth-burial, reliefTooth, paper grain, relief erode, relief dig, reliefDig, Cmd+drag, ghost relief preview, texture unit budget, MAX_TEXTURE_IMAGE_UNITS, sampler budget, 67-UAT-2. Load before touching decal relief depth, the bake decal relief deposit, decal normal/AO maps, the relief-shade fold, the ghost relief preview, relief erosion, the tooth gate, or any display shader sampler list.
+description: EFX paint decal relief (Phase 67 / 67-UAT-2) — the photo placement's Relief depth (reliefDepth on the track + the placement event, Height-map relief deposit into the engine's R16F thickness field), the decal normal-detail target (RG16F, depositDecalNormal, reorientDecalNormalRaster, decalNormalFS, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN / nShade), the occlusion AO map (resolveDecalAoUrl, createDecalOcclusionImageLoader, DECAL_STAMP_AO), the linear-light decal stamp fold (captureReliefShadeFrame / exportCanvas('reliefShade') mode 5, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_SATURATION, presence mask, crest glint), the shared thickness-gated tooth law (TOOTH_GATE_GLSL: toothGate, toothVisibility, TOOTH_BURIAL_FRACTION 0.5, MEDIUM_FILM_REFERENCE per-response film table, filmReferenceFor, uToothFilmRef, the legacy raw TOOTH_BURIAL_THICKNESS 0.008 fallback; interpolated in displaySource via toothHelpers / reliefTooth AND in the surface gather's deposit-side burial — SOLID_HEIGHT, solidBuried = 1 − toothVisibility(uReliefSnap), the pre-stroke reliefSnap thickness snapshot, bindGather unit 13), the colour-channel tooth gate (paperColourVis: uTexture lit-relief / mottle / fleck scaled by toothVisibility, paperColour delegates at 1.0), the probe scene tooth-burial (repeat rows: paperCorr / paperSlope / paperModulation per stroke count), relief erosion (64 / 67-02: Cmd+drag reliefDig, negative-uAmount dig, erode only, no paint), the ghost decal-relief preview (drawDecalReliefGhostPreview, getDecalReliefPreviewCanvas, decalReliefShadeRaster, decalReliefPreviewVersion), and the 16-texture-unit display budget (decalNormalDetail drops uDecalNormal on the live surface+layer display; no variant may exceed MAX_TEXTURE_IMAGE_UNITS). Keywords: decal relief, Relief depth, reliefDepth, Height map, Normal map, AO, occlusion, micro-shadows, relief shade, reliefShade, shadeStampBytes, DECAL_STAMP_LIGHT, DECAL_STAMP_AO, DECAL_STAMP_SATURATION, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, depositDecalRelief, depositDecalNormal, decalReliefFS, decalNormalFS, captureReliefShadeFrame, tooth gate, toothGate, toothVisibility, TOOTH_BURIAL_THICKNESS, TOOTH_BURIAL_FRACTION, MEDIUM_FILM_REFERENCE, filmReferenceFor, uToothFilmRef, paperColourVis, normalized film, tooth-burial, reliefTooth, paper grain, relief erode, relief dig, reliefDig, Cmd+drag, ghost relief preview, texture unit budget, MAX_TEXTURE_IMAGE_UNITS, sampler budget, 67-UAT-2. Load before touching decal relief depth, the bake decal relief deposit, decal normal/AO maps, the relief-shade fold, the ghost relief preview, relief erosion, the tooth gate, or any display shader sampler list.
 ---
 
 # EFX Paint — decal relief, the shade fold and the texture budget (Phase 67)
@@ -43,9 +43,13 @@ GPU copy of that function:
 
 The deposit clamps at 0 (negative runs already dug are kept). The brush
 deposit (`reliefFS`) is pure thickness too (`o0 = vec4(uAmount * f)`); the
-paper tooth is display-time and thickness-gated (see the tooth law below).
-The same thickness field then feeds `displayFS`'s emboss block — see
-`Skill("efx-paint-emboss-light")`.
+paper tooth is thickness-gated on the display (see the tooth law below).
+For the eight Medium surface responses the surface gather's OWN paper-height
+threshold is buried by the accumulated thickness (deposit-side burial,
+261221-om0 UAT: several strokes bury the paper grain — see the tooth law),
+so the deposited thickness field fills the paper valleys instead of growing
+paper-shaped relief. The same thickness field then feeds `displayFS`'s emboss
+block — see `Skill("efx-paint-emboss-light")`.
 
 **Normal detail (67-UAT normal-detail mix).** `resolveDecalNormalUrl` →
 `reorientDecalNormalRaster` (mirror by a negative scale, then rotate the
@@ -166,14 +170,16 @@ carries Emboss 0 (no thickness deposit) — its reference is measured at the
 UI row-1 emboss.
 
 **Both emboss arms and the colour channel read the one gate.** The snippet is
-interpolated ONLY in `displaySource`, through module-scope `toothHelpers`:
-`reliefTooth(uv, thickness) = thickness · (1 + DECAL_RELIEF_TOOTH_WEIGHT ·
-toothVisibility(thickness) · (paper.g − 0.5))` wraps the four emboss taps
-(l, r, b, t) in both emboss arms; the centre `c` stays the raw
-`texture(uRelief, uv).x`, and `reliefTooth(uv, 0) = 0` exactly. The Solid
-surface tooth (`solidSurf`'s tooth term) reads the same
-`toothVisibility(thickness)` with no floor. `reliefFS` and `decalReliefFS`
-no longer carry the snippet (pure deposits). The colour channel follows the
+interpolated in TWO places: `displaySource`, through module-scope
+`toothHelpers` (`reliefTooth(uv, thickness) = thickness · (1 +
+DECAL_RELIEF_TOOTH_WEIGHT · toothVisibility(thickness) · (paper.g − 0.5))`
+wraps the four emboss taps (l, r, b, t) in both emboss arms; the centre `c`
+stays the raw `texture(uRelief, uv).x`, and `reliefTooth(uv, 0) = 0`
+exactly; the Solid surface tooth (`solidSurf`'s tooth term) reads the same
+`toothVisibility(thickness)` with no floor) AND the surface gather
+(`SOLID_GATHER_UNIFORMS` — see deposit-side burial below). `reliefFS` and
+`decalReliefFS` never carry the snippet (pure deposits). The colour channel
+follows the
 same gate: `paperColourVis(paper, base, vis)` is the `paperColour` body with
 `float tex = uTexture * vis;` on the lit-relief / mottle term and the fleck
 term; `displaySource` calls `paperColourVis(paper, uMode == 3 ? vec3(1.0) :
@@ -183,6 +189,35 @@ delegates `return paperColourVis(paper, base, 1.0);` so `paperSwatchFS` /
 paper texture in the colour — the paper TINT base stays), and a thin feathered
 / sketched edge lifts the tooth automatically (the local film falls to 0 at
 the footprint rim).
+
+**Deposit-side burial — the surface gather (261221-om0 UAT, 2026-12-21).**
+The artist: "When I paint several strokes on the same spot, the paint is
+cumulative and the height grow then the paper should fade off!" — and "the
+relief on paint with the paper is higher than the paper bump!" The display
+gate alone could not fix it: the surface gather's coverage threshold reads
+the real paper height (`SOLID_HEIGHT`: `solidTooth` from `uPaper.g` feeds
+`threshold = uGrain·(1 − height) − 0.25 + featherShift`), so every stroke
+deposited thickness modulated by the paper layout and that modulation grew
+with the stroke count. The study's `placeDab` burial law was never ported;
+now it is, on the SAME normalized film gate:
+
+    solidBuried = 1.0 − toothVisibility(texture(uReliefSnap, uv).x)      (0 = bare paper → old gate)
+    height      = mix(mix(solidTooth, 0.5, solidBuried), 0.5, rimClean)  (0.5 = neutral threshold)
+
+`uReliefSnap` (sampler unit 13, bound in `bindGather`) is a transient R16F
+`reliefSnap` target (`Engine.allocateTargets`, wiped by `docTargets`, never
+in undo history) that `beginBristles` blits from `this.relief` at the stroke
+start for a surface response — the NINTH `isSurfaceBristleResponse` site.
+`bindGather` also binds `uToothFilmRef` (`this.toothFilmRef` from `setBrush`
+→ `filmReferenceFor`). Thickness 0 → `toothVisibility` 1 → `solidBuried` 0 →
+the first stroke on bare paper is byte-identical. Once covered, `solidBuried`
+→ 1 already at film ≥ 0.5 (`TOOTH_BURIAL_FRACTION`), the threshold becomes
+paper-independent and the stroke fills the valleys. Deterministic under
+replay / bake (the snapshot is the replayed prior strokes' relief). Non-surface
+gathers (neutral / extended: watercolor, Pen 1B) are byte-identical — the
+snippet and `uReliefSnap` exist only in `SOLID_GATHER_UNIFORMS` (surface
+branch). Layer strokes (`layerStrokeActive`) still snapshot the committed
+sheet `relief` (pre-stroke) — accepted per-stroke snapshot semantics.
 
 **Display granulation follows the same gate (261221-om0 UAT-3, 2026-12-21).**
 The display's `gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2` (pigment
@@ -207,6 +242,16 @@ relief sampler).
   is gated by the same `toothVisibility` as the emboss and `paperColourVis`
   (261221-om0 UAT row 2: thick paint reads pure paint; the 0.976 support
   base stays; thin paint keeps the grain).
+- Deposit-side burial (261221-om0 UAT): `reliefSnap` is a per-stroke snapshot
+  taken in `beginBristles` (`relief` → `reliefSnap`, surface responses only;
+  transient, wiped by `docTargets`, never in undo history). A layer stroke
+  (`layerStrokeActive`) still snapshots the committed sheet thickness
+  (pre-stroke) while it accumulates its own in `layerRelief` — accepted
+  per-stroke snapshot semantics. Paper-shaped thickness deposited by the
+  FIRST stroke stays in the field (the fix arrests its growth; it does not
+  erase what is already there) — the probe repeat row still measures a
+  residual `paperCorr` (~0.13 at 8 strokes vs ~0.45 before) that no longer
+  scales the thickness modulation with the stroke count.
 
 **Probe evidence (quick 261221-om0).** Scene `tooth-burial` (default brush
 `bristle-solid`, sheet 1024; `--brush <id>` per response; `--gate
@@ -217,7 +262,15 @@ records `filmDistribution.reliefPeak` and toggles the paper seed
 bands (`depositDecalRelief`) and diffs `exportCanvas('paper', true)` vs
 `('paper', false)` (bare/thin differ, half/thick identical) plus the legacy
 fallback rows (`round`, filmRef 0: 0.004 differs at tooth 0.5, 0.008
-identical).
+identical). The UAT fix (several strokes bury the grain) adds the `repeat`
+rows — `TOOTH_BURIAL_REPEAT_COUNTS = [1, 2, 4, 8]` strokes re-painted on the
+same box, `toothBurialFilmShape` on the relief field: `texels`,
+`coveredTexels`, `meanThickness`, `peakThickness`, `thicknessStd`,
+`paperCorr`, `paperSlope`, `paperModulation`, `belowBurialFraction`,
+`meanToothVisibility`, `gradient`. Pre-fix the paper modulation scaled with
+the stroke count (paperSlope ×7.7, paperCorr ~0.45 flat); post-fix stroke 1 is
+identical to the pre-fix row, and stroke 8 holds paperSlope ×2.0 and
+paperCorr ~0.13 (see the probe JSON `/tmp/medium-engine/tooth-burial.json`).
 
 ## The 16-texture-unit budget (paint regression, 67-UAT-2)
 
@@ -241,9 +294,9 @@ count down or live in a variant that can afford it — never add a 17th.
 | --- | --- |
 | Decal relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `DECAL_RELIEF_PAPER_HEIGHT_MID 0.5`, `decalReliefDeposit`, `depositDecalReliefIntoField`; display tooth calibration consumed by shaders.ts) |
 | Tooth gate TS twin (261221-om0) | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `toothVisibility(thickness, filmRef = 0)`, `TOOTH_BURIAL_THICKNESS 0.008` legacy fallback, `TOOTH_BURIAL_FRACTION 0.5`, `MEDIUM_FILM_REFERENCE` 8 calibrated response references, `filmReferenceFor`) |
-| Shaders | `shaders.ts` (`TOOTH_GATE_GLSL` / `toothHelpers` / `reliefTooth` (display only) / `uToothFilmRef`, `paperColourVis` (the `paperColour` body with `tex = uTexture * vis`; `paperColour` delegates at 1.0), `displaySource` paper call `paperColourVis(paper, base, toothVisibility(relief))`, `reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade`, mode 5 `reliefShade`, `decalNormalDetail`) |
-| Engine deposits + shade capture | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` target lifecycle, `exportCanvas('reliefShade')`, `reliefDig`, `bristleReliefErode`, `toothFilmRef` set in `setBrush` via `filmReferenceFor(b.id)` and bound as `uToothFilmRef` in `drawDisplay`) |
-| Probe scene (261221-om0) | `packages/efx-watercolor/probe/medium-engine/probe.ts` (`tooth-burial` scene: landing-bag `filmDistribution.reliefPeak`, seed-toggle buried/thin-rim proof, colour bands, legacy fallback rows; `run.mjs` / `compare.mjs` / `harness.test.ts` registration) |
+| Shaders | `shaders.ts` (`TOOTH_GATE_GLSL` / `toothHelpers` / `reliefTooth` (display) + the surface gather's deposit-side burial (`SOLID_GATHER_UNIFORMS` interpolates `TOOTH_GATE_GLSL`; `SOLID_HEIGHT` reads `uReliefSnap`; `uniform sampler2D uReliefSnap`) / `uToothFilmRef`, `paperColourVis` (the `paperColour` body with `tex = uTexture * vis`; `paperColour` delegates at 1.0), `displaySource` paper call `paperColourVis(paper, base, toothVisibility(relief))`, `reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade`, mode 5 `reliefShade`, `decalNormalDetail`) |
+| Engine deposits + shade capture | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` target lifecycle, `exportCanvas('reliefShade')`, `reliefDig`, `bristleReliefErode`, `toothFilmRef` set in `setBrush` via `filmReferenceFor(b.id)` and bound as `uToothFilmRef` in `drawDisplay` and `bindGather`; the transient `reliefSnap` R16F target — allocated in `allocateTargets`, wiped by `docTargets`, blitted from `relief` in `beginBristles` for a surface response, bound on gather unit 13 as `uReliefSnap`) |
+| Probe scene (261221-om0) | `packages/efx-watercolor/probe/medium-engine/probe.ts` (`tooth-burial` scene: landing-bag `filmDistribution.reliefPeak`, seed-toggle buried/thin-rim proof, colour bands, legacy fallback rows, the `repeat` rows 1/2/4/8 strokes (`toothBurialFilmShape`: `paperCorr`, `paperSlope`, `paperModulation`, `gradient`); `run.mjs` / `compare.mjs` / `harness.test.ts` registration) |
 | Adapter seams | `adapter/engineAdapter.ts` (`depositDecalRelief`, `depositDecalNormal`, `captureReliefShadeFrame`) |
 | Bake photo hook / shade arg | `packages/efx-watercolor/src/bake/aquarelleBake.ts` (`depositPhotoRelief`, `compositePhotoPlacements(..., coverage, reliefShade)`, `poseFrame` nulls both) |
 | App relief raster + normal re-orient | `app/src/components/physic-paint/roto/physicsPaintDecalRelief.ts` |

@@ -10150,6 +10150,122 @@ function toothBurialBandRaster(sheet: number, bandY: number): Uint8ClampedArray 
   return raster
 }
 
+/** quick 261221-om0 (UAT 2026-12-21): the stroke counts for the repeated-stroke
+ *  phase — the artist's "when I paint several strokes on the same spot, the
+ *  paint is cumulative and the height grows". */
+const TOOTH_BURIAL_REPEAT_COUNTS = [1, 2, 4, 8] as const
+/** Half-height (doc uv) of the interior measurement box: stays inside the
+ *  gather's paper-tooth core (lateral < 0.45 of the radius). */
+const TOOTH_BURIAL_REPEAT_HALF = 0.025
+
+/** The raw paper texel `g` channel over a pixel rect (RGBA8 paper target,
+ *  rows bottom-up — the same orientation as `readHalf` on the relief target,
+ *  so the two arrays line up texel for texel). */
+function toothBurialPaperG(
+  engine: WatercolorEngine,
+  rect: { x0: number; y0: number; x1: number; y1: number },
+): Float32Array {
+  const it = engine as unknown as { gl: WebGL2RenderingContext; paper: { views: WebGLFramebuffer[] } }
+  const width = rect.x1 - rect.x0
+  const height = rect.y1 - rect.y0
+  const bytes = new Uint8Array(width * height * 4)
+  it.gl.bindFramebuffer(it.gl.FRAMEBUFFER, it.paper.views[0]!)
+  it.gl.readPixels(rect.x0, rect.y0, width, height, it.gl.RGBA, it.gl.UNSIGNED_BYTE, bytes)
+  it.gl.bindFramebuffer(it.gl.FRAMEBUFFER, null)
+  const out = new Float32Array(width * height)
+  for (let i = 0; i < out.length; i += 1) out[i] = bytes[i * 4 + 1]! / 255
+  return out
+}
+
+/** Phase C statistics: how paper-shaped the deposited thickness field is over
+ *  one box, and how much of it is still thin enough to show the paper tooth.
+ *  `thickness` and `paperG` are row-major over the same rect. */
+function toothBurialFilmShape(
+  thickness: Float32Array,
+  paperG: Float32Array,
+  box: { x0: number; y0: number; x1: number; y1: number },
+  burialRaw: number,
+  filmRef: number,
+): {
+  texels: number
+  coveredTexels: number
+  meanThickness: number
+  peakThickness: number
+  thicknessStd: number
+  paperCorr: number
+  paperSlope: number
+  paperModulation: number
+  belowBurialFraction: number
+  meanToothVisibility: number
+  gradient: number
+} {
+  const width = box.x1 - box.x0
+  const height = box.y1 - box.y0
+  const texels = thickness.length
+  let covered = 0
+  let sumH = 0
+  let sumH2 = 0
+  let peak = 0
+  let sumP = 0
+  let sumP2 = 0
+  let sumHP = 0
+  let below = 0
+  let visSum = 0
+  for (let i = 0; i < thickness.length; i += 1) {
+    const h = thickness[i]!
+    if (!(h > 0)) continue
+    const p = paperG[i]!
+    covered += 1
+    sumH += h
+    sumH2 += h * h
+    if (h > peak) peak = h
+    sumP += p
+    sumP2 += p * p
+    sumHP += h * p
+    if (h < burialRaw) below += 1
+    visSum += toothVisibility(h, filmRef)
+  }
+  const meanH = covered > 0 ? sumH / covered : 0
+  const varH = covered > 0 ? Math.max(0, sumH2 / covered - meanH * meanH) : 0
+  const meanP = covered > 0 ? sumP / covered : 0
+  const varP = covered > 0 ? Math.max(0, sumP2 / covered - meanP * meanP) : 0
+  const cov = covered > 0 ? sumHP / covered - meanH * meanP : 0
+  const corr = varH > 0 && varP > 0 ? cov / Math.sqrt(varH * varP) : 0
+  const slope = varP > 0 ? cov / varP : 0
+  const paperStd = Math.sqrt(varP)
+  // Mean absolute neighbour difference over the box (both axes): the emboss
+  // roughness proxy — paper-shaped valleys keep it large, filled valleys drop it.
+  let gradSum = 0
+  let gradCount = 0
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const i = row * width + col
+      const h = thickness[i]!
+      if (col + 1 < width) {
+        gradSum += Math.abs(thickness[i + 1]! - h)
+        gradCount += 1
+      }
+      if (row + 1 < height) {
+        gradSum += Math.abs(thickness[i + width]! - h)
+        gradCount += 1
+      }
+    }
+  }
+  return {
+    texels,
+    coveredTexels: covered,
+    meanThickness: meanH,
+    peakThickness: peak,
+    thicknessStd: Math.sqrt(varH),
+    paperCorr: corr,
+    paperSlope: slope,
+    paperModulation: slope * paperStd,
+    belowBurialFraction: covered > 0 ? below / covered : 0,
+    meanToothVisibility: covered > 0 ? visSum / covered : 0,
+    gradient: gradCount > 0 ? gradSum / gradCount : 0,
+  }
+}
+
 /** Byte census between two exported canvases over a doc-uv box (canvas rows
  *  are top-down; the y span flips exactly like regionDigest). */
 function toothBurialBoxDiff(
@@ -11399,6 +11515,20 @@ function run(
         maxAbsDelta: number
         texels: number
       }>
+      repeat: Array<{
+        strokes: number
+        texels: number
+        coveredTexels: number
+        meanThickness: number
+        peakThickness: number
+        thicknessStd: number
+        paperCorr: number
+        paperSlope: number
+        paperModulation: number
+        belowBurialFraction: number
+        meanToothVisibility: number
+        gradient: number
+      }>
     } | null = null
     let reliefReplacePairCapture: {
       rows: Array<{
@@ -11909,6 +12039,11 @@ function run(
     // Phase B deposits four decal-relief bands (no pigment, marker cleared)
     // and diffs exportCanvas('paper', true) vs ('paper', false): the colour
     // channel follows the same gate (bare/thin differ, half/thick identical).
+    // Phase C (UAT 2026-12-21) accumulates 1 / 2 / 4 / 8 real strokes on the
+    // same line and reports the deposited thickness field's paper-shaped
+    // modulation (paperCorr / paperModulation / belowBurialFraction /
+    // meanToothVisibility): repeated passes must fill the paper valleys and
+    // go smooth.
     if (scenario === 'tooth-burial') {
       const toothBrushId = resolvedBrush ?? 'bristle-solid'
       const toothFilmRef = filmReferenceFor(toothBrushId)
@@ -12048,6 +12183,61 @@ function run(
           ...toothBurialBoxDiff(paperTex, paperFlat, box, sheet),
         })
       }
+      // Phase C: repeated strokes on the same spot — the artist's "when I paint
+      // several strokes on the same spot, the paint is cumulative and the
+      // height grow then the paper should fade off". Reads the DEPOSITED
+      // thickness field's paper-shaped modulation after 1 / 2 / 4 / 8 passes;
+      // the pre-fix baseline keeps (or grows) the paper corr and leaves thin
+      // valleys (belowBurialFraction > 0 → tooth still visible there).
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      const repeatBoxPx = {
+        x0: Math.floor(0.3 * sheet),
+        x1: Math.ceil(0.7 * sheet),
+        y0: Math.floor((LINE_Y - TOOTH_BURIAL_REPEAT_HALF) * sheet),
+        y1: Math.ceil((LINE_Y + TOOTH_BURIAL_REPEAT_HALF) * sheet),
+      }
+      const repeatPaperG = toothBurialPaperG(engine, repeatBoxPx)
+      const repeat: Array<{
+        strokes: number
+        texels: number
+        coveredTexels: number
+        meanThickness: number
+        peakThickness: number
+        thicknessStd: number
+        paperCorr: number
+        paperSlope: number
+        paperModulation: number
+        belowBurialFraction: number
+        meanToothVisibility: number
+        gradient: number
+      }> = []
+      let paintedStrokes = 0
+      for (const target of TOOTH_BURIAL_REPEAT_COUNTS) {
+        while (paintedStrokes < target) {
+          const entry: ScriptEntry = {
+            ...toothBurialEntry(toothBrushId, strokeSize),
+            mutationId: LINE_MUTATION_ID + paintedStrokes,
+          }
+          adapter.applyStroke(makeStroke(entry))
+          for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+          adapter.fix()
+          let repeatDrain = 0
+          while (adapter.isAwake() && repeatDrain < 1200) {
+            adapter.stepTick(0)
+            repeatDrain += 1
+          }
+          adapter.stepTick(0)
+          paintedStrokes += 1
+        }
+        const boxRows = internals.g.readHalf(internals.relief.views[0]!, sheet, sheet, 1, repeatBoxPx)
+        const thicknessBox = new Float32Array(boxRows.length)
+        for (let i = 0; i < boxRows.length; i += 1) thicknessBox[i] = fromHalf(boxRows[i]!)
+        repeat.push({
+          strokes: target,
+          ...toothBurialFilmShape(thicknessBox, repeatPaperG, repeatBoxPx, burialRaw, toothFilmRef),
+        })
+      }
       toothBurialCapture = {
         brush: toothBrushId,
         filmRef: toothFilmRef,
@@ -12076,6 +12266,7 @@ function run(
         colour,
         fallbackFilmRef: filmReferenceFor('round'),
         fallbackRows,
+        repeat,
       }
     }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so

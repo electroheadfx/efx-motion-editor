@@ -110,8 +110,12 @@ void main(){
 // 261220-gs6: the ONE shared thickness-gated paper-tooth gate. `above` is the
 // thickness fraction buried (clamp01(thickness / TOOTH_BURIAL_THICKNESS)):
 // full tooth at thickness 0 (bare paper), exactly zero at and above the burial
-// thickness — thick impasto shows only its own relief. Interpolated ONLY in
-// displaySource (toothHelpers); the deposits are pure. The 67-04 tooth
+// thickness — thick impasto shows only its own relief. Interpolated in
+// displaySource (toothHelpers) and, since the 261221-om0 UAT fix, in the
+// surface gather's DEPOSIT-side tooth gate (SOLID_GATHER_UNIFORMS): the
+// gather's coverage threshold buries its paper operand by the pre-stroke film
+// so repeated strokes deposit a paper-independent thickness. The pure deposit
+// fragment shaders (reliefFS, decalReliefFS) never carry it. The 67-04 tooth
 // calibration is interpolated here once.
 const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
 const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
@@ -137,8 +141,10 @@ float toothVisibility(float thickness){
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
 // thickness. reliefTooth scales the thickness by the visible tooth relative to
 // the paper height mid — relative to the thickness, so a bare-paper tap (0)
-// reads exactly 0 and the neutral identities hold. Interpolated ONLY in
-// displaySource (before surfaceHelpers), never in the deposits.
+// reads exactly 0 and the neutral identities hold. toothHelpers is
+// interpolated ONLY in displaySource (before surfaceHelpers); the pure
+// deposit fragment shaders (reliefFS, decalReliefFS) never carry it (the
+// surface gather's coverage threshold reads TOOTH_GATE_GLSL directly).
 const toothHelpers = `${TOOTH_GATE_GLSL}
 // 261220-gs6: the paper-tooth modulation is a function of the paint's own
 // thickness (relative to the thickness: a bare-paper tap reads exactly 0).
@@ -1228,11 +1234,26 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
   // PRESERVED, so the feather-edge clean gesture stays live for bristle-solid.
   // ONLY the tooth operand changes — the streak/cloud bands, the rimClean
   // definition and the threshold consumer are the extended bytes verbatim.
-  const SOLID_HEIGHT = `  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);`;
+  // 261221-om0 UAT (2026-12-21, the artist's "several strokes on the same
+  // spot" bug): the deposit-side tooth gate is BURIED by accumulated film —
+  // the study-012 placeDab `buried` law ported onto the normalized-film tooth
+  // gate. `solidBuried = 1 - toothVisibility(snapshot thickness)` mixes the
+  // paper operand to the neutral 0.5 (the rimClean target) BEFORE the
+  // rimClean mix: on bare paper buried = 0 and the line is byte-identical; on
+  // a covered spot the accumulate reaches uToothFilmRef * TOOTH_BURIAL_FRACTION
+  // and the gate reads the neutral threshold, so repeated strokes deposit a
+  // paper-INDEPENDENT thickness (the paper-shaped modulation stops growing and
+  // the thickness field goes smooth). The snapshot is the pre-stroke sheet
+  // thickness (uReliefSnap, Engine.beginBristles blit) so a single stroke
+  // keeps its approved granular look.
+  const SOLID_HEIGHT = `  float solidTooth = clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0);
+  float solidBuried = 1.0 - toothVisibility(texture(uReliefSnap, uv).x);
+  float height = mix(mix(solidTooth, 0.5, solidBuried), 0.5, rimClean);`;
   // The surface-only declarations (emitted as the empty string otherwise).
   const SOLID_GATHER_UNIFORMS = surface
     ? `
 uniform sampler2D uPaper;    // the sheet's tooth (paper.g, document channel)
+uniform sampler2D uReliefSnap; // 261221-om0 UAT: pre-stroke thickness snapshot — the deposit-tooth burial operand
 uniform float uSolidToothLo; // Solid Bristle Q2: paper.g -> tooth band low
 uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
 // Solid Bristle corrective (261206-gjh): the study stamp's contact threshold.
@@ -1254,7 +1275,11 @@ uniform float uTipAlphaHi;
 uniform float uTipStudyRibbon;
 uniform float uTipBlur;       // Blur row, 0..1000 internal: tip pre-blur mip bias (1000 caps at LOD 7.2, where the stamp stays visible)
 uniform float uTipSample;     // Sampling row, panel 0..10000: along-repeat multiplier, clamped to 5000 here (one chip cycle; 0 = one chip per diameter)
-uniform float uTipMotionBlur; // Motion blur row, 0..1000: scales the stroke layer's directional blur reach (bound for the panel; no gather arm)`
+uniform float uTipMotionBlur; // Motion blur row, 0..1000: scales the stroke layer's directional blur reach (bound for the panel; no gather arm)
+// 261221-om0 UAT: the ONE thickness-gated tooth law (TOOTH_GATE_GLSL) backs
+// the surface gather's deposit-side burial — the same normalized-film gate
+// the display reads (uToothFilmRef bound in bindGather).
+${TOOTH_GATE_GLSL}`
     : '';
   // The extended body with the tooth operand swapped on the surface arm only.
   const featherBody = surface

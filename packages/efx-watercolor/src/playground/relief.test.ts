@@ -178,8 +178,12 @@ describe('thickness target allocation (MED-14)', () => {
     expect(entries[last - 3]).toBe('this.marker.read')
     expect(entries[last - 4]).toBe('this.lastTouch.write')
     expect(entries[last - 5]).toBe('this.lastTouch.read')
-    expect(entries[last - 6]).toBe('this.relief')
-    expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(1)
+    // 261221-om0 UAT: the pre-stroke thickness snapshot (deposit tooth burial)
+    // rides immediately after the thickness it snapshots; the thickness keeps
+    // its undo/history slot (the snapshot is transient, never in the pool).
+    expect(entries[last - 6]).toBe('this.reliefSnap')
+    expect(entries[last - 7]).toBe('this.relief')
+    expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(2)
     expect(entries.filter((entry) => entry.includes('lastTouch'))).toHaveLength(2)
     expect(entries.filter((entry) => entry.includes('marker'))).toHaveLength(2)
     // clear() and resetSheet() both wipe every non-paper document target.
@@ -384,11 +388,13 @@ describe('reliefFS (MED-14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
-  it('defines exactly one TOOTH_GATE_GLSL const interpolated once via toothHelpers', () => {
+  it('defines exactly one TOOTH_GATE_GLSL const interpolated in displaySource and the surface gather', () => {
     expect(SHADERS_SOURCE.match(/const TOOTH_GATE_GLSL = /g) ?? []).toHaveLength(1)
-    // 261220-gs6: the snippet is interpolated ONLY once, through toothHelpers
-    // (displaySource); the deposits no longer carry it.
-    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(1)
+    // 261220-gs6: the snippet lives in toothHelpers (displaySource) only.
+    // 261221-om0 UAT: it ALSO backs the surface gather's deposit-side tooth
+    // burial (SOLID_GATHER_UNIFORMS) — the same law, one source. The pure
+    // deposit fragment shaders still never carry it.
+    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(2)
     expect(SHADERS_SOURCE).toContain('const toothHelpers = `${TOOTH_GATE_GLSL}')
     const relief = shaderSource('reliefFS')
     const decal = shaderSource('decalReliefFS')
