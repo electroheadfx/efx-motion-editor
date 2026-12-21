@@ -254,6 +254,14 @@ import { TIP_MASK_BYTES, TIP_MASK_EDGE } from '../../src/brushes/deriveMask'
 // 64-29: the echo reads the tip resolution through the SAME projection the
 // adapter hands the engine (buildBrushForStroke), not a re-derived guess.
 import { buildBrushForStroke } from '../../src/playground/brushBridge'
+// quick 261221-om0: the tooth-burial scene reads the shipped film reference
+// and tooth law (never a re-typed constant) for its calibration and rows.
+import {
+  TOOTH_BURIAL_FRACTION,
+  TOOTH_BURIAL_THICKNESS,
+  filmReferenceFor,
+  toothVisibility,
+} from '../../src/playground/toothGate'
 // quick 261203-h8x: the sparse-dab operand rides the stroke's D-08 overrides
 // bag at its NEUTRAL record shape (only `tip` differs) — the exact payload
 // slot the app records.
@@ -10071,6 +10079,108 @@ function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {
   return points
 }
 
+// quick 261221-om0: the tooth-burial scene's helpers. The calibration stroke
+// lands on the chosen response's STUDIO LANDING bag: the active acrylic
+// record, the preset's canonical defaults, reliefReplace 0 (a fresh-sheet
+// single stroke). Returned CANONICAL (UI rows 0..100) — the exact shape the
+// Studio records in the stroke payload, so engineAdapter.configure()'s ONE
+// `toEngineParams(payload.params)` maps it once (an already-mapped bag here
+// would be double-mapped and drop the surface gain 100x below Studio).
+function toothBurialParams(brushId: string, strokeSize: number): Record<string, number> {
+  const preset = BRUSH_PRESETS.find((candidate) => candidate.id === brushId)
+  if (!preset) throw new Error(`tooth-burial: brush preset "${brushId}" is missing`)
+  const acrylic = MEDIUMS.find((medium) => medium.id === 'acrylic')
+  if (!acrylic) throw new Error('tooth-burial: the acrylic medium record is missing')
+  const canonical = {
+    ...acrylic.params,
+    ...(preset.defaults ?? {}),
+    reliefReplace: 0,
+    size: preset.defaults?.sizePx ?? strokeSize,
+    // A preset whose landing Emboss is 0 (bristle-fiber-soft) deposits NO
+    // thickness at all for a shared-surface response (reliefAmount = P.emboss
+    // * amount * ...), so the calibration stroke uses the UI row-1 reference;
+    // every positive preset default passes through unchanged.
+    emboss: preset.defaults?.emboss || 1,
+  }
+  return canonical as unknown as Record<string, number>
+}
+
+function toothBurialEntry(brushId: string, strokeSize: number): ScriptEntry {
+  return {
+    color: LINE_COLOR,
+    points: straightLine(LINE_Y),
+    mutationId: LINE_MUTATION_ID,
+    brushId,
+    params: toothBurialParams(brushId, strokeSize),
+  }
+}
+
+/** The four colour bands on the clean sheet (doc-uv y, top to bottom). */
+const TOOTH_BURIAL_BANDS = [
+  { name: 'bare', y: 0.86 },
+  { name: 'thin', y: 0.64 },
+  { name: 'half', y: 0.42 },
+  { name: 'thick', y: 0.20 },
+] as const
+/** Half-height of a decal band in doc uv (the diff box insets 0.02 inside). */
+const TOOTH_BURIAL_BAND_HALF = 0.07
+/** The legacy raw-gate fallback rows: a response WITHOUT a table entry. */
+const TOOTH_BURIAL_FALLBACK_BANDS = [
+  { name: 'legacy-thin', y: 0.64, thickness: TOOTH_BURIAL_THICKNESS / 2 },
+  { name: 'legacy-buried', y: 0.20, thickness: TOOTH_BURIAL_THICKNESS },
+] as const
+
+/** Top-down RGBA placement raster: full 255 inside the band, 0 elsewhere.
+ *  Engine.depositDecalRelief flips it and writes thickness = depth per band
+ *  texel (height.r = 1, mask = 1). */
+function toothBurialBandRaster(sheet: number, bandY: number): Uint8ClampedArray {
+  const raster = new Uint8ClampedArray(sheet * sheet * 4)
+  for (let y = 0; y < sheet; y += 1) {
+    const docY = 1 - (y + 0.5) / sheet
+    if (Math.abs(docY - bandY) > TOOTH_BURIAL_BAND_HALF) continue
+    const row = y * sheet * 4
+    for (let x = 0; x < sheet; x += 1) {
+      const i = row + x * 4
+      raster[i] = 255
+      raster[i + 1] = 255
+      raster[i + 2] = 255
+      raster[i + 3] = 255
+    }
+  }
+  return raster
+}
+
+/** Byte census between two exported canvases over a doc-uv box (canvas rows
+ *  are top-down; the y span flips exactly like regionDigest). */
+function toothBurialBoxDiff(
+  a: HTMLCanvasElement,
+  b: HTMLCanvasElement,
+  box: { x0: number; y0: number; x1: number; y1: number },
+  sheet: number,
+): { differingBytes: number; maxAbsDelta: number; texels: number } {
+  const aData = a.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+  const bData = b.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+  const x0 = Math.max(0, Math.min(sheet - 1, Math.floor(box.x0 * sheet)))
+  const x1 = Math.max(x0 + 1, Math.min(sheet, Math.ceil(box.x1 * sheet)))
+  const yTop = Math.max(0, Math.min(sheet - 1, Math.floor((1 - box.y1) * sheet)))
+  const yBottom = Math.max(yTop + 1, Math.min(sheet, Math.ceil((1 - box.y0) * sheet)))
+  let differingBytes = 0
+  let maxAbsDelta = 0
+  let texels = 0
+  for (let y = yTop; y < yBottom; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const i = (y * sheet + x) * 4
+      texels += 1
+      for (let c = 0; c < 4; c += 1) {
+        const delta = Math.abs(aData[i + c]! - bData[i + c]!)
+        if (delta !== 0) differingBytes += 1
+        if (delta > maxAbsDelta) maxAbsDelta = delta
+      }
+    }
+  }
+  return { differingBytes, maxAbsDelta, texels }
+}
+
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
  *  id is passed through UNCHANGED — an id the registry does not know must
  *  reach the engine so its fallback is observable, never papered over here. */
@@ -10586,6 +10696,7 @@ function run(
             // the default `round` on that entry alone).
             scenario === 'pickup-under'
           ? 'bristle-round'
+          : scenario === 'tooth-burial' ? 'bristle-solid'
           : undefined)
   // bristle-end: which end path this capture drives. Read before any stroke
   // runs, so an operand the probe refuses can never leave a half-painted
@@ -10678,7 +10789,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -11246,6 +11357,43 @@ function run(
       layerEmboss: number
       screenPairDiffValue: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
     } | null = null
+    let toothBurialCapture: {
+      brush: string
+      filmRef: number
+      burialRaw: number
+      filmDistribution: {
+        reliefPeak: number
+        medianFilm: number
+        filmP90: number
+        filmP99: number
+        coveredTexels: number
+      }
+      emboss: {
+        seedA: number
+        seedB: number
+        buriedInteriorTexels: number
+        buriedInteriorDifferingBytes: number
+        thinRimTexels: number
+        thinRimDifferingBytes: number
+      }
+      colour: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }>
+      fallbackFilmRef: number
+      fallbackRows: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }>
+    } | null = null
     let reliefReplacePairCapture: {
       rows: Array<{
         kind: 'pair' | 'lone'
@@ -11744,6 +11892,170 @@ function run(
         speedSweep,
       }
     }
+    // quick 261221-om0: the tooth-burial scene — the normalized film burial
+    // law (film = thickness / MEDIUM_FILM_REFERENCE[responseId], burial at
+    // TOOTH_BURIAL_FRACTION = 0.5). Phase A paints ONE stroke with the chosen
+    // response's preset landing bag, reads the per-response film distribution
+    // (the MEDIUM_FILM_REFERENCE calibration) and proves the emboss term's
+    // burial by toggling the paper seed on the relief-shade export: a texel
+    // whose every emboss tap is buried reads a paper-independent shade (0
+    // differing bytes) while a thin rim lifts the tooth (bytes differ).
+    // Phase B deposits four decal-relief bands (no pigment, marker cleared)
+    // and diffs exportCanvas('paper', true) vs ('paper', false): the colour
+    // channel follows the same gate (bare/thin differ, half/thick identical).
+    if (scenario === 'tooth-burial') {
+      const toothBrushId = resolvedBrush ?? 'bristle-solid'
+      const toothFilmRef = filmReferenceFor(toothBrushId)
+      if (!(toothFilmRef > 0)) {
+        throw new Error(`tooth-burial: brush "${toothBrushId}" has no MEDIUM_FILM_REFERENCE entry`)
+      }
+      const burialRaw = TOOTH_BURIAL_FRACTION * toothFilmRef
+      // Phase A: one real stroke (the calibration distribution + emboss proof).
+      pinStrokeStart(engine)
+      adapter.applyStroke(makeStroke(toothBurialEntry(toothBrushId, strokeSize)))
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      let settleDrain = 0
+      while (adapter.isAwake() && settleDrain < 1200) {
+        adapter.stepTick(0)
+        settleDrain += 1
+      }
+      adapter.stepTick(0)
+      const filmDistribution = surfacePrecisionReport(engine, sheet)
+      const internals = engine as unknown as ReliefEngineInternals
+      const reliefRows = internals.g.readHalf(internals.relief.views[0]!, sheet, sheet, 1)
+      const thickness = new Float32Array(reliefRows.length)
+      for (let i = 0; i < reliefRows.length; i += 1) thickness[i] = fromHalf(reliefRows[i]!)
+      const seedA = engine.getPaperSeed()
+      const shadeA = engine.exportCanvas('reliefShade')
+      engine.setPaperSeed(seedA + 1)
+      const shadeB = engine.exportCanvas('reliefShade')
+      engine.setPaperSeed(seedA)
+      const shadeAData = shadeA.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      const shadeBData = shadeB.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      let buriedInteriorTexels = 0
+      let buriedInteriorDifferingBytes = 0
+      let thinRimTexels = 0
+      let thinRimDifferingBytes = 0
+      const buriedFloor = burialRaw + burialRaw * 0.02
+      const thinCeil = burialRaw * 0.5
+      for (let y = 3; y <= sheet - 4; y += 1) {
+        const row = y * sheet
+        for (let x = 3; x <= sheet - 4; x += 1) {
+          const centre = thickness[row + x]!
+          if (!(centre > 0)) continue
+          // The eight solidSurf study taps: ±1 and ±2 texels on both axes
+          // (row strides for the vertical neighbours).
+          const taps = [
+            thickness[row + x - 2]!,
+            thickness[row + x + 2]!,
+            thickness[row - 2 * sheet + x]!,
+            thickness[row + 2 * sheet + x]!,
+            thickness[row + x - 1]!,
+            thickness[row + x + 1]!,
+            thickness[row - sheet + x]!,
+            thickness[row + sheet + x]!,
+          ]
+          const buried = taps.every((tap) => tap >= buriedFloor)
+          const thinRim = taps.some((tap) => tap <= thinCeil)
+          if (!buried && !thinRim) continue
+          // relief rows are bottom-up; the exported canvas is top-down.
+          const pixel = ((sheet - 1 - y) * sheet + x) * 4
+          let differing = 0
+          for (let c = 0; c < 4; c += 1) {
+            if (Math.abs(shadeAData[pixel + c]! - shadeBData[pixel + c]!) !== 0) differing += 1
+          }
+          if (buried) {
+            buriedInteriorTexels += 1
+            buriedInteriorDifferingBytes += differing
+          }
+          if (thinRim) {
+            thinRimTexels += 1
+            thinRimDifferingBytes += differing
+          }
+        }
+      }
+      // Phase B: colour bands on a clean sheet (decal relief only — no
+      // pigment, marker cleared so the neutral displayFS paper line runs).
+      adapter.resetSheet()
+      engine.setBrush(buildBrushForStroke(toothBrushId))
+      const colour: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }> = []
+      for (const band of TOOTH_BURIAL_BANDS) {
+        const bandThickness =
+          band.name === 'bare'
+            ? 0
+            : band.name === 'thin'
+              ? toothFilmRef * 0.1
+              : band.name === 'half'
+                ? toothFilmRef * 0.5
+                : toothFilmRef
+        if (bandThickness > 0) {
+          engine.depositDecalRelief(toothBurialBandRaster(sheet, band.y), sheet, sheet, bandThickness, 1)
+        }
+        const paperTex = engine.exportCanvas('paper', true)
+        const paperFlat = engine.exportCanvas('paper', false)
+        const box = { x0: 0.15, y0: band.y - 0.05, x1: 0.85, y1: band.y + 0.05 }
+        colour.push({
+          name: band.name,
+          thickness: bandThickness,
+          tooth: toothVisibility(bandThickness, toothFilmRef),
+          ...toothBurialBoxDiff(paperTex, paperFlat, box, sheet),
+        })
+      }
+      // Fallback rows: a response WITHOUT a table entry keeps the raw gate.
+      adapter.resetSheet()
+      engine.setBrush(buildBrushForStroke('round'))
+      const fallbackRows: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }> = []
+      for (const band of TOOTH_BURIAL_FALLBACK_BANDS) {
+        engine.depositDecalRelief(toothBurialBandRaster(sheet, band.y), sheet, sheet, band.thickness, 1)
+        const paperTex = engine.exportCanvas('paper', true)
+        const paperFlat = engine.exportCanvas('paper', false)
+        const box = { x0: 0.15, y0: band.y - 0.05, x1: 0.85, y1: band.y + 0.05 }
+        fallbackRows.push({
+          name: band.name,
+          thickness: band.thickness,
+          tooth: toothVisibility(band.thickness),
+          ...toothBurialBoxDiff(paperTex, paperFlat, box, sheet),
+        })
+      }
+      toothBurialCapture = {
+        brush: toothBrushId,
+        filmRef: toothFilmRef,
+        burialRaw,
+        filmDistribution: {
+          reliefPeak: filmDistribution.reliefPeak,
+          medianFilm: filmDistribution.medianFilm,
+          filmP90: filmDistribution.filmP90,
+          filmP99: filmDistribution.filmP99,
+          coveredTexels: filmDistribution.coveredTexels,
+        },
+        emboss: {
+          seedA,
+          seedB: seedA + 1,
+          buriedInteriorTexels,
+          buriedInteriorDifferingBytes,
+          thinRimTexels,
+          thinRimDifferingBytes,
+        },
+        colour,
+        fallbackFilmRef: filmReferenceFor('round'),
+        fallbackRows,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -11772,6 +12084,9 @@ function run(
       if (scenario === 'solid-emboss-pair') return
       // quick 261220-owk: the progressive Replace scene drives its own rows above.
       if (scenario === 'relief-replace-pair') return
+      // quick 261221-om0: the tooth-burial scene drives its own stroke and
+      // decal bands above, so the shared loop is a no-op here.
+      if (scenario === 'tooth-burial') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -11921,7 +12236,8 @@ function run(
       scenario === 'solid-twin' ||
       scenario === 'solid-parity' ||
       scenario === 'solid-emboss-pair' ||
-      scenario === 'relief-replace-pair'
+      scenario === 'relief-replace-pair' ||
+      scenario === 'tooth-burial'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -12253,6 +12569,8 @@ function run(
       scenario === 'solid-emboss-pair' && solidEmbossPairCapture !== null ? solidEmbossPairCapture : {}
     const reliefReplacePairReport =
       scenario === 'relief-replace-pair' && reliefReplacePairCapture !== null ? reliefReplacePairCapture : {}
+    const toothBurialReport =
+      scenario === 'tooth-burial' && toothBurialCapture !== null ? toothBurialCapture : {}
 
     writeResult({
       gate,
@@ -12296,6 +12614,7 @@ function run(
       ...solidParityReport,
       ...solidEmbossPairReport,
       ...reliefReplacePairReport,
+      ...toothBurialReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -12399,13 +12718,13 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

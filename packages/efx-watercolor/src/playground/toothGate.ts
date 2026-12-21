@@ -61,20 +61,22 @@ export const TOOTH_BURIAL_FRACTION = 0.5
 /**
  * 261221-om0: the per-response full-film raw thickness reference (raw R16F
  * relief units; 1 = a full film of the medium). A frozen response-constant
- * table — NOT a canonical param / UI row. Seeded at the gs6 solid-film peak
- * (0.0095); the probe scene `tooth-burial` calibrates each entry from the
- * response's measured reliefPeak. A response without an entry keeps the
- * legacy raw TOOTH_BURIAL_THICKNESS gate (filmReferenceFor returns 0).
+ * table — NOT a canonical param / UI row. Calibrated on the probe scene
+ * `tooth-burial`: each value is the response's measured landing-bag
+ * `filmDistribution.reliefPeak` rounded to 4 decimals (within the 5 % guard;
+ * bristle-fiber-soft is measured at the row-1 emboss because its landing bag
+ * carries Emboss 0 and deposits no thickness). A response without an entry
+ * keeps the legacy raw TOOTH_BURIAL_THICKNESS gate (filmReferenceFor 0).
  */
 export const MEDIUM_FILM_REFERENCE: Readonly<Record<string, number>> = Object.freeze({
-  'bristle-round': 0.0095,
-  'bristle-acrylic': 0.0095,
-  'bristle-impasto-soft': 0.0095,
-  'bristle-impasto-hard': 0.0095,
-  'bristle-chalk': 0.0095,
-  'bristle-fiber-soft': 0.0095,
-  'bristle-solid': 0.0095,
-  'bristle-solid-paint': 0.0095,
+  'bristle-round': 0.05,
+  'bristle-acrylic': 0.0246,
+  'bristle-impasto-soft': 0.0959,
+  'bristle-impasto-hard': 0.0813,
+  'bristle-chalk': 0.0499,
+  'bristle-fiber-soft': 0.006,
+  'bristle-solid': 0.0293,
+  'bristle-solid-paint': 0.0293,
 })
 
 /**

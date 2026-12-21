@@ -294,6 +294,7 @@ function alphaLawFailures(data) {
   // quick 261220-ibm adds the solid-emboss-pair scene — the same bristle
   // gather (parity-style, three solid rows), so the clause set stays identical.
   // quick 261220-owk adds the relief-replace-pair scene — the same bristle gather.
+  // quick 261221-om0 adds the tooth-burial scene — the same bristle gather.
   const bristle =
     String(data.scenario).startsWith('bristle-') || data.scenario === 'edge-layer' ||
     data.scenario === 'edge-rim' || data.scenario === 'feather-noise' ||
@@ -301,7 +302,8 @@ function alphaLawFailures(data) {
     data.scenario === 'solid-mixed' || data.scenario === 'solid-twin' ||
     data.scenario === 'solid-parity' ||
     data.scenario === 'solid-emboss-pair' ||
-    data.scenario === 'relief-replace-pair'
+    data.scenario === 'relief-replace-pair' ||
+    data.scenario === 'tooth-burial'
   if (bristle) {
     if (typeof data.visibleAlphaSkip !== 'string' || data.visibleAlphaSkip.length === 0) {
       failures.push(
