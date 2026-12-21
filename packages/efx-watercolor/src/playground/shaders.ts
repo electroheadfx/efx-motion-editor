@@ -13,7 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { TOOTH_BURIAL_THICKNESS } from './toothGate';
+import { TOOTH_BURIAL_FRACTION, TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -116,12 +116,17 @@ void main(){
 const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
 const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
 const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};
+const float TOOTH_BURIAL_FRACTION = ${glslFloat(TOOTH_BURIAL_FRACTION)};
+uniform float uToothFilmRef; // 261221-om0: full-film raw thickness, 0 = raw gate
 // 261220-gs6: the ONE thickness-gated paper-tooth law (per-paint thickness ->
 // tooth visibility: full tooth at 0, exactly zero at TOOTH_BURIAL_THICKNESS).
+// 261221-om0: normalized medium film — film = thickness / uToothFilmRef,
+// exactly zero at film >= TOOTH_BURIAL_FRACTION (the artist's 0.5 burial).
 float toothGate(float above){
   return 1.0 - smoothstep(0.0, 1.0, above);
 }
 float toothVisibility(float thickness){
+  if (uToothFilmRef > 0.0) return toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));
   return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));
 }`;
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
@@ -3242,10 +3247,18 @@ const PAPER_COLOUR = `
 uniform vec3 uPaperTint, uFleckTint;
 uniform float uMottle;
 uniform float uTexture;       // texture strength: 0 a flat sheet of the tint, 1 full relief
-vec3 paperColour(vec4 paper, vec3 base){
-  vec3 c = base * (1.0 + uTexture * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
-  float fl = (paper.a - 0.5) * 2.0 * uTexture;
+// 261221-om0: the colour grain follows the same thickness gate as the emboss —
+// vis (toothVisibility of the local film) scales the uTexture lit-relief /
+// mottle / fleck modulation. Bare paper (vis 1) keeps the full texture; thick
+// paint (vis 0) reads as pure paint over the paper tint base.
+vec3 paperColourVis(vec4 paper, vec3 base, float vis){
+  float tex = uTexture * vis;
+  vec3 c = base * (1.0 + tex * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
+  float fl = (paper.a - 0.5) * 2.0 * tex;
   return fl < 0.0 ? mix(c, uFleckTint, -fl) : mix(c, min(base * 1.1 + 0.02, vec3(1.0)), fl);
+}
+vec3 paperColour(vec4 paper, vec3 base){
+  return paperColourVis(paper, base, 1.0);
 }`;
 
 /** A paper preview: the sheet with a granulating ultramarine wash across one corner. */
@@ -3999,7 +4012,7 @@ ${hueTint}
   }
 
   // Paper: the sheet's tint, lit relief, fibre mottling and flecks (linear light).
-  vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);
+  vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(${reliefAt('uv')}));
 ${paperTint}  // On screen, a reference image shows through the paper, under the paint.
   if (uMode == 0 && uRefOpacity > 0.0){
     vec2 ruv = (uv - uRefRect.xy) / uRefRect.zw;

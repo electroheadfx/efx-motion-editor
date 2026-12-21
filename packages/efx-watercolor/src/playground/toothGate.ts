@@ -1,6 +1,6 @@
 // ============================================================
-//  toothGate.ts — Phase 67 (PROJ-15, D-06) + 261220-gs6: the shared
-//  thickness-gated paper-tooth gate law.
+//  toothGate.ts — Phase 67 (PROJ-15, D-06) + 261220-gs6 + 261221-om0:
+//  the shared thickness-gated paper-tooth gate law.
 //
 //  The CPU executable spec for the ONE TOOTH_GATE_GLSL snippet that
 //  displaySource interpolates (via toothHelpers), and the TS twin of
@@ -10,14 +10,17 @@
 //   - engine quantity: the paint's OWN thickness (the relief field
 //     texture(uRelief, uv).x), never the coverage channel.
 //
-//  The law:
+//  The law (261221-om0 — the artist's normalized medium film):
 //   toothGate(above) = 1 − smoothstep(0, 1, above)
-//   toothVisibility(thickness) = toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
+//   film = thickness / MEDIUM_FILM_REFERENCE[responseId]   // 1 = a full film
+//   toothVisibility(thickness, filmRef) =
+//     toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
 //
-//  Full tooth at thickness 0 (bare paper), exactly 0 at and above
-//  TOOTH_BURIAL_THICKNESS (thick / stacked impasto shows only its own
-//  relief). Non-finite input fails closed: toothGate -> 0 (no tooth),
-//  toothVisibility -> 0 (no tooth).
+//  Full tooth at film 0 (bare paper), exactly 0 at film >= 0.5
+//  (TOOTH_BURIAL_FRACTION = 0.5). A response without a reference entry
+//  (Pen 1B, watercolor, unknown ids) keeps the legacy raw gate
+//  toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS)). Non-finite
+//  input fails closed: toothGate -> 0 (no tooth), toothVisibility -> 0.
 //  No imports (no cycle with decalRelief.ts).
 // ============================================================
 
@@ -49,11 +52,51 @@ export function toothGate(above: number): number {
 export const TOOTH_BURIAL_THICKNESS = 0.008
 
 /**
- * The thickness-gated paper-tooth visibility: toothGate(clamp01(thickness /
- * TOOTH_BURIAL_THICKNESS)). Full tooth at thickness 0 (bare paper), exactly 0
- * at and above TOOTH_BURIAL_THICKNESS; non-finite thickness fails closed to 0.
+ * 261221-om0: the artist's normalized film burial fraction — on a 0..1 film
+ * scale (1 = a full film of the medium), the paper grain is gone at 0.5 of
+ * relief. Full tooth at film 0, exactly 0 at film >= 0.5.
  */
-export function toothVisibility(thickness: number): number {
+export const TOOTH_BURIAL_FRACTION = 0.5
+
+/**
+ * 261221-om0: the per-response full-film raw thickness reference (raw R16F
+ * relief units; 1 = a full film of the medium). A frozen response-constant
+ * table — NOT a canonical param / UI row. Seeded at the gs6 solid-film peak
+ * (0.0095); the probe scene `tooth-burial` calibrates each entry from the
+ * response's measured reliefPeak. A response without an entry keeps the
+ * legacy raw TOOTH_BURIAL_THICKNESS gate (filmReferenceFor returns 0).
+ */
+export const MEDIUM_FILM_REFERENCE: Readonly<Record<string, number>> = Object.freeze({
+  'bristle-round': 0.0095,
+  'bristle-acrylic': 0.0095,
+  'bristle-impasto-soft': 0.0095,
+  'bristle-impasto-hard': 0.0095,
+  'bristle-chalk': 0.0095,
+  'bristle-fiber-soft': 0.0095,
+  'bristle-solid': 0.0095,
+  'bristle-solid-paint': 0.0095,
+})
+
+/**
+ * 261221-om0: the film reference for a response id — the table value when it
+ * is a finite number > 0, else 0 (the legacy raw gate; never a positive
+ * fallback, so an unknown id can never obtain a reference).
+ */
+export function filmReferenceFor(responseId: string): number {
+  const reference = MEDIUM_FILM_REFERENCE[responseId]
+  return typeof reference === 'number' && Number.isFinite(reference) && reference > 0 ? reference : 0
+}
+
+/**
+ * The thickness-gated paper-tooth visibility. With a positive finite filmRef
+ * the normalized medium film law: toothGate(clamp01(thickness / filmRef /
+ * TOOTH_BURIAL_FRACTION)) — full tooth at film 0, exactly 0 at film >= 0.5.
+ * An omitted / 0 / non-finite / negative filmRef keeps the legacy raw gate
+ * toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS)). Non-finite
+ * thickness fails closed to 0.
+ */
+export function toothVisibility(thickness: number, filmRef = 0): number {
   if (!Number.isFinite(thickness)) return 0
+  if (Number.isFinite(filmRef) && filmRef > 0) return toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
   return toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
 }

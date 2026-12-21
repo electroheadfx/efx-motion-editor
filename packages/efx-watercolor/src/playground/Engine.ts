@@ -57,6 +57,7 @@ import { f32ToF16, fromHalf } from './half';
 import { invalidateCarry, newLastTouchCarry, recordStamp, takeCarry } from './lastTouchCarry';
 import { agesToStamps, stampsToAges } from './lastTouchClock';
 import { engineScaleToSize } from './params';
+import { filmReferenceFor } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -658,6 +659,8 @@ export class WatercolorEngine {
   // quick 261124-iq9: the Studio passes an explicit brush; the everyday round
   // is the fallback (the retired dry-stick lookup resolved here too).
   brush: Brush = buildBrush(BRUSH_PRESETS.find((p) => p.id === 'round') ?? BRUSH_PRESETS[0]!);
+  /** 261221-om0: the active brush's full-film raw thickness (0 = legacy raw gate). */
+  private toothFilmRef = 0;
   /** quick-261115-oh9: the untextured silhouette a lift stroke erases with (see setLiftBrush). */
   private liftBrush: Brush | null = null;
   /** Once an Apple Pencil / stylus is seen, fingers paint with clear water. */
@@ -3038,6 +3041,7 @@ export class WatercolorEngine {
 
   setBrush(b: Brush) {
     this.brush = b;
+    this.toothFilmRef = filmReferenceFor(b.id);
     this.lastAngle = b.rotation === 'fixed' ? b.angle * DEG : b.rotation === 'follow' ? Math.atan2(this.lastDir[1], this.lastDir[0]) + b.angle * DEG : 0;
     this.updateCursor();
   }
@@ -6600,6 +6604,7 @@ export class WatercolorEngine {
     // 0.55 only at Feather 1.
     gl.uniform1f(p.u.uFilmBlur, this.bristleContent ? BRISTLE_FILM_BLUR : 0);
     gl.uniform1f(p.u.uFlat, flat ? 1 : 0);
+    gl.uniform1f(p.u.uToothFilmRef, this.toothFilmRef);
     gl.uniform3fv(p.u.uDesk, DESK);
     gl.uniform1i(p.u.uMode, mode);
     this.paperUniforms(p, this.paperPreset, texture ? this.paperStrength : 0);
