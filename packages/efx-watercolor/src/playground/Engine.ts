@@ -3867,17 +3867,20 @@ export class WatercolorEngine {
     const b = this.brush;
     const t = Math.pow(clamp(pr, 0, 1), b.pressureSize);
     // preset sizes describe the full footprint; 0.8 keeps a hard-pressed stroke on a desktop screen sane
-    // 261209-ndg (artist's dynamic-size decision): the Solid Bristle
-    // footprint GROWS with real pen pressure — an absolute px addition on top
-    // of the Size-set base (10 px base + 200 → 210 px at full pressure). The
-    // addition is 0 for every other response id (their own pressureSize
-    // exponent owns the taper) and 0 for a pressure-less pointer, so a mouse
-    // paints exactly the base. The px scale is the host-fed working height —
-    // the same H the px size controls use (fallback: the document height).
-    // pressure-size-rerender (2026-12-21): the amount is the STROKE's recorded
-    // per-stroke value first (`Brush.solidPressureSize`), so an already-painted
-    // stroke keeps its footprint when the Render-tab row moves afterwards; an
-    // absent field is a legacy stroke and falls back to the document bag.
+    // 261209-ndg (artist's dynamic-size decision): the footprint GROWS with
+    // real pen pressure — an absolute px addition on top of the Size-set base
+    // (10 px base + 200 → 210 px at full pressure). quick 261221-kwj (artist
+    // ruling 2026-12-21): the addition serves the eight Medium surface
+    // responses (gate = SURFACE_BRISTLE_RESPONSE_IDS inside
+    // solidPressureRadius) and stacks on the preset pressureSize exponent
+    // taper (two laws combine). Pen 1B, the watercolor responses and a
+    // pressure-less pointer add 0, so a mouse paints exactly the base. The px
+    // scale is the host-fed working height — the same H the px size controls
+    // use (fallback: the document height). pressure-size-rerender
+    // (2026-12-21): the amount is the STROKE's recorded per-stroke value
+    // first (`Brush.solidPressureSize`), so an already-painted stroke keeps
+    // its footprint when the Render-tab row moves afterwards; an absent field
+    // is a legacy stroke and falls back to the document bag.
     return (
       (b.size[0] + (b.size[1] - b.size[0]) * t) *
       clamp(1 - speed * b.speedThin, 0.4, 1) *

@@ -5,7 +5,7 @@
 
 import type { MediumId } from './mediums';
 import { DEFAULT_MEDIUM_ID } from './mediums';
-import { SOLID_TIP_TEXTURE_ID } from './bristles';
+import { SOLID_TIP_TEXTURE_ID, SURFACE_BRISTLE_RESPONSE_IDS } from './bristles';
 import { baseIdForCloneId } from '../brushes/cloneIds';
 
 export type Rotation =
@@ -368,34 +368,29 @@ function bristleTip(n: number, N: Noise): Float32Array {
  * The Engine already asks this predicate, so accepting `pen` needs no
  * Engine edit. (Declared after `bristleTip` on purpose: the tip-source pin
  * in brushes.test.ts matches the FIRST `*bristle*` function.)
+ *
+ * quick 261221-kwj: the family set is DERIVED from the surface set in the
+ * leaf `bristles.ts` (`SURFACE_BRISTLE_RESPONSE_IDS`, imported above) plus
+ * `pen` — the same nine ids, same membership as the former literal, and
+ * bristles.ts stays import-free (no cycle with this module).
  */
-const BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([
-  'bristle-round',
-  'bristle-acrylic',
-  'bristle-impasto-soft',
-  'bristle-impasto-hard',
-  'bristle-chalk',
-  'bristle-fiber-soft',
-  'bristle-solid',
-  'bristle-solid-paint',
-  'pen',
-]);
+const BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([...SURFACE_BRISTLE_RESPONSE_IDS, 'pen']);
 
 export function isBristleResponse(b: { id: string; textureId?: string | null }): boolean {
   return BRISTLE_RESPONSE_IDS.has(b.id);
 }
 
 /**
- * quick 261209-hck: the shared SURFACE routing set — BRISTLE_RESPONSE_IDS
- * minus `pen`. Artist decision 2026-12-09: Pen 1B's fine-edge identity does
- * not need the surface features, and the shared routing measured +40 % bake
- * on it (159 → 222 ms). Pen stays a bristle response below (carrier,
- * physics, relief, edge layer); only the six surface gates use this set.
+ * quick 261209-hck: the shared SURFACE routing set — the eight Medium surface
+ * responses (Pen 1B excluded; artist decision 2026-12-09: Pen 1B's fine-edge
+ * identity does not need the surface features, and the shared routing
+ * measured +40 % bake on it, 159 → 222 ms). quick 261221-kwj: the set's
+ * source of truth now lives in the leaf `bristles.ts`
+ * (`SURFACE_BRISTLE_RESPONSE_IDS`, imported above) so bristles.ts stays
+ * import-free and no cycle forms with this module. Pen stays a bristle
+ * response below (carrier, physics, relief, edge layer); the surface gates
+ * and the Pressure size law read this set.
  */
-const SURFACE_BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set(
-  [...BRISTLE_RESPONSE_IDS].filter((id) => id !== 'pen'),
-);
-
 export function isSurfaceBristleResponse(b: { id: string; textureId?: string | null }): boolean {
   return SURFACE_BRISTLE_RESPONSE_IDS.has(b.id);
 }

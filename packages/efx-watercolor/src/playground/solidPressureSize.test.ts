@@ -7,22 +7,32 @@
 //  it must not re-render the painted canvas, and the already-painted
 //  strokes keep the footprint they were painted with.
 //
-//  Law pinned here:
-//   1. The bridge attaches `solidPressureSize` ONLY for the Solid
-//      response ids ('bristle-solid' / 'bristle-solid-paint') and
-//      only when the caller supplies one; absent keeps the pre-change
-//      brush shape (legacy fallback to the document tuning bag).
-//      `normalizeSolidPressureSize` clamps to 0..SOLID_PRESSURE_SIZE_MAX
-//      (trunc) and returns undefined for non-finite input.
+//  Law pinned here (quick 261221-kwj: the eight Medium surface responses):
+//   1. The bridge attaches `solidPressureSize` ONLY for the eight
+//      Medium surface responses (bristle-round/Gouache, bristle-acrylic,
+//      bristle-impasto-soft, bristle-impasto-hard, bristle-chalk,
+//      bristle-fiber-soft, bristle-solid, bristle-solid-paint —
+//      `isSurfaceBristleResponse(base)`) and only when the caller
+//      supplies one; absent keeps the pre-change brush shape (legacy
+//      fallback to the document tuning bag). `isSolidResponseId` is
+//      retired. `normalizeSolidPressureSize` clamps to
+//      0..SOLID_PRESSURE_SIZE_MAX (trunc) and returns undefined for
+//      non-finite input.
 //   2. Engine.brushRadius reads the per-stroke value FIRST
 //      (`brush.solidPressureSize ?? this.solidTuning.pressureSize`),
 //      so an already-painted stroke keeps its own footprint after the
 //      document tuning changes, and a legacy stroke (absent) falls back
-//      to the document bag byte-identically.
+//      to the document bag byte-identically. For the six non-solid
+//      surface responses the px addition stacks on the preset
+//      `pressureSize` exponent taper (two laws combine).
 //   3. Engine.setSolidTuning stores a pressureSize change WITHOUT a
 //      redraw — pressureSize only feeds future strokes; every other
 //      tuning key still redraws on a real change (one redraw for a
 //      combined change).
+//   4. The gate set's source of truth is `SURFACE_BRISTLE_RESPONSE_IDS`
+//      in the leaf `bristles.ts` (import-free, no cycle with brushes.ts);
+//      `SOLID_RESPONSE_IDS` stays the two Solid family ids and still
+//      gates solidFilm / solidDig only.
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -58,20 +68,37 @@ const BRISTLES = bristleModule as unknown as {
   DEFAULT_SOLID_TUNING?: SolidTuningShape
   SOLID_PRESSURE_SIZE?: number
   SOLID_PRESSURE_SIZE_MAX?: number
+  SURFACE_BRISTLE_RESPONSE_IDS?: ReadonlySet<string>
+  SOLID_RESPONSE_IDS?: ReadonlySet<string>
 }
 
 const BRIDGE = bridgeModule as unknown as {
   normalizeSolidPressureSize?: (v: number | null | undefined) => number | undefined
-  isSolidResponseId?: (brushId: string) => boolean
   buildBrushForStroke: (
     brushId: string,
     options?: Record<string, unknown> | null,
   ) => Brush & { solidPressureSize?: number }
 }
 
-const ENGINE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
-  .replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .replace(/\/\/[^\n]*/g, '')
+const stripComments = (source: string): string =>
+  source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '')
+
+const ENGINE = stripComments(readFileSync(resolve(HERE, 'Engine.ts'), 'utf8'))
+const BRISTLES_SOURCE = stripComments(readFileSync(resolve(HERE, 'bristles.ts'), 'utf8'))
+const BRIDGE_SOURCE = readFileSync(resolve(HERE, 'brushBridge.ts'), 'utf8')
+const INDEX_SOURCE = readFileSync(resolve(HERE, 'index.ts'), 'utf8')
+
+/** The eight Medium surface responses (`SURFACE_BRISTLE_RESPONSE_IDS`). */
+const SURFACE_IDS = [
+  'bristle-round',
+  'bristle-acrylic',
+  'bristle-impasto-soft',
+  'bristle-impasto-hard',
+  'bristle-chalk',
+  'bristle-fiber-soft',
+  'bristle-solid',
+  'bristle-solid-paint',
+]
 
 function presetBrush(id: string): Brush {
   const preset = BRUSH_PRESETS.find((p) => p.id === id)
@@ -89,33 +116,28 @@ function normalizeFn(): (v: number | null | undefined) => number | undefined {
   return fn!
 }
 
-function isSolidFn(): (brushId: string) => boolean {
-  const fn = BRIDGE.isSolidResponseId
-  expect(typeof fn, 'isSolidResponseId is exported from brushBridge.ts').toBe('function')
-  return fn!
-}
-
 // ---------------------------------------------------------------------------
-// 1. The bridge attach: Solid-family only, absent stays absent
+// 1. The bridge attach: the eight Medium surface responses, absent stays absent
 // ---------------------------------------------------------------------------
 
-describe('the bridge attach — solidPressureSize is a Solid-family brush field', () => {
-  it('isSolidResponseId is true only for the Solid family ids', () => {
-    const isSolid = isSolidFn()
-    expect(isSolid('bristle-solid')).toBe(true)
-    expect(isSolid('bristle-solid-paint')).toBe(true)
-    for (const id of [
-      'bristle-round',
-      'round',
-      'pen',
-      'bristle-acrylic',
-      'bristle-chalk',
-      'bristle-impasto-soft',
-      'bristle-fiber-soft',
-      'unknown-id',
-    ]) {
-      expect(isSolid(id), `${id} is not the Solid family`).toBe(false)
-    }
+describe('the bridge attach — solidPressureSize is a Medium-surface brush field', () => {
+  it('isSurfaceBristleResponseId is the Pressure size id gate; isSolidResponseId is retired', () => {
+    expect(
+      'isSolidResponseId' in bridgeModule,
+      'isSolidResponseId is retired from brushBridge.ts',
+    ).toBe(false)
+    expect(
+      'isSurfaceBristleResponseId' in bridgeModule,
+      'isSurfaceBristleResponseId stays exported',
+    ).toBe(true)
+    expect(
+      BRIDGE_SOURCE.includes('isSolidResponseId'),
+      'brushBridge.ts carries no isSolidResponseId',
+    ).toBe(false)
+    expect(
+      INDEX_SOURCE.includes('isSolidResponseId'),
+      'index.ts carries no isSolidResponseId export',
+    ).toBe(false)
   })
 
   it('normalizeSolidPressureSize clamps to 0..500 (trunc) and rejects non-finite input', () => {
@@ -133,9 +155,11 @@ describe('the bridge attach — solidPressureSize is a Solid-family brush field'
     expect(normalize(Number.POSITIVE_INFINITY)).toBeUndefined()
   })
 
-  it('buildBrushForStroke attaches solidPressureSize ONLY for Solid responses', () => {
-    const sized = BRIDGE.buildBrushForStroke('bristle-solid', { solidPressureSize: 200 })
-    expect(solidSizeOf(sized)).toBe(200)
+  it('buildBrushForStroke attaches solidPressureSize for every Medium surface response', () => {
+    for (const id of SURFACE_IDS) {
+      const brush = BRIDGE.buildBrushForStroke(id, { solidPressureSize: 200 })
+      expect(solidSizeOf(brush), `${id} carries the per-stroke Pressure size`).toBe(200)
+    }
     const paint = BRIDGE.buildBrushForStroke('bristle-solid-paint', { solidPressureSize: 50 })
     expect(solidSizeOf(paint)).toBe(50)
     expect(solidSizeOf(BRIDGE.buildBrushForStroke('bristle-solid', { solidPressureSize: 0 }))).toBe(0)
@@ -155,7 +179,7 @@ describe('the bridge attach — solidPressureSize is a Solid-family brush field'
   })
 
   it('never attaches to another response, even when the option is supplied', () => {
-    for (const id of ['bristle-round', 'round', 'pen', 'bristle-acrylic']) {
+    for (const id of ['round', 'flat', 'pen', 'detail']) {
       const brush = BRIDGE.buildBrushForStroke(id, { solidPressureSize: 200 })
       expect('solidPressureSize' in brush, `${id} must stay untouched`).toBe(false)
     }
@@ -253,8 +277,8 @@ describe('Engine.brushRadius — the stroke footprint is per-stroke recorded', (
     expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(shipped(b), 10)
   })
 
-  it('a non-solid response stays inert even if the field is present', () => {
-    const b = sizedBrush('bristle-round', 500)
+  it('a watercolor response stays inert even if the field is present', () => {
+    const b = sizedBrush('round', 500)
     const { engine } = makeRadiusEngine(b)
     engine.stroke = { sizePr: 1 }
     const expected =
@@ -264,11 +288,89 @@ describe('Engine.brushRadius — the stroke footprint is per-stroke recorded', (
     expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(expected, 10)
   })
 
+  it('bristle-round: the px addition stacks on the preset taper (two laws combine)', () => {
+    const b = sizedBrush('bristle-round', 500)
+    const { engine } = makeRadiusEngine(b)
+    engine.stroke = { sizePr: 1 }
+    const expected =
+      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(1, b.pressureSize)) *
+        SIZE_MULT_AT_HALF *
+        0.8 +
+      500 / (2 * H)
+    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(expected, 10)
+  })
+
+  it('ordered footprint on the REAL Engine.brushRadius: Gouache grows with the document Pressure size', () => {
+    const b = presetBrush('bristle-round')
+    const { engine } = makeRadiusEngine(b)
+    engine.stroke = { sizePr: 1 }
+    const base =
+      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(1, b.pressureSize)) *
+      SIZE_MULT_AT_HALF *
+      0.8
+    engine.setSolidTuning({ pressureSize: 0 })
+    const atZero = engine.brushRadius(1, 0, 1)
+    expect(atZero).toBeCloseTo(base, 10)
+    engine.setSolidTuning({ pressureSize: 500 })
+    const atMax = engine.brushRadius(1, 0, 1)
+    expect(atMax).toBeCloseTo(base + 500 / (2 * H), 10)
+    expect(atMax).toBeGreaterThan(atZero)
+  })
+
   it('pins the per-stroke read with the document-tuning fallback (source)', () => {
     expect(
       ENGINE.includes('b.solidPressureSize ?? this.solidTuning.pressureSize'),
       'brushRadius reads the per-stroke value first and falls back to the bag',
     ).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2b. The gate set (quick 261221-kwj) — source pins
+// ---------------------------------------------------------------------------
+
+describe('the Pressure size gate covers the eight Medium surface responses', () => {
+  it('SURFACE_BRISTLE_RESPONSE_IDS is the eight surface responses, Pen 1B excluded', () => {
+    const surf = BRISTLES.SURFACE_BRISTLE_RESPONSE_IDS
+    expect(surf, 'SURFACE_BRISTLE_RESPONSE_IDS is exported from bristles.ts').toBeInstanceOf(Set)
+    expect([...(surf ?? [])]).toEqual(SURFACE_IDS)
+    expect((surf ?? new Set<string>()).has('pen'), 'Pen 1B stays out of the surface set').toBe(false)
+  })
+
+  it('SOLID_RESPONSE_IDS stays the two Solid family ids (solidFilm / solidDig only)', () => {
+    const solid = BRISTLES.SOLID_RESPONSE_IDS
+    expect(solid, 'SOLID_RESPONSE_IDS is exported from bristles.ts').toBeInstanceOf(Set)
+    expect([...(solid ?? [])]).toEqual(['bristle-solid', 'bristle-solid-paint'])
+    expect(
+      BRISTLES_SOURCE.includes('export const SOLID_RESPONSE_IDS: ReadonlySet<string> = new Set(['),
+      'the SOLID_RESPONSE_IDS declaration is untouched',
+    ).toBe(true)
+  })
+
+  it('solidPressureRadius gates on SURFACE_BRISTLE_RESPONSE_IDS, never on SOLID_RESPONSE_IDS', () => {
+    expect(
+      BRISTLES_SOURCE.includes('if (!SURFACE_BRISTLE_RESPONSE_IDS.has(brushId)) return 0;'),
+      'the Pressure size gate reads the surface-bristle set',
+    ).toBe(true)
+    expect(
+      BRISTLES_SOURCE.includes('SOLID_RESPONSE_IDS.has(brushId)'),
+      'SOLID_RESPONSE_IDS is no longer the Pressure size gate',
+    ).toBe(false)
+  })
+
+  it('bristles.ts stays import-free (the surface set lives in the leaf module, no cycle)', () => {
+    expect(/^\s*import\b/m.test(BRISTLES_SOURCE), 'bristles.ts has no import statement').toBe(false)
+  })
+
+  it('Engine.ts keeps the Solid film gates and the unchanged brushRadius read', () => {
+    expect(ENGINE.includes('const solidDig = SOLID_RESPONSE_IDS.has(b.id);')).toBe(true)
+    expect(ENGINE.includes('const solidFilm = SOLID_RESPONSE_IDS.has(b.id);')).toBe(true)
+    expect(
+      (ENGINE.match(/SOLID_RESPONSE_IDS\.has\(b\.id\)/g) ?? []).length,
+      'exactly the two Solid film gates',
+    ).toBe(2)
+    expect(ENGINE.includes('b.solidPressureSize ?? this.solidTuning.pressureSize')).toBe(true)
+    expect(ENGINE.includes('solidPressureRadius(')).toBe(true)
   })
 })
 

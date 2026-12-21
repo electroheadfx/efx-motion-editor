@@ -64,7 +64,6 @@ export { MEDIUMS, MEDIUM_IDS, DEFAULT_MEDIUM_ID, mediumById } from './mediums'
 export type { MediumId, MediumParamKey, MediumRecord } from './mediums'
 export {
   buildBrushForStroke,
-  isSolidResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   normalizeSolidPressureSize,

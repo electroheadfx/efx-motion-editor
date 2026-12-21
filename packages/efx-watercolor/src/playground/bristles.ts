@@ -443,12 +443,15 @@ export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
  *  impressions — a blur of the paint. */
 export const SOLID_MOTION_REACH_RADII = 1.5;
 /** 2026-12-09 (artist decision, second design): the Render tab's
- *  "Pressure size" row — DYNAMIC SIZE. At full pen pressure the Solid Bristle
- *  footprint grows by up to this many px of DIAMETER on top of the Size-set
- *  base (10 px base + 50 → 60 px at full pressure); with no pen pressure
- *  (mouse/trackpad) the footprint stays exactly the base. The preset itself
- *  stays pressure-invariant (its exponent stays 0); this row is the artist's
- *  controlled pressure response. 0 is the shipped byte-identical footprint. */
+ *  "Pressure size" row — DYNAMIC SIZE. At full pen pressure the footprint
+ *  grows by up to this many px of DIAMETER on top of the Size-set base (10 px
+ *  base + 50 → 60 px at full pressure); with no pen pressure (mouse/trackpad)
+ *  the footprint stays exactly the base. quick 261221-kwj (artist ruling
+ *  2026-12-21): this document default serves the eight Medium surface
+ *  responses (was Solid family only — the gate inside `solidPressureRadius`
+ *  is `SURFACE_BRISTLE_RESPONSE_IDS`); on the six non-solid surface
+ *  responses the addition stacks on the preset `BrushPreset.pressureSize`
+ *  exponent taper. 0 is the shipped byte-identical footprint. */
 export const SOLID_PRESSURE_SIZE = 50;
 /** The row's ceiling (SOLID_TUNING_BANDS): 500 px of extra diameter at full
  *  pressure. The addition only ever GROWS the footprint, so no dab-floor
@@ -510,18 +513,40 @@ export const SOLID_TUNING_BANDS: Record<keyof SolidTuning, SolidTuningBand> = {
   pressureSize: { min: 0, max: SOLID_PRESSURE_SIZE_MAX, step: 1, precision: 0 },
 };
 
-/** The Solid family ids: Solid Bristle and its duplicate Solid paint. */
+/**
+ * quick 261221-kwj: the eight shared Medium SURFACE responses — the surface
+ * routing set (`isSurfaceBristleResponse` in brushes.ts), Pen 1B excluded.
+ * Source of truth lives in this leaf module (bristles.ts imports nothing) so
+ * brushes.ts can derive its family set without a cycle. The Pressure size law
+ * (`solidPressureRadius` below) gates on THIS set (artist ruling 2026-12-21:
+ * the row serves every Medium response).
+ */
+export const SURFACE_BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([
+  'bristle-round',
+  'bristle-acrylic',
+  'bristle-impasto-soft',
+  'bristle-impasto-hard',
+  'bristle-chalk',
+  'bristle-fiber-soft',
+  'bristle-solid',
+  'bristle-solid-paint',
+]);
+
+/** The Solid family ids: Solid Bristle and its duplicate Solid paint. This is
+ *  the Solid FILM family (Engine.ts solidFilm / solidDig) — NOT the Pressure
+ *  size gate any more (quick 261221-kwj: Pressure size reads
+ *  SURFACE_BRISTLE_RESPONSE_IDS above). */
 export const SOLID_RESPONSE_IDS: ReadonlySet<string> = new Set([
   'bristle-solid',
   'bristle-solid-paint',
 ]);
 
 /**
- * 2026-12-09 (the artist's decision, second design): the ONE Solid Bristle
- * DYNAMIC-SIZE law — the footprint radius addition (document heights) that
- * grows the brush with REAL pen pressure. The engine footprint
- * (Engine.brushRadius) and the app cursor ring (aquarelleFootprintFor) both
- * import THIS function, so the two can never drift.
+ * 2026-12-09 (the artist's decision, second design): the ONE DYNAMIC-SIZE
+ * law — the footprint radius addition (document heights) that grows the brush
+ * with REAL pen pressure. The engine footprint (Engine.brushRadius) and the
+ * app cursor ring (aquarelleFootprintFor) both import THIS function, so the
+ * two can never drift.
  *
  *   extraRadius = (amount / 2) · clamp01(pressure) / docHeight
  *
@@ -529,12 +554,15 @@ export const SOLID_RESPONSE_IDS: ReadonlySet<string> = new Set([
  * controls display (the diameter at the working height): at full pressure the
  * painted diameter grows by exactly `amount` px (10 px base + 200 → 210 px),
  * linearly with pressure; pressure 0 (a mouse/trackpad has no pen pressure)
- * adds nothing, so the mark stays exactly the Size-set base. The gate keeps
- * it Solid-family-only (Solid Bristle / Solid paint): every other response id
- * returns exactly 0, so the six other surface responses keep their own
- * BrushPreset.pressureSize exponents and never double-count. A non-finite
- * amount or pressure and a missing height read as 0 (the shipped footprint);
- * the setters clamp the amount to 0..SOLID_PRESSURE_SIZE_MAX first.
+ * adds nothing, so the mark stays exactly the Size-set base. quick
+ * 261221-kwj (artist ruling 2026-12-21): the gate is the surface-bristle set
+ * (the eight Medium surface responses, SURFACE_BRISTLE_RESPONSE_IDS above) —
+ * Pen 1B, the watercolor responses and unknown ids return exactly 0. On the
+ * six non-solid surface responses the addition STACKS on the preset
+ * BrushPreset.pressureSize exponent taper (two laws combine — the taper is
+ * unchanged and nothing is double-counted). A non-finite amount or pressure
+ * and a missing height read as 0 (the shipped footprint); the setters clamp
+ * the amount to 0..SOLID_PRESSURE_SIZE_MAX first.
  */
 export function solidPressureRadius(
   brushId: string,
@@ -542,7 +570,7 @@ export function solidPressureRadius(
   pressure: number,
   docHeight: number,
 ): number {
-  if (!SOLID_RESPONSE_IDS.has(brushId)) return 0;
+  if (!SURFACE_BRISTLE_RESPONSE_IDS.has(brushId)) return 0;
   const growth = Number.isFinite(amount)
     ? Math.min(Math.max(amount, 0), SOLID_PRESSURE_SIZE_MAX)
     : 0;

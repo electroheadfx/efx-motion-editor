@@ -16,16 +16,20 @@
 //      a real change and redraws only then — a 60 fps caller proposing the
 //      same bag is free. DEFAULT_SOLID_TUNING is never mutated; it stays the
 //      recoverable defaults bag for the later bake (D-7).
-//   4. The 261209-ndg Pressure size law (dynamic size): solidPressureRadius is
-//      gated to the Solid family ids ('bristle-solid' / 'bristle-solid-paint')
-//      and returns exactly 0 at
-//      amount 0, at pressure 0 (a mouse has no pen pressure) and for every
-//      other id; otherwise (amount/2)·clamp01(pressure)/docHeight — the
-//      footprint diameter grows by `amount` px at full pen pressure on top of
-//      the Size-set base (10 px base + 200 → 210 px). Engine.brushRadius adds
-//      it LAST from the REAL pen sample pressure (never the simulated
-//      mouse/finger pressure); the preset exponent, the conc gate and every
-//      other response stay untouched (byte-identical at 0 / with a mouse).
+//   4. The 261209-ndg Pressure size law (dynamic size), extended by quick
+//      261221-kwj to every Medium surface response: solidPressureRadius is
+//      gated to the surface-bristle set (SURFACE_BRISTLE_RESPONSE_IDS in
+//      bristles.ts — the eight shared surface responses, Pen 1B excluded) and
+//      returns exactly 0 at amount 0, at pressure 0 (a mouse has no pen
+//      pressure) and for pen / watercolor / unknown ids; otherwise
+//      (amount/2)·clamp01(pressure)/docHeight — the footprint diameter grows
+//      by `amount` px at full pen pressure on top of the Size-set base. For
+//      the six non-solid surface responses the addition stacks on the preset
+//      BrushPreset.pressureSize exponent taper (the two laws combine, nothing
+//      is double-counted). Engine.brushRadius adds it LAST from the REAL pen
+//      sample pressure (never the simulated mouse/finger pressure); the
+//      preset exponent, the conc gate and every other response stay untouched
+//      (byte-identical at 0 / with a mouse).
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -227,12 +231,15 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 1b. The Pressure size law (quick 261209-ndg, dynamic size): ONE exported
-//     addition, gated to bristle-solid, added into Engine.brushRadius LAST.
-//     The footprint grows by `amount` px of diameter at full REAL pen
-//     pressure on top of the Size-set base (10 px + 200 → 210 px); pressure 0
-//     (a mouse/trackpad has no pen pressure) adds nothing and every other
-//     response id is inert, so no preset exponent is double-counted.
+// 1b. The Pressure size law (quick 261209-ndg, dynamic size; extended to the
+//     eight Medium surface responses by quick 261221-kwj): ONE exported
+//     addition, gated to the surface-bristle set, added into
+//     Engine.brushRadius LAST. The footprint grows by `amount` px of diameter
+//     at full REAL pen pressure on top of the Size-set base; pressure 0 (a
+//     mouse/trackpad has no pen pressure) adds nothing; pen / watercolor /
+//     unknown ids stay inert. For the six non-solid surface responses the
+//     addition stacks on the preset pressureSize exponent taper (two laws
+//     combine).
 // ---------------------------------------------------------------------------
 
 /** The footprint literal's sizeMult at the harness seed params.size 0.5:
@@ -315,18 +322,27 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
     }
   })
 
-  it('is inert for every other response id — their own exponent owns the taper', () => {
+  it('serves every Medium surface response (quick 261221-kwj)', () => {
     const f = law()
     for (const id of [
-      'round',
       'bristle-round',
       'bristle-acrylic',
       'bristle-impasto-soft',
+      'bristle-impasto-hard',
       'bristle-chalk',
       'bristle-fiber-soft',
-      'pen',
+      'bristle-solid',
+      'bristle-solid-paint',
     ]) {
-      expect(f(id, 500, 1, H), `${id} must never double-count pressure`).toBe(0)
+      expect(f(id, 200, 1, H), `${id} grows at full pen pressure`).toBeCloseTo(200 / (2 * H), 12)
+      expect(f(id, 200, 0, H), `${id} adds nothing without pen pressure (a mouse)`).toBe(0)
+    }
+  })
+
+  it('stays inert for pen and watercolor responses', () => {
+    const f = law()
+    for (const id of ['round', 'pen', 'detail', 'flat']) {
+      expect(f(id, 500, 1, H), `${id} never grows by the px addition`).toBe(0)
     }
   })
 
@@ -380,8 +396,8 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
     expect(redraws(), 'a same-value proposal is a no-op').toBe(0)
   })
 
-  it('stays inert on another brush: bristle-round keeps its own exponent literal', () => {
-    const b = presetBrush('bristle-round')
+  it("stays inert on a watercolor brush: 'round' keeps its own exponent literal", () => {
+    const b = presetBrush('round')
     const { engine } = makeRadiusEngine(b)
     engine.setSolidTuning({ pressureSize: 500 })
     engine.stroke = { sizePr: 1 }
@@ -390,6 +406,26 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
       SIZE_MULT_AT_HALF *
       0.8
     expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(expected, 10)
+  })
+
+  it('Gouache combines the preset taper and the px addition (two laws combine)', () => {
+    const b = presetBrush('bristle-round')
+    const { engine } = makeRadiusEngine(b)
+    engine.setSolidTuning({ pressureSize: 500 })
+    engine.stroke = { sizePr: 1 }
+    const atFull =
+      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(1, b.pressureSize)) *
+        SIZE_MULT_AT_HALF *
+        0.8 +
+      500 / (2 * 1080)
+    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(atFull, 10)
+    engine.stroke = { sizePr: 0.4 }
+    const atLight =
+      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(0.4, b.pressureSize)) *
+        SIZE_MULT_AT_HALF *
+        0.8 +
+      200 / (2 * 1080)
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(atLight, 10)
   })
 
   it('pins the engine call site, the real-pressure gate and the untouched conc gate', () => {

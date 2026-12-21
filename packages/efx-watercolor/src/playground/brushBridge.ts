@@ -41,7 +41,7 @@ import {
   type Brush,
   type BrushPreset,
 } from './brushes'
-import { SOLID_PRESSURE_SIZE_MAX, SOLID_RESPONSE_IDS } from './bristles'
+import { SOLID_PRESSURE_SIZE_MAX } from './bristles'
 import { baseIdForCloneId } from '../brushes/cloneIds'
 import { resolveMask } from '../brushes/maskRegistry'
 
@@ -207,11 +207,12 @@ function resolveStrokeBrush(
     // every shader input keep the exact pre-change shape, and the engine
     // never compiles the offset permutation at 1.
     ...(tipOffset !== 1 ? { tipOffset } : {}),
-    // pressure-size-rerender (2026-12-21): the per-stroke Pressure size rides
-    // ONLY the Solid family responses (the only ids Engine.brushRadius feeds
-    // to solidPressureRadius); absent keeps the pre-change brush shape and
-    // the engine's document-tuning fallback.
-    ...(solidPressureSize !== undefined && SOLID_RESPONSE_IDS.has(base.id)
+    // pressure-size-rerender (2026-12-21) / quick 261221-kwj: the per-stroke
+    // Pressure size rides ONLY the eight Medium surface responses — the SAME
+    // surface-bristle predicate as the record gate (`isSurfaceBristleResponse`,
+    // Pen 1B / watercolor excluded); absent keeps the pre-change brush shape
+    // and the engine's document-tuning fallback.
+    ...(solidPressureSize !== undefined && isSurfaceBristleResponse(base)
       ? { solidPressureSize }
       : {}),
   }
@@ -240,20 +241,11 @@ export function isTexturedBristleResponse(
  * (the only sampler that reads `tipOffset`)? Derived from the SAME response
  * resolution the brush takes, so the record gate and the record cannot
  * disagree. The app records the tip offset ONLY for these responses.
+ * quick 261221-kwj: the SAME brushId form is the Pressure size record gate
+ * (the eight Medium surface responses; Pen 1B and watercolor excluded).
  */
 export function isSurfaceBristleResponseId(brushId: string): boolean {
   return isSurfaceBristleResponse(presetFor(brushId))
-}
-
-/**
- * pressure-size-rerender (2026-12-21): does this response id paint through the
- * Solid family (whose footprint carries the recorded per-stroke Pressure
- * size)? Derived from the SAME response resolution the brush takes, so the
- * record gate and the record cannot disagree. The app records the Pressure
- * size ONLY for these responses.
- */
-export function isSolidResponseId(brushId: string): boolean {
-  return SOLID_RESPONSE_IDS.has(presetFor(brushId).id)
 }
 
 /**

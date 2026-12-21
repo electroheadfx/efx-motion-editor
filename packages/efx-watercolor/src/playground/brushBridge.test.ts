@@ -19,6 +19,9 @@
 //  diagnostics stay one-line and the RED evidence classifier parses.
 // ============================================================
 
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   buildBrushForStroke,
@@ -462,6 +465,18 @@ describe('tipOffset (quick 261213-tpo)', () => {
     expect(isSurfaceBristleResponseId('round')).toBe(false)
     expect(isSurfaceBristleResponseId('flat')).toBe(false)
     expect(isSurfaceBristleResponseId('no-such-response')).toBe(false)
+  })
+
+  it('the Pressure size attach gates on the surface-bristle predicate; isSolidResponseId is retired', () => {
+    const source = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'brushBridge.ts'),
+      'utf8',
+    )
+    expect(source.includes('isSolidResponseId'), 'isSolidResponseId is retired').toBe(false)
+    expect(
+      (source.match(/isSurfaceBristleResponse\(base\)/g) ?? []).length,
+      'the attach gate reads the surface-bristle predicate exactly once',
+    ).toBe(1)
   })
 })
 
