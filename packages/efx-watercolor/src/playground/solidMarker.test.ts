@@ -196,9 +196,8 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
       expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
       expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
       expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));')
-      // The five shipped relief taps + the two display tooth-gate reads
-      // (the paper-colour line and the granulation, 261221-vac).
-      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'five relief taps + two tooth-gate reads').toBe(7)
+      // The five shipped relief taps, unchanged.
+      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps').toBe(5)
       // The shipped normalize calls: the central-difference normal, the
       // 67-UAT-2 gained shade normal (nShade) and the reconstructed light.
       const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
@@ -260,7 +259,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // film -> the study's THIN film, amplitude-weighted, delivered as surface
     // uniforms (quick 261207-hnq): the defaults are the exported constants.
     'float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }',
-    'return amp * h * uSolidReliefUnits * (1.0 + uSolidPaperDepth * toothVisibility(thickness) * (tooth - 0.5));',
+    'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
     // the RG16F marker lanes (quick 261220-ibm): R = union law weight, G =
     // gain-weighted numerator; solidAmp = G / max(R, 1e-5)
     'vec2 solidK = texture(uMarker, uv).xy;',
@@ -309,9 +308,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
     'col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
     // the marker- and amplitude-weighted paper tint / paper shade, uFlat-gated;
-    // the tooth is the SAME mapped paper.g the gather and the buried relief use,
-    // gated by the paint's own thickness (261221-vac)
-    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
+    // the tooth is the SAME mapped paper.g the gather and the buried relief use
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
@@ -379,7 +377,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       expectContains(variant, 'float h = thickness * uSolidFilmScale;')
       expectContains(
         variant,
-        'return amp * h * uSolidReliefUnits * (1.0 + uSolidPaperDepth * toothVisibility(thickness) * (tooth - 0.5));',
+        'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
       )
       expectContains(variant, 'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);')
       expectContains(variant, 'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);')
@@ -433,7 +431,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       expectContains(
         variant,
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
       )
       // The ungated form must not survive anywhere in the generated text.
       expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
@@ -924,8 +922,9 @@ describe('the Solid Bristle calibration constants (261206-gjh)', () => {
 const SHIPPED_EXTENDED_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimClean);'
 /** The shipped neutral tooth line (never replaced). */
 const SHIPPED_NEUTRAL_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);'
-/** The ONE surface tooth line: the paper-free constant height (261221-vac law 1). */
-const SOLID_GATHER_HEIGHT = '  float height = 0.5;'
+/** The ONE surface tooth line: paper.g mapped into the tooth band, rimClean kept. */
+const SOLID_GATHER_HEIGHT =
+  '  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);'
 
 const gatherFS = (): string => {
   const source = SHADERS_NS.BRISTLE_GATHER
@@ -982,18 +981,16 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
 
   it('replaces the tooth operand AND the tip arm in the surface gather', () => {
     const surface = gatherSurfaceFS()
-    // 261221-vac (law 1): the surface gather deposits against the paper-free
-    // constant height — no paper operand, no rimClean mix on the height.
-    expect((surface.match(/float height = mix\(/g) ?? []).length, 'no tooth mix line').toBe(0)
+    // The full surface line, exactly once; the shipped line gone.
+    expect((surface.match(/float height = mix\(/g) ?? []).length, 'one tooth line').toBe(1)
     expectContains(surface, SOLID_GATHER_HEIGHT)
     expectNotContains(surface, SHIPPED_EXTENDED_HEIGHT)
-    expectNotContains(surface, 'rimClean);')
-    // The rimClean declaration stays (unused in the surface arm).
-    expectContains(surface, 'float rimClean = max(rimCalm, (1.0 - uFeatherEdgeClean) * smoothstep(0.45, 0.75, lateral));')
-    // The paper sampler and the tooth band uniforms are gone from the surface gather.
-    expectNotContains(surface, 'uniform sampler2D uPaper;')
-    expectNotContains(surface, 'uniform float uSolidToothLo;')
-    expectNotContains(surface, 'uniform float uSolidToothHi;')
+    // The rimClean mix is preserved, so the feather-edge gesture stays live.
+    expectContains(surface, 'rimClean);')
+    // The surface-only declarations, exactly once each.
+    expectContains(surface, 'uniform sampler2D uPaper;')
+    expectContains(surface, 'uniform float uSolidToothLo;')
+    expectContains(surface, 'uniform float uSolidToothHi;')
     // The corrective sampler (261206-gjh), scoped by 2026-12-07 to the Solid
     // Bristle family's own crops (uTipStudyRibbon): the SHIPPED 261203
     // stroke-anchored frame (stroke axis, curvature, along-stretch), LOD 0
@@ -1148,16 +1145,14 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     )
   })
 
-  it('no longer binds the paper sampler or the tooth band in the surface gather (261221-vac)', () => {
+  it('binds paper.g at unit 11 and the two calibration uniforms unconditionally', () => {
     const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    // Law 1: the paper-free deposit carries no paper sampler and no tooth band.
-    expectNotContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
-    expectNotContains(bind, 'gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);')
-    expectNotContains(bind, 'gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);')
-    expectNotContains(ENGINE, '  SOLID_TOOTH_LO,')
-    expectNotContains(ENGINE, '  SOLID_TOOTH_HI,')
-    // The unit-12 base bind stays.
-    expectContains(bind, 'if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));')
+    expectContains(bind, 'gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);')
+    // One calibration-delivery rule: the gather arm is runtime, from bristles.ts.
+    expectContains(ENGINE, '  SOLID_TOOTH_LO,')
+    expectContains(ENGINE, '  SOLID_TOOTH_HI,')
   })
 
   it('binds the study stamp threshold from the engine tuning bag (261207-hnq)', () => {

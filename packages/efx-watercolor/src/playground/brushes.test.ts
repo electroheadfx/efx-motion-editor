@@ -541,8 +541,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     (preset as unknown as { defaults?: DefaultsBag }).defaults
 
   // The artist's exact 16 values per response (CONTEXT, locked; quick
-  // 261220-owk adds reliefReplace; quick 261221-fte landed it at 100, then
-  // quick 261221-vac retires the light-touch drive and lands it at 0 on the
+  // 261220-owk adds reliefReplace; quick 261221-fte lands it at 100 on the
   // eight surface responses), opacity
   // stored as DISPLAYED (the store inverts it into `edgeFade`) and the tip
   // binding carried as `textureId` (null = procedural, no texture).
@@ -563,7 +562,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 5,
       fiberValue: 10,
       emboss: 1,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: null,
     },
     'bristle-acrylic': {
@@ -582,7 +581,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 2,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: null,
     },
     'bristle-impasto-soft': {
@@ -601,7 +600,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 2,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: 'wc/default-wootha-charcoal-017',
       tipMode: 'spray',
       tipStep: 40,
@@ -622,7 +621,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 2,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: 'wc/default-knife-paint-001',
       tipMode: 'brush',
     },
@@ -642,7 +641,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 1,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: 'wc/default-knife-paint-001',
     },
     'bristle-fiber-soft': {
@@ -661,7 +660,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 10,
       fiberValue: 20,
       emboss: 0,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: 'wc/default-brush-018',
     },
     'bristle-solid': {
@@ -680,7 +679,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 1,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: 'wc/default-brush-011',
     },
     'bristle-solid-paint': {
@@ -699,7 +698,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberCell: 0,
       fiberValue: 0,
       emboss: 1,
-      reliefReplace: 0,
+      reliefReplace: 100,
       textureId: 'wc/default-knife-paint-001',
     },
   }

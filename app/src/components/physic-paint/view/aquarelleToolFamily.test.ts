@@ -100,7 +100,7 @@ function expectBrushBagApplied(): void {
   expect(aquarelleParams.value.featherNoise, 'Gouache bag featherNoise').toBe(0);
   expect(aquarelleParams.value.featherFalloff, 'Gouache bag featherFalloff').toBe(50);
   expect(aquarelleParams.value.emboss, 'Gouache bag emboss').toBe(1);
-  expect(aquarelleParams.value.reliefReplace, 'Gouache bag reliefReplace').toBe(0);
+  expect(aquarelleParams.value.reliefReplace, 'Gouache bag reliefReplace').toBe(100);
 }
 
 describe('the opening tool follows the default brush (2026-11-22)', () => {

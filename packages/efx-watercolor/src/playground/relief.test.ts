@@ -58,8 +58,6 @@ import {
   displayLayerFS,
   displaySurfaceFS,
   displaySurfaceLayerFS,
-  paperSheetFS,
-  paperSwatchFS,
 } from './shaders'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -410,20 +408,10 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
     expect(snippet).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};')
     expect(snippet).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};')
     expect(snippet).toContain('const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};')
-    // 261221-vac: the normalized film law — fraction const, uniform, branch
-    // BEFORE the unchanged legacy raw return.
-    expect(snippet).toContain('const float TOOTH_BURIAL_FRACTION = ${glslFloat(TOOTH_BURIAL_FRACTION)};')
-    expect(snippet).toContain('uniform float uToothFilmRef;')
     expect(snippet).toContain('float toothGate(float above){')
     expect(snippet).toContain('  return 1.0 - smoothstep(0.0, 1.0, above);')
     expect(snippet).toContain('float toothVisibility(float thickness){')
-    expect(snippet).toContain(
-      '  if (uToothFilmRef > 0.0) return toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));',
-    )
     expect(snippet).toContain('  return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));')
-    expect(snippet.indexOf('if (uToothFilmRef > 0.0)')).toBeLessThan(
-      snippet.indexOf('return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS'),
-    )
   })
 
   it('drives every display variant: toothVisibility + reliefTooth wrapping the four emboss taps (261220-gs6)', () => {
@@ -437,66 +425,10 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
       expect(variant.match(/reliefTooth\(/g) ?? []).toHaveLength(5)
     }
     for (const surface of [displaySurfaceFS, displaySurfaceLayerFS]) {
-      // 261221-vac (law 3): the paper term is a RELATIVE modulation of the
-      // paint relief — it can never out-shout the paint at any thickness.
       expect(surface).toContain(
-        'return amp * h * uSolidReliefUnits * (1.0 + uSolidPaperDepth * toothVisibility(thickness) * (tooth - 0.5));',
-      )
-      expect(surface).not.toContain('6.0 * toothVisibility')
-    }
-  })
-
-  it('gates every display paper read and keeps paperColour a vis-1.0 delegate (261221-vac)', () => {
-    // PAPER_COLOUR: paperColourVis is the body, paperColour the ungated delegate.
-    const paper = sliceBetween(SHADERS_SOURCE, 'const PAPER_COLOUR = `', '`;')
-    expect(paper).toContain('vec3 paperColourVis(vec4 paper, vec3 base, float vis){')
-    expect(paper).toContain('float tex = uTexture * vis;')
-    expect(paper).toContain('vec3 paperColour(vec4 paper, vec3 base){ return paperColourVis(paper, base, 1.0); }')
-    // The swatch and the sheet keep the ungated vis-1.0 delegate.
-    for (const source of [paperSwatchFS, paperSheetFS]) {
-      expect(source).toContain('vec3 c = paperColour(paper, uPaperTint);')
-    }
-    // Non-layer display variants: exact literals on the paper line and granulation.
-    for (const variant of [displayFS, displaySurfaceFS]) {
-      expect(variant).toContain(
-        'vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(texture(uRelief, uv).x));',
-      )
-      expect(variant).toContain(
-        'float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2 * toothVisibility(texture(uRelief, uv).x);',
+        'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
       )
     }
-    // Layer display variants: the gate reads the same relief the paper line
-    // expands after layerMix (the TS granGate proxies the max of both channels).
-    for (const variant of [displayLayerFS, displaySurfaceLayerFS]) {
-      expect(variant).toContain('paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(')
-      expect(variant).toContain('layerReplaceW')
-      expect(variant).toContain('toothVisibility(max(texture(uRelief, uv).x, texture(uLayerRelief, uv).x))')
-    }
-    for (const surface of [displaySurfaceFS, displaySurfaceLayerFS]) {
-      expect(surface).toContain(
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
-      )
-    }
-    // The filmPresence granulation (advectInkFS) is not a display read: untouched.
-    expect(SHADERS_SOURCE.match(/1\.0 \+ uGranulation \* \(0\.5 - paper\.g\) \* 2\.2/g) ?? []).toHaveLength(2)
-  })
-
-  it('wires the per-response film reference through the engine (261221-vac)', () => {
-    expect(ENGINE_SOURCE).toContain("import { filmReferenceFor } from './toothGate';")
-    expect(ENGINE_SOURCE).toContain('private toothFilmRef = 0;')
-    expect(ENGINE_SOURCE).toContain('this.toothFilmRef = filmReferenceFor(b.id);')
-    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uToothFilmRef, this.toothFilmRef);')
-    const bindGather = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    // Law 1: the surface gather binds neither the paper sampler nor the tooth band.
-    expect(bindGather).not.toContain('gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));')
-    expect(bindGather).not.toContain('gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);')
-    expect(bindGather).not.toContain('gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);')
-    // The unit-12 base bind stays.
-    expect(bindGather).toContain('if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));')
-    expect(ENGINE_SOURCE).not.toContain('  SOLID_TOOTH_LO,')
-    expect(ENGINE_SOURCE).not.toContain('  SOLID_TOOTH_HI,')
-    // No om0-era deposit mechanism is resurrected (law 1 is paper-free).
-    expect(ENGINE_SOURCE).not.toContain('uReliefSnap')
   })
 })
 
@@ -740,7 +672,7 @@ describe('signed emboss (quick 261123-hr5)', () => {
 describe('progressive Replace (quick 261220-owk)', () => {
   it('gates the pre-deposit erode pair inside the positive half before the deposit calls', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    expect(brush).toContain('const replace = P.reliefReplace;')
+    expect(brush).toContain('const replace = P.reliefReplace * s.replaceDrive;')
     expect(brush).toContain('if (replace > 0) {')
     expect(brush).toContain(
       'if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);',
@@ -756,24 +688,40 @@ describe('progressive Replace (quick 261220-owk)', () => {
     expect(replaceGateAt, 'Replace gate must precede the deposit').toBeLessThan(depositAt)
   })
 
-  it('retires the light-touch Replace drive — the manual ceiling replaces every dab (quick 261221-vac)', () => {
-    for (const removed of [
-      'const replace = P.reliefReplace * s.replaceDrive;',
-      'REPLACE_SPEED_SMOOTHING',
-      'REPLACE_SPEED_LO',
-      'REPLACE_SPEED_HI',
-      'function speedDrive(',
-      's.replaceSpeed',
-      's.replaceDrive',
-      'replaceSpeed: 0,',
-      'replaceDrive: s.replaceDrive,',
-      'replaceDrive = s.replaceDrive',
-      'replaceDrive = dab.replaceDrive',
-      's.replaceDrive = replaceDrive;',
-      'replaceDrive: number;',
-    ]) {
-      expect(ENGINE_SOURCE, `removed drive literal survives: ${removed}`).not.toContain(removed)
-    }
+  it('derives the per-dab lightness drive — inverted pen pressure, dedicated mouse speed EMA', () => {
+    const constants = sliceBetween(
+      ENGINE_SOURCE,
+      'const REPLACE_SPEED_SMOOTHING',
+      '// WebGL2 enum values',
+    )
+    expect(constants).toContain('const REPLACE_SPEED_SMOOTHING = 1 / 0.15;')
+    expect(constants).toContain('const REPLACE_SPEED_LO = 1.0;')
+    expect(constants).toContain('const REPLACE_SPEED_HI = 4.0;')
+    expect(ENGINE_SOURCE).toContain('function speedDrive(speed: number): number {')
+    expect(ENGINE_SOURCE).toContain(
+      'return clamp((speed - REPLACE_SPEED_LO) / (REPLACE_SPEED_HI - REPLACE_SPEED_LO), 0, 1);',
+    )
+    const input = sliceBetween(ENGINE_SOURCE, 'private processInput(', 'private trace(')
+    expect(input).toContain('s.replaceSpeed = 0;')
+    expect(input).toContain('s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : 0;')
+    const speedEma =
+      's.speed += (len / sdt - s.speed) * (1 - Math.exp(-sdt * SPEED_SMOOTHING));'
+    const replaceEma =
+      's.replaceSpeed += (len / sdt - s.replaceSpeed) * (1 - Math.exp(-sdt * REPLACE_SPEED_SMOOTHING));'
+    expect(input).toContain(replaceEma)
+    expect(input).toContain(
+      's.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);',
+    )
+    expect(input.indexOf(replaceEma), 'replaceSpeed EMA follows the pressure speed EMA').toBeGreaterThan(
+      input.indexOf(speedEma),
+    )
+    expect(ENGINE_SOURCE).toContain('replaceSpeed: 0,')
+    expect(ENGINE_SOURCE).toContain('replaceDrive: s.replaceDrive,')
+    expect(ENGINE_SOURCE).toContain('s.replaceDrive = dab.replaceDrive;')
+    const engineDriveLine = ENGINE_SOURCE.match(/s\.replaceDrive = q\.p >= 0[^\n]*/)?.[0] ?? ''
+    expect(engineDriveLine).not.toContain('simPressure')
+    expect(engineDriveLine).not.toContain('sizePr')
+    expect((ENGINE_SOURCE.match(/REPLACE_SPEED_SMOOTHING/g) ?? []).length).toBe(2)
   })
 
   it('targets layerRelief when the layer is open and leaves the signed reliefErode body untouched', () => {

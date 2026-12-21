@@ -535,10 +535,9 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
         source.includes('float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }'),
         'solidPaint reads the relief-units uniform',
       ).toBe(true)
-      // solidSurf: h = film scale; the thickness-gated paper tooth is a relative
-      // modulation weighted by Paper depth (261221-vac law 3).
+      // solidSurf: h = film scale; the thickness-gated paper tooth uses Paper depth.
       expect(
-        source.includes('return amp * h * uSolidReliefUnits * (1.0 + uSolidPaperDepth * toothVisibility(thickness) * (tooth - 0.5));'),
+        source.includes('return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));'),
         'solidSurf reads relief units and the thickness-gated paper depth',
       ).toBe(true)
       // The hybrid preset's directional shade pair.

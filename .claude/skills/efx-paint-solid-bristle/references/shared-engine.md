@@ -48,18 +48,6 @@ marker's G lane), and the study
 arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed so only the three
 study crops sample the study branch.
 
-**Paper-free gather + calibrated film reference (quick 261221-vac).** The
-surface gather is paper-free: `SOLID_HEIGHT = '  float height = 0.5;'` —
-`uPaper`, `uSolidToothLo` and `uSolidToothHi` are dropped from
-`SOLID_GATHER_UNIFORMS` and `bindGather`, so the relief field measures the
-paint's own thickness. The paper tooth is display-only, gated by the normalized
-film law `toothVisibility(thickness, filmRef)` (`TOOTH_BURIAL_FRACTION` 0.5,
-`MEDIUM_FILM_REFERENCE` via `filmReferenceFor`, GLSL `uToothFilmRef`;
-`TOOTH_BURIAL_THICKNESS` 0.008 raw fallback). Documented limit:
-`bristle-solid` and `bristle-solid-paint` are pressure-invariant by shipped
-law — their `MEDIUM_FILM_REFERENCE` entries are calibrated, not used for the
-light/accumulation probe rows.
-
 **Pen 1B exception (artist decision 2026-12-09).** `pen` stays a full bristle
 response (carrier, physics, relief, edge layer) but is EXCLUDED from the
 surface routing: its fine-edge identity does not need the surface features,

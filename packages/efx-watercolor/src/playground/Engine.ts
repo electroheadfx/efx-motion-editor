@@ -35,6 +35,8 @@ import {
   SOLID_EMBOSS_REFERENCE,
   SOLID_MOTION_REACH_RADII,
   SOLID_RESPONSE_IDS,
+  SOLID_TOOTH_HI,
+  SOLID_TOOTH_LO,
   SOLID_TUNING_BANDS,
   type SolidTuning,
   bristleContactPressure,
@@ -55,8 +57,6 @@ import { f32ToF16, fromHalf } from './half';
 import { invalidateCarry, newLastTouchCarry, recordStamp, takeCarry } from './lastTouchCarry';
 import { agesToStamps, stampsToAges } from './lastTouchClock';
 import { engineScaleToSize } from './params';
-// 261221-vac: the per-response film reference for the display paper-tooth gate.
-import { filmReferenceFor } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -419,6 +419,7 @@ interface HeldDab {
   travelled: number;
   speed: number;
   sizePr: number;
+  replaceDrive: number;
   dx: number; dy: number;
   azimuth: number | null;
   pigFrom: Pigment | null;
@@ -459,6 +460,8 @@ interface Stroke {
   speed: number;              // doc heights / second
   simPressure: number;        // pressure stand-in for mice and fingers
   sizePr: number;             // REAL pen pressure for the dynamic-size row (0 = no pen: mouse/touch)
+  replaceSpeed: number;       // dedicated ~0.15 s speed EMA for the Replace drive (no-pen pointers)
+  replaceDrive: number;       // per-sample lightness drive: 1 - pen pressure (pen) or speedDrive(replaceSpeed) (mouse/touch)
   carry: number;              // distance travelled since the last stamp (doc heights)
   travelled: number;
   moved: boolean;             // received movement this frame
@@ -552,6 +555,14 @@ const SIM_PRESSURE_FLOOR = 0.9;
  */
 const SPEED_SMOOTHING = 0.6;
 
+// quick 261221-fte: the dedicated ~0.15 s speed EMA the Replace drive reads
+// for pressureless pointers — separate from the long-window pressure EMA
+// above. Start anchors (doc-heights/s, linear): slow → 0 additive, fast → 1
+// replace.
+const REPLACE_SPEED_SMOOTHING = 1 / 0.15;
+const REPLACE_SPEED_LO = 1.0;
+const REPLACE_SPEED_HI = 4.0;
+
 // WebGL2 enum values inlined so this module imports without a WebGL2
 // global (tests / SSR). Values are fixed by the WebGL2 spec.
 const GL_RG16F = 0x822f, GL_R16F = 0x822d, GL_RGBA16F = 0x881a, GL_RG32F = 0x8230, GL_R32F = 0x822e;
@@ -610,6 +621,11 @@ const PAPER_UNITS = 1100;      // paper features are drawn for a sheet this many
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+// Replace speed drive: fast → 1 replace, slow → 0 additive.
+function speedDrive(speed: number): number {
+  return clamp((speed - REPLACE_SPEED_LO) / (REPLACE_SPEED_HI - REPLACE_SPEED_LO), 0, 1);
+}
+
 /** A sheet size within the memory limits: the same shape, scaled down if too big. */
 export function clampDocSize(w: number, h: number, maxSide = MAX_DOC_LONG): [number, number] {
   w = Math.max(MIN_DOC_SIDE, Math.round(w) || MIN_DOC_SIDE);
@@ -642,8 +658,6 @@ export class WatercolorEngine {
   // quick 261124-iq9: the Studio passes an explicit brush; the everyday round
   // is the fallback (the retired dry-stick lookup resolved here too).
   brush: Brush = buildBrush(BRUSH_PRESETS.find((p) => p.id === 'round') ?? BRUSH_PRESETS[0]!);
-  /** 261221-vac: the active response's film reference (0 = legacy raw gate), bound by drawDisplay. */
-  private toothFilmRef = 0;
   /** quick-261115-oh9: the untextured silhouette a lift stroke erases with (see setLiftBrush). */
   private liftBrush: Brush | null = null;
   /** Once an Apple Pencil / stylus is seen, fingers paint with clear water. */
@@ -2523,7 +2537,7 @@ export class WatercolorEngine {
     this.strokeBasePigment = this.pigment;
     this.stroke = {
       pointerId: SCRIPT_POINTER, pointerType: 'pen', tool, started: false, ending: false,
-      x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, sizePr: 0, carry: 0, travelled: 0, moved: false,
+      x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
       dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
@@ -3024,7 +3038,6 @@ export class WatercolorEngine {
 
   setBrush(b: Brush) {
     this.brush = b;
-    this.toothFilmRef = filmReferenceFor(b.id);
     this.lastAngle = b.rotation === 'fixed' ? b.angle * DEG : b.rotation === 'follow' ? Math.atan2(this.lastDir[1], this.lastDir[0]) + b.angle * DEG : 0;
     this.updateCursor();
   }
@@ -3638,7 +3651,7 @@ export class WatercolorEngine {
       const smoothRelief = e.metaKey && tool === 'brush';
       this.stroke = {
         pointerId: e.pointerId, pointerType: e.pointerType, tool, started: false, ending: false,
-        x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, carry: 0, travelled: 0, moved: false,
+        x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
         dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
@@ -3918,6 +3931,11 @@ export class WatercolorEngine {
         // 261209-ndg dynamic size: only a REAL pen pressure grows the
         // footprint — the simulated mouse/finger pressure never does.
         s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
+        // quick 261221-fte: the per-dab lightness drive. A pen sample starts
+        // at its own inverted pressure; the no-pen speed EMA starts at 0 so
+        // the landing dab stays additive.
+        s.replaceSpeed = 0;
+        s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : 0;
         // 61-04: a stroke starts at its own sample's width — there is no
         // preceding segment to ramp from. 261111-wd6 mirrors the pair for
         // the pigment, so the first dab carries its own vertex colour.
@@ -3942,6 +3960,7 @@ export class WatercolorEngine {
       const nx = s.cx + (q.x - s.cx) * k, ny = s.cy + (q.y - s.cy) * k;
       const len = Math.hypot((nx - s.cx) * aspect, ny - s.cy);
       s.speed += (len / sdt - s.speed) * (1 - Math.exp(-sdt * SPEED_SMOOTHING));
+      s.replaceSpeed += (len / sdt - s.replaceSpeed) * (1 - Math.exp(-sdt * REPLACE_SPEED_SMOOTHING));
       // 2026-11-20 (artist: "impossible to draw at normal speed"): the ported
       // slope (1.18 - 0.95·speed, floor 0.12) was scaled for different speed
       // units — ANY drawing motion is ~3 document heights per second here, so
@@ -3954,6 +3973,7 @@ export class WatercolorEngine {
       const pr = this.pressureOf(s, q.p);
       // 261209-ndg dynamic size: the row rides REAL pen pressure only.
       s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
+      s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);
       const vx = (nx - s.cx) / sdt, vy = (ny - s.cy) / sdt;
       if (s.pointerId === SCRIPT_POINTER) {
         // scripted glyphs keep their corners
@@ -4075,6 +4095,7 @@ export class WatercolorEngine {
       travelled: s.travelled,
       speed: s.speed,
       sizePr: s.sizePr,
+      replaceDrive: s.replaceDrive,
       dx: s.dx,
       dy: s.dy,
       azimuth: s.azimuth,
@@ -4165,7 +4186,7 @@ export class WatercolorEngine {
       if (count === 0) return;
     }
     const batch = queue.splice(0, count);
-    const travelled = s.travelled, speed = s.speed, sizePr = s.sizePr;
+    const travelled = s.travelled, speed = s.speed, sizePr = s.sizePr, replaceDrive = s.replaceDrive;
     const dx = s.dx, dy = s.dy, azimuth = s.azimuth;
     const pigFrom = s.pigFrom, pigTo = s.pigTo;
     try {
@@ -4173,6 +4194,7 @@ export class WatercolorEngine {
         s.travelled = dab.travelled;
         s.speed = dab.speed;
         s.sizePr = dab.sizePr;
+        s.replaceDrive = dab.replaceDrive;
         s.dx = dab.dx;
         s.dy = dab.dy;
         s.azimuth = dab.azimuth;
@@ -4198,6 +4220,7 @@ export class WatercolorEngine {
       s.travelled = travelled;
       s.speed = speed;
       s.sizePr = sizePr;
+      s.replaceDrive = replaceDrive;
       s.dx = dx;
       s.dy = dy;
       s.azimuth = azimuth;
@@ -4579,12 +4602,12 @@ export class WatercolorEngine {
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
           : P.emboss * amount * RELIEF_GAIN * embossPress;
-        // quick 261220-owk: the manual progressive Replace — the brush bag's
-        // canonical `reliefReplace` ceiling applied unchanged to every dab
-        // (quick 261221-vac retires the light-touch per-dab drive). Zero skips
-        // the pre-deposit erode draw entirely, so the neutral path is
-        // byte-identical.
-        const replace = P.reliefReplace;
+        // quick 261221-fte: the per-dab Replace level = the brush's canonical
+        // ceiling × the sample's lightness drive (pen: inverted real pressure,
+        // light touch replaces; no-pen pointer: the dedicated speed drive, fast
+        // replaces). Zero skips the pre-deposit erode draw entirely, so the
+        // neutral path is byte-identical.
+        const replace = P.reliefReplace * s.replaceDrive;
         // Phase 64 (MED-19..MED-22, spec 06): Body is ORDER. Before a dab
         // deposits, it erodes the settled pigment and the thickness under its
         // own tip. The amount is D-14's one perceptual curve declared in
@@ -5719,11 +5742,18 @@ export class WatercolorEngine {
     // per-dab `fixed <- fixed * (1 - a)`. The default bind keeps every gather
     // consumer's sampler set complete.
     gl.uniform1i(p.u.uPrevCover!, g.bindTex(10, this.smearCanvas.tex[0]!));
+    // Solid Bristle Q2 (261206-dui): the surface gather's paper tooth on the
+    // free unit 11, and its two calibrations from bristles.ts. Bound
+    // unconditionally like every other gather uniform — the neutral/extended
+    // programs do not declare them (missing locations are null).
+    gl.uniform1i(p.u.uPaper!, g.bindTex(11, this.paper.tex[0]!));
     // 261217-h8y: the committed base's coefficient attachment B on the free
     // unit 12 (base gathers only — the base wetAt reads its .a as the always-
     // wet cover weight and the union gates read it too). Absent from every
     // neutral gather, so the neutral path pays one prototype-safe check.
     if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));
+    gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
+    gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
     // Solid Bristle corrective (261206-gjh): the study stamp's contact
     // threshold. Every bundled and imported mask is a full 512² square, so the
     // sampler reads the whole U/V square; no geometry uniform is needed. The
@@ -6570,7 +6600,6 @@ export class WatercolorEngine {
     // 0.55 only at Feather 1.
     gl.uniform1f(p.u.uFilmBlur, this.bristleContent ? BRISTLE_FILM_BLUR : 0);
     gl.uniform1f(p.u.uFlat, flat ? 1 : 0);
-    gl.uniform1f(p.u.uToothFilmRef, this.toothFilmRef);
     gl.uniform3fv(p.u.uDesk, DESK);
     gl.uniform1i(p.u.uMode, mode);
     this.paperUniforms(p, this.paperPreset, texture ? this.paperStrength : 0);
