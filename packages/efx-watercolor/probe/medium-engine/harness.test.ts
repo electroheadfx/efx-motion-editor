@@ -3553,8 +3553,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3932,7 +3932,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -3947,7 +3947,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'relief-replace-pair') return")
     // The visible-alpha film-blur exclusion applies clause for clause, and the
     // compare.mjs bristle predicate mirrors it.
-    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair', 'relief-replace-pair']) {
+    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair', 'relief-replace-pair', 'tooth-burial']) {
       expectContains(PROBE, `scenario === '${name}'`)
       expectContains(COMPARE, `data.scenario === '${name}'`)
     }
@@ -4093,6 +4093,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
       '...solidParityReport,',
       '...solidEmbossPairReport,',
       '...reliefReplacePairReport,',
+      '...toothBurialReport,',
       '...solidCostBlock,',
     ]) {
       expectContains(PROBE, spread)
@@ -4123,8 +4124,8 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(PROBE, 'const RELIEF_REPLACE_PAIR_ROWS')
     expectContains(PROBE, 'function reliefReplacePairEntry(')
     expectContains(PROBE, 'function reliefReplacePairBox(')
-    // quick 261221-fte: the pair rows ride zero-pressure pen samples (inverted
-    // drive 1 → λ = the canonical ceiling).
+    // quick 261221-vac: the pair rows keep their zero-pressure sample line;
+    // the manual reliefReplace ceiling applies unchanged to every dab.
     expectContains(PROBE, 'function straightLine(y: number, p = 0.75): readonly AquarellePoint[] {')
     expectContains(PROBE, 'points: straightLine(y, 0),')
     expectContains(PROBE, 'let reliefReplacePairCapture')
@@ -4134,24 +4135,52 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
   })
-  // quick 261221-fte: the pen-pressure ramp and the pointer-speed sweep
-  // (0.5 / 1 / 3 / 5 doc-heights/s) drive the per-dab Replace law.
-  it('quick 261221-fte: registers the pen-ramp and speed-sweep drive rows', () => {
-    expectContains(PROBE, 'function reliefReplaceDriveEntry(')
-    expectContains(PROBE, 'function pressureRampLine(y: number, n = 21): readonly AquarellePoint[] {')
-    expectContains(PROBE, 'function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {')
-    expectContains(PROBE, 'const RELIEF_REPLACE_SWEEP_SPEEDS = [0.5, 1, 3, 5] as const')
-    expectContains(PROBE, 'p: 0.05 + 0.9 * t,')
-    expectContains(PROBE, 'p: -1,')
-    expectContains(PROBE, 'straightLine(driveY, 0.9)')
-    expectContains(PROBE, 'penRamp,')
-    expectContains(PROBE, 'speedSweep,')
-    expectContains(PROBE, 'endZeroCeilingStats,')
-    expectContains(PROBE, 'zeroCeilingDigest,')
-    expectContains(PROBE, 'endStats,')
+  // quick 261221-vac: law 4 retires the light-touch Replace drive — the
+  // pressure-ramp / speed-sweep rows and their helpers are gone from the probe.
+  it('quick 261221-vac: retires the light-touch Replace drive rows', () => {
+    for (const removed of [
+      'reliefReplaceDriveEntry',
+      'pressureRampLine',
+      'speedSweepLine',
+      'RELIEF_REPLACE_SWEEP_SPEEDS',
+      'penRamp',
+      'speedSweep',
+      'endZeroCeilingStats',
+      'zeroCeilingDigest',
+      'straightLine(driveY, 0.9)',
+    ]) {
+      expectNotContains(PROBE, removed)
+    }
+  })
+})
+
+describe('the tooth-burial scene registration (quick 261221-vac)', () => {
+  it('registers the normalized film burial scene and its instruments', () => {
+    expectContains(PROBE, "if (scenario === 'tooth-burial') {")
+    expectContains(PROBE, "if (scenario === 'tooth-burial') return")
+    expectContains(PROBE, 'let toothBurialCapture')
+    expectContains(PROBE, "scenario === 'tooth-burial' ? 'bristle-acrylic'")
+    expectContains(PROBE, 'filmReferenceFor')
+    expectContains(PROBE, 'function toothBurialParams(')
+    expectContains(PROBE, 'function toothBurialEntry(')
+    expectContains(PROBE, 'function toothBurialBandRaster(')
+    expectContains(PROBE, 'function toothBurialBoxDiff(')
+    expectContains(PROBE, 'function toothBurialFilmShape(')
+    expectContains(PROBE, 'function toothBurialDominance(')
+    expectContains(PROBE, 'const TOOTH_BURIAL_BANDS')
+    expectContains(PROBE, 'const TOOTH_BURIAL_REPEAT_COUNTS = [1, 2, 4, 8] as const')
+    expectContains(PROBE, 'DEFAULT_SOLID_TUNING.paperDepth')
+    expectContains(PROBE, '...toothBurialReport,')
+    expectContains(RUN, "scenarioRaw !== 'tooth-burial'")
+    expectContains(PROBE, "raw !== 'tooth-burial'")
+    expectContains(COMPARE, "data.scenario === 'tooth-burial'")
+    expectContains(RUN, '"tooth-burial", ')
+    expectContains(PROBE, '"tooth-burial", ')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial]')
+    expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
   })
 })
 

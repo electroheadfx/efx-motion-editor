@@ -131,7 +131,7 @@ const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   featherNoise: 0,
   featherFalloff: 50,
   emboss: 1,
-  reliefReplace: 100,
+  reliefReplace: 0,
 };
 /** The record keys the bag never touches (twelve of the twenty-one). */
 const RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !ACRYLIC_BAG_KEYS.includes(key));

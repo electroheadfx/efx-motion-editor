@@ -63,20 +63,23 @@ export const TOOTH_BURIAL_FRACTION = 0.5
 /**
  * 261221-vac: the frozen per-response film reference (raw relief-field
  * thickness units) over the eight Medium surface response ids — the raw film
- * of one full-pressure (p = 1.0) single stroke on a fresh sheet. Calibrated
- * in Task 2 after the paper-free deposit (law 1); these 0.01 seeds type-check
- * the table and are replaced by the measured values. A response without an
- * entry (watercolor, Pen 1B, unknown ids) keeps the raw 0.008 gate.
+ * of one full-pressure (p = 1.0) single stroke on a fresh sheet, calibrated
+ * after the paper-free deposit (law 1) by the tooth-burial probe:
+ * ref = Number((2 * medianFilm).toPrecision(4)) (the probe asserts
+ * calibrationError <= 0.01 for every response). bristle-solid and
+ * bristle-solid-paint are pressure-invariant by shipped law (calibrated, not
+ * used for the light/accumulation rows). A response without an entry
+ * (watercolor, Pen 1B, unknown ids) keeps the raw 0.008 gate.
  */
 export const MEDIUM_FILM_REFERENCE: Readonly<Record<string, number>> = Object.freeze({
-  'bristle-round': 0.01,
-  'bristle-acrylic': 0.01,
-  'bristle-impasto-soft': 0.01,
-  'bristle-impasto-hard': 0.01,
-  'bristle-chalk': 0.01,
-  'bristle-fiber-soft': 0.01,
-  'bristle-solid': 0.01,
-  'bristle-solid-paint': 0.01,
+  'bristle-round': 0.0705,
+  'bristle-acrylic': 0.02954,
+  'bristle-impasto-soft': 0.1331,
+  'bristle-impasto-hard': 0.1086,
+  'bristle-chalk': 0.06805,
+  'bristle-fiber-soft': 0.007027,
+  'bristle-solid': 0.02422,
+  'bristle-solid-paint': 0.02417,
 })
 
 /**

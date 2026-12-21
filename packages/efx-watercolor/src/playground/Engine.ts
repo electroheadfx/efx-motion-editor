@@ -419,7 +419,6 @@ interface HeldDab {
   travelled: number;
   speed: number;
   sizePr: number;
-  replaceDrive: number;
   dx: number; dy: number;
   azimuth: number | null;
   pigFrom: Pigment | null;
@@ -460,8 +459,6 @@ interface Stroke {
   speed: number;              // doc heights / second
   simPressure: number;        // pressure stand-in for mice and fingers
   sizePr: number;             // REAL pen pressure for the dynamic-size row (0 = no pen: mouse/touch)
-  replaceSpeed: number;       // dedicated ~0.15 s speed EMA for the Replace drive (no-pen pointers)
-  replaceDrive: number;       // per-sample lightness drive: 1 - pen pressure (pen) or speedDrive(replaceSpeed) (mouse/touch)
   carry: number;              // distance travelled since the last stamp (doc heights)
   travelled: number;
   moved: boolean;             // received movement this frame
@@ -555,14 +552,6 @@ const SIM_PRESSURE_FLOOR = 0.9;
  */
 const SPEED_SMOOTHING = 0.6;
 
-// quick 261221-fte: the dedicated ~0.15 s speed EMA the Replace drive reads
-// for pressureless pointers — separate from the long-window pressure EMA
-// above. Start anchors (doc-heights/s, linear): slow → 0 additive, fast → 1
-// replace.
-const REPLACE_SPEED_SMOOTHING = 1 / 0.15;
-const REPLACE_SPEED_LO = 1.0;
-const REPLACE_SPEED_HI = 4.0;
-
 // WebGL2 enum values inlined so this module imports without a WebGL2
 // global (tests / SSR). Values are fixed by the WebGL2 spec.
 const GL_RG16F = 0x822f, GL_R16F = 0x822d, GL_RGBA16F = 0x881a, GL_RG32F = 0x8230, GL_R32F = 0x822e;
@@ -620,11 +609,6 @@ const DESK = [1, 1, 1];      // the table the sheet lies on (sRGB)
 const PAPER_UNITS = 1100;      // paper features are drawn for a sheet this many texels tall
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-// Replace speed drive: fast → 1 replace, slow → 0 additive.
-function speedDrive(speed: number): number {
-  return clamp((speed - REPLACE_SPEED_LO) / (REPLACE_SPEED_HI - REPLACE_SPEED_LO), 0, 1);
-}
 
 /** A sheet size within the memory limits: the same shape, scaled down if too big. */
 export function clampDocSize(w: number, h: number, maxSide = MAX_DOC_LONG): [number, number] {
@@ -2539,7 +2523,7 @@ export class WatercolorEngine {
     this.strokeBasePigment = this.pigment;
     this.stroke = {
       pointerId: SCRIPT_POINTER, pointerType: 'pen', tool, started: false, ending: false,
-      x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
+      x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, sizePr: 0, carry: 0, travelled: 0, moved: false,
       dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
@@ -3654,7 +3638,7 @@ export class WatercolorEngine {
       const smoothRelief = e.metaKey && tool === 'brush';
       this.stroke = {
         pointerId: e.pointerId, pointerType: e.pointerType, tool, started: false, ending: false,
-        x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
+        x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, carry: 0, travelled: 0, moved: false,
         dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
@@ -3934,11 +3918,6 @@ export class WatercolorEngine {
         // 261209-ndg dynamic size: only a REAL pen pressure grows the
         // footprint — the simulated mouse/finger pressure never does.
         s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
-        // quick 261221-fte: the per-dab lightness drive. A pen sample starts
-        // at its own inverted pressure; the no-pen speed EMA starts at 0 so
-        // the landing dab stays additive.
-        s.replaceSpeed = 0;
-        s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : 0;
         // 61-04: a stroke starts at its own sample's width — there is no
         // preceding segment to ramp from. 261111-wd6 mirrors the pair for
         // the pigment, so the first dab carries its own vertex colour.
@@ -3963,7 +3942,6 @@ export class WatercolorEngine {
       const nx = s.cx + (q.x - s.cx) * k, ny = s.cy + (q.y - s.cy) * k;
       const len = Math.hypot((nx - s.cx) * aspect, ny - s.cy);
       s.speed += (len / sdt - s.speed) * (1 - Math.exp(-sdt * SPEED_SMOOTHING));
-      s.replaceSpeed += (len / sdt - s.replaceSpeed) * (1 - Math.exp(-sdt * REPLACE_SPEED_SMOOTHING));
       // 2026-11-20 (artist: "impossible to draw at normal speed"): the ported
       // slope (1.18 - 0.95·speed, floor 0.12) was scaled for different speed
       // units — ANY drawing motion is ~3 document heights per second here, so
@@ -3976,7 +3954,6 @@ export class WatercolorEngine {
       const pr = this.pressureOf(s, q.p);
       // 261209-ndg dynamic size: the row rides REAL pen pressure only.
       s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
-      s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);
       const vx = (nx - s.cx) / sdt, vy = (ny - s.cy) / sdt;
       if (s.pointerId === SCRIPT_POINTER) {
         // scripted glyphs keep their corners
@@ -4098,7 +4075,6 @@ export class WatercolorEngine {
       travelled: s.travelled,
       speed: s.speed,
       sizePr: s.sizePr,
-      replaceDrive: s.replaceDrive,
       dx: s.dx,
       dy: s.dy,
       azimuth: s.azimuth,
@@ -4189,7 +4165,7 @@ export class WatercolorEngine {
       if (count === 0) return;
     }
     const batch = queue.splice(0, count);
-    const travelled = s.travelled, speed = s.speed, sizePr = s.sizePr, replaceDrive = s.replaceDrive;
+    const travelled = s.travelled, speed = s.speed, sizePr = s.sizePr;
     const dx = s.dx, dy = s.dy, azimuth = s.azimuth;
     const pigFrom = s.pigFrom, pigTo = s.pigTo;
     try {
@@ -4197,7 +4173,6 @@ export class WatercolorEngine {
         s.travelled = dab.travelled;
         s.speed = dab.speed;
         s.sizePr = dab.sizePr;
-        s.replaceDrive = dab.replaceDrive;
         s.dx = dab.dx;
         s.dy = dab.dy;
         s.azimuth = dab.azimuth;
@@ -4223,7 +4198,6 @@ export class WatercolorEngine {
       s.travelled = travelled;
       s.speed = speed;
       s.sizePr = sizePr;
-      s.replaceDrive = replaceDrive;
       s.dx = dx;
       s.dy = dy;
       s.azimuth = azimuth;
@@ -4605,12 +4579,12 @@ export class WatercolorEngine {
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
           : P.emboss * amount * RELIEF_GAIN * embossPress;
-        // quick 261221-fte: the per-dab Replace level = the brush's canonical
-        // ceiling × the sample's lightness drive (pen: inverted real pressure,
-        // light touch replaces; no-pen pointer: the dedicated speed drive, fast
-        // replaces). Zero skips the pre-deposit erode draw entirely, so the
-        // neutral path is byte-identical.
-        const replace = P.reliefReplace * s.replaceDrive;
+        // quick 261220-owk: the manual progressive Replace — the brush bag's
+        // canonical `reliefReplace` ceiling applied unchanged to every dab
+        // (quick 261221-vac retires the light-touch per-dab drive). Zero skips
+        // the pre-deposit erode draw entirely, so the neutral path is
+        // byte-identical.
+        const replace = P.reliefReplace;
         // Phase 64 (MED-19..MED-22, spec 06): Body is ORDER. Before a dab
         // deposits, it erodes the settled pigment and the thickness under its
         // own tip. The amount is D-14's one perceptual curve declared in

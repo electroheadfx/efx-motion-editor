@@ -254,6 +254,14 @@ import { TIP_MASK_BYTES, TIP_MASK_EDGE } from '../../src/brushes/deriveMask'
 // 64-29: the echo reads the tip resolution through the SAME projection the
 // adapter hands the engine (buildBrushForStroke), not a re-derived guess.
 import { buildBrushForStroke } from '../../src/playground/brushBridge'
+// quick 261221-vac: the normalized film burial law — the tooth-burial scene
+// reads the SHIPPED table, gate and visibility helper, never a private copy.
+import {
+  TOOTH_BURIAL_FRACTION,
+  TOOTH_BURIAL_THICKNESS,
+  filmReferenceFor,
+  toothVisibility,
+} from '../../src/playground/toothGate'
 // quick 261203-h8x: the sparse-dab operand rides the stroke's D-08 overrides
 // bag at its NEUTRAL record shape (only `tip` differs) — the exact payload
 // slot the app records.
@@ -282,7 +290,9 @@ import {
   featherNoiseDrive,
   featherNoisePeriodPx,
   featherNoiseScale,
-  SOLID_PRESSURE_SIZE,
+  SOLID_TOOTH_LO,
+  SOLID_TOOTH_HI,
+  DEFAULT_SOLID_TUNING,
 } from '../../src/playground/bristles'
 import { pigmentFromHex } from '../../src/playground/spectral'
 // Spec 10: the CPU band mirror (`displayBasisGLSL`'s own tables and epsilon)
@@ -10022,53 +10032,297 @@ function reliefReplacePairEntry(
   }
 }
 
-/** quick 261221-fte: the pointer-speed sweep points (doc-heights/s) for the
- *  dedicated speed EMA — 0.5 and 1 sit below the LO anchor (no replace), 3
- *  and 5 above it (the erode shaves the underlayer). */
-const RELIEF_REPLACE_SWEEP_SPEEDS = [0.5, 1, 3, 5] as const
+// quick 261221-vac (paper tooth v2, rebuilding quick 261221-om0): the
+// tooth-burial scene's helpers. The calibration stroke lands on the chosen
+// response's STUDIO LANDING bag: the active acrylic record, the preset's
+// canonical defaults, reliefReplace 0 (a fresh-sheet single stroke). Returned
+// CANONICAL (UI rows 0..100) — the exact shape the Studio records in the
+// stroke payload, so engineAdapter.configure()'s ONE
+// `toEngineParams(payload.params)` maps it once (an already-mapped bag here
+// would be double-mapped and drop the surface gain 100x below Studio).
+function toothBurialParams(brushId: string, strokeSize: number): Record<string, number> {
+  const preset = BRUSH_PRESETS.find((candidate) => candidate.id === brushId)
+  if (!preset) throw new Error(`tooth-burial: brush preset "${brushId}" is missing`)
+  const acrylic = MEDIUMS.find((medium) => medium.id === 'acrylic')
+  if (!acrylic) throw new Error('tooth-burial: the acrylic medium record is missing')
+  const canonical = {
+    ...acrylic.params,
+    ...(preset.defaults ?? {}),
+    reliefReplace: 0,
+    size: preset.defaults?.sizePx ?? strokeSize,
+    // A preset whose landing Emboss is 0 (bristle-fiber-soft) deposits NO
+    // thickness at all for a shared-surface response (reliefAmount = P.emboss
+    // * amount * ...), so the calibration stroke uses the UI row-1 reference;
+    // every positive preset default passes through unchanged.
+    emboss: preset.defaults?.emboss || 1,
+  }
+  return canonical as unknown as Record<string, number>
+}
 
-/** quick 261221-fte: a drive row's script entry — the same solid-bristle
- *  entry as `reliefReplacePairEntry` with caller-supplied points (pressure
- *  ramp or speed sweep) and the canonical `reliefReplace` ceiling. */
-function reliefReplaceDriveEntry(
-  strokeSize: number,
-  points: readonly AquarellePoint[],
-  replace: number,
-  mutationOffset: number,
-): ScriptEntry {
-  const base = bristleTipScript('bristle-solid', strokeSize)[0]!
-  const params: Record<string, number> = { ...(base.params as Record<string, number>), reliefReplace: replace }
+/** quick 261221-vac: the pressure is explicit — the calibration/band phases
+ *  use a FULL-PRESSURE (p = 1.0) stroke and the light phase 0.25. */
+function toothBurialEntry(brushId: string, strokeSize: number, pressure: number): ScriptEntry {
   return {
-    ...base,
-    points,
-    params,
-    mutationId: LINE_MUTATION_ID + mutationOffset,
+    color: LINE_COLOR,
+    points: straightLine(LINE_Y, pressure),
+    mutationId: LINE_MUTATION_ID,
+    brushId,
+    params: toothBurialParams(brushId, strokeSize),
   }
 }
 
-/** quick 261221-fte: a pen-pressure ramp line — pressure 0.05 → 0.95 across
- *  the span under the inverted drive (start light → replace, end hard →
- *  stack; the start must keep more of the underlayer, the end erase less). */
-function pressureRampLine(y: number, n = 21): readonly AquarellePoint[] {
-  const points: AquarellePoint[] = []
-  for (let i = 0; i < n; i += 1) {
-    const t = i / (n - 1)
-    points.push({ x: LINE_X0 + (LINE_X1 - LINE_X0) * t, y, p: 0.05 + 0.9 * t, tx: 0, ty: 0, tw: 0 })
+/** The four colour bands on the clean sheet (doc-uv y, top to bottom). */
+const TOOTH_BURIAL_BANDS = [
+  { name: 'bare', y: 0.86 },
+  { name: 'thin', y: 0.64 },
+  { name: 'half', y: 0.42 },
+  { name: 'thick', y: 0.20 },
+] as const
+/** Half-height of a decal band in doc uv (the diff box insets 0.02 inside). */
+const TOOTH_BURIAL_BAND_HALF = 0.07
+/** The legacy raw-gate fallback rows: a response WITHOUT a table entry. */
+const TOOTH_BURIAL_FALLBACK_BANDS = [
+  { name: 'legacy-thin', y: 0.64, thickness: TOOTH_BURIAL_THICKNESS / 2 },
+  { name: 'legacy-buried', y: 0.20, thickness: TOOTH_BURIAL_THICKNESS },
+] as const
+
+/** Top-down RGBA placement raster: full 255 inside the band, 0 elsewhere.
+ *  Engine.depositDecalRelief flips it and writes thickness = depth per band
+ *  texel (height.r = 1, mask = 1). */
+function toothBurialBandRaster(sheet: number, bandY: number): Uint8ClampedArray {
+  const raster = new Uint8ClampedArray(sheet * sheet * 4)
+  for (let y = 0; y < sheet; y += 1) {
+    const docY = 1 - (y + 0.5) / sheet
+    if (Math.abs(docY - bandY) > TOOTH_BURIAL_BAND_HALF) continue
+    const row = y * sheet * 4
+    for (let x = 0; x < sheet; x += 1) {
+      const i = row + x * 4
+      raster[i] = 255
+      raster[i + 1] = 255
+      raster[i + 2] = 255
+      raster[i + 3] = 255
+    }
   }
-  return points
+  return raster
 }
 
-/** quick 261221-fte: a mouse-shaped line (p = -1) sampled at a 60 Hz
- *  interval whose spacing encodes `speed` in doc-heights/s — the speed EMA
- *  reads the real sample spacing, so a steady-speed row settles at `speed`. */
-function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {
-  const intervals = Math.max(2, Math.round((LINE_X1 - LINE_X0) / (speed / 60)))
-  const dx = (LINE_X1 - LINE_X0) / intervals
-  const points: AquarellePoint[] = []
-  for (let i = 0; i <= intervals; i += 1) {
-    points.push({ x: LINE_X0 + dx * i, y, p: -1, tx: 0, ty: 0, tw: 0 })
+/** quick 261221-vac: the stroke counts for the repeated-stroke phase — light
+ *  strokes on the same spot accumulate instead of planing. */
+const TOOTH_BURIAL_REPEAT_COUNTS = [1, 2, 4, 8] as const
+/** Half-height (doc uv) of the interior measurement box: stays inside the
+ *  gather's paper-tooth core (lateral < 0.45 of the radius). */
+const TOOTH_BURIAL_REPEAT_HALF = 0.025
+
+/** The raw paper texel `g` channel over a pixel rect (RGBA8 paper target,
+ *  rows bottom-up — the same orientation as `readHalf` on the relief target,
+ *  so the two arrays line up texel for texel). */
+function toothBurialPaperG(
+  engine: WatercolorEngine,
+  rect: { x0: number; y0: number; x1: number; y1: number },
+): Float32Array {
+  const it = engine as unknown as { gl: WebGL2RenderingContext; paper: { views: WebGLFramebuffer[] } }
+  const width = rect.x1 - rect.x0
+  const height = rect.y1 - rect.y0
+  const bytes = new Uint8Array(width * height * 4)
+  it.gl.bindFramebuffer(it.gl.FRAMEBUFFER, it.paper.views[0]!)
+  it.gl.readPixels(rect.x0, rect.y0, width, height, it.gl.RGBA, it.gl.UNSIGNED_BYTE, bytes)
+  it.gl.bindFramebuffer(it.gl.FRAMEBUFFER, null)
+  const out = new Float32Array(width * height)
+  for (let i = 0; i < out.length; i += 1) out[i] = bytes[i * 4 + 1]! / 255
+  return out
+}
+
+/** Phase A/D statistics: how paper-shaped the deposited thickness field is
+ *  over one box, and how much of it is still thin enough to show the paper
+ *  tooth. `thickness` and `paperG` are row-major over the same rect. */
+function toothBurialFilmShape(
+  thickness: Float32Array,
+  paperG: Float32Array,
+  box: { x0: number; y0: number; x1: number; y1: number },
+  burialRaw: number,
+  filmRef: number,
+): {
+  texels: number
+  coveredTexels: number
+  meanThickness: number
+  peakThickness: number
+  thicknessStd: number
+  paperCorr: number
+  paperSlope: number
+  paperModulation: number
+  belowBurialFraction: number
+  meanToothVisibility: number
+  gradient: number
+} {
+  const width = box.x1 - box.x0
+  const height = box.y1 - box.y0
+  const texels = thickness.length
+  let covered = 0
+  let sumH = 0
+  let sumH2 = 0
+  let peak = 0
+  let sumP = 0
+  let sumP2 = 0
+  let sumHP = 0
+  let below = 0
+  let visSum = 0
+  for (let i = 0; i < thickness.length; i += 1) {
+    const h = thickness[i]!
+    if (!(h > 0)) continue
+    const p = paperG[i]!
+    covered += 1
+    sumH += h
+    sumH2 += h * h
+    if (h > peak) peak = h
+    sumP += p
+    sumP2 += p * p
+    sumHP += h * p
+    if (h < burialRaw) below += 1
+    visSum += toothVisibility(h, filmRef)
   }
-  return points
+  const meanH = covered > 0 ? sumH / covered : 0
+  const varH = covered > 0 ? Math.max(0, sumH2 / covered - meanH * meanH) : 0
+  const meanP = covered > 0 ? sumP / covered : 0
+  const varP = covered > 0 ? Math.max(0, sumP2 / covered - meanP * meanP) : 0
+  const cov = covered > 0 ? sumHP / covered - meanH * meanP : 0
+  const corr = varH > 0 && varP > 0 ? cov / Math.sqrt(varH * varP) : 0
+  const slope = varP > 0 ? cov / varP : 0
+  const paperStd = Math.sqrt(varP)
+  // Mean absolute neighbour difference over the box (both axes): the emboss
+  // roughness proxy — paper-shaped valleys keep it large, filled valleys drop it.
+  let gradSum = 0
+  let gradCount = 0
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const i = row * width + col
+      const h = thickness[i]!
+      if (col + 1 < width) {
+        gradSum += Math.abs(thickness[i + 1]! - h)
+        gradCount += 1
+      }
+      if (row + 1 < height) {
+        gradSum += Math.abs(thickness[i + width]! - h)
+        gradCount += 1
+      }
+    }
+  }
+  return {
+    texels,
+    coveredTexels: covered,
+    meanThickness: meanH,
+    peakThickness: peak,
+    thicknessStd: Math.sqrt(varH),
+    paperCorr: corr,
+    paperSlope: slope,
+    paperModulation: slope * paperStd,
+    belowBurialFraction: covered > 0 ? below / covered : 0,
+    meanToothVisibility: covered > 0 ? visSum / covered : 0,
+    gradient: gradCount > 0 ? gradSum / gradCount : 0,
+  }
+}
+
+/** quick 261221-vac: the emboss dominance row — how the relative solidSurf
+ *  paper modulation compares with the paint's own relief over the deposited
+ *  thickness box at full pressure. Qualifying texels are the film floor
+ *  (thickness / filmRef >= 0.25); the mapped tooth uses the shipped
+ *  SOLID_TOOTH_LO..SOLID_TOOTH_HI bounds and the relative paper term is
+ *  thickness * paperDepth * toothVisibility(thickness, filmRef) * (tooth - 0.5)
+ *  — the SAME expression the shader's relative law applies. Both gradients
+ *  are mean absolute neighbour differences over both axes on the same
+ *  qualifying neighbour pairs. */
+function toothBurialDominance(
+  thickness: Float32Array,
+  paperG: Float32Array,
+  box: { x0: number; y0: number; x1: number; y1: number },
+  filmRef: number,
+  paperDepth: number,
+): {
+  texels: number
+  paintGradient: number
+  paperGradient: number
+  ratio: number
+  filmFloor: number
+  bareTooth: number
+} {
+  const width = box.x1 - box.x0
+  const height = box.y1 - box.y0
+  const filmFloor = 0.25 * filmRef
+  const qualify = new Uint8Array(thickness.length)
+  const paint = new Float32Array(thickness.length)
+  const paper = new Float32Array(thickness.length)
+  let texels = 0
+  for (let i = 0; i < thickness.length; i += 1) {
+    const h = thickness[i]!
+    if (!(h > 0) || h / filmRef < 0.25) continue
+    qualify[i] = 1
+    texels += 1
+    const tooth = Math.max(
+      0,
+      Math.min(1, (paperG[i]! - SOLID_TOOTH_LO) / (SOLID_TOOTH_HI - SOLID_TOOTH_LO)),
+    )
+    paint[i] = h
+    paper[i] = h * paperDepth * toothVisibility(h, filmRef) * (tooth - 0.5)
+  }
+  let paintSum = 0
+  let paperSum = 0
+  let pairs = 0
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const i = row * width + col
+      if (qualify[i] !== 1) continue
+      if (col + 1 < width && qualify[i + 1] === 1) {
+        paintSum += Math.abs(paint[i + 1]! - paint[i]!)
+        paperSum += Math.abs(paper[i + 1]! - paper[i]!)
+        pairs += 1
+      }
+      if (row + 1 < height && qualify[i + width] === 1) {
+        paintSum += Math.abs(paint[i + width]! - paint[i]!)
+        paperSum += Math.abs(paper[i + width]! - paper[i]!)
+        pairs += 1
+      }
+    }
+  }
+  const paintGradient = pairs > 0 ? paintSum / pairs : 0
+  const paperGradient = pairs > 0 ? paperSum / pairs : 0
+  return {
+    texels,
+    paintGradient,
+    paperGradient,
+    ratio: paintGradient > 0 ? paperGradient / paintGradient : 0,
+    filmFloor,
+    bareTooth: toothVisibility(0, filmRef),
+  }
+}
+
+/** Byte census between two exported canvases over a doc-uv box (canvas rows
+ *  are top-down; the y span flips exactly like regionDigest). */
+function toothBurialBoxDiff(
+  a: HTMLCanvasElement,
+  b: HTMLCanvasElement,
+  box: { x0: number; y0: number; x1: number; y1: number },
+  sheet: number,
+): { differingBytes: number; maxAbsDelta: number; texels: number } {
+  const aData = a.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+  const bData = b.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+  const x0 = Math.max(0, Math.min(sheet - 1, Math.floor(box.x0 * sheet)))
+  const x1 = Math.max(x0 + 1, Math.min(sheet, Math.ceil(box.x1 * sheet)))
+  const yTop = Math.max(0, Math.min(sheet - 1, Math.floor((1 - box.y1) * sheet)))
+  const yBottom = Math.max(yTop + 1, Math.min(sheet, Math.ceil((1 - box.y0) * sheet)))
+  let differingBytes = 0
+  let maxAbsDelta = 0
+  let texels = 0
+  for (let y = yTop; y < yBottom; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const i = (y * sheet + x) * 4
+      texels += 1
+      for (let c = 0; c < 4; c += 1) {
+        const delta = Math.abs(aData[i + c]! - bData[i + c]!)
+        if (delta !== 0) differingBytes += 1
+        if (delta > maxAbsDelta) maxAbsDelta = delta
+      }
+    }
+  }
+  return { differingBytes, maxAbsDelta, texels }
 }
 
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
@@ -10586,7 +10840,9 @@ function run(
             // the default `round` on that entry alone).
             scenario === 'pickup-under'
           ? 'bristle-round'
-          : undefined)
+          // quick 261221-vac: the tooth-burial scene calibrates and pads with
+          // the pressure-driven acrylic response.
+          : scenario === 'tooth-burial' ? 'bristle-acrylic' : undefined)
   // bristle-end: which end path this capture drives. Read before any stroke
   // runs, so an operand the probe refuses can never leave a half-painted
   // sheet behind.
@@ -10678,7 +10934,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -11267,16 +11523,99 @@ function run(
       liveScreenDigest: string
       committedScreenDigest: string
       screenPairDiffValue: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
-      penRamp: {
-        start: { mean: number; peak: number; roughness: number }
-        end: { mean: number; peak: number; roughness: number }
+    } | null = null
+    // quick 261221-vac: the tooth-burial v2 capture — the normalized film
+    // burial law's full-pressure calibration, the paper-free deposit proof,
+    // the emboss dominance row, the seed-toggle emboss/colour rows, the light
+    // single stroke and the 1/2/4/8 accumulation rows.
+    let toothBurialCapture: {
+      brush: string
+      filmRef: number
+      burialRaw: number
+      calibratedRef: number
+      calibrationError: number
+      filmDistribution: {
+        reliefPeak: number
+        medianFilm: number
+        filmP90: number
+        filmP99: number
+        coveredTexels: number
+        toothAtMedian: number
+        toothAtP90: number
+        toothAtP99: number
       }
-      speedSweep: Array<{
-        speed: number
-        endStats: { mean: number; peak: number; roughness: number }
-        endZeroCeilingStats: { mean: number; peak: number; roughness: number }
-        digest: string
-        zeroCeilingDigest: string
+      paperFree: {
+        texels: number
+        coveredTexels: number
+        meanThickness: number
+        peakThickness: number
+        thicknessStd: number
+        paperCorr: number
+        paperSlope: number
+        paperModulation: number
+        belowBurialFraction: number
+        meanToothVisibility: number
+        gradient: number
+      }
+      dominance: {
+        texels: number
+        paintGradient: number
+        paperGradient: number
+        ratio: number
+        filmFloor: number
+        bareTooth: number
+      }
+      emboss: {
+        seedA: number
+        seedB: number
+        buriedInteriorTexels: number
+        buriedInteriorDifferingBytes: number
+        thinRimTexels: number
+        thinRimDifferingBytes: number
+      }
+      colourSeed: {
+        buriedInteriorTexels: number
+        buriedInteriorDifferingBytes: number
+        thinRimTexels: number
+        thinRimDifferingBytes: number
+      }
+      colour: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }>
+      fallbackFilmRef: number
+      fallbackRows: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }>
+      light: {
+        pressure: number
+        coveredTexels: number
+        medianThickness: number
+        reliefPeak: number
+        tooth: number
+      }
+      repeat: Array<{
+        strokes: number
+        texels: number
+        coveredTexels: number
+        meanThickness: number
+        peakThickness: number
+        thicknessStd: number
+        paperCorr: number
+        paperSlope: number
+        paperModulation: number
+        belowBurialFraction: number
+        meanToothVisibility: number
+        gradient: number
       }>
     } | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
@@ -11666,64 +12005,6 @@ function run(
       const layer100 = paintLayerPair(2)
       engine.setParams({ reliefReplace: 0 })
       const layerSwitchDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
-      // Drive rows (quick 261221-fte): the per-dab pressure / speed drive.
-      const driveY = 0.5
-      const driveBox = (x0: number, x1: number): BandBox => ({
-        x0,
-        y0: driveY - RELIEF_REPLACE_PAIR_PAD,
-        x1,
-        y1: driveY + RELIEF_REPLACE_PAIR_PAD,
-      })
-      // Pen-pressure ramp: a thick zero-ceiling underlayer, then a 0.05 → 0.95
-      // pressure overlay at Replace 100 — the inverted drive must replace at
-      // the light start and stack at the hard end. The ramp isolates the
-      // drive from the dynamic-size law: the default tuning grows the radius
-      // with pressure (pressureSize 50), so the light overlay's tip would be
-      // narrower than the p = 0.9 underlayer and its erode would only reach
-      // the centre strip, leaving the shoulders to own the box peak. Pinning
-      // pressureSize 0 keeps the footprint pressure-invariant (restored to
-      // SOLID_PRESSURE_SIZE before the speed sweep).
-      engine.setSolidTuning({ pressureSize: 0 })
-      adapter.resetSheet()
-      pinStrokeStart(engine)
-      paintEntry(reliefReplaceDriveEntry(strokeSize, straightLine(driveY, 0.9), 0, 0))
-      paintEntry(reliefReplaceDriveEntry(strokeSize, pressureRampLine(driveY), 100, 1))
-      const penRamp = {
-        start: reliefBandStats(engine, sheet, driveBox(0.15, 0.30)),
-        end: reliefBandStats(engine, sheet, driveBox(0.70, 0.85)),
-      }
-      engine.setSolidTuning({ pressureSize: SOLID_PRESSURE_SIZE })
-      // Pointer-speed sweep: a mouse-shaped line at 0.5 / 1 / 3 / 5
-      // doc-heights/s, compared against a zero-ceiling twin on a fresh sheet.
-      const speedSweep: Array<{
-        speed: number
-        endStats: { mean: number; peak: number; roughness: number }
-        endZeroCeilingStats: { mean: number; peak: number; roughness: number }
-        digest: string
-        zeroCeilingDigest: string
-      }> = []
-      for (const speed of RELIEF_REPLACE_SWEEP_SPEEDS) {
-        const points = speedSweepLine(driveY, speed)
-        adapter.resetSheet()
-        pinStrokeStart(engine)
-        paintEntry(reliefReplaceDriveEntry(strokeSize, straightLine(driveY, 0.9), 0, 0))
-        paintEntry(reliefReplaceDriveEntry(strokeSize, points, 100, 1))
-        const endStats = reliefBandStats(engine, sheet, driveBox(0.55, 0.85))
-        const digest = regionDigest(engine.exportCanvas('transparent'), driveBox(0.55, 0.85), sheet)
-        adapter.resetSheet()
-        pinStrokeStart(engine)
-        paintEntry(reliefReplaceDriveEntry(strokeSize, straightLine(driveY, 0.9), 0, 0))
-        paintEntry(reliefReplaceDriveEntry(strokeSize, points, 0, 1))
-        const endZeroCeilingStats = reliefBandStats(engine, sheet, driveBox(0.55, 0.85))
-        const zeroCeilingDigest = regionDigest(engine.exportCanvas('transparent'), driveBox(0.55, 0.85), sheet)
-        speedSweep.push({
-          speed,
-          endStats,
-          endZeroCeilingStats,
-          digest,
-          zeroCeilingDigest,
-        })
-      }
       reliefReplacePairCapture = {
         rows,
         switchStats,
@@ -11740,8 +12021,332 @@ function run(
         liveScreenDigest: layer100.liveScreenDigest,
         committedScreenDigest: layer100.committedScreenDigest,
         screenPairDiffValue: layer100.screenPairDiffValue,
-        penRamp,
-        speedSweep,
+      }
+    }
+    // quick 261221-vac: the tooth-burial v2 scene — the normalized film burial
+    // law (film = thickness / MEDIUM_FILM_REFERENCE[responseId], burial at
+    // TOOTH_BURIAL_FRACTION = 0.5) with the paper-free deposit and the
+    // relative emboss. Phase A paints ONE full-pressure (p = 1.0) stroke with
+    // the chosen response's preset landing bag, reads the per-response film
+    // distribution (the MEDIUM_FILM_REFERENCE calibration: ref =
+    // Number((2 * medianFilm).toPrecision(4))) and proves the emboss term's
+    // burial by toggling the paper seed on the relief-shade export: a texel
+    // whose every emboss tap is buried reads a paper-independent shade (0
+    // differing bytes) while a thin rim lifts the tooth (bytes differ). The
+    // same fresh full-pressure sheet yields the repeat-box paperFree row (the
+    // deposit is paper-free: |paperCorr| <= 0.1) and the emboss dominance row
+    // (the paper modulation never out-reads the paint relief). Phase B
+    // deposits four decal-relief bands (no pigment, marker cleared) and diffs
+    // exportCanvas('paper', true) vs ('paper', false): the colour channel
+    // follows the same gate (bare/thin differ, half/thick identical), plus
+    // the legacy raw-gate fallback rows for a response without a table entry.
+    // Phase C paints one LIGHT (p = 0.25) single stroke: a light stroke keeps
+    // a visible paper tooth (> 0, < 1). Phase D accumulates 1 / 2 / 4 / 8
+    // light strokes on the same line: repeated light passes must grow the
+    // thickness and bury the tooth (meanToothVisibility -> 0).
+    if (scenario === 'tooth-burial') {
+      const toothBrushId = resolvedBrush ?? 'bristle-acrylic'
+      const toothFilmRef = filmReferenceFor(toothBrushId)
+      if (!(toothFilmRef > 0)) {
+        throw new Error(`tooth-burial: brush "${toothBrushId}" has no MEDIUM_FILM_REFERENCE entry`)
+      }
+      const burialRaw = TOOTH_BURIAL_FRACTION * toothFilmRef
+      // Phase A: one real FULL-PRESSURE stroke (the calibration distribution
+      // + the seed-toggle emboss proof + paperFree + dominance).
+      pinStrokeStart(engine)
+      adapter.applyStroke(makeStroke(toothBurialEntry(toothBrushId, strokeSize, 1)))
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      let settleDrain = 0
+      while (adapter.isAwake() && settleDrain < 1200) {
+        adapter.stepTick(0)
+        settleDrain += 1
+      }
+      adapter.stepTick(0)
+      const filmDistribution = surfacePrecisionReport(engine, sheet)
+      const internals = engine as unknown as ReliefEngineInternals
+      const reliefRows = internals.g.readHalf(internals.relief.views[0]!, sheet, sheet, 1)
+      const thickness = new Float32Array(reliefRows.length)
+      for (let i = 0; i < reliefRows.length; i += 1) thickness[i] = fromHalf(reliefRows[i]!)
+      const seedA = engine.getPaperSeed()
+      const shadeA = engine.exportCanvas('reliefShade')
+      const paperA = engine.exportCanvas('paper', true)
+      engine.setPaperSeed(seedA + 1)
+      const shadeB = engine.exportCanvas('reliefShade')
+      const paperB = engine.exportCanvas('paper', true)
+      engine.setPaperSeed(seedA)
+      const shadeAData = shadeA.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      const shadeBData = shadeB.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      const paperAData = paperA.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      const paperBData = paperB.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      let buriedInteriorTexels = 0
+      let buriedInteriorDifferingBytes = 0
+      let thinRimTexels = 0
+      let thinRimDifferingBytes = 0
+      let colourBuriedDifferingBytes = 0
+      let colourThinDifferingBytes = 0
+      const buriedFloor = burialRaw + burialRaw * 0.02
+      const thinCeil = burialRaw * 0.5
+      for (let y = 3; y <= sheet - 4; y += 1) {
+        const row = y * sheet
+        for (let x = 3; x <= sheet - 4; x += 1) {
+          const centre = thickness[row + x]!
+          if (!(centre > 0)) continue
+          // The eight solidSurf study taps: ±1 and ±2 texels on both axes
+          // (row strides for the vertical neighbours).
+          const taps = [
+            thickness[row + x - 2]!,
+            thickness[row + x + 2]!,
+            thickness[row - 2 * sheet + x]!,
+            thickness[row + 2 * sheet + x]!,
+            thickness[row + x - 1]!,
+            thickness[row + x + 1]!,
+            thickness[row - sheet + x]!,
+            thickness[row + sheet + x]!,
+          ]
+          const buried = taps.every((tap) => tap >= buriedFloor)
+          const thinRim = taps.some((tap) => tap <= thinCeil)
+          if (!buried && !thinRim) continue
+          // relief rows are bottom-up; the exported canvas is top-down.
+          const pixel = ((sheet - 1 - y) * sheet + x) * 4
+          let differing = 0
+          let colourDiffering = 0
+          for (let c = 0; c < 4; c += 1) {
+            if (Math.abs(shadeAData[pixel + c]! - shadeBData[pixel + c]!) !== 0) differing += 1
+            if (Math.abs(paperAData[pixel + c]! - paperBData[pixel + c]!) !== 0) colourDiffering += 1
+          }
+          if (buried) {
+            buriedInteriorTexels += 1
+            buriedInteriorDifferingBytes += differing
+            colourBuriedDifferingBytes += colourDiffering
+          }
+          if (thinRim) {
+            thinRimTexels += 1
+            thinRimDifferingBytes += differing
+            colourThinDifferingBytes += colourDiffering
+          }
+        }
+      }
+      // The full-pressure sheet's repeat-box rows: paperFree (the deposit
+      // carries no paper shape) and dominance (the relative emboss's paper
+      // modulation never out-reads the paint relief).
+      const repeatBoxPx = {
+        x0: Math.floor(0.3 * sheet),
+        x1: Math.ceil(0.7 * sheet),
+        y0: Math.floor((LINE_Y - TOOTH_BURIAL_REPEAT_HALF) * sheet),
+        y1: Math.ceil((LINE_Y + TOOTH_BURIAL_REPEAT_HALF) * sheet),
+      }
+      const repeatPaperG = toothBurialPaperG(engine, repeatBoxPx)
+      const repeatBoxRows = internals.g.readHalf(
+        internals.relief.views[0]!,
+        sheet,
+        sheet,
+        1,
+        repeatBoxPx,
+      )
+      const repeatBoxThickness = new Float32Array(repeatBoxRows.length)
+      for (let i = 0; i < repeatBoxRows.length; i += 1) {
+        repeatBoxThickness[i] = fromHalf(repeatBoxRows[i]!)
+      }
+      const paperFree = toothBurialFilmShape(
+        repeatBoxThickness,
+        repeatPaperG,
+        repeatBoxPx,
+        burialRaw,
+        toothFilmRef,
+      )
+      const dominance = toothBurialDominance(
+        repeatBoxThickness,
+        repeatPaperG,
+        repeatBoxPx,
+        toothFilmRef,
+        DEFAULT_SOLID_TUNING.paperDepth,
+      )
+      // Phase B: colour bands on a clean sheet (decal relief only — no
+      // pigment, marker cleared so the neutral displayFS paper line runs).
+      adapter.resetSheet()
+      engine.setBrush(buildBrushForStroke(toothBrushId))
+      const colour: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }> = []
+      for (const band of TOOTH_BURIAL_BANDS) {
+        const bandThickness =
+          band.name === 'bare'
+            ? 0
+            : band.name === 'thin'
+              ? toothFilmRef * 0.1
+              : band.name === 'half'
+                ? toothFilmRef * 0.5
+                : toothFilmRef
+        if (bandThickness > 0) {
+          engine.depositDecalRelief(toothBurialBandRaster(sheet, band.y), sheet, sheet, bandThickness, 1)
+        }
+        const paperTex = engine.exportCanvas('paper', true)
+        const paperFlat = engine.exportCanvas('paper', false)
+        const box = { x0: 0.15, y0: band.y - 0.05, x1: 0.85, y1: band.y + 0.05 }
+        colour.push({
+          name: band.name,
+          thickness: bandThickness,
+          tooth: toothVisibility(bandThickness, toothFilmRef),
+          ...toothBurialBoxDiff(paperTex, paperFlat, box, sheet),
+        })
+      }
+      // Fallback rows: a response WITHOUT a table entry keeps the raw gate.
+      adapter.resetSheet()
+      engine.setBrush(buildBrushForStroke('round'))
+      const fallbackRows: Array<{
+        name: string
+        thickness: number
+        tooth: number
+        differingBytes: number
+        maxAbsDelta: number
+        texels: number
+      }> = []
+      for (const band of TOOTH_BURIAL_FALLBACK_BANDS) {
+        engine.depositDecalRelief(toothBurialBandRaster(sheet, band.y), sheet, sheet, band.thickness, 1)
+        const paperTex = engine.exportCanvas('paper', true)
+        const paperFlat = engine.exportCanvas('paper', false)
+        const box = { x0: 0.15, y0: band.y - 0.05, x1: 0.85, y1: band.y + 0.05 }
+        fallbackRows.push({
+          name: band.name,
+          thickness: band.thickness,
+          tooth: toothVisibility(band.thickness),
+          ...toothBurialBoxDiff(paperTex, paperFlat, box, sheet),
+        })
+      }
+      // Phase C: one LIGHT (p = 0.25) single stroke on a fresh sheet — a light
+      // stroke keeps a visible paper tooth (> 0, < 1) at the full-pressure
+      // film reference.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      adapter.applyStroke(makeStroke(toothBurialEntry(toothBrushId, strokeSize, 0.25)))
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      adapter.fix()
+      let lightDrain = 0
+      while (adapter.isAwake() && lightDrain < 1200) {
+        adapter.stepTick(0)
+        lightDrain += 1
+      }
+      adapter.stepTick(0)
+      const lightReport = surfacePrecisionReport(engine, sheet)
+      const lightRow = {
+        pressure: 0.25,
+        coveredTexels: lightReport.coveredTexels,
+        medianThickness: lightReport.medianFilm,
+        reliefPeak: lightReport.reliefPeak,
+        tooth: toothVisibility(lightReport.medianFilm, toothFilmRef),
+      }
+      // Phase D: repeated light (p = 0.25) strokes on the same spot — the
+      // artist's "when I paint several strokes on the same spot, the paint is
+      // cumulative and the height grows then the paper fades off". Reads the
+      // DEPOSITED thickness field's paper-shaped modulation after 1 / 2 / 4 /
+      // 8 passes.
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      const accumulationBoxPx = {
+        x0: Math.floor(0.3 * sheet),
+        x1: Math.ceil(0.7 * sheet),
+        y0: Math.floor((LINE_Y - TOOTH_BURIAL_REPEAT_HALF) * sheet),
+        y1: Math.ceil((LINE_Y + TOOTH_BURIAL_REPEAT_HALF) * sheet),
+      }
+      const accumulationPaperG = toothBurialPaperG(engine, accumulationBoxPx)
+      const repeat: Array<{
+        strokes: number
+        texels: number
+        coveredTexels: number
+        meanThickness: number
+        peakThickness: number
+        thicknessStd: number
+        paperCorr: number
+        paperSlope: number
+        paperModulation: number
+        belowBurialFraction: number
+        meanToothVisibility: number
+        gradient: number
+      }> = []
+      let paintedStrokes = 0
+      for (const target of TOOTH_BURIAL_REPEAT_COUNTS) {
+        while (paintedStrokes < target) {
+          const entry: ScriptEntry = {
+            ...toothBurialEntry(toothBrushId, strokeSize, 0.25),
+            mutationId: LINE_MUTATION_ID + paintedStrokes,
+          }
+          adapter.applyStroke(makeStroke(entry))
+          for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+          adapter.fix()
+          let repeatDrain = 0
+          while (adapter.isAwake() && repeatDrain < 1200) {
+            adapter.stepTick(0)
+            repeatDrain += 1
+          }
+          adapter.stepTick(0)
+          paintedStrokes += 1
+        }
+        const boxRows = internals.g.readHalf(
+          internals.relief.views[0]!,
+          sheet,
+          sheet,
+          1,
+          accumulationBoxPx,
+        )
+        const thicknessBox = new Float32Array(boxRows.length)
+        for (let i = 0; i < boxRows.length; i += 1) thicknessBox[i] = fromHalf(boxRows[i]!)
+        repeat.push({
+          strokes: target,
+          ...toothBurialFilmShape(
+            thicknessBox,
+            accumulationPaperG,
+            accumulationBoxPx,
+            burialRaw,
+            toothFilmRef,
+          ),
+        })
+      }
+      const calibratedRef = Number((2 * filmDistribution.medianFilm).toPrecision(4))
+      const calibrationError =
+        calibratedRef > 0 ? Math.abs(toothFilmRef - calibratedRef) / calibratedRef : 1
+      toothBurialCapture = {
+        brush: toothBrushId,
+        filmRef: toothFilmRef,
+        burialRaw,
+        calibratedRef,
+        calibrationError,
+        filmDistribution: {
+          reliefPeak: filmDistribution.reliefPeak,
+          medianFilm: filmDistribution.medianFilm,
+          filmP90: filmDistribution.filmP90,
+          filmP99: filmDistribution.filmP99,
+          coveredTexels: filmDistribution.coveredTexels,
+          toothAtMedian: toothVisibility(filmDistribution.medianFilm, toothFilmRef),
+          toothAtP90: toothVisibility(filmDistribution.filmP90, toothFilmRef),
+          toothAtP99: toothVisibility(filmDistribution.filmP99, toothFilmRef),
+        },
+        paperFree,
+        dominance,
+        emboss: {
+          seedA,
+          seedB: seedA + 1,
+          buriedInteriorTexels,
+          buriedInteriorDifferingBytes,
+          thinRimTexels,
+          thinRimDifferingBytes,
+        },
+        colourSeed: {
+          buriedInteriorTexels,
+          buriedInteriorDifferingBytes: colourBuriedDifferingBytes,
+          thinRimTexels,
+          thinRimDifferingBytes: colourThinDifferingBytes,
+        },
+        colour,
+        fallbackFilmRef: filmReferenceFor('round'),
+        fallbackRows,
+        light: lightRow,
+        repeat,
       }
     }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
@@ -11772,6 +12377,10 @@ function run(
       if (scenario === 'solid-emboss-pair') return
       // quick 261220-owk: the progressive Replace scene drives its own rows above.
       if (scenario === 'relief-replace-pair') return
+      // quick 261221-vac: the tooth-burial scene drives its own strokes above
+      // (full-pressure calibration, light single stroke, repeated light
+      // accumulation), so the shared loop is a no-op here — never a second drive.
+      if (scenario === 'tooth-burial') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -11921,7 +12530,10 @@ function run(
       scenario === 'solid-twin' ||
       scenario === 'solid-parity' ||
       scenario === 'solid-emboss-pair' ||
-      scenario === 'relief-replace-pair'
+      scenario === 'relief-replace-pair' ||
+      // quick 261221-vac: the tooth-burial scene paints the same bristle
+      // gather (its calibration/accumulation strokes are bristle responses).
+      scenario === 'tooth-burial'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -12253,6 +12865,8 @@ function run(
       scenario === 'solid-emboss-pair' && solidEmbossPairCapture !== null ? solidEmbossPairCapture : {}
     const reliefReplacePairReport =
       scenario === 'relief-replace-pair' && reliefReplacePairCapture !== null ? reliefReplacePairCapture : {}
+    const toothBurialReport =
+      scenario === 'tooth-burial' && toothBurialCapture !== null ? toothBurialCapture : {}
 
     writeResult({
       gate,
@@ -12296,6 +12910,7 @@ function run(
       ...solidParityReport,
       ...solidEmbossPairReport,
       ...reliefReplacePairReport,
+      ...toothBurialReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -12399,13 +13014,13 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw
