@@ -323,6 +323,20 @@ export const aquarelleSelectedMediumId = signal<MediumId | null>(INITIAL_MEDIUM_
 export const aquarelleSolidTuning = signal<SolidTuning>({ ...DEFAULT_SOLID_TUNING });
 
 /**
+ * quick 261221-lqu: which band of the Studio top-bar dual-band Brush size
+ * control the Size / Pressure switcher edits. Session-only UI state — never
+ * recorded, never persisted; `'size'` default starts the switcher on Size.
+ * Compare-then-write like every other selection signal; no brush or tool
+ * switch ever writes it.
+ */
+export type AquarelleBrushSizeBand = 'size' | 'pressure';
+export const aquarelleBrushSizeBand = signal<AquarelleBrushSizeBand>('size');
+export function setAquarelleBrushSizeBand(band: AquarelleBrushSizeBand): void {
+  if (aquarelleBrushSizeBand.value === band) return;
+  aquarelleBrushSizeBand.value = band;
+}
+
+/**
  * quick 261213-tpo rev 3: the tip offset — a SETTING of the active brush
  * RESPONSE (like `aquarelleSelectedTextureId`), session-only. 0 stamps once
  * (the whole stroke is one impression), 1 is the shipped tip stream, and

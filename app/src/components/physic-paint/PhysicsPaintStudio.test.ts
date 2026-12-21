@@ -9683,6 +9683,23 @@ describe('64-09 — the right panel is fed by the document light', () => {
     expect(deps, 'the mirror signal is a memo dep').toContain('aquarelleSolidTuning.value');
   });
 
+  // quick 261221-lqu: the top-bar dual-band Pressure band reads the same
+  // Solid Tuning bag and writes through the same document writer trio.
+  it('the top bar carries the Solid Tuning trio beside the brush-size writer', () => {
+    const block = lightRegion(
+      studio,
+      'const topBar = topBarPropsMemo.resolve(',
+      'const toolRail = toolRailPropsMemo.resolve(',
+    );
+    expect(block, 'the live mirror feeds the top bar').toContain('solidTuning: aquarelleSolidTuning.value,');
+    expect(block, 'the change handler feeds the top bar').toContain('onSolidTuningChange: handleDocumentSolidTuningChange,');
+    expect(block, 'the commit handler feeds the top bar').toContain('onSolidTuningCommit: handleDocumentSolidTuningCommit,');
+    expect(block, 'the brush-size writer stays').toContain('onBrushSizeChange: handleBrushSizeChange');
+    const deps = block.slice(0, block.indexOf('], () => ({'));
+    expect(deps, 'the mirror signal is a topBar memo dep').toContain('aquarelleSolidTuning.value');
+    expect(deps, 'the layer id stays a topBar memo dep').toContain('launchContext?.layerId');
+  });
+
   it('declares no second light state — no signal, no useState, no copied object', () => {
     expect(studio.split('const documentLight = ').length - 1, 'one light read').toBe(1);
     expect(studio, 'no light signal').not.toMatch(/lightSignal/);

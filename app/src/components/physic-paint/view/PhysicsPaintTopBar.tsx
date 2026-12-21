@@ -1,14 +1,22 @@
 import type { TargetedMouseEvent } from 'preact';
 import type { ReadonlySignal } from '@preact/signals';
-import { BRUSH_PRESETS, DEFAULT_MEDIUM_ID } from '@efxlab/efx-watercolor';
+import {
+  BRUSH_PRESETS,
+  DEFAULT_MEDIUM_ID,
+  DEFAULT_SOLID_TUNING,
+  SOLID_RESPONSE_IDS,
+  SOLID_TUNING_BANDS,
+} from '@efxlab/efx-watercolor';
+import type { SolidTuning } from '@efxlab/efx-watercolor';
 import { ChevronDown, Eraser, Grid2x2, Paintbrush, RefreshCcwDot, Wind } from 'lucide-preact';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderDualBandProps } from '../../shared/SliderStepper';
 import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPaintPerformanceTrace';
 import undoIcon from '../../../assets/physics-paint-ui/icons/MaterialSymbolsUndo.svg';
 import type { PaintHistoryAvailability } from '../types/paintCore';
 import {
   aquarelleActiveTool,
   aquarelleBrushMenuOpen,
+  aquarelleBrushSizeBand,
   aquarelleLiftSize,
   aquarelleLiftTipId,
   aquarellePaintCanonicalFromPx,
@@ -21,6 +29,7 @@ import {
   aquarelleTextureMenuOpen,
   emitAquarelleDry,
   setAquarelleBrushMenuOpen,
+  setAquarelleBrushSizeBand,
   setAquarelleLiftSize,
   setAquarelleParam,
   setAquarelleScriptRecordingEnabled,
@@ -107,6 +116,16 @@ export interface PhysicsPaintTopBarProps {
    *  canvas action stack, threaded through this contract. */
   rebakeAvailable: ReadonlySignal<boolean>;
   onRebakeScript: () => void;
+  /**
+   * quick 261221-lqu: the Solid tuning bag threaded to the top bar (the same
+   * trio the right panel carries). The dual-band Pressure band reads it and
+   * writes through the Render-tab Pressure size writer pair.
+   */
+  solidTuning?: SolidTuning;
+  /** quick 261221-lqu: the Render-tab tuning writer, per-move half (partial tuning patch). */
+  onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
+  /** quick 261221-lqu: the Render-tab tuning writer, release half (partial tuning patch). */
+  onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
 }
 
 /**
@@ -284,6 +303,8 @@ function TopBarSlider(props: {
   onCommit?: (value: number) => void;
   disabled?: boolean;
   class?: string;
+  ariaLabel?: string;
+  dualBand?: SliderDualBandProps;
 }) {
   const updateValue = (value: unknown) => props.onChange(clampTopBarValue(value, props.min, props.max));
   // quick 261111-ucf: the release boundary clamps through the same law as the
@@ -302,7 +323,8 @@ function TopBarSlider(props: {
         min={props.min}
         max={props.max}
         disabled={props.disabled}
-        ariaLabel={props.label}
+        ariaLabel={props.ariaLabel ?? props.label}
+        {...(props.dualBand ? { dualBand: props.dualBand } : {})}
       />
     </div>
   );
@@ -434,6 +456,9 @@ export function PhysicsPaintTopBar({
   disabled = false,
   onBrushSizeChange,
   moveAvailable,
+  solidTuning,
+  onSolidTuningChange,
+  onSolidTuningCommit,
 }: PhysicsPaintTopBarProps) {
   recordPhysicsPaintPerformanceCounter('render.topBar');
   // Narrow signal reads: picking a brush or opening the dropdown re-renders
@@ -483,6 +508,14 @@ export function PhysicsPaintTopBar({
   // + Eraser strength + the Edit switch. The brush knobs (pickup/opacity/
   // water/edges/grain) do not describe an eraser stroke.
   const activeTool = aquarelleActiveTool.value;
+  // quick 261221-lqu: the dual-band Brush size control serves ONLY the Solid
+  // response context in the brush tool; every other response and Watercolor
+  // keep the plain 1..512 px control.
+  const solidTuningValue = solidTuning ?? DEFAULT_SOLID_TUNING;
+  const pressureSizeBand = SOLID_TUNING_BANDS.pressureSize;
+  const brushSizeBand = aquarelleBrushSizeBand.value;
+  const solidBrushContext = activeTool === 'brush' && selectedTipId !== null && SOLID_RESPONSE_IDS.has(selectedTipId);
+  const pressureBandActive = solidBrushContext && brushSizeBand === 'pressure';
   const liftStrength = aquarelleParams.value.lift;
   // 261029-hy2 / quick 261202-m70: the paint tools (Brush, quick 261121-mtu's
   // Watercolor and Water) and the Eraser own top-bar settings. Pen REMOVES the
@@ -611,22 +644,44 @@ export function PhysicsPaintTopBar({
           </div>
         ) : (
           <>
-            {/* quick 261116-inu / Task 8: a plain static 1..512 px range — no
-                dynamic minimum, no response-derived floor, no snap-back. The
-                emitted px maps to the paint canonical through the one law;
-                `onBrushSizeChange` is the Studio's canonical writer. */}
+            {/* quick 261221-lqu: the dual-band control serves ONLY the Solid
+                response context (the brush tool with a Solid tip). Both bands
+                are always visible on one track scaled across the Brush size max
+                plus the Pressure size max; the Size / Pressure switcher defines
+                the drag, ± stepper and typed-value target (pinned semantics,
+                option b) — Size writes the canonical brush size through the ONE
+                px law, Pressure writes the Render-tab Pressure size through the
+                Solid tuning writer pair; one gesture = one value = one store.
+                Every other response and Watercolor keep the plain control. */}
             <TopBarSlider
               id="physics-brush-size"
               label="Brush size"
-              min={PAINT_SIZE_MIN_PX}
-              max={PAINT_SIZE_MAX_PX}
-              value={liveBrushSizePx}
-              onChange={(value) => onBrushSizeChange(aquarellePaintCanonicalFromPx(value))}
+              min={pressureBandActive ? pressureSizeBand.min : PAINT_SIZE_MIN_PX}
+              max={pressureBandActive ? pressureSizeBand.max : PAINT_SIZE_MAX_PX}
+              value={pressureBandActive ? solidTuningValue.pressureSize : liveBrushSizePx}
+              onChange={(value) => {
+                if (pressureBandActive) onSolidTuningChange?.({ pressureSize: value });
+                else onBrushSizeChange(aquarellePaintCanonicalFromPx(value));
+              }}
               onCommit={(value) => {
-                void commitAquarelleSelectionParam('size', aquarellePaintCanonicalFromPx(value));
+                if (pressureBandActive) onSolidTuningCommit?.({ pressureSize: value });
+                else void commitAquarelleSelectionParam('size', aquarellePaintCanonicalFromPx(value));
               }}
               disabled={disabled}
               class="physics-paint-topbar-size"
+              ariaLabel={pressureBandActive ? 'Pressure size' : 'Brush size'}
+              {...(solidBrushContext ? { dualBand: {
+                primaryValue: liveBrushSizePx,
+                primaryMin: PAINT_SIZE_MIN_PX,
+                primaryMax: PAINT_SIZE_MAX_PX,
+                secondaryValue: solidTuningValue.pressureSize,
+                secondaryMin: pressureSizeBand.min,
+                secondaryMax: pressureSizeBand.max,
+                active: pressureBandActive ? ('secondary' as const) : ('primary' as const),
+                onActiveChange: (band: 'primary' | 'secondary') => setAquarelleBrushSizeBand(band === 'secondary' ? 'pressure' : 'size'),
+                primaryLabel: 'Size',
+                secondaryLabel: 'Pressure',
+              } satisfies SliderDualBandProps } : {})}
             />
             {/* quick 261202-m70: the Water tool's two fluid knobs — the same
                 `flow` / `bleed` keys the Watercolor context writes, gated by

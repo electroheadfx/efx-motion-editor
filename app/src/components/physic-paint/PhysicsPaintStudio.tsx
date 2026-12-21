@@ -7862,7 +7862,7 @@ export function PhysicsPaintStudio() {
   const handleBrushSizeChange = useCallback((value: number) => {
     setAquarelleParam('size', value);
   }, []);
-  const topBar = topBarPropsMemo.resolve([settings.size, settings.opacity, readyToApply, staticControlsLocked, handleBrushSizeChange, watercolorMoveAvailable, historyAvailability, undo, redo, rebakeScriptAvailable, handleRebakeScript], () => ({
+  const topBar = topBarPropsMemo.resolve([settings.size, settings.opacity, readyToApply, staticControlsLocked, handleBrushSizeChange, watercolorMoveAvailable, historyAvailability, undo, redo, rebakeScriptAvailable, handleRebakeScript, aquarelleSolidTuning.value, launchContext?.layerId], () => ({
     brushSize: settings.size,
     opacity: settings.opacity,
     ready: readyToApply,
@@ -7883,6 +7883,13 @@ export function PhysicsPaintStudio() {
     onRedo: redo,
     rebakeAvailable: rebakeScriptAvailable,
     onRebakeScript: () => { void handleRebakeScript(); },
+    // quick 261221-lqu: the right panel's Solid Tuning trio (quick 261213-tpo
+    // L6) — the top-bar dual-band Pressure band reads the same bag and writes
+    // through the same document writer (two controls, one value; the Render
+    // tab row is unchanged).
+    solidTuning: aquarelleSolidTuning.value,
+    onSolidTuningChange: handleDocumentSolidTuningChange,
+    onSolidTuningCommit: handleDocumentSolidTuningCommit,
   }));
   // 261107 UAT: the left-rail Motion boundaries tool. Turning it ON deploys
   // the selected rail's motion block and re-selects the last animated
