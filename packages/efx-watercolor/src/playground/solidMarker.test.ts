@@ -197,8 +197,9 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
       expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
       expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));')
       // The five shipped relief taps, unchanged — plus the 261221-om0
-      // paper-colour gate read (toothVisibility(texture(uRelief, uv).x)).
-      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps + the paper-colour gate read').toBe(6)
+      // paper-colour gate read (toothVisibility(texture(uRelief, uv).x)) and
+      // the UAT-3 granulation gate read (toothVisibility(granGate)).
+      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps + the paper-colour gate read + the granulation gate read').toBe(7)
       // The shipped normalize calls: the central-difference normal, the
       // 67-UAT-2 gained shade normal (nShade) and the reconstructed light.
       const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')

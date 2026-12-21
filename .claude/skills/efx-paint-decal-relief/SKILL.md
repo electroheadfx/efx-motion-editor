@@ -184,6 +184,18 @@ paper texture in the colour — the paper TINT base stays), and a thin feathered
 / sketched edge lifts the tooth automatically (the local film falls to 0 at
 the footprint rim).
 
+**Display granulation follows the same gate (261221-om0 UAT-3, 2026-12-21).**
+The display's `gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2` (pigment
+settling into the paper valleys — a paper.g modulation of the film absorbance
+`a, b, scatter *= k`) carries a `* toothVisibility(granGate)` factor:
+`reliefAt('uv')` on the sheet arm, `max(texture(uRelief, uv).x,
+texture(uLayerRelief, uv).x)` on the layer arm (`layerAeff` /
+`layerReplaceW` are declared by `layerMix`, after `k`). Thick paint reads pure
+pigment at every height; thin paint keeps the full granulation; watercolor
+(relief 0 → `toothVisibility` 1) is byte-identical. The bake-side
+`FILM_PRESENCE` snippet keeps the ungated literal (its programs declare no
+relief sampler).
+
 **Documented limits (261221-om0).**
 - The app `paperPass` (`app/src/lib/paperPass.ts`, the editor flattened
   raster valley/peak tile) cannot read the thickness field — the Studio live

@@ -41,8 +41,10 @@ BOTH emboss arms read the one `toothVisibility`: `reliefTooth` wraps the four
 neutral taps and `solidSurf`'s tooth term; the colour channel follows the same
 gate via `paperColourVis(paper, base, toothVisibility(...))` (`tex = uTexture
 * vis`; `paperColour` delegates at 1.0). A thick film reads as pure paint, a
-thin feathered edge lifts the tooth automatically; pigment granulation shapes
-neither. The engine-side `emboss` param
+thin feathered edge lifts the tooth automatically; the display granulation
+(`gran = 1 + uGranulation·(0.5 − paper.g)·2.2`) is gated by the same
+`toothVisibility` too (261221-om0 UAT-3 — thick paint reads pure pigment;
+watercolor relief 0 → vis 1 → unchanged). The engine-side `emboss` param
 is SIGNED (negative erodes through the Lift law); the acrylic-context UI row
 offers 0..5 and watercolor never renders the row.
 

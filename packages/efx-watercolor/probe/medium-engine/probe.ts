@@ -11376,6 +11376,12 @@ function run(
         thinRimTexels: number
         thinRimDifferingBytes: number
       }
+      colourSeed: {
+        buriedInteriorTexels: number
+        buriedInteriorDifferingBytes: number
+        thinRimTexels: number
+        thinRimDifferingBytes: number
+      }
       colour: Array<{
         name: string
         thickness: number
@@ -11928,15 +11934,21 @@ function run(
       for (let i = 0; i < reliefRows.length; i += 1) thickness[i] = fromHalf(reliefRows[i]!)
       const seedA = engine.getPaperSeed()
       const shadeA = engine.exportCanvas('reliefShade')
+      const paperA = engine.exportCanvas('paper', true)
       engine.setPaperSeed(seedA + 1)
       const shadeB = engine.exportCanvas('reliefShade')
+      const paperB = engine.exportCanvas('paper', true)
       engine.setPaperSeed(seedA)
       const shadeAData = shadeA.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
       const shadeBData = shadeB.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      const paperAData = paperA.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+      const paperBData = paperB.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
       let buriedInteriorTexels = 0
       let buriedInteriorDifferingBytes = 0
       let thinRimTexels = 0
       let thinRimDifferingBytes = 0
+      let colourBuriedDifferingBytes = 0
+      let colourThinDifferingBytes = 0
       const buriedFloor = burialRaw + burialRaw * 0.02
       const thinCeil = burialRaw * 0.5
       for (let y = 3; y <= sheet - 4; y += 1) {
@@ -11962,16 +11974,20 @@ function run(
           // relief rows are bottom-up; the exported canvas is top-down.
           const pixel = ((sheet - 1 - y) * sheet + x) * 4
           let differing = 0
+          let colourDiffering = 0
           for (let c = 0; c < 4; c += 1) {
             if (Math.abs(shadeAData[pixel + c]! - shadeBData[pixel + c]!) !== 0) differing += 1
+            if (Math.abs(paperAData[pixel + c]! - paperBData[pixel + c]!) !== 0) colourDiffering += 1
           }
           if (buried) {
             buriedInteriorTexels += 1
             buriedInteriorDifferingBytes += differing
+            colourBuriedDifferingBytes += colourDiffering
           }
           if (thinRim) {
             thinRimTexels += 1
             thinRimDifferingBytes += differing
+            colourThinDifferingBytes += colourDiffering
           }
         }
       }
@@ -12050,6 +12066,12 @@ function run(
           buriedInteriorDifferingBytes,
           thinRimTexels,
           thinRimDifferingBytes,
+        },
+        colourSeed: {
+          buriedInteriorTexels,
+          buriedInteriorDifferingBytes: colourBuriedDifferingBytes,
+          thinRimTexels,
+          thinRimDifferingBytes: colourThinDifferingBytes,
         },
         colour,
         fallbackFilmRef: filmReferenceFor('round'),

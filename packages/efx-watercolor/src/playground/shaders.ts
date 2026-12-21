@@ -3505,6 +3505,13 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
     layer
       ? `texture(uRelief, ${uv}).x * (1.0 - layerReplaceW) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
       : `texture(uRelief, ${uv}).x`;
+  // 261221-om0 UAT-3 (2026-12-21): the granulation gate's thickness read.
+  // The layer arm cannot call reliefAt(uv) here — layerAeff / layerReplaceW
+  // are declared by layerMix, which needs k first — so it gates on the union's
+  // max of the sheet and layer relief instead.
+  const granGate = layer
+    ? 'max(texture(uRelief, uv).x, texture(uLayerRelief, uv).x)'
+    : 'texture(uRelief, uv).x';
   // The underlay's attenuation reads the committed coverage UNIONED with the
   // live layer's own cover (the merge's pass-2 law).
   const coverRead = layer
@@ -3905,9 +3912,13 @@ void main(){
     scatter = mix(scatter, (scatter + s1 + s2 + s3 + s4) * 0.2, uFilmBlur);
   }
 
-  // Granulation: pigment settles into the valleys of the paper.
+  // Granulation: pigment settles into the valleys of the paper. 261221-om0
+  // UAT-3 (2026-12-21): the paper-grain modulation follows the SAME
+  // normalized film tooth gate as the emboss and paperColourVis — thick
+  // paint reads pure pigment, bare/thin paint keeps the full granulation
+  // (watercolor relief 0 -> toothVisibility 1 -> byte-identical).
   float d0 = a.x;
-  float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2;
+  float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2 * toothVisibility(${granGate});
   // Edge darkening from the density gradient keeps fine pen work crisp.
   float l = density(uv - vec2(uTexel.x, 0.0)), r = density(uv + vec2(uTexel.x, 0.0));
   float bt = density(uv - vec2(0.0, uTexel.y)), t = density(uv + vec2(0.0, uTexel.y));
