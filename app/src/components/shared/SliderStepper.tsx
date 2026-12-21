@@ -12,6 +12,7 @@ import {
 } from './NumericStepper';
 import {
   SLIDER_DUAL_BAND_COLORS,
+  sliderDualBandGrab,
   sliderDualBandLayout,
   sliderDualBandPointerValue,
 } from './sliderStepperBands';
@@ -33,10 +34,13 @@ import type { SliderBand } from './sliderStepperBands';
  */
 
 /**
- * quick 261221-lqu: the optional second value band for the studioBar variant.
- * The blue band is the primary value (Brush size px), the orange band the
- * secondary value drawn from the primary end (Pressure size px); the switcher
- * picks which value the drag, the ± steppers and the typed value edit.
+ * quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21): the
+ * optional second value band for the studioBar variant. The blue thumb is the
+ * primary value (Brush size px), the yellow thumb the secondary value's reach
+ * drawn from the primary end (Pressure size px). Each thumb and each readout
+ * edits its own band directly; clicking one ACTIVATES that band — the ±
+ * steppers step the active band. Absent = every existing slider renders and
+ * behaves byte-identical.
  */
 export interface SliderDualBandProps {
   primaryValue: number;
@@ -49,8 +53,12 @@ export interface SliderDualBandProps {
   onActiveChange: (band: SliderBand) => void;
   primaryLabel: string;
   secondaryLabel: string;
-  primaryColor?: string;
-  secondaryColor?: string;
+  /** The blue thumb drag / primary readout writer (Brush size px). */
+  onPrimaryChange: (value: number) => void;
+  onPrimaryCommit?: (value: number) => void;
+  /** The yellow thumb drag / secondary readout writer (Pressure size px). */
+  onSecondaryChange: (value: number) => void;
+  onSecondaryCommit?: (value: number) => void;
 }
 
 export interface SliderStepperProps {
@@ -136,10 +144,10 @@ export interface SliderStepperProps {
   studioBar?: boolean;
   /**
    * quick 261221-lqu: optional second value band for the studioBar variant —
-   * the blue band is the primary value, the orange band the secondary value
-   * drawn from the primary end; the switcher picks which value the drag, the
-   * ± steppers and the typed value edit. Absent = every existing slider
-   * renders and behaves byte-identical.
+   * the blue thumb is the primary value, the yellow thumb the secondary value's
+   * reach; each thumb and readout edits its own band directly and clicking one
+   * activates it (the ± steppers follow the active band). Absent = every
+   * existing slider renders and behaves byte-identical.
    */
   dualBand?: SliderDualBandProps;
   id?: string;
@@ -313,12 +321,6 @@ const studioThumbLeft = (fraction: number): string =>
 const studioFillWidth = (fraction: number): string =>
   `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${fraction} + 12px)`;
 
-const studioSecondaryLeft = (primaryFraction: number): string =>
-  `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${primaryFraction} + 14px)`;
-
-const studioSecondaryWidth = (widthFraction: number): string =>
-  `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${widthFraction})`;
-
 /** The brighter rounded studio thumb at the fill end (single-band case). */
 const THUMB_STUDIO_STYLE: CSSProperties = {
   position: 'absolute',
@@ -329,43 +331,18 @@ const THUMB_STUDIO_STYLE: CSSProperties = {
   zIndex: 0,
 };
 
-/** The dual secondary band fill sits after the primary thumb. */
-const SECONDARY_FILL_STUDIO_STYLE: CSSProperties = {
-  position: 'absolute',
-  top: '2px',
-  bottom: '2px',
-  borderRadius: '3px',
-  zIndex: 0,
+/** The active band's thumb wears a thin white ring (click a thumb to activate it). */
+const THUMB_ACTIVE_STYLE: CSSProperties = {
+  boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.85)',
+};
+
+/** The second label/readout pair sits a step apart from the first. */
+const DUAL_LABEL_CELL_STYLE: CSSProperties = {
+  ...LABEL_CELL_STYLE,
+  marginLeft: '10px',
 };
 
 const STUDIO_THUMB_COLOR = '#3289cc';
-const STUDIO_PRIMARY_THUMB_COLOR = '#6f90ff';
-const STUDIO_SECONDARY_THUMB_COLOR = '#fbbf24';
-
-/** The Size / Pressure switcher riding the label row. */
-const BAND_SWITCHER_STYLE: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '2px',
-  marginLeft: 'auto',
-  flexShrink: 0,
-};
-
-const BAND_BUTTON_STYLE: CSSProperties = {
-  height: '17px',
-  padding: '0 6px',
-  borderRadius: '3px',
-  border: '1px solid #565d64',
-  background: '#34383b',
-  color: '#a8b1ba',
-  fontSize: '10px',
-  fontWeight: 600,
-  lineHeight: 1,
-  cursor: 'pointer',
-  // Project UI-copy rule: the Studio base `button` rule uppercases labels; the
-  // switcher reads mixed case.
-  textTransform: 'none',
-};
 
 /**
  * Boxed cell, EXTERNAL to the bar (UAT 2026-11-30) and matching its 22px
@@ -532,6 +509,10 @@ export function SliderStepper({
    *  readout; the browser's default mouseup collapses that to a caret. Set by
    *  the focus, consumed by that gesture's mouseup, cleared on blur. */
   const keepSelectOnMouseUp = useRef(false);
+  /** quick 261221-lqu: the dual-band thumb the live track drag grabbed
+   *  ('primary' = blue Brush size, 'secondary' = yellow Pressure reach; null =
+   *  the single-band path). */
+  const dragBand = useRef<SliderBand | null>(null);
 
   const display = mixed ? MIXED_DISPLAY : formatStepperValue(value, step, precision, presets);
   /** quick 261105-sk3: the draft wins while typing so the clamp/formatted
@@ -644,23 +625,17 @@ export function SliderStepper({
     if (onCommit && stepped !== null) onCommit(stepped);
   };
 
-  /** Map a pointer x to the track value, snapped to the commit grid. */
-  const valueFromPointer = (track: HTMLElement, clientX: number): number | null => {
+  /** Map a pointer x on the track to a fraction 0..1 (null on a zero-width track). */
+  const pointerFraction = (track: HTMLElement, clientX: number): number | null => {
     const rect = track.getBoundingClientRect();
     if (rect.width <= 0) return null;
-    const rawFraction = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    if (dual && dualLayout) {
-      return sliderDualBandPointerValue({
-        fraction: rawFraction,
-        active: dual.active,
-        primaryValue: dual.primaryValue,
-        primaryMin: dual.primaryMin,
-        primaryMax: dual.primaryMax,
-        secondaryMin: dual.secondaryMin,
-        secondaryMax: dual.secondaryMax,
-        step,
-      });
-    }
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  };
+
+  /** Map a pointer x to the track value, snapped to the commit grid. */
+  const valueFromPointer = (track: HTMLElement, clientX: number): number | null => {
+    const rawFraction = pointerFraction(track, clientX);
+    if (rawFraction === null) return null;
     const raw = trackFloor + rawFraction * trackSpan;
     if (presets && presets.length > 0) {
       let best = presets[0];
@@ -678,6 +653,21 @@ export function SliderStepper({
     return clampToStep(raw, effectiveStep, min, max);
   };
 
+  /** Dual band: the dragged band's value at a pointer fraction on the 1012 px scale. */
+  const dualPointerValue = (band: SliderBand, fraction: number): number => {
+    const d = dual!;
+    return sliderDualBandPointerValue({
+      fraction,
+      active: band,
+      primaryValue: d.primaryValue,
+      primaryMin: d.primaryMin,
+      primaryMax: d.primaryMax,
+      secondaryMin: d.secondaryMin,
+      secondaryMax: d.secondaryMax,
+      step,
+    });
+  };
+
   const emitTrackValue = (next: number | null) => {
     if (next === null) return;
     // The gesture value is recorded on ONE boundary whether or not the knob
@@ -690,6 +680,14 @@ export function SliderStepper({
     if (next !== value || mixed) onChange(next);
   };
 
+  /** Dual band: emit the dragged band's continuous change and remember the gesture value. */
+  const emitDualTrackValue = (band: SliderBand, next: number | null) => {
+    if (next === null || !dual) return;
+    lastTrackValue.current = next;
+    if (band === 'primary') dual.onPrimaryChange(next);
+    else dual.onSecondaryChange(next);
+  };
+
   const handleTrackPointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (disabled || pointerSpan <= 0) return;
     event.preventDefault();
@@ -697,17 +695,53 @@ export function SliderStepper({
     dragging.current = true;
     lastTrackValue.current = null;
     startCoalescing();
+    if (dual && dualLayout) {
+      // Direct drag (artist ruling 2026-12-21): the pointer grabs the nearest
+      // thumb — blue = Brush size, yellow = Pressure size — and the grabbed
+      // band becomes the active one (the ± steppers then step it).
+      const fraction = pointerFraction(event.currentTarget, event.clientX);
+      const band: SliderBand =
+        fraction === null
+          ? dual.active
+          : sliderDualBandGrab({
+              fraction,
+              primaryFraction: dualLayout.primaryFraction,
+              secondaryEndFraction: dualLayout.secondaryEndFraction,
+            });
+      dragBand.current = band;
+      dual.onActiveChange(band);
+      if (fraction !== null) emitDualTrackValue(band, dualPointerValue(band, fraction));
+      return;
+    }
+    dragBand.current = null;
     emitTrackValue(valueFromPointer(event.currentTarget, event.clientX));
   };
 
   const handleTrackPointerMove = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
+    if (dual && dualLayout && dragBand.current !== null) {
+      const fraction = pointerFraction(event.currentTarget, event.clientX);
+      if (fraction !== null) emitDualTrackValue(dragBand.current, dualPointerValue(dragBand.current, fraction));
+      return;
+    }
     emitTrackValue(valueFromPointer(event.currentTarget, event.clientX));
   };
 
   const handleTrackPointerUp = () => {
     if (!dragging.current) return;
     dragging.current = false;
+    const band = dragBand.current;
+    dragBand.current = null;
+    if (dual && dualLayout && band !== null) {
+      const committed = lastTrackValue.current;
+      lastTrackValue.current = null;
+      if (committed !== null) {
+        if (band === 'primary') dual.onPrimaryCommit?.(committed);
+        else dual.onSecondaryCommit?.(committed);
+      }
+      stopCoalescing();
+      return;
+    }
     if (commitOnRelease && draft.value !== null) {
       const next = draft.value;
       draft.value = null;
@@ -788,6 +822,81 @@ export function SliderStepper({
     else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = element;
   };
 
+  /** quick 261221-lqu: one dual-band readout box — its own band's value, typed
+   *  commit through that band's writer; focusing the box activates the band. */
+  const dualBandReadout = (band: SliderBand) => {
+    if (!dual) return null;
+    const isPrimary = band === 'primary';
+    const bandValue = isPrimary ? dual.primaryValue : dual.secondaryValue;
+    const bandMin = isPrimary ? dual.primaryMin : dual.secondaryMin;
+    const bandMax = isPrimary ? dual.primaryMax : dual.secondaryMax;
+    const bandLabel = isPrimary ? dual.primaryLabel : dual.secondaryLabel;
+    const bandChange = isPrimary ? dual.onPrimaryChange : dual.onSecondaryChange;
+    const bandCommit = isPrimary ? dual.onPrimaryCommit : dual.onSecondaryCommit;
+    const bandDisplay = formatStepperValue(bandValue, step, precision, presets);
+    const active = dual.active === band;
+    const commitBandInput = (element: HTMLInputElement): number => {
+      const next = commitStepperInput(element.value, { step, presets, resolveStep, freeEntry, min: bandMin, max: bandMax });
+      if (next !== null) {
+        if (next !== bandValue) bandChange(next);
+        element.value = formatStepperValue(next, step, precision, presets);
+        return next;
+      }
+      element.value = bandDisplay;
+      return bandValue;
+    };
+    return (
+      <input
+        type="text"
+        inputMode="decimal"
+        class={
+          active
+            ? `slider-stepper-value slider-stepper-value-${band} slider-stepper-value-active`
+            : `slider-stepper-value slider-stepper-value-${band}`
+        }
+        style={active ? { ...VALUE_STYLE, borderColor: SLIDER_DUAL_BAND_COLORS[band] } : VALUE_STYLE}
+        value={bandDisplay}
+        disabled={disabled}
+        aria-label={bandLabel}
+        data-testid={`slider-stepper-value-${band}`}
+        onFocus={(event) => {
+          suppressBlurCommit.current = false;
+          dual.onActiveChange(band);
+          startCoalescing();
+          event.currentTarget.select();
+          keepSelectOnMouseUp.current = true;
+          onFocus?.(event);
+        }}
+        onMouseUp={(event) => {
+          if (!keepSelectOnMouseUp.current) return;
+          keepSelectOnMouseUp.current = false;
+          event.preventDefault();
+        }}
+        onBlur={(event) => {
+          keepSelectOnMouseUp.current = false;
+          const committed = commitBandInput(event.currentTarget);
+          const suppressed = suppressBlurCommit.current;
+          suppressBlurCommit.current = false;
+          if (bandCommit && !suppressed) bandCommit(committed);
+          stopCoalescing();
+          onBlur?.();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            const committed = commitBandInput(event.currentTarget);
+            suppressBlurCommit.current = true;
+            if (bandCommit) bandCommit(committed);
+            event.currentTarget.blur();
+          } else if (event.key === 'Escape') {
+            event.currentTarget.value = bandDisplay;
+            suppressBlurCommit.current = true;
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    );
+  };
+
   // UAT 2026-11-30: the Studio cells sit OUTSIDE the bar (flanking it, at the
   // bar's height); the shipping variant keeps them inside. Same element either way.
   const cell = (delta: -1 | 1) => {
@@ -832,8 +941,9 @@ export function SliderStepper({
     <div id={id} class={rootClass} style={FIELD_STYLE} data-testid="slider-stepper">
       <div class="slider-stepper-label-row" style={LABEL_ROW_STYLE}>
         <div class="slider-stepper-label-cell" style={LABEL_CELL_STYLE}>
-          <span class="slider-stepper-label" style={LABEL_STYLE}>{label}</span>
+          <span class="slider-stepper-label" style={LABEL_STYLE}>{dual ? dual.primaryLabel : label}</span>
         </div>
+        {dual ? dualBandReadout('primary') : (
         <input
           ref={assignValueInput}
           type="text"
@@ -892,45 +1002,13 @@ export function SliderStepper({
           }}
           {...(commitOnInput ? { onInput: handleLiveInput } : {})}
         />
+        )}
         {dual ? (
-          <div
-            class="slider-stepper-band-switcher"
-            role="group"
-            aria-label={`${dual.primaryLabel} / ${dual.secondaryLabel}`}
-            data-testid="slider-stepper-band-switcher"
-            style={BAND_SWITCHER_STYLE}
-          >
-            {(['primary', 'secondary'] as const).map((band) => {
-              const bandColor =
-                (band === 'primary' ? dual.primaryColor : dual.secondaryColor) ??
-                (band === 'primary' ? SLIDER_DUAL_BAND_COLORS.primary : SLIDER_DUAL_BAND_COLORS.secondary);
-              const active = dual.active === band;
-              return (
-                <button
-                  type="button"
-                  class={
-                    active
-                      ? 'slider-stepper-band-button slider-stepper-band-button-active'
-                      : 'slider-stepper-band-button'
-                  }
-                  aria-pressed={active ? 'true' : 'false'}
-                  disabled={disabled}
-                  data-testid={band === 'primary' ? 'slider-stepper-band-primary' : 'slider-stepper-band-secondary'}
-                  onClick={() => dual.onActiveChange(band)}
-                  style={{
-                    ...BAND_BUTTON_STYLE,
-                    ...(active
-                      ? { borderColor: bandColor, background: bandColor, color: band === 'primary' ? '#fff' : '#241a05' }
-                      : {}),
-                    ...(disabled ? { opacity: 0.45 } : {}),
-                  }}
-                >
-                  {band === 'primary' ? dual.primaryLabel : dual.secondaryLabel}
-                </button>
-              );
-            })}
+          <div class="slider-stepper-label-cell" style={DUAL_LABEL_CELL_STYLE}>
+            <span class="slider-stepper-label" style={LABEL_STYLE}>{dual.secondaryLabel}</span>
           </div>
         ) : null}
+        {dual ? dualBandReadout('secondary') : null}
       </div>
       <div class="slider-stepper-bar-row" style={studioBar ? BAR_ROW_STUDIO_STYLE : BAR_ROW_STYLE}>
         {studioBar ? minusCell : null}
@@ -941,46 +1019,43 @@ export function SliderStepper({
         >
           {studioBar && dual && dualLayout ? (
             <div
-              class="slider-stepper-progress slider-stepper-progress-studio slider-stepper-progress-primary"
-              data-testid="slider-stepper-progress-primary"
+              class="slider-stepper-progress slider-stepper-progress-studio slider-stepper-progress-dual"
+              data-testid="slider-stepper-progress-dual"
               style={{
                 ...PROGRESS_STUDIO_STYLE,
-                background: dual.primaryColor ?? SLIDER_DUAL_BAND_COLORS.primary,
-                width: studioFillWidth(dualLayout.primaryFraction),
-              }}
-            />
-          ) : null}
-          {studioBar && dual && dualLayout && dualLayout.secondaryWidthFraction > 0 ? (
-            <div
-              class="slider-stepper-progress slider-stepper-progress-studio slider-stepper-progress-secondary"
-              data-testid="slider-stepper-progress-secondary"
-              style={{
-                ...SECONDARY_FILL_STUDIO_STYLE,
-                background: dual.secondaryColor ?? SLIDER_DUAL_BAND_COLORS.secondary,
-                left: studioSecondaryLeft(dualLayout.primaryFraction),
-                width: studioSecondaryWidth(dualLayout.secondaryWidthFraction),
+                width: studioFillWidth(dualLayout.secondaryEndFraction),
               }}
             />
           ) : null}
           {studioBar && dual && dualLayout ? (
             <div
-              class="slider-stepper-thumb-studio slider-stepper-thumb-primary"
+              class={
+                dual.active === 'primary'
+                  ? 'slider-stepper-thumb-studio slider-stepper-thumb-primary slider-stepper-thumb-active'
+                  : 'slider-stepper-thumb-studio slider-stepper-thumb-primary'
+              }
               data-testid="slider-stepper-thumb-primary"
               style={{
                 ...THUMB_STUDIO_STYLE,
-                background: STUDIO_PRIMARY_THUMB_COLOR,
+                background: SLIDER_DUAL_BAND_COLORS.primary,
                 left: studioThumbLeft(dualLayout.primaryFraction),
+                ...(dual.active === 'primary' ? THUMB_ACTIVE_STYLE : null),
               }}
             />
           ) : null}
           {studioBar && dual && dualLayout && dualLayout.secondaryWidthFraction > 0 ? (
             <div
-              class="slider-stepper-thumb-studio slider-stepper-thumb-secondary"
+              class={
+                dual.active === 'secondary'
+                  ? 'slider-stepper-thumb-studio slider-stepper-thumb-secondary slider-stepper-thumb-active'
+                  : 'slider-stepper-thumb-studio slider-stepper-thumb-secondary'
+              }
               data-testid="slider-stepper-thumb-secondary"
               style={{
                 ...THUMB_STUDIO_STYLE,
-                background: STUDIO_SECONDARY_THUMB_COLOR,
+                background: SLIDER_DUAL_BAND_COLORS.secondary,
                 left: studioThumbLeft(dualLayout.secondaryEndFraction),
+                ...(dual.active === 'secondary' ? THUMB_ACTIVE_STYLE : null),
               }}
             />
           ) : null}

@@ -18,7 +18,7 @@ load the whole set. When unsure which law applies, read
 | Topic | Reference file |
 | --- | --- |
 | Response identity, landing bag, the SHARED ENGINE RULE, the Pen 1B exception, bundled study tips | `references/shared-engine.md` |
-| Dynamic Pressure size law (`solidPressureRadius`, the Render tab's Pressure size row) | `references/dynamic-size.md` |
+| Dynamic Pressure size law (`solidPressureRadius`, the top-bar dual-band Pressure size — blue Brush size thumb, yellow Pressure size thumb) | `references/dynamic-size.md` |
 | The tip sampler (`STUDY_TIP_MASK`; the live Tip blur / Sampling / Motion blur rows) | `references/tip-sampler.md` |
 | Tip spacing (`Projection \| Brush \| Spray`, `tipOffset`, the Paint tab's three-mode group band) | `references/tip-spacing.md` |
 | Stable stroke heading (`tipHeading.ts`, the hover cursor ring) | `references/tip-heading.md` |

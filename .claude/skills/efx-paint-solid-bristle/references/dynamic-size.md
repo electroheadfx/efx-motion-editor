@@ -44,25 +44,34 @@ document value (`??` law). `Engine.brushRadius` read unchanged:
 `solidPressureRadius(b.id, b.solidPressureSize ?? this.solidTuning.pressureSize,
 this.stroke?.sizePr ?? 0, workingHeight)`.
 
-**Quick 261221-lqu (UAT pending): the dual-band top-bar Brush size control
-(Solid only).** In the Solid response context (`SOLID_RESPONSE_IDS` —
-bristle-solid, bristle-solid-paint, exported at the package root; every other
-response and Watercolor keep the plain 1..512 px Brush size control) the
-Studio top-bar `physics-brush-size` SliderStepper is a dual-band control: blue
-`#365ed6` = Brush size px (1..512), orange `#f5a623` = the extra reach at full
-pen pressure (Pressure size px, 0..500) drawn from the blue end to
-size + pressureSize, both bands always visible on one 1012 px display track
-(`PAINT_SIZE_MAX_PX + SOLID_TUNING_BANDS.pressureSize.max = 512 + 500`). The
-Size / Pressure two-state switcher defines what the drag, the ± steppers and
-the typed value edit (pinned semantics, option b): Size → canonical brush size
-via `onBrushSizeChange(aquarellePaintCanonicalFromPx(value))` +
-`commitAquarelleSelectionParam('size', …)`; Pressure → `SolidTuning.pressureSize`
-via `onSolidTuningChange` / `onSolidTuningCommit` (the Render tab Pressure size
-row stays — two controls, one value). One gesture = one value = one store =
-one undo entry per gesture per store; `aquarelleBrushSizeBand` is
-`'size' | 'pressure'`, session-only, never recorded. Pure band math lives in
+**Quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21, UAT
+pending): the dual-band top-bar Brush size control.** On the eight Medium
+surface responses (`SURFACE_BRISTLE_RESPONSE_IDS` — bristle-round/Gouache,
+bristle-acrylic, bristle-impasto-soft, bristle-impasto-hard, bristle-chalk,
+bristle-fiber-soft, bristle-solid, bristle-solid-paint; exported at the
+package root; Pen 1B and Watercolor keep the plain 1..512 px Brush size
+control) the Studio top-bar `physics-brush-size` SliderStepper blends Brush
+size and Pressure size into ONE control on a 1012 px display track
+(`PAINT_SIZE_MAX_PX + SOLID_TUNING_BANDS.pressureSize.max = 512 + 500`): the
+blue thumb (`#3289cc`) is Brush size px (1..512), the yellow thumb (`#fbbf24`)
+the Pressure size reach — drawn at size + pressureSize (Pressure size px,
+0..500, clamped at the track max). Two readouts ride the label row
+(`Brush size` + `Pressure size`), both always visible, and each thumb and
+each readout edits its OWN band directly (`sliderDualBandGrab` hit-tests the
+grabbed thumb; Pressure size 0 = coincident thumbs, pointer side decides):
+Brush size → `onBrushSizeChange(aquarellePaintCanonicalFromPx(value))` +
+`commitAquarelleSelectionParam('size', …)`; Pressure size →
+`SolidTuning.pressureSize` via `onSolidTuningChange` / `onSolidTuningCommit`
+(the Solid tuning writer pair). Clicking a thumb or focusing a readout
+ACTIVATES that band (the thumb wears a white ring, the readout a
+band-coloured border) — the ± steppers step the active band;
+`aquarelleBrushSizeBand` is `'size' | 'pressure'`, session-only, never
+recorded. One gesture = one value = one store = one undo entry per gesture
+per store. The Render tab's own `Pressure size` row was MOVED into this
+control (removed from `RightPanelLightTab.tsx`; same document field, same
+writer). Pure band math lives in
 `app/src/components/shared/sliderStepperBands.ts` (`sliderDualBandLayout`,
-`sliderDualBandPointerValue`, `SLIDER_DUAL_BAND_COLORS`). The cursor ring and
-painted footprint already grow with real pen pressure (the law above) — no
-change. The studioBar SliderStepper restyle (dark rounded track, muted fill,
-bright rounded thumb) is live-UAT territory (pending).
+`sliderDualBandGrab`, `sliderDualBandPointerValue`, `SLIDER_DUAL_BAND_COLORS`).
+Studio restyle: dark rounded track `#222222`, muted fill `#526571`, thumbs
+`#3289cc` / `#fbbf24`; the cursor ring and painted footprint already grow with
+real pen pressure (the law above) — no change.

@@ -637,12 +637,15 @@ describe('studio bar variant (quick 261130-i74)', () => {
 });
 
 /**
- * quick 261221-lqu — the optional dual-band studioBar props.
+ * quick 261221-lqu (direct-drag revision — artist ruling 2026-12-21) — the
+ * optional dual-band studioBar props.
  *
- * `dualBand` adds a second value band to the studioBar variant (blue = primary
- * value, orange = the secondary value drawn from the primary end) plus the
- * Size / Pressure switcher. Absent (or without `studioBar`) every existing
- * slider renders and behaves byte-identical.
+ * `dualBand` adds the Pressure size reach to the studioBar variant: the blue
+ * thumb = Brush size (primary), the yellow thumb = the Pressure size reach
+ * drawn from the primary end (secondary). Each thumb and readout edits its own
+ * band directly; clicking one ACTIVATES that band (the ± steppers follow it).
+ * Absent (or without `studioBar`) every existing slider renders and behaves
+ * byte-identical.
  */
 describe('dual band (quick 261221-lqu)', () => {
   function styleOf(vnode: AnyVNode): Record<string, unknown> {
@@ -674,63 +677,93 @@ describe('dual band (quick 261221-lqu)', () => {
       secondaryMax: 500,
       active: 'primary' as const,
       onActiveChange: vi.fn(),
-      primaryLabel: 'Size',
-      secondaryLabel: 'Pressure',
+      primaryLabel: 'Brush size',
+      secondaryLabel: 'Pressure size',
+      onPrimaryChange: vi.fn(),
+      onPrimaryCommit: vi.fn(),
+      onSecondaryChange: vi.fn(),
+      onSecondaryCommit: vi.fn(),
     };
   }
 
-  it('absent dualBand renders no switcher and no band fills or thumbs', () => {
+  it('absent dualBand renders no dual fill, thumbs or second readout', () => {
     const tree = renderStepper({ studioBar: true, value: 10, min: 1, max: 512, step: 1 });
-    expect(byClass(tree, 'slider-stepper-band-switcher')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-band-primary')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-band-secondary')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-progress-primary')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-progress-secondary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-progress-dual')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-thumb-primary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-thumb-secondary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-value-primary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-value-secondary')).toBeUndefined();
     expect(byClass(tree, 'slider-stepper-progress')).toBeDefined();
     expect(byTestId(tree, 'slider-stepper-thumb-studio')).toBeDefined();
+    expect(byTestId(tree, 'slider-stepper-value')).toBeDefined();
   });
 
   it('dualBand without studioBar is ignored — the plain bar keeps its track line and knob', () => {
     const tree = renderStepper({ value: 10, min: 1, max: 512, step: 1, dualBand: baseDual() });
     expect(byClass(tree, 'slider-stepper-track-line')).toBeDefined();
     expect(byClass(tree, 'slider-stepper-knob')).toBeDefined();
-    expect(byClass(tree, 'slider-stepper-band-switcher')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-progress-primary')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-progress-secondary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-progress-dual')).toBeUndefined();
     expect(byTestId(tree, 'slider-stepper-thumb-primary')).toBeUndefined();
     expect(byTestId(tree, 'slider-stepper-thumb-secondary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-value-primary')).toBeUndefined();
   });
 
-  it('draws the blue primary band and the orange secondary band on the 1012 px scale', () => {
+  it('draws both readouts and the blue/yellow thumbs on the 1012 px scale — no switcher', () => {
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, dualBand: baseDual() });
 
-    const primaryFill = byTestId(tree, 'slider-stepper-progress-primary');
-    expect(primaryFill, 'the primary fill must render').toBeDefined();
-    expect(String(primaryFill!.props.class).split(/\s+/)).toContain('slider-stepper-progress-primary');
-    expect(styleOf(primaryFill!).background).toBe('#365ed6');
-    expect(styleOf(primaryFill!).width).toBe(`calc((100% - 16px) * ${10 / 1012} + 12px)`);
+    // Two readouts: Brush size + Pressure size (mixed case, each editing its band).
+    expect(byTestId(tree, 'slider-stepper-value-primary')!.props.value).toBe('10');
+    expect(byTestId(tree, 'slider-stepper-value-primary')!.props['aria-label']).toBe('Brush size');
+    expect(byTestId(tree, 'slider-stepper-value-secondary')!.props.value).toBe('50');
+    expect(byTestId(tree, 'slider-stepper-value-secondary')!.props['aria-label']).toBe('Pressure size');
+    expect(byTestId(tree, 'slider-stepper-band-switcher')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-band-primary')).toBeUndefined();
 
-    const secondaryFill = byTestId(tree, 'slider-stepper-progress-secondary');
-    expect(secondaryFill, 'the secondary fill must render').toBeDefined();
-    expect(String(secondaryFill!.props.class).split(/\s+/)).toContain('slider-stepper-progress-secondary');
-    expect(styleOf(secondaryFill!).background).toBe('#f5a623');
-    expect(styleOf(secondaryFill!).left).toBe(`calc((100% - 16px) * ${10 / 1012} + 14px)`);
-    expect(styleOf(secondaryFill!).width).toBe(`calc((100% - 16px) * ${50 / 1012})`);
+    // One muted fill spans to the yellow thumb (size + pressure = 60 on the 1012 scale).
+    const fill = byTestId(tree, 'slider-stepper-progress-dual');
+    expect(fill, 'the dual fill must render').toBeDefined();
+    expect(String(fill!.props.class).split(/\s+/)).toContain('slider-stepper-progress-dual');
+    expect(styleOf(fill!).background).toBe('#526571');
+    expect(styleOf(fill!).width).toBe(`calc((100% - 16px) * ${60 / 1012} + 12px)`);
 
+    // Blue thumb at the size end — active by default (white ring).
     const primaryThumb = byTestId(tree, 'slider-stepper-thumb-primary');
-    expect(primaryThumb, 'the primary thumb must render').toBeDefined();
+    expect(primaryThumb, 'the blue thumb must render').toBeDefined();
     expect(String(primaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-primary');
-    expect(styleOf(primaryThumb!).background).toBe('#6f90ff');
+    expect(String(primaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-active');
+    expect(styleOf(primaryThumb!).background).toBe('#3289cc');
     expect(styleOf(primaryThumb!).left).toBe(`calc((100% - 16px) * ${10 / 1012} + 2px)`);
 
+    // Yellow thumb at size + pressure.
     const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary');
-    expect(secondaryThumb, 'the secondary thumb must render').toBeDefined();
+    expect(secondaryThumb, 'the yellow thumb must render').toBeDefined();
     expect(String(secondaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-secondary');
+    expect(String(secondaryThumb!.props.class).split(/\s+/)).not.toContain('slider-stepper-thumb-active');
     expect(styleOf(secondaryThumb!).background).toBe('#fbbf24');
     expect(styleOf(secondaryThumb!).left).toBe(`calc((100% - 16px) * ${60 / 1012} + 2px)`);
   });
 
-  it('a zero Pressure size renders no secondary fill and no secondary thumb', () => {
+  it('the active band wears the highlight — yellow thumb and Pressure readout when Pressure is active', () => {
+    const tree = renderStepper({
+      studioBar: true,
+      min: 0,
+      max: 500,
+      value: 50,
+      dualBand: { ...baseDual(), active: 'secondary' as const },
+    });
+    const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary')!;
+    expect(String(secondaryThumb.props.class).split(/\s+/)).toContain('slider-stepper-thumb-active');
+    expect(styleOf(secondaryThumb).boxShadow).toBe('0 0 0 1px rgba(255, 255, 255, 0.85)');
+    const primaryThumb = byTestId(tree, 'slider-stepper-thumb-primary')!;
+    expect(String(primaryThumb.props.class).split(/\s+/)).not.toContain('slider-stepper-thumb-active');
+    expect(styleOf(primaryThumb).boxShadow).toBeUndefined();
+    const secondaryValue = byTestId(tree, 'slider-stepper-value-secondary')!;
+    expect(String(secondaryValue.props.class).split(/\s+/)).toContain('slider-stepper-value-active');
+    expect(styleOf(secondaryValue).borderColor).toBe('#fbbf24');
+    expect(styleOf(byTestId(tree, 'slider-stepper-value-primary')!).borderColor).toBeUndefined();
+  });
+
+  it('a zero Pressure size renders no yellow thumb and the fill ends at the blue thumb', () => {
     const tree = renderStepper({
       studioBar: true,
       min: 1,
@@ -738,119 +771,95 @@ describe('dual band (quick 261221-lqu)', () => {
       value: 10,
       dualBand: { ...baseDual(), secondaryValue: 0 },
     });
-    expect(byTestId(tree, 'slider-stepper-progress-secondary')).toBeUndefined();
     expect(byTestId(tree, 'slider-stepper-thumb-secondary')).toBeUndefined();
-    expect(byTestId(tree, 'slider-stepper-progress-primary')).toBeDefined();
+    expect(styleOf(byTestId(tree, 'slider-stepper-progress-dual')!).width).toBe(
+      `calc((100% - 16px) * ${10 / 1012} + 12px)`,
+    );
     expect(byTestId(tree, 'slider-stepper-thumb-primary')).toBeDefined();
   });
 
-  it('renders the Size / Pressure switcher with the active band pressed', () => {
-    const onActiveChange = vi.fn();
-    const tree = renderStepper({
-      studioBar: true,
-      min: 1,
-      max: 512,
-      value: 10,
-      dualBand: { ...baseDual(), onActiveChange },
-    });
-    const switcher = byTestId(tree, 'slider-stepper-band-switcher');
-    expect(switcher, 'the switcher must render').toBeDefined();
-    expect(String(switcher!.props.class).split(/\s+/)).toContain('slider-stepper-band-switcher');
-    expect(switcher!.props.role).toBe('group');
-    expect(switcher!.props['aria-label']).toBe('Size / Pressure');
+  it('typed readouts commit through their own band writer; Escape reverts; focus activates', () => {
+    const dual = baseDual();
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, dualBand: dual });
+    const primary = byTestId(tree, 'slider-stepper-value-primary')!;
+    const primaryEl = { value: '42', blur: vi.fn(), select: vi.fn() };
+    primary.props.onKeyDown({ key: 'Enter', currentTarget: primaryEl });
+    expect(dual.onPrimaryChange).toHaveBeenCalledWith(42);
+    expect(dual.onPrimaryCommit).toHaveBeenCalledWith(42);
+    expect(dual.onSecondaryChange).not.toHaveBeenCalled();
+    // The DOM blur Enter triggers: the marker silences a double commit.
+    primary.props.onBlur({ currentTarget: primaryEl });
+    expect(dual.onPrimaryCommit).toHaveBeenCalledTimes(1);
 
-    const primaryButton = byTestId(tree, 'slider-stepper-band-primary');
-    const secondaryButton = byTestId(tree, 'slider-stepper-band-secondary');
-    expect(primaryButton, 'the primary switcher button').toBeDefined();
-    expect(secondaryButton, 'the secondary switcher button').toBeDefined();
-    expect(primaryButton!.props.type).toBe('button');
-    expect(String(primaryButton!.props.class).split(/\s+/)).toContain('slider-stepper-band-button');
-    expect(String(primaryButton!.props.class).split(/\s+/)).toContain('slider-stepper-band-button-active');
-    expect(primaryButton!.props['aria-pressed']).toBe('true');
-    expect(primaryButton!.props.children).toBe('Size');
-    expect(String(secondaryButton!.props.class).split(/\s+/)).toContain('slider-stepper-band-button');
-    expect(String(secondaryButton!.props.class).split(/\s+/)).not.toContain('slider-stepper-band-button-active');
-    expect(secondaryButton!.props['aria-pressed']).toBe('false');
-    expect(secondaryButton!.props.children).toBe('Pressure');
+    const secondary = byTestId(tree, 'slider-stepper-value-secondary')!;
+    const secondaryEl = { value: '120', blur: vi.fn(), select: vi.fn() };
+    secondary.props.onFocus({ currentTarget: secondaryEl });
+    expect(dual.onActiveChange).toHaveBeenCalledWith('secondary');
+    secondary.props.onBlur({ currentTarget: secondaryEl });
+    expect(dual.onSecondaryChange).toHaveBeenCalledWith(120);
+    expect(dual.onSecondaryCommit).toHaveBeenCalledWith(120);
 
-    (secondaryButton!.props.onClick as () => void)();
-    expect(onActiveChange).toHaveBeenCalledWith('secondary');
-
-    const flipped = renderStepper({
-      studioBar: true,
-      min: 0,
-      max: 500,
-      value: 50,
-      dualBand: { ...baseDual(), active: 'secondary' as const },
-    });
-    expect(byTestId(flipped, 'slider-stepper-band-secondary')!.props['aria-pressed']).toBe('true');
-    expect(String(byTestId(flipped, 'slider-stepper-band-secondary')!.props.class).split(/\s+/)).toContain(
-      'slider-stepper-band-button-active',
-    );
-    expect(byTestId(flipped, 'slider-stepper-band-primary')!.props['aria-pressed']).toBe('false');
+    const escapeEl = { value: '999', blur: vi.fn(), select: vi.fn() };
+    secondary.props.onKeyDown({ key: 'Escape', currentTarget: escapeEl });
+    expect(escapeEl.value).toBe('50');
+    expect(escapeEl.blur).toHaveBeenCalled();
+    expect(dual.onSecondaryCommit).toHaveBeenCalledTimes(1);
   });
 
-  it('disables both switcher buttons when the control is disabled', () => {
-    const tree = renderStepper({
-      studioBar: true,
-      min: 1,
-      max: 512,
-      value: 10,
-      disabled: true,
-      dualBand: baseDual(),
-    });
-    expect(byTestId(tree, 'slider-stepper-band-primary')!.props.disabled).toBe(true);
-    expect(byTestId(tree, 'slider-stepper-band-secondary')!.props.disabled).toBe(true);
-  });
-
-  it('pointer mapping on the primary band (Size): the whole 1012 px track edits 1..512', () => {
-    const onChange = vi.fn();
-    const onCommit = vi.fn();
-    const tree = renderStepper({
-      studioBar: true,
-      min: 1,
-      max: 512,
-      value: 10,
-      step: 1,
-      onChange,
-      onCommit,
-      dualBand: baseDual(),
-    });
+  it('dragging the blue thumb edits Brush size (primary writer + commit)', () => {
+    const dual = baseDual();
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
     const track = byClass(tree, 'slider-stepper-track')!;
 
-    track.props.onPointerDown({ clientX: 506, preventDefault: () => {}, currentTarget: trackTarget(1012) });
-    expect(onChange).toHaveBeenLastCalledWith(506);
-    track.props.onPointerMove({ clientX: 0, currentTarget: trackTarget(1012) });
-    expect(onChange).toHaveBeenLastCalledWith(1);
+    // Pointerdown near the blue thumb (fraction 20/1012 ≈ the primary thumb at 10/1012).
+    track.props.onPointerDown({ clientX: 20, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    expect(dual.onActiveChange).toHaveBeenCalledWith('primary');
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(20);
+    track.props.onPointerMove({ clientX: 506, currentTarget: trackTarget(1012) });
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(506);
     track.props.onPointerMove({ clientX: 1012, currentTarget: trackTarget(1012) });
-    expect(onChange).toHaveBeenLastCalledWith(512);
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(512);
     track.props.onPointerUp();
-    expect(onCommit).toHaveBeenCalledWith(512);
+    expect(dual.onPrimaryCommit).toHaveBeenCalledWith(512);
+    expect(dual.onSecondaryChange).not.toHaveBeenCalled();
+    expect(dual.onSecondaryCommit).not.toHaveBeenCalled();
   });
 
-  it('pointer mapping on the secondary band (Pressure): tracks above the primary end, 0..500', () => {
-    const onChange = vi.fn();
-    const onCommit = vi.fn();
-    const tree = renderStepper({
-      studioBar: true,
-      min: 0,
-      max: 500,
-      value: 50,
-      step: 1,
-      onChange,
-      onCommit,
-      dualBand: { ...baseDual(), active: 'secondary' as const },
-    });
+  it('dragging the yellow thumb edits Pressure size from the primary end (secondary writer + commit)', () => {
+    const dual = baseDual();
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
     const track = byClass(tree, 'slider-stepper-track')!;
 
-    track.props.onPointerDown({ clientX: 506, preventDefault: () => {}, currentTarget: trackTarget(1012) });
-    expect(onChange).toHaveBeenLastCalledWith(496);
+    // Pointerdown at fraction 100/1012 is nearest the yellow thumb (end 60/1012).
+    track.props.onPointerDown({ clientX: 100, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    expect(dual.onActiveChange).toHaveBeenCalledWith('secondary');
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(90);
+    track.props.onPointerMove({ clientX: 506, currentTarget: trackTarget(1012) });
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(496);
     track.props.onPointerMove({ clientX: 0, currentTarget: trackTarget(1012) });
-    expect(onChange).toHaveBeenLastCalledWith(0);
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(0);
     track.props.onPointerMove({ clientX: 1012, currentTarget: trackTarget(1012) });
-    expect(onChange).toHaveBeenLastCalledWith(500);
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(500);
     track.props.onPointerUp();
-    expect(onCommit).toHaveBeenCalledWith(500);
+    expect(dual.onSecondaryCommit).toHaveBeenCalledWith(500);
+    expect(dual.onPrimaryChange).not.toHaveBeenCalled();
+    expect(dual.onPrimaryCommit).not.toHaveBeenCalled();
+  });
+
+  it('with Pressure size 0 the coincident thumbs split by pointer side', () => {
+    const dual = { ...baseDual(), secondaryValue: 0 };
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
+    const track = byClass(tree, 'slider-stepper-track')!;
+
+    // Left of the shared end (fraction 5/1012 < 10/1012): grabs Brush size.
+    track.props.onPointerDown({ clientX: 5, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(5);
+    track.props.onPointerUp();
+
+    // Right of the shared end (fraction 110/1012): grabs Pressure → 110 − 10 = 100.
+    track.props.onPointerDown({ clientX: 110, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(100);
+    track.props.onPointerUp();
   });
 
   it('± steppers ride the component step law on the active value with dual props', () => {
@@ -872,6 +881,19 @@ describe('dual band (quick 261221-lqu)', () => {
     });
     expect(onChange).toHaveBeenCalledWith(11);
     (plus.props as any).onPointerUp();
+  });
+
+  it('disables both readouts when the control is disabled', () => {
+    const tree = renderStepper({
+      studioBar: true,
+      min: 1,
+      max: 512,
+      value: 10,
+      disabled: true,
+      dualBand: baseDual(),
+    });
+    expect(byTestId(tree, 'slider-stepper-value-primary')!.props.disabled).toBe(true);
+    expect(byTestId(tree, 'slider-stepper-value-secondary')!.props.disabled).toBe(true);
   });
 });
 

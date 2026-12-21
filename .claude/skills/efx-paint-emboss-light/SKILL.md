@@ -46,15 +46,19 @@ flat study shade. The signed emboss dig (`reliefDig`, Cmd+drag) is untouched;
 display sampler budget (11/15/12/16) is unchanged.
 
 **Pressure size serves the eight Medium surface responses (quick 261221-kwj; UAT approved 2026-12-21).**
-The Render tab's `Pressure size` px addition (`solidPressureRadius`, gate
+The `Pressure size` px addition (`solidPressureRadius`, gate
 `SURFACE_BRISTLE_RESPONSE_IDS`) applies to the eight Medium surface responses
 and stacks on the preset `pressureSize` exponent taper — see
 `Skill("efx-paint-solid-bristle")` `references/dynamic-size.md`; Pen 1B and
-the Watercolor responses stay unchanged.
+the Watercolor responses stay unchanged. Since quick 261221-lqu (direct-drag
+revision) the Pressure size control lives in the Studio top-bar Brush size
+control (blue thumb = Brush size, yellow thumb = Pressure size; the Render
+tab's own Pressure size row was removed).
 
 **Progressive Replace (quick 261220-owk, per-dab drive quick 261221-fte).**
 The Medium-only `Replace` row lives in the Render tab's Brush & tip section
-(`RightPanelLightTab.tsx`, between Pressure size and Tip blur; canonical
+(`RightPanelLightTab.tsx`, first row after the Brush & tip header before Tip
+blur — the Pressure size row moved to the top bar; canonical
 `reliefReplace` 0..100, default 100 on the eight Medium preset bags, hidden in
 the Watercolor context and for the Water/Lift tools, written through
 `setAquarelleParam` / `commitAquarelleSelectionParam`). The top bar and
@@ -192,8 +196,9 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
   src/components/physic-paint/view/physicsPaintRightPanelModuleGate.test.ts
   src/stores/aquarelleBrushResponses.test.ts` — no top-bar / table Replace
-  row; the Render-tab row (Medium context only, 0..100, between Pressure size
-  and Tip blur, canonical writer); probe gate: `node
+  row; the Render-tab row (Medium context only, 0..100, first after the Brush &
+  tip header before Tip blur — the Pressure size row moved to the top bar,
+  quick 261221-lqu — canonical writer); probe gate: `node
   packages/efx-watercolor/probe/medium-engine/run.mjs --gate
   relief-replace-pair --scenario relief-replace-pair` (overlapping strokes at
   λ 0 / 50 / 100, lone twin rows, pair-0 > 1.5× lone-0, ratios at 50/100

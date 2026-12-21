@@ -1585,11 +1585,12 @@ describe('quick-261112 top-bar action cluster (retired to the canvas stack, 2611
   });
 });
 
-// quick 261221-lqu: the Studio top-bar Brush size control becomes a dual-band
-// SliderStepper in the Solid response context only — blue = Brush size px,
-// orange = Pressure size px; the Size / Pressure switcher defines the drag
-// target (pinned semantics, option b).
-describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
+// quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21): the
+// Studio top-bar Brush size control is a dual-band SliderStepper on the eight
+// Medium surface responses — blue thumb = Brush size px, yellow thumb = the
+// Pressure size reach (solidTuning.pressureSize); each thumb/readout edits
+// its own store; clicking one activates it for the ± steppers.
+describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', () => {
   afterEach(() => {
     aquarelleBrushSizeBand.value = 'size';
     aquarelleSelectedTipId.value = 'bristle-round';
@@ -1602,8 +1603,19 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
     return node!;
   }
 
-  it('Solid response shows the dual-band control', () => {
-    for (const id of ['bristle-solid', 'bristle-solid-paint']) {
+  const DUAL_IDS = [
+    'bristle-round',
+    'bristle-acrylic',
+    'bristle-impasto-soft',
+    'bristle-impasto-hard',
+    'bristle-chalk',
+    'bristle-fiber-soft',
+    'bristle-solid',
+    'bristle-solid-paint',
+  ] as const;
+
+  it('the eight Medium surface responses show the dual-band control', () => {
+    for (const id of DUAL_IDS) {
       aquarelleSelectedTipId.value = id;
       setAquarelleTool('brush');
       const node = brushSizeNode(renderTopBar(baseTopBarProps()));
@@ -1613,8 +1625,8 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
       expect(node.props.ariaLabel, `${id} aria`).toBe('Brush size');
       const dual = node.props.dualBand;
       expect(dual, `${id} dual band`).toBeDefined();
-      expect(dual.primaryLabel).toBe('Size');
-      expect(dual.secondaryLabel).toBe('Pressure');
+      expect(dual.primaryLabel).toBe('Brush size');
+      expect(dual.secondaryLabel).toBe('Pressure size');
       expect(dual.primaryMin).toBe(1);
       expect(dual.primaryMax).toBe(512);
       expect(dual.secondaryMin).toBe(0);
@@ -1631,7 +1643,32 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
     expect(tuned.props.dualBand.secondaryValue).toBe(120);
   });
 
-  it('Pressure band active edits Pressure size', () => {
+  it('each band writer routes to its own store — blue → Brush size, yellow → Pressure size', () => {
+    aquarelleSelectedTipId.value = 'bristle-solid';
+    const onBrushSizeChange = vi.fn();
+    const onSolidTuningChange = vi.fn();
+    const onSolidTuningCommit = vi.fn();
+    const node = brushSizeNode(renderTopBar({
+      ...baseTopBarProps(),
+      onBrushSizeChange,
+      solidTuning: { ...DEFAULT_SOLID_TUNING, pressureSize: 120 },
+      onSolidTuningChange,
+      onSolidTuningCommit,
+    }));
+    const dual = node.props.dualBand;
+    dual.onPrimaryChange(37);
+    expect(onBrushSizeChange).toHaveBeenCalledWith(aquarellePaintCanonicalFromPx(37));
+    expect(onSolidTuningChange).not.toHaveBeenCalled();
+    dual.onSecondaryChange(77);
+    expect(onSolidTuningChange).toHaveBeenCalledWith({ pressureSize: 77 });
+    expect(onBrushSizeChange).toHaveBeenCalledTimes(1);
+    dual.onSecondaryCommit(77);
+    expect(onSolidTuningCommit).toHaveBeenCalledWith({ pressureSize: 77 });
+    expect(typeof dual.onPrimaryCommit).toBe('function');
+    expect(() => dual.onPrimaryCommit(37)).not.toThrow();
+  });
+
+  it('Pressure band active swaps the ± target to Pressure size', () => {
     aquarelleSelectedTipId.value = 'bristle-solid';
     aquarelleBrushSizeBand.value = 'pressure';
     const onSolidTuningChange = vi.fn();
@@ -1659,7 +1696,7 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
     expect(() => bare.props.onChange(77)).not.toThrow();
   });
 
-  it('Size band active edits Brush size', () => {
+  it('Size band active keeps the ± target on Brush size', () => {
     aquarelleSelectedTipId.value = 'bristle-solid';
     aquarelleBrushSizeBand.value = 'size';
     const onBrushSizeChange = vi.fn();
@@ -1680,7 +1717,7 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
     expect(typeof node.props.onCommit).toBe('function');
   });
 
-  it('switcher selection flips the active-band signal', () => {
+  it('activating a band flips the active-band signal (thumb click / readout focus)', () => {
     aquarelleSelectedTipId.value = 'bristle-solid';
     const node = brushSizeNode(renderTopBar(baseTopBarProps()));
     node.props.dualBand.onActiveChange('secondary');
@@ -1696,21 +1733,21 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
     expect(aquarelleBrushSizeBand.value).toBe('size');
   });
 
-  it('non-Solid responses keep the plain Brush size control', () => {
-    for (const id of ['bristle-round', 'bristle-acrylic', 'bristle-impasto-soft', 'bristle-impasto-hard', 'bristle-chalk', 'bristle-fiber-soft', 'pen', 'round', 'detail']) {
+  it('Pen 1B and Watercolor keep the plain Brush size control', () => {
+    for (const id of ['pen', 'round', 'detail']) {
       aquarelleSelectedTipId.value = id;
       setAquarelleTool('brush');
       const node = brushSizeNode(renderTopBar(baseTopBarProps()));
       expect(node.props.dualBand, `${id} stays plain`).toBeUndefined();
     }
-    aquarelleSelectedTipId.value = 'bristle-round';
+    aquarelleSelectedTipId.value = 'round';
     aquarelleBrushSizeBand.value = 'pressure';
     const plain = brushSizeNode(renderTopBar(baseTopBarProps()));
     expect(plain.props.dualBand).toBeUndefined();
     expect(plain.props.min).toBe(1);
     expect(plain.props.max).toBe(512);
     expect(plain.props.ariaLabel).toBe('Brush size');
-    // Water tool with a Solid tip stays plain (the gate is the brush tool).
+    // Water tool with a surface tip stays plain (the gate is the brush tool).
     aquarelleSelectedTipId.value = 'bristle-solid';
     setAquarelleTool('water');
     expect(brushSizeNode(renderTopBar(baseTopBarProps())).props.dualBand).toBeUndefined();
@@ -1718,11 +1755,11 @@ describe('quick 261221-lqu — dual-band Brush size (Solid only)', () => {
 
   it('source pins (dual band)', () => {
     const body = stripComments(topBarSource());
-    expect(body.split('SOLID_RESPONSE_IDS.has(selectedTipId)').length - 1).toBe(1);
+    expect(body.split('SURFACE_BRISTLE_RESPONSE_IDS.has(selectedTipId)').length - 1).toBe(1);
     expect(body.split('aquarelleBrushSizeBand.value').length - 1).toBe(1);
     expect(body.split('setAquarelleBrushSizeBand(').length - 1).toBe(1);
-    expect(body.split('onSolidTuningChange?.({ pressureSize: value })').length - 1).toBe(1);
-    expect(body.split('onSolidTuningCommit?.({ pressureSize: value })').length - 1).toBe(1);
+    expect(body.split('onSolidTuningChange?.({ pressureSize: value })').length - 1).toBe(2);
+    expect(body.split('onSolidTuningCommit?.({ pressureSize: value })').length - 1).toBe(2);
     expect(body.split('dualBand:').length - 1).toBeGreaterThanOrEqual(1);
     expect(body.split('physics-brush-size').length - 1).toBe(1);
   });

@@ -3,6 +3,7 @@ import { SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
 import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../physic-paint/engine/aquarelleBrushSize';
 import {
   SLIDER_DUAL_BAND_COLORS,
+  sliderDualBandGrab,
   sliderDualBandLayout,
   sliderDualBandPointerValue,
   type SliderDualBandPointerInput,
@@ -131,8 +132,40 @@ describe('sliderStepperBands — sliderDualBandPointerValue', () => {
   });
 });
 
+describe('sliderStepperBands — sliderDualBandGrab (direct-drag hit test)', () => {
+  it('grabs the nearest thumb — blue at the primary end, yellow at the secondary end', () => {
+    // Primary at 10/1012, secondary end at 60/1012.
+    const grab = (fraction: number) =>
+      sliderDualBandGrab({ fraction, primaryFraction: 10 / 1012, secondaryEndFraction: 60 / 1012 });
+    expect(grab(0)).toBe('primary');
+    expect(grab(10 / 1012)).toBe('primary');
+    expect(grab(30 / 1012)).toBe('primary');
+    expect(grab(40 / 1012)).toBe('secondary');
+    expect(grab(60 / 1012)).toBe('secondary');
+    expect(grab(0.9)).toBe('secondary');
+  });
+
+  it('coincident thumbs (Pressure size 0): left of the shared end grabs size, right grabs pressure', () => {
+    const grab = (fraction: number) =>
+      sliderDualBandGrab({ fraction, primaryFraction: 50 / 1012, secondaryEndFraction: 50 / 1012 });
+    expect(grab(0)).toBe('primary');
+    expect(grab(50 / 1012)).toBe('primary');
+    expect(grab(51 / 1012)).toBe('secondary');
+    expect(grab(1)).toBe('secondary');
+  });
+
+  it('clamps out-of-band and NaN inputs — never NaN', () => {
+    expect(sliderDualBandGrab({ fraction: Number.NaN, primaryFraction: 0.1, secondaryEndFraction: 0.5 })).toBe('primary');
+    expect(sliderDualBandGrab({ fraction: -5, primaryFraction: 0.1, secondaryEndFraction: 0.5 })).toBe('primary');
+    expect(sliderDualBandGrab({ fraction: 9, primaryFraction: 0.1, secondaryEndFraction: 0.5 })).toBe('secondary');
+    expect(
+      sliderDualBandGrab({ fraction: 0.5, primaryFraction: Number.NaN, secondaryEndFraction: Number.NaN }),
+    ).toBe('secondary');
+  });
+});
+
 describe('sliderStepperBands — SLIDER_DUAL_BAND_COLORS', () => {
-  it('is the contract blue Size band and orange Pressure band', () => {
-    expect(SLIDER_DUAL_BAND_COLORS).toEqual({ primary: '#365ed6', secondary: '#f5a623' });
+  it('is the artist mockup pair — blue Brush size thumb, yellow Pressure size thumb', () => {
+    expect(SLIDER_DUAL_BAND_COLORS).toEqual({ primary: '#3289cc', secondary: '#fbbf24' });
   });
 });

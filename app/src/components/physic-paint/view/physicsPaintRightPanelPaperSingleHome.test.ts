@@ -243,7 +243,6 @@ describe('64-09 / 2026-12-07 Light tab', () => {
       'Azimuth',
       'Elevation',
       'Intensity',
-      'Pressure size',
       'Tip blur',
       'Sampling',
       'Motion blur',
@@ -252,10 +251,13 @@ describe('64-09 / 2026-12-07 Light tab', () => {
         groupAt,
       );
     }
+    // quick 261221-lqu (direct-drag revision): the Pressure size row moved out
+    // of this tab into the Studio top-bar Brush size control.
+    expect(body.indexOf('label="Pressure size"'), 'Pressure size row left the Render tab').toBe(-1);
     expect(
       body.match(/<SliderStepper\b/g) ?? [],
-      'the three light rows + the four Brush & tip rows + the Render Replace row',
-    ).toHaveLength(8);
+      'the three light rows + the three sampler rows + the Render Replace row',
+    ).toHaveLength(7);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
     // 2026-12-07 (UAT): the tip rows sit in their own Brush & tip section —
     // the Brush tab's RuleSectionHeader idiom — before Sampling (261209-ndg:
@@ -285,7 +287,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
   it('261208-h8g / 261209-ndg: the Brush & tip rows map linearly over SOLID_TUNING_BANDS', () => {
     const body = stripComments(lightTabSource);
     // Scalar predicates keep TAP diagnostics one-line (project idiom).
-    for (const key of ['pressureSize', 'tipBlur', 'tipSample', 'tipMotionBlur'] as const) {
+    for (const key of ['tipBlur', 'tipSample', 'tipMotionBlur'] as const) {
       expect(
         body.indexOf(`value={solidTuning.${key}}`),
         `${key} reads the passed document bag`,
@@ -305,7 +307,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
         ).toBeGreaterThan(-1);
       }
     }
-    for (const label of ['Pressure size', 'Tip blur', 'Sampling', 'Motion blur']) {
+    for (const label of ['Tip blur', 'Sampling', 'Motion blur']) {
       expect(body.indexOf(`label="${label}"`), `${label} label`).toBeGreaterThan(-1);
       expect(body.indexOf(`ariaLabel="${label}"`), `${label} aria label`).toBeGreaterThan(-1);
     }
@@ -320,16 +322,15 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(SOLID_TUNING_BANDS.tipMotionBlur).toEqual({ min: 0, max: 1000, step: 1, precision: 0 });
   });
 
-  it('261209-ndg: Pressure size is the FIRST row of the Brush & tip section', () => {
+  it('quick 261221-lqu: Pressure size left the Render tab — Tip blur is the FIRST row of the Brush & tip section', () => {
     const body = stripComments(lightTabSource);
     const sectionAt = body.indexOf('data-testid="right-panel-brush-tip-section"');
-    const pressureAt = body.indexOf('label="Pressure size"');
     const tipBlurAt = body.indexOf('label="Tip blur"');
     expect(sectionAt, 'the Brush & tip section exists').toBeGreaterThan(-1);
-    expect(pressureAt, 'the Pressure size row sits inside the section').toBeGreaterThan(sectionAt);
-    expect(tipBlurAt, 'Tip blur follows').toBeGreaterThan(pressureAt);
+    expect(body.indexOf('label="Pressure size"'), 'the Pressure size row moved to the top bar').toBe(-1);
+    expect(tipBlurAt, 'Tip blur is the first row inside the section').toBeGreaterThan(sectionAt);
     // The section header itself stays FIRST (the row mounts under it).
-    expect(body.indexOf('text="Brush & tip"')).toBeLessThan(pressureAt);
+    expect(body.indexOf('text="Brush & tip"')).toBeLessThan(tipBlurAt);
   });
 
   // quick 261221-fte: the Replace strength row left the top bar for the Render
@@ -350,7 +351,12 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(body).toContain("(aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) === 'acrylic'");
     expect(body).toContain("from './aquarelleRecordState'");
     expect(body).toContain("from './aquarellePaintControls'");
-    expect(body.indexOf('label="Pressure size"')).toBeLessThan(body.indexOf('label="Replace"'));
+    // quick 261221-lqu (direct-drag revision): Pressure size left the tab —
+    // Replace now precedes Tip blur inside the Brush & tip section.
+    expect(body.indexOf('label="Pressure size"')).toBe(-1);
+    expect(body.indexOf('label="Replace"')).toBeGreaterThan(
+      body.indexOf('data-testid="right-panel-brush-tip-section"'),
+    );
     expect(body.indexOf('label="Replace"')).toBeLessThan(body.indexOf('label="Tip blur"'));
   });
 
@@ -415,16 +421,17 @@ describe('64-09 / 2026-12-07 Light tab', () => {
         `onChange={(value) => props.onLightChange?.({ ${field}: value })}`,
       );
     }
-    // quick 261213-tpo (L6): the four Brush & tip rows gain their own commit
+    // quick 261213-tpo (L6): the Brush & tip rows gain their own commit
     // ports too (the tuning gesture's release boundary); quick 261221-fte adds
-    // the Render Replace row, so the three light rows + the four tuning rows +
-    // the Replace row = eight commit handlers.
-    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the four Brush & tip rows + the Render Replace row commit').toHaveLength(8);
+    // the Render Replace row; quick 261221-lqu (direct-drag revision) moved the
+    // Pressure size row to the top bar — the three light rows + the three
+    // sampler rows + the Replace row = seven commit handlers.
+    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the three sampler rows + the Render Replace row commit').toHaveLength(7);
     // 2026-12-07: the tip-sampler rows add per-move change handlers
-    // (2026-12-08: Tip blur is back as the tip PRE-FILTER; 261209-ndg:
-    // Pressure size joins them; quick 261221-fte adds the Render Replace row,
-    // so the light rows + the four Brush & tip rows + the Replace row decide).
-    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the four Brush & tip rows + the Render Replace row change').toHaveLength(8);
+    // (2026-12-08: Tip blur is back as the tip PRE-FILTER; quick 261221-fte adds
+    // the Render Replace row; the Pressure size row left for the top bar, so
+    // the light rows + the three sampler rows + the Replace row decide).
+    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the three sampler rows + the Render Replace row change').toHaveLength(7);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
     // One-field patches only: the commit never rebuilds the triple.

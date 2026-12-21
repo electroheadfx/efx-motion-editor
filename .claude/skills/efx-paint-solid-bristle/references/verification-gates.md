@@ -77,8 +77,9 @@
   src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
   src/components/physic-paint/view/physicsPaintRightPanelModuleGate.test.ts
   src/stores/aquarelleBrushResponses.test.ts` — no top-bar / table Replace
-  row; the Render-tab row (Medium context only, 0..100, between Pressure size
-  and Tip blur, canonical writer); probe gate `node
+  row; the Render-tab row (Medium context only, 0..100, first after the Brush &
+  tip header before Tip blur — the Pressure size row moved to the top bar,
+  quick 261221-lqu — canonical writer); probe gate `node
   packages/efx-watercolor/probe/medium-engine/run.mjs --gate
   relief-replace-pair --scenario relief-replace-pair` (default 2048 sheet —
   the neighbour's fix-drain active rect reaches the adjacent box on 1024):

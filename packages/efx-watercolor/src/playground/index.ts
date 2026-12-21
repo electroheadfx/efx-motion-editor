@@ -32,10 +32,11 @@ export {
   solidPressureRadius,
   SOLID_PRESSURE_SIZE,
   SOLID_PRESSURE_SIZE_MAX,
-  // quick 261221-lqu: the two Solid response ids — the top-bar dual-band UI
-  // gate. The Pressure size LAW gate is SURFACE_BRISTLE_RESPONSE_IDS (quick
-  // 261221-kwj) and stays separate.
+  // quick 261221-lqu: the two Solid response ids (the Solid film family) and
+  // the eight Medium surface responses — the top-bar dual-band UI gate
+  // (direct-drag revision: the eight, matching the Pressure size law).
   SOLID_RESPONSE_IDS,
+  SURFACE_BRISTLE_RESPONSE_IDS,
 } from './bristles'
 // 2026-12-08: the sampler rows' internal ceilings — each panel slider rides
 // 0..its *MAX linearly (SOLID_TUNING_BANDS carries the full row bands).

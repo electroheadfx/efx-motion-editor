@@ -75,6 +75,7 @@ const BRISTLES = bristleModule as unknown as {
 
 const ROOT = rootModule as unknown as {
   SOLID_RESPONSE_IDS?: ReadonlySet<string>
+  SURFACE_BRISTLE_RESPONSE_IDS?: ReadonlySet<string>
 }
 
 const BRIDGE = bridgeModule as unknown as {
@@ -359,6 +360,19 @@ describe('the Pressure size gate covers the eight Medium surface responses', () 
     ).toBe(true)
     expect(ROOT.SOLID_RESPONSE_IDS, 'SOLID_RESPONSE_IDS resolves through the package root').toBeInstanceOf(Set)
     expect([...(ROOT.SOLID_RESPONSE_IDS ?? [])].sort()).toEqual(['bristle-solid', 'bristle-solid-paint'])
+  })
+
+  it('SURFACE_BRISTLE_RESPONSE_IDS is re-exported at the package root (quick 261221-lqu dual-band UI gate)', () => {
+    expect(
+      INDEX_SOURCE.includes('SURFACE_BRISTLE_RESPONSE_IDS,'),
+      'index.ts re-exports SURFACE_BRISTLE_RESPONSE_IDS from ./bristles',
+    ).toBe(true)
+    expect(
+      ROOT.SURFACE_BRISTLE_RESPONSE_IDS,
+      'SURFACE_BRISTLE_RESPONSE_IDS resolves through the package root',
+    ).toBeInstanceOf(Set)
+    expect([...(ROOT.SURFACE_BRISTLE_RESPONSE_IDS ?? [])]).toEqual(SURFACE_IDS)
+    expect((ROOT.SURFACE_BRISTLE_RESPONSE_IDS ?? new Set<string>()).has('pen')).toBe(false)
   })
 
   it('solidPressureRadius gates on SURFACE_BRISTLE_RESPONSE_IDS, never on SOLID_RESPONSE_IDS', () => {

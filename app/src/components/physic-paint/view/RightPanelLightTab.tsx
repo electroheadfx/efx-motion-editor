@@ -101,41 +101,26 @@ export function RightPanelLightTab(props: {
           />
         </div>
         {/* 2026-12-07 (UAT), 2026-12-08 (the artist's order), 261209-ndg
-            (the artist's 2026-12-09 decision, second design): the four
+            (the artist's 2026-12-09 decision, second design): the
             Brush & tip rows in their OWN titled section — the Brush tab's
-            rule-and-label idiom (RuleSectionHeader). All four sliders run
-            LINEARLY over their internal bands from SOLID_TUNING_BANDS (the
-            one band table the setters clamp to). Pressure size FIRST: the
-            Solid-Bristle-only DYNAMIC SIZE (0..500 px, default 50) — at
-            full pen pressure the footprint diameter grows by the row's px
-            on top of the Size-set base (10 px base + 50 → 60 px); a mouse
-            (no pen pressure) stays exactly the base; every other response
-            is unaffected. Tip blur PRE-FILTERS the tip mask (0..1000, the
-            artist's definition — a soft stamp, not a smear); Sampling
-            multiplies the tip's along-stroke repetition (0..10000,
+            rule-and-label idiom (RuleSectionHeader). All rows run LINEARLY
+            over their internal bands from SOLID_TUNING_BANDS (the one band
+            table the setters clamp to). Tip blur PRE-FILTERS the tip mask
+            (0..1000, the artist's definition — a soft stamp, not a smear);
+            Sampling multiplies the tip's along-stroke repetition (0..10000,
             saturating at 5000); Motion blur is the arc smear (0..1000, the
             three sampler rows default 0) — quick 261213-tpo (L6): the bag is
             the paint-layer DOCUMENT's (passed in, written through the Studio)
             and the session signal is only its engine projection. 2026-12-09
             (follow-up, the artist's request): the section is a
             module-section column so the rows breathe with the same 15px
-            rhythm as the Render rows above. */}
+            rhythm as the Render rows above. quick 261221-lqu (direct-drag
+            revision): the Pressure size row MOVED out of this section into
+            the Studio top-bar Brush size control (the dual-band SliderStepper
+            — the eight Medium surface responses); the same document field
+            and the same tuning writer pair. */}
         <div class="physics-paint-module-section" data-testid="right-panel-brush-tip-section">
           <RuleSectionHeader text="Brush & tip" />
-          <div class="physics-paint-option-row">
-             <SliderStepper studioBar
-              label="Pressure size"
-              value={solidTuning.pressureSize}
-              onChange={(value) => props.onSolidTuningChange?.({ pressureSize: value })}
-              onCommit={(next) => props.onSolidTuningCommit?.({ pressureSize: next })}
-              step={SOLID_TUNING_BANDS.pressureSize.step}
-              min={SOLID_TUNING_BANDS.pressureSize.min}
-              max={SOLID_TUNING_BANDS.pressureSize.max}
-              precision={SOLID_TUNING_BANDS.pressureSize.precision}
-              ariaLabel="Pressure size"
-              disabled={props.disabled}
-            />
-          </div>
           {/* quick 261221-fte: the per-brush Replace ceiling moved out of the
               top bar — Medium (acrylic) context only, 0..100. */}
           {replaceRowVisible && (

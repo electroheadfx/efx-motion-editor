@@ -7,7 +7,7 @@ status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
 last_updated: "2026-12-21T15:21:26.539Z"
 last_activity: 2026-12-21
-last_activity_desc: "Dual-band SliderStepper (quick 261221-lqu, UAT pending): Solid-only top-bar Brush size control shows blue = Brush size px and orange = Pressure size px on a 1012 px track with a Size/Pressure switcher (option b — the switcher defines the drag target); Pressure writes the Solid tuning writer pair, Size the canonical size writer; studioBar SliderStepper restyled (dark rounded track, muted fill, bright rounded thumb); gates green with 3 task commits; 10 live UAT rows pending for the artist. Previous: quick 261221-kwj UAT APPROVED (artist) 2026-12-21"
+last_activity_desc: "Dual-band SliderStepper (quick 261221-lqu, direct-drag revision — artist ruling 2026-12-21, UAT pending): the top-bar Brush size control blends Brush size (blue thumb) and Pressure size (yellow thumb) on a 1012 px track with two readouts on the eight Medium surface responses (SURFACE_BRISTLE_RESPONSE_IDS); each thumb/readout edits its own store, clicking activates the band for the ± steppers; the Render tab's Pressure size row moved into this control; studioBar restyle kept. Previous: quick 261221-kwj UAT APPROVED (artist) 2026-12-21"
 state_head: 089a01e09a68c794558b800f5a439fcfaae48085
 progress:
   total_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-21 - Completed quick task 261221-lqu (Needs Review): Dual-band SliderStepper — Brush size (blue) + Pressure size (orange) on a 1012 px track, Size/Pressure switcher, Solid-only; studio slider restyle; UAT pending
+Last activity: 2026-12-21 - Completed quick task 261221-lqu (Needs Review): Dual-band SliderStepper (direct-drag revision) — blue Brush size thumb + yellow Pressure size thumb + two readouts on a 1012 px track, eight Medium surface responses; Render tab Pressure size row moved; studio slider restyle; UAT pending
 
 
 ## Performance Metrics
@@ -879,7 +879,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261220-owk | Progressive per-stroke Replace relief law on the Medium responses (reliefReplace 0..100, pre-deposit erode gate, layer merge + live reliefAt); UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | e7aaa735e | [261220-owk-milestone-v2-2-1-quick-progressive-per-s](./quick/261220-owk-milestone-v2-2-1-quick-progressive-per-s/) |
 | 261221-fte | Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs; UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | 73f279d99 | [261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr](./quick/261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr/) |
 | 261221-kwj | Pressure size px addition serves all eight Medium surface responses (gate = surface-bristle set; isSolidResponseId retired); UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | f0b0b6011 | [261221-kwj-read-specs-v2-2-1-gsd-quick-prompt-05-pr](./quick/261221-kwj-read-specs-v2-2-1-gsd-quick-prompt-05-pr/) |
-| 261221-lqu | Dual-band SliderStepper — Brush size (blue) + Pressure size (orange) on a 1012 px track, Size/Pressure switcher, Solid-only; studio slider restyle; UAT pending | 2026-12-21 | 089a01e09 | [261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro](./quick/261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro/) |
+| 261221-lqu | Dual-band SliderStepper (direct-drag) — blue Brush size thumb + yellow Pressure size thumb + two readouts on a 1012 px track, eight Medium surface responses; Render tab Pressure size row moved; studio restyle; UAT pending | 2026-12-21 | 089a01e09 | [261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro](./quick/261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro/) |
 
 ## Roadmap Evolution
 

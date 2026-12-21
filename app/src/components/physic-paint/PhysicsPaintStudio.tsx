@@ -7883,10 +7883,10 @@ export function PhysicsPaintStudio() {
     onRedo: redo,
     rebakeAvailable: rebakeScriptAvailable,
     onRebakeScript: () => { void handleRebakeScript(); },
-    // quick 261221-lqu: the right panel's Solid Tuning trio (quick 261213-tpo
-    // L6) — the top-bar dual-band Pressure band reads the same bag and writes
-    // through the same document writer (two controls, one value; the Render
-    // tab row is unchanged).
+    // quick 261221-lqu (direct-drag revision): the Solid Tuning trio — the
+    // top-bar dual-band Pressure size band reads the same bag and writes
+    // through the same document writer the right panel's sampler rows use
+    // (the Render tab's Pressure size row moved into the brush size control).
     solidTuning: aquarelleSolidTuning.value,
     onSolidTuningChange: handleDocumentSolidTuningChange,
     onSolidTuningCommit: handleDocumentSolidTuningCommit,
