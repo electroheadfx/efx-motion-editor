@@ -29,6 +29,7 @@ panel stays watercolor-only.
 
 Quick 261220-gs6 removed the `bodyGrain` floor (clean break): the solid-surf
 tooth term is `toothVisibility(thickness)` — the same thickness-gated display
-law as the emboss taps — and a legacy `solidTuning` bag still carrying
+law as the emboss taps (normalized medium film since quick 261221-om0: buried
+at film ≥ 0.5) — and a legacy `solidTuning` bag still carrying
 `bodyGrain` is rejected fail-closed as unknown members (re-create or use a
 fresh document).

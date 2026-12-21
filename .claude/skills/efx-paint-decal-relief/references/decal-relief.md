@@ -7,7 +7,8 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | Concern | File |
 | --- | --- |
 | Relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `DECAL_RELIEF_PAPER_HEIGHT_MID 0.5`, `decalReliefDeposit`, `depositDecalReliefIntoField`) |
-| Thickness-gated tooth law | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `toothVisibility`, `TOOTH_BURIAL_THICKNESS` 0.008; `aboveComposite` removed); `shaders.ts` `TOOTH_GATE_GLSL` via the display-only `toothHelpers` (`reliefTooth`) |
+| Thickness-gated tooth law (normalized film, 261221-om0) | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `toothVisibility(thickness, filmRef = 0)`, `TOOTH_BURIAL_THICKNESS` 0.008 legacy fallback, `TOOTH_BURIAL_FRACTION` 0.5, `MEDIUM_FILM_REFERENCE` 8 calibrated references, `filmReferenceFor`; `aboveComposite` removed); `shaders.ts` `TOOTH_GATE_GLSL` via the display-only `toothHelpers` (`reliefTooth`), `uToothFilmRef`, `paperColourVis` (colour-channel gate; `paperColour` delegates at 1.0); `Engine.ts` `toothFilmRef` (set in `setBrush` via `filmReferenceFor(b.id)`, bound in `drawDisplay`) |
+| Tooth-burial probe scene (261221-om0) | `packages/efx-watercolor/probe/medium-engine/probe.ts` (`tooth-burial` scene + `toothBurialParams` / `toothBurialReport` / `TOOTH_BURIAL_BANDS` / `TOOTH_BURIAL_FALLBACK_BANDS`), `run.mjs` (gate registration, default brush `bristle-solid`), `compare.mjs` (bristle-merge predicate), `harness.test.ts` |
 | Decal relief + normal shaders | `shaders.ts` (`reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade` / `DECAL_NORMAL_GAIN` / `DECAL_SHADE_GAIN`) |
 | Engine | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` RG16F target lifecycle, `exportCanvas('reliefShade')` mode 5, `reliefDig`, `reliefErode`, `bristleReliefErode`) |
 | Adapter seams | `adapter/engineAdapter.ts` (`depositDecalRelief`, `depositDecalNormal`, `captureReliefShadeFrame`) |
@@ -26,7 +27,9 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | --- | --- | --- |
 | `DECAL_RELIEF_TOOTH_WEIGHT` | 0.25 | `decalRelief.ts` / `TOOTH_GATE_GLSL` |
 | `DECAL_RELIEF_PAPER_HEIGHT_MID` | 0.5 | `decalRelief.ts` / `TOOTH_GATE_GLSL` (display tooth calibration) |
-| `TOOTH_BURIAL_THICKNESS` | 0.008 | `toothGate.ts` → `TOOTH_GATE_GLSL` (display tooth burial; raw relief units) |
+| `TOOTH_BURIAL_THICKNESS` | 0.008 | `toothGate.ts` → `TOOTH_GATE_GLSL` (LEGACY raw relief gate — responses without a `MEDIUM_FILM_REFERENCE` entry) |
+| `TOOTH_BURIAL_FRACTION` | 0.5 | `toothGate.ts` → `TOOTH_GATE_GLSL` (normalized film burial: gone at film ≥ 0.5) |
+| `MEDIUM_FILM_REFERENCE` | table, see below | `toothGate.ts` → `filmReferenceFor` → `Engine.setBrush` → `uToothFilmRef` (calibrated from probe `tooth-burial` `filmDistribution.reliefPeak`) |
 | `DECAL_NORMAL_GAIN` | 0.7 | `decalRelief.ts` → display shader |
 | `DECAL_SHADE_GAIN` | 8 | `decalRelief.ts` → display shader (`nShade` only) |
 | `DECAL_STAMP_LIGHT` | 1.5 | `physicsPaintPhotoPlacementBake.ts` |
@@ -44,15 +47,80 @@ Deposit (`decalReliefFS` = `decalReliefDeposit`, pure since 261220-gs6 — no to
     out   = c  (additive)
 
 The brush deposit (`reliefFS`) is pure too (`o0 = vec4(uAmount * f)`). The
-paper tooth is display-time and thickness-gated:
+paper tooth is display-time and thickness-gated (normalized film law,
+261221-om0):
 
-    toothGate(above)      = 1 − smoothstep(0, 1, above)
-    toothVisibility(thk)  = toothGate(clamp(thk / TOOTH_BURIAL_THICKNESS, 0, 1))
-    reliefTooth(uv, thk)  = thk * (1 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thk) * (paper.g − DECAL_RELIEF_PAPER_HEIGHT_MID))
+    toothGate(above)                      = 1 − smoothstep(0, 1, above)
+    film                                  = thickness / MEDIUM_FILM_REFERENCE[responseId]     (1 = a full film)
+    toothVisibility(thickness, filmRef)   = toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
+                                            TOOTH_BURIAL_FRACTION = 0.5 — full tooth at film 0, exactly 0 at film ≥ 0.5
+    filmRef omitted / 0 / non-finite / ≤0 → LEGACY raw gate toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
+    reliefTooth(uv, thk)                  = thk * (1 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thk) * (paper.g − DECAL_RELIEF_PAPER_HEIGHT_MID))
+
+GLSL: the `if (uToothFilmRef > 0.0) return toothGate(clamp(thickness /
+uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));` branch sits BEFORE the
+legacy return; `uToothFilmRef` is a display uniform bound on every draw from
+`Engine.toothFilmRef` (`setBrush` → `filmReferenceFor(b.id)`; 0 = raw gate).
+Non-finite input fails closed (TS twin: `toothGate → 0`, `toothVisibility → 0`).
+
+Calibrated table (probe `tooth-burial`, landing-bag `filmDistribution.reliefPeak`,
+round4 within the 5 % guard; bristle-fiber-soft measured at the UI row-1 emboss
+because its landing bag carries Emboss 0 and deposits no thickness):
+
+| response | reference | measured reliefPeak | err |
+| --- | --- | --- | --- |
+| bristle-round | 0.05 | 0.050048828125 | 0.098 % |
+| bristle-acrylic | 0.0246 | 0.02459716796875 | 0.012 % |
+| bristle-impasto-soft | 0.0959 | 0.095947265625 | 0.049 % |
+| bristle-impasto-hard | 0.0813 | 0.081298828125 | 0.001 % |
+| bristle-chalk | 0.0499 | 0.049896240234375 | 0.008 % |
+| bristle-fiber-soft | 0.006 | 0.00603485107421875 | 0.577 % |
+| bristle-solid | 0.0293 | 0.0293426513671875 | 0.145 % |
+| bristle-solid-paint | 0.0293 | 0.0293121337890625 | 0.041 % |
 
 `reliefTooth` wraps the four emboss taps (l, r, b, t) in both emboss arms; the
 centre `c` stays the raw `texture(uRelief, uv).x`; `reliefTooth(uv, 0) = 0`.
 Solid surface tooth reads the same `toothVisibility(thickness)` with no floor.
+Both emboss arms and the colour channel read the one gate:
+
+    paperColourVis(paper, base, vis):  tex = uTexture * vis   (lit-relief / mottle / fleck terms)
+    displaySource paper call:          paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(reliefAt(uv)))
+    paperColour(paper, base)           = paperColourVis(paper, base, 1.0)     (paperSwatchFS / paperSheetFS byte-identical)
+
+Identity: bare paper (film 0) keeps full tooth; `reliefTooth(uv, 0) = 0` exact;
+watercolor sheet (`shouldApplyPaperPass` false, no `setBrush` filmRef) keeps the
+legacy raw gate / unchanged bytes; a thick film reads as pure paint (no paper
+texture in the colour — the paper TINT base stays), a thin feathered edge lifts
+the tooth automatically.
+
+Recalibration procedure: run the `tooth-burial` scene per response
+(`run.mjs --gate tooth-burial --scenario tooth-burial --brush <id>`), read
+`filmDistribution.reliefPeak` from `/tmp/medium-engine/tooth-burial.json`,
+round to 4 decimals when `|round4 − peak| / peak ≤ 0.05` (use
+`Number(peak.toPrecision(4))` for peaks < ~0.001), then re-run and assert the
+chain: calibrated ≤ 5 %, buried interior 0 differing bytes, thin rim > 0,
+colour rows bare/thin differ + half/thick identical, fallback `round` rows
+(0.004 differs at tooth 0.5, 0.008 identical).
+
+Probe scene fields (`tooth-burial`, sheet 1024 default): `filmRef`, `burialRaw`
+(`filmRef * TOOTH_BURIAL_FRACTION`), `filmDistribution` (`reliefPeak`,
+`medianFilm`, `filmP90`, `filmP99`, `coveredTexels`), `seedA` / `seedB`,
+`buriedInteriorTexels` / `buriedInteriorDifferingBytes`,
+`thinRimTexels` / `thinRimDifferingBytes`, `colourBands` (bare / thin / half /
+thick: `thickness`, `tooth`, `diffBytes`, `maxAbsDelta`, `texels`),
+`fallback` (`fallbackFilmRef`, `legacy-thin`, `legacy-buried`). Phase A paints
+ONE canonical-landing-bag stroke through the adapter and toggles the paper seed
+(`getPaperSeed` / `setPaperSeed(seed + 1)`) on `exportCanvas('reliefShade')`;
+Phase B `resetSheet()` + `setBrush(buildBrushForStroke(brush))` + four
+`depositDecalRelief` bands and diffs `exportCanvas('paper', true)` vs
+`('paper', false)`.
+
+Documented limits (261221-om0): the app `paperPass` (`app/src/lib/paperPass.ts`)
+cannot read the thickness field — Studio live display is the contract, the
+watercolor sheet is skipped by `shouldApplyPaperPass`; one scalar
+`uToothFilmRef` follows the current/last brush (mixed-response sheets use the
+last `setBrush` reference); the surface study `paperTint` `solidTooth(uv)` term
+(3.5 % paper tint at the paint's foot) stays ungated.
 
 Normal detail (`decalNormalFS`): `out = vec4(nrm.rg*2 − 1, 0, clamp(A * opacity * depth))`
 over-blended SRC_ALPHA/ONE_MINUS_SRC_ALPHA into RG16F `decalNormal`
@@ -100,7 +168,8 @@ triggers it because `solidPick` turns true once a marker is on the sheet).
 - `packages/efx-watercolor/src/playground/decalRelief.test.ts` — constants + CPU deposit mirror.
 - `packages/efx-watercolor/src/playground/decalReliefEngine.test.ts` — engine deposit parity.
 - `packages/efx-watercolor/src/playground/decalNormal.test.ts` — normal-detail display text on 3 variants, surface+layer omits it, budget pin (11/15/12/16).
-- `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated display tooth law (`toothGate`, `toothVisibility`, pure deposits).
+- `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated display tooth law (`toothGate`, normalized-film `toothVisibility`, `filmReferenceFor` / `MEDIUM_FILM_REFERENCE` calibration guard, pure deposits).
+- `packages/efx-watercolor/probe/medium-engine/harness.test.ts` — probe scene registration incl. `tooth-burial`; probe run: `run.mjs --gate tooth-burial --scenario tooth-burial` + the assertion chain (calibrated ≤ 5 %, buried 0 differing / thin rim > 0, colour bands, fallback rows), and `run.mjs --gate neutral-identity && compare.mjs neutral-identity` → PASS.
 - `packages/efx-watercolor/src/playground/emboss.test.ts` — emboss unchanged neutral identities.
 - `packages/efx-watercolor/src/playground/solidMarker.test.ts` — surface emboss block permutations.
 - `packages/efx-watercolor/src/bake/aquarelleBake.photoEvent.test.ts` — shade capture order (deposit → shade → composite), OFF frames with active placements, reliefShade null on posed frames.

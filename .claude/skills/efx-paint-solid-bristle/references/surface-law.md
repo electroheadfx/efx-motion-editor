@@ -9,9 +9,12 @@ clear/reset/resize) isolates the law PER PIXEL: the display computes the
 shipped shade and the study shade and blends by the marker, so a non-surface
 stroke beside a surface-response stroke keeps its shipped relief. The study
 term: the engine thickness mapped at `SOLID_FILM_SCALE`, the thickness-gated
-paper tooth from `paper.g` (`toothVisibility(thickness)` — full on thin paint,
-buried at `TOOTH_BURIAL_THICKNESS` 0.008; no deposit gate, no body-grain floor
-since 261220-gs6), the hybrid preset amplitudes (relief, shade lift, cavity,
+paper tooth from `paper.g` (`toothVisibility(thickness)` — the normalized medium
+film since quick 261221-om0: full on thin paint, buried at film ≥
+`TOOTH_BURIAL_FRACTION` 0.5, legacy raw `TOOTH_BURIAL_THICKNESS` 0.008 only for
+responses without a `MEDIUM_FILM_REFERENCE` entry; no deposit gate, no
+body-grain floor since 261220-gs6), the hybrid preset amplitudes (relief, shade
+lift, cavity,
 gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth.
 
 **Emboss is a PER-STROKE amplitude (quick 261220-ibm).** The RG16F marker is
