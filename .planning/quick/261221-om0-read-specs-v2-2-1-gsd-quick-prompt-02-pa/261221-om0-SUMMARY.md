@@ -119,6 +119,8 @@ coverage:
 duration: 23min
 completed: 2026-12-21
 status: complete
+uat: failed
+reverted: d74ef96fb
 ---
 
 # Phase 261221-om0 Plan 01: normalized film tooth burial — Summary
@@ -312,3 +314,22 @@ None — no external service configuration required.
 - Key files exist: toothGate.ts, shaders.ts, Engine.ts, probe.ts, the 4 required skill docs + 2 solid-bristle references
 - Commits exist and are ancestors of HEAD: `f56e12fe7`, `85c436e58`, `47c096861`
 - Measured ledger: `commits: 3`, `plan_head_before: ee17f9a02ad09f0d83a7948c49217d2e0f901dec`, `plan_head_after: 47c096861152ab7efcdade1f25f3c435e61bb6c5`
+
+---
+
+## Failed live UAT (artist, 2026-12-21) — closed as failed, reverted
+
+The artist's live verdict after the four in-session UAT fixes (`5f6fcce7f`, `9b9422789`, `7e8369c24`, `b9db4b8cc`): « C'est une catastrophe ».
+
+- **Le grain sur la peinture légère est trop fort** — at low film the normalized squared gate keeps `toothVisibility` high (film 0.1 → ≈0.8) and the study surface's paper term (`tooth · uSolidPaperDepth · 6.0 · vis`) dominates the paint relief term.
+- **La peinture la plus épaisse laisse passer le grain (pas de peinture lisse)** — the surface gather's deposit gate thresholds coverage against the real paper height (`SOLID_HEIGHT` → `solidTooth`), so the paper layout bakes into the thickness field itself (the `uReliefSnap` burial only arrests further growth — the already-deposited paper shape stays), and the `MEDIUM_FILM_REFERENCE` calibration (landing-bag `reliefPeak` at p 0.75) leaves the grain visible across the practical thickness range.
+- **Le replace sur pression légère ne convient plus** — the light-touch drive (quick 261221-fte) is to be retired.
+
+**What the artist wants (the next quick, SPECS `GSD-QUICK-PROMPT-06`):**
+
+- big stylus pressure → smooth paint without paper grain (all transitions);
+- a light-pressure superposition accumulates thickness until the paper grain disappears;
+- the paint's own relief stronger than the natural paper grain — the paper emboss on paint is too strong;
+- the thickness must not carry paper grain.
+
+**Closure:** code reverted in `d74ef96fb` (`revert(261221-om0): withdraw the paper tooth burial law after failed live UAT`) — the code tree is restored to `896671626`; this artifact keeps the measured record and the failure analysis.
