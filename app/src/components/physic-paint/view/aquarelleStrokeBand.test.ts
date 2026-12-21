@@ -642,12 +642,30 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
     const penBrush = roundBrush();
     expect(paintRadiusDocFor('pen', penBrush, engineSize, 0.6, 500, SIZE.height))
       .toBe(paintRadiusDocFor('pen', penBrush, engineSize, 0.6));
-    // Every other response id adds exactly 0.
-    for (const id of ['round', 'bristle-round']) {
+    // Every watercolor response adds exactly 0.
+    for (const id of ['round']) {
       const otherTip = buildBrushForStroke(id, { textureId: null, overrides: ROUND });
       expect(paintRadiusDocFor('brush', otherTip, engineSize, 0.6, 500, SIZE.height))
         .toBe(paintRadiusDocFor('brush', otherTip, engineSize, 0.6));
     }
+    // quick 261221-kwj: Gouache (bristle-round) reads the same package law —
+    // the px addition stacks on the preset taper.
+    const gouache = buildBrushForStroke('bristle-round', { textureId: null, overrides: ROUND });
+    expect(
+      paintRadiusDocFor('brush', gouache, engineSize, 0.6, 500, SIZE.height) -
+        paintRadiusDocFor('brush', gouache, engineSize, 0.6),
+    ).toBeCloseTo((500 * 0.6) / (2 * SIZE.height), 12);
+  });
+
+  it('grows a straight Gouache (bristle-round) band by 250 px at p=1 with Pressure size 500', () => {
+    const hardPoints = [point(0.2, 0.5, 1), point(0.8, 0.5, 1)];
+    const gouache = paintStroke('brush', hardPoints, ROUND, 'bristle-round');
+    const across = (pressureSize: number): number =>
+      maxDistanceFromCenterline(
+        buildStrokeBand(gouache, SIZE, pressureSize).polygonPx,
+        horizontalCenterline(hardPoints, SIZE),
+      );
+    expect(across(500) - across(0)).toBeCloseTo(250, 6);
   });
 
   it('keeps mouse, pen, round and lift geometry byte-identical with a live tuning', () => {

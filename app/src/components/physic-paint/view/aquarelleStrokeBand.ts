@@ -138,14 +138,16 @@ export function paintTipForStroke(
  * `aquarelleStrokeBand.test.ts`, so the drawn area and the stamped area cannot
  * drift.
  *
- * 261210-ptw: `pressureSize` (the Solid Bristle Pressure size row, 0..500)
- * and `docHeight` (the working height in CSS px) feed the package's ONE
+ * 261210-ptw: `pressureSize` (the Render-tab Pressure size row, 0..500) and
+ * `docHeight` (the working height in CSS px) feed the package's ONE
  * dynamic-size law — `solidPressureRadius`, the same export
  * `Engine.brushRadius` (Engine.ts:3566-3589) and the cursor ring
  * (`aquarelleFootprint.ts:199-210`) add. The growth lands on the base radius
- * BEFORE the water x1.3, exactly like the engine. Both default to 0, the
- * fail-safe identity: every other response id and a missing height return 0,
- * so the shipped law is byte-identical.
+ * BEFORE the water x1.3, exactly like the engine. quick 261221-kwj: the
+ * addition serves the eight Medium surface responses (stacking on the preset
+ * pressureSize exponent taper); Pen 1B, the watercolor responses and unknown
+ * ids add 0. Both parameters default to 0, the fail-safe identity, so the
+ * shipped law is byte-identical.
  */
 export function paintRadiusDocFor(
   // 261121-mtu: the payload union is five; 'lift' is handled by its own ribbon

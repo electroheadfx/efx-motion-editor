@@ -372,13 +372,15 @@ describe('pixel-true size law (quick 261116-inu / Task 8)', () => {
   });
 });
 
-// quick 261209-ndg (dynamic-size design) — the Solid Bristle footprint GROWS
-// with REAL pen pressure, mirrored by the cursor ring. The engine adds
-// `solidPressureRadius` to `brushRadius`; the ring must be the same area the
-// stroke will cover, so the footprint law reads the same package helper (ONE
-// law, two consumers). A pressure-less pointer (sizePressure 0, the mouse)
-// adds nothing — exactly the Size-set base.
-describe('261209-ndg Solid Bristle dynamic size (cursor mirror)', () => {
+// quick 261209-ndg (dynamic-size design) — the Pressure size footprint GROWS
+// with REAL pen pressure, mirrored by the cursor ring (quick 261221-kwj: the
+// addition serves the eight Medium surface responses and stacks on the preset
+// pressureSize exponent taper). The engine adds `solidPressureRadius` to
+// `brushRadius`; the ring must be the same area the stroke will cover, so the
+// footprint law reads the same package helper (ONE law, two consumers). A
+// pressure-less pointer (sizePressure 0, the mouse) adds nothing — exactly the
+// Size-set base.
+describe('261209-ndg dynamic Pressure size (cursor mirror)', () => {
   type PressureLaw = (
     brushId: string,
     amount: number,
@@ -433,8 +435,8 @@ describe('261209-ndg Solid Bristle dynamic size (cursor mirror)', () => {
     ).toBeCloseTo(shipped1 + 200 / (2 * H), 10);
   });
 
-  it('is inert for every other response id — their own exponent owns the taper', () => {
-    for (const id of ['round', 'bristle-round']) {
+  it('is inert for watercolor responses — their own exponent owns the taper', () => {
+    for (const id of ['round']) {
       const shipped = fp('brush', id, { pressure: 0.4 }).radiusDoc;
       expect(
         fp('brush', id, { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
@@ -448,6 +450,29 @@ describe('261209-ndg Solid Bristle dynamic size (cursor mirror)', () => {
     expect(
       fp('lift', 'bristle-solid', { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
     ).toBe(fp('lift', 'bristle-solid', { pressure: 0.4 }).radiusDoc);
+  });
+
+  it('grows every Medium surface response — the px addition stacks on the taper', () => {
+    for (const id of [
+      'bristle-round',
+      'bristle-acrylic',
+      'bristle-impasto-soft',
+      'bristle-impasto-hard',
+      'bristle-chalk',
+      'bristle-fiber-soft',
+      'bristle-solid',
+      'bristle-solid-paint',
+    ]) {
+      const base = fp('brush', id, { pressure: 0.4 }).radiusDoc;
+      expect(
+        fp('brush', id, { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
+        `${id} stacks the px addition on its preset taper`,
+      ).toBeCloseTo(base + 500 / (2 * H), 10);
+      expect(
+        fp('brush', id, { pressureSize: 500, sizePressure: 0, docHeight: H }).radiusDoc,
+        `${id} mouse stays byte-identical`,
+      ).toBe(base);
+    }
   });
 
   it('water composes the growth BEFORE the shipped × 1.3', () => {

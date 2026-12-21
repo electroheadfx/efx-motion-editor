@@ -53,7 +53,6 @@ import {
   SOLID_TUNING_BANDS,
   baseIdForCloneId,
   brushGroupOf,
-  isSolidResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   listRegisteredMaskIds,
@@ -1676,10 +1675,10 @@ export function snapshotAquarelleRecord(): {
   /** quick 261213-tpo: the recorded tip offset (surface bristle responses, !== 1). */
   tipOffset?: number;
   /**
-   * pressure-size-rerender (2026-12-21): the per-stroke recorded Pressure size
-   * (px at full pen pressure) for the Solid family — the value the stroke is
-   * painted with, frozen at record time so later tuning edits fill FUTURE
-   * strokes only.
+   * pressure-size-rerender (2026-12-21) / quick 261221-kwj: the per-stroke
+   * recorded Pressure size (px at full pen pressure) for a Medium surface
+   * response — the value the stroke is painted with, frozen at record time so
+   * later tuning edits fill FUTURE strokes only.
    */
   solidPressureSize?: number;
   tool: AquarelleTool;
@@ -1710,14 +1709,15 @@ export function snapshotAquarelleRecord(): {
     isSurfaceBristleResponseId(selection.brushId) && aquarelleTipOffset.value !== 1
       ? aquarelleTipOffset.value
       : undefined;
-  // pressure-size-rerender (2026-12-21): the per-stroke Pressure size is
-  // recorded for the Solid family ONLY (the active tool's recorded brush must
-  // resolve to a SOLID_RESPONSE_IDS preset) and never under Lift — both 0 and
-  // the shipped 50 are recorded: the presence is the law, not a
-  // diff-from-default. The stroke keeps the footprint it was painted with, so
-  // a later Render-tab Pressure size change fills FUTURE strokes only.
+  // pressure-size-rerender (2026-12-21) / quick 261221-kwj: the per-stroke
+  // Pressure size is recorded for the eight Medium surface responses ONLY
+  // (the surface-bristle predicate; Pen 1B and the watercolor responses keep
+  // none) and never under Lift — both 0 and the shipped 50 are recorded: the
+  // presence is the law, not a diff-from-default. The stroke keeps the
+  // footprint it was painted with, so a later Render-tab Pressure size change
+  // fills FUTURE strokes only.
   const solidPressureSize =
-    aquarelleActiveTool.value !== 'lift' && isSolidResponseId(selection.brushId)
+    aquarelleActiveTool.value !== 'lift' && isSurfaceBristleResponseId(selection.brushId)
       ? aquarelleSolidTuning.value.pressureSize
       : undefined;
   return {
@@ -1758,8 +1758,9 @@ export function buildAquarelleStrokePayload(
     // quick 261213-tpo: same conditional law — the offset rides the payload
     // only when the record gate passed, so a default stroke keeps its shape.
     ...(snap.tipOffset !== undefined ? { tipOffset: snap.tipOffset } : {}),
-    // pressure-size-rerender (2026-12-21): the recorded Pressure size rides
-    // the same conditional spread — Solid-family strokes only.
+    // pressure-size-rerender (2026-12-21) / quick 261221-kwj: the recorded
+    // Pressure size rides the same conditional spread — Medium surface
+    // responses only.
     ...(snap.solidPressureSize !== undefined
       ? { solidPressureSize: snap.solidPressureSize }
       : {}),

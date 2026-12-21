@@ -196,10 +196,13 @@ export function aquarelleFootprintFor(input: AquarelleFootprintInput): Aquarelle
       rounded: brush.aspect < ROUNDED_ASPECT,
     };
   }
-  // 261209-ndg (the artist's dynamic-size decision): the Solid Bristle
-  // footprint GROWS with real pen pressure — the additive px law, exactly
-  // like Engine.brushRadius; every other response id adds 0, and a
-  // pressure-less pointer (mouse/trackpad) adds 0, so the ring stays the base.
+  // 261209-ndg (the artist's dynamic-size decision): the footprint GROWS with
+  // real pen pressure — the additive px law, exactly like Engine.brushRadius.
+  // quick 261221-kwj: the addition serves the eight Medium surface responses
+  // (gate = SURFACE_BRISTLE_RESPONSE_IDS inside solidPressureRadius; Pen 1B,
+  // watercolor and unknown ids add 0) and stacks on the preset pressureSize
+  // exponent taper; a pressure-less pointer (mouse/trackpad) adds 0, so the
+  // ring stays the base.
   const radius =
     brushRadius(brush, input.pressure, sizeMult) +
     solidPressureRadius(
