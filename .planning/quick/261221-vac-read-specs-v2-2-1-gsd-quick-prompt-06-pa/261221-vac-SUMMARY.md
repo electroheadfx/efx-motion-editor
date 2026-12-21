@@ -134,7 +134,8 @@ coverage:
 duration: 2h 32m
 completed: 2026-12-21
 status: complete
-uat: pending
+uat: failed
+reverted: 9bb48cd96
 ---
 
 # Phase 261221-vac Plan 01: paper tooth v2 — Summary
@@ -338,3 +339,16 @@ None — no external service configuration required.
 - Key files exist: toothGate.ts, shaders.ts, Engine.ts, brushes.ts, probe.ts, the 10 skill docs
 - Commits exist and are ancestors of HEAD: `ab66014aa`, `8227f230d`, `a14e6592c`
 - Measured ledger: `commits: 3`, `plan_head_before: feafa23351aba0b34d85c751ab667d461faaace1`, `plan_head_after: a14e6592cc7466d942069ca1a07a1d7b80cead4b`
+
+---
+
+## Failed live UAT (artist, 2026-12-21) — closed as failed, reverted
+
+The artist's live verdict on Quick 06: « c'est un échec » —
+
+- **le rendu est moins beau** — the paper-free deposit + relative `solidSurf` changed the paint look; the artist wants the previous render back;
+- **le relief a toujours le relief du papier** — the paper tooth is still read in the relief;
+- **le relief du papier est plus naturel dans l'ensemble mais il s'applique uniformément** — the display-side paper tooth reads more natural overall, but uniformly;
+- **superposer les coups de pinceau donne un rendu de montagne pas naturel** — stacked strokes read as unnatural mountains (the paper-free constant-threshold gather deposit + the flat accumulation).
+
+**Closure:** code reverted in `9bb48cd96` (`revert(261221-vac): withdraw the paper tooth v2 law after failed live UAT`) — the code tree is restored to `feafa2335`; this artifact keeps the measured record and the failure analysis.
