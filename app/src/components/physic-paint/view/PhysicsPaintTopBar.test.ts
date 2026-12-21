@@ -174,7 +174,6 @@ describe('PhysicsPaintTopBar small-width responsiveness (36.15-06 fix)', () => {
     const styles = css();
     const body = stripComments(topBarSource());
     expect(body).toContain('class="physics-paint-topbar-optional-emboss"');
-    expect(body).toContain('class="physics-paint-topbar-optional-relief-replace"');
     expect(body).toContain('class="physics-paint-topbar-optional-feather"');
     // Wide tiers: Emboss hides before Feather (900 → 750); both out-rank the
     // control display rule by source order, like the watercolor tiers.
@@ -184,11 +183,9 @@ describe('PhysicsPaintTopBar small-width responsiveness (36.15-06 fix)', () => {
     const wide = styles.slice(wideStart, narrowStart);
     const narrow = styles.slice(narrowStart, styles.indexOf('.physics-paint-segmented-row {'));
     const embossSelector = '.physics-paint-topbar-primary .physics-paint-topbar-optional-emboss';
-    const replaceSelector = '.physics-paint-topbar-primary .physics-paint-topbar-optional-relief-replace';
     const featherSelector = '.physics-paint-topbar-primary .physics-paint-topbar-optional-feather';
     for (const block of [wide, narrow]) {
       expect(block.indexOf(embossSelector), 'Emboss has a tier').toBeGreaterThan(-1);
-      expect(block.indexOf(replaceSelector), 'Replace has a tier').toBeGreaterThan(-1);
       expect(block.indexOf(featherSelector), 'Feather has a tier').toBeGreaterThan(-1);
     }
     expect(wide).toContain('@container (max-width: 900px)');
@@ -200,13 +197,6 @@ describe('PhysicsPaintTopBar small-width responsiveness (36.15-06 fix)', () => {
     );
     expect(narrow, 'Emboss hides at the widest narrow threshold').toContain(
       '@container (max-width: 765px) {\n    ' + embossSelector,
-    );
-    // quick 261220-owk: Replace shares Emboss's comma-list tier at both sizes.
-    expect(wide, 'Replace hides with Emboss at 900').toContain(
-      '@container (max-width: 900px) {\n    ' + embossSelector + ',\n    ' + replaceSelector,
-    );
-    expect(narrow, 'Replace hides with Emboss at 765').toContain(
-      '@container (max-width: 765px) {\n    ' + embossSelector + ',\n    ' + replaceSelector,
     );
     expect(styles.indexOf(embossSelector), 'hide rules follow the control rule').toBeGreaterThan(controlAt);
     expect(styles.indexOf(featherSelector), 'hide rules follow the control rule').toBeGreaterThan(controlAt);
@@ -621,7 +611,6 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
         'physics-aquarelle-opacity',
         'physics-aquarelle-feather-noise',
         'physics-aquarelle-emboss',
-        'physics-aquarelle-relief-replace',
         'physics-aquarelle-pigment',
       ]) {
         expect(ids, `Water must not render ${forbidden}`).not.toContain(forbidden);
@@ -662,7 +651,6 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
       'physics-aquarelle-opacity',
       'physics-aquarelle-feather-noise',
       'physics-aquarelle-emboss',
-      'physics-aquarelle-relief-replace',
     ]);
     for (const forbidden of [
       'physics-aquarelle-water',
@@ -790,8 +778,7 @@ describe('261017-vcn top bar slim (I-04 remainder)', () => {
       (node) => typeof (node as AnyVNode).props?.label === 'string',
     ) as AnyVNode[];
     const labels = controls.map((s) => s.props.label);
-    // quick 261220-owk: the progressive Replace slider rides beside Emboss.
-    expect(labels).toEqual(['Brush size', 'Blend', 'Opacity', 'Feather noise', 'Emboss', 'Replace']);
+    expect(labels).toEqual(['Brush size', 'Blend', 'Opacity', 'Feather noise', 'Emboss']);
     expect(labels).not.toContain('Pigment');
     expect(labels).not.toContain('Grain scale');
     // The retired rows leave the render tree.
@@ -860,7 +847,7 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     expect(body).toContain("setAquarelleParam('pickup'");
     expect(body).toContain("setAquarelleParam('featherNoise'");
     expect(body).toContain("setAquarelleParam('emboss'");
-    expect(body).toContain("setAquarelleParam('reliefReplace'");
+    expect(body).not.toContain("setAquarelleParam('reliefReplace'");
     // Opacity writes the stored transparency key inverted (100 = opaque).
     expect(body).toContain("setAquarelleParam('edgeFade', 100 - value)");
     // Grain has no top-bar control.
@@ -869,9 +856,8 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     // 261027-klx: one module — no branch gate.
     expect(body).not.toContain('isWatercolor');
     // Every optional knob is gated through the shared row law (one import +
-    // ten call sites; quick 261202-m70 added the Flow/Bleed gates; quick
-    // 261220-owk added the Replace gate).
-    expect(body.split('isAquarelleParamRowVisible').length - 1).toBe(11);
+    // nine call sites; quick 261202-m70 added the Flow/Bleed gates).
+    expect(body.split('isAquarelleParamRowVisible').length - 1).toBe(10);
     // quick 261202-m70: the Water tool's own bar — Flow and Bleed resolve
     // through the SAME selector (no hand-rolled medium gate).
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'flow')");
@@ -1354,7 +1340,6 @@ describe('quick 261111-ucf top-bar slider release commits', () => {
       ['physics-aquarelle-opacity', 'edgeFade'],
       ['physics-aquarelle-feather-noise', 'featherNoise'],
       ['physics-aquarelle-emboss', 'emboss'],
-      ['physics-aquarelle-relief-replace', 'reliefReplace'],
     ];
 
     for (const [id] of released) {
@@ -1366,6 +1351,7 @@ describe('quick 261111-ucf top-bar slider release commits', () => {
       'physics-aquarelle-water',
       'physics-aquarelle-edges',
       'physics-aquarelle-grain',
+      'physics-aquarelle-relief-replace',
     ]) {
       expect(byId(retired), `the Medium bar hides ${retired}`).toBeUndefined();
     }
@@ -1383,9 +1369,9 @@ describe('quick 261111-ucf top-bar slider release commits', () => {
         : id === 'physics-aquarelle-opacity' ? 63 : 37;
       expect(calls[calls.length - 1]!.patch, `${id} forwards ${key}`).toEqual({ params: { [key]: expected } });
     }
-    expect(calls, 'one patch per release').toHaveLength(6);
+    expect(calls, 'one patch per release').toHaveLength(5);
     expect(calls.map((call) => call.ids)).toEqual([
-      [10701], [10701], [10701], [10701], [10701], [10701],
+      [10701], [10701], [10701], [10701], [10701],
     ]);
   });
 
@@ -1411,7 +1397,6 @@ describe('quick 261111-ucf top-bar slider release commits', () => {
         'physics-aquarelle-feather-noise',
         'physics-aquarelle-grain',
         'physics-aquarelle-emboss',
-        'physics-aquarelle-relief-replace',
       ]) {
         expect(watercolorById(hidden), `the Watercolor bar hides ${hidden}`).toBeUndefined();
       }
@@ -1434,7 +1419,6 @@ describe('quick 261111-ucf top-bar slider release commits', () => {
         'physics-aquarelle-opacity',
         'physics-aquarelle-feather-noise',
         'physics-aquarelle-emboss',
-        'physics-aquarelle-relief-replace',
       ]) {
         expect(acrylicById(visible), `the Medium bar renders ${visible}`).toBeDefined();
       }

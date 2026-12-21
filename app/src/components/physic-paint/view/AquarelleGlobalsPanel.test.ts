@@ -1330,24 +1330,12 @@ describe('261127 emboss 0..5 test band', () => {
     expect(opacity.max).toBe(100);
   });
 
-  // quick 261220-owk: the Replace row sits beside Emboss on the full 0..100
-  // band — never in the watercolor context.
-  it('renders the Replace row on the 0..100 band in the Medium context', () => {
-    applyAquarelleMedium('acrylic');
-    setAquarelleParam('reliefReplace', 40);
-    const props = sliderProps('Replace');
-    expect(props.min, 'the Replace floor').toBe(0);
-    expect(props.max, 'the Replace ceiling').toBe(100);
-    expect(props.value, 'an in-band value passes through').toBe(40);
-  });
-
   it('never renders the Emboss row in the watercolor context', () => {
     applyAquarelleMedium('watercolor');
     const labels = [...walk(AquarelleGlobalsPanel())]
       .map((node) => node.props?.['label'])
       .filter((label) => typeof label === 'string');
     expect(labels).not.toContain('Emboss');
-    expect(labels).not.toContain('Replace');
   });
 });
 
@@ -1389,8 +1377,6 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     // 2026-11-29 (artist's live ruling): Opacity is the FIXED row directly
     // under Brush size (the test's children slot is empty, so it leads the
     // rendered order before Grain) — it no longer joins Paint & reservoir.
-    // quick 261220-owk: the progressive Replace row sits beside Emboss in the
-    // trailing Relief section.
     expect(labels).toEqual([
       'Opacity',
       'Grain',
@@ -1406,7 +1392,6 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Fiber cells',
       'Fiber value',
       'Emboss',
-      'Replace',
     ]);
     // quick 261124-iq9: Viscosity and Water are hidden for the Gouache paint
     // context; Refill and every fluid-only row stay off the bristle path too.

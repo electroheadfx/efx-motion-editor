@@ -71,7 +71,6 @@ const ACRYLIC_SAVE_KEYS = [
   'granulation',
   'load',
   'pickup',
-  'reliefReplace',
 ];
 
 /** The Water tool's fluid set plus the fixed Grain row, sorted. */

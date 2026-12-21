@@ -27,22 +27,39 @@ at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps the Emboss row it was
 painted with, and no response applies Emboss twice. A flat / intensity-0 /
 zero-thickness texel stays exactly shipped.
 
-**The progressive Replace law (quick 261220-owk).** The Medium-only `Replace`
-row (canonical `reliefReplace` 0..100, default 0 on every medium record and
-preset bag) is the per-stroke level of the underlayer's relief: `toEngineParams`
-maps the canonical amount to the engine λ (canonical/100 clamped 0..1) and the
-stroke carries it into the Engine's per-stroke params. The unified law is
-`c' = c·(1 − λ·a) + a·reliefAmount`: the existing erode primitives
-(`bristleReliefErode` / `reliefErode`, blend ZERO / ONE_MINUS_SRC_COLOR,
-amount = λ) draw BEFORE the deposit inside `if (reliefAmount > 0)`; λ = 0
-skips the erode draw entirely (byte-identical additive deposit); λ = 1 planes
-the underlayer through coverage a and leaves the dab's own slab. Layer path:
-`bristleReliefErode` targets `layerRelief` when the layer is open; merge pass 3
-`strokeLayerReliefFS` and the live `reliefAt` both compute
-`relief_S·(1 − uLayerReplace·aEff) + ...` with the float uniform `uLayerReplace`
-bound from `this.params.reliefReplace`; undo rides the dab's own touch; the
-16-texture-unit display sampler budget (11/15/12/16) is unchanged; probe scene
-`relief-replace-pair`; default 0 identity holds on every committed baseline.
+**The progressive Replace law (quick 261220-owk, per-dab drive quick
+261221-fte).** The Medium-only `Replace` row lives in the Render tab's Brush &
+tip section (canonical `reliefReplace` 0..100, default 100 on the eight Medium
+preset bags; hidden in the Watercolor context and for the Water/Lift tools; the
+top bar carries no Replace row). `toEngineParams` maps the canonical amount to
+the engine ceiling (canonical/100 clamped 0..1) and every dab's erode level is
+`replace = P.reliefReplace * s.replaceDrive` — the per-dab lightness drive: on
+a pen sample `s.replaceDrive = 1 − clamp(q.p, 0, 1)` (inverted: light touch
+replaces, full pressure stacks); on a pressureless pointer the dedicated
+~0.15 s `replaceSpeed` EMA (`REPLACE_SPEED_SMOOTHING = 1 / 0.15`, factor
+`1 − exp(−sdt·SMOOTHING)` in (0, 1), starting at 0 so the landing dab is
+additive) feeds `speedDrive(speed) = clamp((speed − 1.0) / (4.0 − 1.0), 0, 1)`
+(start anchors LO 1.0 / HI 4.0 doc-heights/s: slow additive, fast replaces).
+The drive never reads `simPressure`, `sizePr` or `s.speed`; `HeldDab` snapshots
+`replaceDrive`. The unified law is `c' = c·(1 − λ·a) + a·reliefAmount`: the
+existing erode primitives (`bristleReliefErode` / `reliefErode`, blend ZERO /
+ONE_MINUS_SRC_COLOR, amount = replace) draw BEFORE the deposit inside `if
+(reliefAmount > 0)`; replace = 0 skips the erode draw entirely (byte-identical
+additive deposit). Layer path per texel: `layerFilm` / `motionFilm` attachment
+0 is RG — `.x` cover, `.y` the replace-weight numerator `λ·cover`;
+`bristleCoverLayerFS` binds `uReplaceW` and writes
+`o0 = vec4(target, uReplaceW * target, 0.0, a)` under the existing ONE /
+ONE_MINUS_SRC_ALPHA blend; `strokeLayerMotionFilmFS` mirrors the lane through
+`replaceB = mlbFieldY(uCoverR, uv)` (17-tap average on `.y`). The committed
+weight is `layerReplaceW(uv) = clamp(lateralWeight(uEdgeFade) *
+slbReplaceW(uCoverL, uv), 0, 1)` in `STROKE_LAYER_ALPHA` (16-tap `slbReplaceW`,
+the slbCover kernel on `.y`); both `strokeLayerReliefFS` arms and the live
+`reliefAt` read `(1.0 - layerReplaceW(uv))` / `(1.0 - layerReplaceW)` — live =
+committed = re-render. The scalar `uLayerReplace` uniform and its Engine binds
+are retired; undo rides the dab's own touch; the 16-texture-unit display
+sampler budget (11/15/12/16) is unchanged; no new shader, target or sampler;
+probe scene `relief-replace-pair` (pair rows + pen ramp + speed sweep); default
+0 identity holds on every committed baseline.
 
 **The hue tint is the study's whole-colour law (2026-12-18 UAT).** A shaded
 texel's transmittance is `tSrgb * sh` — the study's own `pig * sh` — with the

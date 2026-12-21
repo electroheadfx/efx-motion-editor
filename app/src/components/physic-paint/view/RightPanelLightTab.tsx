@@ -10,10 +10,12 @@
 //  (D-09: `DEFAULT_LIGHT` comes from the package).
 // ============================================================
 
-import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
+import { DEFAULT_LIGHT, DEFAULT_MEDIUM_ID, DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
 import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
+import { commitAquarelleSelectionParam } from './aquarellePaintControls';
+import { aquarelleActiveTool, aquarelleParams, aquarelleSelectedMediumId, setAquarelleParam } from './aquarelleRecordState';
 
 export function RightPanelLightTab(props: {
   /** 64-09 (D-06): the paint-layer document's emboss light (absent → the
@@ -45,6 +47,10 @@ export function RightPanelLightTab(props: {
   // quick 261213-tpo (L6): the tuning rows are document-driven on the light
   // rows' exact terms — the passed bag is the state, never the session signal.
   const solidTuning = props.solidTuning ?? DEFAULT_SOLID_TUNING;
+  // quick 261221-fte: the Replace strength row lives here (moved out of the
+  // top bar) — Medium (acrylic) context only, a paint tool (never the Water
+  // or Lift tools), a null medium resolving to the canonical default.
+  const replaceRowVisible = aquarelleActiveTool.value !== 'lift' && aquarelleActiveTool.value !== 'water' && (aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) === 'acrylic';
   return (
     <div data-testid="right-panel-light-tab">
       {/* 64-09 (D-06): the three light rows — one option group, no second
@@ -130,6 +136,26 @@ export function RightPanelLightTab(props: {
               disabled={props.disabled}
             />
           </div>
+          {/* quick 261221-fte: the per-brush Replace ceiling moved out of the
+              top bar — Medium (acrylic) context only, 0..100. */}
+          {replaceRowVisible && (
+            <div class="physics-paint-option-row">
+               <SliderStepper studioBar
+                label="Replace"
+                value={aquarelleParams.value.reliefReplace}
+                onChange={(value) => setAquarelleParam('reliefReplace', value)}
+                onCommit={(next) => {
+                  void commitAquarelleSelectionParam('reliefReplace', next);
+                }}
+                step={1}
+                min={0}
+                max={100}
+                precision={0}
+                ariaLabel="Replace"
+                disabled={props.disabled}
+              />
+            </div>
+          )}
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Tip blur"

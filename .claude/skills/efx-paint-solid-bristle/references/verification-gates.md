@@ -38,24 +38,47 @@
   — absent ≡ default parse identity, exact-member fail-closed, clamp +
   revision-idempotent writer, one ledger entry per gesture, the tuning cache
   term at all three revision sites
-- Progressive Replace (quick 261220-owk): `pnpm --dir packages/efx-watercolor
-  exec vitest run src/playground/relief.test.ts src/playground/shaders.test.ts
+- Progressive Replace (quick 261220-owk, per-dab drive quick 261221-fte):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/relief.test.ts src/playground/shaders.test.ts
   src/playground/params.test.ts src/playground/mediums.test.ts
-  src/playground/brushes.test.ts src/playground/edgeBlur.test.ts` — canonical
-  `reliefReplace` 0..100 default 0, λ = canonical/100, the erode strictly
-  before the deposit inside `if (reliefAmount > 0)`, λ = 0 skips the erode
-  draw, `uLayerReplace` formula literal; probe gate `node
+  src/playground/brushes.test.ts src/playground/edgeBlur.test.ts
+  src/playground/motionLayer.test.ts` — canonical `reliefReplace` 0..100
+  ceiling (default 100 on the eight Medium preset bags), λ = canonical/100,
+  the per-dab drive pins (pen `1 − clamp(q.p, 0, 1)`, pressureless-pointer
+  `speedDrive` on the dedicated ~0.15 s EMA against LO 1.0 / HI 4.0,
+  `replace = P.reliefReplace * s.replaceDrive`, never `simPressure` /
+  `sizePr` / `s.speed`), the erode strictly before the deposit inside `if
+  (reliefAmount > 0)`, replace = 0 skips the erode draw, the RG Y-lane weight
+  tokens (`uReplaceW`, `o0 = vec4(target, uReplaceW * target, 0.0, a)`,
+  `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `layerReplaceW`,
+  `(1.0 - layerReplaceW(uv))`); app pins: `pnpm --dir app exec vitest run
+  src/components/physic-paint/view/aquarelleParamVisibility.test.ts
+  src/components/physic-paint/view/PhysicsPaintTopBar.test.ts
+  src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts
+  src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
+  src/components/physic-paint/view/physicsPaintRightPanelModuleGate.test.ts
+  src/stores/aquarelleBrushResponses.test.ts` — no top-bar / table Replace
+  row; the Render-tab row (Medium context only, 0..100, between Pressure size
+  and Tip blur, canonical writer); probe gate `node
   packages/efx-watercolor/probe/medium-engine/run.mjs --gate
   relief-replace-pair --scenario relief-replace-pair` (default 2048 sheet —
   the neighbour's fix-drain active rect reaches the adjacent box on 1024):
   overlapping strokes at λ 0 / 50 / 100, lone twin rows, pair-0 > 1.5× lone-0,
   pair/lone ratios inside [0.85, 1.15] at 50 and 100, ordered peaks, neutral
   identity at 0 (absent-key pair equals row 0), row switch + replay digests
-  equal, layer pair ordering + switch digest, live/committed screen digests
-  recorded as evidence only. Live UAT rows (user-side, pending): live stick
-  over a bump, committed live = committed at Replace 50, open-edge-layer
-  live = committed = merge pass 3, partial slider value (Medium-only row),
-  one-undo restore, re-render parity (Apply / Play / undo-redo / export)
+  equal, layer pair ordering + switch digest, the pen-pressure ramp (end peak
+  / mean > start), the speed sweep 0.5 / 1 / 3 / 5 doc-heights/s (0.5 and 1
+  byte-identical to their zero-ceiling twins, 3 and 5 erode, 5 more than 3),
+  live/committed screen digests recorded as evidence only; neutral-identity
+  run + `compare.mjs neutral-identity` PASS. Pending live UAT rows (user-side,
+  11): pen light → live; pen hard → live; pen ramp light → hard → light →
+  live; mouse fast over a bump → live; mouse slow additive → live; mouse slow
+  → fast ramp → live; Opacity < 100 + Edge blur > 0 open layer live =
+  committed → live + committed + re-render; Cmd+drag → live; old recorded
+  stroke / undo-redo / re-render → re-render; UI (no top-bar Replace row,
+  Render tab Replace 0..100 default 100 Medium only, Watercolor unchanged) →
+  live; Emboss 0 Replace inert → live.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live

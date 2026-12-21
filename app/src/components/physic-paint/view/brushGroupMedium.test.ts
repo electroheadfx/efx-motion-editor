@@ -638,6 +638,9 @@ describe('the seam audit (64-12 MED-28)', () => {
     ).toEqual([
       'AquarelleGlobalsPanel.tsx',
       'PhysicsPaintTopBar.tsx',
+      // quick 261221-fte: the Render tab's Replace row moved out of the top
+      // bar and writes the canonical `reliefReplace` key directly.
+      'RightPanelLightTab.tsx',
       'aquarelleRecordState.ts',
     ]);
     // "Each beside its definition": one definition, the ONE tool-pick seam

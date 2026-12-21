@@ -343,9 +343,10 @@ describe('single-engine right panel (261027-klx)', () => {
     );
     expect(
       lightTabBody.match(/<SliderStepper\b/g) ?? [],
-      // 261209-ndg: the four Brush & tip rows (Pressure size first) join the three light rows.
-      'the three light rows + the four Brush & tip rows',
-    ).toHaveLength(7);
+      // 261209-ndg: the four Brush & tip rows (Pressure size first) join the three light rows;
+      // quick 261221-fte adds the Render Replace row.
+      'the three light rows + the four Brush & tip rows + the Render Replace row',
+    ).toHaveLength(8);
   });
 
   it('2026-12-07: the Memory sheet is the panel tab’s ONLY replacement, opened from the rail', () => {

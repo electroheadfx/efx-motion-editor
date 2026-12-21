@@ -4137,6 +4137,22 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(RUN, 'solid-emboss-pair|relief-replace-pair]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
   })
+  // quick 261221-fte: the pen-pressure ramp and the pointer-speed sweep
+  // (0.5 / 1 / 3 / 5 doc-heights/s) drive the per-dab Replace law.
+  it('quick 261221-fte: registers the pen-ramp and speed-sweep drive rows', () => {
+    expectContains(PROBE, 'function reliefReplaceDriveEntry(')
+    expectContains(PROBE, 'function pressureRampLine(y: number, n = 21): readonly AquarellePoint[] {')
+    expectContains(PROBE, 'function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {')
+    expectContains(PROBE, 'const RELIEF_REPLACE_SWEEP_SPEEDS = [0.5, 1, 3, 5] as const')
+    expectContains(PROBE, 'p: 0.05 + 0.9 * t,')
+    expectContains(PROBE, 'p: -1,')
+    expectContains(PROBE, 'straightLine(driveY, 0.9)')
+    expectContains(PROBE, 'penRamp,')
+    expectContains(PROBE, 'speedSweep,')
+    expectContains(PROBE, 'endZeroCeilingStats,')
+    expectContains(PROBE, 'zeroCeilingDigest,')
+    expectContains(PROBE, 'endStats,')
+  })
 })
 
 describe('the --angle operand (261208-ize task 1)', () => {

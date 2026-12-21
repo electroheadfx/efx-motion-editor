@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-stroke Replace law (reliefReplace 0..100, the pre-deposit erode gate, uLayerReplace on merge pass 3 and live reliefAt, probe scene relief-replace-pair). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, pre-deposit erode, uLayerReplace, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, or the Replace law. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, or the Replace law. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -45,28 +45,51 @@ flat study shade. The signed emboss dig (`reliefDig`, Cmd+drag) is untouched;
 `uMarkerGain` / `uSolidLiveGain` are float uniforms, so the 16-texture-unit
 display sampler budget (11/15/12/16) is unchanged.
 
-**Progressive Replace (quick 261220-owk).** The Medium-only `Replace` row
-(`AQUARELLE_PARAM_ROWS` `{ key: 'reliefReplace', label: 'Replace', group:
-'relief', paint: BRISTLE_MEDIA, min: 0, max: 100 }`, default 0 on every medium
-record and preset bag, hidden in the Watercolor context) is the canonical
-0..100 per-stroke level of the underlayer's relief; `toEngineParams` maps it
-to the engine λ (`reliefReplace` = canonical/100 clamped 0..1). The unified
-law is `c' = c·(1 − λ·a) + a·reliefAmount`: the existing erode primitives
-(`bristleReliefErode` / `reliefErode`, blend ZERO / ONE_MINUS_SRC_COLOR,
-amount = λ) run BEFORE the deposit draw inside `if (reliefAmount > 0)`; λ = 0
-skips the erode draw entirely (byte-identical additive deposit); λ = 1 planes
-the underlayer through coverage a and leaves the dab's own slab; partial
-values level partially. Layer path: `bristleReliefErode` targets `layerRelief`
-when the layer is open; merge pass 3 `strokeLayerReliefFS` and the live
-`reliefAt` both compute `relief_S·(1 − uLayerReplace·aEff) + ...` from the
-float uniform `uLayerReplace` bound from `this.params.reliefReplace`. Undo
-rides the dab's own touch; `uLayerReplace` is a float uniform, so the
-16-texture-unit display sampler budget (11/15/12/16) is unchanged; new
-shader, target or sampler: none; probe scene `relief-replace-pair`.
-UAT APPROVED (artist) 2026-12-20. Artist follow-up ruling: the `Replace` row
-is slated to leave the top bar — pen pressure drives λ in a follow-up quick
-(see `SPECS/v2.2.1/GSD-QUICK-PROMPT-01-pressure-replace.md`); the law above
-stays the contract.
+**Progressive Replace (quick 261220-owk, per-dab drive quick 261221-fte).**
+The Medium-only `Replace` row lives in the Render tab's Brush & tip section
+(`RightPanelLightTab.tsx`, between Pressure size and Tip blur; canonical
+`reliefReplace` 0..100, default 100 on the eight Medium preset bags, hidden in
+the Watercolor context and for the Water/Lift tools, written through
+`setAquarelleParam` / `commitAquarelleSelectionParam`). The top bar and
+`AQUARELLE_PARAM_ROWS` carry no Replace row; the key stays in
+`AQUARELLE_GLOBAL_KEYS`, the medium records, the per-stroke bag and Reset.
+`toEngineParams` maps it to the engine ceiling λ (`reliefReplace` =
+canonical/100 clamped 0..1) and every dab's erode level is
+`replace = P.reliefReplace * s.replaceDrive` — the per-dab lightness drive
+(quick 261221-fte), computed per sample in `processInput`:
+
+- pen sample (`q.p >= 0`): `s.replaceDrive = 1 − clamp(q.p, 0, 1)` — the
+  inverted pressure law: a light touch replaces, full pressure stacks;
+- pressureless pointer (`q.p < 0`): the dedicated ~0.15 s speed EMA
+  `s.replaceSpeed` (`REPLACE_SPEED_SMOOTHING = 1 / 0.15`, `sdt = max(q.t −
+  s.t, 1) / 1000`, factor `1 − exp(−sdt·SMOOTHING)` in (0, 1), starting at 0
+  so the landing dab is additive) fed to `speedDrive(speed) = clamp((speed −
+  REPLACE_SPEED_LO) / (REPLACE_SPEED_HI − REPLACE_SPEED_LO), 0, 1)` with
+  start anchors LO 1.0 / HI 4.0 doc-heights/s — slow additive, fast replaces.
+
+The drive never reads `simPressure`, `sizePr` or `s.speed`; `HeldDab`
+snapshots `replaceDrive`. The unified law is `c' = c·(1 − λ·a) +
+a·reliefAmount`: the existing erode primitives (`bristleReliefErode` /
+`reliefErode`, blend ZERO / ONE_MINUS_SRC_COLOR, amount = replace) run BEFORE
+the deposit draw inside `if (reliefAmount > 0)`; replace = 0 skips the erode
+draw entirely (byte-identical additive deposit). Layer path (per-texel
+weight): `layerFilm` / `motionFilm` attachment 0 is RG — `.x` cover, `.y` the
+replace-weight numerator `λ·cover`; `bristleCoverLayerFS` binds `uReplaceW`
+(the per-dab level forwarded by `bristleLayerInk`) and writes
+`o0 = vec4(target, uReplaceW * target, 0.0, a)` under the existing ONE /
+ONE_MINUS_SRC_ALPHA blend; `strokeLayerMotionFilmFS` mirrors the lane through
+`replaceB = mlbFieldY(uCoverR, uv)` (17-tap average on `.y`). The committed
+weight is `layerReplaceW(uv) = clamp(lateralWeight(uEdgeFade) *
+slbReplaceW(uCoverL, uv), 0, 1)` in `STROKE_LAYER_ALPHA` (16-tap
+`slbReplaceW`, the slbCover kernel on `.y`); both `strokeLayerReliefFS` arms
+and the live display's `reliefAt` (scalar `layerReplaceW`) read
+`(1.0 − layerReplaceW)` — live = committed = re-render. The 261220-owk scalar
+`uLayerReplace` uniform and its two Engine binds are retired. Undo rides the
+dab's own touch; no new shader, target or sampler — the 16-texture-unit
+display budget (11/15/12/16) is unchanged; probe scene `relief-replace-pair`
+(pair rows + pen-pressure ramp + pointer-speed sweep). UAT APPROVED (artist)
+2026-12-20 for the ceiling law; the 261221-fte drive rows await live UAT
+(see the quick SUMMARY).
 
 **Shading law (one source, `displaySource`).** One document texel of central
 difference, fixed `RELIEF_BUMP = 1.0` (never zoom-scaled):
@@ -128,7 +151,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
 | Concern | File |
 | --- | --- |
 | Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin) |
-| Progressive Replace (`reliefReplace` / Replace row / `uLayerReplace`) | `params.ts` (canonical key → λ = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 0 on every medium record and preset bag), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `const replace = P.reliefReplace`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, merge pass 3 + `drawDisplay` `uLayerReplace` binds), `shaders.ts` (`strokeLayerReliefFS` Replace law + `uniform float uLayerReplace`, `reliefAt` layer arm), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`PhysicsPaintTopBar.tsx` (the Medium-only Replace row beside Emboss), probe scene `relief-replace-pair` |
+| Progressive Replace (`reliefReplace` ceiling / per-dab drive / per-texel layer weight) | `params.ts` (canonical key → ceiling = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 100 on the eight Medium preset bags, 0 for pen/watercolor), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `REPLACE_SPEED_SMOOTHING` `1 / 0.15`, `REPLACE_SPEED_LO` 1.0 / `REPLACE_SPEED_HI` 4.0, `speedDrive`, the per-sample `s.replaceSpeed` EMA + `s.replaceDrive` (pen `1 − clamp(q.p, 0, 1)`), `HeldDab.replaceDrive`, `const replace = P.reliefReplace * s.replaceDrive`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, `bristleInk` → `bristleLayerInk(..., replace)` binding `uReplaceW`, `layerFilm`/`motionFilm` attachment 0 RG), `shaders.ts` (`bristleCoverLayerFS` `uniform float uReplaceW` + `o0 = vec4(target, uReplaceW * target, 0.0, a)`, `strokeLayerMotionFilmFS` `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `mlbFieldY`, `layerReplaceW` in `STROKE_LAYER_ALPHA`, `strokeLayerReliefFS` `(1.0 - layerReplaceW(uv))`, `reliefAt` `(1.0 - layerReplaceW)`), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`/`motionLayer.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`RightPanelLightTab.tsx` (the Medium-only Replace row in the Render tab's Brush & tip section; the top bar carries none), probe scene `relief-replace-pair` |
 | Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
 
 ## Verification gates
@@ -140,20 +163,44 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   variants identical. Live rows approved 2026-11-28: crest sheen, thin films
   clean, live = committed, region pick hides it, intensity 0 = unlit look;
   the artist's `DEFAULT_LIGHT` 35/39/1 (the grain keeps its own baked light)
-- Progressive Replace (quick 261220-owk): `pnpm --dir packages/efx-watercolor
-  exec vitest run src/playground/relief.test.ts src/playground/shaders.test.ts
+- Progressive Replace (quick 261220-owk, per-dab drive quick 261221-fte):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/relief.test.ts src/playground/shaders.test.ts
   src/playground/params.test.ts src/playground/mediums.test.ts
-  src/playground/brushes.test.ts src/playground/edgeBlur.test.ts` — the
-  canonical key + λ mapping, default 0 on every bag, the erode drawn strictly
-  before the deposit inside `if (reliefAmount > 0)`, λ = 0 skips the erode
-  draw, the layer path `uLayerReplace` binds and formula literal; probe gate:
-  `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  src/playground/brushes.test.ts src/playground/edgeBlur.test.ts
+  src/playground/motionLayer.test.ts` — canonical `reliefReplace` 0..100
+  ceiling (default 100 on the eight Medium preset bags), λ = canonical/100,
+  the per-dab drive pins (pen `1 − clamp(q.p, 0, 1)`, pressureless-pointer
+  `speedDrive` on the dedicated ~0.15 s EMA against LO 1.0 / HI 4.0,
+  `replace = P.reliefReplace * s.replaceDrive`, never `simPressure` /
+  `sizePr` / `s.speed`), the erode strictly before the deposit inside `if
+  (reliefAmount > 0)`, replace = 0 skips the erode draw, the RG Y-lane weight
+  tokens (`uReplaceW`, `o0 = vec4(target, uReplaceW * target, 0.0, a)`,
+  `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `layerReplaceW`,
+  `(1.0 - layerReplaceW(uv))`); app pins: `pnpm --dir app exec vitest run
+  src/components/physic-paint/view/aquarelleParamVisibility.test.ts
+  src/components/physic-paint/view/PhysicsPaintTopBar.test.ts
+  src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts
+  src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
+  src/components/physic-paint/view/physicsPaintRightPanelModuleGate.test.ts
+  src/stores/aquarelleBrushResponses.test.ts` — no top-bar / table Replace
+  row; the Render-tab row (Medium context only, 0..100, between Pressure size
+  and Tip blur, canonical writer); probe gate: `node
+  packages/efx-watercolor/probe/medium-engine/run.mjs --gate
   relief-replace-pair --scenario relief-replace-pair` (overlapping strokes at
   λ 0 / 50 / 100, lone twin rows, pair-0 > 1.5× lone-0, ratios at 50/100
   inside [0.85, 1.15], ordered peaks, row switch and replay digests equal,
   absent-key pair equals row 0, layer pair ordering + switch digest, the
-  live/committed screen digests recorded as evidence only). Live UAT rows
-  (user-side, pending): live, committed, re-render (Apply / Play / undo-redo /
-  export) surfaces named in the quick SUMMARY.
+  pen-pressure ramp (end peak / mean > start), the speed sweep 0.5 / 1 / 3 /
+  5 doc-heights/s (0.5 and 1 byte-identical to their zero-ceiling twins, 3
+  and 5 erode, 5 more than 3), the live/committed screen digests recorded as
+  evidence only) plus neutral-identity run + `compare.mjs neutral-identity`
+  PASS. Pending live UAT rows (user-side, 11): pen light → live; pen hard →
+  live; pen ramp light → hard → light → live; mouse fast over a bump → live;
+  mouse slow additive → live; mouse slow → fast ramp → live; Opacity < 100 +
+  Edge blur > 0 open layer live = committed → live + committed + re-render;
+  Cmd+drag → live; old recorded stroke / undo-redo / re-render → re-render;
+  UI (no top-bar Replace row, Render tab Replace 0..100 default 100 Medium
+  only, Watercolor unchanged) → live; Emboss 0 Replace inert → live.
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

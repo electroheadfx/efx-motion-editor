@@ -254,8 +254,8 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     }
     expect(
       body.match(/<SliderStepper\b/g) ?? [],
-      'the three light rows + the four Brush & tip rows',
-    ).toHaveLength(7);
+      'the three light rows + the four Brush & tip rows + the Render Replace row',
+    ).toHaveLength(8);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
     // 2026-12-07 (UAT): the tip rows sit in their own Brush & tip section —
     // the Brush tab's RuleSectionHeader idiom — before Sampling (261209-ndg:
@@ -332,6 +332,28 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(body.indexOf('text="Brush & tip"')).toBeLessThan(pressureAt);
   });
 
+  // quick 261221-fte: the Replace strength row left the top bar for the Render
+  // tab — Medium (acrylic) context only, 0..100, writing the canonical key
+  // through the one store writer.
+  it('quick 261221-fte: the Render tab carries the Replace row (Medium context only, 0..100, canonical writer)', () => {
+    const body = stripComments(lightTabSource);
+    expect(body).toContain('label="Replace"');
+    expect(body).toContain('ariaLabel="Replace"');
+    expect(body).toContain('value={aquarelleParams.value.reliefReplace}');
+    expect(body).toContain("onChange={(value) => setAquarelleParam('reliefReplace', value)}");
+    expect(body).toContain("commitAquarelleSelectionParam('reliefReplace', next)");
+    expect(body).toContain('step={1}');
+    expect(body).toContain('min={0}');
+    expect(body).toContain('max={100}');
+    expect(body).toContain("aquarelleActiveTool.value !== 'lift'");
+    expect(body).toContain("aquarelleActiveTool.value !== 'water'");
+    expect(body).toContain("(aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) === 'acrylic'");
+    expect(body).toContain("from './aquarelleRecordState'");
+    expect(body).toContain("from './aquarellePaintControls'");
+    expect(body.indexOf('label="Pressure size"')).toBeLessThan(body.indexOf('label="Replace"'));
+    expect(body.indexOf('label="Replace"')).toBeLessThan(body.indexOf('label="Tip blur"'));
+  });
+
   it('reads the document light with the package default — never a retyped triple', () => {
     const body = stripComments(lightTabSource);
     expect(lightTabSource, 'the default comes from the package').toContain(
@@ -394,13 +416,15 @@ describe('64-09 / 2026-12-07 Light tab', () => {
       );
     }
     // quick 261213-tpo (L6): the four Brush & tip rows gain their own commit
-    // ports too (the tuning gesture's release boundary), so the three light
-    // rows + the four tuning rows = seven commit handlers.
-    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the four Brush & tip rows commit').toHaveLength(7);
+    // ports too (the tuning gesture's release boundary); quick 261221-fte adds
+    // the Render Replace row, so the three light rows + the four tuning rows +
+    // the Replace row = eight commit handlers.
+    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the four Brush & tip rows + the Render Replace row commit').toHaveLength(8);
     // 2026-12-07: the tip-sampler rows add per-move change handlers
     // (2026-12-08: Tip blur is back as the tip PRE-FILTER; 261209-ndg:
-    // Pressure size joins them, so the light rows + the four Brush & tip rows decide).
-    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the four Brush & tip rows change').toHaveLength(7);
+    // Pressure size joins them; quick 261221-fte adds the Render Replace row,
+    // so the light rows + the four Brush & tip rows + the Replace row decide).
+    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the four Brush & tip rows + the Render Replace row change').toHaveLength(8);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
     // One-field patches only: the commit never rebuilds the triple.

@@ -282,6 +282,7 @@ import {
   featherNoiseDrive,
   featherNoisePeriodPx,
   featherNoiseScale,
+  SOLID_PRESSURE_SIZE,
 } from '../../src/playground/bristles'
 import { pigmentFromHex } from '../../src/playground/spectral'
 // Spec 10: the CPU band mirror (`displayBasisGLSL`'s own tables and epsilon)
@@ -10021,6 +10022,55 @@ function reliefReplacePairEntry(
   }
 }
 
+/** quick 261221-fte: the pointer-speed sweep points (doc-heights/s) for the
+ *  dedicated speed EMA — 0.5 and 1 sit below the LO anchor (no replace), 3
+ *  and 5 above it (the erode shaves the underlayer). */
+const RELIEF_REPLACE_SWEEP_SPEEDS = [0.5, 1, 3, 5] as const
+
+/** quick 261221-fte: a drive row's script entry — the same solid-bristle
+ *  entry as `reliefReplacePairEntry` with caller-supplied points (pressure
+ *  ramp or speed sweep) and the canonical `reliefReplace` ceiling. */
+function reliefReplaceDriveEntry(
+  strokeSize: number,
+  points: readonly AquarellePoint[],
+  replace: number,
+  mutationOffset: number,
+): ScriptEntry {
+  const base = bristleTipScript('bristle-solid', strokeSize)[0]!
+  const params: Record<string, number> = { ...(base.params as Record<string, number>), reliefReplace: replace }
+  return {
+    ...base,
+    points,
+    params,
+    mutationId: LINE_MUTATION_ID + mutationOffset,
+  }
+}
+
+/** quick 261221-fte: a pen-pressure ramp line — pressure 0.05 → 0.95 across
+ *  the span under the inverted drive (start light → replace, end hard →
+ *  stack; the start must keep more of the underlayer, the end erase less). */
+function pressureRampLine(y: number, n = 21): readonly AquarellePoint[] {
+  const points: AquarellePoint[] = []
+  for (let i = 0; i < n; i += 1) {
+    const t = i / (n - 1)
+    points.push({ x: LINE_X0 + (LINE_X1 - LINE_X0) * t, y, p: 0.05 + 0.9 * t, tx: 0, ty: 0, tw: 0 })
+  }
+  return points
+}
+
+/** quick 261221-fte: a mouse-shaped line (p = -1) sampled at a 60 Hz
+ *  interval whose spacing encodes `speed` in doc-heights/s — the speed EMA
+ *  reads the real sample spacing, so a steady-speed row settles at `speed`. */
+function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {
+  const intervals = Math.max(2, Math.round((LINE_X1 - LINE_X0) / (speed / 60)))
+  const dx = (LINE_X1 - LINE_X0) / intervals
+  const points: AquarellePoint[] = []
+  for (let i = 0; i <= intervals; i += 1) {
+    points.push({ x: LINE_X0 + dx * i, y, p: -1, tx: 0, ty: 0, tw: 0 })
+  }
+  return points
+}
+
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
  *  id is passed through UNCHANGED — an id the registry does not know must
  *  reach the engine so its fallback is observable, never papered over here. */
@@ -11217,6 +11267,17 @@ function run(
       liveScreenDigest: string
       committedScreenDigest: string
       screenPairDiffValue: { differingBytes: number; maxAbsDelta: number; p95AbsDelta: number }
+      penRamp: {
+        start: { mean: number; peak: number; roughness: number }
+        end: { mean: number; peak: number; roughness: number }
+      }
+      speedSweep: Array<{
+        speed: number
+        endStats: { mean: number; peak: number; roughness: number }
+        endZeroCeilingStats: { mean: number; peak: number; roughness: number }
+        digest: string
+        zeroCeilingDigest: string
+      }>
     } | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
@@ -11605,6 +11666,64 @@ function run(
       const layer100 = paintLayerPair(2)
       engine.setParams({ reliefReplace: 0 })
       const layerSwitchDigest = regionDigest(engine.exportCanvas('transparent'), boxAt(2), sheet)
+      // Drive rows (quick 261221-fte): the per-dab pressure / speed drive.
+      const driveY = 0.5
+      const driveBox = (x0: number, x1: number): BandBox => ({
+        x0,
+        y0: driveY - RELIEF_REPLACE_PAIR_PAD,
+        x1,
+        y1: driveY + RELIEF_REPLACE_PAIR_PAD,
+      })
+      // Pen-pressure ramp: a thick zero-ceiling underlayer, then a 0.05 → 0.95
+      // pressure overlay at Replace 100 — the inverted drive must replace at
+      // the light start and stack at the hard end. The ramp isolates the
+      // drive from the dynamic-size law: the default tuning grows the radius
+      // with pressure (pressureSize 50), so the light overlay's tip would be
+      // narrower than the p = 0.9 underlayer and its erode would only reach
+      // the centre strip, leaving the shoulders to own the box peak. Pinning
+      // pressureSize 0 keeps the footprint pressure-invariant (restored to
+      // SOLID_PRESSURE_SIZE before the speed sweep).
+      engine.setSolidTuning({ pressureSize: 0 })
+      adapter.resetSheet()
+      pinStrokeStart(engine)
+      paintEntry(reliefReplaceDriveEntry(strokeSize, straightLine(driveY, 0.9), 0, 0))
+      paintEntry(reliefReplaceDriveEntry(strokeSize, pressureRampLine(driveY), 100, 1))
+      const penRamp = {
+        start: reliefBandStats(engine, sheet, driveBox(0.15, 0.30)),
+        end: reliefBandStats(engine, sheet, driveBox(0.70, 0.85)),
+      }
+      engine.setSolidTuning({ pressureSize: SOLID_PRESSURE_SIZE })
+      // Pointer-speed sweep: a mouse-shaped line at 0.5 / 1 / 3 / 5
+      // doc-heights/s, compared against a zero-ceiling twin on a fresh sheet.
+      const speedSweep: Array<{
+        speed: number
+        endStats: { mean: number; peak: number; roughness: number }
+        endZeroCeilingStats: { mean: number; peak: number; roughness: number }
+        digest: string
+        zeroCeilingDigest: string
+      }> = []
+      for (const speed of RELIEF_REPLACE_SWEEP_SPEEDS) {
+        const points = speedSweepLine(driveY, speed)
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        paintEntry(reliefReplaceDriveEntry(strokeSize, straightLine(driveY, 0.9), 0, 0))
+        paintEntry(reliefReplaceDriveEntry(strokeSize, points, 100, 1))
+        const endStats = reliefBandStats(engine, sheet, driveBox(0.55, 0.85))
+        const digest = regionDigest(engine.exportCanvas('transparent'), driveBox(0.55, 0.85), sheet)
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        paintEntry(reliefReplaceDriveEntry(strokeSize, straightLine(driveY, 0.9), 0, 0))
+        paintEntry(reliefReplaceDriveEntry(strokeSize, points, 0, 1))
+        const endZeroCeilingStats = reliefBandStats(engine, sheet, driveBox(0.55, 0.85))
+        const zeroCeilingDigest = regionDigest(engine.exportCanvas('transparent'), driveBox(0.55, 0.85), sheet)
+        speedSweep.push({
+          speed,
+          endStats,
+          endZeroCeilingStats,
+          digest,
+          zeroCeilingDigest,
+        })
+      }
       reliefReplacePairCapture = {
         rows,
         switchStats,
@@ -11621,6 +11740,8 @@ function run(
         liveScreenDigest: layer100.liveScreenDigest,
         committedScreenDigest: layer100.committedScreenDigest,
         screenPairDiffValue: layer100.screenPairDiffValue,
+        penRamp,
+        speedSweep,
       }
     }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
