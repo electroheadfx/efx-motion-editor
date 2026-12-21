@@ -2544,6 +2544,23 @@ float slbCover(sampler2D coverTex, vec2 uv){
   return v + sum * (1.0 / 16.0);
 }
 
+// The blurred replace-weight numerator (quick 261221-fte): the slbCover kernel
+// on the Y lane — Σ pair·(λ·cover) in delta form.
+float slbReplaceW(sampler2D coverTex, vec2 uv){
+  float v = texture(coverTex, uv).y;
+  if (uBlurOn <= 0.0) return v;
+  float mC = slbMask(coverTex, uv);
+  vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));
+  float sum = 0.0;
+  for (int i = 0; i < 16; i++){
+    float a = float(i % 8) * 0.7853981633974483;           // π/4
+    vec2 tap = uv + vec2(cos(a), sin(a)) * ring * (i < 8 ? 0.5 : 1.0);
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    sum += slbPair(mC, slbMask(coverTex, tap)) * (texture(coverTex, tap).y - v);
+  }
+  return v + sum * (1.0 / 16.0);
+}
+
 // The ONE committed-channel gather (D-05): the raw cover multiplies the raw
 // channel BEFORE the pair weight, so the output is blur(a0·channel0) — a
 // blurred product, never the product of two blurred fields.
@@ -2616,6 +2633,26 @@ float mlbField(sampler2D fieldTex, vec2 uv){
   return wsum > 1e-6 ? sum / wsum : v;
 }
 
+// The same 17-tap average reading the layer film's replace-weight lane (.y).
+float mlbFieldY(sampler2D fieldTex, vec2 uv){
+  float v = texture(fieldTex, uv).y;
+  if (uMlbOn <= 0.0) return v;
+  vec2 dv = texture(uMlbDir, uv).xy;
+  vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);
+  vec2 step1 = dir * (uMlbReach / max(uMlbSheet, vec2(1.0)));
+  float sum = 0.0;
+  float wsum = 0.0;
+  for (int i = 0; i < 17; i++){
+    float q = float(i) * 0.125 - 1.0;
+    vec2 tap = uv + step1 * q;
+    if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;
+    float w = 1.0 - abs(q);
+    sum += w * texture(fieldTex, tap).y;
+    wsum += w;
+  }
+  return wsum > 1e-6 ? sum / wsum : v;
+}
+
 // D-05: the ONE committed-channel gather — the raw cover multiplies the raw
 // channel BEFORE the kernel: blur(a0·channel0), never blur(a0)·blur(c0).
 vec4 mlbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv){
@@ -2651,6 +2688,9 @@ uniform sampler2D uCoverL;
 uniform float uEdgeFade;
 float layerAEff(vec2 uv){
   return clamp(lateralWeight(uEdgeFade) * slbCover(uCoverL, uv), 0.0, 1.0);
+}
+float layerReplaceW(vec2 uv){
+  return clamp(lateralWeight(uEdgeFade) * slbReplaceW(uCoverL, uv), 0.0, 1.0);
 }`;
 
 /**
@@ -2702,8 +2742,9 @@ ${STROKE_LAYER_MOTION}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
   float coverB = mlbField(uCoverR, uv);
+  float replaceB = mlbFieldY(uCoverR, uv);
   float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;
-  o0 = vec4(coverB, 0.0, 0.0, 0.0);
+  o0 = vec4(coverB, replaceB, 0.0, 0.0);
   o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);
   o2 = vec4(mlbProduct(uLawR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);
 }`;
@@ -2757,6 +2798,7 @@ layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 layout(location=2) out vec4 o2;
 uniform float uCoverTarget;       // bristleBodyAlpha · carried alpha
+uniform float uReplaceW;          // the dab's per-dab Replace level (per-texel weight numerator)
 uniform float uLayerEdge;         // the lateral field's anchor (BRISTLE_LAYER_EDGE)
 void main(){
   vec2 p = vUv - uPoint;
@@ -2787,7 +2829,7 @@ void main(){
     smear *= 1.0 - smoothstep(0.975, 0.995, samePaint);
     target = mix(target, a * uCoverTarget * snapB.a, smear);
   }
-  o0 = vec4(target, 0.0, 0.0, a);
+  o0 = vec4(target, uReplaceW * target, 0.0, a);
   // The lateral field: the dab's across coordinate in VISUAL-EDGE units, so
   // u = 1 lands where the deposit's cover ends (uLayerEdge · uRadius).
   o1 = vec4(clamp(abs(q.x) / max(uLayerEdge, 1e-4), 0.0, 1.0));
@@ -2904,16 +2946,15 @@ void main(){
  * The merge's thickness union. Shipped law: `relief_out = relief_S + aEff ·
  * relief_L`; quick 261128-r9p (D-05) reads `relief_out = relief_S +
  * weight·blur(a0·relief0)` while Edge blur is on, so the committed thickness
- * carries the same blurred product as the ink pair. Quick 261220-owk
- * (progressive Replace): the sheet relief is scaled by `1 − λ·aEff` before
- * the layer relief joins — `relief_out = relief_S·(1 − λ·aEff) +
- * aEff·relief_L` — with ONE layer-wide Replace uniform in both arms; 0
+ * carries the same blurred product as the ink pair. Quick 261221-fte
+ * (per-texel Replace weight): the sheet relief is scaled by `1 − w` before the
+ * layer relief joins — `relief_out = relief_S·(1 − w) + aEff·relief_L` — where
+ * w is the blurred weight lane of the layer film's Y channel (λ·cover); 0
  * recovers the shipped additive union byte-for-byte.
  */
 export const strokeLayerReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uReliefS, uReliefL;
-uniform float uLayerReplace;
 uniform vec2 uOutSize;
 ${STROKE_LAYER_BLUR}
 ${STROKE_LAYER_ALPHA}
@@ -2921,10 +2962,10 @@ void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
   if (uBlurOn > 0.0){
     // D-05: the blurred PRODUCT of the raw weight and the raw thickness.
-    o0 = vec4(texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
+    o0 = vec4(texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
     return;
   }
-  o0 = vec4(texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + layerAEff(uv) * texture(uReliefL, uv).x);
+  o0 = vec4(texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv)) + layerAEff(uv) * texture(uReliefL, uv).x);
 }`;
 
 /**
@@ -3350,8 +3391,7 @@ function displaySource(layer: boolean, surface = false): string {
 uniform sampler2D uLayerA, uLayerB;   // the open stroke's ink pair (absorbs, rgb+S)
 uniform sampler2D uLayerCover;        // layerFilm attachment 0: cover_L
 uniform sampler2D uLayerRelief;       // the open stroke's thickness
-uniform float uEdgeFade;              // the global transparency amount
-uniform float uLayerReplace;          // the open stroke's progressive Replace amount`
+uniform float uEdgeFade;              // the global transparency amount`
     : '';
   // Solid Bristle Q2b (261206-gjh): the blended surface permutation's ONLY
   // declarations. displaySource(false) and displaySource(true) without
@@ -3395,6 +3435,7 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // merge's relief pass), and the underlay's cover =
   // 1 − (1 − cover_S)(1 − layerAeff).
   float layerAeff = 0.0;
+  float layerReplaceW = 0.0;
   {
     // quick 261128-r9p: the gate reads the BLURRED layer cover (slbCover),
     // so the spill texels render live exactly as the merge commits them.
@@ -3425,6 +3466,7 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
       // The SAME lateralWeight the merge's layerAEff calls: one GLOBAL
       // transparency amount, uniform over the stroke (2026-11-27).
       layerAeff = clamp(lateralWeight(uEdgeFade) * layerCover, 0.0, 1.0);
+      layerReplaceW = clamp(lateralWeight(uEdgeFade) * slbReplaceW(uLayerCover, uv), 0.0, 1.0);
       float weight = lateralWeight(uEdgeFade);
       vec4 blurInk = weight * (slbProduct(uLayerA, uLayerCover, uv) - layerCover * rawInk);
       vec4 blurB = weight * (slbProduct(uLayerB, uLayerCover, uv) - layerCover * rawB4);
@@ -3435,15 +3477,15 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   }`
     : '';
   // The relief taps: the layer variant lights the union thickness the merge
-  // commits — the sheet relief scaled by the progressive Replace factor
-  // `1 − λ·aEff` before the layer's own relief joins (quick 261220-owk) — with
-  // the SAME factor the merge's relief pass binds, so live = committed. aEff
-  // is the fragment's own weight — the union field is a one-texel gradient,
-  // and the within-texel change at the rim is a lighting term, never part of
-  // the band law.
+  // commits — the sheet relief scaled by the per-texel Replace weight `1 − w`
+  // before the layer's own relief joins (quick 261221-fte) — with the SAME
+  // formula the merge's relief pass reads, so live = committed. The weight
+  // is the fragment's own scalar, exactly like the layer alpha weight: the
+  // union field is a one-texel gradient, and the within-texel change at the
+  // rim is a lighting term, never part of the band law.
   const reliefAt = (uv: string) =>
     layer
-      ? `texture(uRelief, ${uv}).x * (1.0 - uLayerReplace * layerAeff) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
+      ? `texture(uRelief, ${uv}).x * (1.0 - layerReplaceW) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
       : `texture(uRelief, ${uv}).x`;
   // The underlay's attenuation reads the committed coverage UNIONED with the
   // live layer's own cover (the merge's pass-2 law).

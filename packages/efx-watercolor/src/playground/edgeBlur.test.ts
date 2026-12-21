@@ -172,6 +172,7 @@ describe('the shared snippet: ONE edge-blur kernel, five consumers', () => {
       expect(src.includes('float slbMask(sampler2D coverTex, vec2 uv)'), `${name} lacks the rim mask`).toBe(true)
       expect(src.includes('vec4 slbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)'), `${name} lacks the product gather`).toBe(true)
       expect(src.includes('float slbCover(sampler2D coverTex, vec2 uv)'), `${name} lacks the blurred cover`).toBe(true)
+      expect(src.includes('float slbReplaceW(sampler2D coverTex, vec2 uv)'), `${name} lacks the blurred replace weight`).toBe(true)
     }
     // The export/bake path (and every other program) never sees the snippet.
     expect(displayFS.includes('slbMask')).toBe(false)
@@ -203,6 +204,8 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     expect(countOccurrences(SHADERS, 'float slbMask(sampler2D coverTex, vec2 uv)')).toBe(1)
     expect(countOccurrences(SHADERS, 'float slbPair(float mC, float mT)')).toBe(1)
     expect(countOccurrences(SHADERS, 'float slbCover(sampler2D coverTex, vec2 uv)')).toBe(1)
+    // quick 261221-fte: the same kernel on the Y lane (the per-texel replace weight).
+    expect(countOccurrences(SHADERS, 'float slbReplaceW(sampler2D coverTex, vec2 uv)')).toBe(1)
     // D-05: ONE product gather for every committed channel — the RGBA ink
     // pair and the scalar relief (read .x) share it, and no helper returns a
     // separately blurred channel (the per-factor slbChannel/slbLayer are gone).
@@ -220,11 +223,11 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     // The raw product: cover × channel, multiplied BEFORE the pair weight.
     // mlbProduct reuses the raw-product literal (261208-ize).
     expect(countOccurrences(SHADERS, 'vec4 v = texture(coverTex, uv).x * texture(channelTex, uv);')).toBe(2)
-    // Both gathers carry the 16 ring taps (r/2 and r, eight directions).
-    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 16; i++){')).toBe(2)
-    expect(countOccurrences(SHADERS, 'float a = float(i % 8) * 0.7853981633974483;')).toBe(2)
-    expect(countOccurrences(SHADERS, 'vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));')).toBe(2)
-    expect(countOccurrences(SHADERS, 'sum * (1.0 / 16.0)')).toBe(2)
+    // All three gathers carry the 16 ring taps (r/2 and r, eight directions).
+    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 16; i++){')).toBe(3)
+    expect(countOccurrences(SHADERS, 'float a = float(i % 8) * 0.7853981633974483;')).toBe(3)
+    expect(countOccurrences(SHADERS, 'vec2 ring = uBlurRadius / max(uBlurSheet, vec2(1.0));')).toBe(3)
+    expect(countOccurrences(SHADERS, 'sum * (1.0 / 16.0)')).toBe(3)
   })
 
   it('derives the rim mask from the raw cover and drops out-of-sheet taps', () => {
@@ -238,7 +241,7 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     // Mask taps outside the sheet read cover 0 (skipped, never clamped)…
     expect(countOccurrences(SHADERS, 'if (tap.x >= 0.0 && tap.y >= 0.0 && tap.x <= 1.0 && tap.y <= 1.0){')).toBe(1)
     // …and channel taps outside the sheet are DROPPED (term 0).
-    expect(countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')).toBe(4)
+    expect(countOccurrences(SHADERS, 'if (tap.x < 0.0 || tap.y < 0.0 || tap.x > 1.0 || tap.y > 1.0) continue;')).toBe(6)
   })
 
   it('is neutral by branch: uBlurOn 0 returns the raw sample everywhere', () => {
@@ -248,7 +251,7 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
     expect(countOccurrences(SHADERS, 'uniform vec2 uBlurSheet;')).toBe(1)
     // One early return in the mask, one in each gather.
     expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return 0.0;')).toBe(1)
-    expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return v;')).toBe(2)
+    expect(countOccurrences(SHADERS, 'if (uBlurOn <= 0.0) return v;')).toBe(3)
   })
 
   it('commits the blurred PRODUCT through the direct film law and the relief union', () => {
@@ -262,11 +265,12 @@ describe('the kernel: pair-symmetric, cover-masked, mass-conserving', () => {
       strokeLayerMergeFS.includes('max((inkB.a + fixedB.a) * (1.0 - aEff) + contributionB.a - fixedB.a, 0.0)'),
     ).toBe(true)
     // The relief union carries the same blurred product (weight·blur(a0·r0)).
-    // quick 261220-owk: the progressive Replace scales the underlayer's relief
-    // by (1 − uLayerReplace·aEff) — the blur arm keeps the blurred product.
+    // quick 261221-fte: the progressive Replace is per texel — the underlayer's
+    // relief scales by (1 − layerReplaceW(uv)) — the blur arm keeps the
+    // blurred product.
     expect(
       strokeLayerReliefFS.includes(
-        'texture(uReliefS, uv).x * (1.0 - uLayerReplace * layerAEff(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x',
+        'texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x',
       ),
     ).toBe(true)
     // Edge blur 0 never gathers: the neutral branch after the D-05 block is

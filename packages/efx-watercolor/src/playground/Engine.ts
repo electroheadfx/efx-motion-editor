@@ -1396,7 +1396,10 @@ export class WatercolorEngine {
     const { gl, g } = this;
     this.layerDir = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
     this.motionInk = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
-    this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);
+    // Attachment 0 is RG: cover in .x, the per-dab replace-weight numerator
+    // λ·cover in .y (quick 261221-fte: the per-texel weight that suppresses
+    // the sheet relief under the stroke, live = committed).
+    this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_RG, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);
   }
 
   /** 261208-ize: per-stroke mirror preparation. The targets are zeroed ONCE
@@ -1518,7 +1521,10 @@ export class WatercolorEngine {
     // surface-LAW channel — the RAW gather alpha, never uCoverTarget·g.alpha —
     // so the opacity factor cannot enter the law. NEAREST: the merge reads one
     // texel per texel.
-    this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);
+    // Attachment 0 is RG: cover in .x, the per-dab replace-weight numerator
+    // λ·cover in .y (quick 261221-fte: the per-texel weight that suppresses
+    // the sheet relief under the stroke, live = committed).
+    this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_RG, HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);
     this.layerRelief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
     this.mergeRelief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
     this.layerAllocated = true;
@@ -1757,10 +1763,10 @@ export class WatercolorEngine {
     this.bindLayerAlpha(c);
     this.edgeBlurUniforms(c);
     g.draw(this.cover.write, rect);
-    // Pass 3: the sheet relief is suppressed under the stroke by `1 − λ·aEff`
-    // before the layer's own relief joins (quick 261220-owk, progressive
-    // Replace) — relief_out = relief_S·(1 − λ·aEff) + aEff·relief_L — where λ
-    // is the stroke's Replace amount; λ 0 recovers the shipped additive union.
+    // Pass 3: the sheet relief is suppressed per texel under the stroke by
+    // `1 − w(uv)` where w = λ(x)·aEff rides the layer film's Y lane (quick
+    // 261221-fte) — relief_out = relief_S·(1 − layerReplaceW) + aEff·relief_L;
+    // w 0 recovers the additive union.
     const r = this.programs.strokeLayerRelief;
     r.bind();
     gl.disable(gl.BLEND);
@@ -1770,7 +1776,6 @@ export class WatercolorEngine {
     gl.uniform2f(r.u.uOutSize!, this.dw, this.dh);
     this.bindLayerAlpha(r);
     this.edgeBlurUniforms(r);
-    gl.uniform1f(r.u.uLayerReplace!, this.params.reliefReplace);
     g.draw(this.mergeRelief!, rect);
     // Pass 4 (Q2b + quick 261209-fze): the surface-LAW union into the sheet
     // marker, `m_out = 1 − (1 − m_S)(1 − law)` — the same union the direct
@@ -4691,7 +4696,7 @@ export class WatercolorEngine {
           // in coefficient space — and its layer alpha is the same lerp's
           // weight times Body's opacity, so the film and its paint can never
           // disagree. Every other response keeps the shipped chain, untouched.
-          if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap);
+          if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap, replace);
           else if (coverAmount > 0) this.coverageDeposit(dx, dy, dr, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
           else this.brushInk(dx, dy, dr, angle, c0, c1, dryness, grainThr);
           // 64-24 (D-24): the dab records its own touch AFTER depositing and
@@ -5823,7 +5828,7 @@ export class WatercolorEngine {
    * (D-28). `uScatter` is the ONE curve's `scatteringDeposit`, evaluated by the
    * caller; no fragment re-derives it.
    */
-  private bristleInk(x: number, y: number, r: number, angle: number, bodyAlpha: number, pr: number, scatter: number, alongPx: number, endCap = false): void {
+  private bristleInk(x: number, y: number, r: number, angle: number, bodyAlpha: number, pr: number, scatter: number, alongPx: number, endCap = false, replace = 0): void {
     const { gl, g } = this;
     // Same active/undo/dirty bookkeeping as brushInk and coverageDeposit:
     // this draw IS the deposit, so the rect is touched before anything lands.
@@ -5838,7 +5843,7 @@ export class WatercolorEngine {
     // after the shared rect/snapshot bookkeeping so the undo tiles, the active
     // region and the smear all cover the dab exactly as on the shipped path.
     if (this.layerOpen && this.layerInk !== null && this.layerFilm !== null) {
-      this.bristleLayerInk(rect, x, y, r, angle, bodyAlpha, pr, scatter, alongPx, endCap);
+      this.bristleLayerInk(rect, x, y, r, angle, bodyAlpha, pr, scatter, alongPx, endCap, replace);
       return;
     }
     const d = this.gatherProgram('bristleDeposit');
@@ -6005,7 +6010,7 @@ export class WatercolorEngine {
    * as on the shipped path (`bristleInk`'s shared prologue), so the undo
    * tiles, the active region and the smear cover this dab identically.
    */
-  private bristleLayerInk(rect: Rect, x: number, y: number, r: number, angle: number, bodyAlpha: number, pr: number, scatter: number, alongPx: number, endCap: boolean): void {
+  private bristleLayerInk(rect: Rect, x: number, y: number, r: number, angle: number, bodyAlpha: number, pr: number, scatter: number, alongPx: number, endCap: boolean, replace: number): void {
     const { gl, g } = this;
     // 261126 (edge-leg, Law 2): the deposit PING-PONGS — it samples the
     // layer's previous film (the smear's reference) and writes the other
@@ -6058,6 +6063,7 @@ export class WatercolorEngine {
     // the deposit's hash weight, so it must share the arm too.
     gl.uniform1f(c.u.uSmearSmooth!, 1);
     gl.uniform1f(c.u.uCoverTarget!, bodyAlpha);
+    gl.uniform1f(c.u.uReplaceW!, replace);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     const blend = this.layerBlend();
@@ -6631,10 +6637,6 @@ export class WatercolorEngine {
       // quick 261128-r9p: the same Edge-blur uniforms the three merge passes
       // bind, so the live surface and the commit evaluate ONE filter law.
       this.edgeBlurUniforms(p);
-      // quick 261220-owk: the progressive Replace amount rides the live layer
-      // block too — the display's reliefAt applies the same suppression law the
-      // merge pass 3 binds, so live and committed stay one law.
-      gl.uniform1f(p.u.uLayerReplace!, this.params.reliefReplace);
     }
     if (solidPick) {
       // Q2b/corrective + quick 261220-ibm: the surface amplitude is PER STROKE

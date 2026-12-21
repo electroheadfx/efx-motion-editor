@@ -113,6 +113,7 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
     ] as const) {
       for (const helper of [
         'float mlbField(sampler2D fieldTex, vec2 uv)',
+        'float mlbFieldY(sampler2D fieldTex, vec2 uv)',
         'vec4 mlbProduct(sampler2D channelTex, sampler2D coverTex, vec2 uv)',
       ]) {
         expect(src.includes(helper), `${name} lacks ${helper}`).toBe(true)
@@ -138,24 +139,24 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
   })
 
   it('the kernel: 17 triangle-weighted taps, a pure normalised average', () => {
-    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 17; i++){')).toBe(2)
-    expect(countOccurrences(SHADERS, 'float q = float(i) * 0.125 - 1.0;')).toBe(2)
-    expect(countOccurrences(SHADERS, 'float w = 1.0 - abs(q);')).toBe(2)
+    expect(countOccurrences(SHADERS, 'for (int i = 0; i < 17; i++){')).toBe(3)
+    expect(countOccurrences(SHADERS, 'float q = float(i) * 0.125 - 1.0;')).toBe(3)
+    expect(countOccurrences(SHADERS, 'float w = 1.0 - abs(q);')).toBe(3)
     // The 4-space indent keeps this off the emboss pass's `gsum += w * `.
-    expect(countOccurrences(SHADERS, '\n    sum += w * ')).toBe(2)
-    expect(countOccurrences(SHADERS, 'wsum += w;')).toBe(2)
-    expect(countOccurrences(SHADERS, 'float wsum = 0.0;')).toBe(2)
+    expect(countOccurrences(SHADERS, '\n    sum += w * ')).toBe(3)
+    expect(countOccurrences(SHADERS, 'wsum += w;')).toBe(3)
+    expect(countOccurrences(SHADERS, 'float wsum = 0.0;')).toBe(3)
     // The border law: out-of-sheet taps DROP and the divisor is the
     // weights actually used (Σw_used) — the film's mass is conserved.
-    expect(countOccurrences(SHADERS, 'return wsum > 1e-6 ? sum / wsum : v;')).toBe(2)
-    expect(countOccurrences(SHADERS, 'vec2 tap = uv + step1 * q;')).toBe(2)
-    expect(countOccurrences(SHADERS, 'vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);')).toBe(2)
+    expect(countOccurrences(SHADERS, 'return wsum > 1e-6 ? sum / wsum : v;')).toBe(3)
+    expect(countOccurrences(SHADERS, 'vec2 tap = uv + step1 * q;')).toBe(3)
+    expect(countOccurrences(SHADERS, 'vec2 dir = dot(dv, dv) > 1e-8 ? normalize(dv) : vec2(0.0);')).toBe(3)
     expect(countOccurrences(SHADERS, 'uniform float uMlbOn;')).toBe(1)
     expect(countOccurrences(SHADERS, 'uniform float uMlbReach;')).toBe(1)
     expect(countOccurrences(SHADERS, 'uniform vec2 uMlbSheet;')).toBe(1)
     expect(countOccurrences(SHADERS, 'uniform sampler2D uMlbDir;')).toBe(1)
     // Neutral by branch: both gathers return their raw sample.
-    expect(countOccurrences(SHADERS, 'if (uMlbOn <= 0.0)')).toBe(2)
+    expect(countOccurrences(SHADERS, 'if (uMlbOn <= 0.0)')).toBe(3)
     // The retired forms may never return in either kernel [EXPECT==0]:
     // the mean pair, the mask-confined min pair, the rim mask, and the
     // centre-anchored delta form of the round-3 composition.
@@ -168,8 +169,9 @@ describe('the motion snippet: ONE kernel, two mirror consumers', () => {
   it('the mirror programs: pure blur, products normalised by the blurred cover', () => {
     for (const token of [
       'float coverB = mlbField(uCoverR, uv);',
+      'float replaceB = mlbFieldY(uCoverR, uv);',
       'float inv = coverB > 1e-4 ? 1.0 / coverB : 0.0;',
-      'o0 = vec4(coverB, 0.0, 0.0, 0.0);',
+      'o0 = vec4(coverB, replaceB, 0.0, 0.0);',
       'o1 = vec4(mlbProduct(uReliefR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);',
       'o2 = vec4(mlbProduct(uLawR, uCoverR, uv).x * inv, 0.0, 0.0, 0.0);',
     ]) {
@@ -253,7 +255,7 @@ describe('the engine: gate, reach, lifecycle and the shared mirror', () => {
       ensure.includes('this.motionInk = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);'),
     ).toBe(true)
     expect(
-      ensure.includes('this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);'),
+      ensure.includes('this.motionFilm = g.target(this.dw, this.dh, [HALF_FLOAT_RG, HALF_FLOAT_R, HALF_FLOAT_R], gl.LINEAR);'),
     ).toBe(true)
     const begin = sliceBetween(ENGINE, 'private beginMotionMirror()', 'private refreshMotionMirror()')
     for (const token of [

@@ -708,7 +708,7 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     // not the dab's pigment amount — the deposit is the gather's lerp weight.
     // Spike 004: the sixth argument is the reference's CONTACT pressure, not
     // the pointer's (the authored `pr` still owns the footprint and radius).
-    expectContains(brush, 'if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap);')
+    expectContains(brush, 'if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap, replace);')
     expectNotContains(brush, 'Math.pow(')
   })
 
@@ -1610,7 +1610,7 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     // even when a rest catch-up already caught the curve up (a moved stroke).
     expectContains(ENGINE_SOURCE, 'if (s.started && !s.ending && !s.moved && !caughtUp) {')
     expectContains(ENGINE_SOURCE, 'if (s.started && s.ending && (!caughtUp || (bristleStroke && s.moved))) {')
-    expectContains(ENGINE_SOURCE, 'this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap);')
+    expectContains(ENGINE_SOURCE, 'this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap, replace);')
     // The end report: one smooth along profile reads as a knife cut, so the
     // hairs LIFT OFF at staggered points inside the cap band (mirroring the
     // landing ramp). The per-hair mask must never restore paint past the

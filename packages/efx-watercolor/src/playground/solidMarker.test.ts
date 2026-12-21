@@ -767,7 +767,7 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
 
 describe('the layer path carries the law in a THIRD attachment (261206-gjh)', () => {
   it('grows layerFilm to THREE attachments', () => {
-    expectContains(ENGINE, 'this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_R, HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);')
+    expectContains(ENGINE, 'this.layerFilm = g.target(this.dw, this.dh, [HALF_FLOAT_RG, HALF_FLOAT_R, HALF_FLOAT_R], gl.NEAREST);')
   })
 
   it('strokeLayerClearFS resets the law channel with o2 = vec4(0.0)', () => {

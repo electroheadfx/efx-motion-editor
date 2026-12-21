@@ -666,8 +666,9 @@ describe('signed emboss (quick 261123-hr5)', () => {
 // primitives suppress the relief under the dab through the same gather /
 // brush coverage (blend ZERO / ONE_MINUS_SRC_COLOR, amount = λ). λ 0 skips
 // the erode draw entirely — the additive deposit stays byte-identical. The
-// open layer receives the erode on layerRelief; merge pass 3 and the live
-// reliefAt both carry the (1 − uLayerReplace·aEff) formula.
+// open layer receives the erode on layerRelief; quick 261221-fte makes the
+// weight per texel — the layer film's Y lane carries λ·cover, and the merge
+// relief pass and the live reliefAt both read (1 − layerReplaceW).
 describe('progressive Replace (quick 261220-owk)', () => {
   it('gates the pre-deposit erode pair inside the positive half before the deposit calls', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
@@ -732,18 +733,15 @@ describe('progressive Replace (quick 261220-owk)', () => {
     expect(signed).not.toContain('reliefReplace')
   })
 
-  it('binds the Replace amount at merge pass 3 and in the live drawDisplay layer block', () => {
-    const pass3 = sliceBetween(ENGINE_SOURCE, '// Pass 3:', '// Pass 4')
-    const bind = 'gl.uniform1f(r.u.uLayerReplace!, this.params.reliefReplace);'
-    expect(pass3).toContain(bind)
-    expect(pass3.indexOf(bind)).toBeGreaterThan(pass3.indexOf('this.edgeBlurUniforms(r);'))
-    const liveBind = 'gl.uniform1f(p.u.uLayerReplace!, this.params.reliefReplace);'
-    expect(ENGINE_SOURCE).toContain(liveBind)
-    expect(ENGINE_SOURCE.indexOf(liveBind)).toBeGreaterThan(
-      ENGINE_SOURCE.indexOf('this.edgeBlurUniforms(p);'),
-    )
-    expect((ENGINE_SOURCE.match(/this\.params\.reliefReplace/g) ?? []).length).toBe(2)
+  it('carries the per-texel replace weight through the layer film Y lane', () => {
+    expect(ENGINE_SOURCE).not.toContain('uLayerReplace')
+    expect(ENGINE_SOURCE).not.toContain('this.params.reliefReplace')
     expect((ENGINE_SOURCE.match(/P\.reliefReplace/g) ?? []).length).toBe(1)
+    expect((ENGINE_SOURCE.match(/\[HALF_FLOAT_RG, HALF_FLOAT_R, HALF_FLOAT_R\]/g) ?? []).length).toBe(2)
+    const layerInk = sliceBetween(ENGINE_SOURCE, 'private bristleLayerInk(', 'private touch(')
+    expect(layerInk).toContain('gl.uniform1f(c.u.uReplaceW!, replace);')
+    expect(ENGINE_SOURCE).toContain('this.bristleEndCap, replace);')
+    expect(shaderSource('strokeLayerReliefFS')).toContain('texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv))')
   })
 })
 
