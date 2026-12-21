@@ -43,6 +43,7 @@ import { describe, expect, it } from 'vitest'
 // failure instead of a module-load error for the whole suite.
 import * as bridgeModule from './brushBridge'
 import * as bristleModule from './bristles'
+import * as rootModule from './index'
 import { BRUSH_PRESETS, buildBrush, type Brush } from './brushes'
 import { WatercolorEngine } from './Engine'
 
@@ -69,6 +70,10 @@ const BRISTLES = bristleModule as unknown as {
   SOLID_PRESSURE_SIZE?: number
   SOLID_PRESSURE_SIZE_MAX?: number
   SURFACE_BRISTLE_RESPONSE_IDS?: ReadonlySet<string>
+  SOLID_RESPONSE_IDS?: ReadonlySet<string>
+}
+
+const ROOT = rootModule as unknown as {
   SOLID_RESPONSE_IDS?: ReadonlySet<string>
 }
 
@@ -345,6 +350,15 @@ describe('the Pressure size gate covers the eight Medium surface responses', () 
       BRISTLES_SOURCE.includes('export const SOLID_RESPONSE_IDS: ReadonlySet<string> = new Set(['),
       'the SOLID_RESPONSE_IDS declaration is untouched',
     ).toBe(true)
+  })
+
+  it('SOLID_RESPONSE_IDS is re-exported at the package root (quick 261221-lqu top-bar UI gate)', () => {
+    expect(
+      INDEX_SOURCE.includes('SOLID_RESPONSE_IDS,'),
+      'index.ts re-exports SOLID_RESPONSE_IDS from ./bristles',
+    ).toBe(true)
+    expect(ROOT.SOLID_RESPONSE_IDS, 'SOLID_RESPONSE_IDS resolves through the package root').toBeInstanceOf(Set)
+    expect([...(ROOT.SOLID_RESPONSE_IDS ?? [])].sort()).toEqual(['bristle-solid', 'bristle-solid-paint'])
   })
 
   it('solidPressureRadius gates on SURFACE_BRISTLE_RESPONSE_IDS, never on SOLID_RESPONSE_IDS', () => {
