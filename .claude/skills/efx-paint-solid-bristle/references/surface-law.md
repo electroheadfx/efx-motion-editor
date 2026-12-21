@@ -9,10 +9,20 @@ clear/reset/resize) isolates the law PER PIXEL: the display computes the
 shipped shade and the study shade and blends by the marker, so a non-surface
 stroke beside a surface-response stroke keeps its shipped relief. The study
 term: the engine thickness mapped at `SOLID_FILM_SCALE`, the thickness-gated
-paper tooth from `paper.g` (`toothVisibility(thickness)` — full on thin paint,
-buried at `TOOTH_BURIAL_THICKNESS` 0.008; no deposit gate, no body-grain floor
+paper tooth from `paper.g` (`toothVisibility(thickness)` — normalized film
+gate since quick 261221-vac: `toothGate(clamp(thickness / filmRef /
+TOOTH_BURIAL_FRACTION, 0, 1))` with `filmRef` from `MEDIUM_FILM_REFERENCE`
+(`uToothFilmRef`) and `TOOTH_BURIAL_FRACTION` 0.5; raw
+`TOOTH_BURIAL_THICKNESS` 0.008 fallback; no deposit gate, no body-grain floor
 since 261220-gs6), the hybrid preset amplitudes (relief, shade lift, cavity,
-gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth.
+gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth. The
+gather is paper-free (261221-vac law 1): `SOLID_HEIGHT = '  float height =
+0.5;'`, no `uPaper` / `uSolidToothLo` / `uSolidToothHi` in
+`SOLID_GATHER_UNIFORMS` / `bindGather`. The resulting `solidSurf` is relative
+(law 3): `amp * h * uSolidReliefUnits * (1.0 + uSolidPaperDepth *
+toothVisibility(thickness) * (tooth − 0.5))` — the paper tooth modulates
+around the paint's own relief and can never out-shout it
+(`SOLID_PAPER_RELIEF_WEIGHT` is the fallback lever if dominance fails).
 
 **Emboss is a PER-STROKE amplitude (quick 261220-ibm).** The RG16F marker is
 the ONE amplitude store: R = the union law weight, G = the gain-weighted
@@ -27,22 +37,17 @@ at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps the Emboss row it was
 painted with, and no response applies Emboss twice. A flat / intensity-0 /
 zero-thickness texel stays exactly shipped.
 
-**The progressive Replace law (quick 261220-owk, per-dab drive quick
-261221-fte).** The Medium-only `Replace` row lives in the Render tab's Brush &
-tip section (canonical `reliefReplace` 0..100, default 100 on the eight Medium
-preset bags; hidden in the Watercolor context and for the Water/Lift tools; the
-top bar carries no Replace row). `toEngineParams` maps the canonical amount to
-the engine ceiling (canonical/100 clamped 0..1) and every dab's erode level is
-`replace = P.reliefReplace * s.replaceDrive` — the per-dab lightness drive: on
-a pen sample `s.replaceDrive = 1 − clamp(q.p, 0, 1)` (inverted: light touch
-replaces, full pressure stacks); on a pressureless pointer the dedicated
-~0.15 s `replaceSpeed` EMA (`REPLACE_SPEED_SMOOTHING = 1 / 0.15`, factor
-`1 − exp(−sdt·SMOOTHING)` in (0, 1), starting at 0 so the landing dab is
-additive) feeds `speedDrive(speed) = clamp((speed − 1.0) / (4.0 − 1.0), 0, 1)`
-(start anchors LO 1.0 / HI 4.0 doc-heights/s: slow additive, fast replaces).
-The drive never reads `simPressure`, `sizePr` or `s.speed`; `HeldDab` snapshots
-`replaceDrive`. The unified law is `c' = c·(1 − λ·a) + a·reliefAmount`: the
-existing erode primitives (`bristleReliefErode` / `reliefErode`, blend ZERO /
+**The manual Replace law (quick 261220-owk ceiling law; per-dab drive 261221-fte
+retired by 261221-vac).** The Medium-only `Replace` row lives in the Render
+tab's Brush & tip section (canonical `reliefReplace` 0..100, default **0** on
+the eight Medium preset bags; hidden in the Watercolor context and for the
+Water/Lift tools; the top bar carries no Replace row). `toEngineParams` maps
+the canonical amount to the engine ceiling (canonical/100 clamped 0..1) and
+every dab's erode level is `const replace = P.reliefReplace` — manual only;
+the per-dab lightness drive (`replaceDrive`, `replaceSpeed`, `speedDrive`,
+`REPLACE_SPEED_*`) is removed, so stacking is additive at the default 0. The
+unified law is `c' = c·(1 − λ·a) + a·reliefAmount`: the existing erode
+primitives (`bristleReliefErode` / `reliefErode`, blend ZERO /
 ONE_MINUS_SRC_COLOR, amount = replace) draw BEFORE the deposit inside `if
 (reliefAmount > 0)`; replace = 0 skips the erode draw entirely (byte-identical
 additive deposit). Layer path per texel: `layerFilm` / `motionFilm` attachment
@@ -58,8 +63,9 @@ the slbCover kernel on `.y`); both `strokeLayerReliefFS` arms and the live
 committed = re-render. The scalar `uLayerReplace` uniform and its Engine binds
 are retired; undo rides the dab's own touch; the 16-texture-unit display
 sampler budget (11/15/12/16) is unchanged; no new shader, target or sampler;
-probe scene `relief-replace-pair` (pair rows + pen ramp + speed sweep); default
-0 identity holds on every committed baseline.
+probe scene `relief-replace-pair` (pair rows + layer pair ordering + switch
+digest; no pen ramp, no speed sweep); default 0 identity holds on every
+committed baseline.
 
 **The hue tint is the study's whole-colour law (2026-12-18 UAT).** A shaded
 texel's transmittance is `tSrgb * sh` — the study's own `pig * sh` — with the
