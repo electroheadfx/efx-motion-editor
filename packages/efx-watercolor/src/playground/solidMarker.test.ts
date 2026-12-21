@@ -310,7 +310,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
     // the marker- and amplitude-weighted paper tint / paper shade, uFlat-gated;
     // the tooth is the SAME mapped paper.g the gather and the buried relief use
-    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
+    // and it follows the same normalized film toothVisibility gate (261221-om0 UAT)
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
@@ -432,8 +433,13 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       expectContains(
         variant,
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
       )
+      // 261221-om0 UAT row 2: the paper-height tint is gated by the film tooth
+      // visibility — the non-layer arm expands the sheet relief read.
+      if (variant === surfaceFS()) {
+        expectContains(variant, '0.035 * solidTooth(uv) * toothVisibility(texture(uRelief, uv).x))')
+      }
       // The ungated form must not survive anywhere in the generated text.
       expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
     }

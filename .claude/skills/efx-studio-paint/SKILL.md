@@ -91,8 +91,10 @@ Consequences, and they are not negotiable:
   `max(0, uDepth * mask * t.r)` — the tooth is NEVER a deposit term.
   Limits: the app `paperPass` cannot read thickness (Studio live display is
   the contract; watercolor skipped); one scalar `uToothFilmRef` follows the
-  current/last brush; the surface study `paperTint` `solidTooth(uv)` 3.5 %
-  term stays ungated.
+  current/last brush. The surface study `paperTint` paper-height tint
+  (`0.035 · solidTooth(uv)`) follows the same `toothVisibility` gate
+  (261221-om0 UAT row 2 — thick paint reads pure paint, the 0.976 support
+  base stays).
 
 ## Paint skill family — load the focused skill(s) for the surface you touch
 

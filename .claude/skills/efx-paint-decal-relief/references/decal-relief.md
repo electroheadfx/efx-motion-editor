@@ -119,8 +119,10 @@ Documented limits (261221-om0): the app `paperPass` (`app/src/lib/paperPass.ts`)
 cannot read the thickness field — Studio live display is the contract, the
 watercolor sheet is skipped by `shouldApplyPaperPass`; one scalar
 `uToothFilmRef` follows the current/last brush (mixed-response sheets use the
-last `setBrush` reference); the surface study `paperTint` `solidTooth(uv)` term
-(3.5 % paper tint at the paint's foot) stays ungated.
+last `setBrush` reference). The surface study `paperTint` paper-height tint
+(`0.035 * solidTooth(uv) * toothVisibility(reliefAt(uv))`) follows the same
+normalized film gate (261221-om0 UAT row 2 — thick paint reads pure paint, the
+0.976 support base stays; thin paint keeps the grain).
 
 Normal detail (`decalNormalFS`): `out = vec4(nrm.rg*2 − 1, 0, clamp(A * opacity * depth))`
 over-blended SRC_ALPHA/ONE_MINUS_SRC_ALPHA into RG16F `decalNormal`

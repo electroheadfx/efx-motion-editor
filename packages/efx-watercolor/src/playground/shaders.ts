@@ -3757,7 +3757,10 @@ float solidSurf(float thickness, float tooth, float amp){
   // amplitude 0 or uFlat 1. WR-02: the delta MUST be uFlat-gated — at uFlat 1
   // the study block never runs (shade stays neutral, occ 0), leaving a nonzero
   // solidW·amplitude·(0.035·paper.g − 0.024) drift on a flat read without it.
-  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
+  // 261221-om0 UAT row 2: the paper-height tint follows the SAME normalized
+  // film gate as the emboss and paperColourVis — thick paint reads pure paint
+  // (the 0.976 support base stays); thin paint keeps the grain.
+  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(${reliefAt('uv')})) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint

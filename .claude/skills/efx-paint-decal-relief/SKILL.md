@@ -190,8 +190,10 @@ the footprint rim).
   `shouldApplyPaperPass` (unchanged, no code change).
 - One scalar `uToothFilmRef` follows the current/last brush: a sheet mixing
   responses uses the last `setBrush` response's reference for every texel.
-- The surface study `paperTint` `solidTooth(uv)` term (3.5 % paper tint at
-  the paint's foot) stays ungated — residual, revisit only on artist UAT.
+- The surface study `paperTint` paper-height tint (`0.035 * solidTooth(uv)`)
+  is gated by the same `toothVisibility` as the emboss and `paperColourVis`
+  (261221-om0 UAT row 2: thick paint reads pure paint; the 0.976 support
+  base stays; thin paint keeps the grain).
 
 **Probe evidence (quick 261221-om0).** Scene `tooth-burial` (default brush
 `bristle-solid`, sheet 1024; `--brush <id>` per response; `--gate
