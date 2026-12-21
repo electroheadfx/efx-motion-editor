@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-21 - Completed quick task 261221-fte: Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs
+Last activity: 2026-12-21 - Completed quick task 261221-fte (UAT APPROVED): Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs
 
 
 ## Performance Metrics
@@ -877,7 +877,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261220-gs6 | Paper grain vs paint thickness — thickness-gated paper tooth (PROJ-15/D-06): pure deposits, display toothVisibility, Solid Body grain floor removed; Studio Pickup label → Blend; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 30a234f0b | [261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr](./quick/261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr/) |
 | 261220-ibm | Per-stroke Emboss on the Medium surface responses — RG16F surface marker (R law weight, G gain-weighted numerator), per-texel solidAmp, uSolidGain deleted; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 138927a6b | [261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss](./quick/261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss/) |
 | 261220-owk | Progressive per-stroke Replace relief law on the Medium responses (reliefReplace 0..100, pre-deposit erode gate, layer merge + live reliefAt); UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | e7aaa735e | [261220-owk-milestone-v2-2-1-quick-progressive-per-s](./quick/261220-owk-milestone-v2-2-1-quick-progressive-per-s/) |
-| 261221-fte | Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs | 2026-12-21 | 73f279d99 | [261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr](./quick/261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr/) |
+| 261221-fte | Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs; UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | 73f279d99 | [261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr](./quick/261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr/) |
 
 ## Roadmap Evolution
 

@@ -71,8 +71,8 @@
   / mean > start), the speed sweep 0.5 / 1 / 3 / 5 doc-heights/s (0.5 and 1
   byte-identical to their zero-ceiling twins, 3 and 5 erode, 5 more than 3),
   live/committed screen digests recorded as evidence only; neutral-identity
-  run + `compare.mjs neutral-identity` PASS. Pending live UAT rows (user-side,
-  11): pen light → live; pen hard → live; pen ramp light → hard → light →
+  run + `compare.mjs neutral-identity` PASS. Live UAT rows (artist-approved
+  2026-12-21): pen light → live; pen hard → live; pen ramp light → hard → light →
   live; mouse fast over a bump → live; mouse slow additive → live; mouse slow
   → fast ramp → live; Opacity < 100 + Edge blur > 0 open layer live =
   committed → live + committed + re-render; Cmd+drag → live; old recorded

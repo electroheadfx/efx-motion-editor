@@ -88,8 +88,9 @@ and the live display's `reliefAt` (scalar `layerReplaceW`) read
 dab's own touch; no new shader, target or sampler — the 16-texture-unit
 display budget (11/15/12/16) is unchanged; probe scene `relief-replace-pair`
 (pair rows + pen-pressure ramp + pointer-speed sweep). UAT APPROVED (artist)
-2026-12-20 for the ceiling law; the 261221-fte drive rows await live UAT
-(see the quick SUMMARY).
+2026-12-20 for the ceiling law; UAT APPROVED (artist) 2026-12-21 for the
+261221-fte per-dab lightness drive, Render-tab Replace row, per-texel layer
+weight and probe rows.
 
 **Shading law (one source, `displaySource`).** One document texel of central
 difference, fixed `RELIEF_BUMP = 1.0` (never zoom-scaled):
@@ -195,7 +196,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   5 doc-heights/s (0.5 and 1 byte-identical to their zero-ceiling twins, 3
   and 5 erode, 5 more than 3), the live/committed screen digests recorded as
   evidence only) plus neutral-identity run + `compare.mjs neutral-identity`
-  PASS. Pending live UAT rows (user-side, 11): pen light → live; pen hard →
+  PASS. Live UAT rows (artist-approved 2026-12-21): pen light → live; pen hard →
   live; pen ramp light → hard → light → live; mouse fast over a bump → live;
   mouse slow additive → live; mouse slow → fast ramp → live; Opacity < 100 +
   Edge blur > 0 open layer live = committed → live + committed + re-render;

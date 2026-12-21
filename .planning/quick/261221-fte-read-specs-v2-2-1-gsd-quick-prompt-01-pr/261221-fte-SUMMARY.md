@@ -374,3 +374,12 @@ None - no external service configuration required.
 - Task commits are ancestors of HEAD: `66d124b9a`, `b91c7e72e`, `73f279d99`
 - All 32 source/probe/doc files listed under key-files exist in the working tree
 - Measured: `commits: 3` from ledger `35446e69a92893d433094a4c28639e56f8de66c0` to `73f279d99c231241f11b0949b07eb1013b2c5911`
+
+---
+
+## UAT approval (2026-12-21)
+
+**Artist UAT: APPROVED (2026-12-21)** — live Studio verification approved the
+pending rows above: light-touch progressive Replace (inverted pen pressure /
+mouse speed drive), the Render-tab Replace row, the per-texel layer weight and
+the probe rows.
