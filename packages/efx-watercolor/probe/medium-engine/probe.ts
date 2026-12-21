@@ -1973,11 +1973,11 @@ const LINE_OVER_PRESSURE = 0.15
 const LINE_OVER_MUTATION_ID = 0x7ee4ff
 
 /** The artist's straight drag: constant y, constant pressure, no tilt. */
-function straightLine(y: number): readonly AquarellePoint[] {
+function straightLine(y: number, p = 0.75): readonly AquarellePoint[] {
   return [
-    { x: LINE_X0, y, p: 0.75, tx: 0, ty: 0, tw: 0 },
-    { x: (LINE_X0 + LINE_X1) / 2, y, p: 0.75, tx: 0, ty: 0, tw: 0 },
-    { x: LINE_X1, y, p: 0.75, tx: 0, ty: 0, tw: 0 },
+    { x: LINE_X0, y, p, tx: 0, ty: 0, tw: 0 },
+    { x: (LINE_X0 + LINE_X1) / 2, y, p, tx: 0, ty: 0, tw: 0 },
+    { x: LINE_X1, y, p, tx: 0, ty: 0, tw: 0 },
   ]
 }
 
@@ -9847,6 +9847,7 @@ function solidLandingParams(strokeSize: number, embossOverride?: number): Record
   const canonical = {
     ...acrylic.params,
     ...(preset?.defaults ?? {}),
+    reliefReplace: 0,
     size: preset?.defaults?.sizePx ?? strokeSize,
     emboss: resolvedEmboss,
   }
@@ -10014,7 +10015,7 @@ function reliefReplacePairEntry(
   else params['reliefReplace'] = replace
   return {
     ...base,
-    points: straightLine(y),
+    points: straightLine(y, 0),
     params,
     mutationId: LINE_MUTATION_ID + mutationOffset,
   }

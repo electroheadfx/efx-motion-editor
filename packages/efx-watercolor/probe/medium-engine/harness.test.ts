@@ -3895,6 +3895,9 @@ describe('the Solid Bristle Q2 instruments (261206-dui)', () => {
     )
     expectContains(PROBE, 'size: preset?.defaults?.sizePx ?? strokeSize,')
     expectContains(PROBE, 'emboss: resolvedEmboss,')
+    // quick 261221-fte: the surface bags now carry reliefReplace 100, so every
+    // non-pair solid probe scene pins canonical 0 to stay byte-identical.
+    expectContains(PROBE, 'reliefReplace: 0,')
     expectContains(PROBE, 'return toEngineParams(canonical as unknown as Record<string, number>)')
     expectContains(PROBE, '? solidLandingParams(strokeSize, embossOverride)')
     expectContains(
@@ -4120,6 +4123,10 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(PROBE, 'const RELIEF_REPLACE_PAIR_ROWS')
     expectContains(PROBE, 'function reliefReplacePairEntry(')
     expectContains(PROBE, 'function reliefReplacePairBox(')
+    // quick 261221-fte: the pair rows ride zero-pressure pen samples (inverted
+    // drive 1 → λ = the canonical ceiling).
+    expectContains(PROBE, 'function straightLine(y: number, p = 0.75): readonly AquarellePoint[] {')
+    expectContains(PROBE, 'points: straightLine(y, 0),')
     expectContains(PROBE, 'let reliefReplacePairCapture')
     expectContains(RUN, "scenarioRaw !== 'relief-replace-pair'")
     expectContains(PROBE, "raw !== 'relief-replace-pair'")

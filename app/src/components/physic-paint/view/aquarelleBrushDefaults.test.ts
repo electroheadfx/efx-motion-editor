@@ -10,7 +10,7 @@
 //      from 60 px, opacity 98 (stored edgeFade 2), grain 30, load
 //      100, pickup 15, edge blur 0, edge falloff 50, dry 30,
 //      feather noise 0, feather falloff 50, fibers 4 / 35 / 5 / 10,
-//      emboss 1, reliefReplace 0 — plus the procedural texture (null,
+//      emboss 1, reliefReplace 100 — plus the procedural texture (null,
 //      clears); never lift, never feather, never an unnamed key.
 //   2. Every one of the eight response bags lands its exact sixteen
 //      values and its texture binding (`bristle-acrylic`, Impasto
@@ -125,7 +125,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 5,
     fiberValue: 10,
     emboss: 1,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: null,
   },
   'bristle-acrylic': {
@@ -144,7 +144,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: null,
   },
   'bristle-impasto-soft': {
@@ -163,7 +163,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: 'wc/default-wootha-charcoal-017',
     tipMode: 'spray',
     tipStep: 40,
@@ -184,7 +184,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 2,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: 'wc/default-knife-paint-001',
     tipMode: 'brush',
   },
@@ -204,7 +204,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: 'wc/default-knife-paint-001',
   },
   'bristle-fiber-soft': {
@@ -223,7 +223,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 10,
     fiberValue: 20,
     emboss: 0,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: 'wc/default-brush-018',
   },
   // quick 261206-bz1: the MAGENTA_BRISTLES study panel mapped onto the
@@ -244,7 +244,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: 'wc/default-brush-011',
   },
   // quick 261214: Solid Bristle duplicated with the Knife-paint-001 tip.
@@ -264,7 +264,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     fiberCell: 0,
     fiberValue: 0,
     emboss: 1,
-    reliefReplace: 0,
+    reliefReplace: 100,
     textureId: 'wc/default-knife-paint-001',
   },
 };
@@ -364,7 +364,7 @@ describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
     expect(aquarelleParams.value.fiberCell).toBe(5);
     expect(aquarelleParams.value.fiberValue).toBe(10);
     expect(aquarelleParams.value.emboss).toBe(1);
-    expect(aquarelleParams.value.reliefReplace).toBe(0);
+    expect(aquarelleParams.value.reliefReplace).toBe(100);
     expect(aquarelleParams.value.feather, 'the bag names no feather').toBe(
       DEFAULT_AQUARELLE_PARAMS.feather,
     );

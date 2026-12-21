@@ -671,7 +671,7 @@ describe('signed emboss (quick 261123-hr5)', () => {
 describe('progressive Replace (quick 261220-owk)', () => {
   it('gates the pre-deposit erode pair inside the positive half before the deposit calls', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    expect(brush).toContain('const replace = P.reliefReplace;')
+    expect(brush).toContain('const replace = P.reliefReplace * s.replaceDrive;')
     expect(brush).toContain('if (replace > 0) {')
     expect(brush).toContain(
       'if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);',
@@ -685,6 +685,42 @@ describe('progressive Replace (quick 261220-owk)', () => {
     expect(positiveAt, 'positive deposit gate missing').toBeGreaterThanOrEqual(0)
     expect(replaceGateAt, 'Replace gate missing').toBeGreaterThan(positiveAt)
     expect(replaceGateAt, 'Replace gate must precede the deposit').toBeLessThan(depositAt)
+  })
+
+  it('derives the per-dab lightness drive — inverted pen pressure, dedicated mouse speed EMA', () => {
+    const constants = sliceBetween(
+      ENGINE_SOURCE,
+      'const REPLACE_SPEED_SMOOTHING',
+      '// WebGL2 enum values',
+    )
+    expect(constants).toContain('const REPLACE_SPEED_SMOOTHING = 1 / 0.15;')
+    expect(constants).toContain('const REPLACE_SPEED_LO = 1.0;')
+    expect(constants).toContain('const REPLACE_SPEED_HI = 4.0;')
+    expect(ENGINE_SOURCE).toContain('function speedDrive(speed: number): number {')
+    expect(ENGINE_SOURCE).toContain(
+      'return clamp((speed - REPLACE_SPEED_LO) / (REPLACE_SPEED_HI - REPLACE_SPEED_LO), 0, 1);',
+    )
+    const input = sliceBetween(ENGINE_SOURCE, 'private processInput(', 'private trace(')
+    expect(input).toContain('s.replaceSpeed = 0;')
+    expect(input).toContain('s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : 0;')
+    const speedEma =
+      's.speed += (len / sdt - s.speed) * (1 - Math.exp(-sdt * SPEED_SMOOTHING));'
+    const replaceEma =
+      's.replaceSpeed += (len / sdt - s.replaceSpeed) * (1 - Math.exp(-sdt * REPLACE_SPEED_SMOOTHING));'
+    expect(input).toContain(replaceEma)
+    expect(input).toContain(
+      's.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);',
+    )
+    expect(input.indexOf(replaceEma), 'replaceSpeed EMA follows the pressure speed EMA').toBeGreaterThan(
+      input.indexOf(speedEma),
+    )
+    expect(ENGINE_SOURCE).toContain('replaceSpeed: 0,')
+    expect(ENGINE_SOURCE).toContain('replaceDrive: s.replaceDrive,')
+    expect(ENGINE_SOURCE).toContain('s.replaceDrive = dab.replaceDrive;')
+    const engineDriveLine = ENGINE_SOURCE.match(/s\.replaceDrive = q\.p >= 0[^\n]*/)?.[0] ?? ''
+    expect(engineDriveLine).not.toContain('simPressure')
+    expect(engineDriveLine).not.toContain('sizePr')
+    expect((ENGINE_SOURCE.match(/REPLACE_SPEED_SMOOTHING/g) ?? []).length).toBe(2)
   })
 
   it('targets layerRelief when the layer is open and leaves the signed reliefErode body untouched', () => {
