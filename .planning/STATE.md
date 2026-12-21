@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-20T18:16:06.432Z"
+last_updated: "2026-12-21T12:08:21.658Z"
 last_activity: 2026-12-20
 last_activity_desc: "Studio UAT APPROVED (artist) 2026-12-20 (quick 261220-egc): stroke settings Tool filter gains Photo (only when placements exist) and All strokes (every stroke, never the photo object); dropdown display is scope-truthful (Paint / Eraser / All strokes; Photo routes no scope write); Photo filter shows only the photo row and natively disables Select all; visible labelled Select all button selects exactly the listed stroke rows, button-target Backspace/Delete deletes the selection. Previous: quick 261219-p9u UAT pending; phase 67 execution started"
-state_head: e7aaa735e8c6c9da0c4ef582c0ebeeb877fa3bee
+state_head: 73f279d99c231241f11b0949b07eb1013b2c5911
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-20 - Completed quick task 261220-owk (UAT APPROVED): Progressive per-stroke Replace relief law on the Medium responses (reliefReplace 0..100, pre-deposit erode gate, layer merge + live reliefAt)
+Last activity: 2026-12-21 - Completed quick task 261221-fte: Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs
 
 
 ## Performance Metrics
@@ -877,6 +877,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261220-gs6 | Paper grain vs paint thickness — thickness-gated paper tooth (PROJ-15/D-06): pure deposits, display toothVisibility, Solid Body grain floor removed; Studio Pickup label → Blend; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 30a234f0b | [261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr](./quick/261220-gs6-milestone-v2-2-1-after-phase-67-paper-gr/) |
 | 261220-ibm | Per-stroke Emboss on the Medium surface responses — RG16F surface marker (R law weight, G gain-weighted numerator), per-texel solidAmp, uSolidGain deleted; UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | 138927a6b | [261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss](./quick/261220-ibm-milestone-v2-2-1-quick-per-stroke-emboss/) |
 | 261220-owk | Progressive per-stroke Replace relief law on the Medium responses (reliefReplace 0..100, pre-deposit erode gate, layer merge + live reliefAt); UAT APPROVED (artist) 2026-12-20 | 2026-12-20 | e7aaa735e | [261220-owk-milestone-v2-2-1-quick-progressive-per-s](./quick/261220-owk-milestone-v2-2-1-quick-progressive-per-s/) |
+| 261221-fte | Light-touch progressive Replace — per-dab lightness drive (inverted pen pressure / mouse speed EMA), Render-tab Replace row, RG Y-lane per-texel layer weight, drive probe rows, skill docs | 2026-12-21 | 73f279d99 | [261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr](./quick/261221-fte-read-specs-v2-2-1-gsd-quick-prompt-01-pr/) |
 
 ## Roadmap Evolution
 
