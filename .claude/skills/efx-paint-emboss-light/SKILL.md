@@ -45,7 +45,7 @@ flat study shade. The signed emboss dig (`reliefDig`, Cmd+drag) is untouched;
 `uMarkerGain` / `uSolidLiveGain` are float uniforms, so the 16-texture-unit
 display sampler budget (11/15/12/16) is unchanged.
 
-**Pressure size serves the eight Medium surface responses (quick 261221-kwj).**
+**Pressure size serves the eight Medium surface responses (quick 261221-kwj; UAT approved 2026-12-21).**
 The Render tab's `Pressure size` px addition (`solidPressureRadius`, gate
 `SURFACE_BRISTLE_RESPONSE_IDS`) applies to the eight Medium surface responses
 and stacks on the preset `pressureSize` exponent taper — see

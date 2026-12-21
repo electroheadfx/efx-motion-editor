@@ -305,3 +305,15 @@ None - no external service configuration required.
 - Task commits are ancestors of HEAD: `7cad94c9c`, `a7f40ee31`, `f0b0b6011`
 - All 21 source/doc files listed under key-files exist in the working tree
 - Measured: `commits: 3` from ledger `e27154fdaf47594beea8fe4fadce1d0830777c06` to `f0b0b60119e861403257145e44ad1bb858eecc67`
+
+---
+
+## UAT approval (2026-12-21)
+
+**Artist UAT: APPROVED (2026-12-21)** — live Studio verification approved the
+8 pending rows above: the Pressure size px addition on the eight Medium
+surface responses (Gouache, Acrylic, Impasto soft/hard, Chalk, Fiber soft —
+stacking on the preset taper), Solid Bristle / Solid paint unchanged, the
+cursor ring match (preview = render), mouse / Pen 1B / Watercolor unchanged,
+no re-render when changing the row with strokes already painted, and exact
+per-stroke `solidPressureSize` replay on re-render / reopen.

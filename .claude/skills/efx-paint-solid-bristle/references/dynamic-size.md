@@ -37,8 +37,9 @@ gate (`resolveStrokeBrush`) use `isSurfaceBristleResponseId` /
 `isSolidResponseId` is retired. `SOLID_RESPONSE_IDS` (2 ids) is untouched and
 stays the Solid film family gate only (`solidFilm` / `solidDig` in
 Engine.ts) — it no longer gates Pressure size. `SOLID_PRESSURE_SIZE` 50 now
-applies to all 8 (the default-50 impact on every Medium pen stroke is pending
-live UAT); old recordings without the per-stroke key fall back to the
+applies to all 8 (UAT approved 2026-12-21: the default-50 impact on every
+Medium pen stroke was approved live); old recordings without the per-stroke
+key fall back to the
 document value (`??` law). `Engine.brushRadius` read unchanged:
 `solidPressureRadius(b.id, b.solidPressureSize ?? this.solidTuning.pressureSize,
 this.stroke?.sizePr ?? 0, workingHeight)`.

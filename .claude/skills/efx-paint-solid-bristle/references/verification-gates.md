@@ -11,7 +11,7 @@
   rows approved 2026-12-07/08: the study read, the bundled tips, the Medium
   panel rows repaint live (tuning is session-only, defaults remain the
   recoverable bag)
-- Dynamic size (UAT approved 2026-12-09; quick 261221-kwj, pending live UAT):
+- Dynamic size (UAT approved 2026-12-09; quick 261221-kwj, UAT approved 2026-12-21):
   the gate is the eight Medium surface responses (`SURFACE_BRISTLE_RESPONSE_IDS`
   — bristle-round/Gouache, bristle-acrylic, bristle-impasto-soft,
   bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid,
@@ -26,13 +26,13 @@
   src/playground/brushBridge.test.ts` + `pnpm --dir app exec vitest run
   src/components/physic-paint/view/aquarelleRecordState.solidPressureSizeRecord.test.ts
   src/components/physic-paint/engine/aquarelleFootprint.test.ts
-  src/components/physic-paint/view/aquarelleStrokeBand.test.ts`; 8 pending
-  live UAT rows (contract Acceptance table: Gouache pen Pressure size 0 vs
-  500; Acrylic / Impasto soft / Impasto hard / Chalk / Fiber soft same law;
-  Solid Bristle / Solid paint unchanged; cursor ring on Gouache; mouse no
-  addition; Pen 1B / Watercolor unchanged; change the row with strokes
-  painted → keep recorded footprint; re-render / reopen / replay) — see the
-  261221-kwj SUMMARY
+  src/components/physic-paint/view/aquarelleStrokeBand.test.ts`; all 8 live
+  UAT rows artist-approved 2026-12-21 (contract Acceptance table: Gouache pen
+  Pressure size 0 vs 500; Acrylic / Impasto soft / Impasto hard / Chalk /
+  Fiber soft same law; Solid Bristle / Solid paint unchanged; cursor ring on
+  Gouache; mouse no addition; Pen 1B / Watercolor unchanged; change the row
+  with strokes painted → keep recorded footprint; re-render / reopen /
+  replay) — see the 261221-kwj SUMMARY
 - Corner tip law (UAT approved 2026-12-11): `pnpm --dir packages/efx-watercolor
   exec vitest run src/playground/lookaheadStampBuffer.test.ts
   src/playground/studyTipForeshorten.test.ts`; probe: fan bar 0 beyond-band ink
