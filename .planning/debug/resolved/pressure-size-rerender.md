@@ -2,15 +2,15 @@
 status: resolved
 trigger: "Studio — changing the Render tab 'Pressure size' row re-renders the canvas. Repro: Studio → paint with a Medium (Solid Bristle) response so the canvas has committed strokes → open the Render tab (sidebar) → change 'Pressure size' (Brush & tip section, SolidTuning.pressureSize 0..500 px, default 50). The canvas re-renders on the change (visible re-draw/replay) — the artist reports it as a problem. Expected: changing Pressure size must not re-render the painted canvas; the value should apply without a canvas replay (the other tuning rows are display-bound uniforms). Suspected seams (verify): the row writes setDocumentSolidTuning (app/src/stores/efxPaintStore.ts:1153) → documentRevision bump + _notifyChange; the tuning bag is part of the aquarelle cache fingerprint (tuningCacheTerm, useRotoFramePersistenceCoordinator.ts:325, included in cacheRevision) — a tuning change may invalidate the cache → replay/re-render; live engine feed: engine.setSolidTuning(aquarelleSolidTuning.value) on the rAF tick (AquarelleCanvasLayer.tsx ~404-407, compare-then-write); the row emits onChange per slider move + onCommit at release (coalesceTuningGesture, PhysicsPaintStudio.tsx:3277; row in RightPanelLightTab.tsx ~115-130); pressureSize legitimately changes painted geometry (solidPressureRadius, bristles.ts:539 — footprint = base + pressureSize px at full pen pressure) — so decide the intended law: no re-render at all (future strokes only), re-render at release only, or per-stroke recording/parity (live = committed = re-render must stay exact). Find the root cause (what triggers the re-render and whether it fires per tick or at release) and fix it with the right semantics."
 created: 2026-12-21T13:17:40Z
-updated: 2026-12-21T13:40:21Z
+updated: 2026-12-21T14:01:46Z
 ---
 
 ## Current Focus
 
 <!-- OVERWRITE on each update - reflects NOW -->
 
-state: "RESOLVED — fix implemented and verified (TDD RED→GREEN; package 67 files | 1637 passed; app full suite 523 files | 11212 passed with 2 PRE-EXISTING unrelated failures confirmed on the pristine branch; tsc clean; package dist rebuilt). live_uat: PENDING — artist to verify with stylus pressure."
-next_action: "none — archived to .planning/debug/resolved/pressure-size-rerender.md. Live UAT: Studio → paint pressure strokes with a Medium (Solid Bristle) response → Render tab → change 'Pressure size' and release: canvas must NOT re-render, painted strokes keep their footprint, new strokes use the new value; reload/replay/duplicate/roto-script stay exact."
+state: "RESOLVED — fix implemented and verified (TDD RED→GREEN; package 67 files | 1637 passed; app full suite 523 files | 11212 passed with 2 PRE-EXISTING unrelated failures confirmed on the pristine branch; tsc clean; package dist rebuilt). live_uat: APPROVED 2026-12-21 — artist UAT passed."
+next_action: "none — RESOLVED and UAT-approved (2026-12-21). Archived to .planning/debug/resolved/pressure-size-rerender.md."
 
 ## Symptoms
 
@@ -55,7 +55,7 @@ started: Regressed recently — since quick 261213-tpo (2026-12-13, document-per
     targeted_suites:      { result: pass }   # codec 88, photo 30, snapshot controller 93, snapshot codec 34, PhysicsPaintStudio 526, roto 417 + schema/duplicate 92, aquarelle record/selection/overlay/handles 568
     typecheck:            { result: pass }   # app tsc --noEmit clean
     tdd:                  { result: pass }   # RED suites written and confirmed failing before implementation
-- live_uat: "PENDING — artist to verify with stylus pressure: Render-tab Pressure size change must not re-render the canvas, painted strokes keep footprint, new strokes use the new value; reload/replay/duplicate/roto-script stay exact."
+- live_uat: "APPROVED 2026-12-21 — artist UAT passed. Render-tab Pressure size change no longer re-renders the canvas: painted strokes keep footprint, new strokes use the new value; reload/replay/duplicate/roto-script stay exact."
 - files_changed:
     - "packages/efx-watercolor/src/playground/brushes.ts (SOLID_PRESSURE_SIZE_MAX, normalizeSolidPressureSize, isSolidResponseId, Brush.solidPressureSize)"
     - "packages/efx-watercolor/src/playground/brushBridge.ts (resolveStrokeBrush 7th param, buildBrushForStroke solidPressureSize)"
