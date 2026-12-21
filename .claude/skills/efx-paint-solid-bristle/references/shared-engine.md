@@ -9,8 +9,12 @@ fiber warp 50 (line/cells/value 0), emboss 1, edgeBlur 0, `textureId` =
 Solid paint (`bristle-solid-paint`, the ninth response) is the same physics +
 landing bag duplicated with the `Knife-paint-001` tip
 (`wc/default-knife-paint-001`); the Solid family id set `SOLID_RESPONSE_IDS`
-(bristles.ts) gates both the pressure-size law and the pressure-free film
-(quick 261214, artist UAT 2026-12-14). The preset stays PRESSURE-INVARIANT like the study (`pressureSize` 0; the ink concentration and film are pressure-free).
+(bristles.ts, 2 ids) gates the pressure-free film only — `solidFilm` /
+`solidDig` (quick 261214, artist UAT 2026-12-14) — and is NOT the Pressure
+size gate (quick 261221-kwj: `solidPressureRadius` gates on
+`SURFACE_BRISTLE_RESPONSE_IDS`, the eight Medium surface responses). The
+preset stays PRESSURE-INVARIANT like the study (`pressureSize` 0; the ink
+concentration and film are pressure-free).
 
 **THE SHARED ENGINE RULE (quicks 261209-fze + 261209-hck, artist UAT
 2026-12-09).** All EIGHT surface bristle responses — `BRISTLE_RESPONSE_IDS`
@@ -24,8 +28,9 @@ per-texel RG16F surface marker (R law weight / G gain-weighted numerator), the
 per-stroke Emboss surface display (the Emboss row is the stroke's own
 amplitude, read back from the marker and applied once per texel) and the three
 live rows (Tip blur / Sampling / Motion blur). Routing is the closed predicate
-`isSurfaceBristleResponse` (brushes.ts), derived as `BRISTLE_RESPONSE_IDS`
-minus `pen`; the Engine consults it at exactly EIGHT sites (motionLayerActive,
+`isSurfaceBristleResponse` (brushes.ts), reading `SURFACE_BRISTLE_RESPONSE_IDS`
+(bristles.ts — `BRISTLE_RESPONSE_IDS` adds `'pen'` on top of the 8-id set);
+the Engine consults it at exactly EIGHT sites (motionLayerActive,
 mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
 drawDisplay solidPick, drawDisplay uSolidLive + uSolidLiveGain, the trace
 look-ahead hold gate, the tip-offset dab schedule `tipOffsetDabAllowed`) and
@@ -35,9 +40,10 @@ gather law per brush; per-brush identity comes from BRUSH_PRESETS (physics,
 tip, feather/fiber row values, its own Emboss row as the default per-stroke
 surface amplitude — written into the RG16F marker's G lane at paint time, so a
 committed stroke keeps the amplitude it was painted with). `solidFilm`
-(`SOLID_RESPONSE_IDS.has(b.id)` — Solid Bristle + Solid paint) keeps the Solid
-family identity law (pressure-free film; the solid film deposits at the fixed
-`SOLID_EMBOSS_REFERENCE`, the per-stroke Emboss gain rides the surface
+(`SOLID_RESPONSE_IDS.has(b.id)` — Solid Bristle + Solid paint; the Solid film
+family gate — Pressure size gates on `SURFACE_BRISTLE_RESPONSE_IDS`) keeps the
+Solid family identity law (pressure-free film; the solid film deposits at the
+fixed `SOLID_EMBOSS_REFERENCE`, the per-stroke Emboss gain rides the surface
 marker's G lane), and the study
 arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed so only the three
 study crops sample the study branch.

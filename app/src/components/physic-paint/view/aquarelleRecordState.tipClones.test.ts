@@ -156,8 +156,11 @@ describe('aquarelleRecordState — per-stroke clone allocation (quick 261212-p1x
     setAquarelleSelectedTextureId(null);
     expect(allocateAquarelleStrokeClone(() => 0)).toBe(null);
     const keys = Object.keys(buildAquarelleStrokePayload()).sort();
+    // quick 261221-kwj: the default tip bristle-round is a Medium surface
+    // response, so the per-stroke Pressure size rides the payload; the clone
+    // feature itself still adds no key (no textureId / textureRotation here).
     expect(keys).toEqual(
-      ['brushId', 'color', 'params', 'timestamp', 'tool', 'toolOverrides'].sort(),
+      ['brushId', 'color', 'params', 'solidPressureSize', 'timestamp', 'tool', 'toolOverrides'].sort(),
     );
     // A texture selected WITHOUT clones stays the base — the feature adds no
     // textureRotation or textureId beyond what the base already carried.
