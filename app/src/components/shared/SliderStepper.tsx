@@ -10,6 +10,12 @@ import {
   NUMERIC_STEPPER_REPEAT_DELAY_MS,
   NUMERIC_STEPPER_REPEAT_INTERVAL_MS,
 } from './NumericStepper';
+import {
+  SLIDER_DUAL_BAND_COLORS,
+  sliderDualBandLayout,
+  sliderDualBandPointerValue,
+} from './sliderStepperBands';
+import type { SliderBand } from './sliderStepperBands';
 
 /**
  * SPECS/slider-stepper — the blended slider+stepper ("BLENDED — VALUE ON TOP").
@@ -25,6 +31,27 @@ import {
  * field has no upper bound the call site passes `sliderMax` for the TRACK only,
  * so dragging gets a range without tightening the commit law.
  */
+
+/**
+ * quick 261221-lqu: the optional second value band for the studioBar variant.
+ * The blue band is the primary value (Brush size px), the orange band the
+ * secondary value drawn from the primary end (Pressure size px); the switcher
+ * picks which value the drag, the ± steppers and the typed value edit.
+ */
+export interface SliderDualBandProps {
+  primaryValue: number;
+  primaryMin: number;
+  primaryMax: number;
+  secondaryValue: number;
+  secondaryMin: number;
+  secondaryMax: number;
+  active: SliderBand;
+  onActiveChange: (band: SliderBand) => void;
+  primaryLabel: string;
+  secondaryLabel: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+}
 
 export interface SliderStepperProps {
   label: string;
@@ -107,6 +134,14 @@ export interface SliderStepperProps {
    * ARIA) are unchanged.
    */
   studioBar?: boolean;
+  /**
+   * quick 261221-lqu: optional second value band for the studioBar variant —
+   * the blue band is the primary value, the orange band the secondary value
+   * drawn from the primary end; the switcher picks which value the drag, the
+   * ± steppers and the typed value edit. Absent = every existing slider
+   * renders and behaves byte-identical.
+   */
+  dualBand?: SliderDualBandProps;
   id?: string;
   class?: string;
 }
@@ -238,21 +273,18 @@ const TRACK_STYLE: CSSProperties = {
 };
 
 /**
- * quick 261130-i74: the Studio bar — one box with a percentage fill layer.
- * UAT 2026-11-30 (round 2): squared so it butts flush against the two cells
- * and the three pieces read as ONE control.
+ * quick 261130-i74: the Studio bar — one box with a fill layer, flanked by
+ * the two ± cells so the three pieces read as ONE control.
+ * quick 261221-lqu restyle: a dark rounded track (`borderRadius` 5px; the
+ * #222222 background comes from the studio stylesheet's 3-class rule), no
+ * hairline borders.
  */
 const BAR_STUDIO_STYLE: CSSProperties = {
   ...BAR_STYLE,
   position: 'relative',
   overflow: 'hidden',
   padding: 0,
-  borderRadius: 0,
-  // UAT 2026-11-30 (round 3): the same hairline the ± cells carry, top and
-  // bottom only — the inner verticals stay absent so the outline runs
-  // continuously across the three pieces.
-  borderTop: '1px solid #696d72',
-  borderBottom: '1px solid #696d72',
+  borderRadius: '5px',
 };
 
 /** The studio row closes the gaps — the cells touch the bar. */
@@ -261,14 +293,78 @@ const BAR_ROW_STUDIO_STYLE: CSSProperties = {
   gap: 0,
 };
 
-/** The fill sits behind the track (z-index 1). */
+/** The fill sits behind the track (z-index 1): a muted blue-gray inset pill. */
 const PROGRESS_STUDIO_STYLE: CSSProperties = {
   position: 'absolute',
-  left: 0,
-  top: 0,
-  height: '100%',
-  background: '#7B8387',
+  left: '2px',
+  top: '2px',
+  bottom: '2px',
+  borderRadius: '3px',
+  background: '#526571',
   zIndex: 0,
+};
+
+/** quick 261221-lqu: the studio restyle track gutter — 2px inset each side plus the 12px thumb. */
+const STUDIO_TRACK_GUTTER_PX = 16;
+
+const studioThumbLeft = (fraction: number): string =>
+  `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${fraction} + 2px)`;
+
+const studioFillWidth = (fraction: number): string =>
+  `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${fraction} + 12px)`;
+
+const studioSecondaryLeft = (primaryFraction: number): string =>
+  `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${primaryFraction} + 14px)`;
+
+const studioSecondaryWidth = (widthFraction: number): string =>
+  `calc((100% - ${STUDIO_TRACK_GUTTER_PX}px) * ${widthFraction})`;
+
+/** The brighter rounded studio thumb at the fill end (single-band case). */
+const THUMB_STUDIO_STYLE: CSSProperties = {
+  position: 'absolute',
+  top: '2px',
+  bottom: '2px',
+  width: '12px',
+  borderRadius: '3px',
+  zIndex: 0,
+};
+
+/** The dual secondary band fill sits after the primary thumb. */
+const SECONDARY_FILL_STUDIO_STYLE: CSSProperties = {
+  position: 'absolute',
+  top: '2px',
+  bottom: '2px',
+  borderRadius: '3px',
+  zIndex: 0,
+};
+
+const STUDIO_THUMB_COLOR = '#3289cc';
+const STUDIO_PRIMARY_THUMB_COLOR = '#6f90ff';
+const STUDIO_SECONDARY_THUMB_COLOR = '#fbbf24';
+
+/** The Size / Pressure switcher riding the label row. */
+const BAND_SWITCHER_STYLE: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '2px',
+  marginLeft: 'auto',
+  flexShrink: 0,
+};
+
+const BAND_BUTTON_STYLE: CSSProperties = {
+  height: '17px',
+  padding: '0 6px',
+  borderRadius: '3px',
+  border: '1px solid #565d64',
+  background: '#34383b',
+  color: '#a8b1ba',
+  fontSize: '10px',
+  fontWeight: 600,
+  lineHeight: 1,
+  cursor: 'pointer',
+  // Project UI-copy rule: the Studio base `button` rule uppercases labels; the
+  // switcher reads mixed case.
+  textTransform: 'none',
 };
 
 /**
@@ -395,6 +491,7 @@ export function SliderStepper({
   mixed = false,
   allowOutOfRangeEntry = false,
   studioBar = false,
+  dualBand,
   below,
   id,
   class: className,
@@ -444,6 +541,19 @@ export function SliderStepper({
   const trackFloor = sliderMin ?? min ?? 0;
   const trackCeiling = sliderMax ?? max ?? Math.max(value, trackFloor + 1);
   const trackSpan = trackCeiling - trackFloor;
+
+  // quick 261221-lqu: the dual-band props engage only on the studioBar variant;
+  // absent (or non-studioBar) leaves every existing slider byte-identical.
+  const dual = studioBar ? dualBand : undefined;
+  const dualLayout = dual
+    ? sliderDualBandLayout({
+        primaryValue: dual.primaryValue,
+        primaryMax: dual.primaryMax,
+        secondaryValue: dual.secondaryValue,
+        secondaryMax: dual.secondaryMax,
+      })
+    : null;
+  const pointerSpan = dualLayout ? dualLayout.trackMax : trackSpan;
 
   const atPresetEnd = (direction: 1 | -1): boolean =>
     presets != null && presets.length > 0 && nextPresetFrom(presets, value, direction) === undefined;
@@ -539,6 +649,18 @@ export function SliderStepper({
     const rect = track.getBoundingClientRect();
     if (rect.width <= 0) return null;
     const rawFraction = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    if (dual && dualLayout) {
+      return sliderDualBandPointerValue({
+        fraction: rawFraction,
+        active: dual.active,
+        primaryValue: dual.primaryValue,
+        primaryMin: dual.primaryMin,
+        primaryMax: dual.primaryMax,
+        secondaryMin: dual.secondaryMin,
+        secondaryMax: dual.secondaryMax,
+        step,
+      });
+    }
     const raw = trackFloor + rawFraction * trackSpan;
     if (presets && presets.length > 0) {
       let best = presets[0];
@@ -569,7 +691,7 @@ export function SliderStepper({
   };
 
   const handleTrackPointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
-    if (disabled || trackSpan <= 0) return;
+    if (disabled || pointerSpan <= 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     dragging.current = true;
@@ -770,6 +892,45 @@ export function SliderStepper({
           }}
           {...(commitOnInput ? { onInput: handleLiveInput } : {})}
         />
+        {dual ? (
+          <div
+            class="slider-stepper-band-switcher"
+            role="group"
+            aria-label={`${dual.primaryLabel} / ${dual.secondaryLabel}`}
+            data-testid="slider-stepper-band-switcher"
+            style={BAND_SWITCHER_STYLE}
+          >
+            {(['primary', 'secondary'] as const).map((band) => {
+              const bandColor =
+                (band === 'primary' ? dual.primaryColor : dual.secondaryColor) ??
+                (band === 'primary' ? SLIDER_DUAL_BAND_COLORS.primary : SLIDER_DUAL_BAND_COLORS.secondary);
+              const active = dual.active === band;
+              return (
+                <button
+                  type="button"
+                  class={
+                    active
+                      ? 'slider-stepper-band-button slider-stepper-band-button-active'
+                      : 'slider-stepper-band-button'
+                  }
+                  aria-pressed={active ? 'true' : 'false'}
+                  disabled={disabled}
+                  data-testid={band === 'primary' ? 'slider-stepper-band-primary' : 'slider-stepper-band-secondary'}
+                  onClick={() => dual.onActiveChange(band)}
+                  style={{
+                    ...BAND_BUTTON_STYLE,
+                    ...(active
+                      ? { borderColor: bandColor, background: bandColor, color: band === 'primary' ? '#fff' : '#241a05' }
+                      : {}),
+                    ...(disabled ? { opacity: 0.45 } : {}),
+                  }}
+                >
+                  {band === 'primary' ? dual.primaryLabel : dual.secondaryLabel}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
       <div class="slider-stepper-bar-row" style={studioBar ? BAR_ROW_STUDIO_STYLE : BAR_ROW_STYLE}>
         {studioBar ? minusCell : null}
@@ -778,10 +939,69 @@ export function SliderStepper({
           style={studioBar ? BAR_STUDIO_STYLE : BAR_STYLE}
           data-testid="slider-stepper-bar"
         >
-          {studioBar ? (
+          {studioBar && dual && dualLayout ? (
+            <div
+              class="slider-stepper-progress slider-stepper-progress-studio slider-stepper-progress-primary"
+              data-testid="slider-stepper-progress-primary"
+              style={{
+                ...PROGRESS_STUDIO_STYLE,
+                background: dual.primaryColor ?? SLIDER_DUAL_BAND_COLORS.primary,
+                width: studioFillWidth(dualLayout.primaryFraction),
+              }}
+            />
+          ) : null}
+          {studioBar && dual && dualLayout && dualLayout.secondaryWidthFraction > 0 ? (
+            <div
+              class="slider-stepper-progress slider-stepper-progress-studio slider-stepper-progress-secondary"
+              data-testid="slider-stepper-progress-secondary"
+              style={{
+                ...SECONDARY_FILL_STUDIO_STYLE,
+                background: dual.secondaryColor ?? SLIDER_DUAL_BAND_COLORS.secondary,
+                left: studioSecondaryLeft(dualLayout.primaryFraction),
+                width: studioSecondaryWidth(dualLayout.secondaryWidthFraction),
+              }}
+            />
+          ) : null}
+          {studioBar && dual && dualLayout ? (
+            <div
+              class="slider-stepper-thumb-studio slider-stepper-thumb-primary"
+              data-testid="slider-stepper-thumb-primary"
+              style={{
+                ...THUMB_STUDIO_STYLE,
+                background: STUDIO_PRIMARY_THUMB_COLOR,
+                left: studioThumbLeft(dualLayout.primaryFraction),
+              }}
+            />
+          ) : null}
+          {studioBar && dual && dualLayout && dualLayout.secondaryWidthFraction > 0 ? (
+            <div
+              class="slider-stepper-thumb-studio slider-stepper-thumb-secondary"
+              data-testid="slider-stepper-thumb-secondary"
+              style={{
+                ...THUMB_STUDIO_STYLE,
+                background: STUDIO_SECONDARY_THUMB_COLOR,
+                left: studioThumbLeft(dualLayout.secondaryEndFraction),
+              }}
+            />
+          ) : null}
+          {studioBar && !dual ? (
             <div
               class="slider-stepper-progress slider-stepper-progress-studio"
-              style={{ ...PROGRESS_STUDIO_STYLE, width: `${shownFraction * 100}%` }}
+              style={{
+                ...PROGRESS_STUDIO_STYLE,
+                width: neutralMixed ? '0px' : studioFillWidth(shownFraction),
+              }}
+            />
+          ) : null}
+          {studioBar && !dual && !neutralMixed ? (
+            <div
+              class="slider-stepper-thumb-studio"
+              data-testid="slider-stepper-thumb-studio"
+              style={{
+                ...THUMB_STUDIO_STYLE,
+                background: STUDIO_THUMB_COLOR,
+                left: studioThumbLeft(shownFraction),
+              }}
             />
           ) : null}
           {studioBar ? null : minusCell}
