@@ -52,13 +52,14 @@ paper tooth is display-time and thickness-gated (normalized film law,
 
     toothGate(above)                      = 1 − smoothstep(0, 1, above)
     film                                  = thickness / MEDIUM_FILM_REFERENCE[responseId]     (1 = a full film)
-    toothVisibility(thickness, filmRef)   = toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
-                                            TOOTH_BURIAL_FRACTION = 0.5 — full tooth at film 0, exactly 0 at film ≥ 0.5
+    toothVisibility(thickness, filmRef)   = toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))²
+                                            TOOTH_BURIAL_FRACTION = 0.5 — full tooth at film 0, hard attenuation through 0.3–0.4 (0.12 / 0.01), exactly 0 at film ≥ 0.5 (squared gate, UAT-2 2026-12-21)
     filmRef omitted / 0 / non-finite / ≤0 → LEGACY raw gate toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
     reliefTooth(uv, thk)                  = thk * (1 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thk) * (paper.g − DECAL_RELIEF_PAPER_HEIGHT_MID))
 
-GLSL: the `if (uToothFilmRef > 0.0) return toothGate(clamp(thickness /
-uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));` branch sits BEFORE the
+GLSL: the `if (uToothFilmRef > 0.0){ float g = toothGate(clamp(thickness /
+uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0)); return g * g; }` branch
+sits BEFORE the
 legacy return; `uToothFilmRef` is a display uniform bound on every draw from
 `Engine.toothFilmRef` (`setBrush` → `filmReferenceFor(b.id)`; 0 = raw gate).
 Non-finite input fails closed (TS twin: `toothGate → 0`, `toothVisibility → 0`).

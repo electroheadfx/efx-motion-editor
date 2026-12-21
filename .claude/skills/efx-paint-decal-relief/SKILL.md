@@ -131,10 +131,11 @@ Medium surface responses).** Thickness reads on a 0..1+ film scale per
 response:
 
     film                               = thickness / MEDIUM_FILM_REFERENCE[responseId]   (1 = a full film)
-    toothVisibility(thickness, filmRef) = toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
+    toothVisibility(thickness, filmRef) = toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))²
 
-`TOOTH_BURIAL_FRACTION = 0.5`: full tooth at film 0 (bare paper), exactly zero
-at film ≥ 0.5 (half a full film buries the grain). `MEDIUM_FILM_REFERENCE` is
+`TOOTH_BURIAL_FRACTION = 0.5`: full tooth at film 0 (bare paper), hard
+attenuation through film 0.3–0.4 (0.12 / 0.01), exactly zero at film ≥ 0.5
+(half a full film buries the grain — the squared gate, UAT-2 2026-12-21). `MEDIUM_FILM_REFERENCE` is
 a frozen per-response constant table in `toothGate.ts` (not a UI row / no
 canonical param), calibrated from the probe scene `tooth-burial`'s measured
 `filmDistribution.reliefPeak` (round4 within the 5 % guard):

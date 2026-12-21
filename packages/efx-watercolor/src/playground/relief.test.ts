@@ -417,7 +417,10 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
     expect(snippet).toContain('float toothGate(float above){')
     expect(snippet).toContain('  return 1.0 - smoothstep(0.0, 1.0, above);')
     expect(snippet).toContain('float toothVisibility(float thickness){')
-    expect(snippet).toContain('  if (uToothFilmRef > 0.0) return toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));')
+    // 261221-om0 UAT-2 (2026-12-21): the squared normalized gate (sharper burial)
+    expect(snippet).toContain('  if (uToothFilmRef > 0.0){')
+    expect(snippet).toContain('    float g = toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));')
+    expect(snippet).toContain('    return g * g;')
     expect(snippet).toContain('  return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));')
   })
 

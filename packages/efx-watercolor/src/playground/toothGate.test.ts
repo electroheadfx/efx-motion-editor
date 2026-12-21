@@ -21,9 +21,10 @@
 //   3. 261221-om0: the normalized medium film law —
 //      film = thickness / MEDIUM_FILM_REFERENCE[responseId],
 //      toothVisibility(thickness, filmRef) =
-//      toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION)),
-//      full tooth at film 0, exactly 0 at film >= 0.5. An omitted /
-//      0 / non-finite / negative filmRef keeps the legacy raw gate.
+//      toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))²,
+//      full tooth at film 0, attenuating hard through film 0.3-0.4
+//      (UAT-2 sharpening, 2026-12-21), exactly 0 at film >= 0.5. An
+//      omitted / 0 / non-finite / negative filmRef keeps the legacy raw gate.
 // ============================================================
 
 import { describe, expect, it } from 'vitest'
@@ -127,11 +128,14 @@ describe('normalized medium film burial (261221-om0)', () => {
     expect(TOOTH_BURIAL_FRACTION).toBe(0.5)
   })
 
-  it('maps the normalized film through toothGate(clamp01(thickness / filmRef / 0.5))', () => {
+  it('maps the normalized film through toothGate(clamp01(thickness / filmRef / 0.5))²', () => {
     expect(toothVisibility(0, REF)).toBe(1)
-    expect(toothVisibility(REF * 0.25, REF)).toBe(0.5)
-    expect(toothVisibility(REF * 0.125, REF)).toBe(0.84375)
-    expect(toothVisibility(REF * 0.375, REF)).toBe(0.15625)
+    expect(toothVisibility(REF * 0.25, REF)).toBe(0.25)
+    expect(toothVisibility(REF * 0.125, REF)).toBe(0.7119140625)
+    expect(toothVisibility(REF * 0.375, REF)).toBe(0.0244140625)
+    // UAT-2 (2026-12-21): the squared gate attenuates hard through 0.3-0.4
+    expect(toothVisibility(REF * 0.3, REF)).toBeCloseTo(0.123904, 10)
+    expect(toothVisibility(REF * 0.4, REF)).toBeCloseTo(0.010816, 10)
     expect(toothVisibility(REF * 0.5, REF)).toBe(0)
     expect(toothVisibility(REF, REF)).toBe(0)
     expect(toothVisibility(REF * 2, REF)).toBe(0)

@@ -122,11 +122,16 @@ uniform float uToothFilmRef; // 261221-om0: full-film raw thickness, 0 = raw gat
 // tooth visibility: full tooth at 0, exactly zero at TOOTH_BURIAL_THICKNESS).
 // 261221-om0: normalized medium film — film = thickness / uToothFilmRef,
 // exactly zero at film >= TOOTH_BURIAL_FRACTION (the artist's 0.5 burial).
+// The squared gate sharpens the burial (UAT-2, 2026-12-21): the grain
+// attenuates hard through film 0.3-0.4 and is exact 0 at 0.5.
 float toothGate(float above){
   return 1.0 - smoothstep(0.0, 1.0, above);
 }
 float toothVisibility(float thickness){
-  if (uToothFilmRef > 0.0) return toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));
+  if (uToothFilmRef > 0.0){
+    float g = toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));
+    return g * g;
+  }
   return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));
 }`;
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN

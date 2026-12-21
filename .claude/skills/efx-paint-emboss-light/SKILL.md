@@ -30,9 +30,10 @@ The paper tooth is display-time and thickness-gated (`reliefTooth` /
 `toothVisibility`): since quick 261221-om0 the gate reads a normalized medium
 film — `film = thickness / MEDIUM_FILM_REFERENCE[responseId]` and
 `toothVisibility(thickness, filmRef) = toothGate(clamp01(thickness / filmRef /
-TOOTH_BURIAL_FRACTION))` with `TOOTH_BURIAL_FRACTION = 0.5`: full tooth at
-film 0 (bare paper), exactly 0 at film ≥ 0.5 (half a full film buries the
-grain). `uToothFilmRef` is bound on every display draw from `Engine.setBrush`
+TOOTH_BURIAL_FRACTION))²` (the squared gate, UAT-2 2026-12-21 — the grain
+attenuates hard through film 0.3–0.4: 0.12 / 0.01) with `TOOTH_BURIAL_FRACTION
+= 0.5`: full tooth at film 0 (bare paper), exactly 0 at film ≥ 0.5 (half a
+full film buries the grain). `uToothFilmRef` is bound on every display draw from `Engine.setBrush`
 → `filmReferenceFor(b.id)` (the 8-row calibrated table lives in `toothGate.ts`;
 a response without an entry — Pen 1B, watercolor, unknown — keeps the legacy
 raw gate `toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))`, 0.008).

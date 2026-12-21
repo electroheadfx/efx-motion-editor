@@ -14,12 +14,14 @@
 //   toothGate(above) = 1 − smoothstep(0, 1, above)
 //   film = thickness / MEDIUM_FILM_REFERENCE[responseId]   // 1 = a full film
 //   toothVisibility(thickness, filmRef) =
-//     toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
+//     toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))²
 //
 //  Full tooth at film 0 (bare paper), exactly 0 at film >= 0.5
-//  (TOOTH_BURIAL_FRACTION = 0.5). A response without a reference entry
-//  (Pen 1B, watercolor, unknown ids) keeps the legacy raw gate
-//  toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS)). Non-finite
+//  (TOOTH_BURIAL_FRACTION = 0.5). The squared gate is the artist's
+//  UAT-2 sharpening (2026-12-21): the grain attenuates hard through film
+//  0.3-0.4 (0.12 / 0.01) and is exact 0 at 0.5. A response without a
+//  reference entry (Pen 1B, watercolor, unknown ids) keeps the legacy raw
+//  gate toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS)). Non-finite
 //  input fails closed: toothGate -> 0 (no tooth), toothVisibility -> 0.
 //  No imports (no cycle with decalRelief.ts).
 // ============================================================
@@ -92,13 +94,16 @@ export function filmReferenceFor(responseId: string): number {
 /**
  * The thickness-gated paper-tooth visibility. With a positive finite filmRef
  * the normalized medium film law: toothGate(clamp01(thickness / filmRef /
- * TOOTH_BURIAL_FRACTION)) — full tooth at film 0, exactly 0 at film >= 0.5.
- * An omitted / 0 / non-finite / negative filmRef keeps the legacy raw gate
- * toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS)). Non-finite
- * thickness fails closed to 0.
+ * TOOTH_BURIAL_FRACTION))² — full tooth at film 0, attenuating hard through
+ * film 0.3-0.4, exactly 0 at film >= 0.5. An omitted / 0 / non-finite /
+ * negative filmRef keeps the legacy raw gate toothGate(clamp01(thickness /
+ * TOOTH_BURIAL_THICKNESS)). Non-finite thickness fails closed to 0.
  */
 export function toothVisibility(thickness: number, filmRef = 0): number {
   if (!Number.isFinite(thickness)) return 0
-  if (Number.isFinite(filmRef) && filmRef > 0) return toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
+  if (Number.isFinite(filmRef) && filmRef > 0) {
+    const gate = toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))
+    return gate * gate
+  }
   return toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
 }

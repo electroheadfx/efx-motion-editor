@@ -72,9 +72,10 @@ Consequences, and they are not negotiable:
   OWN thickness (the relief field `texture(uRelief, uv).x`), never the
   coverage channel: `film = thickness / MEDIUM_FILM_REFERENCE[responseId]`,
   `toothVisibility(thickness, filmRef) = toothGate(clamp01(thickness / filmRef
-  / TOOTH_BURIAL_FRACTION))`, `TOOTH_BURIAL_FRACTION = 0.5` — full tooth at
-  film 0 (bare paper), exactly 0 at film ≥ 0.5 (half a full film buries the
-  grain). `MEDIUM_FILM_REFERENCE` is a frozen per-response table in
+  / TOOTH_BURIAL_FRACTION))²` (the squared gate, UAT-2 2026-12-21 — the grain
+  attenuates hard through film 0.3–0.4: 0.12 / 0.01), `TOOTH_BURIAL_FRACTION =
+  0.5` — full tooth at film 0 (bare paper), exactly 0 at film ≥ 0.5 (half a
+  full film buries the grain). `MEDIUM_FILM_REFERENCE` is a frozen per-response table in
   `toothGate.ts` calibrated on the probe scene `tooth-burial`'s landing-bag
   `filmDistribution.reliefPeak` (the 8 Medium surface responses; `filmRef` 0
   — Pen 1B, watercolor, unknown — keeps the legacy raw gate
