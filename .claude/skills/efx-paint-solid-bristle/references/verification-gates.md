@@ -98,9 +98,7 @@
   stroke / undo-redo / re-render → re-render; UI (no top-bar Replace row,
   Render tab Replace 0..100 default 100 Medium only, Watercolor unchanged) →
   live; Emboss 0 Replace inert → live.
-- Surface routing counts stay pinned (nine `isSurfaceBristleResponse` sites —
-  the ninth is the stroke-start `relief` → `reliefSnap` thickness snapshot in
-  `beginBristles` (261221-om0 UAT deposit-side tooth burial) — three
-  `isBristleResponse` sites; `pen` excluded)
+- Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
+  three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live
   UAT row naming the exact surface (live / committed / re-render).

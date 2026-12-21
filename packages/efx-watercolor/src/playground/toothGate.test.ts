@@ -1,5 +1,5 @@
 // ============================================================
-//  toothGate.test.ts — Phase 67 (PROJ-15, D-06) + 261220-gs6 + 261221-om0:
+//  toothGate.test.ts — Phase 67 (PROJ-15, D-06) + 261220-gs6:
 //  numeric mirror of the shared thickness-gated paper-tooth law.
 //
 //  Family: pure numeric-mirror tests on the existing setup — no
@@ -18,24 +18,10 @@
 //      paper), exactly 0 at and above the burial thickness. Calibrated
 //      against the measured solid film (median 0.006397 keeps ≈0.10,
 //      p90 0.007744 nearly buried, p99 0.008881 fully buried).
-//   3. 261221-om0: the normalized medium film law —
-//      film = thickness / MEDIUM_FILM_REFERENCE[responseId],
-//      toothVisibility(thickness, filmRef) =
-//      toothGate(clamp01(thickness / filmRef / TOOTH_BURIAL_FRACTION))²,
-//      full tooth at film 0, attenuating hard through film 0.3-0.4
-//      (UAT-2 sharpening, 2026-12-21), exactly 0 at film >= 0.5. An
-//      omitted / 0 / non-finite / negative filmRef keeps the legacy raw gate.
 // ============================================================
 
 import { describe, expect, it } from 'vitest'
-import {
-  MEDIUM_FILM_REFERENCE,
-  TOOTH_BURIAL_FRACTION,
-  TOOTH_BURIAL_THICKNESS,
-  filmReferenceFor,
-  toothGate,
-  toothVisibility,
-} from './toothGate'
+import { TOOTH_BURIAL_THICKNESS, toothGate, toothVisibility } from './toothGate'
 
 describe('toothGate (PROJ-15 / D-06)', () => {
   it('maps above 0 to full tooth, above 1 to none and the midpoints to the smoothstep complement', () => {
@@ -118,70 +104,5 @@ describe('toothVisibility (261220-gs6 — thickness-gated tooth)', () => {
     expect(median).toBeLessThan(0.11)
     expect(toothVisibility(0.007744)).toBeLessThan(0.01)
     expect(toothVisibility(0.008881)).toBe(0)
-  })
-})
-
-describe('normalized medium film burial (261221-om0)', () => {
-  const REF = 0.0095
-
-  it('pins the burial fraction at 0.5 — full tooth at film 0, zero at film >= 0.5', () => {
-    expect(TOOTH_BURIAL_FRACTION).toBe(0.5)
-  })
-
-  it('maps the normalized film through toothGate(clamp01(thickness / filmRef / 0.5))²', () => {
-    expect(toothVisibility(0, REF)).toBe(1)
-    expect(toothVisibility(REF * 0.25, REF)).toBe(0.25)
-    expect(toothVisibility(REF * 0.125, REF)).toBe(0.7119140625)
-    expect(toothVisibility(REF * 0.375, REF)).toBe(0.0244140625)
-    // UAT-2 (2026-12-21): the squared gate attenuates hard through 0.3-0.4
-    expect(toothVisibility(REF * 0.3, REF)).toBeCloseTo(0.123904, 10)
-    expect(toothVisibility(REF * 0.4, REF)).toBeCloseTo(0.010816, 10)
-    expect(toothVisibility(REF * 0.5, REF)).toBe(0)
-    expect(toothVisibility(REF, REF)).toBe(0)
-    expect(toothVisibility(REF * 2, REF)).toBe(0)
-    expect(toothVisibility(-1, REF)).toBe(1)
-  })
-
-  it('keeps the legacy raw gate when filmRef is omitted / 0 / NaN / negative', () => {
-    expect(toothVisibility(0.004)).toBe(0.5)
-    expect(toothVisibility(0.006)).toBe(0.15625)
-    expect(toothVisibility(0.008)).toBe(0)
-    expect(toothVisibility(0.004, NaN)).toBe(0.5)
-    expect(toothVisibility(0.008, -1)).toBe(0)
-    expect(toothVisibility(0.004, 0)).toBe(0.5)
-  })
-
-  it('fails closed to 0 on non-finite thickness under a film reference', () => {
-    expect(toothVisibility(Number.NaN, REF)).toBe(0)
-    expect(toothVisibility(Number.POSITIVE_INFINITY, REF)).toBe(0)
-  })
-
-  it('exposes exactly the eight Medium surface reference ids, each a finite positive number', () => {
-    expect(Object.keys(MEDIUM_FILM_REFERENCE).sort()).toEqual(
-      [
-        'bristle-acrylic',
-        'bristle-chalk',
-        'bristle-fiber-soft',
-        'bristle-impasto-hard',
-        'bristle-impasto-soft',
-        'bristle-round',
-        'bristle-solid',
-        'bristle-solid-paint',
-      ].sort(),
-    )
-    for (const value of Object.values(MEDIUM_FILM_REFERENCE)) {
-      expect(Number.isFinite(value)).toBe(true)
-      expect(value).toBeGreaterThan(0)
-    }
-  })
-
-  it('resolves a film reference per response id and falls back to 0 (legacy gate) elsewhere', () => {
-    for (const id of Object.keys(MEDIUM_FILM_REFERENCE)) {
-      expect(filmReferenceFor(id)).toBe(MEDIUM_FILM_REFERENCE[id])
-    }
-    expect(filmReferenceFor('round')).toBe(0)
-    expect(filmReferenceFor('wc/round-small')).toBe(0)
-    expect(filmReferenceFor('')).toBe(0)
-    expect(filmReferenceFor('bristle-unknown')).toBe(0)
   })
 })

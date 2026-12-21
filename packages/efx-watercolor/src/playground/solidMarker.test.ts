@@ -196,10 +196,8 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
       expectContains(source, 'const float EMBOSS_SHADE_MAX = 1.5;')
       expectContains(source, 'shade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
       expectContains(source, 'vec3 n = normalize(vec3((l - r) * uReliefBump + dn.x, (b - t) * uReliefBump + dn.y, 1.0));')
-      // The five shipped relief taps, unchanged — plus the 261221-om0
-      // paper-colour gate read (toothVisibility(texture(uRelief, uv).x)) and
-      // the UAT-3 granulation gate read (toothVisibility(granGate)).
-      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps + the paper-colour gate read + the granulation gate read').toBe(7)
+      // The five shipped relief taps, unchanged.
+      expect((source.match(/texture\(uRelief,/g) ?? []).length, 'the shipped five relief taps').toBe(5)
       // The shipped normalize calls: the central-difference normal, the
       // 67-UAT-2 gained shade normal (nShade) and the reconstructed light.
       const block = sliceBetween(source, 'float shade = 1.0;', 'if (uMode == 4){')
@@ -311,8 +309,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
     // the marker- and amplitude-weighted paper tint / paper shade, uFlat-gated;
     // the tooth is the SAME mapped paper.g the gather and the buried relief use
-    // and it follows the same normalized film toothVisibility gate (261221-om0 UAT)
-    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
@@ -434,13 +431,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       expectContains(
         variant,
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv) * toothVisibility(',
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
       )
-      // 261221-om0 UAT row 2: the paper-height tint is gated by the film tooth
-      // visibility — the non-layer arm expands the sheet relief read.
-      if (variant === surfaceFS()) {
-        expectContains(variant, '0.035 * solidTooth(uv) * toothVisibility(texture(uRelief, uv).x))')
-      }
       // The ungated form must not survive anywhere in the generated text.
       expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
     }
@@ -930,13 +922,9 @@ describe('the Solid Bristle calibration constants (261206-gjh)', () => {
 const SHIPPED_EXTENDED_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimClean);'
 /** The shipped neutral tooth line (never replaced). */
 const SHIPPED_NEUTRAL_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);'
-/** The ONE surface tooth line: paper.g mapped into the tooth band, buried by the
- * pre-stroke film (`uReliefSnap` + the shared normalized-film tooth gate),
- * rimClean kept (261221-om0 UAT — repeated strokes bury the paper grain). */
+/** The ONE surface tooth line: paper.g mapped into the tooth band, rimClean kept. */
 const SOLID_GATHER_HEIGHT =
-  '  float solidTooth = clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0);\n' +
-  '  float solidBuried = 1.0 - toothVisibility(texture(uReliefSnap, uv).x);\n' +
-  '  float height = mix(mix(solidTooth, 0.5, solidBuried), 0.5, rimClean);'
+  '  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);'
 
 const gatherFS = (): string => {
   const source = SHADERS_NS.BRISTLE_GATHER
@@ -988,12 +976,6 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
       // LOD-0 mask read may not leak into the other arms.
       expectNotContains(source, 'uTipAlphaLo')
       expectNotContains(source, 'textureLod(uTip')
-      // 261221-om0 UAT: the deposit-tooth burial is surface-only too — the
-      // snapshot sampler, the shared gate functions and the film-ref uniform
-      // may not leak into the other arms (they stay byte-identical).
-      expectNotContains(source, 'uReliefSnap')
-      expectNotContains(source, 'toothVisibility')
-      expectNotContains(source, 'uToothFilmRef')
     }
   })
 
@@ -1009,16 +991,6 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, 'uniform sampler2D uPaper;')
     expectContains(surface, 'uniform float uSolidToothLo;')
     expectContains(surface, 'uniform float uSolidToothHi;')
-    // 261221-om0 UAT: the deposit-side tooth gate is buried by the pre-stroke
-    // film — the snapshot sampler, the burial operand and the ONE shared
-    // thickness-gated law (TOOTH_GATE_GLSL, same as the display) ride the
-    // surface gather alone.
-    expectContains(surface, 'uniform sampler2D uReliefSnap;')
-    expectContains(surface, 'float solidBuried = 1.0 - toothVisibility(texture(uReliefSnap, uv).x);')
-    expectContains(surface, 'float height = mix(mix(solidTooth, 0.5, solidBuried), 0.5, rimClean);')
-    expectContains(surface, 'uniform float uToothFilmRef;')
-    expectContains(surface, 'float toothVisibility(float thickness){')
-    expect((surface.match(/uniform sampler2D uReliefSnap;/g) ?? []).length, 'one snapshot sampler').toBe(1)
     // The corrective sampler (261206-gjh), scoped by 2026-12-07 to the Solid
     // Bristle family's own crops (uTipStudyRibbon): the SHIPPED 261203
     // stroke-anchored frame (stroke axis, curvature, along-stretch), LOD 0
@@ -1181,29 +1153,6 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // One calibration-delivery rule: the gather arm is runtime, from bristles.ts.
     expectContains(ENGINE, '  SOLID_TOOTH_LO,')
     expectContains(ENGINE, '  SOLID_TOOTH_HI,')
-    // 261221-om0 UAT: the pre-stroke thickness snapshot on the free unit 13
-    // and the same per-response film reference the display's tooth gate reads.
-    expectContains(bind, 'gl.uniform1i(p.u.uReliefSnap!, g.bindTex(13, this.reliefSnap.tex[0]!));')
-    expectContains(bind, 'gl.uniform1f(p.u.uToothFilmRef!, this.toothFilmRef);')
-  })
-
-  it('snapshots the sheet thickness at the stroke start for the surface deposit burial (261221-om0 UAT)', () => {
-    // The transient snapshot target is a same-format HALF_FLOAT_R doc target
-    // (blit requires it), allocated beside `relief` and in docTargets for the
-    // wipe/disposal reach, never in the undo pool.
-    expectContains(ENGINE, 'this.reliefSnap = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')
-    expectContains(ENGINE, 'this.smearCanvas, this.relief, this.reliefSnap,')
-    const history = sliceBetween(ENGINE, 'private allocateHistory()', 'private docTargets()')
-    expectNotContains(history, 'reliefSnap')
-    const snap = sliceBetween(ENGINE, 'private snapshotLayers()', 'private drawSplat(')
-    expectNotContains(snap, 'reliefSnap')
-    // Taken once per stroke, before ANY dab, and Surface responses only — the
-    // other gather arms never read it (byte-identical).
-    const begin = sliceBetween(ENGINE, 'private beginBristles(', 'const a = new Float32Array')
-    expectContains(
-      begin,
-      'if (isSurfaceBristleResponse(this.brush)) {\n      g.blit(this.relief.views[0]!, 0, 0, this.reliefSnap.views[0]!, 0, 0, this.dw, this.dh);\n    }',
-    )
   })
 
   it('binds the study stamp threshold from the engine tuning bag (261207-hnq)', () => {
@@ -1246,9 +1195,7 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // instead of adding an eighth site; the tip-offset DAB SCHEDULE
     // (`tipOffsetDabAllowed`, rev 2) is the deliberate EIGHTH — the spaced
     // impressions are a surface law like the gather selection they feed.
-    // 261221-om0 UAT: the NINTH is the stroke-start thickness snapshot in
-    // beginBristles (the surface gather's deposit-side tooth burial).
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the nine surface gates [HEAD=0 EXPECT==9]').toBe(9)
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the eight surface gates [HEAD=0 EXPECT==8]').toBe(8)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced

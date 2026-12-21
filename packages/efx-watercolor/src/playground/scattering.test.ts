@@ -287,7 +287,7 @@ describe('the scattering transport and the white-channel retirement (MED-32 / ME
     // The mode structure, the paper multiply and every remaining uniform stay.
     expectContains(display, 'if (uMode == 4){')
     expectContains(display, 'if (uMode == 2){')
-    expectContains(display, 'vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(texture(uRelief, uv).x));')
+    expectContains(display, 'vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);')
     expectContains(display, 'vec3 litLinear = shade == 1.0 && crestGlint == 0.0 ? rgb : fromSRGB(lit);')
     expectContains(display, 'vec3 col = litLinear * paperCol;')
     expectContains(display, 'o = vec4(toSRGB(col), 1.0);')
@@ -446,8 +446,8 @@ describe('the composition of order and opacity (MED-36)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'seventeen target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair; 261221-om0 UAT adds the transient reliefSnap (deposit tooth burial)',
-    ).toBe(17)
+      'sixteen target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
     expectContains(alloc, 'this.relief = g.target(')
     // 64-21: the fixed 1 × 256 bristle set — three RGBA16F reservoir
     // attachments (ping-pong) and the static shape texture, NEAREST.
@@ -746,8 +746,8 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'seventeen allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261221-om0 UAT adds the transient reliefSnap (deposit tooth burial); the gather adds no other target of its own',
-    ).toBe(17)
+      'sixteen allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; the gather adds no target of its own',
+    ).toBe(16)
   })
 })
 
@@ -879,8 +879,8 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'seventeen allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261221-om0 UAT adds the transient reliefSnap (deposit tooth burial)',
-    ).toBe(17)
+      'sixteen allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
   })
 })
 
@@ -1068,8 +1068,8 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'seventeen allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261221-om0 UAT adds the transient reliefSnap (deposit tooth burial)',
-    ).toBe(17)
+      'sixteen allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
   })
 })
 
@@ -1238,8 +1238,8 @@ describe('64-24 — the wetness gate and the touch refresh (D-24)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'seventeen allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261221-om0 UAT adds the transient reliefSnap (deposit tooth burial)',
-    ).toBe(17)
+      'sixteen allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair',
+    ).toBe(16)
   })
 })
 

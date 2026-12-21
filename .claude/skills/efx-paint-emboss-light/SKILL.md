@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the thickness-gated paper tooth (TOOTH_GATE_GLSL: toothVisibility, normalized film — TOOTH_BURIAL_FRACTION 0.5, MEDIUM_FILM_REFERENCE per-response table, filmReferenceFor, uToothFilmRef, legacy TOOTH_BURIAL_THICKNESS 0.008 fallback; the colour channel gate paperColourVis; the surface gather's deposit-side burial SOLID_HEIGHT / solidBuried / uReliefSnap pre-stroke snapshot; probe scene tooth-burial with repeat rows), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, tooth gate, toothVisibility, TOOTH_BURIAL_THICKNESS, TOOTH_BURIAL_FRACTION, MEDIUM_FILM_REFERENCE, filmReferenceFor, uToothFilmRef, paperColourVis, normalized film, tooth-burial, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, or the Replace law. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, or the Replace law. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -26,35 +26,10 @@ resolves to `DEFAULT_LIGHT`.
 additively per dab by `reliefFS` (watercolor: the same tip mask, dry
 re-threshold and jitter as `stampFS`; pure thickness since 261220-gs6 — no
 paper-tooth term) or `bristleReliefFS` (bristle: the gather's own coverage).
-The paper tooth is thickness-gated (`reliefTooth` / `toothVisibility`): since
-quick 261221-om0 the gate reads a normalized medium
-film — `film = thickness / MEDIUM_FILM_REFERENCE[responseId]` and
-`toothVisibility(thickness, filmRef) = toothGate(clamp01(thickness / filmRef /
-TOOTH_BURIAL_FRACTION))²` (the squared gate, UAT-2 2026-12-21 — the grain
-attenuates hard through film 0.3–0.4: 0.12 / 0.01) with `TOOTH_BURIAL_FRACTION
-= 0.5`: full tooth at film 0 (bare paper), exactly 0 at film ≥ 0.5 (half a
-full film buries the grain). `uToothFilmRef` is bound on every display draw from `Engine.setBrush`
-→ `filmReferenceFor(b.id)` (the 8-row calibrated table lives in `toothGate.ts`;
-a response without an entry — Pen 1B, watercolor, unknown — keeps the legacy
-raw gate `toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))`, 0.008).
-**Deposit-side burial (261221-om0 UAT, 2026-12-21):** the surface gather's
-own paper-height threshold (`SOLID_HEIGHT` in `SOLID_GATHER_UNIFORMS`) is
-mixed to the neutral 0.5 by `solidBuried = 1 − toothVisibility(uReliefSnap)`,
-where `uReliefSnap` (gather unit 13) is the pre-stroke thickness snapshot
-blitted in `beginBristles` from `relief` into the transient `reliefSnap`
-target. Repeated strokes on the same spot therefore deposit with a
-paper-independent threshold and fill the valleys — the thickness field stops
-growing paper-shaped relief ("several strokes should bury the paper grain");
-the first stroke on bare paper is byte-identical (`toothVisibility(0) = 1`).
-The non-surface gathers and non-Medium brushes are unchanged.
-BOTH emboss arms read the one `toothVisibility`: `reliefTooth` wraps the four
-neutral taps and `solidSurf`'s tooth term; the colour channel follows the same
-gate via `paperColourVis(paper, base, toothVisibility(...))` (`tex = uTexture
-* vis`; `paperColour` delegates at 1.0). A thick film reads as pure paint, a
-thin feathered edge lifts the tooth automatically; the display granulation
-(`gran = 1 + uGranulation·(0.5 − paper.g)·2.2`) is gated by the same
-`toothVisibility` too (261221-om0 UAT-3 — thick paint reads pure pigment;
-watercolor relief 0 → vis 1 → unchanged). The engine-side `emboss` param
+The paper tooth is display-time and thickness-gated (`reliefTooth` /
+`toothVisibility`, `TOOTH_BURIAL_THICKNESS` 0.008): it wraps the four emboss
+taps in `displaySource`, full on thin paint and buried at solid film;
+pigment granulation shapes neither. The engine-side `emboss` param
 is SIGNED (negative erodes through the Lift law); the acrylic-context UI row
 offers 0..5 and watercolor never renders the row.
 
@@ -187,7 +162,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
 
 | Concern | File |
 | --- | --- |
-| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, `TOOTH_GATE_GLSL` / `reliefTooth` / `uToothFilmRef` / `paperColourVis`, the surface gather's deposit-side burial (`SOLID_GATHER_UNIFORMS` → `SOLID_HEIGHT`, `uReliefSnap`), mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector, `toothFilmRef` from `setBrush`, the transient `reliefSnap` target + `beginBristles` blit + `bindGather` unit 13 `uReliefSnap` / `uToothFilmRef`), `toothGate.ts` (`toothVisibility`, `filmReferenceFor`, `MEDIUM_FILM_REFERENCE`, `TOOTH_BURIAL_FRACTION`), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin), probe scene `tooth-burial` (repeat rows) |
+| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin) |
 | Progressive Replace (`reliefReplace` ceiling / per-dab drive / per-texel layer weight) | `params.ts` (canonical key → ceiling = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 100 on the eight Medium preset bags, 0 for pen/watercolor), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `REPLACE_SPEED_SMOOTHING` `1 / 0.15`, `REPLACE_SPEED_LO` 1.0 / `REPLACE_SPEED_HI` 4.0, `speedDrive`, the per-sample `s.replaceSpeed` EMA + `s.replaceDrive` (pen `1 − clamp(q.p, 0, 1)`), `HeldDab.replaceDrive`, `const replace = P.reliefReplace * s.replaceDrive`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, `bristleInk` → `bristleLayerInk(..., replace)` binding `uReplaceW`, `layerFilm`/`motionFilm` attachment 0 RG), `shaders.ts` (`bristleCoverLayerFS` `uniform float uReplaceW` + `o0 = vec4(target, uReplaceW * target, 0.0, a)`, `strokeLayerMotionFilmFS` `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `mlbFieldY`, `layerReplaceW` in `STROKE_LAYER_ALPHA`, `strokeLayerReliefFS` `(1.0 - layerReplaceW(uv))`, `reliefAt` `(1.0 - layerReplaceW)`), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`/`motionLayer.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`RightPanelLightTab.tsx` (the Medium-only Replace row in the Render tab's Brush & tip section; the top bar carries none), probe scene `relief-replace-pair` |
 | Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
 
@@ -240,15 +215,5 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   Cmd+drag → live; old recorded stroke / undo-redo / re-render → re-render;
   UI (no top-bar Replace row, Render tab Replace 0..100 default 100 Medium
   only, Watercolor unchanged) → live; Emboss 0 Replace inert → live.
-- Thickness-gated tooth (quick 261221-om0): `pnpm --dir packages/efx-watercolor
-  exec vitest run src/playground/toothGate.test.ts src/playground/relief.test.ts
-  src/playground/solidMarker.test.ts`
-  then the probe `node packages/efx-watercolor/probe/medium-engine/run.mjs
-  --gate tooth-burial --scenario tooth-burial` (calibrated ≤ 5 % against
-  `filmDistribution.reliefPeak`, buried interior 0 differing bytes on the
-  seed toggle / thin rim > 0, colour bands, legacy fallback rows, repeat rows
-  1/2/4/8 strokes — `paperSlope` / `paperModulation` stop scaling, `paperCorr`
-  falls from ~0.45 to ~0.13) +
-  neutral-identity run and `compare.mjs neutral-identity` PASS.
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

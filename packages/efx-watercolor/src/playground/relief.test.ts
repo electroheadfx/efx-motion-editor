@@ -58,8 +58,6 @@ import {
   displayLayerFS,
   displaySurfaceFS,
   displaySurfaceLayerFS,
-  paperSheetFS,
-  paperSwatchFS,
 } from './shaders'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -178,12 +176,8 @@ describe('thickness target allocation (MED-14)', () => {
     expect(entries[last - 3]).toBe('this.marker.read')
     expect(entries[last - 4]).toBe('this.lastTouch.write')
     expect(entries[last - 5]).toBe('this.lastTouch.read')
-    // 261221-om0 UAT: the pre-stroke thickness snapshot (deposit tooth burial)
-    // rides immediately after the thickness it snapshots; the thickness keeps
-    // its undo/history slot (the snapshot is transient, never in the pool).
-    expect(entries[last - 6]).toBe('this.reliefSnap')
-    expect(entries[last - 7]).toBe('this.relief')
-    expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(2)
+    expect(entries[last - 6]).toBe('this.relief')
+    expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(1)
     expect(entries.filter((entry) => entry.includes('lastTouch'))).toHaveLength(2)
     expect(entries.filter((entry) => entry.includes('marker'))).toHaveLength(2)
     // clear() and resetSheet() both wipe every non-paper document target.
@@ -388,13 +382,11 @@ describe('reliefFS (MED-14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
-  it('defines exactly one TOOTH_GATE_GLSL const interpolated in displaySource and the surface gather', () => {
+  it('defines exactly one TOOTH_GATE_GLSL const interpolated once via toothHelpers', () => {
     expect(SHADERS_SOURCE.match(/const TOOTH_GATE_GLSL = /g) ?? []).toHaveLength(1)
-    // 261220-gs6: the snippet lives in toothHelpers (displaySource) only.
-    // 261221-om0 UAT: it ALSO backs the surface gather's deposit-side tooth
-    // burial (SOLID_GATHER_UNIFORMS) — the same law, one source. The pure
-    // deposit fragment shaders still never carry it.
-    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(2)
+    // 261220-gs6: the snippet is interpolated ONLY once, through toothHelpers
+    // (displaySource); the deposits no longer carry it.
+    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(1)
     expect(SHADERS_SOURCE).toContain('const toothHelpers = `${TOOTH_GATE_GLSL}')
     const relief = shaderSource('reliefFS')
     const decal = shaderSource('decalReliefFS')
@@ -416,17 +408,9 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
     expect(snippet).toContain('const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};')
     expect(snippet).toContain('const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};')
     expect(snippet).toContain('const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};')
-    // 261221-om0: the normalized medium film burial fraction + the per-brush
-    // reference uniform, gated BEFORE the legacy raw return.
-    expect(snippet).toContain('const float TOOTH_BURIAL_FRACTION = ${glslFloat(TOOTH_BURIAL_FRACTION)};')
-    expect(snippet).toContain('uniform float uToothFilmRef;')
     expect(snippet).toContain('float toothGate(float above){')
     expect(snippet).toContain('  return 1.0 - smoothstep(0.0, 1.0, above);')
     expect(snippet).toContain('float toothVisibility(float thickness){')
-    // 261221-om0 UAT-2 (2026-12-21): the squared normalized gate (sharper burial)
-    expect(snippet).toContain('  if (uToothFilmRef > 0.0){')
-    expect(snippet).toContain('    float g = toothGate(clamp(thickness / uToothFilmRef / TOOTH_BURIAL_FRACTION, 0.0, 1.0));')
-    expect(snippet).toContain('    return g * g;')
     expect(snippet).toContain('  return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));')
   })
 
@@ -445,30 +429,6 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
         'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
       )
     }
-  })
-
-  it('gates the display paper colour channel with toothVisibility (261221-om0)', () => {
-    const expanded =
-      'vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(texture(uRelief, uv).x));'
-    for (const variant of [displayFS, displaySurfaceFS]) {
-      expect(variant).toContain(expanded)
-    }
-    for (const variant of [displayLayerFS, displaySurfaceLayerFS]) {
-      expect(variant).toContain(
-        'paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, toothVisibility(',
-      )
-      expect(variant).toContain('layerReplaceW')
-    }
-    // Swatch + sheet stay on the vis-1.0 delegate (byte-identical identity).
-    expect(paperSwatchFS).toContain('vec3 c = paperColour(paper, uPaperTint);')
-    expect(paperSheetFS).toContain('vec3 c = paperColour(paper, uPaperTint);')
-  })
-
-  it('binds the per-response film reference from setBrush into uToothFilmRef (261221-om0)', () => {
-    const setBrush = sliceBetween(ENGINE_SOURCE, 'setBrush(b: Brush) {', 'this.updateCursor();')
-    expect(setBrush).toContain('this.toothFilmRef = filmReferenceFor(b.id);')
-    const drawDisplay = sliceBetween(ENGINE_SOURCE, 'private drawDisplay(', 'gl.uniform3fv(p.u.uDesk, DESK);')
-    expect(drawDisplay).toContain('gl.uniform1f(p.u.uToothFilmRef, this.toothFilmRef);')
   })
 })
 
