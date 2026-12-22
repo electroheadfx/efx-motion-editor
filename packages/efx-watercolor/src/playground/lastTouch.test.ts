@@ -155,7 +155,7 @@ describe('the eight lifecycle sites (D-24)', () => {
   it('2/8 lists FLOAT_R as the fifth pool-0 format, before coverage', () => {
     const history = sliceBetween(ENGINE_SOURCE, 'private allocateHistory()', 'private docTargets()')
     expect(history).toContain(
-      'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R]',
+      'formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RGBA, HALF_FLOAT_R]',
     )
     // The pairing comment names the grow-together law.
     expect(history).toContain('Grow all three lists together')

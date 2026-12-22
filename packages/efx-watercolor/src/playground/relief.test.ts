@@ -205,7 +205,7 @@ describe('undo pool pairing (MED-18)', () => {
       'HALF_FLOAT_R',
       'HALF_FLOAT_R',
       'FLOAT_R',
-      'HALF_FLOAT_RG',
+      'HALF_FLOAT_RGBA',
       'HALF_FLOAT_R',
     ])
 
@@ -251,7 +251,7 @@ describe('undo pool pairing (MED-18)', () => {
     expect(formats[formats.length - 3]).toBe('FLOAT_R')
     expect(snapshot[snapshot.length - 3]).toBe('this.lastTouch.read.views[0]')
     expect(pool0[pool0.length - 3]).toBe('[this.lastTouch.read.views[0], this.lastTouch.write.views[0]]')
-    expect(formats[formats.length - 2]).toBe('HALF_FLOAT_RG')
+    expect(formats[formats.length - 2]).toBe('HALF_FLOAT_RGBA')
     expect(snapshot[snapshot.length - 2]).toBe('this.marker.read.views[0]')
     expect(pool0[pool0.length - 2]).toBe('[this.marker.read.views[0], this.marker.write.views[0]]')
     // The thickness stays a single framebuffer, not a ping-pong pair:
@@ -425,8 +425,10 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
       expect(variant.match(/reliefTooth\(/g) ?? []).toHaveLength(5)
     }
     for (const surface of [displaySurfaceFS, displaySurfaceLayerFS]) {
+      // 261222-fhh Law 1: the paper term is CENTER-FROZEN (solidSurfC) — the
+      // tooth visibility visC is computed once before the taps.
       expect(surface).toContain(
-        'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+        'float solidSurfC(float T, float tooth, float amp, float visC){\n  return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);\n}',
       )
     }
   })
@@ -735,7 +737,12 @@ describe('progressive Replace (quick 261220-owk)', () => {
 
   it('carries the per-texel replace weight through the layer film Y lane', () => {
     expect(ENGINE_SOURCE).not.toContain('uLayerReplace')
-    expect(ENGINE_SOURCE).not.toContain('this.params.reliefReplace')
+    // 261222-fhh: the ONE static read of reliefReplace is the burial gate
+    // (burialOn()); the per-dab replace level still comes from
+    // P.reliefReplace * s.replaceDrive.
+    expect((ENGINE_SOURCE.match(/this\.params\.reliefReplace/g) ?? []).length).toBe(1)
+    const burialGate = sliceBetween(ENGINE_SOURCE, 'private burialOn(): boolean', '}')
+    expect(burialGate).toContain('this.params.reliefReplace > 0')
     expect((ENGINE_SOURCE.match(/P\.reliefReplace/g) ?? []).length).toBe(1)
     expect((ENGINE_SOURCE.match(/\[HALF_FLOAT_RG, HALF_FLOAT_R, HALF_FLOAT_R\]/g) ?? []).length).toBe(2)
     const layerInk = sliceBetween(ENGINE_SOURCE, 'private bristleLayerInk(', 'private touch(')

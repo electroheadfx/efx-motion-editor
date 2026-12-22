@@ -259,12 +259,18 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // film -> the study's THIN film, amplitude-weighted, delivered as surface
     // uniforms (quick 261207-hnq): the defaults are the exported constants.
     'float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }',
-    'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
-    // the RG16F marker lanes (quick 261220-ibm): R = union law weight, G =
-    // gain-weighted numerator; solidAmp = G / max(R, 1e-5)
-    'vec2 solidK = texture(uMarker, uv).xy;',
+    // 261222-fhh Law 1: solidSurfC freezes the paper visibility at the CENTER
+    // texel (visC computed once before the 8 taps).
+    'float solidSurfC(float T, float tooth, float amp, float visC){',
+    'return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);',
+    'float visC = visRelief(',
+    // the RGBA16F marker lanes (quick 261220-ibm + 261222-fhh): R = union law
+    // weight, G = gain-weighted numerator, B = gain-weighted burial thickness
+    // numerator; solidAmp = G / max(R, 1e-5), solidBury = clamped Z / R.
+    'vec3 solidK = texture(uMarker, uv).xyz;',
+    'float solidBury = ',
+    'float gPaper = mix(1.0, visColorFn(',
     'float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ',
-    'float h = thickness * uSolidFilmScale;',
     // ±1/±2 px central differences, the wide diffuse mix and the study gains
     'float dx1 = (hL1 - hR1) * 0.5;',
     'float dx2 = (hL2 - hR2) * 0.25;',
@@ -309,8 +315,13 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
     // the marker- and amplitude-weighted paper tint / paper shade, uFlat-gated;
     // the tooth is the SAME mapped paper.g the gather and the buried relief use
-    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper))',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
+    // 261222-fhh Law 1: the granulation gate and the paper colour read the
+    // per-texel grain visibility gPaper (visColorFn at the texel's T and b).
+    'float gPaperGran = mix(1.0, visColorFn(tGran, bGran), wGran);',
+    'float gran       = 1.0 + (uGranulation * gPaperGran) * (0.5 - paper.g) * 2.2;',
+    'vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, gPaper);',
     // the sheet's document light drives the study shade (no second light)
     'cos(uLightElevation) * cos(uLightAzimuth),',
   ]
@@ -324,9 +335,11 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       // (region pick).
       expectContains(variant, 'if (uFlat < 0.5 && solidW > 0.0){')
       expectContains(variant, '(1.0 - uFlat)')
-      // Per-texel amplitude applied ONCE: the eight solidSurf taps + the
-      // center solidPaint + the gsum solidPaint = ten ', solidAmp)' sites.
-      expect((variant.match(/, solidAmp\)/g) ?? []).length, 'ten solidAmp call sites').toBe(10)
+      // Per-texel amplitude applied ONCE: the eight solidSurfC taps (…,
+      // solidAmp, visC) + the center solidPaint + the gsum solidPaint (…,
+      // solidAmp) = ten amplitude sites.
+      expect((variant.match(/, solidAmp, visC\)/g) ?? []).length, 'eight solidSurfC taps share visC').toBe(8)
+      expect((variant.match(/, solidAmp\)/g) ?? []).length, 'two solidPaint call sites').toBe(2)
     }
   })
 
@@ -374,10 +387,9 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       // constants above are their shipped defaults (DEFAULT_SOLID_TUNING).
       // Every consumer reads the uniform — the compile-time interpolation is
       // gone from the generated text.
-      expectContains(variant, 'float h = thickness * uSolidFilmScale;')
       expectContains(
         variant,
-        'return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));',
+        'return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);',
       )
       expectContains(variant, 'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);')
       expectContains(variant, 'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);')
@@ -431,7 +443,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       expectContains(
         variant,
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv))',
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper))',
       )
       // The ungated form must not survive anywhere in the generated text.
       expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
@@ -528,13 +540,14 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
     expect(uniformNames(surfaceFS())).toEqual(
       [...uniformNames(displayFS), 'uMarker', ...CALIBRATION_UNIFORMS].sort(),
     )
-    // The layer arm adds uSolidLive, uSolidLiveGain and the law sampler too —
+    // The layer arm adds uSolidLive, uSolidLiveGain, uSolidLiveBurial (261222-fhh
+    // Law 1: the open stroke's own T_bury) and the law sampler too —
     // minus the decal normal sampler (67-UAT-2: the surface+layer variant
     // omits uDecalNormal to stay inside the 16-texture-unit GPU budget).
     expect(uniformNames(surfaceLayerFS())).toEqual(
       [
         ...uniformNames(displayLayerFS).filter((name) => name !== 'uDecalNormal'),
-        'uMarker', 'uSolidLive', 'uSolidLiveGain', 'uLayerLaw', ...CALIBRATION_UNIFORMS,
+        'uMarker', 'uSolidLive', 'uSolidLiveGain', 'uSolidLiveBurial', 'uLayerLaw', ...CALIBRATION_UNIFORMS,
       ].sort(),
     )
     // The corrective imports only the values the generated text still
@@ -567,7 +580,7 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
 
   it('never declares the marker uniforms in the neutral display programs', () => {
     for (const source of [displayFS, displayLayerFS]) {
-      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uLayerLaw']) {
+      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uSolidLiveBurial', 'uLayerLaw']) {
         expectNotContains(source, name)
       }
     }
@@ -590,9 +603,9 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
     expect(members[8]).toBe("'marker'")
   })
 
-  it('allocates an RG16F HALF_FLOAT_RG NEAREST ping-pong pair', () => {
+  it('allocates an RGBA16F HALF_FLOAT_RGBA NEAREST ping-pong pair (261222-fhh)', () => {
     expect((ENGINE.match(/private marker!: DoubleTarget;/g) ?? []).length).toBe(1)
-    expectContains(ENGINE, 'this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);')
+    expectContains(ENGINE, 'this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA], gl.NEAREST);')
   })
 
   it('adds the marker as the SIXTH entry of the seven-entry pool-0 history list', () => {
@@ -600,7 +613,7 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
     // last-touch, marker, cover — seven formats.
     expectContains(
       ENGINE,
-      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R], documents: 2 }',
+      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RGBA, HALF_FLOAT_R], documents: 2 }',
     )
     // snapshotLayers() must mirror it positionally: last-touch FIFTH, marker
     // SIXTH, cover SEVENTH and last.
@@ -624,9 +637,9 @@ describe('the per-texel surface marker is a sheet-state layer (261206-gjh)', () 
 
   it('carries the marker bytes in captureWhole and restores both halves', () => {
     const capture = sliceBetween(ENGINE, 'private captureWhole(): WholeDoc {', 'private uploadWhole(')
-    expectContains(capture, 'marker: read(this.marker.read.views[0], 2),')
+    expectContains(capture, 'marker: read(this.marker.read.views[0], 4),')
     const upload = sliceBetween(ENGINE, 'private uploadWhole(whole: WholeDoc) {', 'invalidateCarry(this.touchCarry);')
-    expectContains(upload, 'for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RG, whole.layers.marker);')
+    expectContains(upload, 'for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RGBA, whole.layers.marker);')
   })
 
   it('RE-DERIVES markerContent from the uploaded bytes (never trusts the record flag)', () => {
@@ -716,9 +729,11 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
     expectContains(markerFS(), 'layout(location=0) out vec4 o0;')
     expectContains(markerFS(), 'Gathered g = gatherBristle(vUv);')
     expectContains(markerFS(), 'uniform float uMarkerGain;')
+    expectContains(markerFS(), 'uniform float uMarkerBurial;')
     expectContains(markerFS(), 'float a = clamp(g.coverage, 0.0, 1.0);')
     expectContains(markerFS(), 'if (a <= 1e-3) discard;')
-    expectContains(markerFS(), 'o0 = vec4(g.alpha, uMarkerGain * g.alpha, 0.0, g.alpha);')
+    // 261222-fhh: the B lane carries the burial-thickness numerator (burial * alpha).
+    expectContains(markerFS(), 'o0 = vec4(g.alpha, uMarkerGain * g.alpha, uMarkerBurial * g.alpha, g.alpha);')
     // Body (uCoverTarget), Opacity and the smear's snapshot never enter the
     // stamp body — checked after the gather call on comment-stripped GLSL so
     // the shared gather prefix and its prose cannot trip the pin.
@@ -824,12 +839,14 @@ describe('the layer path carries the law in a THIRD attachment (261206-gjh)', ()
     const code = stripComments(markerMergeFS())
     expectContains(markerMergeFS(), 'uniform sampler2D uMarkerS, uLayerLaw;')
     expectContains(markerMergeFS(), 'uniform float uMarkerGain;')
-    expectContains(markerMergeFS(), 'vec2 m = texture(uMarkerS, uv).xy;')
+    expectContains(markerMergeFS(), 'uniform float uMarkerBurial;')
+    expectContains(markerMergeFS(), 'vec3 m = texture(uMarkerS, uv).xyz;')
     expectContains(markerMergeFS(), 'float law = clamp(slbCover(uLayerLaw, uv), 0.0, 1.0);')
     expectContains(markerMergeFS(), 'float w = 1.0 - (1.0 - m.x) * (1.0 - law);')
+    // 261222-fhh: the B lane unions like the G lane (burial-thickness numerator).
     expectContains(
       markerMergeFS(),
-      'o0 = vec4(w, m.y * (1.0 - law) + uMarkerGain * law, 0.0, 0.0);',
+      'o0 = vec4(w, m.y * (1.0 - law) + uMarkerGain * law, m.z * (1.0 - law) + uMarkerBurial * law, 0.0);',
     )
     // Checked on comment-stripped GLSL (the shared blur block's prose names
     // lateralWeight; the code must not call it).
@@ -922,9 +939,19 @@ describe('the Solid Bristle calibration constants (261206-gjh)', () => {
 const SHIPPED_EXTENDED_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimClean);'
 /** The shipped neutral tooth line (never replaced). */
 const SHIPPED_NEUTRAL_HEIGHT = '  float height = mix(grainHeight(css, uAxis), 0.5, rimCalm);'
-/** The ONE surface tooth line: paper.g mapped into the tooth band, rimClean kept. */
-const SOLID_GATHER_HEIGHT =
-  '  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);'
+/** The ONE surface tooth line: paper.g mapped into the tooth band, rimClean kept, plus 261222-fhh Law 1 deposit burial. */
+const SOLID_GATHER_HEIGHT = `  float paperH = clamp((texture(uPaper, css / uSheet).g - uSolidToothLo)
+                     / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0);
+  float bury = 0.0;
+  if (uBurialOn > 0.5) {
+    float tPrev         = (uHasReliefRead > 0.5) ? texture(uReliefRead, uv).r : 0.0;
+    float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);
+    float edgeMask      = 1.0 - smoothstep(0.40, 0.78, lateral);
+    float interiorMask  = smoothstep(0.35, 0.75, body) * edgeMask;
+    float buryFromPress = smoothstep(0.65, 0.95, uPressure) * interiorMask;
+    bury = max(buryFromFilm, buryFromPress);
+  }
+  float height = mix(paperH, 0.5, max(rimClean, bury));`
 
 const gatherFS = (): string => {
   const source = SHADERS_NS.BRISTLE_GATHER
@@ -986,7 +1013,8 @@ describe('the gather tooth gate is a single-line permutation (261206-gjh)', () =
     expectContains(surface, SOLID_GATHER_HEIGHT)
     expectNotContains(surface, SHIPPED_EXTENDED_HEIGHT)
     // The rimClean mix is preserved, so the feather-edge gesture stays live.
-    expectContains(surface, 'rimClean);')
+    // 261222-fhh Law 1: the burial joins it inside ONE uBurialOn gate.
+    expectContains(surface, 'max(rimClean, bury));')
     // The surface-only declarations, exactly once each.
     expectContains(surface, 'uniform sampler2D uPaper;')
     expectContains(surface, 'uniform float uSolidToothLo;')
@@ -1195,7 +1223,9 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // instead of adding an eighth site; the tip-offset DAB SCHEDULE
     // (`tipOffsetDabAllowed`, rev 2) is the deliberate EIGHTH — the spaced
     // impressions are a surface law like the gather selection they feed.
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the eight surface gates [HEAD=0 EXPECT==8]').toBe(8)
+    // quick 261222-fhh: the burialOn() gate is the NINTH surface predicate
+    // site — surface response && Emboss > 0 && Replace > 0.
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the nine surface gates [HEAD=8 EXPECT==9]').toBe(9)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced
@@ -1208,5 +1238,119 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
       (ENGINE.match(/const solidFilm = SOLID_RESPONSE_IDS\.has\(b\.id\);/g) ?? []).length,
       'solidFilm is gated to the Solid family set',
     ).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 11. Law 1 (261222-fhh): paper-grain burial, RGBA16F marker lanes, grain gates
+// ---------------------------------------------------------------------------
+
+describe('Law 1 paper-grain burial (261222-fhh)', () => {
+  it('SOLID_HEIGHT gates the whole burial block behind uBurialOn', () => {
+    const surface = gatherSurfaceFS()
+    for (const token of [
+      'if (uBurialOn > 0.5) {',
+      'float tPrev         = (uHasReliefRead > 0.5) ? texture(uReliefRead, uv).r : 0.0;',
+      'float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);',
+      'float buryFromPress = smoothstep(0.65, 0.95, uPressure) * interiorMask;',
+      'bury = max(buryFromFilm, buryFromPress);',
+      'float height = mix(paperH, 0.5, max(rimClean, bury));',
+    ]) expectContains(surface, token)
+    // The burial block declares its four surface uniforms once.
+    for (const name of ['uReliefRead', 'uHasReliefRead', 'uBurialOn', 'uSolidBurialThick']) {
+      expect(
+        (surface.match(new RegExp(`uniform (?:sampler2D|float) ${name};`, 'g')) ?? []).length,
+        `${name} is declared once`,
+      ).toBe(1)
+    }
+    // The neutral and extended gathers never declare or run the burial block.
+    for (const source of [gatherFS(), gatherNeutralFS()]) {
+      expectNotContains(source, 'uBurialOn')
+      expectNotContains(source, 'uReliefRead')
+      expectNotContains(source, 'uSolidBurialThick')
+    }
+  })
+
+  it('surfaceWeight decodes the B lane into solidBury on both arms', () => {
+    expectContains(surfaceFS(), 'vec3 solidK = texture(uMarker, uv).xyz;')
+    expectContains(
+      surfaceFS(),
+      'float solidBury = (solidK.x > 1e-5) ? clamp(solidK.z / solidK.x, 0.004, 0.025) : 0.008;',
+    )
+    expectContains(
+      surfaceLayerFS(),
+      'float solidBury = clamp((solidK.z * (1.0 - solidL) + uSolidLiveBurial * solidL) / max(solidM, 1e-5), 0.004, 0.025);',
+    )
+    expectContains(surfaceLayerFS(), 'uniform float uSolidLiveBurial;')
+    expectNotContains(surfaceFS(), 'uSolidLiveBurial')
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(variant, 'float gPaper = mix(1.0, visColorFn(')
+    }
+  })
+
+  it('solidSurfC freezes visC once at the center texel', () => {
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(variant, 'float solidSurfC(float T, float tooth, float amp, float visC){')
+      expectContains(
+        variant,
+        'return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);',
+      )
+      expect((variant.match(/float visC = visRelief\(/g) ?? []).length, 'visC computed once').toBe(1)
+      expect((variant.match(/, solidAmp, visC\)/g) ?? []).length, 'eight taps share visC').toBe(8)
+      expectNotContains(variant, 'float solidSurf(')
+    }
+  })
+
+  it('paperColourVis scales the paper texture by vis and paperColour delegates 1.0', () => {
+    expectContains(SHADERS, 'vec3 paperColourVis(vec4 paper, vec3 base, float vis){')
+    expectContains(SHADERS, 'float t  = uTexture * vis;')
+    expectContains(SHADERS, 'vec3 paperColour(vec4 paper, vec3 base){')
+    expectContains(SHADERS, 'return paperColourVis(paper, base, 1.0);')
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(variant, 'vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, gPaper);')
+    }
+  })
+
+  it('the gran block reads gPaperGran on the surface arm under a centered study paper tint', () => {
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(variant, 'float gPaperGran = mix(1.0, visColorFn(tGran, bGran), wGran);')
+      expectContains(variant, 'float gran       = 1.0 + (uGranulation * gPaperGran) * (0.5 - paper.g) * 2.2;')
+      expectContains(variant, '0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)')
+    }
+  })
+
+  it('keeps the neutral display consumer call sites unchanged', () => {
+    // The neutral display includes the shared helper definitions
+    // (TOOTH_GATE_GLSL + PAPER_COLOUR) but never calls the surface helpers.
+    for (const source of [displayFS, displayLayerFS]) {
+      expectContains(source, 'float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2;')
+      expectContains(source, 'vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);')
+      for (const token of ['solidSurfC', 'solidBury', 'gPaperGran', 'visC = visRelief', 'paperColourVis(paper, uMode']) {
+        expectNotContains(source, token)
+      }
+    }
+    // The two neutral gran occurrences are the template fallback and the
+    // neutral consumer itself; the surface arm replaces the text.
+    expect(
+      (SHADERS.match(/float gran = 1\.0 \+ uGranulation \* \(0\.5 - paper\.g\) \* 2\.2;/g) ?? []).length,
+      'the neutral gran literal occurs exactly twice',
+    ).toBe(2)
+  })
+
+  it('wires the Engine burial binds from burialThickFor', () => {
+    expectContains(ENGINE, "import { burialThickFor } from './toothGate';")
+    // Three marker-program sites bind uMarkerBurial; the layer display arm
+    // binds uSolidLiveBurial.
+    expect((ENGINE.match(/uMarkerBurial!/g) ?? []).length, 'three marker burial binds (stamp, fallback, merge)').toBe(3)
+    expect((ENGINE.match(/uMarkerBurial!, burialThickFor\(this\.brush\.id\)\)/g) ?? []).length).toBe(3)
+    expectContains(ENGINE, 'if (layerLive) gl.uniform1f(p.u.uSolidLiveBurial!, burialThickFor(this.brush.id));')
+    const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    expectContains(bind, 'if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.relief.tex[0]!));')
+    expectContains(bind, 'gl.uniform1f(p.u.uHasReliefRead!, 1.0);')
+    expectContains(bind, 'gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);')
+    expectContains(bind, 'gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));')
+    expectContains(ENGINE, 'private burialOn(): boolean {')
+    const gate = sliceBetween(ENGINE, 'private burialOn(): boolean', '}')
+    expectContains(gate, 'isSurfaceBristleResponse(this.brush) && this.params.emboss > 0 && this.params.reliefReplace > 0')
   })
 })

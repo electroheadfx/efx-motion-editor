@@ -57,6 +57,8 @@ import { f32ToF16, fromHalf } from './half';
 import { invalidateCarry, newLastTouchCarry, recordStamp, takeCarry } from './lastTouchCarry';
 import { agesToStamps, stampsToAges } from './lastTouchClock';
 import { engineScaleToSize } from './params';
+// 261222-fhh Law 1: the frozen Medium burial-thickness table (the ONE authority).
+import { burialThickFor } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -1267,12 +1269,13 @@ export class WatercolorEngine {
     // addition. Cleared to the one-week sentinel at the END of this method,
     // never to zero (a cleared R32F reads 0 = "touched at t = 0").
     this.lastTouch = g.double(this.dw, this.dh, [FLOAT_R], gl.NEAREST);
-    // Solid Bristle Q2b (261206-gjh) + quick 261220-ibm: the per-texel
-    // surface-law marker — RG16F on the document grid (R = union law weight,
-    // G = gain-weighted numerator), a NEAREST pair (the display reads one texel
-    // per texel; the law never interpolates). The pair exists on every sheet as
+    // Solid Bristle Q2b (261206-gjh) + quick 261220-ibm + 261222-fhh: the
+    // per-texel surface-law marker — RGBA16F on the document grid (R = union
+    // law weight, G = gain-weighted numerator, B = burial-thickness numerator
+    // = T_bury · alpha), a NEAREST pair (the display reads one texel per
+    // texel; the law never interpolates). The pair exists on every sheet as
     // engine state; only a bristle deposit writes its bytes.
-    this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
+    this.marker = g.double(this.dw, this.dh, [HALF_FLOAT_RGBA], gl.NEAREST);
     // 64-21 (SPIKE 002): the bristle reservoirs are a FIXED 1 × 256 set,
     // independent of the sheet — no document-sized allocation (the delivery
     // law's budget). PATTERNS flags a fixed-size target as novel and suggests
@@ -1323,11 +1326,12 @@ export class WatercolorEngine {
     // Pool 0 is positionally paired with snapshotLayers() and travel()'s layer
     // map: mobile pigment (A, B), water, then Phase 64's paint thickness (R16F),
     // 64-24's last-touch memory (R32F) as the FIFTH entry and 64-14's coverage
-    // (R16F) as the last; Q2b's surface marker (RG16F) inserts SIXTH, so
+    // (R16F) as the last; Q2b's surface marker (RGBA16F since 261222-fhh, the
+    // B lane carries the burial-thickness numerator) inserts SIXTH, so
     // last-touch stays FIFTH and coverage becomes SEVENTH and last.
     // Grow all three lists together or the atlas copies the wrong layer.
     this.history = new History(this.g, this.dw, this.dh, [
-      { formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R], documents: 2 }, // mobile pigment + water + thickness + last-touch + marker + coverage
+      { formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RGBA, HALF_FLOAT_R], documents: 2 }, // mobile pigment + water + thickness + last-touch + marker + coverage
       { formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], documents: 1 },                                           // fixed pigment
     ]);
   }
@@ -1791,6 +1795,7 @@ export class WatercolorEngine {
       gl.uniform1i(k.u.uMarkerS!, g.bindTex(0, this.marker.read.tex[0]!));
       gl.uniform1i(k.u.uLayerLaw!, g.bindTex(1, motion ? this.motionFilm!.tex[2]! : this.layerFilm!.tex[2]!));
       gl.uniform1f(k.u.uMarkerGain!, this.surfaceGain());
+      gl.uniform1f(k.u.uMarkerBurial!, burialThickFor(this.brush.id));
       gl.uniform2f(k.u.uOutSize!, this.dw, this.dh);
       this.edgeBlurUniforms(k);
       g.draw(this.marker.write, rect);
@@ -1976,7 +1981,7 @@ export class WatercolorEngine {
         relief: read(this.relief.views[0], 1),
         cover: read(this.cover.read.views[0], 1),
         lastTouch: stampsToAges(readF(this.lastTouch.read.views[0]), this.nowSec()),
-        marker: read(this.marker.read.views[0], 2),
+        marker: read(this.marker.read.views[0], 4),
       },
     };
   }
@@ -2023,7 +2028,7 @@ export class WatercolorEngine {
     // into both halves like every document layer, then the content flag is
     // RE-DERIVED from the uploaded bytes (any nonzero half => true) so undo,
     // resize, DocumentSnapshot restore and applyWhole share one truth.
-    for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RG, whole.layers.marker);
+    for (const t of [this.marker.read, this.marker.write]) up(t.tex[0], gl.RGBA, whole.layers.marker);
     const mk = whole.layers.marker;
     if (mk instanceof Uint16Array) {
       for (let i = 0; i < mk.length; i++) {
@@ -4596,8 +4601,9 @@ export class WatercolorEngine {
         // so the reference is applied directly; the removed factor is exactly
         // the one the old arm divided out, so the film value is preserved
         // algebraically. The live Emboss row scales the surface exactly ONCE,
-        // in the display: each stroke writes its own gain into the RG16F
-        // marker's G lane at paint time (quick 261220-ibm).
+        // in the display: each stroke writes its own gain into the RGBA16F
+        // marker's G lane at paint time (quick 261220-ibm) and its burial
+        // thickness into the B lane (261222-fhh Law 1).
         const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
@@ -5754,6 +5760,15 @@ export class WatercolorEngine {
     if (this.basePickupActive()) gl.uniform1i(p.u.uBaseB!, g.bindTex(12, this.underlayBase!.tex[1]!));
     gl.uniform1f(p.u.uSolidToothLo!, SOLID_TOOTH_LO);
     gl.uniform1f(p.u.uSolidToothHi!, SOLID_TOOTH_HI);
+    // 261222-fhh Law 1: the surface gather's deposit-burial inputs. uReliefRead
+    // is the previous relief thickness on the free unit 13 (base gathers do not
+    // declare these — missing locations are null). uBurialOn is the shared
+    // surface + emboss + reliefReplace gate; uSolidBurialThick is this brush's
+    // frozen T_bury.
+    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.relief.tex[0]!));
+    gl.uniform1f(p.u.uHasReliefRead!, 1.0);
+    gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);
+    gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));
     // Solid Bristle corrective (261206-gjh): the study stamp's contact
     // threshold. Every bundled and imported mask is a full 512² square, so the
     // sampler reads the whole U/V square; no geometry uniform is needed. The
@@ -5913,6 +5928,7 @@ export class WatercolorEngine {
       m.bind();
       this.bindGather(m, x, y, r, angle, pr, alongPx, endCap);
       gl.uniform1f(m.u.uMarkerGain!, this.surfaceGain());
+      gl.uniform1f(m.u.uMarkerBurial!, burialThickFor(this.brush.id));
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -6104,6 +6120,7 @@ export class WatercolorEngine {
       law.bind();
       this.bindGather(law, x, y, r, angle, pr, alongPx, endCap);
       gl.uniform1f(law.u.uMarkerGain!, this.surfaceGain());
+      gl.uniform1f(law.u.uMarkerBurial!, burialThickFor(this.brush.id));
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.drawView(this.layerFilm!, 2, rect);
@@ -6539,11 +6556,20 @@ export class WatercolorEngine {
    * Quick 261220-ibm: the active Emboss row as a per-stroke gain (0..1 over
    * the fixed solid reference, clamped — a negative signed erase-emboss never
    * paints a surface). Same arithmetic the display applied before, now bound
-   * at every marker write so the RG16F marker carries each stroke's own
-   * amplitude.
+   * at every marker write so the RGBA16F marker carries each stroke's own
+   * amplitude (G lane) and burial thickness (B lane, 261222-fhh Law 1).
    */
   private surfaceGain(): number {
     return Math.max(0, Math.min(1, this.params.emboss)) / SOLID_EMBOSS_REFERENCE;
+  }
+
+  /**
+   * 261222-fhh Law 1: the ONE burial-law gate — a surface brush with both
+   * Emboss > 0 and Relief replace > 0. Drives uBurialOn (deposit burial) and
+   * (in later plans) the equalization path.
+   */
+  private burialOn(): boolean {
+    return isSurfaceBristleResponse(this.brush) && this.params.emboss > 0 && this.params.reliefReplace > 0;
   }
 
   private drawDisplay(target: Target | null, view: { x: number; y: number; w: number; h: number }, scissor: Rect | null, flat = false, mode: number = MODE.screen, texture = true) {
@@ -6656,11 +6682,14 @@ export class WatercolorEngine {
     }
     if (solidPick) {
       // Q2b/corrective + quick 261220-ibm: the surface amplitude is PER STROKE
-      // — each stroke's gain was written into the RG16F marker's G lane at
+      // — each stroke's gain was written into the RGBA16F marker's G lane at
       // paint time (through surfaceGain), and the display derives solidAmp per
-      // texel from the marker itself. The solid film is deposited at a fixed
-      // reference, never at the paint-time row. The live layer arm unions its
-      // own open gain here; the committed sheet already carries its numerator.
+      // texel from the marker itself. Since 261222-fhh the B lane carries the
+      // gain-weighted burial thickness numerator (and the live layer arm
+      // unions its own open gain + uSolidLiveBurial here). The solid film is
+      // deposited at a fixed reference, never at the paint-time row. The live
+      // layer arm unions its own open gain here; the committed sheet already
+      // carries its numerator.
       gl.uniform1i(p.u.uMarker, g.bindTex(14, this.marker.read.tex[0]));
       // quick 261207-hnq: the Medium panel's tuning bag drives the surface
       // law's live calibration — one bind per row, no shader recompile.
@@ -6672,6 +6701,9 @@ export class WatercolorEngine {
       gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, isSurfaceBristleResponse(this.brush) ? 1 : 0);
       if (layerLive) gl.uniform1f(p.u.uSolidLiveGain, this.surfaceGain());
+      // 261222-fhh Law 1: the open layer stroke's own burial thickness T_bury
+      // (the live layer arm unions its own gain and its own burial law).
+      if (layerLive) gl.uniform1f(p.u.uSolidLiveBurial!, burialThickFor(this.brush.id));
       // The layer surface program reads the law channel even at uSolidLive 0:
       // the bind accompanies the program pick, not the brush id.
       if (layerLive) gl.uniform1i(p.u.uLayerLaw, g.bindTex(15, motion ? this.motionFilm!.tex[2] : this.layerFilm!.tex[2]));

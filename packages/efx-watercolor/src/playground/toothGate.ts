@@ -57,3 +57,75 @@ export function toothVisibility(thickness: number): number {
   if (!Number.isFinite(thickness)) return 0
   return toothGate(clamp01(thickness / TOOTH_BURIAL_THICKNESS))
 }
+
+// ============================================================
+//  261222-fhh — relief grain leveling (Law 1 + Law 2).
+//
+//  Law 1: MEDIUM_BURIAL_THICKNESS — the frozen per-response table of the
+//  raw relief-field thickness at which the Medium surface's own deposited
+//  film fully buries the paper tooth (T_bury = clamp(0.28 * peak_p1,
+//  0.004, 0.025), measured at p = 1.0). Unknown ids / non-surface brushes
+//  fall back to LEGACY_BURIAL_THICKNESS = 0.008 (the gs6 solid-film burial
+//  thickness, kept as the neutral/legacy default).
+//
+//  Law 2: LEVEL_BASE / REPLACE_KEEP_BASE feed evalBase (GLSL twin in
+//  TOOTH_GATE_GLSL): a new stroke equalizes the old relief toward the
+//  local painted mean (tAvgS) instead of zeroing it, then keeps tAvgS *
+//  REPLACE_KEEP_BASE at full replace weight. The per-stroke equalization
+//  radius is frozen at pointerdown: clamp(radiusStartPx * LEVEL_RADIUS_FACTOR,
+//  LEVEL_RADIUS_MIN_PX, LEVEL_RADIUS_MAX_PX) — the same value feeds the
+//  direct unified shader and the layer merge so both paths match.
+// ============================================================
+
+/** 261222-fhh Law 1: frozen Medium burial-thickness table (raw relief units). */
+export const MEDIUM_BURIAL_THICKNESS: Record<string, number> = {
+  'bristle-round': 0.0173,
+  'bristle-acrylic': 0.0084,
+  'bristle-impasto-soft': 0.025,
+  'bristle-impasto-hard': 0.025,
+  'bristle-chalk': 0.0172,
+  'bristle-fiber-soft': 0.004,
+  'bristle-solid': 0.0069,
+  'bristle-solid-paint': 0.0068,
+}
+
+/** Unknown / non-surface brushes: legacy burial thickness (the gs6 constant). */
+export const LEGACY_BURIAL_THICKNESS = 0.008
+
+/** The burial thickness for a brush id: table entry or the legacy default. */
+export function burialThickFor(id: string): number {
+  return MEDIUM_BURIAL_THICKNESS[id] ?? LEGACY_BURIAL_THICKNESS
+}
+
+/** 261222-fhh Law 2: equalization level (fraction of the local mean reached). */
+export const LEVEL_BASE = 0.85
+
+/** 261222-fhh Law 2: the local mean kept at full replace weight. */
+export const REPLACE_KEEP_BASE = 0.92
+
+/** 261222-fhh Law 2: frozen per-stroke level radius factor (doc px from the start radius). */
+export const LEVEL_RADIUS_FACTOR = 0.45
+export const LEVEL_RADIUS_MIN_PX = 4
+export const LEVEL_RADIUS_MAX_PX = 20
+
+/** GLSL mix(x, y, a) twin: x*(1 - a) + y*a. */
+function mix(a: number, b: number, t: number): number {
+  return a * (1 - t) + b * t
+}
+
+/**
+ * TS twin of the evalBase GLSL helper: mix the old relief toward the local
+ * painted mean (tAvgS) by level * coverage, then toward tAvgS * keep by
+ * replace weight. Identity at cov 0 / repW 0; tAvgS at cov 1 / level 1.
+ */
+export function evalBase(
+  tS: number,
+  tAvgS: number,
+  cov: number,
+  repW: number,
+  lvl: number,
+  keep: number,
+): number {
+  const tEq = mix(tS, tAvgS, clamp01(lvl * cov))
+  return mix(tEq, tAvgS * keep, clamp01(repW))
+}

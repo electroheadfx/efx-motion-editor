@@ -278,10 +278,17 @@ describe('the scattering transport and the white-channel retirement (MED-32 / ME
     // returns ONLY as the live-underlay composite weight (a dab attenuates the
     // settled paint under it by 1 - cover). The retired gouache coverage term
     // must not come back with it: no cov-driven alpha, no gouache.
+    // 261222-fhh: TOOTH_GATE_GLSL now interpolates the evalBase helper into
+    // every display variant and its parameter is named `cov` (two dead helper
+    // lines, never the composite). The live seam keeps the ONLY live cov reads.
+    const covLines = display.split('\n').filter((line) => /\bcov\b/.test(line))
+    expect(covLines, 'coverage appears only in the live underlay seam').toHaveLength(4)
     expect(
-      (display.match(/\bcov\b/g) ?? []).length,
-      'coverage appears only in the live underlay seam',
-    ).toBe(2)
+      covLines.filter((line) => !/evalBase|lvl \* cov/.test(line)),
+      'the two live seam reads are the only non-helper cov lines',
+    ).toHaveLength(2)
+    expectContains(display, 'float cov = clamp(texture(uCover, uv).x, 0.0, 1.0);')
+    expectContains(display, 'vec3 all = min(toSRGB(tNew * pow(tBase, vec3(1.0 - cov))), vec3(1.0));')
     expectNotContains(display, 'max(darkAlpha, cov)')
     expectNotContains(display, 'gouache')
     // The mode structure, the paper multiply and every remaining uniform stay.
@@ -466,7 +473,7 @@ describe('the composition of order and opacity (MED-36)', () => {
     const history = sliceBetween(ENGINE_SOURCE, 'private allocateHistory()', 'private docTargets()')
     expectContains(
       history,
-      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RG, HALF_FLOAT_R], documents: 2 }',
+      '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA, HALF_FLOAT_R, HALF_FLOAT_R, FLOAT_R, HALF_FLOAT_RGBA, HALF_FLOAT_R], documents: 2 }',
     )
     expectContains(history, '{ formats: [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], documents: 1 }')
     const snapshot = sliceBetween(ENGINE_SOURCE, 'private snapshotLayers()', 'private drawSplat(')

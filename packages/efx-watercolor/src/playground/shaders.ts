@@ -113,7 +113,7 @@ void main(){
 // thickness — thick impasto shows only its own relief. Interpolated ONLY in
 // displaySource (toothHelpers); the deposits are pure. The 67-04 tooth
 // calibration is interpolated here once.
-const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
+export const TOOTH_GATE_GLSL = `const float DECAL_RELIEF_TOOTH_WEIGHT = ${glslFloat(DECAL_RELIEF_TOOTH_WEIGHT)};
 const float DECAL_RELIEF_PAPER_HEIGHT_MID = ${glslFloat(DECAL_RELIEF_PAPER_HEIGHT_MID)};
 const float TOOTH_BURIAL_THICKNESS = ${glslFloat(TOOTH_BURIAL_THICKNESS)};
 // 261220-gs6: the ONE thickness-gated paper-tooth law (per-paint thickness ->
@@ -123,6 +123,24 @@ float toothGate(float above){
 }
 float toothVisibility(float thickness){
   return toothGate(clamp(thickness / TOOTH_BURIAL_THICKNESS, 0.0, 1.0));
+}
+// 261222-fhh: relief grain leveling helpers (Law 1 display + Law 2 evalBase).
+// visRelief: paper-tooth visibility at the texel's own thickness T for a
+// burial thickness b (full tooth at T <= 0.05*b, zero at T >= b).
+float visRelief(float T, float b){
+  return 1.0 - smoothstep(0.0, 1.0, clamp((T - 0.05*b) / max(0.95*b, 1e-5), 0.0, 1.0));
+}
+// visColorFn: colour paper-grain visibility, closing at 1.45*b (errata M4).
+float visColorFn(float T, float b){
+  return 1.0 - smoothstep(0.0, 1.0, clamp((T - 0.25*b) / max(1.20 * b, 1e-5), 0.0, 1.0));
+}
+// paintedWeight: 9-tap sampleOldMean weight — a tap only counts when painted.
+float paintedWeight(float t, float b){ return smoothstep(0.0, 0.50*b, t); }
+// evalBase: equalize the old relief tS toward the local painted mean tAvgS by
+// level*coverage, then toward tAvgS*keep by replace weight.
+float evalBase(float tS, float tAvgS, float cov, float repW, float lvl, float keep){
+  float tEq = mix(tS, tAvgS, clamp(lvl * cov, 0.0, 1.0));
+  return mix(tEq, tAvgS * keep, clamp(repW, 0.0, 1.0));
 }`;
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
 // thickness. reliefTooth scales the thickness by the visible tooth relative to
@@ -1218,13 +1236,33 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
   // PRESERVED, so the feather-edge clean gesture stays live for bristle-solid.
   // ONLY the tooth operand changes — the streak/cloud bands, the rimClean
   // definition and the threshold consumer are the extended bytes verbatim.
-  const SOLID_HEIGHT = `  float height = mix(clamp((texture(uPaper, css / uSheet).g - uSolidToothLo) / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0), 0.5, rimClean);`;
+  const SOLID_HEIGHT = `  float paperH = clamp((texture(uPaper, css / uSheet).g - uSolidToothLo)
+                     / max(uSolidToothHi - uSolidToothLo, 1e-4), 0.0, 1.0);
+  float bury = 0.0;
+  if (uBurialOn > 0.5) {
+    float tPrev         = (uHasReliefRead > 0.5) ? texture(uReliefRead, uv).r : 0.0;
+    float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);
+    float edgeMask      = 1.0 - smoothstep(0.40, 0.78, lateral);
+    float interiorMask  = smoothstep(0.35, 0.75, body) * edgeMask;
+    float buryFromPress = smoothstep(0.65, 0.95, uPressure) * interiorMask;
+    bury = max(buryFromFilm, buryFromPress);
+  }
+  float height = mix(paperH, 0.5, max(rimClean, bury));`;
   // The surface-only declarations (emitted as the empty string otherwise).
   const SOLID_GATHER_UNIFORMS = surface
     ? `
 uniform sampler2D uPaper;    // the sheet's tooth (paper.g, document channel)
 uniform float uSolidToothLo; // Solid Bristle Q2: paper.g -> tooth band low
 uniform float uSolidToothHi; // Solid Bristle Q2: paper.g -> tooth band high
+// 261222-fhh Law 1: deposit burial — the texel's previous relief thickness
+// (direct path: pre-dab reliefRead snapshot; layer path: liveReliefEq), on
+// texture unit 13 (the free unit). uBurialOn switches the WHOLE burial block
+// off (surface response && Emboss > 0 && Replace > 0) so Emboss 0 / Replace 0
+// gathers stay byte-identical.
+uniform sampler2D uReliefRead; // unit 13: previous relief thickness (R)
+uniform float uHasReliefRead;  // 1 when uReliefRead holds a valid sheet
+uniform float uBurialOn;       // 1 = surface response && Emboss > 0 && Replace > 0
+uniform float uSolidBurialThick; // the current Medium response's T_bury
 // Solid Bristle corrective (261206-gjh): the study stamp's contact threshold.
 // The bundled and imported masks are full 512² squares, so the sampler reads
 // the whole U/V square; alpha is culled <= 0.004 and deposited through
@@ -2317,8 +2355,8 @@ void main(){
 }`;
 
 // ============================================================
-//  Solid Bristle Q2b (261206-gjh) + quick 261220-ibm — THE PER-TEXEL
-//  SURFACE-LAW STAMP (RG16F).
+//  Solid Bristle Q2b (261206-gjh) + quick 261220-ibm + 261222-fhh — THE
+//  PER-TEXEL SURFACE-LAW STAMP (RGBA16F).
 //
 //  One draw per dab over the same frame as bristleCoverFS, writing the RAW
 //  gather alpha — before Body (`uCoverTarget`), before Opacity, before any
@@ -2326,14 +2364,17 @@ void main(){
 //  blend (ONE, ONE_MINUS_SRC_ALPHA). R = the union law weight; G = the
 //  gain-weighted numerator (the stroke's own Emboss gain times the same
 //  alpha), written at paint time so every committed texel keeps its own
-//  response. The marker marks the stroke's LAW FOOTPRINT, never its opacity:
-//  the smear's mix toward snapB and the cover's o0.a payload never enter this
-//  program. The display reads both lanes per texel, so a mixed sheet keeps
-//  each stroke's law AND its amplitude.
+//  response; B = the burial-thickness numerator (the stroke's own T_bury
+//  times the same alpha, 261222-fhh Law 1); A = the same alpha. The marker
+//  marks the stroke's LAW FOOTPRINT, never its opacity: the smear's mix
+//  toward snapB and the cover's o0.a payload never enter this program. The
+//  display reads the lanes per texel (solidK = marker.xyz), so a mixed sheet
+//  keeps each stroke's law, its amplitude and its burial thickness.
 // ============================================================
 export const bristleMarkerFS = `${HEADER}${BRISTLE_GATHER}
 layout(location=0) out vec4 o0;
 uniform float uMarkerGain;             // the stroke's own Emboss gain (paint time)
+uniform float uMarkerBurial;           // 261222-fhh: the stroke's own burial thickness T_bury
 void main(){
   vec2 p = vUv - uPoint;
   p.x *= uSheetAspect;
@@ -2342,7 +2383,7 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
-  o0 = vec4(g.alpha, uMarkerGain * g.alpha, 0.0, g.alpha);
+  o0 = vec4(g.alpha, uMarkerGain * g.alpha, uMarkerBurial * g.alpha, g.alpha);
 }`;
 
 // Post-UAT (2026-11-21, the artist's emboss-vs-real-border report) — the
@@ -2979,20 +3020,23 @@ void main(){
  * The same Edge-blur law (STROKE_LAYER_BLUR) applies, so a blur spill is
  * marked exactly as the live display shows it (live = committed), and at
  * Edge blur 0 the union collapses to the direct stamp's per-dab accumulation
- * on the same dabs.
+ * on the same dabs. 261222-fhh Law 1: pass 4 also propagates the marker's B
+ * lane (the burial-thickness numerator) — `m.z * (1 − law) + uMarkerBurial * law`
+ * — since the sheet marker is RGBA16F and solidK reads .xyz.
  */
 export const strokeLayerMarkerFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uMarkerS, uLayerLaw;
 uniform float uMarkerGain;
+uniform float uMarkerBurial;
 uniform vec2 uOutSize;
 ${STROKE_LAYER_BLUR}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
-  vec2 m = texture(uMarkerS, uv).xy;
+  vec3 m = texture(uMarkerS, uv).xyz;
   float law = clamp(slbCover(uLayerLaw, uv), 0.0, 1.0);
   float w = 1.0 - (1.0 - m.x) * (1.0 - law);
-  o0 = vec4(w, m.y * (1.0 - law) + uMarkerGain * law, 0.0, 0.0);
+  o0 = vec4(w, m.y * (1.0 - law) + uMarkerGain * law, m.z * (1.0 - law) + uMarkerBurial * law, 0.0);
 }`;
 
 // Paper, generated per document and whenever the paper is changed, in two passes.
@@ -3242,10 +3286,16 @@ const PAPER_COLOUR = `
 uniform vec3 uPaperTint, uFleckTint;
 uniform float uMottle;
 uniform float uTexture;       // texture strength: 0 a flat sheet of the tint, 1 full relief
+// 261222-fhh Law 1: paperColourVis scales the paper texture by the Medium
+// grain visibility (vis = 1.0 = the shipped paperColour).
+vec3 paperColourVis(vec4 paper, vec3 base, float vis){
+  float t  = uTexture * vis;
+  vec3  c  = base * (1.0 + t * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
+  float fl = (paper.a - 0.5) * 2.0 * t;
+  return (fl < 0.0) ? mix(c, uFleckTint, -fl) : mix(c, min(base * 1.1 + 0.02, vec3(1.0)), fl);
+}
 vec3 paperColour(vec4 paper, vec3 base){
-  vec3 c = base * (1.0 + uTexture * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
-  float fl = (paper.a - 0.5) * 2.0 * uTexture;
-  return fl < 0.0 ? mix(c, uFleckTint, -fl) : mix(c, min(base * 1.1 + 0.02, vec3(1.0)), fl);
+  return paperColourVis(paper, base, 1.0);
 }`;
 
 /** A paper preview: the sheet with a granulating ultramarine wash across one corner. */
@@ -3399,7 +3449,7 @@ uniform float uEdgeFade;              // the global transparency amount`
   // exact bytes and uniform set.
   const surfaceUniforms = surface
     ? `
-uniform sampler2D uMarker;            // per-texel solid-surface marker RG16F (texture unit 14)
+uniform sampler2D uMarker;            // per-texel solid-surface marker RGBA16F (texture unit 14)
 // quick 261207-hnq: the Medium panel's six surface tuning values (defaults
 // in DEFAULT_SOLID_TUNING). SURFACE programs only — the neutral display
 // permutations and every gather declare none of them.
@@ -3411,6 +3461,7 @@ uniform float uSolidCavity;           // groove occlusion (default 0.035)
 uniform float uSolidGloss;            // Blinn glint (default 0.03)${layer ? `
 uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
 uniform float uSolidLiveGain;         // the open stroke's own Emboss gain
+uniform float uSolidLiveBurial;       // 261222-fhh Law 1: the open stroke's own burial thickness T_bury
 uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather alpha` : ''}`
     : '';
   // The live layer block, inserted BEFORE the single display reconstruction.
@@ -3492,14 +3543,17 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   const coverRead = layer
     ? 'clamp(1.0 - (1.0 - texture(uCover, uv).x) * (1.0 - layerAeff), 0.0, 1.0)'
     : 'clamp(texture(uCover, uv).x, 0.0, 1.0)';
-  // Solid Bristle Q2b (261206-gjh) + quick 261220-ibm: the per-texel surface
-  // weights from the RG16F marker. solidK.x is the union law weight, solidK.y
-  // the gain-weighted numerator written at paint time; solidAmp is the
-  // per-texel Emboss gain (G / R). The layer arm unions the live stroke's law
-  // channel and its own gain through the same formula the fourth merge pass
-  // writes. A texel with solidW 0 (any other brush's paint) keeps the shipped
-  // neutral output exactly; solidAmp 0 (Emboss 0 or a negative clamped gain)
-  // renders the marked texel flat.
+  // Solid Bristle Q2b (261206-gjh) + quick 261220-ibm + 261222-fhh: the
+  // per-texel surface weights from the RGBA16F marker. solidK.x is the union
+  // law weight, solidK.y the gain-weighted numerator written at paint time,
+  // solidK.z the burial-thickness numerator (261222-fhh Law 1); solidAmp is
+  // the per-texel Emboss gain (G / R) and solidBury the per-texel burial
+  // thickness T_bury (Z / R). The layer arm unions the live stroke's law
+  // channel, its own gain and its own T_bury through the same formula the
+  // fourth merge pass writes. A texel with solidW 0 (any other brush's paint)
+  // keeps the shipped neutral output exactly; solidAmp 0 (Emboss 0 or a
+  // negative clamped gain) renders the marked texel flat. gPaper is the
+  // paper-grain visibility at the center texel (visColorFn, Law 1).
   const surfaceWeight = surface
     ? `
   // Solid Bristle corrective (261206-gjh): the per-texel surface LAW weight —
@@ -3508,15 +3562,22 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // solidAmp is the per-texel amplitude from the marker's G lane (the live
   // stroke's own gain on the layer arm); the study helpers scale by it once,
   // so gain 0 renders a marked texel FLAT (shade 1) and never the shipped
-  // neutral emboss of the film the deposit left.
-  vec2 solidK = texture(uMarker, uv).xy;
+  // neutral emboss of the film the deposit left. 261222-fhh Law 1: solidBury
+  // decodes the marker's B lane (the burial-thickness numerator over the
+  // union weight, the live stroke's own T_bury on the layer arm); gPaper
+  // gates the paper grain by the thickness already deposited.
+  vec3 solidK = texture(uMarker, uv).xyz;
   ${layer ? 'float solidL = uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0);\n  ' : ''}float solidM = ${layer
     ? '1.0 - (1.0 - solidK.x) * (1.0 - solidL)'
     : 'solidK.x'};
   float solidAmp = ${layer
     ? '(solidK.y * (1.0 - solidL) + uSolidLiveGain * solidL)'
     : 'solidK.y'} / max(solidM, 1e-5);
-  float solidW = solidM;`
+  float solidBury = ${layer
+    ? 'clamp((solidK.z * (1.0 - solidL) + uSolidLiveBurial * solidL) / max(solidM, 1e-5), 0.004, 0.025)'
+    : '(solidK.x > 1e-5) ? clamp(solidK.z / solidK.x, 0.004, 0.025) : 0.008'};
+  float solidW = solidM;
+  float gPaper = mix(1.0, visColorFn(${reliefAt('uv')}, solidBury), solidW);`
     : '';
   // Solid Bristle Q2 (261206-dui): the DISPLAY arm of the study surface law
   // (spike 012, study-src/renderer.js:47-145), generated as the EMPTY STRING
@@ -3539,15 +3600,17 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // with no shader recompile; the defaults are the shipped constants
 // (DEFAULT_SOLID_TUNING). paper.g is mapped exactly like the gather's gate
 // (SOLID_TOOTH_LO..HI), so the display's tooth and the deposit's threshold
-// read one field. 261220-gs6: the paper term is gated by toothVisibility
-// (the paint's own thickness) — full tooth on thin paint, buried as the film
-// thickens. Quick 261220-ibm: the per-stroke Emboss gain rides solidAmp and is
-// applied ONCE per texel — the marker G lane already stores it at paint time.
+// read one field. 261220-gs6: the paper term is gated by the paint's own
+// thickness — full tooth on thin paint, buried as the film thickens. Quick
+// 261220-ibm: the per-stroke Emboss gain rides solidAmp and is applied ONCE
+// per texel — the marker G lane already stores it at paint time.
+// 261222-fhh Law 1: solidSurfC freezes the paper visibility at the CENTER
+// texel (visC = visRelief(center T, solidBury), computed once before the 8
+// taps) — kills the tooth·vis'(T)·∇T cross-term; the taps only pass visC.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
 float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }
-float solidSurf(float thickness, float tooth, float amp){
-  float h = thickness * uSolidFilmScale;
-  return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));
+float solidSurfC(float T, float tooth, float amp, float visC){
+  return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);
 }`
     : '';
   // 67-UAT-2 (16-unit budget): the surface+layer display is the ONLY variant
@@ -3602,7 +3665,7 @@ float solidSurf(float thickness, float tooth, float amp){
   vec3 nSurf = vec3(0.0, 0.0, 1.0);
   // The study page's surface law (spike-012 renderer.js:47-145) at its hybrid
   // amplitude preset replaces the neutral shade wherever the marker is set —
-  // at EVERY gain. The per-texel amplitude is solidAmp (the RG16F marker's
+  // at EVERY gain. The per-texel amplitude is solidAmp (the RGBA16F marker's
   // gain-weighted numerator over its union weight), applied ONCE to every
   // helper below, so amplitude 0 yields a flat study shade (1.0), not the
   // shipped emboss of the deposited film. uFlat keeps its shipped meaning: a
@@ -3612,14 +3675,15 @@ float solidSurf(float thickness, float tooth, float amp){
       cos(uLightElevation) * cos(uLightAzimuth),
       cos(uLightElevation) * sin(uLightAzimuth),
       sin(uLightElevation)));
-    float hL1 = solidSurf(${reliefAt('uv - vec2(uTexel.x, 0.0)')}, solidTooth(uv - vec2(uTexel.x, 0.0)), solidAmp);
-    float hR1 = solidSurf(${reliefAt('uv + vec2(uTexel.x, 0.0)')}, solidTooth(uv + vec2(uTexel.x, 0.0)), solidAmp);
-    float hD1 = solidSurf(${reliefAt('uv - vec2(0.0, uTexel.y)')}, solidTooth(uv - vec2(0.0, uTexel.y)), solidAmp);
-    float hU1 = solidSurf(${reliefAt('uv + vec2(0.0, uTexel.y)')}, solidTooth(uv + vec2(0.0, uTexel.y)), solidAmp);
-    float hL2 = solidSurf(${reliefAt('uv - vec2(2.0 * uTexel.x, 0.0)')}, solidTooth(uv - vec2(2.0 * uTexel.x, 0.0)), solidAmp);
-    float hR2 = solidSurf(${reliefAt('uv + vec2(2.0 * uTexel.x, 0.0)')}, solidTooth(uv + vec2(2.0 * uTexel.x, 0.0)), solidAmp);
-    float hD2 = solidSurf(${reliefAt('uv - vec2(0.0, 2.0 * uTexel.y)')}, solidTooth(uv - vec2(0.0, 2.0 * uTexel.y)), solidAmp);
-    float hU2 = solidSurf(${reliefAt('uv + vec2(0.0, 2.0 * uTexel.y)')}, solidTooth(uv + vec2(0.0, 2.0 * uTexel.y)), solidAmp);
+    float visC = visRelief(${reliefAt('uv')}, solidBury);
+    float hL1 = solidSurfC(${reliefAt('uv - vec2(uTexel.x, 0.0)')}, solidTooth(uv - vec2(uTexel.x, 0.0)), solidAmp, visC);
+    float hR1 = solidSurfC(${reliefAt('uv + vec2(uTexel.x, 0.0)')}, solidTooth(uv + vec2(uTexel.x, 0.0)), solidAmp, visC);
+    float hD1 = solidSurfC(${reliefAt('uv - vec2(0.0, uTexel.y)')}, solidTooth(uv - vec2(0.0, uTexel.y)), solidAmp, visC);
+    float hU1 = solidSurfC(${reliefAt('uv + vec2(0.0, uTexel.y)')}, solidTooth(uv + vec2(0.0, uTexel.y)), solidAmp, visC);
+    float hL2 = solidSurfC(${reliefAt('uv - vec2(2.0 * uTexel.x, 0.0)')}, solidTooth(uv - vec2(2.0 * uTexel.x, 0.0)), solidAmp, visC);
+    float hR2 = solidSurfC(${reliefAt('uv + vec2(2.0 * uTexel.x, 0.0)')}, solidTooth(uv + vec2(2.0 * uTexel.x, 0.0)), solidAmp, visC);
+    float hD2 = solidSurfC(${reliefAt('uv - vec2(0.0, 2.0 * uTexel.y)')}, solidTooth(uv - vec2(0.0, 2.0 * uTexel.y)), solidAmp, visC);
+    float hU2 = solidSurfC(${reliefAt('uv + vec2(0.0, 2.0 * uTexel.y)')}, solidTooth(uv + vec2(0.0, 2.0 * uTexel.y)), solidAmp, visC);
     // s01 widens the diffuse normal so pixel grain does not punch dark holes
     // while the several-pixel bristle ridges keep their full slope. The
     // steepness is the study shader's 1.2 / 1.8 softened 25 % (the artist's
@@ -3744,7 +3808,9 @@ float solidSurf(float thickness, float tooth, float amp){
   // amplitude 0 or uFlat 1. WR-02: the delta MUST be uFlat-gated — at uFlat 1
   // the study block never runs (shade stays neutral, occ 0), leaving a nonzero
   // solidW·amplitude·(0.035·paper.g − 0.024) drift on a flat read without it.
-  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * solidTooth(uv)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
+  // 261222-fhh Law 1: the tooth is centered by gPaper (0.5 at gPaper 0 keeps
+  // the paper's mean untinted; gPaper 1 restores the shipped tooth).
+  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint
@@ -3763,6 +3829,30 @@ float solidSurf(float thickness, float tooth, float amp){
     col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);
   }`
     : '';
+  // 261222-fhh Law 1: the granulation gate. The surface arm reads the
+  // marker's B lane (burial-thickness numerator over the union weight — the
+  // live stroke's own T_bury on the layer arm) and the raw relief, so each
+  // texel's own accumulated film decides the paper-grain visibility
+  // (gPaperGran = visColorFn at the texel's T and b). The neutral arm keeps
+  // the shipped literal verbatim.
+  const granBlock = surface
+    ? `  vec4  mRaw  = texture(uMarker, uv);
+  float tGran = texture(uRelief, uv).r; // layer variant: unit 7 = liveReliefEq
+  ${layer ? `float lSolidGran = uSolidLive * clamp(slbCover(uLayerLaw, uv), 0.0, 1.0);
+  float wGran      = 1.0 - (1.0 - mRaw.r) * (1.0 - lSolidGran);
+  float bGran      = (wGran > 1e-5)
+      ? clamp((mRaw.b * (1.0 - lSolidGran) + uSolidLiveBurial * lSolidGran) / wGran, 0.004, 0.025)
+      : 0.008;` : `float wGran = mRaw.r;
+  float bGran = (mRaw.r > 1e-5) ? clamp(mRaw.b / mRaw.r, 0.004, 0.025) : 0.008;`}
+  float gPaperGran = mix(1.0, visColorFn(tGran, bGran), wGran);
+  float gran       = 1.0 + (uGranulation * gPaperGran) * (0.5 - paper.g) * 2.2;`
+    : `  float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2;`;
+  // 261222-fhh Law 1: the paper colour reads the per-texel grain visibility
+  // (gPaper, from the marker's B lane) on the surface arm; the neutral arm
+  // emits the shipped paperColour(...) call verbatim.
+  const paperColBlock = surface
+    ? '  vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, gPaper);'
+    : '  vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
 ${LATERAL_WEIGHT}` : ''}
 out vec4 o;
@@ -3886,7 +3976,7 @@ void main(){
 
   // Granulation: pigment settles into the valleys of the paper.
   float d0 = a.x;
-  float gran = 1.0 + uGranulation * (0.5 - paper.g) * 2.2;
+${granBlock}
   // Edge darkening from the density gradient keeps fine pen work crisp.
   float l = density(uv - vec2(uTexel.x, 0.0)), r = density(uv + vec2(uTexel.x, 0.0));
   float bt = density(uv - vec2(0.0, uTexel.y)), t = density(uv + vec2(0.0, uTexel.y));
@@ -3999,7 +4089,7 @@ ${hueTint}
   }
 
   // Paper: the sheet's tint, lit relief, fibre mottling and flecks (linear light).
-  vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);
+${paperColBlock}
 ${paperTint}  // On screen, a reference image shows through the paper, under the paint.
   if (uMode == 0 && uRefOpacity > 0.0){
     vec2 ruv = (uv - uRefRect.xy) / uRefRect.zw;
@@ -4051,9 +4141,10 @@ export const displayLayerFS = displaySource(true);
  * verbatim, the gained study shade, and mixes them by the per-texel marker —
  * so a mixed sheet keeps each stroke's law and a marker-empty sheet never
  * selects this program. Declares uMarker (unit 14) on top of displayFS's exact
- * uniform set; the RG16F marker carries the union weight and the gain-weighted
- * amplitude numerator, so every study-only term is marker- and
- * amplitude-weighted.
+ * uniform set; the RGBA16F marker carries the union weight, the gain-weighted
+ * amplitude numerator and (since 261222-fhh) the gain-weighted burial
+ * thickness numerator (B lane), so every study-only term is marker-,
+ * amplitude- and burial-weighted.
  */
 export const displaySurfaceFS = displaySource(false, true);
 

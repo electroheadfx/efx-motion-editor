@@ -157,7 +157,7 @@ describe('Medium burial thickness table (261222-fhh Law 1)', () => {
   it('resolves table entries and falls back to the 0.008 legacy constant', () => {
     expect(levelApi.LEGACY_BURIAL_THICKNESS).toBe(0.008)
     expect(levelApi.burialThickFor?.('bristle-acrylic')).toBe(0.0084)
-    expect(levelApi.burialThickFor?.('pen-1b')).toBe(LEGACY_BURIAL_THICKNESS)
+    expect(levelApi.burialThickFor?.('pen-1b')).toBe(0.008)
     expect(levelApi.burialThickFor?.('not-a-medium')).toBe(0.008)
   })
 })

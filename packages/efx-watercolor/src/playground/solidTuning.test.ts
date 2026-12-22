@@ -461,15 +461,15 @@ describe('surface-only tuning uniforms (quick 261207-hnq D-2)', () => {
     }
   })
 
-  it('solidPaint and solidSurf consume uSolidFilmScale in both surface variants', () => {
+  it('solidPaint and solidSurfC consume uSolidFilmScale in both surface variants', () => {
     for (const source of surfaceSources()) {
       expect(
         source.includes('float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * '),
         'solidPaint reads the film-scale uniform',
       ).toBe(true)
       expect(
-        source.includes('float h = thickness * uSolidFilmScale;'),
-        'solidSurf reads the film-scale uniform',
+        source.includes('return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);'),
+        'solidSurfC reads the film-scale uniform',
       ).toBe(true)
     }
   })
@@ -535,10 +535,11 @@ describe('all ten tuning values reach the surface (quick 261207-hnq task 2)', ()
         source.includes('float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }'),
         'solidPaint reads the relief-units uniform',
       ).toBe(true)
-      // solidSurf: h = film scale; the thickness-gated paper tooth uses Paper depth.
+      // solidSurfC: film scale × relief units, plus the center-frozen paper
+      // tooth visC × Paper depth (261222-fhh Law 1).
       expect(
-        source.includes('return amp * (h * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * toothVisibility(thickness));'),
-        'solidSurf reads relief units and the thickness-gated paper depth',
+        source.includes('return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);'),
+        'solidSurfC reads relief units and the center-frozen paper depth',
       ).toBe(true)
       // The hybrid preset's directional shade pair.
       expect(
