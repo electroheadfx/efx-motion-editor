@@ -1097,7 +1097,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     expect(layerInk).toContain('this.liveReliefDirty = this.liveReliefDirty === null ? rect : union(this.liveReliefDirty, rect);')
     expect((ENGINE_SOURCE.match(/this\.liveReliefDirty = this\.liveReliefDirty === null \? rect : union\(this\.liveReliefDirty, rect\);/g) ?? []).length).toBe(2)
     const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    expect(bind).toContain('if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.directLevelActive() ? this.reliefRead.tex[0]! : this.relief.tex[0]!));')
+    expect(bind).toContain('if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.burialOn() && !this.directLevelActive() ? this.relief.tex[0]! : this.reliefRead.tex[0]!));')
   })
 })
 
@@ -1287,6 +1287,6 @@ describe('relief grain leveling — Law 2 direct path (261222-fhh)', () => {
     expect(ENGINE_SOURCE).toContain('private directLevelActive(): boolean {')
     expect(ENGINE_SOURCE).toContain('return this.stroke !== null && this.stroke.directLevel && this.burialOn();')
     const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    expect(bind).toContain('this.directLevelActive() ? this.reliefRead.tex[0]!')
+    expect(bind).toContain('this.burialOn() && !this.directLevelActive() ? this.relief.tex[0]! : this.reliefRead.tex[0]!')
   })
 })

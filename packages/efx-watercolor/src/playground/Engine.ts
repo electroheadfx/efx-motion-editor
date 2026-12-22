@@ -6000,7 +6000,15 @@ export class WatercolorEngine {
     // frozen T_bury. 261222-fhh Law 2: while a layer is open and burial is on,
     // unit 13 reads the equalized live relief field (liveReliefEq) so the
     // direct gather sees the same leveled sheet the display shows.
-    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.directLevelActive() ? this.reliefRead.tex[0]! : this.relief.tex[0]!));
+    // 261222-fhh-04a: with burial OFF the sampler is never read at runtime
+    // (uBurialOn 0 gates the only fetch), but Chrome's feedback-loop check is
+    // still static over the program's active samplers — binding this.relief
+    // while bristleReliefPass / bristleReliefErode draw INTO this.relief
+    // (emboss > 0 with Replace 0, or negative emboss, non-layer) dropped the
+    // draw with INVALID_OPERATION. Non-burial / direct draws therefore read
+    // reliefRead (never a draw target): byte-identical (uBurialOn 0) and the
+    // non-direct relief path works again.
+    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.burialOn() && !this.directLevelActive() ? this.relief.tex[0]! : this.reliefRead.tex[0]!));
     gl.uniform1f(p.u.uHasReliefRead!, 1.0);
     gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);
     gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));
