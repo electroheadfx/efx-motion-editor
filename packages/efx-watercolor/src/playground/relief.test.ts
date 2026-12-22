@@ -58,6 +58,7 @@ import {
   displayLayerFS,
   displaySurfaceFS,
   displaySurfaceLayerFS,
+  strokeLayerReliefFS,
 } from './shaders'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -949,5 +950,136 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(ENGINE_SOURCE).toContain(
       "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && s.tool === 'brush' && isBristleResponse(this.brush);",
     )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 261222-fhh Law 2: relief grain leveling — the layer path
+// ---------------------------------------------------------------------------
+
+describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
+  it('strokeLayerReliefFS declares the leveling uniforms and evaluates evalBase on both arms', () => {
+    const relief = shaderSource('strokeLayerReliefFS')
+    expect(relief).toContain('uniform sampler2D uMarker;')
+    expect(relief).toContain('uniform float uBurialThick, uLevelBase, uKeepBase, uLevelRadiusPx, uLevelActive;')
+    expect(relief).toContain('if (uLevelActive > 0.5){')
+    expect(relief).toContain('float tS = texture(uReliefS, uv).x;')
+    expect(relief).toContain('float tAvgS = (tS > 1e-4) ? sampleOldMean(uv, uLevelRadiusPx) : tS;')
+    expect(relief).toContain('float base = evalBase(tS, tAvgS, layerAEff(uv), layerReplaceW(uv), uLevelBase, uKeepBase);')
+    expect(relief).toContain('o0 = vec4(base + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);')
+    expect(relief).toContain('o0 = vec4(base + layerAEff(uv) * texture(uReliefL, uv).x);')
+    expect(relief).toContain('texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x')
+    expect(relief).toContain('texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv)) + layerAEff(uv) * texture(uReliefL, uv).x')
+    expect(relief).toContain('${TOOTH_LEVEL_GLSL}')
+    expect(relief).toContain("${sampleOldMeanGLSL('uReliefS', 'uOutSize')}")
+    // Evaluated: the helpers actually expand into the program.
+    expect(strokeLayerReliefFS).toContain('float sampleOldMean(vec2 uv, float rPx){')
+    expect(strokeLayerReliefFS).toContain('vec2 d = vec2(rPx) / uOutSize;')
+    expect(strokeLayerReliefFS).toContain('float paintedWeight(float t, float b){ return smoothstep(0.0, 0.50*b, t); }')
+  })
+
+  it('sampleOldMean is the shared 9-tap painted-weighted old-relief mean', () => {
+    expect(SHADERS_SOURCE).toContain('function sampleOldMeanGLSL(sampler: string, sizeUniform: string): string {')
+    expect(SHADERS_SOURCE).toContain('float sampleOldMean(vec2 uv, float rPx){')
+    expect(SHADERS_SOURCE).toContain('vec2 d = vec2(rPx) / ${sizeUniform};')
+    expect(SHADERS_SOURCE).toContain('float wt[9] = float[](0.24, 0.11, 0.11, 0.11, 0.11, 0.08, 0.08, 0.08, 0.08);')
+    expect(SHADERS_SOURCE).toContain('float ti = texture(${sampler}, uvi).x;')
+    expect(SHADERS_SOURCE).toContain('vec4 mi = texture(uMarker, uvi);')
+    expect(SHADERS_SOURCE).toContain('float bi = (mi.r > 1e-5) ? clamp(mi.b / mi.r, 0.004, 0.025) : uBurialThick;')
+    expect(SHADERS_SOURCE).toContain('float w = paintedWeight(ti, bi) * wt[i];')
+    expect(SHADERS_SOURCE).toContain('return (sumW > 1e-5) ? (sumT / sumW) : tS;')
+    expect(SHADERS_SOURCE.indexOf('const TOOTH_LEVEL_GLSL = ')).toBeGreaterThanOrEqual(0)
+    expect(SHADERS_SOURCE.indexOf('const TOOTH_LEVEL_GLSL = ')).toBeLessThan(SHADERS_SOURCE.indexOf('const TOOTH_GATE_GLSL = '))
+    expect(SHADERS_SOURCE).toContain('${TOOTH_LEVEL_GLSL}`;')
+  })
+
+  it('displaySurfaceLayerFS reads the equalized field directly; displayLayerFS keeps the union', () => {
+    expect(displaySurfaceLayerFS).toContain('visColorFn(texture(uRelief, uv).r, solidBury)')
+    expect(displaySurfaceLayerFS).toContain('visRelief(texture(uRelief, uv).r, solidBury)')
+    expect(displaySurfaceLayerFS).not.toContain('texture(uRelief, uv).x * (1.0 - layerReplaceW)')
+    expect(displayLayerFS).toContain('texture(uRelief, uv).x * (1.0 - layerReplaceW) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, uv).x : layerAeff * texture(uLayerRelief, uv).x)')
+    expect(displayLayerFS).not.toContain('texture(uRelief, uv).r')
+  })
+
+  it('adds liveReliefEq right after this.relief in allocateTargets and docTargets', () => {
+    expect(ENGINE_SOURCE).toContain('this.liveReliefEq = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')
+    expect(ENGINE_SOURCE).toContain('private liveReliefEq!: Target;')
+    const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets() {', 'private allocateHistory()')
+    expect(alloc.indexOf('this.relief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')).toBeLessThan(alloc.indexOf('this.liveReliefEq = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);'))
+    const body = sliceBetween(ENGINE_SOURCE, 'private docTargets(): Target[] {', 'private createDocument(')
+    const openIndex = body.indexOf('return [')
+    const entries = splitTopLevel(extractBracket(body, openIndex + 'return '.length))
+    const last = entries.length - 1
+    expect(entries[last - 6]).toBe('this.liveReliefEq')
+    expect(entries[last - 7]).toBe('this.relief')
+    expect(entries[last - 8]).toBe('this.smearCanvas')
+  })
+
+  it('shares one bindStrokeLayerRelief helper between merge pass 3 and the live refresh', () => {
+    const helper = sliceBetween(ENGINE_SOURCE, 'private bindStrokeLayerRelief(', 'private refreshLiveReliefEq(')
+    expect(helper).toContain('const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;')
+    expect(helper).toContain('gl.uniform1i(p.u.uReliefS!, g.bindTex(0, this.relief.tex[0]!));')
+    expect(helper).toContain('gl.uniform1i(p.u.uReliefL!, g.bindTex(1, motion ? this.motionFilm!.tex[1]! : this.layerRelief!.tex[0]!));')
+    expect(helper).toContain('gl.uniform1i(p.u.uCoverL!, g.bindTex(2, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));')
+    expect(helper).toContain('gl.uniform2f(p.u.uOutSize!, this.dw, this.dh);')
+    expect(helper).toContain('this.bindLayerAlpha(p);')
+    expect(helper).toContain('this.edgeBlurUniforms(p);')
+    expect(helper).toContain('gl.uniform1i(p.u.uMarker!, g.bindTex(3, this.marker.read.tex[0]!));')
+    expect(helper).toContain('gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));')
+    expect(helper).toContain('gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);')
+    expect(helper).toContain('gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);')
+    expect(helper).toContain('gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);')
+    expect(helper).toContain('gl.uniform1f(p.u.uLevelActive!, this.burialOn() ? 1 : 0);')
+    const merge = sliceBetween(ENGINE_SOURCE, 'private mergeStrokeLayer(', 'private createDocument(')
+    expect(merge).toContain('this.bindStrokeLayerRelief(r, this.layerStroke!);')
+    expect(merge).not.toContain('gl.uniform1i(r.u.uReliefS!')
+    const refresh = sliceBetween(ENGINE_SOURCE, 'private refreshLiveReliefEq(', 'private beginLevel(')
+    expect(refresh).toContain('if (motion) this.refreshMotionMirror();')
+    expect(refresh).toContain('this.bindStrokeLayerRelief(r, s);')
+    expect(refresh).toContain('g.draw(this.liveReliefEq!, expanded);')
+  })
+
+  it('drawDisplay binds liveReliefEq on unit 7 only for the surface-layer program and refreshes before reading', () => {
+    const display = sliceBetween(ENGINE_SOURCE, 'private drawDisplay(', 'private render() {')
+    expect(display).toContain('const surfaceLayerDraw = layerLive && solidPick;')
+    expect(display).toContain('if (surfaceLayerDraw && this.liveReliefDirty !== null && this.layerStroke !== null) {')
+    expect(display).toContain('this.refreshLiveReliefEq(dirty, this.layerStroke);')
+    expect(display).toContain('gl.bindTexture(gl.TEXTURE_2D, this.liveReliefEq.tex[0]!);')
+    const unit7 = display.indexOf('gl.uniform1i(p.u.uRelief, g.bindTex(7, this.relief.tex[0]));')
+    expect(unit7).toBeGreaterThanOrEqual(0)
+    expect(display.indexOf('gl.bindTexture(gl.TEXTURE_2D, this.liveReliefEq.tex[0]!);')).toBeGreaterThan(unit7)
+  })
+
+  it('freezes the per-stroke radius in beginLevel and seeds liveReliefEq from the sheet', () => {
+    const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
+    expect(level).toContain('if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);')
+    expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);')
+    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx } from './toothGate';")
+    expect(ENGINE_SOURCE).toContain('levelRadiusPx: number;')
+    expect(ENGINE_SOURCE).toContain('directLevel: boolean;')
+    expect(ENGINE_SOURCE.match(/levelRadiusPx: 0, directLevel: false,/g) ?? []).toHaveLength(2)
+  })
+
+  it('skips the layerRelief erode on a levelActive layer stroke and still deposits', () => {
+    const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    expect(brush).toContain('const levelActive = reliefAmount >= 0 && this.burialOn();')
+    expect(brush).toContain('if (!(levelActive && this.layerOpen)) {')
+    const skipAt = brush.indexOf('if (!(levelActive && this.layerOpen)) {')
+    const erodeAt = brush.indexOf('if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);')
+    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap);')
+    expect(erodeAt).toBeGreaterThan(skipAt)
+    expect(depositAt).toBeGreaterThan(erodeAt)
+    expect(brush).toContain('if (replace > 0) {')
+  })
+
+  it('marks and refreshes liveReliefEq across the layer dab path and the gather read', () => {
+    const pass = sliceBetween(ENGINE_SOURCE, 'private bristleReliefPass(', 'private reliefErode(')
+    expect(pass).toContain('this.liveReliefDirty = this.liveReliefDirty === null ? rect : union(this.liveReliefDirty, rect);')
+    const layerInk = sliceBetween(ENGINE_SOURCE, 'private bristleLayerInk(', 'private touch(')
+    expect(layerInk).toContain('this.refreshLiveReliefEq(dirty, this.layerStroke);')
+    expect(layerInk).toContain('this.liveReliefDirty = this.liveReliefDirty === null ? rect : union(this.liveReliefDirty, rect);')
+    expect((ENGINE_SOURCE.match(/this\.liveReliefDirty = this\.liveReliefDirty === null \? rect : union\(this\.liveReliefDirty, rect\);/g) ?? []).length).toBe(2)
+    const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    expect(bind).toContain('if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.relief.tex[0]!));')
   })
 })

@@ -566,6 +566,12 @@ describe('the stroke layer opens at both stroke-creation sites (261125-kvl task 
     )
   })
 
+  it('freezes the level radius right after openLayer at both creation sites (261222-fhh)', () => {
+    expect(countOccurrences(ENGINE, 'this.beginLevel(this.stroke);')).toBe(2)
+    expectContains(SCRIPT_BEGIN(), 'this.openLayer(this.stroke);\n    this.beginLevel(this.stroke);')
+    expectContains(POINTERDOWN(), 'this.openLayer(this.stroke);\n      this.beginLevel(this.stroke);')
+  })
+
   it('gates the decision on the live Edge amount, the bristle Brush and a bristle response', () => {
     const predicate = LAYER_STROKE_ACTIVE()
     // quick 261128-pfd: a Cmd-held relief-smoothing stroke never opens the

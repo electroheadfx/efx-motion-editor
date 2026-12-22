@@ -37,6 +37,7 @@ type LevelExports = {
   LEVEL_RADIUS_MIN_PX?: number
   LEVEL_RADIUS_MAX_PX?: number
   evalBase?: (tS: number, tAvgS: number, cov: number, repW: number, lvl: number, keep: number) => number
+  levelRadiusPx?: (radiusStartPx: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -172,6 +173,19 @@ describe('equalization constants (261222-fhh Law 2)', () => {
     expect(levelApi.LEVEL_RADIUS_FACTOR).toBe(0.45)
     expect(levelApi.LEVEL_RADIUS_MIN_PX).toBe(4)
     expect(levelApi.LEVEL_RADIUS_MAX_PX).toBe(20)
+  })
+
+  it('levelRadiusPx clamps radiusStartPx * 0.45 to the 4..20 px band (261222-fhh Law 2)', () => {
+    expect(levelApi.levelRadiusPx).toBeDefined()
+    // 5 * 0.45 = 2.25 -> clamped up to 4 (the floor).
+    expect(levelApi.levelRadiusPx?.(5)).toBe(4)
+    // 20 * 0.45 = 9 -> inside the band, unscaled.
+    expect(levelApi.levelRadiusPx?.(20)).toBe(9)
+    // 100 * 0.45 = 45 -> clamped down to 20 (the ceiling).
+    expect(levelApi.levelRadiusPx?.(100)).toBe(20)
+    // The band edges are inclusive.
+    expect(levelApi.levelRadiusPx?.(8.88888888888889)).toBeCloseTo(4, 10)
+    expect(levelApi.levelRadiusPx?.(44.44444444444444)).toBeCloseTo(20, 10)
   })
 })
 
