@@ -37,19 +37,26 @@ function presetForStudioPaperId(studioPaperId: string): PaperPreset | null {
   return paperPresetForStudioId(studioPaperId);
 }
 
-function cacheKey(studioPaperId: string, width: number, height: number, scale: number): string {
-  return `${studioPaperId}|${width}x${height}|${scale}`;
+function cacheKey(studioPaperId: string, width: number, height: number, scale: number, seed?: number): string {
+  const base = `${studioPaperId}|${width}x${height}|${scale}`;
+  // 261222-fhh UAT: a pinned seed selects a different sheet — keep it in the key.
+  return typeof seed === 'number' && Number.isFinite(seed) ? `${base}|seed${seed}` : base;
 }
 
-/** Cached engine sheet (fond + thumbs). Repeat of the same key returns the identical canvas. */
+/**
+ * Cached engine sheet (fond + thumbs). Repeat of the same key returns the identical canvas.
+ * 261222-fhh UAT: `seed` pins the sheet grain to the document seed so the DOM fond is
+ * field-identical to the live engine's paper (same paper, scale and seed).
+ */
 export function getEnginePaperSheet(
   studioPaperId: string,
   width: number,
   height: number,
   scale: number,
+  seed?: number,
 ): HTMLCanvasElement | null {
   if (!studioPaperId || !(width > 0) || !(height > 0) || !(scale > 0) || !Number.isFinite(scale)) return null;
-  const key = cacheKey(studioPaperId, width, height, scale);
+  const key = cacheKey(studioPaperId, width, height, scale, seed);
   const cached = sheetCache.get(key);
   if (cached) return cached;
   const preset = presetForStudioPaperId(studioPaperId);
@@ -57,6 +64,7 @@ export function getEnginePaperSheet(
   const eng = getOffscreenEngine();
   if (!eng) return null;
   try {
+    if (typeof seed === 'number' && Number.isFinite(seed)) eng.setPaperSeed?.(seed);
     const canvas = eng.paperSheet(preset, width, height, scale);
     sheetCache.set(key, canvas);
     return canvas;

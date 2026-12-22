@@ -32,6 +32,7 @@ beforeEach(() => {
   }
   engineCtor.mockReset();
   engineCtor.mockImplementation(() => ({
+    setPaperSeed: vi.fn(),
     paperSheet: vi.fn((preset: unknown, width: number, height: number) => {
       if (!preset) return null;
       return fakeSheet(width, height);
@@ -64,6 +65,21 @@ describe('enginePaperSheet cache', () => {
     const resized = getEnginePaperSheet('paper/cold-press', 32, 32, 1);
     expect(scaled).not.toBe(base);
     expect(resized).not.toBe(base);
+  });
+
+  it('a pinned seed reaches the engine and is keyed apart from the unseeded sheet', () => {
+    const unseeded = getEnginePaperSheet('paper/cold-press', 64, 64, 1);
+    const seededA = getEnginePaperSheet('paper/cold-press', 64, 64, 1, 1234);
+    const seededARep = getEnginePaperSheet('paper/cold-press', 64, 64, 1, 1234);
+    const seededB = getEnginePaperSheet('paper/cold-press', 64, 64, 1, 5678);
+    expect(unseeded).not.toBeNull();
+    expect(seededA).not.toBeNull();
+    expect(seededARep).toBe(seededA);
+    expect(seededA).not.toBe(unseeded);
+    expect(seededB).not.toBe(seededA);
+    const eng = engineCtor.mock.results[0].value as { setPaperSeed: ReturnType<typeof vi.fn> };
+    expect(eng.setPaperSeed).toHaveBeenCalledWith(1234);
+    expect(eng.setPaperSeed).toHaveBeenCalledWith(5678);
   });
 
   it('null on unknown / real ids (jpg arm stays the caller side)', () => {

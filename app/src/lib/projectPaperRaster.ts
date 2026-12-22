@@ -49,6 +49,7 @@ function scheduleProceduralFondRetry(
   height: number,
   scale: number,
   cacheKey: string,
+  seed?: number,
 ): void {
   if (proceduralFondRetries.has(cacheKey)) return;
   const attempt = proceduralFondRetryAttempts.get(cacheKey) ?? 0;
@@ -56,7 +57,7 @@ function scheduleProceduralFondRetry(
   proceduralFondRetryAttempts.set(cacheKey, attempt + 1);
   const timer = setTimeout(() => {
     proceduralFondRetries.delete(cacheKey);
-    buildProceduralPaperFond(paperTexture, width, height, scale);
+    buildProceduralPaperFond(paperTexture, width, height, scale, seed);
   }, 32 * (attempt + 1));
   proceduralFondRetries.set(cacheKey, timer);
 }
@@ -80,14 +81,17 @@ function buildProceduralPaperFond(
   width: number,
   height: number,
   scale: number,
+  seed?: number,
 ): HTMLCanvasElement | null {
   const normalized = normalizeGrainScale(scale);
-  const cacheKey = `${paperTexture}|1|${width}x${height}|${normalized}`;
+  // 261222-fhh UAT: a pinned seed selects a different sheet — key it apart.
+  const seedKey = typeof seed === 'number' && Number.isFinite(seed) ? `seed${seed}` : '1';
+  const cacheKey = `${paperTexture}|${seedKey}|${width}x${height}|${normalized}`;
   const cached = proceduralFondCache.get(cacheKey);
   if (cached) return cached;
-  const sheet = getEnginePaperSheet(paperTexture, width, height, PAPER_UNITS / (height * normalized));
+  const sheet = getEnginePaperSheet(paperTexture, width, height, PAPER_UNITS / (height * normalized), seed);
   if (!sheet) {
-    scheduleProceduralFondRetry(paperTexture, width, height, scale, cacheKey);
+    scheduleProceduralFondRetry(paperTexture, width, height, scale, cacheKey, seed);
     return null;
   }
   proceduralFondRetries.delete(cacheKey);
@@ -186,12 +190,13 @@ export function getProjectPaperCanvas(
   width: number,
   height: number,
   scale = 1,
+  seed?: number,
 ): HTMLCanvasElement | null {
   if (!paperTexture || width <= 0 || height <= 0) return null;
   // I-07: the ported playground field is the renderer — never jpeg.
   // Procedural ids synthesize a full-fond opaque sheet (no tile repeat).
   if (isProceduralPaperTexture(paperTexture)) {
-    return buildProceduralPaperFond(paperTexture, width, height, scale);
+    return buildProceduralPaperFond(paperTexture, width, height, scale, seed);
   }
   let texture: CanvasImageSource;
   {
@@ -225,6 +230,7 @@ export function subscribeProjectPaperCanvas(
   height: number,
   listener: (canvas: HTMLCanvasElement | null) => void,
   scale = 1,
+  seed?: number,
 ): () => void {
   if (!paperTexture || width <= 0 || height <= 0) {
     listener(null);
@@ -234,7 +240,7 @@ export function subscribeProjectPaperCanvas(
   // immediately (null while the sheet is in flight) and re-deliver via the
   // shared textureListeners when notifyTextureListeners fires on arrival.
   if (isProceduralPaperTexture(paperTexture)) {
-    const notify = () => listener(getProjectPaperCanvas(paperTexture, width, height, scale));
+    const notify = () => listener(getProjectPaperCanvas(paperTexture, width, height, scale, seed));
     const listeners = textureListeners.get(paperTexture) ?? new Set<() => void>();
     listeners.add(notify);
     textureListeners.set(paperTexture, listeners);
@@ -249,7 +255,7 @@ export function subscribeProjectPaperCanvas(
     listener(null);
     return () => {};
   }
-  const notify = () => listener(getProjectPaperCanvas(paperTexture, width, height, scale));
+  const notify = () => listener(getProjectPaperCanvas(paperTexture, width, height, scale, seed));
   const listeners = textureListeners.get(paperTexture) ?? new Set<() => void>();
   listeners.add(notify);
   textureListeners.set(paperTexture, listeners);

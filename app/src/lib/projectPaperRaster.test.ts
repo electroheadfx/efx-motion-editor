@@ -607,9 +607,27 @@ describe('I-07 procedural fond tile', () => {
 // 261017-nnu: the fond is the vendored engine sheet — opaque paperColour
 // sRGB at full WxH, uScale = PAPER_UNITS / (height * grainScale), no tiling.
 describe('261017-nnu engine fond', () => {
-  it('source-scan: the cache-key string shape from 20f9dfdc stays untouched', () => {
+  it('source-scan: the cache-key string shape from 20f9dfdc stays untouched (seed key defaults to 1)', () => {
     const src = source('src/lib/projectPaperRaster.ts');
-    expect(src).toContain('${paperTexture}|1|${width}x${height}|${normalized}');
+    expect(src).toContain("const seedKey = typeof seed === 'number' && Number.isFinite(seed) ? `seed${seed}` : '1';");
+    expect(src).toContain('const cacheKey = `${paperTexture}|${seedKey}|${width}x${height}|${normalized}`;');
+  });
+
+  it('261222-fhh UAT: a pinned seed threads to the engine sheet and keys apart from the unseeded fond', async () => {
+    await withPixelDocument(async () => {
+      resetProjectPaperRasterForTests();
+      engineMock.getEnginePaperSheet.mockClear();
+      const unseeded = fond('paper/cold-press', 32, 32, 1);
+      const seeded = getProjectPaperCanvas('paper/cold-press', 32, 32, 1, 4242);
+      const seededAgain = getProjectPaperCanvas('paper/cold-press', 32, 32, 1, 4242);
+      expect(seeded).not.toBeNull();
+      expect(seededAgain).toBe(seeded);
+      expect(seeded).not.toBe(unseeded);
+      const callsWithSeed = engineMock.getEnginePaperSheet.mock.calls.filter((call) => call[4] === 4242);
+      expect(callsWithSeed.length).toBe(1);
+      // The retry path must carry the same seed forward.
+      expect(engineMock.getEnginePaperSheet.mock.calls.length).toBe(2);
+    });
   });
 
   it('per-paper look differs (hot-press smoother than rough; washi ≠ student)', async () => {

@@ -2127,15 +2127,18 @@ function _resolveDocumentFondInstruction(
  */
 const _flattenedFondSignatures = new Map<string, string>();
 
-function _fondSourceSignature(source: FondSource | null): string {
+function _fondSourceSignature(source: FondSource | null, seed?: number): string {
   if (!source) return 'none';
   if (source.kind === 'color') return `color:${source.color}`;
   const metadata = source.metadata;
-  return `paper:${metadata.background}:${metadata.grainStrength}:${metadata.color ?? ''}:${metadata.grainScale ?? 1}`;
+  // 261222-fhh UAT: the seeded procedural fond is a different raster — the
+  // document seed rides the signature so a seed change rotates the memos.
+  return `paper:${metadata.background}:${metadata.grainStrength}:${metadata.color ?? ''}:${metadata.grainScale ?? 1}:seed${seed ?? ''}`;
 }
 
 function _rotateFlattenedMemoOnFondChange(layerId: string, efxDocument: EfxPaintDocument): void {
-  const signature = _fondSourceSignature(_resolveFondSource(layerId, efxDocument));
+  const seed = efxDocument.paperSeed ?? derivePaperSeed(layerId);
+  const signature = _fondSourceSignature(_resolveFondSource(layerId, efxDocument), seed);
   if (_flattenedFondSignatures.get(layerId) === signature) return;
   _flattenedFondSignatures.set(layerId, signature);
   _flattenedMemo.delete(layerId);
@@ -3813,11 +3816,14 @@ function _resolveFlattenedFrame(
     // subscription below rotates the flattened memo + bumps the paint clock
     // so every surface recomposites with the real texture on resolve.
     _ensureFondTextureSubscription(fondInstruction.paperTexture);
+    // 261222-fhh UAT: the flattened fond must be field-identical to the live
+    // engine's seeded paper — same paper, scale AND document seed.
     const fondPaperCanvas = getProjectPaperCanvas(
       fondInstruction.paperTexture,
       size.width,
       size.height,
       fondInstruction.grainScale ?? 1,
+      efxDocument.paperSeed ?? derivePaperSeed(layerId),
     );
     const fondCanvas = document.createElement('canvas');
     fondCanvas.width = size.width;

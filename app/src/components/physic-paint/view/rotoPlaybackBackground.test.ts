@@ -50,10 +50,30 @@ describe('subscribeRotoPlaybackBackground', () => {
       subscribePaperCanvas,
     });
 
-    expect(subscribePaperCanvas).toHaveBeenCalledWith('canvas2', 20, 10, expect.any(Function), 1);
+    expect(subscribePaperCanvas).toHaveBeenCalledWith('canvas2', 20, 10, expect.any(Function), 1, undefined);
     expect(operations).toContain('draw:canvas2-raster:0,0,20,10');
     // 260925-iy6: drawDeterministicPaperGrain is DELETED — no procedural dot grid.
     expect(operations.filter((op) => op.startsWith('fill:'))).toEqual([]);
+  });
+
+  it('261222-fhh UAT: threads the document paper seed to the paper subscription', () => {
+    const { context } = createContext();
+    const paperCanvas = { id: 'canvas2-raster' } as unknown as HTMLCanvasElement;
+    const subscribePaperCanvas = vi.fn((_paperTexture, _width, _height, listener) => {
+      listener(paperCanvas);
+      return vi.fn();
+    });
+
+    subscribeRotoPlaybackBackground({
+      context,
+      width: 20,
+      height: 10,
+      background: { background: 'canvas2', grainStrength: 0.65 },
+      paperSeed: 0.375,
+      subscribePaperCanvas,
+    });
+
+    expect(subscribePaperCanvas).toHaveBeenCalledWith('canvas2', 20, 10, expect.any(Function), 1, 0.375);
   });
 
   it('returns an idempotent raster cleanup for replacement or disposal', () => {

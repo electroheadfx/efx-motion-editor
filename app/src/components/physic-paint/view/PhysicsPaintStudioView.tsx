@@ -137,6 +137,11 @@ interface PhysicsPaintCanvasStackViewProps {
    */
   fondBackground?: PhysicPaintRotoBackgroundMetadata | null;
   /**
+   * 261222-fhh UAT: the document paper seed for the fond sheet — pins the DOM
+   * fond to the same grain the live engine draws (field-identical paper).
+   */
+  fondPaperSeed?: number | null;
+  /**
    * 49-03 (D-12): the monitor-only transparency checkerboard. True ONLY when
    * the effective fond is fully transparent for the current frame (transparent
    * document fallback AND no clip covering the frame — the gap verdict). The
@@ -188,7 +193,7 @@ function PhysicsPaintRotoPlaybackImage(props: { tick: Signal<RotoCachedPlaybackT
   return src ? <img class="physics-paint-cached-roto-playback" src={src} alt="" /> : null;
 }
 
-function PhysicsPaintRotoPlaybackBackground(props: { width: number; height: number; background: PhysicPaintRotoBackgroundMetadata }) {  const canvasRef = useRef<HTMLCanvasElement>(null);
+function PhysicsPaintRotoPlaybackBackground(props: { width: number; height: number; background: PhysicPaintRotoBackgroundMetadata; paperSeed?: number | null }) {  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -200,11 +205,12 @@ function PhysicsPaintRotoPlaybackBackground(props: { width: number; height: numb
       width: props.width,
       height: props.height,
       background: props.background,
+      paperSeed: props.paperSeed,
     });
     return () => {
       unsubscribe();
     };
-  }, [props.background.background, props.background.color, props.background.grainStrength, props.background.grainScale, props.height, props.width]);
+  }, [props.background.background, props.background.color, props.background.grainStrength, props.background.grainScale, props.height, props.width, props.paperSeed]);
 
   return <canvas class="physics-paint-cached-roto-playback-background" ref={canvasRef} width={props.width} height={props.height} aria-hidden="true" />;
 }
@@ -319,6 +325,7 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
             width={props.cachedRotoPlaybackComposition?.width ?? props.programMonitor.width}
             height={props.cachedRotoPlaybackComposition?.height ?? props.programMonitor.height}
             background={props.fondBackground}
+            paperSeed={props.fondPaperSeed}
           />
         </div>
       ) : null}
@@ -373,6 +380,7 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
               width={props.cachedRotoPlaybackComposition.width}
               height={props.cachedRotoPlaybackComposition.height}
               background={props.cachedRotoPlaybackComposition.background}
+              paperSeed={props.fondPaperSeed}
             />
           ) : null}
           {!props.programMonitor ? <PhysicsPaintRotoPlaybackImage tick={props.cachedRotoPlaybackTick} /> : null}
