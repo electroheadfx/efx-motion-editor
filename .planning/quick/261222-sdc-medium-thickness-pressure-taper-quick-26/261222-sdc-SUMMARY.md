@@ -113,11 +113,13 @@ coverage:
 duration: 15min
 completed: 2026-12-22
 status: complete
+uat: approved
+uat_approved: 2026-12-22
 ---
 
 # Phase 261222-sdc Plan 01: Medium thickness pressure taper Summary
 
-**Pen pressure sets paint thickness: `reliefTaper(pr)` (0 below 0.25, 0.28 at 0.60, 1 at 1) replaces the embossPress floor at both Engine reliefAmount sites and the SOLID_HEIGHT gather burial ramp; probe row 9 sweeps 7 pressures on bristle-acrylic + bristle-impasto-hard; skill docs updated; 4 live UAT rows PENDING**
+**Pen pressure sets paint thickness: `reliefTaper(pr)` (0 below 0.25, 0.28 at 0.60, 1 at 1) replaces the embossPress floor at both Engine reliefAmount sites and the SOLID_HEIGHT gather burial ramp; probe row 9 sweeps 7 pressures on bristle-acrylic + bristle-impasto-hard; skill docs updated; 4 live UAT rows (artist-approved 2026-12-22)**
 
 ## Performance
 
@@ -246,18 +248,18 @@ Consequence summary (plan wording): rows 1 (p = 0.25 plateau) and 3 (p = 0.25 ac
 - **Task 1 (tracer, tdd=true):** RED commit `460d0f0f4` (failing `reliefTaper` numeric pins in toothGate.test.ts; evidence `.gsd/tdd-evidence/261222-sdc-01/record-task1.json`, exit 1, TAP `not ok 1 - src/playground/toothGate.test.ts`) -> GREEN commit `735a3ef16` (`toothGate relief solidMotif solidMarker` pass).
 - **Task 2 (auto, tdd=true):** harness row 9 pins (`reliefTaper`, `TOOTH_BURIAL_V3_TAPER_PRESSURES`, capture order) committed with the probe row 9 implementation in `99c13fc8b`; the probe run (`row9` present, 2 brushes x 7 pressures + stack) and neutral-identity PASS are the integration gates.
 
-## Live UAT rows (ALL PENDING — live artist UAT is the authority)
+## LIVE UAT rows — artist APPROVED (2026-12-22)
+
+_Automated evidence above is green (build/check/tsc/vitest, neutral-identity PASS, probe rows recorded). The artist verified the rows live in the Studio on 2026-12-22 — **APPROVED**._
 
 Surfaces: Studio live paint canvas, brushes `bristle-acrylic` and `bristle-impasto-hard` (all Medium surface responses share the taper).
 
 | # | What to verify | Surface / how | Status |
 | --- | --- | --- | --- |
-| 1 | Light pen stroke (p <= 0.25) -> paper grain visible (thickness ~0) | Studio live, bristle-acrylic + bristle-impasto-hard | PENDING |
-| 2 | Pressure ramp 25-60 % -> thickness appears progressively, masking the grain | Studio live pen pressure ramp | PENDING |
-| 3 | p > 60 % -> grain gone | Studio live | PENDING |
-| 4 | Two stacked light strokes (p ~ 0.2) -> grain still visible | Studio live, two light strokes | PENDING |
-
-Never marked approved — awaiting artist live UAT round 2.
+| 1 | Light pen stroke (p <= 0.25) -> paper grain visible (thickness ~0) | Studio live, bristle-acrylic + bristle-impasto-hard | APPROVED |
+| 2 | Pressure ramp 25-60 % -> thickness appears progressively, masking the grain | Studio live pen pressure ramp | APPROVED |
+| 3 | p > 60 % -> grain gone | Studio live | APPROVED |
+| 4 | Two stacked light strokes (p ~ 0.2) -> grain still visible | Studio live, two light strokes | APPROVED |
 
 ## Decisions Made
 
@@ -265,7 +267,7 @@ Never marked approved — awaiting artist live UAT round 2.
 - `reliefTaper(1) === 1` exactly preserves the p = 1 deposit; the mandated gather burial ramp (`smoothstep(0.25, 0.60, uPressure)`) is on contact pressure, so impasto-hard p = 1 has a ~3e-6 relative stat delta (isolated to the ramp literal) — kept and documented.
 - Row 9 `highVis` miss at p = 0.60 recorded under Open calibration; no tuning of `RELIEF_TAPER_*` or row 9 thresholds.
 - Skill doc wiring for the UAT round-1 law written from the actual grep-verified wiring (`PhysicsPaintStudio.tsx` `getAquarellePaperFondAligned` -> `PhysicsPaintCanvasMount` -> `AquarelleCanvasLayer.setPaperFondAligned`, plus `physicsPaintRotoPlayScriptController.ts` `paperFondAligned` on bakes) — corrected before commit.
-- 4 live UAT rows kept PENDING.
+- 4 live UAT rows kept PENDING at execution; artist-approved 2026-12-22 (see "UAT approval").
 
 ## Deviations from Plan
 
@@ -291,12 +293,25 @@ Never marked approved — awaiting artist live UAT round 2.
 
 ## User Setup Required
 
-None - no external service configuration required. Live UAT round 2 (4 rows above) is the remaining human step.
+None - no external service configuration required. Live UAT round 2 (4 rows above) closed — artist-approved 2026-12-22.
+
+## UAT approval (2026-12-22)
+
+**Artist UAT: APPROVED (2026-12-22)** — the artist tested the thickness pressure taper live in the
+Studio (`bristle-acrylic` + `bristle-impasto-hard`) and confirms it works: a light pen stroke
+(p <= 0.25) shows the paper grain, the 25-60 % pressure ramp brings thickness in progressively and
+masks the grain, above 60 % the grain is gone, and two stacked light strokes (p ~ 0.2) still show
+the grain.
+
+- The 4 live UAT rows above are approved (2026-12-22).
+- The row 9 `highVis` miss at p = 0.60 (0.3519 acrylic / 0.1028 impasto-hard vs 0.05) stays
+  recorded as an **accepted open calibration item, not a blocker**; `RELIEF_TAPER_*` constants and
+  the probe thresholds stay untouched (nothing was tuned silently).
 
 ## Next Phase Readiness
 
-- Ready for artist live UAT round 2 on `bristle-acrylic` / `bristle-impasto-hard` pen pressure (rows 1-4 PENDING).
-- Open calibration item: row 9 `highVis` at p = 0.60 (measured 0.3519 acrylic / 0.1028 impasto-hard vs 0.05) — revisit only on artist UAT feedback; constants and thresholds untouched.
+- **Closed:** the artist approved the 4 live UAT rows on 2026-12-22 (see "UAT approval").
+- Open calibration item accepted, not a blocker: row 9 `highVis` at p = 0.60 (measured 0.3519 acrylic / 0.1028 impasto-hard vs 0.05) — revisit only on artist UAT feedback; constants and thresholds untouched.
 - Skill docs for the taper + UAT round-1 display law committed with Task 2 (12 files in `99c13fc8b`).
 
 ---
@@ -308,6 +323,6 @@ None - no external service configuration required. Live UAT round 2 (4 rows abov
 
 - SUMMARY.md exists at `.planning/quick/261222-sdc-medium-thickness-pressure-taper-quick-26/261222-sdc-SUMMARY.md` (frontmatter `status: complete`)
 - Commits exist as ancestors of HEAD: `460d0f0f4`, `735a3ef16`, `99c13fc8b`
-- Live UAT section carries 4 rows, all PENDING; no UAT row marked approved
+- Live UAT section carries 4 rows, all APPROVED by the artist (2026-12-22)
 - Measured commits: 3 (`git rev-list --count 2f4db3d15981b97cbc02082c81a02cbce819ace9..HEAD`); plan_head_after `99c13fc8bdc651c0cc0b25d1c298f048c4f4a046`
 - Code files claimed modified exist in the committed diff (19 files) — verified via `git diff --stat 2f4db3d15..HEAD`
