@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-22T17:06:00.441Z"
+last_updated: "2026-12-22T19:23:23.000Z"
 last_activity: 2026-12-22
-last_activity_desc: "Quick 261222-fhh (Quick 07 relief grain leveling) implemented — MEDIUM_BURIAL_THICKNESS burial table + RGBA16F marker B lane, Law 1 display+deposit gates under uBurialOn, Law 2 equalization (layer liveReliefEq unit 7, direct unified MRT bristleReliefUnifiedFS); probe tooth-burial v3, pins, skill docs. Verification Gaps — calibration: probe rows 2/3/4/6 FAIL, row 7 contract question; 13 live UAT rows PENDING. Previous: quick 261221-vac UAT FAILED and reverted (9bb48cd96)"
-state_head: "0b774ba717bedde72176386108be3d40529aee96"
+last_activity_desc: "Quick 261222-fhh (Quick 07 relief grain leveling) UAT APPROVED (artist) 2026-12-22 — round-1 fix (3f14a153e, 355b495e4, d87011357): paper-fond display compensation + paper-seed alignment (grain no longer shows through thick paint, last stroke's relief reads, white reveals the relief, first stroke matches bare paper); 13/13 live UAT rows approved. Round-0 calibration FAILs (rows 2/3/4/6) + row-7 contract question accepted as open calibration items, not blockers. Previous: quick 261221-vac UAT FAILED and reverted (9bb48cd96)"
+state_head: "d8701135700127233a33bd7bcac5c521d16d78d3"
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-22 - Completed quick task 261222-fhh: Relief grain leveling — Medium burial thickness, Law 1 display+deposit gates, Law 2 layer+direct equalization; probe tooth-burial v3, pins, skill docs; verification Gaps (calibration), 13 UAT rows PENDING
+Last activity: 2026-12-22 - Quick task 261222-fhh UAT APPROVED (artist) — relief grain leveling + round-1 paper-fond/paper-seed fix; 13/13 live UAT rows approved; round-0 calibration items accepted (not blockers)
 
 
 ## Performance Metrics
@@ -882,7 +882,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261221-lqu | Dual-band SliderStepper (direct-drag) — blue Brush size thumb + yellow Pressure size thumb + two readouts on a 1012 px track, eight Medium surface responses; Render tab Pressure size row moved; studio restyle; UAT APPROVED (artist) 2026-12-21 | 2026-12-21 | 089a01e09 | [261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro](./quick/261221-lqu-validate-read-specs-v2-2-1-gsd-quick-pro/) |
 | 261221-om0 | Paper tooth burial by thickness — normalized film per Medium response (MEDIUM_FILM_REFERENCE, TOOTH_BURIAL_FRACTION 0.5), toothVisibility + colour gate paperColourVis, tooth-burial probe calibration; UAT FAILED (artist) 2026-12-21 — closed as failed, reverted d74ef96fb | 2026-12-21 | 47c096861 | [261221-om0-read-specs-v2-2-1-gsd-quick-prompt-02-pa](./quick/261221-om0-read-specs-v2-2-1-gsd-quick-prompt-02-pa/) |
 | 261221-vac | Paper tooth v2 — paper-free deposit, normalized film tooth gate (MEDIUM_FILM_REFERENCE, TOOTH_BURIAL_FRACTION 0.5), gated paper reads, relative solidSurf, manual-only Replace, probe v2; UAT FAILED (artist) 2026-12-21 — closed as failed, reverted 9bb48cd96 | 2026-12-21 | a14e6592c | [261221-vac-read-specs-v2-2-1-gsd-quick-prompt-06-pa](./quick/261221-vac-read-specs-v2-2-1-gsd-quick-prompt-06-pa/) |
-| 261222-fhh | Relief grain leveling — Medium burial thickness, Law 1 display+deposit gates, Law 2 layer+direct equalization; probe tooth-burial v3, pins, skill docs; verification Gaps (calibration), 13 UAT rows PENDING | 2026-12-22 | 0b774ba71 | [261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re](./quick/261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re/) |
+| 261222-fhh | Relief grain leveling — Medium burial thickness, Law 1 display+deposit gates, Law 2 layer+direct equalization; probe tooth-burial v3, pins, skill docs; round-1 fix: paper-fond display compensation + paper-seed alignment; UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | 0b774ba71 | [261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re](./quick/261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re/) |
 
 ## Roadmap Evolution
 

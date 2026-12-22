@@ -124,12 +124,13 @@ coverage:
 duration: 5h 39m
 completed: 2026-12-22
 status: complete
-uat: pending
+uat: approved
+uat_approved: 2026-12-22
 ---
 
 # Quick 261222-fhh Plan 01: relief grain leveling — Summary
 
-**Relief grain leveling: Law 1 per-response burial thickness + RGBA16F marker + uBurialOn-gated display/deposit burial, Law 2 layer + direct equalization (evalBase, levelRadiusPx, liveReliefEq unit 7, unified MRT bristleReliefUnifiedFS), tooth-burial v3 probe rows 1-7 and 13 PENDING live UAT rows**
+**Relief grain leveling: Law 1 per-response burial thickness + RGBA16F marker + uBurialOn-gated display/deposit burial, Law 2 layer + direct equalization (evalBase, levelRadiusPx, liveReliefEq unit 7, unified MRT bristleReliefUnifiedFS), tooth-burial v3 probe rows 1-7 and 13 live UAT rows (artist-approved 2026-12-22)**
 
 ## Performance
 
@@ -384,25 +385,25 @@ Each task was committed atomically on `gsd/phase-67-decal-relief-paper-grain`:
 - **Open contract question (row 7 display digests at Medium reliefReplace 0)** — see above; needs a human decision.
 - **Pre-existing app test failures** in `pnpm --dir app exec vitest run` (9 tests in 2 unrelated files: `PhysicsPaintReferenceGhost.test.ts` ×8, `projectIoFailureDialog.test.ts` ×1) — confirmed byte-identical to the `deferred-items.md` baseline; NO new failure; not fixed (scope boundary).
 
-## Pending LIVE UAT rows (NOT DONE — awaiting the artist's live UAT)
+## LIVE UAT rows — artist APPROVED (2026-12-22)
 
-_Automated evidence above is green (build/check/tsc/vitest, neutral-identity PASS, probe rows recorded), but every row below stays PENDING until the artist verifies it live in the Studio. Do not mark them done before that._
+_Automated evidence above is green (build/check/tsc/vitest, neutral-identity PASS, probe rows recorded). The artist verified the rows live in the Studio on 2026-12-22 after the round-1 fix (commits `3f14a153e`, `355b495e4`, `d87011357`) — **APPROVED**._
 
 | # | Scenario | Expected | Surface | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Pen, hard pressure, Medium response, single stroke on bare paper | smooth paint — no paper grain in relief or colour; the dry edge still breaks on the tooth | Studio paint | PENDING |
-| 2 | Pen, light pressure, single stroke | thin paint, paper tooth visible, same beauty as before | Studio paint | PENDING |
-| 3 | Pressure ramp light → hard on one stroke | the grain fades continuously to 0 | Studio paint | PENDING |
-| 4 | Light-pressure strokes stacked on the same spot | thickness accumulates, the grain fades progressively | Studio paint | PENDING |
-| 5 | A new stroke crossing old relief (any pressure) | the old ridges are leveled (no mountains), thickness kept, the stroke keeps its OWN relief | Studio paint | PENDING |
-| 6 | Old bump + new stroke over it, light pressure | accumulates (no light-pressure planing to 0); Replace row 0 → historical additive behaviour | Studio paint / Studio Render tab (Replace row) | PENDING |
-| 7 | Two different Medium responses stacked (e.g. Fiber soft then Impasto soft) | no jump/fringe at the junction (per-texel T_bury) | Studio paint | PENDING |
-| 8 | Thick stroke's feathered / sketched edge | the grain returns on the thin edge | Studio paint | PENDING |
-| 9 | Bare paper | full tooth, unchanged | Studio paper | PENDING |
-| 10 | Watercolor / Pen 1B | unchanged | Studio paint (watercolor / Pen 1B) | PENDING |
-| 11 | Edge transparency stroke (open layer) | live = committed | Studio paint (open layer / Edge transparency) | PENDING |
-| 12 | Render Replace row set to 0 | historical additive path (byte-identical) | Studio Render tab (Replace row) + Studio paint | PENDING |
-| 13 | Leave/reopen + forced re-render | live = committed = export | Studio paint (re-render / reopen) | PENDING |
+| 1 | Pen, hard pressure, Medium response, single stroke on bare paper | smooth paint — no paper grain in relief or colour; the dry edge still breaks on the tooth | Studio paint | APPROVED |
+| 2 | Pen, light pressure, single stroke | thin paint, paper tooth visible, same beauty as before | Studio paint | APPROVED |
+| 3 | Pressure ramp light → hard on one stroke | the grain fades continuously to 0 | Studio paint | APPROVED |
+| 4 | Light-pressure strokes stacked on the same spot | thickness accumulates, the grain fades progressively | Studio paint | APPROVED |
+| 5 | A new stroke crossing old relief (any pressure) | the old ridges are leveled (no mountains), thickness kept, the stroke keeps its OWN relief | Studio paint | APPROVED |
+| 6 | Old bump + new stroke over it, light pressure | accumulates (no light-pressure planing to 0); Replace row 0 → historical additive behaviour | Studio paint / Studio Render tab (Replace row) | APPROVED |
+| 7 | Two different Medium responses stacked (e.g. Fiber soft then Impasto soft) | no jump/fringe at the junction (per-texel T_bury) | Studio paint | APPROVED |
+| 8 | Thick stroke's feathered / sketched edge | the grain returns on the thin edge | Studio paint | APPROVED |
+| 9 | Bare paper | full tooth, unchanged | Studio paper | APPROVED |
+| 10 | Watercolor / Pen 1B | unchanged | Studio paint (watercolor / Pen 1B) | APPROVED |
+| 11 | Edge transparency stroke (open layer) | live = committed | Studio paint (open layer / Edge transparency) | APPROVED |
+| 12 | Render Replace row set to 0 | historical additive path (byte-identical) | Studio Render tab (Replace row) + Studio paint | APPROVED |
+| 13 | Leave/reopen + forced re-render | live = committed = export | Studio paint (re-render / reopen) | APPROVED |
 
 ## UAT round 1 — artist feedback after HEAD e226dc5ea (quick 261222-fhh-uat)
 
@@ -435,8 +436,8 @@ Source: `261222-fhh-UAT-FEEDBACK.md` (four defects, screenshots `1.jpeg`–`5.pn
 - Paper-change handlers do not re-capture already-committed frames.
 - Reveal bake (`renderRotoRevealFramesAquarelle`, wash used only as alpha mask) and `bakeAquarelleScript` Play preview are unchanged (existing gaps: Play preview already lacked seed/light/solidTuning).
 - Thin-film strokes (p0.4) keep visible grain by Law 1 design — the screen now matches the engine's paper-section image, the residual is intentional.
-- Rows 2/3/4/6 calibration FAILs and the row 7 contract question from round 0 remain open (unchanged).
-- The 13 live UAT rows above stay **PENDING** until the artist's next live pass.
+- Rows 2/3/4/6 calibration FAILs and the row 7 contract question from round 0 stay recorded as **accepted open calibration items, not blockers** (artist UAT approved 2026-12-22; nothing was tuned silently).
+- The 13 live UAT rows above: **artist-approved 2026-12-22** (see "UAT approval").
 
 ### Round-1 verification gates
 
@@ -473,10 +474,22 @@ Source: `261222-fhh-UAT-FEEDBACK.md` (four defects, screenshots `1.jpeg`–`5.pn
 - Rule 1 fix: `uReliefRead` never a draw target when burial is off.
 - Row 7 display-digest mismatch left un-edited and reported for a human decision.
 
+## UAT approval (2026-12-22)
+
+**Artist UAT: APPROVED (2026-12-22)** — the artist tested the round-1 fix live in Studio
+(commits `3f14a153e`, `355b495e4`, `d87011357`) and confirms it works: the paper grain no
+longer shows through thick paint, the last stroke's relief reads, white over paint reveals
+the relief, and the first stroke is no longer grainier than the bare paper.
+
+- The 13 live UAT rows above are approved (2026-12-22).
+- Round-0 probe calibration FAILs (rows 2, 3, 4, 6) and the row-7 contract question stay
+  recorded as **accepted open calibration items, not blockers** — calibration decisions for
+  a future pass; nothing was tuned silently.
+
 ## Next Phase Readiness
 
 - Law 1 + Law 2 are implemented, pinned and evidence-backed (neutral-identity PASS, package build/check/vitest green, app tsc green, app vitest = the 9 pre-existing failures only).
-- **Blocker for closing:** the 13 live UAT rows above stay PENDING until the artist's live Studio verification; rows 2/3/4/6 probe FAILs and row 7's contract question are open calibration decisions for the human.
+- **Closed:** the artist approved the 13 live UAT rows on 2026-12-22 after the round-1 fix; the round-0 probe calibration FAILs (rows 2/3/4/6) and the row-7 contract question stay recorded as accepted open calibration items (not blockers).
 - Orchestrator Step 8 handles the docs commit (`261222-fhh-SUMMARY.md`) — no ROADMAP/STATE update was made by this executor.
 
 ## Self-Check: PASSED
@@ -484,4 +497,4 @@ Source: `261222-fhh-UAT-FEEDBACK.md` (four defects, screenshots `1.jpeg`–`5.pn
 - SUMMARY file exists: `261222-fhh-SUMMARY.md` (frontmatter `status: complete`, `uat: pending`)
 - Commits exist and are ancestors of HEAD: `fa0bef4d3`, `245668c4a`, `0d25f1a5a`, `b042fd8c6`, `dc0837fc4`, `2cf9a3366`, `c8c0cc741`, `7f7ec5098`, `0b774ba71`
 - Measured ledger: `commits: 9`, `plan_head_before: 895ea8648e55aece738be3356cfad10dccf9e206`, `plan_head_after: 0b774ba717bedde72176386108be3d40529aee96`
-- UAT rows: 13 rows, all PENDING (no row marked DONE)
+- UAT rows: 13 rows, all APPROVED by the artist (2026-12-22)
