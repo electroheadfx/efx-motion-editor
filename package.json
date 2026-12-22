@@ -7,6 +7,7 @@
     "build": "pnpm --filter efx-motion-editor build",
     "tauri": "pnpm --dir app tauri",
     "studio-tips": "node scripts/studio-tips.mjs",
+    "studio-tips-group": "node scripts/studio-tips-group.mjs",
     "repomix": "npx repomix@latest --config repomix.config.json --compress -o repomix-output.codex.xml",
     "repomix:check": "npx repomix@latest --config repomix.config.json --compress --top-files-len 20 --token-count-tree 1000 -o repomix-output.codex.xml",
     "repomix:full": "npx repomix@latest --config repomix.config.json -o repomix-output.full.xml",
