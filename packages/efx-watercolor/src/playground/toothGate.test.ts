@@ -47,6 +47,14 @@ type LevelExports = {
   RELIEF_TAPER_P_HI?: number
   RELIEF_TAPER_HIGH?: number
   reliefTaper?: (p: number) => number
+  // 261222-vo7 (edge-thickness ridge): the ridge + tilt twins.
+  RIDGE_GAIN?: number
+  RIDGE_WIDTH?: number
+  TILT_ASYMMETRY?: number
+  TILT_THRESHOLD_DEG?: number
+  TILT_MAG_REFERENCE?: number
+  tiltMagnitude?: (tx: number, ty: number) => number
+  tiltAcross?: (tx: number, ty: number, axisX: number, axisY: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -329,5 +337,40 @@ describe('thickness pressure taper (261222-sdc)', () => {
     const smooth = t * t * (3 - 2 * t)
     expect(levelApi.reliefTaper?.(0.5)).toBe(0.28 * smooth)
     expect(levelApi.reliefTaper?.(0.5)).toBe(0.22448979591836735)
+  })
+})
+
+describe('medium edge-thickness ridge tilt twins (261222-vo7)', () => {
+  it('pins the ridge constants: GAIN 2.0, WIDTH 0.18, ASYMMETRY 0.8, THRESHOLD 12, MAG_REFERENCE 60', () => {
+    expect(levelApi.RIDGE_GAIN).toBe(2.0)
+    expect(levelApi.RIDGE_WIDTH).toBe(0.18)
+    expect(levelApi.TILT_ASYMMETRY).toBe(0.8)
+    expect(levelApi.TILT_THRESHOLD_DEG).toBe(12)
+    expect(levelApi.TILT_MAG_REFERENCE).toBe(60)
+  })
+
+  it('tiltMagnitude: 0 at/below the 12 threshold, hypot/60 above, clamped to 1', () => {
+    expect(levelApi.tiltMagnitude).toBeDefined()
+    expect(levelApi.tiltMagnitude?.(0, 0)).toBe(0)
+    expect(levelApi.tiltMagnitude?.(12, 0)).toBe(0)
+    expect(levelApi.tiltMagnitude?.(0, -12)).toBe(0)
+    expect(levelApi.tiltMagnitude?.(20, 0)).toBeCloseTo(1 / 3, 12)
+    expect(levelApi.tiltMagnitude?.(0, 40)).toBeCloseTo(2 / 3, 12)
+    expect(levelApi.tiltMagnitude?.(0, -40)).toBeCloseTo(2 / 3, 12)
+    expect(levelApi.tiltMagnitude?.(0, 60)).toBe(1)
+    expect(levelApi.tiltMagnitude?.(120, 0)).toBe(1)
+  })
+
+  it('tiltAcross: signed magnitude along the dab across axis (tilt direction (tx, -ty)/hypot)', () => {
+    expect(levelApi.tiltAcross).toBeDefined()
+    expect(levelApi.tiltAcross?.(0, 40, 0, 1)).toBeCloseTo(-2 / 3, 12)
+    expect(levelApi.tiltAcross?.(0, 40, 0, -1)).toBeCloseTo(2 / 3, 12)
+    expect(levelApi.tiltAcross?.(0, -40, 0, 1)).toBeCloseTo(2 / 3, 12)
+    expect(levelApi.tiltAcross?.(40, 0, 0, 1)).toBe(0)
+    expect(levelApi.tiltAcross?.(0, 12, 0, 1)).toBe(0)
+    expect(levelApi.tiltAcross?.(12, 0, 0, 1)).toBe(0)
+    expect(levelApi.tiltAcross?.(60, 0, 1, 0)).toBe(1)
+    expect(levelApi.tiltAcross?.(-60, 0, 1, 0)).toBe(-1)
+    expect(levelApi.tiltAcross?.(0, 20, 0, 1)).toBeCloseTo(-1 / 3, 12)
   })
 })

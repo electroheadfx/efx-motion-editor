@@ -13,7 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { TOOTH_BURIAL_THICKNESS } from './toothGate';
+import { RIDGE_GAIN, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -148,6 +148,22 @@ float visColorFn(float T, float b){
   return 1.0 - smoothstep(0.0, 1.0, clamp((T - 0.25*b) / max(1.20 * b, 1e-5), 0.0, 1.0));
 }
 ${TOOTH_LEVEL_GLSL}`;
+// 261222-vo7: the Medium edge-thickness ridge — the raised lip on the
+// deposit's own silhouette. `across` is the dab-frame lateral coordinate
+// (q.x: 0 on the stroke axis, +-1 at the footprint rim), `a` the gather's
+// masked coverage (tip mask included — the lip follows the mask
+// silhouette), `tiltAcross` the per-dab tilt projection on uAxis. The
+// band runs inward from |across| 1 - RIDGE_WIDTH to 1; the side factor
+// favors the side the pen leans toward and is exactly 1 with no tilt.
+export const RIDGE_GLSL = `
+const float RIDGE_GAIN = ${glslFloat(RIDGE_GAIN)};
+const float RIDGE_WIDTH = ${glslFloat(RIDGE_WIDTH)};
+const float TILT_ASYMMETRY = ${glslFloat(TILT_ASYMMETRY)};
+float ridgeEdge(float across, float a, float tiltAcross){
+  float band = smoothstep(1.0 - RIDGE_WIDTH, 1.0, abs(across));
+  float side = clamp(1.0 + TILT_ASYMMETRY * tiltAcross * sign(across), 0.0, 2.0);
+  return band * a * side;
+}`;
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
 // thickness. reliefTooth scales the thickness by the visible tooth relative to
 // the paper height mid — relative to the thickness, so a bare-paper tap (0)
@@ -2422,9 +2438,11 @@ void main(){
 // dark/white seam that ignored the real silhouette. Here thickness is written
 // with the very weight the ink deposit moved by, so the lit ramp ends exactly
 // on the edge the artist sees. A third gather consumer (D-29's delivery law).
-export const bristleReliefFS = `${HEADER}${BRISTLE_GATHER}
+export const bristleReliefFS = `${HEADER}${BRISTLE_GATHER}${RIDGE_GLSL}
 layout(location=0) out vec4 o0;
 uniform float uAmount;       // the delivered per-dab thickness
+uniform float uReliefEdge;   // 261222-vo7: the edge-thickness ridge 0..1 (0 = no rim)
+uniform float uTiltAcross;   // 261222-vo7: per-dab tilt projection on uAxis
 void main(){
   // The deposit's own square cull — an early-out only: coverage can be 0
   // inside it and is then written as a zero addition.
@@ -2434,7 +2452,11 @@ void main(){
   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
   float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
-  o0 = vec4(uAmount * a);
+  // 261222-vo7: the raised lip rides ON TOP of the coverage a (additive);
+  // uReliefEdge 0 zeroes the whole term (identity), uPressure scales it.
+  float e = ridgeEdge(q.x, a, uTiltAcross);
+  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e;
+  o0 = vec4(uAmount * a + edgeTerm);
 }`;
 
 // ============================================================
@@ -2455,7 +2477,7 @@ void main(){
 //  for gathers that lack it.
 // ============================================================
 function bristleReliefUnifiedSource(gather: string): string {
-  return `${HEADER}${gather}${TOOTH_GATE_GLSL}
+  return `${HEADER}${gather}${TOOTH_GATE_GLSL}${RIDGE_GLSL}
 layout(location = 0) out vec4 oRelief;
 layout(location = 1) out vec4 oStrokeFilm;
 ${gather.includes('uniform sampler2D uReliefRead;') ? '' : 'uniform sampler2D uReliefRead;\n'}uniform sampler2D uStrokeFilmRead;
@@ -2463,6 +2485,8 @@ uniform sampler2D uReliefStart;
 uniform sampler2D uMarker;
 uniform vec2 uDocSize;
 uniform float uAmount;
+uniform float uReliefEdge;
+uniform float uTiltAcross;
 uniform float uReplace;
 uniform float uCoverTarget;
 uniform float uLevelBase;
@@ -2474,6 +2498,13 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
+  // 261222-vo7: the edge-thickness ridge — the dab across coordinate from
+  // the gather's own frame (p = vUv - uPoint, p.x scaled, q.x = dot(p, uAxis)/r).
+  vec2 rp = vUv - uPoint;
+  rp.x *= uSheetAspect;
+  float across = dot(rp, uAxis) / uRadius;
+  float e = ridgeEdge(across, a, uTiltAcross);
+  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e;
   vec2 docUv = gl_FragCoord.xy / uDocSize;
   float tCur = texture(uReliefRead, docUv).r;
   vec2 prevFilm = texture(uStrokeFilmRead, docUv).rg;
@@ -2486,7 +2517,7 @@ void main(){
   float tAvgS = (tS > 1e-4) ? sampleOldMean(docUv, uLevelRadiusPx) : tS;
   float dBase = evalBase(tS, tAvgS, newCov, newRepW, uLevelBase, uKeepBase)
               - evalBase(tS, tAvgS, prevCov, prevRepW, uLevelBase, uKeepBase);
-  oRelief = vec4(max(0.0, tCur + dBase + uAmount * a), 0.0, 0.0, 1.0);
+  oRelief = vec4(max(0.0, tCur + dBase + uAmount * a + edgeTerm), 0.0, 0.0, 1.0);
   oStrokeFilm = vec4(newCov, newRepW, 0.0, 1.0);
 }`;
 }

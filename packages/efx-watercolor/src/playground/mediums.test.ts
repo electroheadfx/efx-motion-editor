@@ -1,7 +1,7 @@
 // ============================================================
 //  Medium records (Phase 64, MED-07 / MED-08 / MED-09).
 //
-//  The two built-ins are plain frozen data over exactly the twenty-one
+//  The two built-ins are plain frozen data over exactly the twenty-two
 //  medium keys. Everything here is restated as literals — the
 //  amendment table, the key list, the display names — so a dropped
 //  key or a drifted number fails the pin instead of moving it.
@@ -12,9 +12,10 @@ import { DEFAULT_CANONICAL_PARAMS } from './params'
 import { DEFAULT_MEDIUM_ID, MEDIUM_IDS, MEDIUMS, mediumById } from './mediums'
 import { bodyCurve } from './scattering'
 
-// The twenty-one medium keys: the amendment table's column order, then
+// The twenty-two medium keys: the amendment table's column order, then
 // 64-22's four (D-22 / §3.1 / §6), Spec 10's pair, quick 261128-r9p's
-// edge-blur pair, Spec 11's pair and quick 261220-owk's progressive Replace.
+// edge-blur pair, Spec 11's pair, quick 261220-owk's progressive Replace
+// and quick 261222-vo7's Medium edge-thickness ridge.
 const MEDIUM_KEYS = [
   'water',
   'load',
@@ -27,6 +28,7 @@ const MEDIUM_KEYS = [
   'body',
   'emboss',
   'reliefReplace',
+  'reliefEdge',
   'feather',
   'pickup',
   'refill',
@@ -66,7 +68,7 @@ describe('medium records', () => {
     expect(mediumById('graphite')).toBeNull()
   })
 
-  it('carries exactly the twenty-one medium keys and never size or lift', () => {
+  it('carries exactly the twenty-two medium keys and never size or lift', () => {
     expect(MEDIUMS).toHaveLength(2)
     for (const medium of MEDIUMS) {
       expect(Object.keys(medium.params).sort(), `${medium.id} keys`).toEqual(
@@ -94,6 +96,7 @@ describe('medium records', () => {
       body: 0,
       emboss: 0,
       reliefReplace: 0,
+      reliefEdge: 0,
       feather: 0,
       // 261119-pod (D-A): the watercolor record derives the canonical
       // default, which now opens Pickup at 100.
@@ -128,6 +131,7 @@ describe('medium records', () => {
       body: 100,
       emboss: 0,
       reliefReplace: 0,
+      reliefEdge: 0,
       feather: 85,
       pickup: 100,
       refill: 0,
@@ -208,6 +212,7 @@ describe('medium records', () => {
     expect(recordOf('watercolor').params.body).toBe(0)
     expect(recordOf('watercolor').params.emboss).toBe(0)
     expect(recordOf('watercolor').params.reliefReplace).toBe(DEFAULT_CANONICAL_PARAMS.reliefReplace)
+    expect(recordOf('watercolor').params.reliefEdge).toBe(DEFAULT_CANONICAL_PARAMS.reliefEdge)
     // 64-22: the four new keys derive from the canonical defaults too.
     expect(recordOf('watercolor').params.feather).toBe(DEFAULT_CANONICAL_PARAMS.feather)
     expect(recordOf('watercolor').params.pickup).toBe(DEFAULT_CANONICAL_PARAMS.pickup)

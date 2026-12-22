@@ -61,7 +61,8 @@ import { engineScaleToSize } from './params';
 import { burialThickFor } from './toothGate';
 // 261222-fhh Law 2: the relief grain-leveling constants and the frozen-radius law.
 // 261222-sdc: the ONE thickness pressure taper (reliefPress = reliefTaper).
-import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper } from './toothGate';
+// 261222-vo7: the tilt across-axis twin feeds uTiltAcross from the recorded sample tilt.
+import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, tiltAcross } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -158,6 +159,7 @@ export interface Params {
   body: number;        // Phase 64: cover strength — declared here, consumed by its own plan (0..1)
   emboss: number;      // Phase 64: relief — SIGNED (-1..1): above 0 deposits thickness, below 0 erodes it
   reliefReplace: number; // quick 261220-owk: progressive Replace — the share of under-relief a deposit planes away (0..1, 0 additive)
+  reliefEdge: number;    // quick 261222-vo7: edge-thickness ridge — raised lip at the stroke border (0..1, 0 = no rim; tilt-asymmetric)
   feather: number;     // 64-22: gather coverage-band width — widens §4.4 softness on a bristle response (0..1)
   pickup: number;      // 64-22: §3.1 carrier pickup rate — how much sheet paint a bristle lifts (0..1)
   refill: number;      // 64-22: §3.1 carrier refill rate — how fast a bristle refills from the load (0..1)
@@ -186,6 +188,7 @@ export const DEFAULT_PARAMS: Params = {
   body: 0,
   emboss: 0,
   reliefReplace: 0,
+  reliefEdge: 0,
   feather: 0,
   // 261119-pod (D-A): the reference's §6 `mixing.pickup` default — 100
   // canonical, 1.0 here. ONE knob feeds the §3.1 carrier pickup (clamped
@@ -425,6 +428,9 @@ interface HeldDab {
   replaceDrive: number;
   dx: number; dy: number;
   azimuth: number | null;
+  // 261222-vo7: the recorded pen tilt (raw sample tx/ty) the edge ridge's
+  // across-axis asymmetry reads at stamp time.
+  tiltX: number; tiltY: number;
   pigFrom: Pigment | null;
   pigTo: Pigment | null;
   // quick 261211 v3/v6: the ONE heading law's state at queue time — the ANGLE
@@ -471,6 +477,8 @@ interface Stroke {
   dx: number; dy: number;     // smoothed direction (aspect-corrected, unit-ish)
   angle: number;              // tip angle of the last dab (radians, doc frame)
   azimuth: number | null;     // pen tilt direction, when the pen is tilted enough to tell
+  tiltX: number;              // 261222-vo7: recorded pen tilt X of the latest sample (raw tx)
+  tiltY: number;              // 261222-vo7: recorded pen tilt Y of the latest sample (raw ty)
   // 61-04: the width factor of the sample being deposited and the one before
   // it. Dabs interpolate between the pair, so a taper has no step at the
   // sample boundary; both are 1 for a stroke without a width profile.
@@ -757,6 +765,10 @@ export class WatercolorEngine {
    */
   private tipCornerFade = 0;
   private tipFrameExact = false;                    // the trace supplied the stable frame for this stamp
+  // 261222-vo7: the per-dab recorded tilt the gather's uTiltAcross reads
+  // (stamp snapshots it from the stroke sample; held dabs carry their own).
+  private dabTiltX = 0;
+  private dabTiltY = 0;
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -2704,7 +2716,7 @@ export class WatercolorEngine {
     this.stroke = {
       pointerId: SCRIPT_POINTER, pointerType: 'pen', tool, started: false, ending: false,
       x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: this.clock(), speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
-      dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
+      dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null, tiltX: 0, tiltY: 0,
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
       smoothRelief,
@@ -3859,7 +3871,7 @@ export class WatercolorEngine {
       this.stroke = {
         pointerId: e.pointerId, pointerType: e.pointerType, tool, started: false, ending: false,
         x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
-        dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null,
+        dx: this.lastDir[0], dy: this.lastDir[1], angle: this.lastAngle, azimuth: null, tiltX: 0, tiltY: 0,
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
         smoothRelief,
@@ -4133,6 +4145,9 @@ export class WatercolorEngine {
     for (const q of this.queue) {
       // a tilted pen tells us which way it leans; a vertical one tells us nothing
       if (Math.hypot(q.tx, q.ty) > 12) s.azimuth = Math.atan2(-q.ty, q.tx);
+      // 261222-vo7: the recorded sample tilt feeds the ridge's tilt asymmetry.
+      s.tiltX = q.tx;
+      s.tiltY = q.ty;
       if (!s.started) {
         s.started = true;
         s.x = s.cx = q.x; s.y = s.cy = q.y; s.t = q.t;
@@ -4308,6 +4323,8 @@ export class WatercolorEngine {
       dx: s.dx,
       dy: s.dy,
       azimuth: s.azimuth,
+      tiltX: s.tiltX,
+      tiltY: s.tiltY,
       pigFrom: s.pigFrom,
       pigTo: s.pigTo,
       frameAngle,
@@ -4397,6 +4414,7 @@ export class WatercolorEngine {
     const batch = queue.splice(0, count);
     const travelled = s.travelled, speed = s.speed, sizePr = s.sizePr, replaceDrive = s.replaceDrive;
     const dx = s.dx, dy = s.dy, azimuth = s.azimuth;
+    const tiltX = s.tiltX, tiltY = s.tiltY;
     const pigFrom = s.pigFrom, pigTo = s.pigTo;
     try {
       for (const dab of batch) {
@@ -4407,6 +4425,8 @@ export class WatercolorEngine {
         s.dx = dab.dx;
         s.dy = dab.dy;
         s.azimuth = dab.azimuth;
+        s.tiltX = dab.tiltX;
+        s.tiltY = dab.tiltY;
         s.pigFrom = dab.pigFrom;
         s.pigTo = dab.pigTo;
         this.tipStrokeAngle = dab.frameAngle;
@@ -4433,6 +4453,8 @@ export class WatercolorEngine {
       s.dx = dx;
       s.dy = dy;
       s.azimuth = azimuth;
+      s.tiltX = tiltX;
+      s.tiltY = tiltY;
       s.pigFrom = pigFrom;
       s.pigTo = pigTo;
       const heading = this.stableTipHeading(s);
@@ -4721,6 +4743,10 @@ export class WatercolorEngine {
   /** One dab of the current tool. `moving` = 0 with `dt` set means a dwell. */
   private stamp(s: Stroke, x: number, y: number, pr: number, vx: number, vy: number, moving: number, dt = 0, widthFactor = 1, amountScale = 1) {
     const P = this.params;
+    // 261222-vo7: the dab's recorded sample tilt feeds the ridge's tilt asymmetry
+    // through bindGather's uTiltAcross (snapshotted once per stamped dab).
+    this.dabTiltX = s.tiltX;
+    this.dabTiltY = s.tiltY;
     let r = this.radius(s.tool, pr, s.speed, widthFactor);
     const dwell = moving ? 1 : dt * 8;
     switch (s.tool) {
@@ -4980,6 +5006,8 @@ export class WatercolorEngine {
             gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);
             gl.uniform1f(p.u.uAmount!, reliefAmount);
             gl.uniform1f(p.u.uReplace!, replace);
+            // 261222-vo7: the edge-thickness ridge (0 = identity, no rim).
+            gl.uniform1f(p.u.uReliefEdge!, P.reliefEdge);
             gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);
             gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
             gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
@@ -4999,7 +5027,7 @@ export class WatercolorEngine {
                 else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
               }
             }
-            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap);
+            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge);
             else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);
           } else if (reliefAmount < 0) {
             // GAP-1: gated by the recorded emboss SIGN only — the paint's own
@@ -5173,12 +5201,14 @@ export class WatercolorEngine {
    * dark/white seam. Additive, like brushRelief; Emboss 0 still draws
    * nothing at all. Undo/protection is the caller's, exactly as brushRelief.
    */
-  private bristleReliefPass(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false): void {
+  private bristleReliefPass(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false, reliefEdge = 0): void {
     const { gl, g } = this;
     const p = this.gatherProgram('bristleRelief');
     p.bind();
     this.bindGather(p, x, y, r, angle, pr, alongPx, endCap);
     gl.uniform1f(p.u.uAmount!, amount);
+    // 261222-vo7: the edge-thickness ridge rides the same gather; 0 = no rim.
+    gl.uniform1f(p.u.uReliefEdge!, reliefEdge);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -5224,6 +5254,8 @@ export class WatercolorEngine {
     p.bind();
     this.bindGather(p, x, y, r, angle, pr, alongPx, endCap);
     gl.uniform1f(p.u.uAmount!, amount);
+    // 261222-vo7: an erode never carries the ridge (identity: edgeTerm 0).
+    gl.uniform1f(p.u.uReliefEdge!, 0);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
@@ -5889,6 +5921,9 @@ export class WatercolorEngine {
     // Same law as the carrier: the gather's `across` is the stroke NORMAL
     // (the reference's `normalOf(angle)`), never the tangent.
     gl.uniform2f(p.u.uAxis!, -Math.sin(angle), Math.cos(angle));
+    // 261222-vo7: the ridge's tilt asymmetry — the recorded sample tilt projected
+    // on the same normal axis the gather lays across the stroke.
+    gl.uniform1f(p.u.uTiltAcross!, tiltAcross(this.dabTiltX, this.dabTiltY, -Math.sin(angle), Math.cos(angle)));
     gl.uniform1f(p.u.uRadius!, r);
     gl.uniform1f(p.u.uCount!, this.bristleCount);
     gl.uniform1f(p.u.uSheetAspect!, this.dw / this.dh);

@@ -9875,6 +9875,7 @@ function solidLandingParams(strokeSize: number, embossOverride?: number): Record
     ...acrylic.params,
     ...(preset?.defaults ?? {}),
     reliefReplace: 0,
+    reliefEdge: 0,
     size: preset?.defaults?.sizePx ?? strokeSize,
     emboss: resolvedEmboss,
   }
@@ -10176,6 +10177,7 @@ function toothBurialV3Params(
     ...(preset.defaults ?? {}),
     size: preset.defaults?.sizePx ?? strokeSize,
     emboss: preset.defaults?.emboss || 1,
+    reliefEdge: 0,
     ...(overrides ?? {}),
   }
   return canonical as unknown as Record<string, number>

@@ -62,6 +62,7 @@ export type MediumParamKey =
   | 'body'
   | 'emboss'
   | 'reliefReplace'
+  | 'reliefEdge'
   | 'feather'
   | 'pickup'
   | 'refill'
@@ -102,6 +103,7 @@ const WATERCOLOR_PARAMS: Readonly<Record<MediumParamKey, number>> = Object.freez
   body: DEFAULT_CANONICAL_PARAMS.body,
   emboss: DEFAULT_CANONICAL_PARAMS.emboss,
   reliefReplace: DEFAULT_CANONICAL_PARAMS.reliefReplace,
+  reliefEdge: DEFAULT_CANONICAL_PARAMS.reliefEdge,
   feather: DEFAULT_CANONICAL_PARAMS.feather,
   pickup: DEFAULT_CANONICAL_PARAMS.pickup,
   refill: DEFAULT_CANONICAL_PARAMS.refill,
@@ -174,6 +176,7 @@ export const MEDIUMS: ReadonlyArray<MediumRecord> = Object.freeze([
       body: 100,
       emboss: 0,
       reliefReplace: 0,
+      reliefEdge: 0,
       feather: 85,
       pickup: 100,
       refill: 0,

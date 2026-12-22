@@ -510,7 +510,7 @@ describe('relief deposit (MED-14)', () => {
     // Post-UAT 2026-11-21: a bristle response deposits through the gather's
     // real coverage; every other response keeps reliefFS's footprint.
     expect(brush).toContain(
-      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap);',
+      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge);',
     )
     expect(brush).toContain(
       'else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);',
@@ -592,7 +592,7 @@ describe('bristleReliefFS — thickness follows the real bristle mark', () => {
     expect(relief).toContain('${BRISTLE_GATHER}')
     expect(relief).toContain('uniform float uAmount;')
     expect(relief).toContain('float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);')
-    expect(relief).toContain('o0 = vec4(uAmount * a);')
+    expect(relief).toContain('o0 = vec4(uAmount * a + edgeTerm);')
     expect(relief).not.toContain('layout(location=1)')
     // The deposit's own square cull, never a wider stamp rect.
     expect(relief).toContain('if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;')
@@ -1077,7 +1077,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
     expect(level).toContain('if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);')
     expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);')
-    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper } from './toothGate';")
+    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, tiltAcross } from './toothGate';")
     expect(ENGINE_SOURCE).toContain('levelRadiusPx: number;')
     expect(ENGINE_SOURCE).toContain('directLevel: boolean;')
     expect(ENGINE_SOURCE.match(/levelRadiusPx: 0, directLevel: false,/g) ?? []).toHaveLength(2)
@@ -1089,7 +1089,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     expect(brush).toContain('if (!(levelActive && this.layerOpen)) {')
     const skipAt = brush.indexOf('if (!(levelActive && this.layerOpen)) {')
     const erodeAt = brush.indexOf('if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);')
-    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap);')
+    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge);')
     expect(erodeAt).toBeGreaterThan(skipAt)
     expect(depositAt).toBeGreaterThan(erodeAt)
     expect(brush).toContain('if (replace > 0) {')
@@ -1129,7 +1129,7 @@ describe('relief grain leveling — Law 2 direct path (261222-fhh)', () => {
     // The 6-arg evalBase telescoping dBase.
     expect(src).toContain('float dBase = evalBase(tS, tAvgS, newCov, newRepW, uLevelBase, uKeepBase)')
     expect(src).toContain('- evalBase(tS, tAvgS, prevCov, prevRepW, uLevelBase, uKeepBase);')
-    expect(src).toContain('oRelief = vec4(max(0.0, tCur + dBase + uAmount * a), 0.0, 0.0, 1.0);')
+    expect(src).toContain('oRelief = vec4(max(0.0, tCur + dBase + uAmount * a + edgeTerm), 0.0, 0.0, 1.0);')
     expect(src).toContain('oStrokeFilm = vec4(newCov, newRepW, 0.0, 1.0);')
     expect(src).toContain('layout(location = 0) out vec4 oRelief;')
     expect(src).toContain('layout(location = 1) out vec4 oStrokeFilm;')
@@ -1166,7 +1166,7 @@ describe('relief grain leveling — Law 2 direct path (261222-fhh)', () => {
     expect((dBase.match(/evalBase\(/g) ?? []).length).toBe(2)
     // tCur enters only the final sum; tCur reads the pre-dab copy.
     expect(src).toContain('float tCur = texture(uReliefRead, docUv).r;')
-    expect(src).toContain('max(0.0, tCur + dBase + uAmount * a)')
+    expect(src).toContain('max(0.0, tCur + dBase + uAmount * a + edgeTerm)')
   })
 
   it('declares uReliefRead once in every unified program — conditionally, because the surface gather carries it', () => {

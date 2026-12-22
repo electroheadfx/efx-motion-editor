@@ -200,3 +200,51 @@ export function reliefTaper(p: number): number {
     RELIEF_TAPER_HIGH * glslSmoothstep(RELIEF_TAPER_P_HI, 1, q)
   )
 }
+
+// ============================================================
+//  261222-vo7 — the Medium edge-thickness ridge: a raised impasto lip
+//  on the stroke's own contour, asymmetric with pen tilt. The edge term
+//  sits ON TOP of the gather's coverage a (never replaces it):
+//    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e
+//  with e = ridgeEdge(across, a, uTiltAcross) (shaders.ts RIDGE_GLSL):
+//  the tip-aware inward band smoothstep(1 - RIDGE_WIDTH, 1, |across|)
+//  scaled by the masked coverage a and the tilt side factor
+//  clamp(1 + TILT_ASYMMETRY * uTiltAcross * sign(across), 0, 2).
+//  No tilt -> uTiltAcross 0 -> factor 1 both sides. reliefEdge 0
+//  multiplies the whole edge term by 0 (identity).
+//
+//  Tilt twins: the recorded sample tilt (tx, ty) enters the engine as
+//  s.azimuth = atan2(-ty, tx), so the tilt direction is (tx, -ty)/m and
+//  the across coordinate is the dab's uAxis: tiltAcross = magnitude *
+//  dot((tx, -ty)/m, uAxis). Below TILT_THRESHOLD_DEG (12) the pen is
+//  treated as vertical (0).
+// ============================================================
+
+/** 261222-vo7: edge-term multiplier against uAmount (the edge thickness gain). */
+export const RIDGE_GAIN = 2.0
+
+/** 261222-vo7: lateral band width in |across| units, inward from 1.0. */
+export const RIDGE_WIDTH = 0.18
+
+/** 261222-vo7: the tilt side asymmetry — favored side scale 1 + ASYMMETRY * |uTiltAcross|. */
+export const TILT_ASYMMETRY = 0.8
+
+/** 261222-vo7: below hypot(tx, ty) <= this the tilt is treated as 0 (degrees). */
+export const TILT_THRESHOLD_DEG = 12
+
+/** 261222-vo7: hypot / this, clamped to 0..1, is the tilt magnitude. */
+export const TILT_MAG_REFERENCE = 60
+
+/** 261222-vo7 tilt magnitude: 0 at/below TILT_THRESHOLD_DEG, else min(1, hypot / TILT_MAG_REFERENCE). */
+export function tiltMagnitude(tx: number, ty: number): number {
+  const m = Math.hypot(tx, ty)
+  return m <= TILT_THRESHOLD_DEG ? 0 : Math.min(1, m / TILT_MAG_REFERENCE)
+}
+
+/** 261222-vo7 tilt across a dab axis: magnitude * dot((tx, -ty)/hypot, axis). */
+export function tiltAcross(tx: number, ty: number, axisX: number, axisY: number): number {
+  const m = Math.hypot(tx, ty)
+  if (m <= TILT_THRESHOLD_DEG) return 0
+  const mag = Math.min(1, m / TILT_MAG_REFERENCE)
+  return mag * ((tx / m) * axisX + (-ty / m) * axisY)
+}

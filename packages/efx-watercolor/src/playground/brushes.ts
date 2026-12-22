@@ -35,6 +35,8 @@ export interface BrushDefaults {
   featherFalloff?: number;
   emboss?: number;
   reliefReplace?: number;
+  /** quick 261222-vo7: the Medium edge-thickness ridge, 0..100 (50 = the eight Medium presets). */
+  reliefEdge?: number;
   /* quick 261202-m70: the six response values the earlier bags never named. */
   edgeBlur?: number;
   edgeBlurFalloff?: number;
@@ -635,6 +637,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 10,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: null,
     },
     tip: bristleTip,
@@ -664,6 +667,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 2,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: null,
     },
     tip: bristleTip,
@@ -688,6 +692,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 2,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-wootha-charcoal-017',
       tipMode: 'spray',
       tipStep: 40,
@@ -714,6 +719,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 2,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-knife-paint-001',
       tipMode: 'brush',
     },
@@ -739,6 +745,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-knife-paint-001',
     },
     tip: bristleTip,
@@ -763,6 +770,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 20,
       emboss: 0,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-brush-018',
     },
     tip: bristleTip,
@@ -802,6 +810,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       // quick 261214: the bundled Brush-011 tip.
       textureId: 'wc/default-brush-011',
     },
@@ -830,6 +839,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-knife-paint-001',
     },
     tip: bristleTip,
@@ -860,6 +870,7 @@ export const BRUSH_PRESETS: BrushPreset[] = [
       fiberValue: 0,
       emboss: 0,
       reliefReplace: 0,
+      reliefEdge: 0,
       textureId: 'wc/default-brush-018',
       color: '#333537',
     },

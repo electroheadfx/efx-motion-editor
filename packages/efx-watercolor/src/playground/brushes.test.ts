@@ -527,6 +527,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
     featherFalloff?: number
     emboss?: number
     reliefReplace?: number
+    reliefEdge?: number
     edgeBlur?: number
     edgeBlurFalloff?: number
     fiberWarp?: number
@@ -542,7 +543,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
 
   // The artist's exact 16 values per response (CONTEXT, locked; quick
   // 261220-owk adds reliefReplace; quick 261221-fte lands it at 100 on the
-  // eight surface responses), opacity
+  // eight surface responses; quick 261222-vo7 adds reliefEdge at 50), opacity
   // stored as DISPLAYED (the store inverts it into `edgeFade`) and the tip
   // binding carried as `textureId` (null = procedural, no texture).
   const SIX_BAGS: Record<string, DefaultsBag> = {
@@ -563,6 +564,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 10,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: null,
     },
     'bristle-acrylic': {
@@ -582,6 +584,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 2,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: null,
     },
     'bristle-impasto-soft': {
@@ -601,6 +604,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 2,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-wootha-charcoal-017',
       tipMode: 'spray',
       tipStep: 40,
@@ -622,6 +626,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 2,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-knife-paint-001',
       tipMode: 'brush',
     },
@@ -642,6 +647,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-knife-paint-001',
     },
     'bristle-fiber-soft': {
@@ -661,6 +667,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 20,
       emboss: 0,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-brush-018',
     },
     'bristle-solid': {
@@ -680,6 +687,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-brush-011',
     },
     'bristle-solid-paint': {
@@ -699,6 +707,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 1,
       reliefReplace: 100,
+      reliefEdge: 50,
       textureId: 'wc/default-knife-paint-001',
     },
   }
@@ -711,7 +720,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       // 16 landing values + the texture binding key, plus the Tip-spacing
       // keys a response names (quick 261214).
       const expectedKeys =
-        17 + (bag.tipMode !== undefined ? 1 : 0) + (bag.tipStep !== undefined ? 1 : 0)
+        18 + (bag.tipMode !== undefined ? 1 : 0) + (bag.tipStep !== undefined ? 1 : 0)
       expect(Object.keys(actual!).sort(), `${id} key count`).toHaveLength(expectedKeys)
       expect(Object.keys(actual!).sort(), `${id} names no colour`).not.toContain('color')
       expect(Object.keys(actual!).sort(), `${id} names no legacy feather`).not.toContain('feather')
@@ -761,10 +770,11 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       fiberValue: 0,
       emboss: 0,
       reliefReplace: 0,
+      reliefEdge: 0,
       textureId: 'wc/default-brush-018',
       color: '#333537',
     })
-    expect(Object.keys(bag!).sort(), 'exactly the nineteen landing keys').toEqual([
+    expect(Object.keys(bag!).sort(), 'exactly the twenty landing keys').toEqual([
       'color',
       'dry',
       'edgeBlur',
@@ -781,6 +791,7 @@ describe('the per-brush defaults bags (quick 261124-tje, quick 261202-m70)', () 
       'load',
       'opacity',
       'pickup',
+      'reliefEdge',
       'reliefReplace',
       'sizePx',
       'textureId',

@@ -70,6 +70,12 @@ export interface AquarelleCanonicalParams {
    */
   reliefReplace: number
   /**
+   * Quick 261222-vo7: the Medium edge-thickness ridge, 0..100. 0 is the neutral
+   * deposit (no rim; byte-identical); 50 is the eight Medium presets' default;
+   * 100 is the full raised lip. The engine maps it to the 0..1 reliefEdge.
+   */
+  reliefEdge: number
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. Widens the
    * §4.4 softness band on a bristle response; non-bristle responses never
    * read it. 0 is the §6 `paint.softness` band (0.09).
@@ -171,6 +177,7 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   body: 0,
   emboss: 0,
   reliefReplace: 0,
+  reliefEdge: 0,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -290,6 +297,8 @@ export function toEngineParams(
     emboss: clampSignedUnit(num(p.emboss, d.emboss) / 100),
     // Quick 261220-owk: the progressive Replace amount on the same 0..100 → 0..1 table.
     reliefReplace: clamp01(num(p.reliefReplace, d.reliefReplace) / 100),
+    // Quick 261222-vo7: the edge-thickness ridge on the same 0..100 → 0..1 table.
+    reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100),
     feather: clamp01(num(p.feather, d.feather) / 100),
     pickup: clamp01(num(p.pickup, d.pickup) / 100),
     refill: clamp01(num(p.refill, d.refill) / 100),
