@@ -223,10 +223,10 @@ describe('resolveMissingRotoFrameDraw', () => {
   it('261222-tgt: passes the paper emboss through to the background-only instruction', () => {
     const withEmboss = resolveMissingRotoFrameDraw('phys-layer-1', 12, {
       mode: 'paper',
-      metadata: { background: 'canvas2', grainStrength: 0.4, paperEmboss: 2.5 },
+      metadata: { background: 'canvas2', grainStrength: 0.4, paperEmboss: 1.5 },
     });
     if (withEmboss.kind !== 'background-only') throw new Error('expected paper background');
-    expect(withEmboss.paperEmboss).toBe(2.5);
+    expect(withEmboss.paperEmboss).toBe(1.5);
 
     const absent = resolveMissingRotoFrameDraw('phys-layer-1', 12, {
       mode: 'paper',

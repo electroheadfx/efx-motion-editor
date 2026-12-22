@@ -1327,11 +1327,11 @@ fn canonical_background(value: Option<&Value>) -> Result<String, String> {
                 .and_then(Value::as_f64)
                 .unwrap_or(1.0);
             // quick 261222-tgt: the paper emboss joins the same fingerprint
-            // (`paperEmboss ?? 1`), keeping the two encodings in lockstep.
+            // (`paperEmboss ?? 0.3`), keeping the two encodings in lockstep.
             let paper_emboss = object
                 .get("paperEmboss")
                 .and_then(Value::as_f64)
-                .unwrap_or(1.0);
+                .unwrap_or(0.3);
             let mut encoded = String::new();
             encoded.push_str(&canonical_string(background));
             encoded.push_str(&canonical_number(grain_strength));
@@ -2619,9 +2619,9 @@ fn validate_source(value: Option<&Value>) -> Result<(), String> {
         finite_range(Some(grain_scale), "grainScale", 0.1, 10.0)?;
     }
     // quick 261222-tgt: optional paper emboss — absent OK, present must be
-    // finite and in 0..5 (fail-closed like grainScale).
+    // finite and in 0..2 (fail-closed like grainScale).
     if let Some(paper_emboss) = background.get("paperEmboss") {
-        finite_range(Some(paper_emboss), "paperEmboss", 0.0, 5.0)?;
+        finite_range(Some(paper_emboss), "paperEmboss", 0.0, 2.0)?;
     }
     if let Some(color) = background.get("color") {
         if !color.is_string() {
@@ -3932,14 +3932,14 @@ mod tests {
 
     #[test]
     fn validate_source_accepts_paper_emboss_and_rejects_out_of_range() {
-        // quick 261222-tgt: the optional paperEmboss (0..5) mirrors grainScale.
+        // quick 261222-tgt: the optional paperEmboss (0..2) mirrors grainScale.
         let accepted = json!({
             "projectName": "p", "layerId": "l", "layerName": "n",
             "sourceFrame": 0, "displayFrame": 0, "width": 100, "height": 100,
-            "background": { "background": "paper/cold-press", "grainStrength": 0.35, "paperEmboss": 2.5 }
+            "background": { "background": "paper/cold-press", "grainStrength": 0.35, "paperEmboss": 1.5 }
         });
         assert!(validate_source(Some(&accepted)).is_ok(), "paperEmboss must be accepted");
-        for bad in [-1.0, 6.0] {
+        for bad in [-1.0, 2.5, 6.0] {
             let rejected = json!({
                 "projectName": "p", "layerId": "l", "layerName": "n",
                 "sourceFrame": 0, "displayFrame": 0, "width": 100, "height": 100,

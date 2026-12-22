@@ -21,7 +21,7 @@ export type PhysicsPaintStudioSettings = {
   grainStrength: number;
   /** 260923-bcm: paper pattern scale (1 = natural tile) — REQUIRED, default 1. */
   grainScale: number;
-  /** quick 261222-tgt: paper-level emboss amplitude (0..5, default 1) — REQUIRED, default 1. */
+  /** quick 261222-tgt: paper-level emboss amplitude (0..2, default 0.3) — REQUIRED, default 0.3. */
   paperEmboss: number;
   edgeDetail: number;
   pickup: number;
@@ -43,7 +43,7 @@ export function makeInitialPhysicsPaintStudioSettings(): PhysicsPaintStudioSetti
     background: 'canvas1',
     grainStrength: 0.35,
     grainScale: 1,
-    paperEmboss: 1,
+    paperEmboss: 0.3,
     edgeDetail: 20,
     pickup: 0,
     eraseStrength: 100,
@@ -117,7 +117,7 @@ export function applyRotoBackgroundMetadataToSettings(metadata: PhysicPaintRotoB
     background: metadata.background,
     grainStrength: metadata.grainStrength,
     grainScale: metadata.grainScale ?? 1,
-    paperEmboss: metadata.paperEmboss ?? 1,
+    paperEmboss: metadata.paperEmboss ?? 0.3,
   };
 }
 
@@ -140,7 +140,7 @@ export function applyBackgroundFallbackToSettings(fallback: BackgroundFallback):
       background,
       grainStrength: fallback.grainStrength,
       grainScale: fallback.grainScale ?? 1,
-      paperEmboss: fallback.paperEmboss ?? 1,
+      paperEmboss: fallback.paperEmboss ?? 0.3,
     };
   }
   return { ...initial, background };

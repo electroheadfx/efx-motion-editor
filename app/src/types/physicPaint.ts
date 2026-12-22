@@ -1996,8 +1996,8 @@ export interface PhysicPaintRotoBackgroundMetadata {
    */
   grainScale?: number;
   /**
-   * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..5,
-   * default 1). OPTIONAL member — consumers normalize with `paperEmboss ?? 1`.
+   * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..2,
+   * default 0.3). OPTIONAL member — consumers normalize with `paperEmboss ?? 0.3`.
    */
   paperEmboss?: number;
 }

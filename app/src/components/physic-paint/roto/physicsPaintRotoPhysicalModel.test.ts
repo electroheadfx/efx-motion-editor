@@ -200,22 +200,22 @@ describe('physical background grainScale member (260923-bcm)', () => {
 });
 
 // quick 261222-tgt: the paper emboss member mirrors grainScale — optional on
-// input (finite, 0..5, else refused), ALWAYS normalized to 1 on parse output,
+// input (finite, 0..2, else refused), ALWAYS normalized to 0.3 on parse output,
 // and a term of the persisted project-equality fingerprint.
 describe('physical background paperEmboss member (quick 261222-tgt)', () => {
-  it('accepts an in-range paperEmboss and normalizes a missing one to 1', () => {
+  it('accepts an in-range paperEmboss and normalizes a missing one to 0.3', () => {
     const embossed = parsePhysicPaintRotoPhysicalDocument(
-      documentWith({ ...PAPER, paperEmboss: 2.5 }),
+      documentWith({ ...PAPER, paperEmboss: 1.5 }),
       'runtime',
     );
-    expect(embossed.background?.paperEmboss).toBe(2.5);
+    expect(embossed.background?.paperEmboss).toBe(1.5);
 
     const absent = parsePhysicPaintRotoPhysicalDocument(documentWith(PAPER), 'runtime');
-    expect(absent.background?.paperEmboss).toBe(1);
+    expect(absent.background?.paperEmboss).toBe(0.3);
   });
 
   it('refuses an out-of-range paperEmboss fail-closed', () => {
-    for (const bad of [-1, 6, NaN, '2']) {
+    for (const bad of [-1, 2.5, 6, NaN, '2']) {
       expect(() => parsePhysicPaintRotoPhysicalDocument(
         documentWith({ ...PAPER, paperEmboss: bad }),
         'runtime',
@@ -224,9 +224,10 @@ describe('physical background paperEmboss member (quick 261222-tgt)', () => {
   });
 
   it('the apply-payload validator accepts an in-range paperEmboss and refuses an out-of-range one', () => {
-    expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 2.5 })).toBe(true);
+    expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 1.5 })).toBe(true);
     expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 0 })).toBe(true);
-    expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 5 })).toBe(true);
+    expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 2 })).toBe(true);
+    expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 2.5 })).toBe(false);
     expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: -1 })).toBe(false);
     expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: 6 })).toBe(false);
     expect(isPhysicPaintRotoBackgroundMetadata({ ...PAPER, paperEmboss: '2' })).toBe(false);
@@ -234,12 +235,12 @@ describe('physical background paperEmboss member (quick 261222-tgt)', () => {
   });
 
   it('project equality rotates when only the paper emboss changes and is stable at a fixed value', () => {
-    const emboss1 = buildPhysicPaintRotoProjectEquality(documentWith({ ...PAPER, paperEmboss: 1 }));
+    const emboss1 = buildPhysicPaintRotoProjectEquality(documentWith({ ...PAPER, paperEmboss: 0.3 }));
     const emboss2 = buildPhysicPaintRotoProjectEquality(documentWith({ ...PAPER, paperEmboss: 2 }));
     expect(emboss2).not.toBe(emboss1);
     const emboss2Again = buildPhysicPaintRotoProjectEquality(documentWith({ ...PAPER, paperEmboss: 2 }));
     expect(emboss2Again).toBe(emboss2);
-    // Absent normalizes to the same fingerprint as an explicit 1.
+    // Absent normalizes to the same fingerprint as an explicit 0.3.
     const absent = buildPhysicPaintRotoProjectEquality(documentWith(PAPER));
     expect(absent).toBe(emboss1);
   });

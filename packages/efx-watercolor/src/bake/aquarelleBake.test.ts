@@ -422,12 +422,14 @@ describe('261017-fz3 paper-aware bake', () => {
   })
 
   // quick 261222-tgt: the paper-level emboss amplitude joins the fingerprint
-  // with an always-present `|emb:` term (the `?? 1` default keeps every paper
+  // with an always-present `|emb:` term (the `?? 0.3` default keeps every paper
   // without the field on the default amplitude).
-  it('fingerprint carries the paper emboss term with a ?? 1 default', () => {
-    expect(aquarellePaperCacheFingerprint(paperA)).toBe('paper:paper/cold-press|str:0.65|scl:1|emb:1')
+  it('fingerprint carries the paper emboss term with a ?? 0.3 default', () => {
+    expect(aquarellePaperCacheFingerprint(paperA)).toBe('paper:paper/cold-press|str:0.65|scl:1|emb:0.3')
+    const embDefault: AquarelleBakePaper = { ...paperA, paperEmboss: 0.3 }
+    expect(aquarellePaperCacheFingerprint(embDefault)).toBe(aquarellePaperCacheFingerprint(paperA))
     const embOne: AquarelleBakePaper = { ...paperA, paperEmboss: 1 }
-    expect(aquarellePaperCacheFingerprint(embOne)).toBe(aquarellePaperCacheFingerprint(paperA))
+    expect(aquarellePaperCacheFingerprint(embOne)).not.toBe(aquarellePaperCacheFingerprint(paperA))
     const embTwo: AquarelleBakePaper = { ...paperA, paperEmboss: 2 }
     expect(aquarellePaperCacheFingerprint(embTwo)).not.toBe(aquarellePaperCacheFingerprint(paperA))
     expect(aquarellePaperCacheFingerprint(embTwo)).not.toBe(aquarellePaperCacheFingerprint(embOne))

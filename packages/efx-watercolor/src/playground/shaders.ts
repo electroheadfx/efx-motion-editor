@@ -3574,7 +3574,7 @@ uniform float uSolidShadeLift;        // directional shade lift (default 0.5)
 uniform float uSolidCavity;           // groove occlusion (default 0.035)
 uniform float uSolidGloss;            // Blinn glint (default 0.03)
 uniform float uPaperFond;             // 261222-fhh UAT: 1 = the DOM fond underneath is this engine's own paperSheet (screen pre-compensation)
-uniform float uPaperEmboss;           // quick 261222-tgt: paper-level emboss amplitude (0..5, default 1) — the paper tooth rides this, never the stroke's Emboss gain${layer ? `
+uniform float uPaperEmboss;           // quick 261222-tgt: paper-level emboss amplitude (0..2, default 0.3) — the paper tooth rides this, never the stroke's Emboss gain${layer ? `
 uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
 uniform float uSolidLiveGain;         // the open stroke's own Emboss gain
 uniform float uSolidLiveBurial;       // 261222-fhh Law 1: the open stroke's own burial thickness T_bury
@@ -3730,7 +3730,7 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // texel (visC = visRelief(center T, solidBury), computed once before the 8
 // taps) — kills the tooth·vis'(T)·∇T cross-term; the taps only pass visC.
 // quick 261222-tgt: solidAmp scales the PAINT relief only (the T term); the
-// paper-tooth term takes the paper-level uPaperEmboss (default 1) so the
+// paper-tooth term takes the paper-level uPaperEmboss (default 0.3) so the
 // paper grain is the same for every brush.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
 float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }

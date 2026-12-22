@@ -133,8 +133,8 @@ export interface AquarelleAdapterOptions {
    */
   paperFondAligned?: boolean
   /**
-   * quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
-   * default 1) — the paper tooth rides this, decoupled from the stroke's
+   * quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..2,
+   * default 0.3) — the paper tooth rides this, decoupled from the stroke's
    * Emboss gain. One write before the first applyStroke; an injected engine
    * (the live seed path) is never written. The applyPaper / setPaper path
    * carries `paper.paperEmboss` for every bake.
@@ -430,7 +430,7 @@ export function createAquarelleEngineAdapter(
       engine.paperTexture = strength < 0 ? 0 : strength > 1 ? 1 : strength
     }
     // quick 261222-tgt: the paper-level emboss amplitude rides the same paper
-    // payload — the engine setter owns the 0..5 band and its repaint gate.
+    // payload — the engine setter owns the 0..2 band and its repaint gate.
     if (typeof paper?.paperEmboss === 'number' && Number.isFinite(paper.paperEmboss)) {
       engine.setPaperEmboss(paper.paperEmboss)
     }
@@ -469,7 +469,7 @@ export function createAquarelleEngineAdapter(
     engine.setPaperFondAligned(true)
   }
   // quick 261222-tgt: the paper-level emboss amplitude rides the same
-  // pre-stroke seam — one pass-through write; the engine setter owns the 0..5
+  // pre-stroke seam — one pass-through write; the engine setter owns the 0..2
   // band and its repaint gate.
   if (!injectedEngine && typeof options.paperEmboss === 'number' && engine) {
     engine.setPaperEmboss(options.paperEmboss)

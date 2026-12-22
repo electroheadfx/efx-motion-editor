@@ -336,13 +336,13 @@ describe('PaperPicker (D-09..D-12)', () => {
     expect(embossAt).toBeGreaterThan(textureAt);
   });
 
-  // quick 261222-tgt: the per-document "Paper emboss" slider (0..5, default 1)
+  // quick 261222-tgt: the per-document "Paper emboss" slider (0..2, default 0.3)
   // sits in the grain block after the Texture row; mixed-case label only.
-  it('261222-tgt: Paper emboss slider renders with 0..5 bounds and routes to onPaperEmbossChange', () => {
+  it('261222-tgt: Paper emboss slider renders with 0..2 bounds and routes to onPaperEmbossChange', () => {
     const onPaperEmbossChange = vi.fn();
     const root = PaperPicker({
       ...pickerProps(),
-      paperEmboss: 2.5,
+      paperEmboss: 1.5,
       onPaperEmbossChange,
     }) as TestVNode;
     const emboss = findAll(root, (node) => node.type === SliderStepper
@@ -357,9 +357,9 @@ describe('PaperPicker (D-09..D-12)', () => {
       ariaLabel: string;
       onChange: (value: number) => void;
     };
-    expect(props.value).toBe(2.5);
+    expect(props.value).toBe(1.5);
     expect(props.min).toBe(0);
-    expect(props.max).toBe(5);
+    expect(props.max).toBe(2);
     expect(props.step).toBe(0.1);
     expect(props.freeEntry).toBe(true);
     expect(props.ariaLabel).toBe('Paper emboss');

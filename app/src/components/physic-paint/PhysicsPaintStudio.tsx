@@ -542,14 +542,14 @@ function fondInstructionToFondMetadata(
       background: instruction.paperTexture as PhysicPaintRotoBackgroundMetadata['background'],
       grainStrength: instruction.grainStrength ?? 0,
       grainScale: instruction.grainScale ?? 1,
-      paperEmboss: instruction.paperEmboss ?? 1,
+      paperEmboss: instruction.paperEmboss ?? 0.3,
     };
   }
   return {
     background: 'white',
     grainStrength: 0,
     grainScale: 1,
-    paperEmboss: 1,
+    paperEmboss: 0.3,
     color: instruction.color,
   };
 }
@@ -2340,7 +2340,7 @@ export function PhysicsPaintStudio() {
           paperId: bgMeta.background,
           grainStrength: bgMeta.grainStrength,
           grainScale: bgMeta.grainScale ?? 1,
-          paperEmboss: bgMeta.paperEmboss ?? 1,
+          paperEmboss: bgMeta.paperEmboss ?? 0.3,
         },
         // 64-07 (MED-17): the bake renders with the ACTIVE layer document's
         // current light — resolved at render time, never a copied prop.
@@ -4957,7 +4957,7 @@ export function PhysicsPaintStudio() {
         paperId: backgroundMetadata.background,
         grainStrength: backgroundMetadata.grainStrength,
         grainScale: backgroundMetadata.grainScale ?? 1,
-        paperEmboss: backgroundMetadata.paperEmboss ?? 1,
+        paperEmboss: backgroundMetadata.paperEmboss ?? 0.3,
       },
       signal: input.signal,
       onProgress: input.onProgress,
@@ -5374,7 +5374,7 @@ export function PhysicsPaintStudio() {
           paperId: backgroundMetadata.background,
           grainStrength: backgroundMetadata.grainStrength,
           grainScale: backgroundMetadata.grainScale ?? 1,
-          paperEmboss: backgroundMetadata.paperEmboss ?? 1,
+          paperEmboss: backgroundMetadata.paperEmboss ?? 0.3,
         },
         // 261030-np9 (D-04): creation records each key's own script through the
         // SAME ledger-backed seam the Paint Rail uses — a reveal creation is
@@ -8487,14 +8487,14 @@ export function PhysicsPaintStudio() {
   // 261028-k03c D4: the base-recovery bake needs the Studio paper (the SAME
   // mapping Apply uses). The lift transaction is identity-stable and takes no
   // render deps, so the paper is mirrored per render like the size above.
-  const aquarelleLiftPaperRef = useRef({ paperId: '', grainStrength: 0, grainScale: 1, paperEmboss: 1 });
+  const aquarelleLiftPaperRef = useRef({ paperId: '', grainStrength: 0, grainScale: 1, paperEmboss: 0.3 });
   aquarelleLiftPaperRef.current = (() => {
     const bgMeta = buildRotoBackgroundMetadata(settings);
     return {
       paperId: bgMeta.background,
       grainStrength: bgMeta.grainStrength,
       grainScale: bgMeta.grainScale ?? 1,
-      paperEmboss: bgMeta.paperEmboss ?? 1,
+      paperEmboss: bgMeta.paperEmboss ?? 0.3,
     };
   })();
   // 261028-k03d: the AUTHORITATIVE key payload. The display cache can still be

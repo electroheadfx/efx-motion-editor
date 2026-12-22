@@ -1,7 +1,7 @@
 // ============================================================
 //  paperEmboss.test.ts — quick 261222-tgt: the paper-level emboss law.
 //
-//  The paper tooth is a PAPER-level amplitude (uPaperEmboss, default 1.0,
+//  The paper tooth is a PAPER-level amplitude (uPaperEmboss, default 0.3,
 //  surface-only), never the per-stroke Emboss gain (solidAmp). solidSurfC
 //  splits the T term (amp = solidAmp, the paint relief) from the paper-tooth
 //  term (uPaperEmboss); the paperCol paper-tint delta uses the correction
@@ -15,8 +15,8 @@
 //   2. uPaperEmboss declared exactly once per surface variant, AFTER
 //      uPaperFond, never in the neutral display programs; the 8 solidSurfC
 //      taps and the 2 solidPaint call sites unchanged;
-//   3. Engine: `private paperEmboss = 1`, setPaperEmboss (finite clamp 0..5,
-//      non-finite -> 1, idempotent early return, redraw on change),
+//   3. Engine: `private paperEmboss = 0.3`, setPaperEmboss (finite clamp 0..2,
+//      non-finite -> 0.3, idempotent early return, redraw on change),
 //      getPaperEmboss, and the uPaperEmboss bind after the uPaperFond bind;
 //   4. a float32 twin (Math.fround) proving the identities and the split.
 // ============================================================
@@ -95,11 +95,11 @@ describe('the paper-level emboss law (quick 261222-tgt)', () => {
     }
   })
 
-  it('Engine exposes paperEmboss = 1, setPaperEmboss (clamp 0..5, non-finite 1, idempotent) and the bind after uPaperFond', () => {
+  it('Engine exposes paperEmboss = 0.3, setPaperEmboss (clamp 0..2, non-finite 0.3, idempotent) and the bind after uPaperFond', () => {
     for (const literal of [
-      'private paperEmboss = 1;',
+      'private paperEmboss = 0.3;',
       'setPaperEmboss(value: number): void {',
-      'const next = Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 1;',
+      'const next = Number.isFinite(value) ? Math.min(2, Math.max(0, value)) : 0.3;',
       'if (this.paperEmboss === next) return;',
       'this.paperEmboss = next;',
       'getPaperEmboss(): number { return this.paperEmboss; }',

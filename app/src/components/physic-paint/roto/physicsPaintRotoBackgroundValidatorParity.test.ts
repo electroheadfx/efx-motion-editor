@@ -189,11 +189,11 @@ describe('script-schema and apply-payload background contracts stay in parity', 
   });
 
   it('SCRIPT-SCHEMA PAPEREMBOSS FAIL-CLOSED — optional paperEmboss is accepted in-range and refused out-of-range by both contracts', () => {
-    const accepted = { background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 2.5 };
+    const accepted = { background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 1.5 };
     expect(isRotoBackground(accepted)).toBe(true);
     expect(isPhysicPaintRotoBackgroundMetadata(accepted)).toBe(true);
 
-    for (const paperEmboss of [-1, 6]) {
+    for (const paperEmboss of [-1, 2.5, 6]) {
       const metadata = { background: 'paper/cold-press', grainStrength: 0.45, paperEmboss };
       expect(isRotoBackground(metadata)).toBe(false);
       expect(isPhysicPaintRotoBackgroundMetadata(metadata)).toBe(false);

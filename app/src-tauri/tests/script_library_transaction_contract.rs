@@ -163,7 +163,7 @@ fn canonical_physical_hash_matches_the_typescript_reference_vector() {
 // `paperGrain` (dropped from the metadata) and missed `grainScale` (added in
 // 260923-bcm). This pin locks the non-null background arm so the two
 // encodings cannot drift again. quick 261222-tgt: the paper emboss joins the
-// same arm (`paperEmboss ?? 1`).
+// same arm (`paperEmboss ?? 0.3`).
 #[test]
 fn canonical_physical_hash_encodes_grain_scale_for_non_null_background() {
     let mut document = physical_document("physical-after");
@@ -175,12 +175,12 @@ fn canonical_physical_hash_encodes_grain_scale_for_non_null_background() {
     let hash =
         efx_motion_editor_lib::script_library_test_support::canonical_physical_hash(&document)
             .unwrap();
-    assert_eq!(hash, "project-692-cf9f63f8");
+    assert_eq!(hash, "project-692-1d82a02d");
 }
 
 // quick 261222-tgt: the paper emboss is part of the canonical background arm.
 // An emboss change rotates the fingerprint; an absent member encodes
-// identically to an explicit 1.
+// identically to an explicit 0.3 (the default).
 #[test]
 fn canonical_physical_hash_encodes_paper_emboss_for_non_null_background() {
     let with_emboss = |paper_emboss: Option<f64>| {
@@ -201,10 +201,11 @@ fn canonical_physical_hash_encodes_paper_emboss_for_non_null_background() {
         efx_motion_editor_lib::script_library_test_support::canonical_physical_hash(&document)
             .unwrap()
     };
-    let base = with_emboss(Some(1.0));
-    assert_eq!(base, "project-692-cf9f63f8");
+    let base = with_emboss(Some(0.3));
+    assert_eq!(base, "project-692-1d82a02d");
     assert_eq!(with_emboss(None), base);
-    assert_ne!(with_emboss(Some(2.5)), base);
+    assert_eq!(with_emboss(Some(1.0)), "project-692-cf9f63f8");
+    assert_ne!(with_emboss(Some(1.5)), base);
 }
 
 #[test]

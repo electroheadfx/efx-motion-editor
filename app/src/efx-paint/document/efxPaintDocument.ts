@@ -65,13 +65,13 @@ export function normalizeGrainScale(value: unknown): number {
 
 /**
  * quick 261222-tgt: paper emboss amplitude bounds — the paper-level emboss
- * (uPaperEmboss) of the Medium surface display law, 0..5 with default 1, the
+ * (uPaperEmboss) of the Medium surface display law, 0..2 with default 0.3, the
  * same for every brush. Pure helpers (grainScale pattern): this module's only
  * physical-model import is type-only, so the physical model reuses them
  * without a runtime cycle.
  */
 export const PAPER_EMBOSS_MIN = 0;
-export const PAPER_EMBOSS_MAX = 5;
+export const PAPER_EMBOSS_MAX = 2;
 
 /** Finite, in [PAPER_EMBOSS_MIN, PAPER_EMBOSS_MAX] — the fail-closed acceptance. */
 export function isPaperEmbossValue(value: unknown): value is number {
@@ -81,9 +81,9 @@ export function isPaperEmbossValue(value: unknown): value is number {
     && value <= PAPER_EMBOSS_MAX;
 }
 
-/** Normalize a raw paper emboss: in-range keeps its value, anything else → 1. */
+/** Normalize a raw paper emboss: in-range keeps its value, anything else → 0.3. */
 export function normalizePaperEmboss(value: unknown): number {
-  return isPaperEmbossValue(value) ? value : 1;
+  return isPaperEmbossValue(value) ? value : 0.3;
 }
 
 /** Document fallback revealed in Background gaps (D-08: transparent at creation). */
@@ -101,9 +101,9 @@ export type BackgroundFallback =
        */
       readonly grainScale?: number;
       /**
-       * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..5,
-       * default 1). OPTIONAL member — the parser always normalizes it
-       * (absent/invalid → 1); consumers fall back with `?? 1`.
+       * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..2,
+       * default 0.3). OPTIONAL member — the parser always normalizes it
+       * (absent/invalid → 0.3); consumers fall back with `?? 0.3`.
        */
       readonly paperEmboss?: number;
     };

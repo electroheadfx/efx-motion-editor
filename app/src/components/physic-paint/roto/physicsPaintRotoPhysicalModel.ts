@@ -1988,13 +1988,13 @@ export function parsePhysicPaintRotoPhysicalDocument(
   }
   // 260923-bcm: ALWAYS emit the normalized grain scale (the guard above
   // already refused an out-of-range member, so only absence reaches ?? 1).
-  // quick 261222-tgt: the paper emboss follows the same normalization (?? 1).
+  // quick 261222-tgt: the paper emboss follows the same normalization (?? 0.3).
   const background = value.background === null
     ? null
     : Object.freeze({
         ...value.background,
         grainScale: (value.background as { grainScale?: number }).grainScale ?? 1,
-        paperEmboss: (value.background as { paperEmboss?: number }).paperEmboss ?? 1,
+        paperEmboss: (value.background as { paperEmboss?: number }).paperEmboss ?? 0.3,
       }) as PhysicPaintRotoBackgroundMetadata;
   return Object.freeze({
     capacity,
@@ -2021,7 +2021,7 @@ function encodeCanonicalBackground(value: PhysicPaintRotoBackgroundMetadata | nu
     // 260923-bcm: the scale is part of the persisted equality fingerprint.
     encodeCanonicalNumber(value.grainScale ?? 1),
     // quick 261222-tgt: the paper emboss is part of the persisted equality
-    // fingerprint (absent reads as default 1).
-    encodeCanonicalNumber(value.paperEmboss ?? 1),
+    // fingerprint (absent reads as default 0.3).
+    encodeCanonicalNumber(value.paperEmboss ?? 0.3),
   ].join('');
 }

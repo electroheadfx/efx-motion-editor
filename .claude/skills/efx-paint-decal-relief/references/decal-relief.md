@@ -206,8 +206,8 @@ COLD paper pin.
 **The paper-level emboss (quick 261222-tgt).** The paper tooth and the paint
 relief are two amplitudes. `uPaperEmboss` is a surface-only uniform (declared
 once in both surface variants, never in `displayFS` / `displayLayerFS`),
-default `1.0`, bound per draw by `Engine.setPaperEmboss(value)` — clamp 0..5,
-non-finite → 1, compare-then-write with redraw; `getPaperEmboss()` reads it —
+default `0.3`, bound per draw by `Engine.setPaperEmboss(value)` — clamp 0..2,
+non-finite → 0.3, compare-then-write with redraw; `getPaperEmboss()` reads it —
 after the `uPaperFond` bind. The brush Emboss (`solidAmp = marker G lane /
 max(R, 1e-5)`) scales the PAINT relief ONLY: the T term of `solidSurfC`,
 `solidPaint`, the study shade (hue tint), occlusion and glint. The paper tooth
@@ -221,20 +221,22 @@ At solidAmp 1 / uPaperEmboss 1 the arithmetic is bit-identical to the
 pre-split law (the correction form equals the old inner product; at solidAmp
 0 the inner is `uPaperEmboss * t` exactly). The deliberate identity change is
 Emboss 0: the paint relief is flat while the paper tooth still shows at
-`uPaperEmboss`. The deposit and gather stay untouched (`reliefAmount` keeps
-`P.emboss * amount * RELIEF_GAIN * reliefPress`; SOLID_HEIGHT burial,
-MEDIUM_BURIAL_THICKNESS and the gather byte-unchanged) and Pen 1B stays
-byte-unchanged. The per-document Paper tab "Paper emboss" SliderStepper (0..5,
-default 1, mixed-case label) rides the grainStrength / grainScale seam:
+`uPaperEmboss` (0.3 default). The deposit and gather stay untouched
+(`reliefAmount` keeps `P.emboss * amount * RELIEF_GAIN * reliefPress`;
+SOLID_HEIGHT burial, MEDIUM_BURIAL_THICKNESS and the gather byte-unchanged) and
+Pen 1B stays byte-unchanged — it is NOT a surface response, never reads
+`uPaperEmboss`, so its paper emboss is 0 (neutral arm, `reliefTooth`). The
+per-document Paper tab "Paper emboss" SliderStepper (0..2, default 0.3,
+mixed-case label) rides the grainStrength / grainScale seam:
 `paperEmboss` on `BackgroundFallback` paper arm + `PhysicPaintRotoBackgroundMetadata`
-(normalized to 1), `FALLBACK_PAPER_KEYS`, the 3 roto validators in lockstep,
-studio settings default 1, store `setPaperEmboss`, Studio handler,
+(normalized to 0.3), `FALLBACK_PAPER_KEYS`, the 3 roto validators in lockstep,
+studio settings default 0.3, store `setPaperEmboss`, Studio handler,
 `buildRotoBackgroundMetadata`, document revision term, live canvas getter →
 `Engine.setPaperEmboss`, bake paper + play script renderer + roto frame draw +
 persistence coordinator. `adapter/engineAdapter.ts` `paperEmboss` option (created
 engines only) and `paper.paperEmboss` per bake; the aquarelle bake fingerprint
-`aquarellePaperCacheFingerprint` carries `|emb:${paperEmboss ?? 1}` (one-time
-cache rotation; the 1.0 path is byte-identical). Probe row 10
+`aquarellePaperCacheFingerprint` carries `|emb:${paperEmboss ?? 0.3}` (one-time
+cache rotation; the digits name the law above). Probe row 10
 `emboss-paper-invariance`: the held-field twin (one real field, solidAmp swept
 0 / 0.5 / 1.0) shows the paper-tooth terms invariant (ratio 1), the paint term
 scaling 0 / 0.5 / 1, the old-law tooth term scaling (discriminator) and

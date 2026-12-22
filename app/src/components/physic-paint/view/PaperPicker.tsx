@@ -372,14 +372,14 @@ export function PaperPicker(props: PaperPickerProps): JSX.Element {
             onChange={props.onGrainStrengthChange}
           />
         </div>
-        {/* quick 261222-tgt: the per-document "Paper emboss" slider (0..5,
-            default 1) — paper-level relief amplitude, the grainScale mirror. */}
+        {/* quick 261222-tgt: the per-document "Paper emboss" slider (0..2,
+            default 0.3) — paper-level relief amplitude, the grainScale mirror. */}
         <SliderStepper studioBar
           label="Paper emboss"
           value={props.paperEmboss}
           step={0.1}
           min={0}
-          max={5}
+          max={2}
           ariaLabel="Paper emboss"
           disabled={props.disabled}
           freeEntry

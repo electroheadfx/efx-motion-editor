@@ -723,17 +723,17 @@ describe('BackgroundFallback paper emboss parsing (quick 261222-tgt)', () => {
     return document;
   }
 
-  it('normalizes an absent or invalid paperEmboss to 1 and keeps in-range values', () => {
+  it('normalizes an absent or invalid paperEmboss to 0.3 and keeps in-range values', () => {
     const base = { mode: 'paper', texture: 'canvas1', grainStrength: 0.4 };
     expect(parseEfxPaintDocument(documentWithPaperFallback(base)).background.fallback)
-      .toMatchObject({ paperEmboss: 1 });
-    for (const kept of [0, 2.5, 5]) {
+      .toMatchObject({ paperEmboss: 0.3 });
+    for (const kept of [0, 1.5, 2]) {
       expect(parseEfxPaintDocument(documentWithPaperFallback({ ...base, paperEmboss: kept })).background.fallback)
         .toMatchObject({ paperEmboss: kept });
     }
-    for (const bad of [-1, 6, '0.5']) {
+    for (const bad of [-1, 2.5, 6, '0.5']) {
       expect(parseEfxPaintDocument(documentWithPaperFallback({ ...base, paperEmboss: bad })).background.fallback)
-        .toMatchObject({ paperEmboss: 1 });
+        .toMatchObject({ paperEmboss: 0.3 });
     }
   });
 

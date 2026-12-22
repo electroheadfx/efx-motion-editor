@@ -23,8 +23,8 @@ computes `solidAmp = solidK.y / max(solidM, 1e-5)` per texel (the layer arm
 unions the live gain via `uSolidLiveGain`) and applies it ONCE per texel to the
 PAINT relief only — the T term of `solidSurfC`, `solidPaint`, the study shade
 (hue tint), occlusion and glint. The paper tooth is PAPER-LEVEL: `uPaperEmboss`
-(surface-only uniform, default 1.0, bound per draw by `Engine.setPaperEmboss`,
-clamp 0..5, non-finite → 1, compare-then-write with redraw; `getPaperEmboss()`
+(surface-only uniform, default 0.3, bound per draw by `Engine.setPaperEmboss`,
+clamp 0..2, non-finite → 0.3, compare-then-write with redraw; `getPaperEmboss()`
 reads it) carries the `solidSurfC` paper term and the `paperCol` 0.035 tooth
 component through the correction form:
 
@@ -32,15 +32,17 @@ component through the correction form:
     paperCol:    paperCol *= 1.0 + (1.0 - uFlat) * solidW * (solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0) + (uPaperEmboss - solidAmp) * 0.035 * mix(0.5, solidTooth(uv), gPaper));
 
 Gain 0 (Emboss 0 or a negative Emboss clamped to 0) → the paint relief is
-flat (shade 1) while the paper tooth still shows at `uPaperEmboss`; the solid
-film still deposits at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps
-the Emboss row it was painted with, and no response applies Emboss twice. At
-solidAmp 1 / uPaperEmboss 1 the display law is bit-identical to the pre-split
-arithmetic. The per-document Paper tab "Paper emboss" SliderStepper (0..5,
-default 1, mixed-case label) feeds `uPaperEmboss` through the grainStrength /
+flat (shade 1) while the paper tooth still shows at `uPaperEmboss` (0.3
+default); the solid film still deposits at the fixed `SOLID_EMBOSS_REFERENCE`;
+each stroke keeps the Emboss row it was painted with, and no response applies
+Emboss twice. Pen 1B is NOT a surface response and never reads `uPaperEmboss` —
+its paper emboss is 0 (neutral arm, `reliefTooth`). At solidAmp 1 /
+uPaperEmboss 1 the display law is bit-identical to the pre-split
+arithmetic. The per-document Paper tab "Paper emboss" SliderStepper (0..2,
+default 0.3, mixed-case label) feeds `uPaperEmboss` through the grainStrength /
 grainScale seam (`paperEmboss` on the document fallback + roto metadata,
-normalized to 1); the aquarelle bake fingerprint carries `|emb:${paperEmboss
-?? 1}` (one-time cache rotation); probe row 10 `emboss-paper-invariance`
+normalized to 0.3); the aquarelle bake fingerprint carries `|emb:${paperEmboss
+?? 0.3}` (one-time cache rotation); probe row 10 `emboss-paper-invariance`
 proves the split on a held-field twin and records real-sheet calibration
 (T2/T1 ~ 2 deposit calibration — tooth equality is NOT asserted across levels).
 A flat / intensity-0 / zero-thickness texel stays exactly shipped.

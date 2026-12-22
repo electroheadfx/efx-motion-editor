@@ -108,17 +108,17 @@ fn accepts_background_without_paper_grain_and_with_grain_scale() {
     assert!(validate_document(with_scale, Some(&id)).is_ok());
 }
 
-// quick 261222-tgt: the optional paperEmboss (0..5) is accepted in range and
+// quick 261222-tgt: the optional paperEmboss (0..2) is accepted in range and
 // refused out of range by the durable-save validator.
 #[test]
 fn accepts_background_with_paper_emboss_and_rejects_out_of_range() {
     let (_, base64) = webp();
     let id = Uuid::new_v4().to_string();
     let mut with_emboss = document(&id, &base64);
-    with_emboss["source"]["background"]["paperEmboss"] = json!(2.5);
+    with_emboss["source"]["background"]["paperEmboss"] = json!(1.5);
     assert!(validate_document(with_emboss, Some(&id)).is_ok());
     let mut out_of_range = document(&id, &base64);
-    out_of_range["source"]["background"]["paperEmboss"] = json!(6);
+    out_of_range["source"]["background"]["paperEmboss"] = json!(2.5);
     assert!(validate_document(out_of_range, Some(&id)).is_err());
 }
 

@@ -162,25 +162,25 @@ describe('paper display setters on physicPaintStore (PAPER-03)', () => {
   // quick 261222-tgt: paper emboss is the grainScale mirror on the display
   // seam — write, active-track mirror, fond instruction, clamp, idempotence.
   it('261222-tgt: setPaperEmboss writes the document fallback, the active-track mirror and the fond instruction', () => {
-    const descriptor = physicPaintStore.setPaperEmboss(LAYER, 2.5);
+    const descriptor = physicPaintStore.setPaperEmboss(LAYER, 1.5);
     expect(descriptor).not.toBeNull();
     expect(descriptor!.after.background.fallback).toEqual({
-      mode: 'paper', texture: 'canvas1', grainStrength: 0.5, grainScale: 1, paperEmboss: 2.5,
+      mode: 'paper', texture: 'canvas1', grainStrength: 0.5, grainScale: 1, paperEmboss: 1.5,
     });
     const document = getEfxPaintDocument(LAYER)!;
-    expect(physicPaintStore.getRotoBackgroundMetadata(LAYER, document.activeTrackId)?.paperEmboss).toBe(2.5);
-    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(2.5);
+    expect(physicPaintStore.getRotoBackgroundMetadata(LAYER, document.activeTrackId)?.paperEmboss).toBe(1.5);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(1.5);
     // Same-value set is a revision-stable no-op.
-    expect(physicPaintStore.setPaperEmboss(LAYER, 2.5)).toBeNull();
+    expect(physicPaintStore.setPaperEmboss(LAYER, 1.5)).toBeNull();
   });
 
-  it('261222-tgt: paper emboss clamps to 0..5 and non-finite falls back to 1', () => {
+  it('261222-tgt: paper emboss clamps to 0..2 and non-finite falls back to 0.3', () => {
     physicPaintStore.setPaperEmboss(LAYER, 99);
-    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(5);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(2);
     physicPaintStore.setPaperEmboss(LAYER, -1);
     expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(0);
     physicPaintStore.setPaperEmboss(LAYER, Number.NaN);
-    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(1);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(0.3);
   });
 
   it('261222-tgt: _fondSourceSignature includes the normalized paper emboss', () => {
@@ -188,7 +188,7 @@ describe('paper display setters on physicPaintStore (PAPER-03)', () => {
     const storeSource = readFileSync(storePath, 'utf8');
     const fnBody = storeSource.slice(storeSource.indexOf('function _fondSourceSignature'));
     expect(fnBody).toContain(':emb:');
-    expect(fnBody).toContain('metadata.paperEmboss ?? 1');
+    expect(fnBody).toContain('metadata.paperEmboss ?? 0.3');
   });
 
   it('no baked WebP cache path is written or deleted by a paper setter (PAPER-02 / D-21)', () => {

@@ -259,7 +259,7 @@ describe('quick 261213-tpo — the Solid Tuning revision term (L6)', () => {
 
 // quick 261222-tgt: the paper emboss rides the paper-fallback revision term.
 // A paperEmboss change rotates the document revision; an absent member reads
-// as the default 1 (byte-identical to an explicit 1).
+// as the default 0.3 (byte-identical to an explicit 0.3).
 describe('quick 261222-tgt — the paper fallback emboss revision term', () => {
   const withPaperEmboss = (paperEmboss?: number): EfxPaintDocument => ({
     ...BASE_DOC,
@@ -276,14 +276,14 @@ describe('quick 261222-tgt — the paper fallback emboss revision term', () => {
 
   it('rotates the document revision when paperEmboss changes', async () => {
     const revision = await import('./efxPaintDocumentRevision');
-    const base = revision.buildEfxPaintDocumentRevision(withPaperEmboss(1));
+    const base = revision.buildEfxPaintDocumentRevision(withPaperEmboss(0.3));
     expect(revision.buildEfxPaintDocumentRevision(withPaperEmboss(2))).not.toBe(base);
-    expect(revision.buildEfxPaintDocumentRevision(withPaperEmboss(5))).not.toBe(base);
+    expect(revision.buildEfxPaintDocumentRevision(withPaperEmboss(1))).not.toBe(base);
   });
 
   it('keeps the default revision unchanged when paperEmboss is omitted', async () => {
     const revision = await import('./efxPaintDocumentRevision');
     expect(revision.buildEfxPaintDocumentRevision(withPaperEmboss()))
-      .toBe(revision.buildEfxPaintDocumentRevision(withPaperEmboss(1)));
+      .toBe(revision.buildEfxPaintDocumentRevision(withPaperEmboss(0.3)));
   });
 });

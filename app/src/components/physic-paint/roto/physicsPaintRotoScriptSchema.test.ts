@@ -959,15 +959,16 @@ describe('script brush carrier (63-08 / TIP-14 / quick 261116-inu)', () => {
 });
 
 // quick 261222-tgt: the script-schema background guard accepts the optional
-// paperEmboss (0..5) and refuses an out-of-range or non-number member.
+// paperEmboss (0..2) and refuses an out-of-range or non-number member.
 describe('background paperEmboss member (quick 261222-tgt)', () => {
   it('accepts an optional paperEmboss in range and refuses out-of-range fail-closed', async () => {
     const schema = await loadSchema();
     const isRotoBackground = schema.isRotoBackground!;
     expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45 })).toBe(true);
     expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 0 })).toBe(true);
-    expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 2.5 })).toBe(true);
-    expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 5 })).toBe(true);
+    expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 1.5 })).toBe(true);
+    expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 2 })).toBe(true);
+    expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 2.5 })).toBe(false);
     expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: -1 })).toBe(false);
     expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 6 })).toBe(false);
     expect(isRotoBackground({ background: 'paper/cold-press', grainStrength: 0.45, paperEmboss: 'x' })).toBe(false);

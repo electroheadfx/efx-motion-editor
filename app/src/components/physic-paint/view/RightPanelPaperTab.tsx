@@ -31,7 +31,7 @@ export function RightPanelPaperTab(props: {
         background={props.background ?? 'paper/cold-press'}
         grainStrength={props.grainStrength ?? 0.35}
         grainScale={props.grainScale ?? 1}
-        paperEmboss={props.paperEmboss ?? 1}
+        paperEmboss={props.paperEmboss ?? 0.3}
         onPaperIdChange={(id) => props.onPaperIdChange?.(id)}
         onBackgroundChange={(mode) => props.onBackgroundChange?.(mode)}
         onGrainStrengthChange={(value) => props.onGrainStrengthChange?.(value)}

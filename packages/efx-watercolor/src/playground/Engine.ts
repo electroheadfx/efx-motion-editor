@@ -727,9 +727,9 @@ export class WatercolorEngine {
    *  the live transmittance against it (uPaperFond 1). Off by default: exports and
    *  every non-aligned consumer keep the shipped output exactly. */
   private paperFondAligned = false;
-  /** quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
-   *  default 1) — the paper tooth never rides the stroke's Emboss gain. */
-  private paperEmboss = 1;
+  /** quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..2,
+   *  default 0.3) — the paper tooth never rides the stroke's Emboss gain. */
+  private paperEmboss = 0.3;
   private paperScale = 1;                           // paper units per texel, fixed when the sheet is made
   private paperOrigin: [number, number] = [0, 0];   // where the sheet sits in the paper's field (texels)
   // Phase 64: the emboss light, in degrees (converted at drawDisplay). Render-only.
@@ -3002,12 +3002,12 @@ export class WatercolorEngine {
   getPaperFondAligned(): boolean { return this.paperFondAligned; }
 
   /**
-   * quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
-   * default 1). Finite values clamp to 0..5, non-finite falls back to 1. An
-   * unchanged value writes nothing and redraws nothing.
+   * quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..2,
+   * default 0.3). Finite values clamp to 0..2, non-finite falls back to 0.3.
+   * An unchanged value writes nothing and redraws nothing.
    */
   setPaperEmboss(value: number): void {
-    const next = Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 1;
+    const next = Number.isFinite(value) ? Math.min(2, Math.max(0, value)) : 0.3;
     if (this.paperEmboss === next) return;
     this.paperEmboss = next;
     this.redraw();

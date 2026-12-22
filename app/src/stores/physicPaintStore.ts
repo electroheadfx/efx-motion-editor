@@ -2079,7 +2079,7 @@ function _resolveFondSource(layerId: string, efxDocument: EfxPaintDocument): Fon
       // absent member — optional-member idiom).
       grainScale: fallback.grainScale ?? 1,
       // quick 261222-tgt: the paper-level emboss rides the fond metadata too.
-      paperEmboss: fallback.paperEmboss ?? 1,
+      paperEmboss: fallback.paperEmboss ?? 0.3,
     },
   };
 }
@@ -2135,7 +2135,7 @@ function _fondSourceSignature(source: FondSource | null, seed?: number): string 
   const metadata = source.metadata;
   // 261222-fhh UAT: the seeded procedural fond is a different raster — the
   // document seed rides the signature so a seed change rotates the memos.
-  return `paper:${metadata.background}:${metadata.grainStrength}:${metadata.color ?? ''}:${metadata.grainScale ?? 1}:emb:${metadata.paperEmboss ?? 1}:seed${seed ?? ''}`;
+  return `paper:${metadata.background}:${metadata.grainStrength}:${metadata.color ?? ''}:${metadata.grainScale ?? 1}:emb:${metadata.paperEmboss ?? 0.3}:seed${seed ?? ''}`;
 }
 
 function _rotateFlattenedMemoOnFondChange(layerId: string, efxDocument: EfxPaintDocument): void {
@@ -2174,9 +2174,9 @@ function _writePaperDisplay(
       background: source.metadata.background as string,
       grainStrength: source.metadata.grainStrength,
       grainScale: source.metadata.grainScale ?? 1,
-      paperEmboss: source.metadata.paperEmboss ?? 1,
+      paperEmboss: source.metadata.paperEmboss ?? 0.3,
     }
-    : { background: 'transparent', grainStrength: 0, grainScale: 1, paperEmboss: 1 };
+    : { background: 'transparent', grainStrength: 0, grainScale: 1, paperEmboss: 0.3 };
 
   const nextBackground = edit.paperId ?? current.background;
   const rawStrength = edit.strength ?? current.grainStrength;
@@ -2190,9 +2190,9 @@ function _writePaperDisplay(
   const grainScale = Number.isFinite(rawScale) && rawScale > 0
     ? (rawScale < GRAIN_SCALE_MIN ? GRAIN_SCALE_MIN : rawScale > GRAIN_SCALE_MAX ? GRAIN_SCALE_MAX : rawScale)
     : GRAIN_SCALE_MIN;
-  // quick 261222-tgt: paper emboss (0..5) — non-finite falls back to 1.
+  // quick 261222-tgt: paper emboss (0..2) — non-finite falls back to 0.3.
   const rawEmboss = edit.emboss ?? current.paperEmboss;
-  const paperEmboss = Number.isFinite(rawEmboss) ? Math.min(5, Math.max(0, rawEmboss)) : 1;
+  const paperEmboss = Number.isFinite(rawEmboss) ? Math.min(2, Math.max(0, rawEmboss)) : 0.3;
 
   // Idempotence guard: compare CLAMPED values so a clamped write cannot thrash
   // the revision on every re-sync of the same out-of-range input.
@@ -2238,7 +2238,7 @@ function _writePaperDisplay(
     || currentMirror.background !== metadata.background
     || currentMirror.grainStrength !== metadata.grainStrength
     || (currentMirror.grainScale ?? 1) !== metadata.grainScale
-    || (currentMirror.paperEmboss ?? 1) !== metadata.paperEmboss) {
+    || (currentMirror.paperEmboss ?? 0.3) !== metadata.paperEmboss) {
     _getOrCreateLayerTrackMap(_rotoBackgroundMetadata, layerId).set(trackId, metadata);
     _flattenedMemo.delete(layerId);
     _trackRasterMemo.delete(layerId);
@@ -4317,7 +4317,7 @@ export const physicPaintStore = {
       && (current.grainScale ?? 1) === (next.grainScale ?? 1)
       // quick 261222-tgt: the same pitfall for the paper emboss — compare the
       // normalized value so an emboss-only write is never early-returned.
-      && (current.paperEmboss ?? 1) === (next.paperEmboss ?? 1)) return;
+      && (current.paperEmboss ?? 0.3) === (next.paperEmboss ?? 0.3)) return;
     _getOrCreateLayerTrackMap(_rotoBackgroundMetadata, layerId).set(trackId, next);
     // 48-03 T-48-07: paper metadata is NOT part of the flattened key (the key's
     // config/content/clip terms never cover it), so a paper change must rotate

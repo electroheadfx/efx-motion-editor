@@ -487,7 +487,7 @@ describe('useRotoPhysicalEditHistory Background clip delete (49-06 UAT)', () => 
     expect(await history.redo()).toBe(true);
     expect(getDocument(layerId)).toBe(descriptor.after);
     expect(getDocument(layerId)!.background.fallback).toEqual({
-      mode: 'paper', texture: 'canvas1', grainStrength: 0.8, grainScale: 1, paperEmboss: 1,
+      mode: 'paper', texture: 'canvas1', grainStrength: 0.8, grainScale: 1, paperEmboss: 0.3,
     });
   });
 
