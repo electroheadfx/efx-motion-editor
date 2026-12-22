@@ -41,6 +41,12 @@ type LevelExports = {
   visRelief?: (T: number, b: number) => number
   visColorFn?: (T: number, b: number) => number
   paintedWeight?: (t: number, b: number) => number
+  // 261222-sdc (thickness pressure taper): the ONE pressure taper twin.
+  RELIEF_TAPER_LOW?: number
+  RELIEF_TAPER_P_LO?: number
+  RELIEF_TAPER_P_HI?: number
+  RELIEF_TAPER_HIGH?: number
+  reliefTaper?: (p: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -276,5 +282,52 @@ describe('visRelief / visColorFn / paintedWeight TS twins (261222-fhh)', () => {
     expect(levelApi.paintedWeight?.(0.25 * b, b)).toBeCloseTo(0.5, 12)
     expect(levelApi.paintedWeight?.(0.5 * b, b)).toBe(1)
     expect(levelApi.paintedWeight?.(0.01, b)).toBe(1)
+  })
+})
+
+describe('thickness pressure taper (261222-sdc)', () => {
+  it('pins the taper constants: LOW 0.28, P_LO 0.25, P_HI 0.60, HIGH = 1 - LOW (0.72)', () => {
+    expect(levelApi.RELIEF_TAPER_LOW).toBe(0.28)
+    expect(levelApi.RELIEF_TAPER_P_LO).toBe(0.25)
+    expect(levelApi.RELIEF_TAPER_P_HI).toBe(0.60)
+    expect(levelApi.RELIEF_TAPER_HIGH).toBe(1 - 0.28)
+    expect(levelApi.RELIEF_TAPER_HIGH).toBe(0.72)
+  })
+
+  it('reliefTaper: zero at and below the 0.25 floor (light pen lays no thickness)', () => {
+    expect(levelApi.reliefTaper).toBeDefined()
+    for (const p of [0, 0.05, 0.1, 0.2, 0.25]) {
+      expect(levelApi.reliefTaper?.(p)).toBe(0)
+    }
+  })
+
+  it('reliefTaper: pins the verified sweep anchors (0.4 / 0.6 / 0.8 / 0.9 / 1)', () => {
+    expect(levelApi.reliefTaper?.(0.4)).toBe(0.1102040816326531)
+    expect(levelApi.reliefTaper?.(0.6)).toBe(0.28)
+    expect(levelApi.reliefTaper?.(0.8)).toBe(0.6400000000000001)
+    expect(levelApi.reliefTaper?.(0.9)).toBe(0.8875000000000002)
+    expect(levelApi.reliefTaper?.(1)).toBe(1)
+  })
+
+  it('reliefTaper: clamps out-of-range input (1.2 -> 1, -0.5 -> 0)', () => {
+    expect(levelApi.reliefTaper?.(1.2)).toBe(1)
+    expect(levelApi.reliefTaper?.(-0.5)).toBe(0)
+  })
+
+  it('reliefTaper: is monotone non-decreasing over a 0..1 grid', () => {
+    let prev = levelApi.reliefTaper?.(0) ?? 0
+    for (let i = 1; i <= 40; i += 1) {
+      const cur = levelApi.reliefTaper?.(i / 40) ?? 0
+      expect(cur).toBeGreaterThanOrEqual(prev)
+      prev = cur
+    }
+    expect(prev).toBe(1)
+  })
+
+  it('reliefTaper(0.5) is the first smoothstep term only (second term is 0 below 0.60)', () => {
+    const t = (0.5 - 0.25) / (0.60 - 0.25)
+    const smooth = t * t * (3 - 2 * t)
+    expect(levelApi.reliefTaper?.(0.5)).toBe(0.28 * smooth)
+    expect(levelApi.reliefTaper?.(0.5)).toBe(0.22448979591836735)
   })
 })
