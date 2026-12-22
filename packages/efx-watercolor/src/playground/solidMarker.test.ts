@@ -1345,7 +1345,7 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
     expect((ENGINE.match(/uMarkerBurial!, burialThickFor\(this\.brush\.id\)\)/g) ?? []).length).toBe(3)
     expectContains(ENGINE, 'if (layerLive) gl.uniform1f(p.u.uSolidLiveBurial!, burialThickFor(this.brush.id));')
     const bind = sliceBetween(ENGINE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    expectContains(bind, 'if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.relief.tex[0]!));')
+    expectContains(bind, 'if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.relief.tex[0]!));')
     expectContains(bind, 'gl.uniform1f(p.u.uHasReliefRead!, 1.0);')
     expectContains(bind, 'gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);')
     expectContains(bind, 'gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));')

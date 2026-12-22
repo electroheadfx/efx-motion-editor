@@ -281,14 +281,18 @@ describe('the engine: gate, reach, lifecycle and the shared mirror', () => {
     }
     // The live gate's call sites: the gate, the reach, the refresh guard,
     // edgeBlurUniforms, the merge, the display and the dir write — never more.
-    expect(countOccurrences(ENGINE, 'this.motionLayerActive()')).toBe(7)
-    expect(countOccurrences(ENGINE, 'this.refreshMotionMirror()')).toBe(2)
+    // 261222-fhh Law 2 adds the shared relief bind and the live relief
+    // refresh (one gate read and one refresh call each).
+    expect(countOccurrences(ENGINE, 'this.motionLayerActive()')).toBe(9)
+    expect(countOccurrences(ENGINE, 'this.refreshMotionMirror()')).toBe(3)
     expect(countOccurrences(ENGINE, 'this.beginMotionMirror()')).toBe(2)
   })
 
   it('the commit and the live display bind ONE mirror (live = committed)', () => {
-    // One ternary family per consumer, exactly once each.
-    expect(countOccurrences(ENGINE, 'const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;')).toBe(1)
+    // One ternary family per consumer, exactly once each. 261222-fhh Law 2:
+    // the shared relief bind and the live relief refresh each carry the same
+    // ternary family (three occurrences total).
+    expect(countOccurrences(ENGINE, 'const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;')).toBe(3)
     expect(countOccurrences(ENGINE, 'const motion = layerLive && this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;')).toBe(1)
     for (const bind of [
       'motion ? this.motionInk!.read.tex[0]! : this.layerInk!.read.tex[0]!',

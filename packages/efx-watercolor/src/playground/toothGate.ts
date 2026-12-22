@@ -129,3 +129,8 @@ export function evalBase(
   const tEq = mix(tS, tAvgS, clamp01(lvl * cov))
   return mix(tEq, tAvgS * keep, clamp01(repW))
 }
+
+/** 261222-fhh Law 2: the frozen per-stroke equalization radius in doc px. */
+export function levelRadiusPx(radiusStartPx: number): number {
+  return Math.min(LEVEL_RADIUS_MAX_PX, Math.max(LEVEL_RADIUS_MIN_PX, radiusStartPx * LEVEL_RADIUS_FACTOR))
+}

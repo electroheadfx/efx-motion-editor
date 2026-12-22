@@ -177,7 +177,12 @@ describe('thickness target allocation (MED-14)', () => {
     expect(entries[last - 3]).toBe('this.marker.read')
     expect(entries[last - 4]).toBe('this.lastTouch.write')
     expect(entries[last - 5]).toBe('this.lastTouch.read')
-    expect(entries[last - 6]).toBe('this.relief')
+    // 261222-fhh Law 2: the equalized live relief scratch sits right after
+    // the sheet thickness (lowercase 'relief' filter stays 1 — liveReliefEq
+    // carries a capital R).
+    expect(entries[last - 6]).toBe('this.liveReliefEq')
+    expect(entries[last - 7]).toBe('this.relief')
+    expect(entries[last - 8]).toBe('this.smearCanvas')
     expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(1)
     expect(entries.filter((entry) => entry.includes('lastTouch'))).toHaveLength(2)
     expect(entries.filter((entry) => entry.includes('marker'))).toHaveLength(2)

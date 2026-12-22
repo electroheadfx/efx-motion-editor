@@ -75,6 +75,11 @@ const STRIDE_TAPS = [
   'texture(uRelief, uv - vec2(0.0, uTexel.y * EMBOSS_STRIDE)).x',
   'texture(uRelief, uv + vec2(0.0, uTexel.y * EMBOSS_STRIDE)).x',
 ]
+// 261222-fhh Law 2: the surface+layer variant reads the equalized live relief
+// field directly on unit 7 (`.r`) — the other three variants keep `.x`.
+const STRIDE_TAPS_LAYER_SURFACE = STRIDE_TAPS.map((tap) => tap.replace(/\)\.x$/, ').r'))
+const strideTapsFor = (name: string) =>
+  name === 'displaySurfaceLayerFS' ? STRIDE_TAPS_LAYER_SURFACE : STRIDE_TAPS
 
 const MODE4_LEGACY_LINES = [
   'float alpha = clamp(1.0 - tMin, 0.0, 1.0);',
@@ -103,7 +108,7 @@ describe('displaySource emboss law — wider stride, shadow floor, additive cres
 
   it('reads the four central-difference taps two document texels out in every variant', () => {
     for (const [name, source] of ALL_VARIANTS) {
-      for (const tap of STRIDE_TAPS) {
+      for (const tap of strideTapsFor(name)) {
         expect(source.includes(tap), `${name} missing stride tap: ${tap}`).toBe(true)
       }
     }
@@ -117,9 +122,9 @@ describe('displaySource emboss law — wider stride, shadow floor, additive cres
     }
     // The surface arm's neutral block reads the stride form too (the study
     // block keeps its own ±1/±2 px taps untouched).
-    for (const [, source] of SURFACE_VARIANTS) {
+    for (const [name, source] of SURFACE_VARIANTS) {
       const neutralBlock = sliceBetween(source, 'float neutralShade = 1.0;', 'float shade = neutralShade;')
-      for (const tap of STRIDE_TAPS) expectContains(neutralBlock, tap)
+      for (const tap of strideTapsFor(name)) expectContains(neutralBlock, tap)
       expectNotContains(neutralBlock, 'uv - vec2(uTexel.x, 0.0)')
     }
   })

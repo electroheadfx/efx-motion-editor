@@ -59,6 +59,8 @@ import { agesToStamps, stampsToAges } from './lastTouchClock';
 import { engineScaleToSize } from './params';
 // 261222-fhh Law 1: the frozen Medium burial-thickness table (the ONE authority).
 import { burialThickFor } from './toothGate';
+// 261222-fhh Law 2: the relief grain-leveling constants and the frozen-radius law.
+import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -486,6 +488,12 @@ interface Stroke {
   // painting stroke into an erosion one (or back). Replayed strokes carry it
   // from the recorded script.
   smoothRelief: boolean;
+  // 261222-fhh Law 2: the per-stroke equalization radius in doc px, frozen at
+  // stroke start from the start radius (clamped 4..20 px); 0 until beginLevel.
+  levelRadiusPx: number;
+  // 261222-fhh Law 2 (direct path): a Medium burial stroke without an open
+  // layer leveling its own gather passes (set by beginLevel-like routing).
+  directLevel: boolean;
   // quick 261209-q4m: the stable heading state — the held tip angle and the
   // accumulated net-chord window (see tipHeading.ts). Sample geometry only,
   // so the live stroke, the bake replay and a re-render agree.
@@ -870,6 +878,12 @@ export class WatercolorEngine {
   private wet!: DoubleTarget;
   private relief!: Target;                     // Phase 64: paint thickness, one channel, engine-only
   /**
+   * 261222-fhh Law 2: the equalized live relief field (unit 7 while a surface
+   * layer stroke is open) — a derived scratch of the open layer, refreshed by
+   * bindStrokeLayerRelief, never an undo document layer.
+   */
+  private liveReliefEq!: Target;
+  /**
    * Phase 67 UAT (normal-detail mix): the decal normal-detail target — RG16F
    * on the document grid (LINEAR), RG = the document-frame decal normal xy
    * already weighted by mask · opacity · depth. Lazily created on the first
@@ -1016,6 +1030,9 @@ export class WatercolorEngine {
   private layerStroke: Stroke | null = null;
   /** Document rect the open layer has dabs in — the merge and clear bounds. */
   private layerRect: Rect | null = null;
+  /** 261222-fhh Law 2: doc rect of liveReliefEq whose derived bytes are stale
+   *  (layer relief deposits since the last refresh) — refreshed before any read. */
+  private liveReliefDirty: Rect | null = null;
   /** 261208-ize: the motion mirror — the directional blur of this stroke's
    *  layer film. layerDir is the RG16F per-texel travel vector; motionInk is
    *  the normalised blurred ink pair; motionFilm is [coverB, reliefB/coverB,
@@ -1261,6 +1278,11 @@ export class WatercolorEngine {
     // Phase 64: the thickness field — one channel on the document grid, the same
     // shape `wet` uses. Not a ping-pong pair: nothing advects it.
     this.relief = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
+    // 261222-fhh Law 2: the equalized live relief field (unit 7 while a
+    // surface layer stroke is open) — a derived scratch of the open layer,
+    // refreshed by bindStrokeLayerRelief, never an undo document layer.
+    this.liveReliefEq = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
+    this.liveReliefDirty = null;
     // SPIKE 001: the coverage channel — one channel on the document grid. A
     // ping-pong pair because 64-14 advects it and its undo needs both halves.
     this.cover = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
@@ -1356,6 +1378,7 @@ export class WatercolorEngine {
       this.ink.read, this.ink.write, this.fixed, this.wet.read, this.wet.write, this.paper, this.wetMask,
       ...this.layerTargets(),
       this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief,
+      this.liveReliefEq,
       this.lastTouch.read, this.lastTouch.write,
       this.marker.read, this.marker.write,
       this.cover.read, this.cover.write];
@@ -1557,6 +1580,7 @@ export class WatercolorEngine {
     this.layerOpen = true;
     this.layerStroke = s;
     this.layerRect = null;
+    this.liveReliefDirty = null;
     // 261208-ize: the first motion dab's beginMotionMirror clears the mirror
     // targets — no open-time clear needed, only the per-stroke resets.
     this.motionMirrorStroke = null;
@@ -1582,6 +1606,7 @@ export class WatercolorEngine {
     this.layerOpen = false;
     this.layerStroke = null;
     this.layerRect = null;
+    this.liveReliefDirty = null;
     // 261208-ize: the motion mirror's stroke binding and reach reset with the
     // layer — a reused engine never blurs a fresh stroke through a stale mirror.
     this.motionMirrorStroke = null;
@@ -1600,6 +1625,7 @@ export class WatercolorEngine {
     this.motionFilm = null;
     this.motionMirrorStroke = null;
     this.motionMirrorDirty = null;
+    this.liveReliefDirty = null;
     this.motionMirrorFull = false;
     this.motionMirrorFresh = false;
     this.motionMirrorReach = -1;
@@ -1727,6 +1753,65 @@ export class WatercolorEngine {
   }
 
   /**
+   * 261222-fhh Law 2: the ONE uniform set for strokeLayerReliefFS — shared by
+   * the merge's pass 3 and the live refresh so live = committed.
+   */
+  private bindStrokeLayerRelief(p: Program, s: Stroke) {
+    const { gl, g } = this;
+    const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
+    gl.uniform1i(p.u.uReliefS!, g.bindTex(0, this.relief.tex[0]!));
+    gl.uniform1i(p.u.uReliefL!, g.bindTex(1, motion ? this.motionFilm!.tex[1]! : this.layerRelief!.tex[0]!));
+    gl.uniform1i(p.u.uCoverL!, g.bindTex(2, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
+    gl.uniform2f(p.u.uOutSize!, this.dw, this.dh);
+    this.bindLayerAlpha(p);
+    this.edgeBlurUniforms(p);
+    gl.uniform1i(p.u.uMarker!, g.bindTex(3, this.marker.read.tex[0]!));
+    gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));
+    gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
+    gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
+    gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);
+    gl.uniform1f(p.u.uLevelActive!, this.burialOn() ? 1 : 0);
+  }
+
+  /**
+   * 261222-fhh Law 2: refresh the derived equalized live relief field over
+   * `rect` (expanded by the blur/level reach so the spill reads the new
+   * bytes), BEFORE any display or gather read binds liveReliefEq.
+   */
+  private refreshLiveReliefEq(rect: Rect, s: Stroke) {
+    const { gl, g } = this;
+    const motion = this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
+    if (motion) this.refreshMotionMirror();
+    const grow = Math.ceil(Math.max(this.layerBlurRadius(), this.mlbReachTexels())) + 1;
+    const expanded = {
+      x0: Math.max(0, rect.x0 - grow),
+      y0: Math.max(0, rect.y0 - grow),
+      x1: Math.min(this.dw, rect.x1 + grow),
+      y1: Math.min(this.dh, rect.y1 + grow),
+    };
+    const r = this.programs.strokeLayerRelief;
+    r.bind();
+    gl.disable(gl.BLEND);
+    this.bindStrokeLayerRelief(r, s);
+    g.draw(this.liveReliefEq!, expanded);
+  }
+
+  /**
+   * 261222-fhh Law 2: freeze the per-stroke equalization radius (from the
+   * stroke's start radius, clamped 4..20 px) at stroke start. While a layer is
+   * open, seed liveReliefEq from the sheet relief — an empty layer's merge is
+   * the identity, so the seed equals the uLevelActive-0 union exactly (the
+   * surface+layer display reads unit 7 unconditionally on the law weight).
+   */
+  private beginLevel(s: Stroke) {
+    if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);
+    if (this.layerOpen) {
+      this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);
+      this.liveReliefDirty = null;
+    }
+  }
+
+  /**
    * THE STROKE-END MERGE — three passes into the WRITE halves, then a copy
    * back over `rect` only. The read halves stay authoritative: a swap would
    * leave the read half stale outside the merge rect (lastAdvectRect minus
@@ -1774,12 +1859,7 @@ export class WatercolorEngine {
     const r = this.programs.strokeLayerRelief;
     r.bind();
     gl.disable(gl.BLEND);
-    gl.uniform1i(r.u.uReliefS!, g.bindTex(0, this.relief.tex[0]!));
-    gl.uniform1i(r.u.uReliefL!, g.bindTex(1, motion ? this.motionFilm!.tex[1]! : this.layerRelief!.tex[0]!));
-    gl.uniform1i(r.u.uCoverL!, g.bindTex(2, motion ? this.motionFilm!.tex[0]! : this.layerFilm!.tex[0]!));
-    gl.uniform2f(r.u.uOutSize!, this.dw, this.dh);
-    this.bindLayerAlpha(r);
-    this.edgeBlurUniforms(r);
+    this.bindStrokeLayerRelief(r, this.layerStroke!);
     g.draw(this.mergeRelief!, rect);
     // Pass 4 (Q2b + quick 261209-fze): the surface-LAW union into the sheet
     // marker, `m_out = 1 − (1 − m_S)(1 − law)` — the same union the direct
@@ -2547,11 +2627,13 @@ export class WatercolorEngine {
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
       smoothRelief,
+      levelRadiusPx: 0, directLevel: false,
       tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
       tipStableCurvature: 0,
     };
     // 261125-kvl: the per-stroke layer decision, at stroke start.
     this.openLayer(this.stroke);
+    this.beginLevel(this.stroke);
     this.queue.push({ x, y, p: scriptPressure(pressure), t: this.clock(), tx: tiltX, ty: tiltY, w: scriptWidthFactor(widthScale), pig: pigment });
     this.schedule();
     return true;
@@ -3661,11 +3743,13 @@ export class WatercolorEngine {
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
         smoothRelief,
+        levelRadiusPx: 0, directLevel: false,
         tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
         tipStableCurvature: 0,
       };
       // 261125-kvl: the per-stroke layer decision, at stroke start.
       this.openLayer(this.stroke);
+      this.beginLevel(this.stroke);
       if (tool !== this.tool) this.callbacks.onStrokeTool?.(tool);
       this.beginStep('stroke', STROKE_LABEL[tool]);
       this.pushSample(e);
@@ -4734,6 +4818,10 @@ export class WatercolorEngine {
           // exactly as before; below 0 SUBTRACTS it under the same footprint,
           // so the artist smooths a dry impasto and keeps the paint. Undo
           // rides the dab's own touch above — no new protection site.
+          // 261222-fhh Law 2: a Level-active layer stroke (Medium burial with
+          // an open layer) skips the layerRelief erode — the merge equalizes
+          // the old sheet relief itself (evalBase), so nothing erodes.
+          const levelActive = reliefAmount >= 0 && this.burialOn();
           if (reliefAmount > 0) {
             // quick 261220-owk (progressive Replace): before the dab deposits
             // its own thickness it suppresses the relief under itself through
@@ -4741,8 +4829,10 @@ export class WatercolorEngine {
             // The erode draws after the dab's own ink pass protected this rect,
             // so undo needs no new protection site.
             if (replace > 0) {
-              if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);
-              else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
+              if (!(levelActive && this.layerOpen)) {
+                if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);
+                else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
+              }
             }
             if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap);
             else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);
@@ -4928,9 +5018,13 @@ export class WatercolorEngine {
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);
     // 261125-kvl: an open stroke layer takes the thickness too — the merge's
-    // pass 3 unions it into the sheet at stroke end.
-    if (this.layerOpen && this.layerRelief !== null) g.draw(this.layerRelief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));
-    else g.draw(this.relief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));
+    // pass 3 unions it into the sheet at stroke end. 261222-fhh Law 2: the
+    // dab's rect also marks liveReliefEq dirty (refreshed before any read).
+    if (this.layerOpen && this.layerRelief !== null) {
+      const rect = this.stampRect(x, y, r, this.dw, this.dh, 1.6);
+      g.draw(this.layerRelief, rect);
+      this.liveReliefDirty = this.liveReliefDirty === null ? rect : union(this.liveReliefDirty, rect);
+    } else g.draw(this.relief, this.stampRect(x, y, r, this.dw, this.dh, 1.6));
     gl.disable(gl.BLEND);
   }
 
@@ -5764,8 +5858,10 @@ export class WatercolorEngine {
     // is the previous relief thickness on the free unit 13 (base gathers do not
     // declare these — missing locations are null). uBurialOn is the shared
     // surface + emboss + reliefReplace gate; uSolidBurialThick is this brush's
-    // frozen T_bury.
-    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.relief.tex[0]!));
+    // frozen T_bury. 261222-fhh Law 2: while a layer is open and burial is on,
+    // unit 13 reads the equalized live relief field (liveReliefEq) so the
+    // direct gather sees the same leveled sheet the display shows.
+    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.relief.tex[0]!));
     gl.uniform1f(p.u.uHasReliefRead!, 1.0);
     gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);
     gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));
@@ -6044,6 +6140,14 @@ export class WatercolorEngine {
    */
   private bristleLayerInk(rect: Rect, x: number, y: number, r: number, angle: number, bodyAlpha: number, pr: number, scatter: number, alongPx: number, endCap: boolean, replace: number): void {
     const { gl, g } = this;
+    // 261222-fhh Law 2: the previous dab's layer relief/film changes marked
+    // liveReliefEq dirty — refresh that stale rect BEFORE this dab's writes so
+    // every later read (display, gather) sees the committed bytes.
+    if (this.liveReliefDirty !== null && this.layerStroke !== null) {
+      const dirty = this.liveReliefDirty;
+      this.liveReliefDirty = null;
+      this.refreshLiveReliefEq(dirty, this.layerStroke);
+    }
     // 261126 (edge-leg, Law 2): the deposit PING-PONGS — it samples the
     // layer's previous film (the smear's reference) and writes the other
     // half. Carry the previous dab's rect read-to-write first, so the write
@@ -6131,6 +6235,9 @@ export class WatercolorEngine {
     }
     gl.disable(gl.BLEND);
     this.layerRect = union(this.layerRect, rect);
+    // 261222-fhh Law 2: this dab's film writes feed evalBase (coverage and
+    // Replace weight) — mark the equalized live relief stale over its rect.
+    this.liveReliefDirty = this.liveReliefDirty === null ? rect : union(this.liveReliefDirty, rect);
     // 261208-ize: the per-texel travel-direction field. Every texel the blur
     // can reach from this dab must carry this dab's LOCAL TANGENT — the same
     // tipStrokeAngle eachDab maintains for the tip frame, NEVER the brush
@@ -6588,11 +6695,20 @@ export class WatercolorEngine {
     // the surface. A marker-empty non-bristle sheet keeps the shipped
     // neutral program by construction.
     const solidPick = this.markerContent || (layerLive && isSurfaceBristleResponse(this.brush));
+    // 261222-fhh Law 2: the surface+layer display reads the equalized live
+    // relief field (unit 7 override below) — refreshed from the stale dirty
+    // rect BEFORE the read so live = committed.
+    const surfaceLayerDraw = layerLive && solidPick;
     // 261208-ize: a live bristle motion stroke binds its blur MIRROR
     // instead of the raw layer — the SAME targets the merge commits. The
     // refresh is incremental; a clean mirror is reused.
     const motion = layerLive && this.motionLayerActive() && this.motionInk !== null && this.motionFilm !== null;
     if (motion) this.refreshMotionMirror();
+    if (surfaceLayerDraw && this.liveReliefDirty !== null && this.layerStroke !== null) {
+      const dirty = this.liveReliefDirty;
+      this.liveReliefDirty = null;
+      this.refreshLiveReliefEq(dirty, this.layerStroke);
+    }
     let p = layerLive ? this.programs.displayLayer : this.programs.display;
     if (solidPick) {
       this.surfacePrograms ??= {
@@ -6635,6 +6751,12 @@ export class WatercolorEngine {
     gl.uniform1i(p.u.uRef, g.bindTex(6, ref ? ref.tex : this.paper.tex[0]));
     // Phase 64: the paint thickness field takes texture unit 7 (0-6 are taken).
     gl.uniform1i(p.u.uRelief, g.bindTex(7, this.relief.tex[0]));
+    if (surfaceLayerDraw) {
+      // 261222-fhh Law 2: the surface+layer program reads the EQUALIZED field
+      // on unit 7 (the same unit, so the bindTex sequence stays intact).
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, this.liveReliefEq.tex[0]!);
+    }
     // SPIKE 001: the pigment layer's composited coverage takes unit 8.
     gl.uniform1i(p.u.uCover, g.bindTex(8, this.cover.read.tex[0]));
     // 2026-11-21: the committed-sheet underlay is a LIVE-COMPOSITOR-ONLY seam.

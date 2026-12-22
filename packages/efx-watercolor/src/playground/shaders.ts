@@ -107,6 +107,19 @@ void main(){
 // displaySource (reliefTooth). The engine's test compares the two uniform sets,
 // so a tip change can never diverge between the pigment stamp and the thickness
 // deposit. Nothing but the per-dab deposit and Lift's erosion draw it.
+// 261222-fhh Law 2: the equalization helpers shared by the layer merge and the
+// direct gather path — interpolated into TOOTH_GATE_GLSL (display + layer merge)
+// and bristleReliefUnifiedSource (direct path). Declared BEFORE TOOTH_GATE_GLSL,
+// which uses paintedWeight and evalBase.
+export const TOOTH_LEVEL_GLSL = `
+// paintedWeight: 9-tap sampleOldMean weight — a tap only counts when painted.
+float paintedWeight(float t, float b){ return smoothstep(0.0, 0.50*b, t); }
+// evalBase: equalize the old relief tS toward the local painted mean tAvgS by
+// level*coverage, then toward tAvgS*keep by replace weight.
+float evalBase(float tS, float tAvgS, float cov, float repW, float lvl, float keep){
+  float tEq = mix(tS, tAvgS, clamp(lvl * cov, 0.0, 1.0));
+  return mix(tEq, tAvgS * keep, clamp(repW, 0.0, 1.0));
+}`;
 // 261220-gs6: the ONE shared thickness-gated paper-tooth gate. `above` is the
 // thickness fraction buried (clamp01(thickness / TOOTH_BURIAL_THICKNESS)):
 // full tooth at thickness 0 (bare paper), exactly zero at and above the burial
@@ -134,14 +147,7 @@ float visRelief(float T, float b){
 float visColorFn(float T, float b){
   return 1.0 - smoothstep(0.0, 1.0, clamp((T - 0.25*b) / max(1.20 * b, 1e-5), 0.0, 1.0));
 }
-// paintedWeight: 9-tap sampleOldMean weight — a tap only counts when painted.
-float paintedWeight(float t, float b){ return smoothstep(0.0, 0.50*b, t); }
-// evalBase: equalize the old relief tS toward the local painted mean tAvgS by
-// level*coverage, then toward tAvgS*keep by replace weight.
-float evalBase(float tS, float tAvgS, float cov, float repW, float lvl, float keep){
-  float tEq = mix(tS, tAvgS, clamp(lvl * cov, 0.0, 1.0));
-  return mix(tEq, tAvgS * keep, clamp(repW, 0.0, 1.0));
-}`;
+${TOOTH_LEVEL_GLSL}`;
 // 261220-gs6: the paper-tooth modulation is a function of the paint's OWN
 // thickness. reliefTooth scales the thickness by the visible tooth relative to
 // the paper height mid — relative to the thickness, so a bare-paper tap (0)
@@ -153,6 +159,29 @@ const toothHelpers = `${TOOTH_GATE_GLSL}
 float reliefTooth(vec2 uv, float thickness){
   return thickness * (1.0 + DECAL_RELIEF_TOOTH_WEIGHT * toothVisibility(thickness) * (texture(uPaper, uv).g - DECAL_RELIEF_PAPER_HEIGHT_MID));
 }`;
+/** 261222-fhh Law 2: the 9-tap painted-weighted old-relief mean, shared by
+ *  strokeLayerReliefFS (layer merge / live refresh) and bristleReliefUnifiedFS
+ *  (direct gather path). Offsets are rPx / sizeUniform around uv; a tap only
+ *  counts when painted, falling back to the texel's own tS when none is. */
+function sampleOldMeanGLSL(sampler: string, sizeUniform: string): string {
+  return `float sampleOldMean(vec2 uv, float rPx){
+  vec2 d = vec2(rPx) / ${sizeUniform};
+  vec2 offs[9] = vec2[](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0), vec2(0.707, 0.707), vec2(-0.707, 0.707), vec2(0.707, -0.707), vec2(-0.707, -0.707));
+  float wt[9] = float[](0.24, 0.11, 0.11, 0.11, 0.11, 0.08, 0.08, 0.08, 0.08);
+  float sumT = 0.0, sumW = 0.0;
+  for (int i = 0; i < 9; i++){
+    vec2 uvi = clamp(uv + offs[i] * d, 0.0, 1.0);
+    float ti = texture(${sampler}, uvi).x;
+    vec4 mi = texture(uMarker, uvi);
+    float bi = (mi.r > 1e-5) ? clamp(mi.b / mi.r, 0.004, 0.025) : uBurialThick;
+    float w = paintedWeight(ti, bi) * wt[i];
+    sumT += ti * w;
+    sumW += w;
+  }
+  float tS = texture(${sampler}, uv).x;
+  return (sumW > 1e-5) ? (sumT / sumW) : tS;
+}`;
+}
 export const reliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uTip, uPaper;
@@ -2991,16 +3020,38 @@ void main(){
  * (per-texel Replace weight): the sheet relief is scaled by `1 − w` before the
  * layer relief joins — `relief_out = relief_S·(1 − w) + aEff·relief_L` — where
  * w is the blurred weight lane of the layer film's Y channel (λ·cover); 0
- * recovers the shipped additive union byte-for-byte.
+ * recovers the shipped additive union byte-for-byte. 261222-fhh Law 2: while a
+ * Medium burial stroke is open (uLevelActive) the old sheet relief is equalized
+ * through evalBase( — toward the painted-weighted 9-tap local mean by
+ * level*coverage, then toward the kept mean by the per-texel Replace weight —
+ * before the layer relief joins.
  */
 export const strokeLayerReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 uniform sampler2D uReliefS, uReliefL;
+uniform sampler2D uMarker;
+uniform float uBurialThick, uLevelBase, uKeepBase, uLevelRadiusPx, uLevelActive;
 uniform vec2 uOutSize;
 ${STROKE_LAYER_BLUR}
 ${STROKE_LAYER_ALPHA}
+${TOOTH_LEVEL_GLSL}
+${sampleOldMeanGLSL('uReliefS', 'uOutSize')}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutSize;
+  if (uLevelActive > 0.5){
+    // 261222-fhh Law 2: equalize the old relief toward its painted-weighted
+    // local mean, then toward the kept mean by the per-texel Replace weight.
+    float tS = texture(uReliefS, uv).x;
+    float tAvgS = (tS > 1e-4) ? sampleOldMean(uv, uLevelRadiusPx) : tS;
+    float base = evalBase(tS, tAvgS, layerAEff(uv), layerReplaceW(uv), uLevelBase, uKeepBase);
+    if (uBlurOn > 0.0){
+      // D-05: the blurred PRODUCT of the raw weight and the raw thickness.
+      o0 = vec4(base + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
+      return;
+    }
+    o0 = vec4(base + layerAEff(uv) * texture(uReliefL, uv).x);
+    return;
+  }
   if (uBlurOn > 0.0){
     // D-05: the blurred PRODUCT of the raw weight and the raw thickness.
     o0 = vec4(texture(uReliefS, uv).x * (1.0 - layerReplaceW(uv)) + lateralWeight(uEdgeFade) * slbProduct(uReliefL, uCoverL, uv).x);
@@ -3533,10 +3584,14 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // formula the merge's relief pass reads, so live = committed. The weight
   // is the fragment's own scalar, exactly like the layer alpha weight: the
   // union field is a one-texel gradient, and the within-texel change at the
-  // rim is a lighting term, never part of the band law.
+  // rim is a lighting term, never part of the band law. 261222-fhh Law 2: the
+  // surface+layer variant reads the EQUALIZED live relief field directly (unit
+  // 7 carries liveReliefEq there — the merge pass-3 law refreshed per dab).
   const reliefAt = (uv: string) =>
     layer
-      ? `texture(uRelief, ${uv}).x * (1.0 - layerReplaceW) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
+      ? surface
+        ? `texture(uRelief, ${uv}).r`
+        : `texture(uRelief, ${uv}).x * (1.0 - layerReplaceW) + (uBlurOn > 0.0 ? lateralWeight(uEdgeFade) * slbProduct(uLayerRelief, uLayerCover, ${uv}).x : layerAeff * texture(uLayerRelief, ${uv}).x)`
       : `texture(uRelief, ${uv}).x`;
   // The underlay's attenuation reads the committed coverage UNIONED with the
   // live layer's own cover (the merge's pass-2 law).
