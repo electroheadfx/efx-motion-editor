@@ -3553,8 +3553,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3932,7 +3932,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -3947,7 +3947,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'relief-replace-pair') return")
     // The visible-alpha film-blur exclusion applies clause for clause, and the
     // compare.mjs bristle predicate mirrors it.
-    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair', 'relief-replace-pair']) {
+    for (const name of ['solid-mixed', 'solid-twin', 'solid-parity', 'solid-emboss-pair', 'relief-replace-pair', 'tooth-burial']) {
       expectContains(PROBE, `scenario === '${name}'`)
       expectContains(COMPARE, `data.scenario === '${name}'`)
     }
@@ -4134,7 +4134,7 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
   })
   // quick 261221-fte: the pen-pressure ramp and the pointer-speed sweep
@@ -4152,6 +4152,30 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(PROBE, 'endZeroCeilingStats,')
     expectContains(PROBE, 'zeroCeilingDigest,')
     expectContains(PROBE, 'endStats,')
+  })
+})
+
+describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
+  it('registers the relief grain leveling scene and its v3 helpers', () => {
+    expectContains(PROBE, "if (scenario === 'tooth-burial') {")
+    expectContains(PROBE, "if (scenario === 'tooth-burial') return")
+    expectContains(PROBE, 'let toothBurialCapture')
+    expectContains(PROBE, 'function toothBurialV3Params(')
+    expectContains(PROBE, 'function toothBurialV3Entry(')
+    expectContains(PROBE, 'function toothBurialV3ReadField(')
+    expectContains(PROBE, 'function toothBurialV3Stats(')
+    expectContains(PROBE, 'function toothBurialV3SampleOldMean(')
+    expectContains(PROBE, 'TOOTH_BURIAL_V3_THRESHOLDS')
+    expectContains(RUN, "scenarioRaw !== 'tooth-burial'")
+    expectContains(PROBE, "raw !== 'tooth-burial'")
+    // The runner usage line and the compare.mjs predicate name the scene.
+    expectContains(COMPARE, "data.scenario === 'tooth-burial'")
+    expectContains(RUN, '"tooth-burial", ')
+    expectContains(PROBE, '"tooth-burial", ')
+    expectContains(RUN, 'relief-replace-pair|tooth-burial]')
+    expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
+    // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
+    expectContains(PROBE, "from '../../src/playground/toothGate'")
   })
 })
 

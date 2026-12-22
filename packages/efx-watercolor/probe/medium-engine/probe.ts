@@ -283,6 +283,8 @@ import {
   featherNoisePeriodPx,
   featherNoiseScale,
   SOLID_PRESSURE_SIZE,
+  SOLID_TOOTH_HI,
+  SOLID_TOOTH_LO,
 } from '../../src/playground/bristles'
 import { pigmentFromHex } from '../../src/playground/spectral'
 // Spec 10: the CPU band mirror (`displayBasisGLSL`'s own tables and epsilon)
@@ -300,6 +302,25 @@ import {
   type AquarelleStrokePayload,
 } from '../../src/payload/toStudioStroke'
 import type { StudioStroke } from '@efxlab/efx-paint-host/animation'
+// quick 261222-fhh: the tooth-burial v3 scene reads the SHIPPED Law 1 / Law 2
+// constants and twins — never a private copy — and slices the shipped unified
+// shader source for the row-5 structural check (the namespace import tolerates
+// a tree without the unified program).
+import * as shaderExports from '../../src/playground/shaders'
+import {
+  burialThickFor,
+  evalBase,
+  LEVEL_BASE,
+  LEGACY_BURIAL_THICKNESS,
+  levelRadiusPx,
+  MEDIUM_BURIAL_THICKNESS,
+  paintedWeight,
+  REPLACE_KEEP_BASE,
+  toothVisibility,
+  TOOTH_BURIAL_THICKNESS,
+  visColorFn,
+  visRelief,
+} from '../../src/playground/toothGate'
 
 // The sheet the gate renders unless `--size` says otherwise. Small enough
 // for a fast headless run, large enough that one stroke of the fixed script
@@ -10071,6 +10092,663 @@ function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {
   return points
 }
 
+// ============================================================
+//  quick 261222-fhh: tooth-burial v3 probe helpers (relief grain
+//  leveling — Law 1 per-response burial table + Law 2 evalBase).
+//  Every law constant and TS twin comes from the SHIPPED
+//  toothGate.ts — never a private copy here.
+// ============================================================
+
+const TOOTH_BURIAL_V3_BRUSHES = [
+  'bristle-round',
+  'bristle-acrylic',
+  'bristle-fiber-soft',
+  'bristle-impasto-soft',
+  'bristle-impasto-hard',
+  'bristle-chalk',
+  'bristle-solid',
+  'bristle-solid-paint',
+] as const
+const TOOTH_BURIAL_V3_REPEAT_BRUSHES = ['bristle-acrylic', 'bristle-fiber-soft', 'bristle-impasto-soft'] as const
+const TOOTH_BURIAL_V3_REPEAT_COUNTS = [1, 2, 4, 8] as const
+const TOOTH_BURIAL_V3_CROSS_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const
+const TOOTH_BURIAL_V3_REPEAT_HALF = 0.025
+const TOOTH_BURIAL_V3_BODY_LATERAL = 0.65
+const TOOTH_BURIAL_V3_RIM_LATERAL = 1.05
+const TOOTH_BURIAL_V3_DEEP_MULT = 1.45
+const TOOTH_BURIAL_V3_BURIAL_LO = 0.004
+const TOOTH_BURIAL_V3_BURIAL_HI = 0.025
+const TOOTH_BURIAL_V3_VARIABLE_PRESSURES = [0.3, 0.65, 1.0, 0.7, 0.4] as const
+const TOOTH_BURIAL_V3_HIGHPASS_RADIUS = 5
+/** Body coverage floor for the high-pass ratio's own-relief box. */
+const TOOTH_BURIAL_V3_COV_FLOOR = 0.05
+/** The old-prep stroke count for rows 5/6 (8 light acrylic strokes). */
+const TOOTH_BURIAL_V3_OLD_PREP_STROKES = 8
+const TOOTH_BURIAL_V3_OLD_PREP_PRESSURE = 0.25
+
+const TOOTH_BURIAL_V3_THRESHOLDS = {
+  row2: { bodyVisRelief: 0.02, bodyGPaper: 0.15, deepGPaper: 0.05, corrTpaper: 0.15, rimVisRelief: 0.3 },
+  row3: { visReliefAt4: 0.05, gPaperAt8: 0.1, maxJump: 0.5 },
+  row4: { oldReduction: 0.65 },
+  row5: { ratio: 0.95 },
+  row6: { maxDeltaT: 1e-4, maxRGBDelta: 1 / 255 },
+  row7: { tintDrift: 0.005 },
+} as const
+
+/** quick 261222-fhh: the canonical (0..100) Medium landing bag for a brush —
+ *  the acrylic medium record + the brush preset's own defaults (canonical
+ *  size/emboss), emboss 0 → 1 (a preset with a 0 landing Emboss deposits no
+ *  thickness under the shared surface response). toEngineParams maps it once
+ *  through the adapter's configure() — never pre-mapped here. */
+function toothBurialV3Params(
+  brushId: string,
+  strokeSize: number,
+  overrides?: Record<string, number>,
+): Record<string, number> {
+  const preset = BRUSH_PRESETS.find((candidate) => candidate.id === brushId)
+  if (!preset) throw new Error(`tooth-burial v3: brush preset "${brushId}" is missing`)
+  const acrylic = MEDIUMS.find((medium) => medium.id === 'acrylic')
+  if (!acrylic) throw new Error('tooth-burial v3: the acrylic medium record is missing')
+  const canonical = {
+    ...acrylic.params,
+    ...(preset.defaults ?? {}),
+    size: preset.defaults?.sizePx ?? strokeSize,
+    emboss: preset.defaults?.emboss || 1,
+    ...(overrides ?? {}),
+  }
+  return canonical as unknown as Record<string, number>
+}
+
+function toothBurialV3Entry(
+  brushId: string,
+  strokeSize: number,
+  pressure: number,
+  options?: {
+    y?: number
+    points?: readonly AquarellePoint[]
+    mutationOffset?: number
+    overrides?: Record<string, number>
+  },
+): ScriptEntry {
+  return {
+    color: LINE_COLOR,
+    points: options?.points ?? straightLine(options?.y ?? LINE_Y, pressure),
+    mutationId: LINE_MUTATION_ID + (options?.mutationOffset ?? 0),
+    brushId,
+    params: toothBurialV3Params(brushId, strokeSize, options?.overrides),
+  }
+}
+
+/** Vertical crossing stroke at x = 0.5, the same 0.15..0.85 span as the line. */
+function toothBurialV3VerticalPoints(pressure: number): readonly AquarellePoint[] {
+  return [
+    { x: 0.5, y: 0.15, p: pressure, tx: 0, ty: 0, tw: 0 },
+    { x: 0.5, y: 0.5, p: pressure, tx: 0, ty: 0, tw: 0 },
+    { x: 0.5, y: 0.85, p: pressure, tx: 0, ty: 0, tw: 0 },
+  ]
+}
+
+/** A 5-point pressure ramp across the line (row 6: variable pressure). */
+function toothBurialV3VariableLine(y: number): readonly AquarellePoint[] {
+  const pressures = TOOTH_BURIAL_V3_VARIABLE_PRESSURES
+  const x0 = 0.15
+  const x1 = 0.85
+  const points: AquarellePoint[] = []
+  for (let i = 0; i < pressures.length; i += 1) {
+    const t = i / (pressures.length - 1)
+    points.push({ x: x0 + (x1 - x0) * t, y, p: pressures[i]!, tx: 0, ty: 0, tw: 0 })
+  }
+  return points
+}
+
+interface ToothBurialV3Rect {
+  readonly x0: number
+  readonly y0: number
+  readonly x1: number
+  readonly y1: number
+}
+
+interface ToothBurialV3Target {
+  readonly w: number
+  readonly h: number
+  readonly fbo: WebGLFramebuffer
+  readonly tex: WebGLTexture[]
+  readonly views: WebGLFramebuffer[]
+}
+
+interface ToothBurialV3Internals {
+  readonly g: {
+    readHalf(
+      fb: WebGLFramebuffer,
+      w: number,
+      h: number,
+      channels: 1 | 2 | 4,
+      rect?: ToothBurialV3Rect,
+    ): Uint16Array
+  }
+  readonly gl: WebGL2RenderingContext
+  readonly dw: number
+  readonly dh: number
+  readonly relief: ToothBurialV3Target
+  readonly reliefStart?: ToothBurialV3Target
+  readonly reliefRead?: ToothBurialV3Target
+  readonly strokeFilm?: ToothBurialV3Target
+  readonly strokeFilmRead?: ToothBurialV3Target
+  readonly liveReliefEq?: ToothBurialV3Target
+  readonly layerRelief?: ToothBurialV3Target | null
+  readonly layerFilm?: ToothBurialV3Target | null
+  readonly marker?: { readonly read: ToothBurialV3Target; readonly write: ToothBurialV3Target }
+  readonly paper: ToothBurialV3Target
+  readonly ink?: { readonly read: ToothBurialV3Target }
+  readonly cover?: { readonly read: ToothBurialV3Target }
+  readonly radius?: (tool: string, pr: number, speed: number, widthFactor?: number) => number
+  readonly processInput?: (dt: number) => void
+  readonly layerOpen?: boolean
+  readonly params?: Record<string, number>
+  readonly burialOn?: () => boolean
+  readonly stroke?: {
+    readonly directLevel?: boolean
+    readonly ending?: boolean
+    readonly started?: boolean
+    readonly levelRadiusPx?: number
+  } | null
+  readonly recording?: boolean
+}
+
+function toothBurialV3ReadHalf(
+  engine: WatercolorEngine,
+  fb: WebGLFramebuffer,
+  sheet: number,
+  channels: 1 | 2 | 4,
+  rect?: ToothBurialV3Rect,
+): Float32Array {
+  const tb = engine as unknown as ToothBurialV3Internals
+  return edgeDecodeHalf(tb.g.readHalf(fb, sheet, sheet, channels, rect))
+}
+
+/** Marker lane count: RGBA16F (4 lanes, 261222-fhh: burial lane) vs the
+ *  legacy RG16F (2 lanes). WebGL2 has no getTexLevelParameter, so the
+ *  untouched corner texel's alpha lane tells the formats apart: RGBA16F
+ *  clears to alpha 0, while RGBA readback from the legacy RG16F attachment
+ *  fills the missing lanes with 0/0/0/1. */
+function toothBurialV3MarkerLanes(engine: WatercolorEngine): 2 | 4 {
+  const tb = engine as unknown as ToothBurialV3Internals
+  if (!tb.marker) return 2
+  const corner = edgeDecodeHalf(tb.g.readHalf(tb.marker.read.views[0]!, 1, 1, 4, { x0: 0, y0: 0, x1: 1, y1: 1 }))
+  return corner[3] > 0.5 ? 2 : 4
+}
+
+/** The raw paper texel `g` channel (RGBA8 paper target, rows bottom-up —
+ *  aligned texel-for-texel with readHalf). */
+function toothBurialV3PaperG(engine: WatercolorEngine, sheet: number, rect?: ToothBurialV3Rect): Float32Array {
+  const tb = engine as unknown as ToothBurialV3Internals
+  const gl = tb.gl
+  const r = rect ?? { x0: 0, y0: 0, x1: sheet, y1: sheet }
+  const width = r.x1 - r.x0
+  const height = r.y1 - r.y0
+  const bytes = new Uint8Array(width * height * 4)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, tb.paper.views[0]!)
+  gl.readPixels(r.x0, r.y0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  const out = new Float32Array(width * height)
+  for (let i = 0; i < out.length; i += 1) out[i] = bytes[i * 4 + 1]! / 255
+  return out
+}
+
+interface ToothBurialV3Field {
+  readonly sheet: number
+  readonly lanes: 2 | 4
+  readonly T: Float32Array
+  readonly paperG: Float32Array
+  readonly solidW: Float32Array
+  readonly solidBury: Float32Array
+}
+
+/** The full display-domain field: relief T, paper g, and the marker's
+ *  per-texel solid weight + burial thickness (display law twins). */
+function toothBurialV3ReadField(engine: WatercolorEngine, sheet: number, rect?: ToothBurialV3Rect): ToothBurialV3Field {
+  const tb = engine as unknown as ToothBurialV3Internals
+  const lanes = toothBurialV3MarkerLanes(engine)
+  const T = toothBurialV3ReadHalf(engine, tb.relief.views[0]!, sheet, 1, rect)
+  const paperG = toothBurialV3PaperG(engine, sheet, rect)
+  const marker = toothBurialV3ReadHalf(engine, tb.marker!.read.views[0]!, sheet, lanes, rect)
+  const solidW = new Float32Array(T.length)
+  const solidBury = new Float32Array(T.length)
+  for (let i = 0; i < T.length; i += 1) {
+    const r = marker[i * lanes]!
+    solidW[i] = Math.min(1, Math.max(0, r))
+    if (lanes === 4 && r > 1e-5) {
+      const b = marker[i * lanes + 2]!
+      solidBury[i] = Math.min(TOOTH_BURIAL_V3_BURIAL_HI, Math.max(TOOTH_BURIAL_V3_BURIAL_LO, b / r))
+    } else {
+      solidBury[i] = LEGACY_BURIAL_THICKNESS
+    }
+  }
+  return { sheet, lanes, T, paperG, solidW, solidBury }
+}
+
+/** The painted half-extent of a stroke: median over along-window columns of
+ *  max(|maxAcross − center|, |minAcross − center|) in doc uv, from the
+ *  solidW > 0.05 footprint. */
+function toothBurialV3HalfExtent(
+  field: ToothBurialV3Field,
+  orientation: 'h' | 'v',
+  center: number,
+  windowLo: number,
+  windowHi: number,
+  threshold = 0.05,
+): number {
+  const { sheet, solidW } = field
+  const alongStart = Math.max(0, Math.floor(windowLo * sheet))
+  const alongEnd = Math.min(sheet, Math.ceil(windowHi * sheet))
+  const halves: number[] = []
+  for (let along = alongStart; along < alongEnd; along += 1) {
+    let lo = Number.POSITIVE_INFINITY
+    let hi = Number.NEGATIVE_INFINITY
+    for (let across = 0; across < sheet; across += 1) {
+      const col = orientation === 'h' ? along : across
+      const row = orientation === 'h' ? across : along
+      if (!(solidW[row * sheet + col]! > threshold)) continue
+      const acrossDoc = (across + 0.5) / sheet
+      if (acrossDoc < lo) lo = acrossDoc
+      if (acrossDoc > hi) hi = acrossDoc
+    }
+    if (hi > lo) halves.push(Math.max(Math.abs(hi - center), Math.abs(lo - center)))
+  }
+  if (halves.length === 0) return 0
+  halves.sort((a, b) => a - b)
+  const mid = Math.floor(halves.length / 2)
+  return halves.length % 2 === 1 ? halves[mid]! : (halves[mid - 1]! + halves[mid]!) / 2
+}
+
+interface ToothBurialV3StrokeStats {
+  readonly halfExtent: number
+  readonly halfExtent500: number
+  readonly bodyTexels: number
+  readonly bodyMeanT: number
+  readonly bodyMeanVisRelief: number
+  readonly bodyMeanGPaper: number
+  readonly bodyMeanRatio: number
+  readonly deepTexels: number
+  readonly deepMeanGPaper: number
+  readonly deepMeanT: number
+  readonly corrTpaper: number
+  readonly bodyStdT: number
+  readonly rimTexels: number
+  readonly rimMeanVisRelief: number
+  readonly rimMeanGPaper: number
+  readonly rimMeanT: number
+  readonly rimMeanSolidW: number
+  readonly rimMeanRatio: number
+  readonly lateralBands: ReadonlyArray<{
+    lo: number
+    hi: number
+    texels: number
+    meanT: number
+    meanVisRelief: number
+    meanSolidW: number
+    meanRatio: number
+  }>
+}
+
+/** Row 2 / row 3 stroke statistics over the mid-body window (along in
+ *  [0.35, 0.65]): body = lateral <= 0.65 & solidW >= 0.5; deep = body with
+ *  T >= 1.45 * T_bury; rim = 0.65 < lateral <= 1.05 & solidW > 0.05. */
+function toothBurialV3Stats(field: ToothBurialV3Field, orientation: 'h' | 'v', center: number): ToothBurialV3StrokeStats {
+  const { sheet, T, paperG, solidW, solidBury } = field
+  const half = toothBurialV3HalfExtent(field, orientation, center, 0.35, 0.65)
+  const halfExtent500 = toothBurialV3HalfExtent(field, orientation, center, 0.35, 0.65, 0.5)
+  const alongStart = Math.max(0, Math.floor(0.35 * sheet))
+  const alongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+  let bodyTexels = 0
+  let sumT = 0
+  let sumVis = 0
+  let sumG = 0
+  let sumT2 = 0
+  let sumP = 0
+  let sumP2 = 0
+  let sumTP = 0
+  let bodySumRatio = 0
+  let deepTexels = 0
+  let deepSumG = 0
+  let deepSumT = 0
+  let rimTexels = 0
+  let rimSumVis = 0
+  let rimSumG = 0
+  let rimSumT = 0
+  let rimSumW = 0
+  let rimSumRatio = 0
+  const bandEdges = [0, 0.2, 0.4, 0.55, 0.65, 0.75, 0.85, 0.95, 1.05, 1.15]
+  const bandTexels = new Array<number>(bandEdges.length - 1).fill(0)
+  const bandSumT = new Array<number>(bandEdges.length - 1).fill(0)
+  const bandSumVis = new Array<number>(bandEdges.length - 1).fill(0)
+  const bandSumW = new Array<number>(bandEdges.length - 1).fill(0)
+  const bandSumRatio = new Array<number>(bandEdges.length - 1).fill(0)
+  for (let along = alongStart; along < alongEnd; along += 1) {
+    for (let across = 0; across < sheet; across += 1) {
+      const col = orientation === 'h' ? along : across
+      const row = orientation === 'h' ? across : along
+      const i = row * sheet + col
+      const w = solidW[i]!
+      const t = T[i]!
+      const b = solidBury[i]!
+      const vis = visRelief(t, b)
+      const gPaper = 1 + (visColorFn(t, b) - 1) * w
+      const lateral = half > 0 ? Math.abs((across + 0.5) / sheet - center) / half : Number.POSITIVE_INFINITY
+      const ratio = t / b
+      if (w > 0.05 && lateral <= 1.15) {
+        for (let band = 0; band < bandEdges.length - 1; band += 1) {
+          if (lateral > bandEdges[band]! && lateral <= bandEdges[band + 1]!) {
+            bandTexels[band]! += 1
+            bandSumT[band]! += t
+            bandSumVis[band]! += vis
+            bandSumW[band]! += w
+            bandSumRatio[band]! += ratio
+            break
+          }
+        }
+      }
+      if (lateral <= TOOTH_BURIAL_V3_BODY_LATERAL && w >= 0.5) {
+        bodyTexels += 1
+        sumT += t
+        sumT2 += t * t
+        sumVis += vis
+        sumG += gPaper
+        bodySumRatio += ratio
+        const p = paperG[i]!
+        sumP += p
+        sumP2 += p * p
+        sumTP += t * p
+        if (t >= TOOTH_BURIAL_V3_DEEP_MULT * b) {
+          deepTexels += 1
+          deepSumG += gPaper
+          deepSumT += t
+        }
+      } else if (lateral > TOOTH_BURIAL_V3_BODY_LATERAL && lateral <= TOOTH_BURIAL_V3_RIM_LATERAL && w > 0.05) {
+        rimTexels += 1
+        rimSumVis += vis
+        rimSumG += gPaper
+        rimSumT += t
+        rimSumW += w
+        rimSumRatio += ratio
+      }
+    }
+  }
+  const bodyMeanT = bodyTexels > 0 ? sumT / bodyTexels : 0
+  const bodyVarT = bodyTexels > 0 ? Math.max(0, sumT2 / bodyTexels - bodyMeanT * bodyMeanT) : 0
+  const meanP = bodyTexels > 0 ? sumP / bodyTexels : 0
+  const varP = bodyTexels > 0 ? Math.max(0, sumP2 / bodyTexels - meanP * meanP) : 0
+  const cov = bodyTexels > 0 ? sumTP / bodyTexels - bodyMeanT * meanP : 0
+  const corrTpaper = bodyVarT > 0 && varP > 0 ? cov / Math.sqrt(bodyVarT * varP) : 0
+  const lateralBands = bandEdges.slice(0, -1).map((lo, band) => {
+    const n = bandTexels[band]!
+    return {
+      lo,
+      hi: bandEdges[band + 1]!,
+      texels: n,
+      meanT: n > 0 ? bandSumT[band]! / n : 0,
+      meanVisRelief: n > 0 ? bandSumVis[band]! / n : 0,
+      meanSolidW: n > 0 ? bandSumW[band]! / n : 0,
+      meanRatio: n > 0 ? bandSumRatio[band]! / n : 0,
+    }
+  })
+  return {
+    halfExtent: half,
+    halfExtent500,
+    bodyTexels,
+    bodyMeanT,
+    bodyMeanVisRelief: bodyTexels > 0 ? sumVis / bodyTexels : 0,
+    bodyMeanGPaper: bodyTexels > 0 ? sumG / bodyTexels : 0,
+    bodyMeanRatio: bodyTexels > 0 ? bodySumRatio / bodyTexels : 0,
+    deepTexels,
+    deepMeanGPaper: deepTexels > 0 ? deepSumG / deepTexels : 0,
+    deepMeanT: deepTexels > 0 ? deepSumT / deepTexels : 0,
+    corrTpaper,
+    bodyStdT: Math.sqrt(bodyVarT),
+    rimTexels,
+    rimMeanVisRelief: rimTexels > 0 ? rimSumVis / rimTexels : 0,
+    rimMeanGPaper: rimTexels > 0 ? rimSumG / rimTexels : 0,
+    rimMeanT: rimTexels > 0 ? rimSumT / rimTexels : 0,
+    rimMeanSolidW: rimTexels > 0 ? rimSumW / rimTexels : 0,
+    rimMeanRatio: rimTexels > 0 ? rimSumRatio / rimTexels : 0,
+    lateralBands,
+  }
+}
+
+function toothBurialV3RepeatBoxPx(sheet: number): ToothBurialV3Rect {
+  return {
+    x0: Math.floor(0.3 * sheet),
+    x1: Math.ceil(0.7 * sheet),
+    y0: Math.floor((LINE_Y - TOOTH_BURIAL_V3_REPEAT_HALF) * sheet),
+    y1: Math.ceil((LINE_Y + TOOTH_BURIAL_V3_REPEAT_HALF) * sheet),
+  }
+}
+
+interface ToothBurialV3RepeatStats {
+  readonly texels: number
+  readonly coveredTexels: number
+  readonly meanT: number
+  readonly stdT: number
+  readonly meanVisRelief: number
+  readonly meanGPaper: number
+  readonly meanSolidW: number
+  readonly meanBury: number
+}
+
+/** Row 1 / row 3 box statistics over the repeat box (T > 0 texels). */
+function toothBurialV3RepeatStats(field: ToothBurialV3Field, box: ToothBurialV3Rect): ToothBurialV3RepeatStats {
+  const { sheet, T, solidW, solidBury } = field
+  let texels = 0
+  let covered = 0
+  let sumT = 0
+  let sumT2 = 0
+  let sumVis = 0
+  let sumG = 0
+  let sumW = 0
+  let sumB = 0
+  for (let row = box.y0; row < box.y1; row += 1) {
+    for (let col = box.x0; col < box.x1; col += 1) {
+      const i = row * sheet + col
+      texels += 1
+      const t = T[i]!
+      if (!(t > 0)) continue
+      covered += 1
+      const w = solidW[i]!
+      const b = solidBury[i]!
+      sumT += t
+      sumT2 += t * t
+      sumVis += visRelief(t, b)
+      sumG += 1 + (visColorFn(t, b) - 1) * w
+      sumW += w
+      sumB += b
+    }
+  }
+  const meanT = covered > 0 ? sumT / covered : 0
+  const varT = covered > 0 ? Math.max(0, sumT2 / covered - meanT * meanT) : 0
+  return {
+    texels,
+    coveredTexels: covered,
+    meanT,
+    stdT: Math.sqrt(varT),
+    meanVisRelief: covered > 0 ? sumVis / covered : 0,
+    meanGPaper: covered > 0 ? sumG / covered : 0,
+    meanSolidW: covered > 0 ? sumW / covered : 0,
+    meanBury: covered > 0 ? sumB / covered : 0,
+  }
+}
+
+/** Mean and std of `arr` over a pixel box, optionally qualified per texel. */
+function toothBurialV3BoxMeanStd(
+  arr: Float32Array,
+  sheet: number,
+  box: ToothBurialV3Rect,
+  qualify?: (col: number, row: number, i: number) => boolean,
+): { texels: number; mean: number; std: number } {
+  let texels = 0
+  let sum = 0
+  let sum2 = 0
+  for (let row = box.y0; row < box.y1; row += 1) {
+    for (let col = box.x0; col < box.x1; col += 1) {
+      const i = row * sheet + col
+      if (qualify && !qualify(col, row, i)) continue
+      const v = arr[i]!
+      texels += 1
+      sum += v
+      sum2 += v * v
+    }
+  }
+  const mean = texels > 0 ? sum / texels : 0
+  const variance = texels > 0 ? Math.max(0, sum2 / texels - mean * mean) : 0
+  return { texels, mean, std: Math.sqrt(variance) }
+}
+
+/** High-pass std over mask texels: the residual after subtracting a box mean
+ *  of radius `radius` texels (integral image). */
+function toothBurialV3HighPassStd(arr: Float32Array, sheet: number, mask: Uint8Array, radius: number): number {
+  const stride = sheet + 1
+  const integral = new Float64Array(stride * stride)
+  for (let row = 0; row < sheet; row += 1) {
+    let rowSum = 0
+    for (let col = 0; col < sheet; col += 1) {
+      rowSum += arr[row * sheet + col]!
+      integral[(row + 1) * stride + (col + 1)] = integral[row * stride + (col + 1)]! + rowSum
+    }
+  }
+  const boxMean = (col: number, row: number): number => {
+    const x0 = Math.max(0, col - radius)
+    const x1 = Math.min(sheet, col + radius + 1)
+    const y0 = Math.max(0, row - radius)
+    const y1 = Math.min(sheet, row + radius + 1)
+    const sum =
+      integral[y1 * stride + x1]! -
+      integral[y0 * stride + x1]! -
+      integral[y1 * stride + x0]! +
+      integral[y0 * stride + x0]!
+    return sum / ((x1 - x0) * (y1 - y0))
+  }
+  let n = 0
+  let sum = 0
+  let sum2 = 0
+  for (let row = 0; row < sheet; row += 1) {
+    for (let col = 0; col < sheet; col += 1) {
+      const i = row * sheet + col
+      if (mask[i] !== 1) continue
+      const hp = arr[i]! - boxMean(col, row)
+      n += 1
+      sum += hp
+      sum2 += hp * hp
+    }
+  }
+  const mean = n > 0 ? sum / n : 0
+  return n > 0 ? Math.sqrt(Math.max(0, sum2 / n - mean * mean)) : 0
+}
+
+/** GLSL texture() bilinear sample of a LINEAR half-float field at clamped uv
+ *  (texel-centre convention: u*sheet − 0.5, clamp-to-edge). */
+function toothBurialV3BilinearAt(arr: Float32Array, sheet: number, u: number, v: number): number {
+  const x = u * sheet - 0.5
+  const y = v * sheet - 0.5
+  const x0 = Math.floor(x)
+  const y0 = Math.floor(y)
+  const fx = x - x0
+  const fy = y - y0
+  const cx0 = Math.min(sheet - 1, Math.max(0, x0))
+  const cx1 = Math.min(sheet - 1, Math.max(0, x0 + 1))
+  const cy0 = Math.min(sheet - 1, Math.max(0, y0))
+  const cy1 = Math.min(sheet - 1, Math.max(0, y0 + 1))
+  const t00 = arr[cy0 * sheet + cx0]!
+  const t10 = arr[cy0 * sheet + cx1]!
+  const t01 = arr[cy1 * sheet + cx0]!
+  const t11 = arr[cy1 * sheet + cx1]!
+  return (t00 * (1 - fx) + t10 * fx) * (1 - fy) + (t01 * (1 - fx) + t11 * fx) * fy
+}
+
+const TOOTH_BURIAL_V3_OFFS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [0.707, 0.707],
+  [-0.707, 0.707],
+  [0.707, -0.707],
+  [-0.707, -0.707],
+]
+const TOOTH_BURIAL_V3_WTS: readonly number[] = [0.24, 0.11, 0.11, 0.11, 0.11, 0.08, 0.08, 0.08, 0.08]
+
+/** Exact TS twin of sampleOldMeanGLSL on `tS` at texel (px, py): 9 taps,
+ *  offsets rPx/sheet, GLSL bilinear, paintedWeight(ti, bi) when a burial
+ *  reader is given. Returns tAvgS + the smallest tap value (mask evidence). */
+function toothBurialV3SampleOldMean(
+  tS: Float32Array,
+  sheet: number,
+  px: number,
+  py: number,
+  radiusPx: number,
+  burialForTap?: (col: number, row: number) => number,
+): { tAvgS: number; minTap: number; sumW: number } {
+  const u = (px + 0.5) / sheet
+  const v = (py + 0.5) / sheet
+  const d = radiusPx / sheet
+  let sumT = 0
+  let sumW = 0
+  let minTap = Number.POSITIVE_INFINITY
+  for (let i = 0; i < 9; i += 1) {
+    const off = TOOTH_BURIAL_V3_OFFS[i]!
+    const uu = Math.min(1, Math.max(0, u + off[0] * d))
+    const vv = Math.min(1, Math.max(0, v + off[1] * d))
+    const ti = toothBurialV3BilinearAt(tS, sheet, uu, vv)
+    if (ti < minTap) minTap = ti
+    let w = TOOTH_BURIAL_V3_WTS[i]!
+    if (burialForTap) {
+      const mx = Math.min(sheet - 1, Math.max(0, Math.floor(uu * sheet)))
+      const my = Math.min(sheet - 1, Math.max(0, Math.floor(vv * sheet)))
+      w *= paintedWeight(ti, burialForTap(mx, my))
+    }
+    sumT += ti * w
+    sumW += w
+  }
+  const tSelf = tS[py * sheet + px]!
+  return { tAvgS: sumW > 1e-5 ? sumT / sumW : tSelf, minTap, sumW }
+}
+
+/** Mask of texels where the old relief snapshot tS and ALL 9 sampleOldMean
+ *  taps are >= 0.0126 (> 0.5 * the largest burial thickness 0.025): there
+ *  paintedWeight = 1 and tAvgS is marker-independent (the exact analytic
+ *  comparison region for rows 5/6). */
+function toothBurialV3OldTapMask(
+  tS: Float32Array,
+  sheet: number,
+  radiusPx: number,
+): { mask: Uint8Array; texels: number } {
+  const mask = new Uint8Array(sheet * sheet)
+  let texels = 0
+  for (let row = 0; row < sheet; row += 1) {
+    for (let col = 0; col < sheet; col += 1) {
+      const i = row * sheet + col
+      if (!(tS[i]! >= 0.013)) continue
+      const { minTap } = toothBurialV3SampleOldMean(tS, sheet, col, row, radiusPx)
+      if (!(minTap >= 0.0126)) continue
+      mask[i] = 1
+      texels += 1
+    }
+  }
+  return { mask, texels }
+}
+
+/** Raw half-float bytes digest of a target view (cross-tree target proof). */
+function toothBurialV3TargetDigest(
+  engine: WatercolorEngine,
+  fb: WebGLFramebuffer,
+  sheet: number,
+  channels: 1 | 2 | 4,
+): string {
+  const tb = engine as unknown as ToothBurialV3Internals
+  const bytes = new Uint8Array(tb.g.readHalf(fb, sheet, sheet, channels).buffer)
+  const hash = fnvBytes(0x811c9dc5, bytes, 0, bytes.length)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
 /** The `--texture` operand; absent means the plain response tip. Any non-empty
  *  id is passed through UNCHANGED — an id the registry does not know must
  *  reach the engine so its fallback is observable, never papered over here. */
@@ -10586,7 +11264,11 @@ function run(
             // the default `round` on that entry alone).
             scenario === 'pickup-under'
           ? 'bristle-round'
-          : undefined)
+          // quick 261222-fhh: the tooth-burial v3 scene drives the acrylic
+          // response by default (`--brush` still wins).
+          : scenario === 'tooth-burial'
+            ? 'bristle-acrylic'
+            : undefined)
   // bristle-end: which end path this capture drives. Read before any stroke
   // runs, so an operand the probe refuses can never leave a half-painted
   // sheet behind.
@@ -10678,7 +11360,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -11279,6 +11961,10 @@ function run(
         zeroCeilingDigest: string
       }>
     } | null = null
+    // quick 261222-fhh: the tooth-burial v3 scene's rows (raw measured numbers;
+    // the pass/fail judgement rides the quick's verification tables, never a
+    // probe verdict).
+    let toothBurialCapture: Record<string, unknown> | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -11744,6 +12430,947 @@ function run(
         speedSweep,
       }
     }
+    // quick 261222-fhh: the tooth-burial v3 scene — relief grain leveling
+    // (Law 1 per-response burial + Law 2 evalBase). Rows 2-6 need the fhh
+    // engine targets and skip gracefully on a pre-law tree (fhhPresent);
+    // rows 1 and 7 run everywhere so the baseline worktree records
+    // comparable numbers.
+    if (scenario === 'tooth-burial') {
+      const tb = engine as unknown as ToothBurialV3Internals
+      const fhhPresent =
+        tb.reliefStart !== undefined && tb.strokeFilm !== undefined && tb.liveReliefEq !== undefined
+      const settleAll = () => {
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const freshSheet = () => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+      }
+      const paint = (entry: ScriptEntry) => {
+        adapter.applyStroke(makeStroke(entry))
+        settleAll()
+      }
+      const paintOpen = (entry: ScriptEntry) => {
+        adapter.renderPartialStrokes([{ stroke: makeStroke(entry), pointCount: Number.MAX_SAFE_INTEGER }])
+      }
+      const closeStroke = () => {
+        tb.processInput?.(1 / 60)
+      }
+      const levelRadiusPxFor = (): number => {
+        // The shader reads the stroke's FROZEN radius (beginLevel, at start
+        // radius with sizePr 0). Re-deriving it mid-stroke from tb.radius()
+        // picks up the last sample's sizePr dynamic-size growth and returns
+        // the 20 px clamp instead of the frozen value — the TS tAvgS twin
+        // then samples a different neighbourhood than the GPU.
+        const frozen = tb.stroke?.levelRadiusPx
+        if (typeof frozen === 'number' && frozen > 0) return frozen
+        if (!tb.radius) return 0
+        return levelRadiusPx(tb.radius('brush', 0, 0, 1) * tb.dh)
+      }
+      const repeatBox = toothBurialV3RepeatBoxPx(sheet)
+      const oldPrep = () => {
+        for (let i = 0; i < TOOTH_BURIAL_V3_OLD_PREP_STROKES; i += 1) {
+          paint(
+            toothBurialV3Entry('bristle-acrylic', strokeSize, TOOTH_BURIAL_V3_OLD_PREP_PRESSURE, {
+              mutationOffset: i,
+            }),
+          )
+        }
+      }
+      const crossBox = (cx: number, cy: number, halfX: number, halfY: number): ToothBurialV3Rect => ({
+        x0: Math.max(0, Math.min(sheet - 1, Math.floor((cx - TOOTH_BURIAL_V3_BODY_LATERAL * halfX) * sheet))),
+        y0: Math.max(0, Math.min(sheet - 1, Math.floor((cy - TOOTH_BURIAL_V3_BODY_LATERAL * halfY) * sheet))),
+        x1: Math.max(1, Math.min(sheet, Math.ceil((cx + TOOTH_BURIAL_V3_BODY_LATERAL * halfX) * sheet))),
+        y1: Math.max(1, Math.min(sheet, Math.ceil((cy + TOOTH_BURIAL_V3_BODY_LATERAL * halfY) * sheet))),
+      })
+
+      // Row 1 — replace baseline proof (recorded, NOT a pass gate).
+      const row1Plateau: Array<{
+        strokes: number
+        meanT: number
+        meanVisRelief: number
+        meanGPaper: number
+        coveredTexels: number
+      }> = []
+      freshSheet()
+      let plateauPainted = 0
+      for (const count of TOOTH_BURIAL_V3_REPEAT_COUNTS) {
+        while (plateauPainted < count) {
+          paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 0.25, { mutationOffset: plateauPainted }))
+          plateauPainted += 1
+        }
+        const rep = toothBurialV3RepeatStats(toothBurialV3ReadField(engine, sheet), repeatBox)
+        row1Plateau.push({
+          strokes: count,
+          meanT: rep.meanT,
+          meanVisRelief: rep.meanVisRelief,
+          meanGPaper: rep.meanGPaper,
+          coveredTexels: rep.coveredTexels,
+        })
+      }
+      freshSheet()
+      paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0, { mutationOffset: 0 }))
+      const ridgeBefore = toothBurialV3ReadField(engine, sheet)
+      paint(
+        toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0, {
+          points: toothBurialV3VerticalPoints(1.0),
+          mutationOffset: 1,
+        }),
+      )
+      const ridgeCross = toothBurialV3ReadField(engine, sheet)
+      freshSheet()
+      paint(
+        toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0, {
+          points: toothBurialV3VerticalPoints(1.0),
+          mutationOffset: 1,
+        }),
+      )
+      const vertTwin = toothBurialV3ReadField(engine, sheet)
+      const row1HHalf = toothBurialV3HalfExtent(ridgeBefore, 'h', LINE_Y, 0.35, 0.65)
+      const row1VHalf = toothBurialV3HalfExtent(vertTwin, 'v', 0.5, 0.35, 0.65)
+      const row1Box = crossBox(0.5, LINE_Y, row1VHalf, row1HHalf)
+      const row1OldComp = new Float32Array(sheet * sheet)
+      for (let i = 0; i < row1OldComp.length; i += 1) row1OldComp[i] = ridgeCross.T[i]! - vertTwin.T[i]!
+      const row1Qualify = (_c: number, _r: number, i: number) => ridgeBefore.solidW[i]! > 0.05
+      const row1BeforeStats = toothBurialV3BoxMeanStd(ridgeBefore.T, sheet, row1Box, row1Qualify)
+      const row1AfterStats = toothBurialV3BoxMeanStd(row1OldComp, sheet, row1Box, row1Qualify)
+      const row1 = {
+        note: 'replace baseline proof (recorded, not a pass gate)',
+        plateau: row1Plateau,
+        cross: {
+          halfExtentH: row1HHalf,
+          halfExtentV: row1VHalf,
+          box: row1Box,
+          texels: row1BeforeStats.texels,
+          oldMeanBefore: row1BeforeStats.mean,
+          oldStdBefore: row1BeforeStats.std,
+          oldMeanAfter: row1AfterStats.mean,
+          oldStdAfter: row1AfterStats.std,
+          retentionMean: row1BeforeStats.mean > 0 ? row1AfterStats.mean / row1BeforeStats.mean : 0,
+          retentionStd: row1BeforeStats.std > 0 ? row1AfterStats.std / row1BeforeStats.std : 0,
+        },
+      }
+
+      let row2: Record<string, unknown> = { available: false }
+      let row3: Record<string, unknown> = { available: false }
+      let row4: Record<string, unknown> = { available: false }
+      let row5: Record<string, unknown> = { available: false }
+      let row6: Record<string, unknown> = { available: false }
+
+      if (fhhPresent) {
+        // Row 2 — single p=1.0 stroke, 8 Medium responses: buried body, dry rim.
+        const t2 = TOOTH_BURIAL_V3_THRESHOLDS.row2
+        const row2Rows: Array<Record<string, unknown>> = []
+        let row2Pass = true
+        for (const brushId of TOOTH_BURIAL_V3_BRUSHES) {
+          freshSheet()
+          paint(toothBurialV3Entry(brushId, strokeSize, 1.0))
+          const st = toothBurialV3Stats(toothBurialV3ReadField(engine, sheet), 'h', LINE_Y)
+          const brushPass =
+            st.bodyMeanVisRelief < t2.bodyVisRelief &&
+            st.bodyMeanGPaper < t2.bodyGPaper &&
+            st.deepMeanGPaper < t2.deepGPaper &&
+            Math.abs(st.corrTpaper) <= t2.corrTpaper &&
+            st.rimMeanVisRelief > t2.rimVisRelief
+          if (!brushPass) row2Pass = false
+          row2Rows.push({ brush: brushId, ...st, pass: brushPass })
+        }
+        row2 = { thresholds: t2, rows: row2Rows, pass: row2Pass }
+
+        // Row 3 — accumulation p=0.25, 1/2/4/8 strokes.
+        const t3 = TOOTH_BURIAL_V3_THRESHOLDS.row3
+        const row3Rows: Array<Record<string, unknown>> = []
+        let row3Pass = true
+        for (const brushId of TOOTH_BURIAL_V3_REPEAT_BRUSHES) {
+          freshSheet()
+          let painted = 0
+          const samples: Array<{
+            strokes: number
+            meanT: number
+            meanVisRelief: number
+            meanGPaper: number
+            stdT: number
+            coveredTexels: number
+          }> = []
+          for (const count of TOOTH_BURIAL_V3_REPEAT_COUNTS) {
+            while (painted < count) {
+              paint(toothBurialV3Entry(brushId, strokeSize, 0.25, { mutationOffset: painted }))
+              painted += 1
+            }
+            const rep = toothBurialV3RepeatStats(toothBurialV3ReadField(engine, sheet), repeatBox)
+            samples.push({
+              strokes: count,
+              meanT: rep.meanT,
+              meanVisRelief: rep.meanVisRelief,
+              meanGPaper: rep.meanGPaper,
+              stdT: rep.stdT,
+              coveredTexels: rep.coveredTexels,
+            })
+          }
+          let increasingT = true
+          let nonIncreasingVis = true
+          let nonIncreasingG = true
+          let maxJump = 0
+          let maxJumpVis = 0
+          let maxJumpG = 0
+          for (let i = 1; i < samples.length; i += 1) {
+            const prev = samples[i - 1]!
+            const cur = samples[i]!
+            if (!(cur.meanT > prev.meanT)) increasingT = false
+            if (!(cur.meanVisRelief <= prev.meanVisRelief + 1e-9)) nonIncreasingVis = false
+            if (!(cur.meanGPaper <= prev.meanGPaper + 1e-9)) nonIncreasingG = false
+            maxJumpVis = Math.max(maxJumpVis, Math.abs(cur.meanVisRelief - prev.meanVisRelief))
+            maxJumpG = Math.max(maxJumpG, Math.abs(cur.meanGPaper - prev.meanGPaper))
+            maxJump = Math.max(maxJump, maxJumpVis, maxJumpG)
+          }
+          const at4 = samples.find((s) => s.strokes === 4)!
+          const at8 = samples.find((s) => s.strokes === 8)!
+          const brushPass =
+            increasingT &&
+            nonIncreasingVis &&
+            nonIncreasingG &&
+            at4.meanVisRelief < t3.visReliefAt4 &&
+            at8.meanGPaper < t3.gPaperAt8 &&
+            maxJump <= t3.maxJump
+          if (!brushPass) row3Pass = false
+          row3Rows.push({
+            brush: brushId,
+            samples,
+            increasingT,
+            nonIncreasingVis,
+            nonIncreasingG,
+            maxJump,
+            maxJumpVis,
+            maxJumpG,
+            visReliefAt4: at4.meanVisRelief,
+            gPaperAt8: at8.meanGPaper,
+            pass: brushPass,
+          })
+        }
+        row3 = { thresholds: t3, rows: row3Rows, pass: row3Pass }
+
+        // Row 4 — cross scene: 2 horizontal p=0.9 + 1 vertical p=0.9.
+        const t4 = TOOTH_BURIAL_V3_THRESHOLDS.row4
+        const row4Rows: Array<Record<string, unknown>> = []
+        let row4Pass = true
+        for (const brushId of TOOTH_BURIAL_V3_CROSS_BRUSHES) {
+          freshSheet()
+          paint(toothBurialV3Entry(brushId, strokeSize, 0.9, { mutationOffset: 1 }))
+          paint(toothBurialV3Entry(brushId, strokeSize, 0.9, { mutationOffset: 2 }))
+          const oldField = toothBurialV3ReadField(engine, sheet)
+          paint(
+            toothBurialV3Entry(brushId, strokeSize, 0.9, {
+              points: toothBurialV3VerticalPoints(0.9),
+              mutationOffset: 0,
+            }),
+          )
+          const crossField = toothBurialV3ReadField(engine, sheet)
+          const crossFilm = toothBurialV3ReadHalf(engine, tb.strokeFilm!.views[0]!, sheet, 2)
+          const crossRadiusPx = levelRadiusPxFor()
+          freshSheet()
+          paint(
+            toothBurialV3Entry(brushId, strokeSize, 0.9, {
+              points: toothBurialV3VerticalPoints(0.9),
+              mutationOffset: 0,
+            }),
+          )
+          const vertField = toothBurialV3ReadField(engine, sheet)
+          const hHalf = toothBurialV3HalfExtent(oldField, 'h', LINE_Y, 0.35, 0.65)
+          const vHalf = toothBurialV3HalfExtent(vertField, 'v', 0.5, 0.35, 0.65)
+          const box = crossBox(0.5, LINE_Y, vHalf, hHalf)
+          const oldComp = new Float32Array(sheet * sheet)
+          for (let i = 0; i < oldComp.length; i += 1) oldComp[i] = crossField.T[i]! - vertField.T[i]!
+          const qualify = (_c: number, _r: number, i: number) => crossField.solidW[i]! >= 0.5
+          const oldStats = toothBurialV3BoxMeanStd(oldField.T, sheet, box, qualify)
+          const compStats = toothBurialV3BoxMeanStd(oldComp, sheet, box, qualify)
+          const crossStats = toothBurialV3BoxMeanStd(crossField.T, sheet, box, qualify)
+          const reduction = oldStats.std > 0 ? 1 - compStats.std / oldStats.std : 1
+          // Diagnostics: analytic leveling prediction + residual noise, cov/repW.
+          const oldSmoothed = new Float32Array(sheet * sheet)
+          const residual = new Float32Array(sheet * sheet)
+          const covPts: number[] = []
+          const repWPts: number[] = []
+          const tVals: number[] = []
+          const avgVals: number[] = []
+          for (let row = box.y0; row < box.y1; row += 1) {
+            for (let col = box.x0; col < box.x1; col += 1) {
+              const i = row * sheet + col
+              if (!qualify(col, row, i)) continue
+              const cov = crossFilm[i * 2]!
+              const repW = crossFilm[i * 2 + 1]!
+              covPts.push(cov)
+              repWPts.push(repW)
+              const tAvgS = toothBurialV3SampleOldMean(oldField.T, sheet, col, row, crossRadiusPx).tAvgS
+              tVals.push(oldField.T[i]!)
+              avgVals.push(tAvgS)
+              const base = evalBase(oldField.T[i]!, tAvgS, cov, repW, LEVEL_BASE, REPLACE_KEEP_BASE)
+              oldSmoothed[i] = base
+              residual[i] = oldComp[i]! - base
+            }
+          }
+          const meanOf = (arr: number[]) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 0)
+          const p50Of = (arr: number[]) => {
+            if (arr.length === 0) return 0
+            const sorted = arr.slice().sort((a, b) => a - b)
+            return sorted[Math.floor(sorted.length / 2)]!
+          }
+          const quantileOf = (arr: number[], q: number) => {
+            if (arr.length === 0) return 0
+            const sorted = arr.slice().sort((a, b) => a - b)
+            return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!
+          }
+          const corrOf = (xs: number[], ys: number[]) => {
+            const n = xs.length
+            if (n === 0) return 0
+            const mx = meanOf(xs)
+            const my = meanOf(ys)
+            let sxx = 0
+            let syy = 0
+            let sxy = 0
+            for (let k = 0; k < n; k += 1) {
+              const dx = xs[k]! - mx
+              const dy = ys[k]! - my
+              sxx += dx * dx
+              syy += dy * dy
+              sxy += dx * dy
+            }
+            return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0
+          }
+          const tmpDiff: number[] = []
+          for (let k = 0; k < tVals.length; k += 1) tmpDiff.push(tVals[k]! - avgVals[k]!)
+          const smoothStats = toothBurialV3BoxMeanStd(oldSmoothed, sheet, box, qualify)
+          const residStats = toothBurialV3BoxMeanStd(residual, sheet, box, qualify)
+          const smoothedReduction = oldStats.std > 0 ? 1 - smoothStats.std / oldStats.std : 1
+          const brushPass = reduction >= t4.oldReduction && crossStats.mean >= oldStats.mean
+          if (!brushPass) row4Pass = false
+          row4Rows.push({
+            brush: brushId,
+            box,
+            texels: oldStats.texels,
+            oldMean: oldStats.mean,
+            oldStd: oldStats.std,
+            oldP10: quantileOf(tVals, 0.1),
+            oldP50: quantileOf(tVals, 0.5),
+            oldP90: quantileOf(tVals, 0.9),
+            corrTSavg: corrOf(tVals, avgVals),
+            stdTSminusAvg: Math.sqrt(meanOf(tmpDiff.map((v) => v * v))),
+            compMean: compStats.mean,
+            compStd: compStats.std,
+            crossMean: crossStats.mean,
+            reduction,
+            covMean: meanOf(covPts),
+            covP50: p50Of(covPts),
+            repWMean: meanOf(repWPts),
+            radiusPx: crossRadiusPx,
+            smoothedMean: smoothStats.mean,
+            smoothedStd: smoothStats.std,
+            smoothedReduction,
+            noiseStd: residStats.std,
+            pass: brushPass,
+          })
+        }
+        row4 = { thresholds: t4, rows: row4Rows, pass: row4Pass }
+
+        // Row 5 — no self-smoothing (p=0.8 over old relief, with vs without Law 2).
+        const t5 = TOOTH_BURIAL_V3_THRESHOLDS.row5
+        const unifiedSource = (shaderExports as unknown as Record<string, unknown>)['bristleReliefUnifiedFS']
+        let row5a: Record<string, unknown> = { available: false, pass: false }
+        if (typeof unifiedSource === 'string') {
+          const start = unifiedSource.indexOf('float dBase')
+          const end = start >= 0 ? unifiedSource.indexOf(';', start) : -1
+          const slice = start >= 0 && end > start ? unifiedSource.slice(start, end) : ''
+          const containsTCur = /\btCur\b/.test(slice)
+          const readsReliefRead = slice.includes('uReliefRead')
+          const evalBaseCalls = (slice.match(/evalBase\(/g) ?? []).length
+          row5a = {
+            available: true,
+            slice,
+            containsTCur,
+            readsReliefRead,
+            evalBaseCalls,
+            pass: slice.length > 0 && !containsTCur && !readsReliefRead && evalBaseCalls === 2,
+          }
+        }
+        freshSheet()
+        oldPrep()
+        paintOpen(toothBurialV3Entry('bristle-acrylic', strokeSize, 0.8, { mutationOffset: 100 }))
+        const withField = toothBurialV3ReadField(engine, sheet)
+        const withTS = toothBurialV3ReadHalf(engine, tb.reliefStart!.views[0]!, sheet, 1)
+        const withFilm = toothBurialV3ReadHalf(engine, tb.strokeFilm!.views[0]!, sheet, 2)
+        const withRadius = levelRadiusPxFor()
+        closeStroke()
+        const oldTap = toothBurialV3OldTapMask(withTS, sheet, withRadius)
+        const mask5 = new Uint8Array(sheet * sheet)
+        let mask5Texels = 0
+        for (let i = 0; i < mask5.length; i += 1) {
+          if (oldTap.mask[i] === 1 && withFilm[i * 2]! > TOOTH_BURIAL_V3_COV_FLOOR) {
+            mask5[i] = 1
+            mask5Texels += 1
+          }
+        }
+        const ownWith = new Float32Array(sheet * sheet)
+        for (let row = 0; row < sheet; row += 1) {
+          for (let col = 0; col < sheet; col += 1) {
+            const i = row * sheet + col
+            if (mask5[i] !== 1) continue
+            const cov = withFilm[i * 2]!
+            const repW = withFilm[i * 2 + 1]!
+            const tAvgS = toothBurialV3SampleOldMean(withTS, sheet, col, row, withRadius).tAvgS
+            const base = evalBase(withTS[i]!, tAvgS, cov, repW, LEVEL_BASE, REPLACE_KEEP_BASE)
+            ownWith[i] = withField.T[i]! - base
+          }
+        }
+        const stdWith = toothBurialV3HighPassStd(ownWith, sheet, mask5, TOOTH_BURIAL_V3_HIGHPASS_RADIUS)
+        let withOwnNonzero = 0
+        let withOwnMax = 0
+        for (let i = 0; i < ownWith.length; i += 1) {
+          if (mask5[i] !== 1) continue
+          const v = ownWith[i]!
+          if (v !== 0) withOwnNonzero += 1
+          if (Math.abs(v) > withOwnMax) withOwnMax = Math.abs(v)
+        }
+        const withState = {
+          emboss: tb.params?.emboss ?? null,
+          reliefReplace: tb.params?.reliefReplace ?? null,
+          burialOn: typeof tb.burialOn === 'function' ? tb.burialOn() : null,
+          layerOpen: tb.layerOpen === true,
+        }
+        // WITHOUT-law-2 arm: the stroke layer's own relief (layerRelief = additive
+        // Σ r·a from bristleReliefPass, never passed through evalBase) is the
+        // un-levelled own component. edgeFade raw 0.5 → params.edgeFade 0.005 →
+        // lateralWeight 0.995 opens the layer while keeping lateralWeight ≈ 1
+        // (a reliefReplace: 0 control would also gate off Law 1 burial).
+        freshSheet()
+        oldPrep()
+        paintOpen(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 0.8, {
+            mutationOffset: 100,
+            overrides: { edgeFade: 0.5 },
+          }),
+        )
+        const glErrorAfterPaint = tb.gl.getError()
+        const layerOpen5 = tb.layerOpen === true && tb.layerFilm != null && tb.layerRelief != null
+        const layerFilm5 = layerOpen5
+          ? toothBurialV3ReadHalf(engine, tb.layerFilm!.views[0]!, sheet, 2)
+          : new Float32Array(sheet * sheet * 2)
+        const ownWithout = layerOpen5
+          ? toothBurialV3ReadHalf(engine, tb.layerRelief!.views[0]!, sheet, 1)
+          : new Float32Array(sheet * sheet)
+        const layerEdgeFade = tb.params?.edgeFade ?? null
+        const layerState = {
+          emboss: tb.params?.emboss ?? null,
+          reliefReplace: tb.params?.reliefReplace ?? null,
+          burialOn: typeof tb.burialOn === 'function' ? tb.burialOn() : null,
+          layerOpen: layerOpen5,
+          edgeFade: layerEdgeFade,
+          lateralWeight: layerEdgeFade == null ? null : 1 - Math.min(1, Math.max(0, layerEdgeFade)),
+          glErrorAfterPaint,
+        }
+        closeStroke()
+        let withoutNonzero = 0
+        let withoutMaxAbs = 0
+        for (let i = 0; i < ownWithout.length; i += 1) {
+          const v = ownWithout[i]!
+          if (v !== 0) withoutNonzero += 1
+          if (Math.abs(v) > withoutMaxAbs) withoutMaxAbs = Math.abs(v)
+        }
+        const stdWithout = toothBurialV3HighPassStd(ownWithout, sheet, mask5, TOOTH_BURIAL_V3_HIGHPASS_RADIUS)
+        const ratio5 = stdWithout > 0 ? stdWith / stdWithout : 0
+        // Eroded mask (every box neighbour inside mask5) removes the box-mean
+        // boundary artifact from the zero-padded ownWith field.
+        const mask5E = new Uint8Array(sheet * sheet)
+        let mask5ETexels = 0
+        for (let row = 0; row < sheet; row += 1) {
+          for (let col = 0; col < sheet; col += 1) {
+            const i = row * sheet + col
+            if (mask5[i] !== 1) continue
+            let ok = true
+            for (let dy = -TOOTH_BURIAL_V3_HIGHPASS_RADIUS; dy <= TOOTH_BURIAL_V3_HIGHPASS_RADIUS && ok; dy += 1) {
+              const yy = row + dy
+              if (yy < 0 || yy >= sheet) continue
+              for (let dx = -TOOTH_BURIAL_V3_HIGHPASS_RADIUS; dx <= TOOTH_BURIAL_V3_HIGHPASS_RADIUS; dx += 1) {
+                const xx = col + dx
+                if (xx < 0 || xx >= sheet) continue
+                if (mask5[yy * sheet + xx] !== 1) {
+                  ok = false
+                  break
+                }
+              }
+            }
+            if (ok) {
+              mask5E[i] = 1
+              mask5ETexels += 1
+            }
+          }
+        }
+        const stdWithE = toothBurialV3HighPassStd(ownWith, sheet, mask5E, TOOTH_BURIAL_V3_HIGHPASS_RADIUS)
+        const stdWithoutE = toothBurialV3HighPassStd(ownWithout, sheet, mask5E, TOOTH_BURIAL_V3_HIGHPASS_RADIUS)
+        const ratio5E = stdWithoutE > 0 ? stdWithE / stdWithoutE : 0
+        let layerCovDiff = 0
+        let dSumA = 0
+        let dSumB = 0
+        let dSumAA = 0
+        let dSumBB = 0
+        let dSumAB = 0
+        for (let i = 0; i < mask5.length; i += 1) {
+          if (mask5[i] !== 1) continue
+          const cd = Math.abs(layerFilm5[i * 2]! - withFilm[i * 2]!)
+          if (cd > layerCovDiff) layerCovDiff = cd
+          const a = ownWith[i]!
+          const b = ownWithout[i]!
+          dSumA += a
+          dSumB += b
+          dSumAA += a * a
+          dSumBB += b * b
+          dSumAB += a * b
+        }
+        const dN = Math.max(1, mask5Texels)
+        const dMeanA = dSumA / dN
+        const dMeanB = dSumB / dN
+        const dStdA = Math.sqrt(Math.max(0, dSumAA / dN - dMeanA * dMeanA))
+        const dStdB = Math.sqrt(Math.max(0, dSumBB / dN - dMeanB * dMeanB))
+        const diag5b = {
+          layerOpen: layerOpen5,
+          layerCovDiff,
+          meanOwnWith: dMeanA,
+          meanOwnWithout: dMeanB,
+          stdPlainWith: dStdA,
+          stdPlainWithout: dStdB,
+          corrOwn: dStdA > 0 && dStdB > 0 ? (dSumAB / dN - dMeanA * dMeanB) / (dStdA * dStdB) : 0,
+          mask5ETexels,
+          stdWithE,
+          stdWithoutE,
+          ratioE: ratio5E,
+        }
+        const row5b = {
+          maskTexels: mask5Texels,
+          oldTapTexels: oldTap.texels,
+          radiusPx: withRadius,
+          stdHighPassWith: stdWith,
+          stdHighPassWithout: stdWithout,
+          ratio: ratio5,
+          ratioEroded: ratio5E,
+          diag: diag5b,
+          withOwnNonzero,
+          withOwnMax,
+          withoutNonzero,
+          withoutMaxAbs,
+          withState,
+          layerState,
+          pass: mask5Texels > 0 && layerOpen5 && ratio5E >= t5.ratio,
+        }
+        row5 = { thresholds: t5, a: row5a, b: row5b, pass: row5a.pass === true && row5b.pass }
+
+        // Row 6 — telescoping & parity.
+        const t6 = TOOTH_BURIAL_V3_THRESHOLDS.row6
+        const variableLine = toothBurialV3VariableLine(LINE_Y)
+        interface DirectArm {
+          Tpre: Float32Array
+          tS: Float32Array
+          cov: Float32Array
+          repW: Float32Array
+          radiusPx: number
+        }
+        const runDirectArm = (entry: ScriptEntry): DirectArm => {
+          freshSheet()
+          oldPrep()
+          paintOpen(entry)
+          const Tpre = toothBurialV3ReadHalf(engine, tb.relief.views[0]!, sheet, 1)
+          const tS = toothBurialV3ReadHalf(engine, tb.reliefStart!.views[0]!, sheet, 1)
+          const film = toothBurialV3ReadHalf(engine, tb.strokeFilm!.views[0]!, sheet, 2)
+          const radiusPx = levelRadiusPxFor()
+          closeStroke()
+          const cov = new Float32Array(sheet * sheet)
+          const repW = new Float32Array(sheet * sheet)
+          for (let i = 0; i < cov.length; i += 1) {
+            cov[i] = film[i * 2]!
+            repW[i] = film[i * 2 + 1]!
+          }
+          return { Tpre, tS, cov, repW, radiusPx }
+        }
+        interface LayerArm {
+          tS: Float32Array
+          cov: Float32Array
+          repW: Float32Array
+          own: Float32Array
+          radiusPx: number
+          layerOpen: boolean
+          lateralWeight: number
+        }
+        const runLayerArm = (entry: ScriptEntry): LayerArm => {
+          freshSheet()
+          oldPrep()
+          paintOpen(entry)
+          const layerOpen = tb.layerOpen === true && tb.layerFilm != null && tb.layerRelief != null
+          const tS = toothBurialV3ReadHalf(engine, tb.relief.views[0]!, sheet, 1)
+          const film = layerOpen
+            ? toothBurialV3ReadHalf(engine, tb.layerFilm!.views[0]!, sheet, 2)
+            : new Float32Array(sheet * sheet * 2)
+          const own = layerOpen
+            ? toothBurialV3ReadHalf(engine, tb.layerRelief!.views[0]!, sheet, 1)
+            : new Float32Array(sheet * sheet)
+          const edgeFade = tb.params?.edgeFade ?? 0
+          const lateralWeight = 1 - Math.min(1, Math.max(0, edgeFade))
+          const radiusPx = levelRadiusPxFor()
+          closeStroke()
+          const cov = new Float32Array(sheet * sheet)
+          const repW = new Float32Array(sheet * sheet)
+          for (let i = 0; i < cov.length; i += 1) {
+            cov[i] = film[i * 2]!
+            repW[i] = film[i * 2 + 1]!
+          }
+          return { tS, cov, repW, own, radiusPx, layerOpen, lateralWeight }
+        }
+        // Row 6(a) — telescoping identity, bodyAlpha < 1 + variable pressure.
+        const arm6aD = runDirectArm(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: variableLine,
+            mutationOffset: 100,
+            overrides: { body: 60 },
+          }),
+        )
+        const arm6aL = runLayerArm(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: variableLine,
+            mutationOffset: 100,
+            overrides: { body: 60, edgeFade: 0.5 },
+          }),
+        )
+        const tap6a = toothBurialV3OldTapMask(arm6aD.tS, sheet, arm6aD.radiusPx)
+        let mask6aTexels = 0
+        let maxDelta6a = 0
+        let maxOwnDelta6a = 0
+        let maxCovDiff6a = 0
+        const deltas6a: number[] = []
+        let sumOwnDirect6a = 0
+        let sumOwnLayer6a = 0
+        let maxOwnDirect6a = 0
+        let maxOwnLayer6a = 0
+        let countOver6a = 0
+        let sumSigned6a = 0
+        let sumDeltaX = 0
+        let sumDeltaTs = 0
+        let sumXX = 0
+        let sumTsTs = 0
+        let sumSS = 0
+        let sumMeanMinusTS = 0
+        const deltaBuckets = [0, 0, 0, 0].map(() => ({ n: 0, sum: 0 }))
+        for (let row = 0; row < sheet; row += 1) {
+          for (let col = 0; col < sheet; col += 1) {
+            const i = row * sheet + col
+            if (tap6a.mask[i] !== 1 || !(arm6aD.cov[i]! > TOOTH_BURIAL_V3_COV_FLOOR)) continue
+            mask6aTexels += 1
+            const cov = arm6aD.cov[i]!
+            const repW = arm6aD.repW[i]!
+            const tAvgS = toothBurialV3SampleOldMean(arm6aD.tS, sheet, col, row, arm6aD.radiusPx).tAvgS
+            const finalBase = evalBase(arm6aD.tS[i]!, tAvgS, cov, repW, LEVEL_BASE, REPLACE_KEEP_BASE)
+            const measuredDelta = arm6aD.Tpre[i]! - arm6aD.tS[i]!
+            const analyticDelta = finalBase - arm6aD.tS[i]! + arm6aL.own[i]!
+            const signed = measuredDelta - analyticDelta
+            const delta = Math.abs(signed)
+            deltas6a.push(delta)
+            sumSigned6a += signed
+            const x = tAvgS - arm6aD.tS[i]!
+            const ts = arm6aD.tS[i]!
+            sumDeltaX += signed * x
+            sumXX += x * x
+            sumDeltaTs += signed * ts
+            sumTsTs += ts * ts
+            sumSS += signed * signed
+            sumMeanMinusTS += x
+            const bucket = x < -0.002 ? 0 : x < 0 ? 1 : x < 0.002 ? 2 : 3
+            deltaBuckets[bucket]!.n += 1
+            deltaBuckets[bucket]!.sum += signed
+            if (delta > 1e-4) countOver6a += 1
+            if (delta > maxDelta6a) maxDelta6a = delta
+            const ownDirect = arm6aD.Tpre[i]! - finalBase
+            const ownDelta = Math.abs(ownDirect - arm6aL.own[i]!)
+            if (ownDelta > maxOwnDelta6a) maxOwnDelta6a = ownDelta
+            sumOwnDirect6a += ownDirect
+            sumOwnLayer6a += arm6aL.own[i]!
+            if (Math.abs(ownDirect) > maxOwnDirect6a) maxOwnDirect6a = Math.abs(ownDirect)
+            if (Math.abs(arm6aL.own[i]!) > maxOwnLayer6a) maxOwnLayer6a = Math.abs(arm6aL.own[i]!)
+            const covDiff = Math.abs(arm6aD.cov[i]! - arm6aL.cov[i]!)
+            if (covDiff > maxCovDiff6a) maxCovDiff6a = covDiff
+          }
+        }
+        deltas6a.sort((a, b) => a - b)
+        const p99Delta6a = deltas6a.length > 0 ? deltas6a[Math.min(deltas6a.length - 1, Math.floor(0.99 * deltas6a.length))]! : 0
+        const meanDelta6a = deltas6a.length > 0 ? deltas6a.reduce((a, b) => a + b, 0) / deltas6a.length : 0
+        const row6a = {
+          maskTexels: mask6aTexels,
+          radiusPx: arm6aD.radiusPx,
+          maxDeltaT: maxDelta6a,
+          maxOwnDelta: maxOwnDelta6a,
+          maxCovDiff: maxCovDiff6a,
+          countOver1e4: countOver6a,
+          meanAbsDelta: meanDelta6a,
+          meanSignedDelta: mask6aTexels > 0 ? sumSigned6a / mask6aTexels : 0,
+          p99AbsDelta: p99Delta6a,
+          meanOwnDirect: mask6aTexels > 0 ? sumOwnDirect6a / mask6aTexels : 0,
+          meanOwnLayer: mask6aTexels > 0 ? sumOwnLayer6a / mask6aTexels : 0,
+          maxOwnDirect: maxOwnDirect6a,
+          maxOwnLayer: maxOwnLayer6a,
+          diag: {
+            meanTavgMinusTs: mask6aTexels > 0 ? sumMeanMinusTS / mask6aTexels : 0,
+            betaTavg: sumXX > 0 ? sumDeltaX / sumXX : 0,
+            betaTs: sumTsTs > 0 ? sumDeltaTs / sumTsTs : 0,
+            corrTavg: sumXX > 0 && sumSS > 0 ? sumDeltaX / Math.sqrt(sumXX * sumSS) : 0,
+            buckets: deltaBuckets.map((b) => ({ n: b.n, meanSigned: b.n > 0 ? b.sum / b.n : 0 })),
+          },
+          layerOpen: arm6aL.layerOpen,
+          lateralWeight: arm6aL.lateralWeight,
+          pass: mask6aTexels > 0 && maxDelta6a <= t6.maxDeltaT,
+        }
+        // Row 6(b) — formula parity at lateralWeight ≈ 1 (probe mount: edgeFade raw
+        // 0.5 → params.edgeFade 0.005 → lateralWeight 0.995; exact 1 cannot open the
+        // layer since edgeFade > 0 is the layer gate), Edge blur = 0.
+        const arm6bD = runDirectArm(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: variableLine,
+            mutationOffset: 100,
+          }),
+        )
+        const arm6bL = runLayerArm(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: variableLine,
+            mutationOffset: 100,
+            overrides: { edgeFade: 0.5 },
+          }),
+        )
+        const tap6b = toothBurialV3OldTapMask(arm6bD.tS, sheet, arm6bD.radiusPx)
+        let mask6bTexels = 0
+        let maxDelta6b = 0
+        let maxCovDiff6b = 0
+        let maxRepWDiff6b = 0
+        const deltas6b: number[] = []
+        const signed6b: number[] = []
+        let sumOwnLayer6b = 0
+        let countOver6b = 0
+        for (let row = 0; row < sheet; row += 1) {
+          for (let col = 0; col < sheet; col += 1) {
+            const i = row * sheet + col
+            if (tap6b.mask[i] !== 1 || !(arm6bD.cov[i]! > TOOTH_BURIAL_V3_COV_FLOOR)) continue
+            mask6bTexels += 1
+            const tAvgS = toothBurialV3SampleOldMean(arm6bD.tS, sheet, col, row, arm6bD.radiusPx).tAvgS
+            const layerFormula =
+              evalBase(arm6bD.tS[i]!, tAvgS, arm6bL.cov[i]!, arm6bL.repW[i]!, LEVEL_BASE, REPLACE_KEEP_BASE) +
+              arm6bL.cov[i]! * arm6bL.own[i]!
+            const signed = arm6bD.Tpre[i]! - layerFormula
+            signed6b.push(signed)
+            sumOwnLayer6b += arm6bL.own[i]!
+            const delta = Math.abs(signed)
+            deltas6b.push(delta)
+            if (delta > 1e-4) countOver6b += 1
+            if (delta > maxDelta6b) maxDelta6b = delta
+            const covDiff = Math.abs(arm6bD.cov[i]! - arm6bL.cov[i]!)
+            if (covDiff > maxCovDiff6b) maxCovDiff6b = covDiff
+            const repWDiff = Math.abs(arm6bD.repW[i]! - arm6bL.repW[i]!)
+            if (repWDiff > maxRepWDiff6b) maxRepWDiff6b = repWDiff
+          }
+        }
+        deltas6b.sort((a, b) => a - b)
+        const p99Delta6b = deltas6b.length > 0 ? deltas6b[Math.min(deltas6b.length - 1, Math.floor(0.99 * deltas6b.length))]! : 0
+        const meanDelta6b = deltas6b.length > 0 ? deltas6b.reduce((a, b) => a + b, 0) / deltas6b.length : 0
+        const meanSigned6b = signed6b.length > 0 ? signed6b.reduce((a, b) => a + b, 0) / signed6b.length : 0
+        const row6b = {
+          maskTexels: mask6bTexels,
+          radiusPx: arm6bD.radiusPx,
+          maxDeltaT: maxDelta6b,
+          maxCovDiff: maxCovDiff6b,
+          maxRepWDiff: maxRepWDiff6b,
+          countOver1e4: countOver6b,
+          meanAbsDelta: meanDelta6b,
+          meanSignedDelta: meanSigned6b,
+          p99AbsDelta: p99Delta6b,
+          meanOwnLayer: mask6bTexels > 0 ? sumOwnLayer6b / mask6bTexels : 0,
+          layerOpen: arm6bL.layerOpen,
+          lateralWeight: arm6bL.lateralWeight,
+          pass: mask6bTexels > 0 && maxDelta6b <= t6.maxDeltaT,
+        }
+        // Row 6 diagnostic — single-dab rounding: 1-point stroke (1 landing dab) isolates
+        // the one-write R16F rounding from the N-dab accumulation rounding of 6(a)/6(b).
+        const singleDabPoints: readonly AquarellePoint[] = [
+          { x: 0.5, y: LINE_Y, p: 1.0, tx: 0, ty: 0, tw: 0 },
+          { x: 0.5, y: LINE_Y, p: 1.0, tx: 0, ty: 0, tw: 0 },
+        ]
+        const arm6sD = runDirectArm(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: singleDabPoints,
+            mutationOffset: 100,
+          }),
+        )
+        const arm6sL = runLayerArm(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: singleDabPoints,
+            mutationOffset: 100,
+            overrides: { edgeFade: 0.5 },
+          }),
+        )
+        let mask6sTexels = 0
+        let maxDelta6s = 0
+        let sumAbs6s = 0
+        let countOver6s = 0
+        for (let row = 0; row < sheet; row += 1) {
+          for (let col = 0; col < sheet; col += 1) {
+            const i = row * sheet + col
+            if (!(arm6sD.cov[i]! > TOOTH_BURIAL_V3_COV_FLOOR)) continue
+            mask6sTexels += 1
+            const cov = arm6sD.cov[i]!
+            const repW = arm6sD.repW[i]!
+            const tAvgS = toothBurialV3SampleOldMean(arm6sD.tS, sheet, col, row, arm6sD.radiusPx).tAvgS
+            const finalBase = evalBase(arm6sD.tS[i]!, tAvgS, cov, repW, LEVEL_BASE, REPLACE_KEEP_BASE)
+            const measuredDelta = arm6sD.Tpre[i]! - arm6sD.tS[i]!
+            const analyticDelta = finalBase - arm6sD.tS[i]! + arm6sL.own[i]!
+            const delta = Math.abs(measuredDelta - analyticDelta)
+            sumAbs6s += delta
+            if (delta > 1e-4) countOver6s += 1
+            if (delta > maxDelta6s) maxDelta6s = delta
+          }
+        }
+        const row6single = {
+          maskTexels: mask6sTexels,
+          maxDeltaT: maxDelta6s,
+          meanAbsDelta: mask6sTexels > 0 ? sumAbs6s / mask6sTexels : 0,
+          countOver1e4: countOver6s,
+          layerOpen: arm6sL.layerOpen,
+          pass: mask6sTexels > 0 && maxDelta6s <= t6.maxDeltaT,
+        }
+        // Row 6(c) — live vs committed (liveReliefEq unit 7 vs merge pass 3).
+        freshSheet()
+        oldPrep()
+        const singlePoint: readonly AquarellePoint[] = [{ x: 0.5, y: LINE_Y, p: 1.0, tx: 0, ty: 0, tw: 0 }]
+        paintOpen(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0, {
+            points: singlePoint,
+            mutationOffset: 100,
+            overrides: { edgeFade: 0.5 },
+          }),
+        )
+        const liveOpen = tb.layerOpen === true && tb.liveReliefEq != null
+        const liveEdgeFade = tb.params?.edgeFade ?? null
+        const livePixels = screenPixels(engine)
+        const liveT =
+          liveOpen && tb.liveReliefEq != null
+            ? toothBurialV3ReadHalf(engine, tb.liveReliefEq.views[0]!, sheet, 1)
+            : new Float32Array(sheet * sheet)
+        closeStroke()
+        const committedT = toothBurialV3ReadHalf(engine, tb.relief.views[0]!, sheet, 1)
+        const committedPixels = screenPixels(engine)
+        let maxDelta6c = 0
+        for (let i = 0; i < liveT.length; i += 1) {
+          const d = Math.abs(liveT[i]! - committedT[i]!)
+          if (d > maxDelta6c) maxDelta6c = d
+        }
+        const screenDiff6c = screenPairDiff(livePixels, committedPixels)
+        const row6c = {
+          layerOpen: liveOpen,
+          edgeFade: liveEdgeFade,
+          lateralWeight: liveEdgeFade == null ? null : 1 - Math.min(1, Math.max(0, liveEdgeFade)),
+          maxDeltaT: maxDelta6c,
+          screenDiff: screenDiff6c,
+          maxRGBDelta: screenDiff6c.maxAbsDelta,
+          pass: liveOpen && maxDelta6c === 0 && screenDiff6c.maxAbsDelta <= 1,
+        }
+        row6 = {
+          thresholds: t6,
+          a: row6a,
+          b: row6b,
+          c: row6c,
+          singleDab: row6single,
+          pass: row6a.pass && row6b.pass && row6c.pass,
+        }
+      }
+
+      // Row 7 — identity & regression digests + paperTint luminance drift.
+      const lanes = toothBurialV3MarkerLanes(engine)
+      freshSheet()
+      paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0, { overrides: { reliefReplace: 0 } }))
+      const reliefReplaceZero = {
+        transparentDigest: digestCanvas(engine.exportCanvas('transparent')).digest,
+        pigmentDigest: digestCanvas(engine.exportCanvas('pigment')).digest,
+        screenDigest: digestScreenPixels(screenPixels(engine)),
+        reliefDigest: digestReliefTarget(engine, sheet),
+        inkADigest: tb.ink ? toothBurialV3TargetDigest(engine, tb.ink.read.views[0]!, sheet, 4) : 'missing',
+        inkBDigest: tb.ink ? toothBurialV3TargetDigest(engine, tb.ink.read.views[1]!, sheet, 4) : 'missing',
+        coverDigest: tb.cover ? toothBurialV3TargetDigest(engine, tb.cover.read.views[0]!, sheet, 1) : 'missing',
+        markerDigest: tb.marker ? toothBurialV3TargetDigest(engine, tb.marker.read.views[0]!, sheet, 2) : 'missing',
+      }
+      const paperSwatchDigest = COLD ? digestCanvas(engine.paperSwatch(COLD, 256, 256)).digest : 'missing'
+      const paperSheetDigest = COLD ? digestCanvas(engine.paperSheet(COLD, 256, 256)).digest : 'missing'
+      freshSheet()
+      paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0))
+      const tintField = toothBurialV3ReadField(engine, sheet)
+      const tintHalf = toothBurialV3HalfExtent(tintField, 'h', LINE_Y, 0.35, 0.65)
+      const tintAlongStart = Math.max(0, Math.floor(0.35 * sheet))
+      const tintAlongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+      let tintTexels = 0
+      let sumOldFactor = 0
+      let sumNewFactor = 0
+      for (let along = tintAlongStart; along < tintAlongEnd; along += 1) {
+        for (let across = 0; across < sheet; across += 1) {
+          const col = along
+          const row = across
+          const i = row * sheet + col
+          const w = tintField.solidW[i]!
+          if (!(w >= 0.5)) continue
+          const lateral = tintHalf > 0 ? Math.abs((across + 0.5) / sheet - LINE_Y) / tintHalf : Number.POSITIVE_INFINITY
+          if (!(lateral <= TOOTH_BURIAL_V3_BODY_LATERAL)) continue
+          const t = tintField.T[i]!
+          const b = tintField.solidBury[i]!
+          const p = tintField.paperG[i]!
+          const solidTooth = Math.min(1, Math.max(0, (p - SOLID_TOOTH_LO) / Math.max(SOLID_TOOTH_HI - SOLID_TOOTH_LO, 1e-4)))
+          const gPaper = 1 + (visColorFn(t, b) - 1) * w
+          const oldFactor = 0.976 + 0.035 * solidTooth
+          const newFactor = 0.976 + 0.035 * (0.5 + (solidTooth - 0.5) * gPaper)
+          sumOldFactor += oldFactor
+          sumNewFactor += newFactor
+          tintTexels += 1
+        }
+      }
+      const meanOldFactor = tintTexels > 0 ? sumOldFactor / tintTexels : 0
+      const meanNewFactor = tintTexels > 0 ? sumNewFactor / tintTexels : 0
+      const tintDrift = meanOldFactor > 0 ? Math.abs(meanNewFactor - meanOldFactor) / meanOldFactor : 0
+      const row7 = {
+        thresholds: { tintDrift: TOOTH_BURIAL_V3_THRESHOLDS.row7.tintDrift },
+        lanes,
+        fhhPresent,
+        reliefReplaceZero,
+        paperSwatchDigest,
+        paperSheetDigest,
+        paperTint: { texels: tintTexels, meanOldFactor, meanNewFactor, drift: tintDrift },
+        pass: tintTexels > 0 && tintDrift < TOOTH_BURIAL_V3_THRESHOLDS.row7.tintDrift,
+      }
+
+      toothBurialCapture = {
+        sheet,
+        brush: resolvedBrush ?? 'bristle-acrylic',
+        fhhPresent,
+        lanes,
+        constants: {
+          LEVEL_BASE,
+          REPLACE_KEEP_BASE,
+          MEDIUM_BURIAL_THICKNESS,
+          LEGACY_BURIAL_THICKNESS,
+          TOOTH_BURIAL_THICKNESS,
+          thresholds: TOOTH_BURIAL_V3_THRESHOLDS,
+        },
+        row1,
+        row2,
+        row3,
+        row4,
+        row5,
+        row6,
+        row7,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -11772,6 +13399,8 @@ function run(
       if (scenario === 'solid-emboss-pair') return
       // quick 261220-owk: the progressive Replace scene drives its own rows above.
       if (scenario === 'relief-replace-pair') return
+      // quick 261222-fhh: the tooth-burial v3 scene drives its own rows above.
+      if (scenario === 'tooth-burial') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -11921,7 +13550,8 @@ function run(
       scenario === 'solid-twin' ||
       scenario === 'solid-parity' ||
       scenario === 'solid-emboss-pair' ||
-      scenario === 'relief-replace-pair'
+      scenario === 'relief-replace-pair' ||
+      scenario === 'tooth-burial'
         ? visibleAlphaSkipped(BRISTLE_VISIBLE_ALPHA_SKIP)
         : visibleAlphaCheck(pigment.pixels, transparent.pixels, sheet)
 
@@ -12253,6 +13883,8 @@ function run(
       scenario === 'solid-emboss-pair' && solidEmbossPairCapture !== null ? solidEmbossPairCapture : {}
     const reliefReplacePairReport =
       scenario === 'relief-replace-pair' && reliefReplacePairCapture !== null ? reliefReplacePairCapture : {}
+    const toothBurialReport =
+      scenario === 'tooth-burial' && toothBurialCapture !== null ? toothBurialCapture : {}
 
     writeResult({
       gate,
@@ -12296,6 +13928,7 @@ function run(
       ...solidParityReport,
       ...solidEmbossPairReport,
       ...reliefReplacePairReport,
+      ...toothBurialReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -12399,13 +14032,13 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

@@ -134,3 +134,34 @@ export function evalBase(
 export function levelRadiusPx(radiusStartPx: number): number {
   return Math.min(LEVEL_RADIUS_MAX_PX, Math.max(LEVEL_RADIUS_MIN_PX, radiusStartPx * LEVEL_RADIUS_FACTOR))
 }
+
+// ============================================================
+//  261222-fhh — TS twins of the GLSL helpers in TOOTH_GATE_GLSL
+//  (shaders.ts), for probe/report arithmetic only. Same algebra:
+//  GLSL smoothstep(e0, e1, x) clamps t = (x - e0) / (e1 - e0) then
+//  applies t*t*(3 - 2*t); visRelief and visColorFn are the Law 1
+//  paper-tooth visibility curves at a texel's own thickness T for a
+//  burial thickness b; paintedWeight is the sampleOldMean tap weight
+//  (a tap only counts when painted).
+// ============================================================
+
+/** GLSL smoothstep(e0, e1, x): clamped t*t*(3 - 2*t). */
+function glslSmoothstep(e0: number, e1: number, x: number): number {
+  const t = clamp01((x - e0) / (e1 - e0))
+  return smooth(t)
+}
+
+/** TS twin of visRelief: full tooth at T <= 0.05*b, zero at T >= b. */
+export function visRelief(T: number, b: number): number {
+  return 1 - glslSmoothstep(0, 1, clamp01((T - 0.05 * b) / Math.max(0.95 * b, 1e-5)))
+}
+
+/** TS twin of visColorFn: colour paper-grain visibility, closing at 1.45*b. */
+export function visColorFn(T: number, b: number): number {
+  return 1 - glslSmoothstep(0, 1, clamp01((T - 0.25 * b) / Math.max(1.2 * b, 1e-5)))
+}
+
+/** TS twin of paintedWeight: 9-tap sampleOldMean weight — painted when t > 0.50*b. */
+export function paintedWeight(t: number, b: number): number {
+  return glslSmoothstep(0, 0.5 * b, t)
+}
