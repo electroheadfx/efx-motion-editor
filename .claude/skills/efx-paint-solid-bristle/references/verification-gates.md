@@ -98,6 +98,27 @@
   stroke / undo-redo / re-render → re-render; UI (no top-bar Replace row,
   Render tab Replace 0..100 default 100 Medium only, Watercolor unchanged) →
   live; Emboss 0 Replace inert → live.
+- Relief grain leveling (quick 261222-fhh, live UAT rows 1-13 PENDING):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/toothGate.test.ts src/playground/relief.test.ts
+  src/playground/solidMarker.test.ts src/playground/scattering.test.ts
+  src/playground/coverageLifecycle.test.ts src/playground/underlayPickup.test.ts`
+  — MEDIUM_BURIAL_THICKNESS 8 ids + burialThickFor, LEVEL_BASE / REPLACE_KEEP_BASE
+  / levelRadiusPx clamp, visRelief / visColorFn / paintedWeight / evalBase
+  literals + TS twins, SOLID_HEIGHT burial under ONE `uBurialOn > 0.5` gate,
+  the RGBA16F marker B lane (`uMarkerBurial` ×3, `uSolidLiveBurial`, pool-0
+  sixth slot `HALF_FLOAT_RGBA`, `captureWhole` 4 channels, `uploadWhole`
+  gl.RGBA), Law 2 layer (`uLevelActive`, `uLevelBase` / `uKeepBase` /
+  `uLevelRadiusPx` / `uBurialThick`, `liveReliefEq` bound on unit 7 for the
+  surface-layer display only — 16-unit sampler budget unchanged, no 17th
+  sampler), Law 2 direct (`bristleReliefUnifiedFS`, `unifiedFBO`,
+  `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead` in
+  `docTargets()`, `uCoverTarget`, `uStrokeFilmRead`, `uReliefStart`, `dBase`
+  never reads `tCur`), `uReliefRead` unit 13 binds. Probe gate: `node
+  packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
+  --scenario tooth-burial` (v3 rows 1-7) + `node
+  packages/efx-watercolor/probe/medium-engine/compare.mjs neutral-identity`
+  PASS.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live

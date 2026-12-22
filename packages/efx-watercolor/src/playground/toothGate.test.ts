@@ -38,6 +38,9 @@ type LevelExports = {
   LEVEL_RADIUS_MAX_PX?: number
   evalBase?: (tS: number, tAvgS: number, cov: number, repW: number, lvl: number, keep: number) => number
   levelRadiusPx?: (radiusStartPx: number) => number
+  visRelief?: (T: number, b: number) => number
+  visColorFn?: (T: number, b: number) => number
+  paintedWeight?: (t: number, b: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -226,5 +229,52 @@ describe('evalBase TS twin (261222-fhh)', () => {
     const tS = 0.012
     const tAvgS = 0.006
     expect(levelApi.evalBase?.(tS, tAvgS, 1, 1, 0.85, 0.92)).toBeCloseTo(tAvgS * 0.92, 12)
+  })
+})
+
+describe('visRelief / visColorFn / paintedWeight TS twins (261222-fhh)', () => {
+  // The probe-only TS twins of the TOOTH_GATE_GLSL helpers (chunk 04a):
+  // same algebra — GLSL smoothstep over a clamped fraction.
+  const smooth = (t: number): number => t * t * (3 - 2 * t)
+
+  it('visRelief: full tooth at T <= 0.05*b, zero at T >= b, monotone decreasing', () => {
+    const b = 0.008
+    expect(levelApi.visRelief).toBeDefined()
+    expect(levelApi.visRelief?.(0, b)).toBe(1)
+    expect(levelApi.visRelief?.(0.05 * b, b)).toBe(1)
+    expect(levelApi.visRelief?.(-0.001, b)).toBe(1)
+    expect(levelApi.visRelief?.(b, b)).toBe(0)
+    expect(levelApi.visRelief?.(0.02, b)).toBe(0)
+    // T = 0.5*b -> fraction (0.5 - 0.05)/0.95.
+    const t = 0.45 / 0.95
+    expect(levelApi.visRelief?.(0.5 * b, b)).toBeCloseTo(1 - smooth(t), 12)
+    let prev = 1
+    for (let i = 1; i <= 20; i++) {
+      const v = levelApi.visRelief?.((i / 20) * b, b) ?? 0
+      expect(v).toBeLessThanOrEqual(prev)
+      prev = v
+    }
+  })
+
+  it('visColorFn: full tooth at T <= 0.25*b, 0.5 at T = 0.85*b, zero at T >= 1.45*b', () => {
+    const b = 0.008
+    expect(levelApi.visColorFn).toBeDefined()
+    expect(levelApi.visColorFn?.(0, b)).toBe(1)
+    expect(levelApi.visColorFn?.(0.25 * b, b)).toBe(1)
+    expect(levelApi.visColorFn?.(0.85 * b, b)).toBeCloseTo(0.5, 12)
+    expect(levelApi.visColorFn?.(1.45 * b, b)).toBe(0)
+    expect(levelApi.visColorFn?.(0.02, b)).toBe(0)
+    // The colour grain curve closes later than the relief curve at the same T.
+    expect(levelApi.visColorFn?.(0.5 * b, b) ?? 0).toBeGreaterThanOrEqual(levelApi.visRelief?.(0.5 * b, b) ?? 1)
+  })
+
+  it('paintedWeight: 0 at/below t 0, 0.5 at 0.25*b, 1 at and above 0.5*b', () => {
+    const b = 0.008
+    expect(levelApi.paintedWeight).toBeDefined()
+    expect(levelApi.paintedWeight?.(0, b)).toBe(0)
+    expect(levelApi.paintedWeight?.(-0.001, b)).toBe(0)
+    expect(levelApi.paintedWeight?.(0.25 * b, b)).toBeCloseTo(0.5, 12)
+    expect(levelApi.paintedWeight?.(0.5 * b, b)).toBe(1)
+    expect(levelApi.paintedWeight?.(0.01, b)).toBe(1)
   })
 })

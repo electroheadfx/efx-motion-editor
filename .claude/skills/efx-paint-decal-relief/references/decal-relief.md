@@ -8,6 +8,7 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | --- | --- |
 | Relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `DECAL_RELIEF_PAPER_HEIGHT_MID 0.5`, `decalReliefDeposit`, `depositDecalReliefIntoField`) |
 | Thickness-gated tooth law | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `toothVisibility`, `TOOTH_BURIAL_THICKNESS` 0.008; `aboveComposite` removed); `shaders.ts` `TOOTH_GATE_GLSL` via the display-only `toothHelpers` (`reliefTooth`) |
+| Relief grain leveling (quick 261222-fhh) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `LEGACY_BURIAL_THICKNESS` 0.008, `burialThickFor`, `LEVEL_BASE` 0.85, `REPLACE_KEEP_BASE` 0.92, `LEVEL_RADIUS_FACTOR` 0.45 / `LEVEL_RADIUS_MIN_PX` 4 / `LEVEL_RADIUS_MAX_PX` 20, `levelRadiusPx`, `evalBase`, TS twins `visRelief` / `visColorFn` / `paintedWeight`); `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `bristleReliefUnifiedSource` / `bristleReliefUnifiedFS` + four surface permutations, `SOLID_HEIGHT` burial under `uBurialOn`, `strokeLayerReliefFS` `uLevelActive`, `strokeLayerMarkerFS` B lane); `Engine.ts` (marker B lane `uMarkerBurial` / `uSolidLiveBurial`, `liveReliefEq` unit 7, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `bindStrokeLayerRelief`, `bindGather` unit 13 `uReliefRead`, `refreshLiveReliefEq`, `directLevelActive`, `directStrokeRect`) |
 | Decal relief + normal shaders | `shaders.ts` (`reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade` / `DECAL_NORMAL_GAIN` / `DECAL_SHADE_GAIN`) |
 | Engine | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` RG16F target lifecycle, `exportCanvas('reliefShade')` mode 5, `reliefDig`, `reliefErode`, `bristleReliefErode`) |
 | Adapter seams | `adapter/engineAdapter.ts` (`depositDecalRelief`, `depositDecalNormal`, `captureReliefShadeFrame`) |
@@ -34,6 +35,11 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | `DECAL_STAMP_SATURATION` | 1.06 | `physicsPaintPhotoPlacementBake.ts` |
 | `DECAL_PREVIEW_*` | shader mirrors | `roto/physicsPaintDecalReliefPreview.ts` (test-pinned against `shaders.ts`) |
 | `DECAL_PREVIEW_MAX_EDGE` | 1024 | `roto/physicsPaintDecalReliefPreview.ts` |
+| `LEVEL_BASE` | 0.85 | `toothGate.ts` → `evalBase` `uLevelBase` (261222-fhh Law 2) |
+| `REPLACE_KEEP_BASE` | 0.92 | `toothGate.ts` → `evalBase` `uKeepBase` |
+| `LEVEL_RADIUS_FACTOR` / `_MIN_PX` / `_MAX_PX` | 0.45 / 4 / 20 | `toothGate.ts` `levelRadiusPx` (frozen per stroke) |
+| `LEGACY_BURIAL_THICKNESS` | 0.008 | `toothGate.ts` (`burialThickFor` fallback; the gs6 solid-film burial) |
+| `MEDIUM_BURIAL_THICKNESS` | see the table below | `toothGate.ts` → marker B lane, `uSolidBurialThick`, `sampleOldMean` tap b |
 
 ## Formulas
 
@@ -84,6 +90,100 @@ Shade fold (`shadeStampBytes`):
 Relief-shade raster (mode 5 export): R = `floor(128 + (shade − 1)·128 + 0.5)`,
 G = `clamp01(crestGlint)`, B 0, A 1.
 
+## Relief grain leveling (quick 261222-fhh)
+
+**Law 1 — the Medium burial-thickness table** (`MEDIUM_BURIAL_THICKNESS` in
+`toothGate.ts`, frozen; T_bury = clamp(0.28·peak_p1, 0.004, 0.025) measured at
+p = 1.0):
+
+| Brush id | T_bury (raw relief units) |
+| --- | --- |
+| `bristle-round` | 0.0173 |
+| `bristle-acrylic` | 0.0084 |
+| `bristle-impasto-soft` | 0.0250 |
+| `bristle-impasto-hard` | 0.0250 |
+| `bristle-chalk` | 0.0172 |
+| `bristle-fiber-soft` | 0.0040 |
+| `bristle-solid` | 0.0069 |
+| `bristle-solid-paint` | 0.0068 |
+| unknown / legacy (`LEGACY_BURIAL_THICKNESS`) | 0.008 |
+
+`burialThickFor(id)` reads the table, else 0.008. The RGBA16F surface marker
+carries T_bury in its B lane (`uMarkerBurial`: `uMarkerBurial · g.alpha` in
+`bristleMarkerFS` / `strokeLayerMarkerFS`; the marker is the history pool-0
+sixth slot `HALF_FLOAT_RGBA`, `captureWhole` 4 channels, `uploadWhole`
+gl.RGBA), decoded per texel as `solidBury = clamp(solidK.z / solidK.x, 0.004,
+0.025)`; the layer display arm unions the live burial via `uSolidLiveBurial`.
+
+**The helpers** (`TOOTH_LEVEL_GLSL` + `TOOTH_GATE_GLSL` in `shaders.ts`, TS
+twins in `toothGate.ts`):
+
+    visRelief(T, b)      = 1 − smoothstep(0, 1, clamp((T − 0.05·b) / max(0.95·b, 1e-5)))   closes at 1.0·b
+    visColorFn(T, b)     = 1 − smoothstep(0, 1, clamp((T − 0.25·b) / max(1.20·b, 1e-5)))   closes at 1.45·b
+    paintedWeight(t, b)  = smoothstep(0, 0.50·b, t)
+    evalBase(tS, tAvgS, cov, repW, lvl, keep) = mix(mix(tS, tAvgS, clamp(lvl·cov, 0, 1)), tAvgS·keep, clamp(repW, 0, 1))
+    levelRadiusPx(rStart) = clamp(rStart · 0.45, 4, 20)        frozen per stroke (s.levelRadiusPx)
+
+`sampleOldMean(uv, rPx)` is a 9-tap painted-weighted old-relief mean (offsets
+rPx / size, weights 0.24 centre / 0.11 axial ×4 / 0.08 diagonal ×4, tap weight
+`paintedWeight(ti, bi)` with `bi = clamp(marker.b / marker.r, 0.004, 0.025)`
+or `uBurialThick`, fallback to `tS`); one TS template instantiated twice —
+layer (`uReliefS`, `uOutSize`) and direct (`uReliefStart`, `uDocSize`).
+
+**Law 1 display burial.** `gPaper = visColorFn(T, solidBury)` and
+`visC = visRelief(T, solidBury)` frozen once at the centre texel (`solidSurfC`
+/ `solidPaint` share it across the 8 taps), `paperColourVis` centred paper
+tint, the granulation block through `gPaperGran` (TS template — neutral bytes
+untouched). **Deposit burial.** `SOLID_HEIGHT` (`bristleGatherSource`, surface
+permutation only) wraps ONE `if (uBurialOn > 0.5)` gate:
+`buryFromFilm = smoothstep(0.05·b, b, tPrev)` (`tPrev = (uHasReliefRead > 0.5)
+? texture(uReliefRead, uv).r : 0`), `buryFromPress = smoothstep(0.65, 0.95,
+uPressure) · interiorMask`, `bury = max(buryFromFilm, buryFromPress)`,
+`height = mix(paperH, 0.5, max(rimClean, bury))`. `uBurialOn =
+isSurfaceBristleResponse && emboss > 0 && reliefReplace > 0` (`burialOn()`),
+`uSolidBurialThick = burialThickFor(this.brush.id)`, `uHasReliefRead` 1.0.
+
+**Law 2 — the layer path.** `levelActive = reliefAmount >= 0 && burialOn()`
+skips the per-dab `bristleReliefErode`; `strokeLayerReliefFS` evaluates
+`evalBase` on both arms behind `uLevelActive` (uniforms `uBurialThick,
+uLevelBase, uKeepBase, uLevelRadiusPx, uLevelActive`; `uMarker` on unit 3)
+bound by the shared `bindStrokeLayerRelief` (merge pass 3 +
+`refreshLiveReliefEq`). `liveReliefEq` (equalized live relief, scissored
+refresh) binds on unit 7 for the surface-layer display program only — the
+16-unit sampler budget stands (no 17th sampler); merge pass 4
+`strokeLayerMarkerFS` writes the B lane through `uSolidLiveBurial`.
+
+**Law 2 — the direct path (unified MRT).** `beginLevel` snapshots `relief` →
+`reliefStart` (full doc) and clears the previous direct stroke's `strokeFilm`
+bbox (`directStrokeRect`); per dab the stamp blits `relief → reliefRead` and
+`strokeFilm → strokeFilmRead` over the dab rect BEFORE the ink pass and draws
+ONE no-blend MRT pass (`bristleReliefUnifiedFS`, `unifiedFBO`: attachment 0 =
+`relief.tex[0]`, 1 = `strokeFilm.tex[0]`) chosen by `reliefUnifiedProgram()`
+(tip offset / corner permutations):
+
+    target     = a * uCoverTarget * g.alpha
+    newCov     = prevCov * (1 − a) + target
+    newRepW    = prevRepW * (1 − a) + uReplace * target
+    dBase      = evalBase(tS, tAvgS, newCov, newRepW, uLevelBase, uKeepBase)
+               − evalBase(tS, tAvgS, prevCov, prevRepW, uLevelBase, uKeepBase)   (never reads tCur)
+    oRelief    = max(0, tCur + dBase + uAmount * a)
+    oStrokeFilm = (newCov, newRepW)
+
+Units 5 / 6 / 7 = `uStrokeFilmRead` / `uReliefStart` / `uMarker`. Unit 13
+`uReliefRead` binds (precedence): layer+burial → `liveReliefEq`, direct →
+`reliefRead`, else `reliefRead` — never the relief draw target (Chrome's
+static feedback check drops the draw when a sampler aliases the MRT target).
+Transient targets `reliefStart`, `reliefRead`, `strokeFilm`, `strokeFilmRead`,
+`liveReliefEq` (plus `unifiedFBO`, `directStrokeRect`) join `docTargets()` /
+lifetime of the document; `snapshotLayers()` stays the 7-entry undo list.
+
+Probe gate: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+tooth-burial --scenario tooth-burial` (v3 rows 1-7: replace baseline, single
+p = 1.0 stroke 8 Medium, accumulation p = 0.25, cross scene, no self-smoothing,
+telescoping & parity, identity & regression) + `node
+packages/efx-watercolor/probe/medium-engine/compare.mjs neutral-identity`
+PASS. Live UAT rows 1-13 (spec section 9) PENDING.
+
 ## The 16-texture-unit budget
 
 `displayFS` 11 · `displayLayerFS` 15 · `displaySurfaceFS` 12 ·
@@ -100,9 +200,9 @@ triggers it because `solidPick` turns true once a marker is on the sheet).
 - `packages/efx-watercolor/src/playground/decalRelief.test.ts` — constants + CPU deposit mirror.
 - `packages/efx-watercolor/src/playground/decalReliefEngine.test.ts` — engine deposit parity.
 - `packages/efx-watercolor/src/playground/decalNormal.test.ts` — normal-detail display text on 3 variants, surface+layer omits it, budget pin (11/15/12/16).
-- `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated display tooth law (`toothGate`, `toothVisibility`, pure deposits).
+- `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated display tooth law (`toothGate`, `toothVisibility`, pure deposits), the relief grain leveling pins (MEDIUM_BURIAL_THICKNESS 8 ids, LEVEL_BASE / REPLACE_KEEP_BASE, levelRadiusPx clamp, helper literals, TS twins, Law 2 layer + direct path).
 - `packages/efx-watercolor/src/playground/emboss.test.ts` — emboss unchanged neutral identities.
-- `packages/efx-watercolor/src/playground/solidMarker.test.ts` — surface emboss block permutations.
+- `packages/efx-watercolor/src/playground/solidMarker.test.ts` — surface emboss block permutations, Law 1 burial gate + RGBA16F marker + Engine binds.
 - `packages/efx-watercolor/src/bake/aquarelleBake.photoEvent.test.ts` — shade capture order (deposit → shade → composite), OFF frames with active placements, reliefShade null on posed frames.
 - `app/.../roto/physicsPaintDecalRelief.test.ts` — depth gate, normal re-orient math, height loader.
 - `app/.../roto/physicsPaintDecalReliefBake.test.ts` — URL resolvers, AO loader, depositor normal→AO order, seam.

@@ -32,3 +32,12 @@ tooth term is `toothVisibility(thickness)` — the same thickness-gated display
 law as the emboss taps — and a legacy `solidTuning` bag still carrying
 `bodyGrain` is rejected fail-closed as unknown members (re-create or use a
 fresh document).
+
+Relief grain leveling is NOT a `SolidTuning` field (quick 261222-fhh): the
+Medium burial thickness is the frozen per-response `MEDIUM_BURIAL_THICKNESS`
+table (`burialThickFor(brush.id)` — `uMarkerBurial` / `uSolidBurialThick`,
+legacy 0.008), and the equalization constants `LEVEL_BASE` 0.85 /
+`REPLACE_KEEP_BASE` 0.92 with `levelRadiusPx = clamp(rStart · 0.45, 4, 20)`
+are fixed (`toothGate.ts`). The bag keeps its 13 values; `Paper depth`
+(`uSolidPaperDepth`) stays the display paper-depth row and `13-key` is
+unchanged.

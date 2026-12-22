@@ -77,3 +77,39 @@ texels stay byte-identical (at shade 1 the override equals the shipped
 formula). The lit side stays bounded by the document light's elevation:
 `studyShade = 1 + lift · (diff − L.z)` at elevation 74–75° caps the crest at
 +3.6 % shade — the study reference used elevation 40°.
+
+**The relief grain leveling laws (quick 261222-fhh).** The marker is now an
+RGBA16F four-lane target (history pool-0 sixth slot `HALF_FLOAT_RGBA`,
+`captureWhole` 4 channels, `uploadWhole` gl.RGBA): R = union law weight, G =
+gain-weighted numerator, B = the Medium burial thickness (T_bury =
+`burialThickFor(brush.id)` — `MEDIUM_BURIAL_THICKNESS` in `toothGate.ts`:
+bristle-round 0.0173, acrylic 0.0084, impasto-soft / impasto-hard 0.0250,
+chalk 0.0172, fiber-soft 0.0040, solid 0.0069, solid-paint 0.0068; legacy
+0.008). `uMarkerBurial` writes the B lane (`bristleMarkerFS` per dab; merge
+pass 4 `strokeLayerMarkerFS`; three binds), the layer display arm unions the
+open stroke's live burial via `uSolidLiveBurial`,
+`solidBury = clamp(solidK.z / solidK.x, 0.004, 0.025)`. Law 1: the surface
+tooth reads `visRelief(T, solidBury)` / `visColorFn(T, solidBury)` (centre
+`visC` frozen across the 8 taps), the deposit burial lives in `SOLID_HEIGHT`
+under ONE `uBurialOn > 0.5` gate (`uHasReliefRead`, `uSolidBurialThick,
+uReliefRead`; `burialOn() = isSurfaceBristleResponse && emboss > 0 &&
+reliefReplace > 0`). Law 2 (equalization): `evalBase(tS, tAvgS, cov, repW,
+lvl, keep)` with `LEVEL_BASE` 0.85 / `REPLACE_KEEP_BASE` 0.92 and the frozen
+per-stroke `levelRadiusPx = clamp(rStart · 0.45, 4, 20)`. Layer path:
+`strokeLayerReliefFS` behind `uLevelActive` + `uBurialThick` / `uLevelBase` /
+`uKeepBase` / `uLevelRadiusPx` (shared `bindStrokeLayerRelief`), `liveReliefEq`
+bound on **unit 7** (the `uRelief` slot) for the surface-layer display program
+only — the 16-unit sampler budget stands (no 17th sampler). Direct path:
+`beginLevel` snapshots `relief → reliefStart`; per-dab rect copies
+`relief → reliefRead` and `strokeFilm → strokeFilmRead`; one no-blend MRT draw
+of `bristleReliefUnifiedFS` into `unifiedFBO` (attachment 0 = relief, 1 =
+strokeFilm) with `uCoverTarget`, `uStrokeFilmRead` (unit 5), `uReliefStart`
+(unit 6), `uMarker` (unit 7), telescoping `dBase = evalBase(new) −
+evalBase(prev)` that never reads `tCur`. Transient targets `reliefStart`,
+`reliefRead`, `strokeFilm`, `strokeFilmRead`, `liveReliefEq` live in
+`docTargets()` (resize / dispose / wipe free). Unit 13 `uReliefRead` binds
+layer+burial → `liveReliefEq`, direct → `reliefRead`, else `reliefRead` —
+NEVER the relief draw target (Chrome's static feedback check drops the draw).
+Probe gate: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+tooth-burial --scenario tooth-burial` (v3 rows 1-7) + `compare.mjs
+neutral-identity` PASS.
