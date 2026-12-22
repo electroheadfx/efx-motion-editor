@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-22T21:17:08.034Z"
+last_updated: "2026-12-22T21:46:55.000Z"
 last_activity: 2026-12-22
-last_activity_desc: "Quick 261222-sdc (Medium thickness pressure taper) UAT APPROVED (artist) 2026-12-22 — reliefTaper pressure taper on reliefAmount (replaces embossPress at both Engine sites), SOLID_HEIGHT gather burial ramp smoothstep(0.25, 0.60, uPressure), probe row 9 sweep, skill docs (taper + UAT round-1 display law); 4/4 live UAT rows approved. Row 9 highVis miss at p = 0.60 accepted as open calibration item, not a blocker. Previous: quick 261222-fhh UAT APPROVED (2026-12-22)"
-state_head: d7278a7b578e70b0639ecbb9b76322dfc9518d93
+last_activity_desc: "Quick 261222-tgt (Paper emboss decoupled from the brush Emboss) UAT APPROVED (artist) 2026-12-22 — uPaperEmboss paper-level uniform, solidSurfC / paperCol split, probe row 10 emboss-paper-invariance, Paper tab Paper emboss setting, skill docs; calibrated default 0.3, range 0..2, Pen 1B 0 (commit 9da460911); 4/4 live UAT rows approved. Previous: quick 261222-sdc UAT APPROVED (2026-12-22)"
+state_head: 9da460911e408581ff7db2beb5c252be82cdcdb7
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-22 - Completed quick task 261222-tgt: Paper emboss decoupled from the brush Emboss — uPaperEmboss paper-level law, probe row 10, Paper tab setting, skill docs; UAT PENDING (artist)
+Last activity: 2026-12-22 - Quick task 261222-tgt UAT APPROVED (artist) — paper emboss decoupled from the brush Emboss (uPaperEmboss, probe row 10, Paper tab setting); calibrated default 0.3, range 0..2, Pen 1B 0; 4/4 live UAT rows approved
 
 
 ## Performance Metrics
@@ -884,7 +884,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261221-vac | Paper tooth v2 — paper-free deposit, normalized film tooth gate (MEDIUM_FILM_REFERENCE, TOOTH_BURIAL_FRACTION 0.5), gated paper reads, relative solidSurf, manual-only Replace, probe v2; UAT FAILED (artist) 2026-12-21 — closed as failed, reverted 9bb48cd96 | 2026-12-21 | a14e6592c | [261221-vac-read-specs-v2-2-1-gsd-quick-prompt-06-pa](./quick/261221-vac-read-specs-v2-2-1-gsd-quick-prompt-06-pa/) |
 | 261222-fhh | Relief grain leveling — Medium burial thickness, Law 1 display+deposit gates, Law 2 layer+direct equalization; probe tooth-burial v3, pins, skill docs; round-1 fix: paper-fond display compensation + paper-seed alignment; UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | 0b774ba71 | [261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re](./quick/261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re/) |
 | 261222-sdc | Medium thickness pressure taper — reliefTaper taper on reliefAmount (replaces embossPress at both sites), gather burial ramp smoothstep(0.25, 0.60), probe row 9 sweep, skill docs; UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | 99c13fc8b | [261222-sdc-medium-thickness-pressure-taper-quick-26](./quick/261222-sdc-medium-thickness-pressure-taper-quick-26/) |
-| 261222-tgt | Paper emboss decoupled from the brush Emboss — uPaperEmboss paper-level law, probe row 10, Paper tab setting, skill docs; UAT PENDING (artist) | 2026-12-22 | d7278a7b5 | [261222-tgt-paper-emboss-decoupled-from-the-brush-em](./quick/261222-tgt-paper-emboss-decoupled-from-the-brush-em/) |
+| 261222-tgt | Paper emboss decoupled from the brush Emboss — uPaperEmboss paper-level law, probe row 10, Paper tab setting, skill docs; calibrated default 0.3, range 0..2, Pen 1B 0 (9da460911); UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | d7278a7b5 | [261222-tgt-paper-emboss-decoupled-from-the-brush-em](./quick/261222-tgt-paper-emboss-decoupled-from-the-brush-em/) |
 
 ## Roadmap Evolution
 

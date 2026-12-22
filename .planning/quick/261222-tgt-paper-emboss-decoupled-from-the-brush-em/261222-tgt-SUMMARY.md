@@ -73,11 +73,13 @@ requirements-completed: [tgt-01, tgt-02, tgt-03, tgt-04, tgt-05, tgt-06, tgt-07]
 duration: 26min
 completed: 2026-12-22
 status: complete
+uat: approved
+uat_approved: 2026-12-22
 ---
 
 # Quick 261222-tgt Plan 01: Paper emboss decoupled from the brush Emboss — Summary
 
-**Paper emboss became a paper-level `uPaperEmboss` uniform (Engine.setPaperEmboss) with a per-document Paper tab "Paper emboss" slider 0..5; the brush Emboss now scales paint relief only — proven by probe row 10 emboss-paper-invariance and bit-identical row 2 / row 7 / neutral-identity.**
+**Paper emboss became a paper-level `uPaperEmboss` uniform (Engine.setPaperEmboss) with a per-document Paper tab "Paper emboss" slider — calibrated after UAT to default 0.3, range 0..2 (Pen 1B 0); the brush Emboss scales paint relief only — proven by probe row 10 emboss-paper-invariance and bit-identical row 2 / row 7 / neutral-identity; 4 live UAT rows artist-approved 2026-12-22.**
 
 ## Performance
 
@@ -243,16 +245,27 @@ All Task 3 grep gates PASS (measured count ≥ EXPECT):
 | efx-paint-solid-bristle/references/surface-law.md | uPaperEmboss | 6 ≥ 1 |
 | efx-paint-emboss-light/SKILL.md | uPaperEmboss | 8 ≥ 1 |
 
-## Live UAT — all PENDING
+## LIVE UAT rows — artist APPROVED (2026-12-22)
+
+_Automated evidence above is green. The artist verified the rows live in the Studio on 2026-12-22 — **APPROVED**, after the calibration recorded below (default 0.3, range 0..2, Pen 1B 0)._
 
 | # | Row | Status |
 |---|-----|--------|
-| 1 | Impasto hard vs gouache at the same pressure show the same paper grain (own impasto relief still stronger) | PENDING |
-| 2 | Emboss 0 / 2 / 5 on gouache: paper grain identical, paint relief scales | PENDING |
-| 3 | Paper tab "Paper emboss" slider changes the paper grain of thick strokes, default 1 | PENDING |
-| 4 | Pen 1B unchanged | PENDING |
+| 1 | Impasto hard vs gouache at the same pressure show the same paper grain (own impasto relief still stronger) | APPROVED |
+| 2 | Emboss 0 / 1 / 2 on gouache: paper grain identical, paint relief scales | APPROVED |
+| 3 | Paper tab "Paper emboss" slider changes the paper grain of thick strokes, default 0.3 | APPROVED |
+| 4 | Pen 1B unchanged | APPROVED |
 
-None of these rows is marked done — the artist's live UAT decides them.
+## Calibration after UAT (artist request, 2026-12-22)
+
+The artist asked for the paper emboss to be 0.3 for all brushes (0 for the pen) and the maximum to be 2:
+
+- `Engine` default `paperEmboss = 0.3`; `setPaperEmboss` clamp 0..2, non-finite → 0.3; `PAPER_EMBOSS_MAX = 2`; `normalizePaperEmboss` → 0.3.
+- Settings / store / Studio / roto defaults 0.3; canonical encodings `?? 0.3` (TS + Rust `canonical_background` `unwrap_or(0.3)`, `validate_source` range 0..2); bake fingerprint `|emb:${paperEmboss ?? 0.3}`; Paper tab slider `max={2}`.
+- Pen 1B is not a surface response and never reads `uPaperEmboss` — its paper emboss is 0 by construction (neutral arm, `reliefTooth`); pinned by `paperEmboss.test.ts` (neutral programs never declare `uPaperEmboss`).
+- Canonical hash pins: Rust absent-default `project-692-1d82a02d` (explicit 1.0 keeps `project-692-cf9f63f8`), TS `project-481-c8afbbd9`.
+- Skill docs updated to default 0.3 / range 0..2 / pen note.
+- Committed in `9da460911`.
 
 ## Deviations from Plan
 
@@ -296,7 +309,7 @@ None — no external service configuration required.
 
 ## Next Phase Readiness
 
-- Paper emboss law, the per-document setting and probe row 10 are in place; the 4 live UAT rows await the artist (PENDING).
+- **Closed:** the artist approved the 4 live UAT rows on 2026-12-22 (see "LIVE UAT rows"), after the calibration (default 0.3, range 0..2, Pen 1B 0 — committed in `9da460911`).
 - No blockers; the 5 candidate baselines remain untouched with recorded reasons (pre-existing staleness / older-release drift), and neutral-identity remains the standing identity gate.
 
 ## Self-Check: PASSED
@@ -304,5 +317,5 @@ None — no external service configuration required.
 - SUMMARY.md exists at `.planning/quick/261222-tgt-paper-emboss-decoupled-from-the-brush-em/261222-tgt-SUMMARY.md` (status: complete)
 - `packages/efx-watercolor/src/playground/paperEmboss.test.ts` exists
 - `app/src/components/physic-paint/view/PhysicsPaintDetachedTabModal.tsx` exists (`paperEmboss` occurrences = 2)
-- Commits exist in history: `ee0c32956`, `73fc71af2`, `d7278a7b5`
-- Live UAT rows: 4/4 PENDING, none marked DONE (`grep -c 'PENDING'` = 6 incl. header mentions)
+- Commits exist in history: `ee0c32956`, `73fc71af2`, `d7278a7b5` (plan) + `9da460911` (post-UAT calibration)
+- Live UAT rows: 4/4 APPROVED by the artist (2026-12-22)
