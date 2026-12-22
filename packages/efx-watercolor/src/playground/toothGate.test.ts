@@ -21,7 +21,35 @@
 // ============================================================
 
 import { describe, expect, it } from 'vitest'
+import * as TG from './toothGate'
 import { TOOTH_BURIAL_THICKNESS, toothGate, toothVisibility } from './toothGate'
+import { TOOTH_GATE_GLSL } from './shaders'
+
+// 261222-fhh (relief grain leveling): the Law 1 Medium burial-thickness table
+// + the Law 2 equalization constants and the four TOOTH_GATE_GLSL helpers.
+type LevelExports = {
+  MEDIUM_BURIAL_THICKNESS?: Record<string, number>
+  LEGACY_BURIAL_THICKNESS?: number
+  burialThickFor?: (id: string) => number
+  LEVEL_BASE?: number
+  REPLACE_KEEP_BASE?: number
+  LEVEL_RADIUS_FACTOR?: number
+  LEVEL_RADIUS_MIN_PX?: number
+  LEVEL_RADIUS_MAX_PX?: number
+  evalBase?: (tS: number, tAvgS: number, cov: number, repW: number, lvl: number, keep: number) => number
+}
+const levelApi = TG as unknown as LevelExports
+
+const SPEC_BURIAL: Record<string, number> = {
+  'bristle-round': 0.0173,
+  'bristle-acrylic': 0.0084,
+  'bristle-impasto-soft': 0.025,
+  'bristle-impasto-hard': 0.025,
+  'bristle-chalk': 0.0172,
+  'bristle-fiber-soft': 0.004,
+  'bristle-solid': 0.0069,
+  'bristle-solid-paint': 0.0068,
+}
 
 describe('toothGate (PROJ-15 / D-06)', () => {
   it('maps above 0 to full tooth, above 1 to none and the midpoints to the smoothstep complement', () => {
@@ -104,5 +132,85 @@ describe('toothVisibility (261220-gs6 — thickness-gated tooth)', () => {
     expect(median).toBeLessThan(0.11)
     expect(toothVisibility(0.007744)).toBeLessThan(0.01)
     expect(toothVisibility(0.008881)).toBe(0)
+  })
+})
+
+describe('Medium burial thickness table (261222-fhh Law 1)', () => {
+  it('pins MEDIUM_BURIAL_THICKNESS to exactly the 8 Medium ids with the spec values', () => {
+    expect(levelApi.MEDIUM_BURIAL_THICKNESS).toBeDefined()
+    expect(levelApi.MEDIUM_BURIAL_THICKNESS).toEqual(SPEC_BURIAL)
+    expect(Object.keys(levelApi.MEDIUM_BURIAL_THICKNESS ?? {})).toHaveLength(8)
+  })
+
+  it('pins each frozen T_bury value within the 0.004..0.025 clamp', () => {
+    const table = levelApi.MEDIUM_BURIAL_THICKNESS ?? {}
+    expect(table['bristle-round']).toBe(0.0173)
+    expect(table['bristle-acrylic']).toBe(0.0084)
+    expect(table['bristle-impasto-soft']).toBe(0.025)
+    expect(table['bristle-impasto-hard']).toBe(0.025)
+    expect(table['bristle-chalk']).toBe(0.0172)
+    expect(table['bristle-fiber-soft']).toBe(0.004)
+    expect(table['bristle-solid']).toBe(0.0069)
+    expect(table['bristle-solid-paint']).toBe(0.0068)
+  })
+
+  it('resolves table entries and falls back to the 0.008 legacy constant', () => {
+    expect(levelApi.LEGACY_BURIAL_THICKNESS).toBe(0.008)
+    expect(levelApi.burialThickFor?.('bristle-acrylic')).toBe(0.0084)
+    expect(levelApi.burialThickFor?.('pen-1b')).toBe(LEGACY_BURIAL_THICKNESS)
+    expect(levelApi.burialThickFor?.('not-a-medium')).toBe(0.008)
+  })
+})
+
+describe('equalization constants (261222-fhh Law 2)', () => {
+  it('pins LEVEL_BASE 0.85 and REPLACE_KEEP_BASE 0.92', () => {
+    expect(levelApi.LEVEL_BASE).toBe(0.85)
+    expect(levelApi.REPLACE_KEEP_BASE).toBe(0.92)
+  })
+
+  it('pins the frozen per-stroke radius clamp constants', () => {
+    expect(levelApi.LEVEL_RADIUS_FACTOR).toBe(0.45)
+    expect(levelApi.LEVEL_RADIUS_MIN_PX).toBe(4)
+    expect(levelApi.LEVEL_RADIUS_MAX_PX).toBe(20)
+  })
+})
+
+describe('TOOTH_GATE_GLSL helpers (261222-fhh)', () => {
+  it('declares visRelief, visColorFn, paintedWeight and the 6-arg evalBase', () => {
+    expect(TOOTH_GATE_GLSL).toContain('float visRelief(float T, float b)')
+    expect(TOOTH_GATE_GLSL).toContain('float visColorFn(float T, float b)')
+    expect(TOOTH_GATE_GLSL).toContain('float paintedWeight(float t, float b)')
+    expect(TOOTH_GATE_GLSL).toContain(
+      'float evalBase(float tS, float tAvgS, float cov, float repW, float lvl, float keep)',
+    )
+  })
+
+  it('pins the helper algebra: visRelief band, visColorFn closing at 1.45*b, paintedWeight and evalBase mix', () => {
+    expect(TOOTH_GATE_GLSL).toContain('max(0.95*b, 1e-5)')
+    expect(TOOTH_GATE_GLSL).toContain('max(1.20 * b, 1e-5)')
+    expect(TOOTH_GATE_GLSL).toContain('smoothstep(0.0, 0.50*b, t)')
+    expect(TOOTH_GATE_GLSL).toContain('mix(tS, tAvgS, clamp(lvl * cov, 0.0, 1.0))')
+    expect(TOOTH_GATE_GLSL).toContain('mix(tEq, tAvgS * keep, clamp(repW, 0.0, 1.0))')
+  })
+})
+
+describe('evalBase TS twin (261222-fhh)', () => {
+  it('is the identity at zero coverage and zero replace weight', () => {
+    const tS = 0.012
+    const tAvgS = 0.006
+    expect(levelApi.evalBase?.(tS, tAvgS, 0, 0, 0.85, 0.92)).toBe(tS)
+  })
+
+  it('reaches tAvgS at coverage 1 / level 1 and blends by level otherwise', () => {
+    const tS = 0.012
+    const tAvgS = 0.006
+    expect(levelApi.evalBase?.(tS, tAvgS, 1, 0, 1, 0.92)).toBe(tAvgS)
+    expect(levelApi.evalBase?.(tS, tAvgS, 1, 0, 0.85, 0.92)).toBeCloseTo(tS * 0.15 + tAvgS * 0.85, 12)
+  })
+
+  it('keeps tAvgS * keep at full replace weight', () => {
+    const tS = 0.012
+    const tAvgS = 0.006
+    expect(levelApi.evalBase?.(tS, tAvgS, 1, 1, 0.85, 0.92)).toBeCloseTo(tAvgS * 0.92, 12)
   })
 })
