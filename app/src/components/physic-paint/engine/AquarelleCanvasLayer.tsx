@@ -386,6 +386,7 @@ function applyLiveConfig(
   engine: WatercolorEngine,
   getLight?: () => LightSettings | undefined,
   getPaperSeed?: () => number | undefined,
+  getPaperFondAligned?: () => boolean,
 ): void {
   const generation = maskGeneration();
   if (generation !== appliedMaskGeneration) {
@@ -473,6 +474,11 @@ function applyLiveConfig(
   // unchanged seed costs one comparison per frame.
   const paperSeed = getPaperSeed?.();
   if (paperSeed !== undefined) engine.setPaperSeed(paperSeed);
+  // 261222-fhh UAT: the paper-fond alignment verdict — when the DOM fond under
+  // the live sheet is this engine's own seeded sheet at t=1, the surface
+  // display pre-compensates its transmittance so the screen multiply reaches
+  // the Law 1 gPaper-gated image. Compare-then-write (redraw only on change).
+  engine.setPaperFondAligned(getPaperFondAligned?.() ?? false);
 }
 
 export function AquarelleCanvasLayer(props: {
@@ -508,6 +514,13 @@ export function AquarelleCanvasLayer(props: {
    * force.
    */
   getPaperSeed?: () => number | undefined;
+  /**
+   * 261222-fhh UAT: true iff the DOM fond under the live sheet IS this
+   * engine's own seeded paperSheet at texture coefficient 1 (same procedural
+   * paper, aspect-equal project/working canvas, grainScale 1, defined seed).
+   * A getter on the `getPaperSeed` terms — read live by applyLiveConfig.
+   */
+  getPaperFondAligned?: () => boolean;
   disabled?: boolean;
   onStrokeEnd?: (stroke: AquarelleStroke) => void;
   /**
@@ -671,6 +684,7 @@ export function AquarelleCanvasLayer(props: {
   const getPaperGrainStrengthRef = useRef(props.getPaperGrainStrength);
   const getLightRef = useRef(props.getLight);
   const getPaperSeedRef = useRef(props.getPaperSeed);
+  const getPaperFondAlignedRef = useRef(props.getPaperFondAligned);
   const onStrokeEndRef = useRef(props.onStrokeEnd);
   const onStrokeWillStartRef = useRef(props.onStrokeWillStart);
   const getLiftBlockedRef = useRef(props.getLiftBlocked);
@@ -700,6 +714,7 @@ export function AquarelleCanvasLayer(props: {
   getPaperGrainStrengthRef.current = props.getPaperGrainStrength;
   getLightRef.current = props.getLight;
   getPaperSeedRef.current = props.getPaperSeed;
+  getPaperFondAlignedRef.current = props.getPaperFondAligned;
   onStrokeEndRef.current = props.onStrokeEnd;
   onStrokeWillStartRef.current = props.onStrokeWillStart;
   getLiftBlockedRef.current = props.getLiftBlocked;
@@ -964,7 +979,7 @@ export function AquarelleCanvasLayer(props: {
     // display on transparent (the document fond is the compositor's — v1.0).
     engine.setCompositorLayer(true);
 
-    applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current);
+    applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current);
     engine.setPigment(pigmentFromHex(colorRef.current));
     // quick 261217-lze: Auto-color pushes the sampled hex synchronously at the
     // press (before the engine's pointerdown completes) so the first dab reads
@@ -1310,7 +1325,7 @@ export function AquarelleCanvasLayer(props: {
         // pending clone (allocated in onStrokeWillStart above) binds on the
         // engine BEFORE its own pointerdown — the per-rAF bind would
         // otherwise win only after the first dab.
-        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current);
+        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current);
       }
     };
     window.addEventListener('pointerdown', reopenSettleOnPaint, true);
@@ -1476,7 +1491,7 @@ export function AquarelleCanvasLayer(props: {
       if (wasAwake && !awake) stampPendingSettle(aquarelleVisibleSettleTicks(aquarelleParams.value.dry));
       wasAwake = awake;
       if (!disabledRef.current) {
-        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current);
+        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current);
         engine.setPigment(pigmentFromHex(colorRef.current));
         applyPaper();
       }

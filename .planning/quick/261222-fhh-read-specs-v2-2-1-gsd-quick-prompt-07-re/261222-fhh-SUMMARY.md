@@ -404,8 +404,67 @@ _Automated evidence above is green (build/check/tsc/vitest, neutral-identity PAS
 | 12 | Render Replace row set to 0 | historical additive path (byte-identical) | Studio Render tab (Replace row) + Studio paint | PENDING |
 | 13 | Leave/reopen + forced re-render | live = committed = export | Studio paint (re-render / reopen) | PENDING |
 
+## UAT round 1 — artist feedback after HEAD e226dc5ea (quick 261222-fhh-uat)
+
+Source: `261222-fhh-UAT-FEEDBACK.md` (four defects, screenshots `1.jpeg`–`5.png` in the image cache). The artist's live UAT found a **render-path** defect that the probe could not see: the Studio screen composites the DOM fond (paper sheet) × the engine's pigment-mode tracks with CSS `mix-blend-mode: multiply`, while the live display (mode 4) and capture (mode 2) both return BEFORE the Law 1 paper section and never knew the fond underneath. Law 1 was correct inside the engine; the Screen multiply then re-multiplied the paper tooth into every thick stroke.
+
+### Root cause (defects 1 / 3 / 4 — one mechanism)
+
+- Screen = `fond × display(transmittance)` (CSS multiply over the DOM fond). The display modes (4 pigment, 2 transparent capture) apply Law 1 burial internally, but the engine's sheet is NOT multiplied by its own paper — the DOM fond does that afterwards with an **unseeded, full-intensity** paper sheet. So a stroke that had buried its grain to zero still showed `fond` grain through the multiply; a first stroke showed `fond × sheet` = the tooth twice (stronger than bare paper); and adding a white stroke on top changed the blend so the previous stroke's relief surfaced (defect 3 was the same multiply hiding the last brush's own relief in the dark strokes — defect 2 — and revealing it when a bright neutral layer sat on top).
+- Secondary: the DOM fond was seeded differently from the live engine (engine pinned the document `paperSeed`; DOM fond, onion playback and flatten used seed 1), so even thin strokes sat on a different tooth field than the one the engine buried against.
+
+### Fix (package + app, no law/constant/threshold change)
+
+1. **Paper-fond compensation (package)** — `shaders.ts`: `uniform float uPaperFond` (surface-only), `fondComp` in the surface display program (modes 4 and 2 only, when `uPaperFond > 0.5`): `lit = min(targetSrgb / max(fondSrgb, 1e-4), 1)` so `screen = fond × lit' = target` (exact away from the ceiling). `neutralGate` (`&& uPaperFond < 0.5`) skips the neutral branch so the compensated surface path is used when aligned; paper section still returns earlier for aligned modes. `Engine.ts`: `paperFondAligned` flag, `setPaperFondAligned(on)` compare-then-write + redraw, `getPaperFondAligned()`, `uPaperFond` uniform bind in `drawDisplay`. `engineAdapter.ts`: `paperFondAligned?: boolean` option → `engine.setPaperFondAligned(true)` once before the first stroke, never on an injected engine.
+2. **Seed alignment (app)** — the DOM fond (`enginePaperSheet`, cache key `|seed<n>`), project paper raster (`projectPaperRaster` cache key), onion playback (`rotoPlaybackBackground` `paperSeed` → `subscribePaperCanvas` 6th arg), `PhysicsPaintStudioView` (`fondPaperSeed` prop on the fond layer + onion overlay), and `physicPaintStore` (fond signature + flatten + memo rotation pass `efxDocument.paperSeed ?? derivePaperSeed(layerId)`) now paint on the same seeded sheet the live engine uses.
+3. **Alignment predicate + live/bake wiring (app)** — `PhysicsPaintStudio.tsx` `getAquarellePaperFondAligned()` (line 11657, stable `useCallback(..., [])`): active layer id; a project fond instruction with a procedural `STUDIO_PAPER_TO_PRESET` paper equal to `settingsRef.current.background`, `normalizeGrainScale(instruction.grainScale ?? 1) === 1`, a finite seed, and aspect equality. Threaded through `canvasMountPropsMemo` (line 11919/11944 → `PhysicsPaintCanvasMount` → `AquarelleCanvasLayer` `getPaperFondAlignedRef` → `applyLiveConfig`, 3 call sites: mount, per-rAF, capture pointerdown). All three bake sites (Apply bake 2351, lift-erase recovery 8686, recovery re-bake 9034) pass `paperFondAligned: getAquarellePaperFondAligned()` → `physicsPaintRotoPlayScriptController.ts` `bakeAquarelleEventsToFrame` / `applyAquarelleEventsToKey` / `createDefaultAquarelleAdapter` (4304/4457/4515) → `engineAdapter`. Bakes need the same compensation because committed sheets are displayed over the same seeded fond (flatten = `fond × T_comp = target`) and lift-erase recovery compares display bytes to script bake bytes.
+4. **Probe row 8 (fhh-uat)** — `probe.ts`: fifth IIFE scene (`engine.setPaperFondAligned(true)` at ~13627, `false` at ~13824) measuring `corrScreenPaperLuma` across firstStroke / firstArms / thick / thickArms / superposition(with white): screen pixels pre-compensated against the aligned fond.
+
+### Probe before → after (row 8 `corrScreenPaperLuma`, baseline `e226dc5ea` → this build)
+
+- Rows 1–7: **byte-identical** (deep diff "identical") — Law 1/2 and neutral-identity untouched.
+- **Defect 4 (first stroke)** — acrylic p1 `0.387 → −0.007`, p0.7 `0.504 → 0.018`, p0.4 `0.513 → 0.266`; round p1 `0.438 → 0.021`, p0.7 `0.397 → −0.031`, p0.4 `0.426 → 0.167`; impasto-soft p1 `0.913 → 0.007`, p0.7 `0.920 → −0.021`, p0.4 `0.896 → 0.105`. (p0.4 residual = Law 1 gate intentionally keeping grain on thin film; now the screen matches the paper-section image.) Arms (acrylic p1): light0 `0.399 → −0.009`, granulation0 `0.382 → −0.009`, paperDepth0 `0.397 → −0.008`.
+- **Defect 1 (thick paint)** — thick impasto-hard `0.902 → 0.016`, acrylic `0.365 → −0.008`; thickArms impasto-hard light0 `0.930 → 0.023`, paperDepth0 `0.902 → 0.016`, light0+paperDepth0 `0.930 → 0.023`.
+- **Defects 2 / 3 (superposition + white on top)** — acrylic: first `0.380 → 0.001`, superposed `0.610 → 0.002`, white.after `0.875 → −0.018`; impasto-hard: first `0.903 → 0.033`, superposed `0.880 → 0.050`, white.after `0.944 → 0.039`. Own relief field intact and unchanged (`ownReliefHp`: acrylic 0.001305 / ratio 0.7676, impasto-hard 0.001261 / ratio 0.9079); `corrAfterOwn`: acrylic `−0.213 → −0.225`, impasto-hard `0.0016 → 0.041`; white's own relief unchanged.
+- Neutral identity: `compare.mjs neutral-identity` **PASS** — all 12 fields equal (d2bd637a / 291d4a11 / 6ba88334 / 13b8af1d).
+
+### Residuals / still open
+
+- Multiply-ceiling clamp: `lit` clamps at 1, so a stroke can never brighten above the fond; with a texture at coefficient 1 this is the physical limit of the multiply screen (no colour channel can exceed the bare paper).
+- Underlay mode-4 `tNew * pow(tBase, 1-cov)` remains first-order at partial coverage (unchanged from round 0; full cover = target, zero cover = base).
+- Paper-change handlers do not re-capture already-committed frames.
+- Reveal bake (`renderRotoRevealFramesAquarelle`, wash used only as alpha mask) and `bakeAquarelleScript` Play preview are unchanged (existing gaps: Play preview already lacked seed/light/solidTuning).
+- Thin-film strokes (p0.4) keep visible grain by Law 1 design — the screen now matches the engine's paper-section image, the residual is intentional.
+- Rows 2/3/4/6 calibration FAILs and the row 7 contract question from round 0 remain open (unchanged).
+- The 13 live UAT rows above stay **PENDING** until the artist's next live pass.
+
+### Round-1 verification gates
+
+| gate | result |
+| --- | --- |
+| `pnpm --dir packages/efx-watercolor run build` | exit 0 |
+| `pnpm --dir packages/efx-watercolor run check` | exit 0 |
+| `pnpm --dir packages/efx-watercolor exec vitest run` | exit 0 — 67 files, 1695 passed, 8 skipped, 0 failed |
+| `pnpm --dir app exec tsc --noEmit` | exit 0 |
+| `pnpm --dir app exec vitest run` | 524 passed / 2 failed files / 2 skipped — the 2 failures are the pre-existing baseline (`PhysicsPaintReferenceGhost.test.ts` ×8, `projectIoFailureDialog.test.ts` ×1); NO new failure |
+| `node packages/efx-watercolor/probe/medium-engine/compare.mjs neutral-identity` | **PASS** (all 12 fields equal) |
+| `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial --scenario tooth-burial` | rows 1–7 identical; row 8 recorded (numbers above) |
+
+### Round-1 pins / tests touched (literals intentionally changed only)
+
+- `packages/efx-watercolor/src/playground/solidMarker.test.ts` — `fondComp` / `neutralGate` in surface-gated list, `: '';` count 8→10, `uPaperFond` in CALIBRATION_UNIFORMS and never in neutral programs, new pin test.
+- `packages/efx-watercolor/src/playground/lightResponse.test.ts` — mode-4 guard pin `&& uPaperFond < 0.5` for `displaySurface*` variants (neutral unchanged).
+- `packages/efx-watercolor/src/adapter/engineAdapter.test.ts` — 3 new tests (applies once before first stroke, never with `false`, never on injected engine).
+- `app/src/components/physic-paint/PhysicsPaintStudio.test.ts` — 2 memo-dep pins gain `getAquarellePaperFondAligned,`.
+- `app/src/components/physic-paint/engine/aquarelleLightRenderPaths.test.ts` — `applyLiveConfig` 4-arg pin count 3.
+- `app/src/components/physic-paint/view/aquarelleTipCloneWiring.test.ts` — capture bind literal is the 4-arg form.
+- `app/src/components/physic-paint/view/rotoPlaybackBackground.test.ts` — 6-arg `subscribePaperCanvas` pin + new seed-threading test.
+- `app/src/components/physic-paint/roto/physicsPaintRotoPlayScriptApplyBake.test.ts` — new `paperFondAligned` pass-through describe (3 tests).
+- `app/src/lib/enginePaperSheet.test.ts`, `app/src/lib/projectPaperRaster.test.ts` — seed-keyed cache tests.
+
 ## Decisions Made
 
+- **Round 1 (261222-fhh UAT)**: the Studio screen multiply is compensated inside the package surface display program (`uPaperFond`) rather than changing the app compositor; the predicate is conservative (procedural studio paper, grain scale 1, finite seed, aspect match) and falls back to the un-compensated path otherwise. No Law 1/2 constant was touched; row 8 is probe-only.
 - `MEDIUM_BURIAL_THICKNESS` frozen at the spec/errata values; `LEGACY_BURIAL_THICKNESS` 0.008 kept for unknown/non-surface ids.
 - `uBurialOn` is the single gate for deposit burial + display gates; gate off stays byte-identical.
 - Law 2 constants shipped as specified (LEVEL_BASE 0.85, REPLACE_KEEP_BASE 0.92, levelRadiusPx clamp 0.45 / 4–20 px); nothing tuned from probe numbers.

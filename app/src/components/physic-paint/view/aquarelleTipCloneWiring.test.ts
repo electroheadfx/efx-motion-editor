@@ -47,7 +47,7 @@ describe('aquarelleTipCloneWiring — per-stroke clone seams (quick 261212-p1x)'
     );
     const seed = block.indexOf('engine.setRandom(strokeRandomForMutationId(mutationId))');
     const bind = block.indexOf(
-      'applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current)',
+      'applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current)',
     );
     expect(seed, 'the per-stroke seed stays first').toBeGreaterThan(-1);
     expect(bind, 'applyLiveConfig runs inside the capture block').toBeGreaterThan(-1);

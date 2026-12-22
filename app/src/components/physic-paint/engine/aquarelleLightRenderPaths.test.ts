@@ -65,10 +65,11 @@ describe('aquarelle light render paths (64-07, MED-17)', () => {
     // The mount call, the per-frame call AND (quick 261212-p1x) the capture
     // pointerdown call all pass the LIVE getter — and the 64-21
     // recorded-paper-seed getter beside it, so the sheet paints on the grain
-    // the document records. The capture call binds a pending per-tip clone
-    // before the engine's own pointerdown.
+    // the document records. 261222-fhh UAT: the fond-alignment getter rides
+    // the same call (the screen's DOM multiply pre-compensation). The capture
+    // call binds a pending per-tip clone before the engine's own pointerdown.
     expect(
-      count(layer, /applyLiveConfig\(engine, getLightRef\.current, getPaperSeedRef\.current\)/g),
+      count(layer, /applyLiveConfig\(engine, getLightRef\.current, getPaperSeedRef\.current, getPaperFondAlignedRef\.current\)/g),
     ).toBe(3);
     // The apply itself: read the getter, only a present light writes. The
     // engine's compare-then-write setLight owns the bands and the no-op, so a

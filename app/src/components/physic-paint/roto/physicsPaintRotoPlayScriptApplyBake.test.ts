@@ -498,3 +498,44 @@ describe('quick 261213-tpo — SolidTuning and tipOffset pass-through', () => {
     expect((harness.bakedEvents[0]![0] as { engine: { tipOffset?: number } }).engine.tipOffset).toBe(4);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 261222-fhh UAT: the fond-alignment predicate rides the same pass-through
+// seam as light / paperSeed / solidTuning — the bake must export the
+// compensated transmittance the live sheet displays over the aligned fond.
+// ---------------------------------------------------------------------------
+describe('261222-fhh UAT — paperFondAligned pass-through', () => {
+  it('bakeAquarelleEventsToFrame hands the alignment to the adapter options', async () => {
+    const baked = await bakeAquarelleEventsToFrame({
+      events: [],
+      size,
+      paper,
+      paperFondAligned: true,
+    });
+
+    expect(baked).not.toBeNull();
+    expect(harness.adapterOptions[0]!.paperFondAligned).toBe(true);
+  });
+
+  it('an absent alignment resolves to false at the adapter options', async () => {
+    await bakeAquarelleEventsToFrame({ events: [], size, paper });
+
+    expect(harness.adapterOptions[0]!.paperFondAligned).toBe(false);
+  });
+
+  it('applyAquarelleEventsToKey forwards the alignment through to the adapter options', async () => {
+    const publish = vi.fn(async () => true);
+
+    const ok = await applyAquarelleEventsToKey({
+      events: [],
+      target: { keyId: 'key-7', appFrame: 12 },
+      size,
+      paper,
+      paperFondAligned: true,
+      publish,
+    });
+
+    expect(ok).toBe(true);
+    expect(harness.adapterOptions[0]!.paperFondAligned).toBe(true);
+  });
+});

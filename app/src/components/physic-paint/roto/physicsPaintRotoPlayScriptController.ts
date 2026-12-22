@@ -4293,6 +4293,15 @@ export async function bakeAquarelleEventsToFrame(input: {
    * second copy (the light/paperSeed law).
    */
   solidTuning?: SolidTuning;
+  /**
+   * 261222-fhh UAT: whether the displayed sheet under the DOM fond is the
+   * engine's own seeded paperSheet at texture coefficient 1 (the Studio's
+   * alignment predicate), read by the caller AT RENDER TIME and handed to the
+   * adapter before the first stroke. A plain pass-through — the bake must
+   * export the same compensated transmittance the live sheet displays and
+   * captures.
+   */
+  paperFondAligned?: boolean;
   /** 261022 Apply parity: per-fully-fed-stroke progress (Dry excluded). */
   onStrokeFed?: (completed: number, total: number) => void;
   /**
@@ -4328,6 +4337,7 @@ export async function bakeAquarelleEventsToFrame(input: {
     input.paperSeed,
     input.settle === 'wet',
     input.solidTuning,
+    input.paperFondAligned,
   );
   // Creation span: the dynamic import + engine construction. The teardown
   // span is added in the finally — the field is the adapter's lifecycle cost,
@@ -4443,6 +4453,8 @@ export async function applyAquarelleEventsToKey(input: {
   paperSeed?: number;
   /** quick 261213-tpo (L6): the document tuning, forwarded unchanged to the bake. */
   solidTuning?: SolidTuning;
+  /** 261222-fhh UAT: the fond-alignment predicate, forwarded unchanged to the bake. */
+  paperFondAligned?: boolean;
   /** 261022 Apply parity: per-fully-fed-stroke progress (Dry excluded). */
   onStrokeFed?: (completed: number, total: number) => void;
   /** 261029-bks: forwarded unchanged to `bakeAquarelleEventsToFrame`. */
@@ -4473,6 +4485,7 @@ export async function applyAquarelleEventsToKey(input: {
     light: input.light,
     paperSeed: input.paperSeed,
     solidTuning: input.solidTuning,
+    paperFondAligned: input.paperFondAligned,
     onStrokeFed: input.onStrokeFed,
     onDiagnostics: input.onDiagnostics,
     onSheet: input.onSheet,
@@ -4499,6 +4512,7 @@ async function createDefaultAquarelleAdapter(
   paperSeed?: number,
   holdWet?: boolean,
   solidTuning?: SolidTuning,
+  paperFondAligned?: boolean,
 ): Promise<EngineAdapter<AquarelleStrokePayload> & { isAwake?: () => boolean }> {
   const { createAquarelleEngineAdapter } = await import('@efxlab/efx-watercolor');
   return createAquarelleEngineAdapter({
@@ -4515,6 +4529,8 @@ async function createDefaultAquarelleAdapter(
     holdWet: holdWet === true,
     // quick 261213-tpo (L6): the document tuning — same seam, same pass-through.
     solidTuning,
+    // 261222-fhh UAT: the fond-alignment compensation — same seam.
+    paperFondAligned: paperFondAligned === true,
   });
 }
 

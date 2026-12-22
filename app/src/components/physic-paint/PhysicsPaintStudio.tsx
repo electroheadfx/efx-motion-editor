@@ -142,7 +142,10 @@ import { getRotoPort } from './roto/paintMutationRotoPort';
 import type { AquarelleEnginePort } from './engine/aquarelleEnginePort';
 // LIVE-SEED (2026-11-21): the live sheet HOLDS the committed script (seeded by
 // replay), so the ordinary capture must stop re-merging the cached base.
-import { aquarelleSheetSeeded } from './engine/AquarelleCanvasLayer';
+import { aquarelleSheetSeeded, STUDIO_PAPER_TO_PRESET } from './engine/AquarelleCanvasLayer';
+// 261222-fhh UAT: the paper-fond alignment verdict reads the procedural arm's
+// predicate and the shared grain-scale normalizer.
+import { isProceduralPaperTexture, normalizeGrainScale } from '../../lib/projectPaperRaster';
 import { withAquarelleReplayGrid } from './roto/aquarelleReplayGrid';
 import { disarmPushTool, isPushCommitInFlight } from './view/physicsPaintPushArmedTool';
 import { disarmSolo } from './view/physicsPaintSoloArm';
@@ -2342,6 +2345,10 @@ export function PhysicsPaintStudio() {
         // 64-21 (MED-02): same rule for the sheet seed — the recorded field or
         // the layer-id derivation, so the Apply bake replays on its own grain.
         paperSeed: documentPaperSeed(),
+        // 261222-fhh UAT: when the live sheet is displayed over the aligned DOM
+        // fond, the bake exports the same compensated transmittance the live
+        // sheet displays and captures — committed keys keep the Law 1 gate.
+        paperFondAligned: getAquarellePaperFondAligned(),
         // quick 261213-tpo (L6): the bake renders with the document's Solid
         // Bristle tuning (applied once on the bake engine before its first
         // stroke), so Apply reproduces the live surface exactly.
@@ -8674,6 +8681,9 @@ export function PhysicsPaintStudio() {
         paper: aquarelleLiftPaperRef.current,
         light: documentLight(),
         paperSeed: documentPaperSeed(),
+        // 261222-fhh UAT: the recovery bake compares against the compensated
+        // live/cached sheet, so it must export under the same alignment.
+        paperFondAligned: getAquarellePaperFondAligned(),
         // quick 261213-tpo (L6): the recovery bake reproduces the live surface
         // under the document's tuning, beside the light and the sheet seed.
         solidTuning: documentSolidTuning(),
@@ -9019,6 +9029,9 @@ export function PhysicsPaintStudio() {
               paper: aquarelleLiftPaperRef.current,
               light: documentLight(),
               paperSeed: documentPaperSeed(),
+              // 261222-fhh UAT: same alignment as the displayed sheet being
+              // compared (see the pre-edit recovery bake above).
+              paperFondAligned: getAquarellePaperFondAligned(),
               solidTuning: documentSolidTuning(),
               onDiagnostics: (diagnostics) => {
                 recoveryDiagnostics = diagnostics;
@@ -11634,6 +11647,30 @@ export function PhysicsPaintStudio() {
     () => settingsRef.current.grainStrength,
     [],
   );
+  // 261222-fhh UAT: the paper-fond alignment verdict — true iff the DOM fond
+  // under the live sheet is THIS engine's own seeded paperSheet at texture
+  // coefficient 1: a procedural paper shared with the engine paper setting,
+  // known preset, normalized grainScale 1, defined document seed, and an
+  // aspect-equal project vs working canvas (same continuous paper field). The
+  // DOM fond draws at t=1 regardless of grainStrength, so strength is not a
+  // condition. Identity-stable getter (read live by applyLiveConfig).
+  const getAquarellePaperFondAligned = useCallback(() => {
+    const lc = launchContextRef.current;
+    const layerId = lc?.layerId;
+    if (!layerId) return false;
+    const instruction = physicPaintStore.getDocumentFondInstruction(layerId);
+    const paperTexture = instruction?.paperTexture;
+    if (!paperTexture || !isProceduralPaperTexture(paperTexture)) return false;
+    if (!(paperTexture in STUDIO_PAPER_TO_PRESET)) return false;
+    if (paperTexture !== settingsRef.current.background) return false;
+    if (normalizeGrainScale(instruction.grainScale ?? 1) !== 1) return false;
+    const seed = getEfxPaintDocument(layerId)?.paperSeed ?? derivePaperSeed(layerId);
+    if (typeof seed !== 'number' || !Number.isFinite(seed)) return false;
+    const projectWidth = lc?.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH;
+    const projectHeight = lc?.height ?? DEFAULT_PHYSICS_PAINT_CANVAS_HEIGHT;
+    const working = getPhysicsPaintWorkingSize(projectWidth, projectHeight);
+    return projectWidth * working.height === projectHeight * working.width;
+  }, []);
   // 261028-k03 D3/D2: every Lift refusal is decided by the SAME preflight the
   // stroke end uses, at POINTERDOWN. Identity-stable so the mount memo never
   // invalidates; the preflight uses peeks/refs only.
@@ -11879,7 +11916,7 @@ export function PhysicsPaintStudio() {
   // completion/performance/input telemetry, beforeEngineDestroy, stroke
   // metadata, the brush script overlay) are gone; `onEnginePortReady` is the
   // Wave 3 D8 narrow port the frame-editing controller consumes.
-  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
+  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarellePaperFondAligned, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
     // 48-06 (N2/N3): the active track's opacity/blend (D-01) ride the engine
     // shell as CSS group opacity/mix-blend — the D-05 exclusion keeps the
     // active track out of the monitor's composite, so without this the Studio
@@ -11903,6 +11940,8 @@ export function PhysicsPaintStudio() {
       getAquarelleSeedEvents,
       getAquarellePaperId,
       getAquarellePaperGrainStrength,
+      // 261222-fhh UAT: the DOM-fond alignment getter (CSS multiply pre-comp).
+      getAquarellePaperFondAligned,
       // 64-07 (MED-17): a getter, not a value — the live sheet reads the
       // document light every frame and the canvas-mount memo stays stable.
       getAquarelleLight: documentLight,
@@ -12039,6 +12078,9 @@ export function PhysicsPaintStudio() {
       ? physicPaintStore.getDocumentFondInstruction(programMonitorLayerId)
       : null;
     const fondBackground = fondInstruction ? fondInstructionToFondMetadata(fondInstruction) : null;
+    // 261222-fhh UAT: the document paper seed for the fond sheet — pins the DOM
+    // fond to the live engine's grain (field-identical paper under the multiply).
+    const fondPaperSeed = documentPaperSeed() ?? null;
     // 49-03 (D-12): the transparency checkerboard shows ONLY when the effective
     // fond is fully transparent for the current frame — transparent fallback
     // (no fond instruction) AND the engine-side active background mode is
@@ -12086,6 +12128,7 @@ export function PhysicsPaintStudio() {
       mount: canvasMount,
       engineSurfaceHidden,
       fondBackground,
+      fondPaperSeed,
       showTransparencyCheckerboard,
       programMonitor: programMonitorLayerId ? {
         layerId: programMonitorLayerId,
