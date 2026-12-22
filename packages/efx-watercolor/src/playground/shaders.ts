@@ -1273,7 +1273,7 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);
     float edgeMask      = 1.0 - smoothstep(0.40, 0.78, lateral);
     float interiorMask  = smoothstep(0.35, 0.75, body) * edgeMask;
-    float buryFromPress = smoothstep(0.65, 0.95, uPressure) * interiorMask;
+    float buryFromPress = smoothstep(0.25, 0.60, uPressure) * interiorMask;
     bury = max(buryFromFilm, buryFromPress);
   }
   float height = mix(paperH, 0.5, max(rimClean, bury));`;
@@ -3488,7 +3488,7 @@ void main(){
  *              EMBOSS_GAIN = 2.3, EMBOSS_SHADE_MAX = 1.5
  *              (post-UAT 2026-11-17: 3.0 read too strong once the colours
  *              stopped being veiled; the pen pressure now drives the
- *              thickness deposit instead — see EMBOSS_PRESS_FLOOR)
+ *              thickness deposit instead — see reliefTaper in toothGate.ts)
  *   spec       uLightIntensity * uReliefBump * smoothstep(DEPTH_LO, DEPTH_HI, c)
  *              * EMBOSS_SPEC_GAIN
  *              * max(pow(dot(n, H), g) - pow(H.z, g), 0)   (261128-fm3)

@@ -165,3 +165,38 @@ export function visColorFn(T: number, b: number): number {
 export function paintedWeight(t: number, b: number): number {
   return glslSmoothstep(0, 0.5 * b, t)
 }
+
+// ============================================================
+//  261222-sdc — the thickness pressure taper: the ONE pressure authority
+//  for the relief deposit. A light pen lays no thickness: 0 below
+//  RELIEF_TAPER_P_LO 0.25, 0.28 exactly at RELIEF_TAPER_P_HI 0.60 (the
+//  T_bury anchor), 1 exactly at full pressure (equal to the old
+//  full-press factor). Engine's `reliefPress = reliefTaper(pr)` replaces
+//  the old pressure floor at both reliefAmount sites; the SOLID_HEIGHT
+//  gather burial ramp shares the 0.25 / 0.60 anchors.
+// ============================================================
+
+/** 261222-sdc: the thickness reached at P_HI (the T_bury anchor, p = 0.60). */
+export const RELIEF_TAPER_LOW = 0.28
+
+/** 261222-sdc: below this pressure the taper is 0 (a light pen lays no thickness). */
+export const RELIEF_TAPER_P_LO = 0.25
+
+/** 261222-sdc: the upper ramp anchor — 0.28 exactly here, 1 at p >= 1. */
+export const RELIEF_TAPER_P_HI = 0.60
+
+/** 261222-sdc: the remaining share of the ramp (1 - LOW = 0.72). */
+export const RELIEF_TAPER_HIGH = 1 - RELIEF_TAPER_LOW
+
+/**
+ * 261222-sdc thickness pressure taper: 0 below 0.25, 0.28 exactly at 0.60,
+ * 1 exactly at 1. Two smoothstep segments share the 0.25 / 0.60 anchors
+ * with the SOLID_HEIGHT gather burial ramp (smoothstep(0.25, 0.60, uPressure)).
+ */
+export function reliefTaper(p: number): number {
+  const q = clamp01(p)
+  return (
+    RELIEF_TAPER_LOW * glslSmoothstep(RELIEF_TAPER_P_LO, RELIEF_TAPER_P_HI, q) +
+    RELIEF_TAPER_HIGH * glslSmoothstep(RELIEF_TAPER_P_HI, 1, q)
+  )
+}

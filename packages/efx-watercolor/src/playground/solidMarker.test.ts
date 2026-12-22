@@ -952,7 +952,7 @@ const SOLID_GATHER_HEIGHT = `  float paperH = clamp((texture(uPaper, css / uShee
     float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);
     float edgeMask      = 1.0 - smoothstep(0.40, 0.78, lateral);
     float interiorMask  = smoothstep(0.35, 0.75, body) * edgeMask;
-    float buryFromPress = smoothstep(0.65, 0.95, uPressure) * interiorMask;
+    float buryFromPress = smoothstep(0.25, 0.60, uPressure) * interiorMask;
     bury = max(buryFromFilm, buryFromPress);
   }
   float height = mix(paperH, 0.5, max(rimClean, bury));`
@@ -1256,7 +1256,7 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       'if (uBurialOn > 0.5) {',
       'float tPrev         = (uHasReliefRead > 0.5) ? texture(uReliefRead, uv).r : 0.0;',
       'float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);',
-      'float buryFromPress = smoothstep(0.65, 0.95, uPressure) * interiorMask;',
+      'float buryFromPress = smoothstep(0.25, 0.60, uPressure) * interiorMask;',
       'bury = max(buryFromFilm, buryFromPress);',
       'float height = mix(paperH, 0.5, max(rimClean, bury));',
     ]) expectContains(surface, token)
@@ -1273,6 +1273,14 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       expectNotContains(source, 'uReliefRead')
       expectNotContains(source, 'uSolidBurialThick')
     }
+  })
+
+  it('261222-sdc: the gather burial ramp shares the 0.25 / 0.60 taper anchors (old 0.65 / 0.95 ramp gone)', () => {
+    // The deposit taper (reliefTaper) and the gather burial ramp share the
+    // same 0.25 / 0.60 pressure anchors; the old 0.65 / 0.95 ramp is gone.
+    expect(SHADERS).not.toMatch(/smoothstep\(0\.65, 0\.95, uPressure\)/)
+    expect(RAW_SHADERS).not.toMatch(/smoothstep\(0\.65, 0\.95, uPressure\)/)
+    expect(SHADERS).toMatch(/float buryFromPress = smoothstep\(0\.25, 0\.60, uPressure\) \* interiorMask;/)
   })
 
   it('surfaceWeight decodes the B lane into solidBury on both arms', () => {

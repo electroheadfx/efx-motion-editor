@@ -26,8 +26,9 @@
 //      the tip-rotation law.
 //   6. The deposit is one per dab, inside the brush callback, after the
 //      ink and before the wet branch, additive and guarded at emboss 0;
-//      its depth follows the pen pressure between EMBOSS_PRESS_FLOOR
-//      and 1; Lift erodes with the same rect and amount.
+//      its depth follows the pen pressure through the reliefTaper law
+//      (0 below 0.25, 0.28 at 0.60, 1 at full press); Lift erodes with
+//      the same rect and amount.
 //   7. No step, fill, pen or vector path reads or writes the target.
 //   8. Post-UAT 2026-11-21: a bristle response deposits thickness through
 //      the gather's REAL coverage (bristleReliefFS), never the solid base
@@ -65,6 +66,8 @@ import {
   bristleReliefUnifiedSurfaceOffsetFS,
   bristleReliefUnifiedSurfaceOffsetCornerFS,
 } from './shaders'
+// 261222-sdc: the shipped thickness pressure taper twin (the ONE authority).
+import { reliefTaper } from './toothGate'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
@@ -476,13 +479,15 @@ describe('relief deposit (MED-14)', () => {
 
   it('deposits once per dab inside the brush callback, after the ink and before the wet branch', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    // Post-UAT: a light touch lays a thin film, full pressure the delivered
-    // depth; the factor never exceeds 1, so the emboss cannot exceed the
-    // (reduced) full-press look.
-    expect(ENGINE_SOURCE).toContain('const EMBOSS_PRESS_FLOOR = 0.15;')
-    expect(brush).toContain(
-      'const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);',
-    )
+    // 261222-sdc: a light pen (p <= 0.25) lays no thickness; 0.28 exactly at
+    // 0.60 (the T_bury anchor); full pressure reaches the delivered depth
+    // (reliefTaper(1) === 1, the old full-press factor). The taper lives
+    // ONCE in toothGate.ts and is imported — never a private copy here.
+    expect(ENGINE_SOURCE).toContain('const reliefPress = reliefTaper(pr);')
+    expect(ENGINE_SOURCE).not.toContain('EMBOSS_PRESS_FLOOR')
+    expect(ENGINE_SOURCE).not.toContain('embossPress')
+    expect(ENGINE_SOURCE.match(/const reliefPress = reliefTaper\(pr\);/g) ?? []).toHaveLength(2)
+    expect(brush).toContain('const reliefPress = reliefTaper(pr);')
     // Solid Bristle corrective (261206-gjh) / quick 261206-q3u: the solid
     // response deposits its film at a FIXED reference (the UI row 2); since
     // q3u the dab amount is itself pressure-free (the conc gate), so the
@@ -492,7 +497,8 @@ describe('relief deposit (MED-14)', () => {
     expect(brush).toContain('const reliefAmount = solidFilm')
     expect(brush).toContain('? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN')
     expect(brush).not.toContain('(amount / (0.4 + 0.6 * pr))')
-    expect(brush).toContain(': P.emboss * amount * RELIEF_GAIN * embossPress;')
+    expect(brush).toContain(': P.emboss * amount * RELIEF_GAIN * reliefPress;')
+    expect(ENGINE_SOURCE.match(/: P\.emboss \* amount \* RELIEF_GAIN \* reliefPress;/g) ?? []).toHaveLength(2)
     const seam = brush.indexOf("// spec 06: the cover pass draws here, before this dab's deposit")
     const inkAt = brush.indexOf('this.brushInk(')
     const reliefAt = brush.indexOf('this.brushRelief(')
@@ -808,10 +814,10 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(branch).toContain('const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);')
     expect(branch).toContain('let amount = conc * Math.min(b.spacing, 1) / 1.8 * norm * dwell / this.samplingScale();')
     expect(branch).toContain('if (amountScale !== 1) amount *= amountScale;')
-    expect(branch).toContain('const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);')
+    expect(branch).toContain('const reliefPress = reliefTaper(pr);')
     expect(branch).toContain('const reliefAmount = solidDig')
     expect(branch).toContain('? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN')
-    expect(branch).toContain(': P.emboss * amount * RELIEF_GAIN * embossPress;')
+    expect(branch).toContain(': P.emboss * amount * RELIEF_GAIN * reliefPress;')
     // digAmount = Math.abs(reliefAmount), never capped: the subtraction law
     // clamps at c = 0 by construction and Emboss 0 yields digAmount 0.
     expect(branch).toContain('const digAmount = Math.abs(reliefAmount);')
@@ -889,11 +895,11 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     // drawRelief(-digAmount) under FUNC_ADD / ONE / ONE gives c' = dst - a·f,
     // then the gl.MAX drawRelief(0) pass clamps at 0: out = max(0, dst - a·f).
     const RELIEF_GAIN = 1.5
-    const EMBOSS_PRESS_FLOOR = 0.15
-    const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-    const embossPressAt = (pressure: number) => EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp01(pressure)
+    // 261222-sdc: the shipped taper twin is the ONE pressure authority — the
+    // dig arithmetic mirrors Engine's reliefAmount with reliefPress = reliefTaper(pr).
+    const reliefPressAt = (pressure: number) => reliefTaper(pressure)
     const digAmountAt = (emboss: number, amount: number, pressure: number) =>
-      Math.abs(emboss * amount * RELIEF_GAIN * embossPressAt(pressure))
+      Math.abs(emboss * amount * RELIEF_GAIN * reliefPressAt(pressure))
     const dig = (dst: number, a: number, f: number) => Math.max(0, dst - a * f)
 
     // 1. a = 0 is a fixed point: no subtraction, no clamp, dst untouched.
@@ -1071,7 +1077,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
     expect(level).toContain('if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);')
     expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);')
-    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx } from './toothGate';")
+    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper } from './toothGate';")
     expect(ENGINE_SOURCE).toContain('levelRadiusPx: number;')
     expect(ENGINE_SOURCE).toContain('directLevel: boolean;')
     expect(ENGINE_SOURCE.match(/levelRadiusPx: 0, directLevel: false,/g) ?? []).toHaveLength(2)

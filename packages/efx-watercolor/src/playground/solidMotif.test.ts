@@ -22,7 +22,8 @@
 //      (`SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN`, no division — the
 //      removed factor is exactly the one conc no longer applies, so the
 //      film value stays algebraically identical); the generic arm keeps
-//      `P.emboss * amount * RELIEF_GAIN * embossPress` verbatim.
+//      `P.emboss * amount * RELIEF_GAIN * reliefPress` verbatim (261222-sdc:
+//      reliefPress = reliefTaper(pr), the ONE pressure taper twin).
 //   3. The dab line is untouched — the pressure-free law lives at conc, so
 //      the spacing / one-device-pixel compensation stays bit-identical.
 //   4. The surface study sampler is deterministic (no seed term) and gated to
@@ -133,7 +134,7 @@ describe('solid ink concentration is pressure-invariant (261206-q3u)', () => {
     // double-divide; the film value is preserved algebraically.
     expectNotContains(brush, '(amount / (0.4 + 0.6 * pr))')
     // Every other brush keeps the generic arm verbatim.
-    expectContains(brush, ': P.emboss * amount * RELIEF_GAIN * embossPress;')
+    expectContains(brush, ': P.emboss * amount * RELIEF_GAIN * reliefPress;')
   })
 
   it('leaves the dab amount untouched — the pressure-free law lives at conc', () => {

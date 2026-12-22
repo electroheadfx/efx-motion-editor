@@ -60,7 +60,8 @@ import { engineScaleToSize } from './params';
 // 261222-fhh Law 1: the frozen Medium burial-thickness table (the ONE authority).
 import { burialThickFor } from './toothGate';
 // 261222-fhh Law 2: the relief grain-leveling constants and the frozen-radius law.
-import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx } from './toothGate';
+// 261222-sdc: the ONE thickness pressure taper (reliefPress = reliefTaper).
+import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -376,8 +377,6 @@ const RELIEF_ERODE = 0.5;
  * while keeping the pigment under it.
  */
 const RELIEF_ERODE_NEGATIVE = 20;
-/** The emboss thickness a feather touch still lays, as a share of full press. */
-const EMBOSS_PRESS_FLOOR = 0.15;
 /**
  * Post-UAT (GAP-1, 2026-11-19): on the BRISTLE path Body is the paint's
  * OPACITY — the share of the pixel the deposited film takes over — not a
@@ -4726,10 +4725,10 @@ export class WatercolorEngine {
           const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);
           let amount = conc * Math.min(b.spacing, 1) / 1.8 * norm * dwell / this.samplingScale();
           if (amountScale !== 1) amount *= amountScale;
-          const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
+          const reliefPress = reliefTaper(pr);
           const reliefAmount = solidDig
             ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
-            : P.emboss * amount * RELIEF_GAIN * embossPress;
+            : P.emboss * amount * RELIEF_GAIN * reliefPress;
           const digAmount = Math.abs(reliefAmount);
           if (digAmount > 0) this.eachDab(s, x, y, r, (dx, dy, dr, angle) => this.reliefDig(dx, dy, dr, angle, digAmount, dryness, grainThr));
           break;
@@ -4778,8 +4777,8 @@ export class WatercolorEngine {
         // 0 draws nothing at all — no program bind, no blend change, no draw —
         // so the render and the undo history stay untouched at the neutral
         // default (the bit-identity law).
-        // Post-UAT: pressure drives the emboss. The floor keeps a light touch
-        // readable; full pressure reaches the delivered thickness.
+        // 261222-sdc: pressure drives the thickness through the ONE taper twin
+        // (toothGate.reliefTaper): 0 below 0.25, 0.28 at 0.60, 1 at full press.
         //
         // Solid Bristle corrective (261206-gjh): the solid film deposits at a
         // FIXED reference (the engine emboss value at the UI row 2) and is
@@ -4791,10 +4790,10 @@ export class WatercolorEngine {
         // in the display: each stroke writes its own gain into the RGBA16F
         // marker's G lane at paint time (quick 261220-ibm) and its burial
         // thickness into the B lane (261222-fhh Law 1).
-        const embossPress = EMBOSS_PRESS_FLOOR + (1 - EMBOSS_PRESS_FLOOR) * clamp(pr, 0, 1);
+        const reliefPress = reliefTaper(pr);
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
-          : P.emboss * amount * RELIEF_GAIN * embossPress;
+          : P.emboss * amount * RELIEF_GAIN * reliefPress;
         // quick 261221-fte: the per-dab Replace level = the brush's canonical
         // ceiling × the sample's lightness drive (pen: inverted real pressure,
         // light touch replaces; no-pen pointer: the dedicated speed drive, fast
