@@ -121,6 +121,17 @@ export interface AquarelleAdapterOptions {
    * engine (the live seed path) is never written.
    */
   solidTuning?: SolidTuning
+  /**
+   * 261222-fhh UAT: the bake's displayed sheet sits under a DOM fond that is
+   * the engine's own seeded paperSheet at texture coefficient 1, multiplied in
+   * by CSS. The live engine's display and capture programs pre-compensate the
+   * transmittance for that multiply (`Engine.setPaperFondAligned(true)`); the
+   * bake engine must export the SAME compensated sheet, or a committed key
+   * would carry the uncompensated gPaper gate and read differently from the
+   * live sheet it was captured beside. One write before the first applyStroke;
+   * an injected engine (the live seed path) is never written.
+   */
+  paperFondAligned?: boolean
 }
 
 /**
@@ -437,6 +448,12 @@ export function createAquarelleEngineAdapter(
   // one pass-through write; the engine setter owns the bands and repaint gate.
   if (!injectedEngine && options.solidTuning && engine) {
     engine.setSolidTuning({ ...options.solidTuning })
+  }
+  // 261222-fhh UAT: the fond-alignment compensation rides the same pre-stroke
+  // seam — one write, so the bake's exportCanvas('transparent') is the same
+  // compensated transmittance the live sheet displays and captures.
+  if (!injectedEngine && options.paperFondAligned === true && engine) {
+    engine.setPaperFondAligned(true)
   }
 
   /** Pending stroke being walked on the tick grid. */

@@ -723,6 +723,11 @@ export class WatercolorEngine {
   /** 64-21: an explicit sheet seed (null = roll one per sheet, the pre-64-21 law). */
   private paperSeedPin: number | null = null;
   private paperStrength = 1;
+  /** 261222-fhh UAT: the DOM fond under the live canvas is this engine's own
+   *  paperSheet at texture coefficient 1 — the surface display arms pre-compensate
+   *  the live transmittance against it (uPaperFond 1). Off by default: exports and
+   *  every non-aligned consumer keep the shipped output exactly. */
+  private paperFondAligned = false;
   private paperScale = 1;                           // paper units per texel, fixed when the sheet is made
   private paperOrigin: [number, number] = [0, 0];   // where the sheet sits in the paper's field (texels)
   // Phase 64: the emboss light, in degrees (converted at drawDisplay). Render-only.
@@ -2975,6 +2980,24 @@ export class WatercolorEngine {
 
   /** 64-21: the sheet seed actually in force (the pin, the roll, or a restored snapshot). */
   getPaperSeed(): number { return this.paperSeed; }
+
+  /**
+   * 261222-fhh UAT: tell the display whether the DOM fond under the live canvas
+   * is this engine's own paperSheet (same paper, grain scale, seed and size, at
+   * texture coefficient 1). When true the surface display arms (modes 4 and 2)
+   * pre-compensate the transmittance against that fond so the screen multiply
+   * reaches the Law 1 gPaper-gated image: screen = fond x lit' = light x
+   * paperColour(t = gPaper). An unchanged value writes nothing and redraws
+   * nothing.
+   */
+  setPaperFondAligned(on: boolean): void {
+    if (this.paperFondAligned === on) return;
+    this.paperFondAligned = on;
+    this.redraw();
+  }
+
+  /** 261222-fhh UAT: the fond-alignment flag actually in force. */
+  getPaperFondAligned(): boolean { return this.paperFondAligned; }
 
   /**
    * Swap the sheet under the painting. Only the paper changes: the paint stays, and
@@ -6978,6 +7001,9 @@ export class WatercolorEngine {
       gl.uniform1f(p.u.uSolidCavity!, this.solidTuning.cavity);
       gl.uniform1f(p.u.uSolidGloss!, this.solidTuning.gloss);
       gl.uniform1f(p.u.uSolidPaperDepth!, this.solidTuning.paperDepth);
+      // 261222-fhh UAT: the fond-alignment flag (DOM paperSheet under the live
+      // canvas) — the surface shader pre-compensates modes 4/2 when it is 1.
+      gl.uniform1f(p.u.uPaperFond!, this.paperFondAligned ? 1 : 0);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, isSurfaceBristleResponse(this.brush) ? 1 : 0);
       if (layerLive) gl.uniform1f(p.u.uSolidLiveGain, this.surfaceGain());
       // 261222-fhh Law 1: the open layer stroke's own burial thickness T_bury

@@ -239,14 +239,15 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
     // empty neutral fallback (the neutral variant pays zero bytes).
     expectContains(SHADERS, 'function displaySource(layer: boolean, surface = false): string {')
     const generator = sliceBetween(SHADERS, 'function displaySource(', 'export const displayFS')
-    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint']) {
+    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint', 'fondComp', 'neutralGate']) {
       expect(new RegExp(`const ${name} = surface\\s*\\?`).test(generator), `${name} is surface-gated`).toBe(true)
     }
     // The emboss block is the surface branch's swap: the neutral fallback is
     // the shipped text, the surface branch the blended study law.
     expect(new RegExp('const embossBlock = surface\\s*\\?').test(generator), 'embossBlock is surface-gated').toBe(true)
-    // layerUniforms + layerMix + the six surface-only string fragments.
-    expect((generator.match(/: '';/g) ?? []).length, 'eight surface-only fragments fall back to the empty string').toBe(8)
+    // layerUniforms + layerMix + the eight surface-only string fragments
+    // (including the two 261222-fhh UAT fond pre-compensation fragments).
+    expect((generator.match(/: '';/g) ?? []).length, 'ten surface-only fragments fall back to the empty string').toBe(10)
   })
 })
 
@@ -407,6 +408,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
         'uSolidShadeLift',
         'uSolidCavity',
         'uSolidGloss',
+        'uPaperFond',
       ]) {
         expect(
           (variant.match(new RegExp(`uniform float ${name};`, 'g')) ?? []).length,
@@ -528,7 +530,8 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
   })
 
   it('declares the shipped uniforms plus exactly the surface set', () => {
-    // quick 261207-hnq: the six calibration uniforms join the surface set.
+    // quick 261207-hnq: the six calibration uniforms join the surface set;
+    // 261222-fhh UAT adds the fond-alignment flag uPaperFond (surface only).
     const CALIBRATION_UNIFORMS = [
       'uSolidFilmScale',
       'uSolidReliefUnits',
@@ -536,6 +539,7 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
       'uSolidShadeLift',
       'uSolidCavity',
       'uSolidGloss',
+      'uPaperFond',
     ]
     expect(uniformNames(surfaceFS())).toEqual(
       [...uniformNames(displayFS), 'uMarker', ...CALIBRATION_UNIFORMS].sort(),
@@ -580,7 +584,7 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
 
   it('never declares the marker uniforms in the neutral display programs', () => {
     for (const source of [displayFS, displayLayerFS]) {
-      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uSolidLiveBurial', 'uLayerLaw']) {
+      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uSolidLiveBurial', 'uLayerLaw', 'uPaperFond']) {
         expectNotContains(source, name)
       }
     }
@@ -1317,6 +1321,30 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       expectContains(variant, 'float gran       = 1.0 + (uGranulation * gPaperGran) * (0.5 - paper.g) * 2.2;')
       expectContains(variant, '0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)')
     }
+  })
+
+  it('pre-compensates the surface transmittance against the aligned DOM fond (261222-fhh UAT)', () => {
+    // The Studio screen multiplies the engine's own paperSheet (t = 1) by the
+    // live canvas; modes 4/2 return before the paper section, so the surface
+    // arm rewrites lit when the engine reports an aligned fond (uPaperFond 1).
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      expectContains(variant, 'if ((uMode == 4 || uMode == 2) && uPaperFond > 0.5){')
+      expectContains(variant, 'vec3 fondSrb = toSRGB(paperColourT(paper, uPaperTint, 1.0));')
+      expectContains(variant, 'vec3 targetSrb = toSRGB(fromSRGB(lit) * paperColourT(paper, uPaperTint, gPaper));')
+      expectContains(variant, 'lit = min(targetSrb / max(fondSrb, vec3(1e-4)), vec3(1.0));')
+      // Flag-on mode 4 leaves the neutral reconstruction (which reads the
+      // uncompensated tSrgb) for the lit-derived branch.
+      expectContains(variant, 'if (shade == 1.0 && crestGlint == 0.0 && uPaperFond < 0.5){')
+    }
+    for (const source of [displayFS, displayLayerFS]) {
+      expectNotContains(source, 'fondSrb')
+      expectNotContains(source, 'uPaperFond')
+    }
+    // PAPER_COLOUR stays one helper: paperColourT is the shared body, and
+    // paperColourVis/paperColour keep their shipped arithmetic.
+    expectContains(SHADERS, 'vec3 paperColourT(vec4 paper, vec3 base, float t){')
+    expectContains(SHADERS, 'vec3 paperColourVis(vec4 paper, vec3 base, float vis){')
+    expectContains(SHADERS, 'float t  = uTexture * vis;\n  return paperColourT(paper, base, t);')
   })
 
   it('keeps the neutral display consumer call sites unchanged', () => {

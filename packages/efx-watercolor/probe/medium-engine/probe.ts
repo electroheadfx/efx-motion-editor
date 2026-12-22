@@ -277,6 +277,7 @@ import {
   BRISTLE_FEATHER_MIN,
   BRISTLE_FEATHER_REACH,
   bristleSampleScale,
+  DEFAULT_SOLID_TUNING,
   featherEdgeClean,
   FEATHER_NOISE_NEUTRAL,
   featherNoiseDrive,
@@ -10643,6 +10644,263 @@ function toothBurialV3HighPassStd(arr: Float32Array, sheet: number, mask: Uint8A
   return n > 0 ? Math.sqrt(Math.max(0, sum2 / n - mean * mean)) : 0
 }
 
+/** Row 8 (quick 261222-fhh UAT round 1): screen luma (sRGB byte luma, 0..1)
+ *  from the RGBA8 default-framebuffer readback — rows bottom-up, 1:1 with the
+ *  field arrays (solid scene, headless dpr 1). */
+function toothBurialV3ScreenLuma(pixels: Uint8Array, sheet: number): Float32Array {
+  const out = new Float32Array(sheet * sheet)
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = (0.2126 * pixels[i * 4]! + 0.7152 * pixels[i * 4 + 1]! + 0.0722 * pixels[i * 4 + 2]!) / 255
+  }
+  return out
+}
+
+/** High-pass residual field (value − box mean of radius texels): the same
+ *  integral-image box mean toothBurialV3HighPassStd subtracts. */
+function toothBurialV3HighPass(arr: Float32Array, sheet: number, radius: number): Float32Array {
+  const stride = sheet + 1
+  const integral = new Float64Array(stride * stride)
+  for (let row = 0; row < sheet; row += 1) {
+    let rowSum = 0
+    for (let col = 0; col < sheet; col += 1) {
+      rowSum += arr[row * sheet + col]!
+      integral[(row + 1) * stride + (col + 1)] = integral[row * stride + (col + 1)]! + rowSum
+    }
+  }
+  const out = new Float32Array(sheet * sheet)
+  for (let row = 0; row < sheet; row += 1) {
+    for (let col = 0; col < sheet; col += 1) {
+      const x0 = Math.max(0, col - radius)
+      const x1 = Math.min(sheet, col + radius + 1)
+      const y0 = Math.max(0, row - radius)
+      const y1 = Math.min(sheet, row + radius + 1)
+      const sum =
+        integral[y1 * stride + x1]! -
+        integral[y0 * stride + x1]! -
+        integral[y1 * stride + x0]! +
+        integral[y0 * stride + x0]!
+      out[row * sheet + col] = arr[row * sheet + col]! - sum / ((x1 - x0) * (y1 - y0))
+    }
+  }
+  return out
+}
+
+/** Root-mean-square of a high-pass field over mask texels (mask[i] === 1). */
+function toothBurialV3MaskRms(hp: Float32Array, mask: Uint8Array): number {
+  let n = 0
+  let sum2 = 0
+  for (let i = 0; i < hp.length; i += 1) {
+    if (mask[i] !== 1) continue
+    n += 1
+    sum2 += hp[i]! * hp[i]!
+  }
+  return n > 0 ? Math.sqrt(sum2 / n) : 0
+}
+
+/** Pearson correlation over mask texels (mask[i] === 1). */
+function toothBurialV3CorrMasked(a: Float32Array, b: Float32Array, mask: Uint8Array): number {
+  let n = 0
+  let sa = 0
+  let sb = 0
+  let saa = 0
+  let sbb = 0
+  let sab = 0
+  for (let i = 0; i < a.length; i += 1) {
+    if (mask[i] !== 1) continue
+    const x = a[i]!
+    const y = b[i]!
+    n += 1
+    sa += x
+    sb += y
+    saa += x * x
+    sbb += y * y
+    sab += x * y
+  }
+  if (n === 0) return 0
+  const ma = sa / n
+  const mb = sb / n
+  const va = saa / n - ma * ma
+  const vb = sbb / n - mb * mb
+  const cov = sab / n - ma * mb
+  return va > 1e-18 && vb > 1e-18 ? cov / Math.sqrt(va * vb) : 0
+}
+
+/** Row 8 body mask: the painted band's own footprint — along window 0.35..0.65
+ *  (the rows 2-4 along window), lateral ≤ 0.65 of the field's half extent,
+ *  solidW ≥ 0.5. The screen grain is read where the paint's body is. */
+function toothBurialV3BodyMask(field: ToothBurialV3Field): { mask: Uint8Array; texels: number; half: number } {
+  const { sheet, solidW } = field
+  const half = toothBurialV3HalfExtent(field, 'h', LINE_Y, 0.35, 0.65)
+  const mask = new Uint8Array(sheet * sheet)
+  let texels = 0
+  const alongStart = Math.max(0, Math.floor(0.35 * sheet))
+  const alongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+  for (let along = alongStart; along < alongEnd; along += 1) {
+    for (let across = 0; across < sheet; across += 1) {
+      const i = across * sheet + along
+      if (solidW[i]! < 0.5) continue
+      const lateral = half > 0 ? Math.abs((across + 0.5) / sheet - LINE_Y) / half : Number.POSITIVE_INFINITY
+      if (!(lateral <= TOOTH_BURIAL_V3_BODY_LATERAL)) continue
+      mask[i] = 1
+      texels += 1
+    }
+  }
+  return { mask, texels, half }
+}
+
+/** Row 8 screen crop: nearest-neighbour PNG of a readback window (the
+ *  readback rows are bottom-up; cyTop is in top-down screen pixels). */
+function toothBurialV3ScreenCrop(
+  pixels: Uint8Array,
+  sheet: number,
+  cx: number,
+  cyTop: number,
+  halfW: number,
+  halfH: number,
+  scale = 1,
+): string {
+  const w = Math.max(1, Math.round(halfW * 2)) * scale
+  const h = Math.max(1, Math.round(halfH * 2)) * scale
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const ctx = out.getContext('2d')!
+  const img = ctx.createImageData(w, h)
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const sx = Math.round(cx - halfW + Math.floor(x / scale))
+      const syTop = Math.round(cyTop - halfH + Math.floor(y / scale))
+      const syBottom = sheet - 1 - syTop
+      const di = (y * w + x) * 4
+      img.data[di + 3] = 255
+      if (sx < 0 || sx >= sheet || syBottom < 0 || syBottom >= sheet) continue
+      const si = (syBottom * sheet + sx) * 4
+      img.data[di] = pixels[si]!
+      img.data[di + 1] = pixels[si + 1]!
+      img.data[di + 2] = pixels[si + 2]!
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  return out.toDataURL('image/png')
+}
+
+/** Row 8 grain metrics for one screen/field pair over the body mask: the
+ *  displayed luma high-pass, the bare-paper luma high-pass on the SAME mask
+ *  (the "stronger than bare paper" ratio), and the correlations with the
+ *  paper tooth and the relief T (all high-passed at the same radius). */
+function toothBurialV3GrainStats(
+  field: ToothBurialV3Field,
+  luma: Float32Array,
+  paperLuma: Float32Array,
+  mask: Uint8Array,
+  texels: number,
+): Record<string, unknown> {
+  const { sheet, T, paperG, solidW, solidBury } = field
+  const r = TOOTH_BURIAL_V3_HIGHPASS_RADIUS
+  const hpLuma = toothBurialV3HighPass(luma, sheet, r)
+  const hpPaperLuma = toothBurialV3HighPass(paperLuma, sheet, r)
+  const hpT = toothBurialV3HighPass(T, sheet, r)
+  const hpPaper = toothBurialV3HighPass(paperG, sheet, r)
+  const screenHp = toothBurialV3MaskRms(hpLuma, mask)
+  const paperScreenHp = toothBurialV3MaskRms(hpPaperLuma, mask)
+  let n = 0
+  let sumT = 0
+  let sumVis = 0
+  let sumG = 0
+  let sumBury = 0
+  let sumW = 0
+  for (let i = 0; i < T.length; i += 1) {
+    if (mask[i] !== 1) continue
+    const t = T[i]!
+    const w = solidW[i]!
+    const b = solidBury[i]!
+    n += 1
+    sumT += t
+    sumVis += visRelief(t, b)
+    sumG += 1 + (visColorFn(t, b) - 1) * w
+    sumBury += b
+    sumW += w
+  }
+  return {
+    texels,
+    screenHp,
+    paperScreenHp,
+    screenOverPaper: paperScreenHp > 0 ? screenHp / paperScreenHp : 0,
+    corrScreenPaper: toothBurialV3CorrMasked(hpLuma, hpPaper, mask),
+    corrScreenPaperLuma: toothBurialV3CorrMasked(hpLuma, hpPaperLuma, mask),
+    tHp: toothBurialV3MaskRms(hpT, mask),
+    paperGHp: toothBurialV3MaskRms(hpPaper, mask),
+    corrTPaper: toothBurialV3CorrMasked(hpT, hpPaper, mask),
+    corrScreenT: toothBurialV3CorrMasked(hpLuma, hpT, mask),
+    meanT: n > 0 ? sumT / n : 0,
+    meanVisRelief: n > 0 ? sumVis / n : 0,
+    meanGPaper: n > 0 ? sumG / n : 0,
+    meanBury: n > 0 ? sumBury / n : 0,
+    meanSolidW: n > 0 ? sumW / n : 0,
+  }
+}
+
+/** Row 8 (UAT round 1) — STUDIO SCREEN EMULATION. The Studio canvas stack
+ *  multiplies the isolated tracks group over the paper fond (CSS
+ *  mix-blend-mode: multiply, sRGB) and the live aquarelle canvas carries the
+ *  mode-4 premultiplied pigment display, so the artist's screen pixel is
+ *  fond x (premult + 1 − alpha) = fond x lit per channel. exportCanvas('pigment')
+ *  renders the SAME display program in the full-doc 1:1 view (no fit padding —
+ *  the mode-0 default-framebuffer readback carries the 0.953 fit zoom and its
+ *  24 px margin, so field masks do not line up with it). Both canvases are
+ *  top-down; the returned pixels are bottom-up RGBA8 (the readback
+ *  convention of screenPixels) so the existing luma / crop helpers apply. */
+function toothBurialV3StudioPixels(
+  engine: WatercolorEngine,
+  fondTopDown: Uint8ClampedArray,
+  sheet: number,
+): Uint8Array {
+  const live = engine.exportCanvas('pigment', true)
+  const liveData = live.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+  const out = new Uint8Array(sheet * sheet * 4)
+  for (let row = 0; row < sheet; row += 1) {
+    const topRow = sheet - 1 - row
+    for (let col = 0; col < sheet; col += 1) {
+      const si = (topRow * sheet + col) * 4
+      const di = (row * sheet + col) * 4
+      const a = liveData[si + 3]! / 255
+      for (let c = 0; c < 3; c += 1) {
+        const lit = Math.min(1, (liveData[si + c]! / 255) * a + (1 - a))
+        out[di + c] = Math.round(fondTopDown[si + c]! * lit)
+      }
+      out[di + 3] = 255
+    }
+  }
+  return out
+}
+
+/** Row 8 bare fond: the Studio fond generator's own sheet (paperSheet at the
+ *  shipped scale) as top-down RGBA bytes, its bottom-up luma (field row
+ *  convention) and its bottom-up RGBA8 (the readback convention for crops). */
+function toothBurialV3Fond(
+  engine: WatercolorEngine,
+  preset: PaperPreset,
+  sheet: number,
+): { rgba: Uint8ClampedArray; luma: Float32Array; pixels: Uint8Array } {
+  const canvas = engine.paperSheet(preset, sheet, sheet)
+  const rgba = canvas.getContext('2d')!.getImageData(0, 0, sheet, sheet).data
+  const luma = new Float32Array(sheet * sheet)
+  const pixels = new Uint8Array(sheet * sheet * 4)
+  for (let row = 0; row < sheet; row += 1) {
+    const topRow = sheet - 1 - row
+    for (let col = 0; col < sheet; col += 1) {
+      const si = (topRow * sheet + col) * 4
+      const di = (row * sheet + col) * 4
+      luma[row * sheet + col] = (0.2126 * rgba[si]! + 0.7152 * rgba[si + 1]! + 0.0722 * rgba[si + 2]!) / 255
+      pixels[di] = rgba[si]!
+      pixels[di + 1] = rgba[si + 1]!
+      pixels[di + 2] = rgba[si + 2]!
+      pixels[di + 3] = 255
+    }
+  }
+  return { rgba, luma, pixels }
+}
+
 /** GLSL texture() bilinear sample of a LINEAR half-float field at clamped uv
  *  (texel-centre convention: u*sheet − 0.5, clamp-to-edge). */
 function toothBurialV3BilinearAt(arr: Float32Array, sheet: number, u: number, v: number): number {
@@ -13349,6 +13607,224 @@ function run(
         pass: tintTexels > 0 && tintDrift < TOOTH_BURIAL_V3_THRESHOLDS.row7.tintDrift,
       }
 
+      // Row 8 — UAT round 1 diagnostics (recorded, NOT a gate): the four
+      // artist reports measured on the SCREEN — luma high-pass (5 px box mean)
+      // over the painted body band, its bare-paper ratio and its correlations
+      // with the paper tooth and the relief T. A/B arms attribute the grain:
+      // light 0 disables every shade term (colour/granulation arms only),
+      // paperDepth 0 removes the study surface's tooth bump, granulation 0
+      // removes the granulation gate.
+      const row8 = (() => {
+        // UAT round 1: the artist's sheet is Toned Sand (sampled #d9c6a2 =
+        // PAPERS 'toned' tint #d9c8a6; honeycomb tooth), not the probe's cold
+        // press pin. Rows 1-7 keep COLD; row 8 runs on the artist's paper.
+        const TONED = PAPERS.find((preset) => preset.id === 'toned')
+        if (!TONED) throw new Error("paper preset 'toned' is not in PAPERS")
+        engine.setPaper(TONED)
+        // 261222-fhh UAT round 1: the screen pre-compensation (uPaperFond 1)
+        // matches the Studio DOM multiply against this engine's own paperSheet
+        // — the flag is on for the whole studio emulation below.
+        engine.setPaperFondAligned(true)
+        freshSheet()
+        // Studio emulation: the screen pixel is fond x min(lit, 1) where the
+        // fond is the Studio paper fond generator's sheet (paperSheet — the
+        // same call the app makes through enginePaperSheet) and lit comes from
+        // the mode-4 pigment display read 1:1 via exportCanvas('pigment').
+        const fond = toothBurialV3Fond(engine, TONED, sheet)
+        const paperPixels = fond.pixels
+        const paperLuma = fond.luma
+        const studioPixels = () => toothBurialV3StudioPixels(engine, fond.rgba, sheet)
+        const lightRestore = engine.getLight().intensity
+        const paperDepthRestore = DEFAULT_SOLID_TUNING.paperDepth
+        const pngs: Record<string, string> = {}
+        const cropCx = sheet * 0.5
+        const cropCy = (1 - LINE_Y) * sheet
+        pngs.paper = toothBurialV3ScreenCrop(paperPixels, sheet, cropCx, cropCy, 128, 80)
+        let lastPixels: Uint8Array | null = null
+        const snap = (name: string) => {
+          if (lastPixels) pngs[name] = toothBurialV3ScreenCrop(lastPixels, sheet, cropCx, cropCy, 128, 80)
+        }
+        const caseOf = (): Record<string, unknown> => {
+          const field = toothBurialV3ReadField(engine, sheet)
+          const pixels = studioPixels()
+          lastPixels = pixels
+          const luma = toothBurialV3ScreenLuma(pixels, sheet)
+          const { mask, texels, half } = toothBurialV3BodyMask(field)
+          return { half, ...toothBurialV3GrainStats(field, luma, paperLuma, mask, texels) }
+        }
+
+        // 8a — first stroke vs bare paper (defect 4).
+        const firstStroke: Array<Record<string, unknown>> = []
+        for (const brushId of ['bristle-acrylic', 'bristle-round', 'bristle-impasto-soft'] as const) {
+          for (const p of [1.0, 0.7, 0.4] as const) {
+            freshSheet()
+            paint(toothBurialV3Entry(brushId, strokeSize, p))
+            firstStroke.push({ brush: brushId, pressure: p, ...caseOf() })
+            if (brushId === 'bristle-acrylic' || (brushId === 'bristle-round' && p === 1.0)) {
+              snap(`a_${brushId}_p${p}`)
+            }
+          }
+        }
+        // First-stroke arms on acrylic p = 1.0: which arm carries the grain?
+        const firstArms: Array<Record<string, unknown>> = []
+        freshSheet()
+        engine.setLight({ intensity: 0 })
+        paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0))
+        firstArms.push({ arm: 'light0', ...caseOf() })
+        engine.setLight({ intensity: lightRestore })
+        freshSheet()
+        paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0, { overrides: { granulation: 0 } }))
+        firstArms.push({ arm: 'granulation0', ...caseOf() })
+        freshSheet()
+        engine.setSolidTuning({ paperDepth: 0 })
+        paint(toothBurialV3Entry('bristle-acrylic', strokeSize, 1.0))
+        firstArms.push({ arm: 'paperDepth0', ...caseOf() })
+        engine.setSolidTuning({ paperDepth: paperDepthRestore })
+
+        // 8b — thick paint (defect 1): four p = 0.9 passes on the same line.
+        const thick: Array<Record<string, unknown>> = []
+        for (const brushId of ['bristle-impasto-hard', 'bristle-acrylic'] as const) {
+          freshSheet()
+          for (let k = 0; k < 4; k += 1) {
+            paint(toothBurialV3Entry(brushId, strokeSize, 0.9, { mutationOffset: k }))
+          }
+          thick.push({ brush: brushId, arm: 'full', ...caseOf() })
+          snap(`b_${brushId}_full`)
+        }
+        const thickArms: Array<Record<string, unknown>> = []
+        freshSheet()
+        engine.setLight({ intensity: 0 })
+        for (let k = 0; k < 4; k += 1) {
+          paint(toothBurialV3Entry('bristle-impasto-hard', strokeSize, 0.9, { mutationOffset: k }))
+        }
+        thickArms.push({ brush: 'bristle-impasto-hard', arm: 'light0', ...caseOf() })
+        engine.setLight({ intensity: lightRestore })
+        freshSheet()
+        engine.setSolidTuning({ paperDepth: 0 })
+        for (let k = 0; k < 4; k += 1) {
+          paint(toothBurialV3Entry('bristle-impasto-hard', strokeSize, 0.9, { mutationOffset: k }))
+        }
+        thickArms.push({ brush: 'bristle-impasto-hard', arm: 'paperDepth0', ...caseOf() })
+        freshSheet()
+        engine.setLight({ intensity: 0 })
+        for (let k = 0; k < 4; k += 1) {
+          paint(toothBurialV3Entry('bristle-impasto-hard', strokeSize, 0.9, { mutationOffset: k }))
+        }
+        thickArms.push({ brush: 'bristle-impasto-hard', arm: 'light0+paperDepth0', ...caseOf() })
+        engine.setLight({ intensity: lightRestore })
+        engine.setSolidTuning({ paperDepth: paperDepthRestore })
+
+        // 8c/8d — superposition (defect 2) and white on top (defect 3): the
+        // same line painted a second time at p = 0.9, then a near-white stroke
+        // over it. ΔT and Δluma are the last brush's OWN mark after Law 2;
+        // the screen correlations name what the eye reads before/after.
+        const superposition: Array<Record<string, unknown>> = []
+        const hpR = TOOTH_BURIAL_V3_HIGHPASS_RADIUS
+        for (const brushId of ['bristle-acrylic', 'bristle-impasto-hard'] as const) {
+          freshSheet()
+          paint(toothBurialV3Entry(brushId, strokeSize, 0.9, { mutationOffset: 0 }))
+          const f1 = toothBurialV3ReadField(engine, sheet)
+          const pixels1 = studioPixels()
+          const l1 = toothBurialV3ScreenLuma(pixels1, sheet)
+          pngs[`c_${brushId}_1`] = toothBurialV3ScreenCrop(pixels1, sheet, cropCx, cropCy, 128, 80)
+          const m1 = toothBurialV3BodyMask(f1)
+          const stats1 = toothBurialV3GrainStats(f1, l1, paperLuma, m1.mask, m1.texels)
+          paint(toothBurialV3Entry(brushId, strokeSize, 0.9, { mutationOffset: 1 }))
+          const f2 = toothBurialV3ReadField(engine, sheet)
+          const pixels2 = studioPixels()
+          const l2 = toothBurialV3ScreenLuma(pixels2, sheet)
+          pngs[`c_${brushId}_2`] = toothBurialV3ScreenCrop(pixels2, sheet, cropCx, cropCy, 128, 80)
+          const stats2 = toothBurialV3GrainStats(f2, l2, paperLuma, m1.mask, m1.texels)
+          // light0 arm: kill every shade term so only colour / granulation /
+          // transmittance reach the screen (defect 2 attribution).
+          engine.setLight({ intensity: 0 })
+          const l2Light0 = toothBurialV3ScreenLuma(studioPixels(), sheet)
+          const stats2Light0 = toothBurialV3GrainStats(f2, l2Light0, paperLuma, m1.mask, m1.texels)
+          engine.setLight({ intensity: lightRestore })
+          const dT = new Float32Array(sheet * sheet)
+          const dLuma = new Float32Array(sheet * sheet)
+          for (let i = 0; i < dT.length; i += 1) {
+            dT[i] = f2.T[i]! - f1.T[i]!
+            dLuma[i] = l2[i]! - l1[i]!
+          }
+          const hpT1 = toothBurialV3HighPass(f1.T, sheet, hpR)
+          const hpT2 = toothBurialV3HighPass(f2.T, sheet, hpR)
+          const hpPaper = toothBurialV3HighPass(f2.paperG, sheet, hpR)
+          const hpD = toothBurialV3HighPass(dT, sheet, hpR)
+          const hpDLuma = toothBurialV3HighPass(dLuma, sheet, hpR)
+          const hpL2 = toothBurialV3HighPass(l2, sheet, hpR)
+          let sumDT = 0
+          let sumDL = 0
+          let nMask = 0
+          for (let i = 0; i < dT.length; i += 1) {
+            if (m1.mask[i] !== 1) continue
+            nMask += 1
+            sumDT += dT[i]!
+            sumDL += dLuma[i]!
+          }
+          const ownReliefHp = toothBurialV3MaskRms(hpD, m1.mask)
+          const whiteEntry: ScriptEntry = {
+            ...toothBurialV3Entry(brushId, strokeSize, 0.9, { mutationOffset: 2 }),
+            color: '#f0f0f0',
+          }
+          paint(whiteEntry)
+          const f3 = toothBurialV3ReadField(engine, sheet)
+          const pixels3 = studioPixels()
+          const l3 = toothBurialV3ScreenLuma(pixels3, sheet)
+          pngs[`d_${brushId}_white`] = toothBurialV3ScreenCrop(pixels3, sheet, cropCx, cropCy, 128, 80)
+          const stats3 = toothBurialV3GrainStats(f3, l3, paperLuma, m1.mask, m1.texels)
+          const dLuma23 = new Float32Array(sheet * sheet)
+          const dT23 = new Float32Array(sheet * sheet)
+          for (let i = 0; i < dLuma23.length; i += 1) {
+            dLuma23[i] = l3[i]! - l2[i]!
+            dT23[i] = f3.T[i]! - f2.T[i]!
+          }
+          const hpDLuma23 = toothBurialV3HighPass(dLuma23, sheet, hpR)
+          const hpD23 = toothBurialV3HighPass(dT23, sheet, hpR)
+          const hpL3 = toothBurialV3HighPass(l3, sheet, hpR)
+          // light0 arm for the white stroke (defect 3 attribution): does the
+          // revealed relief survive without the shade term?
+          engine.setLight({ intensity: 0 })
+          const l3Light0 = toothBurialV3ScreenLuma(studioPixels(), sheet)
+          const stats3Light0 = toothBurialV3GrainStats(f3, l3Light0, paperLuma, m1.mask, m1.texels)
+          const hpL3Light0 = toothBurialV3HighPass(l3Light0, sheet, hpR)
+          engine.setLight({ intensity: lightRestore })
+          let sumDL23 = 0
+          for (let i = 0; i < dLuma23.length; i += 1) {
+            if (m1.mask[i] === 1) sumDL23 += dLuma23[i]!
+          }
+          superposition.push({
+            brush: brushId,
+            maskTexels: m1.texels,
+            before: stats1,
+            after: stats2,
+            afterLight0: stats2Light0,
+            meanDeltaT: nMask > 0 ? sumDT / nMask : 0,
+            meanDeltaLuma: nMask > 0 ? sumDL / nMask : 0,
+            ownReliefHp,
+            ownReliefOverOldHp: (stats1.tHp as number) > 0 ? ownReliefHp / (stats1.tHp as number) : 0,
+            deltaLumaHp: toothBurialV3MaskRms(hpDLuma, m1.mask),
+            corrDeltaLumaOwn: toothBurialV3CorrMasked(hpDLuma, hpD, m1.mask),
+            corrAfterOwn: toothBurialV3CorrMasked(hpL2, hpD, m1.mask),
+            corrOwnOld: toothBurialV3CorrMasked(hpD, hpT1, m1.mask),
+            corrOwnPaper: toothBurialV3CorrMasked(hpD, hpPaper, m1.mask),
+            white: {
+              after: stats3,
+              afterLight0: stats3Light0,
+              meanDeltaLuma: nMask > 0 ? sumDL23 / nMask : 0,
+              deltaLumaHp: toothBurialV3MaskRms(hpDLuma23, m1.mask),
+              ownReliefHp: toothBurialV3MaskRms(hpD23, m1.mask),
+              corrDeltaLumaOwn: toothBurialV3CorrMasked(hpDLuma23, hpD23, m1.mask),
+              corrAfterOldRelief: toothBurialV3CorrMasked(hpL3, hpT2, m1.mask),
+              corrAfterOldReliefLight0: toothBurialV3CorrMasked(hpL3Light0, hpT2, m1.mask),
+              corrBeforeOldRelief: stats2.corrScreenT,
+            },
+          })
+        }
+        engine.setPaperFondAligned(false)
+        return { paper: 'toned', firstStroke, firstArms, thick, thickArms, superposition, pngs }
+      })()
+
       toothBurialCapture = {
         sheet,
         brush: resolvedBrush ?? 'bristle-acrylic',
@@ -13369,6 +13845,7 @@ function run(
         row5,
         row6,
         row7,
+        row8,
       }
     }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so

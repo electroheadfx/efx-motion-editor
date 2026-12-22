@@ -168,8 +168,15 @@ describe('displaySource emboss law — wider stride, shadow floor, additive cres
   it('wraps the shipped mode-4 lines in the neutral guard with the lit-derived else', () => {
     for (const [name, source] of ALL_VARIANTS) {
       const mode4 = sliceBetween(source, 'if (uMode == 4){', 'if (uMode == 2){')
-      expect(mode4.includes('if (shade == 1.0 && crestGlint == 0.0){'), `${name}: conditional guard`).toBe(true)
-      const legacy = sliceBetween(mode4, 'if (shade == 1.0 && crestGlint == 0.0){', '} else {')
+      // 261222-fhh UAT: the surface arms close the neutral guard while the DOM
+      // fond is aligned (uPaperFond 1) — they must take the lit-derived else
+      // so the pre-compensated lit is not discarded. Neutral variants keep the
+      // shipped guard byte-identical.
+      const guard = name.startsWith('displaySurface')
+        ? 'if (shade == 1.0 && crestGlint == 0.0 && uPaperFond < 0.5){'
+        : 'if (shade == 1.0 && crestGlint == 0.0){'
+      expect(mode4.includes(guard), `${name}: conditional guard`).toBe(true)
+      const legacy = sliceBetween(mode4, guard, '} else {')
       for (const line of MODE4_LEGACY_LINES) {
         expect(legacy.includes(line), `${name}: legacy line inside the guard: ${line}`).toBe(true)
       }

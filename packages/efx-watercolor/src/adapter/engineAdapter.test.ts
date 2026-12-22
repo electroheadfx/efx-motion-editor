@@ -915,6 +915,9 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     setSolidTuning(next: Partial<SolidTuning>): void {
       record('setSolidTuning', [next])
     }
+    setPaperFondAligned(on: boolean): void {
+      record('setPaperFondAligned', [on])
+    }
     setLastTouchMode(mode: 0 | 1): void {
       record('setLastTouchMode', [mode])
     }
@@ -934,6 +937,7 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     paperSeed?: number
     holdWet?: boolean
     solidTuning?: SolidTuning
+    paperFondAligned?: boolean
   }) {
     vi.resetModules()
     vi.doMock('../playground/Engine', () => ({ WatercolorEngine: StubWatercolorEngine }))
@@ -1152,6 +1156,47 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     const adapter = createAquarelleEngineAdapter({ engine: fake, solidTuning: DEFAULT_SOLID_TUNING })
     // The injected engine is the host's live surface — an adapter never tunes it.
     expect(setSolidTuning).not.toHaveBeenCalled()
+    adapter.dispose()
+  })
+
+  // 261222-fhh UAT: the fond-alignment compensation rides the same pre-stroke
+  // seam — ONE write, before the first stroke, so the whole bake exports the
+  // compensated transmittance the live sheet displays and captures.
+  it('applies paperFondAligned exactly once, before the first stroke', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const adapter = await adapterWithStubEngine({
+      canvas,
+      width: 8,
+      height: 8,
+      paperFondAligned: true,
+    })
+
+    adapter.applyStroke(STROKE)
+
+    const alignedCalls = calls.filter((call) => call.method === 'setPaperFondAligned')
+    expect(alignedCalls).toHaveLength(1)
+    expect(alignedCalls[0]!.args[0]).toBe(true)
+    const alignedIndex = calls.findIndex((call) => call.method === 'setPaperFondAligned')
+    const beginIndex = calls.findIndex((call) => call.method === 'scriptBegin')
+    expect(beginIndex).toBeGreaterThan(-1)
+    expect(alignedIndex).toBeLessThan(beginIndex)
+    adapter.dispose()
+  })
+
+  it('never calls setPaperFondAligned when the alignment is not requested', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8, paperFondAligned: false })
+    adapter.applyStroke(STROKE)
+    expect(calls.filter((call) => call.method === 'setPaperFondAligned')).toHaveLength(0)
+    adapter.dispose()
+  })
+
+  it('never writes the alignment on an injected engine (the live seed path)', () => {
+    const setPaperFondAligned = vi.fn()
+    const fake = { setPaperFondAligned } as unknown as WatercolorEngine
+    const adapter = createAquarelleEngineAdapter({ engine: fake, paperFondAligned: true })
+    // The injected engine is the host's live surface — its alignment is the host's.
+    expect(setPaperFondAligned).not.toHaveBeenCalled()
     adapter.dispose()
   })
 

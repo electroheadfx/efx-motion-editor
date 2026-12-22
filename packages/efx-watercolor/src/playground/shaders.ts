@@ -3391,13 +3391,22 @@ const PAPER_COLOUR = `
 uniform vec3 uPaperTint, uFleckTint;
 uniform float uMottle;
 uniform float uTexture;       // texture strength: 0 a flat sheet of the tint, 1 full relief
+// 261222-fhh UAT: the sheet's colour at an EXPLICIT texture coefficient t.
+// The Studio screen shows the DOM fond (this sheet at t = 1) multiplied by
+// the live canvas, so the surface display arm pre-compensates the transmittance
+// against the fond — reading the fond at t = 1 and the target at t = gPaper
+// without touching uTexture. paperColourVis/paperColour keep their exact
+// shipped arithmetic.
+vec3 paperColourT(vec4 paper, vec3 base, float t){
+  vec3  c  = base * (1.0 + t * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
+  float fl = (paper.a - 0.5) * 2.0 * t;
+  return (fl < 0.0) ? mix(c, uFleckTint, -fl) : mix(c, min(base * 1.1 + 0.02, vec3(1.0)), fl);
+}
 // 261222-fhh Law 1: paperColourVis scales the paper texture by the Medium
 // grain visibility (vis = 1.0 = the shipped paperColour).
 vec3 paperColourVis(vec4 paper, vec3 base, float vis){
   float t  = uTexture * vis;
-  vec3  c  = base * (1.0 + t * ((paper.r - 0.5) * 0.32 + (paper.b - 0.5) * uMottle * 2.0));
-  float fl = (paper.a - 0.5) * 2.0 * t;
-  return (fl < 0.0) ? mix(c, uFleckTint, -fl) : mix(c, min(base * 1.1 + 0.02, vec3(1.0)), fl);
+  return paperColourT(paper, base, t);
 }
 vec3 paperColour(vec4 paper, vec3 base){
   return paperColourVis(paper, base, 1.0);
@@ -3563,7 +3572,8 @@ uniform float uSolidReliefUnits;      // the surface amplitude (default 30)
 uniform float uSolidPaperDepth;       // thickness-gated paper tooth (default 0.4)
 uniform float uSolidShadeLift;        // directional shade lift (default 0.5)
 uniform float uSolidCavity;           // groove occlusion (default 0.035)
-uniform float uSolidGloss;            // Blinn glint (default 0.03)${layer ? `
+uniform float uSolidGloss;            // Blinn glint (default 0.03)
+uniform float uPaperFond;             // 261222-fhh UAT: 1 = the DOM fond underneath is this engine's own paperSheet (screen pre-compensation)${layer ? `
 uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
 uniform float uSolidLiveGain;         // the open stroke's own Emboss gain
 uniform float uSolidLiveBurial;       // 261222-fhh Law 1: the open stroke's own burial thickness T_bury
@@ -3962,6 +3972,26 @@ float solidSurfC(float T, float tooth, float amp, float visC){
   const paperColBlock = surface
     ? '  vec3 paperCol = paperColourVis(paper, uMode == 3 ? vec3(1.0) : uPaperTint, gPaper);'
     : '  vec3 paperCol = paperColour(paper, uMode == 3 ? vec3(1.0) : uPaperTint);';
+  // 261222-fhh UAT: the Studio screen shows the DOM fond (this engine's own
+  // paperSheet at texture coefficient 1) MULTIPLIED by the live canvas. The
+  // display modes 4 and 2 return before the paper section, so the Law 1
+  // gPaper gate never reached the screen. When the engine is told the fond is
+  // aligned (uPaperFond 1), pre-compensate the transmittance: screen =
+  // fond x lit' must equal the paper-section image light x paperColour(t=gPaper),
+  // so lit' = target / fond, clamped to 1 (multiply can never brighten past
+  // the fond). Unpainted texels (lit 1, gPaper 1) keep lit 1 exactly.
+  const fondComp = surface
+    ? `
+  if ((uMode == 4 || uMode == 2) && uPaperFond > 0.5){
+    vec3 fondSrb = toSRGB(paperColourT(paper, uPaperTint, 1.0));
+    vec3 targetSrb = toSRGB(fromSRGB(lit) * paperColourT(paper, uPaperTint, gPaper));
+    lit = min(targetSrb / max(fondSrb, vec3(1e-4)), vec3(1.0));
+  }`
+    : '';
+  // 261222-fhh UAT: flag-on mode 4 must take the lit-derived branch — the
+  // neutral reconstruction reads the uncompensated tSrgb and would discard the
+  // pre-compensated lit.
+  const neutralGate = surface ? ' && uPaperFond < 0.5' : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
 ${LATERAL_WEIGHT}` : ''}
 out vec4 o;
@@ -4115,6 +4145,7 @@ ${hueTint}
   // Phase 67 (D-16): the crest glint adds on top of the multiplicative shade
   // after the hue tint — the alpha is never scaled.
   lit += vec3(crestGlint);
+${fondComp}
   // Phase 67 (PROJ-14, D-19): relief shade export — R encodes shade around
   // the neutral 128 byte, G the additive crest glint; B 0, A 1.
   if (uMode == 5){
@@ -4175,7 +4206,7 @@ ${hueTint}
     // hue tint, the surface study law or the crest glint — derives straight
     // alpha from the SHADED transmittance lit instead, so what is painted live
     // is what the cached sheet carries (litMin subtraction: (lit - min, 1 - min)).
-    if (shade == 1.0 && crestGlint == 0.0){
+    if (shade == 1.0 && crestGlint == 0.0${neutralGate}){
       float alpha = clamp(1.0 - tMin, 0.0, 1.0);
       vec3 pigment = alpha > 0.0 ? (tSrgb - vec3(1.0 - alpha)) / alpha : vec3(0.0);
       pigment = clamp(pigment, 0.0, 1.0);
