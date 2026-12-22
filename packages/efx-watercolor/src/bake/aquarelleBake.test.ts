@@ -421,6 +421,18 @@ describe('261017-fz3 paper-aware bake', () => {
     expect(aquarellePaperCacheFingerprint(paperA)).not.toBe(aquarellePaperCacheFingerprint(paperD))
   })
 
+  // quick 261222-tgt: the paper-level emboss amplitude joins the fingerprint
+  // with an always-present `|emb:` term (the `?? 1` default keeps every paper
+  // without the field on the default amplitude).
+  it('fingerprint carries the paper emboss term with a ?? 1 default', () => {
+    expect(aquarellePaperCacheFingerprint(paperA)).toBe('paper:paper/cold-press|str:0.65|scl:1|emb:1')
+    const embOne: AquarelleBakePaper = { ...paperA, paperEmboss: 1 }
+    expect(aquarellePaperCacheFingerprint(embOne)).toBe(aquarellePaperCacheFingerprint(paperA))
+    const embTwo: AquarelleBakePaper = { ...paperA, paperEmboss: 2 }
+    expect(aquarellePaperCacheFingerprint(embTwo)).not.toBe(aquarellePaperCacheFingerprint(paperA))
+    expect(aquarellePaperCacheFingerprint(embTwo)).not.toBe(aquarellePaperCacheFingerprint(embOne))
+  })
+
   it('setPaper is invoked before the first applyStroke (call order)', async () => {
     const calls: string[] = []
     const { adapter } = makeFakeAdapter()

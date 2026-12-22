@@ -4196,8 +4196,24 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(toothGateImport, 'RELIEF_TAPER_P_HI,')
     // Row 9 rides the tooth-burial capture between row 7 and row 8, and the
     // capture constants block carries the taper constants.
-    expectContains(PROBE, '        row7,\n        row9,\n        row8,')
+    expectContains(PROBE, '        row7,\n        row9,\n        row10,\n        row8,')
     expectContains(PROBE, 'taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },')
+  })
+
+  it('registers the row 10 emboss-paper-invariance twin (quick 261222-tgt)', () => {
+    expectContains(PROBE, "const TOOTH_BURIAL_V3_EMBOSS_BRUSH = 'bristle-acrylic'")
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_EMBOSS_LEVELS = [0, 1, 2] as const')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_EMBOSS_PRESSURE = 0.5')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_EMBOSS_AMPS = [0, 0.5, 1.0] as const')
+    expectContains(
+      PROBE,
+      'row10: { ampTol: 1e-4, paintRatioTol: 0.02, identityTol: 1e-12, oldScaleTol: 0.02, embossAmpTol: 0.05, tRatioTol: 0.02, paintZeroTol: 1e-9 },',
+    )
+    expectContains(PROBE, 'readonly solidAmp: Float32Array')
+    expectContains(PROBE, 'solidAmp[i] = lanes === 4 ? marker[i * lanes + 1]! / Math.max(r, 1e-5) : 1')
+    expectContains(PROBE, 'const row10 = (() => {')
+    expectContains(PROBE, 'TOOTH_BURIAL_V3_EMBOSS_AMPS')
+    expectContains(PROBE, '        row10,')
   })
 })
 

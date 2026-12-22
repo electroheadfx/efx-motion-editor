@@ -72,14 +72,21 @@ export interface AquarelleBakePaper {
   readonly paperId: string
   readonly grainStrength: number
   readonly grainScale: number
+  /**
+   * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..5,
+   * default 1) — fingerprint term only; the engine write rides the adapter's
+   * applyPaper seam.
+   */
+  readonly paperEmboss?: number
 }
 
 /**
  * 261017-fz3: cache-key term for the aquarelle WebP frames. A paper change
  * (id, strength, OR scale) must differ so stale frames are a miss.
+ * quick 261222-tgt: the always-present `|emb:` term rotates the cache once.
  */
 export function aquarellePaperCacheFingerprint(paper: AquarelleBakePaper): string {
-  return `paper:${paper.paperId}|str:${paper.grainStrength}|scl:${paper.grainScale}`
+  return `paper:${paper.paperId}|str:${paper.grainStrength}|scl:${paper.grainScale}|emb:${paper.paperEmboss ?? 1}`
 }
 
 /** 261029-bks: which replay law a bake took. */

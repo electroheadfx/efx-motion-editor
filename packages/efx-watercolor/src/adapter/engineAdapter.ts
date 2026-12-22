@@ -132,6 +132,14 @@ export interface AquarelleAdapterOptions {
    * an injected engine (the live seed path) is never written.
    */
   paperFondAligned?: boolean
+  /**
+   * quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
+   * default 1) — the paper tooth rides this, decoupled from the stroke's
+   * Emboss gain. One write before the first applyStroke; an injected engine
+   * (the live seed path) is never written. The applyPaper / setPaper path
+   * carries `paper.paperEmboss` for every bake.
+   */
+  paperEmboss?: number
 }
 
 /**
@@ -421,6 +429,11 @@ export function createAquarelleEngineAdapter(
     if (typeof strength === 'number' && Number.isFinite(strength)) {
       engine.paperTexture = strength < 0 ? 0 : strength > 1 ? 1 : strength
     }
+    // quick 261222-tgt: the paper-level emboss amplitude rides the same paper
+    // payload — the engine setter owns the 0..5 band and its repaint gate.
+    if (typeof paper?.paperEmboss === 'number' && Number.isFinite(paper.paperEmboss)) {
+      engine.setPaperEmboss(paper.paperEmboss)
+    }
   }
   // LIVE-SEED: an injected engine's sheet is the host's — never re-apply the
   // paper / light / seed here or the seed would repaint the artist's sheet.
@@ -454,6 +467,12 @@ export function createAquarelleEngineAdapter(
   // compensated transmittance the live sheet displays and captures.
   if (!injectedEngine && options.paperFondAligned === true && engine) {
     engine.setPaperFondAligned(true)
+  }
+  // quick 261222-tgt: the paper-level emboss amplitude rides the same
+  // pre-stroke seam — one pass-through write; the engine setter owns the 0..5
+  // band and its repaint gate.
+  if (!injectedEngine && typeof options.paperEmboss === 'number' && engine) {
+    engine.setPaperEmboss(options.paperEmboss)
   }
 
   /** Pending stroke being walked on the tick grid. */

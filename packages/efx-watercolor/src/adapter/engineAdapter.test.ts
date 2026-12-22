@@ -918,6 +918,9 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     setPaperFondAligned(on: boolean): void {
       record('setPaperFondAligned', [on])
     }
+    setPaperEmboss(value: number): void {
+      record('setPaperEmboss', [value])
+    }
     setLastTouchMode(mode: 0 | 1): void {
       record('setLastTouchMode', [mode])
     }
@@ -938,6 +941,7 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     holdWet?: boolean
     solidTuning?: SolidTuning
     paperFondAligned?: boolean
+    paperEmboss?: number
   }) {
     vi.resetModules()
     vi.doMock('../playground/Engine', () => ({ WatercolorEngine: StubWatercolorEngine }))
@@ -1197,6 +1201,62 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     const adapter = createAquarelleEngineAdapter({ engine: fake, paperFondAligned: true })
     // The injected engine is the host's live surface — its alignment is the host's.
     expect(setPaperFondAligned).not.toHaveBeenCalled()
+    adapter.dispose()
+  })
+
+  // quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
+  // default 1) rides the same pre-stroke seam — ONE write before the first
+  // stroke, so the whole bake carries the committed paper emboss while the
+  // stroke's own Emboss gain stays the paint-relief lever.
+  it('applies paperEmboss exactly once, before the first stroke', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const adapter = await adapterWithStubEngine({
+      canvas,
+      width: 8,
+      height: 8,
+      paperEmboss: 2.5,
+    })
+
+    adapter.applyStroke(STROKE)
+
+    const embossCalls = calls.filter((call) => call.method === 'setPaperEmboss')
+    expect(embossCalls).toHaveLength(1)
+    expect(embossCalls[0]!.args[0]).toBe(2.5)
+    const embossIndex = calls.findIndex((call) => call.method === 'setPaperEmboss')
+    const beginIndex = calls.findIndex((call) => call.method === 'scriptBegin')
+    expect(beginIndex).toBeGreaterThan(-1)
+    expect(embossIndex).toBeLessThan(beginIndex)
+    adapter.dispose()
+  })
+
+  it('never calls setPaperEmboss when the option is absent', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8 })
+    adapter.applyStroke(STROKE)
+    expect(calls.filter((call) => call.method === 'setPaperEmboss')).toHaveLength(0)
+    adapter.dispose()
+  })
+
+  it('never writes the emboss on an injected engine (the live seed path)', () => {
+    const setPaperEmboss = vi.fn()
+    const fake = { setPaperEmboss } as unknown as WatercolorEngine
+    const adapter = createAquarelleEngineAdapter({ engine: fake, paperEmboss: 2 })
+    // The injected engine is the host's live surface — its paper emboss is the host's.
+    expect(setPaperEmboss).not.toHaveBeenCalled()
+    adapter.dispose()
+  })
+
+  it('the setPaper seam applies paper.paperEmboss and leaves an omitted one alone', async () => {
+    const { canvas } = makeMockCanvas(8, 8)
+    const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8 })
+    adapter.setPaper?.({ paperId: 'paper/cold-press', grainStrength: 1, grainScale: 1, paperEmboss: 3 })
+    const embossCalls = calls.filter((call) => call.method === 'setPaperEmboss')
+    expect(embossCalls).toHaveLength(1)
+    expect(embossCalls[0]!.args[0]).toBe(3)
+
+    calls.length = 0
+    adapter.setPaper?.({ paperId: 'paper/cold-press', grainStrength: 1, grainScale: 1 })
+    expect(calls.filter((call) => call.method === 'setPaperEmboss')).toHaveLength(0)
     adapter.dispose()
   })
 

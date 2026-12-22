@@ -10130,6 +10130,15 @@ const TOOTH_BURIAL_V3_VARIABLE_PRESSURES = [0.3, 0.65, 1.0, 0.7, 0.4] as const
 const TOOTH_BURIAL_V3_TAPER_PRESSURES = [0.05, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] as const
 const TOOTH_BURIAL_V3_TAPER_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const
 const TOOTH_BURIAL_V3_TAPER_STACK_PRESSURE = 0.2
+// quick 261222-tgt: row 10 — emboss-paper-invariance. The held-field twin
+// proves the paper tooth rides uPaperEmboss (P) and never the stroke's Emboss
+// gain (amp): new tooth term invariant across amps, paint term scaling with
+// amp, old-law tooth term scaling with amp (the discriminator), identity at
+// amp 1 / P 1. The real-sheet arm calibrates the shipped Emboss 0 / 1 / 2.
+const TOOTH_BURIAL_V3_EMBOSS_BRUSH = 'bristle-acrylic'
+const TOOTH_BURIAL_V3_EMBOSS_LEVELS = [0, 1, 2] as const
+const TOOTH_BURIAL_V3_EMBOSS_PRESSURE = 0.5
+const TOOTH_BURIAL_V3_EMBOSS_AMPS = [0, 0.5, 1.0] as const
 const TOOTH_BURIAL_V3_HIGHPASS_RADIUS = 5
 /** Body coverage floor for the high-pass ratio's own-relief box. */
 const TOOTH_BURIAL_V3_COV_FLOOR = 0.05
@@ -10145,6 +10154,7 @@ const TOOTH_BURIAL_V3_THRESHOLDS = {
   row6: { maxDeltaT: 1e-4, maxRGBDelta: 1 / 255 },
   row7: { tintDrift: 0.005 },
   row9: { lowVis: 0.85, highVis: 0.05 },
+  row10: { ampTol: 1e-4, paintRatioTol: 0.02, identityTol: 1e-12, oldScaleTol: 0.02, embossAmpTol: 0.05, tRatioTol: 0.02, paintZeroTol: 1e-9 },
 } as const
 
 /** quick 261222-fhh: the canonical (0..100) Medium landing bag for a brush —
@@ -10314,10 +10324,13 @@ interface ToothBurialV3Field {
   readonly paperG: Float32Array
   readonly solidW: Float32Array
   readonly solidBury: Float32Array
+  readonly solidAmp: Float32Array
 }
 
 /** The full display-domain field: relief T, paper g, and the marker's
- *  per-texel solid weight + burial thickness (display law twins). */
+ *  per-texel solid weight + burial thickness (display law twins).
+ *  quick 261222-tgt: solidAmp is the stroke's Emboss gain (marker lane 1 /
+ *  weight; 1 on the legacy 2-lane marker). */
 function toothBurialV3ReadField(engine: WatercolorEngine, sheet: number, rect?: ToothBurialV3Rect): ToothBurialV3Field {
   const tb = engine as unknown as ToothBurialV3Internals
   const lanes = toothBurialV3MarkerLanes(engine)
@@ -10326,9 +10339,11 @@ function toothBurialV3ReadField(engine: WatercolorEngine, sheet: number, rect?: 
   const marker = toothBurialV3ReadHalf(engine, tb.marker!.read.views[0]!, sheet, lanes, rect)
   const solidW = new Float32Array(T.length)
   const solidBury = new Float32Array(T.length)
+  const solidAmp = new Float32Array(T.length)
   for (let i = 0; i < T.length; i += 1) {
     const r = marker[i * lanes]!
     solidW[i] = Math.min(1, Math.max(0, r))
+    solidAmp[i] = lanes === 4 ? marker[i * lanes + 1]! / Math.max(r, 1e-5) : 1
     if (lanes === 4 && r > 1e-5) {
       const b = marker[i * lanes + 2]!
       solidBury[i] = Math.min(TOOTH_BURIAL_V3_BURIAL_HI, Math.max(TOOTH_BURIAL_V3_BURIAL_LO, b / r))
@@ -10336,7 +10351,7 @@ function toothBurialV3ReadField(engine: WatercolorEngine, sheet: number, rect?: 
       solidBury[i] = LEGACY_BURIAL_THICKNESS
     }
   }
-  return { sheet, lanes, T, paperG, solidW, solidBury }
+  return { sheet, lanes, T, paperG, solidW, solidBury, solidAmp }
 }
 
 /** The painted half-extent of a stroke: median over along-window columns of
@@ -13691,6 +13706,229 @@ function run(
         return { thresholds: t9, rows, pass }
       })()
 
+      // Row 10 — emboss-paper-invariance (quick 261222-tgt): COLD paper,
+      // BEFORE row 8 switches the engine to TONED. Held-field twin: ONE real
+      // bristle-acrylic field on COLD paper, T / paperG / solidW / solidBury
+      // held while the stroke's Emboss gain (amp = solidAmp) and the paper
+      // emboss (P = uPaperEmboss) are swept — the new law's paper tooth term
+      // is amp-invariant, the paint term scales with amp, the old law's tooth
+      // term scaled with amp (the discriminator), identity at amp 1 / P 1.
+      // Real-sheet arm: shipped Emboss 0 / 1 / 2 calibration — the tooth
+      // terms are RECORDED ONLY (T scales with Emboss, so visC(T) differs;
+      // the held twin carries the invariance proof).
+      const row10 = (() => {
+        const t10 = TOOTH_BURIAL_V3_THRESHOLDS.row10
+        const P = 1.0
+        const S = 1.0
+        const filmScale = DEFAULT_SOLID_TUNING.filmScale
+        const reliefUnits = DEFAULT_SOLID_TUNING.reliefUnits
+        const paperDepth = DEFAULT_SOLID_TUNING.paperDepth
+        const amps = TOOTH_BURIAL_V3_EMBOSS_AMPS
+        const ratioClose = (num: number, den: number, want: number, tol: number): boolean =>
+          den !== 0 ? Math.abs(num / den - want) <= tol : false
+
+        // Held-field twin: ONE real field, amp / P swept analytically.
+        freshSheet()
+        paint(toothBurialV3Entry(TOOTH_BURIAL_V3_EMBOSS_BRUSH, strokeSize, TOOTH_BURIAL_V3_EMBOSS_PRESSURE))
+        const heldField = toothBurialV3ReadField(engine, sheet)
+        const heldHalf = toothBurialV3HalfExtent(heldField, 'h', LINE_Y, 0.35, 0.65)
+        const alongStart = Math.max(0, Math.floor(0.35 * sheet))
+        const alongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+        const sums = amps.map(() => ({
+          newTooth: 0,
+          oldTooth: 0,
+          paint: 0,
+          newTint: 0,
+          oldTint: 0,
+          tintTooth: 0,
+          tintPaint: 0,
+        }))
+        let heldTexels = 0
+        let sumSolidAmp = 0
+        for (let along = alongStart; along < alongEnd; along += 1) {
+          for (let across = 0; across < sheet; across += 1) {
+            const i = across * sheet + along
+            const w = heldField.solidW[i]!
+            if (!(w >= 0.5)) continue
+            const lateral = heldHalf > 0 ? Math.abs((across + 0.5) / sheet - LINE_Y) / heldHalf : Number.POSITIVE_INFINITY
+            if (!(lateral <= TOOTH_BURIAL_V3_BODY_LATERAL)) continue
+            const T = heldField.T[i]!
+            const b = heldField.solidBury[i]!
+            const p = heldField.paperG[i]!
+            const visC = visRelief(T, b)
+            const solidTooth = Math.min(1, Math.max(0, (p - SOLID_TOOTH_LO) / Math.max(SOLID_TOOTH_HI - SOLID_TOOTH_LO, 1e-4)))
+            const gPaper = 1 + (visColorFn(T, b) - 1) * w
+            const tp = 0.035 * (0.5 + (solidTooth - 0.5) * gPaper)
+            sumSolidAmp += heldField.solidAmp[i]!
+            heldTexels += 1
+            for (let a = 0; a < amps.length; a += 1) {
+              const amp = amps[a]!
+              const acc = sums[a]!
+              const newTooth = P * solidTooth * paperDepth * 6.0 * visC
+              const oldTooth = amp * solidTooth * paperDepth * 6.0 * visC
+              const paintTerm = amp * T * filmScale * reliefUnits
+              const newInner = amp * ((0.976 + tp) * S - 1.0) + (P - amp) * tp
+              const oldInner = amp * ((0.976 + tp) * S - 1.0)
+              const tintTooth = P * tp
+              acc.newTooth += newTooth
+              acc.oldTooth += oldTooth
+              acc.paint += paintTerm
+              acc.newTint += newInner
+              acc.oldTint += oldInner
+              acc.tintTooth += tintTooth
+              acc.tintPaint += newInner - tintTooth
+            }
+          }
+        }
+        const meanSolidAmp = heldTexels > 0 ? sumSolidAmp / heldTexels : 0
+        const samples = amps.map((amp, a) => {
+          const acc = sums[a]!
+          return {
+            amp,
+            newToothMean: heldTexels > 0 ? acc.newTooth / heldTexels : 0,
+            oldToothMean: heldTexels > 0 ? acc.oldTooth / heldTexels : 0,
+            paintMean: heldTexels > 0 ? acc.paint / heldTexels : 0,
+            newTintMean: heldTexels > 0 ? acc.newTint / heldTexels : 0,
+            oldTintMean: heldTexels > 0 ? acc.oldTint / heldTexels : 0,
+            tintToothMean: heldTexels > 0 ? acc.tintTooth / heldTexels : 0,
+            tintPaintMean: heldTexels > 0 ? acc.tintPaint / heldTexels : 0,
+          }
+        })
+        const at = (amp: number) => samples.find((sample) => sample.amp === amp)!
+        const s0 = at(0)
+        const sHalf = at(0.5)
+        const s1 = at(1.0)
+        const invariance =
+          ratioClose(s0.newToothMean, s1.newToothMean, 1, t10.ampTol) &&
+          ratioClose(sHalf.newToothMean, s1.newToothMean, 1, t10.ampTol)
+        const paintRatio =
+          ratioClose(sHalf.paintMean, s1.paintMean, 0.5, t10.paintRatioTol) &&
+          s0.paintMean <= t10.paintZeroTol
+        const oldScale =
+          ratioClose(sHalf.oldToothMean, s1.oldToothMean, 0.5, t10.oldScaleTol) &&
+          s0.oldToothMean <= t10.paintZeroTol
+        const identity =
+          Math.abs(s1.newToothMean - s1.oldToothMean) <= t10.identityTol &&
+          Math.abs(s1.newTintMean - s1.oldTintMean) <= t10.identityTol
+        const tintInvariance =
+          ratioClose(s0.tintToothMean, s1.tintToothMean, 1, t10.ampTol) &&
+          ratioClose(sHalf.tintToothMean, s1.tintToothMean, 1, t10.ampTol)
+        const tintPaint =
+          ratioClose(sHalf.tintPaintMean, s1.tintPaintMean, 0.5, t10.paintRatioTol) &&
+          s0.tintPaintMean <= t10.paintZeroTol
+        const tintZero = Math.abs(s0.newTintMean - s0.tintToothMean) <= t10.identityTol
+        const heldPass =
+          heldTexels > 0 &&
+          Math.abs(meanSolidAmp - 1) <= t10.embossAmpTol &&
+          invariance &&
+          paintRatio &&
+          oldScale &&
+          identity &&
+          tintInvariance &&
+          tintPaint &&
+          tintZero
+
+        // Real-sheet arm: the shipped Emboss 0 / 1 / 2 calibration on COLD
+        // paper. tooth terms RECORDED ONLY — never asserted equal across
+        // levels (T scales with Emboss, so visC(T) differs).
+        const realRows: Array<{
+          level: number
+          footprintTexels: number
+          bodyTexels: number
+          solidAmpMean: number
+          bodyMeanT: number
+          newToothMean: number
+          paintMean: number
+          tintToothMean: number
+        }> = []
+        for (const level of TOOTH_BURIAL_V3_EMBOSS_LEVELS) {
+          freshSheet()
+          paint(
+            toothBurialV3Entry(TOOTH_BURIAL_V3_EMBOSS_BRUSH, strokeSize, TOOTH_BURIAL_V3_EMBOSS_PRESSURE, {
+              overrides: { emboss: level },
+            }),
+          )
+          const fld = toothBurialV3ReadField(engine, sheet)
+          const half = toothBurialV3HalfExtent(fld, 'h', LINE_Y, 0.35, 0.65)
+          let footprintTexels = 0
+          for (let i = 0; i < fld.solidW.length; i += 1) {
+            if (fld.solidW[i]! > 0) footprintTexels += 1
+          }
+          let bodyTexels = 0
+          let sumAmp = 0
+          let sumT = 0
+          let sumNewTooth = 0
+          let sumPaint = 0
+          let sumTintTooth = 0
+          for (let along = alongStart; along < alongEnd; along += 1) {
+            for (let across = 0; across < sheet; across += 1) {
+              const i = across * sheet + along
+              const w = fld.solidW[i]!
+              if (!(w >= 0.5)) continue
+              const lateral = half > 0 ? Math.abs((across + 0.5) / sheet - LINE_Y) / half : Number.POSITIVE_INFINITY
+              if (!(lateral <= TOOTH_BURIAL_V3_BODY_LATERAL)) continue
+              const T = fld.T[i]!
+              const b = fld.solidBury[i]!
+              const p = fld.paperG[i]!
+              const amp = fld.solidAmp[i]!
+              const visC = visRelief(T, b)
+              const solidTooth = Math.min(1, Math.max(0, (p - SOLID_TOOTH_LO) / Math.max(SOLID_TOOTH_HI - SOLID_TOOTH_LO, 1e-4)))
+              const gPaper = 1 + (visColorFn(T, b) - 1) * w
+              const tp = 0.035 * (0.5 + (solidTooth - 0.5) * gPaper)
+              bodyTexels += 1
+              sumAmp += amp
+              sumT += T
+              sumNewTooth += P * solidTooth * paperDepth * 6.0 * visC
+              sumPaint += amp * T * filmScale * reliefUnits
+              sumTintTooth += P * tp
+            }
+          }
+          realRows.push({
+            level,
+            footprintTexels,
+            bodyTexels,
+            solidAmpMean: bodyTexels > 0 ? sumAmp / bodyTexels : 0,
+            bodyMeanT: bodyTexels > 0 ? sumT / bodyTexels : 0,
+            newToothMean: bodyTexels > 0 ? sumNewTooth / bodyTexels : 0,
+            paintMean: bodyTexels > 0 ? sumPaint / bodyTexels : 0,
+            tintToothMean: bodyTexels > 0 ? sumTintTooth / bodyTexels : 0,
+          })
+        }
+        const r0 = realRows[0]!
+        const r1 = realRows[1]!
+        const r2 = realRows[2]!
+        const realLevel0 =
+          r0.footprintTexels > 0 &&
+          r0.bodyTexels > 0 &&
+          r0.solidAmpMean <= t10.ampTol &&
+          r0.paintMean <= t10.paintZeroTol &&
+          r0.bodyMeanT <= t10.paintZeroTol &&
+          r0.newToothMean > 0
+        const realAmps =
+          Math.abs(r1.solidAmpMean - 0.5) <= t10.embossAmpTol &&
+          Math.abs(r2.solidAmpMean - 1.0) <= t10.embossAmpTol
+        const tRatio = r1.bodyMeanT > 0 ? r2.bodyMeanT / r1.bodyMeanT : 0
+        const realDeposit = Math.abs(tRatio - 2) <= t10.tRatioTol
+        const realPass = realLevel0 && realAmps && realDeposit
+        return {
+          thresholds: t10,
+          held: {
+            texels: heldTexels,
+            meanSolidAmp,
+            samples,
+            gates: { invariance, paintRatio, oldScale, identity, tintInvariance, tintPaint, tintZero },
+            pass: heldPass,
+          },
+          realSheet: {
+            rows: realRows,
+            tRatio,
+            gates: { level0: realLevel0, amps: realAmps, deposit: realDeposit },
+            pass: realPass,
+          },
+          pass: heldPass && realPass,
+        }
+      })()
+
       // Row 8 — UAT round 1 diagnostics (recorded, NOT a gate): the four
       // artist reports measured on the SCREEN — luma high-pass (5 px box mean)
       // over the painted body band, its bare-paper ratio and its correlations
@@ -13921,6 +14159,7 @@ function run(
           LEGACY_BURIAL_THICKNESS,
           TOOTH_BURIAL_THICKNESS,
           taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },
+          emboss: { brush: TOOTH_BURIAL_V3_EMBOSS_BRUSH, levels: TOOTH_BURIAL_V3_EMBOSS_LEVELS, pressure: TOOTH_BURIAL_V3_EMBOSS_PRESSURE, amps: TOOTH_BURIAL_V3_EMBOSS_AMPS },
           thresholds: TOOTH_BURIAL_V3_THRESHOLDS,
         },
         row1,
@@ -13931,6 +14170,7 @@ function run(
         row6,
         row7,
         row9,
+        row10,
         row8,
       }
     }
