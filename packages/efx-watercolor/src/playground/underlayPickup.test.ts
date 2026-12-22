@@ -229,8 +229,8 @@ describe('261217-h8y — Engine underlayBase lifecycle and carrier selection', (
     )
     expect(
       countOf(alloc, /this\.\w+ = g\.(?:double|target)\(/g),
-      'allocateTargets assignments [HEAD=17 EXPECT==17 GUARD MUTATION: allocating underlayBase inside allocateTargets]',
-    ).toBe(17)
+      'allocateTargets assignments [HEAD=21 EXPECT==21 GUARD MUTATION: allocating underlayBase inside allocateTargets]',
+    ).toBe(21)
     expectNotContains(alloc, 'underlayBase')
   })
 

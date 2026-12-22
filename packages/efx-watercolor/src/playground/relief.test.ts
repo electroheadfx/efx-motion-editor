@@ -59,6 +59,11 @@ import {
   displaySurfaceFS,
   displaySurfaceLayerFS,
   strokeLayerReliefFS,
+  bristleReliefUnifiedFS,
+  bristleReliefUnifiedSurfaceFS,
+  bristleReliefUnifiedSurfaceCornerFS,
+  bristleReliefUnifiedSurfaceOffsetFS,
+  bristleReliefUnifiedSurfaceOffsetCornerFS,
 } from './shaders'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -178,12 +183,18 @@ describe('thickness target allocation (MED-14)', () => {
     expect(entries[last - 4]).toBe('this.lastTouch.write')
     expect(entries[last - 5]).toBe('this.lastTouch.read')
     // 261222-fhh Law 2: the equalized live relief scratch sits right after
-    // the sheet thickness (lowercase 'relief' filter stays 1 — liveReliefEq
-    // carries a capital R).
-    expect(entries[last - 6]).toBe('this.liveReliefEq')
-    expect(entries[last - 7]).toBe('this.relief')
-    expect(entries[last - 8]).toBe('this.smearCanvas')
-    expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(1)
+    // the sheet thickness, then the direct path's four transient targets
+    // (reliefStart, reliefRead, strokeFilm, strokeFilmRead). The lowercase
+    // 'relief' filter counts this.relief, this.reliefStart and
+    // this.reliefRead — liveReliefEq carries a capital R.
+    expect(entries[last - 6]).toBe('this.strokeFilmRead')
+    expect(entries[last - 7]).toBe('this.strokeFilm')
+    expect(entries[last - 8]).toBe('this.reliefRead')
+    expect(entries[last - 9]).toBe('this.reliefStart')
+    expect(entries[last - 10]).toBe('this.liveReliefEq')
+    expect(entries[last - 11]).toBe('this.relief')
+    expect(entries[last - 12]).toBe('this.smearCanvas')
+    expect(entries.filter((entry) => entry.includes('relief'))).toHaveLength(3)
     expect(entries.filter((entry) => entry.includes('lastTouch'))).toHaveLength(2)
     expect(entries.filter((entry) => entry.includes('marker'))).toHaveLength(2)
     // clear() and resetSheet() both wipe every non-paper document target.
@@ -388,11 +399,12 @@ describe('reliefFS (MED-14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
-  it('defines exactly one TOOTH_GATE_GLSL const interpolated once via toothHelpers', () => {
+  it('defines exactly one TOOTH_GATE_GLSL const interpolated twice (toothHelpers + bristleReliefUnifiedSource)', () => {
     expect(SHADERS_SOURCE.match(/const TOOTH_GATE_GLSL = /g) ?? []).toHaveLength(1)
-    // 261220-gs6: the snippet is interpolated ONLY once, through toothHelpers
-    // (displaySource); the deposits no longer carry it.
-    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(1)
+    // 261220-gs6: the snippet entered toothHelpers only (displaySource); the
+    // deposits no longer carry it. 261222-fhh Law 2: bristleReliefUnifiedSource
+    // interpolates it too (evalBase/paintedWeight in the direct path).
+    expect(SHADERS_SOURCE.match(/\$\{TOOTH_GATE_GLSL\}/g) ?? []).toHaveLength(2)
     expect(SHADERS_SOURCE).toContain('const toothHelpers = `${TOOTH_GATE_GLSL}')
     const relief = shaderSource('reliefFS')
     const decal = shaderSource('decalReliefFS')
@@ -1015,9 +1027,9 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     const openIndex = body.indexOf('return [')
     const entries = splitTopLevel(extractBracket(body, openIndex + 'return '.length))
     const last = entries.length - 1
-    expect(entries[last - 6]).toBe('this.liveReliefEq')
-    expect(entries[last - 7]).toBe('this.relief')
-    expect(entries[last - 8]).toBe('this.smearCanvas')
+    expect(entries[last - 10]).toBe('this.liveReliefEq')
+    expect(entries[last - 11]).toBe('this.relief')
+    expect(entries[last - 12]).toBe('this.smearCanvas')
   })
 
   it('shares one bindStrokeLayerRelief helper between merge pass 3 and the live refresh', () => {
@@ -1085,6 +1097,196 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     expect(layerInk).toContain('this.liveReliefDirty = this.liveReliefDirty === null ? rect : union(this.liveReliefDirty, rect);')
     expect((ENGINE_SOURCE.match(/this\.liveReliefDirty = this\.liveReliefDirty === null \? rect : union\(this\.liveReliefDirty, rect\);/g) ?? []).length).toBe(2)
     const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
-    expect(bind).toContain('if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.relief.tex[0]!));')
+    expect(bind).toContain('if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.directLevelActive() ? this.reliefRead.tex[0]! : this.relief.tex[0]!));')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 261222-fhh Law 2: relief grain leveling — the direct path (unified MRT)
+// ---------------------------------------------------------------------------
+
+describe('relief grain leveling — Law 2 direct path (261222-fhh)', () => {
+  const unifiedDecl = () =>
+    sliceBetween(SHADERS_SOURCE, 'function bristleReliefUnifiedSource(gather: string): string {', '\nexport const ')
+
+  it('bristleReliefUnifiedSource emits the errata B1 accumulators over the shared tooth helpers', () => {
+    const src = unifiedDecl()
+    // Header: HEADER + the passed gather + TOOTH_GATE_GLSL (evalBase/paintedWeight).
+    expect(src).toContain('return `${HEADER}${gather}${TOOTH_GATE_GLSL}')
+    // B1: the REAL bristleCoverLayerFS accumulator law, never a union.
+    expect(src).toContain('float target = a * uCoverTarget * g.alpha;')
+    expect(src).toContain('float newCov = prevCov * (1.0 - a) + target;')
+    expect(src).toContain('float newRepW = prevRepW * (1.0 - a) + uReplace * target;')
+    expect(src).toContain('vec2 prevFilm = texture(uStrokeFilmRead, docUv).rg;')
+    expect(src).toContain('float prevCov = prevFilm.x;')
+    expect(src).toContain('float prevRepW = prevFilm.y;')
+    // The 6-arg evalBase telescoping dBase.
+    expect(src).toContain('float dBase = evalBase(tS, tAvgS, newCov, newRepW, uLevelBase, uKeepBase)')
+    expect(src).toContain('- evalBase(tS, tAvgS, prevCov, prevRepW, uLevelBase, uKeepBase);')
+    expect(src).toContain('oRelief = vec4(max(0.0, tCur + dBase + uAmount * a), 0.0, 0.0, 1.0);')
+    expect(src).toContain('oStrokeFilm = vec4(newCov, newRepW, 0.0, 1.0);')
+    expect(src).toContain('layout(location = 0) out vec4 oRelief;')
+    expect(src).toContain('layout(location = 1) out vec4 oStrokeFilm;')
+    expect(src).toContain('float tS = texture(uReliefStart, docUv).r;')
+    expect(src).toContain('float tAvgS = (tS > 1e-4) ? sampleOldMean(docUv, uLevelRadiusPx) : tS;')
+    // sampleOldMean instantiated a second time on (uReliefStart, uDocSize).
+    expect(src).toContain("${sampleOldMeanGLSL('uReliefStart', 'uDocSize')}")
+    for (const decl of [
+      'uniform sampler2D uStrokeFilmRead;',
+      'uniform sampler2D uReliefStart;',
+      'uniform sampler2D uMarker;',
+      'uniform vec2 uDocSize;',
+      'uniform float uAmount;',
+      'uniform float uReplace;',
+      'uniform float uCoverTarget;',
+      'uniform float uLevelBase;',
+      'uniform float uKeepBase;',
+      'uniform float uLevelRadiusPx;',
+      'uniform float uBurialThick;',
+    ]) {
+      expect(src, `missing unified uniform ${decl}`).toContain(decl)
+    }
+  })
+
+  it('dBase reads neither tCur nor uReliefRead and calls evalBase exactly twice', () => {
+    const src = unifiedDecl()
+    const start = src.indexOf('float dBase')
+    expect(start).toBeGreaterThanOrEqual(0)
+    const end = src.indexOf(';', start)
+    expect(end).toBeGreaterThan(start)
+    const dBase = src.slice(start, end)
+    expect(dBase).not.toContain('tCur')
+    expect(dBase).not.toContain('texture(uReliefRead')
+    expect((dBase.match(/evalBase\(/g) ?? []).length).toBe(2)
+    // tCur enters only the final sum; tCur reads the pre-dab copy.
+    expect(src).toContain('float tCur = texture(uReliefRead, docUv).r;')
+    expect(src).toContain('max(0.0, tCur + dBase + uAmount * a)')
+  })
+
+  it('declares uReliefRead once in every unified program — conditionally, because the surface gather carries it', () => {
+    const src = unifiedDecl()
+    expect(src).toContain("gather.includes('uniform sampler2D uReliefRead;')")
+    for (const program of [
+      bristleReliefUnifiedFS,
+      bristleReliefUnifiedSurfaceFS,
+      bristleReliefUnifiedSurfaceCornerFS,
+      bristleReliefUnifiedSurfaceOffsetFS,
+      bristleReliefUnifiedSurfaceOffsetCornerFS,
+    ]) {
+      expect(program.match(/uniform sampler2D uReliefRead;/g) ?? []).toHaveLength(1)
+    }
+    // Evaluated: the helpers expand into the surface program on the direct
+    // sampler/size pair.
+    expect(bristleReliefUnifiedSurfaceFS).toContain('float evalBase(float tS, float tAvgS, float cov, float repW, float lvl, float keep){')
+    expect(bristleReliefUnifiedSurfaceFS).toContain('vec2 d = vec2(rPx) / uDocSize;')
+    expect(bristleReliefUnifiedSurfaceFS).toContain('float ti = texture(uReliefStart, uvi).x;')
+    expect(bristleReliefUnifiedSurfaceFS).toContain('float paintedWeight(float t, float b){ return smoothstep(0.0, 0.50*b, t); }')
+  })
+
+  it('exports the base and the four surface unified permutations through the helper', () => {
+    expect(SHADERS_SOURCE.match(/export const bristleReliefUnifiedFS = /g) ?? []).toHaveLength(1)
+    expect(SHADERS_SOURCE).toContain('export const bristleReliefUnifiedFS = bristleReliefUnifiedSource(BRISTLE_GATHER);')
+    expect(SHADERS_SOURCE).toContain('export const bristleReliefUnifiedSurfaceFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE);')
+    expect(SHADERS_SOURCE).toContain('export const bristleReliefUnifiedSurfaceCornerFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE_CORNER);')
+    expect(SHADERS_SOURCE).toContain('export const bristleReliefUnifiedSurfaceOffsetFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE_OFFSET);')
+    expect(SHADERS_SOURCE).toContain('export const bristleReliefUnifiedSurfaceOffsetCornerFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE_OFFSET_CORNER);')
+    expect(SHADERS_SOURCE.match(/export const bristleReliefUnifiedSurface/g) ?? []).toHaveLength(4)
+  })
+
+  it('instantiates sampleOldMean twice — the layer (uOutSize) and the direct path (uDocSize)', () => {
+    // One definition + two instantiations.
+    expect(SHADERS_SOURCE.match(/sampleOldMeanGLSL\(/g) ?? []).toHaveLength(3)
+    expect(SHADERS_SOURCE).toContain("${sampleOldMeanGLSL('uReliefS', 'uOutSize')}")
+    expect(SHADERS_SOURCE).toContain("${sampleOldMeanGLSL('uReliefStart', 'uDocSize')}")
+  })
+
+  it('registers the four unified programs outside the pinned literal and selects by tip offset / corner', () => {
+    expect(ENGINE_SOURCE).toContain('this.programs.bristleReliefUnified = this.g.program(S.bristleReliefUnifiedSurfaceFS);')
+    expect(ENGINE_SOURCE).toContain('this.programs.bristleReliefUnifiedCorner = this.g.program(S.bristleReliefUnifiedSurfaceCornerFS);')
+    expect(ENGINE_SOURCE).toContain('this.programs.bristleReliefUnifiedOffset = this.g.program(S.bristleReliefUnifiedSurfaceOffsetFS);')
+    expect(ENGINE_SOURCE).toContain('this.programs.bristleReliefUnifiedOffsetCorner = this.g.program(S.bristleReliefUnifiedSurfaceOffsetCornerFS);')
+    const selector = sliceBetween(ENGINE_SOURCE, 'private reliefUnifiedProgram(): Program {', 'private gatherProgram(')
+    expect(selector).toContain('if ((this.brush.tipOffset ?? 1) !== 1) {')
+    expect(selector).toContain('this.programs.bristleReliefUnifiedOffsetCorner!')
+    expect(selector).toContain('this.programs.bristleReliefUnifiedOffset!')
+    expect(selector).toContain('this.programs.bristleReliefUnifiedCorner!')
+    expect(selector).toContain('this.programs.bristleReliefUnified!')
+  })
+
+  it('allocates the four direct-path targets in allocateTargets, lists them in docTargets, builds unifiedFBO and frees it in destroy', () => {
+    const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets() {', 'private allocateHistory()')
+    expect(alloc).toContain('this.reliefStart = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')
+    expect(alloc).toContain('this.reliefRead = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);')
+    expect(alloc).toContain('this.strokeFilm = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);')
+    expect(alloc).toContain('this.strokeFilmRead = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);')
+    expect(alloc).toContain('if (this.unifiedFBO) gl.deleteFramebuffer(this.unifiedFBO);')
+    expect(alloc).toContain('gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.relief.tex[0]!, 0);')
+    expect(alloc).toContain('gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.strokeFilm.tex[0]!, 0);')
+    expect(alloc).toContain('gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);')
+    expect(alloc).toContain('this.unifiedFBO = unified;')
+    expect(alloc).toContain('this.directStrokeRect = null;')
+    expect(ENGINE_SOURCE).toContain('private unifiedFBO: WebGLFramebuffer | null = null;')
+    expect(ENGINE_SOURCE).toContain('private directStrokeRect: Rect | null = null;')
+    const destroy = sliceBetween(ENGINE_SOURCE, 'destroy() {', '/* ------------------------------------------------------------------ input */')
+    expect(destroy).toContain('this.gl.deleteFramebuffer(this.unifiedFBO);')
+    expect(destroy).toContain('this.unifiedFBO = null;')
+    // The array literal line keeps the scattering prefix pin intact and the
+    // four new entries sit right after liveReliefEq.
+    expect(ENGINE_SOURCE).toContain('this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief, this.liveReliefEq, this.reliefStart, this.reliefRead, this.strokeFilm, this.strokeFilmRead,')
+  })
+
+  it('beginLevel snapshots relief into reliefStart and zeroes the previous direct stroke film', () => {
+    const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
+    expect(level).toContain('if (this.burialOn() && !this.layerOpen) {')
+    expect(level).toContain('s.directLevel = true;')
+    expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.reliefStart!.views[0]!, 0, 0, this.dw, this.dh);')
+    expect(level).toContain('if (this.directStrokeRect !== null) {')
+    expect(level).toContain('this.g.clearTarget(this.strokeFilm!, this.directStrokeRect);')
+    expect(level).toContain('this.directStrokeRect = null;')
+  })
+
+  it('the direct stamp copies relief/film per dab and draws the unified MRT once without blending', () => {
+    const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    expect(brush).toContain('const levelActive = reliefAmount >= 0 && this.burialOn();')
+    expect(brush).toContain('const directLevel = s.directLevel && levelActive;')
+    expect(brush).toContain('const dabRect = directLevel ? this.stampRect(dx, dy, dr, this.dw, this.dh, 1.6) : null;')
+    expect(brush).toContain('this.g.blit(this.relief.views[0]!, dabRect.x0, dabRect.y0, this.reliefRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);')
+    expect(brush).toContain('this.g.blit(this.strokeFilm.views[0]!, dabRect.x0, dabRect.y0, this.strokeFilmRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);')
+    // The pre-dab copies land BEFORE the ink pass.
+    const inkAt = brush.indexOf('if (bristle) this.bristleInk(')
+    expect(inkAt).toBeGreaterThan(0)
+    expect(brush.indexOf('this.g.blit(this.relief.views[0]!, dabRect.x0')).toBeLessThan(inkAt)
+    expect(brush.indexOf('this.g.blit(this.strokeFilm.views[0]!, dabRect.x0')).toBeLessThan(inkAt)
+    // The unified draw sits in the shared levelActive block, before the
+    // historical reliefAmount > 0 arm.
+    expect(brush).toContain('if (directLevel) {')
+    const unifiedAt = brush.indexOf('if (directLevel) {')
+    const histAt = brush.indexOf('} else if (reliefAmount > 0) {', unifiedAt)
+    expect(histAt).toBeGreaterThan(unifiedAt)
+    const unified = brush.slice(unifiedAt, histAt)
+    expect(unified).toContain('const p = this.reliefUnifiedProgram();')
+    expect(unified).toContain('p.bind();')
+    expect(unified).toContain('gl.disable(gl.BLEND);')
+    expect(unified).toContain('this.bindGather(p, dx, dy, dr, angle, contactPr, alongPx, this.bristleEndCap);')
+    expect(unified).toContain('gl.uniform1i(p.u.uStrokeFilmRead!, g.bindTex(5, this.strokeFilmRead.tex[0]!));')
+    expect(unified).toContain('gl.uniform1i(p.u.uReliefStart!, g.bindTex(6, this.reliefStart.tex[0]!));')
+    expect(unified).toContain('gl.uniform1i(p.u.uMarker!, g.bindTex(7, this.marker.read.tex[0]!));')
+    expect(unified).toContain('gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);')
+    expect(unified).toContain('gl.uniform1f(p.u.uAmount!, reliefAmount);')
+    expect(unified).toContain('gl.uniform1f(p.u.uReplace!, replace);')
+    expect(unified).toContain('gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);')
+    expect(unified).toContain('gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);')
+    expect(unified).toContain('gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);')
+    expect(unified).toContain('gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);')
+    expect(unified).toContain('gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));')
+    expect(unified).toContain('g.draw({ w: this.dw, h: this.dh, fbo: this.unifiedFBO!, tex: [], views: [] }, dabRect!);')
+    expect(unified).toContain('this.directStrokeRect = this.directStrokeRect === null ? dabRect! : union(this.directStrokeRect, dabRect!);')
+  })
+
+  it('defines directLevelActive and routes the gather relief read through reliefRead while direct', () => {
+    expect(ENGINE_SOURCE).toContain('private directLevelActive(): boolean {')
+    expect(ENGINE_SOURCE).toContain('return this.stroke !== null && this.stroke.directLevel && this.burialOn();')
+    const bind = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'gl.uniform1f(p.u.uSmear!,')
+    expect(bind).toContain('this.directLevelActive() ? this.reliefRead.tex[0]!')
   })
 })
