@@ -45,10 +45,13 @@ export interface PaperPickerProps {
   background: StudioBackgroundMode;
   grainStrength: number;
   grainScale: number;
+  /** quick 261222-tgt: paper-level emboss amplitude (0..5, default 1). */
+  paperEmboss: number;
   onPaperIdChange: (id: string) => void;
   onBackgroundChange: (mode: StudioBackgroundMode) => void;
   onGrainStrengthChange: (value: number) => void;
   onGrainScaleChange: (scale: number) => void;
+  onPaperEmbossChange: (value: number) => void;
   disabled?: boolean;
 }
 
@@ -369,6 +372,19 @@ export function PaperPicker(props: PaperPickerProps): JSX.Element {
             onChange={props.onGrainStrengthChange}
           />
         </div>
+        {/* quick 261222-tgt: the per-document "Paper emboss" slider (0..5,
+            default 1) — paper-level relief amplitude, the grainScale mirror. */}
+        <SliderStepper studioBar
+          label="Paper emboss"
+          value={props.paperEmboss}
+          step={0.1}
+          min={0}
+          max={5}
+          ariaLabel="Paper emboss"
+          disabled={props.disabled}
+          freeEntry
+          onChange={props.onPaperEmbossChange}
+        />
       </div>
 
       {/* Flat list (261018-f15): rule-and-label section titles, no card

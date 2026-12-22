@@ -37,8 +37,23 @@ describe('renderRotoRevealFrames dispatch (watercolor-only, 261027-klx)', () => 
 
   it('runs the wash through the SAME bake as Play/Apply (paper + growth)', () => {
     expect(renderer).toContain('createAquarelleBake(adapter, {');
-    expect(renderer).toContain('...(paper ? { paper: { paperId: paper.paperId, grainStrength: paper.grainStrength, grainScale: paper.grainScale } } : {}),');
+    expect(renderer).toContain('...(paper ? { paper: { paperId: paper.paperId, grainStrength: paper.grainStrength, grainScale: paper.grainScale, paperEmboss: paper.paperEmboss } } : {}),');
     expect(renderer).toContain('frameCount: isStatic && !paintSeedVariation ? 1 : input.frameCount');
+  });
+
+  it('quick 261222-tgt: forwards the document paper emboss to the adapter and the bake paper', () => {
+    // Paper-level emboss rides the same pass-through seam as the paper
+    // strength: the adapter applies uPaperEmboss live AND the bake paper
+    // fingerprint carries the term so a cached reveal can never serve pixels
+    // lit by a superseded emboss.
+    const creation = renderer.indexOf('const adapter = createAquarelleEngineAdapter({');
+    expect(creation).toBeGreaterThan(-1);
+    const paperStrengthAt = renderer.indexOf('paperStrength: paper?.grainStrength,', creation);
+    const embossAt = renderer.indexOf('paperEmboss: paper?.paperEmboss,', creation);
+    expect(paperStrengthAt).toBeGreaterThan(creation);
+    expect(embossAt).toBeGreaterThan(paperStrengthAt);
+    expect(renderer).toContain('aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number; paperEmboss?: number }>;');
+    expect(renderer).toContain('paperEmboss: paper.paperEmboss } } : {}),');
   });
 
   it('261030-v1t: the per-frame paint seed re-bakes every output frame and masks its OWN wash', () => {

@@ -2701,6 +2701,7 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       paperId: bgMeta.background,
       grainStrength: bgMeta.grainStrength,
       grainScale: bgMeta.grainScale ?? 1,
+      paperEmboss: bgMeta.paperEmboss ?? 1,
     };
     const adapter = ports.createAquarelleAdapter
       ? ports.createAquarelleAdapter(size, bakePaper)

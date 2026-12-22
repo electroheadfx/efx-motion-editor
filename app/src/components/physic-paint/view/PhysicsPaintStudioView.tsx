@@ -210,7 +210,7 @@ function PhysicsPaintRotoPlaybackBackground(props: { width: number; height: numb
     return () => {
       unsubscribe();
     };
-  }, [props.background.background, props.background.color, props.background.grainStrength, props.background.grainScale, props.height, props.width, props.paperSeed]);
+  }, [props.background.background, props.background.color, props.background.grainStrength, props.background.grainScale, props.background.paperEmboss, props.height, props.width, props.paperSeed]);
 
   return <canvas class="physics-paint-cached-roto-playback-background" ref={canvasRef} width={props.width} height={props.height} aria-hidden="true" />;
 }

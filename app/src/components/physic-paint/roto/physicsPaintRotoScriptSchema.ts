@@ -10,7 +10,7 @@ import type {
 import { AQUARELLE_TOOLS, isAquarelleDryEvent, isAquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { buildBrushPackSnapshot, parseBrushPackSnapshot, SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
 import type { PhysicPaintRotoBackgroundMetadata } from '../../../types/physicPaint';
-import { isGrainScaleValue } from '../../../efx-paint/document/efxPaintDocument';
+import { isGrainScaleValue, isPaperEmbossValue } from '../../../efx-paint/document/efxPaintDocument';
 import { aquarelleUvToEnginePixel } from '../engine/aquarelleStrokeBridge';
 import type { RecordedStrokeGroup, RotoPaintScript } from './physicsPaintRotoScriptClipboard';
 
@@ -876,7 +876,8 @@ export function isRotoBackground(value: unknown): value is PhysicPaintRotoBackgr
       || (typeof value.background === 'string' && value.background.startsWith('paper/')))
     && finiteRange(value.grainStrength, 0, 1)
     && (value.color === undefined || typeof value.color === 'string')
-    && (value.grainScale === undefined || isGrainScaleValue(value.grainScale));
+    && (value.grainScale === undefined || isGrainScaleValue(value.grainScale))
+    && (value.paperEmboss === undefined || isPaperEmbossValue(value.paperEmboss));
 }
 
 function decodeBase64(value: string): Uint8Array {

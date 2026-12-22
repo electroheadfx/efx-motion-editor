@@ -542,12 +542,14 @@ function fondInstructionToFondMetadata(
       background: instruction.paperTexture as PhysicPaintRotoBackgroundMetadata['background'],
       grainStrength: instruction.grainStrength ?? 0,
       grainScale: instruction.grainScale ?? 1,
+      paperEmboss: instruction.paperEmboss ?? 1,
     };
   }
   return {
     background: 'white',
     grainStrength: 0,
     grainScale: 1,
+    paperEmboss: 1,
     color: instruction.color,
   };
 }
@@ -2338,6 +2340,7 @@ export function PhysicsPaintStudio() {
           paperId: bgMeta.background,
           grainStrength: bgMeta.grainStrength,
           grainScale: bgMeta.grainScale ?? 1,
+          paperEmboss: bgMeta.paperEmboss ?? 1,
         },
         // 64-07 (MED-17): the bake renders with the ACTIVE layer document's
         // current light — resolved at render time, never a copied prop.
@@ -2809,7 +2812,7 @@ export function PhysicsPaintStudio() {
   // 261027-klx: only the paper-display actions survive engine-1. Their engine
   // seam is the app-owned preview base (background mode mirror); every tool
   // setter left with the Brush engine.
-  const { setBackground, setGrainStrength, setGrainScale } = usePhysicsPaintEngineActions({
+  const { setBackground, setGrainStrength, setGrainScale, setPaperEmboss } = usePhysicsPaintEngineActions({
     engine: previewBasePort,
     settings,
     setSettings,
@@ -3112,6 +3115,27 @@ export function PhysicsPaintStudio() {
     let paperEdit: BackgroundEditDescriptor | null = null;
     if (layerId) {
       paperEdit = physicPaintStore.setPaperStrength(layerId, strength);
+      physicPaintStore.setRotoBackgroundMetadata(layerId, studioActiveTrackId(), buildRotoBackgroundMetadata(nextSettings));
+    }
+    let fallbackEdit: BackgroundEditDescriptor | null = null;
+    if (layerId && settings.background !== 'photo') {
+      const result = setBackgroundFallback(layerId, backgroundModeToFallback(settings.background, nextSettings));
+      fallbackEdit = result.ok ? result.descriptor : null;
+    }
+    recordPaperDisplayEdit(paperEdit, fallbackEdit);
+  };
+  // quick 261222-tgt: the per-document "Paper emboss" setting (0..5, default 1)
+  // mirrors handleGrainScaleChange — settings + track mirror + document
+  // fallback in one synchronous action so the paper emboss reaches the bake /
+  // live render the same turn and survives reopen. No engine call here: the
+  // canvas layer binds it via getAquarellePaperEmboss.
+  const handlePaperEmbossChange = (paperEmboss: number) => {
+    const layerId = launchContext?.layerId;
+    const nextSettings = { ...settings, paperEmboss };
+    setPaperEmboss(paperEmboss);
+    let paperEdit: BackgroundEditDescriptor | null = null;
+    if (layerId) {
+      paperEdit = physicPaintStore.setPaperEmboss(layerId, paperEmboss);
       physicPaintStore.setRotoBackgroundMetadata(layerId, studioActiveTrackId(), buildRotoBackgroundMetadata(nextSettings));
     }
     let fallbackEdit: BackgroundEditDescriptor | null = null;
@@ -4933,6 +4957,7 @@ export function PhysicsPaintStudio() {
         paperId: backgroundMetadata.background,
         grainStrength: backgroundMetadata.grainStrength,
         grainScale: backgroundMetadata.grainScale ?? 1,
+        paperEmboss: backgroundMetadata.paperEmboss ?? 1,
       },
       signal: input.signal,
       onProgress: input.onProgress,
@@ -5349,6 +5374,7 @@ export function PhysicsPaintStudio() {
           paperId: backgroundMetadata.background,
           grainStrength: backgroundMetadata.grainStrength,
           grainScale: backgroundMetadata.grainScale ?? 1,
+          paperEmboss: backgroundMetadata.paperEmboss ?? 1,
         },
         // 261030-np9 (D-04): creation records each key's own script through the
         // SAME ledger-backed seam the Paint Rail uses — a reveal creation is
@@ -6979,12 +7005,14 @@ export function PhysicsPaintStudio() {
       current.background === hydrated.background
       && current.grainStrength === hydrated.grainStrength
       && current.grainScale === hydrated.grainScale
+      && current.paperEmboss === hydrated.paperEmboss
         ? current
         : {
           ...current,
           background: hydrated.background,
           grainStrength: hydrated.grainStrength,
           grainScale: hydrated.grainScale,
+          paperEmboss: hydrated.paperEmboss,
         }
     ));
     const trackId = document?.activeTrackId ?? trackIdOfLaunch(lc);
@@ -8237,7 +8265,7 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
@@ -8288,10 +8316,12 @@ export function PhysicsPaintStudio() {
     background: settings.background,
     grainStrength: settings.grainStrength,
     grainScale: settings.grainScale,
+    paperEmboss: settings.paperEmboss,
     onPaperIdChange: handlePaperIdChange,
     onBackgroundChange: handleBackgroundChange,
     onGrainStrengthChange: handleGrainStrengthChange,
     onGrainScaleChange: handleGrainScaleChange,
+    onPaperEmbossChange: handlePaperEmbossChange,
     // 64-09 (MED-17 / D-06): the paint-layer document's emboss light — the
     // getter read 64-07 built (resolved at call time) and the ONE handler
     // above. `efxPaintVersion.value` is already a memo dep, so the factory
@@ -8394,7 +8424,7 @@ export function PhysicsPaintStudio() {
     width: projectCanvasWidth,
     height: projectCanvasHeight,
     background: buildRotoBackgroundMetadata(settings),
-  } : null, [launchContext?.operationId, projectCanvasWidth, projectCanvasHeight, settings.background, settings.grainStrength, settings.grainScale]);
+  } : null, [launchContext?.operationId, projectCanvasWidth, projectCanvasHeight, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss]);
   const onionOverlayUrlsRef = useRef<string[]>([]);
   const onionOverlay = useMemo(() => {
     onionOverlayUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -8457,13 +8487,14 @@ export function PhysicsPaintStudio() {
   // 261028-k03c D4: the base-recovery bake needs the Studio paper (the SAME
   // mapping Apply uses). The lift transaction is identity-stable and takes no
   // render deps, so the paper is mirrored per render like the size above.
-  const aquarelleLiftPaperRef = useRef({ paperId: '', grainStrength: 0, grainScale: 1 });
+  const aquarelleLiftPaperRef = useRef({ paperId: '', grainStrength: 0, grainScale: 1, paperEmboss: 1 });
   aquarelleLiftPaperRef.current = (() => {
     const bgMeta = buildRotoBackgroundMetadata(settings);
     return {
       paperId: bgMeta.background,
       grainStrength: bgMeta.grainStrength,
       grainScale: bgMeta.grainScale ?? 1,
+      paperEmboss: bgMeta.paperEmboss ?? 1,
     };
   })();
   // 261028-k03d: the AUTHORITATIVE key payload. The display cache can still be
@@ -11647,6 +11678,13 @@ export function PhysicsPaintStudio() {
     () => settingsRef.current.grainStrength,
     [],
   );
+  // quick 261222-tgt: the per-document "Paper emboss" getter (0..5, default 1)
+  // — the grainStrength mirror the canvas layer reads live to bind
+  // Engine.setPaperEmboss.
+  const getAquarellePaperEmboss = useCallback(
+    () => settingsRef.current.paperEmboss,
+    [],
+  );
   // 261222-fhh UAT: the paper-fond alignment verdict — true iff the DOM fond
   // under the live sheet is THIS engine's own seeded paperSheet at texture
   // coefficient 1: a procedural paper shared with the engine paper setting,
@@ -11916,7 +11954,7 @@ export function PhysicsPaintStudio() {
   // completion/performance/input telemetry, beforeEngineDestroy, stroke
   // metadata, the brush script overlay) are gone; `onEnginePortReady` is the
   // Wave 3 D8 narrow port the frame-editing controller consumes.
-  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarellePaperFondAligned, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
+  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarellePaperEmboss, getAquarellePaperFondAligned, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
     // 48-06 (N2/N3): the active track's opacity/blend (D-01) ride the engine
     // shell as CSS group opacity/mix-blend — the D-05 exclusion keeps the
     // active track out of the monitor's composite, so without this the Studio
@@ -11940,6 +11978,8 @@ export function PhysicsPaintStudio() {
       getAquarelleSeedEvents,
       getAquarellePaperId,
       getAquarellePaperGrainStrength,
+      // quick 261222-tgt: the paper-level emboss getter (Engine.setPaperEmboss).
+      getAquarellePaperEmboss,
       // 261222-fhh UAT: the DOM-fond alignment getter (CSS multiply pre-comp).
       getAquarellePaperFondAligned,
       // 64-07 (MED-17): a getter, not a value — the live sheet reads the
@@ -12025,7 +12065,7 @@ export function PhysicsPaintStudio() {
   // through the memo closure below (it changes per scrub).
   const railMotionPathForCanvas = rotoTimelineActions.railMotionPath.value;
   const railMotionPathCursorForCanvas = rotoTimelineActions.railMotionPathCursor.value;
-  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
+  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, settings.paperEmboss, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
     // 48-05 (D-05): the program monitor config — concrete values only. The
     // monitor subscribes to the store version clocks in its OWN effect; this
     // memo re-resolves on document changes (efxPaintVersion.value) so a

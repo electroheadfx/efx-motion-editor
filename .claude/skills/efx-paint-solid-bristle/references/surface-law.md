@@ -14,18 +14,36 @@ buried at `TOOTH_BURIAL_THICKNESS` 0.008; no deposit gate, no body-grain floor
 since 261220-gs6), the hybrid preset amplitudes (relief, shade lift, cavity,
 gloss, soft diffuse normals — the `SOLID_*` constants) and paper depth.
 
-**Emboss is a PER-STROKE amplitude (quick 261220-ibm).** The RG16F marker is
+**Emboss is a PER-STROKE amplitude (quick 261220-ibm) — paint relief only (quick 261222-tgt).** The RG16F marker is
 the ONE amplitude store: R = the union law weight, G = the gain-weighted
 numerator written at paint time (`bristleMarkerFS` per dab; the layer commit's
 merge pass 4 `strokeLayerMarkerFS` via `uMarkerGain`, both fed by
 `surfaceGain()` = clamped Emboss / `SOLID_EMBOSS_REFERENCE`). The display
 computes `solidAmp = solidK.y / max(solidM, 1e-5)` per texel (the layer arm
-unions the live gain via `uSolidLiveGain`) and applies it ONCE per texel
-across the study block, hue tint, paper tint and glint. Gain 0 (Emboss 0 or a
-negative Emboss clamped to 0) → flat study shade; the solid film still deposits
-at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps the Emboss row it was
-painted with, and no response applies Emboss twice. A flat / intensity-0 /
-zero-thickness texel stays exactly shipped.
+unions the live gain via `uSolidLiveGain`) and applies it ONCE per texel to the
+PAINT relief only — the T term of `solidSurfC`, `solidPaint`, the study shade
+(hue tint), occlusion and glint. The paper tooth is PAPER-LEVEL: `uPaperEmboss`
+(surface-only uniform, default 1.0, bound per draw by `Engine.setPaperEmboss`,
+clamp 0..5, non-finite → 1, compare-then-write with redraw; `getPaperEmboss()`
+reads it) carries the `solidSurfC` paper term and the `paperCol` 0.035 tooth
+component through the correction form:
+
+    solidSurfC:  return amp * (T * uSolidFilmScale * uSolidReliefUnits) + uPaperEmboss * tooth * uSolidPaperDepth * 6.0 * visC;
+    paperCol:    paperCol *= 1.0 + (1.0 - uFlat) * solidW * (solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0) + (uPaperEmboss - solidAmp) * 0.035 * mix(0.5, solidTooth(uv), gPaper));
+
+Gain 0 (Emboss 0 or a negative Emboss clamped to 0) → the paint relief is
+flat (shade 1) while the paper tooth still shows at `uPaperEmboss`; the solid
+film still deposits at the fixed `SOLID_EMBOSS_REFERENCE`; each stroke keeps
+the Emboss row it was painted with, and no response applies Emboss twice. At
+solidAmp 1 / uPaperEmboss 1 the display law is bit-identical to the pre-split
+arithmetic. The per-document Paper tab "Paper emboss" SliderStepper (0..5,
+default 1, mixed-case label) feeds `uPaperEmboss` through the grainStrength /
+grainScale seam (`paperEmboss` on the document fallback + roto metadata,
+normalized to 1); the aquarelle bake fingerprint carries `|emb:${paperEmboss
+?? 1}` (one-time cache rotation); probe row 10 `emboss-paper-invariance`
+proves the split on a held-field twin and records real-sheet calibration
+(T2/T1 ~ 2 deposit calibration — tooth equality is NOT asserted across levels).
+A flat / intensity-0 / zero-thickness texel stays exactly shipped.
 
 **The progressive Replace law (quick 261220-owk, per-dab drive quick
 261221-fte).** The Medium-only `Replace` row lives in the Render tab's Brush &
@@ -137,6 +155,7 @@ only). Probe row 8 records `corrScreenPaperLuma` as diagnostics on TONED
 paper (NOT a gate).
 
 Probe gate: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
-tooth-burial --scenario tooth-burial` (v3 rows 1-9: rows 1-7 grain leveling,
-row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep) +
+tooth-burial --scenario tooth-burial` (v3 rows 1-10: rows 1-7 grain leveling,
+row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep, row 10
+`emboss-paper-invariance` held-field twin + real-sheet calibration) +
 `compare.mjs neutral-identity` PASS.

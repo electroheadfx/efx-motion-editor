@@ -65,11 +65,17 @@ export function createPhysicsPaintEngineActions(input: PhysicsPaintEngineActions
     updatePaperDisplaySetting('grainScale', grainScale);
   };
 
+  // quick 261222-tgt: paper emboss is project-side paper relief only — NO engine call.
+  const setPaperEmboss = (paperEmboss: number) => {
+    updatePaperDisplaySetting('paperEmboss', paperEmboss);
+  };
+
   return {
     updateSetting,
     setBackground,
     setGrainStrength,
     setGrainScale,
+    setPaperEmboss,
   };
 }
 

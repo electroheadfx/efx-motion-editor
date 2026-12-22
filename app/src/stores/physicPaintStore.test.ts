@@ -317,6 +317,60 @@ describe('physicPaintStore', () => {
     expect(fnBody).toContain('grainScale');
   });
 
+  // quick 261222-tgt: the idempotence guard compares the normalized paper
+  // emboss on both sides — an emboss-only metadata write must not be
+  // early-returned by the guard (the 260923-bcm grainScale lesson).
+  it('261222-tgt: an emboss-only metadata write is not early-returned by the idempotence guard', () => {
+    physicPaintStore.setRotoBackgroundMetadata('layer-emboss-guard', TEST_TRACK_ID, {
+      background: 'canvas1', grainStrength: 0.45, paperEmboss: 1,
+    });
+    const before = physicPaintVersion.value;
+    physicPaintStore.setRotoBackgroundMetadata('layer-emboss-guard', TEST_TRACK_ID, {
+      background: 'canvas1', grainStrength: 0.45, paperEmboss: 2.5,
+    });
+    expect(physicPaintVersion.value).toBe(before + 1);
+    expect(physicPaintStore.getRotoBackgroundMetadata('layer-emboss-guard', TEST_TRACK_ID)?.paperEmboss).toBe(2.5);
+
+    const after = physicPaintVersion.value;
+    physicPaintStore.setRotoBackgroundMetadata('layer-emboss-guard', TEST_TRACK_ID, {
+      background: 'canvas1', grainStrength: 0.45, paperEmboss: 2.5,
+    });
+    expect(physicPaintVersion.value).toBe(after);
+  });
+
+  it('261222-tgt: getDocumentFondInstruction carries the paper emboss from the mirror and the fallback', () => {
+    const mirrorLayer = 'layer-emboss-fond-mirror';
+    const mirrorDoc = createEfxPaintDocument(mirrorLayer);
+    registerDocument(mirrorDoc);
+    physicPaintStore.setRotoBackgroundMetadata(mirrorLayer, mirrorDoc.activeTrackId, {
+      background: 'canvas1', grainStrength: 0.45, paperEmboss: 2.5,
+    });
+    expect(physicPaintStore.getDocumentFondInstruction(mirrorLayer)).toMatchObject({ paperEmboss: 2.5 });
+
+    const fallbackLayer = 'layer-emboss-fond-fallback';
+    registerDocument(createEfxPaintDocument(fallbackLayer));
+    expect(setBackgroundFallback(fallbackLayer, {
+      mode: 'paper', texture: 'canvas1', grainStrength: 0.45, paperEmboss: 2.5,
+    }).ok).toBe(true);
+    expect(physicPaintStore.getDocumentFondInstruction(fallbackLayer)).toMatchObject({ paperEmboss: 2.5 });
+
+    // Absent member on the fallback normalizes to 1 (type-shape law).
+    const defaultLayer = 'layer-emboss-fond-default';
+    registerDocument(createEfxPaintDocument(defaultLayer));
+    expect(setBackgroundFallback(defaultLayer, {
+      mode: 'paper', texture: 'canvas2', grainStrength: 0.45,
+    }).ok).toBe(true);
+    expect(physicPaintStore.getDocumentFondInstruction(defaultLayer)).toMatchObject({ paperEmboss: 1 });
+  });
+
+  it('261222-tgt: _fondSourceSignature carries the paper emboss term', () => {
+    const storePath = resolve(dirname(fileURLToPath(import.meta.url)), './physicPaintStore.ts');
+    const storeSource = readFileSync(storePath, 'utf8');
+    const fnBody = storeSource.slice(storeSource.indexOf('function _fondSourceSignature'));
+    expect(fnBody).toContain(':emb:');
+    expect(fnBody).toContain('metadata.paperEmboss ?? 1');
+  });
+
   it('reports real-key, interpolation, and notification timing without changing the mutation', () => {
     const samples: Array<{ stage: string; mutationId?: number; sourceFrame?: number; branch?: string }> = [];
     physicPaintStore.setRotoInterpolationSettings('layer-1', TEST_TRACK_ID, { enabled: true, inBetweenCount: 1, mode: 'duplicate', deform: 0, position: 0 });

@@ -29,6 +29,7 @@ import {
   type FrameLoopClipScale,
   type InternalPaintTrack,
   normalizeGrainScale,
+  normalizePaperEmboss,
   type PaintDocumentLight,
   type PaintDocumentSolidTuning,
   type PaperTexture,
@@ -79,8 +80,9 @@ const FALLBACK_TRANSPARENT_KEYS = new Set(['mode']);
 const FALLBACK_SOLID_KEYS = new Set(['mode', 'color']);
 // 260923-bcm: `grainScale` is OPTIONAL on input (normalized to 1 when
 // absent/invalid) — the required-members check below owns presence, the
-// allowlist owns shape.
-const FALLBACK_PAPER_KEYS = new Set(['mode', 'texture', 'grainStrength', 'grainScale']);
+// allowlist owns shape. quick 261222-tgt: `paperEmboss` rides the same
+// optional-member idiom (normalized to 1 when absent/invalid).
+const FALLBACK_PAPER_KEYS = new Set(['mode', 'texture', 'grainStrength', 'grainScale', 'paperEmboss']);
 // Phase 64-05 (MED-17): the document light — OPTIONAL (absent stays absent so
 // a pre-milestone project re-encodes byte-identically), present is an
 // exact-member, fail-closed record. The bands mirror Engine.setLight's clamps
@@ -339,7 +341,7 @@ function parseBackgroundFallback(value: unknown): BackgroundFallback {
     // required-members presence — no exact-count check any more.
     const required: readonly string[] = ['mode', 'texture', 'grainStrength'];
     if (!hasOnlyKeys(value, FALLBACK_PAPER_KEYS) || required.some((key) => !(key in value))) {
-      throw new Error('BackgroundTrack: paper fallback must contain mode, texture, grainStrength (grainScale optional) and no other members.');
+      throw new Error('BackgroundTrack: paper fallback must contain mode, texture, grainStrength (grainScale and paperEmboss optional) and no other members.');
     }
     if (!isPaperTextureValue(value.texture)) {
       throw new Error('BackgroundTrack: paper fallback texture must be canvas1, canvas2, canvas3, or a paper/<id> library texture.');
@@ -353,6 +355,8 @@ function parseBackgroundFallback(value: unknown): BackgroundFallback {
       grainStrength: value.grainStrength,
       // T-260923-01: absent/invalid scale normalizes to 1 — never thrown, never NaN.
       grainScale: normalizeGrainScale(value.grainScale),
+      // quick 261222-tgt: absent/invalid paper emboss normalizes to 1.
+      paperEmboss: normalizePaperEmboss(value.paperEmboss),
     });
   }
   throw new Error('BackgroundTrack: fallback.mode must be transparent, solid, or paper.');

@@ -37,6 +37,11 @@ export function PhysicsPaintCanvasMount(props: {
   getAquarellePlayFrame?: () => number;
   getAquarellePaperId?: () => string;
   getAquarellePaperGrainStrength?: () => number;
+  /** quick 261222-tgt: the ACTIVE layer document's "Paper emboss" setting
+   *  (0..5, default 1), forwarded as a getter bound to the sheet's
+   *  getPaperEmboss — the per-frame apply reads it live and binds
+   *  Engine.setPaperEmboss. */
+  getAquarellePaperEmboss?: () => number;
   /** 64-07 (MED-17): the ACTIVE layer document's emboss light, forwarded to
    *  the live sheet as a getter — the per-frame apply reads it live. */
   getAquarelleLight?: () => LightSettings | undefined;
@@ -124,6 +129,7 @@ export function PhysicsPaintCanvasMount(props: {
   const getAquarelleLightRef = useRef(props.getAquarelleLight);
   const getAquarellePaperSeedRef = useRef(props.getAquarellePaperSeed);
   const getAquarellePaperFondAlignedRef = useRef(props.getAquarellePaperFondAligned);
+  const getAquarellePaperEmbossRef = useRef(props.getAquarellePaperEmboss);
   const getAquarelleSeedEventsRef = useRef(props.getAquarelleSeedEvents);
   const getAquarelleLiftBlockedRef = useRef(props.getAquarelleLiftBlocked);
   const onAquarelleLiftBlockedRef = useRef(props.onAquarelleLiftBlocked);
@@ -151,6 +157,7 @@ export function PhysicsPaintCanvasMount(props: {
   getAquarelleLightRef.current = props.getAquarelleLight;
   getAquarellePaperSeedRef.current = props.getAquarellePaperSeed;
   getAquarellePaperFondAlignedRef.current = props.getAquarellePaperFondAligned;
+  getAquarellePaperEmbossRef.current = props.getAquarellePaperEmboss;
   getAquarelleSeedEventsRef.current = props.getAquarelleSeedEvents;
   getAquarelleLiftBlockedRef.current = props.getAquarelleLiftBlocked;
   onAquarelleLiftBlockedRef.current = props.onAquarelleLiftBlocked;
@@ -264,6 +271,7 @@ export function PhysicsPaintCanvasMount(props: {
         getLight={() => getAquarelleLightRef.current?.()}
         getPaperSeed={() => getAquarellePaperSeedRef.current?.()}
         getPaperFondAligned={() => getAquarellePaperFondAlignedRef.current?.() ?? false}
+        getPaperEmboss={() => getAquarellePaperEmbossRef.current?.() ?? 1}
         getSeedEvents={(frame) => getAquarelleSeedEventsRef.current?.(frame) ?? null}
         disabled={false}
         getLiftBlocked={() => getAquarelleLiftBlockedRef.current?.() ?? null}

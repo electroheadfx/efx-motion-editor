@@ -1326,6 +1326,12 @@ fn canonical_background(value: Option<&Value>) -> Result<String, String> {
                 .get("grainScale")
                 .and_then(Value::as_f64)
                 .unwrap_or(1.0);
+            // quick 261222-tgt: the paper emboss joins the same fingerprint
+            // (`paperEmboss ?? 1`), keeping the two encodings in lockstep.
+            let paper_emboss = object
+                .get("paperEmboss")
+                .and_then(Value::as_f64)
+                .unwrap_or(1.0);
             let mut encoded = String::new();
             encoded.push_str(&canonical_string(background));
             encoded.push_str(&canonical_number(grain_strength));
@@ -1334,6 +1340,7 @@ fn canonical_background(value: Option<&Value>) -> Result<String, String> {
                 None => encoded.push_str("u;"),
             }
             encoded.push_str(&canonical_number(grain_scale));
+            encoded.push_str(&canonical_number(paper_emboss));
             Ok(encoded)
         }
         Some(_) => Err("Target physical document background must be an object or null".to_string()),
@@ -2610,6 +2617,11 @@ fn validate_source(value: Option<&Value>) -> Result<(), String> {
     finite_range(background.get("grainStrength"), "grainStrength", 0.0, 1.0)?;
     if let Some(grain_scale) = background.get("grainScale") {
         finite_range(Some(grain_scale), "grainScale", 0.1, 10.0)?;
+    }
+    // quick 261222-tgt: optional paper emboss — absent OK, present must be
+    // finite and in 0..5 (fail-closed like grainScale).
+    if let Some(paper_emboss) = background.get("paperEmboss") {
+        finite_range(Some(paper_emboss), "paperEmboss", 0.0, 5.0)?;
     }
     if let Some(color) = background.get("color") {
         if !color.is_string() {
@@ -3916,6 +3928,25 @@ mod tests {
             "background": { "background": "white", "grainStrength": 0.5, "grainScale": 99.0 }
         });
         assert!(validate_source(Some(&source)).is_err(), "out-of-range grainScale must be rejected");
+    }
+
+    #[test]
+    fn validate_source_accepts_paper_emboss_and_rejects_out_of_range() {
+        // quick 261222-tgt: the optional paperEmboss (0..5) mirrors grainScale.
+        let accepted = json!({
+            "projectName": "p", "layerId": "l", "layerName": "n",
+            "sourceFrame": 0, "displayFrame": 0, "width": 100, "height": 100,
+            "background": { "background": "paper/cold-press", "grainStrength": 0.35, "paperEmboss": 2.5 }
+        });
+        assert!(validate_source(Some(&accepted)).is_ok(), "paperEmboss must be accepted");
+        for bad in [-1.0, 6.0] {
+            let rejected = json!({
+                "projectName": "p", "layerId": "l", "layerName": "n",
+                "sourceFrame": 0, "displayFrame": 0, "width": 100, "height": 100,
+                "background": { "background": "paper/cold-press", "grainStrength": 0.35, "paperEmboss": bad }
+            });
+            assert!(validate_source(Some(&rejected)).is_err(), "out-of-range paperEmboss must be rejected");
+        }
     }
 
     // ---- 261018-odm: dual-engine aquarelle variant ----

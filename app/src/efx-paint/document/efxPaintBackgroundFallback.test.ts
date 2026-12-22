@@ -26,9 +26,10 @@ describe('BackgroundFallback paper mode round-trip (BKG-09)', () => {
     });
     const parsed = parseEfxPaintDocument(JSON.parse(JSON.stringify(document)));
     // 260923-bcm: the parser ALWAYS emits the normalized grain scale, so an
-    // input without the member round-trips to grainScale 1.
-    expect(parsed).toEqual(withFallback(document, { grainScale: 1 }));
-    expect(parsed.background.fallback).toMatchObject({ grainScale: 1 });
+    // input without the member round-trips to grainScale 1 (quick 261222-tgt:
+    // the normalized paper emboss 1 rides along the same way).
+    expect(parsed).toEqual(withFallback(document, { grainScale: 1, paperEmboss: 1 }));
+    expect(parsed.background.fallback).toMatchObject({ grainScale: 1, paperEmboss: 1 });
   });
 
   // 260923-bcm Task 1 (RED): the optional grain SCALE member on the paper
@@ -43,7 +44,7 @@ describe('BackgroundFallback paper mode round-trip (BKG-09)', () => {
     });
     const parsedScaled = parseEfxPaintDocument(JSON.parse(JSON.stringify(scaled)));
     expect(parsedScaled.background.fallback).toEqual({
-      mode: 'paper', texture: 'canvas2', grainStrength: 0.5, grainScale: 2,
+      mode: 'paper', texture: 'canvas2', grainStrength: 0.5, grainScale: 2, paperEmboss: 1,
     });
 
     for (const bad of [0, -1, NaN, '2', 11]) {
@@ -53,7 +54,7 @@ describe('BackgroundFallback paper mode round-trip (BKG-09)', () => {
                 grainStrength: 0.5,
         grainScale: bad,
       });
-      expect(parseEfxPaintDocument(JSON.parse(JSON.stringify(invalid))).background.fallback).toMatchObject({ grainScale: 1 });
+      expect(parseEfxPaintDocument(JSON.parse(JSON.stringify(invalid))).background.fallback).toMatchObject({ grainScale: 1, paperEmboss: 1 });
     }
 
     const paper = (grainScale?: number): BackgroundFallback => ({
@@ -68,6 +69,72 @@ describe('BackgroundFallback paper mode round-trip (BKG-09)', () => {
 
     const revisionBase = buildEfxPaintDocumentRevision(documentWithFallback(paper(1)));
     expect(buildEfxPaintDocumentRevision(documentWithFallback(paper(2)))).not.toBe(revisionBase);
+  });
+
+  // quick 261222-tgt: the optional paperEmboss member on the paper fallback —
+  // the grainScale mirror (0..5, default 1): accepted in range, normalized to
+  // 1 when absent/invalid, and a term of the canonical document revision
+  // encoder.
+  it('261222-tgt: accepts an optional paperEmboss, normalizes absent/invalid to 1, and the encoder rotates on emboss', () => {
+    for (const kept of [0, 2.5, 5]) {
+      const embossed = documentWithFallback({
+        mode: 'paper',
+        texture: 'canvas2',
+        grainStrength: 0.5,
+        paperEmboss: kept,
+      });
+      const parsed = parseEfxPaintDocument(JSON.parse(JSON.stringify(embossed)));
+      expect(parsed.background.fallback).toEqual({
+        mode: 'paper', texture: 'canvas2', grainStrength: 0.5, grainScale: 1, paperEmboss: kept,
+      });
+    }
+
+    for (const bad of [-1, 6, NaN, Infinity, '2']) {
+      const invalid = documentWithFallback({
+        mode: 'paper',
+        texture: 'canvas1',
+        grainStrength: 0.5,
+        paperEmboss: bad,
+      });
+      expect(parseEfxPaintDocument(JSON.parse(JSON.stringify(invalid))).background.fallback)
+        .toMatchObject({ paperEmboss: 1 });
+    }
+
+    const paper = (paperEmboss?: number): BackgroundFallback => ({
+      mode: 'paper',
+      texture: 'canvas1',
+      grainStrength: 0.45,
+      ...(paperEmboss === undefined ? {} : { paperEmboss }),
+    });
+    expect(encodeCanonicalBackgroundFallback(paper(2))).not.toBe(encodeCanonicalBackgroundFallback(paper(1)));
+    expect(encodeCanonicalBackgroundFallback(paper(2))).toBe(encodeCanonicalBackgroundFallback(paper(2)));
+    expect(encodeCanonicalBackgroundFallback(paper())).toBe(encodeCanonicalBackgroundFallback(paper(1)));
+
+    // One shared base document (fresh UUIDs per factory call would make the
+    // A/B comparison vacuous — the 260922-rd4 lesson).
+    const baseDocument = documentWithFallback(paper(1));
+    const withEmboss = (paperEmboss?: number): Record<string, unknown> => {
+      const copy = JSON.parse(JSON.stringify(baseDocument)) as Record<string, unknown>;
+      const fallback = (copy.background as Record<string, unknown>).fallback as Record<string, unknown>;
+      if (paperEmboss === undefined) delete fallback.paperEmboss;
+      else fallback.paperEmboss = paperEmboss;
+      return copy;
+    };
+    const revisionBase = buildEfxPaintDocumentRevision(withEmboss(1));
+    expect(buildEfxPaintDocumentRevision(withEmboss(2))).not.toBe(revisionBase);
+    // The default (omitted) reads as 1: byte-identical revision.
+    expect(buildEfxPaintDocumentRevision(withEmboss())).toBe(revisionBase);
+  });
+
+  it('261222-tgt: rejects a paper fallback with an unknown member even when paperEmboss is present', () => {
+    const extra = documentWithFallback({
+      mode: 'paper',
+      texture: 'canvas1',
+      grainStrength: 0.5,
+      paperEmboss: 2,
+      extra: true,
+    });
+    expect(() => parseEfxPaintDocument(extra)).toThrow(/paper fallback must contain/);
   });
 
   it('produces distinct canonical revisions for distinct paper textures and identical revisions for identical paper fallbacks', () => {
@@ -119,7 +186,7 @@ describe('BackgroundFallback grain edge validation (BKG-04 adjacency)', () => {
     });
     // 260923-bcm: the parser always emits the normalized grain scale (1 here).
     expect(parseEfxPaintDocument(JSON.parse(JSON.stringify(zeroGrain)))).toEqual(
-      withFallback(zeroGrain, { grainScale: 1 }),
+      withFallback(zeroGrain, { grainScale: 1, paperEmboss: 1 }),
     );
   });
 

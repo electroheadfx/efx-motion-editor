@@ -69,7 +69,7 @@ describe('aquarelle light render paths (64-07, MED-17)', () => {
     // the same call (the screen's DOM multiply pre-compensation). The capture
     // call binds a pending per-tip clone before the engine's own pointerdown.
     expect(
-      count(layer, /applyLiveConfig\(engine, getLightRef\.current, getPaperSeedRef\.current, getPaperFondAlignedRef\.current\)/g),
+      count(layer, /applyLiveConfig\(engine, getLightRef\.current, getPaperSeedRef\.current, getPaperFondAlignedRef\.current, getPaperEmbossRef\.current\)/g),
     ).toBe(3);
     // The apply itself: read the getter, only a present light writes. The
     // engine's compare-then-write setLight owns the bands and the no-op, so a

@@ -346,16 +346,19 @@ function detachedTabContent(
     }
     if (detached.tab === 'brush') return <RightPanelBrushTab />;
     if (detached.tab === 'paper') {
+      const { paperEmboss } = panel;
       return (
         <RightPanelPaperTab
           paperId={panel.paperId}
           background={panel.background}
           grainStrength={panel.grainStrength}
           grainScale={panel.grainScale}
+          paperEmboss={paperEmboss}
           onPaperIdChange={panel.onPaperIdChange}
           onBackgroundChange={panel.onBackgroundChange}
           onGrainStrengthChange={panel.onGrainStrengthChange}
           onGrainScaleChange={panel.onGrainScaleChange}
+          onPaperEmbossChange={panel.onPaperEmbossChange}
           disabled={panel.engineControlsDisabled}
         />
       );

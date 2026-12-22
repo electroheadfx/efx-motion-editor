@@ -715,3 +715,30 @@ describe('audios list member, fail-closed parse (261008-ig1, D-01, D-05, A2)', (
     }
   });
 });
+
+describe('BackgroundFallback paper emboss parsing (quick 261222-tgt)', () => {
+  function documentWithPaperFallback(fallback: Record<string, unknown>): Record<string, unknown> {
+    const document = JSON.parse(JSON.stringify(createEfxPaintDocument('layer-emboss'))) as Record<string, unknown>;
+    (document.background as Record<string, unknown>).fallback = fallback;
+    return document;
+  }
+
+  it('normalizes an absent or invalid paperEmboss to 1 and keeps in-range values', () => {
+    const base = { mode: 'paper', texture: 'canvas1', grainStrength: 0.4 };
+    expect(parseEfxPaintDocument(documentWithPaperFallback(base)).background.fallback)
+      .toMatchObject({ paperEmboss: 1 });
+    for (const kept of [0, 2.5, 5]) {
+      expect(parseEfxPaintDocument(documentWithPaperFallback({ ...base, paperEmboss: kept })).background.fallback)
+        .toMatchObject({ paperEmboss: kept });
+    }
+    for (const bad of [-1, 6, '0.5']) {
+      expect(parseEfxPaintDocument(documentWithPaperFallback({ ...base, paperEmboss: bad })).background.fallback)
+        .toMatchObject({ paperEmboss: 1 });
+    }
+  });
+
+  it('rejects an unknown paper fallback member fail-closed', () => {
+    const unknown = { mode: 'paper', texture: 'canvas1', grainStrength: 0.4, paperEmboss: 2, extra: 1 };
+    expect(() => parseEfxPaintDocument(documentWithPaperFallback(unknown))).toThrow(/paper fallback must contain/);
+  });
+});

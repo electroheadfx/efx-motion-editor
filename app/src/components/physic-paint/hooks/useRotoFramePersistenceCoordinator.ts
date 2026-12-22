@@ -298,10 +298,12 @@ export function rejectRotoLoopPlaceholderSource(
   }
 }
 
-/** 261017-fz3: paper term for the aquarelle cache fingerprint (id+strength+scale). */
-function paperCacheTerm(background: { background: string; grainStrength: number; grainScale?: number } | null): string {
+/** 261017-fz3: paper term for the aquarelle cache fingerprint (id+strength+scale).
+ * quick 261222-tgt: the paper emboss joins the term via `|emb:` so an emboss
+ * edit rotates the bake fingerprint (the always-present term rotates once). */
+function paperCacheTerm(background: { background: string; grainStrength: number; grainScale?: number; paperEmboss?: number } | null): string {
   if (!background) return '';
-  return `:paper:${background.background}|str:${background.grainStrength}|scl:${background.grainScale ?? 1}`;
+  return `:paper:${background.background}|str:${background.grainStrength}|scl:${background.grainScale ?? 1}|emb:${background.paperEmboss ?? 1}`;
 }
 
 /**

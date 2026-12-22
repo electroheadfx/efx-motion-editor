@@ -101,10 +101,12 @@ export interface PhysicsPaintRightPanelProps {
   background?: StudioBackgroundMode;
   grainStrength?: number;
   grainScale?: number;
+  paperEmboss?: number;
   onPaperIdChange?: (id: string) => void;
   onBackgroundChange?: (mode: StudioBackgroundMode) => void;
   onGrainStrengthChange?: (value: number) => void;
   onGrainScaleChange?: (scale: number) => void;
+  onPaperEmbossChange?: (value: number) => void;
   /**
    * 64-09 (MED-17 / D-06): the paint-layer document's emboss light and its ONE
    * change handler — the same per-document record the paper rides (D-08).
@@ -237,10 +239,12 @@ export function PhysicsPaintRightPanel({
   background,
   grainStrength,
   grainScale,
+  paperEmboss,
   onPaperIdChange,
   onBackgroundChange,
   onGrainStrengthChange,
   onGrainScaleChange,
+  onPaperEmbossChange,
   light,
   onLightChange,
   onLightCommit,
@@ -470,10 +474,12 @@ export function PhysicsPaintRightPanel({
                 background={background}
                 grainStrength={grainStrength}
                 grainScale={grainScale}
+                paperEmboss={paperEmboss}
                 onPaperIdChange={onPaperIdChange}
                 onBackgroundChange={onBackgroundChange}
                 onGrainStrengthChange={onGrainStrengthChange}
                 onGrainScaleChange={onGrainScaleChange}
+                onPaperEmbossChange={onPaperEmbossChange}
                 disabled={engineControlsDisabled}
               />
             </div>

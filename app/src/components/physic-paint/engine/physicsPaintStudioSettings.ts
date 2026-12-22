@@ -21,6 +21,8 @@ export type PhysicsPaintStudioSettings = {
   grainStrength: number;
   /** 260923-bcm: paper pattern scale (1 = natural tile) — REQUIRED, default 1. */
   grainScale: number;
+  /** quick 261222-tgt: paper-level emboss amplitude (0..5, default 1) — REQUIRED, default 1. */
+  paperEmboss: number;
   edgeDetail: number;
   pickup: number;
   eraseStrength: number;
@@ -41,6 +43,7 @@ export function makeInitialPhysicsPaintStudioSettings(): PhysicsPaintStudioSetti
     background: 'canvas1',
     grainStrength: 0.35,
     grainScale: 1,
+    paperEmboss: 1,
     edgeDetail: 20,
     pickup: 0,
     eraseStrength: 100,
@@ -70,7 +73,7 @@ export type BackgroundSelectorMode = Exclude<BgMode, 'photo'>;
  */
 export function backgroundModeToFallback(
   mode: StudioBackgroundMode,
-  settings: Pick<PhysicsPaintStudioSettings, 'grainStrength' | 'grainScale'>,
+  settings: Pick<PhysicsPaintStudioSettings, 'grainStrength' | 'grainScale' | 'paperEmboss'>,
 ): BackgroundFallback {
   if (mode === 'transparent') return { mode: 'transparent' };
   if (mode === 'white') return { mode: 'solid', color: '#ffffff' };
@@ -79,6 +82,7 @@ export function backgroundModeToFallback(
     texture: mode as PaperTexture,
     grainStrength: settings.grainStrength,
     grainScale: settings.grainScale,
+    paperEmboss: settings.paperEmboss,
   };
 }
 
@@ -102,6 +106,7 @@ export function buildRotoBackgroundMetadata(settings: PhysicsPaintStudioSettings
     background,
     grainStrength: settings.grainStrength,
     grainScale: settings.grainScale,
+    paperEmboss: settings.paperEmboss,
     ...(background === 'white' ? { color: '#ffffff' } : {}),
   };
 }
@@ -112,6 +117,7 @@ export function applyRotoBackgroundMetadataToSettings(metadata: PhysicPaintRotoB
     background: metadata.background,
     grainStrength: metadata.grainStrength,
     grainScale: metadata.grainScale ?? 1,
+    paperEmboss: metadata.paperEmboss ?? 1,
   };
 }
 
@@ -134,6 +140,7 @@ export function applyBackgroundFallbackToSettings(fallback: BackgroundFallback):
       background,
       grainStrength: fallback.grainStrength,
       grainScale: fallback.grainScale ?? 1,
+      paperEmboss: fallback.paperEmboss ?? 1,
     };
   }
   return { ...initial, background };

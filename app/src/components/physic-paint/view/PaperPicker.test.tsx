@@ -90,10 +90,12 @@ function pickerProps() {
     background: 'paper/cold-press' as StudioBackgroundMode,
     grainStrength: 0.65,
     grainScale: 1,
+    paperEmboss: 1,
     onPaperIdChange: () => {},
     onBackgroundChange: () => {},
     onGrainStrengthChange: () => {},
     onGrainScaleChange: () => {},
+    onPaperEmbossChange: () => {},
   };
 }
 
@@ -286,9 +288,10 @@ describe('PaperPicker (D-09..D-12)', () => {
     const grainBlock = findAll(root, (node) => node.props?.['data-paper-picker-grain'] !== undefined)[0];
     expect(grainBlock, 'grain block must render').toBeDefined();
     const steppers = findAll(grainBlock!, (node) => node.type === SliderStepper);
-    expect(steppers.length, 'Grain scale then Texture').toBe(2);
+    expect(steppers.length, 'Grain scale then Texture then Paper emboss').toBe(3);
     expect(String((steppers[0].props as { label: string }).label)).toBe('Grain scale');
     expect(String((steppers[1].props as { label: string }).label)).toBe('Texture');
+    expect(String((steppers[2].props as { label: string }).label)).toBe('Paper emboss');
 
     const texture = steppers[1];
     const textureProps = texture.props as {
@@ -319,16 +322,56 @@ describe('PaperPicker (D-09..D-12)', () => {
     expect(String(textureRow!.props?.['title'] ?? '')).toBe(
       "How strongly the paper's tooth, fibres and flecks show. Saved images use the same strength.",
     );
-    // DOM order inside the grain block: Grain strength group → Grain scale → Texture.
+    // DOM order inside the grain block: Grain strength group → Grain scale → Texture → Paper emboss.
     const nodes = [...walk(root)];
     const grainBlockAt = nodes.findIndex((node) => node.props?.['data-paper-picker-grain'] !== undefined);
     const strengthAt = nodes.findIndex((node) => node.props?.['aria-label'] === 'Grain strength');
     const scaleAt = nodes.findIndex((node) => (node.props as { label?: string } | undefined)?.label === 'Grain scale');
     const textureAt = nodes.findIndex((node) => node.props?.['data-paper-picker-texture'] !== undefined);
+    const embossAt = nodes.findIndex((node) => (node.props as { label?: string } | undefined)?.label === 'Paper emboss');
     expect(grainBlockAt).toBeGreaterThan(-1);
     expect(strengthAt).toBeGreaterThan(grainBlockAt);
     expect(scaleAt).toBeGreaterThan(strengthAt);
     expect(textureAt).toBeGreaterThan(scaleAt);
+    expect(embossAt).toBeGreaterThan(textureAt);
+  });
+
+  // quick 261222-tgt: the per-document "Paper emboss" slider (0..5, default 1)
+  // sits in the grain block after the Texture row; mixed-case label only.
+  it('261222-tgt: Paper emboss slider renders with 0..5 bounds and routes to onPaperEmbossChange', () => {
+    const onPaperEmbossChange = vi.fn();
+    const root = PaperPicker({
+      ...pickerProps(),
+      paperEmboss: 2.5,
+      onPaperEmbossChange,
+    }) as TestVNode;
+    const emboss = findAll(root, (node) => node.type === SliderStepper
+      && (node.props as { label?: string } | undefined)?.label === 'Paper emboss')[0] as TestVNode | undefined;
+    expect(emboss, 'Paper emboss must render the shared SliderStepper').toBeDefined();
+    const props = emboss!.props as {
+      value: number;
+      min: number;
+      max: number;
+      step: number;
+      freeEntry: boolean;
+      ariaLabel: string;
+      onChange: (value: number) => void;
+    };
+    expect(props.value).toBe(2.5);
+    expect(props.min).toBe(0);
+    expect(props.max).toBe(5);
+    expect(props.step).toBe(0.1);
+    expect(props.freeEntry).toBe(true);
+    expect(props.ariaLabel).toBe('Paper emboss');
+    props.onChange(0);
+    expect(onPaperEmbossChange).toHaveBeenCalledWith(0);
+  });
+
+  it('261222-tgt: the Paper emboss label is mixed case (never uppercase copy)', () => {
+    const sourcePath = resolve(dirname(fileURLToPath(import.meta.url)), './PaperPicker.tsx');
+    const body = stripComments(readFileSync(sourcePath, 'utf8'));
+    expect(body).toContain('label="Paper emboss"');
+    expect(body).toContain('ariaLabel="Paper emboss"');
   });
 
   it('grainStrength 0.35 marks Soft active; non-finite resolves to Soft (261018-cy1)', () => {

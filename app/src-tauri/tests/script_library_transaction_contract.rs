@@ -162,7 +162,8 @@ fn canonical_physical_hash_matches_the_typescript_reference_vector() {
 // 260925-iy6: the Rust `canonical_background` was stale — it still encoded
 // `paperGrain` (dropped from the metadata) and missed `grainScale` (added in
 // 260923-bcm). This pin locks the non-null background arm so the two
-// encodings cannot drift again.
+// encodings cannot drift again. quick 261222-tgt: the paper emboss joins the
+// same arm (`paperEmboss ?? 1`).
 #[test]
 fn canonical_physical_hash_encodes_grain_scale_for_non_null_background() {
     let mut document = physical_document("physical-after");
@@ -174,7 +175,36 @@ fn canonical_physical_hash_encodes_grain_scale_for_non_null_background() {
     let hash =
         efx_motion_editor_lib::script_library_test_support::canonical_physical_hash(&document)
             .unwrap();
-    assert_eq!(hash, "project-674-928f8ac6");
+    assert_eq!(hash, "project-692-cf9f63f8");
+}
+
+// quick 261222-tgt: the paper emboss is part of the canonical background arm.
+// An emboss change rotates the fingerprint; an absent member encodes
+// identically to an explicit 1.
+#[test]
+fn canonical_physical_hash_encodes_paper_emboss_for_non_null_background() {
+    let with_emboss = |paper_emboss: Option<f64>| {
+        let mut document = physical_document("physical-after");
+        document["background"] = match paper_emboss {
+            Some(value) => json!({
+                "background": "canvas2",
+                "grainStrength": 0.65,
+                "grainScale": 1.5,
+                "paperEmboss": value
+            }),
+            None => json!({
+                "background": "canvas2",
+                "grainStrength": 0.65,
+                "grainScale": 1.5
+            }),
+        };
+        efx_motion_editor_lib::script_library_test_support::canonical_physical_hash(&document)
+            .unwrap()
+    };
+    let base = with_emboss(Some(1.0));
+    assert_eq!(base, "project-692-cf9f63f8");
+    assert_eq!(with_emboss(None), base);
+    assert_ne!(with_emboss(Some(2.5)), base);
 }
 
 #[test]

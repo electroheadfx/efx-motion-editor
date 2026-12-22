@@ -55,7 +55,7 @@ function makeHarness(options: { locked?: boolean; engine?: 'present' | 'null' } 
   };
 }
 
-const PAPER_KEYS = ['background', 'grainStrength', 'grainScale'] as const;
+const PAPER_KEYS = ['background', 'grainStrength', 'grainScale', 'paperEmboss'] as const;
 
 function paperSnapshot(settings: PhysicsPaintStudioSettings) {
   return Object.fromEntries(PAPER_KEYS.map((key) => [key, settings[key]]));
@@ -109,6 +109,18 @@ describe('Physics Paint engine actions — paper display', () => {
     });
   });
 
+  // quick 261222-tgt: paper emboss is the grainScale mirror — a project-side
+  // paper-display setting that writes the settings with NO engine call.
+  it('setPaperEmboss writes the setting with NO engine call (261222-tgt: paper-level emboss)', () => {
+    const harness = makeHarness();
+
+    harness.actions.setPaperEmboss(2.5);
+
+    expect(harness.spies.setBgMode).not.toHaveBeenCalled();
+    expect(harness.spies.setEmbossStrength).not.toHaveBeenCalled();
+    expect(harness.getSettings().paperEmboss).toBe(2.5);
+  });
+
   it('blocks every paper-display write while the controller lock is active', () => {
     const harness = makeHarness({ locked: true });
     const initialPaper = paperSnapshot(harness.getSettings());
@@ -116,6 +128,7 @@ describe('Physics Paint engine actions — paper display', () => {
     harness.actions.setBackground('white');
     harness.actions.setGrainStrength(0.65);
     harness.actions.setGrainScale(2);
+    harness.actions.setPaperEmboss(2);
     harness.actions.updateSetting('grainScale', 2);
 
     expect(harness.setSettings).not.toHaveBeenCalled();

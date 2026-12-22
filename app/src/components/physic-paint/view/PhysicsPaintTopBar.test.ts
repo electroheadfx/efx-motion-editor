@@ -974,11 +974,12 @@ describe('260923-bcm Studio live wiring source pins', () => {
     const studio = studioSource();
     // 261027-klx: the engine-actions surface collapsed to paper display only —
     // the destructure is the three paper/grain setters, no tool funnel.
-    const destructureStart = studio.indexOf('const { setBackground, setGrainStrength, setGrainScale } = usePhysicsPaintEngineActions({');
+    const destructureStart = studio.indexOf('const { setBackground, setGrainStrength, setGrainScale, setPaperEmboss } = usePhysicsPaintEngineActions({');
     expect(destructureStart, 'paper-display destructure must exist').toBeGreaterThan(-1);
     const destructure = studio.slice(destructureStart, studio.indexOf('} = usePhysicsPaintEngineActions'));
     expect(destructure).toContain('setGrainScale');
     expect(destructure).toContain('setGrainStrength');
+    expect(destructure).toContain('setPaperEmboss');
     expect(studio).not.toContain('selectTool: selectToolEngine');
   });
 });

@@ -164,6 +164,14 @@ describe('physic paint payload contracts', () => {
     expect(isPhysicPaintRotoCacheFrame({ frameIndex: 0, appFrame: 4, bytes: new Uint8Array(0), source: 'background-only-support', backgroundOnly: true, nearestRealKeyFrame: 2 })).toBe(true);
     expect(isPhysicPaintRotoBackgroundMetadata({ background: 'transparent', grainStrength: 0 })).toBe(true);
     expect(isPhysicPaintRotoBackgroundMetadata({ background: 'photo', grainStrength: 0.5 })).toBe(false);
+    // quick 261222-tgt: optional paperEmboss — in range (0..5) accepted,
+    // out-of-range and non-number refused fail-closed.
+    expect(isPhysicPaintRotoBackgroundMetadata({ background: 'canvas2', grainStrength: 0.65, paperEmboss: 2.5 })).toBe(true);
+    expect(isPhysicPaintRotoBackgroundMetadata({ background: 'canvas2', grainStrength: 0.65, paperEmboss: 0 })).toBe(true);
+    expect(isPhysicPaintRotoBackgroundMetadata({ background: 'canvas2', grainStrength: 0.65, paperEmboss: 5 })).toBe(true);
+    expect(isPhysicPaintRotoBackgroundMetadata({ background: 'canvas2', grainStrength: 0.65, paperEmboss: 6 })).toBe(false);
+    expect(isPhysicPaintRotoBackgroundMetadata({ background: 'canvas2', grainStrength: 0.65, paperEmboss: -1 })).toBe(false);
+    expect(isPhysicPaintRotoBackgroundMetadata({ background: 'canvas2', grainStrength: 0.65, paperEmboss: 'x' })).toBe(false);
   });
 
   it('accepts still, interpolation, deletion, and authoritative real-key replacement payloads only', () => {
@@ -1174,7 +1182,10 @@ describe('referenced Action transaction contracts', () => {
   // `paperGrain` (dropped from the metadata) and missed `grainScale` (added in
   // 260923-bcm). This pin locks the non-null background arm so the two
   // encodings cannot drift again.
-  it('pins the canonical background encoding with grainScale for the Rust parity', () => {
+  // quick 261222-tgt: the paper emboss joins the same canonical background
+  // arm (`paperEmboss ?? 1`), so the pin updates and Rust encodes the
+  // identical term in lockstep.
+  it('pins the canonical background encoding with grainScale and paperEmboss for the Rust parity', () => {
     const realKeyRecords = [
       { kind: 'real-key', keyId: 'key-1', appFrame: 0, payload: { frameIndex: 0, appFrame: 0, bytes: testWebpBytes('AAAA'), width: 2, height: 2 } },
     ];
@@ -1193,7 +1204,7 @@ describe('referenced Action transaction contracts', () => {
       loopClips,
       incomingInterpolationBreakKeyIds: [],
     };
-    expect(buildPhysicPaintRotoProjectEquality(document)).toBe('project-463-b6b38aba');
+    expect(buildPhysicPaintRotoProjectEquality(document)).toBe('project-481-45322d84');
   });
 
   it('261030-ey9: a nonzero motion rotation/scale changes the project hash while zero stays byte-identical', () => {

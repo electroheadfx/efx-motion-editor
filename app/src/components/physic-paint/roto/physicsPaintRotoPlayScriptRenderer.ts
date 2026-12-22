@@ -61,7 +61,7 @@ export interface RotoRevealRenderInput {
    * its default paper. The mask reads the wash alpha, so the paper only shapes
    * the edges.
    */
-  aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number }>;
+  aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number; paperEmboss?: number }>;
   /**
    * 64-07 (MED-17): the paint-layer document's emboss light, read by the
    * caller AT RENDER TIME. Applied at adapter creation so the reveal bake's
@@ -171,6 +171,9 @@ async function renderRotoRevealFramesAquarelle(
     height: input.size.height,
     paperPreset: paper ? paperPresetForStudioId(paper.paperId) : undefined,
     paperStrength: paper?.grainStrength,
+    // quick 261222-tgt: the paper-level emboss amplitude carries beside the
+    // paper strength (uPaperEmboss, default 1 when absent).
+    paperEmboss: paper?.paperEmboss,
     // 64-07 (MED-17): render state beside the paper — in place before the
     // reveal bake's first stroke.
     light: input.light,
@@ -197,7 +200,7 @@ async function renderRotoRevealFramesAquarelle(
   const bake = createAquarelleBake(adapter, {
     width: input.size.width,
     height: input.size.height,
-    ...(paper ? { paper: { paperId: paper.paperId, grainStrength: paper.grainStrength, grainScale: paper.grainScale } } : {}),
+    ...(paper ? { paper: { paperId: paper.paperId, grainStrength: paper.grainStrength, grainScale: paper.grainScale, paperEmboss: paper.paperEmboss } } : {}),
     encodeWebp: async (frame, width, height) => {
       const canvas = document.createElement('canvas');
       canvas.width = width;

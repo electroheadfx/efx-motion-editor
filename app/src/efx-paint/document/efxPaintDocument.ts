@@ -63,6 +63,29 @@ export function normalizeGrainScale(value: unknown): number {
   return isGrainScaleValue(value) ? value : 1;
 }
 
+/**
+ * quick 261222-tgt: paper emboss amplitude bounds — the paper-level emboss
+ * (uPaperEmboss) of the Medium surface display law, 0..5 with default 1, the
+ * same for every brush. Pure helpers (grainScale pattern): this module's only
+ * physical-model import is type-only, so the physical model reuses them
+ * without a runtime cycle.
+ */
+export const PAPER_EMBOSS_MIN = 0;
+export const PAPER_EMBOSS_MAX = 5;
+
+/** Finite, in [PAPER_EMBOSS_MIN, PAPER_EMBOSS_MAX] — the fail-closed acceptance. */
+export function isPaperEmbossValue(value: unknown): value is number {
+  return typeof value === 'number'
+    && Number.isFinite(value)
+    && value >= PAPER_EMBOSS_MIN
+    && value <= PAPER_EMBOSS_MAX;
+}
+
+/** Normalize a raw paper emboss: in-range keeps its value, anything else → 1. */
+export function normalizePaperEmboss(value: unknown): number {
+  return isPaperEmbossValue(value) ? value : 1;
+}
+
 /** Document fallback revealed in Background gaps (D-08: transparent at creation). */
 export type BackgroundFallback =
   | { readonly mode: 'transparent' }
@@ -77,6 +100,12 @@ export type BackgroundFallback =
        * back with `?? 1` (optional-member idiom, not legacy migration).
        */
       readonly grainScale?: number;
+      /**
+       * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..5,
+       * default 1). OPTIONAL member — the parser always normalizes it
+       * (absent/invalid → 1); consumers fall back with `?? 1`.
+       */
+      readonly paperEmboss?: number;
     };
 
 /** Repeat policy of a Background Loop Clip (spec sketch). */

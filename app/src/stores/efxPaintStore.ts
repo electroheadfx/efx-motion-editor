@@ -17,7 +17,7 @@ import { signal } from '@preact/signals';
 import { DEFAULT_LIGHT, DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
 import type { SolidTuning } from '@efxlab/efx-watercolor';
 import type { BackgroundFallback, BackgroundTrack, BlendMode, CachedFrameReference, DocumentSoundClip, EfxPaintDocument, FrameLoopClip, FrameLoopClipRepeat, FrameLoopClipScale, InternalPaintTrack, PaintDocumentLight, PaintDocumentSolidTuning, PhotoReferenceTrack, PhotoReferenceTransform } from '../efx-paint/document/efxPaintDocument';
-import { isGrainScaleValue } from '../efx-paint/document/efxPaintDocument';
+import { isGrainScaleValue, isPaperEmbossValue } from '../efx-paint/document/efxPaintDocument';
 import { buildEfxPaintDocumentRevision } from '../efx-paint/document/efxPaintDocumentRevision';
 import { deriveEfxPaintBackgroundResolution } from '../efx-paint/compositor/efxPaintBackgroundResolution';
 import type { PhysicPaintRotoLoopResolutionContext } from '../components/physic-paint/roto/physicsPaintRotoPhysicalResolver';
@@ -665,7 +665,9 @@ function _isValidFallback(fallback: BackgroundFallback): boolean {
       && Number.isFinite(fallback.grainStrength)
       && fallback.grainStrength >= 0
       // 260923-bcm: optional grain scale — absent OK, present must be in range.
-      && (fallback.grainScale === undefined || isGrainScaleValue(fallback.grainScale));
+      && (fallback.grainScale === undefined || isGrainScaleValue(fallback.grainScale))
+      // quick 261222-tgt: optional paper emboss — absent OK, present must be in range.
+      && (fallback.paperEmboss === undefined || isPaperEmbossValue(fallback.paperEmboss));
   }
   return false;
 }
@@ -1801,7 +1803,7 @@ export async function createRevealRail(
     /** The PROJECT canvas dims the reference transform is authored against (never the child-realm provider). */
     projectSize: Readonly<{ width: number; height: number }>;
     /** The Studio paper an aquarelle wash deposits on (watercolor scripts only). */
-    aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number }>;
+    aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number; paperEmboss?: number }>;
     signal?: AbortSignal;
     onProgress?: (completed: number, total: number) => void;
   },
@@ -1995,7 +1997,7 @@ export async function replayRevealRail(
     /** The PROJECT canvas dims the reference transform is authored against (never the child-realm provider). */
     projectSize: Readonly<{ width: number; height: number }>;
     /** The Studio paper an aquarelle wash deposits on (watercolor scripts only). */
-    aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number }>;
+    aquarellePaper?: Readonly<{ paperId: string; grainStrength: number; grainScale: number; paperEmboss?: number }>;
     signal?: AbortSignal;
     onProgress?: (completed: number, total: number) => void;
   },

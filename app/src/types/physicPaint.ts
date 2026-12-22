@@ -1,5 +1,5 @@
 import type { EfxPaintDocument as EfxPaintDocumentPayload } from '../efx-paint/document/efxPaintDocument';
-import { isGrainScaleValue } from '../efx-paint/document/efxPaintDocument';
+import { isGrainScaleValue, isPaperEmbossValue } from '../efx-paint/document/efxPaintDocument';
 import { parseEfxPaintDocument } from '../efx-paint/document/efxPaintDocumentParsers';
 import type { FadeCurve } from './audio';
 import type { MceDecalSet, MceImageRef, MceLibraryImageRef } from './project';
@@ -1995,6 +1995,11 @@ export interface PhysicPaintRotoBackgroundMetadata {
    * consumers normalize with `?? 1` (optional-member idiom).
    */
   grainScale?: number;
+  /**
+   * quick 261222-tgt: paper-level emboss amplitude (uPaperEmboss, 0..5,
+   * default 1). OPTIONAL member — consumers normalize with `paperEmboss ?? 1`.
+   */
+  paperEmboss?: number;
 }
 
 export interface PhysicPaintRotoPlaybackSettings {
@@ -2936,7 +2941,10 @@ export function isPhysicPaintRotoBackgroundMetadata(value: unknown): value is Ph
     (value.color === undefined || typeof value.color === 'string') &&
     // 260923-bcm / T-260923-01: optional grain scale — absent OK, present must
     // be finite and in range (fail-closed, same class as grainStrength).
-    (value.grainScale === undefined || isGrainScaleValue(value.grainScale))
+    (value.grainScale === undefined || isGrainScaleValue(value.grainScale)) &&
+    // quick 261222-tgt: optional paper emboss — absent OK, present must be
+    // finite and in 0..5 (fail-closed, same class as grainScale).
+    (value.paperEmboss === undefined || isPaperEmbossValue(value.paperEmboss))
   );
 }
 

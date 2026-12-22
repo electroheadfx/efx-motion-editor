@@ -387,6 +387,7 @@ function applyLiveConfig(
   getLight?: () => LightSettings | undefined,
   getPaperSeed?: () => number | undefined,
   getPaperFondAligned?: () => boolean,
+  getPaperEmboss?: () => number,
 ): void {
   const generation = maskGeneration();
   if (generation !== appliedMaskGeneration) {
@@ -479,6 +480,10 @@ function applyLiveConfig(
   // display pre-compensates its transmittance so the screen multiply reaches
   // the Law 1 gPaper-gated image. Compare-then-write (redraw only on change).
   engine.setPaperFondAligned(getPaperFondAligned?.() ?? false);
+  // quick 261222-tgt: the per-document "Paper emboss" setting (0..5, default 1)
+  // is the paper-level emboss amplitude the surface shader reads per draw.
+  // Compare-then-write in the engine (redraw only on change).
+  engine.setPaperEmboss(getPaperEmboss?.() ?? 1);
 }
 
 export function AquarelleCanvasLayer(props: {
@@ -521,6 +526,12 @@ export function AquarelleCanvasLayer(props: {
    * A getter on the `getPaperSeed` terms — read live by applyLiveConfig.
    */
   getPaperFondAligned?: () => boolean;
+  /**
+   * quick 261222-tgt: the paint-layer document's "Paper emboss" setting (0..5,
+   * default 1) — a getter on the `getPaperSeed` terms, bound per draw through
+   * Engine.setPaperEmboss. Absent leaves the engine default (1) in force.
+   */
+  getPaperEmboss?: () => number;
   disabled?: boolean;
   onStrokeEnd?: (stroke: AquarelleStroke) => void;
   /**
@@ -685,6 +696,7 @@ export function AquarelleCanvasLayer(props: {
   const getLightRef = useRef(props.getLight);
   const getPaperSeedRef = useRef(props.getPaperSeed);
   const getPaperFondAlignedRef = useRef(props.getPaperFondAligned);
+  const getPaperEmbossRef = useRef(props.getPaperEmboss);
   const onStrokeEndRef = useRef(props.onStrokeEnd);
   const onStrokeWillStartRef = useRef(props.onStrokeWillStart);
   const getLiftBlockedRef = useRef(props.getLiftBlocked);
@@ -715,6 +727,7 @@ export function AquarelleCanvasLayer(props: {
   getLightRef.current = props.getLight;
   getPaperSeedRef.current = props.getPaperSeed;
   getPaperFondAlignedRef.current = props.getPaperFondAligned;
+  getPaperEmbossRef.current = props.getPaperEmboss;
   onStrokeEndRef.current = props.onStrokeEnd;
   onStrokeWillStartRef.current = props.onStrokeWillStart;
   getLiftBlockedRef.current = props.getLiftBlocked;
@@ -979,7 +992,7 @@ export function AquarelleCanvasLayer(props: {
     // display on transparent (the document fond is the compositor's — v1.0).
     engine.setCompositorLayer(true);
 
-    applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current);
+    applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current, getPaperEmbossRef.current);
     engine.setPigment(pigmentFromHex(colorRef.current));
     // quick 261217-lze: Auto-color pushes the sampled hex synchronously at the
     // press (before the engine's pointerdown completes) so the first dab reads
@@ -1325,7 +1338,7 @@ export function AquarelleCanvasLayer(props: {
         // pending clone (allocated in onStrokeWillStart above) binds on the
         // engine BEFORE its own pointerdown — the per-rAF bind would
         // otherwise win only after the first dab.
-        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current);
+        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current, getPaperEmbossRef.current);
       }
     };
     window.addEventListener('pointerdown', reopenSettleOnPaint, true);
@@ -1491,7 +1504,7 @@ export function AquarelleCanvasLayer(props: {
       if (wasAwake && !awake) stampPendingSettle(aquarelleVisibleSettleTicks(aquarelleParams.value.dry));
       wasAwake = awake;
       if (!disabledRef.current) {
-        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current);
+        applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current, getPaperEmbossRef.current);
         engine.setPigment(pigmentFromHex(colorRef.current));
         applyPaper();
       }

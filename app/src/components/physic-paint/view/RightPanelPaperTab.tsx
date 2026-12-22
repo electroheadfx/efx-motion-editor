@@ -16,10 +16,12 @@ export function RightPanelPaperTab(props: {
   background?: StudioBackgroundMode;
   grainStrength?: number;
   grainScale?: number;
+  paperEmboss?: number;
   onPaperIdChange?: (id: string) => void;
   onBackgroundChange?: (mode: StudioBackgroundMode) => void;
   onGrainStrengthChange?: (value: number) => void;
   onGrainScaleChange?: (scale: number) => void;
+  onPaperEmbossChange?: (value: number) => void;
   disabled?: boolean;
 }) {
   return (
@@ -29,10 +31,12 @@ export function RightPanelPaperTab(props: {
         background={props.background ?? 'paper/cold-press'}
         grainStrength={props.grainStrength ?? 0.35}
         grainScale={props.grainScale ?? 1}
+        paperEmboss={props.paperEmboss ?? 1}
         onPaperIdChange={(id) => props.onPaperIdChange?.(id)}
         onBackgroundChange={(mode) => props.onBackgroundChange?.(mode)}
         onGrainStrengthChange={(value) => props.onGrainStrengthChange?.(value)}
         onGrainScaleChange={(scale) => props.onGrainScaleChange?.(scale)}
+        onPaperEmbossChange={(value) => props.onPaperEmbossChange?.(value)}
         disabled={props.disabled}
       />
     </div>

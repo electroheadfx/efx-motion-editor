@@ -23,7 +23,7 @@ export interface MissingRotoFrameResolveInput {
 
 export type MissingRotoFrameDrawInstruction =
   | { kind: 'transparent'; span: MissingRotoFrameSpan; materialize: false }
-  | { kind: 'background-only'; color: string; paperTexture?: string; grainStrength?: number; grainScale?: number; span: MissingRotoFrameSpan; materialize: boolean };
+  | { kind: 'background-only'; color: string; paperTexture?: string; grainStrength?: number; grainScale?: number; paperEmboss?: number; span: MissingRotoFrameSpan; materialize: boolean };
 
 export function getMissingRotoFrameSpan(frame: number, realKeyRecords: readonly PhysicPaintRotoRealKeyRecord[] | readonly number[] = []): MissingRotoFrameSpan {
   const requestedFrame = Math.floor(frame);
@@ -72,6 +72,8 @@ export function resolveMissingRotoFrameDraw(
     // 260923-bcm: emit the scale only when the metadata carries it so exact
     // instruction pins on scale-less fixtures stay stable.
     ...(metadata.grainScale !== undefined ? { grainScale: metadata.grainScale } : {}),
+    // quick 261222-tgt: paper-level emboss rides the same pass-through.
+    ...(metadata.paperEmboss !== undefined ? { paperEmboss: metadata.paperEmboss } : {}),
     span,
     materialize,
   };

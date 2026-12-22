@@ -218,6 +218,24 @@ describe('resolveMissingRotoFrameDraw', () => {
     expect(operations.filter((op) => op.startsWith('fill')).length).toBeGreaterThan(0);
   });
 
+  // quick 261222-tgt: the paper emboss rides the background-only instruction
+  // pass-through — present only when the metadata carries it.
+  it('261222-tgt: passes the paper emboss through to the background-only instruction', () => {
+    const withEmboss = resolveMissingRotoFrameDraw('phys-layer-1', 12, {
+      mode: 'paper',
+      metadata: { background: 'canvas2', grainStrength: 0.4, paperEmboss: 2.5 },
+    });
+    if (withEmboss.kind !== 'background-only') throw new Error('expected paper background');
+    expect(withEmboss.paperEmboss).toBe(2.5);
+
+    const absent = resolveMissingRotoFrameDraw('phys-layer-1', 12, {
+      mode: 'paper',
+      metadata: { background: 'canvas2', grainStrength: 0.4 },
+    });
+    if (absent.kind !== 'background-only') throw new Error('expected paper background');
+    expect(absent.paperEmboss).toBeUndefined();
+  });
+
   it('keeps leading and trailing background-only frames dynamic and non-materializable', () => {
     const leading = resolveMissingRotoFrameDraw('phys-layer-1', 1, {
       backgroundState: {

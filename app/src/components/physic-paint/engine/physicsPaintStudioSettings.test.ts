@@ -58,8 +58,42 @@ describe('Physics Paint Studio settings', () => {
   it('260923-bcm: the paper fallback write-through carries the grain scale and round-trips 2', () => {
     const settings = { ...makeInitialPhysicsPaintStudioSettings(), grainScale: 2 };
     const fallback = backgroundModeToFallback('canvas1', settings);
-    expect(fallback).toEqual({ mode: 'paper', texture: 'canvas1', grainStrength: 0.35, grainScale: 2 });
+    expect(fallback).toEqual({ mode: 'paper', texture: 'canvas1', grainStrength: 0.35, grainScale: 2, paperEmboss: 1 });
     expect(applyBackgroundFallbackToSettings(fallback).grainScale).toBe(2);
+  });
+
+  // quick 261222-tgt: the paper emboss is a REQUIRED settings field defaulting
+  // to 1 and threads through every settings<->metadata<->fallback mapping —
+  // the grainScale mirror.
+  it('261222-tgt: default settings carry paperEmboss 1 and the round trip preserves 2.5', () => {
+    expect(makeInitialPhysicsPaintStudioSettings().paperEmboss).toBe(1);
+
+    const embossed = { ...makeInitialPhysicsPaintStudioSettings(), paperEmboss: 2.5 };
+    expect(buildRotoBackgroundMetadata(embossed)).toMatchObject({ paperEmboss: 2.5 });
+    expect(applyRotoBackgroundMetadataToSettings({ background: 'canvas1', grainStrength: 0.45, paperEmboss: 2.5 }).paperEmboss).toBe(2.5);
+    expect(applyBackgroundFallbackToSettings({ mode: 'paper', texture: 'canvas1', grainStrength: 0.45, paperEmboss: 2.5 }).paperEmboss).toBe(2.5);
+    // Absent member on hydration falls back to the type-shape default (1).
+    expect(applyBackgroundFallbackToSettings({ mode: 'paper', texture: 'canvas1', grainStrength: 0.45 }).paperEmboss).toBe(1);
+    expect(applyRotoBackgroundMetadataToSettings({ background: 'canvas1', grainStrength: 0.45 }).paperEmboss).toBe(1);
+  });
+
+  it('261222-tgt: the paper fallback write-through carries the paper emboss and round-trips 2.5', () => {
+    const settings = { ...makeInitialPhysicsPaintStudioSettings(), paperEmboss: 2.5 };
+    const fallback = backgroundModeToFallback('canvas1', settings);
+    expect(fallback).toEqual({ mode: 'paper', texture: 'canvas1', grainStrength: 0.35, grainScale: 1, paperEmboss: 2.5 });
+    expect(applyBackgroundFallbackToSettings(fallback).paperEmboss).toBe(2.5);
+  });
+
+  it('261222-tgt: setBackgroundFallback validates the optional paper emboss fail-closed', () => {
+    const layerId = 'layer-paper-emboss-validate';
+    registerDocument(createEfxPaintDocument(layerId));
+    const paper = (paperEmboss: unknown) => ({
+      mode: 'paper', texture: 'canvas1', grainStrength: 0.45, paperEmboss,
+    }) as unknown as Parameters<typeof setBackgroundFallback>[1];
+    expect(setBackgroundFallback(layerId, paper(2.5)).ok).toBe(true);
+    for (const bad of [-1, 6, NaN, '2']) {
+      expect(setBackgroundFallback(layerId, paper(bad)).ok).toBe(false);
+    }
   });
 
   it('260923-bcm: setBackgroundFallback validates the optional grain scale fail-closed', () => {
@@ -80,6 +114,8 @@ describe('Physics Paint Studio settings', () => {
     const fnBody = studio.slice(studio.indexOf('function fondInstructionToFondMetadata'));
     expect(fnBody).toContain('grainScale: instruction.grainScale ?? 1');
     expect(fnBody).toContain('grainScale: 1');
+    expect(fnBody).toContain('paperEmboss: instruction.paperEmboss ?? 1');
+    expect(fnBody).toContain('paperEmboss: 1');
   });
 
   it('52.1-06 (D-15): the brush size default is rescaled ~1.9x (6 → ~11-12) to preserve relative stroke width at 1920', () => {
@@ -106,9 +142,9 @@ describe('Physics Paint Studio settings', () => {
     // Paper modes carry the current grain controls: paperGrain boolean = the
     // grain texture matches the selected paper; grainStrength carried directly;
     // grainScale carried directly (260923-bcm — same class as grainStrength).
-    expect(backgroundModeToFallback('canvas1', settings)).toEqual({ mode: 'paper', texture: 'canvas1', grainStrength: 0.35, grainScale: 1 });
-    expect(backgroundModeToFallback('canvas2', { grainStrength: 0.65, grainScale: 1 })).toEqual({ mode: 'paper', texture: 'canvas2', grainStrength: 0.65, grainScale: 1 });
-    expect(backgroundModeToFallback('canvas3', { grainStrength: 0.35, grainScale: 1 })).toEqual({ mode: 'paper', texture: 'canvas3', grainStrength: 0.35, grainScale: 1 });
+    expect(backgroundModeToFallback('canvas1', settings)).toEqual({ mode: 'paper', texture: 'canvas1', grainStrength: 0.35, grainScale: 1, paperEmboss: 1 });
+    expect(backgroundModeToFallback('canvas2', { grainStrength: 0.65, grainScale: 1, paperEmboss: 1 })).toEqual({ mode: 'paper', texture: 'canvas2', grainStrength: 0.65, grainScale: 1, paperEmboss: 1 });
+    expect(backgroundModeToFallback('canvas3', { grainStrength: 0.35, grainScale: 1, paperEmboss: 1 })).toEqual({ mode: 'paper', texture: 'canvas3', grainStrength: 0.35, grainScale: 1, paperEmboss: 1 });
   });
 
   it('49-03 T2: the active segment resolves unambiguously from the document fallback (reflection)', () => {
@@ -187,7 +223,7 @@ describe('paper/* reopen reflection', () => {
   it('save → reopen keeps the paper/* id in the settings mirror (fallback + metadata round-trip)', () => {
     const settings = { ...makeInitialPhysicsPaintStudioSettings(), grainStrength: 0.45, grainScale: 2 };
     const fallback = backgroundModeToFallback('paper/cold-press', settings);
-    expect(fallback).toEqual({ mode: 'paper', texture: 'paper/cold-press', grainStrength: 0.45, grainScale: 2 });
+    expect(fallback).toEqual({ mode: 'paper', texture: 'paper/cold-press', grainStrength: 0.45, grainScale: 2, paperEmboss: 1 });
 
     const hydrated = applyBackgroundFallbackToSettings(fallback);
     expect(hydrated.background).toBe('paper/cold-press');

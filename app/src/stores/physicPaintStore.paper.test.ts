@@ -56,6 +56,7 @@ beforeEach(() => {
     texture: 'canvas1',
     grainStrength: 0.5,
     grainScale: 1,
+    paperEmboss: 1,
   }).ok).toBe(true);
 });
 
@@ -65,18 +66,19 @@ afterEach(() => {
 });
 
 describe('paper display setters on physicPaintStore (PAPER-03)', () => {
-  it('setPaperId / setPaperStrength / setPaperScale exist and return a BackgroundEditDescriptor', () => {
+  it('setPaperId / setPaperStrength / setPaperScale / setPaperEmboss exist and return a BackgroundEditDescriptor', () => {
     expect(typeof physicPaintStore.setPaperId).toBe('function');
     expect(typeof physicPaintStore.setPaperStrength).toBe('function');
     expect(typeof physicPaintStore.setPaperScale).toBe('function');
+    expect(typeof physicPaintStore.setPaperEmboss).toBe('function');
     const descriptor = physicPaintStore.setPaperId(LAYER, 'paper/rough');
     expect(descriptor).not.toBeNull();
     expect(descriptor!.operationKind).toBe('set-background-fallback');
     expect(descriptor!.before.background.fallback).toEqual({
-      mode: 'paper', texture: 'canvas1', grainStrength: 0.5, grainScale: 1,
+      mode: 'paper', texture: 'canvas1', grainStrength: 0.5, grainScale: 1, paperEmboss: 1,
     });
     expect(descriptor!.after.background.fallback).toEqual({
-      mode: 'paper', texture: 'paper/rough', grainStrength: 0.5, grainScale: 1,
+      mode: 'paper', texture: 'paper/rough', grainStrength: 0.5, grainScale: 1, paperEmboss: 1,
     });
     // A same-value edit is a revision-stable no-op and emits no undo entry.
     expect(physicPaintStore.setPaperId(LAYER, 'paper/rough')).toBeNull();
@@ -133,7 +135,7 @@ describe('paper display setters on physicPaintStore (PAPER-03)', () => {
     // requires.
     const storePath = resolve(dirname(fileURLToPath(import.meta.url)), './physicPaintStore.ts');
     const storeSource = readFileSync(storePath, 'utf8');
-    for (const name of ['setPaperId', 'setPaperStrength', 'setPaperScale']) {
+    for (const name of ['setPaperId', 'setPaperStrength', 'setPaperScale', 'setPaperEmboss']) {
       const start = storeSource.indexOf(`${name}(`);
       const body = storeSource.slice(start, storeSource.indexOf('\n  },', start) + 5);
       expect(
@@ -157,6 +159,38 @@ describe('paper display setters on physicPaintStore (PAPER-03)', () => {
     expect(instruction.grainScale).toBeLessThan(11);
   });
 
+  // quick 261222-tgt: paper emboss is the grainScale mirror on the display
+  // seam — write, active-track mirror, fond instruction, clamp, idempotence.
+  it('261222-tgt: setPaperEmboss writes the document fallback, the active-track mirror and the fond instruction', () => {
+    const descriptor = physicPaintStore.setPaperEmboss(LAYER, 2.5);
+    expect(descriptor).not.toBeNull();
+    expect(descriptor!.after.background.fallback).toEqual({
+      mode: 'paper', texture: 'canvas1', grainStrength: 0.5, grainScale: 1, paperEmboss: 2.5,
+    });
+    const document = getEfxPaintDocument(LAYER)!;
+    expect(physicPaintStore.getRotoBackgroundMetadata(LAYER, document.activeTrackId)?.paperEmboss).toBe(2.5);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(2.5);
+    // Same-value set is a revision-stable no-op.
+    expect(physicPaintStore.setPaperEmboss(LAYER, 2.5)).toBeNull();
+  });
+
+  it('261222-tgt: paper emboss clamps to 0..5 and non-finite falls back to 1', () => {
+    physicPaintStore.setPaperEmboss(LAYER, 99);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(5);
+    physicPaintStore.setPaperEmboss(LAYER, -1);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(0);
+    physicPaintStore.setPaperEmboss(LAYER, Number.NaN);
+    expect(physicPaintStore.getDocumentFondInstruction(LAYER)!.paperEmboss).toBe(1);
+  });
+
+  it('261222-tgt: _fondSourceSignature includes the normalized paper emboss', () => {
+    const storePath = resolve(dirname(fileURLToPath(import.meta.url)), './physicPaintStore.ts');
+    const storeSource = readFileSync(storePath, 'utf8');
+    const fnBody = storeSource.slice(storeSource.indexOf('function _fondSourceSignature'));
+    expect(fnBody).toContain(':emb:');
+    expect(fnBody).toContain('metadata.paperEmboss ?? 1');
+  });
+
   it('no baked WebP cache path is written or deleted by a paper setter (PAPER-02 / D-21)', () => {
     const storePath = resolve(dirname(fileURLToPath(import.meta.url)), './physicPaintStore.ts');
     const storeSource = readFileSync(storePath, 'utf8');
@@ -164,6 +198,7 @@ describe('paper display setters on physicPaintStore (PAPER-03)', () => {
       storeSource.slice(storeSource.indexOf('setPaperId(')),
       storeSource.slice(storeSource.indexOf('setPaperStrength(')),
       storeSource.slice(storeSource.indexOf('setPaperScale(')),
+      storeSource.slice(storeSource.indexOf('setPaperEmboss(')),
     ].map((body) => body.slice(0, body.indexOf('\n  },') + 5));
     const cacheTokens = /staging|cachePath|cache\/efx-paint|\.webp|Webp|deleteFrame|removeFrame|invalidateBake|rebake/i;
     for (const body of setterBodies) {
