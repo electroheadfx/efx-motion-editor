@@ -884,6 +884,26 @@ export class WatercolorEngine {
    */
   private liveReliefEq!: Target;
   /**
+   * 261222-fhh Law 2 (direct path): the pre-stroke relief snapshot (reliefStart),
+   * the per-dab pre-dab relief copy (reliefRead — the direct gather's unit 13),
+   * and the direct stroke's film accumulator pair (strokeFilm / strokeFilmRead,
+   * RG = cov, repW — the B1 accumulators the unified MRT shader telescopes).
+   * All four are document targets (docTargets members): the sheet wipe, resize
+   * copy and disposal reach them; beginLevel re-snapshots reliefStart per stroke
+   * and zeroes the film over the previous direct stroke's bbox.
+   */
+  private reliefStart!: Target;
+  private reliefRead!: Target;
+  private strokeFilm!: Target;
+  private strokeFilmRead!: Target;
+  /**
+   * 261222-fhh Law 2: the Engine-owned MRT framebuffer over
+   * [relief.tex[0], strokeFilm.tex[0]] — the unified direct-path shader's two
+   * outputs. Not a Target and never in docTargets (it owns no texture): rebuilt
+   * at the END of allocateTargets and deleted in destroy().
+   */
+  private unifiedFBO: WebGLFramebuffer | null = null;
+  /**
    * Phase 67 UAT (normal-detail mix): the decal normal-detail target — RG16F
    * on the document grid (LINEAR), RG = the document-frame decal normal xy
    * already weighted by mask · opacity · depth. Lazily created on the first
@@ -1033,6 +1053,10 @@ export class WatercolorEngine {
   /** 261222-fhh Law 2: doc rect of liveReliefEq whose derived bytes are stale
    *  (layer relief deposits since the last refresh) — refreshed before any read. */
   private liveReliefDirty: Rect | null = null;
+  /** 261222-fhh Law 2 (direct path): doc rect the open direct stroke's
+   *  strokeFilm has dabs in — the bbox beginLevel zeroes at the next direct
+   *  stroke's start (null on a fresh sheet). */
+  private directStrokeRect: Rect | null = null;
   /** 261208-ize: the motion mirror — the directional blur of this stroke's
    *  layer film. layerDir is the RG16F per-texel travel vector; motionInk is
    *  the normalised blurred ink pair; motionFilm is [coverB, reliefB/coverB,
@@ -1180,6 +1204,15 @@ export class WatercolorEngine {
     // Post-UAT (2026-11-21): the bristle thickness deposit, same rule —
     // outside the pinned literal. The gather's coverage IS its mask.
     this.programs.bristleRelief = this.g.program(S.bristleReliefNeutralFS);
+    // 261222-fhh Law 2 (direct path): the unified MRT telescoped relief programs,
+    // same rule — outside the pinned literal (its count stays twenty-three). The
+    // base (bristleReliefUnifiedFS) is exported for source pins only and never
+    // registered: the four surface permutations are what reliefUnifiedProgram
+    // selects (by tip offset and corner fade, mirroring gatherProgram).
+    this.programs.bristleReliefUnified = this.g.program(S.bristleReliefUnifiedSurfaceFS);
+    this.programs.bristleReliefUnifiedCorner = this.g.program(S.bristleReliefUnifiedSurfaceCornerFS);
+    this.programs.bristleReliefUnifiedOffset = this.g.program(S.bristleReliefUnifiedSurfaceOffsetFS);
+    this.programs.bristleReliefUnifiedOffsetCorner = this.g.program(S.bristleReliefUnifiedSurfaceOffsetCornerFS);
     // 64-24 (D-24): the touch refresh, same rule — outside the pinned literal
     // (twenty-three stays). The delivery law's third pass.
     this.programs.bristleTouch = this.g.program(S.bristleTouchFS);
@@ -1283,6 +1316,14 @@ export class WatercolorEngine {
     // refreshed by bindStrokeLayerRelief, never an undo document layer.
     this.liveReliefEq = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
     this.liveReliefDirty = null;
+    // 261222-fhh Law 2 (direct path): the pre-stroke relief snapshot, the
+    // per-dab pre-dab relief copy (unit 13 while direct) and the stroke-film
+    // accumulator pair (RG = cov, repW, NEAREST — the unified shader reads the
+    // exact texel).
+    this.reliefStart = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
+    this.reliefRead = g.target(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
+    this.strokeFilm = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
+    this.strokeFilmRead = g.target(this.dw, this.dh, [HALF_FLOAT_RG], gl.NEAREST);
     // SPIKE 001: the coverage channel — one channel on the document grid. A
     // ping-pong pair because 64-14 advects it and its undo needs both halves.
     this.cover = g.double(this.dw, this.dh, [HALF_FLOAT_R], gl.LINEAR);
@@ -1317,6 +1358,26 @@ export class WatercolorEngine {
     this.wetMask = g.target(Math.ceil(this.dw / MASK_BLOCK), Math.ceil(this.dh / MASK_BLOCK), [RGBA8], gl.NEAREST);
     this.maskPixels = new Uint8Array(this.wetMask.w * this.wetMask.h * 4);
     this.clearLastTouch();
+    // 261222-fhh Law 2 (direct path): the Engine-owned MRT framebuffer over
+    // [relief.tex[0], strokeFilm.tex[0]] — the unified shader writes both
+    // attachments in one no-blend draw. Not a Target, not in docTargets:
+    // rebuilt here (createDocument / resize / applyWhole / restore all call
+    // allocateTargets) and deleted in destroy().
+    if (this.unifiedFBO) gl.deleteFramebuffer(this.unifiedFBO);
+    const unified = gl.createFramebuffer();
+    if (!unified) throw new Error('Could not create the unified relief framebuffer.');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, unified);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.relief.tex[0]!, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.strokeFilm.tex[0]!, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteFramebuffer(unified);
+      throw new Error(`The unified relief framebuffer is incomplete (0x${status.toString(16)}).`);
+    }
+    this.unifiedFBO = unified;
+    this.directStrokeRect = null;
   }
 
   /**
@@ -1377,8 +1438,7 @@ export class WatercolorEngine {
     return [this.velocity.read, this.velocity.write, this.pressure.read, this.pressure.write, this.divergence, this.curl,
       this.ink.read, this.ink.write, this.fixed, this.wet.read, this.wet.write, this.paper, this.wetMask,
       ...this.layerTargets(),
-      this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief,
-      this.liveReliefEq,
+      this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief, this.liveReliefEq, this.reliefStart, this.reliefRead, this.strokeFilm, this.strokeFilmRead,
       this.lastTouch.read, this.lastTouch.write,
       this.marker.read, this.marker.write,
       this.cover.read, this.cover.write];
@@ -1808,6 +1868,20 @@ export class WatercolorEngine {
     if (this.layerOpen) {
       this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);
       this.liveReliefDirty = null;
+    }
+    // 261222-fhh Law 2 (direct path): a non-layer surface stroke under burial
+    // takes the unified direct path — snapshot the pre-stroke relief into
+    // reliefStart (full doc; the telescoping identity needs the whole field)
+    // and zero the stroke-film accumulators over the previous direct stroke's
+    // bbox, so every direct stroke starts from a blank film and its own
+    // snapshot. A layer stroke never takes directLevel.
+    if (this.burialOn() && !this.layerOpen) {
+      s.directLevel = true;
+      this.g.blit(this.relief.views[0]!, 0, 0, this.reliefStart!.views[0]!, 0, 0, this.dw, this.dh);
+      if (this.directStrokeRect !== null) {
+        this.g.clearTarget(this.strokeFilm!, this.directStrokeRect);
+        this.directStrokeRect = null;
+      }
     }
   }
 
@@ -3703,6 +3777,12 @@ export class WatercolorEngine {
     this.releaseUnderlayBase();
     this.decalNormal = null;
     this.g.disposeTargets();
+    // 261222-fhh Law 2 (direct path): the unified MRT framebuffer owns no
+    // texture (its attachments die with disposeTargets) — free the FBO itself.
+    if (this.unifiedFBO) {
+      this.gl.deleteFramebuffer(this.unifiedFBO);
+      this.unifiedFBO = null;
+    }
   }
 
   /* ------------------------------------------------------------------ input */
@@ -4763,6 +4843,7 @@ export class WatercolorEngine {
           this.protectHistory(1, { x0: Math.max(0, coverRect.x0 - m), y0: Math.max(0, coverRect.y0 - m), x1: Math.min(this.dw, coverRect.x1 + m), y1: Math.min(this.dh, coverRect.y1 + m) }, this.fixed.views);
         }
         this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {
+          const { gl, g } = this;
           // 64-21 (SPIKE 002): the carrier samples the canvas under this dab
           // and updates the reservoirs BEFORE the dab deposits, so it never
           // picks up its own output. It writes only the reservoir pair — no
@@ -4791,6 +4872,18 @@ export class WatercolorEngine {
           // Every other response keeps the shipped footprint mask, untouched.
           if (coverAmount > 0 && !bristle) {
             this.coverPass(dx, dy, dr, angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);
+          }
+          // 261222-fhh Law 2 (direct path): a direct Level stroke copies the
+          // pre-dab relief and stroke film over the dab stamp rect BEFORE the
+          // ink pass, so the gather's unit 13 (reliefRead) and the unified
+          // shader's uReliefRead / uStrokeFilmRead read the pre-dab bytes —
+          // never the bytes the ink pass writes (no same-pass feedback loop).
+          const levelActive = reliefAmount >= 0 && this.burialOn();
+          const directLevel = s.directLevel && levelActive;
+          const dabRect = directLevel ? this.stampRect(dx, dy, dr, this.dw, this.dh, 1.6) : null;
+          if (dabRect !== null) {
+            this.g.blit(this.relief.views[0]!, dabRect.x0, dabRect.y0, this.reliefRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);
+            this.g.blit(this.strokeFilm.views[0]!, dabRect.x0, dabRect.y0, this.strokeFilmRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);
           }
           // SPIKE 001: source-over inside the pigment layer, replacing "erase
           // the underlayer, then deposit". No snapshot, no full-document pass,
@@ -4821,8 +4914,40 @@ export class WatercolorEngine {
           // 261222-fhh Law 2: a Level-active layer stroke (Medium burial with
           // an open layer) skips the layerRelief erode — the merge equalizes
           // the old sheet relief itself (evalBase), so nothing erodes.
-          const levelActive = reliefAmount >= 0 && this.burialOn();
-          if (reliefAmount > 0) {
+          // 261222-fhh Law 2 (direct path): a direct Level stroke draws ONE
+          // no-blend MRT pass instead of the historical erode + additive pass —
+          // their algebra lives inside dBase / uAmount * a. It sits OUTSIDE the
+          // reliefAmount > 0 arm, so a direct dab with reliefAmount === 0
+          // (levelActive = reliefAmount >= 0 && burialOn()) still equalizes old
+          // relief through dBase with uAmount = 0. Replay/bake parity: the
+          // snapshot (beginLevel from scriptBegin), the per-dab copies and this
+          // draw all live in the shared stamp path; reliefAmount and replace are
+          // computed only here in the stamp and no bake/replay shortcut bypasses
+          // the stamp for surface strokes.
+          if (directLevel) {
+            const p = this.reliefUnifiedProgram();
+            p.bind();
+            gl.disable(gl.BLEND);
+            this.bindGather(p, dx, dy, dr, angle, contactPr, alongPx, this.bristleEndCap);
+            // Rebind the three extra samplers AFTER bindGather on units 5/6/7 —
+            // this overwrites the gather's uSnapA/uSnapB/uTimes binds, safe
+            // because gatherBristle() samples none of them. Never 12 (uBaseB)
+            // or 13 (uReliefRead, bound by bindGather to reliefRead while
+            // direct).
+            gl.uniform1i(p.u.uStrokeFilmRead!, g.bindTex(5, this.strokeFilmRead.tex[0]!));
+            gl.uniform1i(p.u.uReliefStart!, g.bindTex(6, this.reliefStart.tex[0]!));
+            gl.uniform1i(p.u.uMarker!, g.bindTex(7, this.marker.read.tex[0]!));
+            gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);
+            gl.uniform1f(p.u.uAmount!, reliefAmount);
+            gl.uniform1f(p.u.uReplace!, replace);
+            gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);
+            gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
+            gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
+            gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);
+            gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));
+            g.draw({ w: this.dw, h: this.dh, fbo: this.unifiedFBO!, tex: [], views: [] }, dabRect!);
+            this.directStrokeRect = this.directStrokeRect === null ? dabRect! : union(this.directStrokeRect, dabRect!);
+          } else if (reliefAmount > 0) {
             // quick 261220-owk (progressive Replace): before the dab deposits
             // its own thickness it suppresses the relief under itself through
             // the same gather/brush coverage — c' = c·(1 − λ·a) + a·reliefAmount.
@@ -5561,6 +5686,20 @@ export class WatercolorEngine {
     };
   }
 
+  /**
+   * 261222-fhh Law 2 (direct path): the unified MRT relief program selector —
+   * gatherProgram's surface branch minus basePickupActive (the direct path is
+   * surface-only through burialOn; the TIP OFFSET and corner-fade permutation
+   * choice mirrors the gather's exactly, so the unified draw reads the same
+   * gather variant the stroke's deposit ran).
+   */
+  private reliefUnifiedProgram(): Program {
+    if ((this.brush.tipOffset ?? 1) !== 1) {
+      return this.tipCornerFade > 0 ? this.programs.bristleReliefUnifiedOffsetCorner! : this.programs.bristleReliefUnifiedOffset!;
+    }
+    return this.tipCornerFade > 0 ? this.programs.bristleReliefUnifiedCorner! : this.programs.bristleReliefUnified!;
+  }
+
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
@@ -5861,7 +6000,7 @@ export class WatercolorEngine {
     // frozen T_bury. 261222-fhh Law 2: while a layer is open and burial is on,
     // unit 13 reads the equalized live relief field (liveReliefEq) so the
     // direct gather sees the same leveled sheet the display shows.
-    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.relief.tex[0]!));
+    if (p.u.uReliefRead) gl.uniform1i(p.u.uReliefRead, g.bindTex(13, this.layerOpen && this.burialOn() ? this.liveReliefEq!.tex[0]! : this.directLevelActive() ? this.reliefRead.tex[0]! : this.relief.tex[0]!));
     gl.uniform1f(p.u.uHasReliefRead!, 1.0);
     gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);
     gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));
@@ -6677,6 +6816,16 @@ export class WatercolorEngine {
    */
   private burialOn(): boolean {
     return isSurfaceBristleResponse(this.brush) && this.params.emboss > 0 && this.params.reliefReplace > 0;
+  }
+
+  /**
+   * 261222-fhh Law 2: the direct level path is active for the open stroke —
+   * a non-layer surface stroke beginLevel marked directLevel while burial is
+   * on. Drives bindGather's unit-13 source (reliefRead — the per-dab pre-dab
+   * relief copy — instead of the live sheet relief).
+   */
+  private directLevelActive(): boolean {
+    return this.stroke !== null && this.stroke.directLevel && this.burialOn();
   }
 
   private drawDisplay(target: Target | null, view: { x: number; y: number; w: number; h: number }, scissor: Rect | null, flat = false, mode: number = MODE.screen, texture = true) {

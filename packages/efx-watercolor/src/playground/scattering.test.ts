@@ -453,7 +453,7 @@ describe('the composition of order and opacity (MED-36)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-one target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path's reliefStart, reliefRead, strokeFilm and strokeFilmRead',
+      'twenty-one target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead',
     ).toBe(21)
     expectContains(alloc, 'this.relief = g.target(')
     // 64-21: the fixed 1 × 256 bristle set — three RGBA16F reservoir
@@ -753,7 +753,7 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-one allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path's reliefStart, reliefRead, strokeFilm and strokeFilmRead; the gather adds no target of its own',
+      'twenty-one allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; the gather adds no target of its own',
     ).toBe(21)
   })
 })
@@ -886,7 +886,7 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-one allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path's reliefStart, reliefRead, strokeFilm and strokeFilmRead',
+      'twenty-one allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead',
     ).toBe(21)
   })
 })
@@ -1075,7 +1075,7 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-one allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path's reliefStart, reliefRead, strokeFilm and strokeFilmRead',
+      'twenty-one allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead',
     ).toBe(21)
   })
 })
@@ -1245,7 +1245,7 @@ describe('64-24 — the wetness gate and the touch refresh (D-24)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-one allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path's reliefStart, reliefRead, strokeFilm and strokeFilmRead',
+      'twenty-one allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead',
     ).toBe(21)
   })
 })

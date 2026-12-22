@@ -2438,6 +2438,60 @@ void main(){
 }`;
 
 // ============================================================
+//  261222-fhh Law 2 — THE DIRECT PATH'S UNIFIED TELESCOPED SHADER.
+//
+//  One no-blend MRT draw per dab into unifiedFBO ([relief, strokeFilm]):
+//  attachment 0 is the sheet's thickness, attachment 1 the stroke's own
+//  coverage/replace film. The accumulators are the REAL bristleCoverLayerFS
+//  law (uSmearSmooth = 1 makes the smear arm dead): target = a·uCoverTarget·
+//  g.alpha, never a union (errata B1). dBase evaluates the shared evalBase
+//  merge law twice — after and before this dab's film update — so the
+//  telescoping identity Σ dBase = evalBase(final) − evalBase(initial) is
+//  exact: the stroke's own relief is never self-smoothed (dBase reads neither
+//  tCur nor uReliefRead) and the direct stroke's end state equals the layer
+//  merge's algebraically. The four surface gathers already declare
+//  `uReliefRead` through SOLID_GATHER_UNIFORMS — a second declaration is a
+//  GLSL redefinition that fails compile/link — so the header emits it only
+//  for gathers that lack it.
+// ============================================================
+function bristleReliefUnifiedSource(gather: string): string {
+  return `${HEADER}${gather}${TOOTH_GATE_GLSL}
+layout(location = 0) out vec4 oRelief;
+layout(location = 1) out vec4 oStrokeFilm;
+${gather.includes('uniform sampler2D uReliefRead;') ? '' : 'uniform sampler2D uReliefRead;\n'}uniform sampler2D uStrokeFilmRead;
+uniform sampler2D uReliefStart;
+uniform sampler2D uMarker;
+uniform vec2 uDocSize;
+uniform float uAmount;
+uniform float uReplace;
+uniform float uCoverTarget;
+uniform float uLevelBase;
+uniform float uKeepBase;
+uniform float uLevelRadiusPx;
+uniform float uBurialThick;
+${sampleOldMeanGLSL('uReliefStart', 'uDocSize')}
+void main(){
+  Gathered g = gatherBristle(vUv);
+  float a = clamp(g.coverage, 0.0, 1.0);
+  if (a <= 1e-3) discard;
+  vec2 docUv = gl_FragCoord.xy / uDocSize;
+  float tCur = texture(uReliefRead, docUv).r;
+  vec2 prevFilm = texture(uStrokeFilmRead, docUv).rg;
+  float prevCov = prevFilm.x;
+  float prevRepW = prevFilm.y;
+  float target = a * uCoverTarget * g.alpha;
+  float newCov = prevCov * (1.0 - a) + target;
+  float newRepW = prevRepW * (1.0 - a) + uReplace * target;
+  float tS = texture(uReliefStart, docUv).r;
+  float tAvgS = (tS > 1e-4) ? sampleOldMean(docUv, uLevelRadiusPx) : tS;
+  float dBase = evalBase(tS, tAvgS, newCov, newRepW, uLevelBase, uKeepBase)
+              - evalBase(tS, tAvgS, prevCov, prevRepW, uLevelBase, uKeepBase);
+  oRelief = vec4(max(0.0, tCur + dBase + uAmount * a), 0.0, 0.0, 1.0);
+  oStrokeFilm = vec4(newCov, newRepW, 0.0, 1.0);
+}`;
+}
+
+// ============================================================
 //  64-24 (D-24) — THE TOUCH STAMP.
 //
 //  One cheap document-sized draw over the dab's rect, after the deposit and
@@ -4344,6 +4398,15 @@ export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
 );
+
+// 261222-fhh Law 2 direct path: the unified telescoped relief shader — the
+// base (BRISTLE_GATHER) is exported for source pins but never registered; the
+// four surface permutations are what reliefUnifiedProgram selects.
+export const bristleReliefUnifiedFS = bristleReliefUnifiedSource(BRISTLE_GATHER);
+export const bristleReliefUnifiedSurfaceFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE);
+export const bristleReliefUnifiedSurfaceCornerFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE_CORNER);
+export const bristleReliefUnifiedSurfaceOffsetFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE_OFFSET);
+export const bristleReliefUnifiedSurfaceOffsetCornerFS = bristleReliefUnifiedSource(BRISTLE_GATHER_SURFACE_OFFSET_CORNER);
 
 // ============================================================
 //  quick 261217-h8y — the committed key cache as the pickup canvas.
