@@ -93,7 +93,9 @@ tooth reads `visRelief(T, solidBury)` / `visColorFn(T, solidBury)` (centre
 `visC` frozen across the 8 taps), the deposit burial lives in `SOLID_HEIGHT`
 under ONE `uBurialOn > 0.5` gate (`uHasReliefRead`, `uSolidBurialThick,
 uReliefRead`; `burialOn() = isSurfaceBristleResponse && emboss > 0 &&
-reliefReplace > 0`). Law 2 (equalization): `evalBase(tS, tAvgS, cov, repW,
+reliefReplace > 0`), `buryFromPress = smoothstep(0.25, 0.60, uPressure) ·
+interiorMask` (quick 261222-sdc — the contact pressure ramp shares the taper
+anchors). Law 2 (equalization): `evalBase(tS, tAvgS, cov, repW,
 lvl, keep)` with `LEVEL_BASE` 0.85 / `REPLACE_KEEP_BASE` 0.92 and the frozen
 per-stroke `levelRadiusPx = clamp(rStart · 0.45, 4, 20)`. Layer path:
 `strokeLayerReliefFS` behind `uLevelActive` + `uBurialThick` / `uLevelBase` /
@@ -110,6 +112,31 @@ evalBase(prev)` that never reads `tCur`. Transient targets `reliefStart`,
 `docTargets()` (resize / dispose / wipe free). Unit 13 `uReliefRead` binds
 layer+burial → `liveReliefEq`, direct → `reliefRead`, else `reliefRead` —
 NEVER the relief draw target (Chrome's static feedback check drops the draw).
+
+**The thickness pressure taper (quick 261222-sdc).** `reliefTaper(p) = 0.28 *
+smoothstep(0.25, 0.60, p) + 0.72 * smoothstep(0.60, 1.0, p)` (`toothGate.ts`;
+`RELIEF_TAPER_LOW` 0.28, `RELIEF_TAPER_P_LO` 0.25, `RELIEF_TAPER_P_HI` 0.60,
+`RELIEF_TAPER_HIGH` = 1 − LOW): 0 below p = 0.25, 0.28 at p = 0.60, 1 at
+p = 1. Engine `reliefPress = reliefTaper(pr)` replaces the old pressure floor
+at both `reliefAmount` sites (normal deposit + smoothRelief dig); the conc
+law and the pressure-free solid arms are untouched. Probe row 9 sweeps
+[0.05, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] on bristle-acrylic and
+bristle-impasto-hard plus a two-light-stroke stack (p = 0.2) on COLD paper
+before row 8.
+
+**The UAT round-1 Studio-screen display law.** The Studio composites the DOM
+fond (the engine's own paperSheet at texture coefficient 1) × the tracks
+group with CSS `mix-blend-mode: multiply`. Modes 4 / 2 return BEFORE the Law 1
+paper section, so the surface display pre-compensates against the aligned DOM
+fond: `uPaperFond` (surface-only uniform) + `fondComp` (when `uPaperFond >
+0.5`, `lit = min(targetSrb / max(fondSrb, 1e-4), vec3(1.0))`); `neutralGate`
+reads `&& uPaperFond < 0.5`. Engine `paperFondAligned` (default false),
+`setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bound in
+`drawDisplay`; `engineAdapter` `paperFondAligned` option (created engines
+only). Probe row 8 records `corrScreenPaperLuma` as diagnostics on TONED
+paper (NOT a gate).
+
 Probe gate: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
-tooth-burial --scenario tooth-burial` (v3 rows 1-7) + `compare.mjs
-neutral-identity` PASS.
+tooth-burial --scenario tooth-burial` (v3 rows 1-9: rows 1-7 grain leveling,
+row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep) +
+`compare.mjs neutral-identity` PASS.

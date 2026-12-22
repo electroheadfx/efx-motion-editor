@@ -1,6 +1,6 @@
 ---
 name: efx-paint-editor-composite
-description: EFX paint cache → editor path — how a committed paint key raster (stored opaque transmittance sheet, white = no pigment) becomes the editor/export frame: physicPaintStore.getFlattenedFrame → _resolveFlattenedFrame → compositeFrame (efxPaintCompositor), the transmittance→pigment-alpha conversion predicate (shouldConvertTransmittanceTracks, transmittanceSourceToPigmentAlpha, alpha = 1 − min(t)), the post-bake paper pass gate (shouldApplyPaperPass — skipped for transmittance sheets), the paper fond multiply, and the one flattened record consumed by the program monitor, preview and export. Keywords: editor, monitor, flattened frame, getFlattenedFrame, _resolveFlattenedFrame, compositeFrame, efxPaintCompositor, transmittance sheet, pigment alpha, rasterAlpha, transmittanceSourceToPigmentAlpha, transmittanceToAlpha, shouldConvertTransmittanceTracks, paper pass, paperPass, fond multiply, multiply, exportRenderer, previewRenderer, program monitor, committed raster, cache to editor, key payload, committed frame display. Load before touching how the editor or export displays committed paint frames.
+description: EFX paint cache → editor path — how a committed paint key raster (stored opaque transmittance sheet, white = no pigment) becomes the editor/export frame: physicPaintStore.getFlattenedFrame → _resolveFlattenedFrame → compositeFrame (efxPaintCompositor), the transmittance→pigment-alpha conversion predicate (shouldConvertTransmittanceTracks, transmittanceSourceToPigmentAlpha, alpha = 1 − min(t)), the post-bake paper pass gate (shouldApplyPaperPass — skipped for transmittance sheets), the paper fond multiply, the UAT round-1 Studio-screen pre-compensation (uPaperFond / fondComp / paperFondAligned — the surface display pre-compensates against the aligned DOM multiply fond; DOM fond, onion and flatten on the document paper seed), and the one flattened record consumed by the program monitor, preview and export. Keywords: editor, monitor, flattened frame, getFlattenedFrame, _resolveFlattenedFrame, compositeFrame, efxPaintCompositor, transmittance sheet, pigment alpha, rasterAlpha, transmittanceSourceToPigmentAlpha, transmittanceToAlpha, shouldConvertTransmittanceTracks, paper pass, paperPass, fond multiply, multiply, exportRenderer, previewRenderer, program monitor, committed raster, cache to editor, key payload, committed frame display, uPaperFond, fondComp, paperFondAligned, setPaperFondAligned, getPaperFondAligned, DOM fond, paper seed, corrScreenPaperLuma. Load before touching how the editor or export displays committed paint frames.
 ---
 
 # EFX Paint — the cache → editor path
@@ -53,6 +53,18 @@ its fond layer once; the live mode-4 canvas is premultiplied pigment
 exactly the editor's `paper × transmittance`. A frame with a photo placement
 needs NO editor logic: the committed raster already contains the photo (the
 bake stamps it under the sheet) — the editor just displays the transmittance.
+
+**UAT round-1 pre-compensation (quick 261222-fhh UAT round 1).** The Studio's
+DOM fond IS the engine's own paperSheet at texture coefficient 1 (the DOM
+fond, onion and flatten paint on the document paper seed). The surface
+display modes 4 / 2 return BEFORE the paper section, so the surface display
+pre-compensates its transmittance against the aligned DOM multiply fond:
+`uPaperFond` (surface-only uniform) + `fondComp` (`lit = min(targetSrb /
+max(fondSrb, 1e-4), 1)`, on when `uPaperFond > 0.5`), with `neutralGate`
+`&& uPaperFond < 0.5`; `paperFondAligned` / `setPaperFondAligned` /
+`getPaperFondAligned` on the Engine and the `engineAdapter` `paperFondAligned`
+option (created engines only). Flag off = shipped output byte-identical; the
+editor's multiply path is unchanged (probe row 8 records `corrScreenPaperLuma`).
 
 ## Gates
 

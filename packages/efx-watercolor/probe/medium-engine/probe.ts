@@ -316,6 +316,10 @@ import {
   levelRadiusPx,
   MEDIUM_BURIAL_THICKNESS,
   paintedWeight,
+  RELIEF_TAPER_LOW,
+  RELIEF_TAPER_P_HI,
+  RELIEF_TAPER_P_LO,
+  reliefTaper,
   REPLACE_KEEP_BASE,
   toothVisibility,
   TOOTH_BURIAL_THICKNESS,
@@ -10120,6 +10124,12 @@ const TOOTH_BURIAL_V3_DEEP_MULT = 1.45
 const TOOTH_BURIAL_V3_BURIAL_LO = 0.004
 const TOOTH_BURIAL_V3_BURIAL_HI = 0.025
 const TOOTH_BURIAL_V3_VARIABLE_PRESSURES = [0.3, 0.65, 1.0, 0.7, 0.4] as const
+// quick 261222-sdc: row 9 — the thickness pressure taper sweep (single stroke
+// vs pen pressure) on the two reference Medium brushes + the 2-stroke p = 0.2
+// stack gate. The taper itself is the shipped toothGate.reliefTaper.
+const TOOTH_BURIAL_V3_TAPER_PRESSURES = [0.05, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] as const
+const TOOTH_BURIAL_V3_TAPER_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const
+const TOOTH_BURIAL_V3_TAPER_STACK_PRESSURE = 0.2
 const TOOTH_BURIAL_V3_HIGHPASS_RADIUS = 5
 /** Body coverage floor for the high-pass ratio's own-relief box. */
 const TOOTH_BURIAL_V3_COV_FLOOR = 0.05
@@ -10134,6 +10144,7 @@ const TOOTH_BURIAL_V3_THRESHOLDS = {
   row5: { ratio: 0.95 },
   row6: { maxDeltaT: 1e-4, maxRGBDelta: 1 / 255 },
   row7: { tintDrift: 0.005 },
+  row9: { lowVis: 0.85, highVis: 0.05 },
 } as const
 
 /** quick 261222-fhh: the canonical (0..100) Medium landing bag for a brush —
@@ -13607,6 +13618,79 @@ function run(
         pass: tintTexels > 0 && tintDrift < TOOTH_BURIAL_V3_THRESHOLDS.row7.tintDrift,
       }
 
+      // Row 9 — thickness pressure taper (quick 261222-sdc): single-stroke
+      // sweeps on COLD paper (before row 8 switches the engine to TONED) on
+      // the two reference Medium brushes — visRelief(bodyMeanT,
+      // burialThickFor(brush)) per pressure, the 2-stroke p = 0.2 stack gate
+      // and the p = 1 relief digest. The taper is the shipped toothGate twin.
+      const row9 = (() => {
+        const t9 = TOOTH_BURIAL_V3_THRESHOLDS.row9
+        type TaperSample = {
+          pressure: number
+          taper: number
+          bodyMeanT: number
+          bodyMeanVisRelief: number
+          visAtMeanT: number
+          bodyMeanGPaper: number
+          digest: string | null
+        }
+        const rows: Array<{
+          brush: string
+          samples: TaperSample[]
+          lowOk: boolean
+          highOk: boolean
+          monotone: boolean
+          stack: { bodyMeanT: number; visAtMeanT: number; stackOk: boolean }
+          pass: boolean
+        }> = []
+        let pass = true
+        for (const brushId of TOOTH_BURIAL_V3_TAPER_BRUSHES) {
+          const bury = burialThickFor(brushId)
+          const samples: TaperSample[] = []
+          for (const pressure of TOOTH_BURIAL_V3_TAPER_PRESSURES) {
+            freshSheet()
+            paint(toothBurialV3Entry(brushId, strokeSize, pressure))
+            const st = toothBurialV3Stats(toothBurialV3ReadField(engine, sheet), 'h', LINE_Y)
+            samples.push({
+              pressure,
+              taper: reliefTaper(pressure),
+              bodyMeanT: st.bodyMeanT,
+              bodyMeanVisRelief: st.bodyMeanVisRelief,
+              visAtMeanT: visRelief(st.bodyMeanT, bury),
+              bodyMeanGPaper: st.bodyMeanGPaper,
+              digest: pressure === 1.0 ? toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1) : null,
+            })
+          }
+          const lowOk = samples.every((s) => s.pressure > 0.25 || s.visAtMeanT >= t9.lowVis)
+          const highOk = samples.every((s) => s.pressure < 0.60 || s.visAtMeanT <= t9.highVis)
+          let monotone = true
+          for (let i = 1; i < samples.length; i += 1) {
+            const prev = samples[i - 1]!
+            const cur = samples[i]!
+            if (cur.bodyMeanT < prev.bodyMeanT - 1e-9) monotone = false
+            if (cur.visAtMeanT > prev.visAtMeanT) monotone = false
+          }
+          freshSheet()
+          paint(toothBurialV3Entry(brushId, strokeSize, TOOTH_BURIAL_V3_TAPER_STACK_PRESSURE, { mutationOffset: 0 }))
+          paint(toothBurialV3Entry(brushId, strokeSize, TOOTH_BURIAL_V3_TAPER_STACK_PRESSURE, { mutationOffset: 1 }))
+          const stackSt = toothBurialV3Stats(toothBurialV3ReadField(engine, sheet), 'h', LINE_Y)
+          const stackVis = visRelief(stackSt.bodyMeanT, bury)
+          const stackOk = stackVis >= t9.lowVis
+          const brushPass = lowOk && highOk && monotone && stackOk
+          if (!brushPass) pass = false
+          rows.push({
+            brush: brushId,
+            samples,
+            lowOk,
+            highOk,
+            monotone,
+            stack: { bodyMeanT: stackSt.bodyMeanT, visAtMeanT: stackVis, stackOk },
+            pass: brushPass,
+          })
+        }
+        return { thresholds: t9, rows, pass }
+      })()
+
       // Row 8 — UAT round 1 diagnostics (recorded, NOT a gate): the four
       // artist reports measured on the SCREEN — luma high-pass (5 px box mean)
       // over the painted body band, its bare-paper ratio and its correlations
@@ -13836,6 +13920,7 @@ function run(
           MEDIUM_BURIAL_THICKNESS,
           LEGACY_BURIAL_THICKNESS,
           TOOTH_BURIAL_THICKNESS,
+          taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },
           thresholds: TOOTH_BURIAL_V3_THRESHOLDS,
         },
         row1,
@@ -13845,6 +13930,7 @@ function run(
         row5,
         row6,
         row7,
+        row9,
         row8,
       }
     }

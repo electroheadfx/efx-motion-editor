@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair), and the Medium relief grain leveling laws (MEDIUM_BURIAL_THICKNESS burial table + burialThickFor, visRelief / visColorFn / paintedWeight / evalBase, LEVEL_BASE 0.85 / REPLACE_KEEP_BASE 0.92, uBurialOn, SOLID_HEIGHT burial, tooth-burial v3 probe). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS, relief grain leveling, Medium relief depth, MEDIUM_BURIAL_THICKNESS, burialThickFor, uBurialOn, uSolidBurialThick, SOLID_HEIGHT, visRelief, visColorFn, paintedWeight, evalBase, LEVEL_BASE, REPLACE_KEEP_BASE, uLevelActive, liveReliefEq, tooth-burial. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, the Replace law, or the relief grain leveling laws. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair), and the Medium relief grain leveling laws (MEDIUM_BURIAL_THICKNESS burial table + burialThickFor, visRelief / visColorFn / paintedWeight / evalBase, LEVEL_BASE 0.85 / REPLACE_KEEP_BASE 0.92, uBurialOn, SOLID_HEIGHT burial, tooth-burial v3 probe), the Medium thickness pressure taper (quick 261222-sdc: reliefTaper, RELIEF_TAPER_LOW 0.28 / RELIEF_TAPER_P_LO 0.25 / RELIEF_TAPER_P_HI 0.60 / RELIEF_TAPER_HIGH, reliefPress, SOLID_HEIGHT buryFromPress 0.25-0.60, probe row 9 pressure sweep), and the UAT round-1 Studio-screen display law (uPaperFond, fondComp, paperFondAligned, probe row 8 corrScreenPaperLuma). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS, relief grain leveling, Medium relief depth, MEDIUM_BURIAL_THICKNESS, burialThickFor, uBurialOn, uSolidBurialThick, SOLID_HEIGHT, visRelief, visColorFn, paintedWeight, evalBase, LEVEL_BASE, REPLACE_KEEP_BASE, uLevelActive, liveReliefEq, tooth-burial, reliefTaper, RELIEF_TAPER_LOW, RELIEF_TAPER_P_LO, RELIEF_TAPER_P_HI, RELIEF_TAPER_HIGH, reliefPress, thickness pressure taper, uPaperFond, fondComp, paperFondAligned, corrScreenPaperLuma, row 8, row 9. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, the Replace law, the thickness pressure taper, or the relief grain leveling laws. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -43,15 +43,34 @@ closes at 1.45·b); `paintedWeight(t, b)` weights the 9-tap old-relief mean
 `sampleOldMean`. The deposit burial lives in `SOLID_HEIGHT`
 (`bristleGatherSource`, surface permutation only) behind ONE `uBurialOn > 0.5`
 gate (`isSurfaceBristleResponse && emboss > 0 && reliefReplace > 0`), reading
-`uReliefRead` / `uHasReliefRead` / `uSolidBurialThick`. Law 2 equalizes the old
+`uReliefRead` / `uHasReliefRead` / `uSolidBurialThick`; `buryFromPress =
+smoothstep(0.25, 0.60, uPressure) · interiorMask` (quick 261222-sdc: the ramp
+shares the taper's 0.25 / 0.60 anchors; `uPressure` is the contact pressure).
+Law 2 equalizes the old
 relief through `evalBase(tS, tAvgS, cov, repW, lvl, keep)` with
 `LEVEL_BASE = 0.85` and `REPLACE_KEEP_BASE = 0.92` (layer path:
 `strokeLayerReliefFS` behind `uLevelActive`, `liveReliefEq`; direct path:
 `bristleReliefUnifiedFS` MRT, `evalBase` telescoping `dBase` — never reads
-`tCur`). Full law, uniforms, targets and the `uReliefRead` bind rule:
+`tCur`). **Thickness pressure taper (quick 261222-sdc).** `reliefTaper(p) =
+0.28 * smoothstep(0.25, 0.60, p) + 0.72 * smoothstep(0.60, 1.0, p)` in
+`toothGate.ts` (`RELIEF_TAPER_LOW` 0.28, `RELIEF_TAPER_P_LO` 0.25,
+`RELIEF_TAPER_P_HI` 0.60, `RELIEF_TAPER_HIGH` = 1 − LOW): 0 below p = 0.25
+(a light pen lays no thickness), 0.28 at p = 0.60 (the T_bury anchor), 1
+exactly at p = 1. Engine `reliefAmount` uses `reliefPress = reliefTaper(pr)`
+at both the normal and smoothRelief dig sites (`EMBOSS_PRESS_FLOOR` deleted);
+the pigment conc law and the pressure-free solid arms are untouched. **UAT
+round-1 Studio-screen display law.** The Studio composites the DOM fond ×
+the tracks group with `mix-blend-mode: multiply`; modes 4 / 2 return BEFORE
+the Law 1 paper section, so `uPaperFond` + `fondComp` pre-compensate the
+surface display against the aligned DOM fond (`lit = min(targetSrb /
+max(fondSrb, 1e-4), 1)`), `neutralGate` adds `&& uPaperFond < 0.5`,
+`paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned` on the
+Engine + the `engineAdapter` `paperFondAligned` option (created engines
+only). Full law, uniforms, targets and the `uReliefRead` bind rule:
 `Skill("efx-paint-decal-relief")` (relief grain leveling). Probe gate:
 `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
---scenario tooth-burial`.
+--scenario tooth-burial` (v3 rows 1-9; row 8 `corrScreenPaperLuma`
+diagnostics, row 9 pressure sweep).
 
 **Emboss is a per-stroke amplitude (quick 261220-ibm).** The acrylic Emboss
 0..5 row is the stroke's own gain: at paint time `surfaceGain()` (clamped
@@ -185,7 +204,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
 | Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin) |
 | Progressive Replace (`reliefReplace` ceiling / per-dab drive / per-texel layer weight) | `params.ts` (canonical key → ceiling = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 100 on the eight Medium preset bags, 0 for pen/watercolor), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `REPLACE_SPEED_SMOOTHING` `1 / 0.15`, `REPLACE_SPEED_LO` 1.0 / `REPLACE_SPEED_HI` 4.0, `speedDrive`, the per-sample `s.replaceSpeed` EMA + `s.replaceDrive` (pen `1 − clamp(q.p, 0, 1)`), `HeldDab.replaceDrive`, `const replace = P.reliefReplace * s.replaceDrive`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, `bristleInk` → `bristleLayerInk(..., replace)` binding `uReplaceW`, `layerFilm`/`motionFilm` attachment 0 RG), `shaders.ts` (`bristleCoverLayerFS` `uniform float uReplaceW` + `o0 = vec4(target, uReplaceW * target, 0.0, a)`, `strokeLayerMotionFilmFS` `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `mlbFieldY`, `layerReplaceW` in `STROKE_LAYER_ALPHA`, `strokeLayerReliefFS` `(1.0 - layerReplaceW(uv))`, `reliefAt` `(1.0 - layerReplaceW)`), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`/`motionLayer.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`RightPanelLightTab.tsx` (the Medium-only Replace row in the Render tab's Brush & tip section; the top bar carries none), probe scene `relief-replace-pair` |
 | Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
-| Medium relief depth — grain burial + equalization (quick 261222-fhh) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `burialThickFor`, `LEVEL_BASE`, `REPLACE_KEEP_BASE`, `levelRadiusPx`, `evalBase`, twins), `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `visRelief` / `visColorFn` / `paintedWeight`, `SOLID_HEIGHT` under `uBurialOn`, `strokeLayerReliefFS` `uLevelActive`, `bristleReliefUnifiedSource`), `Engine.ts` (`liveReliefEq`, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `burialOn`), probe scene `tooth-burial` (v3 rows 1-7) |
+| Medium relief depth — grain burial + equalization (quick 261222-fhh) + thickness pressure taper (quick 261222-sdc) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `burialThickFor`, `LEVEL_BASE`, `REPLACE_KEEP_BASE`, `levelRadiusPx`, `evalBase`, twins, `reliefTaper` + `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI` 0.60 / `RELIEF_TAPER_HIGH`), `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `visRelief` / `visColorFn` / `paintedWeight`, `SOLID_HEIGHT` under `uBurialOn` (`buryFromPress` smoothstep(0.25, 0.60, uPressure)), `strokeLayerReliefFS` `uLevelActive`, `bristleReliefUnifiedSource`, `uPaperFond` + `fondComp` + `neutralGate`), `Engine.ts` (`reliefPress = reliefTaper(pr)` at both `reliefAmount` sites, `liveReliefEq`, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `burialOn`, `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bind), `adapter/engineAdapter.ts` (`paperFondAligned` option), probe scene `tooth-burial` (v3 rows 1-9: row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure sweep) |
 
 ## Verification gates
 
@@ -236,19 +255,27 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   Cmd+drag → live; old recorded stroke / undo-redo / re-render → re-render;
   UI (no top-bar Replace row, Render tab Replace 0..100 default 100 Medium
   only, Watercolor unchanged) → live; Emboss 0 Replace inert → live.
-- Medium relief depth / relief grain leveling (quick 261222-fhh):
+- Medium relief depth / relief grain leveling + thickness pressure taper
+  (quick 261222-fhh, taper quick 261222-sdc):
   `pnpm --dir packages/efx-watercolor exec vitest run src/playground/toothGate.test.ts
   src/playground/relief.test.ts src/playground/solidMarker.test.ts
-  src/playground/scattering.test.ts src/playground/coverageLifecycle.test.ts
+  src/playground/solidMotif.test.ts src/playground/scattering.test.ts
+  src/playground/coverageLifecycle.test.ts
   src/playground/underlayPickup.test.ts` — MEDIUM_BURIAL_THICKNESS 8 ids,
   LEVEL_BASE 0.85 / REPLACE_KEEP_BASE 0.92, levelRadiusPx clamp, visRelief /
   visColorFn / paintedWeight / evalBase literals + TS twins, SOLID_HEIGHT
-  burial under ONE `uBurialOn > 0.5` gate, Law 2 layer (`uLevelActive`,
+  burial under ONE `uBurialOn > 0.5` gate (`buryFromPress` smoothstep(0.25,
+  0.60, uPressure)), Law 2 layer (`uLevelActive`,
   `liveReliefEq` unit 7) + direct path (`bristleReliefUnifiedFS`,
   `unifiedFBO`, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`),
-  `uReliefRead` never the relief draw target; probe gate `node
-  packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
-  --scenario tooth-burial` (v3 rows 1-7) + `compare.mjs neutral-identity` PASS.
-  Live UAT rows 1-13 PENDING.
+  `uReliefRead` never the relief draw target, `reliefTaper` numerics +
+  `RELIEF_TAPER_*` constants, `reliefPress = reliefTaper(pr)` at both
+  `reliefAmount` sites, `uPaperFond` + `fondComp` + `paperFondAligned`; probe
+  gate `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  tooth-burial --scenario tooth-burial` (v3 rows 1-9: row 8
+  `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep) + `compare.mjs
+  neutral-identity` PASS. Live UAT rows 1-13 PENDING; the taper's 4 live UAT
+  rows PENDING (light p <= 0.25 grain visible, ramp 25-60 %, p > 60 % grain
+  gone, two stacked light strokes).
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

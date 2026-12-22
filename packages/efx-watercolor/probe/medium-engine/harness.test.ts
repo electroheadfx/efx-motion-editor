@@ -4177,6 +4177,28 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
     expectContains(PROBE, "from '../../src/playground/toothGate'")
   })
+
+  it('registers the row 9 thickness pressure taper sweep (quick 261222-sdc)', () => {
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_TAPER_PRESSURES = [0.05, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] as const')
+    expectContains(PROBE, "const TOOTH_BURIAL_V3_TAPER_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const")
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_TAPER_STACK_PRESSURE = 0.2')
+    expectContains(PROBE, 'row9: { lowVis: 0.85, highVis: 0.05 },')
+    expectContains(PROBE, 'TOOTH_BURIAL_V3_TAPER_PRESSURES')
+    expectContains(PROBE, 'TOOTH_BURIAL_V3_TAPER_BRUSHES')
+    // The shipped taper twin lives in the probe's toothGate import block.
+    const toothGateImport = PROBE.slice(
+      PROBE.indexOf('import {\n  burialThickFor,'),
+      PROBE.indexOf("from '../../src/playground/toothGate'"),
+    )
+    expectContains(toothGateImport, 'reliefTaper,')
+    expectContains(toothGateImport, 'RELIEF_TAPER_LOW,')
+    expectContains(toothGateImport, 'RELIEF_TAPER_P_LO,')
+    expectContains(toothGateImport, 'RELIEF_TAPER_P_HI,')
+    // Row 9 rides the tooth-burial capture between row 7 and row 8, and the
+    // capture constants block carries the taper constants.
+    expectContains(PROBE, '        row7,\n        row9,\n        row8,')
+    expectContains(PROBE, 'taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },')
+  })
 })
 
 describe('the --angle operand (261208-ize task 1)', () => {

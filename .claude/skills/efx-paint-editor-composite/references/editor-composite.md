@@ -14,7 +14,7 @@ Reference for `Skill("efx-paint-editor-composite")` (part of the
 | Paper pass (post-bake tooth) | `app/src/lib/paperPass.ts` (`shouldApplyPaperPass`, `getPaperPassTile`, `applyPaperPass`) |
 | Fond / paper fond draw | `physicPaintStore.ts` (`_resolveFondSource`, `getProjectPaperCanvas`, `drawMissingRotoBackground`) |
 | Consumers of the one record | `app/src/components/physic-paint/view/PhysicsPaintProgramMonitor.tsx`, `app/src/lib/previewRenderer.ts`, `app/src/lib/exportRenderer.ts` |
-| Studio side (why it matches) | `app/src/components/physic-paint/engine/AquarelleCanvasLayer.tsx` (mode-4 live canvas), `physicsPaintStudio.css` (`.physics-paint-tracks-group { mix-blend-mode: multiply }` once over `.physics-paint-fond-layer`) |
+| Studio side (why it matches) | `app/src/components/physic-paint/engine/AquarelleCanvasLayer.tsx` (mode-4 live canvas, `setPaperFondAligned` in `applyLiveConfig`), `physicsPaintStudio.css` (`.physics-paint-tracks-group { mix-blend-mode: multiply }` once over `.physics-paint-fond-layer`), `PhysicsPaintStudio.tsx` (`getAquarellePaperFondAligned`) → `PhysicsPaintCanvasMount` → `AquarelleCanvasLayer`, `physicsPaintRotoPlayScriptController.ts` (`paperFondAligned` on the bakes); UAT round-1 pre-compensation: `uPaperFond` + `fondComp` (shaders.ts), `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned` (Engine.ts), `engineAdapter` `paperFondAligned` option — the surface display pre-compensates against the aligned DOM multiply fond; DOM fond, onion and flatten on the document paper seed |
 
 ## The formulas
 
@@ -68,6 +68,18 @@ transmittance (`lit` at export, mode 2) over the paper → `paper × lit`. Same
 pixels by construction; any live-vs-editor difference comes from the WRITE
 side (what was committed), not from this path — fix it in
 `Skill("efx-paint-parity-cache")` / `Skill("efx-paint-photo-placement")`.
+
+**UAT round-1 pre-compensation (quick 261222-fhh UAT round 1).** The Studio's
+DOM fond IS the engine's own paperSheet at texture coefficient 1 (the DOM
+fond, onion and flatten paint on the document paper seed). The surface
+display modes 4 / 2 return BEFORE the paper section, so the surface display
+pre-compensates its transmittance against the aligned DOM multiply fond:
+`uPaperFond` (surface-only uniform) + `fondComp` (`lit = min(targetSrb /
+max(fondSrb, 1e-4), 1)`, on when `uPaperFond > 0.5`), with `neutralGate`
+`&& uPaperFond < 0.5`; `paperFondAligned` / `setPaperFondAligned` /
+`getPaperFondAligned` on the Engine and the `engineAdapter` `paperFondAligned`
+option (created engines only). Flag off = shipped output byte-identical; the
+editor's multiply path is unchanged (probe row 8 records `corrScreenPaperLuma`).
 
 ## Tests
 
