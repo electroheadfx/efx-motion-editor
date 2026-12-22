@@ -449,7 +449,7 @@ describe('shared thickness-gated paper-tooth gate (PROJ-15)', () => {
       // 261222-fhh Law 1: the paper term is CENTER-FROZEN (solidSurfC) — the
       // tooth visibility visC is computed once before the taps.
       expect(surface).toContain(
-        'float solidSurfC(float T, float tooth, float amp, float visC){\n  return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);\n}',
+        'float solidSurfC(float T, float tooth, float amp, float visC){\n  return amp * (T * uSolidFilmScale * uSolidReliefUnits) + uPaperEmboss * tooth * uSolidPaperDepth * 6.0 * visC;\n}',
       )
     }
   })

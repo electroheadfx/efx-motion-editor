@@ -14,10 +14,14 @@
 //      the surface marker is RG16F — R = the union law weight, G = the
 //      gain-weighted numerator written at paint time from the stroke's own
 //      Emboss gain — so the display derives solidAmp = G / max(R, 1e-5) per
-//      texel and applies it ONCE (the neutral shade computed FIRST and
-//      verbatim, the study shade mixed per texel by solidW and scaled by
-//      solidAmp, the hue/paper/glint terms marker- and amplitude-weighted —
-//      exactly zero outside the law footprint or at amplitude 0).
+//      texel and applies it ONCE to the PAINT relief (the neutral shade
+//      computed FIRST and verbatim, the study shade mixed per texel by solidW
+//      and scaled by solidAmp, the hue/glint terms marker- and
+//      amplitude-weighted — exactly zero outside the law footprint or at
+//      amplitude 0); quick 261222-tgt: the paper tooth rides the paper-level
+//      uPaperEmboss instead (the paperCol paper-tint delta uses the correction
+//      form), so amplitude 0 leaves the paint relief flat while the paper
+//      tooth still shows.
 //   3. ONE source: both surface variants come from displaySource(layer, true).
 //   4. Declarations: the surface programs declare uMarker (unit 14); the layer
 //      surface arm adds uSolidLive, uSolidLiveGain and uLayerLaw (unit 15).
@@ -263,7 +267,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     // 261222-fhh Law 1: solidSurfC freezes the paper visibility at the CENTER
     // texel (visC computed once before the 8 taps).
     'float solidSurfC(float T, float tooth, float amp, float visC){',
-    'return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);',
+    'return amp * (T * uSolidFilmScale * uSolidReliefUnits) + uPaperEmboss * tooth * uSolidPaperDepth * 6.0 * visC;',
     'float visC = visRelief(',
     // the RGBA16F marker lanes (quick 261220-ibm + 261222-fhh): R = union law
     // weight, G = gain-weighted numerator, B = gain-weighted burial thickness
@@ -293,7 +297,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'neutralShade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);',
     'neutralCrestGlint = specDelta * (1.0 - uFlat);',
     // the per-texel LAW weight: the marker selects the study law at every
-    // gain; the gain scales the helpers inside (Emboss 0 = a flat study shade)
+    // gain; the gain scales the PAINT helpers inside (Emboss 0 = flat paint
+    // relief — the paper tooth still shows at uPaperEmboss)
     'float solidW = solidM;',
     // the marker- and gain-weighted hue self-shadow (per-channel power)
     'lit = mix(lit, hueLit, solidW);',
@@ -315,8 +320,10 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     'float specT = max(0.0, pow(max(dot(nSurf, uSpecHalf), 0.0), 33.0) - pow(uSpecHalf.z, 33.0));',
     'col += solidW * solidAmp * uLightIntensity * specT * uSolidGloss * 0.32 * covT * vec3(1.0, 0.98, 0.94) * (1.0 - uFlat);',
     // the marker- and amplitude-weighted paper tint / paper shade, uFlat-gated;
-    // the tooth is the SAME mapped paper.g the gather and the buried relief use
-    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper))',
+    // the tooth is the SAME mapped paper.g the gather and the buried relief use;
+    // quick 261222-tgt: the correction form keeps solidAmp on the paint part and
+    // rides uPaperEmboss on the paper-tooth component
+    'paperCol *= 1.0 + (1.0 - uFlat) * solidW * (solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper))',
     '1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity',
     // 261222-fhh Law 1: the granulation gate and the paper colour read the
     // per-texel grain visibility gPaper (visColorFn at the texel's T and b).
@@ -331,9 +338,9 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       for (const token of tokens) expectContains(variant, token)
       // The blended guard: the study block wherever the marker is set — the
-      // per-texel amplitude lives in solidAmp, so amplitude 0 is a flat study
-      // shade, never the neutral emboss of the deposited film; uFlat honesty
-      // (region pick).
+      // per-texel paint amplitude lives in solidAmp, so amplitude 0 is a flat
+      // paint relief (the paper tooth still shows at uPaperEmboss), never the
+      // neutral emboss of the deposited film; uFlat honesty (region pick).
       expectContains(variant, 'if (uFlat < 0.5 && solidW > 0.0){')
       expectContains(variant, '(1.0 - uFlat)')
       // Per-texel amplitude applied ONCE: the eight solidSurfC taps (…,
@@ -390,7 +397,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       // gone from the generated text.
       expectContains(
         variant,
-        'return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);',
+        'return amp * (T * uSolidFilmScale * uSolidReliefUnits) + uPaperEmboss * tooth * uSolidPaperDepth * 6.0 * visC;',
       )
       expectContains(variant, 'float studyShade = 1.0 + uSolidShadeLift * (diff - L.z);')
       expectContains(variant, 'studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);')
@@ -409,6 +416,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
         'uSolidCavity',
         'uSolidGloss',
         'uPaperFond',
+        'uPaperEmboss',
       ]) {
         expect(
           (variant.match(new RegExp(`uniform float ${name};`, 'g')) ?? []).length,
@@ -423,7 +431,8 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       // The neutral block sits INSIDE the variant, before the study guard:
       // at solidW 0 (any other brush's paint) the guarded block is skipped
       // and shade is neutralShade exactly. At a marked texel the study law
-      // replaces it at EVERY gain (gain 0 = a flat study shade).
+      // replaces it at EVERY gain (gain 0 = flat paint relief, the paper
+      // tooth still shows at uPaperEmboss).
       expectContains(variant, 'const float EMBOSS_GAIN = 2.3;')
       expectContains(variant, 'neutralShade = clamp(1.0 + litDelta * (1.0 - uFlat), EMBOSS_SHADE_FLOOR, EMBOSS_SHADE_MAX);')
       expectContains(variant, '\n  float shade = neutralShade;\n  float crestGlint = neutralCrestGlint * (1.0 - solidW);\n  float occ = 0.0;\n  vec3 nSurf = vec3(0.0, 0.0, 1.0);')
@@ -445,7 +454,7 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
     for (const variant of [surfaceFS(), surfaceLayerFS()]) {
       expectContains(
         variant,
-        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper))',
+        'paperCol *= 1.0 + (1.0 - uFlat) * solidW * (solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper))',
       )
       // The ungated form must not survive anywhere in the generated text.
       expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
@@ -540,6 +549,7 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
       'uSolidCavity',
       'uSolidGloss',
       'uPaperFond',
+      'uPaperEmboss',
     ]
     expect(uniformNames(surfaceFS())).toEqual(
       [...uniformNames(displayFS), 'uMarker', ...CALIBRATION_UNIFORMS].sort(),
@@ -584,7 +594,7 @@ describe('the surface display programs declare the marker uniforms (261206-gjh)'
 
   it('never declares the marker uniforms in the neutral display programs', () => {
     for (const source of [displayFS, displayLayerFS]) {
-      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uSolidLiveBurial', 'uLayerLaw', 'uPaperFond']) {
+      for (const name of ['uMarker', 'uSolidLiveGain', 'uSolidLive', 'uSolidLiveBurial', 'uLayerLaw', 'uPaperFond', 'uPaperEmboss']) {
         expectNotContains(source, name)
       }
     }
@@ -1305,7 +1315,7 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       expectContains(variant, 'float solidSurfC(float T, float tooth, float amp, float visC){')
       expectContains(
         variant,
-        'return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);',
+        'return amp * (T * uSolidFilmScale * uSolidReliefUnits) + uPaperEmboss * tooth * uSolidPaperDepth * 6.0 * visC;',
       )
       expect((variant.match(/float visC = visRelief\(/g) ?? []).length, 'visC computed once').toBe(1)
       expect((variant.match(/, solidAmp, visC\)/g) ?? []).length, 'eight taps share visC').toBe(8)

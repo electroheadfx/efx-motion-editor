@@ -3573,7 +3573,8 @@ uniform float uSolidPaperDepth;       // thickness-gated paper tooth (default 0.
 uniform float uSolidShadeLift;        // directional shade lift (default 0.5)
 uniform float uSolidCavity;           // groove occlusion (default 0.035)
 uniform float uSolidGloss;            // Blinn glint (default 0.03)
-uniform float uPaperFond;             // 261222-fhh UAT: 1 = the DOM fond underneath is this engine's own paperSheet (screen pre-compensation)${layer ? `
+uniform float uPaperFond;             // 261222-fhh UAT: 1 = the DOM fond underneath is this engine's own paperSheet (screen pre-compensation)
+uniform float uPaperEmboss;           // quick 261222-tgt: paper-level emboss amplitude (0..5, default 1) — the paper tooth rides this, never the stroke's Emboss gain${layer ? `
 uniform float uSolidLive;             // 1 while the open stroke is bristle-solid
 uniform float uSolidLiveGain;         // the open stroke's own Emboss gain
 uniform float uSolidLiveBurial;       // 261222-fhh Law 1: the open stroke's own burial thickness T_bury
@@ -3671,17 +3672,19 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // channel, its own gain and its own T_bury through the same formula the
   // fourth merge pass writes. A texel with solidW 0 (any other brush's paint)
   // keeps the shipped neutral output exactly; solidAmp 0 (Emboss 0 or a
-  // negative clamped gain) renders the marked texel flat. gPaper is the
+  // negative clamped gain) renders the PAINT relief flat (shade 1) while the
+  // paper tooth still shows at uPaperEmboss. gPaper is the
   // paper-grain visibility at the center texel (visColorFn, Law 1).
   const surfaceWeight = surface
     ? `
   // Solid Bristle corrective (261206-gjh): the per-texel surface LAW weight —
   // the sheet marker's R lane, unioned with the live layer's law channel on
   // the layer arm with the SAME expression the fourth merge pass commits.
-  // solidAmp is the per-texel amplitude from the marker's G lane (the live
-  // stroke's own gain on the layer arm); the study helpers scale by it once,
-  // so gain 0 renders a marked texel FLAT (shade 1) and never the shipped
-  // neutral emboss of the film the deposit left. 261222-fhh Law 1: solidBury
+  // solidAmp is the per-texel PAINT amplitude from the marker's G lane (the
+  // live stroke's own gain on the layer arm); the study paint helpers scale
+  // by it once, so gain 0 renders the paint relief FLAT (shade 1) and never
+  // the shipped neutral emboss of the film the deposit left — the paper
+  // tooth still shows at uPaperEmboss. 261222-fhh Law 1: solidBury
   // decodes the marker's B lane (the burial-thickness numerator over the
   // union weight, the live stroke's own T_bury on the layer arm); gPaper
   // gates the paper grain by the thickness already deposited.
@@ -3701,10 +3704,10 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
   // Solid Bristle Q2 (261206-dui): the DISPLAY arm of the study surface law
   // (spike 012, study-src/renderer.js:47-145), generated as the EMPTY STRING
   // for every shipped variant so the neutral programs keep their exact bytes;
-  // the two surface exports below swap these fragments in. Both helpers take
-  // the per-texel amplitude solidAmp and apply it once, so normals, groove
-  // occlusion AND the thickness-gated paper term all scale by the stroke's own
-  // Emboss gain.
+  // the two surface exports below swap these fragments in. solidAmp (the
+  // stroke's own Emboss gain) scales the PAINT relief only — normals, groove
+  // occlusion and the T term; the thickness-gated paper tooth rides the
+  // paper-level uPaperEmboss, never the brush gain (quick 261222-tgt).
   const surfaceHelpers = surface
     ? `
 // Solid Bristle corrective (261206-gjh): the study's film -> surface pair
@@ -3726,10 +3729,13 @@ uniform sampler2D uLayerLaw;          // layerFilm attachment 2: the raw gather 
 // 261222-fhh Law 1: solidSurfC freezes the paper visibility at the CENTER
 // texel (visC = visRelief(center T, solidBury), computed once before the 8
 // taps) — kills the tooth·vis'(T)·∇T cross-term; the taps only pass visC.
+// quick 261222-tgt: solidAmp scales the PAINT relief only (the T term); the
+// paper-tooth term takes the paper-level uPaperEmboss (default 1) so the
+// paper grain is the same for every brush.
 float solidTooth(vec2 uv){ return clamp((texture(uPaper, uv).g - ${glslFloat(SOLID_TOOTH_LO)}) / ${glslFloat(SOLID_TOOTH_HI - SOLID_TOOTH_LO)}, 0.0, 1.0); }
 float solidPaint(float thickness, float amp){ return amp * thickness * uSolidFilmScale * uSolidReliefUnits; }
 float solidSurfC(float T, float tooth, float amp, float visC){
-  return amp * (T * uSolidFilmScale * uSolidReliefUnits + tooth * uSolidPaperDepth * 6.0 * visC);
+  return amp * (T * uSolidFilmScale * uSolidReliefUnits) + uPaperEmboss * tooth * uSolidPaperDepth * 6.0 * visC;
 }`
     : '';
   // 67-UAT-2 (16-unit budget): the surface+layer display is the ONLY variant
@@ -3922,14 +3928,17 @@ float solidSurfC(float T, float tooth, float amp, float visC){
     ? `
   // Solid Bristle Q2b (261206-gjh): the support keeps its own paper colour
   // (0.976 + 0.035 * tooth) touched by the paint's shade at its foot — the
-  // study's paperShade (renderer.js:139-141) — but ONLY as the marker- and
-  // amplitude-weighted delta on the shipped paper: exactly 1 at solidW 0,
-  // amplitude 0 or uFlat 1. WR-02: the delta MUST be uFlat-gated — at uFlat 1
-  // the study block never runs (shade stays neutral, occ 0), leaving a nonzero
-  // solidW·amplitude·(0.035·paper.g − 0.024) drift on a flat read without it.
+  // study's paperShade (renderer.js:139-141) — as a weighted delta on the
+  // shipped paper: exactly 1 at solidW 0 or uFlat 1. WR-02: the delta MUST be
+  // uFlat-gated — at uFlat 1 the study block never runs (shade stays neutral,
+  // occ 0), leaving a nonzero drift on a flat read without it.
   // 261222-fhh Law 1: the tooth is centered by gPaper (0.5 at gPaper 0 keeps
   // the paper's mean untinted; gPaper 1 restores the shipped tooth).
-  paperCol *= 1.0 + (1.0 - uFlat) * solidW * solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0);
+  // quick 261222-tgt: the correction form keeps the paint part at solidAmp
+  // and the paper-tooth component at uPaperEmboss — at solidAmp 0 the paint
+  // relief is flat but the paper tooth still shows (uPaperEmboss * t); at
+  // solidAmp 1 + uPaperEmboss 1 it equals the pre-change inner product.
+  paperCol *= 1.0 + (1.0 - uFlat) * solidW * (solidAmp * ((0.976 + 0.035 * mix(0.5, solidTooth(uv), gPaper)) * (1.0 + 0.10 * (shade - 1.0) - 0.25 * occ * uLightIntensity) - 1.0) + (uPaperEmboss - solidAmp) * 0.035 * mix(0.5, solidTooth(uv), gPaper));
 `
     : '';
   // Solid Bristle Q2: the study's flat-paper-subtracted Blinn glint

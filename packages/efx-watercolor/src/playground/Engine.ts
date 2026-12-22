@@ -727,6 +727,9 @@ export class WatercolorEngine {
    *  the live transmittance against it (uPaperFond 1). Off by default: exports and
    *  every non-aligned consumer keep the shipped output exactly. */
   private paperFondAligned = false;
+  /** quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
+   *  default 1) — the paper tooth never rides the stroke's Emboss gain. */
+  private paperEmboss = 1;
   private paperScale = 1;                           // paper units per texel, fixed when the sheet is made
   private paperOrigin: [number, number] = [0, 0];   // where the sheet sits in the paper's field (texels)
   // Phase 64: the emboss light, in degrees (converted at drawDisplay). Render-only.
@@ -2997,6 +3000,21 @@ export class WatercolorEngine {
 
   /** 261222-fhh UAT: the fond-alignment flag actually in force. */
   getPaperFondAligned(): boolean { return this.paperFondAligned; }
+
+  /**
+   * quick 261222-tgt: the paper-level emboss amplitude (uPaperEmboss, 0..5,
+   * default 1). Finite values clamp to 0..5, non-finite falls back to 1. An
+   * unchanged value writes nothing and redraws nothing.
+   */
+  setPaperEmboss(value: number): void {
+    const next = Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 1;
+    if (this.paperEmboss === next) return;
+    this.paperEmboss = next;
+    this.redraw();
+  }
+
+  /** quick 261222-tgt: the paper-level emboss amplitude actually in force. */
+  getPaperEmboss(): number { return this.paperEmboss; }
 
   /**
    * Swap the sheet under the painting. Only the paper changes: the paint stays, and
@@ -7003,6 +7021,9 @@ export class WatercolorEngine {
       // 261222-fhh UAT: the fond-alignment flag (DOM paperSheet under the live
       // canvas) — the surface shader pre-compensates modes 4/2 when it is 1.
       gl.uniform1f(p.u.uPaperFond!, this.paperFondAligned ? 1 : 0);
+      // quick 261222-tgt: the paper-level emboss amplitude (the paper tooth
+      // never rides the stroke's Emboss gain).
+      gl.uniform1f(p.u.uPaperEmboss!, this.paperEmboss);
       if (layerLive) gl.uniform1f(p.u.uSolidLive, isSurfaceBristleResponse(this.brush) ? 1 : 0);
       if (layerLive) gl.uniform1f(p.u.uSolidLiveGain, this.surfaceGain());
       // 261222-fhh Law 1: the open layer stroke's own burial thickness T_bury
