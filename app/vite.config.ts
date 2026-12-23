@@ -291,7 +291,14 @@ export default defineConfig({
     // law (EMBOSS_STRIDE 2.0, shadow floor, additive crest glint, mode-5
     // relief-shade export in the shared display shader). Budget raised
     // 2000 → 2048 (2 MiB) on explicit OK (user decision 2026-12-19).
-    chunkSizeWarningLimit: 2048,
+    // Measured 2026-12-23: 2,048.28 kB after quick 261223-nih's water dilution
+    // law (reliefDilute + the brushGroupOf gate + the two Engine reliefErode
+    // calls) — the first crossing of the 2 MiB ceiling. Budget raised
+    // 2048 → 2560 (2.5 MiB; measured + ~512 kB headroom) on the user's
+    // standing desktop-budget rule (user decisions 2026-10-13 "monte cette
+    // limite à 2 MO" and 2026-12-19: desktop app — raise the limit on
+    // shipped-feature growth, no kB-reclaim hunting).
+    chunkSizeWarningLimit: 2560,
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },

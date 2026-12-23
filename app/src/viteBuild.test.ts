@@ -152,10 +152,10 @@ describe('production vite build', () => {
   );
 
   it(
-    'resolved chunkSizeWarningLimit is exactly the documented 2048 desktop budget',
+    'resolved chunkSizeWarningLimit is exactly the documented 2560 desktop budget',
     { timeout: 180_000 },
     () => {
-      expect(captured.chunkLimit, 'chunkSizeWarningLimit must resolve to the documented 2048 desktop budget').toBe(2048);
+      expect(captured.chunkLimit, 'chunkSizeWarningLimit must resolve to the documented 2560 desktop budget').toBe(2560);
     },
   );
 
@@ -238,7 +238,7 @@ describe('production vite build', () => {
   );
 
   it(
-    'emits no chunk-size warning at the 2048 desktop budget',
+    'emits no chunk-size warning at the 2560 desktop budget',
     { timeout: 180_000 },
     () => {
       // Measured 2026-08-18: 1107.57 kB after Phase 43.6 (+7.57 kB vs the
@@ -317,11 +317,18 @@ describe('production vite build', () => {
       // law (EMBOSS_STRIDE 2.0, shadow floor, additive crest glint, mode-5
       // relief-shade export). Budget raised 2000 → 2048 (2 MiB) on explicit
       // OK (user decision 2026-12-19).
+      // Measured 2026-12-23: 2,048.28 kB after quick 261223-nih's water
+      // dilution law (reliefDilute + the brushGroupOf gate + the two Engine
+      // reliefErode calls) — the first crossing of the 2 MiB ceiling. Budget
+      // raised 2048 → 2560 (2.5 MiB; measured + ~512 kB headroom) on the
+      // user's standing desktop-budget rule (user decisions 2026-10-13
+      // "monte cette limite à 2 MO" and 2026-12-19: desktop app — raise the
+      // limit on shipped-feature growth, no kB-reclaim hunting).
       // The production build must not complain about chunk size at all.
       const chunkSizeWarnings = warnings.filter((w) => /chunk.*(size|larger than)/i.test(w));
       expect(
         chunkSizeWarnings.length,
-        'no chunk-size warning may be emitted at the 2048 desktop budget',
+        'no chunk-size warning may be emitted at the 2560 desktop budget',
       ).toBe(0);
     },
   );
