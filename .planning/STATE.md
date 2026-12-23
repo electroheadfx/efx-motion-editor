@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-23T16:38:28.839Z"
+last_updated: "2026-12-23T16:48:03.000Z"
 last_activity: 2026-12-23
-last_activity_desc: "Quick 261223-nih (Edge thickness default 20 + water dilution law) completed — 8 Medium surface presets reliefEdge 50 -> 20 (Pen 1B 0), Watercolor/Water wet tools erode the emboss thickness per dab (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5, probe row 12 water-dilute), desktop chunk budget 2048 -> 2560, skill docs; UAT PENDING (artist). Previous: quick 261222-vo7 UAT APPROVED (2026-12-23)"
-state_head: 7b326c53672b01edc4c9aeb2cddc7b8e72211e59
+last_activity_desc: "Quick 261223-nih (Edge thickness default 20 + water dilution law) UAT APPROVED (artist) 2026-12-23 — 8 Medium surface presets reliefEdge 20 (Pen 1B 0), Watercolor/Water wet tools erode the emboss thickness per dab, calibration accepted as shipped (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5), probe row 12 water-dilute, desktop chunk budget 2048 -> 2560, skill docs; 8/8 live UAT rows approved. Previous: quick 261222-vo7 UAT APPROVED (2026-12-23)"
+state_head: 92c0da73d0cdd1c977244e11725aa6441eba2316
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-23 - Completed quick task 261223-nih: Edge thickness default 20 on the 8 Medium presets + water dilution law — Watercolor/Water wet tools erode emboss thickness per dab (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5), probe row 12 water-dilute, skill docs; UAT PENDING
+Last activity: 2026-12-23 - Quick task 261223-nih UAT APPROVED (artist) — Edge thickness default 20 on the 8 Medium presets + water dilution law (Watercolor/Water wet tools erode emboss thickness per dab, RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5, probe row 12 water-dilute, chunk budget 2048 -> 2560); 8/8 live UAT rows approved
 
 
 ## Performance Metrics
@@ -886,7 +886,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261222-sdc | Medium thickness pressure taper — reliefTaper taper on reliefAmount (replaces embossPress at both sites), gather burial ramp smoothstep(0.25, 0.60), probe row 9 sweep, skill docs; UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | 99c13fc8b | [261222-sdc-medium-thickness-pressure-taper-quick-26](./quick/261222-sdc-medium-thickness-pressure-taper-quick-26/) |
 | 261222-tgt | Paper emboss decoupled from the brush Emboss — uPaperEmboss paper-level law, probe row 10, Paper tab setting, skill docs; calibrated default 0.3, range 0..2, Pen 1B 0 (9da460911); UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | d7278a7b5 | [261222-tgt-paper-emboss-decoupled-from-the-brush-em](./quick/261222-tgt-paper-emboss-decoupled-from-the-brush-em/) |
 | 261222-vo7 | Medium edge-thickness ridge — reliefEdge 0..100 tilt-asymmetric relief lip at the stroke border, pressure split (ridgePress p², RIDGE_BASE_SPLIT 0.25), RIDGE_GAIN 128.0, probe row 11, Edge thickness row in the Paint tab Relief group beside Emboss, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 0b0340dbf | [261222-vo7-medium-edge-thickness-ridge-a-raised-rel](./quick/261222-vo7-medium-edge-thickness-ridge-a-raised-rel/) |
-| 261223-nih | Edge thickness default 20 on the 8 Medium presets + water dilution law — Watercolor/Water wet tools erode emboss thickness per dab (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5), probe row 12 water-dilute, skill docs; UAT PENDING | 2026-12-23 | 7b326c536 | [261223-nih-milestone-v2-2-1-quick-edge-thickness-de](./quick/261223-nih-milestone-v2-2-1-quick-edge-thickness-de/) |
+| 261223-nih | Edge thickness default 20 on the 8 Medium presets + water dilution law — Watercolor/Water wet tools erode emboss thickness per dab (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5), probe row 12 water-dilute, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 7b326c536 | [261223-nih-milestone-v2-2-1-quick-edge-thickness-de](./quick/261223-nih-milestone-v2-2-1-quick-edge-thickness-de/) |
 
 ## Roadmap Evolution
 

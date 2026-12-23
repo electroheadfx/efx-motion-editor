@@ -119,18 +119,19 @@ coverage:
     description: "Live UAT — eight rows (Edge thickness 20 ridge present thinner than 50; watercolor tool / Water tool dilution; Water row strength + remnant; Medium alone unchanged; Cmd+Z restores relief + paint; re-render / replay identical; Eraser Lift unchanged)"
     verification: []
     human_judgment: true
-    rationale: "Live visible artist UAT on the real canvas is the authority for the ridge feel, the dilution strength and the undo/re-render look — automated probes cannot sign off the visual result; all 8 live UAT rows are PENDING."
+    rationale: "Live visible artist UAT on the real canvas is the authority for the ridge feel, the dilution strength and the undo/re-render look — automated probes cannot sign off the visual result; all 8 live UAT rows APPROVED (artist) 2026-12-23."
 
 # Metrics
 duration: 41min
 completed: 2026-12-23
 status: complete
-uat: pending
+uat: approved
+uat_approved: 2026-12-23
 ---
 
 # Quick 261223-nih Plan 01: Edge thickness default 20 + water dilution law — Summary
 
-**The eight Medium surface presets now default Edge thickness (reliefEdge) 20 instead of 50 (Pen 1B 0) and the watercolor brush + Water tool erode the emboss thickness per dab on their own wet footprint (`dilute = clamp(0.25 * wetAmount, 0, 0.5)`, drawn after `brushWet` inside the same undo touch rect, gated on `brushGroupOf(b) === 'watercolor'` + the Water case so Medium / Pen 1B stay byte-identical); probe row 12 water-dilute passes all arms with rows 1-11 byte-identical to baseline, and the 8 live UAT rows are recorded PENDING.**
+**The eight Medium surface presets now default Edge thickness (reliefEdge) 20 instead of 50 (Pen 1B 0) and the watercolor brush + Water tool erode the emboss thickness per dab on their own wet footprint (`dilute = clamp(0.25 * wetAmount, 0, 0.5)`, drawn after `brushWet` inside the same undo touch rect, gated on `brushGroupOf(b) === 'watercolor'` + the Water case so Medium / Pen 1B stay byte-identical); probe row 12 water-dilute passes all arms with rows 1-11 byte-identical to baseline, and the 8 live UAT rows ALL APPROVED (artist) 2026-12-23.**
 
 ## Performance
 
@@ -266,18 +267,26 @@ Plan diff: 23 files, +859/−92.
 - **New failure from this change**: the chunk-budget gate (see Deviations #1) — resolved.
 - Task 2 also updated an exact `./toothGate` import literal pin in `edgeRidge.test.ts` (the import list gained `reliefDilute`) — a pin update required by the change, no assertion loosened.
 
-## Live UAT — EIGHT rows PENDING (2026-12-23)
+## Live UAT — EIGHT rows APPROVED (artist live UAT 2026-12-23)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 1 | Pick each Medium brush → Paint tab Relief group shows Edge thickness 20 (Pen 1B 0) → paint: the edge ridge is present, thinner than at 50 | PENDING |
-| 2 | Thick Medium stroke, then the Watercolor tool across it → the emboss (interior relief + edge ridge) fades where the watercolor passed while the paint dilutes as before | PENDING |
-| 3 | Same with the Water tool | PENDING |
-| 4 | Water row higher → stronger dilution, lower → weaker; a light pass leaves a visible remnant | PENDING |
-| 5 | A Medium stroke alone unchanged (no self-dilution) | PENDING |
-| 6 | Cmd+Z after the water pass restores relief and paint together | PENDING |
-| 7 | Re-render / replay identical | PENDING |
-| 8 | Eraser (Lift) unchanged | PENDING |
+| 1 | Pick each Medium brush → Paint tab Relief group shows Edge thickness 20 (Pen 1B 0) → paint: the edge ridge is present, thinner than at 50 | APPROVED |
+| 2 | Thick Medium stroke, then the Watercolor tool across it → the emboss (interior relief + edge ridge) fades where the watercolor passed while the paint dilutes as before | APPROVED |
+| 3 | Same with the Water tool | APPROVED |
+| 4 | Water row higher → stronger dilution, lower → weaker; a light pass leaves a visible remnant | APPROVED |
+| 5 | A Medium stroke alone unchanged (no self-dilution) | APPROVED |
+| 6 | Cmd+Z after the water pass restores relief and paint together | APPROVED |
+| 7 | Re-render / replay identical | APPROVED |
+| 8 | Eraser (Lift) unchanged | APPROVED |
+
+## Live UAT — artist APPROVED (2026-12-23)
+
+_All 8 rows above: artist APPROVED live in the Studio on 2026-12-23._
+
+- Calibration accepted as shipped: `RELIEF_DILUTE_GAIN` 0.25, `RELIEF_DILUTE_MAX` 0.5 (starting values confirmed by the approved UAT — no retune).
+- Default Edge thickness 20 accepted on the eight Medium surface presets (Pen 1B 0).
+- Commits: `8853b5f6d`, `e6cc333d1`, `86cb5198d` (plan), `7b326c536` (chunk budget); docs `92c0da73d`.
 
 ## Decisions Made
 
@@ -294,8 +303,8 @@ Plan diff: 23 files, +859/−92.
 
 ## Next Phase Readiness
 
-- Automated-ready: all gates green, probe row 12 PASS with rows 1-11 byte-identical; live UAT (8 rows above) is the remaining artist check.
-- Chunk budget raise is pending the user's explicit confirmation (2560 kB proposed).
+- Live UAT: artist APPROVED all 8 rows on 2026-12-23 (see the "Live UAT — artist APPROVED" section).
+- Chunk budget 2048 → 2560 (2.5 MiB) shipped with the approved build.
 
 ## Self-Check: PASSED
 
