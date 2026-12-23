@@ -345,3 +345,61 @@ Two artist-requested changes on top of the plan as shipped:
 | 8 | Opacity / Edge blur layer live = committed | PENDING |
 | 9 | Pressure split visible at high pressure — pressing harder raises the lip relative to the interior (contrast grows with pressure) | PENDING |
 | 10 | Edge thickness row in the Paint tab Relief group beside Emboss (acrylic paint context; Render tab carries Replace alone) | PENDING |
+
+---
+
+## Revision 2 — artist UAT feedback 2026-12-23 (ridge height)
+
+Artist live UAT (verbatim): « the paint is beautiful, but the edge have not higher height than the flow, the height looks more uniform now … tested with higher Edge thickness. Please increase the height for the edge. » At Edge thickness 100 the rim did not read higher than the interior/flow.
+
+### Change — `RIDGE_GAIN` 2.0 → 128.0 (`toothGate.ts` only; `RIDGE_GLSL` interpolates via `glslFloat`)
+
+- New constant: **`RIDGE_GAIN = 128.0`**. `RIDGE_PRESS_POW` unchanged 2 (not needed — `pow(1) = 1` at p = 1, so softening it cannot lift the p = 1 plateau), `RIDGE_BASE_SPLIT` 0.25, `reliefTaper` untouched, `reliefEdge` 0 identity byte-identical.
+- **Why it is sub-linear:** the rim band's own thickness feeds the surface gather's deposit-burial feedback (261222-fhh Law 1): `buryFromFilm = smoothstep(0.05·b, b, tPrev)` raises the threshold as the band thickens, so the rim's deposit saturates near its burial thickness (`MEDIUM_BURIAL_THICKNESS`: acrylic 0.0084, impasto-hard 0.025). Impasto-hard is already on its plateau at gain 24: its interior is 0.083 thick at p = 1 and its rim band is buried, so its contrast caps ~0.278.
+- **Gain sweep** (probe row 11 ladder l100 weighted edge-vs-interior contrast; rows 1-10 + digests byte-identical at every step):
+
+| Gain | acrylic p=0.5 | acrylic p=1 | impasto-hard p=0.5 | impasto-hard p=1 |
+| --- | --- | --- | --- | --- |
+| 2.0 (rev 1 shipped) | 0.015744 | 0.264517 | 0.047816 | 0.255542 |
+| 24.0 | 0.178341 | 0.383396 | 0.168688 | 0.269499 |
+| 64.0 | 0.367025 | 0.494712 | 0.214182 | 0.273706 |
+| 96.0 | 0.466428 | 0.561909 | 0.235182 | 0.275736 |
+| **128.0 (chosen)** | **0.547013** | **0.624373** | **0.249505** | **0.277633** |
+
+- **Chosen 128.0:** acrylic p = 1 reaches 0.624 — inside the suggested 0.5-0.8 target and 2.36× the rev-1 value; impasto-hard cannot exceed its ~0.278 burial plateau without touching the out-of-scope Law 1 burial law (its edge weighted mean rises 9.153e-3 → 1.120e-2 l0 → l100; lateral-profile bin 9 8.705e-3 vs l0 2.409e-3 ≈ ×3.6). The pressureSplit monotone law is intact: rises 0.077 acrylic / 0.028 impasto-hard vs monotoneTol 1e-3 (extrapolated crossover ~190); gains above 128 barely move the plateau.
+- **Before / after (l100 contrast, edge-vs-interior, l50 in parens):**
+
+| Brush | p | before l50 | before l100 | after l50 | after l100 |
+| --- | --- | --- | --- | --- | --- |
+| `bristle-acrylic` | 0.5 | 0.007883 | 0.015744 | 0.367025 | **0.547013** |
+| `bristle-acrylic` | 1 | 0.134189 | 0.264517 | 0.392861 | **0.624373** |
+| `bristle-impasto-hard` | 0.5 | 0.026032 | 0.047816 | 0.214182 | **0.249505** |
+| `bristle-impasto-hard` | 1 | 0.129678 | 0.255542 | 0.149437 | **0.277633** |
+
+- Edge weighted means at l100 (after): acrylic p=0.5 2.3692e-3 (l0 2.2522e-4), acrylic p=1 1.0120e-2 (l0 9.8719e-4), impasto-hard p=0.5 9.3201e-3 (l0 5.4510e-3), impasto-hard p=1 1.1197e-2 (l0 9.1527e-3). Interior l0 → l100: acrylic p=1 2.4437e-2 → 1.8312e-2 (base split), impasto-hard p=1 8.2728e-2 → 6.1804e-2; p=0.5 interiors unchanged.
+- **Probe diagnostic:** row 11 ladder arms now carry a recorded-only `lateralProfile` (12 bins of 0.1 over |across| < 1.2, mid-body window, mean T) — evidence of where the rim deposit lands; never gated. `harness.test.ts` needed no change (every ridge pin is symbolic; `lateralProfile` is unpinned).
+- **Test pins:** `edgeRidge.test.ts` (`RIDGE_GAIN` 128.0 + `const float RIDGE_GAIN = 128.0;`), `toothGate.test.ts` (`RIDGE_GAIN` 128.0).
+
+### Commit
+
+- `fab30ac69` — `feat(261222-vo7r-03): ridge height calibration — RIDGE_GAIN 2.0 -> 128.0` (12 files: `toothGate.ts`, `edgeRidge.test.ts`, `toothGate.test.ts`, `probe.ts`, 8 skill docs)
+
+### Gates (re-run after the calibration)
+
+- `pnpm --dir packages/efx-watercolor run build` — PASS
+- `pnpm --dir packages/efx-watercolor run check` — PASS (tsc --noEmit)
+- `pnpm --dir packages/efx-watercolor exec vitest run` — PASS: 69 files, 1746 passed | 8 skipped (1754)
+- `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial --scenario tooth-burial` — PASS: `row11.pass === true` (ladder, pressureSplit, pressureRamp, studyTip, tilt, replay, layerParity; capture `ridge` `{ gain: 128, width: 0.18, tiltAsymmetry: 0.8, tiltThresholdDeg: 12, tiltMagReference: 60, pressPow: 2, baseSplit: 0.25 }`); rows 1-10 + digests byte-identical to `/tmp/medium-engine/tooth-burial-vo7r-baseline.json` (digests `c9084134` / `215d0eb4` / `8ad7deed` / `0dbdefdf` / `4c8e3431`, byteLength 4194304); the constants diff vs that pre-revision baseline is the expected set only (`ridge.gain` 128 vs 2, `pressPow` 2 / `baseSplit` 0.25 / `thresholds.row11.splitTol` 0.02 from rev 1)
+- `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate neutral-identity` + `compare.mjs neutral-identity` — PASS: "all 12 fields equal (neutral-identity vs baseline)", exit 0
+- `pnpm --dir app run typecheck` — PASS
+- `pnpm --dir app exec vitest run` — 2 failed files | 9 failed tests (the 9 known pre-existing unrelated failures: 8 in `PhysicsPaintReferenceGhost.test.ts` + 1 in `projectIoFailureDialog.test.ts`), 11287 passed | 1 skipped | 96 todo (11393)
+
+### Skill docs updated (in `fab30ac69`)
+
+`efx-paint-decal-relief/SKILL.md` + `references/decal-relief.md`, `efx-paint-emboss-light/SKILL.md`, `efx-paint-solid-bristle/SKILL.md` + `references/{surface-law,seams-and-files,verification-gates}.md`, `efx-studio-paint/SKILL.md` — `RIDGE_GAIN` 128.0 everywhere, revision-2 recalibration note (sub-linear burial feedback, sweep numbers, chosen value, pressureSplit status, the lateralProfile diagnostic).
+
+### UAT row — ALL PENDING (rows 1-10 above unchanged)
+
+| # | Row | Status |
+| --- | --- | --- |
+| 11 | Edge thickness 100 = lip clearly higher than the flow/interior (height reads raised, not uniform) | PENDING |
