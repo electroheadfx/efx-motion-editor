@@ -60,9 +60,11 @@ import { engineScaleToSize } from './params';
 // 261222-fhh Law 1: the frozen Medium burial-thickness table (the ONE authority).
 import { burialThickFor } from './toothGate';
 // 261222-fhh Law 2: the relief grain-leveling constants and the frozen-radius law.
-// 261222-sdc: the ONE thickness pressure taper (reliefPress = reliefTaper).
+// 261222-sdc: the ONE thickness pressure taper (reliefTaper).
 // 261222-vo7: the tilt across-axis twin feeds uTiltAcross from the recorded sample tilt.
-import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, tiltAcross } from './toothGate';
+// 261222-vo7 revision (UAT 2026-12-23): ridgeBasePress = the base deposit's
+// pressure taper with the ridge split (identity at reliefEdge 0).
+import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -4834,7 +4836,16 @@ export class WatercolorEngine {
         // in the display: each stroke writes its own gain into the RGBA16F
         // marker's G lane at paint time (quick 261220-ibm) and its burial
         // thickness into the B lane (261222-fhh Law 1).
-        const reliefPress = reliefTaper(pr);
+        // 261222-vo7 revision (artist UAT 2026-12-23): the ridge pressure
+        // split — the base deposit's pressure sensitivity is weaker than the
+        // edge's (ridgePress in RIDGE_GLSL, fed the authored stroke pressure
+        // through uEdgePress: the gather's uPressure is the contact pressure,
+        // which Medium's pressureLink 0 pins at 1). ridgeBasePress is the
+        // legacy reliefTaper bit-for-bit at reliefEdge 0 and at/below P_HI;
+        // above the 0.60 anchor a ridge-active stroke damps the base by
+        // RIDGE_BASE_SPLIT * reliefEdge so the rim contrast stops collapsing
+        // at full pressure. The smoothRelief dig keeps reliefTaper (above).
+        const reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);
         const reliefAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
           : P.emboss * amount * RELIEF_GAIN * reliefPress;
@@ -5008,6 +5019,10 @@ export class WatercolorEngine {
             gl.uniform1f(p.u.uReplace!, replace);
             // 261222-vo7: the edge-thickness ridge (0 = identity, no rim).
             gl.uniform1f(p.u.uReliefEdge!, P.reliefEdge);
+            // 261222-vo7 revision: the ridge pressure curve rides the AUTHORED
+            // stroke pressure (uPressure is the contact pressure — pinned at 1
+            // for Medium's pressureLink 0).
+            gl.uniform1f(p.u.uEdgePress!, clamp(pr, 0, 1));
             gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);
             gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
             gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
@@ -5027,7 +5042,7 @@ export class WatercolorEngine {
                 else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
               }
             }
-            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge);
+            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));
             else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);
           } else if (reliefAmount < 0) {
             // GAP-1: gated by the recorded emboss SIGN only — the paint's own
@@ -5201,7 +5216,7 @@ export class WatercolorEngine {
    * dark/white seam. Additive, like brushRelief; Emboss 0 still draws
    * nothing at all. Undo/protection is the caller's, exactly as brushRelief.
    */
-  private bristleReliefPass(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false, reliefEdge = 0): void {
+  private bristleReliefPass(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false, reliefEdge = 0, edgePress = 0): void {
     const { gl, g } = this;
     const p = this.gatherProgram('bristleRelief');
     p.bind();
@@ -5209,6 +5224,9 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uAmount!, amount);
     // 261222-vo7: the edge-thickness ridge rides the same gather; 0 = no rim.
     gl.uniform1f(p.u.uReliefEdge!, reliefEdge);
+    // 261222-vo7 revision: the ridge pressure curve takes the AUTHORED stroke
+    // pressure (pr here is the contact pressure bound to uPressure).
+    gl.uniform1f(p.u.uEdgePress!, edgePress);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -5256,6 +5274,7 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uAmount!, amount);
     // 261222-vo7: an erode never carries the ridge (identity: edgeTerm 0).
     gl.uniform1f(p.u.uReliefEdge!, 0);
+    gl.uniform1f(p.u.uEdgePress!, 0);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);

@@ -1,6 +1,6 @@
 ---
 name: efx-paint-emboss-light
-description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair), and the Medium relief grain leveling laws (MEDIUM_BURIAL_THICKNESS burial table + burialThickFor, visRelief / visColorFn / paintedWeight / evalBase, LEVEL_BASE 0.85 / REPLACE_KEEP_BASE 0.92, uBurialOn, SOLID_HEIGHT burial, tooth-burial v3 probe), the Medium thickness pressure taper (quick 261222-sdc: reliefTaper, RELIEF_TAPER_LOW 0.28 / RELIEF_TAPER_P_LO 0.25 / RELIEF_TAPER_P_HI 0.60 / RELIEF_TAPER_HIGH, reliefPress, SOLID_HEIGHT buryFromPress 0.25-0.60, probe row 9 pressure sweep), the paper-level emboss split (quick 261222-tgt: uPaperEmboss surface-only uniform default 0.3, Engine.setPaperEmboss, solidAmp scales the paint relief only, the paper tooth rides uPaperEmboss, Emboss 0 paint relief flat while the paper tooth still shows, Paper tab "Paper emboss" 0..2 default 0.3, Pen 1B paper emboss 0 — not a surface response, never reads uPaperEmboss, bake fingerprint |emb:, probe row 10 emboss-paper-invariance), the Medium edge-thickness ridge (quick 261222-vo7: reliefEdge 0..100 canonical key — 8 Medium surface presets 50, Pen 1B 0; RIDGE_GLSL ridgeEdge(across, a, tiltAcross) with RIDGE_GAIN 2.0 / RIDGE_WIDTH 0.18 / TILT_ASYMMETRY 0.8; edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e; three deposit paths — bristleReliefUnifiedFS direct, bristleReliefFS historical/surface permutations, layer path bristleReliefPass + strokeLayerReliefFS + liveReliefEq; erode + smoothRelief dig excluded; tilt law — recorded tx/ty, s.azimuth = atan2(−ty, tx) above hypot 12, tiltMagnitude = min(1, hypot/60), uTiltAcross = mag * dot((tx, −ty)/hypot, uAxis); probe row 11 edge-ridge), and the UAT round-1 Studio-screen display law (uPaperFond, fondComp, paperFondAligned, probe row 8 corrScreenPaperLuma). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS, relief grain leveling, Medium relief depth, MEDIUM_BURIAL_THICKNESS, burialThickFor, uBurialOn, uSolidBurialThick, SOLID_HEIGHT, visRelief, visColorFn, paintedWeight, evalBase, LEVEL_BASE, REPLACE_KEEP_BASE, uLevelActive, liveReliefEq, tooth-burial, reliefTaper, RELIEF_TAPER_LOW, RELIEF_TAPER_P_LO, RELIEF_TAPER_P_HI, RELIEF_TAPER_HIGH, reliefPress, thickness pressure taper, uPaperFond, fondComp, paperFondAligned, corrScreenPaperLuma, row 8, row 9, paper emboss, Paper emboss, paperEmboss, uPaperEmboss, setPaperEmboss, getPaperEmboss, paper-level emboss, paint relief, paper tooth, Emboss 0, emboss-paper-invariance, row 10, |emb:, edge thickness, Edge thickness, reliefEdge, edge ridge, edge-ridge, RIDGE_GLSL, ridgeEdge, RIDGE_GAIN, RIDGE_WIDTH, TILT_ASYMMETRY, TILT_THRESHOLD_DEG, TILT_MAG_REFERENCE, tiltMagnitude, tiltAcross, uReliefEdge, uTiltAcross, edgeTerm, pen tilt, tilt asymmetry, row 11. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, the Replace law, the thickness pressure taper, the paper-level emboss split, the Medium edge-thickness ridge, or the relief grain leveling laws. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
+description: EFX paint emboss and light laws — per-document LightSettings (azimuth 0..360, elevation 0..90, intensity 0..4, whole degrees; DEFAULT_LIGHT 35/39/1 while the sheet grain keeps its baked 130/38 paper light), the relief/thickness map deposited per dab, the one-source shading law with the view-fixed Blinn half-vector and the specular sheen folded before the single clamp, the exact neutral identities, the decal emboss extension (uDecalNormal / uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN nShade, the relief-shade export mode 5), the 16-texture-unit display sampler budget, the acrylic Emboss 0..5 row as the per-stroke amplitude (written into the RG16F surface marker's G lane at paint time, applied once per texel in the display), and the progressive per-dab Replace law (the reliefReplace 0..100 ceiling on the Render tab, the per-dab lightness drive — inverted pen pressure 1 − clamp(q.p), pressureless-pointer speed EMA with REPLACE_SPEED_LO 1.0 / REPLACE_SPEED_HI 4.0 — the pre-deposit erode gate, the RG Y-lane per-texel weight slbReplaceW / layerReplaceW / mlbFieldY read by merge pass 3 and live reliefAt, probe scene relief-replace-pair), and the Medium relief grain leveling laws (MEDIUM_BURIAL_THICKNESS burial table + burialThickFor, visRelief / visColorFn / paintedWeight / evalBase, LEVEL_BASE 0.85 / REPLACE_KEEP_BASE 0.92, uBurialOn, SOLID_HEIGHT burial, tooth-burial v3 probe), the Medium thickness pressure taper (quick 261222-sdc: reliefTaper, RELIEF_TAPER_LOW 0.28 / RELIEF_TAPER_P_LO 0.25 / RELIEF_TAPER_P_HI 0.60 / RELIEF_TAPER_HIGH, reliefPress, SOLID_HEIGHT buryFromPress 0.25-0.60, probe row 9 pressure sweep), the paper-level emboss split (quick 261222-tgt: uPaperEmboss surface-only uniform default 0.3, Engine.setPaperEmboss, solidAmp scales the paint relief only, the paper tooth rides uPaperEmboss, Emboss 0 paint relief flat while the paper tooth still shows, Paper tab "Paper emboss" 0..2 default 0.3, Pen 1B paper emboss 0 — not a surface response, never reads uPaperEmboss, bake fingerprint |emb:, probe row 10 emboss-paper-invariance), the Medium edge-thickness ridge (quick 261222-vo7: reliefEdge 0..100 canonical key — 8 Medium surface presets 50, Pen 1B 0; RIDGE_GLSL ridgeEdge(across, a, tiltAcross) with RIDGE_GAIN 2.0 / RIDGE_WIDTH 0.18 / TILT_ASYMMETRY 0.8; edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e (pressure split: ridgePress p^2 on authored pressure uEdgePress, RIDGE_PRESS_POW 2, ridgeBasePress base split RIDGE_BASE_SPLIT 0.25 above RELIEF_TAPER_P_HI, Edge thickness row in the Paint tab Relief group beside Emboss); three deposit paths — bristleReliefUnifiedFS direct, bristleReliefFS historical/surface permutations, layer path bristleReliefPass + strokeLayerReliefFS + liveReliefEq; erode + smoothRelief dig excluded; tilt law — recorded tx/ty, s.azimuth = atan2(−ty, tx) above hypot 12, tiltMagnitude = min(1, hypot/60), uTiltAcross = mag * dot((tx, −ty)/hypot, uAxis); probe row 11 edge-ridge), and the UAT round-1 Studio-screen display law (uPaperFond, fondComp, paperFondAligned, probe row 8 corrScreenPaperLuma). Keywords: emboss, per-stroke Emboss, RG16F surface marker, uMarkerGain, uSolidLiveGain, relief, thickness, sheen, specular, Blinn, spec half vector, light, azimuth, elevation, intensity, cavity, gloss, shading, DEFAULT_LIGHT, flat field, bump, shade, hue tint, whole-colour shade, relief flat on photo colours, decal emboss, decal normal detail, uDecalNormal, uDecalNormalOn, DECAL_NORMAL_GAIN, DECAL_SHADE_GAIN, nShade, reliefShade, mode 5, texture unit budget, 16 samplers, MAX_TEXTURE_IMAGE_UNITS, Replace, progressive Replace, reliefReplace, replaceDrive, replaceSpeed, speedDrive, REPLACE_SPEED_LO, REPLACE_SPEED_HI, REPLACE_SPEED_SMOOTHING, pre-deposit erode, uReplaceW, slbReplaceW, layerReplaceW, mlbFieldY, relief-replace-pair, bristleReliefErode, reliefErode, strokeLayerReliefFS, relief grain leveling, Medium relief depth, MEDIUM_BURIAL_THICKNESS, burialThickFor, uBurialOn, uSolidBurialThick, SOLID_HEIGHT, visRelief, visColorFn, paintedWeight, evalBase, LEVEL_BASE, REPLACE_KEEP_BASE, uLevelActive, liveReliefEq, tooth-burial, reliefTaper, RELIEF_TAPER_LOW, RELIEF_TAPER_P_LO, RELIEF_TAPER_P_HI, RELIEF_TAPER_HIGH, reliefPress, thickness pressure taper, uPaperFond, fondComp, paperFondAligned, corrScreenPaperLuma, row 8, row 9, paper emboss, Paper emboss, paperEmboss, uPaperEmboss, setPaperEmboss, getPaperEmboss, paper-level emboss, paint relief, paper tooth, Emboss 0, emboss-paper-invariance, row 10, |emb:, edge thickness, Edge thickness, reliefEdge, edge ridge, edge-ridge, RIDGE_GLSL, ridgeEdge, RIDGE_GAIN, RIDGE_WIDTH, TILT_ASYMMETRY, TILT_THRESHOLD_DEG, TILT_MAG_REFERENCE, tiltMagnitude, tiltAcross, ridgePress, ridgeBasePress, RIDGE_PRESS_POW, RIDGE_BASE_SPLIT, uEdgePress, pressure split, pressureSplit, interiorSplit, uReliefEdge, uTiltAcross, edgeTerm, pen tilt, tilt asymmetry, row 11. Load before touching the light panel, the emboss shading, the relief field, the decal emboss block, the display sampler list, the sheen constants, the Replace law, the thickness pressure taper, the paper-level emboss split, the Medium edge-thickness ridge, or the relief grain leveling laws. The solid-surface study shade (hue tint, studyShade, cavity) lives in Skill("efx-paint-solid-bristle") references/surface-law.md; decal relief depth / normal / AO / fold / ghost preview: Skill("efx-paint-decal-relief").
 ---
 
 # EFX Paint — Emboss and its specular sheen (shipped 2026-11-28)
@@ -117,32 +117,43 @@ deposit.** Surface responses only: the canonical `reliefEdge` 0..100 key
 defaults to 50 on the eight Medium surface brush presets and 0 on Pen 1B (not a
 surface response) and the legacy records; `params.ts` maps it to
 `Params.reliefEdge` 0..1 (`clamp01(canonical / 100)`). `edgeTerm = uAmount *
-uReliefEdge * RIDGE_GAIN * uPressure * e` with `e = ridgeEdge(across, a,
-uTiltAcross)` = `smoothstep(1 − RIDGE_WIDTH, 1, |across|) * a * clamp(1 +
-TILT_ASYMMETRY * tiltAcross * sign(across), 0, 2)` (`RIDGE_GLSL`: `RIDGE_GAIN`
-2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8; `across = dot(rp, uAxis) /
-uRadius`) — a tip-aware band on the outer 18 % of the dab on top of the
-deposit, scaled by the contact pressure `uPressure`; `uReliefEdge` 0 leaves the
-deposit byte-identical (identity). Three deposit paths carry it: the direct
-unified path (`bristleReliefUnifiedFS`: `oRelief = vec4(max(0, tCur + dBase +
-uAmount * a + edgeTerm), 0, 0, 1)`), the historical relief (`bristleReliefFS`:
-`o0 = vec4(uAmount * a + edgeTerm)`) and its four surface permutations (inherit
-via the `BRISTLE_GATHER` replace; `Gathered` is NOT widened), and the layer path
-(`bristleReliefPass(..., P.reliefEdge)` → `layerRelief` → merge pass 3
+uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e` with `e =
+ridgeEdge(across, a, uTiltAcross)` = `smoothstep(1 − RIDGE_WIDTH, 1, |across|)
+* a * clamp(1 + TILT_ASYMMETRY * tiltAcross * sign(across), 0, 2)`
+(`RIDGE_GLSL`: `RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8,
+`RIDGE_PRESS_POW` 2; `across = dot(rp, uAxis) / uRadius`) — a tip-aware band on
+the outer 18 % of the dab on top of the deposit. **Pressure split (artist UAT
+revision 2026-12-23):** `ridgePress(p) = pow(clamp(p, 0, 1), RIDGE_PRESS_POW =
+2)` scales ONLY the edge and is fed the AUTHORED stroke pressure through
+`uEdgePress` (never the gather's `uPressure` — that is the contact pressure,
+pinned at 1 by Medium's pressureLink 0, so `ridgePress(uPressure)` would be
+inert); the base keeps `reliefTaper` with a gentle edge split above
+`RELIEF_TAPER_P_HI` — `ridgeBasePress(p, reliefEdge)` = `reliefTaper(p)` when
+`reliefEdge <= 0` or `p <= P_HI`, else `reliefTaper(p) * (1 −
+RIDGE_BASE_SPLIT (0.25) * clamp01(reliefEdge) * smoothstep(P_HI, 1,
+clamp01(p)))`; `uReliefEdge` 0 leaves the deposit byte-identical (identity).
+Three deposit paths carry it: the direct unified path (`bristleReliefUnifiedFS`:
+`oRelief = vec4(max(0, tCur + dBase + uAmount * a + edgeTerm), 0, 0, 1)`),
+the historical relief (`bristleReliefFS`: `o0 = vec4(uAmount * a + edgeTerm)`)
+and its four surface permutations (inherit via the `BRISTLE_GATHER` replace;
+`Gathered` is NOT widened), and the layer path (`bristleReliefPass(...,
+P.reliefEdge, clamp(pr, 0, 1))` → `layerRelief` → merge pass 3
 `strokeLayerReliefFS` + `liveReliefEq`; live = committed). `bristleReliefErode`
-binds `uReliefEdge` 0 and the `smoothRelief` dig (`reliefDig`) never carries it
-— erosion is untouched. The tilt law: the recorded pen sample tilt `tx` / `ty`
-(`s.tiltX` / `s.tiltY`, always recorded in `processInput`; `s.azimuth =
-atan2(−ty, tx)` updates above hypot 12; `HeldDab.tiltX` / `.tiltY`) is
-snapshotted at `stamp` (`dabTiltX` / `dabTiltY`) and `bindGather` binds
-`uTiltAcross = tiltAcross(dabTiltX, dabTiltY, −sin(angle), cos(angle))` right
-after `uAxis` — TS twin `tiltMagnitude(tx, ty) = m <= TILT_THRESHOLD_DEG (12)
-? 0 : min(1, m / TILT_MAG_REFERENCE (60))`, `tiltAcross = mag * dot((tx, −ty)
-/ m, axis)`. Vertical pen / mouse → `uTiltAcross` 0 → left/right symmetric; a
-tilted pen leans the lip toward the tilt (side 1.8 vs 0.2, ratio 9 at ±1,
-clamped 0..2). Render-tab `Edge thickness` SliderStepper row beside Replace
-(0..100, Medium context only, canonical key). Full law, Engine binds and probe
-row 11: `Skill("efx-paint-decal-relief")`.
+binds `uReliefEdge` 0 and `uEdgePress` 0 and the `smoothRelief` dig
+(`reliefDig`) never carries it — erosion is untouched. The tilt law: the
+recorded pen sample tilt `tx` / `ty` (`s.tiltX` / `s.tiltY`, always recorded in
+`processInput`; `s.azimuth = atan2(−ty, tx)` updates above hypot 12;
+`HeldDab.tiltX` / `.tiltY`) is snapshotted at `stamp` (`dabTiltX` / `dabTiltY`)
+and `bindGather` binds `uTiltAcross = tiltAcross(dabTiltX, dabTiltY,
+−sin(angle), cos(angle))` right after `uAxis` — TS twin `tiltMagnitude(tx, ty)
+= m <= TILT_THRESHOLD_DEG (12) ? 0 : min(1, m / TILT_MAG_REFERENCE (60))`,
+`tiltAcross = mag * dot((tx, −ty) / m, axis)`. Vertical pen / mouse →
+`uTiltAcross` 0 → left/right symmetric; a tilted pen leans the lip toward the
+tilt (side 1.8 vs 0.2, ratio 9 at ±1, clamped 0..2). The `Edge thickness` row
+lives in the Paint tab's Relief group beside Emboss (`AQUARELLE_PARAM_ROWS`,
+acrylic paint context only, 0..100, canonical key; moved off the Render tab by
+the artist UAT revision 2026-12-23 — `RightPanelLightTab.tsx` carries Replace
+alone). Full law, Engine binds and probe row 11: `Skill("efx-paint-decal-relief")`.
 
 **Pressure size serves the eight Medium surface responses (quick 261221-kwj; UAT approved 2026-12-21).**
 The `Pressure size` px addition (`solidPressureRadius`, gate
@@ -265,7 +276,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
 | Progressive Replace (`reliefReplace` ceiling / per-dab drive / per-texel layer weight) | `params.ts` (canonical key → ceiling = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 100 on the eight Medium preset bags, 0 for pen/watercolor), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `REPLACE_SPEED_SMOOTHING` `1 / 0.15`, `REPLACE_SPEED_LO` 1.0 / `REPLACE_SPEED_HI` 4.0, `speedDrive`, the per-sample `s.replaceSpeed` EMA + `s.replaceDrive` (pen `1 − clamp(q.p, 0, 1)`), `HeldDab.replaceDrive`, `const replace = P.reliefReplace * s.replaceDrive`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, `bristleInk` → `bristleLayerInk(..., replace)` binding `uReplaceW`, `layerFilm`/`motionFilm` attachment 0 RG), `shaders.ts` (`bristleCoverLayerFS` `uniform float uReplaceW` + `o0 = vec4(target, uReplaceW * target, 0.0, a)`, `strokeLayerMotionFilmFS` `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `mlbFieldY`, `layerReplaceW` in `STROKE_LAYER_ALPHA`, `strokeLayerReliefFS` `(1.0 - layerReplaceW(uv))`, `reliefAt` `(1.0 - layerReplaceW)`), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`/`motionLayer.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`RightPanelLightTab.tsx` (the Medium-only Replace row in the Render tab's Brush & tip section; the top bar carries none), probe scene `relief-replace-pair` |
 | Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
 | Medium relief depth — grain burial + equalization (quick 261222-fhh) + thickness pressure taper (quick 261222-sdc) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `burialThickFor`, `LEVEL_BASE`, `REPLACE_KEEP_BASE`, `levelRadiusPx`, `evalBase`, twins, `reliefTaper` + `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI` 0.60 / `RELIEF_TAPER_HIGH`), `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `visRelief` / `visColorFn` / `paintedWeight`, `SOLID_HEIGHT` under `uBurialOn` (`buryFromPress` smoothstep(0.25, 0.60, uPressure)), `strokeLayerReliefFS` `uLevelActive`, `bristleReliefUnifiedSource`, `uPaperFond` + `fondComp` + `neutralGate`), `Engine.ts` (`reliefPress = reliefTaper(pr)` at both `reliefAmount` sites, `liveReliefEq`, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `burialOn`, `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bind), `adapter/engineAdapter.ts` (`paperFondAligned` option, `paperEmboss` option), paper emboss (261222-tgt: `uPaperEmboss` uniform + `solidSurfC` paper term + `paperCol` correction form, `setPaperEmboss` / `getPaperEmboss`, `|emb:` bake fingerprint), probe scene `tooth-burial` (v3 rows 1-11: row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure sweep, row 10 `emboss-paper-invariance`, row 11 `edge-ridge`) |
-| Medium edge-thickness ridge (quick 261222-vo7) | `toothGate.ts` (`RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `tiltMagnitude`, `tiltAcross`), `shaders.ts` (`RIDGE_GLSL` + `ridgeEdge`, `uReliefEdge`, `uTiltAcross`, `edgeTerm` in `bristleReliefFS` + `bristleReliefUnifiedFS` + four surface permutations, `strokeLayerReliefFS`), `Engine.ts` (`Params.reliefEdge` default 0, `dabTiltX` / `dabTiltY`, `s.tiltX` / `s.tiltY`, `bindGather` `uTiltAcross`, `uReliefEdge` binds — direct unified path, `bristleReliefPass`, `bristleReliefErode` 0), `params.ts` (`reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100)`), `mediums.ts` / `brushes.ts` (8 Medium surface presets `reliefEdge: 50`, Pen 1B 0), app `view/aquarelleRecordState.ts` + `view/RightPanelLightTab.tsx` (Render-tab `Edge thickness` row beside Replace, 0..100), `edgeRidge.test.ts`, `harness.test.ts` (row 11) |
+| Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab Relief row artist UAT revision 2026-12-23) | `toothGate.ts` (`RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2, `RIDGE_BASE_SPLIT` 0.25, `tiltMagnitude`, `tiltAcross`, `ridgePress`, `ridgeBasePress`), `shaders.ts` (`RIDGE_GLSL` + `ridgeEdge` + `ridgePress`, `uReliefEdge`, `uEdgePress` (authored stroke pressure), `uTiltAcross`, `edgeTerm = … * ridgePress(uEdgePress) * e` in `bristleReliefFS` + `bristleReliefUnifiedFS` + four surface permutations, `strokeLayerReliefFS`), `Engine.ts` (`Params.reliefEdge` default 0, `reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)`, `dabTiltX` / `dabTiltY`, `s.tiltX` / `s.tiltY`, `bindGather` `uTiltAcross`, `uReliefEdge` + `uEdgePress = clamp(pr, 0, 1)` binds — direct unified path, `bristleReliefPass(..., reliefEdge, edgePress)`, `bristleReliefErode` 0 / 0), `params.ts` (`reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100)`), `mediums.ts` / `brushes.ts` (8 Medium surface presets `reliefEdge: 50`, Pen 1B 0), app `view/aquarelleRecordState.ts` + `view/aquarelleParamVisibility.ts` (`AQUARELLE_PARAM_ROWS` Edge thickness in the Relief group beside Emboss, `BRISTLE_MEDIA` — Paint tab only; `RightPanelLightTab.tsx` carries Replace alone), `edgeRidge.test.ts`, `harness.test.ts` (row 11) |
 
 ## Verification gates
 
@@ -339,23 +350,36 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   neutral-identity` PASS. Live UAT rows 1-13 PENDING; the taper's 4 live UAT
   rows PENDING (light p <= 0.25 grain visible, ramp 25-60 %, p > 60 % grain
   gone, two stacked light strokes).
-- Medium edge-thickness ridge (quick 261222-vo7):
+- Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
+  Relief row artist UAT revision 2026-12-23):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/edgeRidge.test.ts src/playground/toothGate.test.ts` — the
   `RIDGE_GLSL` literals (`RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY`
-  0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60), `ridgeEdge`,
-  `uReliefEdge` / `uTiltAcross` / `edgeTerm` in both relief mains + the four
-  surface permutations, the Engine bind sites and tilt plumbing, `Params.reliefEdge`
-  default 0, the params `/ 100` canonical mapping, the MediumParamKey +
-  record defaults and the 8 Medium surface presets `reliefEdge: 50` vs Pen 1B 0;
-  probe gate row 11 `edge-ridge` inside `--gate tooth-burial` (ladder 0 / 50 /
-  100, pressure 0 vs 1, study tip masked-zero + ridge-rise, tilt symmetry /
-  favored > opposite / monotone 20-40-60 / flip / arithmetic, replay digest,
-  live = committed layer parity); live UAT rows PENDING (Edge thickness 0 = no
-  rim, 50 = visible lip along the contour, 100 = very high, light vs hard
-  pressure, pen tilted left vs right -> the leaning side's lip is higher and
-  flips with the tilt direction; vertical pen/mouse -> symmetric, knife/imported
-  tip -> the lip follows the jagged contour, undo, opacity / edge blur layer
-  live = committed).
+  0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2,
+  `RIDGE_BASE_SPLIT` 0.25), `ridgeEdge`, `ridgePress`, `ridgeBasePress`,
+  `uReliefEdge` / `uEdgePress` / `uTiltAcross` / `edgeTerm` with
+  `ridgePress(uEdgePress)` in both relief mains + the four surface
+  permutations, the Engine bind sites (`uEdgePress = clamp(pr, 0, 1)` direct
+  unified, `bristleReliefPass` forwarding, `bristleReliefErode` 0) and tilt
+  plumbing, `Params.reliefEdge` default 0, the params `/ 100` canonical
+  mapping, the MediumParamKey + record defaults and the 8 Medium surface
+  presets `reliefEdge: 50` vs Pen 1B 0; app pins
+  `aquarelleParamVisibility.test.ts` + `AquarelleGlobalsPanel.test.ts` (Edge
+  thickness in the Paint tab Relief group beside Emboss, acrylic paint context
+  only, 0..100, Relief group order) +
+  `physicsPaintRightPanelPaperSingleHome.test.ts` (the Render tab no longer
+  carries Edge thickness — Replace alone); probe gate row 11 `edge-ridge`
+  inside `--gate tooth-burial` (ladder 0 / 50 / 100 + interiorSplit base-split
+  pins, pressure 0 vs 1, pressureSplit — l100 contrast p = 0.5 vs p = 1
+  non-collapse, study tip masked-zero + ridge-rise, tilt symmetry / favored >
+  opposite / monotone 20-40-60 / flip / arithmetic, replay digest, live =
+  committed layer parity); live UAT rows PENDING (Edge thickness 0 = no rim,
+  50 = visible lip along the contour, 100 = very high, light vs hard pressure
+  with the ridge MORE pressure-sensitive than the base — contrast at p = 1 >=
+  p = 0.5, pen tilted left vs right -> the leaning side's lip is higher and
+  flips with the tilt direction; vertical pen/mouse -> symmetric,
+  knife/imported tip -> the lip follows the jagged contour, undo, opacity /
+  edge blur layer live = committed, Edge thickness row visible in the Paint tab
+  Relief group beside Emboss for acrylic).
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

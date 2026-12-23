@@ -4226,7 +4226,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_TILT_BELOW = 8')
     expectContains(
       PROBE,
-      'row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0 },',
+      'row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0, splitTol: 0.02 },',
     )
     expectContains(PROBE, 'function toothBurialV3TiltedLine(')
     expectContains(PROBE, 'function toothBurialV3RidgeBands(')
@@ -4245,11 +4245,33 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(toothGateImport, 'TILT_THRESHOLD_DEG,')
     expectContains(toothGateImport, 'tiltAcross,')
     expectContains(toothGateImport, 'tiltMagnitude,')
+    // Revision (artist UAT 2026-12-23): the ridge pressure split twins.
+    expectContains(toothGateImport, 'RIDGE_BASE_SPLIT,')
+    expectContains(toothGateImport, 'RIDGE_PRESS_POW,')
+    expectContains(toothGateImport, 'ridgeBasePress,')
+    expectContains(toothGateImport, 'ridgePress,')
     // The capture constants block carries the ridge constants.
     expectContains(
       PROBE,
-      'ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE },',
+      'ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE, pressPow: RIDGE_PRESS_POW, baseSplit: RIDGE_BASE_SPLIT },',
     )
+    // The ladder's interior split checks + the pressureSplit arm pin the
+    // revision's pressure-split law.
+    expectContains(PROBE, 'interiorSplit50: chk(')
+    expectContains(PROBE, 'interiorSplit100: chk(')
+    expectContains(PROBE, 'const pressureSplitArms = TOOTH_BURIAL_V3_RIDGE_BRUSHES.map((brushId) => {')
+    expectContains(PROBE, 'nonCollapse: chk(contrastRise, contrastAtOne >= contrastAtHalf && contrastRise > t11.monotoneTol),')
+    expectContains(PROBE, '          pressureRamp.pass &&\n          pressureSplit.pass &&')
+    expectContains(PROBE, '          pressureRamp,\n          pressureSplit,\n          studyTip,')
+    // The study-tip and tilt arms subtract the base-split damped reference
+    // (ridgeBasePress(1, 1) / reliefTaper(1)) so they measure the ridge
+    // deposit alone.
+    expectContains(PROBE, 'const ridgeBaseScale100 = ridgeBasePress(1, 1) / reliefTaper(1)')
+    expectContains(PROBE, 'maskPositiveRidgeSumRise += t100 - ridgeBaseScale100 * t0')
+    expectContains(PROBE, 'maskPositiveInteriorSumRise += t100 - ridgeBaseScale100 * t0')
+    expectContains(PROBE, 'const rise = t - baseScale * ref.T[i]!')
+    expectContains(PROBE, 'toothBurialV3TiltSideRise(read.field, tiltRef0.field, LINE_Y, tiltRadiusUv, ridgeBaseScale100)')
+    expectContains(PROBE, 'toothBurialV3TiltSideRise(read.field, linRef0.field, LINE_Y, tiltRadiusUv, ridgeBaseScale100)')
     // The row 11 arms keep reliefEdge 0 as their neutral baseline bag.
     const toothBurialParams = PROBE.slice(
       PROBE.indexOf('function toothBurialV3Params('),

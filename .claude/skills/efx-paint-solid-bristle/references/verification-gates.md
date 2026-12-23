@@ -127,41 +127,54 @@
   `emboss-paper-invariance`, row 11 `edge-ridge`) +
   `node packages/efx-watercolor/probe/medium-engine/compare.mjs
   neutral-identity` PASS.
-- Medium edge-thickness ridge (quick 261222-vo7, live UAT rows PENDING):
+- Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
+  Relief row artist UAT revision 2026-12-23, live UAT rows PENDING):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/edgeRidge.test.ts src/playground/toothGate.test.ts` —
   `RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8,
-  `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, the `RIDGE_GLSL`
-  `ridgeEdge` literals, `uReliefEdge` / `uTiltAcross` / `edgeTerm` in the
-  direct unified path (`bristleReliefUnifiedFS`), the historical relief
+  `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2,
+  `RIDGE_BASE_SPLIT` 0.25, the `RIDGE_GLSL` `ridgeEdge` + `ridgePress`
+  literals, `ridgePress` / `ridgeBasePress` TS twins, `uReliefEdge` /
+  `uEdgePress` / `uTiltAcross` / `edgeTerm` with `ridgePress(uEdgePress)` in
+  the direct unified path (`bristleReliefUnifiedFS`), the historical relief
   (`bristleReliefFS`) + four surface permutations, the layer path
   (`bristleReliefPass` + `strokeLayerReliefFS` + `liveReliefEq`),
-  `bristleReliefErode` binds `uReliefEdge` 0, the Engine tilt plumbing
-  (`s.tiltX` / `s.tiltY`, `HeldDab.tiltX` / `.tiltY`, `dabTiltX` / `dabTiltY`,
-  `bindGather` `uTiltAcross`), `Params.reliefEdge` default 0, params
-  `clamp01(/ 100)` canonical mapping, `MediumParamKey` + record defaults,
-  8 Medium surface presets `reliefEdge: 50` vs Pen 1B 0; app pins:
+  `bristleReliefErode` binds `uReliefEdge` 0 / `uEdgePress` 0, the Engine
+  `uEdgePress = clamp(pr, 0, 1)` binds (direct unified + `bristleReliefPass`
+  forwarding) and tilt plumbing (`s.tiltX` / `s.tiltY`, `HeldDab.tiltX` /
+  `.tiltY`, `dabTiltX` / `dabTiltY`, `bindGather` `uTiltAcross`),
+  `Params.reliefEdge` default 0, params `clamp01(/ 100)` canonical mapping,
+  `MediumParamKey` + record defaults, 8 Medium surface presets `reliefEdge: 50`
+  vs Pen 1B 0; app pins:
   `pnpm --dir app exec vitest run
+  src/components/physic-paint/view/aquarelleParamVisibility.test.ts
   src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
   src/components/physic-paint/view/mediumSelection.test.ts
   src/components/physic-paint/view/aquarelleBrushDefaults.test.ts
   src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts
   src/components/physic-paint/view/aquarelleRecordState.sessionMemory.test.ts
   src/components/physic-paint/view/brushGroupMedium.test.ts
-  src/components/physic-paint/view/aquarelleToolFamily.test.ts` — the
-  Render-tab `Edge thickness` SliderStepper row beside Replace under the same
-  `replaceRowVisible` gate (0..100 step 1 precision 0, canonical writer), the
-  `reliefEdge` record + bags + preset defaults; probe gate row 11 `edge-ridge`
-  inside `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
-  tooth-burial --scenario tooth-burial` (ladder 0 / 50 / 100, pressure 0 vs 1,
-  study tip masked-zero + positive-mask ridge rise, tilt symmetry / favored >
-  opposite / monotone 20-40-60 / flip / linear arithmetic, replay digest,
-  live = committed layer parity) + `compare.mjs neutral-identity` PASS. Live
-  UAT rows PENDING: Edge thickness 0 = no rim; 50 = visible lip along the
-  contour; 100 = very high; light vs hard pressure; pen tilted left vs right ->
-  the leaning side's lip is higher and flips with the tilt direction; vertical
-  pen/mouse -> symmetric; knife/imported tip -> the lip follows the jagged
-  contour; undo; opacity / edge blur layer live = committed.
+  src/components/physic-paint/view/aquarelleToolFamily.test.ts` — the Paint tab
+  Relief group `Edge thickness` row beside Emboss (`AQUARELLE_PARAM_ROWS`,
+  `BRISTLE_MEDIA` acrylic paint context only, 0..100 step 1 via GlobalSlider
+  defaults, canonical writer, Relief group order), the Render tab carries
+  Replace alone (`physicsPaintRightPanelPaperSingleHome.test.ts` pins the
+  absence), the top bar carries no `reliefEdge` slider, the `reliefEdge`
+  record + bags + preset defaults; probe gate row 11 `edge-ridge` inside
+  `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  tooth-burial --scenario tooth-burial` (ladder 0 / 50 / 100 + interiorSplit
+  base-split pins, pressure 0 vs 1, pressureSplit — l100 contrast p = 0.5 vs
+  p = 1 non-collapse, study tip masked-zero + positive-mask ridge rise, tilt
+  symmetry / favored > opposite / monotone 20-40-60 / flip / linear
+  arithmetic, replay digest, live = committed layer parity) +
+  `compare.mjs neutral-identity` PASS. Live UAT rows PENDING: Edge thickness
+  0 = no rim; 50 = visible lip along the contour; 100 = very high; light vs
+  hard pressure with the ridge MORE pressure-sensitive than the base (edge
+  contrast at p = 1 >= p = 0.5); pen tilted left vs right -> the leaning
+  side's lip is higher and flips with the tilt direction; vertical pen/mouse
+  -> symmetric; knife/imported tip -> the lip follows the jagged contour;
+  undo; opacity / edge blur layer live = committed; Edge thickness row visible
+  in the Paint tab Relief group beside Emboss for acrylic.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live

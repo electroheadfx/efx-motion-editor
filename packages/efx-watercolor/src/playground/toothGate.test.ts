@@ -55,6 +55,11 @@ type LevelExports = {
   TILT_MAG_REFERENCE?: number
   tiltMagnitude?: (tx: number, ty: number) => number
   tiltAcross?: (tx: number, ty: number, axisX: number, axisY: number) => number
+  // 261222-vo7 revision (UAT 2026-12-23): the ridge pressure split twins.
+  RIDGE_PRESS_POW?: number
+  RIDGE_BASE_SPLIT?: number
+  ridgePress?: (p: number) => number
+  ridgeBasePress?: (p: number, reliefEdge: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -372,5 +377,34 @@ describe('medium edge-thickness ridge tilt twins (261222-vo7)', () => {
     expect(levelApi.tiltAcross?.(60, 0, 1, 0)).toBe(1)
     expect(levelApi.tiltAcross?.(-60, 0, 1, 0)).toBe(-1)
     expect(levelApi.tiltAcross?.(0, 20, 0, 1)).toBeCloseTo(-1 / 3, 12)
+  })
+})
+
+describe('ridge pressure split twins (261222-vo7 revision, UAT 2026-12-23)', () => {
+  it('pins RIDGE_PRESS_POW 2 and RIDGE_BASE_SPLIT 0.25', () => {
+    expect(levelApi.RIDGE_PRESS_POW).toBe(2)
+    expect(levelApi.RIDGE_BASE_SPLIT).toBe(0.25)
+  })
+
+  it('ridgePress: clamp01(p) ** RIDGE_PRESS_POW', () => {
+    expect(levelApi.ridgePress).toBeDefined()
+    expect(levelApi.ridgePress?.(0)).toBe(0)
+    expect(levelApi.ridgePress?.(0.5)).toBe(0.25)
+    expect(levelApi.ridgePress?.(1)).toBe(1)
+    expect(levelApi.ridgePress?.(2)).toBe(1)
+    expect(levelApi.ridgePress?.(-1)).toBe(0)
+    expect(levelApi.ridgePress?.(Number.NaN)).toBe(0)
+  })
+
+  it('ridgeBasePress: reliefTaper identity at reliefEdge 0 and at/below P_HI', () => {
+    expect(levelApi.ridgeBasePress).toBeDefined()
+    for (let i = 0; i <= 20; i += 1) {
+      const p = i / 20
+      expect(levelApi.ridgeBasePress?.(p, 0)).toBe(levelApi.reliefTaper?.(p))
+      if (p <= 0.6) expect(levelApi.ridgeBasePress?.(p, 1)).toBe(levelApi.reliefTaper?.(p))
+    }
+    expect(levelApi.ridgeBasePress?.(1, 1)).toBe(0.75)
+    expect(levelApi.ridgeBasePress?.(1, 0.5)).toBe(0.875)
+    expect(levelApi.ridgeBasePress?.(1, 0)).toBe(1)
   })
 })

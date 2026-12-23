@@ -321,8 +321,12 @@ import {
   RELIEF_TAPER_P_LO,
   reliefTaper,
   REPLACE_KEEP_BASE,
+  RIDGE_BASE_SPLIT,
   RIDGE_GAIN,
+  RIDGE_PRESS_POW,
   RIDGE_WIDTH,
+  ridgeBasePress,
+  ridgePress,
   TILT_ASYMMETRY,
   TILT_MAG_REFERENCE,
   TILT_THRESHOLD_DEG,
@@ -10154,11 +10158,18 @@ const TOOTH_BURIAL_V3_COV_FLOOR = 0.05
 const TOOTH_BURIAL_V3_OLD_PREP_STROKES = 8
 const TOOTH_BURIAL_V3_OLD_PREP_PRESSURE = 0.25
 // quick 261222-vo7: row 11 — the Medium edge-thickness ridge (edgeTerm =
-// uAmount * reliefEdge * RIDGE_GAIN * uPressure * e on top of the gather
-// coverage a, asymmetric with pen tilt). Ladder: acrylic + impasto-hard at
-// p 0.5 / 1, reliefEdge 0 / 50 / 100; pressure ramp p 0 / 1; study tip on
-// the probe's dot mask; tilt across the horizontal axis (+-40 along, ty 8
-// below the threshold); replay; layer parity.
+// uAmount * reliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e on top of the
+// gather coverage a, asymmetric with pen tilt). Revision (artist UAT
+// 2026-12-23): the ridge pressure split — ridgePress(p) = p^RIDGE_PRESS_POW
+// takes the authored stroke pressure uEdgePress (never the gather's uPressure:
+// the contact pressure, pinned at 1 for Medium's pressureLink 0), and
+// ridgeBasePress damps the base reliefAmount above RELIEF_TAPER_P_HI by
+// RIDGE_BASE_SPLIT * reliefEdge so the rim contrast stops collapsing at full
+// pressure.
+// Ladder: acrylic + impasto-hard at p 0.5 / 1, reliefEdge 0 / 50 / 100;
+// pressure ramp p 0 / 1; study tip on the probe's dot mask; tilt across the
+// horizontal axis (+-40 along, ty 8 below the threshold); replay; layer
+// parity; pressureSplit (l100 contrast non-decreasing p 0.5 -> p 1).
 const TOOTH_BURIAL_V3_RIDGE_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const
 const TOOTH_BURIAL_V3_RIDGE_PRESSURES = [0.5, 1] as const
 const TOOTH_BURIAL_V3_RIDGE_LEVELS = [0, 50, 100] as const
@@ -10180,7 +10191,7 @@ const TOOTH_BURIAL_V3_THRESHOLDS = {
   row7: { tintDrift: 0.005 },
   row9: { lowVis: 0.85, highVis: 0.05 },
   row10: { ampTol: 1e-4, paintRatioTol: 0.02, identityTol: 1e-12, oldScaleTol: 0.02, embossAmpTol: 0.05, tRatioTol: 0.02, paintZeroTol: 1e-9 },
-  row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0 },
+  row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0, splitTol: 0.02 },
 } as const
 
 /** quick 261222-fhh: the canonical (0..100) Medium landing bag for a brush —
@@ -10564,12 +10575,16 @@ function toothBurialV3RidgeBands(
  * shared level-0 reference `ref` over the SAME texel set (the ridge-band
  * geometry is radius-derived and tilt-invariant; the solidW > 0.05 gate is
  * the arm's own footprint). Sides split by sign(across): pos = +uAxis side.
+ * Revision (artist UAT 2026-12-23): the level-100 arm's base relief is damped
+ * by ridgeBasePress(p, 1) / reliefTaper(p) (the base-split twin), so the
+ * paired rise subtracts `baseScale * ref.T` — the ridge deposit alone.
  */
 function toothBurialV3TiltSideRise(
   field: ToothBurialV3Field,
   ref: ToothBurialV3Field,
   center: number,
   radiusUv: number,
+  baseScale: number,
 ): ToothBurialV3TiltRise {
   const { sheet, T, solidW } = field
   const alongStart = Math.max(0, Math.floor(0.35 * sheet))
@@ -10588,7 +10603,7 @@ function toothBurialV3TiltSideRise(
       const acrossAbs = radiusUv > 0 ? Math.abs(signed) / radiusUv : Number.POSITIVE_INFINITY
       if (!(acrossAbs > 1 - RIDGE_WIDTH && acrossAbs <= TOOTH_BURIAL_V3_RIDGE_OUTER)) continue
       const t = T[i]!
-      const rise = t - ref.T[i]!
+      const rise = t - baseScale * ref.T[i]!
       if (signed >= 0) {
         posTexels += 1
         posSumT += t
@@ -14153,11 +14168,16 @@ function run(
 
       // Row 11 — edge-ridge (quick 261222-vo7): COLD paper, BEFORE row 8
       // switches the engine to TONED. The Medium edge-thickness ridge adds
-      // edgeTerm = uAmount * reliefEdge * RIDGE_GAIN * uPressure * e on top of
-      // the gather coverage a, where e = smoothstep(1 - RIDGE_WIDTH, 1,
-      // |across|) * a * clamp(1 + TILT_ASYMMETRY * uTiltAcross * sign(across),
-      // 0, 2). The ladder, pressure ramp, study tip, tilt, replay and layer
-      // parity arms read the T field and its shader-aligned ridge band.
+      // edgeTerm = uAmount * reliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) *
+      // e on top of the gather coverage a, where e = smoothstep(1 -
+      // RIDGE_WIDTH, 1, |across|) * a * clamp(1 + TILT_ASYMMETRY * uTiltAcross
+      // * sign(across), 0, 2). Revision (artist UAT 2026-12-23): ridgePress is
+      // the ridge's own steeper pressure curve (p^RIDGE_PRESS_POW) over the
+      // AUTHORED stroke pressure uEdgePress, and the base reliefAmount is
+      // damped above RELIEF_TAPER_P_HI by RIDGE_BASE_SPLIT * reliefEdge
+      // (ridgeBasePress). The ladder, pressure ramp, study tip, tilt, replay,
+      // layer parity and pressureSplit arms read the T field and its
+      // shader-aligned ridge band.
       const row11 = (() => {
         const t11 = TOOTH_BURIAL_V3_THRESHOLDS.row11
         type RidgeCheck = { value: number; pass: boolean }
@@ -14270,13 +14290,31 @@ function run(
               l0.interiorTexels > 0 &&
               l0.interiorTexels === l50.interiorTexels &&
               l50.interiorTexels === l100.interiorTexels
+            // Revision (artist UAT 2026-12-23): the ridge pressure split damps
+            // the base reliefAmount above RELIEF_TAPER_P_HI by RIDGE_BASE_SPLIT
+            // * reliefEdge (ridgeBasePress, engine 0..1), so the interior rise
+            // over the level-0 arm is no longer zero at p = 1 — it follows the
+            // shipped twin: (ridgeBasePress(p, e / 100) / reliefTaper(p) - 1) *
+            // l0.interiorMean. At/below the 0.60 anchor the twin is the legacy
+            // taper, so the interior stays invariant (predicted rise 0).
+            const interiorSplitExpected = (reliefEdge: number): number =>
+              ((ridgeBasePress(pressure, reliefEdge / 100) - reliefTaper(pressure)) / reliefTaper(pressure)) *
+              l0.interiorMean
+            const splitTolAbs = t11.splitTol * Math.abs(l0.interiorMean)
             const checks: Record<string, RidgeCheck> = {
               level0: chk(l0.contrast, Math.abs(l0.contrast) <= t11.contrastTol),
               level100: chk(l100.contrast, l100.contrast > t11.contrastTol),
               rise100: chk(l100.edgeWeightedRise - l100.interiorRise, l100.edgeWeightedRise > l100.interiorRise),
               monotone50: chk(l50.contrast - l0.contrast, l50.contrast - l0.contrast > t11.monotoneTol),
               monotone100: chk(l100.contrast - l50.contrast, l100.contrast - l50.contrast > t11.monotoneTol),
-              interiorInvariant: chk(l100.interiorRise, Math.abs(l100.interiorRise) <= t11.contrastTol),
+              interiorSplit50: chk(
+                l50.interiorRise,
+                Math.abs(l50.interiorRise - interiorSplitExpected(50)) <= splitTolAbs,
+              ),
+              interiorSplit100: chk(
+                l100.interiorRise,
+                Math.abs(l100.interiorRise - interiorSplitExpected(100)) <= splitTolAbs,
+              ),
               ridgeTexels: chk(l0.edgeTexels, sameTexels),
             }
             ladder.push({
@@ -14289,6 +14327,30 @@ function run(
               pass: allPass(checks),
             })
           }
+        }
+
+        // Pressure split (revision, artist UAT 2026-12-23): the artist asked
+        // that the edge thickness keep more pressure sensitivity than the
+        // global thickness — the level-100 rim contrast must NOT collapse
+        // from p = 0.5 to p = 1; it is monotone non-decreasing in pressure on
+        // both ridge brushes (ridgePress p^RIDGE_PRESS_POW on the edge term,
+        // RIDGE_BASE_SPLIT damping the base above RELIEF_TAPER_P_HI).
+        const pressureSplitArms = TOOTH_BURIAL_V3_RIDGE_BRUSHES.map((brushId) => {
+          const half = ladder.find((r) => r.brush === brushId && r.pressure === 0.5)!
+          const one = ladder.find((r) => r.brush === brushId && r.pressure === 1)!
+          const contrastAtHalf = half.arms[2]!.contrast
+          const contrastAtOne = one.arms[2]!.contrast
+          const contrastRise = contrastAtOne - contrastAtHalf
+          const checks: Record<string, RidgeCheck> = {
+            nonCollapse: chk(contrastRise, contrastAtOne >= contrastAtHalf && contrastRise > t11.monotoneTol),
+            positiveBoth: chk(contrastAtHalf, contrastAtHalf > t11.contrastTol),
+          }
+          return { brush: brushId, contrastAtHalf, contrastAtOne, contrastRise, checks, pass: allPass(checks) }
+        })
+        const pressureSplit = {
+          description: 'level-100 rim contrast at p = 1 vs p = 0.5 (monotone non-decreasing)',
+          arms: pressureSplitArms,
+          pass: pressureSplitArms.every((a) => a.pass),
         }
 
         // Pressure ramp: reliefEdge 100 at p = 0 (uAmount is 0 through the
@@ -14329,6 +14391,14 @@ function run(
           checks: pressureChecks,
           pass: allPass(pressureChecks),
         }
+
+        // Revision (artist UAT 2026-12-23): the level-100 arms' base relief is
+        // damped by ridgeBasePress(p, 1) / reliefTaper(p) — at the study-tip
+        // and tilt arms' pressure 1 that is the shipped base-split twin
+        // (1 - RIDGE_BASE_SPLIT). Their paired ridge rises subtract the damped
+        // base (`t100 - baseScale * t0`) so they measure the ridge deposit
+        // alone, exactly as they did before the base split existed.
+        const ridgeBaseScale100 = ridgeBasePress(1, 1) / reliefTaper(1)
 
         // Study tip: the probe's deterministic dot mask rides the stroke
         // (TIP_PROBE_ID). The paired level-0 / level-100 T fields derive the
@@ -14374,12 +14444,12 @@ function run(
                 if (t100 > maskZeroMaxT100) maskZeroMaxT100 = t100
               } else if (t0 > 1e-6) {
                 maskPositiveRidgeTexels += 1
-                maskPositiveRidgeSumRise += t100 - t0
+                maskPositiveRidgeSumRise += t100 - ridgeBaseScale100 * t0
               }
             }
             if (lateral <= 0.5 && tipBase.field.solidW[i]! >= 0.5 && t0 > 1e-6) {
               maskPositiveInteriorTexels += 1
-              maskPositiveInteriorSumRise += t100 - t0
+              maskPositiveInteriorSumRise += t100 - ridgeBaseScale100 * t0
             }
           }
         }
@@ -14402,6 +14472,7 @@ function run(
             'paired T field: level-0 T <= 1e-9 is mask 0 (discarded), level-0 T > 1e-6 is mask > 0',
           radiusUv: tipRadiusUv,
           half: tipHi.half,
+          baseScale: ridgeBaseScale100,
           arms: tipReads.map(({ reliefEdge, read }) => ({
             reliefEdge,
             edgeMean: read.bands.ridge.meanT,
@@ -14430,7 +14501,8 @@ function run(
         // plus ty 8 below the 12 threshold), tx along (+-40, ty 0). The
         // level-0 tilt-0 field is the shared reference (baseTiltInvariant
         // proves the tilt never touches the base a); each level-100 arm's
-        // paired rise over the shared reference gives posFactor / negFactor
+        // paired rise over the shared reference — base-corrected by
+        // ridgeBaseScale100 (the base split) — gives posFactor / negFactor
         // against the zero-tilt level-100 arm, so diff = posFactor - negFactor
         // = 2 * TILT_ASYMMETRY * uTiltAcross (linear in tiltAcross).
         const tiltRadiusUv = radiusUvFor('bristle-acrylic', 1)
@@ -14498,7 +14570,7 @@ function run(
           freshSheet()
           paint(tiltEntry(tx, ty, 100))
           const read = readRidge(tiltRadiusUv)
-          const side = toothBurialV3TiltSideRise(read.field, tiltRef0.field, LINE_Y, tiltRadiusUv)
+          const side = toothBurialV3TiltSideRise(read.field, tiltRef0.field, LINE_Y, tiltRadiusUv, ridgeBaseScale100)
           if (tx === 0 && ty === 0) {
             zeroPosRise = side.posRise
             zeroNegRise = side.negRise
@@ -14599,7 +14671,7 @@ function run(
           freshSheet()
           paint(linEntry(tx, ty, 100))
           const read = readRidge(tiltRadiusUv)
-          const side = toothBurialV3TiltSideRise(read.field, linRef0.field, LINE_Y, tiltRadiusUv)
+          const side = toothBurialV3TiltSideRise(read.field, linRef0.field, LINE_Y, tiltRadiusUv, ridgeBaseScale100)
           if (tx === 0 && ty === 0) {
             linZeroPosRise = side.posRise
             linZeroNegRise = side.negRise
@@ -14756,6 +14828,7 @@ function run(
         const pass =
           ladder.every((r) => r.pass) &&
           pressureRamp.pass &&
+          pressureSplit.pass &&
           studyTip.pass &&
           tiltPass &&
           replay.pass &&
@@ -14768,6 +14841,7 @@ function run(
           tilts: TOOTH_BURIAL_V3_RIDGE_TILTS,
           ladder,
           pressureRamp,
+          pressureSplit,
           studyTip,
           tilt: {
             referenceDigest: tiltRef0.digest,
@@ -15025,7 +15099,7 @@ function run(
           TOOTH_BURIAL_THICKNESS,
           taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },
           emboss: { brush: TOOTH_BURIAL_V3_EMBOSS_BRUSH, levels: TOOTH_BURIAL_V3_EMBOSS_LEVELS, pressure: TOOTH_BURIAL_V3_EMBOSS_PRESSURE, amps: TOOTH_BURIAL_V3_EMBOSS_AMPS },
-          ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE },
+          ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE, pressPow: RIDGE_PRESS_POW, baseSplit: RIDGE_BASE_SPLIT },
           thresholds: TOOTH_BURIAL_V3_THRESHOLDS,
         },
         row1,

@@ -156,35 +156,57 @@ reads `&& uPaperFond < 0.5`. Engine `paperFondAligned` (default false),
 only). Probe row 8 records `corrScreenPaperLuma` as diagnostics on TONED
 paper (NOT a gate).
 
-**The Medium edge-thickness ridge (quick 261222-vo7).** A raised relief lip at
-the stroke border, asymmetric with pen tilt — surface responses only. The
-canonical `reliefEdge` 0..100 key (Render-tab `Edge thickness` SliderStepper row
-beside Replace in the Brush & tip section, under the same `replaceRowVisible`
-Medium/acrylic gate, 0..100 step 1 precision 0, canonical writer
-`setAquarelleParam('reliefEdge', ...)` / `commitAquarelleSelectionParam`):
-defaults 50 on the eight Medium surface brush presets (`brushes.ts`), 0 on Pen
-1B (not a surface response) and the legacy records (`mediums.ts`); `params.ts`
-maps it to `Params.reliefEdge` 0..1 (`clamp01(canonical / 100)`). The law
-(`RIDGE_GLSL`, constants + TS twins in `toothGate.ts`):
+**The Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
+Relief row artist UAT revision 2026-12-23).** A raised relief lip at the stroke
+border, asymmetric with pen tilt — surface responses only. The canonical
+`reliefEdge` 0..100 key (Paint tab Relief group `Edge thickness` row beside
+Emboss — `aquarelleParamVisibility.ts` `AQUARELLE_PARAM_ROWS` `{ key:
+'reliefEdge', label: 'Edge thickness', group: 'relief', paint: BRISTLE_MEDIA }`,
+acrylic paint context only, 0..100 step 1 via the GlobalSlider defaults,
+canonical writer `setAquarelleParam('reliefEdge', ...)` /
+`commitAquarelleSelectionParam`; the Render tab's Brush & tip section now
+carries Replace alone — `RightPanelLightTab.tsx` — and the top bar carries no
+`reliefEdge` slider): defaults 50 on the eight Medium surface brush presets
+(`brushes.ts`), 0 on Pen 1B (not a surface response) and the legacy records
+(`mediums.ts`); `params.ts` maps it to `Params.reliefEdge` 0..1
+(`clamp01(canonical / 100)`). The law (`RIDGE_GLSL`, constants + TS twins in
+`toothGate.ts`):
 
     RIDGE_GAIN 2.0 · RIDGE_WIDTH 0.18 · TILT_ASYMMETRY 0.8
     TILT_THRESHOLD_DEG 12 · TILT_MAG_REFERENCE 60
+    RIDGE_PRESS_POW 2 · RIDGE_BASE_SPLIT 0.25
 
     ridgeEdge(across, a, tiltAcross)
       = smoothstep(1 − RIDGE_WIDTH, 1, |across|) * a * clamp(1 + TILT_ASYMMETRY * tiltAcross * sign(across), 0, 2)
-    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e
+    ridgePress(p) = pow(clamp(p, 0, 1), RIDGE_PRESS_POW)
+    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e
 
-`across = dot(rp, uAxis) / uRadius`; the band tracks the masked coverage `a`
-(tip-aware silhouette — the knife/imported tip's lip follows its jagged
-contour, no per-dab rings). Three deposit paths carry it: the direct unified
-path (`bristleReliefUnifiedFS`: `oRelief = vec4(max(0, tCur + dBase + uAmount
-* a + edgeTerm), 0, 0, 1)`), the historical relief (`bristleReliefFS`: `o0 =
-vec4(uAmount * a + edgeTerm)`) + the four surface permutations (inherit via the
-`BRISTLE_GATHER` replace; `Gathered` is NOT widened), and the layer path
-(`bristleReliefPass(..., P.reliefEdge)` → `layerRelief` → merge pass 3
-`strokeLayerReliefFS` + `liveReliefEq`; live = committed). `bristleReliefErode`
-binds `uReliefEdge` 0 and the `smoothRelief` dig (`reliefDig`) never carries
-it. Tilt law: the recorded pen sample tilt `tx` / `ty` (`s.tiltX` / `s.tiltY`
+**Pressure split:** `ridgePress(p) = pow(clamp(p, 0, 1), 2)` (TS twin
+`ridgePress`, NaN → 0) scales ONLY the edge and is fed the AUTHORED stroke
+pressure through `uEdgePress` — never the gather's `uPressure` (that is the
+contact pressure `contactPr = bristleContactPressure(...)`, pinned at 1 by
+Medium's pressureLink 0 across all eight presets, so `ridgePress(uPressure)`
+would be inert). The base keeps `reliefTaper` with a gentle edge split above
+`RELIEF_TAPER_P_HI` (0.60): TS twin `ridgeBasePress(p, reliefEdge)` returns
+`reliefTaper(p)` bit-for-bit when `reliefEdge <= 0` or `p <= P_HI`, else
+`reliefTaper(p) * (1 − RIDGE_BASE_SPLIT * clamp01(reliefEdge) *
+smoothstep(P_HI, 1, clamp01(p)))`; Engine `reliefPress = bristle ?
+ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)` — `reliefTaper` itself is
+untouched (the smoothRelief dig keeps it). `reliefEdge` 0 → `ridgePress` × 0
+and `ridgeBasePress` = `reliefTaper` → the deposit is byte-identical
+(identity). `across = dot(rp, uAxis) / uRadius`; the band tracks the masked
+coverage `a` (tip-aware silhouette — the knife/imported tip's lip follows its
+jagged contour, no per-dab rings). Three deposit paths carry it: the direct
+unified path (`bristleReliefUnifiedFS`: `oRelief = vec4(max(0, tCur + dBase +
+uAmount * a + edgeTerm), 0, 0, 1)`), the historical relief (`bristleReliefFS`:
+`o0 = vec4(uAmount * a + edgeTerm)`) + the four surface permutations (inherit
+via the `BRISTLE_GATHER` replace; `Gathered` is NOT widened), and the layer
+path (`bristleReliefPass(..., P.reliefEdge, clamp(pr, 0, 1))` → `layerRelief`
+→ merge pass 3 `strokeLayerReliefFS` + `liveReliefEq`; live = committed).
+Engine binds `uReliefEdge = P.reliefEdge` and `uEdgePress = clamp(pr, 0, 1)` at
+the direct unified path; `bristleReliefErode` binds `uReliefEdge` 0 and
+`uEdgePress` 0 and the `smoothRelief` dig (`reliefDig`) never carries it.
+Tilt law: the recorded pen sample tilt `tx` / `ty` (`s.tiltX` / `s.tiltY`
 always recorded in `processInput`; `s.azimuth = atan2(−ty, tx)` updates above
 hypot 12; `HeldDab.tiltX` / `.tiltY`, snapshotted at `stamp` into `dabTiltX` /
 `dabTiltY`); `bindGather` binds `uTiltAcross = tiltAcross(dabTiltX, dabTiltY,
@@ -192,11 +214,12 @@ hypot 12; `HeldDab.tiltX` / `.tiltY`, snapshotted at `stamp` into `dabTiltX` /
 ty) = m <= 12 ? 0 : min(1, m / 60)`, `tiltAcross(tx, ty, axisX, axisY) = mag *
 ((tx / m) * axisX + (−ty / m) * axisY)`. No tilt → `uTiltAcross` 0 → symmetric;
 a tilted pen favours the leaning side (side 1.8 vs 0.2, ratio 9 at ±1, clamped
-0..2). `uReliefEdge` 0 leaves the deposit byte-identical (identity).
+0..2).
 
 Probe gate: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
 tooth-burial --scenario tooth-burial` (v3 rows 1-11: rows 1-7 grain leveling,
 row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep, row 10
 `emboss-paper-invariance` held-field twin + real-sheet calibration, row 11
-`edge-ridge` ladder / pressure / study tip / tilt / replay / layer parity) +
-`compare.mjs neutral-identity` PASS.
+`edge-ridge` ladder + interiorSplit base-split pins / pressure ramp /
+pressureSplit contrast p=0.5 vs p=1 non-collapse / study tip / tilt / replay /
+layer parity) + `compare.mjs neutral-identity` PASS.

@@ -483,11 +483,15 @@ describe('relief deposit (MED-14)', () => {
     // 0.60 (the T_bury anchor); full pressure reaches the delivered depth
     // (reliefTaper(1) === 1, the old full-press factor). The taper lives
     // ONCE in toothGate.ts and is imported — never a private copy here.
+    // 261222-vo7 revision (UAT 2026-12-23): the brush deposit's press goes
+    // through ridgeBasePress (identity at reliefEdge 0); the smoothRelief
+    // dig keeps the plain reliefTaper (1 occurrence left in Engine.ts).
     expect(ENGINE_SOURCE).toContain('const reliefPress = reliefTaper(pr);')
     expect(ENGINE_SOURCE).not.toContain('EMBOSS_PRESS_FLOOR')
     expect(ENGINE_SOURCE).not.toContain('embossPress')
-    expect(ENGINE_SOURCE.match(/const reliefPress = reliefTaper\(pr\);/g) ?? []).toHaveLength(2)
+    expect(ENGINE_SOURCE.match(/const reliefPress = reliefTaper\(pr\);/g) ?? []).toHaveLength(1)
     expect(brush).toContain('const reliefPress = reliefTaper(pr);')
+    expect(brush).toContain('const reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);')
     // Solid Bristle corrective (261206-gjh) / quick 261206-q3u: the solid
     // response deposits its film at a FIXED reference (the UI row 2); since
     // q3u the dab amount is itself pressure-free (the conc gate), so the
@@ -510,7 +514,7 @@ describe('relief deposit (MED-14)', () => {
     // Post-UAT 2026-11-21: a bristle response deposits through the gather's
     // real coverage; every other response keeps reliefFS's footprint.
     expect(brush).toContain(
-      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge);',
+      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));',
     )
     expect(brush).toContain(
       'else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);',
@@ -1077,7 +1081,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
     expect(level).toContain('if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);')
     expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);')
-    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, tiltAcross } from './toothGate';")
+    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';")
     expect(ENGINE_SOURCE).toContain('levelRadiusPx: number;')
     expect(ENGINE_SOURCE).toContain('directLevel: boolean;')
     expect(ENGINE_SOURCE.match(/levelRadiusPx: 0, directLevel: false,/g) ?? []).toHaveLength(2)
@@ -1089,7 +1093,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     expect(brush).toContain('if (!(levelActive && this.layerOpen)) {')
     const skipAt = brush.indexOf('if (!(levelActive && this.layerOpen)) {')
     const erodeAt = brush.indexOf('if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);')
-    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge);')
+    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));')
     expect(erodeAt).toBeGreaterThan(skipAt)
     expect(depositAt).toBeGreaterThan(erodeAt)
     expect(brush).toContain('if (replace > 0) {')

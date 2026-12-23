@@ -13,7 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { RIDGE_GAIN, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
+import { RIDGE_GAIN, RIDGE_PRESS_POW, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -155,10 +155,20 @@ ${TOOTH_LEVEL_GLSL}`;
 // silhouette), `tiltAcross` the per-dab tilt projection on uAxis. The
 // band runs inward from |across| 1 - RIDGE_WIDTH to 1; the side factor
 // favors the side the pen leans toward and is exactly 1 with no tilt.
+// Revision (artist UAT 2026-12-23): ridgePress(p) = pow(clamp(p,0,1),
+// RIDGE_PRESS_POW) is the edge term's pressure curve (steeper than linear,
+// so pressure drives the edge thickness more strongly than the base). It is
+// fed uEdgePress — the AUTHORED stroke pressure — never the gather's
+// uPressure: that is the CONTACT pressure, and Medium's pressureLink 0
+// pins it at 1, which would leave the curve inert.
 export const RIDGE_GLSL = `
 const float RIDGE_GAIN = ${glslFloat(RIDGE_GAIN)};
 const float RIDGE_WIDTH = ${glslFloat(RIDGE_WIDTH)};
 const float TILT_ASYMMETRY = ${glslFloat(TILT_ASYMMETRY)};
+const float RIDGE_PRESS_POW = ${glslFloat(RIDGE_PRESS_POW)};
+float ridgePress(float p){
+  return pow(clamp(p, 0.0, 1.0), RIDGE_PRESS_POW);
+}
 float ridgeEdge(float across, float a, float tiltAcross){
   float band = smoothstep(1.0 - RIDGE_WIDTH, 1.0, abs(across));
   float side = clamp(1.0 + TILT_ASYMMETRY * tiltAcross * sign(across), 0.0, 2.0);
@@ -2442,6 +2452,7 @@ export const bristleReliefFS = `${HEADER}${BRISTLE_GATHER}${RIDGE_GLSL}
 layout(location=0) out vec4 o0;
 uniform float uAmount;       // the delivered per-dab thickness
 uniform float uReliefEdge;   // 261222-vo7: the edge-thickness ridge 0..1 (0 = no rim)
+uniform float uEdgePress;    // 261222-vo7 revision: authored stroke pressure 0..1 (ridgePress input)
 uniform float uTiltAcross;   // 261222-vo7: per-dab tilt projection on uAxis
 void main(){
   // The deposit's own square cull — an early-out only: coverage can be 0
@@ -2453,9 +2464,12 @@ void main(){
   float a = clamp(gatherBristle(vUv).coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
   // 261222-vo7: the raised lip rides ON TOP of the coverage a (additive);
-  // uReliefEdge 0 zeroes the whole term (identity), uPressure scales it.
+  // uReliefEdge 0 zeroes the whole term (identity). The revision's ridge
+  // pressure curve (ridgePress, steeper than the base's) takes the authored
+  // stroke pressure uEdgePress (never uPressure — the contact pressure that
+  // Medium's pressureLink 0 pins at 1).
   float e = ridgeEdge(q.x, a, uTiltAcross);
-  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e;
+  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;
   o0 = vec4(uAmount * a + edgeTerm);
 }`;
 
@@ -2486,6 +2500,7 @@ uniform sampler2D uMarker;
 uniform vec2 uDocSize;
 uniform float uAmount;
 uniform float uReliefEdge;
+uniform float uEdgePress;
 uniform float uTiltAcross;
 uniform float uReplace;
 uniform float uCoverTarget;
@@ -2504,7 +2519,7 @@ void main(){
   rp.x *= uSheetAspect;
   float across = dot(rp, uAxis) / uRadius;
   float e = ridgeEdge(across, a, uTiltAcross);
-  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e;
+  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;
   vec2 docUv = gl_FragCoord.xy / uDocSize;
   float tCur = texture(uReliefRead, docUv).r;
   vec2 prevFilm = texture(uStrokeFilmRead, docUv).rg;

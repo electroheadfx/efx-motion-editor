@@ -248,3 +248,47 @@ export function tiltAcross(tx: number, ty: number, axisX: number, axisY: number)
   const mag = Math.min(1, m / TILT_MAG_REFERENCE)
   return mag * ((tx / m) * axisX + (-ty / m) * axisY)
 }
+
+// ============================================================
+//  261222-vo7 revision — the ridge pressure split (artist UAT
+//  2026-12-23): pressure must drive the global thickness LESS strongly
+//  than the edge thickness. Two cooperating curves:
+//   - ridgePress(p): the edge-term pressure curve, clamp01(p) **
+//     RIDGE_PRESS_POW — steeper than linear, so the lip's own pressure
+//     sensitivity is stronger than the base deposit's. GLSL twin is in
+//     RIDGE_GLSL (shaders.ts), multiplied into edgeTerm in place of the
+//     plain uPressure factor.
+//   - ridgeBasePress(p, reliefEdge): the base deposit's pressure taper.
+//     Identity at reliefEdge 0 (returns reliefTaper(p) bit-for-bit) and
+//     unchanged at or below RELIEF_TAPER_P_HI (the smoothstep is 0);
+//     above the 0.60 anchor the base is damped by RIDGE_BASE_SPLIT *
+//     reliefEdge so a full-pressure stroke's interior thins while the
+//     lip keeps its own curve (the contrast no longer collapses).
+//  Engine.ts feeds reliefAmount (the base deposit, never the smoothRelief
+//  dig) from ridgeBasePress.
+// ============================================================
+
+/** 261222-vo7 revision: the edge-term pressure curve exponent (edge steeper than base). */
+export const RIDGE_PRESS_POW = 2
+
+/** 261222-vo7 revision: the base share removed at full pressure when reliefEdge is 1. */
+export const RIDGE_BASE_SPLIT = 0.25
+
+/** TS twin of GLSL ridgePress: clamp01(p) ** RIDGE_PRESS_POW. */
+export function ridgePress(p: number): number {
+  if (!Number.isFinite(p)) return 0
+  return Math.pow(clamp01(p), RIDGE_PRESS_POW)
+}
+
+/**
+ * 261222-vo7 revision: the base deposit pressure taper with the ridge split.
+ * reliefEdge 0 returns reliefTaper(p) exactly (the legacy taper, byte-
+ * identity); otherwise reliefTaper(p) is damped above RELIEF_TAPER_P_HI by
+ * RIDGE_BASE_SPLIT * reliefEdge * smoothstep(P_HI, 1, p).
+ */
+export function ridgeBasePress(p: number, reliefEdge: number): number {
+  const t = reliefTaper(p)
+  if (!(reliefEdge > 0)) return t
+  const s = clamp01(reliefEdge) * glslSmoothstep(RELIEF_TAPER_P_HI, 1, clamp01(p))
+  return t * (1 - RIDGE_BASE_SPLIT * s)
+}

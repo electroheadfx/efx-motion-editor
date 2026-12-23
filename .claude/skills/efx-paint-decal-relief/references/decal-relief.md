@@ -9,7 +9,7 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | Relief constants + CPU deposit mirror | `packages/efx-watercolor/src/playground/decalRelief.ts` (`DECAL_NORMAL_GAIN 0.7`, `DECAL_SHADE_GAIN 8`, `DECAL_RELIEF_TOOTH_WEIGHT 0.25`, `DECAL_RELIEF_PAPER_HEIGHT_MID 0.5`, `decalReliefDeposit`, `depositDecalReliefIntoField`) |
 | Thickness-gated tooth law | `packages/efx-watercolor/src/playground/toothGate.ts` (`toothGate`, `toothVisibility`, `TOOTH_BURIAL_THICKNESS` 0.008; `aboveComposite` removed); `shaders.ts` `TOOTH_GATE_GLSL` via the display-only `toothHelpers` (`reliefTooth`) |
 | Relief grain leveling (quick 261222-fhh) + thickness pressure taper (quick 261222-sdc) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `LEGACY_BURIAL_THICKNESS` 0.008, `burialThickFor`, `LEVEL_BASE` 0.85, `REPLACE_KEEP_BASE` 0.92, `LEVEL_RADIUS_FACTOR` 0.45 / `LEVEL_RADIUS_MIN_PX` 4 / `LEVEL_RADIUS_MAX_PX` 20, `levelRadiusPx`, `evalBase`, TS twins `visRelief` / `visColorFn` / `paintedWeight`, `reliefTaper` + `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI` 0.60 / `RELIEF_TAPER_HIGH`); `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `bristleReliefUnifiedSource` / `bristleReliefUnifiedFS` + four surface permutations, `SOLID_HEIGHT` burial under `uBurialOn` (`buryFromPress` smoothstep(0.25, 0.60, uPressure)), `strokeLayerReliefFS` `uLevelActive`, `strokeLayerMarkerFS` B lane, `uPaperFond` + `fondComp` + `neutralGate` (UAT round-1 display law)); `Engine.ts` (marker B lane `uMarkerBurial` / `uSolidLiveBurial`, `reliefPress = reliefTaper(pr)` at both `reliefAmount` sites, `liveReliefEq` unit 7, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `bindStrokeLayerRelief`, `bindGather` unit 13 `uReliefRead`, `refreshLiveReliefEq`, `directLevelActive`, `directStrokeRect`, `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bind in `drawDisplay`); `adapter/engineAdapter.ts` (`paperFondAligned` option — created engines only, never an injected engine); paper emboss (261222-tgt): `uPaperEmboss` + `solidSurfC` paper term + `paperCol` correction form in `shaders.ts`, `setPaperEmboss` / `getPaperEmboss` in `Engine.ts`, `paperEmboss` option / paper pass-through in `adapter/engineAdapter.ts`, `|emb:` in `bake/aquarelleBake.ts`; probe `tooth-burial` v3 rows 1-11 (row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure sweep, row 10 `emboss-paper-invariance`, row 11 `edge-ridge`) |
-| Medium edge-thickness ridge (quick 261222-vo7) | `toothGate.ts` (`RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, TS twins `tiltMagnitude(tx, ty)`, `tiltAcross(tx, ty, axisX, axisY)`); `shaders.ts` (`RIDGE_GLSL` + `ridgeEdge(across, a, tiltAcross)`, `uReliefEdge`, `uTiltAcross`, `edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e` in `bristleReliefFS` + `bristleReliefUnifiedFS` + the four surface permutations; `strokeLayerReliefFS` goes through `bristleReliefPass`); `Engine.ts` (`Params.reliefEdge` default 0, `DEFAULT_PARAMS` `reliefEdge: 0`, `dabTiltX` / `dabTiltY`, `HeldDab.tiltX` / `.tiltY`, `s.tiltX` / `s.tiltY` recording, `s.azimuth = atan2(-ty, tx)`, `bindGather` `uTiltAcross`, `uReliefEdge` binds — direct unified path, `bristleReliefPass`, `bristleReliefErode` 0); `params.ts` (`reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100)`); `mediums.ts` (`MediumParamKey` `'reliefEdge'`, watercolor `DEFAULT_CANONICAL_PARAMS.reliefEdge`, acrylic 0); `brushes.ts` (8 Medium surface presets `reliefEdge: 50`, Pen 1B `reliefEdge: 0`); app `view/aquarelleRecordState.ts` (interface, `AQUARELLE_GLOBAL_KEYS`, `DEFAULT_AQUARELLE_PARAMS`, both bag-apply sites), `view/RightPanelLightTab.tsx` (Render-tab `Edge thickness` row beside Replace, under `replaceRowVisible`, `SliderStepper studioBar` 0..100 step 1 precision 0); tests `edgeRidge.test.ts`, `harness.test.ts`; probe row 11 `edge-ridge` |
+| Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab Relief row artist UAT revision 2026-12-23) | `toothGate.ts` (`RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2, `RIDGE_BASE_SPLIT` 0.25, TS twins `tiltMagnitude(tx, ty)`, `tiltAcross(tx, ty, axisX, axisY)`, `ridgePress(p)`, `ridgeBasePress(p, reliefEdge)`); `shaders.ts` (`RIDGE_GLSL` + `ridgeEdge(across, a, tiltAcross)` + `ridgePress`, `uReliefEdge`, `uEdgePress` (authored stroke pressure), `uTiltAcross`, `edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e` in `bristleReliefFS` + `bristleReliefUnifiedFS` + the four surface permutations; `strokeLayerReliefFS` goes through `bristleReliefPass`); `Engine.ts` (`Params.reliefEdge` default 0, `DEFAULT_PARAMS` `reliefEdge: 0`, `reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)`, `dabTiltX` / `dabTiltY`, `HeldDab.tiltX` / `.tiltY`, `s.tiltX` / `s.tiltY` recording, `s.azimuth = atan2(-ty, tx)`, `bindGather` `uTiltAcross`, `uReliefEdge` + `uEdgePress = clamp(pr, 0, 1)` binds — direct unified path, `bristleReliefPass(..., reliefEdge, edgePress)`, `bristleReliefErode` 0 / 0); `params.ts` (`reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100)`); `mediums.ts` (`MediumParamKey` `'reliefEdge'`, watercolor `DEFAULT_CANONICAL_PARAMS.reliefEdge`, acrylic 0); `brushes.ts` (8 Medium surface presets `reliefEdge: 50`, Pen 1B `reliefEdge: 0`); app `view/aquarelleRecordState.ts` (interface, `AQUARELLE_GLOBAL_KEYS`, `DEFAULT_AQUARELLE_PARAMS`, both bag-apply sites), `view/aquarelleParamVisibility.ts` (`AQUARELLE_PARAM_ROWS` `{ key: 'reliefEdge', label: 'Edge thickness', group: 'relief', paint: BRISTLE_MEDIA }` — Paint tab Relief group beside Emboss, acrylic paint context only; `RightPanelLightTab.tsx` Render tab carries Replace alone); tests `edgeRidge.test.ts`, `harness.test.ts`, `aquarelleParamVisibility.test.ts`, `AquarelleGlobalsPanel.test.ts`, `physicsPaintRightPanelPaperSingleHome.test.ts`; probe row 11 `edge-ridge` |
 | Decal relief + normal shaders | `shaders.ts` (`reliefFS`, `decalReliefFS`, `decalNormalFS`, the display emboss block `uDecalNormal` / `uDecalNormalOn` / `nShade` / `DECAL_NORMAL_GAIN` / `DECAL_SHADE_GAIN`) |
 | Engine | `Engine.ts` (`depositDecalRelief`, `depositDecalNormal`, `decalNormal` RG16F target lifecycle, `exportCanvas('reliefShade')` mode 5, `reliefDig`, `reliefErode`, `bristleReliefErode`) |
 | Adapter seams | `adapter/engineAdapter.ts` (`depositDecalRelief`, `depositDecalNormal`, `captureReliefShadeFrame`) |
@@ -41,12 +41,14 @@ Reference for `Skill("efx-paint-decal-relief")`.
 | `LEVEL_RADIUS_FACTOR` / `_MIN_PX` / `_MAX_PX` | 0.45 / 4 / 20 | `toothGate.ts` `levelRadiusPx` (frozen per stroke) |
 | `LEGACY_BURIAL_THICKNESS` | 0.008 | `toothGate.ts` (`burialThickFor` fallback; the gs6 solid-film burial) |
 | `MEDIUM_BURIAL_THICKNESS` | see the table below | `toothGate.ts` → marker B lane, `uSolidBurialThick`, `sampleOldMean` tap b |
-| `RELIEF_TAPER_LOW` / `_P_LO` / `_P_HI` / `_HIGH` | 0.28 / 0.25 / 0.60 / 0.72 | `toothGate.ts` → `reliefTaper` → Engine `reliefPress`; `SOLID_HEIGHT` `buryFromPress` shares 0.25 / 0.60 |
+| `RELIEF_TAPER_LOW` / `_P_LO` / `_P_HI` / `_HIGH` | 0.28 / 0.25 / 0.60 / 0.72 | `toothGate.ts` → `reliefTaper` → Engine `reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)`; `SOLID_HEIGHT` `buryFromPress` shares 0.25 / 0.60 |
 | `RIDGE_GAIN` | 2.0 | `toothGate.ts` → `RIDGE_GLSL` (edge-term gain, quick 261222-vo7) |
 | `RIDGE_WIDTH` | 0.18 | `toothGate.ts` → `RIDGE_GLSL` (`smoothstep(1 - RIDGE_WIDTH, 1, abs(across))` band) |
 | `TILT_ASYMMETRY` | 0.8 | `toothGate.ts` → `RIDGE_GLSL` (`side = clamp(1 + TILT_ASYMMETRY * tiltAcross * sign(across), 0, 2)`) |
 | `TILT_THRESHOLD_DEG` | 12 | `toothGate.ts` `tiltMagnitude` / `tiltAcross` (degrees; `m <= 12 → 0`) |
 | `TILT_MAG_REFERENCE` | 60 | `toothGate.ts` `tiltMagnitude` (`min(1, m / 60)`) |
+| `RIDGE_PRESS_POW` | 2 | `toothGate.ts` `ridgePress` / `RIDGE_GLSL` (`pow(clamp(p, 0, 1), RIDGE_PRESS_POW)` — edge pressure exponent, quick 261222-vo7 revision) |
+| `RIDGE_BASE_SPLIT` | 0.25 | `toothGate.ts` `ridgeBasePress` (TS twin only — base damping above `RELIEF_TAPER_P_HI`: `1 − 0.25 * reliefEdge * smoothstep(P_HI, 1, p)`) |
 
 ## Formulas
 
@@ -293,29 +295,54 @@ the stroke border, asymmetric with pen tilt — surface responses only. The law
 
     RIDGE_GAIN 2.0 · RIDGE_WIDTH 0.18 · TILT_ASYMMETRY 0.8
     TILT_THRESHOLD_DEG 12 · TILT_MAG_REFERENCE 60
+    RIDGE_PRESS_POW 2 · RIDGE_BASE_SPLIT 0.25
 
     ridgeEdge(across, a, tiltAcross)
       = smoothstep(1 − RIDGE_WIDTH, 1, |across|) * a * clamp(1 + TILT_ASYMMETRY * tiltAcross * sign(across), 0, 2)
-    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e
+    ridgePress(p) = pow(clamp(p, 0, 1), RIDGE_PRESS_POW)
+    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e
 
 `across` is the doc-space offset along the dab's `uAxis` divided by `uRadius`
 (tip-aware silhouette band — the band tracks the masked coverage `a`, a
 jagged/knife/imported tip follows its contour, no per-dab rings; `a <= 1e-3`
 discards the fragment as usual). `e` multiplies the dab's masked coverage, so
 the lip is a band on the outer 18 % of the radius on top of the deposit.
-`uPressure` is the contact pressure (`bristleContactPressure`) — light vs hard
-pressure scales the lip. `uReliefEdge` 0 zeroes the whole term (identity).
+`uReliefEdge` 0 zeroes the whole term (identity).
+
+**Pressure split (artist UAT revision 2026-12-23).** The artist asked for the
+global thickness to be LESS pressure-sensitive than the edge. Two TS twins in
+`toothGate.ts` (mirrored as GLSL in `RIDGE_GLSL`):
+
+    ridgePress(p) = pow(clamp(p, 0, 1), RIDGE_PRESS_POW)                 NaN → 0
+    ridgeBasePress(p, reliefEdge) =
+      reliefEdge <= 0 || p <= RELIEF_TAPER_P_HI ? reliefTaper(p)
+      : reliefTaper(p) * (1 − RIDGE_BASE_SPLIT * clamp01(reliefEdge) * smoothstep(RELIEF_TAPER_P_HI, 1, clamp01(p)))
+
+`ridgePress` scales ONLY the edge and is fed the AUTHORED stroke pressure
+through its own uniform `uEdgePress` — not the gather's `uPressure`, which is
+the contact pressure (`contactPr = bristleContactPressure(...)`), and
+ACRYLIC_RESPONSE_PHYSICS sets pressureLink 0 / speedLink 0 on all eight Medium
+presets (contactPr = 1 across the probe band, so `ridgePress(uPressure)` would
+be inert). Engine: `const reliefPress = bristle ? ridgeBasePress(pr,
+P.reliefEdge) : reliefTaper(pr);` — `reliefTaper(pr)` itself is unchanged (the
+smoothRelief dig keeps it); above `P_HI` = 0.60 the base is damped by up to
+`RIDGE_BASE_SPLIT` = 0.25 × reliefEdge (reliefEdge 100, p 1 → 0.75 ×
+reliefTaper). `reliefEdge` 0 → `ridgeBasePress` returns `reliefTaper`
+bit-for-bit and `ridgePress` multiplies the edge by 0 — byte-identical
+identity (probe rows 1-10 digests and row 11 level-0 digests unchanged).
 
 Both relief mains carry it: `bristleReliefFS` (`o0 = vec4(uAmount * a +
 edgeTerm)`) and `bristleReliefUnifiedFS` (`oRelief = vec4(max(0, tCur + dBase
 + uAmount * a + edgeTerm), 0, 0, 1)`) — the four surface permutations inherit
 via the `BRISTLE_GATHER` replace; `Gathered` is NOT widened. Engine binds:
-direct unified path `gl.uniform1f(p.u.uReliefEdge, P.reliefEdge)`;
-non-direct/layer path `bristleReliefPass(..., P.reliefEdge)` (draws into
-`layerRelief` when `layerOpen && layerRelief !== null`, marks
-`liveReliefDirty`, merge pass 3 `strokeLayerReliefFS` + `liveReliefEq`);
-`bristleReliefErode` binds `uReliefEdge` 0; `reliefDig` / `drawRelief` /
-`reliefFS` never carry it.
+direct unified path `gl.uniform1f(p.u.uReliefEdge, P.reliefEdge)` +
+`gl.uniform1f(p.u.uEdgePress, clamp(pr, 0, 1))`;
+non-direct/layer path `bristleReliefPass(..., P.reliefEdge, clamp(pr, 0, 1))`
+(new `edgePress = 0` param bound as `uEdgePress`; draws into `layerRelief` when
+`layerOpen && layerRelief !== null`, marks `liveReliefDirty`, merge pass 3
+`strokeLayerReliefFS` + `liveReliefEq`); `bristleReliefErode` binds
+`uReliefEdge` 0 and `uEdgePress` 0; `reliefDig` / `drawRelief` / `reliefFS`
+never carry it.
 
 **The tilt law.** The recorded pen sample tilt `tx` / `ty` flows
 `scriptBegin/scriptMove(tiltX, tiltY)` / `nativePen` → queue `q.tx` / `q.ty` →
@@ -340,11 +367,16 @@ default 0), `MediumParamKey` `'reliefEdge'` — watercolor derives
 `DEFAULT_CANONICAL_PARAMS.reliefEdge` (0), acrylic 0; the 8 Medium surface
 brush presets default `reliefEdge: 50`, Pen 1B `reliefEdge: 0` (not a surface
 response). App: `aquarelleRecordState.ts` interface / `AQUARELLE_GLOBAL_KEYS`
-/ `DEFAULT_AQUARELLE_PARAMS` (`reliefEdge: 0`) / both bag-apply sites;
-`RightPanelLightTab.tsx` Render-tab `Edge thickness` `SliderStepper studioBar`
-row beside Replace under the same `replaceRowVisible` gate, 0..100 step 1
-precision 0, `ariaLabel="Edge thickness"`, writing the canonical key through
-`setAquarelleParam` / `commitAquarelleSelectionParam`.
+/ `DEFAULT_AQUARELLE_PARAMS` (`reliefEdge: 0`) / both bag-apply sites; the
+Paint tab's Relief group carries the `Edge thickness` row beside Emboss
+(`aquarelleParamVisibility.ts` `AQUARELLE_PARAM_ROWS` entry `{ key:
+'reliefEdge', label: 'Edge thickness', group: 'relief', paint: BRISTLE_MEDIA }`
+— acrylic paint context only, 0..100 step 1 via the GlobalSlider defaults,
+`AquarelleGlobalsPanel.tsx`), writing the canonical key through
+`setAquarelleParam` / `commitAquarelleSelectionParam`. The artist UAT revision
+2026-12-23 moved the row OFF the Render tab: `RightPanelLightTab.tsx` now
+carries Replace alone in the Brush & tip section (`replaceRowVisible` stays for
+Replace), and the top bar carries no `reliefEdge` slider.
 
 **Probe row 11 `edge-ridge`** (`probe/medium-engine/probe.ts`,
 `TOOTH_BURIAL_V3_RIDGE_BRUSHES` = ['bristle-acrylic',
@@ -352,14 +384,22 @@ precision 0, `ariaLabel="Edge thickness"`, writing the canonical key through
 `TILTS` = [0, 20, 40, 60], `TILT_ACROSS` / `TILT_ALONG` 40, `TILT_BELOW` 8,
 `RIDGE_OUTER` 1.15, `THRESHOLDS.row11` = { monotoneTol 1e-3, contrastTol
 1e-4, pressureZeroTol 1e-6, tiltSymTol 1e-3, tiltMonotoneTol 1e-3, replayTol
-1e-9, maskZeroTol 1e-6, layerParityTol 0 }; `LINEAR_ARITH_TOL` 0.05): the
-ladder (band-weighted mean T over the outer band vs interior, contrast
-monotone in `reliefEdge` 0 → 50 → 100 — `weightedMeanT`), the pressure sweep
-(p 0 = 0, p 1 rises), the study tip (masked zero texels 0 delta, positive
-mask ridge rises, interior 0), tilt (symmetric no-tilt, favored > opposite,
-monotone 20 → 40 → 60, flip, arithmetic ratio in the linear burial-free
-regime `reliefReplace: 0`), replay (digest) and live = committed layer
-parity.
+1e-9, maskZeroTol 1e-6, layerParityTol 0, splitTol 0.02 }; `LINEAR_ARITH_TOL`
+0.05): the ladder (band-weighted mean T over the outer band vs interior,
+contrast monotone in `reliefEdge` 0 → 50 → 100 — `weightedMeanT`; the interior
+arms also pin the base split — `interiorSplitExpected = ((ridgeBasePress(p,
+e/100) − reliefTaper(p)) / reliefTaper(p)) * l0.interiorMean` within
+`splitTol`), the pressure sweep (p 0 = 0, p 1 rises), **the pressure split**
+(l100 contrast at p = 0.5 vs p = 1: `nonCollapse` contrast(p=1) >=
+contrast(p=0.5) with contrastRise > monotoneTol, `positiveBoth`
+contrast(p=0.5) > contrastTol — the edge contrast must NOT collapse with
+pressure), the study tip (masked zero texels 0 delta, positive mask ridge
+rises, interior 0; paired rises base-corrected by `ridgeBaseScale100 =
+ridgeBasePress(1, 1) / reliefTaper(1)` = 0.75), tilt (symmetric no-tilt,
+favored > opposite, monotone 20 → 40 → 60, flip, arithmetic ratio in the
+linear burial-free regime `reliefReplace: 0`), replay (digest) and live =
+committed layer parity. The capture `ridge` block carries `pressPow:
+RIDGE_PRESS_POW` and `baseSplit: RIDGE_BASE_SPLIT`.
 
 ## The 16-texture-unit budget
 
@@ -378,7 +418,7 @@ triggers it because `solidPick` turns true once a marker is on the sheet).
 - `packages/efx-watercolor/src/playground/decalReliefEngine.test.ts` — engine deposit parity.
 - `packages/efx-watercolor/src/playground/decalNormal.test.ts` — normal-detail display text on 3 variants, surface+layer omits it, budget pin (11/15/12/16).
 - `packages/efx-watercolor/src/playground/toothGate.test.ts`, `relief.test.ts` — the shared thickness-gated display tooth law (`toothGate`, `toothVisibility`, pure deposits), the relief grain leveling pins (MEDIUM_BURIAL_THICKNESS 8 ids, LEVEL_BASE / REPLACE_KEEP_BASE, levelRadiusPx clamp, helper literals, TS twins, Law 2 layer + direct path), the ridge constants + tilt twins (`RIDGE_GAIN`, `RIDGE_WIDTH`, `TILT_ASYMMETRY`, `TILT_THRESHOLD_DEG`, `TILT_MAG_REFERENCE`, `tiltMagnitude`, `tiltAcross`).
-- `packages/efx-watercolor/src/playground/edgeRidge.test.ts` — the edge-thickness ridge pins (`RIDGE_GLSL` + `ridgeEdge` literals, `uReliefEdge` / `uTiltAcross` / `edgeTerm` in both relief mains + surface permutations, Engine bind sites and tilt plumbing, `Params.reliefEdge` default 0, params `/ 100` canonical mapping, `MediumParamKey` + record defaults, 8 Medium surface presets `reliefEdge: 50` vs Pen 1B 0); `probe/medium-engine/harness.test.ts` — row 11 presence.
+- `packages/efx-watercolor/src/playground/edgeRidge.test.ts` — the edge-thickness ridge pins (`RIDGE_GLSL` + `ridgeEdge` + `ridgePress` literals, `uReliefEdge` / `uEdgePress` / `uTiltAcross` / edgeTerm with `ridgePress(uEdgePress)` in both relief mains + surface permutations, Engine bind sites — direct unified `uEdgePress = clamp(pr, 0, 1)`, `bristleReliefPass` forwarding, `bristleReliefErode` 0 — and tilt plumbing, `Params.reliefEdge` default 0, params `/ 100` canonical mapping, `MediumParamKey` + record defaults, 8 Medium surface presets `reliefEdge: 50` vs Pen 1B 0); `probe/medium-engine/harness.test.ts` — row 11 presence + pressureSplit / interiorSplit arm pins + capture `pressPow` / `baseSplit`; `toothGate.test.ts` — `RIDGE_PRESS_POW` 2, `RIDGE_BASE_SPLIT` 0.25, `ridgePress` / `ridgeBasePress` identity at reliefEdge 0.
 - `packages/efx-watercolor/src/playground/emboss.test.ts` — emboss unchanged neutral identities.
 - `packages/efx-watercolor/src/playground/solidMarker.test.ts` — surface emboss block permutations, Law 1 burial gate + RGBA16F marker + Engine binds.
 - `packages/efx-watercolor/src/bake/aquarelleBake.photoEvent.test.ts` — shade capture order (deposit → shade → composite), OFF frames with active placements, reliefShade null on posed frames.
