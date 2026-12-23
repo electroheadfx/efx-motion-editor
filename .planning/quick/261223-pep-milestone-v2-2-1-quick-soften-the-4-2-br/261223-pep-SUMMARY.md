@@ -113,18 +113,19 @@ coverage:
     requirement: pep-07
     verification: []
     human_judgment: true
-    rationale: "The dark-ribbon softening on the real canvas is an artist visual judgment — automated probes cannot sign off the visual result; all 4 live UAT rows are PENDING until the artist's live UAT."
+    rationale: "The dark-ribbon softening on the real canvas is an artist visual judgment — automated probes cannot sign off the visual result; all 4 live UAT rows APPROVED (artist) 2026-12-23."
 
 # Metrics
 duration: 12min
 completed: 2026-12-23
 status: complete
-uat: pending
+uat: approved
+uat_approved: 2026-12-23
 ---
 
 # Quick 261223-pep Plan 01: Soften the §4.2 bristle run value-jitter — Summary
 
-**`makeBristles` (§4.2) now narrows only the two coloured run-reflectance bands — dark 18 % of runs `m = 0.94 + rng() * 0.05` (0.94–0.99, was 0.80–0.92) and light 12 % `m = 1.02 + rng() * 0.04` (1.02–1.06, was 1.04–1.12) — while the neutral band 0.96–1.04, the pick thresholds 0.18 / 0.3, the ±4 % per-fibre jitter and the exact 6 + 8 RNG draw order stay unchanged; geometry / T field / coverage are identical (paint colour only), the tooth-burial pigment digests are re-baselined with every row verdict and reading outside row 8 identical to baseline, and the four live UAT rows are recorded PENDING.**
+**`makeBristles` (§4.2) now narrows only the two coloured run-reflectance bands — dark 18 % of runs `m = 0.94 + rng() * 0.05` (0.94–0.99, was 0.80–0.92) and light 12 % `m = 1.02 + rng() * 0.04` (1.02–1.06, was 1.04–1.12) — while the neutral band 0.96–1.04, the pick thresholds 0.18 / 0.3, the ±4 % per-fibre jitter and the exact 6 + 8 RNG draw order stay unchanged; geometry / T field / coverage are identical (paint colour only), the tooth-burial pigment digests are re-baselined with every row verdict and reading outside row 8 identical to baseline, and the four live UAT rows are ALL APPROVED (artist) 2026-12-23.**
 
 ## Performance
 
@@ -268,16 +269,21 @@ Plan diff: 6 files, +206/−5. Docs SUMMARY/PLAN artifacts are owned by the orch
 - **Pre-existing `physicPaintBridge.test.ts` 20 s flake** under full-suite load (see Deviations #3) — passed in isolation and the third full run was clean.
 - The single test-file exact-literal pins in `bristles.test.ts` were extended (new describe) without touching any existing assertion.
 
-## Live UAT — FOUR rows PENDING
+## Live UAT — FOUR rows APPROVED (artist live UAT 2026-12-23)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 1 | Single Medium strokes on white paper (Gouache, Acrylic, Impasto hard) → no dark ribbon inside the stroke, only subtle ±4 % fibre texture | PENDING |
-| 2 | Repaint over a stroke that showed bands → no band appears | PENDING |
-| 3 | Bristle-streak look overall unchanged (no flat plastic stroke) | PENDING |
-| 4 | Replay / re-render identical | PENDING |
+| 1 | Single Medium strokes on white paper (Gouache, Acrylic, Impasto hard) → no dark ribbon inside the stroke, only subtle ±4 % fibre texture | APPROVED |
+| 2 | Repaint over a stroke that showed bands → no band appears | APPROVED |
+| 3 | Bristle-streak look overall unchanged (no flat plastic stroke) | APPROVED |
+| 4 | Replay / re-render identical | APPROVED |
 
-**Status: UAT PENDING** — automated-ready; not done until the artist's live UAT approves.
+## Live UAT — artist APPROVED (2026-12-23)
+
+_All 4 rows above: artist APPROVED live in the Studio on 2026-12-23._
+
+- Narrowed bands accepted as shipped: dark 18 % `m = 0.94 + rng() * 0.05` (0.94–0.99), light 12 % `m = 1.02 + rng() * 0.04` (1.02–1.06) — no retune.
+- Commits: `3b6dd8f56`, `31518f919`, `0c3419a48` (skill docs); docs `a5d716ffd`.
 
 ## Decisions Made
 
@@ -293,7 +299,7 @@ Plan diff: 6 files, +206/−5. Docs SUMMARY/PLAN artifacts are owned by the orch
 
 ## Next Phase Readiness
 
-- Four live UAT rows PENDING — the artist's live pass on the Studio canvas is the remaining gate.
+- Live UAT: artist APPROVED all 4 rows on 2026-12-23 (see the "Live UAT — artist APPROVED" section).
 
 ## Self-Check: PASSED
 
