@@ -4196,7 +4196,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(toothGateImport, 'RELIEF_TAPER_P_HI,')
     // Row 9 rides the tooth-burial capture between row 7 and row 8, and the
     // capture constants block carries the taper constants.
-    expectContains(PROBE, '        row7,\n        row9,\n        row10,\n        row11,\n        row8,')
+    expectContains(PROBE, '        row7,\n        row9,\n        row10,\n        row11,\n        row12,\n        row8,')
     expectContains(PROBE, 'taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },')
   })
 
@@ -4283,6 +4283,33 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
       PROBE.indexOf('function bristleTipScript('),
     )
     expectContains(solidLanding, 'reliefEdge: 0,')
+  })
+
+  it('registers the row 12 water-dilution arms (261223-nih)', () => {
+    expectContains(PROBE, "const TOOTH_BURIAL_V3_DILUTE_BRUSH = 'bristle-acrylic'")
+    expectContains(PROBE, "const TOOTH_BURIAL_V3_DILUTE_WATERCOLOR = 'round'")
+    expectContains(PROBE, "const TOOTH_BURIAL_V3_DILUTE_PEN = 'pen'")
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_DILUTE_EDGE = 50')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_DILUTE_WATER_LOW = 20')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_DILUTE_WATER_HIGH = 80')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_DILUTE_PRESSURES = [0.4, 1] as const')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_DILUTE_PRESSURE = 1')
+    expectContains(
+      PROBE,
+      'row12: { dropTol: 1e-4, outsideTol: 1e-6, monotoneTol: 1e-4, identityTol: 1e-6, replayTol: 1e-9 },',
+    )
+    expectContains(PROBE, 'const row12 = (() => {')
+    expectContains(PROBE, '        row12,')
+    // The dilution constants are read from the shipped toothGate, never copied.
+    const toothGateImport = PROBE.slice(
+      PROBE.indexOf('import {\n  burialThickFor,'),
+      PROBE.indexOf("from '../../src/playground/toothGate'"),
+    )
+    expectContains(toothGateImport, 'RELIEF_DILUTE_GAIN,')
+    expectContains(toothGateImport, 'RELIEF_DILUTE_MAX,')
+    expectContains(toothGateImport, 'reliefDilute,')
+    // The capture constants block carries the dilution constants.
+    expectContains(PROBE, 'dilute: { gain: RELIEF_DILUTE_GAIN, max: RELIEF_DILUTE_MAX },')
   })
 })
 

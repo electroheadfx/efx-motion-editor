@@ -217,12 +217,12 @@ a tilted pen favours the leaning side (side 1.8 vs 0.2, ratio 9 at ±1, clamped
 0..2).
 
 Probe gate: `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
-tooth-burial --scenario tooth-burial` (v3 rows 1-11: rows 1-7 grain leveling,
+tooth-burial --scenario tooth-burial` (v3 rows 1-12: rows 1-7 grain leveling,
 row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep, row 10
 `emboss-paper-invariance` held-field twin + real-sheet calibration, row 11
 `edge-ridge` ladder + interiorSplit base-split pins / pressure ramp /
 pressureSplit contrast p=0.5 vs p=1 non-collapse / study tip / tilt / replay /
-layer parity) + `compare.mjs neutral-identity` PASS.
+layer parity, row 12 `water-dilute`) + `compare.mjs neutral-identity` PASS.
 
 **Ridge height calibration (revision 2, artist UAT 2026-12-23):** `RIDGE_GAIN`
 2.0 → 128.0 (rim height; probe row 11 l100 contrast p = 1: acrylic 0.265 →
@@ -230,3 +230,22 @@ layer parity) + `compare.mjs neutral-identity` PASS.
 sub-linear because the rim band's own thickness feeds the gather burial
 feedback (`buryFromFilm`); `RIDGE_PRESS_POW` unchanged 2, pressureSplit
 monotone retained (rises 0.077 / 0.028 vs monotoneTol 1e-3).
+
+**The water dilution law (quick 261223-nih).** The wet tools — the Water
+tool and watercolor-group brush strokes (`brushGroupOf(b) === 'watercolor'`) —
+erode the paint's own relief on their own wet footprint:
+`dilute = clamp(RELIEF_DILUTE_GAIN 0.25 * wetAmount, 0, RELIEF_DILUTE_MAX
+0.5)` (`reliefDilute` in `toothGate.ts`, non-finite → 0), `relief ← relief *
+(1 − dilute * m(x))` drawn through `drawRelief` under ZERO /
+ONE_MINUS_SRC_COLOR (`reliefErode`) AFTER `brushWet` inside the same stamp
+rect (one Cmd+Z restores both; no new touch). `m(x)` is the wet stamp's own
+footprint (radius, angle, grain, grainThr, round) — `drawRelief` / `reliefErode`
+carry a trailing `round` argument (default 0; watercolor brush `b.wetRound`,
+Water tool `Math.max(b.wetRound, 0.3)`). The 8 Medium surface responses and
+Pen 1B (group `'acrylic'`) never dilute; dilute 0 draws nothing
+(byte-identical). The layer path is not involved; replay/live parity rides
+`eachDab`. Probe row 12 `water-dilute` (COLD paper between row 11 and row 8):
+Medium control digest equals row 11's level-50 arm; watercolor-brush and
+Water-tool arms drop the overlap mean T with T outside the footprint
+unchanged; water-amount monotone (20 → 80) for both tools; Water tool pressure
+monotone (0.4 → 1.0); Pen 1B identity; replay digest equality.

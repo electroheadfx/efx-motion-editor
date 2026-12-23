@@ -316,6 +316,9 @@ import {
   levelRadiusPx,
   MEDIUM_BURIAL_THICKNESS,
   paintedWeight,
+  RELIEF_DILUTE_GAIN,
+  RELIEF_DILUTE_MAX,
+  reliefDilute,
   RELIEF_TAPER_LOW,
   RELIEF_TAPER_P_HI,
   RELIEF_TAPER_P_LO,
@@ -10182,6 +10185,23 @@ const TOOTH_BURIAL_V3_RIDGE_TILT_BELOW = 8
 const TOOTH_BURIAL_V3_RIDGE_OUTER = 1.15
 const TOOTH_BURIAL_V3_RIDGE_STROKE_SIZE = STROKE_PARAMS['size']!
 
+// 261223-nih probe row 12 (water dilution law): the Medium control arm is
+// row 11's ladder acrylic p=1 level-50 entry expression (so its digest must
+// equal that ladder arm's digest); the wet tools are the watercolor-group
+// brush preset 'round' (engine 'brush') and the engine 'water' tool on the
+// same preset; the identity probe is Pen 1B ('pen', group 'acrylic', wet
+// 0.06 -> the dilution gate excludes it).
+const TOOTH_BURIAL_V3_DILUTE_BRUSH = 'bristle-acrylic'
+const TOOTH_BURIAL_V3_DILUTE_WATERCOLOR = 'round'
+const TOOTH_BURIAL_V3_DILUTE_PEN = 'pen'
+const TOOTH_BURIAL_V3_DILUTE_EDGE = 50
+const TOOTH_BURIAL_V3_DILUTE_WATER_LOW = 20
+const TOOTH_BURIAL_V3_DILUTE_WATER_HIGH = 80
+const TOOTH_BURIAL_V3_DILUTE_PRESSURES = [0.4, 1] as const
+const TOOTH_BURIAL_V3_DILUTE_PRESSURE = 1
+const TOOTH_BURIAL_V3_DILUTE_WATER = STROKE_PARAMS['water']!
+const TOOTH_BURIAL_V3_DILUTE_STROKE_SIZE = STROKE_PARAMS['size']!
+
 const TOOTH_BURIAL_V3_THRESHOLDS = {
   row2: { bodyVisRelief: 0.02, bodyGPaper: 0.15, deepGPaper: 0.05, corrTpaper: 0.15, rimVisRelief: 0.3 },
   row3: { visReliefAt4: 0.05, gPaperAt8: 0.1, maxJump: 0.5 },
@@ -10192,6 +10212,7 @@ const TOOTH_BURIAL_V3_THRESHOLDS = {
   row9: { lowVis: 0.85, highVis: 0.05 },
   row10: { ampTol: 1e-4, paintRatioTol: 0.02, identityTol: 1e-12, oldScaleTol: 0.02, embossAmpTol: 0.05, tRatioTol: 0.02, paintZeroTol: 1e-9 },
   row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0, splitTol: 0.02 },
+  row12: { dropTol: 1e-4, outsideTol: 1e-6, monotoneTol: 1e-4, identityTol: 1e-6, replayTol: 1e-9 },
 } as const
 
 /** quick 261222-fhh: the canonical (0..100) Medium landing bag for a brush —
@@ -14902,6 +14923,406 @@ function run(
         }
       })()
 
+      // Row 12 — water dilution law (261223-nih, nih-04): a watercolor-group
+      // brush stroke (preset 'round', engine 'brush') and an engine 'water'
+      // tool stroke dilute the emboss thickness on their own wet footprint —
+      // T <- T * (1 - dilute * m), drawn AFTER brushWet inside the same touch
+      // rect — proportional to the wet amount, while Medium surface responses
+      // and Pen 1B stay byte-identical. Runs on COLD paper: row 8 switches
+      // the paper to TONED, so row 12 precedes it.
+      const row12 = (() => {
+        const t12 = TOOTH_BURIAL_V3_THRESHOLDS.row12
+        type DiluteCheck = { value: number; pass: boolean }
+        const chk = (value: number, pass: boolean): DiluteCheck => ({ value, pass })
+        const allPass = (checks: Record<string, DiluteCheck>): boolean =>
+          Object.values(checks).every((c) => c.pass)
+
+        const watercolorPreset = BRUSH_PRESETS.find((preset) => preset.id === TOOTH_BURIAL_V3_DILUTE_WATERCOLOR)
+        if (!watercolorPreset) throw new Error(`tooth-burial v3 row 12: brush preset "${TOOTH_BURIAL_V3_DILUTE_WATERCOLOR}" is missing`)
+        const watercolorWetRound = watercolorPreset.wetRound ?? 0
+
+        // The Medium control arm is row 11's ladder arm expression verbatim
+        // (bristle-acrylic, pressure 1, reliefEdge 50, default mutationId), so
+        // its digest must equal that ladder arm's digest (arms[1]).
+        const mediumEntry = (): ScriptEntry =>
+          toothBurialV3Entry(TOOTH_BURIAL_V3_DILUTE_BRUSH, strokeSize, TOOTH_BURIAL_V3_DILUTE_PRESSURE, {
+            overrides: { reliefEdge: TOOTH_BURIAL_V3_DILUTE_EDGE },
+          })
+        // The water strokes cross the Medium line at x = 0.5 (vertical 3-point
+        // span, no tilt) on the probe's canonical bag.
+        const watercolorEntry = (water: number, pressure: number, mutationOffset: number): ScriptEntry => ({
+          color: LINE_COLOR,
+          points: toothBurialV3VerticalPoints(pressure),
+          mutationId: LINE_MUTATION_ID + mutationOffset,
+          brushId: TOOTH_BURIAL_V3_DILUTE_WATERCOLOR,
+          params: { ...STROKE_PARAMS, water },
+        })
+        const waterToolEntry = (water: number, pressure: number, mutationOffset: number): ScriptEntry => ({
+          color: LINE_COLOR,
+          points: toothBurialV3VerticalPoints(pressure),
+          mutationId: LINE_MUTATION_ID + mutationOffset,
+          tool: 'water',
+          params: { ...STROKE_PARAMS, water },
+        })
+        const penEntry = (mutationOffset: number): ScriptEntry => ({
+          color: LINE_COLOR,
+          points: toothBurialV3VerticalPoints(TOOTH_BURIAL_V3_DILUTE_PRESSURE),
+          mutationId: LINE_MUTATION_ID + mutationOffset,
+          brushId: TOOTH_BURIAL_V3_DILUTE_PEN,
+          params: { ...STROKE_PARAMS },
+        })
+
+        // Calibrate the dab radius in uv from an OPEN stroke at the arm's own
+        // pressure (row 11's radiusUvFor pattern: tb.radius reads the live
+        // stamp radius). The watercolor brush's wet pass is
+        // dr * (1 + 0.12 * wetRound) and the erode mirrors it exactly; the
+        // Water tool's wet pass radius is dr, whose speed factor
+        // 1 + min(speed, 2.5) * 0.12 can only grow it up to 1.3x the speed-0
+        // calibration — the speed-0 radius is the overlap lower bound and
+        // 1.6x the calibration is past the 1.3x ceiling for the outside band.
+        const radiusCache = new Map<string, number>()
+        const dabRadiusUvFor = (tool: 'brush' | 'water', pressure: number): number => {
+          const key = `${tool}:${pressure}`
+          const cached = radiusCache.get(key)
+          if (cached !== undefined) return cached
+          freshSheet()
+          paintOpen(
+            tool === 'water'
+              ? waterToolEntry(TOOTH_BURIAL_V3_DILUTE_WATER, pressure, 1290)
+              : watercolorEntry(TOOTH_BURIAL_V3_DILUTE_WATER, pressure, 1290),
+          )
+          const radiusUv = tb.radius ? tb.radius(tool, pressure, 0, 1) : 0
+          closeStroke()
+          radiusCache.set(key, radiusUv)
+          return radiusUv
+        }
+
+        type DiluteArmRecord = {
+          water: number
+          pressure: number
+          bandUv: number
+          outsideBandUv: number
+          controlMeanT: number
+          armMeanT: number
+          drop: number
+          overlapTexels: number
+          outsideTexels: number
+          outsideMaxAbsDelta: number
+          digest: string
+          checks: Record<string, DiluteCheck>
+          pass: boolean
+        }
+
+        type DiluteMeasure = {
+          record: Omit<DiluteArmRecord, 'checks' | 'pass'>
+          T: Float32Array
+        }
+
+        // One arm: fresh sheet -> Medium stroke -> water entry -> read T. The
+        // overlap texels are the painted Medium footprint (solidW > 0.05 of
+        // the control) inside |x - 0.5| <= bandUv; the outside texels are the
+        // painted Medium footprint at |x - 0.5| >= outsideBandUv.
+        const measureArm = (
+          water: number,
+          pressure: number,
+          waterEntry: ScriptEntry,
+          bandUv: number,
+          outsideBandUv: number,
+          control: { T: Float32Array; solidW: Float32Array },
+        ): DiluteMeasure => {
+          freshSheet()
+          paint(mediumEntry())
+          paint(waterEntry)
+          const field = toothBurialV3ReadField(engine, sheet)
+          const digest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+          let overlapTexels = 0
+          let controlSum = 0
+          let armSum = 0
+          let outsideTexels = 0
+          let outsideMaxAbsDelta = 0
+          for (let row = 0; row < sheet; row += 1) {
+            for (let col = 0; col < sheet; col += 1) {
+              const i = row * sheet + col
+              if (!(control.solidW[i]! > 0.05)) continue
+              const across = Math.abs((col + 0.5) / sheet - 0.5)
+              if (across <= bandUv) {
+                overlapTexels += 1
+                controlSum += control.T[i]!
+                armSum += field.T[i]!
+              } else if (across >= outsideBandUv) {
+                outsideTexels += 1
+                const delta = Math.abs(field.T[i]! - control.T[i]!)
+                if (delta > outsideMaxAbsDelta) outsideMaxAbsDelta = delta
+              }
+            }
+          }
+          const controlMeanT = overlapTexels > 0 ? controlSum / overlapTexels : 0
+          const armMeanT = overlapTexels > 0 ? armSum / overlapTexels : 0
+          return {
+            record: {
+              water,
+              pressure,
+              bandUv,
+              outsideBandUv,
+              controlMeanT,
+              armMeanT,
+              drop: controlMeanT - armMeanT,
+              overlapTexels,
+              outsideTexels,
+              outsideMaxAbsDelta,
+              digest,
+            },
+            T: field.T,
+          }
+        }
+
+        const passArm = (measure: DiluteMeasure, checks: Record<string, DiluteCheck>): DiluteArmRecord => ({
+          ...measure.record,
+          checks,
+          pass: allPass(checks),
+        })
+        const dropChecks = (measure: DiluteMeasure): Record<string, DiluteCheck> => ({
+          overlapDrop: chk(
+            measure.record.drop,
+            measure.record.overlapTexels > 0 &&
+              measure.record.controlMeanT > 0 &&
+              measure.record.drop > t12.dropTol,
+          ),
+          outsideIdentity: chk(
+            measure.record.outsideMaxAbsDelta,
+            measure.record.outsideTexels > 0 && measure.record.outsideMaxAbsDelta <= t12.outsideTol,
+          ),
+        })
+        // Low/high pair over the same texel bands: every arm drops and keeps
+        // the outside identity, and the high arm's drop exceeds the low arm's.
+        const monotoneArm = (
+          low: DiluteMeasure,
+          high: DiluteMeasure,
+        ): { low: DiluteArmRecord; high: DiluteArmRecord; delta: number; checks: Record<string, DiluteCheck>; pass: boolean } => {
+          const lowRecord = passArm(low, dropChecks(low))
+          const highRecord = passArm(high, dropChecks(high))
+          const delta = high.record.drop - low.record.drop
+          const checks: Record<string, DiluteCheck> = {
+            monotone: chk(delta, delta > t12.monotoneTol),
+          }
+          return { low: lowRecord, high: highRecord, delta, checks, pass: lowRecord.pass && highRecord.pass && allPass(checks) }
+        }
+
+        // Control: the Medium stroke alone (no water pass).
+        freshSheet()
+        paint(mediumEntry())
+        const controlField = toothBurialV3ReadField(engine, sheet)
+        const controlDigest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+        const control = { T: controlField.T, solidW: controlField.solidW }
+        let controlSumAll = 0
+        let controlTexels = 0
+        for (let i = 0; i < controlField.T.length; i += 1) {
+          if (!(controlField.solidW[i]! > 0.05)) continue
+          controlSumAll += controlField.T[i]!
+          controlTexels += 1
+        }
+        // The Medium-only digest MUST equal row 11's ladder arm (bristle-
+        // acrylic, p = 1, reliefEdge 50 — arms[1] is the level-50 arm).
+        const row11Level50Digest =
+          row11.ladder.find(
+            (entry) =>
+              entry.brush === TOOTH_BURIAL_V3_DILUTE_BRUSH &&
+              entry.pressure === TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          )?.arms[1]?.digest ?? ''
+        const mediumOnly = {
+          digest: controlDigest,
+          row11Level50Digest,
+          digestEqual: row11Level50Digest !== '' && controlDigest === row11Level50Digest,
+          meanT: controlTexels > 0 ? controlSumAll / controlTexels : 0,
+          texels: controlTexels,
+        }
+
+        const watercolorRadiusUv = dabRadiusUvFor('brush', TOOTH_BURIAL_V3_DILUTE_PRESSURE)
+        const watercolorWetRadiusUv = watercolorRadiusUv * (1 + 0.12 * watercolorWetRound)
+        const watercolorBandUv = watercolorWetRadiusUv * 0.5
+        const watercolorOutsideUv = watercolorWetRadiusUv * 1.6
+        const waterToolRadiusUv = dabRadiusUvFor('water', TOOTH_BURIAL_V3_DILUTE_PRESSURE)
+        const waterToolWetRadiusUv = waterToolRadiusUv * 1.3
+        const waterToolBandUv = waterToolRadiusUv * 0.5
+        const waterToolOutsideUv = waterToolRadiusUv * 1.6
+
+        // (a) watercolor-group brush stroke across the Medium stroke.
+        const watercolorMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER,
+          TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          watercolorEntry(TOOTH_BURIAL_V3_DILUTE_WATER, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1201),
+          watercolorBandUv,
+          watercolorOutsideUv,
+          control,
+        )
+        const watercolor = passArm(watercolorMeasure, dropChecks(watercolorMeasure))
+
+        // (b) Water tool stroke across the Medium stroke.
+        const waterToolMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER,
+          TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          waterToolEntry(TOOTH_BURIAL_V3_DILUTE_WATER, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1202),
+          waterToolBandUv,
+          waterToolOutsideUv,
+          control,
+        )
+        const waterTool = passArm(waterToolMeasure, dropChecks(waterToolMeasure))
+
+        // Water-amount monotone: canonical Water LOW 20 vs HIGH 80, same
+        // geometry and pressure — only the wet amount moves.
+        const wcLowMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER_LOW,
+          TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          watercolorEntry(TOOTH_BURIAL_V3_DILUTE_WATER_LOW, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1204),
+          watercolorBandUv,
+          watercolorOutsideUv,
+          control,
+        )
+        const wcHighMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER_HIGH,
+          TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          watercolorEntry(TOOTH_BURIAL_V3_DILUTE_WATER_HIGH, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1205),
+          watercolorBandUv,
+          watercolorOutsideUv,
+          control,
+        )
+        const wtLowMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER_LOW,
+          TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          waterToolEntry(TOOTH_BURIAL_V3_DILUTE_WATER_LOW, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1206),
+          waterToolBandUv,
+          waterToolOutsideUv,
+          control,
+        )
+        const wtHighMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER_HIGH,
+          TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          waterToolEntry(TOOTH_BURIAL_V3_DILUTE_WATER_HIGH, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1207),
+          waterToolBandUv,
+          waterToolOutsideUv,
+          control,
+        )
+        const waterAmount = {
+          waterLevels: { low: TOOTH_BURIAL_V3_DILUTE_WATER_LOW, high: TOOTH_BURIAL_V3_DILUTE_WATER_HIGH },
+          watercolor: monotoneArm(wcLowMeasure, wcHighMeasure),
+          waterTool: monotoneArm(wtLowMeasure, wtHighMeasure),
+        }
+
+        // Water tool pressure monotone: canonical water, pressure 0.4 vs 1.0
+        // over the common (low-pressure, narrower) overlap band — the high
+        // arm's radius ceiling (1.3x its dab radius) stays inside the outside
+        // band of the larger arm, so the outside band holds for both.
+        const pressureLow = TOOTH_BURIAL_V3_DILUTE_PRESSURES[0]
+        const pressureHigh = TOOTH_BURIAL_V3_DILUTE_PRESSURES[1]
+        const pressureLowRadiusUv = dabRadiusUvFor('water', pressureLow)
+        const pressureBandUv = pressureLowRadiusUv * 0.5
+        const pressureOutsideUv = Math.max(waterToolRadiusUv, pressureLowRadiusUv) * 1.6
+        const pressureLowMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER,
+          pressureLow,
+          waterToolEntry(TOOTH_BURIAL_V3_DILUTE_WATER, pressureLow, 1208),
+          pressureBandUv,
+          pressureOutsideUv,
+          control,
+        )
+        const pressureHighMeasure = measureArm(
+          TOOTH_BURIAL_V3_DILUTE_WATER,
+          pressureHigh,
+          waterToolEntry(TOOTH_BURIAL_V3_DILUTE_WATER, pressureHigh, 1209),
+          pressureBandUv,
+          pressureOutsideUv,
+          control,
+        )
+        const pressureMonotone = monotoneArm(pressureLowMeasure, pressureHighMeasure)
+
+        // (c) Pen 1B across the Medium stroke: its wet 0.06 runs brushWet but
+        // the group is 'acrylic' -> the dilution gate excludes it, and emboss
+        // 0 deposits nothing -> the thickness field is byte-identical.
+        freshSheet()
+        paint(mediumEntry())
+        paint(penEntry(1203))
+        const penField = toothBurialV3ReadField(engine, sheet)
+        const penDigest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+        let penMaxAbsDelta = 0
+        for (let i = 0; i < penField.T.length; i += 1) {
+          const delta = Math.abs(penField.T[i]! - control.T[i]!)
+          if (delta > penMaxAbsDelta) penMaxAbsDelta = delta
+        }
+        const pen = {
+          digest: penDigest,
+          digestEqual: penDigest === controlDigest,
+          maxAbsDeltaT: penMaxAbsDelta,
+          pass: penDigest === controlDigest && penMaxAbsDelta <= t12.identityTol,
+        }
+
+        // Replay: the watercolor arm pair re-run on a fresh sheet reproduces
+        // its digest and T.
+        freshSheet()
+        paint(mediumEntry())
+        paint(watercolorEntry(TOOTH_BURIAL_V3_DILUTE_WATER, TOOTH_BURIAL_V3_DILUTE_PRESSURE, 1201))
+        const replayField = toothBurialV3ReadField(engine, sheet)
+        const replayDigest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+        let replayMaxAbsDelta = 0
+        for (let i = 0; i < replayField.T.length; i += 1) {
+          const delta = Math.abs(replayField.T[i]! - watercolorMeasure.T[i]!)
+          if (delta > replayMaxAbsDelta) replayMaxAbsDelta = delta
+        }
+        const replay = {
+          digest: replayDigest,
+          digestEqual: replayDigest === watercolorMeasure.record.digest,
+          maxAbsDeltaT: replayMaxAbsDelta,
+          pass:
+            replayDigest === watercolorMeasure.record.digest && replayMaxAbsDelta <= t12.replayTol,
+        }
+
+        const checks: Record<string, DiluteCheck> = {
+          mediumDigestEqual: chk(mediumOnly.digestEqual ? 1 : 0, mediumOnly.digestEqual),
+          watercolor: chk(watercolor.drop, watercolor.pass),
+          waterTool: chk(waterTool.drop, waterTool.pass),
+          waterAmountWatercolor: chk(waterAmount.watercolor.delta, waterAmount.watercolor.pass),
+          waterAmountWaterTool: chk(waterAmount.waterTool.delta, waterAmount.waterTool.pass),
+          pressureWaterTool: chk(pressureMonotone.delta, pressureMonotone.pass),
+          pen: chk(pen.maxAbsDeltaT, pen.pass),
+          replay: chk(replay.maxAbsDeltaT, replay.pass),
+        }
+        const pass =
+          allPass(checks) &&
+          watercolor.pass &&
+          waterTool.pass &&
+          waterAmount.watercolor.pass &&
+          waterAmount.waterTool.pass &&
+          pressureMonotone.pass &&
+          pen.pass &&
+          replay.pass
+        return {
+          thresholds: t12,
+          brush: TOOTH_BURIAL_V3_DILUTE_BRUSH,
+          waterBrush: TOOTH_BURIAL_V3_DILUTE_WATERCOLOR,
+          penBrush: TOOTH_BURIAL_V3_DILUTE_PEN,
+          edge: TOOTH_BURIAL_V3_DILUTE_EDGE,
+          waterLevels: { low: TOOTH_BURIAL_V3_DILUTE_WATER_LOW, high: TOOTH_BURIAL_V3_DILUTE_WATER_HIGH },
+          pressures: TOOTH_BURIAL_V3_DILUTE_PRESSURES,
+          water: TOOTH_BURIAL_V3_DILUTE_WATER,
+          strokePressure: TOOTH_BURIAL_V3_DILUTE_PRESSURE,
+          radii: {
+            watercolorDabUv: watercolorRadiusUv,
+            watercolorWetUv: watercolorWetRadiusUv,
+            waterToolDabUv: waterToolRadiusUv,
+            waterToolWetUv: waterToolWetRadiusUv,
+            pressureLowDabUv: pressureLowRadiusUv,
+          },
+          control: mediumOnly,
+          watercolor,
+          waterTool,
+          waterAmount,
+          pressureMonotone,
+          pen,
+          replay,
+          checks,
+          pass,
+        }
+      })()
+
       // Row 8 — UAT round 1 diagnostics (recorded, NOT a gate): the four
       // artist reports measured on the SCREEN — luma high-pass (5 px box mean)
       // over the painted body band, its bare-paper ratio and its correlations
@@ -15134,6 +15555,7 @@ function run(
           taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },
           emboss: { brush: TOOTH_BURIAL_V3_EMBOSS_BRUSH, levels: TOOTH_BURIAL_V3_EMBOSS_LEVELS, pressure: TOOTH_BURIAL_V3_EMBOSS_PRESSURE, amps: TOOTH_BURIAL_V3_EMBOSS_AMPS },
           ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE, pressPow: RIDGE_PRESS_POW, baseSplit: RIDGE_BASE_SPLIT },
+          dilute: { gain: RELIEF_DILUTE_GAIN, max: RELIEF_DILUTE_MAX },
           thresholds: TOOTH_BURIAL_V3_THRESHOLDS,
         },
         row1,
@@ -15146,6 +15568,7 @@ function run(
         row9,
         row10,
         row11,
+        row12,
         row8,
       }
     }

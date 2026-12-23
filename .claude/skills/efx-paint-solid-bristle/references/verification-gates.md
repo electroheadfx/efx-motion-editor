@@ -122,9 +122,9 @@
   `docTargets()`, `uCoverTarget`, `uStrokeFilmRead`, `uReliefStart`, `dBase`
   never reads `tCur`), `uReliefRead` unit 13 binds. Probe gate: `node
   packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
-  --scenario tooth-burial` (v3 rows 1-11: row 8 `corrScreenPaperLuma`
+  --scenario tooth-burial` (v3 rows 1-12: row 8 `corrScreenPaperLuma`
   diagnostics on TONED paper, row 9 pressure taper sweep on COLD paper, row 10
-  `emboss-paper-invariance`, row 11 `edge-ridge`) +
+  `emboss-paper-invariance`, row 11 `edge-ridge`, row 12 `water-dilute`) +
   `node packages/efx-watercolor/probe/medium-engine/compare.mjs
   neutral-identity` PASS.
 - Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
@@ -176,6 +176,32 @@
   -> symmetric; knife/imported tip -> the lip follows the jagged contour;
   undo; opacity / edge blur layer live = committed; Edge thickness row visible
   in the Paint tab Relief group beside Emboss for acrylic.
+- Water dilution law (quick 261223-nih; live UAT rows 1-8 PENDING):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/toothGate.test.ts src/playground/relief.test.ts
+  src/playground/edgeRidge.test.ts` — `RELIEF_DILUTE_GAIN` 0.25,
+  `RELIEF_DILUTE_MAX` 0.5, `reliefDilute(wetAmount)` = `clamp(GAIN * wetAmount,
+  0, MAX)`, non-finite -> 0, `brushGroupOf(preset: Pick<BrushPreset, 'group'>)`,
+  `drawRelief` / `reliefErode` trailing `round` arg default 0 forwarded to
+  `bindFootprint`, the Engine brush case (after `brushWet`: `if (wet > 0 &&
+  brushGroupOf(b) === 'watercolor') this.reliefErode(dx, dy, dr * (1 + 0.12 *
+  b.wetRound), angle, reliefDilute(wet), dryness, grainThr, b.wetRound)`) and
+  water case (`const dilute = reliefDilute(amp); if (dilute > 0)
+  this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr,
+  Math.max(b.wetRound, 0.3))`), one touch via `brushWet`'s `touch(stampRect(...,
+  1.5))`; probe gate row 12 `water-dilute` inside `node
+  packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
+  --scenario tooth-burial` (Medium control digest = row 11 ladder level-50 arm,
+  watercolor-brush / Water-tool overlap drop + outside identity, water-amount
+  monotone 20 -> 80, Water tool pressure monotone 0.4 -> 1.0, Pen 1B identity,
+  replay, capture `dilute` `gain` / `max`) + `compare.mjs neutral-identity`
+  PASS. Live UAT rows PENDING: Edge thickness 20 (Pen 1B 0) -> ridge present,
+  thinner than at 50; watercolor tool across a thick Medium stroke -> emboss
+  fades where the watercolor passed while paint dilutes as before; the same with
+  the Water tool; a higher Water row -> stronger dilution, lower -> weaker, a
+  light pass leaves a visible remnant; Medium stroke alone unchanged (no
+  self-dilution); Cmd+Z restores relief and paint together; re-render / replay
+  identical; Eraser (Lift) unchanged.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live
