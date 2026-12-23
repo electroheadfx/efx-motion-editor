@@ -1,4 +1,4 @@
-import { BRUSH_PRESETS, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, isSurfaceBristleResponse, tipRowsForUpload, type Brush } from './brushes';
+import { BRUSH_PRESETS, brushGroupOf, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, isSurfaceBristleResponse, tipRowsForUpload, type Brush } from './brushes';
 import {
   BRISTLE_BIG_FROM_PX,
   BRISTLE_BIG_TO_PX,
@@ -64,7 +64,7 @@ import { burialThickFor } from './toothGate';
 // 261222-vo7: the tilt across-axis twin feeds uTiltAcross from the recorded sample tilt.
 // 261222-vo7 revision (UAT 2026-12-23): ridgeBasePress = the base deposit's
 // pressure taper with the ridge split (identity at reliefEdge 0).
-import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';
+import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -5059,6 +5059,17 @@ export class WatercolorEngine {
           // soft brushes wet a little beyond the tip; textured ones keep their
           // edges. A waterless brush never wakes the fluid sim at all.
           if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
+          // 261223-nih (water dilution law): a watercolor-group brush dilutes
+          // the emboss thickness per dab on the wet stamp's own footprint —
+          // T <- T * (1 - dilute * m). Drawn AFTER the wet pass: its touch
+          // already snapshotted the thickness for the identical stampRect, so
+          // one Cmd+Z restores paint and relief together and no new touch is
+          // added. Medium surface responses and Pen 1B (group 'acrylic') fail
+          // the gate -> no draw, byte-identical.
+          if (wet > 0 && brushGroupOf(b) === 'watercolor') {
+            const dilute = reliefDilute(wet);
+            if (dilute > 0) this.reliefErode(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);
+          }
         });
         // A waterless brush (dry media) imparts no flow: the velocity splat
         // was stirring the sheet under the dry bristle response, making
@@ -5074,6 +5085,13 @@ export class WatercolorEngine {
         const grainThr = 0.55 - 0.3 * pr;
         this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {
           this.brushWet(dx, dy, dr, angle, amp, Math.max(b.wetRound, 0.3), dryness, grainThr);
+          // 261223-nih (water dilution law): the Water tool dilutes the emboss
+          // thickness per dab on the wet stamp's own footprint — the same
+          // radius, angle, grain, grainThr and round as the wet pass above,
+          // drawn AFTER it (its touch snapshotted the identical stampRect, so
+          // one Cmd+Z restores paint and relief together; no new touch).
+          const dilute = reliefDilute(amp);
+          if (dilute > 0) this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr, Math.max(b.wetRound, 0.3));
         });
         this.brushNow = { x, y, r };
         if (moving) this.splatVelocity(x, y, r * 1.15, vx, vy, (15 + P.flow * 95) * b.flow);
@@ -5188,11 +5206,11 @@ export class WatercolorEngine {
    * 0 roughness / jitter, so the eroded mask matches liftFS exactly.
    * 261220-gs6: the deposit is pure thickness — no tooth or coverage bind.
    */
-  private drawRelief(amount: number, x: number, y: number, r: number, angle: number, grain: number, grainThr: number, b: Brush = this.brush, rect = this.stampRect(x, y, r, this.dw, this.dh, 1.5), rough: number = b.roughness ?? 0, jitter: number = b.stampJitter ?? 0) {
+  private drawRelief(amount: number, x: number, y: number, r: number, angle: number, grain: number, grainThr: number, b: Brush = this.brush, rect = this.stampRect(x, y, r, this.dw, this.dh, 1.5), rough: number = b.roughness ?? 0, jitter: number = b.stampJitter ?? 0, round: number = 0) {
     const { gl, g } = this;
     const p = this.programs.relief;
     p.bind();
-    this.bindFootprint(p, x, y, r, angle, 0, grain, grainThr, b, rough, jitter);
+    this.bindFootprint(p, x, y, r, angle, round, grain, grainThr, b, rough, jitter);
     gl.uniform1f(p.u.uAmount, amount);
     g.draw(this.relief, rect);
   }
@@ -5249,12 +5267,12 @@ export class WatercolorEngine {
    * sign gate (GAP-1: the recorded emboss sign only) and the undo protection:
    * the dab's own ink pass already protected this rect.
    */
-  private reliefErode(x: number, y: number, r: number, angle: number, amount: number, grain: number, grainThr: number) {
+  private reliefErode(x: number, y: number, r: number, angle: number, amount: number, grain: number, grainThr: number, round: number = 0) {
     const { gl } = this;
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-    this.drawRelief(amount, x, y, r, angle, grain, grainThr);
+    this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush, undefined, undefined, undefined, round);
     gl.disable(gl.BLEND);
   }
 

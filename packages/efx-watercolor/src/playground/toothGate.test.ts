@@ -60,6 +60,10 @@ type LevelExports = {
   RIDGE_BASE_SPLIT?: number
   ridgePress?: (p: number) => number
   ridgeBasePress?: (p: number, reliefEdge: number) => number
+  // 261223-nih (water dilution law): the per-dab thickness erode twin.
+  RELIEF_DILUTE_GAIN?: number
+  RELIEF_DILUTE_MAX?: number
+  reliefDilute?: (wetAmount: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -406,5 +410,24 @@ describe('ridge pressure split twins (261222-vo7 revision, UAT 2026-12-23)', () 
     expect(levelApi.ridgeBasePress?.(1, 1)).toBe(0.75)
     expect(levelApi.ridgeBasePress?.(1, 0.5)).toBe(0.875)
     expect(levelApi.ridgeBasePress?.(1, 0)).toBe(1)
+  })
+})
+
+describe('water dilution law twins (261223-nih)', () => {
+  it('pins RELIEF_DILUTE_GAIN 0.25 and RELIEF_DILUTE_MAX 0.5', () => {
+    expect(levelApi.RELIEF_DILUTE_GAIN).toBe(0.25)
+    expect(levelApi.RELIEF_DILUTE_MAX).toBe(0.5)
+  })
+
+  it('reliefDilute: clamp(GAIN * wetAmount, 0, MAX), non-finite -> 0', () => {
+    expect(levelApi.reliefDilute).toBeDefined()
+    expect(levelApi.reliefDilute?.(0)).toBe(0)
+    expect(levelApi.reliefDilute?.(0.2)).toBeCloseTo(0.05, 12)
+    expect(levelApi.reliefDilute?.(1)).toBe(0.25)
+    expect(levelApi.reliefDilute?.(2)).toBe(0.5)
+    expect(levelApi.reliefDilute?.(10)).toBe(0.5)
+    expect(levelApi.reliefDilute?.(-1)).toBe(0)
+    expect(levelApi.reliefDilute?.(Number.NaN)).toBe(0)
+    expect(levelApi.reliefDilute?.(Number.POSITIVE_INFINITY)).toBe(0)
   })
 })

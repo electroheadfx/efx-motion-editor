@@ -293,7 +293,7 @@ describe('Engine reliefEdge plumbing and tilt binding (261222-vo7)', () => {
     expect(ENGINE_SOURCE).toContain('reliefEdge: number;')
     expect(ENGINE_SOURCE).toContain('reliefReplace: 0,\n  reliefEdge: 0,')
     expect(ENGINE_SOURCE).toContain(
-      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';",
+      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';",
     )
   })
 

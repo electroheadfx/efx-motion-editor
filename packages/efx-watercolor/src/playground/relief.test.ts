@@ -546,6 +546,51 @@ describe('relief deposit (MED-14)', () => {
     expect(offAt).toBeGreaterThan(reliefAt)
     expect(lift).toContain('this.drawRelief(amount, x, y, r, angle, 0, 0, b, rect, 0, 0);')
   })
+
+  it('dilutes thickness per dab for the water tools (261223-nih): watercolor-group brush + Water tool', () => {
+    // The brush case: a watercolor-group brush erodes the thickness through
+    // reliefErode AFTER brushWet, on the wet stamp's own footprint (same
+    // radius expression, angle, grain, grainThr and round b.wetRound). The
+    // order is undo-safe: brushWet's touch snapshotted the identical rect.
+    const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    expect(brush).toContain("brushGroupOf(b) === 'watercolor'")
+    const wetAt = brush.indexOf('if (wet > 0) this.brushWet(')
+    const brushDiluteAt = brush.indexOf(
+      'this.reliefErode(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);',
+    )
+    expect(wetAt, 'the wet pass line is missing').toBeGreaterThanOrEqual(0)
+    expect(brushDiluteAt, 'the watercolor dilute erode is missing').toBeGreaterThan(wetAt)
+    // The Water tool: the case itself is the gate; same footprint as its
+    // brushWet line (round Math.max(b.wetRound, 0.3)).
+    const water = sliceBetween(ENGINE_SOURCE, "case 'water': {", "case 'pen': {")
+    expect(water).toContain('const dilute = reliefDilute(amp);')
+    expect(water).toContain(
+      'this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr, Math.max(b.wetRound, 0.3));',
+    )
+    const waterWetAt = water.indexOf('this.brushWet(dx, dy, dr, angle, amp, Math.max(b.wetRound, 0.3), dryness, grainThr);')
+    const waterDiluteAt = water.indexOf('this.reliefErode(dx, dy, dr, angle, dilute,')
+    expect(waterWetAt, 'the Water tool wet line is missing').toBeGreaterThanOrEqual(0)
+    expect(waterDiluteAt, 'the Water tool dilute erode is missing').toBeGreaterThan(waterWetAt)
+    // The trailing round argument: drawRelief forwards it to bindFootprint's
+    // round slot, reliefErode forwards it to drawRelief (default 0 keeps
+    // every other caller byte-identical).
+    const drawRelief = sliceBetween(ENGINE_SOURCE, 'private drawRelief(', 'private brushRelief(')
+    expect(drawRelief).toContain('jitter: number = b.stampJitter ?? 0, round: number = 0)')
+    expect(drawRelief).toContain('this.bindFootprint(p, x, y, r, angle, round, grain, grainThr, b, rough, jitter);')
+    const erode = sliceBetween(ENGINE_SOURCE, 'private reliefErode(', 'private bristleReliefErode(')
+    expect(erode).toContain('round: number = 0)')
+    expect(erode).toContain(
+      'this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush, undefined, undefined, undefined, round);',
+    )
+    // The import wiring: the './toothGate' import carries reliefDilute and the
+    // './brushes' import carries brushGroupOf.
+    expect(ENGINE_SOURCE).toContain(
+      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';",
+    )
+    expect(ENGINE_SOURCE).toContain(
+      "import { BRUSH_PRESETS, brushGroupOf, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, isSurfaceBristleResponse, tipRowsForUpload, type Brush } from './brushes';",
+    )
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -576,11 +621,12 @@ describe('thickness never flows (MED-14 prohibitions)', () => {
     // coverage, called once from the same guarded slot.
     expect(ENGINE_SOURCE.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
     expect(brush.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
-    // Quick 261123-hr5 + quick 261220-owk: the erode pair, called from the
-    // signed negative half and the progressive Replace pre-deposit pair.
-    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(2)
+    // Quick 261123-hr5 + quick 261220-owk + 261223-nih: the erode pair, called
+    // from the signed negative half, the progressive Replace pre-deposit pair
+    // and the water dilution (the brush watercolor gate + the Water tool).
+    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(4)
     expect(ENGINE_SOURCE.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)
-    expect(brush.match(/this\.reliefErode\(/g) ?? []).toHaveLength(2)
+    expect(brush.match(/this\.reliefErode\(/g) ?? []).toHaveLength(3)
     expect(brush.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)
   })
 })
@@ -666,7 +712,7 @@ describe('signed emboss (quick 261123-hr5)', () => {
     expect(erode).toContain('gl.enable(gl.BLEND);')
     expect(erode).toContain('gl.blendEquation(gl.FUNC_ADD);')
     expect(erode).toContain('gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);')
-    expect(erode).toContain('this.drawRelief(amount, x, y, r, angle, grain, grainThr);')
+    expect(erode).toContain('this.drawRelief(amount, x, y, r, angle, grain, grainThr, this.brush, undefined, undefined, undefined, round);')
     expect(erode).not.toContain('this.ink')
     expect(erode).not.toContain('this.fixed')
     expect(erode).not.toContain('this.cover')
@@ -1081,7 +1127,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
     expect(level).toContain('if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);')
     expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);')
-    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';")
+    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';")
     expect(ENGINE_SOURCE).toContain('levelRadiusPx: number;')
     expect(ENGINE_SOURCE).toContain('directLevel: boolean;')
     expect(ENGINE_SOURCE.match(/levelRadiusPx: 0, directLevel: false,/g) ?? []).toHaveLength(2)

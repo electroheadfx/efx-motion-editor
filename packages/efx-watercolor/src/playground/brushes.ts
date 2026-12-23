@@ -462,7 +462,7 @@ export const brushGroupLabels: Readonly<Record<MediumId, string>> = Object.freez
 });
 
 /** The preset's medium tag; an absent tag reads as the default medium. */
-export function brushGroupOf(preset: BrushPreset): MediumId {
+export function brushGroupOf(preset: Pick<BrushPreset, 'group'>): MediumId {
   return preset.group ?? DEFAULT_MEDIUM_ID;
 }
 

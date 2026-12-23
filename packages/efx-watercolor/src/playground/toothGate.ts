@@ -309,3 +309,32 @@ export function ridgeBasePress(p: number, reliefEdge: number): number {
   const s = clamp01(reliefEdge) * glslSmoothstep(RELIEF_TAPER_P_HI, 1, clamp01(p))
   return t * (1 - RIDGE_BASE_SPLIT * s)
 }
+
+// ============================================================
+//  261223-nih — the water dilution law: the per-dab multiplicative
+//  thickness erode the wet tools lay on their own wet footprint.
+//  dilute = clamp(RELIEF_DILUTE_GAIN * wetAmount, 0, RELIEF_DILUTE_MAX);
+//  relief <- relief * (1 - dilute * m(x)), drawn through the erode blend
+//  (ZERO / ONE_MINUS_SRC_COLOR) AFTER the wet pass inside the same wet
+//  stamp rect. wetAmount = the exact amount the dab hands to the wet
+//  draw (the Water tool's amp, the watercolor brush's wet); m(x) = the
+//  wet stamp's own footprint (same radius, angle, grain, grainThr and
+//  round). Engine.ts gates the brush path on brushGroupOf(b) ===
+//  'watercolor'; the Water tool case is its own gate. Medium surface
+//  responses and Pen 1B (group 'acrylic') pass dilute 0 -> no draw,
+//  byte-identical. Starting values — calibrated once on probe row 12 +
+//  live UAT, then recorded; never retune them to force a probe pass
+//  after the fact.
+// ============================================================
+
+/** 261223-nih: per-dab thickness dilution per unit wet amount. */
+export const RELIEF_DILUTE_GAIN = 0.25
+
+/** 261223-nih: the per-dab dilution ceiling (relief loses at most this per dab). */
+export const RELIEF_DILUTE_MAX = 0.5
+
+/** TS twin of the water dilution law: clamp(GAIN * wetAmount, 0, MAX); non-finite -> 0. */
+export function reliefDilute(wetAmount: number): number {
+  if (!Number.isFinite(wetAmount)) return 0
+  return Math.min(RELIEF_DILUTE_MAX, Math.max(0, RELIEF_DILUTE_GAIN * wetAmount))
+}
