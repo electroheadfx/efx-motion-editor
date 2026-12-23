@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-23T00:33:20.194Z"
-last_activity: 2026-12-22
-last_activity_desc: "Quick 261222-tgt (Paper emboss decoupled from the brush Emboss) UAT APPROVED (artist) 2026-12-22 — uPaperEmboss paper-level uniform, solidSurfC / paperCol split, probe row 10 emboss-paper-invariance, Paper tab Paper emboss setting, skill docs; calibrated default 0.3, range 0..2, Pen 1B 0 (commit 9da460911); 4/4 live UAT rows approved. Previous: quick 261222-sdc UAT APPROVED (2026-12-22)"
-state_head: "0b0340dbf7d5d28373d15e4d5710266863841cf0"
+last_updated: "2026-12-23T14:43:14.000Z"
+last_activity: 2026-12-23
+last_activity_desc: "Quick 261222-vo7 (Medium edge-thickness ridge) UAT APPROVED (artist) 2026-12-23 — reliefEdge 0..100 relief lip at the stroke border, tilt asymmetry, pressure split (ridgePress p², RIDGE_BASE_SPLIT 0.25), RIDGE_GAIN 128.0, probe row 11, Edge thickness row in the Paint tab Relief group beside Emboss, skill docs; 11/11 live UAT rows approved. Previous: quick 261222-tgt UAT APPROVED (2026-12-22)"
+state_head: "fab30ac69bee9dbd39e5707f753219b48ca448ea"
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-23 - Completed quick task 261222-vo7: Medium edge-thickness ridge — reliefEdge 0..100 relief lip at the stroke border, tilt-asymmetric (RIDGE_GAIN 2.0, TILT_ASYMMETRY 0.8), probe row 11 edge-ridge, Render tab Edge thickness row, skill docs; UAT PENDING
+Last activity: 2026-12-23 - Quick task 261222-vo7 UAT APPROVED (artist) — Medium edge-thickness ridge (reliefEdge 0..100, RIDGE_GAIN 128.0, pressure split ridgePress p² + RIDGE_BASE_SPLIT 0.25, Edge thickness row in the Paint tab Relief group beside Emboss); 11/11 live UAT rows approved
 
 
 ## Performance Metrics
@@ -885,7 +885,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261222-fhh | Relief grain leveling — Medium burial thickness, Law 1 display+deposit gates, Law 2 layer+direct equalization; probe tooth-burial v3, pins, skill docs; round-1 fix: paper-fond display compensation + paper-seed alignment; UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | 0b774ba71 | [261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re](./quick/261222-fhh-read-specs-v2-2-1-gsd-quick-prompt-07-re/) |
 | 261222-sdc | Medium thickness pressure taper — reliefTaper taper on reliefAmount (replaces embossPress at both sites), gather burial ramp smoothstep(0.25, 0.60), probe row 9 sweep, skill docs; UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | 99c13fc8b | [261222-sdc-medium-thickness-pressure-taper-quick-26](./quick/261222-sdc-medium-thickness-pressure-taper-quick-26/) |
 | 261222-tgt | Paper emboss decoupled from the brush Emboss — uPaperEmboss paper-level law, probe row 10, Paper tab setting, skill docs; calibrated default 0.3, range 0..2, Pen 1B 0 (9da460911); UAT APPROVED (artist) 2026-12-22 | 2026-12-22 | d7278a7b5 | [261222-tgt-paper-emboss-decoupled-from-the-brush-em](./quick/261222-tgt-paper-emboss-decoupled-from-the-brush-em/) |
-| 261222-vo7 | Medium edge-thickness ridge — reliefEdge 0..100 relief lip at the stroke border, tilt-asymmetric (RIDGE_GAIN 2.0, TILT_ASYMMETRY 0.8), probe row 11 edge-ridge, Render tab Edge thickness row, skill docs; UAT PENDING | 2026-12-23 | 0b0340dbf | [261222-vo7-medium-edge-thickness-ridge-a-raised-rel](./quick/261222-vo7-medium-edge-thickness-ridge-a-raised-rel/) |
+| 261222-vo7 | Medium edge-thickness ridge — reliefEdge 0..100 tilt-asymmetric relief lip at the stroke border, pressure split (ridgePress p², RIDGE_BASE_SPLIT 0.25), RIDGE_GAIN 128.0, probe row 11, Edge thickness row in the Paint tab Relief group beside Emboss, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 0b0340dbf | [261222-vo7-medium-edge-thickness-ridge-a-raised-rel](./quick/261222-vo7-medium-edge-thickness-ridge-a-raised-rel/) |
 
 ## Roadmap Evolution
 

@@ -71,11 +71,13 @@ requirements-completed: [vo7-01, vo7-02, vo7-03, vo7-04, vo7-05, vo7-06, vo7-07]
 duration: 1h43m
 completed: 2026-12-23
 status: complete
+uat: approved
+uat_approved: 2026-12-23
 ---
 
 # Quick 261222-vo7 Plan 01: Medium edge-thickness ridge — a raised relief lip at the stroke border, asymmetric with pen tilt — Summary
 
-**A new Medium surface-response law (`reliefEdge` 0..100, Render-tab `Edge thickness` beside Replace): `RIDGE_GLSL ridgeEdge(across, a, tiltAcross)` adds `edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN(2.0) * uPressure * e` to the relief deposit (band width 0.18, tilt asymmetry 0.8, threshold 12 deg / mag reference 60) across all three deposit paths — tip-aware silhouette band, no per-dab rings, `reliefEdge` 0 identity; probe row 11 edge-ridge PASSES all arms (ladder, pressure, study tip, tilt, replay, layer parity) with rows 1-10 + digests byte-identical to the pre-change baseline; live UAT rows ALL PENDING.**
+**A new Medium surface-response law (`reliefEdge` 0..100, Render-tab `Edge thickness` beside Replace): `RIDGE_GLSL ridgeEdge(across, a, tiltAcross)` adds `edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN(2.0) * uPressure * e` to the relief deposit (band width 0.18, tilt asymmetry 0.8, threshold 12 deg / mag reference 60) across all three deposit paths — tip-aware silhouette band, no per-dab rings, `reliefEdge` 0 identity; probe row 11 edge-ridge PASSES all arms (ladder, pressure, study tip, tilt, replay, layer parity) with rows 1-10 + digests byte-identical to the pre-change baseline; live UAT rows ALL APPROVED (artist) 2026-12-23 after three revision rounds — see the final "Live UAT — artist APPROVED" section.**
 
 ## Performance
 
@@ -238,23 +240,23 @@ None.
 
 None — no new network endpoints, auth paths, file access patterns or schema changes at trust boundaries (a UI slider + a shader relief term on existing uniforms).
 
-## UAT rows — ALL PENDING (never mark done before live UAT)
+## UAT rows — ALL APPROVED (artist live UAT 2026-12-23)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 1 | Edge thickness 0 = no rim | PENDING |
-| 2 | Edge thickness 50 = visible lip along the contour | PENDING |
-| 3 | Edge thickness 100 = very high | PENDING |
-| 4 | Light vs hard pressure | PENDING |
-| 5 | Pen tilted left vs right -> the leaning side's lip is higher and flips with the tilt direction; vertical pen/mouse -> symmetric | PENDING |
-| 6 | With the knife/imported tip the lip follows the jagged contour | PENDING |
-| 7 | Undo | PENDING |
-| 8 | Opacity / Edge blur layer live = committed | PENDING |
+| 1 | Edge thickness 0 = no rim | APPROVED |
+| 2 | Edge thickness 50 = visible lip along the contour | APPROVED |
+| 3 | Edge thickness 100 = very high | APPROVED |
+| 4 | Light vs hard pressure | APPROVED |
+| 5 | Pen tilted left vs right -> the leaning side's lip is higher and flips with the tilt direction; vertical pen/mouse -> symmetric | APPROVED |
+| 6 | With the knife/imported tip the lip follows the jagged contour | APPROVED |
+| 7 | Undo | APPROVED |
+| 8 | Opacity / Edge blur layer live = committed | APPROVED |
 
 ## Next Phase Readiness
 
 - Automated gates all pass (package build/check/vitest, app typecheck/vitest apart from the 9 known unrelated failures, tooth-burial row 11 PASS + baseline identity, neutral-identity compare PASS).
-- Ready for live UAT of the 8 rows above (all PENDING).
+- Live UAT: artist APPROVED all rows on 2026-12-23 (see the final "Live UAT — artist APPROVED" section).
 - `.planning/` docs (this SUMMARY + PLAN) are untracked in the working tree — owned by the orchestrator.
 
 ---
@@ -331,20 +333,20 @@ Two artist-requested changes on top of the plan as shipped:
 
 `efx-paint-decal-relief/SKILL.md` + `references/decal-relief.md`, `efx-paint-emboss-light/SKILL.md`, `efx-paint-solid-bristle/SKILL.md` + `references/{surface-law,seams-and-files,verification-gates}.md`, `efx-studio-paint/SKILL.md` — pressure-split law, new constants, `uEdgePress`, `ridgeBasePress`, probe row 11 pressureSplit/interiorSplit, Paint tab Relief group row (Render tab carries Replace alone).
 
-### UAT rows — ALL PENDING (updated for the revision)
+### UAT rows — ALL APPROVED (artist live UAT 2026-12-23; updated for the revision)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 1 | Edge thickness 0 = no rim | PENDING |
-| 2 | Edge thickness 50 = visible lip along the contour | PENDING |
-| 3 | Edge thickness 100 = very high | PENDING |
-| 4 | Light vs hard pressure — the ridge is MORE pressure-sensitive than the base: edge contrast at p = 1 >= p = 0.5 | PENDING |
-| 5 | Pen tilted left vs right -> the leaning side's lip is higher and flips with the tilt direction; vertical pen/mouse -> symmetric | PENDING |
-| 6 | With the knife/imported tip the lip follows the jagged contour | PENDING |
-| 7 | Undo | PENDING |
-| 8 | Opacity / Edge blur layer live = committed | PENDING |
-| 9 | Pressure split visible at high pressure — pressing harder raises the lip relative to the interior (contrast grows with pressure) | PENDING |
-| 10 | Edge thickness row in the Paint tab Relief group beside Emboss (acrylic paint context; Render tab carries Replace alone) | PENDING |
+| 1 | Edge thickness 0 = no rim | APPROVED |
+| 2 | Edge thickness 50 = visible lip along the contour | APPROVED |
+| 3 | Edge thickness 100 = very high | APPROVED |
+| 4 | Light vs hard pressure — the ridge is MORE pressure-sensitive than the base: edge contrast at p = 1 >= p = 0.5 | APPROVED |
+| 5 | Pen tilted left vs right -> the leaning side's lip is higher and flips with the tilt direction; vertical pen/mouse -> symmetric | APPROVED |
+| 6 | With the knife/imported tip the lip follows the jagged contour | APPROVED |
+| 7 | Undo | APPROVED |
+| 8 | Opacity / Edge blur layer live = committed | APPROVED |
+| 9 | Pressure split visible at high pressure — pressing harder raises the lip relative to the interior (contrast grows with pressure) | APPROVED |
+| 10 | Edge thickness row in the Paint tab Relief group beside Emboss (acrylic paint context; Render tab carries Replace alone) | APPROVED |
 
 ---
 
@@ -398,8 +400,18 @@ Artist live UAT (verbatim): « the paint is beautiful, but the edge have not hig
 
 `efx-paint-decal-relief/SKILL.md` + `references/decal-relief.md`, `efx-paint-emboss-light/SKILL.md`, `efx-paint-solid-bristle/SKILL.md` + `references/{surface-law,seams-and-files,verification-gates}.md`, `efx-studio-paint/SKILL.md` — `RIDGE_GAIN` 128.0 everywhere, revision-2 recalibration note (sub-linear burial feedback, sweep numbers, chosen value, pressureSplit status, the lateralProfile diagnostic).
 
-### UAT row — ALL PENDING (rows 1-10 above unchanged)
+### UAT row — ALL APPROVED (rows 1-10 above approved the same day)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 11 | Edge thickness 100 = lip clearly higher than the flow/interior (height reads raised, not uniform) | PENDING |
+| 11 | Edge thickness 100 = lip clearly higher than the flow/interior (height reads raised, not uniform) | APPROVED |
+
+---
+
+## Live UAT — artist APPROVED (2026-12-23)
+
+_All 11 rows above: artist APPROVED live in the Studio on 2026-12-23, after three revision rounds on top of the plan (revision 1 — pressure split + Edge thickness row moved to the Paint tab Relief group; revision 2 — ridge height calibration)._
+
+- Calibration accepted as shipped: `RIDGE_GAIN` 128.0, `RIDGE_PRESS_POW` 2 (`ridgePress(p) = p²` on `uEdgePress`), `RIDGE_BASE_SPLIT` 0.25, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60.
+- Edge thickness row lives in the Paint tab's Relief group beside Emboss (acrylic paint context only; Render tab carries Replace alone).
+- Commits: `a18e11b54`, `449f66ba0`, `0b0340dbf` (plan), `1a1ba66a6`, `26a5379f1` (revision 1), `fab30ac69` (revision 2); docs `07b1dd924`, `e6370e7f1`, `5cdb33aa5`.
