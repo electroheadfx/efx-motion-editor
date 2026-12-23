@@ -256,8 +256,8 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(body.indexOf('label="Pressure size"'), 'Pressure size row left the Render tab').toBe(-1);
     expect(
       body.match(/<SliderStepper\b/g) ?? [],
-      'the three light rows + the three sampler rows + the Render Replace row',
-    ).toHaveLength(7);
+      'the three light rows + the three sampler rows + the Render Replace row + the Edge thickness row',
+    ).toHaveLength(8);
     expect(body.match(/physics-paint-option-group/g) ?? [], 'one light option group').toHaveLength(1);
     // 2026-12-07 (UAT): the tip rows sit in their own Brush & tip section —
     // the Brush tab's RuleSectionHeader idiom — before Sampling (261209-ndg:
@@ -360,6 +360,35 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(body.indexOf('label="Replace"')).toBeLessThan(body.indexOf('label="Tip blur"'));
   });
 
+  // quick 261222-vo7: the Medium edge-thickness ridge row sits beside Replace
+  // under the same Medium/acrylic gate, 0..100, writing the canonical
+  // `reliefEdge` key through the one store writer.
+  it('quick 261222-vo7: the Render tab carries the Edge thickness row beside Replace (same gate, 0..100, canonical writer)', () => {
+    const body = stripComments(lightTabSource);
+    expect(body).toContain('label="Edge thickness"');
+    expect(body).toContain('ariaLabel="Edge thickness"');
+    expect(body).toContain('value={aquarelleParams.value.reliefEdge}');
+    expect(body).toContain("onChange={(value) => setAquarelleParam('reliefEdge', value)}");
+    expect(body).toContain("commitAquarelleSelectionParam('reliefEdge', next)");
+    // The shared Medium/acrylic gate: both rows mount under replaceRowVisible.
+    expect(
+      (body.match(/\{replaceRowVisible && \(/g) ?? []).length,
+      'Replace + Edge thickness share the one gate',
+    ).toBe(2);
+    const edgeAt = body.indexOf('label="Edge thickness"');
+    expect(edgeAt, 'the Edge thickness row is beside Replace, inside the Brush & tip section').toBeGreaterThan(
+      body.indexOf('label="Replace"'),
+    );
+    expect(edgeAt).toBeGreaterThan(body.indexOf('data-testid="right-panel-brush-tip-section"'));
+    expect(edgeAt).toBeLessThan(body.indexOf('label="Tip blur"'));
+    const row = body.slice(body.lastIndexOf('<SliderStepper', edgeAt), body.indexOf('/>', edgeAt));
+    expect(row, 'studioBar stepper').toContain('studioBar');
+    expect(row, 'step 1').toContain('step={1}');
+    expect(row, 'bounded 0..100').toContain('min={0}');
+    expect(row).toContain('max={100}');
+    expect(row, 'integer readout').toContain('precision={0}');
+  });
+
   it('reads the document light with the package default — never a retyped triple', () => {
     const body = stripComments(lightTabSource);
     expect(lightTabSource, 'the default comes from the package').toContain(
@@ -423,15 +452,17 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     }
     // quick 261213-tpo (L6): the Brush & tip rows gain their own commit
     // ports too (the tuning gesture's release boundary); quick 261221-fte adds
-    // the Render Replace row; quick 261221-lqu (direct-drag revision) moved the
-    // Pressure size row to the top bar — the three light rows + the three
-    // sampler rows + the Replace row = seven commit handlers.
-    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the three sampler rows + the Render Replace row commit').toHaveLength(7);
+    // the Render Replace row; quick 261222-vo7 adds the Edge thickness row;
+    // quick 261221-lqu (direct-drag revision) moved the Pressure size row to
+    // the top bar — the three light rows + the three sampler rows + the
+    // Replace row + the Edge thickness row = eight commit handlers.
+    expect(body.match(/onCommit=\{/g) ?? [], 'the light rows + the three sampler rows + the Render Replace row + the Edge thickness row commit').toHaveLength(8);
     // 2026-12-07: the tip-sampler rows add per-move change handlers
     // (2026-12-08: Tip blur is back as the tip PRE-FILTER; quick 261221-fte adds
-    // the Render Replace row; the Pressure size row left for the top bar, so
-    // the light rows + the three sampler rows + the Replace row decide).
-    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the three sampler rows + the Render Replace row change').toHaveLength(7);
+    // the Render Replace row; quick 261222-vo7 adds the Edge thickness row;
+    // the Pressure size row left for the top bar, so the light rows + the
+    // three sampler rows + the Replace row + the Edge thickness row decide).
+    expect(body.match(/onChange=\{/g) ?? [], 'the light rows + the three sampler rows + the Render Replace row + the Edge thickness row change').toHaveLength(8);
     // The commit port is the Studio handler; the view still never persists.
     expect(body, 'the tab never calls the store mutation').not.toContain('setDocumentLight');
     // One-field patches only: the commit never rebuilds the triple.

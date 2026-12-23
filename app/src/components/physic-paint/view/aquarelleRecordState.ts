@@ -115,6 +115,14 @@ export interface AquarelleGlobalParams {
    */
   reliefReplace: number;
   /**
+   * Quick 261222-vo7: the Medium edge-thickness ridge, 0..100 (default 0).
+   * 0 = no edge thickness (identity — the neutral deposit, no rim), 100 =
+   * very high. The engine maps it to the shader's uReliefEdge (0..1) and the
+   * edge term is strictly multiplicative in it; the eight Medium surface
+   * preset bags carry 50 and Pen 1B carries 0.
+   */
+  reliefEdge: number;
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. 0 is the §6
    * `paint.softness` band — a pre-milestone bag replays unchanged.
    */
@@ -198,6 +206,7 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'body',
   'emboss',
   'reliefReplace',
+  'reliefEdge',
   'feather',
   'pickup',
   'refill',
@@ -228,6 +237,7 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   body: 0,
   emboss: 0,
   reliefReplace: 0,
+  reliefEdge: 0,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -510,6 +520,7 @@ export function applyAquarelleBrushDefaults(presetId: string | null): void {
   if (bag.fiberValue !== undefined) partial.fiberValue = bag.fiberValue;
   if (bag.emboss !== undefined) partial.emboss = bag.emboss;
   if (bag.reliefReplace !== undefined) partial.reliefReplace = bag.reliefReplace;
+  if (bag.reliefEdge !== undefined) partial.reliefEdge = bag.reliefEdge;
   const current = aquarelleParams.value;
   const keys = Object.keys(partial) as (keyof AquarelleGlobalParams)[];
   if (keys.some((key) => current[key] !== partial[key])) {
@@ -1196,6 +1207,7 @@ export function resetAquarellePaintSettings(
   if (bag.edgeBlurFalloff !== undefined) params.edgeBlurFalloff = bag.edgeBlurFalloff;
   if (bag.emboss !== undefined) params.emboss = bag.emboss;
   if (bag.reliefReplace !== undefined) params.reliefReplace = bag.reliefReplace;
+  if (bag.reliefEdge !== undefined) params.reliefEdge = bag.reliefEdge;
   return {
     params,
     ...(bag.textureId !== undefined ? { textureId: bag.textureId } : {}),

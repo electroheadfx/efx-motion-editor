@@ -855,6 +855,8 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     expect(body).toContain("setAquarelleParam('featherNoise'");
     expect(body).toContain("setAquarelleParam('emboss'");
     expect(body).not.toContain("setAquarelleParam('reliefReplace'");
+    // quick 261222-vo7: the Edge thickness row lives in the Render tab too.
+    expect(body).not.toContain("setAquarelleParam('reliefEdge'");
     // Opacity writes the stored transparency key inverted (100 = opaque).
     expect(body).toContain("setAquarelleParam('edgeFade', 100 - value)");
     // Grain has no top-bar control.

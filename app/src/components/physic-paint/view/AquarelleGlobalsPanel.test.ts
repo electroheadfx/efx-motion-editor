@@ -273,6 +273,7 @@ const RESET_EXPECTED = {
   body: 0,
   emboss: 0,
   reliefReplace: 0,
+  reliefEdge: 0,
   feather: 0,
 
   // 261119-pod (D-A): the record opens Pickup at 100.
@@ -317,6 +318,7 @@ const ACRYLIC_RESET_EXPECTED = {
   // 2026-11-27 (artist's live ruling): the Medium record defaults Emboss to 0.
   emboss: 0,
   reliefReplace: 0,
+  reliefEdge: 0,
   feather: 85,
   pickup: 100,
   refill: 0,
@@ -502,6 +504,7 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     setAquarelleParam('refill', 55);
     setAquarelleParam('emboss', 55);
     setAquarelleParam('reliefReplace', 55);
+    setAquarelleParam('reliefEdge', 55);
     setAquarelleParam('wetSeconds', 21);
     setAquarelleParam('edgeFade', 55);
     setAquarelleParam('edgeFalloff', 5);
@@ -537,6 +540,7 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     expect(params.refill, 'refill → 60 (the record, hidden row)').toBe(RESET_EXPECTED.refill);
     expect(params.emboss, 'emboss → the record').toBe(RESET_EXPECTED.emboss);
     expect(params.reliefReplace, 'reliefReplace → the record').toBe(RESET_EXPECTED.reliefReplace);
+    expect(params.reliefEdge, 'reliefEdge → the record').toBe(RESET_EXPECTED.reliefEdge);
     // T-261017-WMW-01: Reset must never write size (top-bar Brush size owns it)
     // and never touches the eraser strength. quick 261122-gys: `wetSeconds`
     // has no row but IS part of the record — Reset restores it (7 here; the

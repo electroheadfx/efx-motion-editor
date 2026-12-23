@@ -122,10 +122,46 @@
   `docTargets()`, `uCoverTarget`, `uStrokeFilmRead`, `uReliefStart`, `dBase`
   never reads `tCur`), `uReliefRead` unit 13 binds. Probe gate: `node
   packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
-  --scenario tooth-burial` (v3 rows 1-9: row 8 `corrScreenPaperLuma`
-  diagnostics on TONED paper, row 9 pressure taper sweep on COLD paper) +
+  --scenario tooth-burial` (v3 rows 1-11: row 8 `corrScreenPaperLuma`
+  diagnostics on TONED paper, row 9 pressure taper sweep on COLD paper, row 10
+  `emboss-paper-invariance`, row 11 `edge-ridge`) +
   `node packages/efx-watercolor/probe/medium-engine/compare.mjs
   neutral-identity` PASS.
+- Medium edge-thickness ridge (quick 261222-vo7, live UAT rows PENDING):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/edgeRidge.test.ts src/playground/toothGate.test.ts` —
+  `RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8,
+  `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, the `RIDGE_GLSL`
+  `ridgeEdge` literals, `uReliefEdge` / `uTiltAcross` / `edgeTerm` in the
+  direct unified path (`bristleReliefUnifiedFS`), the historical relief
+  (`bristleReliefFS`) + four surface permutations, the layer path
+  (`bristleReliefPass` + `strokeLayerReliefFS` + `liveReliefEq`),
+  `bristleReliefErode` binds `uReliefEdge` 0, the Engine tilt plumbing
+  (`s.tiltX` / `s.tiltY`, `HeldDab.tiltX` / `.tiltY`, `dabTiltX` / `dabTiltY`,
+  `bindGather` `uTiltAcross`), `Params.reliefEdge` default 0, params
+  `clamp01(/ 100)` canonical mapping, `MediumParamKey` + record defaults,
+  8 Medium surface presets `reliefEdge: 50` vs Pen 1B 0; app pins:
+  `pnpm --dir app exec vitest run
+  src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
+  src/components/physic-paint/view/mediumSelection.test.ts
+  src/components/physic-paint/view/aquarelleBrushDefaults.test.ts
+  src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts
+  src/components/physic-paint/view/aquarelleRecordState.sessionMemory.test.ts
+  src/components/physic-paint/view/brushGroupMedium.test.ts
+  src/components/physic-paint/view/aquarelleToolFamily.test.ts` — the
+  Render-tab `Edge thickness` SliderStepper row beside Replace under the same
+  `replaceRowVisible` gate (0..100 step 1 precision 0, canonical writer), the
+  `reliefEdge` record + bags + preset defaults; probe gate row 11 `edge-ridge`
+  inside `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  tooth-burial --scenario tooth-burial` (ladder 0 / 50 / 100, pressure 0 vs 1,
+  study tip masked-zero + positive-mask ridge rise, tilt symmetry / favored >
+  opposite / monotone 20-40-60 / flip / linear arithmetic, replay digest,
+  live = committed layer parity) + `compare.mjs neutral-identity` PASS. Live
+  UAT rows PENDING: Edge thickness 0 = no rim; 50 = visible lip along the
+  contour; 100 = very high; light vs hard pressure; pen tilted left vs right ->
+  the leaning side's lip is higher and flips with the tilt direction; vertical
+  pen/mouse -> symmetric; knife/imported tip -> the lip follows the jagged
+  contour; undo; opacity / edge blur layer live = committed.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live
