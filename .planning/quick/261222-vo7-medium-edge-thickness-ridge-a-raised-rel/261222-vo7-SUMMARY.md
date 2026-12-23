@@ -272,3 +272,76 @@ None — no new network endpoints, auth paths, file access patterns or schema ch
 - Commit `449f66ba0` (Task 2) is an ancestor of HEAD — FOUND
 - Commit `0b0340dbf` (Task 3) is an ancestor of HEAD — FOUND
 - HEAD = `0b0340dbf7d5d28373d15e4d5710266863841cf0`; working tree clean except the untracked `.planning/quick/261222-vo7-.../` (owned by the orchestrator)
+
+---
+
+## Revision — artist UAT feedback 2026-12-23
+
+Two artist-requested changes on top of the plan as shipped:
+
+- **A — Pressure split (package).** Artist: « La pression gère l'épaisseur générale mais aussi l'épaisseur du bord … Il faudrait gérer la sensibilité à la pression de l'épaisseur global moins forte que celle des bords. » The ridge now gets its own pressure curve and the base relief is softened at high pressure when the ridge is armed, so the edge-vs-interior contrast grows with pressure instead of collapsing.
+- **B — UI move (app).** The `Edge thickness` row moved OFF the Render tab (`RightPanelLightTab.tsx`) into the Paint tab's Relief group beside `Emboss` (`AQUARELLE_PARAM_ROWS` entry `{ key: 'reliefEdge', label: 'Edge thickness', group: 'relief', paint: BRISTLE_MEDIA }` — acrylic paint context only, 0..100 step 1 GlobalSlider defaults). The Render tab carries `Replace` alone; the top bar still has no `reliefEdge` slider.
+
+### Change A — pressure split law
+
+| Constant | Value | Where |
+| --- | --- | --- |
+| `RIDGE_PRESS_POW` | 2 | `toothGate.ts` → `RIDGE_GLSL` |
+| `RIDGE_BASE_SPLIT` | 0.25 | `toothGate.ts` only (TS base split, not in GLSL) |
+
+- `ridgePress(p) = pow(clamp(p, 0.0, 1.0), RIDGE_PRESS_POW)` — the ridge's own pressure sensitivity. Fed the **authored stroke pressure** via new uniform `uEdgePress` (NOT the gather's `uPressure`, which is `contactPr = bristleContactPressure(...)`: `ACRYLIC_RESPONSE_PHYSICS` sets pressureLink 0 / speedLink 0 on all 8 Medium presets, so `contactPr = 1` in the probe band and `ridgePress(uPressure)` would be inert).
+- `ridgeBasePress(p, reliefEdge)`: returns `reliefTaper(p)` bit-for-bit when `reliefEdge <= 0` or `p <= RELIEF_TAPER_P_HI (0.60)`, else `reliefTaper(p) * (1 − RIDGE_BASE_SPLIT * clamp01(reliefEdge) * smoothstep(RELIEF_TAPER_P_HI, 1, clamp01(p)))` — at `reliefEdge 1`, `p 1`: `ridgeBasePress(1, 1) / reliefTaper(1) = 0.75`.
+- GLSL edgeTerm in both sites (`bristleReliefFS`, `bristleReliefUnifiedFS` + four surface permutations): `edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e`.
+- Engine: `const reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);` (the smoothRelief dig keeps `reliefTaper(pr)`). Binds: direct unified `gl.uniform1f(p.u.uEdgePress!, clamp(pr, 0, 1))`; `bristleReliefPass(x, y, r, angle, amount, pr, alongPx, endCap = false, reliefEdge = 0, edgePress = 0)` binds `uEdgePress = edgePress`, call site passes `clamp(pr, 0, 1)`; `bristleReliefErode` binds `uEdgePress = 0` (erode and the smoothRelief dig never carry the ridge). `reliefTaper` itself is NOT changed globally.
+- Probe row 11 revision: ladder `interiorSplit` now compares against `interiorSplitExpected = ((ridgeBasePress(p, e/100) − reliefTaper(p)) / reliefTaper(p)) * l0.interiorMean` (splitTol 0.02); `pressureSplit` arms assert `nonCollapse: contrastAtOne >= contrastAtHalf && contrastRise > monotoneTol` and `positiveBoth: contrastAtHalf > contrastTol`; `ridgeBaseScale100 = ridgeBasePress(1, 1) / reliefTaper(1)` (0.75) base-corrects studyTip / tilt paired rises; capture `ridge` block `{ gain 2, width 0.18, tiltAsymmetry 0.8, tiltThresholdDeg 12, tiltMagReference 60, pressPow 2, baseSplit 0.25 }`.
+
+**Measured contrast (edge-vs-interior, l100) before vs after:**
+
+| Brush | p | before l50 | before l100 | after l50 | after l100 |
+| --- | --- | --- | --- | --- | --- |
+| `bristle-acrylic` | 0.5 | 0.031509 | 0.063043 | 0.007883 | 0.015744 |
+| `bristle-acrylic` | 1 | — (old l100 0.028246) | 0.028246 | 0.134189 | **0.264517** |
+| `bristle-impasto-hard` | 0.5 | 0.077672 | 0.113089 | 0.026032 | 0.047816 |
+| `bristle-impasto-hard` | 1 | — (old l100 0.008140) | 0.008140 | 0.129678 | **0.255542** |
+
+`pressureSplit` arms: acrylic contrastAtHalf 0.015743631, contrastAtOne 0.264517249, contrastRise 0.248773618; impasto-hard contrastAtHalf 0.047815948, contrastAtOne 0.255542277, contrastRise 0.207726329 — all checks pass (contrast at p=1 > p=0.5, both positive). Arm detail (after): acrylic p=0.5 l0wm 0.0002252 / l100wm 0.0002869 / interior 0.0039194; acrylic p=1 l0wm 0.0009872 / l100wm 0.0013258 / l0im 0.0244374 / l50im 0.0213801 / l100im 0.0183118; impasto p=0.5 l0wm 0.0054510 / l100wm 0.0061925 / interior 0.0155070; impasto p=1 l0wm 0.0091527 / l100wm 0.0093693 / l0im 0.0827278 / l50im 0.0721589 / l100im 0.0618039. The pre-revision `reliefEdge 0` identity is unaffected (rows 1-10 digests and row 11 level-0 / base digests byte-identical to the pre-revision baseline).
+
+### Change B — UI move
+
+- `app/src/components/physic-paint/view/aquarelleParamVisibility.ts` — new `AQUARELLE_PARAM_ROWS` entry `{ key: 'reliefEdge', label: 'Edge thickness', group: 'relief', paint: BRISTLE_MEDIA }` after `emboss` (Relief group = Emboss + Edge thickness; 0..100 step 1 via GlobalSlider defaults; `BRISTLE_MEDIA` = acrylic paint context only; watercolor never renders it; Reset needs no schema change — `reliefEdge` is an `AquarelleGlobalKey`).
+- `app/src/components/physic-paint/view/RightPanelLightTab.tsx` — Edge thickness row + comment removed; `Replace` row and `replaceRowVisible` kept.
+- Tests: `aquarelleParamVisibility.test.ts` (P_A 14 keys incl. `reliefEdge`, Relief rows `emboss|reliefEdge`, new location test), `physicsPaintRightPanelPaperSingleHome.test.ts` (SliderStepper 8 → 7, absence pin + `replaceRowVisible` count 1 + Replace present), `physicsPaintRightPanelModuleGate.test.ts` (8 → 7), `AquarelleGlobalsPanel.test.ts` (Edge thickness in acrylic label list + Relief group order after Emboss + watercolor never renders it), `aquarelleBrushResponses.test.ts` (ACRYLIC_SAVE_KEYS adds `reliefEdge`), comment-only touches in `brushGroupMedium.test.ts`, `PhysicsPaintTopBar.test.ts` (no-reliefEdge top-bar pin retained).
+
+### Commits
+
+- `1a1ba66a6` — `feat(261222-vo7r-01): ridge pressure split — ridgePress(uEdgePress) + ridgeBasePress base split, probe row 11 pressureSplit/interiorSplit arms, skill docs` (16 files: 8 package + 8 skill docs)
+- `26a5379f1` — `feat(261222-vo7r-02): Edge thickness row moved to the Paint tab Relief group beside Emboss — Render tab carries Replace alone, test pins` (9 app files)
+
+### Gates (re-run after the revision)
+
+- `pnpm --dir packages/efx-watercolor run build` — PASS
+- `pnpm --dir packages/efx-watercolor run check` — PASS (tsc --noEmit)
+- `pnpm --dir packages/efx-watercolor exec vitest run` — PASS: 69 files, 1746 passed | 8 skipped (1754); `harness.test.ts` 242 passed
+- `pnpm --dir app run typecheck` — PASS
+- `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial --scenario tooth-burial` — PASS: row 11 `pass=true` (ladder, pressureSplit, interiorSplit, studyTip, tilt, replay, layerParity); rows 1-10 + digests byte-identical to `/tmp/medium-engine/tooth-burial-vo7r-baseline.json` (digests `c9084134` / `215d0eb4` / `8ad7deed` / `0dbdefdf` / `4c8e3431`, byteLength 4194304); pressureRamp zero 0 / one 0.264517 pass
+- `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate neutral-identity` + `compare.mjs neutral-identity` — PASS: "all 12 fields equal (neutral-identity vs baseline)", exit 0 (digests `d2bd637a` / `291d4a11` / `6ba88334` / `13b8af1d`)
+- `pnpm --dir app exec vitest run` — 2 failed files | 9 failed tests (the 9 known pre-existing unrelated failures: 8 in `PhysicsPaintReferenceGhost.test.ts` `scratchCtx.getImageData` + 1 in `projectIoFailureDialog.test.ts`), 11287 passed | 1 skipped | 96 todo
+
+### Skill docs updated (in `1a1ba66a6`)
+
+`efx-paint-decal-relief/SKILL.md` + `references/decal-relief.md`, `efx-paint-emboss-light/SKILL.md`, `efx-paint-solid-bristle/SKILL.md` + `references/{surface-law,seams-and-files,verification-gates}.md`, `efx-studio-paint/SKILL.md` — pressure-split law, new constants, `uEdgePress`, `ridgeBasePress`, probe row 11 pressureSplit/interiorSplit, Paint tab Relief group row (Render tab carries Replace alone).
+
+### UAT rows — ALL PENDING (updated for the revision)
+
+| # | Row | Status |
+| --- | --- | --- |
+| 1 | Edge thickness 0 = no rim | PENDING |
+| 2 | Edge thickness 50 = visible lip along the contour | PENDING |
+| 3 | Edge thickness 100 = very high | PENDING |
+| 4 | Light vs hard pressure — the ridge is MORE pressure-sensitive than the base: edge contrast at p = 1 >= p = 0.5 | PENDING |
+| 5 | Pen tilted left vs right -> the leaning side's lip is higher and flips with the tilt direction; vertical pen/mouse -> symmetric | PENDING |
+| 6 | With the knife/imported tip the lip follows the jagged contour | PENDING |
+| 7 | Undo | PENDING |
+| 8 | Opacity / Edge blur layer live = committed | PENDING |
+| 9 | Pressure split visible at high pressure — pressing harder raises the lip relative to the interior (contrast grows with pressure) | PENDING |
+| 10 | Edge thickness row in the Paint tab Relief group beside Emboss (acrylic paint context; Render tab carries Replace alone) | PENDING |
