@@ -267,6 +267,145 @@ describe('makeBristles — the run structure (§4.2)', () => {
   })
 })
 
+// ============================================================
+//  Quick 261223-pep — the narrowed §4.2 run value-jitter bands.
+//
+//  makeBristles narrows ONLY the two coloured run-reflectance bands:
+//  dark 18 % of runs m = 0.94 + rng() * 0.05 (0.94–0.99, was 0.80–0.92),
+//  light 12 % m = 1.02 + rng() * 0.04 (1.02–1.06, was 1.04–1.12). The
+//  neutral else band 0.96–1.04, the value-pick thresholds 0.18 / 0.3,
+//  the ±4 % per-fibre jitter and the exact 6 + 8 draw order are unchanged
+//  — same draws, same geometry, only the paint multiplier moves.
+// ============================================================
+
+describe('makeBristles — the narrowed §4.2 run value-jitter bands (quick 261223-pep)', () => {
+  /** A scripted six-draw run header `[run, d, f, p, valuePick, mDraw]` followed by `tail`, counting every draw. */
+  function scriptedHeader(
+    valuePick: number,
+    mDraw: number,
+    tail: () => number,
+  ): { rng: () => number; draws: () => number } {
+    const header = [0.5, 0.5, 0.5, 0.5, valuePick, mDraw]
+    let i = 0
+    let n = 0
+    return {
+      rng: () => {
+        n += 1
+        return i < header.length ? header[i++]! : tail()
+      },
+      draws: () => n,
+    }
+  }
+
+  /** valueJitter of the ten bristles of the scripted first run (run length 10, jitter factor 1.0). */
+  function firstRunValues(set: { data: Float32Array }): number[] {
+    const out: number[] = []
+    for (let k = 0; k < 10; k += 1) out.push(set.data[k * 8 + 5]!)
+    return out
+  }
+
+  it('narrows the dark band to 18 % of runs — m = 0.94 + rng() * 0.05 (0.94–0.99)', () => {
+    // Float32 storage rounds 0.94 down by ~2.4e-9; the range bound allows that.
+    for (const mDraw of [0, 0.5, 0.999]) {
+      const set = makeBristles(40, scriptedHeader(0.05, mDraw, constant(0.5).rng).rng)
+      const expected = 0.94 + mDraw * 0.05
+      for (const value of firstRunValues(set)) {
+        expect(value).toBeCloseTo(expected, 6)
+        expect(value).toBeGreaterThanOrEqual(0.94 - 1e-6)
+        expect(value).toBeLessThan(0.99)
+      }
+    }
+    expectNotContains(SOURCE, '0.8 + rng() * 0.12')
+  })
+
+  it('narrows the light band to 12 % of runs — m = 1.02 + rng() * 0.04 (1.02–1.06)', () => {
+    for (const mDraw of [0, 0.5, 0.999]) {
+      const set = makeBristles(40, scriptedHeader(0.2, mDraw, constant(0.5).rng).rng)
+      const expected = 1.02 + mDraw * 0.04
+      for (const value of firstRunValues(set)) {
+        expect(value).toBeCloseTo(expected, 6)
+        expect(value).toBeGreaterThanOrEqual(1.02 - 1e-6)
+        expect(value).toBeLessThan(1.06)
+      }
+    }
+    expectNotContains(SOURCE, '1.04 + rng() * 0.08')
+  })
+
+  it('keeps the value-pick thresholds 0.18 / 0.3 and the neutral band 0.96–1.04', () => {
+    const first = (valuePick: number, mDraw: number): number =>
+      makeBristles(40, scriptedHeader(valuePick, mDraw, constant(0.5).rng).rng).data[5]!
+    expect(first(0.1799, 0.5)).toBeCloseTo(0.965, 6) // dark: 0.94 + 0.5·0.05
+    expect(first(0.18, 0.5)).toBeCloseTo(1.04, 6) // light: 1.02 + 0.5·0.04
+    expect(first(0.2999, 0.5)).toBeCloseTo(1.04, 6) // light
+    expect(first(0.3, 0.5)).toBeCloseTo(1.0, 6) // neutral: 0.96 + 0.5·0.08
+    expect(first(0.5, 0)).toBeCloseTo(0.96, 6)
+    const top = first(0.5, 0.999)
+    expect(top).toBeCloseTo(0.96 + 0.999 * 0.08, 6)
+    expect(top).toBeLessThan(1.04)
+  })
+
+  it('keeps the per-fibre ±4 % jitter on top of the narrowed multiplier', () => {
+    const low = makeBristles(40, scriptedHeader(0.05, 0.5, constant(0).rng).rng)
+    expect(low.data[5]!).toBeCloseTo(0.965 * 0.96, 6)
+    const high = makeBristles(40, scriptedHeader(0.05, 0.5, constant(0.999).rng).rng)
+    expect(high.data[5]!).toBeCloseTo(0.965 * (1 + (0.999 * 2 - 1) * 0.04), 6)
+  })
+
+  it('consumes the same draw count in all three bands — one multiplier draw per header', () => {
+    for (const valuePick of [0.05, 0.2, 0.5]) {
+      const stream = scriptedHeader(valuePick, 0.5, constant(0.5).rng)
+      makeBristles(40, stream.rng)
+      expect(stream.draws(), `valuePick ${valuePick}`).toBe(4 * 6 + 40 * 8)
+    }
+  })
+
+  it('is geometry-neutral across the three bands — same draws, same slots, only slot 5 moves', () => {
+    const stream = (valuePick: number) => {
+      const rng = scriptedHeader(valuePick, 0.5, mulberry32(21))
+      const set = makeBristles(40, rng.rng)
+      return { set, draws: rng.draws() }
+    }
+    const dark = stream(0.05)
+    const light = stream(0.2)
+    const neutral = stream(0.5)
+    expect(dark.draws).toBe(neutral.draws)
+    expect(light.draws).toBe(neutral.draws)
+    const geometry = [0, 1, 2, 3, 4, 6, 7]
+    for (let i = 0; i < 40; i += 1) {
+      for (const slot of geometry) {
+        expect(dark.set.data[i * 8 + slot], `dark slot ${slot} bristle ${i}`).toBe(
+          neutral.set.data[i * 8 + slot],
+        )
+        expect(light.set.data[i * 8 + slot], `light slot ${slot} bristle ${i}`).toBe(
+          neutral.set.data[i * 8 + slot],
+        )
+      }
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const d = dark.set.data[i * 8 + 5]!
+      const n = neutral.set.data[i * 8 + 5]!
+      const l = light.set.data[i * 8 + 5]!
+      expect(d).toBeLessThan(n)
+      expect(n).toBeLessThan(l)
+      expect(d).toBeCloseTo(n * 0.965, 5)
+      expect(l).toBeCloseTo(n * 1.04, 5)
+    }
+    for (let i = 10; i < 40; i += 1) {
+      expect(dark.set.data[i * 8 + 5]).toBe(neutral.set.data[i * 8 + 5])
+      expect(light.set.data[i * 8 + 5]).toBe(neutral.set.data[i * 8 + 5])
+    }
+  })
+
+  it('pins the narrowed literals in source — the old dark and light literals are gone', () => {
+    expectContains(SOURCE, 'if (valuePick < 0.18) m = 0.94 + rng() * 0.05;')
+    expectContains(SOURCE, 'else if (valuePick < 0.3) m = 1.02 + rng() * 0.04;')
+    expectContains(SOURCE, 'else m = 0.96 + rng() * 0.08;')
+    expectContains(SOURCE, '18 % of runs are 0.94–0.99 (dark fibres), 12 % 1.02–1.06 (light),')
+    expectNotContains(SOURCE, '0.8 + rng() * 0.12')
+    expectNotContains(SOURCE, '1.04 + rng() * 0.08')
+  })
+})
+
 describe('makeBristles — the 8-float stride and the field order', () => {
   it('writes exactly 8 floats per bristle with the spare slot zero', () => {
     const set = makeBristles(41, mulberry32(5))
