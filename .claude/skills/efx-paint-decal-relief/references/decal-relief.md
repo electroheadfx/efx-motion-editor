@@ -291,7 +291,8 @@ calibration, COLD paper between row 9 and row 8; row 11 — `edge-ridge`,
 COLD paper between row 10 and row 8; row 12 — `water-dilute`, COLD paper
 between row 11 and row 8) + `node
 packages/efx-watercolor/probe/medium-engine/compare.mjs
-neutral-identity` PASS. Live UAT rows 1-13 (spec section 9) PENDING.
+neutral-identity` PASS. Live UAT rows 1-13 (spec section 9) approved
+2026-12-22 (round 1 same day).
 
 **The Medium edge-thickness ridge (quick 261222-vo7).** A raised relief lip at
 the stroke border, asymmetric with pen tilt — surface responses only. The law

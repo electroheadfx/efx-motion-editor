@@ -98,8 +98,9 @@
   stroke / undo-redo / re-render → re-render; UI (no top-bar Replace row,
   Render tab Replace 0..100 default 100 Medium only, Watercolor unchanged) →
   live; Emboss 0 Replace inert → live.
-- Relief grain leveling (quick 261222-fhh, live UAT rows 1-13 PENDING) +
-  thickness pressure taper (quick 261222-sdc, 4 live UAT rows PENDING):
+- Relief grain leveling (quick 261222-fhh, live UAT rows 1-13 approved
+  2026-12-22) + thickness pressure taper (quick 261222-sdc, 4 live UAT rows
+  approved 2026-12-22):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/toothGate.test.ts src/playground/relief.test.ts
   src/playground/solidMarker.test.ts src/playground/solidMotif.test.ts
@@ -129,7 +130,7 @@
   neutral-identity` PASS.
 - Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
   Relief row artist UAT revision 2026-12-23; ridge height revision 2
-  2026-12-23 `RIDGE_GAIN` 128.0, live UAT rows PENDING):
+  2026-12-23 `RIDGE_GAIN` 128.0, live UAT rows approved 2026-12-23):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/edgeRidge.test.ts src/playground/toothGate.test.ts` —
   `RIDGE_GAIN` 128.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8,
@@ -168,15 +169,15 @@
   p = 1 non-collapse, study tip masked-zero + positive-mask ridge rise, tilt
   symmetry / favored > opposite / monotone 20-40-60 / flip / linear
   arithmetic, replay digest, live = committed layer parity) +
-  `compare.mjs neutral-identity` PASS. Live UAT rows PENDING: Edge thickness
-  0 = no rim; 50 = visible lip along the contour; 100 = very high; light vs
+  `compare.mjs neutral-identity` PASS. Live UAT rows approved 2026-12-23:
+  Edge thickness 0 = no rim; 50 = visible lip along the contour; 100 = very high; light vs
   hard pressure with the ridge MORE pressure-sensitive than the base (edge
   contrast at p = 1 >= p = 0.5); pen tilted left vs right -> the leaning
   side's lip is higher and flips with the tilt direction; vertical pen/mouse
   -> symmetric; knife/imported tip -> the lip follows the jagged contour;
   undo; opacity / edge blur layer live = committed; Edge thickness row visible
   in the Paint tab Relief group beside Emboss for acrylic.
-- Water dilution law (quick 261223-nih; live UAT rows 1-8 PENDING):
+- Water dilution law (quick 261223-nih; live UAT rows 1-8 approved 2026-12-23):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/toothGate.test.ts src/playground/relief.test.ts
   src/playground/edgeRidge.test.ts` — `RELIEF_DILUTE_GAIN` 0.25,
@@ -195,14 +196,14 @@
   watercolor-brush / Water-tool overlap drop + outside identity, water-amount
   monotone 20 -> 80, Water tool pressure monotone 0.4 -> 1.0, Pen 1B identity,
   replay, capture `dilute` `gain` / `max`) + `compare.mjs neutral-identity`
-  PASS. Live UAT rows PENDING: Edge thickness 20 (Pen 1B 0) -> ridge present,
+  PASS. Live UAT rows approved 2026-12-23: Edge thickness 20 (Pen 1B 0) -> ridge present,
   thinner than at 50; watercolor tool across a thick Medium stroke -> emboss
   fades where the watercolor passed while paint dilutes as before; the same with
   the Water tool; a higher Water row -> stronger dilution, lower -> weaker, a
   light pass leaves a visible remnant; Medium stroke alone unchanged (no
   self-dilution); Cmd+Z restores relief and paint together; re-render / replay
   identical; Eraser (Lift) unchanged.
-- §4.2 run value-jitter bands (quick 261223-pep; live UAT rows PENDING):
+- §4.2 run value-jitter bands (quick 261223-pep; live UAT rows 4/4 approved 2026-12-23):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/bristles.test.ts src/playground/scattering.test.ts` — dark
   18 % of runs `m = 0.94 + rng() * 0.05` (0.94–0.99), light 12 %
@@ -222,7 +223,7 @@
   renders the paint) and `digestRelief` (a tiny colour-gated pickup drift
   through the carrier's `samePaint` liftGate — `pickup → load →` gather
   coverage) re-baselined, row 8 screen / T diagnostics recorded not failed.
-  Live UAT rows PENDING: single Medium strokes on white paper (Gouache,
+  Live UAT rows approved 2026-12-23: single Medium strokes on white paper (Gouache,
   Acrylic, Impasto hard) → no dark ribbon inside the stroke, only subtle ±4 %
   fibre texture; repaint over a stroke that showed bands → no band appears;
   bristle-streak look unchanged (no flat plastic stroke); replay / re-render
