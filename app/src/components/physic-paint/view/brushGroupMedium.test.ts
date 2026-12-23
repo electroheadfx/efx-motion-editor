@@ -111,7 +111,7 @@ const MEDIUM_KEYS: readonly MediumParamKey[] = [
 /** quick 261124-tje / quick 261202-m70: the Gouache (acrylic) landing bag —
  *  the ten medium keys the bag overwrites last, on the record's own 0..100
  *  scale. The bag lands `grain` on `granulation` and `opacity` 98 inverted on
- *  `edgeFade` 2; quick 261222-vo7 adds `reliefEdge` at 50. */
+ *  `edgeFade` 2; quick 261222-vo7 adds `reliefEdge` at 20. */
 const ACRYLIC_BAG_KEYS: readonly MediumParamKey[] = [
   'granulation',
   'load',
@@ -134,7 +134,7 @@ const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   featherFalloff: 50,
   emboss: 1,
   reliefReplace: 100,
-  reliefEdge: 50,
+  reliefEdge: 20,
 };
 /** The record keys the bag never touches (twelve of the twenty-two). */
 const RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !ACRYLIC_BAG_KEYS.includes(key));

@@ -404,16 +404,16 @@ describe('reliefEdge canonical key plumbing (261222-vo7)', () => {
     expect(acrylic?.params.reliefEdge).toBe(0)
   })
 
-  it('brushes: the eight Medium surface presets default reliefEdge 50, Pen 1B 0', () => {
+  it('brushes: the eight Medium surface presets default reliefEdge 20, Pen 1B 0', () => {
     for (const id of SURFACE_BRISTLE_RESPONSE_IDS) {
       const preset = BRUSH_PRESETS.find((candidate) => candidate.id === id)
       expect(preset, `preset ${id} missing`).toBeDefined()
-      expect(preset?.defaults?.reliefEdge, `${id} reliefEdge`).toBe(50)
+      expect(preset?.defaults?.reliefEdge, `${id} reliefEdge`).toBe(20)
     }
     const pen = BRUSH_PRESETS.find((candidate) => candidate.id === 'pen')
     expect(pen?.defaults?.reliefEdge).toBe(0)
     expect(BRUSHES_SOURCE).toContain('reliefEdge?: number;')
-    expect(BRUSHES_SOURCE.match(/reliefEdge: 50/g) ?? []).toHaveLength(8)
+    expect(BRUSHES_SOURCE.match(/reliefEdge: 20/g) ?? []).toHaveLength(8)
     expect(BRUSHES_SOURCE.match(/reliefEdge: 0/g) ?? []).toHaveLength(1)
   })
 })

@@ -145,7 +145,7 @@
   forwarding) and tilt plumbing (`s.tiltX` / `s.tiltY`, `HeldDab.tiltX` /
   `.tiltY`, `dabTiltX` / `dabTiltY`, `bindGather` `uTiltAcross`),
   `Params.reliefEdge` default 0, params `clamp01(/ 100)` canonical mapping,
-  `MediumParamKey` + record defaults, 8 Medium surface presets `reliefEdge: 50`
+  `MediumParamKey` + record defaults, 8 Medium surface presets `reliefEdge: 20`
   vs Pen 1B 0; app pins:
   `pnpm --dir app exec vitest run
   src/components/physic-paint/view/aquarelleParamVisibility.test.ts

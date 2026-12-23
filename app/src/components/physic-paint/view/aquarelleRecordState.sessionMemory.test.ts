@@ -433,7 +433,7 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     expect(result.params.featherFalloff).toBe(50);
     expect(result.params.emboss).toBe(1);
     expect(result.params.reliefReplace).toBe(100);
-    expect(result.params.reliefEdge).toBe(50);
+    expect(result.params.reliefEdge).toBe(20);
     expect(result.params.size).toBeCloseTo(bagSizeCanonical, 10);
     // Reset never writes the eraser strength.
     expect(result.params.lift).toBeUndefined();

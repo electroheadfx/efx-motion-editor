@@ -166,7 +166,7 @@ acrylic paint context only, 0..100 step 1 via the GlobalSlider defaults,
 canonical writer `setAquarelleParam('reliefEdge', ...)` /
 `commitAquarelleSelectionParam`; the Render tab's Brush & tip section now
 carries Replace alone — `RightPanelLightTab.tsx` — and the top bar carries no
-`reliefEdge` slider): defaults 50 on the eight Medium surface brush presets
+`reliefEdge` slider): defaults 20 on the eight Medium surface brush presets
 (`brushes.ts`), 0 on Pen 1B (not a surface response) and the legacy records
 (`mediums.ts`); `params.ts` maps it to `Params.reliefEdge` 0..1
 (`clamp01(canonical / 100)`). The law (`RIDGE_GLSL`, constants + TS twins in

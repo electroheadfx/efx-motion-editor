@@ -64,7 +64,7 @@ function expectRecordApplied(group: MediumId): void {
 // pick is pinned as record-minus-bag PLUS the bag — the record's other twelve
 // keys survive, proving the medium landed first and the bag last. The bag
 // lands `grain` on `granulation` and `opacity` 98 inverted on `edgeFade` 2;
-// quick 261222-vo7 adds `reliefEdge` at 50.
+// quick 261222-vo7 adds `reliefEdge` at 20.
 const ACRYLIC_BAG_KEYS: readonly string[] = [
   'granulation',
   'load',
@@ -103,7 +103,7 @@ function expectBrushBagApplied(): void {
   expect(aquarelleParams.value.featherFalloff, 'Gouache bag featherFalloff').toBe(50);
   expect(aquarelleParams.value.emboss, 'Gouache bag emboss').toBe(1);
   expect(aquarelleParams.value.reliefReplace, 'Gouache bag reliefReplace').toBe(100);
-  expect(aquarelleParams.value.reliefEdge, 'Gouache bag reliefEdge').toBe(50);
+  expect(aquarelleParams.value.reliefEdge, 'Gouache bag reliefEdge').toBe(20);
 }
 
 describe('the opening tool follows the default brush (2026-11-22)', () => {
