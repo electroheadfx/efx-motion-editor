@@ -56,7 +56,9 @@ const MEDIA = ['watercolor', 'acrylic'] as const;
 // after Noise; `visibleAquarelleParamRows` keeps them in table order.
 // quick 261128-r9p: the Edge blur pair sits directly under Opacity.
 // quick 261221-fte: the Replace strength row left this table for the Render tab.
-const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss';
+// quick 261222-vo7 revision (artist UAT 2026-12-23): the Edge thickness row
+// (reliefEdge) joins the Medium (acrylic) context's Relief group beside Emboss.
+const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss|reliefEdge';
 // rev 3: Pickup joins Refill as bristle-only — `uPickupRate` (carrier) and
 // `uSmear` (gather) are the only bindings, so the fluid row is dead and the
 // watercolor context hides it. 2026-11-27: Grain is a fixed Paint-tab row.
@@ -121,8 +123,8 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 13, P-W 7, W 6, L 1', () => {
-    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(13);
+  it('reproduces the gated row counts: P-A 14, P-W 7, W 6, L 1', () => {
+    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(14);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
@@ -199,7 +201,9 @@ describe('groups — fixed order, empty groups dropped', () => {
     expect(ids.join('|'), 'brush + acrylic').toBe('paint|drying|noise|fibers|relief');
     const reliefRows = visibleAquarelleParamGroups('brush', 'acrylic')
       .find((group) => group.id === 'relief')!.rows;
-    expect(keys(reliefRows), 'Emboss is the Relief section').toBe('emboss');
+    expect(keys(reliefRows), 'Emboss + Edge thickness are the Relief section').toBe(
+      'emboss|reliefEdge',
+    );
   });
 
   it('renders Medium · Drying · Watercolor only for the Water tool', () => {
@@ -225,7 +229,7 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the twenty-two Matrix 2 rows in order', () => {
+  it('holds exactly the twenty-three Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
@@ -249,9 +253,38 @@ describe('the row table itself', () => {
         'edge',
         'granulation',
         'emboss',
+        'reliefEdge',
         'lift',
       ].join('|'),
     );
+  });
+
+  // quick 261222-vo7 revision (artist UAT 2026-12-23): the Edge thickness row
+  // moved out of the Render tab into the Relief group beside Emboss —
+  // Medium (acrylic) paint context only, default 0..100 band, no schema change.
+  it('puts Edge thickness in the Relief group beside Emboss (acrylic paint only)', () => {
+    const row = AQUARELLE_PARAM_ROWS.find((candidate) => candidate.key === 'reliefEdge')!;
+    expect(row.label, 'mixed-case label').toBe('Edge thickness');
+    expect(row.group, 'joins the Relief section').toBe('relief');
+    expect(row.paint, 'Medium-only row').toEqual(['acrylic']);
+    expect(row.min, 'default floor (0)').toBeUndefined();
+    expect(row.max, 'default ceiling (100)').toBeUndefined();
+    expect(row.hidden, 'not hidden').toBeUndefined();
+    expect(row.invert, 'never inverted').toBeUndefined();
+    for (const tool of PAINT_TOOLS) {
+      const grouped = visibleAquarelleParamGroups(tool, 'acrylic');
+      const relief = grouped.find((group) => group.id === 'relief')!;
+      expect(
+        relief.rows.map((r) => r.key).join('|'),
+        `${tool}/acrylic Relief group`,
+      ).toBe('emboss|reliefEdge');
+      expect(
+        visibleAquarelleParamRows(tool, 'watercolor').some((r) => r.key === 'reliefEdge'),
+        `${tool}/watercolor hides Edge thickness`,
+      ).toBe(false);
+    }
+    expect(isAquarelleParamRowVisible('water', 'acrylic', 'reliefEdge')).toBe(false);
+    expect(isAquarelleParamRowVisible('lift', 'acrylic', 'reliefEdge')).toBe(false);
   });
 
   it('never gives body, wetSeconds or size a row', () => {

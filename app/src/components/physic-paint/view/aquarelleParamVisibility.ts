@@ -45,6 +45,11 @@
 //
 //  quick 261128-r9p: the Edge-blur pair (Edge blur / Edge blur falloff)
 //  joins the paint context under Opacity — acrylic only, like Opacity.
+//
+//  quick 261222-vo7 (artist UAT revision 2026-12-23): the Medium
+//  edge-thickness ridge's Edge thickness row (reliefEdge) moved out of
+//  the Render tab's Brush & tip section into the Relief group beside
+//  Emboss — acrylic paint context only, 0..100, same key/record.
 // ============================================================
 
 import { DEFAULT_MEDIUM_ID, type MediumId } from '@efxlab/efx-watercolor';
@@ -124,7 +129,8 @@ export interface VisibleAquarelleParamGroup {
  *  Blend (key `pickup`); its falloff row is gone with the lateral law. `noise` keeps the
  *  break-up pair (Feather noise / Feather falloff, Spec 11). `fibers` is the
  *  drawn bristle trellis section (warp + line / cells / value, 2026-11-28).
- *  `relief` is the Medium (acrylic) context's trailing Emboss section. */
+ *  `relief` is the Medium (acrylic) context's trailing Relief section
+ *  (Emboss + Edge thickness). */
 export const AQUARELLE_PARAM_GROUPS: readonly AquarelleParamGroup[] = Object.freeze([
   Object.freeze({ id: 'medium', label: 'Medium' }),
   Object.freeze({ id: 'paint', label: 'Paint & reservoir' }),
@@ -167,11 +173,13 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The twenty-two rows in Matrix 2's order (twenty-one canvas rows — the four
+ * The twenty-three rows in Matrix 2's order (twenty-two canvas rows — the four
  * Fibers rows and the Edge-blur pair among them — plus the Eraser-context Lift
  * row). The Replace strength row left this table for the Render tab (quick
- * 261221-fte). Reset restores the active medium record and then the four
- * Fibers defaults (the fiber keys are NOT medium-record keys), in ONE batch.
+ * 261221-fte); quick 261222-vo7 revision (artist UAT 2026-12-23) brings the
+ * Relief group's Edge thickness row (`reliefEdge`) in beside Emboss. Reset
+ * restores the active medium record and then the four Fibers defaults (the
+ * fiber keys are NOT medium-record keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
   Object.freeze({
@@ -299,6 +307,16 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     group: 'relief',
     min: EMBOSS_MIN,
     max: EMBOSS_MAX,
+    paint: BRISTLE_MEDIA,
+  }),
+  // quick 261222-vo7 revision (artist UAT 2026-12-23): the Medium
+  // edge-thickness ridge row, beside Emboss in the Relief section — the
+  // Medium (acrylic) paint context only, default 0..100 band (50 is the
+  // Medium preset default; 0 = no rim, identity).
+  Object.freeze({
+    key: 'reliefEdge',
+    label: 'Edge thickness',
+    group: 'relief',
     paint: BRISTLE_MEDIA,
   }),
   Object.freeze({ key: 'lift', label: 'Lift', group: 'eraser', lift: true }),

@@ -55,7 +55,9 @@ const WORKING_HEIGHT = 1080;
 /** The non-integer px the default canonical 12 paints at 1080 (65.6498…). */
 const DERIVED_PX = 65.64980324029762;
 
-/** The fixed Grain row plus the acrylic Paint tab's visible rows, sorted. */
+/** The fixed Grain row plus the acrylic Paint tab's visible rows, sorted.
+ *  quick 261222-vo7 revision (artist UAT 2026-12-23): `reliefEdge` (Edge
+ *  thickness) now joins the acrylic Paint tab's Relief group. */
 const ACRYLIC_SAVE_KEYS = [
   'dry',
   'edgeBlur',
@@ -71,6 +73,7 @@ const ACRYLIC_SAVE_KEYS = [
   'granulation',
   'load',
   'pickup',
+  'reliefEdge',
 ];
 
 /** The Water tool's fluid set plus the fixed Grain row, sorted. */

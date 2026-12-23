@@ -644,9 +644,9 @@ describe('the seam audit (64-12 MED-28)', () => {
       'AquarelleGlobalsPanel.tsx',
       'PhysicsPaintTopBar.tsx',
       // quick 261221-fte: the Render tab's Replace row moved out of the top
-      // bar and writes the canonical `reliefReplace` key directly.
-      // quick 261222-vo7: the Render tab's Edge thickness row writes
-      // `reliefEdge` directly beside it.
+      // bar and writes the canonical `reliefReplace` key directly. (quick
+      // 261222-vo7's Edge thickness row now lives in the Paint tab's Relief
+      // group via the shared row law — no direct writer here.)
       'RightPanelLightTab.tsx',
       'aquarelleRecordState.ts',
     ]);

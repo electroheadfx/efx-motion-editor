@@ -141,27 +141,6 @@ export function RightPanelLightTab(props: {
               />
             </div>
           )}
-          {/* quick 261222-vo7: the Medium edge-thickness ridge — the same
-              Medium (acrylic) context gate as Replace. 0 = no rim (identity),
-              50 the Medium preset default, 100 = very high. */}
-          {replaceRowVisible && (
-            <div class="physics-paint-option-row">
-               <SliderStepper studioBar
-                label="Edge thickness"
-                value={aquarelleParams.value.reliefEdge}
-                onChange={(value) => setAquarelleParam('reliefEdge', value)}
-                onCommit={(next) => {
-                  void commitAquarelleSelectionParam('reliefEdge', next);
-                }}
-                step={1}
-                min={0}
-                max={100}
-                precision={0}
-                ariaLabel="Edge thickness"
-                disabled={props.disabled}
-              />
-            </div>
-          )}
           <div class="physics-paint-option-row">
              <SliderStepper studioBar
               label="Tip blur"

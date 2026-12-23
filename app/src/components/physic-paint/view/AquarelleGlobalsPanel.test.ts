@@ -18,7 +18,8 @@
  *   Bleed, Edges — decision B hides Refill for watercolor, Pickup and
  *   Feather are bristle-only, and the Grain control is a fixed Paint-tab row.
  *   2026-11-27: Emboss is the Medium (acrylic) context's trailing Relief row —
- *   the watercolor context never renders it.
+ *   the watercolor context never renders it. quick 261222-vo7 revision (artist
+ *   UAT 2026-12-23) adds Edge thickness beside it in the same Relief group.
  *   The old flat playground order is SUPERSEDED by the group order. Post-UAT
  *   2026-11-22: `body` rides the bag and the Reset law but has NO row — the
  *   compositor's alpha is max(pigment-darkness, cover), so Body only reads on
@@ -1343,6 +1344,49 @@ describe('261127 emboss 0..5 test band', () => {
   });
 });
 
+// quick 261222-vo7 revision (artist UAT 2026-12-23): the Edge thickness row
+// moved out of the Render tab into the Paint tab's Relief group, beside
+// Emboss — Medium (acrylic) paint context only, default 0..100 band.
+describe('261222-vo7 revision — Edge thickness row in the Relief group', () => {
+  function edgeRow(): { value: number; min: number; max: number } {
+    const row = [...walk(AquarelleGlobalsPanel())].find(
+      (node) => node.props?.['label'] === 'Edge thickness' && typeof node.props?.['onChange'] === 'function',
+    );
+    expect(row, 'the Edge thickness row must render').toBeTruthy();
+    const group = (row!.type as (props: Record<string, unknown>) => unknown)(
+      row!.props,
+    ) as TestVNode;
+    const slider = childrenOf(group)[0] as TestVNode;
+    return slider.props as { value: number; min: number; max: number };
+  }
+
+  it('renders Edge thickness in the acrylic Relief group on the 0..100 band', () => {
+    applyAquarelleMedium('acrylic');
+    setAquarelleParam('reliefEdge', 50);
+    const props = edgeRow();
+    expect(props.min, 'default floor').toBe(0);
+    expect(props.max, 'default ceiling').toBe(100);
+    expect(props.value, 'value passes through').toBe(50);
+    // The row sits inside the Relief group, after Emboss.
+    const tree = renderPanel();
+    const relief = [...walk(tree)].find(
+      (node) => node.props?.['data-testid'] === 'aquarelle-param-group-relief',
+    );
+    expect(relief, 'the Relief group renders').toBeTruthy();
+    const text = textContent(relief);
+    expect(text.indexOf('Emboss')).toBeGreaterThan(-1);
+    expect(text.indexOf('Edge thickness')).toBeGreaterThan(text.indexOf('Emboss'));
+  });
+
+  it('never renders Edge thickness in the watercolor context', () => {
+    applyAquarelleMedium('watercolor');
+    const labels = [...walk(AquarelleGlobalsPanel())]
+      .map((node) => node.props?.['label'])
+      .filter((label) => typeof label === 'string');
+    expect(labels).not.toContain('Edge thickness');
+  });
+});
+
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 }
@@ -1375,7 +1419,8 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
     // opaque) sits in Paint & reservoir under Blend, and the Edge falloff row
     // is gone. Noise keeps the break-up pair (Spec 11); the legacy Feather
     // amplitude row is hidden in every context. Emboss closes the tab in its
-    // own trailing Relief section.
+    // own trailing Relief section; quick 261222-vo7 revision (artist UAT
+    // 2026-12-23) adds Edge thickness beside it.
     // 2026-11-28 (Fibers): the four Fiber rows render in their own section
     // after Noise, so the rendered order follows the GROUP order.
     // 2026-11-29 (artist's live ruling): Opacity is the FIXED row directly
@@ -1396,6 +1441,7 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Fiber cells',
       'Fiber value',
       'Emboss',
+      'Edge thickness',
     ]);
     // quick 261124-iq9: Viscosity and Water are hidden for the Gouache paint
     // context; Refill and every fluid-only row stay off the bristle path too.
