@@ -1123,7 +1123,7 @@ export interface BristleSet {
 /**
  * Port of the reference's `C()` (app.js:363), notes §4.2:
  *  - bristles are generated in runs of 3–17 sharing radius/touch/load/value,
- *  - 18 % of runs are 0.80–0.92 (dark fibres), 12 % 1.04–1.12 (light),
+ *  - 18 % of runs are 0.94–0.99 (dark fibres), 12 % 1.02–1.06 (light),
  *  - per bristle: ±30 % of a spacing of positional jitter, edge bristles
  *    thicker and drier, and a fine ±4 % value jitter.
  *
@@ -1143,8 +1143,8 @@ export function makeBristles(count: number, rng: () => number): BristleSet {
     const p = 0.88 + rng() * 0.12;
     const valuePick = rng();
     let m: number;
-    if (valuePick < 0.18) m = 0.8 + rng() * 0.12;
-    else if (valuePick < 0.3) m = 1.04 + rng() * 0.08;
+    if (valuePick < 0.18) m = 0.94 + rng() * 0.05;
+    else if (valuePick < 0.3) m = 1.02 + rng() * 0.04;
     else m = 0.96 + rng() * 0.08;
     for (let k = 0; k < run && i < n; k += 1, i += 1) {
       // §4.1: across-position jitter is ±30 % of one spacing — the difference
