@@ -10571,6 +10571,38 @@ function toothBurialV3RidgeBands(
 }
 
 /**
+ * Row 11 calibration diagnostic (artist UAT 2026-12-23 revision 2): the
+ * lateral height profile — mean T per 0.1-wide |across| bin (0..1.2) over the
+ * stroke's mid-body window (solidW > 0.05). Recorded only, never gated: it
+ * shows where the ridge deposit lands vs the interior height.
+ */
+function toothBurialV3LateralProfile(
+  field: ToothBurialV3Field,
+  center: number,
+  radiusUv: number,
+): number[] {
+  const { sheet, T, solidW } = field
+  const alongStart = Math.max(0, Math.floor(0.35 * sheet))
+  const alongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+  const nBins = 12
+  const sum = new Array<number>(nBins).fill(0)
+  const cnt = new Array<number>(nBins).fill(0)
+  for (let along = alongStart; along < alongEnd; along += 1) {
+    for (let across = 0; across < sheet; across += 1) {
+      const i = across * sheet + along
+      if (!(solidW[i]! > 0.05)) continue
+      const signed = (across + 0.5) / sheet - center
+      const acrossAbs = radiusUv > 0 ? Math.abs(signed) / radiusUv : Number.POSITIVE_INFINITY
+      if (!(acrossAbs < nBins * 0.1)) continue
+      const bin = Math.floor(acrossAbs * 10)
+      sum[bin] = sum[bin]! + T[i]!
+      cnt[bin] = cnt[bin]! + 1
+    }
+  }
+  return sum.map((s, k) => (cnt[k]! > 0 ? s / cnt[k]! : 0))
+}
+
+/**
  * Row 11 tilt arms: paired per-side ridge-band rise of `field` over the
  * shared level-0 reference `ref` over the SAME texel set (the ridge-band
  * geometry is radius-derived and tilt-invariant; the solidW > 0.05 gate is
@@ -14231,6 +14263,7 @@ function run(
           edgeTexels: number
           interiorTexels: number
           rimTexels: number
+          lateralProfile: number[]
           digest: string
         }
         const ladder: Array<{
@@ -14277,6 +14310,7 @@ function run(
                 edgeTexels: read.bands.ridge.texels,
                 interiorTexels: read.bands.interior.texels,
                 rimTexels: read.bands.rim.texels,
+                lateralProfile: toothBurialV3LateralProfile(read.field, LINE_Y, radiusUv),
                 digest: read.digest,
               }
             })

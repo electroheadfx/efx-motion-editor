@@ -172,7 +172,7 @@ carries Replace alone — `RightPanelLightTab.tsx` — and the top bar carries n
 (`clamp01(canonical / 100)`). The law (`RIDGE_GLSL`, constants + TS twins in
 `toothGate.ts`):
 
-    RIDGE_GAIN 2.0 · RIDGE_WIDTH 0.18 · TILT_ASYMMETRY 0.8
+    RIDGE_GAIN 128.0 · RIDGE_WIDTH 0.18 · TILT_ASYMMETRY 0.8
     TILT_THRESHOLD_DEG 12 · TILT_MAG_REFERENCE 60
     RIDGE_PRESS_POW 2 · RIDGE_BASE_SPLIT 0.25
 
@@ -223,3 +223,10 @@ row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep, row 10
 `edge-ridge` ladder + interiorSplit base-split pins / pressure ramp /
 pressureSplit contrast p=0.5 vs p=1 non-collapse / study tip / tilt / replay /
 layer parity) + `compare.mjs neutral-identity` PASS.
+
+**Ridge height calibration (revision 2, artist UAT 2026-12-23):** `RIDGE_GAIN`
+2.0 → 128.0 (rim height; probe row 11 l100 contrast p = 1: acrylic 0.265 →
+0.624, impasto-hard 0.256 → 0.278 on its burial plateau). The response is
+sub-linear because the rim band's own thickness feeds the gather burial
+feedback (`buryFromFilm`); `RIDGE_PRESS_POW` unchanged 2, pressureSplit
+monotone retained (rises 0.077 / 0.028 vs monotoneTol 1e-3).

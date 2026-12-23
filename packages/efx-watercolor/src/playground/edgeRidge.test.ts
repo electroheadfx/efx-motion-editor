@@ -7,7 +7,8 @@
 //  no WebGL2. The GPU half is proven by probe row 11 (edge-ridge).
 //
 //  Laws pinned here:
-//   1. toothGate exports the ridge constants (RIDGE_GAIN 2.0,
+//   1. toothGate exports the ridge constants (RIDGE_GAIN 128.0 —
+//      revision 2 calibration, artist UAT 2026-12-23; was 2.0 —
 //      RIDGE_WIDTH 0.18, TILT_ASYMMETRY 0.8, TILT_THRESHOLD_DEG 12,
 //      TILT_MAG_REFERENCE 60) and the tilt twins tiltMagnitude /
 //      tiltAcross.
@@ -97,8 +98,8 @@ function shaderSource(name: string): string {
 // ---------------------------------------------------------------------------
 
 describe('ridge constants and tilt twins (261222-vo7)', () => {
-  it('pins RIDGE_GAIN 2.0, RIDGE_WIDTH 0.18, TILT_ASYMMETRY 0.8, TILT_THRESHOLD_DEG 12, TILT_MAG_REFERENCE 60', () => {
-    expect(RIDGE_GAIN).toBe(2.0)
+  it('pins RIDGE_GAIN 128.0 (revision 2 calibration), RIDGE_WIDTH 0.18, TILT_ASYMMETRY 0.8, TILT_THRESHOLD_DEG 12, TILT_MAG_REFERENCE 60', () => {
+    expect(RIDGE_GAIN).toBe(128.0)
     expect(RIDGE_WIDTH).toBe(0.18)
     expect(TILT_ASYMMETRY).toBe(0.8)
     expect(TILT_THRESHOLD_DEG).toBe(12)
@@ -180,7 +181,7 @@ describe('RIDGE_GLSL — ridgeEdge (261222-vo7)', () => {
   })
 
   it('evaluates to the pinned GLSL constants and the ridgeEdge formula', () => {
-    expect(RIDGE_GLSL).toContain('const float RIDGE_GAIN = 2.0;')
+    expect(RIDGE_GLSL).toContain('const float RIDGE_GAIN = 128.0;')
     expect(RIDGE_GLSL).toContain('const float RIDGE_WIDTH = 0.18;')
     expect(RIDGE_GLSL).toContain('const float TILT_ASYMMETRY = 0.8;')
     expect(RIDGE_GLSL).toContain('float ridgeEdge(float across, float a, float tiltAcross){')

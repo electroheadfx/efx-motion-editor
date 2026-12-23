@@ -205,8 +205,9 @@ export function reliefTaper(p: number): number {
 //  261222-vo7 — the Medium edge-thickness ridge: a raised impasto lip
 //  on the stroke's own contour, asymmetric with pen tilt. The edge term
 //  sits ON TOP of the gather's coverage a (never replaces it):
-//    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * uPressure * e
-//  with e = ridgeEdge(across, a, uTiltAcross) (shaders.ts RIDGE_GLSL):
+//    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e
+//  (revision 1's pressure curve — see the pressure-split block below)
+//  with e = ridgeEdge(across, a, tiltAcross) (shaders.ts RIDGE_GLSL):
 //  the tip-aware inward band smoothstep(1 - RIDGE_WIDTH, 1, |across|)
 //  scaled by the masked coverage a and the tilt side factor
 //  clamp(1 + TILT_ASYMMETRY * uTiltAcross * sign(across), 0, 2).
@@ -220,8 +221,24 @@ export function reliefTaper(p: number): number {
 //  treated as vertical (0).
 // ============================================================
 
-/** 261222-vo7: edge-term multiplier against uAmount (the edge thickness gain). */
-export const RIDGE_GAIN = 2.0
+/**
+ * 261222-vo7: edge-term multiplier against uAmount (the edge thickness gain).
+ * Revision 2 (artist UAT 2026-12-23 — "the edge have not higher height than
+ * the flow"): calibrated 2.0 -> 128.0. The measured response is strongly
+ * sub-linear — the surface gather's deposit-burial feedback (261222-fhh Law 1)
+ * raises the rim band's threshold as its own thickness grows. Probe row 11
+ * ladder l100 edge-vs-interior contrast at p = 1:
+ *   gain   2.0 -> 0.265 acrylic / 0.256 impasto-hard
+ *         24.0 -> 0.383 / 0.269
+ *         64.0 -> 0.495 / 0.274
+ *         96.0 -> 0.562 / 0.276
+ *        128.0 -> 0.624 / 0.278 (chosen; impasto-hard sits on its plateau —
+ *                its interior is 0.083 thick and its rim band is buried)
+ * 128 keeps the pressureSplit monotone law intact (p=1 minus p=0.5 contrast
+ * rise 0.077 acrylic / 0.028 impasto-hard vs monotoneTol 1e-3; extrapolated
+ * crossover ~190) while higher gains barely move the plateau.
+ */
+export const RIDGE_GAIN = 128.0
 
 /** 261222-vo7: lateral band width in |across| units, inward from 1.0. */
 export const RIDGE_WIDTH = 0.18

@@ -346,8 +346,8 @@ describe('thickness pressure taper (261222-sdc)', () => {
 })
 
 describe('medium edge-thickness ridge tilt twins (261222-vo7)', () => {
-  it('pins the ridge constants: GAIN 2.0, WIDTH 0.18, ASYMMETRY 0.8, THRESHOLD 12, MAG_REFERENCE 60', () => {
-    expect(levelApi.RIDGE_GAIN).toBe(2.0)
+  it('pins the ridge constants: GAIN 128.0 (revision 2 calibration), WIDTH 0.18, ASYMMETRY 0.8, THRESHOLD 12, MAG_REFERENCE 60', () => {
+    expect(levelApi.RIDGE_GAIN).toBe(128.0)
     expect(levelApi.RIDGE_WIDTH).toBe(0.18)
     expect(levelApi.TILT_ASYMMETRY).toBe(0.8)
     expect(levelApi.TILT_THRESHOLD_DEG).toBe(12)

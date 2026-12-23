@@ -128,10 +128,11 @@
   `node packages/efx-watercolor/probe/medium-engine/compare.mjs
   neutral-identity` PASS.
 - Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
-  Relief row artist UAT revision 2026-12-23, live UAT rows PENDING):
+  Relief row artist UAT revision 2026-12-23; ridge height revision 2
+  2026-12-23 `RIDGE_GAIN` 128.0, live UAT rows PENDING):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/edgeRidge.test.ts src/playground/toothGate.test.ts` —
-  `RIDGE_GAIN` 2.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8,
+  `RIDGE_GAIN` 128.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8,
   `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2,
   `RIDGE_BASE_SPLIT` 0.25, the `RIDGE_GLSL` `ridgeEdge` + `ridgePress`
   literals, `ridgePress` / `ridgeBasePress` TS twins, `uReliefEdge` /
