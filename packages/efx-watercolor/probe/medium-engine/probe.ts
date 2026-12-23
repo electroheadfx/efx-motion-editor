@@ -321,6 +321,13 @@ import {
   RELIEF_TAPER_P_LO,
   reliefTaper,
   REPLACE_KEEP_BASE,
+  RIDGE_GAIN,
+  RIDGE_WIDTH,
+  TILT_ASYMMETRY,
+  TILT_MAG_REFERENCE,
+  TILT_THRESHOLD_DEG,
+  tiltAcross,
+  tiltMagnitude,
   toothVisibility,
   TOOTH_BURIAL_THICKNESS,
   visColorFn,
@@ -10146,6 +10153,23 @@ const TOOTH_BURIAL_V3_COV_FLOOR = 0.05
 /** The old-prep stroke count for rows 5/6 (8 light acrylic strokes). */
 const TOOTH_BURIAL_V3_OLD_PREP_STROKES = 8
 const TOOTH_BURIAL_V3_OLD_PREP_PRESSURE = 0.25
+// quick 261222-vo7: row 11 — the Medium edge-thickness ridge (edgeTerm =
+// uAmount * reliefEdge * RIDGE_GAIN * uPressure * e on top of the gather
+// coverage a, asymmetric with pen tilt). Ladder: acrylic + impasto-hard at
+// p 0.5 / 1, reliefEdge 0 / 50 / 100; pressure ramp p 0 / 1; study tip on
+// the probe's dot mask; tilt across the horizontal axis (+-40 along, ty 8
+// below the threshold); replay; layer parity.
+const TOOTH_BURIAL_V3_RIDGE_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const
+const TOOTH_BURIAL_V3_RIDGE_PRESSURES = [0.5, 1] as const
+const TOOTH_BURIAL_V3_RIDGE_LEVELS = [0, 50, 100] as const
+const TOOTH_BURIAL_V3_RIDGE_TILTS = [0, 20, 40, 60] as const
+const TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS = 40
+const TOOTH_BURIAL_V3_RIDGE_TILT_ALONG = 40
+const TOOTH_BURIAL_V3_RIDGE_TILT_BELOW = 8
+/** Outward reach of the ridge-band measurement in |across| units: the
+ *  solidW footprint's own outer edge (the stats helper's 1.15 band edge). */
+const TOOTH_BURIAL_V3_RIDGE_OUTER = 1.15
+const TOOTH_BURIAL_V3_RIDGE_STROKE_SIZE = STROKE_PARAMS['size']!
 
 const TOOTH_BURIAL_V3_THRESHOLDS = {
   row2: { bodyVisRelief: 0.02, bodyGPaper: 0.15, deepGPaper: 0.05, corrTpaper: 0.15, rimVisRelief: 0.3 },
@@ -10156,6 +10180,7 @@ const TOOTH_BURIAL_V3_THRESHOLDS = {
   row7: { tintDrift: 0.005 },
   row9: { lowVis: 0.85, highVis: 0.05 },
   row10: { ampTol: 1e-4, paintRatioTol: 0.02, identityTol: 1e-12, oldScaleTol: 0.02, embossAmpTol: 0.05, tRatioTol: 0.02, paintZeroTol: 1e-9 },
+  row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0 },
 } as const
 
 /** quick 261222-fhh: the canonical (0..100) Medium landing bag for a brush —
@@ -10223,6 +10248,21 @@ function toothBurialV3VariableLine(y: number): readonly AquarellePoint[] {
     points.push({ x: x0 + (x1 - x0) * t, y, p: pressures[i]!, tx: 0, ty: 0, tw: 0 })
   }
   return points
+}
+
+/** Row 11: the straightLine three-point horizontal geometry with recorded
+ *  pen tilt (tx, ty) stamped on every sample. */
+function toothBurialV3TiltedLine(
+  pressure: number,
+  tx: number,
+  ty: number,
+  y = LINE_Y,
+): readonly AquarellePoint[] {
+  return [
+    { x: LINE_X0, y, p: pressure, tx, ty, tw: 0 },
+    { x: (LINE_X0 + LINE_X1) / 2, y, p: pressure, tx, ty, tw: 0 },
+    { x: LINE_X1, y, p: pressure, tx, ty, tw: 0 },
+  ]
 }
 
 interface ToothBurialV3Rect {
@@ -10388,6 +10428,186 @@ function toothBurialV3HalfExtent(
   halves.sort((a, b) => a - b)
   const mid = Math.floor(halves.length / 2)
   return halves.length % 2 === 1 ? halves[mid]! : (halves[mid - 1]! + halves[mid]!) / 2
+}
+
+interface ToothBurialV3RidgeBand {
+  readonly texels: number
+  readonly meanT: number
+  readonly posTexels: number
+  readonly posMeanT: number
+  readonly negTexels: number
+  readonly negMeanT: number
+  readonly meanBandWeight: number
+  /**
+   * The shader-aligned mean: sum(bandWeight * T) / sum(bandWeight), where
+   * bandWeight is the smoothstep(1 - RIDGE_WIDTH, 1, |across|) the shader's
+   * edge term multiplies by. Ramp-foot texels (weight ~0) still enter the
+   * band selection (they are inside the shader's band) but contribute ~0 to
+   * the mean, so sparse footprints are measured where the law deposits.
+   */
+  readonly weightedMeanT: number
+}
+
+interface ToothBurialV3RidgeBands {
+  readonly half: number
+  readonly radiusUv: number
+  readonly interior: ToothBurialV3RidgeBand
+  readonly rim: ToothBurialV3RidgeBand
+  readonly ridge: ToothBurialV3RidgeBand
+}
+
+interface ToothBurialV3TiltRise {
+  readonly posTexels: number
+  readonly negTexels: number
+  readonly posMeanT: number
+  readonly negMeanT: number
+  readonly posRise: number
+  readonly negRise: number
+}
+
+/** Row 11: smoothstep twin of the GLSL builtin (edge 0 -> 0, edge 1 -> 1). */
+function toothBurialV3Smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * Row 11: the edge-ridge band statistics over the T field. `ridge` is the
+ * shader-aligned inward band |across| in (1 - RIDGE_WIDTH, 1.15] where
+ * across = signed lateral / radiusUv (uAxis = +y for the horizontal line;
+ * readHalf rows are bottom-up, so ascending across is ascending uv y);
+ * `interior` is the stats helper's body band (lateral <= 0.5, solidW >= 0.5);
+ * `rim` is the stats helper's rim band (0.65 < lateral <= 1.05, solidW > 0.05).
+ * Sides split by sign(across): pos = the +uAxis side. `weightedMeanT` is the
+ * smoothstep band-weighted mean (the shader's own edge-term weight) so the
+ * ramp-foot texels where the law deposits ~0 never dilute a sparse footprint.
+ */
+function toothBurialV3RidgeBands(
+  field: ToothBurialV3Field,
+  center: number,
+  half: number,
+  radiusUv: number,
+): ToothBurialV3RidgeBands {
+  const { sheet, T, solidW } = field
+  const alongStart = Math.max(0, Math.floor(0.35 * sheet))
+  const alongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+  type Acc = {
+    texels: number
+    sumT: number
+    posTexels: number
+    posSumT: number
+    negTexels: number
+    negSumT: number
+    bandWeight: number
+    bandSumT: number
+  }
+  const empty = (): Acc => ({
+    texels: 0,
+    sumT: 0,
+    posTexels: 0,
+    posSumT: 0,
+    negTexels: 0,
+    negSumT: 0,
+    bandWeight: 0,
+    bandSumT: 0,
+  })
+  const interior = empty()
+  const rim = empty()
+  const ridge = empty()
+  const push = (acc: Acc, t: number, signed: number, band: number): void => {
+    acc.texels += 1
+    acc.sumT += t
+    acc.bandWeight += band
+    acc.bandSumT += band * t
+    if (signed >= 0) {
+      acc.posTexels += 1
+      acc.posSumT += t
+    } else {
+      acc.negTexels += 1
+      acc.negSumT += t
+    }
+  }
+  for (let along = alongStart; along < alongEnd; along += 1) {
+    for (let across = 0; across < sheet; across += 1) {
+      const i = across * sheet + along
+      const w = solidW[i]!
+      const t = T[i]!
+      const signed = (across + 0.5) / sheet - center
+      const lateral = half > 0 ? Math.abs(signed) / half : Number.POSITIVE_INFINITY
+      if (lateral <= 0.5 && w >= 0.5) push(interior, t, signed, 1)
+      if (lateral > TOOTH_BURIAL_V3_BODY_LATERAL && lateral <= TOOTH_BURIAL_V3_RIM_LATERAL && w > 0.05) {
+        push(rim, t, signed, 1)
+      }
+      if (radiusUv > 0 && w > 0.05) {
+        const acrossAbs = Math.abs(signed) / radiusUv
+        if (acrossAbs > 1 - RIDGE_WIDTH && acrossAbs <= TOOTH_BURIAL_V3_RIDGE_OUTER) {
+          push(ridge, t, signed, toothBurialV3Smoothstep(1 - RIDGE_WIDTH, 1, acrossAbs))
+        }
+      }
+    }
+  }
+  const finish = (acc: Acc): ToothBurialV3RidgeBand => ({
+    texels: acc.texels,
+    meanT: acc.texels > 0 ? acc.sumT / acc.texels : 0,
+    posTexels: acc.posTexels,
+    posMeanT: acc.posTexels > 0 ? acc.posSumT / acc.posTexels : 0,
+    negTexels: acc.negTexels,
+    negMeanT: acc.negTexels > 0 ? acc.negSumT / acc.negTexels : 0,
+    meanBandWeight: acc.texels > 0 ? acc.bandWeight / acc.texels : 0,
+    weightedMeanT: acc.bandWeight > 0 ? acc.bandSumT / acc.bandWeight : 0,
+  })
+  return { half, radiusUv, interior: finish(interior), rim: finish(rim), ridge: finish(ridge) }
+}
+
+/**
+ * Row 11 tilt arms: paired per-side ridge-band rise of `field` over the
+ * shared level-0 reference `ref` over the SAME texel set (the ridge-band
+ * geometry is radius-derived and tilt-invariant; the solidW > 0.05 gate is
+ * the arm's own footprint). Sides split by sign(across): pos = +uAxis side.
+ */
+function toothBurialV3TiltSideRise(
+  field: ToothBurialV3Field,
+  ref: ToothBurialV3Field,
+  center: number,
+  radiusUv: number,
+): ToothBurialV3TiltRise {
+  const { sheet, T, solidW } = field
+  const alongStart = Math.max(0, Math.floor(0.35 * sheet))
+  const alongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+  let posTexels = 0
+  let negTexels = 0
+  let posSumT = 0
+  let negSumT = 0
+  let posRiseSum = 0
+  let negRiseSum = 0
+  for (let along = alongStart; along < alongEnd; along += 1) {
+    for (let across = 0; across < sheet; across += 1) {
+      const i = across * sheet + along
+      if (!(solidW[i]! > 0.05)) continue
+      const signed = (across + 0.5) / sheet - center
+      const acrossAbs = radiusUv > 0 ? Math.abs(signed) / radiusUv : Number.POSITIVE_INFINITY
+      if (!(acrossAbs > 1 - RIDGE_WIDTH && acrossAbs <= TOOTH_BURIAL_V3_RIDGE_OUTER)) continue
+      const t = T[i]!
+      const rise = t - ref.T[i]!
+      if (signed >= 0) {
+        posTexels += 1
+        posSumT += t
+        posRiseSum += rise
+      } else {
+        negTexels += 1
+        negSumT += t
+        negRiseSum += rise
+      }
+    }
+  }
+  return {
+    posTexels,
+    negTexels,
+    posMeanT: posTexels > 0 ? posSumT / posTexels : 0,
+    negMeanT: negTexels > 0 ? negSumT / negTexels : 0,
+    posRise: posTexels > 0 ? posRiseSum / posTexels : 0,
+    negRise: negTexels > 0 ? negRiseSum / negTexels : 0,
+  }
 }
 
 interface ToothBurialV3StrokeStats {
@@ -13931,6 +14151,649 @@ function run(
         }
       })()
 
+      // Row 11 — edge-ridge (quick 261222-vo7): COLD paper, BEFORE row 8
+      // switches the engine to TONED. The Medium edge-thickness ridge adds
+      // edgeTerm = uAmount * reliefEdge * RIDGE_GAIN * uPressure * e on top of
+      // the gather coverage a, where e = smoothstep(1 - RIDGE_WIDTH, 1,
+      // |across|) * a * clamp(1 + TILT_ASYMMETRY * uTiltAcross * sign(across),
+      // 0, 2). The ladder, pressure ramp, study tip, tilt, replay and layer
+      // parity arms read the T field and its shader-aligned ridge band.
+      const row11 = (() => {
+        const t11 = TOOTH_BURIAL_V3_THRESHOLDS.row11
+        type RidgeCheck = { value: number; pass: boolean }
+        const chk = (value: number, pass: boolean): RidgeCheck => ({ value, pass })
+        const allPass = (checks: Record<string, RidgeCheck>): boolean =>
+          Object.values(checks).every((c) => c.pass)
+
+        // Calibrate the dab radius in uv (the shader's uRadius) from an OPEN
+        // stroke at the arm's own pressure: tb.radius reads the stamp radius
+        // while the stroke is live (same call levelRadiusPxFor makes).
+        const radiusUvCache = new Map<string, number>()
+        const radiusUvFor = (brushId: string, pressure: number): number => {
+          const key = `${brushId}:${pressure}`
+          const cached = radiusUvCache.get(key)
+          if (cached !== undefined) return cached
+          freshSheet()
+          paintOpen(toothBurialV3Entry(brushId, strokeSize, pressure, { overrides: { reliefEdge: 0 } }))
+          const radiusUv = tb.radius ? tb.radius('brush', pressure, 0, 1) : 0
+          closeStroke()
+          radiusUvCache.set(key, radiusUv)
+          return radiusUv
+        }
+        const readRidge = (radiusUv: number) => {
+          const field = toothBurialV3ReadField(engine, sheet)
+          const half = toothBurialV3HalfExtent(field, 'h', LINE_Y, 0.35, 0.65)
+          const bands = toothBurialV3RidgeBands(field, LINE_Y, half, radiusUv)
+          const digest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+          return { field, half, bands, digest }
+        }
+
+        // Ladder (vo7-06): acrylic + impasto-hard at p = 0.5 and p = 1,
+        // reliefEdge 0 / 50 / 100. The base field is laterally asymmetric
+        // (gather fbm), so the measure is the PAIRED rise over the level-0 arm
+        // of the same (brush, pressure), normalised by the level-0 interior
+        // mean T (contrast): raw edge-band means are compared only within the
+        // same texel set. The edge rise is the BAND-WEIGHTED mean (the
+        // shader's smoothstep weight): a sparse footprint puts most of its
+        // selected ridge texels in the ramp foot where the law deposits ~0,
+        // so the unweighted mean is diluted by texels the law never targets.
+        type RidgeArm = {
+          reliefEdge: number
+          edgeMean: number
+          edgeWeightedMean: number
+          interiorMean: number
+          rimMean: number
+          edgeRise: number
+          edgeWeightedRise: number
+          interiorRise: number
+          rimRise: number
+          contrast: number
+          edgeTexels: number
+          interiorTexels: number
+          rimTexels: number
+          digest: string
+        }
+        const ladder: Array<{
+          brush: string
+          pressure: number
+          radiusUv: number
+          half: number
+          arms: RidgeArm[]
+          checks: Record<string, RidgeCheck>
+          pass: boolean
+        }> = []
+        for (const brushId of TOOTH_BURIAL_V3_RIDGE_BRUSHES) {
+          for (const pressure of TOOTH_BURIAL_V3_RIDGE_PRESSURES) {
+            const radiusUv = radiusUvFor(brushId, pressure)
+            const raw: Array<{ reliefEdge: number; read: ReturnType<typeof readRidge> }> = []
+            for (const level of TOOTH_BURIAL_V3_RIDGE_LEVELS) {
+              freshSheet()
+              paint(toothBurialV3Entry(brushId, strokeSize, pressure, { overrides: { reliefEdge: level } }))
+              raw.push({ reliefEdge: level, read: readRidge(radiusUv) })
+            }
+            const base = raw[0]!.read
+            const arms: RidgeArm[] = raw.map(({ reliefEdge, read }) => {
+              const edgeMean = read.bands.ridge.meanT
+              const edgeWeightedMean = read.bands.ridge.weightedMeanT
+              const interiorMean = read.bands.interior.meanT
+              const rimMean = read.bands.rim.meanT
+              const edgeRise = edgeMean - base.bands.ridge.meanT
+              const edgeWeightedRise = edgeWeightedMean - base.bands.ridge.weightedMeanT
+              const interiorRise = interiorMean - base.bands.interior.meanT
+              const rimRise = rimMean - base.bands.rim.meanT
+              const denom = base.bands.interior.meanT
+              const contrast = denom > 0 ? (edgeWeightedRise - interiorRise) / denom : edgeWeightedRise - interiorRise
+              return {
+                reliefEdge,
+                edgeMean,
+                edgeWeightedMean,
+                interiorMean,
+                rimMean,
+                edgeRise,
+                edgeWeightedRise,
+                interiorRise,
+                rimRise,
+                contrast,
+                edgeTexels: read.bands.ridge.texels,
+                interiorTexels: read.bands.interior.texels,
+                rimTexels: read.bands.rim.texels,
+                digest: read.digest,
+              }
+            })
+            const l0 = arms[0]!
+            const l50 = arms[1]!
+            const l100 = arms[2]!
+            const sameTexels =
+              l0.edgeTexels > 0 &&
+              l0.edgeTexels === l50.edgeTexels &&
+              l50.edgeTexels === l100.edgeTexels &&
+              l0.interiorTexels > 0 &&
+              l0.interiorTexels === l50.interiorTexels &&
+              l50.interiorTexels === l100.interiorTexels
+            const checks: Record<string, RidgeCheck> = {
+              level0: chk(l0.contrast, Math.abs(l0.contrast) <= t11.contrastTol),
+              level100: chk(l100.contrast, l100.contrast > t11.contrastTol),
+              rise100: chk(l100.edgeWeightedRise - l100.interiorRise, l100.edgeWeightedRise > l100.interiorRise),
+              monotone50: chk(l50.contrast - l0.contrast, l50.contrast - l0.contrast > t11.monotoneTol),
+              monotone100: chk(l100.contrast - l50.contrast, l100.contrast - l50.contrast > t11.monotoneTol),
+              interiorInvariant: chk(l100.interiorRise, Math.abs(l100.interiorRise) <= t11.contrastTol),
+              ridgeTexels: chk(l0.edgeTexels, sameTexels),
+            }
+            ladder.push({
+              brush: brushId,
+              pressure,
+              radiusUv,
+              half: base.half,
+              arms,
+              checks,
+              pass: allPass(checks),
+            })
+          }
+        }
+
+        // Pressure ramp: reliefEdge 100 at p = 0 (uAmount is 0 through the
+        // pressure taper) vs p = 1.
+        const pressureRaw: Array<{ pressure: number; level: number; read: ReturnType<typeof readRidge> }> = []
+        for (const pressure of [0, 1] as const) {
+          const radiusUv = radiusUvFor('bristle-acrylic', pressure)
+          for (const level of [0, 100] as const) {
+            freshSheet()
+            paint(toothBurialV3Entry('bristle-acrylic', strokeSize, pressure, { overrides: { reliefEdge: level } }))
+            pressureRaw.push({ pressure, level, read: readRidge(radiusUv) })
+          }
+        }
+        const pressureContrast = (pressure: number): number => {
+          const base = pressureRaw.find((r) => r.pressure === pressure && r.level === 0)!.read
+          const arm = pressureRaw.find((r) => r.pressure === pressure && r.level === 100)!.read
+          const edgeRise = arm.bands.ridge.weightedMeanT - base.bands.ridge.weightedMeanT
+          const interiorRise = arm.bands.interior.meanT - base.bands.interior.meanT
+          const denom = base.bands.interior.meanT
+          return denom > 0 ? (edgeRise - interiorRise) / denom : edgeRise - interiorRise
+        }
+        const pressureChecks: Record<string, RidgeCheck> = {
+          zero: chk(pressureContrast(0), Math.abs(pressureContrast(0)) <= t11.pressureZeroTol),
+          one: chk(pressureContrast(1), pressureContrast(1) > t11.contrastTol),
+        }
+        const pressureRamp = {
+          brush: 'bristle-acrylic',
+          arms: pressureRaw.map((r) => ({
+            pressure: r.pressure,
+            reliefEdge: r.level,
+            edgeMean: r.read.bands.ridge.meanT,
+            edgeWeightedMean: r.read.bands.ridge.weightedMeanT,
+            interiorMean: r.read.bands.interior.meanT,
+            edgeTexels: r.read.bands.ridge.texels,
+            interiorTexels: r.read.bands.interior.texels,
+            digest: r.read.digest,
+          })),
+          checks: pressureChecks,
+          pass: allPass(pressureChecks),
+        }
+
+        // Study tip: the probe's deterministic dot mask rides the stroke
+        // (TIP_PROBE_ID). The paired level-0 / level-100 T fields derive the
+        // mask: level-0 T <= 1e-9 is unpainted (mask 0, discarded), level-0
+        // T > 1e-6 is painted (mask > 0).
+        registerProbeTip()
+        const tipRadiusUv = radiusUvFor('bristle-acrylic', 1)
+        const tipReads: Array<{ reliefEdge: number; read: ReturnType<typeof readRidge> }> = []
+        for (const level of [0, 100] as const) {
+          freshSheet()
+          paint({
+            ...toothBurialV3Entry('bristle-acrylic', strokeSize, 1, { overrides: { reliefEdge: level } }),
+            textureId: TIP_PROBE_ID,
+          })
+          tipReads.push({ reliefEdge: level, read: readRidge(tipRadiusUv) })
+        }
+        const tipBase = tipReads[0]!.read
+        const tipHi = tipReads[1]!.read
+        const tipAlongStart = Math.max(0, Math.floor(0.35 * sheet))
+        const tipAlongEnd = Math.min(sheet, Math.ceil(0.65 * sheet))
+        let maskZeroTexels = 0
+        let maskZeroSumAbsDelta = 0
+        let maskZeroMaxAbsDelta = 0
+        let maskZeroMaxT100 = 0
+        let maskPositiveRidgeTexels = 0
+        let maskPositiveRidgeSumRise = 0
+        let maskPositiveInteriorTexels = 0
+        let maskPositiveInteriorSumRise = 0
+        for (let along = tipAlongStart; along < tipAlongEnd; along += 1) {
+          for (let across = 0; across < sheet; across += 1) {
+            const i = across * sheet + along
+            const t0 = tipBase.field.T[i]!
+            const t100 = tipHi.field.T[i]!
+            const signed = (across + 0.5) / sheet - LINE_Y
+            const lateral = tipHi.half > 0 ? Math.abs(signed) / tipHi.half : Number.POSITIVE_INFINITY
+            const acrossAbs = tipRadiusUv > 0 ? Math.abs(signed) / tipRadiusUv : Number.POSITIVE_INFINITY
+            if (acrossAbs > 1 - RIDGE_WIDTH && acrossAbs <= TOOTH_BURIAL_V3_RIDGE_OUTER) {
+              if (t0 <= 1e-9) {
+                maskZeroTexels += 1
+                const d = Math.abs(t100 - t0)
+                maskZeroSumAbsDelta += d
+                if (d > maskZeroMaxAbsDelta) maskZeroMaxAbsDelta = d
+                if (t100 > maskZeroMaxT100) maskZeroMaxT100 = t100
+              } else if (t0 > 1e-6) {
+                maskPositiveRidgeTexels += 1
+                maskPositiveRidgeSumRise += t100 - t0
+              }
+            }
+            if (lateral <= 0.5 && tipBase.field.solidW[i]! >= 0.5 && t0 > 1e-6) {
+              maskPositiveInteriorTexels += 1
+              maskPositiveInteriorSumRise += t100 - t0
+            }
+          }
+        }
+        const maskPositiveRidgeMeanRise =
+          maskPositiveRidgeTexels > 0 ? maskPositiveRidgeSumRise / maskPositiveRidgeTexels : 0
+        const maskPositiveInteriorMeanRise =
+          maskPositiveInteriorTexels > 0 ? maskPositiveInteriorSumRise / maskPositiveInteriorTexels : 0
+        const tipChecks: Record<string, RidgeCheck> = {
+          maskZeroSilent: chk(maskZeroMaxAbsDelta, maskZeroTexels > 0 && maskZeroMaxAbsDelta <= t11.maskZeroTol),
+          maskPositiveRidge: chk(
+            maskPositiveRidgeMeanRise - maskPositiveInteriorMeanRise,
+            maskPositiveRidgeTexels > 0 &&
+              maskPositiveInteriorTexels > 0 &&
+              maskPositiveRidgeMeanRise > maskPositiveInteriorMeanRise &&
+              maskPositiveRidgeMeanRise > 0,
+          ),
+        }
+        const studyTip = {
+          maskSource:
+            'paired T field: level-0 T <= 1e-9 is mask 0 (discarded), level-0 T > 1e-6 is mask > 0',
+          radiusUv: tipRadiusUv,
+          half: tipHi.half,
+          arms: tipReads.map(({ reliefEdge, read }) => ({
+            reliefEdge,
+            edgeMean: read.bands.ridge.meanT,
+            interiorMean: read.bands.interior.meanT,
+            edgeTexels: read.bands.ridge.texels,
+            interiorTexels: read.bands.interior.texels,
+            digest: read.digest,
+          })),
+          maskZero: {
+            texels: maskZeroTexels,
+            meanAbsDelta: maskZeroTexels > 0 ? maskZeroSumAbsDelta / maskZeroTexels : 0,
+            maxAbsDelta: maskZeroMaxAbsDelta,
+            maxT100: maskZeroMaxT100,
+          },
+          maskPositive: {
+            ridgeTexels: maskPositiveRidgeTexels,
+            ridgeMeanRise: maskPositiveRidgeMeanRise,
+            interiorTexels: maskPositiveInteriorTexels,
+            interiorMeanRise: maskPositiveInteriorMeanRise,
+          },
+          checks: tipChecks,
+          pass: allPass(tipChecks),
+        }
+
+        // Tilt: horizontal stroke, ty across the line (0 / 20 / 40 / 60 / -40,
+        // plus ty 8 below the 12 threshold), tx along (+-40, ty 0). The
+        // level-0 tilt-0 field is the shared reference (baseTiltInvariant
+        // proves the tilt never touches the base a); each level-100 arm's
+        // paired rise over the shared reference gives posFactor / negFactor
+        // against the zero-tilt level-100 arm, so diff = posFactor - negFactor
+        // = 2 * TILT_ASYMMETRY * uTiltAcross (linear in tiltAcross).
+        const tiltRadiusUv = radiusUvFor('bristle-acrylic', 1)
+        const tiltEntry = (tx: number, ty: number, level: number): ScriptEntry =>
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: toothBurialV3TiltedLine(1, tx, ty),
+            overrides: { reliefEdge: level },
+          })
+        freshSheet()
+        paint(tiltEntry(0, 0, 0))
+        const tiltRef0 = readRidge(tiltRadiusUv)
+        freshSheet()
+        paint(tiltEntry(0, TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS, 0))
+        const baseTiltField = toothBurialV3ReadField(engine, sheet)
+        let baseTiltMaxDelta = 0
+        for (let i = 0; i < tiltRef0.field.T.length; i += 1) {
+          const d = Math.abs(baseTiltField.T[i]! - tiltRef0.field.T[i]!)
+          if (d > baseTiltMaxDelta) baseTiltMaxDelta = d
+        }
+        const baseTiltDigest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+        const baseTiltInvariant = {
+          tx: 0,
+          ty: TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS,
+          maxAbsDeltaT: baseTiltMaxDelta,
+          digest: baseTiltDigest,
+          digestEqual: baseTiltDigest === tiltRef0.digest,
+          pass: baseTiltMaxDelta <= t11.replayTol && baseTiltDigest === tiltRef0.digest,
+        }
+
+        const tiltCases: Array<{ tx: number; ty: number }> = []
+        for (const ty of TOOTH_BURIAL_V3_RIDGE_TILTS) tiltCases.push({ tx: 0, ty })
+        tiltCases.push({ tx: 0, ty: -TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS })
+        tiltCases.push({ tx: TOOTH_BURIAL_V3_RIDGE_TILT_ALONG, ty: 0 })
+        tiltCases.push({ tx: -TOOTH_BURIAL_V3_RIDGE_TILT_ALONG, ty: 0 })
+        tiltCases.push({ tx: 0, ty: TOOTH_BURIAL_V3_RIDGE_TILT_BELOW })
+
+        type TiltArm = {
+          tx: number
+          ty: number
+          magnitude: number
+          expectedTiltAcross: number
+          posTexels: number
+          negTexels: number
+          sidePosMeanT: number
+          sideNegMeanT: number
+          risePos: number
+          riseNeg: number
+          posFactor: number
+          negFactor: number
+          diff: number
+          favored: 'pos' | 'neg' | 'none'
+          favoredMean: number
+          oppositeMean: number
+          favoredAboveOpposite: boolean
+          ratio: number | null
+          arithmeticRatio: number | null
+          ratioWithin: boolean
+          digest: string
+        }
+        const tiltArms: TiltArm[] = []
+        const savedT = new Map<string, { T: Float32Array; digest: string }>()
+        let zeroPosRise = 0
+        let zeroNegRise = 0
+        for (const { tx, ty } of tiltCases) {
+          freshSheet()
+          paint(tiltEntry(tx, ty, 100))
+          const read = readRidge(tiltRadiusUv)
+          const side = toothBurialV3TiltSideRise(read.field, tiltRef0.field, LINE_Y, tiltRadiusUv)
+          if (tx === 0 && ty === 0) {
+            zeroPosRise = side.posRise
+            zeroNegRise = side.negRise
+          }
+          const posFactor = zeroPosRise > 0 ? side.posRise / zeroPosRise : 0
+          const negFactor = zeroNegRise > 0 ? side.negRise / zeroNegRise : 0
+          const diff = posFactor - negFactor
+          const tAcross = tiltAcross(tx, ty, 0, 1)
+          const favored: 'pos' | 'neg' | 'none' = tAcross > 1e-9 ? 'pos' : tAcross < -1e-9 ? 'neg' : 'none'
+          const favoredMean = favored === 'neg' ? side.negMeanT : side.posMeanT
+          const oppositeMean = favored === 'neg' ? side.posMeanT : side.negMeanT
+          const absT = Math.abs(tAcross)
+          const arithmeticRatio =
+            absT > 1e-9 ? (1 + TILT_ASYMMETRY * absT) / (1 - TILT_ASYMMETRY * absT) : null
+          const favoredFactor = favored === 'pos' ? posFactor : favored === 'neg' ? negFactor : 0
+          const oppositeFactor = favored === 'pos' ? negFactor : favored === 'neg' ? posFactor : 0
+          const ratio =
+            arithmeticRatio !== null && oppositeFactor > 0 ? favoredFactor / oppositeFactor : null
+          const ratioWithin =
+            arithmeticRatio === null ||
+            (ratio !== null && Math.abs(ratio - arithmeticRatio) <= 0.05 * arithmeticRatio)
+          savedT.set(`${tx}:${ty}`, { T: read.field.T, digest: read.digest })
+          tiltArms.push({
+            tx,
+            ty,
+            magnitude: tiltMagnitude(tx, ty),
+            expectedTiltAcross: tAcross,
+            posTexels: side.posTexels,
+            negTexels: side.negTexels,
+            sidePosMeanT: side.posMeanT,
+            sideNegMeanT: side.negMeanT,
+            risePos: side.posRise,
+            riseNeg: side.negRise,
+            posFactor,
+            negFactor,
+            diff,
+            favored,
+            favoredMean,
+            oppositeMean,
+            // The base field is laterally asymmetric (the gather fbm differs
+            // left/right: at zero tilt the pos side's mean T sits below the
+            // neg side's), so the favored-above-opposite verdict compares the
+            // PAIRED-rise factors, which cancel that base asymmetry; the raw
+            // side means stay recorded above as diagnostics.
+            favoredAboveOpposite: favored === 'none' ? true : favoredFactor > oppositeFactor,
+            ratio,
+            arithmeticRatio,
+            ratioWithin,
+            digest: read.digest,
+          })
+        }
+        // Arithmetic (vo7-06): on the additive deposit path the edge term is
+        // strictly linear, so the favored / opposite factor ratio follows
+        // (1 + TILT_ASYMMETRY * |uTiltAcross|) / (1 - TILT_ASYMMETRY * |uTiltAcross|).
+        // The buried unified path (the arms above, reliefReplace 100) saturates:
+        // the deposit burial feedback damps BOTH sides towards 1, so its ratios
+        // stay recorded on the arms as diagnostics. The law is therefore
+        // measured in the burial-free linear regime — reliefReplace 0 closes
+        // burialOn() and the stamp sends the ridge through bristleReliefPass
+        // (additive blend ONE/ONE, no level/burial feedback) — where the paired
+        // per-side rise over the same level-0 reference reproduces the side
+        // factor.
+        const LINEAR_ARITH_TOL = 0.05
+        type LinearTiltArm = {
+          tx: number
+          ty: number
+          expectedTiltAcross: number
+          posTexels: number
+          negTexels: number
+          risePos: number
+          riseNeg: number
+          posFactor: number
+          negFactor: number
+          favored: 'pos' | 'neg' | 'none'
+          favoredFactor: number
+          oppositeFactor: number
+          ratio: number | null
+          arithmeticRatio: number
+          relErr: number
+          ratioWithin: boolean
+          digest: string
+        }
+        const linEntry = (tx: number, ty: number, level: number): ScriptEntry =>
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: toothBurialV3TiltedLine(1, tx, ty),
+            overrides: { reliefEdge: level, reliefReplace: 0 },
+          })
+        freshSheet()
+        paint(linEntry(0, 0, 0))
+        const linRef0 = readRidge(tiltRadiusUv)
+        const linCases: Array<{ tx: number; ty: number }> = []
+        for (const ty of TOOTH_BURIAL_V3_RIDGE_TILTS) linCases.push({ tx: 0, ty })
+        linCases.push({ tx: 0, ty: -TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS })
+        let linZeroPosRise = 0
+        let linZeroNegRise = 0
+        const linearArms: LinearTiltArm[] = []
+        for (const { tx, ty } of linCases) {
+          freshSheet()
+          paint(linEntry(tx, ty, 100))
+          const read = readRidge(tiltRadiusUv)
+          const side = toothBurialV3TiltSideRise(read.field, linRef0.field, LINE_Y, tiltRadiusUv)
+          if (tx === 0 && ty === 0) {
+            linZeroPosRise = side.posRise
+            linZeroNegRise = side.negRise
+          }
+          const posFactor = linZeroPosRise > 0 ? side.posRise / linZeroPosRise : 0
+          const negFactor = linZeroNegRise > 0 ? side.negRise / linZeroNegRise : 0
+          const tAcross = tiltAcross(tx, ty, 0, 1)
+          const favored: 'pos' | 'neg' | 'none' = tAcross > 1e-9 ? 'pos' : tAcross < -1e-9 ? 'neg' : 'none'
+          const absT = Math.abs(tAcross)
+          const arithmeticRatio =
+            absT > 1e-9 ? (1 + TILT_ASYMMETRY * absT) / (1 - TILT_ASYMMETRY * absT) : 1
+          const favoredFactor = favored === 'pos' ? posFactor : favored === 'neg' ? negFactor : 0
+          const oppositeFactor = favored === 'pos' ? negFactor : favored === 'neg' ? posFactor : 0
+          const ratio = favored !== 'none' && oppositeFactor > 0 ? favoredFactor / oppositeFactor : null
+          const relErr =
+            favored === 'none'
+              ? 0
+              : ratio !== null
+                ? Math.abs(ratio - arithmeticRatio) / arithmeticRatio
+                : Number.POSITIVE_INFINITY
+          const ratioWithin = favored === 'none' || (ratio !== null && relErr <= LINEAR_ARITH_TOL)
+          linearArms.push({
+            tx,
+            ty,
+            expectedTiltAcross: tAcross,
+            posTexels: side.posTexels,
+            negTexels: side.negTexels,
+            risePos: side.posRise,
+            riseNeg: side.negRise,
+            posFactor,
+            negFactor,
+            favored,
+            favoredFactor,
+            oppositeFactor,
+            ratio,
+            arithmeticRatio,
+            relErr,
+            ratioWithin,
+            digest: read.digest,
+          })
+        }
+        const tiltedLinear = linearArms.filter((a) => Math.abs(a.expectedTiltAcross) > 1e-9)
+        const linearMaxRelErr = tiltedLinear.reduce((m, a) => Math.max(m, a.relErr), 0)
+        const armAt = (tx: number, ty: number): TiltArm =>
+          tiltArms.find((a) => a.tx === tx && a.ty === ty)!
+        const signedLevel = (arm: TiltArm): number => arm.diff * Math.sign(arm.expectedTiltAcross)
+        const symmetricArms = tiltArms.filter((a) => Math.abs(a.expectedTiltAcross) <= 1e-9)
+        const tiltedArms = tiltArms.filter((a) => Math.abs(a.expectedTiltAcross) > 1e-9)
+        const a20 = armAt(0, 20)
+        const a40 = armAt(0, 40)
+        const a60 = armAt(0, 60)
+        const aNeg40 = armAt(0, -40)
+        const symMaxDiff = symmetricArms.reduce((m, a) => Math.max(m, Math.abs(a.diff)), 0)
+        const tiltedMinSigned = tiltedArms.reduce(
+          (m, a) => Math.min(m, signedLevel(a)),
+          Number.POSITIVE_INFINITY,
+        )
+        const tiltedSignOk = tiltedArms.every(
+          (a) => Math.sign(a.diff) === Math.sign(a.expectedTiltAcross),
+        )
+        const arithmeticMaxRelErr = tiltedArms.reduce((m, a) => {
+          if (a.ratio === null || a.arithmeticRatio === null) return Number.POSITIVE_INFINITY
+          return Math.max(m, Math.abs(a.ratio - a.arithmeticRatio) / a.arithmeticRatio)
+        }, 0)
+        const tiltChecks: Record<string, RidgeCheck> = {
+          symmetric: chk(symMaxDiff, symmetricArms.length > 0 && symMaxDiff <= t11.tiltSymTol),
+          favored: chk(
+            tiltedMinSigned,
+            tiltedArms.length > 0 && tiltedSignOk && tiltedMinSigned > t11.tiltMonotoneTol,
+          ),
+          favoredAboveOpposite: chk(
+            tiltedArms.filter((a) => a.favoredAboveOpposite).length,
+            tiltedArms.every((a) => a.favoredAboveOpposite),
+          ),
+          monotone20to40: chk(
+            signedLevel(a40) - signedLevel(a20),
+            signedLevel(a40) - signedLevel(a20) > t11.tiltMonotoneTol,
+          ),
+          monotone40to60: chk(
+            signedLevel(a60) - signedLevel(a40),
+            signedLevel(a60) - signedLevel(a40) > t11.tiltMonotoneTol,
+          ),
+          flip: chk(
+            a40.diff * aNeg40.diff,
+            a40.diff !== 0 && aNeg40.diff !== 0 && Math.sign(a40.diff) === -Math.sign(aNeg40.diff),
+          ),
+          arithmetic: chk(
+            linearMaxRelErr,
+            tiltedLinear.length > 0 && tiltedLinear.every((a) => a.ratioWithin),
+          ),
+        }
+
+        // Replay: the ty = +40 level-100 arm re-run on a fresh sheet.
+        freshSheet()
+        paint(tiltEntry(0, TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS, 100))
+        const replayField = toothBurialV3ReadField(engine, sheet)
+        const replayDigest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+        const savedArm = savedT.get(`0:${TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS}`)!
+        let replayMaxDelta = 0
+        for (let i = 0; i < replayField.T.length; i += 1) {
+          const d = Math.abs(replayField.T[i]! - savedArm.T[i]!)
+          if (d > replayMaxDelta) replayMaxDelta = d
+        }
+        const replay = {
+          tx: 0,
+          ty: TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS,
+          maxAbsDeltaT: replayMaxDelta,
+          digest: replayDigest,
+          digestEqual: replayDigest === savedArm.digest,
+          pass: replayMaxDelta <= t11.replayTol && replayDigest === savedArm.digest,
+        }
+
+        // Layer parity: an open layer stroke (edgeFade 0.5 opens the layer
+        // path, reliefEdge 100 + tilt ty = +40) — live relief equality vs the
+        // committed relief after the stroke closes. screenPixels forces the
+        // display render that flushes the liveReliefEq dirty rect (row 6c's
+        // exact read order).
+        freshSheet()
+        paintOpen(
+          toothBurialV3Entry('bristle-acrylic', strokeSize, 1, {
+            points: toothBurialV3TiltedLine(1, 0, TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS),
+            mutationOffset: 100,
+            overrides: { edgeFade: 0.5, reliefEdge: 100 },
+          }),
+        )
+        const layerOpen = tb.layerOpen === true && tb.liveReliefEq != null
+        screenPixels(engine)
+        const liveT =
+          layerOpen && tb.liveReliefEq != null
+            ? toothBurialV3ReadHalf(engine, tb.liveReliefEq.views[0]!, sheet, 1)
+            : new Float32Array(sheet * sheet)
+        const liveDigest =
+          layerOpen && tb.liveReliefEq != null
+            ? toothBurialV3TargetDigest(engine, tb.liveReliefEq.views[0]!, sheet, 1)
+            : null
+        closeStroke()
+        const committedT = toothBurialV3ReadHalf(engine, tb.relief.views[0]!, sheet, 1)
+        const committedDigest = toothBurialV3TargetDigest(engine, tb.relief.views[0]!, sheet, 1)
+        let layerMaxDelta = 0
+        for (let i = 0; i < liveT.length; i += 1) {
+          const d = Math.abs(liveT[i]! - committedT[i]!)
+          if (d > layerMaxDelta) layerMaxDelta = d
+        }
+        const layerParity = {
+          layerOpen,
+          maxAbsDeltaT: layerMaxDelta,
+          liveDigest,
+          committedDigest,
+          digestEqual: liveDigest === committedDigest,
+          pass: layerOpen && layerMaxDelta <= t11.layerParityTol,
+        }
+
+        const tiltPass = allPass(tiltChecks) && baseTiltInvariant.pass
+        const pass =
+          ladder.every((r) => r.pass) &&
+          pressureRamp.pass &&
+          studyTip.pass &&
+          tiltPass &&
+          replay.pass &&
+          layerParity.pass
+        return {
+          thresholds: t11,
+          brushes: TOOTH_BURIAL_V3_RIDGE_BRUSHES,
+          pressures: TOOTH_BURIAL_V3_RIDGE_PRESSURES,
+          levels: TOOTH_BURIAL_V3_RIDGE_LEVELS,
+          tilts: TOOTH_BURIAL_V3_RIDGE_TILTS,
+          ladder,
+          pressureRamp,
+          studyTip,
+          tilt: {
+            referenceDigest: tiltRef0.digest,
+            zeroPosRise,
+            zeroNegRise,
+            baseTiltInvariant,
+            arms: tiltArms,
+            buriedMaxRelErr: arithmeticMaxRelErr,
+            arithmetic: {
+              regime: 'reliefReplace 0 (burial-free additive bristleReliefPass)',
+              tolerance: LINEAR_ARITH_TOL,
+              referenceDigest: linRef0.digest,
+              zeroPosRise: linZeroPosRise,
+              zeroNegRise: linZeroNegRise,
+              arms: linearArms,
+              maxRelErr: linearMaxRelErr,
+            },
+            checks: tiltChecks,
+            pass: tiltPass,
+          },
+          replay,
+          layerParity,
+          pass,
+        }
+      })()
+
       // Row 8 — UAT round 1 diagnostics (recorded, NOT a gate): the four
       // artist reports measured on the SCREEN — luma high-pass (5 px box mean)
       // over the painted body band, its bare-paper ratio and its correlations
@@ -14162,6 +15025,7 @@ function run(
           TOOTH_BURIAL_THICKNESS,
           taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },
           emboss: { brush: TOOTH_BURIAL_V3_EMBOSS_BRUSH, levels: TOOTH_BURIAL_V3_EMBOSS_LEVELS, pressure: TOOTH_BURIAL_V3_EMBOSS_PRESSURE, amps: TOOTH_BURIAL_V3_EMBOSS_AMPS },
+          ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE },
           thresholds: TOOTH_BURIAL_V3_THRESHOLDS,
         },
         row1,
@@ -14173,6 +15037,7 @@ function run(
         row7,
         row9,
         row10,
+        row11,
         row8,
       }
     }

@@ -4196,7 +4196,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(toothGateImport, 'RELIEF_TAPER_P_HI,')
     // Row 9 rides the tooth-burial capture between row 7 and row 8, and the
     // capture constants block carries the taper constants.
-    expectContains(PROBE, '        row7,\n        row9,\n        row10,\n        row8,')
+    expectContains(PROBE, '        row7,\n        row9,\n        row10,\n        row11,\n        row8,')
     expectContains(PROBE, 'taper: { low: RELIEF_TAPER_LOW, pLo: RELIEF_TAPER_P_LO, pHi: RELIEF_TAPER_P_HI },')
   })
 
@@ -4214,6 +4214,53 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(PROBE, 'const row10 = (() => {')
     expectContains(PROBE, 'TOOTH_BURIAL_V3_EMBOSS_AMPS')
     expectContains(PROBE, '        row10,')
+  })
+
+  it('registers the row 11 edge-ridge arms (quick 261222-vo7)', () => {
+    expectContains(PROBE, "const TOOTH_BURIAL_V3_RIDGE_BRUSHES = ['bristle-acrylic', 'bristle-impasto-hard'] as const")
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_PRESSURES = [0.5, 1] as const')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_LEVELS = [0, 50, 100] as const')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_TILTS = [0, 20, 40, 60] as const')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_TILT_ACROSS = 40')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_TILT_ALONG = 40')
+    expectContains(PROBE, 'const TOOTH_BURIAL_V3_RIDGE_TILT_BELOW = 8')
+    expectContains(
+      PROBE,
+      'row11: { monotoneTol: 1e-3, contrastTol: 1e-4, pressureZeroTol: 1e-6, tiltSymTol: 1e-3, tiltMonotoneTol: 1e-3, replayTol: 1e-9, maskZeroTol: 1e-6, layerParityTol: 0 },',
+    )
+    expectContains(PROBE, 'function toothBurialV3TiltedLine(')
+    expectContains(PROBE, 'function toothBurialV3RidgeBands(')
+    expectContains(PROBE, 'function toothBurialV3TiltSideRise(')
+    expectContains(PROBE, 'const row11 = (() => {')
+    expectContains(PROBE, '        row11,')
+    // The ridge constants are read from the shipped toothGate, never copied.
+    const toothGateImport = PROBE.slice(
+      PROBE.indexOf('import {\n  burialThickFor,'),
+      PROBE.indexOf("from '../../src/playground/toothGate'"),
+    )
+    expectContains(toothGateImport, 'RIDGE_GAIN,')
+    expectContains(toothGateImport, 'RIDGE_WIDTH,')
+    expectContains(toothGateImport, 'TILT_ASYMMETRY,')
+    expectContains(toothGateImport, 'TILT_MAG_REFERENCE,')
+    expectContains(toothGateImport, 'TILT_THRESHOLD_DEG,')
+    expectContains(toothGateImport, 'tiltAcross,')
+    expectContains(toothGateImport, 'tiltMagnitude,')
+    // The capture constants block carries the ridge constants.
+    expectContains(
+      PROBE,
+      'ridge: { gain: RIDGE_GAIN, width: RIDGE_WIDTH, tiltAsymmetry: TILT_ASYMMETRY, tiltThresholdDeg: TILT_THRESHOLD_DEG, tiltMagReference: TILT_MAG_REFERENCE },',
+    )
+    // The row 11 arms keep reliefEdge 0 as their neutral baseline bag.
+    const toothBurialParams = PROBE.slice(
+      PROBE.indexOf('function toothBurialV3Params('),
+      PROBE.indexOf('function toothBurialV3Entry('),
+    )
+    expectContains(toothBurialParams, 'reliefEdge: 0,')
+    const solidLanding = PROBE.slice(
+      PROBE.indexOf('function solidLandingParams('),
+      PROBE.indexOf('function bristleTipScript('),
+    )
+    expectContains(solidLanding, 'reliefEdge: 0,')
   })
 })
 
