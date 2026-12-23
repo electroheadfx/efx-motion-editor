@@ -202,6 +202,31 @@
   light pass leaves a visible remnant; Medium stroke alone unchanged (no
   self-dilution); Cmd+Z restores relief and paint together; re-render / replay
   identical; Eraser (Lift) unchanged.
+- §4.2 run value-jitter bands (quick 261223-pep; live UAT rows PENDING):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/bristles.test.ts src/playground/scattering.test.ts` — dark
+  18 % of runs `m = 0.94 + rng() * 0.05` (0.94–0.99), light 12 %
+  `m = 1.02 + rng() * 0.04` (1.02–1.06), neutral `else`
+  `m = 0.96 + rng() * 0.08` (0.96–1.04) unchanged; pick thresholds 0.18 / 0.3,
+  ±4 % fibre jitter, 6 header draws (one multiplier draw in every band) + 8
+  per-bristle draws; geometry slots identical across bands (same draws → same
+  geometry); the constant-stream pins m = 1.0 / 0.98 and the
+  `const level = -Math.log(vj)` / `float level = -log(state.w)`
+  flat-absorbance pins in scattering.test.ts. Probe gate: `node
+  packages/efx-watercolor/probe/medium-engine/run.mjs --gate tooth-burial
+  --scenario tooth-burial` — every row verdict and every row reading outside
+  row 8 unchanged from the pre-change capture (rows 2-6 and 9 were already
+  false; row 7 / 10 / 11 / 12 true; row 12.pass true), `digestPigment` /
+  `digestWhite` / `digestTransparent` + `row7.reliefReplaceZero` paint / ink
+  digests re-baselined (recorded in the pep SUMMARY), `digestPaper` (mode 1
+  renders the paint) and `digestRelief` (a tiny colour-gated pickup drift
+  through the carrier's `samePaint` liftGate — `pickup → load →` gather
+  coverage) re-baselined, row 8 screen / T diagnostics recorded not failed.
+  Live UAT rows PENDING: single Medium strokes on white paper (Gouache,
+  Acrylic, Impasto hard) → no dark ribbon inside the stroke, only subtle ±4 %
+  fibre texture; repaint over a stroke that showed bands → no band appears;
+  bristle-streak look unchanged (no flat plastic stroke); replay / re-render
+  identical.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live

@@ -249,3 +249,29 @@ Medium control digest equals row 11's level-50 arm; watercolor-brush and
 Water-tool arms drop the overlap mean T with T outside the footprint
 unchanged; water-amount monotone (20 → 80) for both tools; Water tool pressure
 monotone (0.4 → 1.0); Pen 1B identity; replay digest equality.
+
+**The §4.2 run value-jitter bands (quick 261223-pep).** `makeBristles` narrows
+only the two coloured run-reflectance bands: 18 % of runs dark
+`m = 0.94 + rng() * 0.05` (0.94–0.99, was 0.80–0.92), 12 % light
+`m = 1.02 + rng() * 0.04` (1.02–1.06, was 1.04–1.12); the neutral `else` band
+`m = 0.96 + rng() * 0.08` (0.96–1.04), the value-pick thresholds 0.18 / 0.3,
+the ±4 % per-fibre jitter (`valueJitter = m * (1 + (rng() * 2 - 1) * 0.04)`)
+and the exact RNG draw order/count (6 per run header — one multiplier draw in
+all three bands — 8 per bristle) are unchanged. Only the reflectance
+multiplier moves: the bristle geometry is identical (same draws), and the T
+field / coverage laws are untouched. `Engine.beginBristles` still applies the
+multiplier as the flat absorbance offset `level = -Math.log(vj)` through
+`LEVEL_COEFFS`; the `shaders.ts` carrier refill `float level = -log(state.w)`
+is untouched. Pinned in `bristles.test.ts` (scripted-header band ranges +
+boundaries, per-fibre jitter, draw count, geometry-neutrality across bands,
+source literals). Probe `tooth-burial`: every row verdict and every reading
+outside row 8 unchanged from the pre-change capture (row 12.pass true, replay
+/ layer parity equal); `digestPigment`, `digestWhite`, `digestTransparent`,
+the `row7.reliefReplaceZero` pigment / ink digests, `digestPaper` (mode 1
+renders the paint — `litLinear * paperCol`) and `digestRelief` (a tiny
+colour-gated pickup drift: the carrier's `samePaint` liftGate reads the canvas
+coefficients, which carry the value-jitter `level`, so `pickup → load →`
+gather coverage nudges the relief deposit `uAmount * a`) re-baselined; row 8
+screen / T diagnostics recorded. The standalone study sources in
+`spike-findings-efx-motion-editor` keep the original study values (historical
+copies — never edit).
