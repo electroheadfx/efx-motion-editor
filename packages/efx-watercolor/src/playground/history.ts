@@ -29,6 +29,8 @@ export type StepKind = 'stroke' | 'fill' | 'script' | 'dry' | 'clear' | 'resize'
 export interface StepInfo { kind: StepKind; label: string }
 
 interface Step extends StepInfo {
+  /** Identity a caller keeps to ask `isTop` (a stroke remembers its own step). */
+  id: number;
   /** per pool: tile index -> atlas slot holding that tile's content from before the step */
   tiles: Map<number, number>[];
   /** opaque engine state captured when the step began (wetness clock etc.) */
@@ -58,6 +60,7 @@ export class History {
   private steps: Step[] = [];
   private redoSteps: Step[] = [];
   private maxSteps = 50;
+  private nextId = 1;
   /** False after undo / redo until the next step begins: the sim settling then is saved only while slots are free. */
   private recording = false;
   /** Bumped whenever a step is dropped to make room, so the engine can tell the UI. */
@@ -94,11 +97,48 @@ export class History {
     return s ? { kind: s.kind, label: s.label, boundary: !!s.boundary } : null;
   }
 
-  begin(info: StepInfo, meta: unknown) {
+  /** Begin a step; returns its identity for `isTop`. */
+  begin(info: StepInfo, meta: unknown): number {
     this.clearRedo();   // a new action forks history
-    this.steps.push({ ...info, tiles: this.pools.map(() => new Map()), meta });
+    const id = this.nextId++;
+    this.steps.push({ id, ...info, tiles: this.pools.map(() => new Map()), meta });
     this.recording = true;
     while (this.steps.length > this.maxSteps) this.dropOldest();
+    return id;
+  }
+
+  /** Is `id` the top applied step — the step a new action would extend? */
+  isTop(id: number): boolean {
+    return this.steps[this.steps.length - 1]?.id === id;
+  }
+
+  /**
+   * Put the sheet back to what the TOP step saved so far, without moving the
+   * stack: every tile the step has protected is copied from its atlas slot
+   * into every framebuffer of `layers[p][i]` (both halves of a ping-pong pair).
+   * The saved tiles stay in the step, so a later undo still restores the
+   * pre-step sheet. Returns the document rect of the restored tiles (null when
+   * there is no step, the top step is a boundary, or it saved no tile yet).
+   */
+  restoreCurrent(layers: WebGLFramebuffer[][][]): Rect | null {
+    const step = this.steps[this.steps.length - 1];
+    if (!step || step.boundary) return null;
+    let rect: Rect | null = null;
+    step.tiles.forEach((saved, p) => {
+      const pool = this.pools[p];
+      for (const [id, slot] of saved) {
+        const tx = id % this.tilesX, ty = Math.floor(id / this.tilesX);
+        const w = Math.min(TILE, this.w - tx * TILE), h = Math.min(TILE, this.h - ty * TILE);
+        const sx = (slot % pool.cols) * TILE, sy = Math.floor(slot / pool.cols) * TILE;
+        layers[p].forEach((fbs, i) => {
+          const atlas = pool.atlas[i].views[0];
+          for (const fb of fbs) this.g.blit(atlas, sx, sy, fb, tx * TILE, ty * TILE, w, h);
+        });
+        const r = { x0: tx * TILE, y0: ty * TILE, x1: tx * TILE + w, y1: ty * TILE + h };
+        rect = rect ? { x0: Math.min(rect.x0, r.x0), y0: Math.min(rect.y0, r.y0), x1: Math.max(rect.x1, r.x1), y1: Math.max(rect.y1, r.y1) } : r;
+      }
+    });
+    return rect;
   }
 
   /**
@@ -108,7 +148,7 @@ export class History {
   beginBoundary(info: StepInfo, meta: unknown, w: number, h: number) {
     this.clearRedo();
     for (const s of this.steps) this.release(s);
-    this.steps = [{ ...info, tiles: [], meta, boundary: true }];
+    this.steps = [{ id: this.nextId++, ...info, tiles: [], meta, boundary: true }];
     this.recording = true;
     this.resize(w, h);
   }
@@ -174,10 +214,10 @@ export class History {
       // the far side of the other stack was made on a sheet of another size
       for (const s of to) this.release(s);
       to.length = 0;
-      to.push({ ...info, tiles: [], meta: metaNow, boundary: true });
+      to.push({ id: this.nextId++, ...info, tiles: [], meta: metaNow, boundary: true });
       return { meta: step.meta, rect: null, info };
     }
-    const back: Step = { ...info, tiles: step.tiles, meta: metaNow };
+    const back: Step = { id: step.id, ...info, tiles: step.tiles, meta: metaNow };
     let rect: Rect | null = null;
     step.tiles.forEach((saved, p) => {
       const pool = this.pools[p];

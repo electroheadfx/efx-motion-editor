@@ -513,6 +513,36 @@ interface Stroke {
   // then stamped with the frame the turn brought. Live pointer strokes on the
   // study tip arm only; absent everywhere else (scripted records, replay).
   heldDabs?: HeldDab[];
+  /** debug projection-pressure-size: the stamp-mode (tipOffset 0) impression's
+   *  origin snapshot, recorded at first contact. Later samples compare their
+   *  real pen pressure against `peak`; a strictly higher one reverts the
+   *  impression and re-stamps it here at the peak. */
+  impression?: ImpressionState;
+}
+
+/**
+ * debug projection-pressure-size: everything the first-contact stamp read from
+ * the live stroke at touch-down, so a re-stamp at a higher pressure reproduces
+ * a first-contact impression stamped at that pressure (both pressure levers:
+ * the pen pressure and the Render-tab Pressure size row).
+ */
+interface ImpressionState {
+  x: number; y: number;
+  widthFactor: number;
+  pigFrom: Pigment | null;
+  pigTo: Pigment | null;
+  dx: number; dy: number;
+  azimuth: number | null;
+  tiltX: number; tiltY: number;
+  /** The tip frame the first-contact stamp used (finite by construction). */
+  frameAngle: number; frameK: number;
+  tipHeading: TravelHeadingState;
+  tipStableCurvature: number;
+  /** Pre-stamp water clock, put back before the re-stamp so wetPeak/lastWet
+   *  match a fresh impression rather than stacking onto the reverted one. */
+  wetPeak: number; lastWet: number;
+  /** Highest real pen pressure stamped so far (0..1). */
+  peak: number;
 }
 
 /** 61-04 / T-61-11: bound a scripted width factor and default a bad one. */
@@ -1103,6 +1133,10 @@ export class WatercolorEngine {
   private maskPixels = new Uint8Array(0);
   private maskCounter = 0;
   private history!: History;
+  /** debug projection-pressure-size: the history step the current stroke
+   *  opened (-1 when none / not recording). The stamp-mode impression is only
+   *  reverted/re-stamped while this step is the top of the stack. */
+  private strokeStepId = -1;
 
   // simulation bookkeeping
   private active: Rect | null = null;          // document texels the sim must process
@@ -2710,6 +2744,7 @@ export class WatercolorEngine {
    */
   scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false): boolean {
     if (this.stroke) return false;
+    this.strokeStepId = -1;
     if (step !== false) this.beginStep('script', step);
     this.scriptScale = maxRadius ? Math.min(1, maxRadius / this.radius(tool, 1, 0)) : 1;
     // The base pigment is whatever configure() installed. It is captured
@@ -3740,6 +3775,145 @@ export class WatercolorEngine {
     this.callbacks.onHistoryChange?.(list, index);
   }
 
+  /** debug projection-pressure-size: the stamp-mode predicate — the same law
+   *  as trace()'s stampMode gate (a surface-bristle paint stroke at tipOffset
+   *  0). Local `b` keeps the closed surface-site count in solidMarker.test.ts. */
+  private impressionMode(s: Stroke): boolean {
+    const b = this.brush;
+    return !!b && s.tool === 'brush' && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;
+  }
+
+  /** The sheet targets History.restoreCurrent reverts, positionally matching
+   *  the history pools (the same structure as travel()'s layer map). */
+  private impressionHistoryLayers(): WebGLFramebuffer[][][] {
+    const ink = this.ink, wet = this.wet;
+    return [
+      [[ink.read.views[0], ink.write.views[0]], [ink.read.views[1], ink.write.views[1]], [wet.read.views[0], wet.write.views[0]], [this.relief.views[0]], [this.lastTouch.read.views[0], this.lastTouch.write.views[0]], [this.marker.read.views[0], this.marker.write.views[0]], [this.cover.read.views[0], this.cover.write.views[0]]],
+      [[this.fixed.views[0]], [this.fixed.views[1]]],
+    ];
+  }
+
+  /** debug projection-pressure-size: snapshot the first-contact impression of a
+   *  stamp-mode (tipOffset 0) paint stroke — the ONE dab the stroke carries.
+   *  Later samples compare their real pen pressure against `peak`; a strictly
+   *  higher one reverts this impression and re-stamps it here at the peak. */
+  private recordImpressionOrigin(s: Stroke, q: Sample) {
+    if (!this.impressionMode(s)) return;
+    const heading = s.tipHeading;
+    const finite = !!heading && Number.isFinite(heading.angle);
+    const frameAngle = finite ? heading.angle : Math.atan2(s.dy, s.dx);
+    const frameK = finite ? (Number.isFinite(s.tipStableCurvature) ? s.tipStableCurvature : 0) : 0;
+    s.impression = {
+      x: q.x, y: q.y,
+      widthFactor: q.w,
+      pigFrom: s.pigFrom, pigTo: s.pigTo,
+      dx: s.dx, dy: s.dy,
+      azimuth: s.azimuth,
+      tiltX: s.tiltX, tiltY: s.tiltY,
+      frameAngle, frameK,
+      tipHeading: { angle: frameAngle, accX: finite ? heading.accX : 0, accY: finite ? heading.accY : 0 },
+      tipStableCurvature: frameK,
+      wetPeak: this.wetPeak ?? 0,
+      lastWet: this.lastWet ?? -Infinity,
+      peak: q.p >= 0 ? clamp(q.p, 0, 1) : 0,
+    };
+  }
+
+  /** debug projection-pressure-size: grow a stamp-mode (tipOffset 0)
+   *  impression with REAL pen pressure. Projection is stamp mode: trace()
+   *  suppresses every later dab, so the ONLY dab was stamped with the
+   *  touch-down pressure — a full-pressure stroke never reached full size.
+   *  A strictly higher real pen pressure reverts the previous impression (the
+   *  stroke's own top history step only — never another step) and re-stamps it
+   *  at the origin at the new peak. Mouse sentinel, Brush/Spray spacing and
+   *  any stroke whose step is not on top never re-stamp. */
+  private growImpression(s: Stroke, q: Sample) {
+    if (!(q.p >= 0)) return;   // no pen pressure (mouse/touch sentinel): nothing to grow with
+    const imp = s.impression;
+    if (!imp || !this.impressionMode(s)) return;
+    const peak = clamp(q.p, 0, 1);
+    if (!(peak > imp.peak)) return;   // only a strictly higher pressure grows
+    const stepId = this.strokeStepId;
+    if (typeof stepId !== 'number' || stepId < 0) return;
+    if (!this.history || !this.history.isTop(stepId)) return;
+    const restored = this.history.restoreCurrent(this.impressionHistoryLayers());
+    if (restored === null) return;
+    imp.peak = peak;
+    this.restampImpression(s, imp, restored);
+  }
+
+  /** debug projection-pressure-size: revert-safe re-stamp of the stamp-mode
+   *  impression at the captured origin with `imp.peak` pressure. The stroke's
+   *  live state is saved and put back around the re-stamp so the recorded path
+   *  (heading, direction, width, pigment, travel) continues untouched; the
+   *  stroke-local stamp state (bristle seed, layer, wet clock) is reset so the
+   *  new impression matches a first-contact stamp at the peak. */
+  private restampImpression(s: Stroke, imp: ImpressionState, restored: Rect) {
+    if (this.touchCarry) invalidateCarry(this.touchCarry);
+    if (this.layerOpen) this.discardLayer();
+    this.bristleStroke = null;   // force a fresh bristle seed at the new radius
+    this.bristlePrev = null;
+    this.wetPeak = imp.wetPeak;
+    this.lastWet = imp.lastWet;
+    const levelRadius = s.levelRadiusPx;
+    const live = {
+      dx: s.dx, dy: s.dy, azimuth: s.azimuth, tiltX: s.tiltX, tiltY: s.tiltY,
+      widthFrom: s.widthFrom, widthTo: s.widthTo, pigFrom: s.pigFrom, pigTo: s.pigTo,
+      speed: s.speed, travelled: s.travelled, sizePr: s.sizePr, replaceDrive: s.replaceDrive,
+      angle: s.angle,
+      tipHeading: s.tipHeading,
+      tipStableCurvature: s.tipStableCurvature,
+      tipStrokeAngle: this.tipStrokeAngle, tipCurvature: this.tipCurvature,
+      tipCornerFade: this.tipCornerFade, tipFrameExact: this.tipFrameExact,
+      lastAngle: this.lastAngle,
+    };
+    try {
+      this.openLayer(s);
+      this.beginLevel(s);
+      // Frozen at stroke start from the sizePr-0 radius — never re-derived at live pressure.
+      s.levelRadiusPx = levelRadius;
+      s.dx = imp.dx; s.dy = imp.dy;
+      s.azimuth = imp.azimuth;
+      s.tiltX = imp.tiltX; s.tiltY = imp.tiltY;
+      s.widthFrom = s.widthTo = imp.widthFactor;
+      s.pigFrom = imp.pigFrom; s.pigTo = imp.pigTo;
+      s.speed = 0;
+      s.travelled = 0;
+      s.sizePr = imp.peak;
+      s.replaceDrive = 1 - clamp(imp.peak, 0, 1);
+      s.tipHeading = { angle: imp.tipHeading.angle, accX: imp.tipHeading.accX, accY: imp.tipHeading.accY };
+      s.tipStableCurvature = imp.tipStableCurvature;
+      this.tipStrokeAngle = imp.frameAngle;
+      this.tipCurvature = imp.frameK;
+      this.tipCornerFade = 0;
+      this.tipFrameExact = true;
+      this.stampScripted(s, imp.x, imp.y, imp.peak, 0, 0, 1, 0, imp.widthFactor, 1);
+    } finally {
+      s.dx = live.dx; s.dy = live.dy;
+      s.azimuth = live.azimuth;
+      s.tiltX = live.tiltX; s.tiltY = live.tiltY;
+      s.widthFrom = live.widthFrom; s.widthTo = live.widthTo;
+      s.pigFrom = live.pigFrom; s.pigTo = live.pigTo;
+      s.speed = live.speed;
+      s.travelled = live.travelled;
+      s.sizePr = live.sizePr;
+      s.replaceDrive = live.replaceDrive;
+      s.angle = live.angle;
+      s.tipHeading = live.tipHeading;
+      s.tipStableCurvature = live.tipStableCurvature;
+      this.tipStrokeAngle = live.tipStrokeAngle;
+      this.tipCurvature = live.tipCurvature;
+      this.tipCornerFade = live.tipCornerFade;
+      this.tipFrameExact = live.tipFrameExact;
+      this.lastAngle = live.lastAngle;
+    }
+    // The reverted texels must redraw and stay in the sim's active set.
+    this.active = union(this.active, restored);
+    this.dirty = union(this.dirty, restored);
+    this.painted = union(this.painted, restored);
+    this.everPainted = union(this.everPainted, restored);
+  }
+
   private currentMeta(): StepMeta {
     return {
       wetAgo: this.clock() - this.lastWet, wetPeak: this.wetPeak,
@@ -4177,6 +4351,7 @@ export class WatercolorEngine {
         // the pigment, so the first dab carries its own vertex colour.
         s.widthFrom = s.widthTo = q.w;
         s.pigFrom = s.pigTo = q.pig ?? null;
+        this.recordImpressionOrigin(s, q);
         this.stampScripted(s, q.x, q.y, s.pr, 0, 0, 1, 0, q.w, 1);
         continue;
       }
@@ -4210,6 +4385,7 @@ export class WatercolorEngine {
       // 261209-ndg dynamic size: the row rides REAL pen pressure only.
       s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
       s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);
+      this.growImpression(s, q);
       const vx = (nx - s.cx) / sdt, vy = (ny - s.cy) / sdt;
       if (s.pointerId === SCRIPT_POINTER) {
         // scripted glyphs keep their corners
@@ -6708,8 +6884,9 @@ export class WatercolorEngine {
   private beginStep(kind: StepKind, label: string) {
     this.dropFill();   // a new action ends a running fill; its remaining bands never land in this step
     this.autoFix = false;   // any newer action makes the settle-cap fix permanent
+    this.strokeStepId = -1;
     if (!this.stepRecording) return;   // LIVE-SEED: the replay is not an artist action
-    this.history.begin({ kind, label }, this.currentMeta());
+    this.strokeStepId = this.history.begin({ kind, label }, this.currentMeta());
     this.notifyHistory();
   }
 
