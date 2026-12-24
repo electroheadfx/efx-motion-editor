@@ -51,9 +51,12 @@ const ROUND: Brush = buildBrush(preset('round'))
 
 // --- the shipped constants, written LITERALLY --------------------------------
 //
-// radius() -> brushRadius() at pressure 0, speed 0, widthFactor 1:
-//   (0.011 + (0.05 - 0.011) * 0^pressureSize) * clamp(1 - 0 * speedThin) *
-//   3^((size - 0.5) * 2) * 0.8
+// radius() -> brushRadius() at speed 0, widthFactor 1 (quick 261224-j3y: the
+// eight Medium surface responses have a pressure-invariant base —
+// pressureTaperFactor returns 1 → the base is the full-pressure size[1] =
+// 0.05 at every pressure; the old exponent taper
+// `(0.011 + (0.05 - 0.011) * 0^pressureSize)` is gone):
+//   0.05 * clamp(1 - 0 * speedThin) * 3^((size - 0.5) * 2) * 0.8
 // spacingFrac('brush') = 0.14 * sqrt(0.7) / samplingScale().
 // These are composed from the presets and the mapping's public constants —
 // never read back off the engine — so a change to radius(), spacingFrac() or
@@ -66,6 +69,7 @@ const Y = 0.5
 const MAX_DABS = 10000
 
 const BRISTLE_MIN_RADIUS = 0.011
+const BRISTLE_FULL_SIZE = 0.05
 const BRISTLE_RADIUS_0_8 = 0.8
 const BRISTLE_ROUND_SPACING = 0.14
 const BRISTLE_ROUND_ASPECT = 0.7
@@ -84,7 +88,7 @@ function sizeMult(scale: number): number {
 
 /** The bristle preset's radius at pressure 0, speed 0, width factor 1. */
 function bristleRadius(scale: number): number {
-  return BRISTLE_MIN_RADIUS * sizeMult(scale) * BRISTLE_RADIUS_0_8
+  return BRISTLE_FULL_SIZE * sizeMult(scale) * BRISTLE_RADIUS_0_8
 }
 
 /** bristleSampleScale at the canonical sizes: 1x below 100, 2x at 100. */
@@ -225,9 +229,14 @@ function gaps(dabs: RecordedDab[]): number[] {
 }
 
 describe('trace() dab spacing — the bristle one-device-pixel floor', () => {
-  it('floors a Size 1 Bristle Round at one device pixel and emits ~1 dab per device px', () => {
+  it('floors a Size 1 Bristle Round at one device pixel (widthFactor 0.5) and emits ~1 dab per device px', () => {
     const engine = makeEngine(SIZE_1, BRISTLE_ROUND)
     const stroke = makeStroke()
+    // quick 261224-j3y: the pressure-invariant base puts the widthFactor-1
+    // Size 1 spacing at 1.8066 px (above the floor); the 0.5 width factor
+    // shrinks it to 0.9033 px so the floor binds.
+    stroke.widthFrom = 0.5
+    stroke.widthTo = 0.5
     traceStraight(engine, stroke, 0, 0)
     const dabs = engine.recordedDabs
     const travelledPx = stroke.travelled * DH
@@ -235,10 +244,28 @@ describe('trace() dab spacing — the bristle one-device-pixel floor', () => {
     expect(dabs.length).toBeGreaterThan(0)
     // The floor's SHAPE: one dab per device pixel of travel.
     expect(Math.abs(dabs.length - travelledPx) / travelledPx).toBeLessThan(0.05)
-    // No two dabs closer than one device pixel (the shipped 0.397 px would fail).
+    // No two dabs closer than one device pixel.
     for (const gap of gaps(dabs)) {
       expect(gap).toBeGreaterThanOrEqual(FLOOR - 1e-12)
       expect(gap).toBeCloseTo(FLOOR, 12)
+    }
+  })
+
+  it('leaves a widthFactor-1 Size 1 Bristle Round on its shipped spacing (1.8066 px, above the floor)', () => {
+    const engine = makeEngine(SIZE_1, BRISTLE_ROUND)
+    const stroke = makeStroke()
+    traceStraight(engine, stroke, 0, 0)
+    const expected = bristleRadius(SIZE_1) * bristleSpacingFrac(1)
+
+    // Scene sanity: the pressure-invariant base puts this spacing ABOVE the
+    // one-device-pixel floor, so the floor must not bind.
+    expect(expected * DH).toBeGreaterThan(1)
+    expect(engine.recordedDabs.length).toBeGreaterThan(0)
+    for (const gap of gaps(engine.recordedDabs)) {
+      expect(gap).toBeCloseTo(expected, 12)
+    }
+    for (const dab of engine.recordedDabs) {
+      expect(dab.amountScale).toBe(1)
     }
   })
 
@@ -288,7 +315,7 @@ describe('trace() dab spacing — the bristle one-device-pixel floor', () => {
     const waterStroke = makeStroke('water')
     traceStraight(waterEngine, waterStroke, 0, 0)
     const waterSpacing =
-      0.011 * sizeMult(SIZE_1) * BRISTLE_RADIUS_0_8 * 1.3 *
+      BRISTLE_FULL_SIZE * sizeMult(SIZE_1) * BRISTLE_RADIUS_0_8 * 1.3 *
       (BRISTLE_ROUND_SPACING * Math.sqrt(BRISTLE_ROUND_ASPECT))
     expect(waterEngine.recordedDabs.length).toBeGreaterThan(0)
     for (const gap of gaps(waterEngine.recordedDabs)) {
@@ -302,8 +329,12 @@ describe('trace() dab spacing — the bristle one-device-pixel floor', () => {
   it('compensates a floored Size 1 dab by exactly floor / shipped spacing', () => {
     const engine = makeEngine(SIZE_1, BRISTLE_ROUND)
     const stroke = makeStroke()
+    // quick 261224-j3y: widthFactor 0.5 puts the shipped spacing (0.9033 px)
+    // below the one-device-pixel floor, so the compensation binds.
+    stroke.widthFrom = 0.5
+    stroke.widthTo = 0.5
     traceStraight(engine, stroke, 0, 0)
-    const shipped = bristleRadius(SIZE_1) * bristleSpacingFrac(1)
+    const shipped = bristleRadius(SIZE_1) * 0.5 * bristleSpacingFrac(1)
     const expected = FLOOR / shipped
 
     expect(engine.recordedDabs.length).toBeGreaterThan(0)

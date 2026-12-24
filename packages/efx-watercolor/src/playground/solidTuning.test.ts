@@ -237,9 +237,11 @@ describe('one defaults bag, one band table (quick 261207-hnq D-4)', () => {
 //     Engine.brushRadius LAST. The footprint grows by `amount` px of diameter
 //     at full REAL pen pressure on top of the Size-set base; pressure 0 (a
 //     mouse/trackpad has no pen pressure) adds nothing; pen / watercolor /
-//     unknown ids stay inert. For the six non-solid surface responses the
-//     addition stacks on the preset pressureSize exponent taper (two laws
-//     combine).
+//     unknown ids stay inert. quick 261224-j3y: the eight surface responses
+//     have a pressure-invariant base (`pressureTaperFactor` returns 1 → the
+//     base is `size[1]`), so the addition is the ONLY pressure-size term —
+//     diameter(p) = brushPx + maxPx·p; Max size 0 is exactly the Brush size
+//     at every pressure.
 // ---------------------------------------------------------------------------
 
 /** The footprint literal's sizeMult at the harness seed params.size 0.5:
@@ -408,24 +410,19 @@ describe('the Pressure size law (quick 261209-ndg, dynamic size)', () => {
     expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(expected, 10)
   })
 
-  it('Gouache combines the preset taper and the px addition (two laws combine)', () => {
+  it('Gouache (bristle-round): pressure-invariant base plus the px addition — diameter(p) = brushPx + maxPx·p', () => {
     const b = presetBrush('bristle-round')
     const { engine } = makeRadiusEngine(b)
+    const base = b.size[1] * SIZE_MULT_AT_HALF * 0.8
     engine.setSolidTuning({ pressureSize: 500 })
     engine.stroke = { sizePr: 1 }
-    const atFull =
-      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(1, b.pressureSize)) *
-        SIZE_MULT_AT_HALF *
-        0.8 +
-      500 / (2 * 1080)
-    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(atFull, 10)
+    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(base + 500 / (2 * 1080), 10)
     engine.stroke = { sizePr: 0.4 }
-    const atLight =
-      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(0.4, b.pressureSize)) *
-        SIZE_MULT_AT_HALF *
-        0.8 +
-      200 / (2 * 1080)
-    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(atLight, 10)
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(base + 200 / (2 * 1080), 10)
+    // Max size 0: exactly the Brush size at pressure 0.4.
+    engine.setSolidTuning({ pressureSize: 0 })
+    engine.stroke = { sizePr: 0.4 }
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(base, 10)
   })
 
   it('pins the engine call site, the real-pressure gate and the untouched conc gate', () => {

@@ -649,12 +649,58 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
         .toBe(paintRadiusDocFor('brush', otherTip, engineSize, 0.6));
     }
     // quick 261221-kwj: Gouache (bristle-round) reads the same package law —
-    // the px addition stacks on the preset taper.
+    // quick 261224-j3y: its base is pressure-invariant (pressureTaperFactor →
+    // size[1]), so the px addition is the ONLY pressure-size term.
     const gouache = buildBrushForStroke('bristle-round', { textureId: null, overrides: ROUND });
     expect(
       paintRadiusDocFor('brush', gouache, engineSize, 0.6, 500, SIZE.height) -
         paintRadiusDocFor('brush', gouache, engineSize, 0.6),
     ).toBeCloseTo((500 * 0.6) / (2 * SIZE.height), 12);
+  });
+
+  it('the base of every Medium surface response is pressure-invariant — diameter(p) = brushPx + maxPx·p', () => {
+    const engineSize = engineSizeOf();
+    for (const id of ['bristle-round', 'bristle-chalk']) {
+      const brush = buildBrushForStroke(id, { textureId: null, overrides: ROUND });
+      const base = paintRadiusDocFor('brush', brush, engineSize, 1, 0, SIZE.height);
+      for (const pressure of [0, 0.2, 0.5]) {
+        expect(
+          paintRadiusDocFor('brush', brush, engineSize, pressure, 0, SIZE.height),
+          `${id} base at p=${pressure}`,
+        ).toBeCloseTo(base, 12);
+      }
+      expect(
+        paintRadiusDocFor('brush', brush, engineSize, 0.4, 300, SIZE.height) -
+          paintRadiusDocFor('brush', brush, engineSize, 0.4, 0, SIZE.height),
+        `${id} growth at p=0.4`,
+      ).toBeCloseTo((300 * 0.4) / (2 * SIZE.height), 12);
+      expect(
+        paintRadiusDocFor('brush', brush, engineSize, 1, 300, SIZE.height) -
+          paintRadiusDocFor('brush', brush, engineSize, 1, 0, SIZE.height),
+        `${id} growth at p=1`,
+      ).toBeCloseTo(300 / (2 * SIZE.height), 12);
+      // Footprint agreement: the cursor ring and the band read the same law.
+      for (const pressure of [0.2, 0.5, 1]) {
+        const footprint = aquarelleFootprintFor({
+          tool: 'brush',
+          tipId: id,
+          textureId: null,
+          toolOverrides: ROUND,
+          size: 12,
+          pressure,
+          pressureSize: 300,
+          sizePressure: pressure,
+          docHeight: SIZE.height,
+          moveAngle: 0,
+          tiltX: 0,
+          tiltY: 0,
+        });
+        expect(
+          paintRadiusDocFor('brush', brush, engineSize, pressure, 300, SIZE.height),
+          `${id} band = ring at p=${pressure}`,
+        ).toBeCloseTo(footprint.radiusDoc, 12);
+      }
+    }
   });
 
   it('grows a straight Gouache (bristle-round) band by 250 px at p=1 with Pressure size 500', () => {

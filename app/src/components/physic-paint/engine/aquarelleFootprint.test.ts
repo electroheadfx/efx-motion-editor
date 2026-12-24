@@ -30,7 +30,7 @@ import {
   type AquarelleFootprint,
   type AquarelleFootprintInput,
 } from './aquarelleFootprint';
-import { canonicalFromDiameter } from './aquarelleBrushSize';
+import { canonicalFromDiameter, responseFullPressureSize } from './aquarelleBrushSize';
 import {
   aquarelleActiveCanonicalSize,
   aquarelleLiftSize,
@@ -374,10 +374,12 @@ describe('pixel-true size law (quick 261116-inu / Task 8)', () => {
 
 // quick 261209-ndg (dynamic-size design) — the Pressure size footprint GROWS
 // with REAL pen pressure, mirrored by the cursor ring (quick 261221-kwj: the
-// addition serves the eight Medium surface responses and stacks on the preset
-// pressureSize exponent taper). The engine adds `solidPressureRadius` to
+// addition serves the eight Medium surface responses; quick 261224-j3y: their
+// base is pressure-invariant — pressureTaperFactor returns 1 → the base is
+// size[1] — so the px addition is the ONLY pressure-size term,
+// diameter(p) = brushPx + maxPx·p). The engine adds `solidPressureRadius` to
 // `brushRadius`; the ring must be the same area the stroke will cover, so the
-// footprint law reads the same package helper (ONE law, two consumers). A
+// footprint law reads the same package helpers (ONE law, two consumers). A
 // pressure-less pointer (sizePressure 0, the mouse) adds nothing — exactly the
 // Size-set base.
 describe('261209-ndg dynamic Pressure size (cursor mirror)', () => {
@@ -452,7 +454,7 @@ describe('261209-ndg dynamic Pressure size (cursor mirror)', () => {
     ).toBe(fp('lift', 'bristle-solid', { pressure: 0.4 }).radiusDoc);
   });
 
-  it('grows every Medium surface response — the px addition stacks on the taper', () => {
+  it('every Medium surface response has a pressure-invariant base — Max size 0 is exactly the Brush size at every pressure', () => {
     for (const id of [
       'bristle-round',
       'bristle-acrylic',
@@ -463,15 +465,55 @@ describe('261209-ndg dynamic Pressure size (cursor mirror)', () => {
       'bristle-solid',
       'bristle-solid-paint',
     ]) {
-      const base = fp('brush', id, { pressure: 0.4 }).radiusDoc;
+      const base = brushOf(id).size[1] * sizeMult(40) * 0.8;
+      for (const pressure of [0, 0.1, 0.4, 1]) {
+        expect(
+          fp('brush', id, { pressure, pressureSize: 0, sizePressure: 1, docHeight: H }).radiusDoc,
+          `${id} at p=${pressure}`,
+        ).toBeCloseTo(base, 10);
+        // The mouse arm (no real pen pressure, the row set) reads the same base.
+        expect(
+          fp('brush', id, { pressure, pressureSize: 500, sizePressure: 0, docHeight: H })
+            .radiusDoc,
+          `${id} mouse at p=${pressure}`,
+        ).toBeCloseTo(base, 10);
+      }
+    }
+  });
+
+  it('linear size law — diameter(p) = brushPx + maxPx·p for Brush size 10 px + Max size 300', () => {
+    for (const id of ['bristle-round', 'bristle-chalk', 'bristle-acrylic']) {
+      const canonical = canonicalFromDiameter(
+        10,
+        responseFullPressureSize(id, null, NEUTRAL_TOOL_OVERRIDES),
+        H,
+      );
       expect(
-        fp('brush', id, { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
-        `${id} stacks the px addition on its preset taper`,
-      ).toBeCloseTo(base + 500 / (2 * H), 10);
-      expect(
-        fp('brush', id, { pressureSize: 500, sizePressure: 0, docHeight: H }).radiusDoc,
-        `${id} mouse stays byte-identical`,
-      ).toBe(base);
+        responseFullPressureSize(id, null, NEUTRAL_TOOL_OVERRIDES),
+        `${id} full-pressure size is the brush's size[1]`,
+      ).toBe(brushOf(id).size[1]);
+      for (const [pressure, diameterPx] of [
+        [0, 10],
+        [0.1, 40],
+        [0.4, 130],
+        [1, 310],
+      ] as const) {
+        const actual = fp('brush', id, {
+          size: canonical,
+          pressure,
+          pressureSize: 300,
+          sizePressure: pressure,
+          docHeight: H,
+        }).radiusDoc;
+        expect(actual, `${id} at p=${pressure}`).toBeCloseTo(
+          (10 + 300 * pressure) / (2 * H),
+          10,
+        );
+        expect(actual, `${id} diameter at p=${pressure}`).toBeCloseTo(
+          diameterPx / (2 * H),
+          10,
+        );
+      }
     }
   });
 

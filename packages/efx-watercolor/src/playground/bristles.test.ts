@@ -1325,3 +1325,74 @@ describe('bristleSampleScale — the artist’s size-driven motion supersampling
     }
   })
 })
+
+// ============================================================
+//  quick 261224-j3y — ONE pressure-taper law for the base footprint.
+//
+//  `pressureTaperFactor(brushId, pressure, exponent)` returns exactly 1 for
+//  the eight Medium surface responses at every pressure and exponent, so
+//  their base footprint is the full-pressure `size[1]` (Max size 0 paints
+//  exactly the Brush size; the px addition is the only pressure-size term).
+//  Every other brush (watercolor responses, Pen 1B) keeps the preset
+//  `BrushPreset.pressureSize` exponent taper: clamp01(pressure)^exponent,
+//  a non-finite pressure reading as 0, never NaN.
+// ============================================================
+
+describe('pressureTaperFactor — the pressure-invariant surface base (quick 261224-j3y)', () => {
+  const module = bristleModule as unknown as {
+    pressureTaperFactor?: (brushId: string, pressure: number, exponent: number) => number
+    SURFACE_BRISTLE_RESPONSE_IDS?: ReadonlySet<string>
+  }
+  const factor = () => {
+    const fn = module.pressureTaperFactor
+    expect(typeof fn, 'pressureTaperFactor is exported from bristles.ts').toBe('function')
+    return fn!
+  }
+  const surfaceIds = () => {
+    const ids = module.SURFACE_BRISTLE_RESPONSE_IDS
+    expect(ids, 'SURFACE_BRISTLE_RESPONSE_IDS is exported from bristles.ts').toBeInstanceOf(Set)
+    return [...(ids ?? new Set<string>())]
+  }
+
+  it('returns exactly 1 for every Medium surface response at any pressure and exponent', () => {
+    const fn = factor()
+    const ids = surfaceIds()
+    expect(ids.length, 'the eight surface responses').toBe(8)
+    for (const id of ids) {
+      for (const pressure of [-1, 0, 0.1, 0.4, 1, 2, Number.NaN]) {
+        for (const exponent of [0, 1, 2.5]) {
+          expect(fn(id, pressure, exponent), `${id} at p=${pressure}, e=${exponent}`).toBe(1)
+        }
+      }
+    }
+  })
+
+  it('keeps the preset exponent taper for every non-surface brush', () => {
+    const fn = factor()
+    for (const id of ['round', 'detail', 'flat', 'pen']) {
+      // exponent 2: clamp01(pressure)^2.
+      expect(fn(id, 0.4, 2), `${id} at 0.4`).toBeCloseTo(0.16, 12)
+      expect(fn(id, 0, 2)).toBe(0)
+      expect(fn(id, 1, 2)).toBe(1)
+      expect(fn(id, 2, 2), 'above 1 clamps to 1').toBe(1)
+      expect(fn(id, -1, 2), 'below 0 clamps to 0').toBe(0)
+      expect(fn(id, Number.NaN, 2), 'a missing pressure reads as 0').toBe(0)
+      // exponent 0: Math.pow(0, 0) = 1 — the returned factor is 1.
+      expect(fn(id, 0, 0), `${id} exponent 0 is 1 at pressure 0`).toBe(1)
+      // exponent 2.5 at half pressure.
+      expect(fn(id, 0.5, 2.5), `${id} at 0.5 exponent 2.5`).toBeCloseTo(Math.pow(0.5, 2.5), 12)
+    }
+  })
+
+  it('never returns NaN and pins the source export', () => {
+    const fn = factor()
+    for (const id of [...surfaceIds(), 'round', 'detail', 'flat', 'pen', 'unknown']) {
+      const v = fn(id, Number.NaN, 2)
+      expect(Number.isFinite(v), `${id} finite for a NaN pressure`).toBe(true)
+      expect(fn(id, Number.POSITIVE_INFINITY, 2), `${id} an infinite pressure reads as 0`).toBe(
+        fn(id, 0, 2),
+      )
+    }
+    expectContains(SOURCE, 'export function pressureTaperFactor(')
+  })
+})

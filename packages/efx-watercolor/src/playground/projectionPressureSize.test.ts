@@ -386,11 +386,13 @@ describe('Projection pressure size — the impression grows with the stroke pres
     expect(full.engine.restores).toBe(0)
     expect(full.engine.records.length).toBe(1)
     expect(ramp.engine.records[0]).toEqual(full.engine.records[0])
-    // Fixture guard: the Pressure size lever actually moves the radius — the
-    // peak impression is strictly larger than the touch-down one.
+    // Fixture guard: the base is pressure-invariant (quick 261224-j3y), so the
+    // Max size lever moves the radius by exactly 200·(1 − 0.2)/(2·DH).
     const touchDown = drivePressureStroke(PROJECTION, [0.2])
     expect(touchDown.engine.records[0]!.r).toBeGreaterThan(0)
-    expect(ramp.engine.records[0]!.r).toBeGreaterThan(touchDown.engine.records[0]!.r * 1.5)
+    const delta = ramp.engine.records[0]!.r - touchDown.engine.records[0]!.r
+    expect(delta).toBeCloseTo((200 * (1 - 0.2)) / (2 * DH), 10)
+    expect(delta).toBeGreaterThan(0)
   })
 
   it('only a strictly higher pressure re-stamps — a dip or an equal sample is ignored', () => {

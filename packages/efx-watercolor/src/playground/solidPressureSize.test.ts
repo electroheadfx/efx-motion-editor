@@ -22,9 +22,12 @@
 //      (`brush.solidPressureSize ?? this.solidTuning.pressureSize`),
 //      so an already-painted stroke keeps its own footprint after the
 //      document tuning changes, and a legacy stroke (absent) falls back
-//      to the document bag byte-identically. For the six non-solid
-//      surface responses the px addition stacks on the preset
-//      `pressureSize` exponent taper (two laws combine).
+//      to the document bag byte-identically. quick 261224-j3y: the eight
+//      surface responses have a pressure-invariant base
+//      (`pressureTaperFactor` returns 1 → the base is `size[1]`), so
+//      the px addition is the ONLY pressure-size term:
+//      diameter(p) = brushPx + maxPx·p; Max size 0 is exactly the Brush
+//      size at every pressure.
 //   3. Engine.setSolidTuning stores a pressureSize change WITHOUT a
 //      redraw — pressureSize only feeds future strokes; every other
 //      tuning key still redraws on a real change (one redraw for a
@@ -76,6 +79,7 @@ const BRISTLES = bristleModule as unknown as {
 const ROOT = rootModule as unknown as {
   SOLID_RESPONSE_IDS?: ReadonlySet<string>
   SURFACE_BRISTLE_RESPONSE_IDS?: ReadonlySet<string>
+  pressureTaperFactor?: (brushId: string, pressure: number, exponent: number) => number
 }
 
 const BRIDGE = bridgeModule as unknown as {
@@ -294,32 +298,38 @@ describe('Engine.brushRadius — the stroke footprint is per-stroke recorded', (
     expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(expected, 10)
   })
 
-  it('bristle-round: the px addition stacks on the preset taper (two laws combine)', () => {
+  it('bristle-round: the base is pressure-invariant — the px addition is the only pressure-size term', () => {
     const b = sizedBrush('bristle-round', 500)
     const { engine } = makeRadiusEngine(b)
+    const base = b.size[1] * SIZE_MULT_AT_HALF * 0.8
     engine.stroke = { sizePr: 1 }
-    const expected =
-      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(1, b.pressureSize)) *
-        SIZE_MULT_AT_HALF *
-        0.8 +
-      500 / (2 * H)
-    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(expected, 10)
+    expect(engine.brushRadius(1, 0, 1)).toBeCloseTo(base + 500 / (2 * H), 10)
+    engine.stroke = { sizePr: 0.4 }
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(base + 200 / (2 * H), 10)
+    // Max size 0: exactly the Brush size at pressure 0.4.
+    const zero = sizedBrush('bristle-round', 0)
+    const { engine: zeroEngine } = makeRadiusEngine(zero)
+    zeroEngine.stroke = { sizePr: 0.4 }
+    expect(zeroEngine.brushRadius(0.4, 0, 1)).toBeCloseTo(
+      zero.size[1] * SIZE_MULT_AT_HALF * 0.8,
+      10,
+    )
   })
 
-  it('ordered footprint on the REAL Engine.brushRadius: Gouache grows with the document Pressure size', () => {
+  it('ordered footprint on the REAL Engine.brushRadius: the Gouache base is pressure-invariant and grows with the document Max size', () => {
     const b = presetBrush('bristle-round')
     const { engine } = makeRadiusEngine(b)
-    engine.stroke = { sizePr: 1 }
-    const base =
-      (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(1, b.pressureSize)) *
-      SIZE_MULT_AT_HALF *
-      0.8
+    const base = b.size[1] * SIZE_MULT_AT_HALF * 0.8
     engine.setSolidTuning({ pressureSize: 0 })
-    const atZero = engine.brushRadius(1, 0, 1)
+    engine.stroke = { sizePr: 0.4 }
+    const atZero = engine.brushRadius(0.4, 0, 1)
     expect(atZero).toBeCloseTo(base, 10)
     engine.setSolidTuning({ pressureSize: 500 })
+    engine.stroke = { sizePr: 1 }
     const atMax = engine.brushRadius(1, 0, 1)
     expect(atMax).toBeCloseTo(base + 500 / (2 * H), 10)
+    engine.stroke = { sizePr: 0.4 }
+    expect(engine.brushRadius(0.4, 0, 1)).toBeCloseTo(base + 200 / (2 * H), 10)
     expect(atMax).toBeGreaterThan(atZero)
   })
 
@@ -328,6 +338,72 @@ describe('Engine.brushRadius — the stroke footprint is per-stroke recorded', (
       ENGINE.includes('b.solidPressureSize ?? this.solidTuning.pressureSize'),
       'brushRadius reads the per-stroke value first and falls back to the bag',
     ).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2a. The pressure-invariant surface base (quick 261224-j3y)
+// ---------------------------------------------------------------------------
+
+describe('the pressure-invariant surface base (quick 261224-j3y)', () => {
+  it('pressureTaperFactor is exported from bristles.ts and re-exported at the package root', () => {
+    expect(
+      INDEX_SOURCE.includes('pressureTaperFactor,'),
+      'index.ts re-exports pressureTaperFactor from ./bristles',
+    ).toBe(true)
+    expect(
+      typeof ROOT.pressureTaperFactor,
+      'pressureTaperFactor resolves through the package root',
+    ).toBe('function')
+    expect(
+      BRISTLES_SOURCE.includes('export function pressureTaperFactor('),
+      'bristles.ts declares pressureTaperFactor',
+    ).toBe(true)
+  })
+
+  it('Engine.brushRadius applies the ONE taper helper', () => {
+    expect(
+      ENGINE.includes('pressureTaperFactor(b.id, pr, b.pressureSize)'),
+      'the engine reads the shared pressureTaperFactor',
+    ).toBe(true)
+  })
+
+  it('Max size 0 paints exactly the Brush size at every pen pressure — all eight surface responses', () => {
+    for (const id of SURFACE_IDS) {
+      const base = presetBrush(id).size[1] * SIZE_MULT_AT_HALF * 0.8
+      // arm 1: the per-stroke value 0.
+      const { engine: engineA } = makeRadiusEngine(sizedBrush(id, 0))
+      // arm 2: a legacy stroke (absent field) with the document tuning at 0.
+      const { engine: engineB } = makeRadiusEngine(presetBrush(id))
+      engineB.setSolidTuning({ pressureSize: 0 })
+      for (const pressure of [0, 0.1, 0.4, 1]) {
+        engineA.stroke = { sizePr: pressure }
+        expect(engineA.brushRadius(pressure, 0, 1), `${id} per-stroke 0 at p=${pressure}`).toBeCloseTo(
+          base,
+          10,
+        )
+        engineB.stroke = { sizePr: pressure }
+        expect(engineB.brushRadius(pressure, 0, 1), `${id} document 0 at p=${pressure}`).toBeCloseTo(
+          base,
+          10,
+        )
+      }
+    }
+  })
+
+  it('diameter(p) = brushPx + maxPx·p — Max size 300 moves the radius linearly with pressure', () => {
+    for (const id of ['bristle-round', 'bristle-chalk', 'bristle-acrylic']) {
+      const b = sizedBrush(id, 300)
+      const base = b.size[1] * SIZE_MULT_AT_HALF * 0.8
+      const { engine } = makeRadiusEngine(b)
+      for (const pressure of [0, 0.1, 0.4, 1]) {
+        engine.stroke = { sizePr: pressure }
+        expect(engine.brushRadius(pressure, 0, 1), `${id} at p=${pressure}`).toBeCloseTo(
+          base + (300 * pressure) / (2 * H),
+          10,
+        )
+      }
+    }
   })
 })
 
