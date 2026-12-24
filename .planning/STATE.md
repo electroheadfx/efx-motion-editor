@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-23T17:50:14.000Z"
+last_updated: "2026-12-24T13:22:30.800Z"
 last_activity: 2026-12-23
 last_activity_desc: "Quick 261223-pep (§4.2 bristle run value-jitter softened) UAT APPROVED (artist) 2026-12-23 — dark runs 0.94–0.99 (was 0.80–0.92), light 1.02–1.06 (was 1.04–1.12), neutral band unchanged, thresholds / ±4 % jitter / 6+8 draw order untouched, tooth-burial pigment digests re-baselined, skill docs; 4/4 live UAT rows approved. Previous: quick 261223-nih UAT APPROVED (2026-12-23)"
-state_head: a5d716ffd733758202a2b25171815df081818974
+state_head: 5fa13bcf50f672cf85dc1fddeb34bd4fad771531
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-23 - Quick task 261223-pep UAT APPROVED (artist) — Softened §4.2 bristle run value-jitter (dark runs 0.94–0.99, light 1.02–1.06, neutral unchanged; probe pigment digests re-baselined, skill docs); 4/4 live UAT rows approved
+Last activity: 2026-12-24 - Completed quick task 261224-j3y: Brush size ↔ Max size — pressure-invariant Medium surface base (pressureTaperFactor), linear diameter(p) = brushPx + maxPx·p, 'Max size' label, ONE 512 px dual-band track (pinned/merged); UAT PENDING
 
 
 ## Performance Metrics
@@ -888,6 +888,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261222-vo7 | Medium edge-thickness ridge — reliefEdge 0..100 tilt-asymmetric relief lip at the stroke border, pressure split (ridgePress p², RIDGE_BASE_SPLIT 0.25), RIDGE_GAIN 128.0, probe row 11, Edge thickness row in the Paint tab Relief group beside Emboss, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 0b0340dbf | [261222-vo7-medium-edge-thickness-ridge-a-raised-rel](./quick/261222-vo7-medium-edge-thickness-ridge-a-raised-rel/) |
 | 261223-nih | Edge thickness default 20 on the 8 Medium presets + water dilution law — Watercolor/Water wet tools erode emboss thickness per dab (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5), probe row 12 water-dilute, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 7b326c536 | [261223-nih-milestone-v2-2-1-quick-edge-thickness-de](./quick/261223-nih-milestone-v2-2-1-quick-edge-thickness-de/) |
 | 261223-pep | Softened §4.2 bristle run value-jitter — dark runs 0.94–0.99 (was 0.80–0.92), light 1.02–1.06 (was 1.04–1.12), neutral unchanged; probe pigment digests re-baselined, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 0c3419a48 | [261223-pep-milestone-v2-2-1-quick-soften-the-4-2-br](./quick/261223-pep-milestone-v2-2-1-quick-soften-the-4-2-br/) |
+| 261224-j3y | Brush size ↔ Max size: pressure-invariant Medium surface base (pressureTaperFactor), linear diameter(p) = brushPx + maxPx·p, 'Max size' label, ONE 512 px dual-band track (pinned/merged); UAT PENDING | 2026-12-24 | 5fa13bcf5 | [261224-j3y-brush-size-max-size-pressure-size-respon](./quick/261224-j3y-brush-size-max-size-pressure-size-respon/) |
 
 ## Roadmap Evolution
 
