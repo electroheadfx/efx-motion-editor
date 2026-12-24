@@ -37,10 +37,11 @@ import type { SliderBand } from './sliderStepperBands';
  * quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21): the
  * optional second value band for the studioBar variant. The blue thumb is the
  * primary value (Brush size px), the yellow thumb the secondary value's reach
- * drawn from the primary end (Pressure size px). Each thumb and each readout
- * edits its own band directly; clicking one ACTIVATES that band — the ±
- * steppers step the active band. Absent = every existing slider renders and
- * behaves byte-identical.
+ * drawn from the primary end (Max size px) on ONE track scaled to primaryMax
+ * (512 px, quick 261224-j3y) — pinned at the track end when the sum passes the
+ * max. Each thumb and each readout edits its own band directly; clicking one
+ * ACTIVATES that band — the ± steppers step the active band. Absent = every
+ * existing slider renders and behaves byte-identical.
  */
 export interface SliderDualBandProps {
   primaryValue: number;
@@ -56,7 +57,7 @@ export interface SliderDualBandProps {
   /** The blue thumb drag / primary readout writer (Brush size px). */
   onPrimaryChange: (value: number) => void;
   onPrimaryCommit?: (value: number) => void;
-  /** The yellow thumb drag / secondary readout writer (Pressure size px). */
+  /** The yellow thumb drag / secondary readout writer (Max size px). */
   onSecondaryChange: (value: number) => void;
   onSecondaryCommit?: (value: number) => void;
 }
@@ -510,7 +511,7 @@ export function SliderStepper({
    *  the focus, consumed by that gesture's mouseup, cleared on blur. */
   const keepSelectOnMouseUp = useRef(false);
   /** quick 261221-lqu: the dual-band thumb the live track drag grabbed
-   *  ('primary' = blue Brush size, 'secondary' = yellow Pressure reach; null =
+   *  ('primary' = blue Brush size, 'secondary' = yellow Max size reach; null =
    *  the single-band path). */
   const dragBand = useRef<SliderBand | null>(null);
 
@@ -653,7 +654,7 @@ export function SliderStepper({
     return clampToStep(raw, effectiveStep, min, max);
   };
 
-  /** Dual band: the dragged band's value at a pointer fraction on the 1012 px scale. */
+  /** Dual band: the dragged band's value at a pointer fraction on the 512 px track (trackMax = primaryMax). */
   const dualPointerValue = (band: SliderBand, fraction: number): number => {
     const d = dual!;
     return sliderDualBandPointerValue({
@@ -697,7 +698,7 @@ export function SliderStepper({
     startCoalescing();
     if (dual && dualLayout) {
       // Direct drag (artist ruling 2026-12-21): the pointer grabs the nearest
-      // thumb — blue = Brush size, yellow = Pressure size — and the grabbed
+      // thumb — blue = Brush size, yellow = Max size — and the grabbed
       // band becomes the active one (the ± steppers then step it).
       const fraction = pointerFraction(event.currentTarget, event.clientX);
       const band: SliderBand =
